@@ -63,12 +63,17 @@ public sealed class SoftwareVersusGpuTests
 
     /// <summary>
     /// The bound per primitive kind: the pixel tests' tolerance of one per channel for every single primitive on
-    /// GPU and software rasterisers, with ±2 where two 8-bit roundings compound on D3D11 frames or wgpu backdrop blurs.
+    /// GPU and software rasterisers, with ±2 where two 8-bit roundings compound on D3D11 frames or wgpu backdrop blurs,
+    /// and where Direct3D itself draws in software.
     /// </summary>
     private static int BoundFor(string kind) => kind switch
     {
 #if FUJU_D3D11
         "frame" => 2,
+
+        // A machine without a GPU (a virtual machine, as the build machines are) has Direct3D draw with a software
+        // rasteriser, whose rounding is its own: measured there, sampled images and the sigma 40 backdrop blur differ by 2.
+        "poly sprite" or "backdrop" when D3D11Context.Shared.IsSoftware => 2,
 #elif FUJU_WGPU
         "backdrop" => 2,
 #endif
