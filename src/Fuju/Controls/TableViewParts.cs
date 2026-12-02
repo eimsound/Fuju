@@ -59,7 +59,7 @@ internal abstract class TableLine : Node, ICrossScrollFollower
     internal abstract Node CreateCellNode(int column);
 
     /// <summary>The cell node of a column, if it exists.</summary>
-    internal Node? CellAt(int column) => (column < _table.Columns.Frozen ? _frozen : _scrolling).CellAt(column);
+    internal Node? CellAt(int column) => (column < _table.ColumnLayout.Frozen ? _frozen : _scrolling).CellAt(column);
 
     /// <summary>The widest content seen in a column's cell here, for fitting.</summary>
     internal float NaturalWidthOf(int column) => CellAt(column) is TableCell cell ? cell.Natural : 0;
@@ -100,7 +100,7 @@ internal abstract class TableLine : Node, ICrossScrollFollower
     /// <inheritdoc/>
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
-        TableColumnLayout layout = _table.Columns;
+        TableColumnLayout layout = _table.ColumnLayout;
         if (layout.Version != _version)
         {
             _version = layout.Version;
@@ -208,7 +208,7 @@ internal sealed class CellStrip : Node
     {
         get
         {
-            TableColumnLayout layout = _line.Table.Columns;
+            TableColumnLayout layout = _line.Table.ColumnLayout;
             return layout.StartOf(_end) - layout.StartOf(_first);
         }
     }
@@ -243,7 +243,7 @@ internal sealed class CellStrip : Node
     {
         if (!_line.Virtualized)
             return false;
-        float frozenWidth = _line.Table.Columns.FrozenWidth;
+        float frozenWidth = _line.Table.ColumnLayout.FrozenWidth;
         (int first, int last) = Visible(offset - Overscan, offset + (viewport - frozenWidth) + Overscan);
         return first != _builtFirst || last != _builtLast;
     }
@@ -257,7 +257,7 @@ internal sealed class CellStrip : Node
             return (0, -1);
         if (!_line.Virtualized || _isFrozen)
             return (_first, _end - 1);
-        TableColumnLayout layout = _line.Table.Columns;
+        TableColumnLayout layout = _line.Table.ColumnLayout;
         float origin = layout.StartOf(_first);
         int first = Math.Max(_first, layout.ColumnAt(origin + MathF.Max(0, start)));
         int last = Math.Min(_end - 1, layout.ColumnAt(origin + MathF.Max(0, end - 0.5f))); // Not a column that only touches the end.
@@ -267,7 +267,7 @@ internal sealed class CellStrip : Node
     /// <inheritdoc/>
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
-        TableColumnLayout layout = _line.Table.Columns;
+        TableColumnLayout layout = _line.Table.ColumnLayout;
 
         // The window comes from the table's scroll position now: the strip may be laid out on its own, as a relayout
         // boundary, after the list told its line about a new position.
@@ -408,7 +408,7 @@ internal partial class TableCell : Node
         const float pad = TableViewNode.CellPadding;
         float width = constraints.MaxWidth;
         float inner = MathF.Max(0, width - (2 * pad) - ExtraEnd);
-        bool auto = _table.Columns.IsAuto(_column);
+        bool auto = _table.ColumnLayout.IsAuto(_column);
         Align alignment = _table.AlignmentOf(_column);
         bool fixedHeight = constraints.HasBoundedHeight && constraints.MinHeight == constraints.MaxHeight;
         float maxHeight = constraints.HasBoundedHeight ? constraints.MaxHeight : float.PositiveInfinity;
@@ -448,7 +448,7 @@ internal partial class TableCell : Node
 
         // WinUI's default GridLinesVisibility is All: each body cell has a 1 px trailing border (TableViewRow's
         // RefreshGridLines, s_verticalThickness 0,0,1,0), left out on the last column when it meets the table's edge.
-        TableColumnLayout layout = _table.Columns;
+        TableColumnLayout layout = _table.ColumnLayout;
         if (DrawsGridLine && (_column < layout.Count - 1 || layout.Total < _table.Size.Width - 2.5f))
         {
             float x = IsRightToLeft ? 0 : Size.Width - 1;
@@ -717,7 +717,7 @@ internal sealed class TableRowNode : TableLine, ISlottedAnimator
     /// <summary>The column under a point at local x.</summary>
     internal int ColumnAt(float x)
     {
-        TableColumnLayout layout = _table.Columns;
+        TableColumnLayout layout = _table.ColumnLayout;
         float start = IsRightToLeft ? Size.Width - x : x;
         if (start < layout.FrozenWidth)
             return layout.ColumnAt(start);
@@ -767,7 +767,7 @@ internal sealed class TableHeaderRow : TableLine
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
         Size size = base.MeasureContent(pass, constraints, padding);
-        TableColumnLayout layout = _table.Columns;
+        TableColumnLayout layout = _table.ColumnLayout;
         float offset = _table.CrossOffset;
         float frozen = layout.FrozenWidth;
         bool rtl = pass.RightToLeft;
@@ -888,7 +888,7 @@ internal sealed class TableHeaderCell : TableCell
         // WinUI's TableViewHeaderLeftCornerRadius / Middle / Right (ControlCornerRadius, 4): round the top-start corner
         // of the first column and the top-end corner of the last column when the columns reach the table's end edge.
         float r = Host is not null ? ThemeAt().Get(ThemeMetrics.CornerRadius) : 4f; // Source: TableView_themeresources.xaml, TableViewHeaderLeftCornerRadius (ControlCornerRadius, 4).
-        TableColumnLayout layout = Table.Columns;
+        TableColumnLayout layout = Table.ColumnLayout;
         bool isFirst = Column == 0;
         bool isLastFull = Column == layout.Count - 1 && Table.HeaderReachesEndEdge;
         float topLeft = pass.RightToLeft ? (isLastFull ? r : 0) : (isFirst ? r : 0);
@@ -989,7 +989,7 @@ internal sealed class ResizeGrip : Node, IPointerTracker
 
         _dragging = true;
         _startX = pointerEvent.Position.X;
-        _startWidth = _table.Columns.WidthOf(_column);
+        _startWidth = _table.ColumnLayout.WidthOf(_column);
         InvalidateOwnPaint();
     }
 

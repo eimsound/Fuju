@@ -3431,7 +3431,7 @@ A table; see `UI.TableView`.
 - `(bool, TKey, int) CurrentCell { get; }`: The current row's key and whether there is one; tracked.
 - `IReadOnlySet<TKey> SelectedKeys { get; }`: The selected rows' keys; tracked.
 - `ListNode<T, TKey> Rows { get; }`: The list of rows inside the table: its scroll position, visible range and materialised rows.
-- `ReadOnlySpan<TableViewColumn<T>> TableColumns { get; }`: The columns.
+- `ReadOnlySpan<TableViewColumn<T>> Columns { get; }`: The columns.
 - `SelectionMode SelectionKind { get; set; }`: How many rows can be selected.
 - `TableViewSort CurrentSort { get; }`: The sort the table shows (and applies, with `.SortRows()`); tracked.
 - `bool SortsRows { get; }`: Whether the table orders the rows itself by the columns' sort keys.

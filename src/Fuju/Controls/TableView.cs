@@ -116,9 +116,9 @@ public abstract class TableViewNode : Node
     public abstract int ColumnCount { get; }
 
     /// <summary>A column's current width, as laid out.</summary>
-    public float ColumnWidth(int column) => Columns.WidthOf(column);
+    public float ColumnWidth(int column) => ColumnLayout.WidthOf(column);
 
-    internal abstract TableColumnLayout Columns { get; }
+    internal abstract TableColumnLayout ColumnLayout { get; }
 
     internal abstract ListNode Body { get; }
 
@@ -263,7 +263,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
     public override int ColumnCount => _columns.Length;
 
     /// <summary>The columns.</summary>
-    public ReadOnlySpan<TableViewColumn<T>> TableColumns => _columns;
+    public ReadOnlySpan<TableViewColumn<T>> Columns => _columns;
 
     /// <summary>The list of rows inside the table: its scroll position, visible range and materialised rows.</summary>
     public ListNode<T, TKey> Rows => _list;
@@ -320,7 +320,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         }
     }
 
-    internal override TableColumnLayout Columns => _layout;
+    internal override TableColumnLayout ColumnLayout => _layout;
 
     internal override ListNode Body => _list;
 
