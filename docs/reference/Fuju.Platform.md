@@ -208,7 +208,7 @@ The system clipboard, as a platform provides it through `IPlatform.Clipboard`.
 
 **Methods**
 
-- `ValueTask<bool> SetContentAsync(ClipboardContent content)`: Replaces the clipboard's contents with plain text and, where the clipboard can hold them, the content's other formats (HTML, Markdown). The default writes only the plain text, through `IClipboard.SetTextAsync`.
+- `ValueTask<bool> SetContentAsync(ClipboardContent content)`: Replaces the clipboard's contents with plain text and the content's other formats (HTML, Markdown), each under the name the system's applications look for. The default writes only the plain text, through `IClipboard.SetTextAsync`, as does a content without other formats.
 - `ValueTask<bool> SetTextAsync(string text)`: Replaces the clipboard's contents with plain text.
 - `ValueTask<string> GetTextAsync(CancellationToken cancellationToken)`: Reads the clipboard as plain text.
 
