@@ -134,10 +134,11 @@ public sealed unsafe class LayoutTests
             ["piece_count"] = Offset(ref p, ref p.PieceCount),
             ["bounds"] = Offset(ref p, ref p.Bounds),
             ["color"] = Offset(ref p, ref p.Color),
-            ["piece_start"] = Offset(ref p, ref p.PieceStart),
-            // A renderer's copy holds its coverage layer in place of VertexStart, and its offset in the two words after.
+            // A renderer's copy holds whether it is a colour path in place of PieceStart, its layer in place of
+            // VertexStart, and its offset in place of PaintStart and the word after.
+            ["is_color"] = Offset(ref p, ref p.PieceStart),
             ["coverage_layer"] = Offset(ref p, ref p.VertexStart),
-            ["coverage_offset"] = Offset(ref p, ref p.VertexStart) + 4,
+            ["coverage_offset"] = Offset(ref p, ref p.PaintStart),
         };
     }
 
@@ -148,6 +149,26 @@ public sealed unsafe class LayoutTests
         {
             ["coverage_size"] = Offset(ref u, ref u.TargetWidth),
             ["piece_alpha"] = Offset(ref u, ref u.Alpha),
+        };
+    }
+
+    private static Dictionary<string, int> PathPaintUniformOffsets()
+    {
+        PathPaintUniforms u = default;
+        return new()
+        {
+            ["paint_kind"] = Offset(ref u, ref u.Kind),
+            ["paint_stop_count"] = Offset(ref u, ref u.StopCount),
+            ["paint_radius"] = Offset(ref u, ref u.Radius),
+            ["paint_layer"] = Offset(ref u, ref u.Layer),
+            ["paint_color"] = Offset(ref u, ref u.Color),
+            ["paint_map0"] = Offset(ref u, ref u.Map0),
+            ["paint_map1"] = Offset(ref u, ref u.Map1),
+            ["paint_region"] = Offset(ref u, ref u.RegionX),
+            ["paint_shift"] = Offset(ref u, ref u.Shift),
+            ["paint_blur"] = Offset(ref u, ref u.Blur),
+            ["paint_stop_offsets"] = Offset(ref u, ref u.StopOffsets),
+            ["paint_stop_colors"] = Offset(ref u, ref u.StopColors),
         };
     }
 
@@ -206,6 +227,8 @@ public sealed unsafe class LayoutTests
         ("path_fragment", ReflectedShaderBytecode.PathPixel.ToArray(), ["paths", "clips", "Uniforms"]),
         ("path_coverage_vertex", ReflectedShaderBytecode.PathCoverageVertex.ToArray(), ["PathUniforms"]),
         ("path_cover_fragment", ReflectedShaderBytecode.PathCoverPixel.ToArray(), ["PathUniforms"]),
+        ("path_blur_fragment", ReflectedShaderBytecode.PathBlurPixel.ToArray(), ["PathPaintUniforms"]),
+        ("path_paint_fragment", ReflectedShaderBytecode.PathPaintPixel.ToArray(), ["PathPaintUniforms"]),
         ("composite_vertex", ReflectedShaderBytecode.CompositeVertex.ToArray(), ["composites", "clips", "Uniforms"]),
         ("composite_fragment", ReflectedShaderBytecode.CompositePixel.ToArray(), ["composites", "clips", "Uniforms", "CompositeUniforms"]),
         ("blur_fragment", ReflectedShaderBytecode.BlurPixel.ToArray(), ["BlurUniforms"]),
@@ -221,6 +244,7 @@ public sealed unsafe class LayoutTests
         Assert.AreEqual(D3D11Renderer.PathStride, sizeof(PathFill));
         Assert.AreEqual(16, sizeof(PathPiece));
         Assert.AreEqual(16, sizeof(D3D11Renderer.PathUniforms));
+        Assert.AreEqual(432, sizeof(PathPaintUniforms));
         Assert.AreEqual(D3D11Renderer.CompositeStride, sizeof(LayerComposite));
         Assert.AreEqual(48, sizeof(D3D11Renderer.CompositeUniforms));
         Assert.AreEqual(48 + 16 * D3D11Renderer.MaxBlurTaps, sizeof(D3D11Renderer.BlurUniforms));
@@ -258,6 +282,7 @@ public sealed unsafe class LayoutTests
                         "Uniforms" => (sizeof(D3D11Renderer.Uniforms), UniformOffsets()),
                         "CompositeUniforms" => (sizeof(D3D11Renderer.CompositeUniforms), CompositeUniformOffsets()),
                         "PathUniforms" => (sizeof(D3D11Renderer.PathUniforms), PathUniformOffsets()),
+                        "PathPaintUniforms" => (sizeof(PathPaintUniforms), PathPaintUniformOffsets()),
                         _ => (sizeof(D3D11Renderer.BlurUniforms), BlurUniformOffsets()),
                     };
                     AssertStruct(stage, buffer, expectedSize, expected, size, members);
@@ -280,9 +305,11 @@ public sealed unsafe class LayoutTests
             (ReflectedShaderBytecode.PolySpriteVertex.ToArray(), [("poly_sprites", D3D11Renderer.SlotPolySprites), ("clips", D3D11Renderer.SlotClips)]),
             (ReflectedShaderBytecode.PolySpritePixel.ToArray(), [("poly_sprites", D3D11Renderer.SlotPolySprites), ("image", D3D11Renderer.SlotImage), ("linear_sampler", 0)]),
             (ReflectedShaderBytecode.PathVertex.ToArray(), [("paths", D3D11Renderer.SlotPaths), ("clips", D3D11Renderer.SlotClips), ("Uniforms", D3D11Renderer.RegisterUniforms)]),
-            (ReflectedShaderBytecode.PathPixel.ToArray(), [("paths", D3D11Renderer.SlotPaths), ("clips", D3D11Renderer.SlotClips), ("path_coverage", D3D11Renderer.SlotPathCoverage)]),
+            (ReflectedShaderBytecode.PathPixel.ToArray(), [("paths", D3D11Renderer.SlotPaths), ("clips", D3D11Renderer.SlotClips), ("path_coverage", D3D11Renderer.SlotPathCoverage), ("path_color", D3D11Renderer.SlotPathColor)]),
             (ReflectedShaderBytecode.PathCoverageVertex.ToArray(), [("PathUniforms", D3D11Renderer.RegisterPathUniforms)]),
             (ReflectedShaderBytecode.PathCoverPixel.ToArray(), [("PathUniforms", D3D11Renderer.RegisterPathUniforms)]),
+            (ReflectedShaderBytecode.PathBlurPixel.ToArray(), [("path_coverage", D3D11Renderer.SlotPathCoverage), ("PathPaintUniforms", D3D11Renderer.RegisterPathPaintUniforms)]),
+            (ReflectedShaderBytecode.PathPaintPixel.ToArray(), [("path_blur", D3D11Renderer.SlotPathBlur), ("PathPaintUniforms", D3D11Renderer.RegisterPathPaintUniforms)]),
             (ReflectedShaderBytecode.CompositePixel.ToArray(), [("composites", D3D11Renderer.SlotComposites), ("image", D3D11Renderer.SlotImage), ("backdrop", D3D11Renderer.SlotBackdrop), ("CompositeUniforms", D3D11Renderer.RegisterCompositeUniforms)]),
             (ReflectedShaderBytecode.BlurPixel.ToArray(), [("image", D3D11Renderer.SlotImage), ("BlurUniforms", D3D11Renderer.RegisterBlurUniforms), ("linear_sampler", 0)]),
             (ReflectedShaderBytecode.DownsamplePixel.ToArray(), [("image", D3D11Renderer.SlotImage), ("BlurUniforms", D3D11Renderer.RegisterBlurUniforms)]),
@@ -425,6 +452,8 @@ public sealed unsafe class LayoutTests
             ("path_stencil_fragment", ShaderBytecode.PathStencilPixel.ToArray(), ReflectedShaderBytecode.PathStencilPixel.ToArray()),
             ("path_cover_vertex", ShaderBytecode.PathCoverVertex.ToArray(), ReflectedShaderBytecode.PathCoverVertex.ToArray()),
             ("path_cover_fragment", ShaderBytecode.PathCoverPixel.ToArray(), ReflectedShaderBytecode.PathCoverPixel.ToArray()),
+            ("path_blur_fragment", ShaderBytecode.PathBlurPixel.ToArray(), ReflectedShaderBytecode.PathBlurPixel.ToArray()),
+            ("path_paint_fragment", ShaderBytecode.PathPaintPixel.ToArray(), ReflectedShaderBytecode.PathPaintPixel.ToArray()),
         ];
         foreach ((string stage, byte[] embedded, byte[] reflected) in stages)
         {
@@ -468,7 +497,7 @@ public sealed unsafe class LayoutTests
         Assert.IsTrue(buffer->GetDesc(&desc) >= 0, stage + " has no buffer named " + name);
 
         Dictionary<string, int> members = [];
-        if (name is "Uniforms" or "CompositeUniforms" or "BlurUniforms" or "PathUniforms")
+        if (name is "Uniforms" or "CompositeUniforms" or "BlurUniforms" or "PathUniforms" or "PathPaintUniforms")
         {
             // A constant buffer: its variables are the members.
             for (uint i = 0; i < desc.Variables; i++)

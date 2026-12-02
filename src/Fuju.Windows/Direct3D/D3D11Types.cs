@@ -74,6 +74,7 @@ internal static class D3D
     public const float D3D11_FLOAT32_MAX = 3.402823466e+38f;
     public const uint D3D11_SRV_DIMENSION_BUFFER = 1;
     public const uint D3D11_SRV_DIMENSION_TEXTURE2DARRAY = 5;
+    public const uint D3D11_RTV_DIMENSION_TEXTURE2DARRAY = 5;
 
     /// <summary>The standard sample positions of a multisampled texture, the same on every adapter (quality 0 is the vendor's).</summary>
     public const uint D3D11_STANDARD_MULTISAMPLE_PATTERN = 0xffffffff;
@@ -205,6 +206,20 @@ internal struct D3D11_SHADER_RESOURCE_VIEW_DESC
     [FieldOffset(12)] public uint Texture2DArrayMipLevels;
     [FieldOffset(16)] public uint Texture2DArrayFirstArraySlice;
     [FieldOffset(20)] public uint Texture2DArrayArraySize;
+}
+
+/// <summary>
+/// <c>D3D11_RENDER_TARGET_VIEW_DESC</c> with the <c>Texture2DArray</c> member of its union. The union is 12 bytes (its
+/// largest members hold three UINTs).
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3D11_RENDER_TARGET_VIEW_DESC
+{
+    public uint Format;
+    public uint ViewDimension;
+    public uint Texture2DArrayMipSlice;
+    public uint Texture2DArrayFirstArraySlice;
+    public uint Texture2DArrayArraySize;
 }
 
 [StructLayout(LayoutKind.Sequential)]

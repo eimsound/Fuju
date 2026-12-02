@@ -51,6 +51,8 @@
     <FujuHlslStage Include="path_stencil_fragment" Profile="ps_5_0" Property="PathStencilPixel" />
     <FujuHlslStage Include="path_cover_vertex" Profile="vs_5_0" Property="PathCoverVertex" />
     <FujuHlslStage Include="path_cover_fragment" Profile="ps_5_0" Property="PathCoverPixel" />
+    <FujuHlslStage Include="path_blur_fragment" Profile="ps_5_0" Property="PathBlurPixel" />
+    <FujuHlslStage Include="path_paint_fragment" Profile="ps_5_0" Property="PathPaintPixel" />
     <UpToDateCheckInput Include="$(_FujuHlslSource)" />
   </ItemGroup>
 

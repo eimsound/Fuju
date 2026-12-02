@@ -9,9 +9,10 @@ namespace Fuju.Windows.Tests.Direct3D;
 /// <summary>
 /// Paths and icons through a window, the paint context and the Direct3D renderer, ported from the Metal test of the
 /// same name: every glyph at 12, 16, 20 and 32 pixels and scales 1, 1.5 and 2, on the hardware adapter and on WARP, and
-/// mirrored, is drawn as the software renderer of <c>Fuju.Testing</c> draws it, to within one level; fills, strokes,
-/// clips and layers reach the pixels; replayed frames equal fresh ones; a path drawn at a new size every frame
-/// allocates nothing. Paths drawn after a lost device are covered by <see cref="RendererResetTests"/>.
+/// mirrored, is drawn as the software renderer of <c>Fuju.Testing</c> draws it, to within one level, and so is every
+/// colour path sample, mirrored and translucent too; fills, strokes, clips and layers reach the pixels; replayed frames
+/// equal fresh ones; a path drawn at a new size every frame allocates nothing. Paths drawn after a lost device are
+/// covered by <see cref="RendererResetTests"/>.
 /// </summary>
 /// <remarks>
 /// This assembly cannot see the core's internals, so replay shows through a canvas whose paint callback is not
@@ -97,6 +98,33 @@ public sealed class PathRenderingTests
         var size = new Size(AllGlyphs.Length * 36 + 8, 4 + 16 + 20 + 24 + 36 + 4);
         Image image = RenderWindow(GlyphSheet, scale, size, adapter == OffscreenRenderer.Warp ? OffscreenRenderer.WarpContext : null);
         AssertMatchesSoftware(image, GlyphSheet, scale, size, $"scale {scale}, {adapter}");
+    }
+
+    /// <summary>Each colour path sample at 16 and 24 pixels, the same mirrored, and the same at half opacity, 4 pixels apart.</summary>
+    private static Node ColorPathSheet()
+    {
+        Node Line(Func<VectorPath, Node> icon) => Row(Array.ConvertAll(Fuju.Tests.ControlPixels.ColorPathSamples.All, s => icon(s.Path))).Gap(4);
+        return Column(
+            Line(p => Icon(p).Width(16).Height(16)),
+            Line(p => Icon(p).Width(24).Height(24)),
+            Line(p => Icon(p).Width(24).Height(24)).Direction(LayoutDirection.RightToLeft),
+            Line(p => Icon(p).Width(24).Height(24).Opacity(0.5f))).Gap(4).Padding(4);
+    }
+
+    [TestMethod]
+    [DataRow(1f, OffscreenRenderer.Hardware)]
+    [DataRow(1.5f, OffscreenRenderer.Hardware)]
+    [DataRow(2f, OffscreenRenderer.Hardware)]
+    [DataRow(1f, OffscreenRenderer.Warp)]
+    [DataRow(1.5f, OffscreenRenderer.Warp)]
+    [DataRow(2f, OffscreenRenderer.Warp)]
+    public void EveryColorPathIsDrawnAsTheSoftwareRendererDrawsIt(float scale, string adapter)
+    {
+        var size = new Size(Fuju.Tests.ControlPixels.ColorPathSamples.All.Length * 28 + 8, 4 + 16 + 3 * 28 + 4);
+        Image image = RenderWindow(ColorPathSheet, scale, size, adapter == OffscreenRenderer.Warp ? OffscreenRenderer.WarpContext : null);
+        SaveSample(image, "color-paths-x" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-" + adapter);
+        int worst = AssertMatchesSoftware(image, ColorPathSheet, scale, size, $"scale {scale}, {adapter}");
+        TestContext.WriteLine($"Scale {scale}, {adapter}: colour paths within {worst} of the software renderer");
     }
 
     [TestMethod]

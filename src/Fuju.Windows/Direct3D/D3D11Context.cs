@@ -237,8 +237,20 @@ internal sealed unsafe class D3D11Context
 
     internal void* PathCoverPixelShader { get; private set; }
 
+    /// <summary>The blur pass's fragment, over <see cref="PathCoverVertexShader"/>'s quad: a silhouette blurred along its rows.</summary>
+    internal void* PathBlurPixelShader { get; private set; }
+
+    /// <summary>The colour pass's fragment of a paint or a shadow, over <see cref="PathCoverVertexShader"/>'s quad.</summary>
+    internal void* PathPaintPixelShader { get; private set; }
+
     /// <summary>The per-draw constant buffer of the coverage pass (<c>PathUniforms</c> in the shaders), dynamic.</summary>
     internal void* PathUniformBuffer { get; private set; }
+
+    /// <summary>
+    /// The per-draw constant buffer of the blur and colour passes (<c>PathPaintUniforms</c> in the shaders, holding a
+    /// <see cref="Fuju.Graphics.PathPaintUniforms"/>), dynamic.
+    /// </summary>
+    internal void* PathPaintUniformBuffer { get; private set; }
 
     /// <summary>Increments the stencil under front-facing triangles and decrements it under back-facing ones: the non-zero rule.</summary>
     internal void* PathNonZeroState { get; private set; }
@@ -248,6 +260,12 @@ internal sealed unsafe class D3D11Context
 
     /// <summary>Passes where the stencil is not zero (reference 0) and zeroes it there.</summary>
     internal void* PathCoverState { get; private set; }
+
+    /// <summary>Passes where the stencil is not zero (reference 0) and keeps it: a paint that is not a piece's last.</summary>
+    internal void* PathPaintKeepState { get; private set; }
+
+    /// <summary>Passes everywhere and keeps the stencil: a shadow.</summary>
+    internal void* PathShadowState { get; private set; }
 
     /// <summary>Writes no colour: the stencil fill.</summary>
     internal void* PathStencilBlendState { get; private set; }
@@ -369,10 +387,15 @@ internal sealed unsafe class D3D11Context
         p = PathStencilPixelShader; Com.Release(ref p); PathStencilPixelShader = null;
         p = PathCoverVertexShader; Com.Release(ref p); PathCoverVertexShader = null;
         p = PathCoverPixelShader; Com.Release(ref p); PathCoverPixelShader = null;
+        p = PathBlurPixelShader; Com.Release(ref p); PathBlurPixelShader = null;
+        p = PathPaintPixelShader; Com.Release(ref p); PathPaintPixelShader = null;
         p = PathUniformBuffer; Com.Release(ref p); PathUniformBuffer = null;
+        p = PathPaintUniformBuffer; Com.Release(ref p); PathPaintUniformBuffer = null;
         p = PathNonZeroState; Com.Release(ref p); PathNonZeroState = null;
         p = PathEvenOddState; Com.Release(ref p); PathEvenOddState = null;
         p = PathCoverState; Com.Release(ref p); PathCoverState = null;
+        p = PathPaintKeepState; Com.Release(ref p); PathPaintKeepState = null;
+        p = PathShadowState; Com.Release(ref p); PathShadowState = null;
         p = PathStencilBlendState; Com.Release(ref p); PathStencilBlendState = null;
         p = PathCoverBlendState; Com.Release(ref p); PathCoverBlendState = null;
         p = PathRasterizerState; Com.Release(ref p); PathRasterizerState = null;
@@ -458,6 +481,8 @@ internal sealed unsafe class D3D11Context
         PathStencilPixelShader = CreatePixelShader(ShaderBytecode.PathStencilPixel, "CreatePixelShader(path_stencil_fragment)");
         PathCoverVertexShader = CreateVertexShader(ShaderBytecode.PathCoverVertex, "CreateVertexShader(path_cover_vertex)");
         PathCoverPixelShader = CreatePixelShader(ShaderBytecode.PathCoverPixel, "CreatePixelShader(path_cover_fragment)");
+        PathBlurPixelShader = CreatePixelShader(ShaderBytecode.PathBlurPixel, "CreatePixelShader(path_blur_fragment)");
+        PathPaintPixelShader = CreatePixelShader(ShaderBytecode.PathPaintPixel, "CreatePixelShader(path_paint_fragment)");
 
         ReadOnlySpan<byte> coverageVertex = ShaderBytecode.PathCoverageVertex;
         fixed (byte* code = coverageVertex)
@@ -562,15 +587,21 @@ internal sealed unsafe class D3D11Context
         CreatePathStates();
     }
 
-    /// <summary>The fixed states of the coverage pass of paths (see the "Paths" section of <c>Fuju.hlsl</c>).</summary>
+    /// <summary>
+    /// The fixed states of the coverage, blur and colour passes of paths (see the "Paths" section of <c>Fuju.hlsl</c>).
+    /// The blur pass blends with the default state (none) and the colour pass's paints with <see cref="BlendState"/>.
+    /// </summary>
     private void CreatePathStates()
     {
         void* state;
         PathUniformBuffer = CreateDynamicConstantBuffer(sizeof(D3D11Renderer.PathUniforms), "CreateBuffer(path uniforms)");
+        PathPaintUniformBuffer = CreateDynamicConstantBuffer(sizeof(Fuju.Graphics.PathPaintUniforms), "CreateBuffer(path paint uniforms)");
 
         PathNonZeroState = CreateStencilState(D3D.D3D11_COMPARISON_ALWAYS, D3D.D3D11_STENCIL_OP_INCR, D3D.D3D11_STENCIL_OP_DECR, "CreateDepthStencilState(non-zero)");
         PathEvenOddState = CreateStencilState(D3D.D3D11_COMPARISON_ALWAYS, D3D.D3D11_STENCIL_OP_INVERT, D3D.D3D11_STENCIL_OP_INVERT, "CreateDepthStencilState(even-odd)");
         PathCoverState = CreateStencilState(D3D.D3D11_COMPARISON_NOT_EQUAL, D3D.D3D11_STENCIL_OP_ZERO, D3D.D3D11_STENCIL_OP_ZERO, "CreateDepthStencilState(cover)");
+        PathPaintKeepState = CreateStencilState(D3D.D3D11_COMPARISON_NOT_EQUAL, D3D.D3D11_STENCIL_OP_KEEP, D3D.D3D11_STENCIL_OP_KEEP, "CreateDepthStencilState(paint)");
+        PathShadowState = CreateStencilState(D3D.D3D11_COMPARISON_ALWAYS, D3D.D3D11_STENCIL_OP_KEEP, D3D.D3D11_STENCIL_OP_KEEP, "CreateDepthStencilState(shadow)");
 
         // No colour written; the factors are the defaults, which Direct3D checks even with blending off.
         D3D11_BLEND_DESC blend = default;
