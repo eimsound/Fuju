@@ -8,7 +8,7 @@
 #   *-unknown-linux-gnu         Linux with clang and lld: run here when the target is the host's architecture
 #   aarch64-linux-android       the NDK's clang + lld; run on the emulator or device adb sees, if any
 #   x86_64-pc-windows-msvc      Windows (a POSIX shell such as Git Bash) with the MSVC build tools: cl + link, run here
-#   wasm32-unknown-emscripten   the Emscripten of the .NET SDK's wasm-tools workload, run in its node (macOS)
+#   wasm32-unknown-emscripten   the Emscripten of the .NET SDK's wasm-tools workload, run in its node
 #
 #   sh native/tests/run.sh <target>
 #
@@ -22,7 +22,7 @@ case "$target" in
     aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim|x86_64-pc-windows-msvc) components="resvg accesskit" ;;
     *-unknown-linux-gnu) components="wgpu harfrust paint accesskit resvg image" ;;
     aarch64-linux-android|x86_64-linux-android) components="wgpu harfrust paint accesskit resvg" ;;
-    wasm32-unknown-emscripten) components="harfrust resvg" ;;
+    wasm32-unknown-emscripten) components="harfrust paint resvg" ;;
     *) die "unknown target $target" ;;
 esac
 lib_dir=${LIB_DIR:-$here/out/$target}
@@ -144,14 +144,25 @@ EOF
 wasm32-unknown-emscripten)
     # The Emscripten that the .NET SDK's wasm-tools workload bundles, with the environment its MSBuild
     # targets use (frozen cache: nothing is written into the SDK).
-    dotnet_root=$(dirname "$(readlink -f "$(command -v dotnet)")")
+    dotnet_root=${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}
     packs=$dotnet_root/packs
-    em=$(ls -d "$packs"/Microsoft.NET.Runtime.Emscripten.*.Sdk.osx-arm64/*/tools | tail -1)
-    [ -d "$em" ] || die "the .NET wasm-tools workload is not installed"
+    if [ ! -d "$packs" ]; then
+        sdk_dir=$(dotnet --list-sdks 2>/dev/null | sed -n 's/.*\[\(.*\)\]/\1/p' | tail -1 || true)
+        [ -n "$sdk_dir" ] && packs=$(dirname "$sdk_dir")/packs
+    fi
+    case "$(uname -s)-$(uname -m)" in
+        Darwin-arm64)  host_rid=osx-arm64 ;;
+        Darwin-x86_64) host_rid=osx-x64 ;;
+        Linux-x86_64)  host_rid=linux-x64 ;;
+        Linux-aarch64) host_rid=linux-arm64 ;;
+        *) die "unsupported host for Emscripten: $(uname -s)-$(uname -m)" ;;
+    esac
+    em=$(ls -d "$packs"/Microsoft.NET.Runtime.Emscripten.*.Sdk."$host_rid"/*/tools 2>/dev/null | tail -1 || true)
+    [ -n "$em" ] && [ -d "$em" ] || die "the .NET wasm-tools workload is not installed"
     em_version=$(echo "$em" | sed 's/.*Emscripten\.\([0-9.]*\)\.Sdk.*/\1/')
     export DOTNET_EMSCRIPTEN_LLVM_ROOT="$em/bin" DOTNET_EMSCRIPTEN_BINARYEN_ROOT="$em"
-    export DOTNET_EMSCRIPTEN_NODE_JS=$(ls "$packs"/Microsoft.NET.Runtime.Emscripten.$em_version.Node.osx-arm64/*/tools/bin/node | tail -1)
-    export EM_CACHE=$(ls -d "$packs"/Microsoft.NET.Runtime.Emscripten.$em_version.Cache.osx-arm64/*/tools/emscripten/cache | tail -1)/
+    export DOTNET_EMSCRIPTEN_NODE_JS=$(ls "$packs"/Microsoft.NET.Runtime.Emscripten.$em_version.Node."$host_rid"/*/tools/bin/node | tail -1)
+    export EM_CACHE=$(ls -d "$packs"/Microsoft.NET.Runtime.Emscripten.$em_version.Cache."$host_rid"/*/tools/emscripten/cache | tail -1)/
     export EM_FROZEN_CACHE=1
     echo "emscripten: package $em_version, $("$em/emscripten/emcc" --version | head -1)"
     exe=$out/smoke.js

@@ -45,7 +45,7 @@ case "$variant" in
             macos|ios|windows) default_features=accesskit,resvg ;;
             linux)   default_features=wgpu,harfrust-paint,accesskit,resvg,image-jpeg,image-webp,image-gif ;;
             android) default_features=wgpu,harfrust-paint,accesskit,resvg ;;
-            web)     default_features=harfrust,resvg ;;
+            web)     default_features=harfrust-paint,resvg ;;
         esac
         default_out=$here/out/variants/$target-notext ;;
     *) die "unknown variant $variant" ;;
