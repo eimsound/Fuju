@@ -118,12 +118,15 @@ public sealed partial class ButtonsPage : Component
     [Example]
     public sealed partial class Hyperlink : Component
     {
-        [State] public partial int Visits { get; set; }
+        [State] public partial string Status { get; set; } = "";
 
         protected override Node Build() => Row(
-            HyperlinkButton("Fuju on GitHub", () => Visits++),
-            Text(() => Visits == 0 ? "" : $"Visited {Visits} times").Color(FluentColors.TextFillColorSecondary))
+            HyperlinkButton("Fuju on GitHub", () => _ = Open()),
+            Text(() => Status).Color(FluentColors.TextFillColorSecondary))
             .Gap(12)
             .AlignItems(Align.Center);
+
+        private async Task Open() =>
+            Status = await UriLauncher.Open("https://github.com/eimsound/Fuju") ? "Opened in the browser" : "Not opened";
     }
 }
