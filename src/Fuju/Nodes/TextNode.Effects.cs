@@ -147,6 +147,9 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
     /// <summary>The word class after a paragraph break: the next cluster that is not white space starts a word.</summary>
     private const byte Break = 0xFE;
 
+    /// <summary>Set on a cursor's word class once punctuation has followed the word.</summary>
+    private const byte Trailed = 0x40;
+
     private Range[] _ranges = new Range[4];
     private int _count;
     private AnimationClock? _clock;
@@ -605,9 +608,10 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
 
     /// <summary>
     /// Counts the clusters and the words that start from the cursor to <paramref name="end"/>. A word starts at a
-    /// cluster that is not white space whose class (<see cref="TextBoundaries.WordClassAt"/>) differs from the cluster
-    /// before it, or that is a word on its own (punctuation, a symbol); white space joins the word before it, white
-    /// space at the start of the range its first word, and a paragraph break ends a word.
+    /// cluster after white space or a paragraph break, and where the class (<see cref="TextBoundaries.WordClassAt"/>)
+    /// changes between letters and the scripts written without spaces. White space joins the word before it (at the
+    /// start of the range, its first word), and so do punctuation, symbols and emoji, after which text of a script
+    /// written without spaces starts a word.
     /// </summary>
     private static void CountWords(TextLayout layout, ref Cursor cursor, int rangeStart, int end)
     {
@@ -640,9 +644,29 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
                     continue;
                 }
 
-                if (cursor.Class != Leading && (c == TextBoundaries.OtherClass || c != cursor.Class))
+                byte before = cursor.Class;
+                if (before == Leading)
+                {
+                    cursor.Class = c; // The range's first word, whatever it starts with.
+                }
+                else if (before is Break or TextBoundaries.SpaceClass)
+                {
                     cursor.Words++;
-                cursor.Class = c;
+                    cursor.Class = c;
+                }
+                else if (c == TextBoundaries.OtherClass)
+                {
+                    cursor.Class = (byte)(before | Trailed); // Punctuation, a symbol or an emoji stays with the word before it.
+                }
+                else
+                {
+                    // After a word's punctuation, letters go on with it (don't, 3.14) and other scripts, written
+                    // without spaces, start a word; a word begun by punctuation takes what follows it: (word.
+                    int word = before & ~Trailed;
+                    if (word != TextBoundaries.OtherClass && (c != word || ((before & Trailed) != 0 && c != TextBoundaries.LetterClass)))
+                        cursor.Words++;
+                    cursor.Class = c;
+                }
             }
         }
     }

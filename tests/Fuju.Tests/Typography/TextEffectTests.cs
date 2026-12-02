@@ -201,23 +201,46 @@ public sealed class TextEffectTests
     [TestMethod]
     public void WordsAndLinesAreNumberedFromWhereTheRangeStartsByTheLayoutsLines()
     {
-        // Lines "ab " / "cd, " / "ef". The range starts mid-word and mid-line, at d: d is word 0 on line 0, the comma
-        // a word of its own with the space after it, ef the next word on the next line.
+        // Lines "ab " / "cd, " / "ef". The range starts mid-word and mid-line, at d: d is word 0 on line 0 with the
+        // comma and the space after it, ef the next word on the next line.
         TextNode text = null!;
         using Harness ui = Open(() => Column(text = Text("ab cd, ef").Wrap().FontSize(20).Color(Color.Black).Width(40)));
         Assert.AreEqual(3, text.LineCount);
         var probe = new Probe();
         text.Reveal(4, 9, probe);
         Frame(ui, 16);
-        Assert.AreEqual(new TextEffectCounts(5, 3, 2), probe.Counted);
+        Assert.AreEqual(new TextEffectCounts(5, 2, 2), probe.Counted);
         AssertPlace(probe, 0, word: 0, line: 0); // d
-        AssertPlace(probe, 1, word: 1, line: 0); // ,
-        AssertPlace(probe, 3, word: 2, line: 1); // e
-        AssertPlace(probe, 4, word: 2, line: 1); // f
+        AssertPlace(probe, 1, word: 0, line: 0); // ,
+        AssertPlace(probe, 3, word: 1, line: 1); // e
+        AssertPlace(probe, 4, word: 1, line: 1); // f
     }
 
     [TestMethod]
-    public void WordsFollowDoubleClickAcrossSpansLinksEmojiAndParagraphs()
+    public void PunctuationStaysWithItsWordAndTextWithoutSpacesStartsAWordAfterIt()
+    {
+        const string Content = "don't (go) 3.5, 你好，世界。ok";
+        TextNode text = null!;
+        using Harness ui = Open(() => Column(text = Text(Content).FontSize(20).Color(Color.Black)));
+        var probe = new Probe();
+        text.Reveal(0, Content.Length, probe);
+        Frame(ui, 16);
+        // don't | (go) | 3.5, | 你好， | 世界。 | ok
+        Assert.AreEqual(6, probe.Counted.Words);
+        int[] starts = [0, 6, 11, 16, 19, 22];
+        for (int word = 0; word < starts.Length; word++)
+        {
+            int end = word + 1 < starts.Length ? starts[word + 1] : Content.Length;
+            for (int i = starts[word]; i < end; i++)
+            {
+                if (Content[i] != ' ')
+                    AssertPlace(probe, i, word, line: 0);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void WordsAreNumberedAcrossSpansLinksEmojiAndParagraphs()
     {
         TextNode text = null!;
         using Harness ui = Open(() => Column(text = Text(Span("ab "), Span("cd"), Hyperlink(" ef", () => { }), Span(" " + Grin + "\ngh")).FontSize(20).Color(Color.Black)),

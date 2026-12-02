@@ -313,11 +313,13 @@ translation, scale and colour. It is a transition into the text's own look, so n
   with its accents is one cluster. Separators between paragraphs count for nothing. A range's counts are taken when it
   is first drawn or at the first frame after its text is laid out, and again after an edit or an overlap changes its
   bounds.
-- **Words** are double click's (`TextBoundaries.WordClassAt`, the classes `WordAt` groups by), decided per cluster by
-  its first character: a cluster starts a word when it is not white space and its class differs from the cluster
-  before it, or when its class is the one whose characters are words on their own (punctuation, symbols, emoji). White
-  space belongs to the word before it; white space at the start of a range belongs to the range's first word, and the
-  range's first cluster is word 0 wherever in a word the range starts. A paragraph break ends a word.
+- **Words** go by double click's classes (`TextBoundaries.WordClassAt`), decided per cluster by its first character
+  (`CountWords`): a cluster starts a word after white space or a paragraph break, and where the class changes between
+  letters and the scripts written without spaces (ideographs, kana, Hangul). Punctuation, symbols and emoji stay with
+  the word before them, so a word and its comma appear together; after them letters go on with the word (`don't`,
+  `3.5`), text of a script written without spaces starts a word, and a word begun by punctuation takes what follows
+  (`(word`). White space belongs to the word before it; white space at the start of a range belongs to the range's
+  first word, and the range's first cluster is word 0 wherever in a word the range starts.
 - **Lines** are the layout's: a cluster's line is the line of its paragraph whose start it has reached, numbered from
   the line holding the range's start (found by binary search over that paragraph's lines when the range is counted).
   A paragraph's last line runs to the next paragraph; text past the laid-out lines (a line limit) is on the last one.

@@ -645,8 +645,9 @@ public static readonly TextEffect LineByLine =
 ```
 <!-- endsnippet -->
 
-A word is what a double click selects: a run of letters and digits, a run of ideographs, kana or Hangul, or one
-punctuation mark, symbol or emoji on its own. The white space after a word goes with it, and a range that starts in
+A word is what white space separates, with the punctuation, symbols and white space after it, so "Hello," appears
+as one. Ideographs, kana and Hangul, written without spaces, are a word up to their punctuation and start a new one
+after it. A range that starts in
 the middle of a word or with white space counts what comes first as its first word. A line is a line the text is laid
 out on, counted from the line the range starts on; when the text wraps again while the range runs (the window is
 resized, say), the clusters are numbered by their new lines.

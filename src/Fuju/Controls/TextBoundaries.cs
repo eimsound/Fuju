@@ -160,6 +160,9 @@ internal static class TextBoundaries
 
     public static int ParagraphOf(TextSource source, int index) => source.ParagraphOf(index);
 
+    /// <summary>The value <see cref="WordClassAt"/> gives a letter or a digit of a script written with spaces.</summary>
+    public const byte LetterClass = (byte)WordClass.Letter;
+
     /// <summary>The value <see cref="WordClassAt"/> gives white space.</summary>
     public const byte SpaceClass = (byte)WordClass.Space;
 

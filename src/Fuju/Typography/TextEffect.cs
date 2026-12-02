@@ -62,8 +62,8 @@ public enum TextEffectUnit
     Cluster,
 
     /// <summary>
-    /// Each word, as a double click selects it, with the white space after it; punctuation and symbols (an emoji) are
-    /// words of their own.
+    /// Each word with the punctuation, symbols and white space after it: what white space separates, and also a run
+    /// of ideographs, kana or Hangul, which are written without spaces and start a word after punctuation.
     /// </summary>
     Word,
 
