@@ -131,4 +131,10 @@ public sealed class ControlStrings
 
     /// <summary>The accessible name of a window's restore button (<c>"Restore"</c>).</summary>
     public string Restore { get; init; } = "Restore";
+
+    /// <summary>The accessible name of a semantic zoom toggle button when zooming in (<c>"Zoom in"</c>).</summary>
+    public string ZoomIn { get; init; } = "Zoom in";
+
+    /// <summary>The accessible name of a semantic zoom toggle button when zooming out (<c>"Zoom out"</c>).</summary>
+    public string ZoomOut { get; init; } = "Zoom out";
 }

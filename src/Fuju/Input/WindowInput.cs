@@ -26,6 +26,7 @@ internal sealed class WindowInput
     private readonly Node?[] _history = new Node?[HistoryLength];
     private readonly List<Node> _order = [];
     private readonly List<Node> _items = [];
+    private readonly List<Node> _scrollPath = [];
     private readonly KeyEventArgs _keyArgs;
     private readonly ScrollEventArgs _scrollArgs;
     private bool _keyArgsInUse;
@@ -93,6 +94,7 @@ internal sealed class WindowInput
         Array.Clear(_history);
         _order.Clear();
         _items.Clear();
+        _scrollPath.Clear();
     }
 
     // ---- Focus ----
@@ -640,9 +642,35 @@ internal sealed class WindowInput
         bool shared = args == _scrollArgs;
         _scrollArgsInUse = true;
         args.Reset(scrollEvent, target);
+        List<Node>? previewPath = null;
         try
         {
             bool skipping = topDisabled is not null;
+            if (NodeInput.HasPreviewScroll)
+            {
+                previewPath = shared ? _scrollPath : [];
+                previewPath.Clear();
+                for (Node? node = target; node is not null; node = node.Parent)
+                {
+                    if (!skipping && node.InteractionState?.Input?.PreviewScroll is not null)
+                        previewPath.Add(node);
+                    if (node == topDisabled)
+                        skipping = false;
+                }
+
+                for (int i = previewPath.Count - 1; i >= 0; i--)
+                {
+                    Node node = previewPath[i];
+                    if (node.InteractionState?.Input?.PreviewScroll is { } previewHandler)
+                    {
+                        Handlers.Invoke(node, previewHandler, args);
+                        if (args.Handled)
+                            return;
+                    }
+                }
+            }
+
+            skipping = topDisabled is not null;
             for (Node? node = target; node is not null; node = node.Parent)
             {
                 if (!skipping && node.InteractionState?.Input?.Scroll is { } handler)
@@ -658,6 +686,7 @@ internal sealed class WindowInput
         }
         finally
         {
+            previewPath?.Clear();
             if (shared)
                 _scrollArgsInUse = false;
         }

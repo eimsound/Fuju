@@ -147,6 +147,9 @@ public abstract partial class App
     /// <summary>A window with <see cref="Window.CanClose"/> or <see cref="Window.CanCloseAsync"/> opened.</summary>
     internal static void OnCloseQuestionOpened(WindowHost host) => s_session?.OnCloseQuestionOpened(host);
 
+    /// <summary>Registers a top-level window opened via <see cref="WindowHost.OpenWindow"/> with the active session.</summary>
+    internal static void TrackWindow(WindowHost host) => s_session?.TrackWindow(host);
+
     /// <summary>
     /// Something the application shows outside its windows (a <see cref="TrayIcon"/>): it may keep the application
     /// running after the last window has closed, and it is removed when the application ends. Abstract, so that an

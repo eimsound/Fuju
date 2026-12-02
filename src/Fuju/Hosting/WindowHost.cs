@@ -293,6 +293,20 @@ public sealed partial class WindowHost : IWindowEvents
     /// <param name="description">What to open.</param>
     public static WindowHost Open(IPlatform platform, Window description) => Open(platform, description, null);
 
+    /// <summary>
+    /// Opens a new top-level window on the same platform as this window. Unlike a window declared with
+    /// <see cref="UI.ShowWindow"/>, it is independent of this window's lifetime and stays open if this window closes;
+    /// when an <see cref="App"/> session is running, it is tracked alongside the application's other windows.
+    /// </summary>
+    /// <param name="description">What to open.</param>
+    public WindowHost OpenWindow(Window description)
+    {
+        ArgumentNullException.ThrowIfNull(description);
+        WindowHost host = Open(_platform, description);
+        App.TrackWindow(host);
+        return host;
+    }
+
     /// <summary>Opens a window whose tree is built in <paramref name="parentScope"/>.</summary>
     internal static WindowHost Open(IPlatform platform, Window description, Scope? parentScope)
     {

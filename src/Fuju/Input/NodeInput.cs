@@ -66,6 +66,12 @@ internal sealed class NodeInput
     /// <summary>The node's own key-release behaviour, after <see cref="KeyUp"/>.</summary>
     public Action<KeyEventArgs>? BehaviorKeyUp;
     public Action<ScrollEventArgs>? Scroll;
+
+    /// <summary>True once any node has registered a preview-scroll handler, avoiding ancestor walks otherwise.</summary>
+    public static bool HasPreviewScroll;
+
+    /// <summary>Preview scroll handlers that run root-to-target before bubbling <see cref="Scroll"/> handlers.</summary>
+    public Action<ScrollEventArgs>? PreviewScroll;
     public Action<bool>? FocusChanged;
 
     /// <summary>Context requests that reach the node; see <c>.OnContextRequested(...)</c>.</summary>

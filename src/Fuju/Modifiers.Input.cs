@@ -255,6 +255,21 @@ public static partial class InputModifiers
         return node;
     }
 
+    /// <summary>
+    /// Calls a handler for wheel and trackpad scrolling on the way down from the root to the node under the pointer
+    /// before normal bubbling (<see cref="OnScroll{T}"/>) runs. Set <see cref="ScrollEventArgs.Handled"/> to consume the
+    /// event before descendants scroll (for example <c>Control</c> + wheel zoom over an inner scrollable container).
+    /// Disabled nodes are skipped.
+    /// </summary>
+    public static T OnPreviewScroll<T>(this T node, Action<ScrollEventArgs> handler)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        NodeInput.HasPreviewScroll = true;
+        NodeInput.Of(node).PreviewScroll += handler;
+        return node;
+    }
+
     // ---- Cursor ----
 
     /// <summary>

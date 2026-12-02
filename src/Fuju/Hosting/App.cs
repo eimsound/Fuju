@@ -395,6 +395,15 @@ public abstract partial class App
                 QuitIfIdle();
         }
 
+        /// <summary>Registers an independently opened window with the running session so closing it participates in application lifetime.</summary>
+        public void TrackWindow(WindowHost host)
+        {
+            if (_stopping || _stopped || _windows.Contains(host))
+                return;
+            host.Closed += OnWindowClosed;
+            _windows.Add(host);
+        }
+
         private void RequestAnyFrame()
         {
             if (_windows.Count > 0)
