@@ -1,0 +1,174 @@
+# Packs every Fuju package on the system that can build it, checks the set, and publishes it to nuget.org.
+#
+# Started by hand (Actions > Release > Run workflow) or by pushing a version tag. The version is the repository's
+# FujuVersionPrefix (Directory.Build.props) with a suffix: by hand, the suffix given ("preview.1"), none with
+# "release", or the repository's "dev" with neither; from a tag, v<prefix> is the release and v<prefix>-<suffix> a
+# preview, and the tag must match the prefix. By hand, nothing is published unless "publish" is ticked: the run stops
+# after the packages are made and checked, and they are kept as the run's "packages" artifact. Publishing needs the
+# repository secret NUGET_API_KEY.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      suffix:
+        description: Version suffix for a preview, such as preview.1 (empty for a release or a dev build)
+        type: string
+        default: ''
+      release:
+        description: A release, without a suffix (FujuRelease=true)
+        type: boolean
+        default: false
+      publish:
+        description: Publish to nuget.org (otherwise only pack and check)
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    outputs:
+      properties: ${{ steps.version.outputs.properties }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Work out the version
+        id: version
+        env:
+          SUFFIX: ${{ inputs.suffix }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          prefix=$(sed -n 's:.*<FujuVersionPrefix>\(.*\)</FujuVersionPrefix>.*:\1:p' Directory.Build.props)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag=${GITHUB_REF_NAME#v}
+            case "$tag" in
+              "$prefix") SUFFIX="" RELEASE=true ;;
+              "$prefix"-*) SUFFIX=${tag#"$prefix"-} RELEASE=false ;;
+              *) echo "::error::Tag $GITHUB_REF_NAME does not match FujuVersionPrefix $prefix"; exit 1 ;;
+            esac
+          fi
+          if [ -n "$SUFFIX" ] && [ "$RELEASE" = true ]; then echo "::error::Give a suffix or release, not both"; exit 1; fi
+          if [ -n "$SUFFIX" ]; then properties="-p:VersionSuffix=$SUFFIX" version=$prefix-$SUFFIX
+          elif [ "$RELEASE" = true ]; then properties="-p:FujuRelease=true" version=$prefix
+          else properties="" version=$prefix-dev
+          fi
+          echo "properties=$properties" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
+
+  pack:
+    name: Pack on ${{ matrix.system }}
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - system: Linux x64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            projects: Fuju.Linux.slnx
+          - system: Linux arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            projects: src/Fuju.Native
+          - system: Windows
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            projects: src/Fuju.Windows src/Fuju.Native
+          - system: macOS
+            runner: xcode-27
+            target: aarch64-apple-darwin
+            projects: src/Fuju.Apple src/Fuju.Native
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the native library's build tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev
+
+      - name: Install the Metal toolchain
+        if: runner.os == 'macOS'
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: ./.github/actions/native
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Pack
+        shell: bash
+        run: |
+          for project in ${{ matrix.projects }}; do
+            dotnet pack "$project" -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.target }}
+          path: artifacts/package/release/*
+          if-no-files-found: error
+
+  check:
+    name: Check the packages
+    needs: [version, pack]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+
+      # The packages Fuju publishes, each once, at the version worked out above, packed from this commit.
+      - name: Check the set, the version and the commit
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          expected="Fuju Fuju.Fluent Fuju.Apple Fuju.Windows Fuju.Linux Fuju.Testing Fuju.Icons.Fluent Fuju.Sdk
+            Fuju.Templates Fuju.Native.osx-arm64 Fuju.Native.win-x64 Fuju.Native.linux-x64 Fuju.Native.linux-arm64"
+          cd packages
+          ls -l
+          for id in $expected; do echo "$id.$VERSION.nupkg"; done | sort > expected.txt
+          ls *.nupkg | sort > actual.txt
+          diff expected.txt actual.txt || { echo "::error::The packages differ from the expected set (< expected, > made)"; exit 1; }
+          for package in *.nupkg; do
+            nuspec=$(unzip -p "$package" '*.nuspec')
+            echo "$nuspec" | grep -q "<version>$VERSION</version>" || { echo "::error::$package: not version $VERSION"; exit 1; }
+            echo "$nuspec" | grep -q "commit=\"$GITHUB_SHA\"" || { echo "::error::$package: not from commit $GITHUB_SHA"; exit 1; }
+          done
+          rm expected.txt actual.txt
+          { echo "| Package | Bytes |"; echo "|---|---:|"; for f in *; do echo "| $f | $(stat -c %s "$f") |"; done; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packages/*
+
+  publish:
+    name: Publish to nuget.org
+    needs: [version, check]
+    if: github.ref_type == 'tag' || inputs.publish
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
+      # The image's .NET SDK pushes; dotnet nuget push sends each package's .snupkg beside it to the symbol server.
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          [ -n "$NUGET_API_KEY" ] || { echo "::error::The repository secret NUGET_API_KEY is not set"; exit 1; }
+          dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
