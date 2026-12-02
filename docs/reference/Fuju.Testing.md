@@ -327,6 +327,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 - `SystemAppearance Appearance { get; init; }`: The system appearance the platform reports at start (light by default); see `UITest.Appearance`.
 - `TimeSpan FrameInterval { get; init; }`: The time between display refreshes: between the frames `UITest.AdvanceTime` delivers and the step of `TestWindow.Frame`. 16 ms by default, about 60 Hz and a whole number of milliseconds, so that animation values at each frame come out exact.
 - `TimeSpan Timeout { get; init; }`: How long `UITest.RunUntilIdle` and `UITest.RunUntil` wait for work on other threads before they fail; 10 seconds by default. Only a broken test reaches it.
+- `bool HasWindowButtons { get; init; }`: Whether the platform's windows have buttons (`IPlatform.HasWindowButtons`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
 - `float Scale { get; init; }`: Device pixels per logical pixel of the windows; 1 by default.
 - `int MaxTextureSize { get; init; }`: The largest texture size of the default software renderer; 8192 by default.
 
@@ -355,6 +356,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `bool BehavesAsMacOS { get; set; }`: Whether the platform behaves as macOS: the application runs on after its last window closes, and has a Dock (`IPlatform.RunsWithoutWindows`, `IPlatform.HasDock`). `false` by default, as on Windows and Linux.
 - `bool CanOpenUris { get; set; }`: (Inherited documentation.)
 - `bool HasDock { get; }`: (Inherited documentation.)
+- `bool HasWindowButtons { get; }`: (Inherited documentation.)
 - `bool ObservesQuitRequests { get; }`: Whether the core is routing the system's quit requests to the application (a window that asks before closing is open).
 - `bool ObservesReopenRequests { get; }`: Whether the core is routing the system's requests to show the application to its hidden windows (a window has been hidden).
 - `bool OpensContextMenuOnRelease { get; set; }`: (Inherited documentation.)

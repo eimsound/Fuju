@@ -417,6 +417,20 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
+    public void ACustomTitleBarDrawsNoWindowButtonsWhereWindowsHaveNone()
+    {
+        bool systemDraws = false;
+        using var ui = UITest.Mount(new Window("T", new Size(400, 100), () => Stack().Width(10).Height(10).Opacity(() =>
+        {
+            systemDraws = AppWindow.Current.SystemDrawsWindowButtons;
+            return 1;
+        }))
+        { TitleBar = TitleBarStyle.Custom }, new TestOptions { HasWindowButtons = false });
+
+        Assert.IsTrue(systemDraws);
+    }
+
+    [TestMethod]
     public void TheWindowButtonsOffsetIsTrackedAndMovesTheButtonsOfAnOpenWindow()
     {
         Point seen = default;

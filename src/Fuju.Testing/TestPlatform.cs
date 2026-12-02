@@ -79,6 +79,9 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
     public KeyModifiers PrimaryModifier { get; set; }
 
     /// <inheritdoc/>
+    public bool HasWindowButtons => _options.HasWindowButtons;
+
+    /// <inheritdoc/>
     /// <remarks>Settable, so that a test can act as Windows (<see langword="true"/>) or as the other systems.</remarks>
     public bool OpensContextMenuOnRelease { get; set; }
 

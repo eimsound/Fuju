@@ -221,7 +221,8 @@ public sealed partial class AppWindow
     /// <summary>
     /// Whether the system draws the window's buttons (close, minimise, maximise): always with the system's title bar, and
     /// with a custom one where the system keeps its own (macOS). Where it is <see langword="false"/>, a custom title bar
-    /// draws them itself with <c>.WindowButton(...)</c>. Tracked.
+    /// draws them itself with <c>.WindowButton(...)</c>. <see langword="true"/> also where windows have no such buttons
+    /// (Android, iOS), so that a custom title bar draws none there. Tracked.
     /// </summary>
     public bool SystemDrawsWindowButtons => Get(ref _systemDrawsButtons);
 
@@ -278,7 +279,7 @@ public sealed partial class AppWindow
         }
 
         Set(ref _titleBarInsets, insets);
-        Set(ref _systemDrawsButtons, !custom || !controls.IsEmpty);
+        Set(ref _systemDrawsButtons, !custom || !controls.IsEmpty || !host.Platform.HasWindowButtons);
     }
 
     /// <summary>

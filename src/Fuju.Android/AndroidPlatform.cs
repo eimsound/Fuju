@@ -77,6 +77,9 @@ public sealed class AndroidPlatform : IPlatform, IDisposable
     public KeyModifiers PrimaryModifier => KeyModifiers.Control;
 
     /// <inheritdoc/>
+    public bool HasWindowButtons => false;
+
+    /// <inheritdoc/>
     public ScrollProfile WheelScrollProfile => ScrollProfile.Windows;
 
     /// <inheritdoc/>

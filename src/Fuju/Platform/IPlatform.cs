@@ -927,6 +927,14 @@ public interface IPlatform
     bool RunsWithoutWindows => false;
 
     /// <summary>
+    /// Whether windows have buttons (close, minimise, maximise): <see langword="true"/>, the default, on desktop systems;
+    /// <see langword="false"/> on Android and iOS, where a window fills its screen and the system closes it. Without
+    /// them, <see cref="AppWindow.SystemDrawsWindowButtons"/> is <see langword="true"/>, so that a custom title bar draws
+    /// none.
+    /// </summary>
+    bool HasWindowButtons => true;
+
+    /// <summary>
     /// Whether the system has a Dock in which an application may be shown or not (macOS); see
     /// <see cref="SetShowsInDock"/>. The default is <see langword="false"/>.
     /// </summary>
