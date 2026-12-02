@@ -36,6 +36,19 @@
     <SupportedOSPlatformVersion Condition="'$(SupportedOSPlatformVersion)' == '' and '$(_FujuAppPlatform)' == 'android'">30.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="'$(SupportedOSPlatformVersion)' == '' and '$(_FujuAppPlatform)' == 'ios'">27.0</SupportedOSPlatformVersion>
     <PublishAot Condition="'$(Configuration)' != 'Release'">false</PublishAot>
+    <!--
+      No Resource class in the application's namespace: a Fuju application has no Android resources to name, and the
+      class would hide Fuju.Resource from the application's code.
+    -->
+    <AndroidGenerateResourceDesigner Condition="'$(AndroidGenerateResourceDesigner)' == ''">false</AndroidGenerateResourceDesigner>
   </PropertyGroup>
+
+  <!--
+    The workloads' implicit usings bring in their own toolkits' names (Android.Widget.Button and Scroller, UIKit's
+    types), which an application written once for every system does not use and which clash with Fuju's.
+  -->
+  <ItemGroup Condition="'$(_FujuAppPlatform)' == 'android' or '$(_FujuAppPlatform)' == 'ios'">
+    <Using Remove="Android.App;Android.Widget;Android.OS.Bundle;CoreGraphics;Foundation;UIKit" />
+  </ItemGroup>
 
 </Project>
