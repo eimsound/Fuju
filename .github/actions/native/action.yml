@@ -12,7 +12,7 @@ runs:
   steps:
     - name: Restore the native library
       id: cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
           native/out/${{ inputs.target }}
@@ -46,7 +46,7 @@ runs:
     # Saved as soon as it is built, so that a later failing step does not lose it.
     - name: Save the native library
       if: steps.cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
           native/out/${{ inputs.target }}
