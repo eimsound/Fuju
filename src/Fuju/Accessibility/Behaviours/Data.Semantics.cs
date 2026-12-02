@@ -105,3 +105,29 @@ public sealed partial class TreeViewItemSemantics : ISemanticBehaviour
         }
     }
 }
+
+public sealed partial class ListViewSemantics : ISemanticBehaviour
+{
+    void ISemanticBehaviour.Describe(SemanticsBuilder semantics) =>
+        semantics.Role(SemanticRole.List).Multiselectable(SelectionMode == SelectionMode.Multiple);
+
+    bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
+}
+
+public sealed partial class ListViewItemSemantics : ISemanticBehaviour
+{
+    void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
+    {
+        (int position, int size) = PositionInSet;
+        semantics.Role(SemanticRole.ListItem).PositionInSet(position, size).Selected(IsSelected)
+            .Actions(SemanticActions.Click);
+    }
+
+    bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)
+    {
+        if (request.Action != SemanticAction.Click)
+            return false;
+        Select();
+        return true;
+    }
+}

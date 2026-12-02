@@ -734,7 +734,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         SemanticRole.Button or SemanticRole.DefaultButton or SemanticRole.CheckBox or SemanticRole.Switch or SemanticRole.RadioButton or
             SemanticRole.Link or SemanticRole.MenuItem or SemanticRole.MenuItemCheckBox or SemanticRole.MenuItemRadio or SemanticRole.Tab or
             SemanticRole.ListBoxOption or SemanticRole.Heading or SemanticRole.ColumnHeader or SemanticRole.RowHeader or SemanticRole.Cell or
-            SemanticRole.GridCell or SemanticRole.Tooltip or SemanticRole.DisclosureTriangle or SemanticRole.TreeItem => true,
+            SemanticRole.GridCell or SemanticRole.Tooltip or SemanticRole.DisclosureTriangle or SemanticRole.TreeItem or SemanticRole.ListItem => true,
         _ => false,
     };
 
