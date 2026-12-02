@@ -1,7 +1,8 @@
 name: Native library
 description: >
-  Builds Fuju's native library for one target and its -notext variant (native/build.sh) into native/out/, or restores
-  both from the cache when nothing they are built from has changed.
+  Builds Fuju's native library for one target and its -notext variant (native/build.sh) into native/out/, on macOS also
+  the -images variant the tests link (tests/Fuju.Native.Tests), or restores them from the cache when nothing they are
+  built from has changed.
 inputs:
   target:
     description: The Rust target, such as x86_64-unknown-linux-gnu.
@@ -15,7 +16,7 @@ runs:
       with:
         path: |
           native/out/${{ inputs.target }}
-          native/out/variants/${{ inputs.target }}-notext
+          native/out/variants/${{ inputs.target }}-*
         key: native-${{ inputs.target }}-${{ hashFiles('native/Cargo.toml', 'native/Cargo.lock', 'native/rust-toolchain.toml', 'native/build.sh', 'native/fetch.sh', 'native/patches/**', 'native/fuju-native/**', 'native/include/**') }}
 
     - name: Install the Rust toolchain of rust-toolchain.toml
@@ -31,6 +32,10 @@ runs:
       run: |
         sh native/build.sh "${{ inputs.target }}"
         sh native/build.sh "${{ inputs.target }}" notext
+        if [ "${{ inputs.target }}" = aarch64-apple-darwin ]; then
+          FEATURES=macos,image-jpeg,image-webp,image-gif OUT=native/out/variants/aarch64-apple-darwin-images \
+            sh native/build.sh aarch64-apple-darwin
+        fi
 
     # Saved as soon as it is built, so that a later failing step does not lose it.
     - name: Save the native library
@@ -39,5 +44,5 @@ runs:
       with:
         path: |
           native/out/${{ inputs.target }}
-          native/out/variants/${{ inputs.target }}-notext
+          native/out/variants/${{ inputs.target }}-*
         key: ${{ steps.cache.outputs.cache-primary-key }}
