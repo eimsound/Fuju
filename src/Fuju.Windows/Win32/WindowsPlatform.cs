@@ -32,7 +32,7 @@ namespace Fuju.Windows;
 /// stops the message loop and is rethrown, with its original stack trace, by <see cref="Run"/>.
 /// </para>
 /// </remarks>
-public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformTrayIcons, IPlatformNotifications, IDisposable
+public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IDisposable
 {
     /// <summary>Posted to the message window to deliver the ready callback of <see cref="Run"/>.</summary>
     private const uint MessageReady = User32.WM_APP + 1;
@@ -274,6 +274,22 @@ public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch,
 
     /// <summary>The notifications, once one has been shown; for tests.</summary>
     internal Win32Notifications? Notifications => _notifications as Win32Notifications;
+
+    /// <inheritdoc/>
+    public bool CanOpenUris => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>ShellExecuteExW</c> opens it in the program registered for the scheme, without UI of the shell's own when
+    /// none is; the task is complete when it is returned. See <see cref="Win32UriLauncher"/>.
+    /// </remarks>
+    public Task<bool> OpenUriAsync(Uri uri, IPlatformWindow? owner)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        RequireUiThread();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return Win32UriLauncher.Open(uri, owner?.NativeHandle ?? 0);
+    }
 
     /// <inheritdoc />
     /// <remarks>Answered by each window's <c>WM_QUERYENDSESSION</c> (<c>Win32Window.Session.cs</c>).</remarks>

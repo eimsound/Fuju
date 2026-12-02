@@ -34,9 +34,31 @@ internal struct ICONINFO
     public nint Color;
 }
 
+/// <summary><c>SHELLEXECUTEINFOW</c>, with the union of <c>hIcon</c> and <c>hMonitor</c> as <see cref="IconOrMonitor"/>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct SHELLEXECUTEINFOW
+{
+    public uint Size;
+    public uint Mask;
+    public nint Window;
+    public char* Verb;
+    public char* File;
+    public char* Parameters;
+    public char* Directory;
+    public int Show;
+    public nint InstApp;
+    public void* IdList;
+    public char* Class;
+    public nint ClassKey;
+    public uint HotKey;
+    public nint IconOrMonitor;
+    public nint Process;
+}
+
 /// <summary>
 /// The notification area's functions (<c>Shell_NotifyIconW</c>) and what a tray icon needs besides: icons made from
-/// pixels, the message Explorer broadcasts when the taskbar is created, and the foreground switch before a menu.
+/// pixels, the message Explorer broadcasts when the taskbar is created, and the foreground switch before a menu. And
+/// <c>ShellExecuteExW</c>, which opens a URI in the program registered for its scheme.
 /// </summary>
 /// <remarks>
 /// Every function here exists on Windows 10, so all are bound directly: <c>ChangeWindowMessageFilterEx</c> since
@@ -60,9 +82,14 @@ internal static unsafe partial class Shell32
     internal const uint MSGFLT_ALLOW = 1;
     internal const int SM_CXSMICON = 49;
     internal const int SM_MENUDROPALIGNMENT = 40;
+    internal const uint SEE_MASK_FLAG_NO_UI = 0x00000400;
+    internal const int SW_SHOWNORMAL = 1;
 
     [LibraryImport(Libraries.Shell32)]
     internal static partial int Shell_NotifyIconW(uint message, NOTIFYICONDATAW* data);
+
+    [LibraryImport(Libraries.Shell32)]
+    internal static partial int ShellExecuteExW(SHELLEXECUTEINFOW* info);
 
     [LibraryImport(Libraries.User32)]
     internal static partial uint RegisterWindowMessageW(char* name);
