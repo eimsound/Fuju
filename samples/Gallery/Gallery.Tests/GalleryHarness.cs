@@ -26,15 +26,16 @@ internal static class GalleryHarness
     public static readonly Size WindowSize = new(1280, 840);
 
     /// <summary>
-    /// The image decoder the tests use: the decoders of Fuju's native library where it has them (Linux, and macOS's
-    /// "images" variant). Windows' library has none (the application decodes with WIC on the real platform), and a
-    /// Native AOT test executable binds the decoder's functions directly, so on Windows the type must not be referenced.
+    /// The image decoder the tests use: Fuju's native library decoders on Linux and macOS's "images" variant,
+    /// and WIC on Windows.
     /// </summary>
-    public static Fuju.Imaging.IImageDecoder? ImageDecoder =>
+    public static Fuju.Imaging.IImageDecoder ImageDecoder =>
 #if FUJU_NATIVE_IMAGE_DECODERS
         new Fuju.Imaging.NativeImageDecoder();
+#elif FUJU_WINDOWS_IMAGE_DECODER
+        new Fuju.Windows.Imaging.WicDecoder();
 #else
-        null;
+        throw new PlatformNotSupportedException("No image decoder for this platform.");
 #endif
 
     /// <summary>

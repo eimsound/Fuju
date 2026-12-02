@@ -16,24 +16,12 @@ public sealed class MediaLayoutTests
         return (ui, state);
     }
 
-    /// <summary>The shell with an image decoder: Fuju's own (PNG in C#; JPEG, GIF and WebP through the native library).</summary>
     private static (UITest Ui, AppState State) OpenWithImages(string page)
     {
         AppState state = null!;
         UITest ui = UITest.Mount(() => new GalleryShell(state = GalleryHarness.NewState()), GalleryHarness.WindowSize, new TestOptions { ImageDecoder = GalleryHarness.ImageDecoder });
         GalleryHarness.Show(ui, state, page);
         return (ui, state);
-    }
-
-    /// <summary>Inconclusive when a load failed only because the test process cannot load Fuju's native library.</summary>
-    private static void SkipWithoutNativeLibrary(ImageNode image)
-    {
-        if (GalleryHarness.ImageDecoder is null && image.LoadState == ImageLoadState.Failed)
-            Assert.Inconclusive("No image decoder on this system's test platform (Windows decodes with WIC in the application).");
-        if (image.LoadError is DllNotFoundException || image.LoadError?.InnerException is DllNotFoundException)
-            Assert.Inconclusive("Fuju's native library is not linked into this test process (JPEG, GIF, WebP and SVG need it).");
-        if (image.LoadError is EntryPointNotFoundException || image.LoadError?.InnerException is EntryPointNotFoundException)
-            Assert.Inconclusive("This system's native library has no image decoders (Windows decodes with WIC in the application, which the test platform does not use).");
     }
 
     [TestMethod]
@@ -45,10 +33,8 @@ public sealed class MediaLayoutTests
             ImageNode png = ui.FindAll<ImageNode>()[0];
             ImageNode jpeg = ui.FindAll<ImageNode>()[1];
             ui.RunUntil(() => png.LoadState is ImageLoadState.Loaded or ImageLoadState.Failed && jpeg.LoadState is ImageLoadState.Loaded or ImageLoadState.Failed);
-            SkipWithoutNativeLibrary(png);
             Assert.AreEqual(ImageLoadState.Loaded, png.LoadState, png.LoadError?.Message);
             Assert.AreEqual(new Size(320, 200), png.NaturalSize);
-            SkipWithoutNativeLibrary(jpeg);
             Assert.AreEqual(ImageLoadState.Loaded, jpeg.LoadState, jpeg.LoadError?.Message);
             Assert.AreEqual(new Size(320, 200), jpeg.NaturalSize, "The JPEG is stored on its side with EXIF orientation 6.");
         }
@@ -83,7 +69,6 @@ public sealed class MediaLayoutTests
                 ui.RunUntil(() => each.LoadState is ImageLoadState.Loaded or ImageLoadState.Failed);
             }
 
-            SkipWithoutNativeLibrary(ui.FindAll<ImageNode>()[0]);
             foreach (ImageNode image in ui.FindAll<ImageNode>())
                 Assert.AreEqual(ImageLoadState.Loaded, image.LoadState, image.LoadError?.ToString());
             Assert.AreEqual(new Size(160, 96), ui.FindAll<ImageNode>()[1].NaturalSize);
@@ -129,8 +114,6 @@ public sealed class MediaLayoutTests
     [TestMethod]
     public void APreloadedPictureShowsAtOnceAndFadesInFromNothing()
     {
-        if (GalleryHarness.ImageDecoder is null)
-            Assert.Inconclusive("No image decoder on this system's test platform (Windows decodes with WIC in the application).");
         (UITest ui, _) = Open("images");
         using (ui)
         {

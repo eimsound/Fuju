@@ -21,12 +21,14 @@
     <FujuNativeRequired>true</FujuNativeRequired>
     <FujuNativeVariant Condition="$([MSBuild]::IsOSPlatform('OSX'))">images</FujuNativeVariant>
     <DefineConstants Condition="!$([MSBuild]::IsOSPlatform('Windows'))">$(DefineConstants);FUJU_NATIVE_IMAGE_DECODERS</DefineConstants>
+    <DefineConstants Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(DefineConstants);FUJU_WINDOWS_IMAGE_DECODER</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../Gallery/Gallery.csproj" />
     <ProjectReference Include="../../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
     <ProjectReference Include="../../../src/Fuju.Testing/Fuju.Testing.csproj" />
+    <ProjectReference Condition="$([MSBuild]::IsOSPlatform('Windows'))" Include="../../../src/Fuju.Windows/Fuju.Windows.csproj" />
     <Using Include="Fuju" />
   </ItemGroup>
 
