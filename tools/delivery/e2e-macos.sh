@@ -153,11 +153,12 @@ run plutil -lint "$app/Contents/Info.plist"
 ok "$(du -sk "$app" | cut -f1) KB bundle, $(stat -f %z "$zip") bytes zipped"
 
 step "launch the bundle and find its window"
+run swiftc -O -o "$work/window-of" "$root/tools/delivery/window-of.swift"
 open -g -n "$app"
 found=""
 for i in 1 2 3 4 5 6 7 8 9 10; do
     sleep 0.5
-    found=$(swift "$root/tools/delivery/window-of.swift" Hello 2>>"$log" || true)
+    found=$("$work/window-of" Hello 2>>"$log" || true)
     [ -n "$found" ] && break
 done
 pkill -x Hello || true
@@ -170,7 +171,7 @@ runner=$!
 found=""
 for i in $(seq 1 60); do
     sleep 0.5
-    found=$(swift "$root/tools/delivery/window-of.swift" Hello 2>>"$log" || true)
+    found=$("$work/window-of" Hello 2>>"$log" || true)
     [ -n "$found" ] && break
 done
 pkill -x Hello || true
