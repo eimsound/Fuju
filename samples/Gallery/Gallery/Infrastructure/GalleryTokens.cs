@@ -15,6 +15,12 @@ public static class GalleryTokens
     /// <summary>The navigation pane's width when it shows icons only.</summary>
     public const float CompactPaneWidth = 48;
 
+    /// <summary>
+    /// Below this window width (a phone, a narrow window) the pane leaves the page the whole width and opens over it
+    /// (WinUI NavigationView's minimal mode, from its compact threshold).
+    /// </summary>
+    public const float NarrowWindowWidth = 640;
+
     /// <summary>The title bar's height.</summary>
     public const float TitleBarHeight = 48;
 
