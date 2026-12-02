@@ -54,6 +54,13 @@ public sealed partial class GalleryShell(AppState state) : Component
                 CloseOverlay();
         });
 
+        // The results of a search are in the pane: in a narrow window, typing one opens it.
+        Effect.Start(() =>
+        {
+            if (state.Search.Length > 0 && Narrow())
+                OpenOverlay();
+        });
+
         return Column(
                 new TitleBar(state, _search, TogglePane, Narrow),
                 Stack(
@@ -99,12 +106,19 @@ public sealed partial class GalleryShell(AppState state) : Component
             if (_overlay.Target > 0)
                 CloseOverlay();
             else
-                _ = _overlay.AnimateTo(Math.Min(GalleryTokens.PaneWidth, _window.Size.Width - GalleryTokens.CompactPaneWidth), PaneOpenMotion);
+                OpenOverlay();
             return;
         }
 
         state.Settings.PaneOpen = !state.Settings.PaneOpen;
         _ = _pane.AnimateTo(PaneWidth(state), state.Settings.PaneOpen ? PaneOpenMotion : PaneCloseMotion);
+    }
+
+    private void OpenOverlay()
+    {
+        float width = Math.Min(GalleryTokens.PaneWidth, _window.Size.Width - GalleryTokens.CompactPaneWidth);
+        if (_overlay.Target != width)
+            _ = _overlay.AnimateTo(width, PaneOpenMotion);
     }
 
     private void CloseOverlay()
