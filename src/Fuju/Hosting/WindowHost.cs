@@ -84,6 +84,11 @@ public sealed partial class WindowHost : IWindowEvents
 
     private Node? _hovered;
     private Node? _captured;
+
+    // A touch moves focus when it lifts as a tap, not when it lands: a touch that becomes a scroll (CancelPress) or
+    // is cancelled moves none, so starting a scroll on a text box neither focuses it nor brings up the keyboard.
+    private bool _touchFocusPending;
+    private Node? _touchFocusTarget;
     private uint _capturedPointerId;
     private byte _capturedPointerType; // Stored as byte of PointerType to avoid enum equality helpers (FUJU0204).
     private IPointerTracker? _tracker; // What follows the pointer during the current press, if anything.
@@ -616,7 +621,17 @@ public sealed partial class WindowHost : IWindowEvents
                     _pressClickCount = pointerEvent.ClickCount;
                 }
 
-                Input.OnPointerPressed(hit);
+                if (isTouch)
+                {
+                    _touchFocusPending = true;
+                    _touchFocusTarget = hit;
+                    Input.OnTouchDown();
+                }
+                else
+                {
+                    Input.OnPointerPressed(hit);
+                }
+
                 if (pressed && _captured == hit && PointerTracking.Find(hit, out Node? owner) is { } tracker)
                 {
                     _tracker = tracker;
@@ -631,6 +646,14 @@ public sealed partial class WindowHost : IWindowEvents
             {
                 if (_captured is not null && !IsCapturedPointer(pointerEvent))
                     break;
+                if (isTouch && _touchFocusPending)
+                {
+                    Node? target = _touchFocusTarget;
+                    _touchFocusPending = false;
+                    _touchFocusTarget = null;
+                    Input.OnPointerPressed(target);
+                }
+
                 Node? hit = HitTest(pointerEvent.Position);
                 Node? clicked = null;
                 if (_captured is not null)
@@ -684,6 +707,9 @@ public sealed partial class WindowHost : IWindowEvents
                 {
                     break;
                 }
+
+                _touchFocusPending = false;
+                _touchFocusTarget = null;
 
                 UpdatePressed(null);
                 _captured = null;
@@ -1140,6 +1166,8 @@ public sealed partial class WindowHost : IWindowEvents
     /// </summary>
     internal void OnSubtreeRemoving(Node subtree, Node parent)
     {
+        if (_touchFocusTarget is { } touchTarget && subtree.IsAncestorOrSelf(touchTarget))
+            _touchFocusTarget = parent;
         Input.OnSubtreeRemoving(subtree, parent);
 
         if (subtree.IsAncestorOrSelf(_hovered))
@@ -1173,6 +1201,8 @@ public sealed partial class WindowHost : IWindowEvents
     /// <summary>Ends the current press as if the platform had cancelled it: nothing is clicked when it is released.</summary>
     public void CancelPress()
     {
+        _touchFocusPending = false;
+        _touchFocusTarget = null;
         if (_captured is null && _tracker is null)
             return;
         UpdatePressed(null);

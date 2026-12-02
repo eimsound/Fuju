@@ -170,6 +170,24 @@ The user selects by dragging, double-clicking a word, triple-clicking a paragrap
 in UTF-16 code units. The caret moves by whole characters (grapheme clusters), and in visual order in text that
 mixes directions.
 
+With a finger, a tap focuses the box and puts the caret where the finger lifted, and a double tap selects a word. A
+touch that moves on becomes a scroll of what is around the box: it neither focuses the box nor selects. A long press
+selects the word under the finger and opens the edit menu.
+
+## The edit menu
+
+A secondary click (a `Control`-click on macOS), the menu key or `Shift`+`F10`, or a long press opens the edit menu:
+Cut, Copy, Paste, Undo and Select All, each available when it can apply (a password box cuts and copies nothing). A
+secondary click outside the selection first moves the caret there. A context menu you give the box yourself with
+`.ContextMenu(...)` takes its place. The item names come from `ControlStrings` (`Cut`, `Copy`, `Paste`, `Undo`,
+`SelectAll`).
+
+## The on-screen keyboard
+
+On iOS and Android the system keyboard comes up when the user taps a box or when your code calls `Focus()` on one.
+It does not come up when focus returns to a box by itself, after the focused element went away, nor when `Tab`
+moves to one (there is a physical keyboard then). Focus moving away from every text box puts it away.
+
 ## Clipboard
 
 Copy, cut and paste use the system's keys (`Ctrl`+`C`, `X`, `V` on Windows and Linux, `⌘C`, `⌘X`, `⌘V` on macOS)
@@ -408,7 +426,6 @@ A rewritten value replaces the box's text as a binding does, which clears its un
 
 ## Not done yet
 
-- No context menu on text boxes.
 - No rich text editing or spell checking (rich text editing is deferred on the roadmap).
 - The maximum length is not exposed to screen readers: neither UI Automation's value pattern nor AccessKit has
   such a property.

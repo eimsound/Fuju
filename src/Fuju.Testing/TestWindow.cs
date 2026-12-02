@@ -110,6 +110,9 @@ public partial class TestWindow : IPlatformWindow
     /// <summary>How many times the core set the text input state.</summary>
     public int TextInputChanges { get; private set; }
 
+    /// <summary>How many times the core asked for the on-screen keyboard (<see cref="IPlatformWindow.ShowSoftKeyboard"/>).</summary>
+    public int SoftKeyboardRequests { get; private set; }
+
     /// <inheritdoc/>
     public void RequestFrame()
     {
@@ -331,6 +334,9 @@ public partial class TestWindow : IPlatformWindow
         TextInput = state;
         TextInputChanges++;
     }
+
+    /// <inheritdoc/>
+    public void ShowSoftKeyboard() => SoftKeyboardRequests++;
 
     /// <inheritdoc/>
     public virtual void Close()

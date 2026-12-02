@@ -657,6 +657,8 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string Clear { get; init; }`: The accessible label for a clear action (`"Clear"`).
 - `string Close { get; init; }`: The default close button label on info bars and short-form dialogs (`"Close"`).
 - `string CloseTab { get; init; }`: The accessible name of a tab's close button (`"Close Tab"`).
+- `string Copy { get; init; }`: The edit menu's item that copies the selected text (`"Copy"`).
+- `string Cut { get; init; }`: The edit menu's item that cuts the selected text (`"Cut"`).
 - `string Decrease { get; init; }`: The accessible name of a number box's decrement button (`"Decrease"`).
 - `string Delete { get; init; }`: The accessible name of a text box's clear button (`"Delete"`).
 - `string First { get; init; }`: The accessible name of a pager's first-page button (`"First"`).
@@ -669,12 +671,14 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string Next { get; init; }`: The accessible name of a pager's next button (`"Next"`).
 - `string Of { get; init; }`: The word joining the page selector and total page count in `PagerControl` (`"of"`).
 - `string Page { get; init; }`: The label shown before the page selector in `PagerControl` (`"Page"`).
+- `string Paste { get; init; }`: The edit menu's item that pastes text (`"Paste"`).
 - `string Previous { get; init; }`: The accessible name of a pager's previous button (`"Previous"`).
 - `string ProgressBusy { get; init; }`: The accessible status description of an indeterminate progress bar or ring (`"Busy"`).
 - `string ProgressError { get; init; }`: The accessible status description of an errored progress bar (`"Error"`).
 - `string ProgressPaused { get; init; }`: The accessible status description of a paused progress bar (`"Paused"`).
 - `string Restore { get; init; }`: The accessible name of a window's restore button (`"Restore"`).
 - `string Search { get; init; }`: The default accessible name or placeholder of a search input (`"Search"`).
+- `string SelectAll { get; init; }`: The edit menu's item that selects all the text (`"Select All"`).
 - `string Settings { get; init; }`: The default label of a navigation settings item (`"Settings"`).
 - `string ShowPassword { get; init; }`: The accessible name of a password box's reveal button (`"Show Password"`).
 - `string SortedAscending { get; init; }`: The accessible description of a column sorted ascending (`"Sorted ascending"`).
@@ -682,6 +686,7 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string ToggleOff { get; init; }`: The toggle switch's default label while off (`"Off"`).
 - `string ToggleOn { get; init; }`: The toggle switch's default label while on (`"On"`).
 - `string ToggleSwitchRole { get; init; }`: The role description announced for a toggle switch (`"toggle switch"`).
+- `string Undo { get; init; }`: The edit menu's item that undoes the last edit (`"Undo"`).
 
 
 ## CornerRadii

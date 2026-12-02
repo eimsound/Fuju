@@ -579,6 +579,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `int FrameRequests { get; }`: How many times the core asked for a frame while none was pending.
 - `int FramesDelivered { get; }`: The number of frames delivered.
 - `int MaterialRequests { get; }`: How many material requests the core sent.
+- `int SoftKeyboardRequests { get; }`: How many times the core asked for the on-screen keyboard (`IPlatformWindow.ShowSoftKeyboard`).
 - `int StateRequests { get; }`: How many times the core asked for a state.
 - `int TextInputChanges { get; }`: How many times the core set the text input state.
 - `int VisibilityRequests { get; }`: How many times the core hid or showed the window.
@@ -640,6 +641,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `void SetTitle(string title)`: (Inherited documentation.)
 - `void SetVisible(bool visible)`: (Inherited documentation.)
 - `void SetWindowButtonsOffset(Point offset)`: (Inherited documentation.)
+- `void ShowSoftKeyboard()`: (Inherited documentation.)
 - `void SimulateRendererReset()`: Simulates a lost device: the renderer's textures lose their contents (`TestRenderer.LoseContents`) and the window reports it (`IWindowEvents.OnRendererReset`), as a platform does after its renderer moved to a new device. The core writes everything it draws again in the next frame.
 - `void SimulateRendererResetAtNextUpload()`: As `TestWindow.SimulateRendererReset`, but at the renderer's next texture upload, in the middle of whatever frame makes it: the rest of that frame draws from textures the core has not written again yet.
 - `void Type(string text)`: Delivers committed text, as typing or an input method does.

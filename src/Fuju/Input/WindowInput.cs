@@ -98,20 +98,45 @@ internal sealed class WindowInput
     // ---- Focus ----
 
     /// <summary>Programmatic focus; see <see cref="Node.Focus"/>.</summary>
-    public bool Focus(Node node) => SetFocus(node, FocusOrigin.Program) && _focused == node;
+    public bool Focus(Node node)
+    {
+        bool moves = _focused != node;
+        if (!SetFocus(node, FocusOrigin.Program) || _focused != node)
+            return false;
+        if (moves)
+            RequestKeyboard();
+        return true;
+    }
 
     /// <summary>Clears focus.</summary>
     public void ClearFocus() => SetFocus(null, FocusOrigin.Program);
 
     /// <summary>Moves focus to the next or previous node in traversal order, as <c>Tab</c> does.</summary>
     /// <returns>Whether anything could take focus.</returns>
-    public bool MoveFocus(bool backward) => MoveFocus(backward, FocusOrigin.Program);
+    public bool MoveFocus(bool backward)
+    {
+        Node? before = _focused;
+        if (!MoveFocus(backward, FocusOrigin.Program))
+            return false;
+        if (_focused != before)
+            RequestKeyboard(); // As Focus does: a flyout that opens on a form asks for the keyboard for its first field.
+        return true;
+    }
 
     /// <summary>
     /// Focus that a press gives to a node other than the nearest focusable one it landed in: a selection area takes it
     /// from a scroller inside it. Not shown as keyboard focus, and nothing scrolls.
     /// </summary>
-    public bool FocusFromPointer(Node node) => SetFocus(node, FocusOrigin.Pointer) && _focused == node;
+    public bool FocusFromPointer(Node node)
+    {
+        if (!SetFocus(node, FocusOrigin.Pointer) || _focused != node)
+            return false;
+        RequestKeyboard();
+        return true;
+    }
+
+    /// <summary>A touch landed: what is focused from now on shows no keyboard focus visual, though focus has not moved yet.</summary>
+    public void OnTouchDown() => _keyboardModality = false;
 
     /// <summary>A primary press on <paramref name="hit"/>: focus follows it.</summary>
     public void OnPointerPressed(Node? hit)
@@ -122,6 +147,7 @@ internal sealed class WindowInput
             if (CanFocus(node))
             {
                 SetFocus(node, FocusOrigin.Pointer);
+                RequestKeyboard();
                 return;
             }
         }
@@ -713,6 +739,13 @@ internal sealed class WindowInput
     {
         if (_focused is ITextInputTarget)
             UpdateTextInput();
+    }
+
+    /// <summary>The user or the program put focus on an element that takes text: the on-screen keyboard may show.</summary>
+    private void RequestKeyboard()
+    {
+        if (_window is not null && _focused is ITextInputTarget && _textState.IsActive)
+            _window.ShowSoftKeyboard();
     }
 
     private void UpdateTextInput()

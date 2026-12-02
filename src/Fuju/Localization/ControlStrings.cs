@@ -39,6 +39,21 @@ public sealed class ControlStrings
     /// <summary>The accessible name of a text box's clear button (<c>"Delete"</c>).</summary>
     public string Delete { get; init; } = "Delete";
 
+    /// <summary>The edit menu's item that cuts the selected text (<c>"Cut"</c>).</summary>
+    public string Cut { get; init; } = "Cut";
+
+    /// <summary>The edit menu's item that copies the selected text (<c>"Copy"</c>).</summary>
+    public string Copy { get; init; } = "Copy";
+
+    /// <summary>The edit menu's item that pastes text (<c>"Paste"</c>).</summary>
+    public string Paste { get; init; } = "Paste";
+
+    /// <summary>The edit menu's item that undoes the last edit (<c>"Undo"</c>).</summary>
+    public string Undo { get; init; } = "Undo";
+
+    /// <summary>The edit menu's item that selects all the text (<c>"Select All"</c>).</summary>
+    public string SelectAll { get; init; } = "Select All";
+
     /// <summary>The accessible name of a password box's reveal button (<c>"Show Password"</c>).</summary>
     public string ShowPassword { get; init; } = "Show Password";
 

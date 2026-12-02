@@ -113,6 +113,10 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         input.HasCursor = true;
         input.Cursor = CursorShape.Text;
         input.Scroll += OnScrollWheel;
+        _ownerScope = Scope.Current;
+        _editMenuHandler = OnContextRequested;
+        input.ContextRequested += _editMenuHandler;
+        ContextRequests.Install();
     }
 
     /// <summary>
@@ -1087,6 +1091,9 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         if (!IsEffectivelyEnabled || _editor.IsComposing)
             return;
         PrepareForInput();
+        _touchPress = pointerEvent.PointerType == PointerType.Touch;
+        if (_touchPress && pointerEvent.ClickCount < 2)
+            return; // A touch places the caret when it lifts as a tap; one that becomes a scroll changes nothing.
         Point local = ToView(pointerEvent.Position);
         int index = _editor.HitTest(local, out bool upstream, _scrollY);
         int clicks = Math.Max(1, pointerEvent.ClickCount);
@@ -1127,11 +1134,18 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     bool IPointerTracker.PointerReleased(Point position)
     {
+        if (_touchPress && !_dragging)
+            PlaceCaretAt(position);
+        _touchPress = false;
         _dragging = false;
         return false; // A selection drag still lets the release click, as before.
     }
 
-    void IPointerTracker.PointerCancelled() => _dragging = false;
+    void IPointerTracker.PointerCancelled()
+    {
+        _touchPress = false;
+        _dragging = false;
+    }
 
     private (int Start, int End) ParagraphRange(int index) => _editor.IsMultiline ? _editor.ParagraphAt(index) : (0, _editor.Document.Length);
 

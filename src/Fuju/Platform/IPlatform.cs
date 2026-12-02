@@ -631,6 +631,17 @@ public interface IPlatformWindow : IDisposable
     }
 
     /// <summary>
+    /// Asks for the on-screen keyboard while text input is active: the user pressed an element that takes text, or the
+    /// program focused one. The core calls it after <see cref="SetTextInput"/> has made text input active. Focus that
+    /// comes back by itself (after the focused element went away) and focus moved with <c>Tab</c> do not ask, so the
+    /// keyboard does not cover the window unasked; activating text input shows no keyboard on its own. The default does
+    /// nothing, as on a system whose keyboard is a physical one.
+    /// </summary>
+    void ShowSoftKeyboard()
+    {
+    }
+
+    /// <summary>
     /// During <see cref="IWindowEvents.OnKey"/> for a key press, while text input is active: has the system's text
     /// handling interpret that press now, as it would once <c>OnKey</c> returned unhandled, and report what it makes of
     /// it before this returns: text through <see cref="IWindowEvents.OnTextInput"/>, compositions through the composition
