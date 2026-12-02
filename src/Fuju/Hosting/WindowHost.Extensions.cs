@@ -443,11 +443,17 @@ public sealed partial class WindowHost
             return false;
         }
 
+        /// <summary>
+        /// Whether a press on a node both dismisses the popups and reaches the node (WinUI's
+        /// <c>OverlayInputPassThroughElement</c>): a text box's selection handle, taken while its edit menu is open.
+        /// </summary>
         private bool PressDismisses(in PointerEvent pointerEvent)
         {
             if (pointerEvent.Kind == PointerEventKind.Down)
             {
                 bool dismissed = Popups is { HasOpen: true } layer && layer.DismissForPress();
+                if (dismissed && IActsForFocusedNode.IsIn(host.HitTest(pointerEvent.Position)))
+                    return false; // Dismissed, and the press goes on to what it landed on.
                 if (dismissed)
                 {
                     // Its release is swallowed too, unless the press came from a popup's margin: that popup is gone with
@@ -693,5 +699,24 @@ public sealed partial class WindowHost
                 }
             }
         }
+    }
+}
+
+/// <summary>
+/// A node that floats above the window for the focused node, such as a text box's selection handle: a press on it reaches
+/// it even when the press light-dismisses the window's popups, and leaves focus where it is.
+/// </summary>
+internal interface IActsForFocusedNode
+{
+    /// <summary>Whether <paramref name="hit"/> is such a node or inside one.</summary>
+    static bool IsIn(Node? hit)
+    {
+        for (Node? node = hit; node is not null; node = node.Parent)
+        {
+            if (node is IActsForFocusedNode)
+                return true;
+        }
+
+        return false;
     }
 }

@@ -391,6 +391,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private void OnEditorTextChanged()
     {
+        HideHandles();
         InvalidateLayout();
         UpdateButton();
         _revealCaret = true;
@@ -439,6 +440,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private void OnEditorSelectionChanged()
     {
+        if (!_editor.HasSelection)
+            HideHandles();
         _blinker.Restart();
         _revealCaret = true;
         InvalidateSelectionChunks();
@@ -782,6 +785,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             _revealInAncestors = false;
             Scroller.BringIntoView(_caret);
         }
+
     }
 
     /// <summary>Makes the chunk nodes those of chunks <paramref name="c0"/> to <paramref name="c1"/>, in order, reusing nodes.</summary>
@@ -916,6 +920,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private void OnFocusChanged(bool focused)
     {
+        if (!focused)
+            HideHandles();
         if (focused)
         {
             if (InteractionState is { IsFocusVisible: true })
@@ -980,6 +986,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     {
         if (args.Kind != KeyEventKind.Down || _editor.IsComposing || args.Handled)
             return;
+        HideHandles();
         _editor.KeyBindings = EditingKeyBindings.For(args.Host.Input.PrimaryModifier);
         PrepareForInput();
         bool matched = _editor.KeyBindings.TryMatch(args.Event, out EditBinding binding);
@@ -1094,6 +1101,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _touchPress = pointerEvent.PointerType == PointerType.Touch;
         if (_touchPress && pointerEvent.ClickCount < 2)
             return; // A touch places the caret when it lifts as a tap; one that becomes a scroll changes nothing.
+        HideHandles();
         Point local = ToView(pointerEvent.Position);
         int index = _editor.HitTest(local, out bool upstream, _scrollY);
         int clicks = Math.Max(1, pointerEvent.ClickCount);
@@ -1111,6 +1119,11 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _dragAnchorStart = start;
         _dragAnchorEnd = end;
         _editor.Select(start, end);
+        if (_touchPress)
+        {
+            _dragging = false; // A finger's double tap selects the word; its handles, not the finger, change that.
+            ShowHandles();
+        }
     }
 
     void IPointerTracker.PointerMoved(Point position)

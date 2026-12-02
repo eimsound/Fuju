@@ -20,6 +20,11 @@ public sealed partial class TextEditorNode
     {
         if (!ReferenceEquals(InteractionState?.Input?.ContextRequested, _editMenuHandler) || !IsEffectivelyEnabled)
             return;
+        if (_draggedHandle is not null)
+        {
+            e.Handled = true; // A finger resting on a handle is not a long press on the text.
+            return;
+        }
 
         if (e.Position is { } at)
         {
@@ -35,6 +40,8 @@ public sealed partial class TextEditorNode
                 (int start, int end) = _editor.WordAt(index);
                 _editor.Select(start, end);
             }
+            if (e.Source == ContextRequestSource.Hold)
+                ShowHandles();
             else if (!inSelection)
             {
                 _editor.Select(index, index, upstream);
@@ -44,8 +51,16 @@ public sealed partial class TextEditorNode
         _editMenu ??= CreateEditMenu();
         if (e.Source == ContextRequestSource.Hold && e.Position is { } finger)
         {
-            // Below the caret's line (the one under the finger), not under the finger: the selection it made stays in
-            // sight. The menu goes no lower than the box.
+            // Below the handles, which stay free to take; without them (the long press was in a selection already
+            // ended out of sight) below the caret's line, the one under the finger, no lower than the box: the selection
+            // it made stays in sight.
+            if (TryGetHandleTip(start: false, out Point tip))
+            {
+                _editMenu.OpenAt(new Point(finger.X, tip.Y + SelectionHandle.DropSize));
+                e.Handled = true;
+                return;
+            }
+
             Rect box = BoundsInWindow;
             float scale = Size.Height > 0 ? box.Height / Size.Height : 1f;
             float lineBottom = box.Y + (((ITextInputTarget)this).CaretBounds.Bottom * scale);

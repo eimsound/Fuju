@@ -142,6 +142,8 @@ internal sealed class WindowInput
     public void OnPointerPressed(Node? hit)
     {
         _keyboardModality = false;
+        if (IActsForFocusedNode.IsIn(hit))
+            return;
         for (Node? node = hit; node is not null; node = node.Parent)
         {
             if (CanFocus(node))

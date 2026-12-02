@@ -115,7 +115,8 @@ public sealed class TextTouchTests
         Assert.AreEqual((6, 11), field.Selection, "the word under the finger");
         Assert.HasCount(1, ui.Window.Popups, "the edit menu");
         Rect anchor = ui.Window.Popups[0].Request.Anchor;
-        Assert.IsTrue(anchor.Y > at.Y && anchor.Y <= box.Bottom, $"the menu opens below the line, inside the box: {anchor}");
+        Assert.IsGreaterThanOrEqualTo(UITest.CenterOf(field.Handles!.Value.End).Y, anchor.Y, "the menu opens below the handles, which it leaves free");
+        Assert.IsLessThan(box.Bottom + 40, anchor.Y, "and no lower");
         Touch(ui.Window, PointerEventKind.Up, at);
         ui.Settle();
         Assert.AreEqual((6, 11), field.Selection, "lifting the finger keeps the selection");
@@ -124,6 +125,51 @@ public sealed class TextTouchTests
         CollectionAssert.AreEqual(new[] { "Cut", "Copy", "Paste", "Undo", "Select All" }, items.Select(i => i.Text).ToArray());
         Assert.IsTrue(items[1].IsEnabled!(), "Copy, with a selection");
         Assert.IsFalse(items[3].IsEnabled!(), "Undo, with nothing to undo");
+    }
+
+    [TestMethod]
+    public void TheHandlesOfALongPressSelectionMoveItsEndsWithoutScrollingThePage()
+    {
+        TextEditorNode field = null!;
+        using Harness ui = Harness.Open(
+            () => Column(ScrollView(Column(field = TextField("hello brave world").Width(260), Stack().Height(600))).Height(200)),
+            width: 300, height: 300);
+        Rect box = field.BoundsInWindow;
+        float left = box.X + field.ResolvedPadding.Left, middle = box.Y + (box.Height / 2);
+
+        // A long press on "brave" selects it and shows a handle below each end.
+        Touch(ui.Window, PointerEventKind.Down, new Point(left + (8 * 7), middle));
+        ui.Window.Wait(TimeSpan.FromMilliseconds(600));
+        ui.Pump();
+        Touch(ui.Window, PointerEventKind.Up, new Point(left + (8 * 7), middle));
+        ui.Settle();
+        Assert.AreEqual((6, 11), field.Selection);
+        (Node start, Node end) = field.Handles!.Value;
+        Assert.IsGreaterThan(middle, start.BoundsInWindow.Y, "below the line");
+        Assert.AreEqual(left + (6 * 7), start.BoundsInWindow.X + ((start.Size.Width + 22) / 2), 0.5f, "its point at the selection's start");
+
+        // Dragging the end's handle to the end of "world" extends the selection; the page does not scroll.
+        ScrollViewNode scroll = (ScrollViewNode)field.Parent!.Parent!;
+        Point grab = UITest.CenterOf(end);
+        Assert.AreSame(end, ui.Host.HitTest(grab), "the handle is above what follows the box, not under it");
+        Touch(ui.Window, PointerEventKind.Down, grab);
+        Touch(ui.Window, PointerEventKind.Move, new Point(grab.X + 20, grab.Y + 30));
+        Touch(ui.Window, PointerEventKind.Move, new Point(left + (17 * 7) + 2, grab.Y + 30));
+        Assert.AreEqual((6, 17), field.Selection, "the press reached the handle through the open edit menu");
+        Assert.AreEqual(0, scroll.ScrollOffset.Y, "the drag moved the handle, not the page");
+
+        // A handle never passes the other: dragged far to the start, the end keeps one character.
+        Touch(ui.Window, PointerEventKind.Move, new Point(box.X, grab.Y));
+        Assert.AreEqual((6, 7), field.Selection);
+        Touch(ui.Window, PointerEventKind.Up, new Point(box.X, grab.Y));
+        ui.Settle();
+        Assert.IsTrue(MenuBehaviour.Of(field)!.IsOpen, "the edit menu comes back when the handle is let go");
+        Assert.IsTrue(field.IsFocused, "and the box keeps focus");
+
+        // A key press is not a finger: the handles go.
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowRight));
+        ui.Settle();
+        Assert.IsNull(field.Handles);
     }
 
     [TestMethod]

@@ -172,7 +172,9 @@ mixes directions.
 
 With a finger, a tap focuses the box and puts the caret where the finger lifted, and a double tap selects a word. A
 touch that moves on becomes a scroll of what is around the box: it neither focuses the box nor selects. A long press
-selects the word under the finger and opens the edit menu.
+selects the word under the finger and opens the edit menu. A selection made with a finger (a long press or a double
+tap) has a handle below each end, above the rest of the window; dragging one moves that end, and letting it go brings
+the edit menu back. A key, a click or another selection takes the handles away.
 
 ## The edit menu
 
