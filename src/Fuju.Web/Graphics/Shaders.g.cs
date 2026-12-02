@@ -6,7 +6,8 @@
 // sha256 54d1504d4a98c667b2e1abfe4ebc2a792e86af7bb551366465b7110ccba8d1a3 transport_texture.wgsl
 // sha256 4c278ad1729391d23fae028da5c5c031dc2f97a785ea871d5ed4cb3b94a1cddd blur.wgsl
 // sha256 331f1ec842f2b04909576188bd398e692037947e7c992974c7385d526247af76 readback.wgsl
-// sha256 774912dd7b9ab93a1662771851aedd61c55bbcc3561f07e3c256ca40e9834173 GenerateShaders.cs
+// sha256 748bf85ce8452fdbfd006b7ede0ff6b046718042ac21f980bf67e79f7ef4078b yuv.wgsl
+// sha256 24ad47a62df7554b994f3a0475d3fe43f0278c3efe44e1a77c7153eb1c7f9070 GenerateShaders.cs
 
 namespace Fuju.Web.Graphics;
 
@@ -723,6 +724,36 @@ return vec4<f32>(textureLoad(source, p, 0).rgb, 1.0);
 }
 let a = textureLoad(source, vec2<i32>(p.x - width, p.y), 0).a;
 return vec4<f32>(a, a, a, 1.0);
+}
+"""u8;
+
+    /// <summary>yuv.wgsl: NV12 planes to opaque RGBA conversion pass, for WebGPU. UTF-8, not NUL-terminated.</summary>
+    public static ReadOnlySpan<byte> YuvWgsl => """
+struct YuvUniforms {
+inverse_size: vec2<f32>,
+reserved0: f32,
+reserved1: f32,
+row0: vec4<f32>,
+row1: vec4<f32>,
+row2: vec4<f32>,
+}
+@group(0) @binding(0) var<uniform> yuv: YuvUniforms;
+@group(0) @binding(1) var luma_texture: texture_2d<f32>;
+@group(0) @binding(2) var chroma_texture: texture_2d<f32>;
+@group(0) @binding(3) var yuv_sampler: sampler;
+@vertex
+fn yuv_vertex(@builtin(vertex_index) vertex_id: u32) -> @builtin(position) vec4<f32> {
+let corner = vec2<f32>(f32(vertex_id & 1u), f32((vertex_id >> 1u) & 1u));
+return vec4<f32>(corner * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
+}
+@fragment
+fn yuv_fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+let uv = position.xy * yuv.inverse_size;
+let luma = textureSampleLevel(luma_texture, yuv_sampler, uv, 0.0).r;
+let chroma = textureSampleLevel(chroma_texture, yuv_sampler, uv, 0.0).rg;
+let ycbcr = vec4<f32>(luma, chroma, 1.0);
+let rgb = vec3<f32>(dot(yuv.row0, ycbcr), dot(yuv.row1, ycbcr), dot(yuv.row2, ycbcr));
+return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 """u8;
 
@@ -8215,6 +8246,71 @@ void main() {
     }
     vec4 _e63 = sum_1;
     _fs2p_location0 = (_e63 / vec4(float((taps * taps))));
+    return;
+}
+"""u8;
+
+    /// <summary>yuv_vertex in GLSL ES 3.00. UTF-8, not NUL-terminated.</summary>
+    public static ReadOnlySpan<byte> YuvVertexGlsl => """
+#version 300 es
+
+precision highp float;
+precision highp int;
+
+struct YuvUniforms {
+    vec2 inverse_size;
+    float reserved0_;
+    float reserved1_;
+    vec4 row0_;
+    vec4 row1_;
+    vec4 row2_;
+};
+
+void main() {
+    uint vertex_id = uint(gl_VertexID);
+    vec2 corner = vec2(float((vertex_id & 1u)), float(((vertex_id >> 1u) & 1u)));
+    gl_Position = vec4(((corner * vec2(2.0, -2.0)) + vec2(-1.0, 1.0)), 0.0, 1.0);
+    return;
+}
+"""u8;
+
+    /// <summary>yuv_fragment in GLSL ES 3.00. UTF-8, not NUL-terminated.</summary>
+    public static ReadOnlySpan<byte> YuvFragmentGlsl => """
+#version 300 es
+
+precision highp float;
+precision highp int;
+
+struct YuvUniforms {
+    vec2 inverse_size;
+    float reserved0_;
+    float reserved1_;
+    vec4 row0_;
+    vec4 row1_;
+    vec4 row2_;
+};
+layout(std140) uniform YuvUniforms_block_0Fragment { YuvUniforms _group_0_binding_0_fs; };
+
+uniform highp sampler2D _group_0_binding_1_fs;
+
+uniform highp sampler2D _group_0_binding_2_fs;
+
+layout(location = 0) out vec4 _fs2p_location0;
+
+void main() {
+    vec4 position = gl_FragCoord;
+    vec2 _e4 = _group_0_binding_0_fs.inverse_size;
+    vec2 uv = (position.xy * _e4);
+    vec4 _e9 = textureLod(_group_0_binding_1_fs, vec2(uv), 0.0);
+    float luma = _e9.x;
+    vec4 _e14 = textureLod(_group_0_binding_2_fs, vec2(uv), 0.0);
+    vec2 chroma = _e14.xy;
+    vec4 ycbcr = vec4(luma, chroma, 1.0);
+    vec4 _e20 = _group_0_binding_0_fs.row0_;
+    vec4 _e24 = _group_0_binding_0_fs.row1_;
+    vec4 _e28 = _group_0_binding_0_fs.row2_;
+    vec3 rgb = vec3(dot(_e20, ycbcr), dot(_e24, ycbcr), dot(_e28, ycbcr));
+    _fs2p_location0 = vec4(clamp(rgb, vec3(0.0), vec3(1.0)), 1.0);
     return;
 }
 """u8;

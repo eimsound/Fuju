@@ -36,7 +36,7 @@ string shaderDir = Path.GetFullPath(args[0]);
 string naga = args[1];
 string output = Path.GetFullPath(args[2]);
 string self = Path.GetFullPath(args[3]);
-string[] inputNames = ["fuju_common.wgsl", "transport_storage.wgsl", "transport_texture.wgsl", "blur.wgsl", "readback.wgsl"];
+string[] inputNames = ["fuju_common.wgsl", "transport_storage.wgsl", "transport_texture.wgsl", "blur.wgsl", "readback.wgsl", "yuv.wgsl"];
 
 string Read(string name) => File.ReadAllText(Path.Combine(shaderDir, name)).Replace("\r\n", "\n");
 
@@ -45,6 +45,7 @@ string storage = common + "\n" + Read("transport_storage.wgsl");
 string texture = common + "\n" + Read("transport_texture.wgsl");
 string blurSource = Read("blur.wgsl");
 string readback = Read("readback.wgsl");
+string yuvSource = Read("yuv.wgsl");
 
 string temp = Path.Combine(Path.GetTempPath(), "fuju-shaders-" + Environment.ProcessId.ToString());
 Directory.CreateDirectory(temp);
@@ -54,11 +55,13 @@ try
     string texturePath = Write("texture.wgsl", texture);
     string blurPath = Write("blur.wgsl", blurSource);
     string readbackPath = Write("readback.wgsl", readback);
+    string yuvPath = Write("yuv.wgsl", yuvSource);
 
     Naga(storagePath);
     Naga("--capabilities", "none", texturePath);
     Naga("--capabilities", "none", blurPath);
     Naga(readbackPath);
+    Naga("--capabilities", "none", yuvPath);
     if (StripComments(texture).Contains("var<storage", StringComparison.Ordinal))
         throw new InvalidOperationException("The texture transport variant declares a storage buffer.");
 
@@ -66,9 +69,11 @@ try
     string storageShipped = StripComments(storage);
     string blurShipped = StripComments(blurSource);
     string readbackShipped = StripComments(readback);
+    string yuvShipped = StripComments(yuvSource);
     Naga(Write("storage.min.wgsl", storageShipped));
     Naga(Write("blur.min.wgsl", blurShipped));
     Naga(Write("readback.min.wgsl", readbackShipped));
+    Naga(Write("yuv.min.wgsl", yuvShipped));
 
     string Glsl(string module, string entryPoint, string extension)
     {
@@ -95,6 +100,8 @@ try
         ("FullscreenVertexGlsl", blurPath, "fullscreen_vertex", ".vert"),
         ("BlurFragmentGlsl", blurPath, "blur_fragment", ".frag"),
         ("DownsampleFragmentGlsl", blurPath, "downsample_fragment", ".frag"),
+        ("YuvVertexGlsl", yuvPath, "yuv_vertex", ".vert"),
+        ("YuvFragmentGlsl", yuvPath, "yuv_fragment", ".frag"),
     ];
 
     Match width = Regex.Match(texture, @"const instance_texture_width: u32 = (\d+)u;");
@@ -117,6 +124,7 @@ try
     Literal(sb, "WebGpuWgsl", "fuju_common.wgsl with transport_storage.wgsl, for WebGPU.", storageShipped);
     Literal(sb, "BlurWgsl", "blur.wgsl: backdrop blur, downsampling, copies and mipmaps, for WebGPU.", blurShipped);
     Literal(sb, "ReadbackWgsl", "readback.wgsl: the WebGPU renderer's read-back pass.", readbackShipped);
+    Literal(sb, "YuvWgsl", "yuv.wgsl: NV12 planes to opaque RGBA conversion pass, for WebGPU.", yuvShipped);
     foreach ((string name, string module, string entry, string extension) in glsl)
         Literal(sb, name, entry + " in GLSL ES 3.00.", Glsl(module, entry, extension));
     sb.Append("}\n");

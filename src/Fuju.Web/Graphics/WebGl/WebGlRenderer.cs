@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Fuju.Graphics;
+using Fuju.Web.Interop;
 using static Fuju.Web.Graphics.WebGl.Gl;
 
 namespace Fuju.Web.Graphics.WebGl;
@@ -60,6 +61,7 @@ internal sealed unsafe class WebGlRenderer : IRenderer
     private const uint BlockUniforms = 0;
     private const uint BlockComposite = 1;
     private const uint BlockBlur = 2;
+    private const uint BlockYuv = 3;
 
     /// <summary>Offscreen targets are rounded up to a multiple of this, so that sizes repeat from frame to frame.</summary>
     private const int TargetGranularity = 64;
@@ -72,6 +74,9 @@ internal sealed unsafe class WebGlRenderer : IRenderer
     private readonly TextureTable _textures = new();
     private readonly LayerPlan _plan = new();
     private uint[] _glTextures = new uint[16];
+    private VideoObjects[] _video = new VideoObjects[16];
+    private int[] _dirtyVideos = new int[4];
+    private int _dirtyVideoCount;
     private PixelSize _size;
     private int _maxTextureSize;
     private bool _lost;
@@ -85,9 +90,11 @@ internal sealed unsafe class WebGlRenderer : IRenderer
     private Program _compositeProgram;
     private Program _blurProgram;
     private Program _downsampleProgram;
+    private Program _yuvProgram;
     private uint _uniformBuffer;
     private uint _compositeBuffer;
     private uint _blurBuffer;
+    private uint _yuvBuffer;
     private uint _vertexArray;
     private uint _linearSampler;
     private uint _transparent;
@@ -119,6 +126,14 @@ internal sealed unsafe class WebGlRenderer : IRenderer
     {
         public uint Handle;
         public int Rows;
+    }
+
+    private struct VideoObjects
+    {
+        public uint Luma;
+        public uint Chroma;
+        public float[]? Matrix;
+        public bool Dirty;
     }
 
     private struct PooledTarget
@@ -155,9 +170,9 @@ internal sealed unsafe class WebGlRenderer : IRenderer
     /// Creates a WebGL 2 context on the canvas with the given element id and a renderer on it. Returns
     /// <see langword="null"/> with the reason when the browser refuses the context.
     /// </summary>
-    internal static WebGlRenderer? ForCanvas(string canvasId, PixelSize size, bool hasSurface, out string reason)
+    internal static WebGlRenderer? ForCanvas(string canvasId, PixelSize size, bool hasSurface, out string reason, bool opaque = true)
     {
-        nint context = CreateContext(canvasId, out reason);
+        nint context = CreateContext(canvasId, opaque, out reason);
         return context <= 0 ? null : new WebGlRenderer(context, hasSurface, size);
     }
 
@@ -188,16 +203,22 @@ internal sealed unsafe class WebGlRenderer : IRenderer
     public bool SupportsMipmaps => true;
 
     /// <inheritdoc />
+    public bool SupportsVideoTextures => true;
+
+    /// <inheritdoc />
+    public bool SupportsExternalTexture(ExternalTextureKind kind) => kind == ExternalTextureKind.BrowserExternalImage;
+
+    /// <inheritdoc />
     public NativeGraphicsDevice NativeDevice =>
         _disposed || _lost ? default : new NativeGraphicsDevice(NativeGraphicsApi.WebGl2, _context, 0);
 
-    private static nint CreateContext(string canvasId, out string reason)
+    private static nint CreateContext(string canvasId, bool opaque, out string reason)
     {
         EmscriptenWebGLContextAttributes attributes;
         EmscriptenGl.emscripten_webgl_init_context_attributes(&attributes);
         attributes.MajorVersion = 2;
         attributes.MinorVersion = 0;
-        attributes.Alpha = 0;              // an opaque canvas, as a window is
+        attributes.Alpha = (byte)(opaque ? 0 : 1); // transparent surface for non-opaque popups
         attributes.Depth = 0;
         attributes.Stencil = 0;
         attributes.Antialias = 0;          // coverage comes from the shaders
@@ -322,9 +343,138 @@ internal sealed unsafe class WebGlRenderer : IRenderer
         {
             MakeCurrent();
             glDeleteTextures(1, &handle);
+            DeleteTexture(ref _video[texture.Value].Luma);
+            DeleteTexture(ref _video[texture.Value].Chroma);
         }
         _glTextures[texture.Value] = 0;
+        _video[texture.Value] = default;
         _textures.Remove(texture);
+    }
+
+    /// <inheritdoc />
+    public TextureId CreateVideoTexture(PixelSize size)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        int id = _textures.Add(size, TextureFormat.Rgba8Premultiplied, _maxTextureSize, mipmapped: false, isExternal: false, isVideo: true);
+        if (_glTextures.Length < _textures.Capacity)
+        {
+            Array.Resize(ref _glTextures, _textures.Capacity);
+            Array.Resize(ref _video, _textures.Capacity);
+        }
+        _glTextures[id] = 0;
+        _video[id] = new VideoObjects { Matrix = new float[12] };
+        if (!_lost)
+        {
+            MakeCurrent();
+            _glTextures[id] = CreateGlTexture(_textures.At(id));
+            CreateGlVideoPlanes(id, _textures.At(id));
+        }
+        return new TextureId((uint)id);
+    }
+
+    /// <inheritdoc />
+    public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ref TextureInfo entry = ref _textures.Get(texture);
+        if (!entry.IsVideo)
+            throw new ArgumentException("The texture is not a video texture.", nameof(texture));
+
+        int chromaWidth = (entry.Width + 1) / 2, chromaHeight = (entry.Height + 1) / 2;
+        if (lumaStride < entry.Width || luma.Length < (long)lumaStride * (entry.Height - 1) + entry.Width)
+            throw new ArgumentException("The luma plane is smaller than its rows and stride require.", nameof(luma));
+        if (chromaStride < chromaWidth * 2 || chroma.Length < (long)chromaStride * (chromaHeight - 1) + chromaWidth * 2)
+            throw new ArgumentException("The chroma plane is smaller than its rows and stride require.", nameof(chroma));
+
+        ref VideoObjects v = ref _video[texture.Value];
+        v.Matrix ??= new float[12];
+        colorimetry.ToRgbMatrix(v.Matrix);
+        if (_lost || v.Luma == 0 || v.Chroma == 0)
+            return;
+
+        MakeCurrent();
+        UploadGlPlane(v.Luma, luma, lumaStride, entry.Width, entry.Height, bytesPerTexel: 1, RED);
+        UploadGlPlane(v.Chroma, chroma, chromaStride, chromaWidth, chromaHeight, bytesPerTexel: 2, RG);
+        if (!v.Dirty)
+        {
+            v.Dirty = true;
+            if (_dirtyVideoCount == _dirtyVideos.Length)
+                Array.Resize(ref _dirtyVideos, _dirtyVideos.Length * 2);
+            _dirtyVideos[_dirtyVideoCount++] = (int)texture.Value;
+        }
+    }
+
+    /// <inheritdoc />
+    public TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!descriptor.IsValid)
+            throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
+        if (!SupportsExternalTexture(descriptor.Kind))
+            throw new NotSupportedException("Unsupported external texture kind for WebGL 2.");
+
+        TextureFormat format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm
+            ? TextureFormat.Rgba8
+            : TextureFormat.Rgba8Premultiplied;
+        int id = _textures.Add(new PixelSize(descriptor.Width, descriptor.Height), format, _maxTextureSize, mipmapped: false, isExternal: true);
+        if (_glTextures.Length < _textures.Capacity)
+        {
+            Array.Resize(ref _glTextures, _textures.Capacity);
+            Array.Resize(ref _video, _textures.Capacity);
+        }
+        _video[id] = default;
+        if (_lost)
+        {
+            _glTextures[id] = 0;
+            return new TextureId((uint)id);
+        }
+
+        MakeCurrent();
+        uint handle = CreateExternalGlTexture();
+        int status = Browser.fuju_web_external_image_upload_webgl(handle, (int)descriptor.Handle);
+        if (status == 0)
+        {
+            glDeleteTextures(1, &handle);
+            _textures.Remove(new TextureId((uint)id));
+            throw new ArgumentException("The external browser visual handle was not found.", nameof(descriptor));
+        }
+        _glTextures[id] = handle;
+        return new TextureId((uint)id);
+    }
+
+    /// <inheritdoc />
+    public void ReplaceExternalTexture(TextureId texture, in ExternalTextureDescriptor descriptor)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!descriptor.IsValid)
+            throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
+        if (!SupportsExternalTexture(descriptor.Kind))
+            throw new NotSupportedException("Unsupported external texture kind for WebGL 2.");
+
+        ref TextureInfo entry = ref _textures.Get(texture);
+        if (!entry.IsExternal)
+            throw new InvalidOperationException("Only external textures can be replaced via ReplaceExternalTexture.");
+        if (descriptor.Width > _maxTextureSize || descriptor.Height > _maxTextureSize)
+            throw new ArgumentOutOfRangeException(nameof(descriptor), "Texture dimensions must be between 1 and MaxTextureSize.");
+
+        entry.Width = descriptor.Width;
+        entry.Height = descriptor.Height;
+        entry.Format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm
+            ? TextureFormat.Rgba8
+            : TextureFormat.Rgba8Premultiplied;
+        if (_lost)
+            return;
+
+        MakeCurrent();
+        uint handle = _glTextures[texture.Value];
+        if (handle == 0)
+        {
+            handle = CreateExternalGlTexture();
+            _glTextures[texture.Value] = handle;
+        }
+        int status = Browser.fuju_web_external_image_upload_webgl(handle, (int)descriptor.Handle);
+        if (status == 0)
+            throw new ArgumentException("The external browser visual handle was not found.", nameof(descriptor));
     }
 
     /// <summary>The browser lost the context: every GL object is gone.</summary>
@@ -340,7 +490,27 @@ internal sealed unsafe class WebGlRenderer : IRenderer
         ForgetObjects();
         CreateObjects();
         for (int i = 1; i < _textures.Count; i++)
-            _glTextures[i] = _textures.At(i).Live ? CreateGlTexture(_textures.At(i)) : 0;
+        {
+            ref TextureInfo info = ref _textures.At(i);
+            if (!info.Live)
+            {
+                _glTextures[i] = 0;
+                continue;
+            }
+            if (info.IsExternal)
+            {
+                _glTextures[i] = CreateExternalGlTexture();
+            }
+            else if (info.IsVideo)
+            {
+                _glTextures[i] = CreateGlTexture(info);
+                CreateGlVideoPlanes(i, info);
+            }
+            else
+            {
+                _glTextures[i] = CreateGlTexture(info);
+            }
+        }
     }
 
     /// <summary>Deletes every GL object and the context.</summary>
@@ -357,12 +527,15 @@ internal sealed unsafe class WebGlRenderer : IRenderer
                 uint handle = _glTextures[i];
                 if (handle != 0)
                     glDeleteTextures(1, &handle);
+                DeleteTexture(ref _video[i].Luma);
+                DeleteTexture(ref _video[i].Chroma);
             }
             DeleteObjects();
         }
         EmscriptenGl.emscripten_webgl_destroy_context(_context);
         _textures.Clear();
         _glTextures = [];
+        _video = [];
     }
 
     private void MakeCurrent() => EmscriptenGl.emscripten_webgl_make_context_current(_context);
@@ -385,10 +558,12 @@ internal sealed unsafe class WebGlRenderer : IRenderer
         _compositeProgram = Link(Shaders.CompositeVertexGlsl, Shaders.CompositeFragmentGlsl, scene: true);
         _blurProgram = Link(Shaders.FullscreenVertexGlsl, Shaders.BlurFragmentGlsl, scene: false);
         _downsampleProgram = Link(Shaders.FullscreenVertexGlsl, Shaders.DownsampleFragmentGlsl, scene: false);
+        _yuvProgram = LinkYuv(Shaders.YuvVertexGlsl, Shaders.YuvFragmentGlsl);
 
         _uniformBuffer = CreateUniformBuffer(BlockUniforms, sizeof(Shaders.Uniforms));
         _compositeBuffer = CreateUniformBuffer(BlockComposite, sizeof(Shaders.CompositeUniforms));
         _blurBuffer = CreateUniformBuffer(BlockBlur, sizeof(Shaders.BlurUniforms));
+        _yuvBuffer = CreateUniformBuffer(BlockYuv, sizeof(Shaders.YuvUniforms));
 
         // No vertex attributes: corners come from gl_VertexID. WebGL 2 still wants a vertex array bound.
         uint vertexArray;
@@ -446,13 +621,14 @@ internal sealed unsafe class WebGlRenderer : IRenderer
     private void ForgetObjects()
     {
         _quadProgram = _spriteProgram = _shadowProgram = _underlineProgram = default;
-        _polySpriteProgram = _compositeProgram = _blurProgram = _downsampleProgram = default;
+        _polySpriteProgram = _compositeProgram = _blurProgram = _downsampleProgram = _yuvProgram = default;
         _quads = _sprites = _clips = _shadows = _underlines = _polySprites = _composites = default;
-        _uniformBuffer = _compositeBuffer = _blurBuffer = _vertexArray = _linearSampler = _transparent = 0;
+        _uniformBuffer = _compositeBuffer = _blurBuffer = _yuvBuffer = _vertexArray = _linearSampler = _transparent = 0;
         _framebuffer = _framebufferTexture = _passFramebuffer = 0;
         _framebufferSize = default;
         Array.Clear(_targets);
         _targetCount = 0;
+        _dirtyVideoCount = 0;
     }
 
     private void DeleteObjects()
@@ -469,11 +645,13 @@ internal sealed unsafe class WebGlRenderer : IRenderer
         for (int i = 0; i < _targetCount; i++)
             DeleteTexture(ref _targets[i].Texture);
         _targetCount = 0;
+        _dirtyVideoCount = 0;
         DeleteFramebuffer(ref _framebuffer);
         DeleteFramebuffer(ref _passFramebuffer);
         DeleteBuffer(ref _uniformBuffer);
         DeleteBuffer(ref _compositeBuffer);
         DeleteBuffer(ref _blurBuffer);
+        DeleteBuffer(ref _yuvBuffer);
         uint vertexArray = _vertexArray;
         glDeleteVertexArrays(1, &vertexArray);
         uint sampler = _linearSampler;
@@ -486,6 +664,7 @@ internal sealed unsafe class WebGlRenderer : IRenderer
         glDeleteProgram(_compositeProgram.Handle);
         glDeleteProgram(_blurProgram.Handle);
         glDeleteProgram(_downsampleProgram.Handle);
+        glDeleteProgram(_yuvProgram.Handle);
     }
 
     /// <summary>
@@ -542,6 +721,28 @@ internal sealed unsafe class WebGlRenderer : IRenderer
         return new Program { Handle = program, FirstInstance = firstInstance };
     }
 
+    private static Program LinkYuv(ReadOnlySpan<byte> vertexSource, ReadOnlySpan<byte> fragmentSource)
+    {
+        uint vertex = Compile(VERTEX_SHADER, vertexSource);
+        uint fragment = Compile(FRAGMENT_SHADER, fragmentSource);
+        uint program = glCreateProgram();
+        glAttachShader(program, vertex);
+        glAttachShader(program, fragment);
+        glLinkProgram(program);
+        int linked;
+        glGetProgramiv(program, LINK_STATUS, &linked);
+        glDeleteShader(vertex);
+        glDeleteShader(fragment);
+        if (linked == 0)
+            throw new InvalidOperationException("A WebGL 2 program failed to link: " + ProgramLog(program));
+
+        glUseProgram(program);
+        BindBlocks(program);
+        BindSampler(program, "_group_0_binding_1_fs\0"u8, UnitImage);
+        BindSampler(program, "_group_0_binding_2_fs\0"u8, UnitBackdrop);
+        return new Program { Handle = program, FirstInstance = -1 };
+    }
+
     private static void BindBlocks(uint program)
     {
         int count;
@@ -554,6 +755,7 @@ internal sealed unsafe class WebGlRenderer : IRenderer
             var text = new ReadOnlySpan<byte>(name, length);
             uint binding = text.StartsWith("CompositeUniforms_"u8) ? BlockComposite
                 : text.StartsWith("BlurUniforms_"u8) ? BlockBlur
+                : text.StartsWith("YuvUniforms_"u8) ? BlockYuv
                 : text.StartsWith("Uniforms_"u8) ? BlockUniforms
                 : throw new InvalidOperationException("Unknown uniform block " + Encoding.UTF8.GetString(text) + ".");
             glUniformBlockBinding(program, i, binding);
@@ -630,6 +832,108 @@ internal sealed unsafe class WebGlRenderer : IRenderer
         return texture;
     }
 
+    private static uint CreateExternalGlTexture()
+    {
+        uint texture;
+        glGenTextures(1, &texture);
+        glActiveTexture(TEXTURE0 + UnitImage);
+        glBindTexture(TEXTURE_2D, texture);
+        glTexParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, (int)LINEAR);
+        glTexParameteri(TEXTURE_2D, TEXTURE_MAG_FILTER, (int)LINEAR);
+        glTexParameteri(TEXTURE_2D, TEXTURE_WRAP_S, (int)CLAMP_TO_EDGE);
+        glTexParameteri(TEXTURE_2D, TEXTURE_WRAP_T, (int)CLAMP_TO_EDGE);
+        return texture;
+    }
+
+    private void CreateGlVideoPlanes(int id, in TextureInfo info)
+    {
+        _video[id].Luma = CreatePlaneTexture(R8, info.Width, info.Height);
+        _video[id].Chroma = CreatePlaneTexture(RG8, (info.Width + 1) / 2, (info.Height + 1) / 2);
+    }
+
+    private static uint CreatePlaneTexture(uint internalFormat, int width, int height)
+    {
+        uint texture;
+        glGenTextures(1, &texture);
+        glActiveTexture(TEXTURE0 + UnitImage);
+        glBindTexture(TEXTURE_2D, texture);
+        glTexStorage2D(TEXTURE_2D, 1, internalFormat, width, height);
+        glTexParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, (int)LINEAR);
+        glTexParameteri(TEXTURE_2D, TEXTURE_MAG_FILTER, (int)LINEAR);
+        glTexParameteri(TEXTURE_2D, TEXTURE_WRAP_S, (int)CLAMP_TO_EDGE);
+        glTexParameteri(TEXTURE_2D, TEXTURE_WRAP_T, (int)CLAMP_TO_EDGE);
+        return texture;
+    }
+
+    private static void UploadGlPlane(uint handle, ReadOnlySpan<byte> data, int stride, int width, int height, int bytesPerTexel, uint format)
+    {
+        glActiveTexture(TEXTURE0 + UnitImage);
+        glBindTexture(TEXTURE_2D, handle);
+        glPixelStorei(UNPACK_ALIGNMENT, 1);
+        int tightRow = width * bytesPerTexel;
+        if (stride == tightRow)
+        {
+            glPixelStorei(UNPACK_ROW_LENGTH, 0);
+            fixed (byte* bytes = data)
+                glTexSubImage2D(TEXTURE_2D, 0, 0, 0, width, height, format, UNSIGNED_BYTE, bytes);
+        }
+        else if (bytesPerTexel == 1 || (stride % bytesPerTexel) == 0)
+        {
+            glPixelStorei(UNPACK_ROW_LENGTH, stride / bytesPerTexel);
+            fixed (byte* bytes = data)
+                glTexSubImage2D(TEXTURE_2D, 0, 0, 0, width, height, format, UNSIGNED_BYTE, bytes);
+            glPixelStorei(UNPACK_ROW_LENGTH, 0);
+        }
+        else
+        {
+            glPixelStorei(UNPACK_ROW_LENGTH, 0);
+            byte[] packed = new byte[tightRow * height];
+            for (int row = 0; row < height; row++)
+                data.Slice(row * stride, tightRow).CopyTo(packed.AsSpan(row * tightRow, tightRow));
+            fixed (byte* bytes = packed)
+                glTexSubImage2D(TEXTURE_2D, 0, 0, 0, width, height, format, UNSIGNED_BYTE, bytes);
+        }
+        glPixelStorei(UNPACK_ALIGNMENT, 4);
+    }
+
+    private void ConvertDirtyVideos()
+    {
+        glBindVertexArray(_vertexArray);
+        glDisable(BLEND);
+        for (int i = 0; i < _dirtyVideoCount; i++)
+        {
+            int id = _dirtyVideos[i];
+            if (!_textures.IsLive((uint)id))
+                continue;
+            ref TextureInfo info = ref _textures.At(id);
+            ref VideoObjects v = ref _video[id];
+            if (!v.Dirty || _glTextures[id] == 0 || v.Luma == 0 || v.Chroma == 0 || v.Matrix is null)
+                continue;
+            v.Dirty = false;
+
+            BindTarget(new Target(_passFramebuffer, _glTextures[id], info.Width, info.Height));
+            Shaders.YuvUniforms uniforms = new()
+            {
+                InverseWidth = 1f / info.Width,
+                InverseHeight = 1f / info.Height,
+            };
+            for (int k = 0; k < 12; k++)
+                uniforms.Matrix[k] = v.Matrix[k];
+            glBindBuffer(UNIFORM_BUFFER, _yuvBuffer);
+            glBufferSubData(UNIFORM_BUFFER, 0, sizeof(Shaders.YuvUniforms), &uniforms);
+            glActiveTexture(TEXTURE0 + UnitImage);
+            glBindTexture(TEXTURE_2D, v.Luma);
+            glActiveTexture(TEXTURE0 + UnitBackdrop);
+            glBindTexture(TEXTURE_2D, v.Chroma);
+            glUseProgram(_yuvProgram.Handle);
+            glDrawArraysInstanced(TRIANGLE_STRIP, 0, 4, 1);
+            glBindTexture(TEXTURE_2D, 0);
+            glActiveTexture(TEXTURE0 + UnitImage);
+            glBindTexture(TEXTURE_2D, 0);
+        }
+        _dirtyVideoCount = 0;
+    }
+
     private static void DeleteTexture(ref uint handle)
     {
         if (handle == 0)
@@ -689,6 +993,8 @@ internal sealed unsafe class WebGlRenderer : IRenderer
     /// </summary>
     private void DrawScene(Target target, PixelSize size, Scene scene, Color clear, bool readable)
     {
+        if (_dirtyVideoCount > 0)
+            ConvertDirtyVideos();
         ReadOnlySpan<Batch> batches = scene.Batches;
         if (batches.Length > 0)
         {

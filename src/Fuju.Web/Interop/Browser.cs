@@ -64,6 +64,62 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_window_request_frame(int id);
 
+    /// <summary>Asks for one frame callback no earlier than <paramref name="delayMs"/> milliseconds from now.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_window_request_frame_after(int id, double delayMs);
+
+    /// <summary>
+    /// Reads the owner surface's viewport rectangle and the viewport dimensions into six doubles:
+    /// left, top, width, height, viewportWidth, viewportHeight.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_window_viewport_rect(int id, double* rect);
+
+    /// <summary>Creates a fixed-position popup overlay element and canvas, initially hidden.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_popup_create(int id, int ownerId, char* canvasId, int canvasIdLength,
+        double left, double top, double width, double height, int zIndex, double* metrics);
+
+    /// <summary>Repositions and resizes a popup overlay element and canvas.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_popup_move(int id, double left, double top, double width, double height, double* metrics);
+
+    /// <summary>Makes a popup visible after its first frame has been drawn.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_popup_show(int id);
+
+    /// <summary>Removes a popup's elements from the page.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_popup_destroy(int id);
+
+    /// <summary>Reads a setting from <c>localStorage</c> into scratch; returns char length or <c>-1</c>.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_storage_get(char* key, int keyLength);
+
+    /// <summary>Writes a setting into <c>localStorage</c>.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_storage_set(char* key, int keyLength, char* value, int valueLength);
+
+    /// <summary>Removes a setting from <c>localStorage</c>.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_storage_remove(char* key, int keyLength);
+
+    /// <summary>Reconciles the visually-hidden ARIA DOM mirror for a window from JSON.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_a11y_sync(int id, char* json, int jsonLength);
+
+    /// <summary>Removes the ARIA DOM mirror for a window.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_a11y_destroy(int id);
+
+    /// <summary>Copies a registered browser external visual source into a WebGPU destination texture.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_external_image_copy_webgpu(nint queuePtr, nint texturePtr, int sourceHandle, int width, int height);
+
+    /// <summary>Uploads a registered browser external visual source into a mutable WebGL 2 texture.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_external_image_upload_webgl(uint glTextureId, int sourceHandle);
+
     /// <summary>Sets the title: the document's for the main window, an accessible label otherwise.</summary>
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_window_set_title(int id, char* title, int titleLength);
@@ -127,6 +183,18 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_observe_appearance(int observe);
 
+    /// <summary>Fetches a URL relative to the page as raw bytes; completes through <see cref="Callbacks.Fetch"/>.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_fetch_bytes(int request, char* url, int urlLength);
+
+    /// <summary>Reads the header of an encoded raster image in the browser; completes through <see cref="Callbacks.Image"/>.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_image_info(int request, byte* data, int length);
+
+    /// <summary>Decodes a raster image (single or multi-frame) in the browser; frames arrive through <see cref="Callbacks.Image"/>.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_image_decode(int request, byte* data, int length, int desiredWidth, int desiredHeight);
+
     /// <summary>Writes to the browser console: 0 log, 1 warning, 2 error.</summary>
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_log(int level, char* text, int length);
@@ -153,6 +221,11 @@ internal static unsafe class Browser
         public const int Context = 9;
         public const int Scratch = 10;
         public const int Appearance = 11;
-        public const int Count = 12;
+        public const int Fetch = 12;
+        public const int Image = 13;
+        public const int CloseRequested = 14;
+        public const int SafeArea = 15;
+        public const int Accessibility = 16;
+        public const int Count = 17;
     }
 }

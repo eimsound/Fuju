@@ -61,6 +61,7 @@ internal enum WGPUTextureFormat : uint
 {
     Undefined = 0,
     R8Unorm = 0x01,
+    RG8Unorm = 0x0A,
     RGBA8Unorm = 0x16,
     RGBA8UnormSrgb = 0x17,
     BGRA8Unorm = 0x1B,

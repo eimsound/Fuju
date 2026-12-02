@@ -81,6 +81,9 @@ internal sealed class WebGpuDevice : IDisposable
     /// <summary>Group 0 of the read-back pipeline: the texture being read.</summary>
     public WGPUBindGroupLayout ReadbackLayout { get; private set; }
 
+    /// <summary>Group 0 of the NV12 video conversion pipeline: uniforms, luma, chroma, sampler.</summary>
+    public WGPUBindGroupLayout YuvLayout { get; private set; }
+
     /// <summary>Bilinear, clamped to the edge, linear between mipmap levels.</summary>
     public WGPUSampler LinearSampler { get; private set; }
 
@@ -116,6 +119,9 @@ internal sealed class WebGpuDevice : IDisposable
 
     /// <summary>The read-back pipeline (see <c>readback.wgsl</c>).</summary>
     public WGPURenderPipeline ReadbackPipeline { get; private set; }
+
+    /// <summary>The NV12 YUV-to-RGBA conversion pipeline (<c>yuv.wgsl</c>).</summary>
+    public WGPURenderPipeline YuvPipeline { get; private set; }
 
     /// <summary>A description of the adapter, for diagnostics.</summary>
     public string AdapterDescription { get; private set; } = "";
@@ -278,6 +284,12 @@ internal sealed class WebGpuDevice : IDisposable
         entries[2] = SamplerEntry(2);
         BlurLayout = CreateLayout(device, entries, 3);
 
+        entries[0] = UniformEntry(0, sizeof(Shaders.YuvUniforms));
+        entries[1] = TextureEntry(1, WGPUTextureSampleType.Float);
+        entries[2] = TextureEntry(2, WGPUTextureSampleType.Float);
+        entries[3] = SamplerEntry(3);
+        YuvLayout = CreateLayout(device, entries, 4);
+
         WGPUSamplerDescriptor sampler = default;
         sampler.AddressModeU = sampler.AddressModeV = sampler.AddressModeW = WGPUAddressMode.ClampToEdge;
         sampler.MagFilter = sampler.MinFilter = WGPUFilterMode.Linear;
@@ -325,6 +337,13 @@ internal sealed class WebGpuDevice : IDisposable
         ReadbackPipeline = CreatePipeline(device, readback, readbackLayout, "readback_vertex"u8, "readback_fragment"u8, Format, blend: false, WGPUPrimitiveTopology.TriangleList);
         wgpuPipelineLayoutRelease(readbackLayout);
         wgpuShaderModuleRelease(readback);
+
+        WGPUShaderModule yuv = CreateModule(device, Shaders.YuvWgsl);
+        WGPUBindGroupLayout yuvGroup = YuvLayout;
+        WGPUPipelineLayout yuvLayout = CreatePipelineLayout(device, &yuvGroup, 1);
+        YuvPipeline = CreatePipeline(device, yuv, yuvLayout, "yuv_vertex"u8, "yuv_fragment"u8, WGPUTextureFormat.RGBA8Unorm, blend: false, WGPUPrimitiveTopology.TriangleStrip);
+        wgpuPipelineLayoutRelease(yuvLayout);
+        wgpuShaderModuleRelease(yuv);
     }
 
     private static WGPUBindGroupLayoutEntry TextureEntry(uint binding, WGPUTextureSampleType type)
@@ -440,18 +459,20 @@ internal sealed class WebGpuDevice : IDisposable
         Release(MipmapRgbaPipeline);
         Release(MipmapAlphaPipeline);
         Release(ReadbackPipeline);
+        Release(YuvPipeline);
         Release(SceneLayout);
         Release(MaskLayout);
         Release(ImageLayout);
         Release(CompositeLayout);
         Release(BlurLayout);
         Release(ReadbackLayout);
+        Release(YuvLayout);
         if (!LinearSampler.IsNull) wgpuSamplerRelease(LinearSampler);
         if (!Queue.IsNull) wgpuQueueRelease(Queue);
         if (!Device.IsNull) wgpuDeviceRelease(Device);
         QuadPipeline = MonoSpritePipeline = ShadowPipeline = UnderlinePipeline = PolySpritePipeline = CompositePipeline = default;
-        BlurPipeline = DownsamplePipeline = MipmapRgbaPipeline = MipmapAlphaPipeline = ReadbackPipeline = default;
-        SceneLayout = MaskLayout = ImageLayout = CompositeLayout = BlurLayout = ReadbackLayout = default;
+        BlurPipeline = DownsamplePipeline = MipmapRgbaPipeline = MipmapAlphaPipeline = ReadbackPipeline = YuvPipeline = default;
+        SceneLayout = MaskLayout = ImageLayout = CompositeLayout = BlurLayout = ReadbackLayout = YuvLayout = default;
         LinearSampler = default;
         Queue = default;
         Device = default;

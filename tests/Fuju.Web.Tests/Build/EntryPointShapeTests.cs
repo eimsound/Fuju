@@ -1,4 +1,7 @@
 using Fuju.Platform;
+using Fuju.Typography;
+using Fuju.Web.Imaging;
+using Fuju.Web.Typography;
 
 namespace Fuju.Web.Tests.Build;
 
@@ -16,15 +19,24 @@ public sealed class EntryPointShapeTests
         Func<App, Task<int>> run = WebPlatform.RunAsync;
         Assert.IsNotNull(run);
         Assert.IsTrue(typeof(IPlatform).IsAssignableFrom(typeof(WebPlatform)));
+        Assert.IsTrue(typeof(IPlatformUriLauncher).IsAssignableFrom(typeof(WebPlatform)));
+        Assert.IsTrue(typeof(IPlatformSettingsStore).IsAssignableFrom(typeof(WebPlatform)));
         Assert.AreEqual("Fuju.Web", typeof(WebPlatform).Assembly.GetName().Name);
     }
 
     [TestMethod]
-    public void WithoutATextSystemTextSystemThrowsNotSupported()
+    public void PlatformExposesBuiltInCapabilitiesWithoutTouchPageApiBeforeStart()
     {
         // The constructor touches no browser API; StartAsync is what connects to the page.
         using var platform = new WebPlatform();
-        Assert.ThrowsExactly<NotSupportedException>(() => _ = platform.TextSystem);
         Assert.AreEqual(WebBackend.Automatic, platform.Backend);
+        Assert.IsInstanceOfType<WebImageDecoder>(platform.ImageDecoder);
+        Assert.IsTrue(platform.ImageDecoder!.IsAsynchronous);
+        Assert.IsTrue(typeof(ITextSystem).IsAssignableFrom(typeof(WebTextSystem)));
+        Assert.IsTrue(typeof(IDisposable).IsAssignableFrom(typeof(WebTextSystem)));
+
+        string prefix = WebPlatform.ResolveSettingsPrefix();
+        Assert.IsFalse(string.IsNullOrWhiteSpace(prefix));
+        Assert.AreNotEqual("Fuju", prefix);
     }
 }

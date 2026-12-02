@@ -41,6 +41,8 @@ internal static unsafe class Gl
     public const uint RGBA8 = 0x8058;
     public const uint R8 = 0x8229;
     public const uint RED = 0x1903;
+    public const uint RG8 = 0x822B;
+    public const uint RG = 0x8227;
     public const uint UNSIGNED_BYTE = 0x1401;
     public const uint PACK_ALIGNMENT = 0x0D05;
     public const uint UNPACK_ALIGNMENT = 0x0CF5;

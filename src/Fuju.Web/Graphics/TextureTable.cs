@@ -13,6 +13,12 @@ internal struct TextureInfo
     /// <summary>Whether the texture has a full chain of mipmap levels, regenerated after every update.</summary>
     public bool Mipmapped;
 
+    /// <summary>Whether the texture backs an imported external GPU surface.</summary>
+    public bool IsExternal;
+
+    /// <summary>Whether the texture backs an NV12 video frame converted on the GPU.</summary>
+    public bool IsVideo;
+
     public readonly int BytesPerPixel => Format == TextureFormat.Alpha8 ? 1 : 4;
 
     /// <summary>The number of levels: one, or down to 1 x 1 when mipmapped.</summary>
@@ -38,7 +44,7 @@ internal sealed class TextureTable
     public int Capacity => _entries.Length;
 
     /// <summary>Validates a size and format and records a new texture; returns its number.</summary>
-    public int Add(PixelSize size, TextureFormat format, int maxTextureSize, bool mipmapped = false)
+    public int Add(PixelSize size, TextureFormat format, int maxTextureSize, bool mipmapped = false, bool isExternal = false, bool isVideo = false)
     {
         if (size.Width <= 0 || size.Height <= 0 || size.Width > maxTextureSize || size.Height > maxTextureSize)
             throw new ArgumentOutOfRangeException(nameof(size), "Texture dimensions must be between 1 and MaxTextureSize.");
@@ -57,7 +63,16 @@ internal sealed class TextureTable
             id = _count++;
         }
 
-        _entries[id] = new TextureInfo { Width = size.Width, Height = size.Height, Format = format, Live = true, Mipmapped = mipmapped };
+        _entries[id] = new TextureInfo
+        {
+            Width = size.Width,
+            Height = size.Height,
+            Format = format,
+            Live = true,
+            Mipmapped = mipmapped,
+            IsExternal = isExternal,
+            IsVideo = isVideo,
+        };
         return id;
     }
 

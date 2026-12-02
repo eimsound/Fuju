@@ -83,6 +83,17 @@ internal static partial class Shaders
         public fixed float Taps[MaxBlurTaps * 4];
     }
 
+    /// <summary>Matches <c>struct YuvUniforms</c> in <c>yuv.wgsl</c>.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct YuvUniforms
+    {
+        public float InverseWidth;
+        public float InverseHeight;
+        public float Reserved0;
+        public float Reserved1;
+        public fixed float Matrix[12];
+    }
+
     /// <summary>
     /// Fills in the taps of a Gaussian of standard deviation <paramref name="sigma"/> (in texels), cut at three
     /// standard deviations and normalised: the centre, then one tap per pair of neighbouring texels, placed between

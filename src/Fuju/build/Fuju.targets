@@ -122,7 +122,7 @@
   <Target Name="_FujuCheckPackagePlatform">
     <Error Condition="'$(FujuPackageDependsOn)' == ''"
            Text="FujuPackage: the platform package of this build ($(RuntimeIdentifier)) does not package applications yet." />
-    <Error Condition="'$(PublishAot)' != 'true'"
+    <Error Condition="'$(PublishAot)' != 'true' and '$(RuntimeIdentifier)' != 'browser-wasm'"
            Text="FujuPackage packages Native AOT executables; set PublishAot to true." />
   </Target>
 

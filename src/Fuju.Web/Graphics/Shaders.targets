@@ -23,7 +23,7 @@
 
   <Target Name="FujuWebGenerateShaders" BeforeTargets="CoreCompile;BeforeBuild">
     <ItemGroup>
-      <_FujuShaderInput Include="$(_FujuShaderDirectory)fuju_common.wgsl;$(_FujuShaderDirectory)transport_storage.wgsl;$(_FujuShaderDirectory)transport_texture.wgsl;$(_FujuShaderDirectory)blur.wgsl;$(_FujuShaderDirectory)readback.wgsl;$(_FujuShaderGenerator)" />
+      <_FujuShaderInput Include="$(_FujuShaderDirectory)fuju_common.wgsl;$(_FujuShaderDirectory)transport_storage.wgsl;$(_FujuShaderDirectory)transport_texture.wgsl;$(_FujuShaderDirectory)blur.wgsl;$(_FujuShaderDirectory)readback.wgsl;$(_FujuShaderDirectory)yuv.wgsl;$(_FujuShaderGenerator)" />
     </ItemGroup>
     <GetFileHash Files="@(_FujuShaderInput)" Algorithm="SHA256" HashEncoding="hex">
       <Output TaskParameter="Items" ItemName="_FujuShaderInputHashed" />

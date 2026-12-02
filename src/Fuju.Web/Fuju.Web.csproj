@@ -9,6 +9,7 @@
   <PropertyGroup>
     <RootNamespace>Fuju.Web</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,7 +18,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="build/**;host/**;js/**" />
+    <Compile Remove="build/**" />
+    <Compile Include="../Shared/Typography/**/*.cs" Exclude="../Shared/Typography/NativeFileMap.cs" Link="Shared/Typography/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="build/**;host/**;js/**;fonts/**;native/**" />
   </ItemGroup>
 
   <!-- WGSL to WGSL and GLSL ES 3.00, regenerated when the shaders change (Graphics/Shaders.targets). -->

@@ -11,10 +11,11 @@ namespace Fuju.Web;
 /// A window of <see cref="WebPlatform"/>: a canvas (the main window fills the host element; others float over the
 /// page), the hidden text input elements at the caret, and the renderer that draws into the canvas.
 /// </summary>
-internal sealed unsafe class WebWindow : IPlatformWindow
+internal sealed unsafe class WebWindow : IPlatformWindow, IWebSurface, IWebPopupOwner
 {
     private readonly WebPlatform _platform;
     private readonly IWindowEvents _events;
+    private readonly List<WebPopup> _popups = [];
     private IRenderer _renderer = null!;
     private string _canvasId = "";
     private Size _size;
@@ -26,7 +27,12 @@ internal sealed unsafe class WebWindow : IPlatformWindow
     private Point _pointer;
     private ClickCounter _clicks;
     private TextInputState _textInput;
+    private TextInputState _ownTextInput;
+    private WebPopup? _textInputPopup;
     private CursorShape _cursor;
+    private Edges _safeAreaInsets;
+    private Edges _keyboardInsets;
+    private WebAccessibility? _accessibility;
 
     public WebWindow(WebPlatform platform, int id, in WindowOptions options, IWindowEvents events, bool isMain)
     {
@@ -63,6 +69,12 @@ internal sealed unsafe class WebWindow : IPlatformWindow
     /// <summary>The page's number for this window.</summary>
     public int Id { get; }
 
+    public int RootWindowId => Id;
+
+    public int ZIndex => IsMain ? 0 : 1000 + Id;
+
+    public bool IsClosed => _closed;
+
     /// <summary>Whether this is the window that fills the host element.</summary>
     public bool IsMain { get; }
 
@@ -93,6 +105,15 @@ internal sealed unsafe class WebWindow : IPlatformWindow
     public IRenderer Renderer => _renderer;
 
     /// <inheritdoc />
+    public nint NativeHandle => _closed ? 0 : (nint)Id;
+
+    /// <inheritdoc />
+    public Edges SafeAreaInsets => _safeAreaInsets;
+
+    /// <inheritdoc />
+    public Edges KeyboardInsets => _keyboardInsets;
+
+    /// <inheritdoc />
     /// <remarks>True while one of the window's text input elements has the focus and the page is the active document.</remarks>
     public bool IsFocused => _focused;
 
@@ -102,6 +123,38 @@ internal sealed unsafe class WebWindow : IPlatformWindow
         if (_closed || _platform.IsStopped)
             return;
         Browser.fuju_web_window_request_frame(Id);
+    }
+
+    /// <inheritdoc />
+    public void RequestFrameAfter(TimeSpan delay)
+    {
+        if (_closed || _platform.IsStopped)
+            return;
+        if (delay <= TimeSpan.Zero)
+            Browser.fuju_web_window_request_frame(Id);
+        else
+            Browser.fuju_web_window_request_frame_after(Id, delay.TotalMilliseconds);
+    }
+
+    /// <inheritdoc />
+    public IPlatformPopup? CreatePopup(in PopupRequest request, IWindowEvents events)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        if (_closed || _platform.IsStopped)
+            return null;
+        return _platform.CreatePopup(this, request, events);
+    }
+
+    /// <inheritdoc />
+    public IPlatformAccessibility? ConnectAccessibility(AccessibilityTree tree)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        if (_closed)
+            return null;
+        if (AppContext.TryGetSwitch("Fuju.Accessibility.IsSupported", out bool supported) && !supported)
+            return null;
+        _accessibility = new WebAccessibility(this, tree);
+        return _accessibility;
     }
 
     /// <inheritdoc />
@@ -121,6 +174,7 @@ internal sealed unsafe class WebWindow : IPlatformWindow
         if (_closed)
             return;
         _closed = true;
+        CloseChildPopups();
         ReleaseSurface();
         Browser.fuju_web_window_destroy(Id);
         _platform.OnWindowClosed(this);
@@ -158,11 +212,68 @@ internal sealed unsafe class WebWindow : IPlatformWindow
     /// </remarks>
     public void SetTextInput(in TextInputState state)
     {
+        _ownTextInput = state;
+        if (_closed || _textInputPopup is not null)
+            return;
+        ApplyOwnTextInput(state);
+    }
+
+    public void RegisterPopup(WebPopup popup) => _popups.Add(popup);
+
+    public void UnregisterPopup(WebPopup popup)
+    {
+        _popups.Remove(popup);
+        if (ReferenceEquals(_textInputPopup, popup))
+        {
+            _textInputPopup = null;
+            if (!_closed)
+                ApplyOwnTextInput(_ownTextInput);
+        }
+    }
+
+    public void ForwardPopupTextInput(WebPopup sourcePopup, in TextInputState state, Point surfaceOffsetInRoot)
+    {
+        if (_closed)
+            return;
+        if (state.IsActive)
+        {
+            _textInputPopup = sourcePopup;
+            Rect caret = state.CaretBounds;
+            ApplyOwnTextInput(state with { CaretBounds = new Rect(caret.X + surfaceOffsetInRoot.X, caret.Y + surfaceOffsetInRoot.Y, caret.Width, caret.Height) });
+        }
+        else if (ReferenceEquals(_textInputPopup, sourcePopup))
+        {
+            _textInputPopup = null;
+            ApplyOwnTextInput(_ownTextInput);
+        }
+    }
+
+    private void ApplyOwnTextInput(in TextInputState state)
+    {
         _textInput = state;
         if (_closed)
             return;
         Rect caret = state.CaretBounds;
         Browser.fuju_web_window_set_text_input(Id, state.IsActive ? 1 : 0, (int)state.Purpose, caret.X, caret.Y, caret.Width, caret.Height);
+    }
+
+    private void CloseChildPopups()
+    {
+        if (_popups.Count == 0)
+            return;
+        WebPopup[] copy = [.. _popups];
+        for (int i = copy.Length - 1; i >= 0; i--)
+            copy[i].CloseFromOwner();
+        _popups.Clear();
+    }
+
+    private void RequestChildPopupsClose()
+    {
+        if (_popups.Count == 0)
+            return;
+        WebPopup[] copy = [.. _popups];
+        for (int i = copy.Length - 1; i >= 0; i--)
+            copy[i].DeliverCloseRequested();
     }
 
     /// <summary>Releases the renderer.</summary>
@@ -178,13 +289,13 @@ internal sealed unsafe class WebWindow : IPlatformWindow
 
     // ---- From the page ----
 
-    internal void DeliverFrame(TimeSpan time)
+    public void DeliverFrame(TimeSpan time)
     {
         if (!_closed)
             _events.OnFrame(time);
     }
 
-    internal void DeliverResize(double cssWidth, double cssHeight, int pixelWidth, int pixelHeight, double ratio)
+    public void DeliverResize(double cssWidth, double cssHeight, int pixelWidth, int pixelHeight, double ratio)
     {
         if (_closed)
             return;
@@ -198,9 +309,10 @@ internal sealed unsafe class WebWindow : IPlatformWindow
         _scale = scale;
         _renderer.Resize(pixels);
         _events.OnResize(size, scale);
+        RequestChildPopupsClose();
     }
 
-    internal void DeliverPointer(int kind, uint pointerId, int type, int button, int clickCount, double x, double y, int modifiers)
+    public void DeliverPointer(int kind, uint pointerId, int type, int button, int clickCount, double x, double y, int modifiers)
     {
         if (_closed)
             return;
@@ -242,7 +354,7 @@ internal sealed unsafe class WebWindow : IPlatformWindow
         _events.OnPointer(pointerEvent);
     }
 
-    internal void DeliverWheel(double x, double y, double deltaX, double deltaY, int deltaMode, bool notched, int modifiers)
+    public void DeliverWheel(double x, double y, double deltaX, double deltaY, int deltaMode, bool notched, int modifiers)
     {
         if (_closed)
             return;
@@ -291,7 +403,7 @@ internal sealed unsafe class WebWindow : IPlatformWindow
         _events.OnFocusChanged(focused);
     }
 
-    internal void DeliverContext(bool restored)
+    public void DeliverContext(bool restored)
     {
         if (_closed || _renderer is not WebGlRenderer gl)
             return;
@@ -305,11 +417,29 @@ internal sealed unsafe class WebWindow : IPlatformWindow
         RequestFrame();
     }
 
-    internal void OnGpuLost()
+    public void DeliverCloseRequested()
+    {
+        if (!_closed)
+            _events.OnCloseRequested();
+    }
+
+    internal void DeliverSafeArea(Edges safeArea, Edges keyboard)
+    {
+        if (_closed || (safeArea == _safeAreaInsets && keyboard == _keyboardInsets))
+            return;
+        _safeAreaInsets = safeArea;
+        _keyboardInsets = keyboard;
+        _events.OnSafeAreaChanged();
+    }
+
+    internal void DeliverAccessibilityAction(ulong elementId, int actionKind, ReadOnlySpan<char> payload) =>
+        _accessibility?.PerformAction(elementId, actionKind, payload);
+
+    public void OnGpuLost()
     {
     }
 
-    internal void OnGpuRestored()
+    public void OnGpuRestored()
     {
         if (_closed || _renderer is not WebGpuRenderer gpu)
             return;

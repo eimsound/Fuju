@@ -19,6 +19,7 @@ addToLibrary({
     queue: [],
     flushScheduled: false,
     windows: new Map(),
+    popups: new Map(),
     channel: null,
     pendingRead: -1,
     pendingCopy: null,
@@ -28,10 +29,38 @@ addToLibrary({
     host: null,
     firstFrameReported: false,
     uriFrame: null,
+    safeAreaProbe: null,
+    externalImages: new Map(),
+    nextExternalImageId: 1,
+
+    ensureExternalImageRegistry() {
+      if (globalThis.__fujuExternalImages) return globalThis.__fujuExternalImages;
+      const registry = {
+        register(source) {
+          if (!source) return 0;
+          const id = FujuWeb.nextExternalImageId++;
+          FujuWeb.externalImages.set(id, source);
+          return id;
+        },
+        get(id) {
+          return FujuWeb.externalImages.get(id) || null;
+        },
+        unregister(id) {
+          return FujuWeb.externalImages.delete(id);
+        },
+      };
+      globalThis.__fujuExternalImages = registry;
+      return registry;
+    },
+
+    getExternalImage(id) {
+      return FujuWeb.externalImages.get(id) || null;
+    },
 
     // Callback slots; the order matches Browser.Callbacks in C#.
     FRAME: 0, RESIZE: 1, POINTER: 2, WHEEL: 3, KEY: 4, TEXT: 5, FOCUS: 6, CLIPBOARD: 7, POSTED: 8,
-    CONTEXT: 9, SCRATCH: 10, APPEARANCE: 11,
+    CONTEXT: 9, SCRATCH: 10, APPEARANCE: 11, FETCH: 12, IMAGE: 13, CLOSE_REQUESTED: 14,
+    SAFE_AREA: 15, ACCESSIBILITY: 16,
 
     call(slot, ...args) {
       return FujuWeb.callbacks[slot](...args);
@@ -88,6 +117,149 @@ addToLibrary({
         for (let i = 0; i < s.length; i++) HEAPU16[index++] = s.charCodeAt(i);
       }
       return true;
+    },
+
+    // Copies a Uint8Array into C#'s scratch buffer; returns false if C# could not grow it.
+    writeBytes(bytes) {
+      const neededChars = (bytes.length + 1) >> 1;
+      if (neededChars > FujuWeb.scratchChars) {
+        const pointer = FujuWeb.call(FujuWeb.SCRATCH, neededChars);
+        if (!pointer) return false;
+        FujuWeb.scratch = pointer;
+        FujuWeb.scratchChars = neededChars;
+      }
+      if (bytes.length > 0) HEAPU8.set(bytes, FujuWeb.scratch);
+      return true;
+    },
+
+    sniffImageMime(bytes) {
+      if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+      if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+      if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return 'image/gif';
+      if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+          && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+      if (bytes.length >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+        const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+        if (brand === 'avif' || brand === 'avis') return 'image/avif';
+      }
+      if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) return 'image/bmp';
+      if (bytes.length >= 4 && bytes[0] === 0x00 && bytes[1] === 0x00 && (bytes[2] === 0x01 || bytes[2] === 0x02) && bytes[3] === 0x00) return 'image/x-icon';
+      return '';
+    },
+
+    imageCoverSize(w, h, desiredW, desiredH) {
+      if (w <= 0 || h <= 0) return [1, 1];
+      if (desiredW <= 0 && desiredH <= 0) return [w, h];
+      const sw = desiredW > 0 ? desiredW / w : 0;
+      const sh = desiredH > 0 ? desiredH / h : 0;
+      const scale = Math.max(sw, sh);
+      if (scale <= 0 || scale >= 0.999) return [w, h];
+      return [
+        Math.max(1, Math.min(w, Math.ceil(w * scale - 1e-6))),
+        Math.max(1, Math.min(h, Math.ceil(h * scale - 1e-6))),
+      ];
+    },
+
+    imageError(request, message) {
+      const text = message ? String(message) : 'Image decode failed.';
+      FujuWeb.deliver(() => {
+        if (FujuWeb.writeStrings(text)) FujuWeb.call(FujuWeb.IMAGE, request, 0, text.length, 0, 0, 0, 0, 0);
+        else FujuWeb.call(FujuWeb.IMAGE, request, 0, 0, 0, 0, 0, 0, 0);
+      });
+    },
+
+    imageCanvasPixels(source, width, height) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.drawImage(source, 0, 0, width, height);
+      const data = ctx.getImageData(0, 0, width, height).data;
+      return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    },
+
+    async decodeImage(request, bytes, wantPixels, desiredW, desiredH) {
+      const mime = FujuWeb.sniffImageMime(bytes);
+      const canUseImageDecoder = typeof ImageDecoder === 'function'
+        && (mime === 'image/gif' || mime === 'image/webp' || mime === 'image/avif')
+        && await ImageDecoder.isTypeSupported(mime).catch(() => false);
+
+      if (canUseImageDecoder) {
+        let decoder = null;
+        try {
+          decoder = new ImageDecoder({ data: bytes, type: mime, preferAnimation: true });
+          await decoder.tracks.ready;
+          const track = decoder.tracks.selectedTrack;
+          if (!track) throw new Error('The image has no decodable track.');
+          const frameCount = Math.max(1, track.frameCount | 0);
+          const animated = track.animated || frameCount > 1;
+          const first = await decoder.decode({ frameIndex: 0, completeFramesOnly: true });
+          let intrinsicW = 0;
+          let intrinsicH = 0;
+          try {
+            intrinsicW = first.image.displayWidth || first.image.codedWidth || 0;
+            intrinsicH = first.image.displayHeight || first.image.codedHeight || 0;
+            if (intrinsicW <= 0 || intrinsicH <= 0) throw new Error('The image has no size.');
+            if (!wantPixels) {
+              FujuWeb.deliver(() => FujuWeb.call(FujuWeb.IMAGE, request, 1, intrinsicW, intrinsicH, animated ? 1 : 0, 0, 0, 0));
+              return;
+            }
+            const [targetW, targetH] = FujuWeb.imageCoverSize(intrinsicW, intrinsicH, desiredW, desiredH);
+            const rawLoops = track.repetitionCount;
+            const loopCount = !animated ? 1 : (!Number.isFinite(rawLoops) ? 0 : Math.max(1, Math.round(rawLoops) + 1));
+            FujuWeb.deliver(() => FujuWeb.call(FujuWeb.IMAGE, request, 2, targetW, targetH, intrinsicW, intrinsicH, frameCount, loopCount));
+
+            for (let i = 0; i < frameCount; i++) {
+              const res = i === 0 ? first : await decoder.decode({ frameIndex: i, completeFramesOnly: true });
+              try {
+                const pixels = FujuWeb.imageCanvasPixels(res.image, targetW, targetH);
+                const durationMs = animated ? Math.max(0, Math.round((res.image.duration || 0) / 1000)) : 0;
+                FujuWeb.deliver(() => {
+                  if (!FujuWeb.writeBytes(pixels)) {
+                    FujuWeb.call(FujuWeb.IMAGE, request, 0, 0, 0, 0, 0, 0, 0);
+                    return;
+                  }
+                  FujuWeb.call(FujuWeb.IMAGE, request, 3, i, durationMs, pixels.length, 0, 0, 0);
+                });
+              } finally {
+                if (i !== 0 && res.image) res.image.close();
+              }
+            }
+            FujuWeb.deliver(() => FujuWeb.call(FujuWeb.IMAGE, request, 4, 0, 0, 0, 0, 0, 0));
+          } finally {
+            if (first.image) first.image.close();
+          }
+          return;
+        } finally {
+          if (decoder) decoder.close();
+        }
+      }
+
+      const blob = mime ? new Blob([bytes], { type: mime }) : new Blob([bytes]);
+      const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image', premultiplyAlpha: 'none' });
+      try {
+        const intrinsicW = bitmap.width | 0;
+        const intrinsicH = bitmap.height | 0;
+        if (intrinsicW <= 0 || intrinsicH <= 0) throw new Error('The image has no size.');
+        if (!wantPixels) {
+          FujuWeb.deliver(() => FujuWeb.call(FujuWeb.IMAGE, request, 1, intrinsicW, intrinsicH, 0, 0, 0, 0));
+          return;
+        }
+        const [targetW, targetH] = FujuWeb.imageCoverSize(intrinsicW, intrinsicH, desiredW, desiredH);
+        const pixels = FujuWeb.imageCanvasPixels(bitmap, targetW, targetH);
+        FujuWeb.deliver(() => FujuWeb.call(FujuWeb.IMAGE, request, 2, targetW, targetH, intrinsicW, intrinsicH, 1, 1));
+        FujuWeb.deliver(() => {
+          if (!FujuWeb.writeBytes(pixels)) {
+            FujuWeb.call(FujuWeb.IMAGE, request, 0, 0, 0, 0, 0, 0, 0);
+            return;
+          }
+          FujuWeb.call(FujuWeb.IMAGE, request, 3, 0, 0, pixels.length, 0, 0, 0);
+        });
+        FujuWeb.deliver(() => FujuWeb.call(FujuWeb.IMAGE, request, 4, 0, 0, 0, 0, 0, 0));
+      } finally {
+        bitmap.close();
+      }
     },
 
     text(pointer, length) {
@@ -231,13 +403,14 @@ addToLibrary({
       // the system's double-click rules). Touch and pen presses come from pointer events, and C# counts them.
       on('mousedown', (e) => {
         e.preventDefault(); // keeps the focus in the text input element and stops text selection
-        FujuWeb.focusInput(w);
+        if (!w.isPopup) FujuWeb.focusInput(w);
         const b = FujuWeb.button(e.button);
         if (b > 0) FujuWeb.pointer(w, e, FujuWeb.DOWN, b, e.detail);
       });
       on('mouseup', (e) => {
         const b = FujuWeb.button(e.button);
         if (b > 0) FujuWeb.pointer(w, e, FujuWeb.UP, b, e.detail);
+        if (!w.isPopup && w.textInput && w.textInput.active) FujuWeb.focusInput(w);
       });
       on('pointerdown', (e) => {
         try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* the pointer is already gone */ }
@@ -245,7 +418,7 @@ addToLibrary({
         // Suppresses the compatibility mouse events (mousedown, mouseup) the browser would send after a touch or
         // pen press, which would arrive as a second press of the mouse.
         e.preventDefault();
-        FujuWeb.focusInput(w);
+        if (!w.isPopup) FujuWeb.focusInput(w);
         const b = FujuWeb.button(e.button);
         if (b > 0) FujuWeb.pointer(w, e, FujuWeb.DOWN, b, 0);
       });
@@ -253,6 +426,7 @@ addToLibrary({
         if (e.pointerType === 'mouse') return;
         const b = FujuWeb.button(e.button);
         if (b > 0) FujuWeb.pointer(w, e, FujuWeb.UP, b, 0);
+        if (!w.isPopup && w.textInput && w.textInput.active) FujuWeb.focusInput(w);
       });
       on('pointermove', (e) => {
         // A move with a button is a chorded press or release on touch and pen; mice report those through
@@ -340,6 +514,7 @@ addToLibrary({
       const on = (type, fn) => input.addEventListener(type, fn);
       on('keydown', (e) => {
         if (e.isComposing || e.keyCode === 229) return; // the input method owns the key
+        if (e.code === 'Backspace' || e.code === 'Delete') w.lastDeleteKeyAt = performance.now();
         FujuWeb.key(w, e, 0);
       });
       on('keyup', (e) => {
@@ -347,7 +522,17 @@ addToLibrary({
         FujuWeb.key(w, e, 1);
       });
       on('beforeinput', (e) => {
-        if (!w.textInput.active) e.preventDefault();
+        if (!w.textInput.active) { e.preventDefault(); return; }
+        const type = e.inputType || '';
+        if (!e.isComposing && !w.composing && (type === 'deleteContentBackward' || type === 'deleteContentForward')) {
+          if (performance.now() - (w.lastDeleteKeyAt || 0) > 50) {
+            e.preventDefault();
+            const k = type === 'deleteContentForward' ? 'Delete' : 'Backspace';
+            const synth = { code: k, key: k, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, repeat: false };
+            FujuWeb.key(w, synth, 0);
+            FujuWeb.key(w, synth, 1);
+          }
+        }
       });
       on('input', (e) => {
         if (!w.textInput.active) { input.value = ''; return; }
@@ -454,10 +639,148 @@ addToLibrary({
       }
       return ok ? 1 : -1;
     },
+
+    measureInsets() {
+      if (!FujuWeb.safeAreaProbe) {
+        const p = document.createElement('div');
+        p.setAttribute('aria-hidden', 'true');
+        p.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+          'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);';
+        FujuWeb.safeAreaProbe = p;
+      }
+      const probe = FujuWeb.safeAreaProbe;
+      if (!probe.isConnected && document.body) document.body.appendChild(probe);
+      let st = 0, sr = 0, sb = 0, sl = 0;
+      if (probe.isConnected) {
+        const cs = getComputedStyle(probe);
+        st = parseFloat(cs.paddingTop) || 0;
+        sr = parseFloat(cs.paddingRight) || 0;
+        sb = parseFloat(cs.paddingBottom) || 0;
+        sl = parseFloat(cs.paddingLeft) || 0;
+      }
+      let kb = 0;
+      const vv = window.visualViewport;
+      if (vv) kb = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
+      return { st, sr, sb, sl, kt: 0, kr: 0, kb, kl: 0 };
+    },
+
+    pushInsetsForWindow(w) {
+      if (!w || w.closed || w.isPopup) return;
+      const ins = FujuWeb.measureInsets();
+      const prev = w.lastInsets;
+      if (prev && prev.st === ins.st && prev.sr === ins.sr && prev.sb === ins.sb && prev.sl === ins.sl && prev.kb === ins.kb) return;
+      w.lastInsets = ins;
+      FujuWeb.deliver(() => FujuWeb.call(FujuWeb.SAFE_AREA, w.id, ins.st, ins.sr, ins.sb, ins.sl, ins.kt, ins.kr, ins.kb, ins.kl));
+    },
+
+    pushAllInsets() {
+      for (const w of FujuWeb.windows.values()) {
+        if (!w.isPopup) FujuWeb.pushInsetsForWindow(w);
+      }
+    },
+
+    handleGlobalPointerDown(e) {
+      if (FujuWeb.popups.size === 0) return;
+      const target = e.target;
+      const list = Array.from(FujuWeb.popups.values());
+      for (const p of list) {
+        if (p.element && target && p.element.contains(target)) return;
+      }
+      for (let i = list.length - 1; i >= 0; i--) {
+        const p = list[i];
+        let rootId = p.ownerId;
+        while (FujuWeb.popups.has(rootId)) rootId = FujuWeb.popups.get(rootId).ownerId;
+        const owner = FujuWeb.windows.get(rootId);
+        if (owner && owner.element && target && owner.element.contains(target)) continue;
+        FujuWeb.deliver(() => FujuWeb.call(FujuWeb.CLOSE_REQUESTED, p.id));
+      }
+    },
+
+    a11yBuildElement(node, windowId) {
+      const tag = node.tag || 'div';
+      const el = document.createElement(tag);
+      el.__fujuLo = node.lo | 0;
+      el.__fujuHi = node.hi | 0;
+      el.setAttribute('data-fuju-a11y-id', String(node.hi >>> 0) + ':' + String(node.lo >>> 0));
+      if (node.testId) el.setAttribute('data-testid', node.testId);
+      if (node.role) el.setAttribute('role', node.role);
+      if (node.inputType && tag === 'input') el.type = node.inputType;
+      if (node.name) el.setAttribute('aria-label', node.name);
+      if (node.description) el.setAttribute('aria-description', node.description);
+      if (node.placeholder && (tag === 'input' || tag === 'textarea')) el.placeholder = node.placeholder;
+      if (node.roleDescription) el.setAttribute('aria-roledescription', node.roleDescription);
+      if (node.stateDescription) el.setAttribute('aria-valuetext', node.stateDescription);
+      if (node.disabled) {
+        el.setAttribute('aria-disabled', 'true');
+        if ('disabled' in el) el.disabled = true;
+      }
+      if (node.readOnly) el.setAttribute('aria-readonly', 'true');
+      if (node.required) el.setAttribute('aria-required', 'true');
+      if (node.invalid) el.setAttribute('aria-invalid', 'true');
+      if (node.checked !== undefined) {
+        el.setAttribute('aria-checked', String(node.checked));
+        if (tag === 'input' && (el.type === 'checkbox' || el.type === 'radio')) {
+          el.checked = node.checked === 'true';
+          el.indeterminate = node.checked === 'mixed';
+        }
+      }
+      if (node.expanded !== undefined) el.setAttribute('aria-expanded', node.expanded ? 'true' : 'false');
+      if (node.selected !== undefined) el.setAttribute('aria-selected', node.selected ? 'true' : 'false');
+      if (node.live) el.setAttribute('aria-live', node.live);
+      if (node.level > 0) el.setAttribute('aria-level', String(node.level));
+      if (node.posInSet > 0) el.setAttribute('aria-posinset', String(node.posInSet));
+      if (node.setSize > 0) el.setAttribute('aria-setsize', String(node.setSize));
+      if (node.num !== undefined) {
+        el.setAttribute('aria-valuenow', String(node.num));
+        if (tag === 'input' && (el.type === 'range' || el.type === 'number')) el.value = String(node.num);
+      }
+      if (node.min !== undefined) {
+        el.setAttribute('aria-valuemin', String(node.min));
+        if (tag === 'input' && (el.type === 'range' || el.type === 'number')) el.min = String(node.min);
+      }
+      if (node.max !== undefined) {
+        el.setAttribute('aria-valuemax', String(node.max));
+        if (tag === 'input' && (el.type === 'range' || el.type === 'number')) el.max = String(node.max);
+      }
+      if (node.value && tag !== 'input' && tag !== 'textarea' && !node.name) el.textContent = node.value;
+      else if (node.value && (tag === 'input' || tag === 'textarea')) el.value = node.value;
+      else if (node.name && (tag === 'button' || tag === 'a' || tag === 'span' || tag === 'p' || /^h[1-6]$/.test(tag))) el.textContent = node.name;
+
+      const b = node.bounds || [0, 0, 0, 0];
+      el.style.cssText = 'position:absolute;left:' + b[0] + 'px;top:' + b[1] + 'px;width:' + Math.max(1, b[2]) +
+        'px;height:' + Math.max(1, b[3]) + 'px;margin:0;padding:0;border:0;pointer-events:auto;';
+      if (node.focused) el.setAttribute('data-fuju-focused', 'true');
+      el.tabIndex = (node.focusable || node.clickable || node.setsValue) && !node.disabled ? 0 : -1;
+
+      if (node.clickable) {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          FujuWeb.deliver(() => FujuWeb.call(FujuWeb.ACCESSIBILITY, windowId, el.__fujuLo, el.__fujuHi, 0, 0));
+        });
+      }
+      if (node.focusable) {
+        el.addEventListener('focus', () => {
+          FujuWeb.deliver(() => FujuWeb.call(FujuWeb.ACCESSIBILITY, windowId, el.__fujuLo, el.__fujuHi, 1, 0));
+        });
+      }
+      if (node.setsValue && (tag === 'input' || tag === 'textarea')) {
+        el.addEventListener('input', () => {
+          const val = el.value || '';
+          if (FujuWeb.writeStrings(val))
+            FujuWeb.deliver(() => FujuWeb.call(FujuWeb.ACCESSIBILITY, windowId, el.__fujuLo, el.__fujuHi, 2, val.length));
+        });
+      }
+
+      if (node.children) {
+        for (const child of node.children) el.appendChild(FujuWeb.a11yBuildElement(child, windowId));
+      }
+      return el;
+    },
   },
 
   fuju_web_init__deps: ['$FujuWeb'],
   fuju_web_init: (callbacks, count, scratch, scratchChars) => {
+    FujuWeb.ensureExternalImageRegistry();
     FujuWeb.callbacks = [];
     for (let i = 0; i < count; i++) {
       const pointer = HEAPU32[(callbacks >> 2) + i];
@@ -479,12 +802,19 @@ addToLibrary({
       requestAnimationFrame(() => {
         resizePending = false;
         for (const w of FujuWeb.windows.values()) FujuWeb.onResize(w, null);
+        FujuWeb.pushAllInsets();
       });
     });
+    window.addEventListener('orientationchange', () => requestAnimationFrame(() => FujuWeb.pushAllInsets()));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => FujuWeb.pushAllInsets());
+      window.visualViewport.addEventListener('scroll', () => FujuWeb.pushAllInsets());
+    }
+    window.addEventListener('pointerdown', (e) => FujuWeb.handleGlobalPointerDown(e), true);
     window.addEventListener('blur', () => { for (const w of FujuWeb.windows.values()) FujuWeb.setFocus(w, false); });
     window.addEventListener('focus', () => {
       for (const w of FujuWeb.windows.values()) {
-        if (document.activeElement === w.input || document.activeElement === w.password) FujuWeb.setFocus(w, true);
+        if (w.input && (document.activeElement === w.input || document.activeElement === w.password)) FujuWeb.setFocus(w, true);
       }
     });
     FujuWeb.onCopy = (e) => {
@@ -525,6 +855,7 @@ addToLibrary({
     const main = (flags & 1) !== 0;
     const element = document.createElement('div');
     element.className = main ? 'fuju-window fuju-main-window' : 'fuju-window fuju-secondary-window';
+    element.setAttribute('data-fuju-window-id', String(id));
     if (main) {
       element.style.cssText = 'position:absolute;inset:0;overflow:hidden;';
       const host = FujuWeb.hostElement();
@@ -539,10 +870,10 @@ addToLibrary({
       document.body.appendChild(element);
     }
     const w = {
-      id, element, canvas: null, closed: false, cursor: 0, frameRequested: false, frameHandle: 0, metrics: null,
+      id, element, canvas: null, closed: false, isPopup: false, cursor: 0, frameRequested: false, frameHandle: 0, delayTimer: 0, metrics: null,
       focused: false, composing: false, discardComposition: false, compositionJustEnded: false,
-      lastComposition: null, lastSelection: 0, lastSelectionLength: 0,
-      textInput: { active: false, purpose: 0 },
+      lastComposition: null, lastSelection: 0, lastSelectionLength: 0, lastDeleteKeyAt: 0,
+      textInput: { active: false, purpose: 0 }, lastInsets: null, a11yRoot: null,
     };
     FujuWeb.windows.set(id, w);
     w.input = FujuWeb.createInput(w, 'textarea');
@@ -560,6 +891,7 @@ addToLibrary({
     HEAPF64[out + 3] = m.pxHeight;
     HEAPF64[out + 4] = m.dpr;
     HEAPF64[out + 5] = w.focused ? 1 : 0;
+    queueMicrotask(() => FujuWeb.pushInsetsForWindow(w));
   }),
 
   // A canvas that has had one kind of context cannot get another: falling back from WebGPU to WebGL 2
@@ -579,9 +911,11 @@ addToLibrary({
     const w = FujuWeb.windows.get(id);
     if (!w) return;
     w.closed = true;
+    if (w.delayTimer) { clearTimeout(w.delayTimer); w.delayTimer = 0; }
     if (w.frameHandle) cancelAnimationFrame(w.frameHandle);
     w.observer.disconnect();
     if (w.scaleQuery) w.scaleQuery.removeEventListener('change', w.onScale);
+    if (w.a11yRoot) { w.a11yRoot.remove(); w.a11yRoot = null; }
     w.element.remove();
     FujuWeb.windows.delete(id);
   }),
@@ -589,9 +923,219 @@ addToLibrary({
   fuju_web_window_request_frame__deps: ['$FujuWeb'],
   fuju_web_window_request_frame: (id) => {
     const w = FujuWeb.windows.get(id);
-    if (!w || w.frameRequested) return;
+    if (!w || w.closed) return;
+    if (w.delayTimer) { clearTimeout(w.delayTimer); w.delayTimer = 0; }
+    if (w.frameRequested) return;
     w.frameRequested = true;
     w.frameHandle = requestAnimationFrame((time) => FujuWeb.runFrame(w, time));
+  },
+
+  fuju_web_window_request_frame_after__deps: ['$FujuWeb'],
+  fuju_web_window_request_frame_after: (id, delayMs) => {
+    const w = FujuWeb.windows.get(id);
+    if (!w || w.closed) return;
+    if (w.delayTimer) { clearTimeout(w.delayTimer); w.delayTimer = 0; }
+    w.delayTimer = setTimeout(() => {
+      w.delayTimer = 0;
+      if (!w.closed && !w.frameRequested) {
+        w.frameRequested = true;
+        w.frameHandle = requestAnimationFrame((time) => FujuWeb.runFrame(w, time));
+      }
+    }, Math.max(0, delayMs));
+  },
+
+  fuju_web_window_viewport_rect__deps: ['$FujuWeb'],
+  fuju_web_window_viewport_rect: (id, rectOut) => {
+    const w = FujuWeb.windows.get(id);
+    const out = rectOut >> 3;
+    const vv = window.visualViewport;
+    const vw = vv ? vv.width : window.innerWidth;
+    const vh = vv ? vv.height : window.innerHeight;
+    if (!w || !w.canvas) {
+      HEAPF64[out] = 0; HEAPF64[out + 1] = 0; HEAPF64[out + 2] = 0; HEAPF64[out + 3] = 0;
+      HEAPF64[out + 4] = vw; HEAPF64[out + 5] = vh;
+      return;
+    }
+    const r = w.canvas.getBoundingClientRect();
+    HEAPF64[out] = r.left;
+    HEAPF64[out + 1] = r.top;
+    HEAPF64[out + 2] = r.width;
+    HEAPF64[out + 3] = r.height;
+    HEAPF64[out + 4] = vw;
+    HEAPF64[out + 5] = vh;
+  },
+
+  fuju_web_popup_create__deps: ['$FujuWeb'],
+  fuju_web_popup_create: (id, ownerId, canvasId, canvasIdLength, left, top, width, height, zIndex, metrics) => FujuWeb.guard(() => {
+    const element = document.createElement('div');
+    element.className = 'fuju-popup';
+    element.setAttribute('data-fuju-popup-id', String(id));
+    element.style.cssText = 'position:fixed;left:' + left + 'px;top:' + top + 'px;width:' + width + 'px;height:' + height + 'px;' +
+      'overflow:hidden;visibility:hidden;z-index:' + (2000 + zIndex) + ';';
+    document.body.appendChild(element);
+    const w = {
+      id, ownerId, element, canvas: null, closed: false, isPopup: true, cursor: 0,
+      frameRequested: false, frameHandle: 0, delayTimer: 0, metrics: null,
+    };
+    FujuWeb.windows.set(id, w);
+    FujuWeb.popups.set(id, w);
+    FujuWeb.createCanvas(w, FujuWeb.text(canvasId, canvasIdLength));
+    const m = FujuWeb.measure(w, null);
+    FujuWeb.applySize(w, m);
+    FujuWeb.watchScale(w);
+    const out = metrics >> 3;
+    HEAPF64[out] = m.cssWidth;
+    HEAPF64[out + 1] = m.cssHeight;
+    HEAPF64[out + 2] = m.pxWidth;
+    HEAPF64[out + 3] = m.pxHeight;
+    HEAPF64[out + 4] = m.dpr;
+    HEAPF64[out + 5] = 0;
+  }),
+
+  fuju_web_popup_move__deps: ['$FujuWeb'],
+  fuju_web_popup_move: (id, left, top, width, height, metrics) => FujuWeb.guard(() => {
+    const w = FujuWeb.popups.get(id);
+    if (!w || w.closed) return;
+    w.element.style.left = left + 'px';
+    w.element.style.top = top + 'px';
+    w.element.style.width = width + 'px';
+    w.element.style.height = height + 'px';
+    const m = FujuWeb.measure(w, null);
+    FujuWeb.applySize(w, m);
+    const out = metrics >> 3;
+    HEAPF64[out] = m.cssWidth;
+    HEAPF64[out + 1] = m.cssHeight;
+    HEAPF64[out + 2] = m.pxWidth;
+    HEAPF64[out + 3] = m.pxHeight;
+    HEAPF64[out + 4] = m.dpr;
+    HEAPF64[out + 5] = 0;
+  }),
+
+  fuju_web_popup_show__deps: ['$FujuWeb'],
+  fuju_web_popup_show: (id) => {
+    const w = FujuWeb.popups.get(id);
+    if (w && !w.closed) w.element.style.visibility = 'visible';
+  },
+
+  fuju_web_popup_destroy__deps: ['$FujuWeb'],
+  fuju_web_popup_destroy: (id) => FujuWeb.guard(() => {
+    const w = FujuWeb.popups.get(id) || FujuWeb.windows.get(id);
+    if (!w) return;
+    w.closed = true;
+    if (w.delayTimer) { clearTimeout(w.delayTimer); w.delayTimer = 0; }
+    if (w.frameHandle) cancelAnimationFrame(w.frameHandle);
+    w.observer.disconnect();
+    if (w.scaleQuery) w.scaleQuery.removeEventListener('change', w.onScale);
+    w.element.remove();
+    FujuWeb.popups.delete(id);
+    FujuWeb.windows.delete(id);
+  }),
+
+  fuju_web_storage_get__deps: ['$FujuWeb'],
+  fuju_web_storage_get: (keyPtr, keyLen) => {
+    try {
+      const val = globalThis.localStorage ? globalThis.localStorage.getItem(FujuWeb.text(keyPtr, keyLen)) : null;
+      if (val === null) return -1;
+      if (!FujuWeb.writeStrings(val)) return -1;
+      return val.length;
+    } catch (_) {
+      return -1;
+    }
+  },
+
+  fuju_web_storage_set__deps: ['$FujuWeb'],
+  fuju_web_storage_set: (keyPtr, keyLen, valPtr, valLen) => {
+    try {
+      if (globalThis.localStorage) globalThis.localStorage.setItem(FujuWeb.text(keyPtr, keyLen), FujuWeb.text(valPtr, valLen));
+    } catch (_) { }
+  },
+
+  fuju_web_storage_remove__deps: ['$FujuWeb'],
+  fuju_web_storage_remove: (keyPtr, keyLen) => {
+    try {
+      if (globalThis.localStorage) globalThis.localStorage.removeItem(FujuWeb.text(keyPtr, keyLen));
+    } catch (_) { }
+  },
+
+  fuju_web_a11y_sync__deps: ['$FujuWeb'],
+  fuju_web_a11y_sync: (id, jsonPtr, jsonLen) => FujuWeb.guard(() => {
+    const w = FujuWeb.windows.get(id);
+    if (!w || w.closed) return;
+    const data = JSON.parse(FujuWeb.text(jsonPtr, jsonLen));
+    let root = w.a11yRoot;
+    if (!root) {
+      root = document.createElement('div');
+      root.className = 'fuju-a11y';
+      root.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:0;z-index:-2;';
+      w.element.appendChild(root);
+      w.a11yRoot = root;
+    }
+    root.replaceChildren(FujuWeb.a11yBuildElement(data, id));
+  }),
+
+  fuju_web_a11y_destroy__deps: ['$FujuWeb'],
+  fuju_web_a11y_destroy: (id) => FujuWeb.guard(() => {
+    const w = FujuWeb.windows.get(id);
+    if (!w || !w.a11yRoot) return;
+    w.a11yRoot.remove();
+    w.a11yRoot = null;
+  }),
+
+  fuju_web_external_image_copy_webgpu__deps: ['$FujuWeb', '$WebGPU'],
+  fuju_web_external_image_copy_webgpu: (queuePtr, texturePtr, sourceHandle, width, height) => {
+    const entry = FujuWeb.getExternalImage(sourceHandle);
+    if (!entry) return 0;
+    if (typeof HTMLVideoElement !== 'undefined' && entry instanceof HTMLVideoElement && entry.readyState < 2) return -1;
+    if (typeof VideoFrame !== 'undefined' && entry instanceof VideoFrame && (entry.codedWidth <= 0 || entry.codedHeight <= 0)) return -1;
+    const queue = WebGPU.getJsObject(queuePtr);
+    const texture = WebGPU.getJsObject(texturePtr);
+    if (!queue || !texture) return 0;
+    try {
+      const sw = entry.videoWidth || entry.displayWidth || entry.codedWidth || entry.naturalWidth || entry.width || width;
+      const sh = entry.videoHeight || entry.displayHeight || entry.codedHeight || entry.naturalHeight || entry.height || height;
+      const cw = Math.min(width, sw | 0);
+      const ch = Math.min(height, sh | 0);
+      if (cw <= 0 || ch <= 0) return -1;
+      queue.copyExternalImageToTexture({ source: entry }, { texture, premultipliedAlpha: true }, [cw, ch]);
+      return 1;
+    } catch (e) {
+      console.warn('Fuju: copyExternalImageToTexture failed:', e);
+      return -1;
+    }
+  },
+
+  fuju_web_external_image_upload_webgl__deps: ['$FujuWeb', '$GL'],
+  fuju_web_external_image_upload_webgl: (glTextureId, sourceHandle) => {
+    const entry = FujuWeb.getExternalImage(sourceHandle);
+    if (!entry) return 0;
+    const tex = GL.textures[glTextureId];
+    const gl = GL.currentContext && GL.currentContext.GLctx;
+    if (!tex || !gl) return 0;
+    const notReady = (typeof HTMLVideoElement !== 'undefined' && entry instanceof HTMLVideoElement && entry.readyState < 2) ||
+      (typeof VideoFrame !== 'undefined' && entry instanceof VideoFrame && (entry.codedWidth <= 0 || entry.codedHeight <= 0));
+    if (notReady) {
+      if (!tex.__fujuHasStorage) {
+        gl.activeTexture(gl.TEXTURE0 + 7);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        tex.__fujuHasStorage = true;
+      }
+      return -1;
+    }
+    try {
+      gl.activeTexture(gl.TEXTURE0 + 7);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, entry);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+      tex.__fujuHasStorage = true;
+      return 1;
+    } catch (e) {
+      try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0); } catch (_) { }
+      console.warn('Fuju: WebGL external image upload failed:', e);
+      return -1;
+    }
   },
 
   fuju_web_window_set_title__deps: ['$FujuWeb'],
@@ -836,6 +1380,41 @@ addToLibrary({
       query.removeEventListener('change', FujuWeb.onAppearance);
       if (observe) query.addEventListener('change', FujuWeb.onAppearance);
     }
+  },
+
+  fuju_web_fetch_bytes__deps: ['$FujuWeb'],
+  fuju_web_fetch_bytes: (request, urlPtr, urlLength) => {
+    const url = FujuWeb.text(urlPtr, urlLength);
+    fetch(url).then(
+      async (response) => {
+        if (!response.ok) {
+          FujuWeb.deliver(() => FujuWeb.call(FujuWeb.FETCH, request, response.status, 0));
+          return;
+        }
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        FujuWeb.deliver(() => {
+          if (!FujuWeb.writeBytes(bytes)) {
+            FujuWeb.call(FujuWeb.FETCH, request, -2, 0);
+            return;
+          }
+          FujuWeb.call(FujuWeb.FETCH, request, 0, bytes.length);
+        });
+      },
+      () => {
+        FujuWeb.deliver(() => FujuWeb.call(FujuWeb.FETCH, request, -1, 0));
+      });
+  },
+
+  fuju_web_image_info__deps: ['$FujuWeb'],
+  fuju_web_image_info: (request, dataPtr, length) => {
+    const copy = HEAPU8.slice(dataPtr, dataPtr + length);
+    FujuWeb.decodeImage(request, copy, false, 0, 0).catch((e) => FujuWeb.imageError(request, e && e.message ? e.message : e));
+  },
+
+  fuju_web_image_decode__deps: ['$FujuWeb'],
+  fuju_web_image_decode: (request, dataPtr, length, desiredWidth, desiredHeight) => {
+    const copy = HEAPU8.slice(dataPtr, dataPtr + length);
+    FujuWeb.decodeImage(request, copy, true, desiredWidth, desiredHeight).catch((e) => FujuWeb.imageError(request, e && e.message ? e.message : e));
   },
 
   fuju_web_log__deps: ['$FujuWeb'],

@@ -67,5 +67,5 @@ internal interface IFontCatalog : IDisposable
 internal interface IMutableFontCatalog : IFontCatalog
 {
     /// <summary>Notifies the catalog that an in-memory face was opened by <see cref="HarfRustTextSystem.AddFont"/>.</summary>
-    void OnFontAdded(FontFaceInfo info, string path, FontFace face);
+    void OnFontAdded(Fuju.Typography.FontFaceInfo info, string path, FontFace face);
 }

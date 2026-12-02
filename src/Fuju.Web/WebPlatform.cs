@@ -1,9 +1,12 @@
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using Fuju.Imaging;
 using Fuju.Platform;
 using Fuju.Theming;
 using Fuju.Typography;
 using Fuju.Web.Graphics.WebGpu;
+using Fuju.Web.Imaging;
 using Fuju.Web.Interop;
 
 namespace Fuju.Web;
@@ -52,7 +55,7 @@ namespace Fuju.Web;
 /// are uploaded again.
 /// </para>
 /// </remarks>
-public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
+public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IDisposable
 {
     private const int InitialScratchChars = 256;
 
@@ -61,9 +64,15 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
 
     private static WebPlatform? s_current;
 
-    private readonly ITextSystem? _textSystem;
+    private ITextSystem? _textSystem;
+    private Typography.WebTextSystem? _ownedTextSystem;
     private readonly WebBackend _preferredBackend;
     private readonly Dictionary<int, WebWindow> _windows = [];
+    private readonly Dictionary<int, IWebSurface> _surfaces = [];
+    private string? _settingsPrefix;
+    private readonly Dictionary<int, TaskCompletionSource<(int Status, byte[]? Bytes)>> _pendingFetches = [];
+    private readonly Dictionary<int, PendingImageDecode> _pendingImages = [];
+    private readonly WebImageDecoder _imageDecoder;
     private readonly Lock _postLock = new();
     private readonly Queue<Action> _posted = new();
     private readonly TaskCompletionSource<int> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -77,13 +86,15 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
     private bool _disposed;
     private int _nextWindowId;
     private int _nextCanvasId;
+    private int _nextFetchId;
+    private int _nextImageId;
     private Action? _appearanceChanged;
     private ExceptionDispatchInfo? _error;
 
     /// <summary>Creates the platform. Call <see cref="StartAsync"/> before creating windows.</summary>
     /// <param name="textSystem">
-    /// The text system to expose as <see cref="TextSystem"/>, which stays the caller's to dispose. Without one,
-    /// <see cref="TextSystem"/> throws <see cref="NotSupportedException"/>.
+    /// The text system to expose as <see cref="TextSystem"/>, which stays the caller's to dispose. When
+    /// <see langword="null"/>, a <see cref="Typography.WebTextSystem"/> is created and populated from bundled fonts.
     /// </param>
     /// <param name="backend">
     /// Which graphics API to use. The page's <c>fuju-backend</c> query parameter (<c>webgpu</c>, <c>webgl</c>) and
@@ -96,6 +107,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
             throw new InvalidOperationException("A page has one WebPlatform; dispose the current one first.");
         _textSystem = textSystem;
         _preferredBackend = backend;
+        _imageDecoder = new WebImageDecoder(this);
         s_current = this;
     }
 
@@ -121,7 +133,8 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
             await platform.StartAsync().ConfigureAwait(false);
             using AppSession session = App.Start(app, platform);
             session.OpenMainWindow();
-            return await platform.WhenEnded.ConfigureAwait(false);
+            int endedCode = await platform.WhenEnded.ConfigureAwait(false);
+            return session.ExitCode != 0 ? session.ExitCode : endedCode;
         }
         catch (Exception e)
         {
@@ -148,11 +161,20 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
     public Task<int> WhenEnded => _ended.Task;
 
     /// <inheritdoc />
-    /// <exception cref="NotSupportedException">No text system was passed to the constructor.</exception>
-    public ITextSystem TextSystem =>
-        _textSystem ?? throw new NotSupportedException(
-            "Fuju.Web has no text system of its own yet: text on the web is shaped with HarfRust, rasterised by Fuju's " +
-            "C# rasteriser and drawn from fonts bundled with the application. Pass an ITextSystem to WebPlatform.");
+    public IImageDecoder? ImageDecoder => _imageDecoder;
+
+    /// <inheritdoc />
+    public ITextSystem TextSystem => EnsureTextSystem();
+
+    private ITextSystem EnsureTextSystem()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_textSystem is not null)
+            return _textSystem;
+        _ownedTextSystem ??= new Typography.WebTextSystem();
+        _textSystem = _ownedTextSystem;
+        return _textSystem;
+    }
 
     /// <inheritdoc />
     public IClipboard? Clipboard => _clipboard;
@@ -303,7 +325,77 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
             Backend = WebBackend.WebGl;
         BackendReason = reason;
         ReportBackend(Backend, reason);
+        await LoadBundledFontsAsync().ConfigureAwait(false);
         _started = true;
+    }
+
+    private async Task LoadBundledFontsAsync()
+    {
+        (int status, byte[]? manifest) = await FetchBytesAsync("./fuju-fonts.json").ConfigureAwait(false);
+        if (status == 404 || manifest is null || manifest.Length == 0)
+            return;
+        if (status != 0)
+        {
+            Browser.Log(1, $"Fuju: Failed to load fuju-fonts.json (status {status}).");
+            return;
+        }
+
+        List<string> urls = ParseFontManifest(manifest);
+        if (urls.Count == 0)
+            return;
+
+        ITextSystem textSystem = EnsureTextSystem();
+        var tasks = new Task<(int Status, byte[]? Bytes)>[urls.Count];
+        for (int i = 0; i < urls.Count; i++)
+            tasks[i] = FetchBytesAsync(urls[i]);
+        (int Status, byte[]? Bytes)[] results = await Task.WhenAll(tasks).ConfigureAwait(false);
+        for (int i = 0; i < results.Length; i++)
+        {
+            (int fontStatus, byte[]? bytes) = results[i];
+            if (fontStatus != 0 || bytes is null || bytes.Length == 0)
+            {
+                Browser.Log(1, $"Fuju: Failed to load bundled font '{urls[i]}' (status {fontStatus}).");
+                continue;
+            }
+
+            textSystem.AddFont(bytes);
+            if (textSystem is not Typography.WebTextSystem)
+                global::Fuju.Imaging.SvgFontFamilies.AddFontData(bytes);
+        }
+    }
+
+    private static List<string> ParseFontManifest(byte[] json)
+    {
+        var urls = new List<string>();
+        try
+        {
+            var reader = new System.Text.Json.Utf8JsonReader(json);
+            if (!reader.Read() || reader.TokenType != System.Text.Json.JsonTokenType.StartArray)
+                return urls;
+            while (reader.Read() && reader.TokenType != System.Text.Json.JsonTokenType.EndArray)
+            {
+                if (reader.TokenType == System.Text.Json.JsonTokenType.String && reader.GetString() is { Length: > 0 } url)
+                    urls.Add(url);
+            }
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            Browser.Log(1, "Fuju: Invalid fuju-fonts.json manifest: " + e.Message);
+        }
+
+        return urls;
+    }
+
+    internal unsafe Task<(int Status, byte[]? Bytes)> FetchBytesAsync(string url)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(url);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        int id = ++_nextFetchId;
+        var tcs = new TaskCompletionSource<(int Status, byte[]? Bytes)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingFetches.Add(id, tcs);
+        fixed (char* ptr = url)
+            Browser.fuju_web_fetch_bytes(id, ptr, url.Length);
+        return tcs.Task;
     }
 
     private static unsafe void ReportBackend(WebBackend backend, string reason)
@@ -327,7 +419,17 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
         int id = ++_nextWindowId;
         var window = new WebWindow(this, id, options, events, isMain: _windows.Count == 0);
         _windows.Add(id, window);
+        _surfaces.Add(id, window);
         return window;
+    }
+
+    internal WebPopup CreatePopup(IWebPopupOwner owner, in PopupRequest request, IWindowEvents events)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        int id = ++_nextWindowId;
+        var popup = new WebPopup(this, owner, id, request, events);
+        _surfaces.Add(id, popup);
+        return popup;
     }
 
     /// <inheritdoc />
@@ -407,6 +509,14 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
             Browser.fuju_web_observe_appearance(0);
         _appearanceChanged = null;
         _disposed = true;
+        foreach (TaskCompletionSource<(int Status, byte[]? Bytes)> pending in _pendingFetches.Values)
+            pending.TrySetCanceled();
+        _pendingFetches.Clear();
+        foreach (PendingImageDecode pending in _pendingImages.Values)
+            pending.Cancel();
+        _pendingImages.Clear();
+        _ownedTextSystem?.Dispose();
+        _ownedTextSystem = null;
         Gpu?.Dispose();
         Gpu = null;
         if (_scratch != null)
@@ -427,7 +537,69 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
 
     internal int NextCanvasId() => ++_nextCanvasId;
 
-    internal void OnWindowClosed(WebWindow window) => _windows.Remove(window.Id);
+    internal unsafe string? ReadSetting(string key)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        if (_disposed || _scratch == null)
+            return null;
+        string storageKey = SettingsKey(key);
+        int length;
+        fixed (char* ptr = storageKey)
+            length = Browser.fuju_web_storage_get(ptr, storageKey.Length);
+        return length < 0 ? null : new string(Scratch(0, length));
+    }
+
+    internal unsafe void WriteSetting(string key, string? value)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        if (_disposed || _scratch == null)
+            return;
+        string storageKey = SettingsKey(key);
+        if (value is null)
+        {
+            fixed (char* ptr = storageKey)
+                Browser.fuju_web_storage_remove(ptr, storageKey.Length);
+            return;
+        }
+
+        fixed (char* kPtr = storageKey)
+        fixed (char* vPtr = value)
+            Browser.fuju_web_storage_set(kPtr, storageKey.Length, vPtr, value.Length);
+    }
+
+    string? IPlatformSettingsStore.ReadSetting(string key) => ReadSetting(key);
+
+    void IPlatformSettingsStore.WriteSetting(string key, string? value) => WriteSetting(key, value);
+
+    private string SettingsKey(string key) => "fuju.settings." + (_settingsPrefix ??= ResolveSettingsPrefix()) + "." + key;
+
+    internal static string ResolveSettingsPrefix()
+    {
+        Assembly? entry = Assembly.GetEntryAssembly();
+        if (entry is not null)
+        {
+            foreach (AssemblyMetadataAttribute attr in entry.GetCustomAttributes<AssemblyMetadataAttribute>())
+            {
+                if (string.Equals(attr.Key, "Fuju.Web.ApplicationId", StringComparison.Ordinal) &&
+                    !string.IsNullOrWhiteSpace(attr.Value))
+                    return attr.Value.Trim();
+            }
+
+            string? name = entry.GetName().Name;
+            if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, "Fuju", StringComparison.OrdinalIgnoreCase))
+                return name;
+        }
+
+        return "app";
+    }
+
+    internal void OnWindowClosed(WebWindow window)
+    {
+        _windows.Remove(window.Id);
+        _surfaces.Remove(window.Id);
+    }
+
+    internal void OnSurfaceClosed(int id) => _surfaces.Remove(id);
 
     /// <summary>The scratch buffer the page writes strings into.</summary>
     internal unsafe ReadOnlySpan<char> Scratch(int start, int length) =>
@@ -512,6 +684,11 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
         callbacks[Browser.Callbacks.Context] = (delegate* unmanaged<int, int, void>)&OnContext;
         callbacks[Browser.Callbacks.Scratch] = (delegate* unmanaged<int, nint>)&OnScratch;
         callbacks[Browser.Callbacks.Appearance] = (delegate* unmanaged<void>)&OnAppearance;
+        callbacks[Browser.Callbacks.Fetch] = (delegate* unmanaged<int, int, int, void>)&OnFetch;
+        callbacks[Browser.Callbacks.Image] = (delegate* unmanaged<int, int, int, int, int, int, int, int, void>)&OnImage;
+        callbacks[Browser.Callbacks.CloseRequested] = (delegate* unmanaged<int, void>)&OnCloseRequested;
+        callbacks[Browser.Callbacks.SafeArea] = (delegate* unmanaged<int, double, double, double, double, double, double, double, double, void>)&OnSafeArea;
+        callbacks[Browser.Callbacks.Accessibility] = (delegate* unmanaged<int, int, int, int, int, void>)&OnAccessibility;
         _page = Browser.fuju_web_init(callbacks, Browser.Callbacks.Count, _scratch, _scratchChars);
         _clipboard = new WebClipboard(this);
         if (_appearanceChanged is not null)
@@ -542,8 +719,8 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
 
     private void OnGpuLost()
     {
-        foreach (WebWindow window in _windows.Values)
-            window.OnGpuLost();
+        foreach (IWebSurface surface in _surfaces.Values)
+            surface.OnGpuLost();
         Post(RecoverGpu);
     }
 
@@ -559,13 +736,21 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
                 return;
             if (failure is not null)
                 throw new InvalidOperationException("The WebGPU device was lost and no new one could be acquired: " + failure + ".");
-            foreach (WebWindow window in _windows.Values)
-                window.OnGpuRestored();
+            foreach (IWebSurface surface in _surfaces.Values)
+                surface.OnGpuRestored();
         }
         catch (Exception e)
         {
             Fail(e);
         }
+    }
+
+    private static IWebSurface? Surface(int id)
+    {
+        WebPlatform? platform = s_current;
+        if (platform is null || platform._stopped)
+            return null;
+        return platform._surfaces.TryGetValue(id, out IWebSurface? surface) ? surface : null;
     }
 
     private static WebWindow? Window(int id)
@@ -583,7 +768,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
     {
         try
         {
-            Window(id)?.DeliverFrame(PageTime(time));
+            Surface(id)?.DeliverFrame(PageTime(time));
         }
         catch (Exception e)
         {
@@ -596,7 +781,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
     {
         try
         {
-            Window(id)?.DeliverResize(cssWidth, cssHeight, pixelWidth, pixelHeight, ratio);
+            Surface(id)?.DeliverResize(cssWidth, cssHeight, pixelWidth, pixelHeight, ratio);
         }
         catch (Exception e)
         {
@@ -609,7 +794,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
     {
         try
         {
-            Window(id)?.DeliverPointer(kind, (uint)pointerId, pointerType, button, clickCount, x, y, modifiers);
+            Surface(id)?.DeliverPointer(kind, (uint)pointerId, pointerType, button, clickCount, x, y, modifiers);
         }
         catch (Exception e)
         {
@@ -622,7 +807,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
     {
         try
         {
-            Window(id)?.DeliverWheel(x, y, deltaX, deltaY, deltaMode, notched != 0, modifiers);
+            Surface(id)?.DeliverWheel(x, y, deltaX, deltaY, deltaMode, notched != 0, modifiers);
         }
         catch (Exception e)
         {
@@ -707,7 +892,53 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
     {
         try
         {
-            Window(id)?.DeliverContext(restored != 0);
+            Surface(id)?.DeliverContext(restored != 0);
+        }
+        catch (Exception e)
+        {
+            ReportCallbackError(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnCloseRequested(int id)
+    {
+        try
+        {
+            Surface(id)?.DeliverCloseRequested();
+        }
+        catch (Exception e)
+        {
+            ReportCallbackError(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnSafeArea(int id, double sTop, double sRight, double sBottom, double sLeft, double kTop, double kRight, double kBottom, double kLeft)
+    {
+        try
+        {
+            Window(id)?.DeliverSafeArea(
+                new Edges((float)sLeft, (float)sTop, (float)sRight, (float)sBottom),
+                new Edges((float)kLeft, (float)kTop, (float)kRight, (float)kBottom));
+        }
+        catch (Exception e)
+        {
+            ReportCallbackError(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnAccessibility(int id, int idLow, int idHigh, int actionKind, int payloadLength)
+    {
+        try
+        {
+            WebWindow? window = Window(id);
+            if (window is null)
+                return;
+            WebPlatform platform = s_current!;
+            ulong elementId = ((ulong)(uint)idHigh << 32) | (uint)idLow;
+            window.DeliverAccessibilityAction(elementId, actionKind, payloadLength > 0 ? platform.Scratch(0, payloadLength) : default);
         }
         catch (Exception e)
         {
@@ -727,6 +958,199 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
         catch (Exception e)
         {
             ReportCallbackError(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe void OnFetch(int request, int status, int byteLength)
+    {
+        try
+        {
+            WebPlatform? platform = s_current;
+            if (platform is null || !platform._pendingFetches.Remove(request, out TaskCompletionSource<(int Status, byte[]? Bytes)>? pending))
+                return;
+            byte[]? bytes = null;
+            if (status == 0 && platform._scratch != null && byteLength >= 0)
+            {
+                bytes = byteLength == 0
+                    ? []
+                    : new ReadOnlySpan<byte>((byte*)platform._scratch, byteLength).ToArray();
+            }
+
+            pending.TrySetResult((status, bytes));
+        }
+        catch (Exception e)
+        {
+            ReportCallbackError(e);
+        }
+    }
+
+    internal unsafe Task<ImageInfo> ReadImageInfoAsync(ReadOnlyMemory<byte> data, CancellationToken token)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        token.ThrowIfCancellationRequested();
+        int id = ++_nextImageId;
+        var pending = PendingImageDecode.ForInfo(token, () => _pendingImages.Remove(id));
+        _pendingImages.Add(id, pending);
+        fixed (byte* ptr = data.Span)
+            Browser.fuju_web_image_info(id, ptr, data.Length);
+        return pending.InfoTask;
+    }
+
+    internal unsafe Task<DecodedImage> DecodeImageAsync(ReadOnlyMemory<byte> data, PixelSize desiredSize, CancellationToken token)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        token.ThrowIfCancellationRequested();
+        int id = ++_nextImageId;
+        var pending = PendingImageDecode.ForDecode(token, () => _pendingImages.Remove(id));
+        _pendingImages.Add(id, pending);
+        fixed (byte* ptr = data.Span)
+            Browser.fuju_web_image_decode(id, ptr, data.Length, desiredSize.Width, desiredSize.Height);
+        return pending.DecodeTask;
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe void OnImage(int request, int kind, int a, int b, int c, int d, int e, int f)
+    {
+        try
+        {
+            WebPlatform? platform = s_current;
+            if (platform is null || !platform._pendingImages.TryGetValue(request, out PendingImageDecode? pending))
+                return;
+            pending.Handle(platform, request, kind, a, b, c, d, e, f);
+        }
+        catch (Exception ex)
+        {
+            ReportCallbackError(ex);
+        }
+    }
+
+    private sealed class PendingImageDecode
+    {
+        private readonly CancellationTokenRegistration _registration;
+        private readonly Action _remove;
+        private readonly TaskCompletionSource<ImageInfo>? _infoTcs;
+        private readonly TaskCompletionSource<DecodedImage>? _decodeTcs;
+        private int _width;
+        private int _height;
+        private int _intrinsicWidth;
+        private int _intrinsicHeight;
+        private int _loopCount;
+        private ImageFrame[]? _frames;
+        private int _finished;
+
+        private PendingImageDecode(CancellationToken token, Action remove, TaskCompletionSource<ImageInfo>? infoTcs, TaskCompletionSource<DecodedImage>? decodeTcs)
+        {
+            _remove = remove;
+            _infoTcs = infoTcs;
+            _decodeTcs = decodeTcs;
+            if (token.CanBeCanceled)
+                _registration = token.Register(Cancel);
+        }
+
+        public Task<ImageInfo> InfoTask => _infoTcs!.Task;
+
+        public Task<DecodedImage> DecodeTask => _decodeTcs!.Task;
+
+        public static PendingImageDecode ForInfo(CancellationToken token, Action remove) =>
+            new(token, remove, new TaskCompletionSource<ImageInfo>(TaskCreationOptions.RunContinuationsAsynchronously), null);
+
+        public static PendingImageDecode ForDecode(CancellationToken token, Action remove) =>
+            new(token, remove, null, new TaskCompletionSource<DecodedImage>(TaskCreationOptions.RunContinuationsAsynchronously));
+
+        public void Cancel()
+        {
+            if (Interlocked.Exchange(ref _finished, 1) != 0)
+                return;
+            _remove();
+            _registration.Dispose();
+            _infoTcs?.TrySetCanceled();
+            _decodeTcs?.TrySetCanceled();
+        }
+
+        public unsafe void Handle(WebPlatform platform, int request, int kind, int a, int b, int c, int d, int e, int f)
+        {
+            if (Volatile.Read(ref _finished) != 0)
+                return;
+            try
+            {
+                switch (kind)
+                {
+                    case 0:
+                        string msg = a > 0 ? new string(platform.Scratch(0, a)) : "The image could not be decoded.";
+                        FinishError(new ImageDecodeException(msg));
+                        break;
+
+                    case 1:
+                        FinishInfo(new ImageInfo(a, b, c != 0));
+                        break;
+
+                    case 2:
+                        _width = a;
+                        _height = b;
+                        _intrinsicWidth = c;
+                        _intrinsicHeight = d;
+                        int frameCount = Math.Max(1, e);
+                        _loopCount = Math.Max(0, f);
+                        _frames = new ImageFrame[frameCount];
+                        break;
+
+                    case 3:
+                        if (_frames is null || (uint)a >= (uint)_frames.Length)
+                            throw new ImageDecodeException("Invalid decoded frame index.");
+                        int expectedBytes = checked(_width * _height * 4);
+                        if (c != expectedBytes || platform._scratch == null)
+                            throw new ImageDecodeException("Decoded frame buffer size mismatch.");
+                        var pixels = new byte[expectedBytes];
+                        new ReadOnlySpan<byte>((byte*)platform._scratch, expectedBytes).CopyTo(pixels);
+                        ImagePixels.Premultiply(pixels);
+                        int duration = _frames.Length > 1 ? ImagePixels.FrameDuration(b) : 0;
+                        _frames[a] = new ImageFrame(pixels, duration);
+                        break;
+
+                    case 4:
+                        if (_frames is null || Array.IndexOf(_frames, null) >= 0)
+                            throw new ImageDecodeException("The decoded image has missing frames.");
+                        FinishDecode(new DecodedImage(_width, _height, _intrinsicWidth, _intrinsicHeight, _frames, _loopCount));
+                        break;
+                }
+            }
+            catch (Exception ex) when (ex is ImageDecodeException)
+            {
+                FinishError(ex);
+            }
+            catch (Exception ex)
+            {
+                FinishError(new ImageDecodeException("The image could not be decoded.", ex));
+            }
+
+            void FinishInfo(ImageInfo info)
+            {
+                if (Interlocked.Exchange(ref _finished, 1) != 0)
+                    return;
+                platform._pendingImages.Remove(request);
+                _registration.Dispose();
+                _infoTcs?.TrySetResult(info);
+            }
+
+            void FinishDecode(DecodedImage image)
+            {
+                if (Interlocked.Exchange(ref _finished, 1) != 0)
+                    return;
+                platform._pendingImages.Remove(request);
+                _registration.Dispose();
+                _decodeTcs?.TrySetResult(image);
+            }
+
+            void FinishError(Exception err)
+            {
+                if (Interlocked.Exchange(ref _finished, 1) != 0)
+                    return;
+                platform._pendingImages.Remove(request);
+                _registration.Dispose();
+                _infoTcs?.TrySetException(err);
+                _decodeTcs?.TrySetException(err);
+            }
         }
     }
 

@@ -56,6 +56,7 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
     private const int PassSlot = SlotAlignment;
     private const int CompositeSlot = SlotAlignment;
     private const int BlurSlot = (560 + SlotAlignment - 1) / SlotAlignment * SlotAlignment;
+    private const int YuvSlot = SlotAlignment;
 
     /// <summary>Offscreen targets are rounded up to a multiple of this, so that sizes repeat from frame to frame.</summary>
     private const int TargetGranularity = 64;
@@ -70,6 +71,7 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
     private readonly LayerPlan _plan = new();
     private TextureObjects[] _objects = new TextureObjects[16];
     private string? _canvasSelector; // "#id" of the window's canvas, NUL-terminated as emdawnwebgpu reads it
+    private readonly bool _opaque;
     private WGPUSurface _surface;
     private PixelSize _size;
     private bool _configured;
@@ -85,6 +87,9 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
     private UniformRing _compositeUniforms;
     private UniformRing _blurUniforms;
     private UniformRing _mipUniforms;
+    private UniformRing _yuvUniforms;
+    private int[] _dirtyVideos = new int[4];
+    private int _dirtyVideoCount;
     private WGPUBindGroup _sceneGroup;
     private WGPUTexture _transparent;
     private WGPUTextureView _transparentView;
@@ -127,6 +132,12 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         public WGPUTextureView View;
         public WGPUBindGroup MaskGroup;
         public WGPUBindGroup ImageGroup;
+        public WGPUTexture LumaTexture;
+        public WGPUTextureView LumaView;
+        public WGPUTexture ChromaTexture;
+        public WGPUTextureView ChromaView;
+        public float[]? VideoMatrix;
+        public bool VideoDirty;
     }
 
     private struct PooledTarget
@@ -151,17 +162,19 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         public int Height { get; } = height;
     }
 
-    private WebGpuRenderer(WebGpuDevice gpu, string? canvasId, PixelSize size)
+    private WebGpuRenderer(WebGpuDevice gpu, string? canvasId, PixelSize size, bool opaque = true)
     {
         _gpu = gpu;
         _size = size;
+        _opaque = opaque;
         if (canvasId is not null)
             _canvasSelector = "#" + canvasId + "\0";
         CreateObjects();
     }
 
     /// <summary>Creates a renderer for the canvas with the given element id, sized in device pixels.</summary>
-    internal static WebGpuRenderer ForCanvas(WebGpuDevice gpu, string canvasId, PixelSize size) => new(gpu, canvasId, size);
+    internal static WebGpuRenderer ForCanvas(WebGpuDevice gpu, string canvasId, PixelSize size, bool opaque = true) =>
+        new(gpu, canvasId, size, opaque);
 
     /// <summary>Creates a renderer without a surface: only <see cref="RenderToPixels"/> draws anything.</summary>
     internal static WebGpuRenderer CreateOffscreen(WebGpuDevice gpu) => new(gpu, null, default);
@@ -173,6 +186,12 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
     /// <inheritdoc />
     /// <remarks>The levels are drawn from each other after every update (see the class remarks).</remarks>
     public bool SupportsMipmaps => true;
+
+    /// <inheritdoc />
+    public bool SupportsVideoTextures => true;
+
+    /// <inheritdoc />
+    public bool SupportsExternalTexture(ExternalTextureKind kind) => kind == ExternalTextureKind.BrowserExternalImage;
 
     /// <inheritdoc />
     public NativeGraphicsDevice NativeDevice =>
@@ -342,6 +361,121 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         _textures.Remove(texture);
     }
 
+    /// <inheritdoc />
+    public TextureId CreateVideoTexture(PixelSize size)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        int id = _textures.Add(size, TextureFormat.Rgba8Premultiplied, MaxTextureSize, mipmapped: false, isExternal: false, isVideo: true);
+        if (_objects.Length < _textures.Capacity)
+            Array.Resize(ref _objects, _textures.Capacity);
+        _objects[id] = _gpu.Lost ? new TextureObjects { VideoMatrix = new float[12] } : CreateVideoObjects(_textures.At(id));
+        return new TextureId((uint)id);
+    }
+
+    /// <inheritdoc />
+    public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ref TextureInfo entry = ref _textures.Get(texture);
+        if (!entry.IsVideo)
+            throw new ArgumentException("The texture is not a video texture.", nameof(texture));
+
+        int chromaWidth = (entry.Width + 1) / 2, chromaHeight = (entry.Height + 1) / 2;
+        if (lumaStride < entry.Width || luma.Length < (long)lumaStride * (entry.Height - 1) + entry.Width)
+            throw new ArgumentException("The luma plane is smaller than its rows and stride require.", nameof(luma));
+        if (chromaStride < chromaWidth * 2 || chroma.Length < (long)chromaStride * (chromaHeight - 1) + chromaWidth * 2)
+            throw new ArgumentException("The chroma plane is smaller than its rows and stride require.", nameof(chroma));
+
+        ref TextureObjects objects = ref _objects[texture.Value];
+        objects.VideoMatrix ??= new float[12];
+        colorimetry.ToRgbMatrix(objects.VideoMatrix);
+        if (_gpu.Lost || objects.LumaTexture.IsNull || objects.ChromaTexture.IsNull)
+            return;
+
+        WriteVideoPlane(objects.LumaTexture, luma, lumaStride, entry.Width, entry.Height);
+        WriteVideoPlane(objects.ChromaTexture, chroma, chromaStride, chromaWidth, chromaHeight);
+        if (!objects.VideoDirty)
+        {
+            objects.VideoDirty = true;
+            if (_dirtyVideoCount == _dirtyVideos.Length)
+                Array.Resize(ref _dirtyVideos, _dirtyVideos.Length * 2);
+            _dirtyVideos[_dirtyVideoCount++] = (int)texture.Value;
+        }
+    }
+
+    /// <inheritdoc />
+    public TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!descriptor.IsValid)
+            throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
+        if (!SupportsExternalTexture(descriptor.Kind))
+            throw new NotSupportedException("Unsupported external texture kind for WebGPU.");
+
+        TextureFormat format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm
+            ? TextureFormat.Rgba8
+            : TextureFormat.Rgba8Premultiplied;
+        int id = _textures.Add(new PixelSize(descriptor.Width, descriptor.Height), format, MaxTextureSize, mipmapped: false, isExternal: true);
+        if (_objects.Length < _textures.Capacity)
+            Array.Resize(ref _objects, _textures.Capacity);
+        if (_gpu.Lost)
+        {
+            _objects[id] = default;
+            return new TextureId((uint)id);
+        }
+
+        TextureObjects objects = CreateTextureObjects(_textures.At(id));
+        int status = Browser.fuju_web_external_image_copy_webgpu(_gpu.Queue.Handle, objects.Texture.Handle, (int)descriptor.Handle, descriptor.Width, descriptor.Height);
+        if (status == 0)
+        {
+            ReleaseTextureObjects(ref objects);
+            _textures.Remove(new TextureId((uint)id));
+            throw new ArgumentException("The external browser visual handle was not found.", nameof(descriptor));
+        }
+
+        _objects[id] = objects;
+        return new TextureId((uint)id);
+    }
+
+    /// <inheritdoc />
+    public void ReplaceExternalTexture(TextureId texture, in ExternalTextureDescriptor descriptor)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!descriptor.IsValid)
+            throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
+        if (!SupportsExternalTexture(descriptor.Kind))
+            throw new NotSupportedException("Unsupported external texture kind for WebGPU.");
+
+        ref TextureInfo entry = ref _textures.Get(texture);
+        if (!entry.IsExternal)
+            throw new InvalidOperationException("Only external textures can be replaced via ReplaceExternalTexture.");
+        if (descriptor.Width > MaxTextureSize || descriptor.Height > MaxTextureSize)
+            throw new ArgumentOutOfRangeException(nameof(descriptor), "Texture dimensions must be between 1 and MaxTextureSize.");
+
+        entry.Format = descriptor.PixelFormat == ExternalTexturePixelFormat.Rgba8Unorm
+            ? TextureFormat.Rgba8
+            : TextureFormat.Rgba8Premultiplied;
+        if (_gpu.Lost)
+        {
+            entry.Width = descriptor.Width;
+            entry.Height = descriptor.Height;
+            return;
+        }
+
+        ref TextureObjects objects = ref _objects[texture.Value];
+        if (objects.Texture.IsNull || entry.Width != descriptor.Width || entry.Height != descriptor.Height)
+        {
+            ReleaseTextureObjects(ref objects);
+            entry.Width = descriptor.Width;
+            entry.Height = descriptor.Height;
+            objects = CreateTextureObjects(entry);
+        }
+
+        int status = Browser.fuju_web_external_image_copy_webgpu(_gpu.Queue.Handle, objects.Texture.Handle, (int)descriptor.Handle, descriptor.Width, descriptor.Height);
+        if (status == 0)
+            throw new ArgumentException("The external browser visual handle was not found.", nameof(descriptor));
+    }
+
     /// <summary>Rebuilds every object on the device after it has been replaced. Texture contents are lost.</summary>
     internal void Recreate()
     {
@@ -352,7 +486,10 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         for (int i = 1; i < _textures.Count; i++)
         {
             if (_textures.At(i).Live)
-                _objects[i] = CreateTextureObjects(_textures.At(i));
+            {
+                ref TextureInfo info = ref _textures.At(i);
+                _objects[i] = info.IsVideo ? CreateVideoObjects(info) : CreateTextureObjects(info);
+            }
         }
     }
 
@@ -393,6 +530,7 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         EnsureRing(ref _compositeUniforms, 4, CompositeSlot);
         EnsureRing(ref _blurUniforms, 8, BlurSlot);
         EnsureRing(ref _mipUniforms, 16, BlurSlot);
+        EnsureRing(ref _yuvUniforms, 4, YuvSlot);
         CreateSceneGroup();
 
         WGPUTextureDescriptor transparent = default;
@@ -442,7 +580,7 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         configuration.Usage = WGPUTextureUsage.RenderAttachment;
         configuration.Width = (uint)size.Width;
         configuration.Height = (uint)size.Height;
-        configuration.AlphaMode = WGPUCompositeAlphaMode.Opaque;
+        configuration.AlphaMode = _opaque ? WGPUCompositeAlphaMode.Opaque : WGPUCompositeAlphaMode.Premultiplied;
         configuration.PresentMode = WGPUPresentMode.Fifo;
         wgpuSurfaceConfigure(surface, &configuration);
         if (surface.Handle == _surface.Handle)
@@ -528,7 +666,7 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
     {
         WGPUTextureDescriptor descriptor = default;
         descriptor.Usage = WGPUTextureUsage.TextureBinding | WGPUTextureUsage.CopyDst;
-        if (info.Mipmapped)
+        if (info.Mipmapped || info.IsExternal)
             descriptor.Usage |= WGPUTextureUsage.RenderAttachment;
         descriptor.Dimension = WGPUTextureDimension.D2;
         descriptor.Size = new WGPUExtent3D { Width = (uint)info.Width, Height = (uint)info.Height, DepthOrArrayLayers = 1 };
@@ -536,6 +674,12 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         descriptor.MipLevelCount = (uint)info.Levels;
         descriptor.SampleCount = 1;
         TextureObjects objects = default;
+        BindColorTexture(descriptor, ref objects);
+        return objects;
+    }
+
+    private void BindColorTexture(WGPUTextureDescriptor descriptor, ref TextureObjects objects)
+    {
         objects.Texture = wgpuDeviceCreateTexture(_gpu.Device, &descriptor);
         objects.View = wgpuTextureCreateView(objects.Texture, null);
 
@@ -552,7 +696,90 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         image[1].Binding = 2;
         image[1].Sampler = _gpu.LinearSampler.Handle;
         objects.ImageGroup = CreateGroup(_gpu.ImageLayout, image, 2);
+    }
+
+    private TextureObjects CreateVideoObjects(in TextureInfo info)
+    {
+        TextureObjects objects = new() { VideoMatrix = new float[12] };
+        WGPUTextureDescriptor descriptor = default;
+        descriptor.Usage = WGPUTextureUsage.TextureBinding | WGPUTextureUsage.RenderAttachment;
+        descriptor.Dimension = WGPUTextureDimension.D2;
+        descriptor.Size = new WGPUExtent3D { Width = (uint)info.Width, Height = (uint)info.Height, DepthOrArrayLayers = 1 };
+        descriptor.Format = WGPUTextureFormat.RGBA8Unorm;
+        descriptor.MipLevelCount = 1;
+        descriptor.SampleCount = 1;
+        BindColorTexture(descriptor, ref objects);
+
+        descriptor.Usage = WGPUTextureUsage.TextureBinding | WGPUTextureUsage.CopyDst;
+        descriptor.Format = WGPUTextureFormat.R8Unorm;
+        objects.LumaTexture = wgpuDeviceCreateTexture(_gpu.Device, &descriptor);
+        objects.LumaView = wgpuTextureCreateView(objects.LumaTexture, null);
+
+        descriptor.Size = new WGPUExtent3D { Width = (uint)(info.Width + 1) / 2, Height = (uint)(info.Height + 1) / 2, DepthOrArrayLayers = 1 };
+        descriptor.Format = WGPUTextureFormat.RG8Unorm;
+        objects.ChromaTexture = wgpuDeviceCreateTexture(_gpu.Device, &descriptor);
+        objects.ChromaView = wgpuTextureCreateView(objects.ChromaTexture, null);
         return objects;
+    }
+
+    private void WriteVideoPlane(WGPUTexture plane, ReadOnlySpan<byte> data, int stride, int width, int height)
+    {
+        WGPUTexelCopyTextureInfo destination = default;
+        destination.Texture = plane;
+        destination.Aspect = WGPUTextureAspect.All;
+        WGPUTexelCopyBufferLayout layout = new() { BytesPerRow = (uint)stride, RowsPerImage = (uint)height };
+        WGPUExtent3D extent = new() { Width = (uint)width, Height = (uint)height, DepthOrArrayLayers = 1 };
+        fixed (byte* bytes = data)
+            wgpuQueueWriteTexture(_gpu.Queue, &destination, bytes, (nuint)data.Length, &layout, &extent);
+    }
+
+    private void EncodeVideoConversions(WGPUCommandEncoder encoder)
+    {
+        if (_dirtyVideoCount == 0)
+            return;
+        EnsureRing(ref _yuvUniforms, _dirtyVideoCount, YuvSlot);
+        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[4];
+        for (int i = 0; i < _dirtyVideoCount; i++)
+        {
+            int id = _dirtyVideos[i];
+            if (!_textures.IsLive((uint)id))
+                continue;
+            ref TextureInfo info = ref _textures.At(id);
+            ref TextureObjects objects = ref _objects[id];
+            if (!objects.VideoDirty || objects.Texture.IsNull || objects.LumaView.IsNull || objects.ChromaView.IsNull || objects.VideoMatrix is null)
+                continue;
+            objects.VideoDirty = false;
+
+            Shaders.YuvUniforms uniforms = new()
+            {
+                InverseWidth = 1f / info.Width,
+                InverseHeight = 1f / info.Height,
+            };
+            for (int k = 0; k < 12; k++)
+                uniforms.Matrix[k] = objects.VideoMatrix[k];
+            uint offset = Push(ref _yuvUniforms, YuvSlot, uniforms);
+
+            for (int e = 0; e < 4; e++)
+                entries[e] = default;
+            entries[0].Binding = 0;
+            entries[0].Buffer = _yuvUniforms.Buffer;
+            entries[0].Size = (ulong)sizeof(Shaders.YuvUniforms);
+            entries[1].Binding = 1;
+            entries[1].TextureView = objects.LumaView;
+            entries[2].Binding = 2;
+            entries[2].TextureView = objects.ChromaView;
+            entries[3].Binding = 3;
+            entries[3].Sampler = _gpu.LinearSampler.Handle;
+            WGPUBindGroup group = CreateGroup(_gpu.YuvLayout, entries, 4);
+            Track(group);
+
+            WGPURenderPassEncoder pass = BeginPass(encoder, objects.View, WGPULoadOp.Clear, default);
+            wgpuRenderPassEncoderSetPipeline(pass, _gpu.YuvPipeline);
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
+            wgpuRenderPassEncoderDraw(pass, 4, 1, 0, 0);
+            EndPass(pass);
+        }
+        _dirtyVideoCount = 0;
     }
 
     private WGPUBindGroup CreateGroup(WGPUBindGroupLayout layout, WGPUBindGroupEntry* entries, int count)
@@ -573,6 +800,18 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         {
             wgpuTextureDestroy(objects.Texture);
             wgpuTextureRelease(objects.Texture);
+        }
+        if (!objects.LumaView.IsNull) wgpuTextureViewRelease(objects.LumaView);
+        if (!objects.LumaTexture.IsNull)
+        {
+            wgpuTextureDestroy(objects.LumaTexture);
+            wgpuTextureRelease(objects.LumaTexture);
+        }
+        if (!objects.ChromaView.IsNull) wgpuTextureViewRelease(objects.ChromaView);
+        if (!objects.ChromaTexture.IsNull)
+        {
+            wgpuTextureDestroy(objects.ChromaTexture);
+            wgpuTextureRelease(objects.ChromaTexture);
         }
         objects = default;
     }
@@ -703,7 +942,9 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         ReleaseBuffer(ref _compositeUniforms.Buffer);
         ReleaseBuffer(ref _blurUniforms.Buffer);
         ReleaseBuffer(ref _mipUniforms.Buffer);
-        _passUniforms.Slots = _compositeUniforms.Slots = _blurUniforms.Slots = _mipUniforms.Slots = 0;
+        ReleaseBuffer(ref _yuvUniforms.Buffer);
+        _passUniforms.Slots = _compositeUniforms.Slots = _blurUniforms.Slots = _mipUniforms.Slots = _yuvUniforms.Slots = 0;
+        _dirtyVideoCount = 0;
         if (!_transparentView.IsNull) wgpuTextureViewRelease(_transparentView);
         if (!_transparent.IsNull)
         {
@@ -748,6 +989,7 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
     /// </summary>
     private void EncodeScene(WGPUCommandEncoder encoder, Target target, PixelSize size, Scene scene, Color clear)
     {
+        EncodeVideoConversions(encoder);
         ReadOnlySpan<Batch> batches = scene.Batches;
         ReadOnlySpan<LayerInfo> layers = scene.Layers;
         int compositeCount = scene.LayerComposites.Length;
@@ -820,6 +1062,7 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         Flush(ref _passUniforms, PassSlot);
         Flush(ref _compositeUniforms, CompositeSlot);
         Flush(ref _blurUniforms, BlurSlot);
+        Flush(ref _yuvUniforms, YuvSlot);
     }
 
     private static WGPURenderPassEncoder BeginPass(WGPUCommandEncoder encoder, WGPUTextureView view, WGPULoadOp load, Color clear)

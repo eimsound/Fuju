@@ -4663,6 +4663,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+----------------------------------------------------------------------------------------------------
+Roboto 2.138 (v2.138)
+Licence: Apache-2.0
+Source: https://github.com/googlefonts/roboto-2
+
+Default bundled sans-serif interface font for web applications (`src/Fuju.Web/fonts/default.ttf`, from `roboto-android.zip`).
+
 
 ====================================================================================================
 The repository only
@@ -5320,6 +5327,7 @@ db1f2bfcc2e9b8be86cfc0d4f0c2d35727c75d26727baedb7217571b1f317bc5  tools/licenses
 585396e822a86508c626a7e225b274aebc24da2b6156a125eb5198fd44f214b7  tools/licenses/components/pngsuite.txt
 4aff2a2ddce854629a51e39a14f30315cc19a1fe525203fcce1de770da9329c3  tools/licenses/components/resvg-tests.txt
 6ce845ee98f5703636d3fe08f077a709cb86719f2fa69bd7b5e1719837904f94  tools/licenses/components/resvg.txt
+9494386b14d983b9f3a56c966a23789478a840a4553c6002c32e3f5074880992  tools/licenses/components/roboto.txt
 5598ef58b28324537a379e593dbb1a029b3bf75e954f2c9ca9d7e87af4a86fe8  tools/licenses/components/rust-std.txt
 0c48367d48719b8bce7e098c4054a6c22c1efd777ec4a5d3e50d90ff6eb8a7ed  tools/licenses/components/unicode-data.txt
 71adf97ef6c821f1bbdcbf5e65fb82e6ac47a8ea97de59347346e46c2d873697  tools/licenses/components/wayland-protocols.txt
@@ -5343,4 +5351,4 @@ dcb12279a03746301fe490aaed4b38a403485a925abfce2ccfceb644e104fe71  tools/linux/wa
 cc860987e54f8d85c940e97fa1270c69b6e4ad31fbcf5a7f00107ce1157f5e07  tools/linux/wayland/protocols/wayland.xml
 68753c4a85a28659e3aa1fe0f138329a8bf3dff0b4789f4663a2c7fedbfecf2f  tools/linux/wayland/protocols/xdg-decoration-unstable-v1.xml
 8cd3980d0783e1f55d12901ac51533204af71487cc4dc69ee00bb7096647d9de  tools/linux/wayland/protocols/xdg-shell.xml
-f2e16ad53fcda4b15161e76fd963054543ee23e65b579434296fd03895e6fae4  (this file above the inputs)
+e6dca2f15f2fafaaa918127b2082d73ee8de7cc535a2f85df34d04adbba36319  (this file above the inputs)

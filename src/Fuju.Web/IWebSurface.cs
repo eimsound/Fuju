@@ -1,0 +1,50 @@
+using Fuju.Platform;
+
+namespace Fuju.Web;
+
+/// <summary>
+/// A web platform canvas surface (a <see cref="WebWindow"/> or a <see cref="WebPopup"/>) that receives frame,
+/// geometry, pointer, wheel, context and dismissal notifications from the page.
+/// </summary>
+internal interface IWebSurface
+{
+    /// <summary>The page's numeric identifier for this surface.</summary>
+    int Id { get; }
+
+    /// <summary>Whether this surface has been closed.</summary>
+    bool IsClosed { get; }
+
+    void DeliverFrame(TimeSpan time);
+
+    void DeliverResize(double cssWidth, double cssHeight, int pixelWidth, int pixelHeight, double ratio);
+
+    void DeliverPointer(int kind, uint pointerId, int type, int button, int clickCount, double x, double y, int modifiers);
+
+    void DeliverWheel(double x, double y, double deltaX, double deltaY, int deltaMode, bool notched, int modifiers);
+
+    void DeliverContext(bool restored);
+
+    void DeliverCloseRequested();
+
+    void OnGpuLost();
+
+    void OnGpuRestored();
+}
+
+/// <summary>A window or popup capable of owning child <see cref="WebPopup"/> surfaces.</summary>
+internal interface IWebPopupOwner
+{
+    int Id { get; }
+
+    int RootWindowId { get; }
+
+    int ZIndex { get; }
+
+    bool IsClosed { get; }
+
+    void RegisterPopup(WebPopup popup);
+
+    void UnregisterPopup(WebPopup popup);
+
+    void ForwardPopupTextInput(WebPopup sourcePopup, in TextInputState state, Point surfaceOffsetInRoot);
+}
