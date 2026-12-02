@@ -134,7 +134,7 @@ namespace Fuju.Apple.MacOS
         internal const string TypeFujuDrag = "dev.fuju.drag";
 
         /// <summary>The UTType class's framework; its classes are only looked up by name, so it is loaded explicitly.</summary>
-        private const string UniformTypeIdentifiers = "/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers";
+        internal const string UniformTypeIdentifiers ="/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers";
 
         private static bool s_viewExtended;
         private static nint s_viewOwnerOffset;

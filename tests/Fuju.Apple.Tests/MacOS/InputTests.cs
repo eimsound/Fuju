@@ -578,6 +578,70 @@ public sealed unsafe partial class InputTests
         Assert.AreEqual(generalExpected, general, "The platform's clipboard is the general pasteboard.");
     }
 
+    [TestMethod]
+    public void ContentWritesEachFormatUnderItsPasteboardType()
+    {
+        Dictionary<string, string?> formats = [];
+        string[] plainOnly = [], afterText = [];
+        int items = 0;
+        bool written = false;
+        MainThread.Invoke(() =>
+        {
+            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+            AppKit.EnsureLoaded();
+            nint pasteboard = Msg.Id(ObjC.Class("NSPasteboard"u8), ObjC.Sel("pasteboardWithUniqueName"u8));
+            using (var clipboard = new MacClipboard(pasteboard))
+            {
+                var content = new ClipboardContent("héllo 世界");
+                content.Set("text/html", "<b>héllo</b> 世界");
+                content.Set("text/markdown", "**héllo** 世界");
+                content.Set("application/x-fuju-test", "custom ✓");
+                written = clipboard.SetContentAsync(content).Result;
+                items = (int)Msg.UInt(Msg.Id(pasteboard, ObjC.Sel("pasteboardItems"u8)), ObjC.Sel("count"u8));
+                foreach (string type in (string[])["public.utf8-plain-text", "public.html", "net.daringfireball.markdown", "application/x-fuju-test"])
+                    formats[type] = ReadUtf8(pasteboard, type);
+
+                Assert.IsTrue(clipboard.SetContentAsync(new ClipboardContent("plain")).Result);
+                plainOnly = PasteboardTypes(pasteboard);
+                Assert.IsTrue(clipboard.SetContentAsync(content).Result);
+                Assert.IsTrue(clipboard.SetTextAsync("text").Result);
+                afterText = PasteboardTypes(pasteboard);
+            }
+
+            Msg.Void(pasteboard, ObjC.Sel("releaseGlobally"u8));
+        }, TestTimeout);
+
+        Assert.IsTrue(written);
+        Assert.AreEqual(1, items, "One item carries every format.");
+        Assert.AreEqual("héllo 世界", formats["public.utf8-plain-text"]);
+        Assert.AreEqual("<b>héllo</b> 世界", formats["public.html"]);
+        Assert.AreEqual("**héllo** 世界", formats["net.daringfireball.markdown"]);
+        Assert.AreEqual("custom ✓", formats["application/x-fuju-test"], "A type the system does not know goes under its MIME type.");
+        CollectionAssert.DoesNotContain(plainOnly, "public.html");
+        CollectionAssert.Contains(plainOnly, "public.utf8-plain-text");
+        CollectionAssert.AreEquivalent(plainOnly, afterText, "Text written afterwards replaces every format.");
+    }
+
+    private static string? ReadUtf8(nint pasteboard, string type)
+    {
+        nint name = Foundation.NewString(type);
+        nint data = Msg.Id(pasteboard, ObjC.Sel("dataForType:"u8), name);
+        ObjC.Release(name);
+        if (data == 0)
+            return null;
+        int length = (int)Msg.UInt(data, ObjC.Sel("length"u8));
+        return System.Text.Encoding.UTF8.GetString((byte*)Msg.Id(data, ObjC.Sel("bytes"u8)), length);
+    }
+
+    private static string[] PasteboardTypes(nint pasteboard)
+    {
+        nint types = Msg.Id(pasteboard, ObjC.Sel("types"u8));
+        string[] result = new string[(int)Msg.UInt(types, ObjC.Sel("count"u8))];
+        for (int i = 0; i < result.Length; i++)
+            result[i] = Foundation.ToManaged(Msg.Id(types, ObjC.Sel("objectAtIndex:"u8), (nuint)i))!;
+        return result;
+    }
+
     // ---- Window focus ----
 
     [TestMethod]

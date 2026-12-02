@@ -3,15 +3,25 @@ using Fuju.Platform;
 
 namespace Fuju.Apple.MacOS;
 
-/// <summary>Plain text on an <c>NSPasteboard</c>, by default the general (system) pasteboard.</summary>
+/// <summary>Plain text and other formats on an <c>NSPasteboard</c>, by default the general (system) pasteboard.</summary>
 /// <remarks>
-/// <c>NSPasteboard</c> is synchronous, so both operations complete before they return. Reading another
+/// <para>
+/// <c>NSPasteboard</c> is synchronous, so every operation completes before it returns. Reading another
 /// application's promised data can block while that application produces it; AppKit offers no
 /// asynchronous form for plain text, so a read is not cancellable once started.
+/// </para>
+/// <para>
+/// Content is written as one pasteboard item: the plain text as <c>public.utf8-plain-text</c>, <c>text/html</c> as
+/// <c>public.html</c>, and any other MIME type under the type identifier the system declares for it
+/// (<c>text/markdown</c> is <c>net.daringfireball.markdown</c>). A MIME type the system does not know is written
+/// under the MIME type itself, as WebKit and Chromium write custom types. Each format is a string, which the
+/// pasteboard stores as UTF-8.
+/// </para>
 /// </remarks>
 internal sealed unsafe class MacClipboard : IClipboard, IDisposable
 {
     private static nint s_typeString;
+    private static nint s_contentTypeClass = -1;
     private readonly nint _pasteboard;
 
     /// <summary>A clipboard on a pasteboard, which it retains for its lifetime.</summary>
@@ -68,6 +78,87 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
         bool written = Msg.Bool(_pasteboard, AppKit.Sel.SetStringForType, value, TypeString) != 0;
         ObjC.Release(value);
         return new ValueTask<bool>(written);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetContentAsync(ClipboardContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (content.FormatCount == 0)
+            return SetTextAsync(content.Text);
+        using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+        Msg.Int(_pasteboard, AppKit.Sel.ClearContents);
+        bool written = SetString(content.Text, TypeString);
+        for (int i = 0; i < content.FormatCount; i++)
+        {
+            string mimeType = content.GetMimeType(i);
+            if (IsPlainText(mimeType))
+                continue; // The content's text is the plain text.
+            nint type = PasteboardType(mimeType);
+            written &= SetString(content.GetData(i), type);
+            ObjC.Release(type);
+        }
+
+        return new ValueTask<bool>(written);
+    }
+
+    /// <summary>The pasteboard type a MIME type is written under, as an <c>NSString</c> with a +1 reference the caller releases.</summary>
+    internal static nint PasteboardType(string mimeType)
+    {
+        if (string.Equals(mimeType, "text/html", StringComparison.OrdinalIgnoreCase))
+            return Foundation.NewString("public.html");
+        nint mime = Foundation.NewString(mimeType);
+        nint contentTypes = ContentTypeClass;
+        if (contentTypes == 0)
+            return mime;
+        nint type = Msg.Id(contentTypes, ContentTypeSel.TypeWithMimeType, mime);
+        if (type == 0 || Msg.Bool(type, ContentTypeSel.IsDynamic) != 0)
+            return mime; // A dynamic identifier means the system declares no type for it, and no other application asks for one.
+        ObjC.Release(mime);
+        return ObjC.Retain(Msg.Id(type, ContentTypeSel.Identifier));
+    }
+
+    /// <summary>The <c>UTType</c> class, its framework loaded the first time; 0 on a system without it.</summary>
+    private static nint ContentTypeClass
+    {
+        get
+        {
+            if (s_contentTypeClass == -1)
+            {
+                try
+                {
+                    LibSystem.LoadFramework(MacDesktop.UniformTypeIdentifiers);
+                    s_contentTypeClass = ObjC.Class("UTType"u8);
+                }
+                catch (DllNotFoundException)
+                {
+                    s_contentTypeClass = 0;
+                }
+            }
+
+            return s_contentTypeClass;
+        }
+    }
+
+    private bool SetString(string text, nint type)
+    {
+        nint value = Foundation.NewString(text);
+        bool written = Msg.Bool(_pasteboard, AppKit.Sel.SetStringForType, value, type) != 0;
+        ObjC.Release(value);
+        return written;
+    }
+
+    /// <summary>Whether a MIME type is <c>text/plain</c>, with or without parameters.</summary>
+    private static bool IsPlainText(string mimeType) =>
+        mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase)
+        && (mimeType.Length == 10 || mimeType[10] is ';' or ' ');
+
+    /// <summary>The <c>UTType</c> selectors, registered when content with other formats is first written.</summary>
+    private static class ContentTypeSel
+    {
+        internal static readonly nint TypeWithMimeType = ObjC.Sel("typeWithMIMEType:"u8);
+        internal static readonly nint Identifier = ObjC.Sel("identifier"u8);
+        internal static readonly nint IsDynamic = ObjC.Sel("isDynamic"u8);
     }
 
     private static string ToManaged(nint nsString)

@@ -77,6 +77,9 @@ public sealed unsafe partial class SignatureTests
         nint type = ObjC.Class("UTType"u8);
         Check(f, "UTType", type, "typeWithFilenameExtension:", "@@:@", classMethod: true);
         Check(f, "UTType", type, "preferredFilenameExtension", "@@:");
+        Check(f, "UTType", type, "typeWithMIMEType:", "@@:@", classMethod: true); // The clipboard's types.
+        Check(f, "UTType", type, "identifier", "@@:");
+        Check(f, "UTType", type, "isDynamic", "B@:");
         Report(f);
     }
 
