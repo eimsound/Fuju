@@ -124,14 +124,24 @@ jobs:
     needs: [version, pack]
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            LICENSE
+            NOTICE
+            THIRD-PARTY-NOTICES
+          sparse-checkout-cone-mode: false
+          path: source
+
       - uses: actions/download-artifact@v4
         with:
           pattern: packages-*
           path: packages
           merge-multiple: true
 
-      # The packages Fuju publishes, each once, at the version worked out above, packed from this commit.
-      - name: Check the set, the version and the commit
+      # The packages Fuju publishes, each once, at the version worked out above, packed from this commit, each with
+      # the licence and notices of this commit, and their symbols with source link to it and no build machine's paths.
+      - name: Check the set, the version, the commit, the licence and the symbols
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
@@ -146,6 +156,19 @@ jobs:
             nuspec=$(unzip -p "$package" '*.nuspec')
             echo "$nuspec" | grep -q "<version>$VERSION</version>" || { echo "::error::$package: not version $VERSION"; exit 1; }
             echo "$nuspec" | grep -q "commit=\"$GITHUB_SHA\"" || { echo "::error::$package: not from commit $GITHUB_SHA"; exit 1; }
+            echo "$nuspec" | grep -q '<license type="expression">Apache-2.0</license>' || { echo "::error::$package: not Apache-2.0"; exit 1; }
+            for file in LICENSE NOTICE THIRD-PARTY-NOTICES; do
+              unzip -p "$package" "$file" | cmp -s - "../source/$file" || { echo "::error::$package: $file differs from the commit's"; exit 1; }
+            done
+          done
+          for symbols in *.snupkg; do
+            mkdir pdb
+            unzip -q "$symbols" '*.pdb' -d pdb
+            for pdb in $(find pdb -name '*.pdb'); do
+              grep -aq "raw.githubusercontent.com/eimsound/Fuju/$GITHUB_SHA/\*" "$pdb" || { echo "::error::$symbols: $pdb has no source link to the commit"; exit 1; }
+              ! grep -aqE '/home/runner/|/Users/runner/|[A-Z]:\\a\\' "$pdb" || { echo "::error::$symbols: $pdb holds a build machine's path"; exit 1; }
+            done
+            rm -r pdb
           done
           rm expected.txt actual.txt
           { echo "| Package | Bytes |"; echo "|---|---:|"; for f in *; do echo "| $f | $(stat -c %s "$f") |"; done; } >> "$GITHUB_STEP_SUMMARY"

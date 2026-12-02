@@ -13,8 +13,8 @@
       (tools/delivery/e2e-macos.sh checks it; the checkout path must be a real path, not through a symbolic link).
       Across systems the IL and metadata agree but the assemblies do not: the SDK writes its generated sources and
       the documentation file with the system's line endings, which changes the PDB checksums and so the identity
-      the assembly records. The packages of the platform-independent assemblies are therefore made on one system
-      (macOS); Windows packs only Fuju.Windows and Fuju.Native.win-x64 for publishing. The SDK's own source link is
+      the assembly records. The packages of the platform-independent assemblies are therefore made on one system:
+      the release workflow packs them on Linux x64, and on the other systems only the platform's package and Fuju.Native. The SDK's own source link is
       off: it needs git, and Fuju's own (FujuWriteSourceLink) works from FujuSourceRevisionId without it.
     - Build files: everything in the project's build/ directory ships in buildTransitive/, so that executables
       which reference the package directly or through another project import them. A file named after the
