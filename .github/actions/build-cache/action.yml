@@ -1,0 +1,59 @@
+name: Build output
+description: >
+  Restores the job's build output (artifacts/bin, artifacts/obj) and NuGet packages from the last run on main, so that
+  MSBuild rebuilds only what changed since: a file whose content is what that build compiled gets an old timestamp,
+  older than the restored output; a changed file keeps the checkout's. The output of another SDK version is discarded.
+  With save, records what was built and saves it for the next run (on main only, after a successful build).
+inputs:
+  name:
+    description: The job's name for its cache, such as linux-x64-core.
+    required: true
+  save:
+    description: Save instead of restore.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Restore the build output
+      if: inputs.save != 'true'
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: |
+          artifacts/bin
+          artifacts/obj
+          ~/.nuget/packages
+        key: build-${{ inputs.name }}-${{ github.sha }}
+        restore-keys: build-${{ inputs.name }}-
+
+    - name: Date the unchanged sources before the output
+      if: inputs.save != 'true'
+      shell: bash
+      run: |
+        manifest=artifacts/obj/sources.txt
+        if [ ! -f "$manifest" ]; then exit 0; fi
+        if [ "$(head -1 "$manifest")" != "sdk $(dotnet --version)" ]; then
+          echo "Built by another SDK: building everything."
+          rm -rf artifacts/bin artifacts/obj
+          exit 0
+        fi
+        export LC_ALL=C
+        git -c core.quotepath=off ls-files -s | sort > "$RUNNER_TEMP/sources.txt"
+        tail -n +2 "$manifest" | sort | comm -12 - "$RUNNER_TEMP/sources.txt" | cut -f2- | tr '\n' '\0' \
+          | xargs -0 touch -t 200001010000
+        echo "$(comm -13 <(tail -n +2 "$manifest" | sort) "$RUNNER_TEMP/sources.txt" | wc -l) files changed since the restored build."
+
+    - name: Record what was built
+      if: inputs.save == 'true'
+      shell: bash
+      run: |
+        { echo "sdk $(dotnet --version)"; git -c core.quotepath=off ls-files -s; } > artifacts/obj/sources.txt
+
+    - name: Save the build output
+      if: inputs.save == 'true'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: |
+          artifacts/bin
+          artifacts/obj
+          ~/.nuget/packages
+        key: build-${{ inputs.name }}-${{ github.sha }}

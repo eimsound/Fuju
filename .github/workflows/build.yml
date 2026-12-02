@@ -1,9 +1,10 @@
 # Builds and tests Fuju on each system in parallel jobs: the system's solution and its tests under the JIT (on Linux and
-# Windows split into the core's tests, the platform's tests and the rest, on macOS into the core's tests and the rest,
-# each job building what it runs), the core's tests as a Native AOT executable (the form that ships), and the delivery
-# check (tools/delivery/e2e-*), which packs the packages and builds, tests, publishes, packages and launches an
-# application made from the template. Every job starts from the native library (cached). Each job's steps are what a
-# contributor runs on that system.
+# Windows split into the core's tests, the platform's tests and the rest; on macOS the core's tests run only as Native
+# AOT, since they do not depend on the system and run under the JIT on the others), each job building what it runs; the
+# core's tests as a Native AOT executable (the form that ships); and the delivery check (tools/delivery/e2e-*), which
+# packs the packages and builds, tests, publishes, packages and launches an application made from the template. Every
+# job starts from the native library and from its own build output of the last run on main (both cached), and rebuilds
+# what changed since. Each job's steps are what a contributor runs on that system.
 name: Build and test
 
 on:
@@ -94,31 +95,64 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
+      - uses: ./.github/actions/build-cache
+        if: matrix.part != 'delivery check'
+        with:
+          name: linux-${{ matrix.arch }}-${{ matrix.part }}
+
+      # The commit stays out of the assemblies' informational version, so that an unchanged project is not rebuilt.
+      # Other tests: the solution without the two test projects the parts above run.
+      - name: Build
+        id: build
+        if: matrix.part != 'delivery check'
+        env:
+          IncludeSourceRevisionInInformationalVersion: false
+        run: |
+          case "${{ matrix.part }}" in
+            'core tests') dotnet build tests/Fuju.Tests ;;
+            'platform tests') dotnet build tests/Fuju.Linux.Tests ;;
+            'other tests')
+              dotnet sln Fuju.Linux.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Linux.Tests/Fuju.Linux.Tests.csproj
+              dotnet build Fuju.Linux.slnx ;;
+            'Native AOT tests') dotnet publish tests/Fuju.Tests -c Release -r ${{ matrix.rid }} ;;
+          esac
+
       - name: Test the core
         if: matrix.part == 'core tests'
-        run: dotnet test --project tests/Fuju.Tests
+        uses: ./.github/actions/core-tests
+        with:
+          executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
 
       - name: Test the platform
         if: matrix.part == 'platform tests'
-        run: dotnet test --project tests/Fuju.Linux.Tests
+        run: dotnet test --project tests/Fuju.Linux.Tests --no-build
 
-      # The solution without the two test projects the parts above run.
-      - name: Build and test the rest
+      - name: Test the rest
         if: matrix.part == 'other tests'
-        run: |
-          dotnet sln Fuju.Linux.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Linux.Tests/Fuju.Linux.Tests.csproj
-          dotnet build Fuju.Linux.slnx
-          dotnet test --solution Fuju.Linux.slnx --no-build
+        run: dotnet test --solution Fuju.Linux.slnx --no-build
 
       - name: Test as a Native AOT executable
         if: matrix.part == 'Native AOT tests'
-        run: |
-          dotnet publish tests/Fuju.Tests -c Release -r ${{ matrix.rid }}
-          artifacts/publish/Fuju.Tests/release_${{ matrix.rid }}/Fuju.Tests
+        uses: ./.github/actions/core-tests
+        with:
+          executable: artifacts/publish/Fuju.Tests/release_${{ matrix.rid }}/Fuju.Tests
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.part == 'delivery check'
+        with:
+          path: ~/.nuget/packages
+          key: nuget-linux-${{ matrix.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json') }}
+          restore-keys: nuget-linux-${{ matrix.arch }}-
 
       - name: Delivery check
         if: matrix.part == 'delivery check'
         run: sh tools/delivery/e2e-linux.sh
+
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        with:
+          name: linux-${{ matrix.arch }}-${{ matrix.part }}
+          save: true
 
   windows:
     name: Windows x64, ${{ matrix.part }}
@@ -142,40 +176,73 @@ jobs:
         with:
           target: x86_64-pc-windows-msvc
 
+      - uses: ./.github/actions/build-cache
+        if: matrix.part != 'delivery check'
+        with:
+          name: windows-x64-${{ matrix.part }}
+
+      # The commit stays out of the assemblies' informational version, so that an unchanged project is not rebuilt.
+      # Other tests: the solution without the two test projects the parts above run.
+      - name: Build
+        id: build
+        if: matrix.part != 'delivery check'
+        env:
+          IncludeSourceRevisionInInformationalVersion: false
+        run: |
+          case "${{ matrix.part }}" in
+            'core tests') dotnet build tests/Fuju.Tests ;;
+            'platform tests') dotnet build tests/Fuju.Windows.Tests ;;
+            'other tests')
+              dotnet sln Fuju.Windows.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Windows.Tests/Fuju.Windows.Tests.csproj
+              dotnet build Fuju.Windows.slnx ;;
+            'Native AOT tests') dotnet publish tests/Fuju.Tests -c Release -r win-x64 ;;
+          esac
+
       - name: Test the core
         if: matrix.part == 'core tests'
-        run: dotnet test --project tests/Fuju.Tests
+        uses: ./.github/actions/core-tests
+        with:
+          executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests.exe
 
       - name: Test the platform
         if: matrix.part == 'platform tests'
-        run: dotnet test --project tests/Fuju.Windows.Tests
+        run: dotnet test --project tests/Fuju.Windows.Tests --no-build
 
-      # The solution without the two test projects the parts above run.
-      - name: Build and test the rest
+      - name: Test the rest
         if: matrix.part == 'other tests'
-        run: |
-          dotnet sln Fuju.Windows.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Windows.Tests/Fuju.Windows.Tests.csproj
-          dotnet build Fuju.Windows.slnx
-          dotnet test --solution Fuju.Windows.slnx --no-build
+        run: dotnet test --solution Fuju.Windows.slnx --no-build
 
       - name: Test as a Native AOT executable
         if: matrix.part == 'Native AOT tests'
-        run: |
-          dotnet publish tests/Fuju.Tests -c Release -r win-x64
-          artifacts/publish/Fuju.Tests/release_win-x64/Fuju.Tests.exe
+        uses: ./.github/actions/core-tests
+        with:
+          executable: artifacts/publish/Fuju.Tests/release_win-x64/Fuju.Tests.exe
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.part == 'delivery check'
+        with:
+          path: ~/.nuget/packages
+          key: nuget-windows-x64-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json') }}
+          restore-keys: nuget-windows-x64-
 
       - name: Delivery check
         if: matrix.part == 'delivery check'
         shell: pwsh
         run: powershell -NoProfile -File tools\delivery\e2e-windows.ps1
 
-  # On macOS the platform's tests run with the rest, so that the system's four parts start together.
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        with:
+          name: windows-x64-${{ matrix.part }}
+          save: true
+
+  # On macOS the platform's tests run with the rest.
   macos:
     name: macOS arm64, ${{ matrix.part }}
     strategy:
       fail-fast: false
       matrix:
-        part: [core tests, other tests, Native AOT tests, delivery check]
+        part: [other tests, Native AOT tests, delivery check]
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -192,32 +259,69 @@ jobs:
         with:
           target: aarch64-apple-darwin
 
-      - name: Test the core
-        if: matrix.part == 'core tests'
-        run: dotnet test --project tests/Fuju.Tests
+      - uses: ./.github/actions/build-cache
+        if: matrix.part != 'delivery check'
+        with:
+          name: macos-arm64-${{ matrix.part }}
 
-      # The solution without the core's tests, which the part above runs.
-      - name: Build and test the rest
-        if: matrix.part == 'other tests'
+      # The commit stays out of the assemblies' informational version, so that an unchanged project is not rebuilt.
+      # Other tests: the solution without the core's tests, which run as Native AOT.
+      - name: Build
+        id: build
+        if: matrix.part != 'delivery check'
+        env:
+          IncludeSourceRevisionInInformationalVersion: false
         run: |
-          dotnet sln Fuju.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj
-          dotnet build Fuju.slnx
-          dotnet test --solution Fuju.slnx --no-build
+          case "${{ matrix.part }}" in
+            'other tests')
+              dotnet sln Fuju.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj
+              dotnet build Fuju.slnx ;;
+            'Native AOT tests') dotnet publish tests/Fuju.Tests -c Release -r osx-arm64 ;;
+          esac
+
+      - name: Test the rest
+        if: matrix.part == 'other tests'
+        run: dotnet test --solution Fuju.slnx --no-build
 
       - name: Test as a Native AOT executable
         if: matrix.part == 'Native AOT tests'
-        run: |
-          dotnet publish tests/Fuju.Tests -c Release -r osx-arm64
-          artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
+        uses: ./.github/actions/core-tests
+        with:
+          executable: artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
 
       # The notices check of the delivery check reads the licences of the native library's crates from Cargo's
       # registry, which a native library restored from the cache did not fill; the crates include the fetched sources.
-      - name: Fetch the native library's crates
+      # Kept between runs while the native library's dependencies are unchanged.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: crates
         if: matrix.part == 'delivery check'
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            native/third_party
+          key: crates-macos-${{ hashFiles('native/Cargo.lock', 'native/fetch.sh', 'native/patches/**') }}
+
+      - name: Fetch the native library's crates
+        if: matrix.part == 'delivery check' && steps.crates.outputs.cache-hit != 'true'
         run: |
           sh native/fetch.sh
           cd native && cargo fetch --locked
 
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.part == 'delivery check'
+        with:
+          path: ~/.nuget/packages
+          key: nuget-macos-arm64-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json') }}
+          restore-keys: nuget-macos-arm64-
+
       - name: Delivery check
         if: matrix.part == 'delivery check'
         run: sh tools/delivery/e2e-macos.sh
+
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        with:
+          name: macos-arm64-${{ matrix.part }}
+          save: true

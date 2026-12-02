@@ -1,0 +1,28 @@
+name: The core's tests
+description: >
+  Runs the core's test executable (tests/Fuju.Tests, built under the JIT or published as Native AOT) as three processes
+  at once, each a part of the tests: the core has one UI thread per process (ThreadAccess, UIDispatcher), so its tests
+  cannot run in parallel within one. Prints each part's output and fails if any part failed.
+inputs:
+  executable:
+    description: The test executable.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Run the core's tests
+      shell: bash
+      run: |
+        damage='FullyQualifiedName~Fuju.Tests.Graphics.DamageTests.'
+        drawing='FullyQualifiedName~Fuju.Tests.Graphics.&FullyQualifiedName!~Fuju.Tests.Graphics.DamageTests.'
+        rest='FullyQualifiedName!~Fuju.Tests.Graphics.'
+        part() { "${{ inputs.executable }}" --filter "$2" > "$RUNNER_TEMP/$1.log" 2>&1; echo $? > "$RUNNER_TEMP/$1.exit"; }
+        part damage "$damage" & part drawing "$drawing" & part rest "$rest" & wait
+        failed=0
+        for name in damage drawing rest; do
+          echo "::group::$name ($(cat "$RUNNER_TEMP/$name.exit"))"
+          cat "$RUNNER_TEMP/$name.log"
+          echo "::endgroup::"
+          [ "$(cat "$RUNNER_TEMP/$name.exit")" = 0 ] || { failed=1; grep -A30 -E '^failed ' "$RUNNER_TEMP/$name.log" || tail -50 "$RUNNER_TEMP/$name.log"; }
+        done
+        exit $failed
