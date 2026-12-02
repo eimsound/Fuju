@@ -56,6 +56,15 @@ function Wait-Condition([scriptblock]$condition, [int]$timeoutMs = 5000) {
     return $true
 }
 
+function Wait-Find($root, $name, [int]$timeoutMs = 5000) {
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $found = Find $root $name
+        if ($found -ne $null -or $watch.ElapsedMilliseconds -ge $timeoutMs) { return $found }
+        Start-Sleep -Milliseconds 25
+    }
+}
+
 $window = $A::FromHandle([IntPtr]$Handle)
 if ($window -eq $null) { throw "no window" }
 $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
@@ -67,15 +76,13 @@ $beforeTree
 $beforeSnapshot = ($beforeTree | Out-String)
 
 foreach ($name in $Invoke) {
-    $e = $null
-    $null = Wait-Condition { $e = Find $window $name; $e -ne $null }
+    $e = Wait-Find $window $name
     if ($e -eq $null) { Write-Output "no element named '$name'"; continue }
     $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     Write-Output "invoked '$name'"
 }
 foreach ($name in $Expand) {
-    $e = $null
-    $null = Wait-Condition { $e = Find $window $name; $e -ne $null }
+    $e = Wait-Find $window $name
     if ($e -eq $null) { Write-Output "no element named '$name'"; continue }
     $e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
     Write-Output "expanded '$name'"

@@ -201,7 +201,7 @@ public sealed class PopupGrabTests
         using (platform)
         {
             WaylandWindowTests.DrawAndSettle(platform, window, events);
-            Assert.IsTrue(platform.Pump(() => events.Resizes.Count > 0, 5000), "kiosk shell resize did not arrive"); // The kiosk shell's full-screen configure.
+            Assert.IsTrue(platform.Pump(() => window.Size.Width == 1000, 5000), $"kiosk shell resize did not arrive (size={window.Size})"); // The kiosk shell's full-screen configure.
             WaylandWindowTests.DrawAndSettle(platform, window, events);
 
             input.Click(300, 300);
