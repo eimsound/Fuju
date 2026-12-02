@@ -324,8 +324,6 @@ public sealed class PathTests
                 Assert.IsTrue(error <= 1.5, "shape " + shape + (evenOdd ? " even-odd" : " non-zero") + ": error " + error);
             }
         }
-
-        Console.WriteLine("Worst error against the exact reference: " + worst.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + " of 255");
     }
 
     // ---- Strokes ----
@@ -417,7 +415,7 @@ public sealed class PathTests
     /// The round stroke of a cubic, as a reference: the union of capsules (a rectangle and two discs) over a fine
     /// polyline of the curve, which is the set of points within half the width of it.
     /// </summary>
-    private static GlyphBitmap RoundStrokeReference(float[] c, float width, bool closed)
+    private static GlyphBitmap RoundStrokeReference(float[] c, float width)
     {
         var r = new OutlineRasterizer();
         r.Begin(new OutlineTransform(1, 0, 0, 1, 0, 0));
@@ -448,7 +446,6 @@ public sealed class PathTests
             py = y;
         }
 
-        _ = closed;
         return r.Finish();
 
         static void Positive(OutlineRasterizer r, ReadOnlySpan<float> xy)
@@ -495,7 +492,7 @@ public sealed class PathTests
 
             VectorPath curve = new PathBuilder().MoveTo(c[0], c[1]).CubicTo(c[2], c[3], c[4], c[5], c[6], c[7]).ToPath();
             GlyphBitmap stroke = Stroke(curve, width, StrokeJoin.Round, StrokeCap.Round);
-            GlyphBitmap reference = RoundStrokeReference(c, width, false);
+            GlyphBitmap reference = RoundStrokeReference(c, width);
             int left = Math.Min(stroke.Left, reference.Left), top = Math.Min(stroke.Top, reference.Top);
             int right = Math.Max(stroke.Left + stroke.Width, reference.Left + reference.Width);
             int bottom = Math.Max(stroke.Top + stroke.Height, reference.Top + reference.Height);
@@ -520,8 +517,6 @@ public sealed class PathTests
                 }
             }
         }
-
-        Console.WriteLine("Worst difference from the union of capsules: " + worst + " of 255");
     }
 
     [TestMethod]

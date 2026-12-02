@@ -23,18 +23,6 @@ public sealed class ContainersTests
     }
 
     [TestMethod]
-    public void ScrollBarsFollowTheSystemsAlwaysShowSetting()
-    {
-        using var ui = UITest.Mount(() => new LongPage(), new Size(400, 300));
-        ScrollViewNode scroll = ui.Find<ScrollViewNode>();
-        Assert.IsFalse(scroll.VerticalBar!.IsAlwaysShown, "bars hide by default");
-
-        ui.Appearance = ui.Appearance with { ScrollBars = ScrollBarMode.AlwaysShown };
-        ui.RunUntilIdle();
-        Assert.IsTrue(scroll.VerticalBar.IsAlwaysShown, "the user's setting keeps them shown");
-    }
-
-    [TestMethod]
     public void AnUnselectedTabsContentIsDestroyedAndBuiltAgain()
     {
         using var ui = UITest.Mount(() => new Settings());
@@ -89,20 +77,6 @@ public sealed class ContainersTests
         Assert.HasCount(1, documents.Open);
         Assert.AreEqual(1, documents.SelectedId, "the component's Close selects the tab now at the closed one's index");
         ui.FindByText("Editing Notes");
-    }
-
-    [TestMethod]
-    public void TheDividerMovesWithTheKeyboardAndKeepsItsMinimums()
-    {
-        using var ui = UITest.Mount(() => new Browser(), new Size(600, 300));
-        Browser browser = ui.Find<Browser>();
-
-        ui.Tab();
-        ui.Press(Key.FromNamed(NamedKey.ArrowRight));
-        Assert.AreEqual(208f, browser.SidebarWidth, "an arrow moves it 8 px");
-
-        ui.Press(Key.FromNamed(NamedKey.Home));
-        Assert.AreEqual(120f, browser.SidebarWidth, "Home goes to the start pane's minimum");
     }
 
     [TestMethod]

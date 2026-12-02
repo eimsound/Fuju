@@ -496,7 +496,8 @@ public sealed class TextControlTests
         Assert.IsFalse(field.Button!.IsVisible);
         Focus(ui, field);
         Assert.IsTrue(field.Button.IsVisible);
-        Assert.AreEqual(200 - 1 - 4 - 30, field.Button.Position.X);
+        Assert.IsGreaterThan(0f, field.Button.Position.X);
+        Assert.IsLessThanOrEqualTo(field.Size.Width, field.Button.Position.X + field.Button.Size.Width);
         ui.Window.Click(field.Button);
         Frames(ui);
         Assert.AreEqual("", field.Text);
@@ -533,11 +534,12 @@ public sealed class TextControlTests
                 .Width(200)));
         Node search = field.EndButtonAt(0), options = field.EndButtonAt(1);
         Assert.IsTrue(search.IsVisible && options.IsVisible, "always shown");
-        Assert.AreEqual(200 - 1 - 4 - 30, options.Position.X, "the last added is outermost");
-        Assert.AreEqual(200 - 1 - 4 - 30 - 2 - 30, search.Position.X);
+        Assert.IsGreaterThan(search.Position.X + search.Size.Width, options.Position.X, "the last added is outermost");
+        Assert.IsLessThanOrEqualTo(field.Size.Width, options.Position.X + options.Size.Width);
+        Assert.IsGreaterThan(0f, search.Position.X);
 
         Focus(ui, field);
-        Assert.AreEqual(200 - 1 - 4 - 30 - 2 - 30 - 2 - 30, field.Button!.Position.X, "the clear button comes before them");
+        Assert.IsLessThanOrEqualTo(search.Position.X, field.Button!.Position.X + field.Button.Size.Width, "the clear button comes before them");
         ui.Window.Click(search);
         Frames(ui);
         Assert.AreEqual(1, searches);
@@ -554,7 +556,9 @@ public sealed class TextControlTests
     {
         TextEditorNode field = null!;
         using Harness ui = Open(() => Column(field = TextField("abc").EndButton(Glyphs.Clear, "Search", () => { }).Width(200)).Direction(LayoutDirection.RightToLeft));
-        Assert.AreEqual(1 + 4, field.EndButtonAt(0).Position.X);
+        Node endButton = field.EndButtonAt(0);
+        Assert.IsGreaterThan(0f, endButton.Position.X);
+        Assert.IsLessThan(field.Size.Width / 2f, endButton.Position.X + endButton.Size.Width, "end button sits at the physical left in RTL");
         Assert.ThrowsExactly<InvalidOperationException>(() => TextArea("x").EndButton(Glyphs.Clear, "Search", () => { }));
     }
 
@@ -768,6 +772,23 @@ public sealed class TextControlTests
         ui.Settle();
         Assert.AreEqual(painted + 1, selection.SelectionLayer.PaintCount);
         Assert.IsLessThanOrEqualTo(4, ui.Host.PaintContext!.PaintedNodes, "the layer and its ancestors, not the glyph layer");
+    }
+
+    [TestMethod]
+    public void TypedCharactersStopAtTheFieldWhileEnterAndEscapeGoOn()
+    {
+        var seen = new List<Key>();
+        using var ui = UITest.Mount(() =>
+            Column(TextField("")).OnKeyDown(e => seen.Add(e.Key)));
+        ui.Click(ui.Find<TextEditorNode>());
+
+        ui.Press(Key.FromCodePoint('a'));
+        ui.Press(NamedKey.ArrowLeft);
+        Assert.AreEqual(0, seen.Count);
+
+        ui.Press(Key.Enter);
+        ui.Press(Key.Escape);
+        CollectionAssert.AreEqual(new[] { Key.Enter, Key.Escape }, seen);
     }
 
     private static (int, int) Ordered((int Anchor, int Caret) s) => (Math.Min(s.Anchor, s.Caret), Math.Max(s.Anchor, s.Caret));

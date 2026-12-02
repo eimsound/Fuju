@@ -169,20 +169,22 @@ public sealed class RuntimeErrorTests
         });
         StringAssert.StartsWith(app.Error!.Message, "State was read or written on a thread other than the UI thread.");
     }
+#endif
 
     // Fuju measures this only when Fuju itself is built in Debug, as it is for this project's Debug build.
     [TestMethod]
     public void MeasuringAChildTwiceThrowsInDebug()
     {
+        var layout = new FirstFits();
+        layout.Add(UI.Text("A"));
+#if DEBUG
         var error = Assert.Throws<InvalidOperationException>(() =>
-        {
-            var layout = new FirstFits();
-            layout.Add(UI.Text("A"));
-            UITest.Mount(() => layout).Dispose();
-        });
+            UITest.Mount(() => layout).Dispose());
         StringAssert.StartsWith(error.Message, "A node was measured twice in one layout pass.");
-    }
+#else
+        UITest.Mount(() => layout).Dispose();
 #endif
+    }
 
     [TestMethod]
     public void BackgroundRunReturnsToTheUIThread()

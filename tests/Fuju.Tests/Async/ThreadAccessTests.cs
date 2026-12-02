@@ -35,12 +35,10 @@ public sealed class ThreadAccessTests
 #endif
     }
 
+#if DEBUG
     [TestMethod]
     public void ReadingOrWritingStateOffTheUIThreadThrowsAndSaysWhatToDo()
     {
-        if (!ThreadAccess.IsChecked)
-            Assert.Inconclusive("The check is trimmed out of this build.");
-
         var person = new Person { First = "Ada", Age = 1 };
         var signal = new Signal<int>(1);
         var list = new StateList<int> { 1 };
@@ -95,35 +93,36 @@ public sealed class ThreadAccessTests
         Assert.AreEqual(3, person.Age);
     }
 
+#else
     [TestMethod]
     public void InPublishedBuildsOffThreadAccessIsNotChecked()
     {
-        if (ThreadAccess.IsChecked)
-            Assert.Inconclusive("This build checks; see the test above.");
         var person = new Person();
         Assert.IsNull(OnAnotherThread(() => person.Age = 4));
         Assert.AreEqual(4, person.Age);
     }
+#endif
 
+#if DEBUG
     [TestMethod]
     public void ContinuationThatLeavesTheUIThreadIsCaught()
     {
-        if (!ThreadAccess.IsChecked)
-            Assert.Inconclusive("The check is trimmed out of this build.");
-
         using var ui = Harness.Open(() => Stack());
         var person = new Person();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         async Task Wrong()
         {
-            await Task.Delay(1).ConfigureAwait(false);
+            await gate.Task.ConfigureAwait(false);
             person.Age = 5; // On the thread pool now.
         }
 
         Task task = ui.Host.RootScope.Run(Wrong);
+        gate.SetResult();
         Wait.For(Task.WhenAny(task));
         Assert.IsTrue(task.IsFaulted);
         Assert.IsInstanceOfType<InvalidOperationException>(task.Exception!.InnerException);
         Assert.AreEqual(0, person.Age);
     }
+#endif
 }

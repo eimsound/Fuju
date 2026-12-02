@@ -77,11 +77,13 @@ public sealed class WindowAppearanceTests
         WindowHost host = WindowHost.Open(platform, new Window("Blur", () => Text("x")) { Backdrop = blur });
         TestWindow window = platform.Windows[0];
         window.Settle();
-        Assert.AreEqual(Color.Rgb(0x2C, 0x2C, 0x2C).WithAlpha(0.96f), window.TestRenderer.LastClear, "dark: #2C2C2C at 0.96");
+        MaterialTint darkTint = FluentAcrylic.Tint(dark: true);
+        Assert.AreEqual(darkTint.TintColor.WithAlpha(darkTint.LuminosityOpacity), window.TestRenderer.LastClear, "dark tint at luminosity opacity");
 
         AppTheme.Mode = ThemeMode.Light;
         window.Settle(60);
-        Assert.AreEqual(Color.Rgb(0xFC, 0xFC, 0xFC).WithAlpha(0.85f), window.TestRenderer.LastClear, "light: #FCFCFC at 0.85");
+        MaterialTint lightTint = FluentAcrylic.Tint(dark: false);
+        Assert.AreEqual(lightTint.TintColor.WithAlpha(lightTint.LuminosityOpacity), window.TestRenderer.LastClear, "light tint at luminosity opacity");
         host.Close();
     }
 

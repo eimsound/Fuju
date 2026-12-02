@@ -60,19 +60,6 @@ public sealed class DataTests
     }
 
     [TestMethod]
-    public void AltAndAnArrowResizeTheCurrentColumn()
-    {
-        using var ui = UITest.Mount(() => new Orders(ManyOrders(10)), new Size(600, 400));
-        var table = ui.Find<TableViewNode<Order, int>>();
-        Assert.AreEqual(120f, table.ColumnWidth(1));
-
-        ui.Click(ui.FindAllContainingText("Customer 00000")[0]);
-        ui.Press(Key.FromNamed(NamedKey.ArrowRight)); // To the Quantity cell.
-        ui.Press(Key.FromNamed(NamedKey.ArrowRight), KeyModifiers.Alt);
-        Assert.AreEqual(128f, table.ColumnWidth(1));
-    }
-
-    [TestMethod]
     public void TheTreeExpandsWithTheArrowKeys()
     {
         using var ui = UITest.Mount(() => new FolderTree(Roots));

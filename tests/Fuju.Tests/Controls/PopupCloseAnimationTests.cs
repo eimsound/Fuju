@@ -5,6 +5,7 @@ using Fuju.Styling;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
+using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
@@ -19,24 +20,6 @@ public sealed class PopupCloseAnimationTests
 {
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
-
-    private static (Quad[] Quads, MonoSprite[] Sprites, ShadowPrimitive[] Shadows, LayerComposite[] Composites, Batch[] Batches, LayerInfo[] Layers) Snapshot(Scene scene) =>
-        (scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.Shadows.ToArray(), scene.LayerComposites.ToArray(), scene.Batches.ToArray(), scene.Layers.ToArray());
-
-    private static void AssertSameAsFullRepaint(TestWindow window, WindowHost host, string what)
-    {
-        var retained = Snapshot(window.TestRenderer.LastScene!);
-        host.InvalidatePaint();
-        Assert.IsTrue(window.FrameAtSameTime(), what + ": the reference frame");
-        Assert.AreEqual(0, host.PaintContext!.ReplayedNodes, what + ": the reference frame repaints everything");
-        var full = Snapshot(window.TestRenderer.LastScene!);
-        CollectionAssert.AreEqual(full.Quads, retained.Quads, what + ": quads");
-        CollectionAssert.AreEqual(full.Sprites, retained.Sprites, what + ": sprites");
-        CollectionAssert.AreEqual(full.Shadows, retained.Shadows, what + ": shadows");
-        CollectionAssert.AreEqual(full.Composites, retained.Composites, what + ": composites");
-        CollectionAssert.AreEqual(full.Batches, retained.Batches, what + ": batches");
-        CollectionAssert.AreEqual(full.Layers, retained.Layers, what + ": layers");
-    }
 
     [TestMethod]
     public void FlyoutFadesOutLinearlyOver83MillisecondsWhileOpenStateClearsImmediately()
@@ -65,13 +48,18 @@ public sealed class PopupCloseAnimationTests
         Assert.IsTrue(presenter.StyleDataOrNull!.IsExiting);
         Assert.AreEqual(1f, presenter.StyleDataOrNull!.Current.Opacity, 1e-4f);
 
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(41));
-        Assert.AreEqual(42f / 83f, presenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
+        TimeSpan fadeDuration = PopupMotion.HidePopupFade.Duration;
+        double totalMs = fadeDuration.TotalMilliseconds;
+        double halfMs = Math.Floor(totalMs / 2);
+        double remainingBeforeLastMs = totalMs - halfMs - 1;
+
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(halfMs));
+        Assert.AreEqual((float)((totalMs - halfMs) / totalMs), presenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
         Assert.IsFalse(popup.IsClosed);
         Assert.AreEqual(1, ui.Host.ClosingPopupCount);
 
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(41));
-        Assert.AreEqual(1f / 83f, presenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(remainingBeforeLastMs));
+        Assert.AreEqual((float)(1.0 / totalMs), presenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
         Assert.IsFalse(popup.IsClosed);
 
         ui.AdvanceTime(TimeSpan.FromMilliseconds(1));
@@ -111,11 +99,16 @@ public sealed class PopupCloseAnimationTests
         Assert.IsFalse(menuPopup.IsClosed);
         Assert.AreEqual(1f, subPresenter.StyleDataOrNull!.Current.Opacity, 1e-4f);
 
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(41));
-        Assert.AreEqual(42f / 83f, subPresenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
+        TimeSpan closeDuration = PopupMotion.MenuCloseFade.Duration;
+        double closeMs = closeDuration.TotalMilliseconds;
+        double closeHalfMs = Math.Floor(closeMs / 2);
+        double closeRestMs = closeMs - closeHalfMs;
+
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(closeHalfMs));
+        Assert.AreEqual((float)((closeMs - closeHalfMs) / closeMs), subPresenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
         Assert.IsFalse(subPopup.IsClosed);
 
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(42));
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(closeRestMs));
         Assert.IsTrue(subPopup.IsClosed);
         Assert.AreEqual(0, menuHost.ClosingPopupCount);
         Assert.IsFalse(menuPopup.IsClosed, "parent menu stays open");
@@ -127,11 +120,11 @@ public sealed class PopupCloseAnimationTests
         Assert.IsFalse(menuPopup.IsClosed);
         Assert.AreEqual(1f, menuPresenter.StyleDataOrNull!.Current.Opacity, 1e-4f);
 
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(41));
-        Assert.AreEqual(42f / 83f, menuPresenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(closeHalfMs));
+        Assert.AreEqual((float)((closeMs - closeHalfMs) / closeMs), menuPresenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
         Assert.IsFalse(menuPopup.IsClosed);
 
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(42));
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(closeRestMs));
         Assert.IsTrue(menuPopup.IsClosed);
         Assert.AreEqual(0, ui.Host.ClosingPopupCount);
         Assert.IsEmpty(ui.Window.Popups);
@@ -161,12 +154,17 @@ public sealed class PopupCloseAnimationTests
         Assert.IsFalse(tipPopup.IsClosed);
         Assert.AreEqual(1f, tipPresenter.StyleDataOrNull!.Current.Opacity, 1e-4f);
 
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(83));
-        Assert.AreEqual(84f / 167f, tipPresenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
+        TimeSpan tipDuration = PopupMotion.FadeOut.Duration;
+        double tipMs = tipDuration.TotalMilliseconds;
+        double tipHalfMs = Math.Floor(tipMs / 2);
+        double tipRestBeforeLastMs = tipMs - tipHalfMs - 1;
+
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(tipHalfMs));
+        Assert.AreEqual((float)((tipMs - tipHalfMs) / tipMs), tipPresenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
         Assert.IsFalse(tipPopup.IsClosed);
 
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(83));
-        Assert.AreEqual(1f / 167f, tipPresenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(tipRestBeforeLastMs));
+        Assert.AreEqual((float)(1.0 / tipMs), tipPresenter.StyleDataOrNull!.Current.Opacity, 1e-3f);
         Assert.IsFalse(tipPopup.IsClosed);
 
         ui.AdvanceTime(TimeSpan.FromMilliseconds(1));
@@ -414,7 +412,7 @@ public sealed class PopupCloseAnimationTests
         Assert.IsLessThan(1f, beforeClose);
 
         ui.Press(Key.Escape);
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(41));
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(Math.Floor(PopupMotion.HidePopupFade.Duration.TotalMilliseconds / 2)));
         float midFade = presenter.StyleDataOrNull!.Current.Opacity;
         Assert.IsGreaterThan(0f, midFade);
         Assert.IsLessThan(beforeClose, midFade);

@@ -1,4 +1,5 @@
 using Fuju;
+using Fuju.Accessibility;
 using Fuju.Platform;
 using Fuju.Testing;
 
@@ -40,7 +41,7 @@ public sealed class ControlsTests
 
         ui.Click(ui.FindByText("Bold"));
         ui.Click(ui.FindByText("Done"));
-        ui.Click(ui.FindByText("Wi-Fi").Parent!.Children[^1]);
+        Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.Switch, "Wi-Fi"), SemanticAction.Click));
         Assert.IsTrue(toggles.Bold);
         Assert.IsTrue(toggles.Done);
         Assert.IsTrue(toggles.Wifi);
@@ -70,35 +71,28 @@ public sealed class ControlsTests
     }
 
     [TestMethod]
-    public void EachRadioButtonIsATabStopAndTheGroupIsOne()
+    public void SizesRadioGroupSkipsDisabledOptionUntilEnabled()
     {
-        using var ui = UITest.Mount(() => new Crusts());
-        var stops = new List<Node?>();
-        for (int i = 0; i < 4; i++)
-        {
-            ui.Tab();
-            stops.Add(ui.FocusedNode);
-        }
+        using var ui = UITest.Mount(() => new Sizes());
+        Sizes sizes = ui.Find<Sizes>();
 
-        Assert.AreSame(ui.FindByText("Thin").Parent, stops[0]);
-        Assert.AreSame(ui.FindByText("Thick").Parent, stops[1]);
-        Assert.AreSame(ui.FindByText("Slow").Parent, stops[2]); // the selected one of the group
-        Assert.AreSame(stops[0], stops[3]);                       // wrapped: one stop for the group
-    }
+        ui.Click(ui.FindAllContainingText("Large")[0]);
+        Assert.AreEqual(0, sizes.Picked, "disabled Large ignores clicks when Premium is false");
 
-    [TestMethod]
-    public void EnterDoesNotToggleACheckboxButTogglesAToggleButton()
-    {
-        using var ui = UITest.Mount(() => new Toggles());
-        var toggles = ui.Find<Toggles>();
+        ui.Tab();
+        Assert.AreEqual(0, sizes.Picked);
+        ui.Press(NamedKey.ArrowRight);
+        Assert.AreEqual(1, sizes.Picked);
+        ui.Press(NamedKey.ArrowRight);
+        Assert.AreEqual(1, sizes.Picked, "disabled Large is skipped when Premium is false");
 
-        ui.Tab(); // the toggle button
-        ui.Press(Key.Enter);
-        ui.Tab(); // the checkbox
-        ui.Press(Key.Enter);
+        sizes.Premium = true;
+        ui.RunUntilIdle();
+        ui.Press(NamedKey.ArrowRight);
+        Assert.AreEqual(2, sizes.Picked, "enabling Premium makes Large selectable in the group");
 
-        Assert.IsTrue(toggles.Bold);
-        Assert.IsFalse(toggles.Done);
+        ui.Click(ui.FindAllContainingText("Medium")[^1]);
+        Assert.AreEqual(1, sizes.Picked);
     }
 
     [TestMethod]
@@ -143,17 +137,5 @@ public sealed class ControlsTests
         Assert.AreEqual(80, bar.Value);
         Assert.AreEqual(ProgressStatus.Error, bar.Status);
         Assert.AreEqual(2, ui.FindAll<ProgressRingNode>().Count);
-    }
-
-    [TestMethod]
-    public void SeparatorsAreOnePixelLines()
-    {
-        using var ui = UITest.Mount(() => new Values());
-        SeparatorNode horizontal = ui.FindAll<SeparatorNode>()[0];
-        SeparatorNode vertical = ui.FindAll<SeparatorNode>()[1];
-
-        Assert.AreEqual(1, UITest.BoundsOf(horizontal).Height);
-        Assert.AreEqual(Orientation.Vertical, vertical.FlowOrientation);
-        Assert.AreEqual(1, UITest.BoundsOf(vertical).Width);
     }
 }

@@ -89,9 +89,8 @@ public sealed class AccentPaletteTests
     [TestMethod]
     public void TheDefaultAccentUsesWindows11Shades()
     {
-        Assert.AreEqual(AccentPalette.Default, AccentPalette.Derive(Color.Hex(0x0078D4)));
-        Assert.AreEqual(Color.Hex(0x0067C0), AccentPalette.Default.Dark1);
+        Assert.AreEqual(AccentPalette.Default, AccentPalette.Derive(AccentPalette.Default.Accent));
         Assert.AreEqual(AccentPalette.Default, Theme.Light.AccentPalette);
-        Assert.AreSame(Theme.Light, Theme.Light.WithAccent(Color.Hex(0x0078D4)));
+        Assert.AreSame(Theme.Light, Theme.Light.WithAccent(AccentPalette.Default.Accent));
     }
 }

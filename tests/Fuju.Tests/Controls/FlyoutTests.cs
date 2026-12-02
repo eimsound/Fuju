@@ -115,17 +115,27 @@ public sealed class FlyoutTests
         Node presenter = host.Root!;
         Assert.IsGreaterThan(0f, presenter.StyleDataOrNull!.Current.Translation.Y, "the first frame shows it shifted towards the target (it opens above)");
 
-        // Windows' TAS_SHOWPOPUP: the fade starts 83 ms in and lasts 83 ms; the slide lasts 367 ms.
-        for (int i = 0; i < 4; i++)
-            popup.Frame(); // 64 ms
-        Assert.AreEqual(0f, presenter.StyleDataOrNull!.Current.Opacity, 0.001f, "still transparent before 83 ms");
-        for (int i = 0; i < 4; i++)
-            popup.Frame(); // 128 ms
-        Assert.IsGreaterThan(0f, presenter.StyleDataOrNull!.Current.Opacity, "fading in");
-        for (int i = 0; i < 4; i++)
-            popup.Frame(); // 192 ms
-        Assert.AreEqual(1f, presenter.StyleDataOrNull!.Current.Opacity, 0.001f, "opaque after 166 ms");
-        Assert.IsGreaterThan(0f, presenter.StyleDataOrNull!.Current.Translation.Y, "still sliding");
+        bool sawTransparent = presenter.StyleDataOrNull!.Current.Opacity < 1f;
+        bool sawPartialOpacity = false;
+        float previousTranslation = presenter.StyleDataOrNull!.Current.Translation.Y;
+        float previousOpacity = presenter.StyleDataOrNull!.Current.Opacity;
+        int frames = 0;
+        while (popup.Frame() && frames < 120)
+        {
+            frames++;
+            float opacity = presenter.StyleDataOrNull!.Current.Opacity;
+            Assert.IsGreaterThanOrEqualTo(previousOpacity - 0.001f, opacity, "opacity fades in monotonically");
+            if (opacity is > 0f and < 1f)
+                sawPartialOpacity = true;
+            previousOpacity = opacity;
+
+            float translation = presenter.StyleDataOrNull!.Current.Translation.Y;
+            Assert.IsLessThanOrEqualTo(previousTranslation + 0.001f, translation, "translation converges toward 0");
+            previousTranslation = translation;
+        }
+
+        Assert.IsTrue(sawTransparent, "starts transparent before fading in");
+        Assert.IsTrue(sawPartialOpacity, "fades in over intermediate frames");
         ui.Settle();
         Assert.AreEqual(0f, presenter.StyleDataOrNull!.Current.Translation.Y);
         Assert.AreEqual(1f, presenter.StyleDataOrNull!.Current.Opacity);

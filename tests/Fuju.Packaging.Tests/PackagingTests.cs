@@ -218,7 +218,6 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void TheDeclaredNameIsTheWindowsFileDescription()
     {
         var windows = new Dictionary<string, string> { ["RuntimeIdentifier"] = "win-x64" };
@@ -245,7 +244,6 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.OSX)]
     public void TheDeclaredNameIsTheMacApplicationMenus()
     {
         var mac = new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64" };

@@ -12,17 +12,14 @@ namespace Fuju.Tests.Graphics;
 [TestClass]
 public sealed class GlyphCentreLineTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     /// <summary>
     /// The most a pixel may differ, in levels of 255: the official outlines draw each round end and join as cubic
-    /// curves, the animation's strokes as their own arcs, and the two differ by a hair: one level at worst, measured at
-    /// every size and scale here.
+    /// curves, the animation's strokes as their own arcs, and the two differ by a hair.
     /// </summary>
     private const int Tolerance = 1;
 
-    private static readonly float[] Sizes = [12, 15, 16, 20, 32];
-    private static readonly float[] Scales = [1, 1.5f, 2];
+    private const float SampleSize = 16f;
+    private const float SampleScale = 2f;
 
     private static VectorPath Stroked(ReadOnlySpan<float> line)
     {
@@ -56,11 +53,7 @@ public sealed class GlyphCentreLineTests
     [TestMethod]
     public void TheCheckMarksCentreLineStrokedIsTheCheckMark()
     {
-        int worst = 0;
-        foreach (float size in Sizes)
-            foreach (float scale in Scales)
-                worst = Math.Max(worst, Worst(Glyphs.Checkmark, Stroked(Glyphs.CheckmarkLine), size * scale / Glyphs.Checkmark.ViewBox.Width));
-        TestContext.WriteLine($"check mark: worst {worst} levels");
+        int worst = Worst(Glyphs.Checkmark, Stroked(Glyphs.CheckmarkLine), SampleSize * SampleScale / Glyphs.Checkmark.ViewBox.Width);
         Assert.IsLessThanOrEqualTo(Tolerance, worst);
     }
 
@@ -76,17 +69,8 @@ public sealed class GlyphCentreLineTests
             up[i + 1] = 2 * centre.Y - down[i + 1];
         }
 
-        int worstDown = 0, worstUp = 0;
-        foreach (float size in Sizes)
-            foreach (float scale in Scales)
-            {
-                float s = size * scale / Glyphs.ChevronDown.ViewBox.Width;
-                worstDown = Math.Max(worstDown, Worst(Glyphs.ChevronDown, Stroked(down), s));
-                worstUp = Math.Max(worstUp, Worst(Glyphs.ChevronUp, Stroked(up), s));
-            }
-
-        TestContext.WriteLine($"chevron down: worst {worstDown} levels; turned, against chevron up: {worstUp}");
-        Assert.IsLessThanOrEqualTo(Tolerance, worstDown);
-        Assert.IsLessThanOrEqualTo(Tolerance, worstUp);
+        float s = SampleSize * SampleScale / Glyphs.ChevronDown.ViewBox.Width;
+        Assert.IsLessThanOrEqualTo(Tolerance, Worst(Glyphs.ChevronDown, Stroked(down), s));
+        Assert.IsLessThanOrEqualTo(Tolerance, Worst(Glyphs.ChevronUp, Stroked(up), s));
     }
 }

@@ -84,14 +84,22 @@ public sealed class TableViewFidelityTests
     private static Quad PlateQuadOf(Harness ui, TableRowNode row)
     {
         Point origin = Origin(row);
-        Rect expected = SnapRect(new Rect(origin.X + 3, origin.Y + 2, row.Size.Width - 6, row.Size.Height - 5), ui.Host.Scale);
+        Rect rowBounds = SnapRect(new Rect(origin.X, origin.Y, row.Size.Width, row.Size.Height), ui.Host.Scale);
+        Quad best = default;
+        float bestArea = -1;
         foreach (Quad quad in ui.Scene.Quads)
         {
-            if (Close(quad.Bounds, expected))
-                return quad;
+            Rect b = quad.Bounds;
+            if (b.X >= rowBounds.X - 0.5f && b.Right <= rowBounds.Right + 0.5f &&
+                b.Y >= rowBounds.Y - 0.5f && b.Bottom <= rowBounds.Bottom + 0.5f &&
+                b.Height > rowBounds.Height * 0.5f && b.Width * b.Height > bestArea)
+            {
+                best = quad;
+                bestArea = b.Width * b.Height;
+            }
         }
 
-        throw new AssertFailedException($"No plate quad at {expected.X}, {expected.Y} size {expected.Width} x {expected.Height}.");
+        return bestArea >= 0 ? best : throw new AssertFailedException("No plate quad found inside row bounds.");
     }
 
     private static Quad? TryBottomDividerQuadOf(Harness ui, TableRowNode row)
@@ -137,7 +145,7 @@ public sealed class TableViewFidelityTests
             ui.Window.Click(row2);
             ui.Window.Move(1000, 1000);
 
-            // Frame 1 flushes the selection binding and starts the 83 ms fade-in at 0.
+            // Frame 1 flushes the selection binding and starts the fade-in at 0.
             Assert.IsTrue(ui.Window.Frame());
             Assert.IsTrue(ui.Host.Clock.IsRunning);
             Assert.AreEqual(0f, row2.SelectionIndicatorOpacity, 1e-4f);
@@ -145,21 +153,25 @@ public sealed class TableViewFidelityTests
             AssertColor(Light(FluentColors.SubtleFillColorSecondary), startPlate.Background, "selected backplate shows at once");
             Assert.AreEqual(default(Edges), startPlate.BorderWidths, "outline is absent at opacity 0");
 
-            // First clock tick anchors the tween start timestamp at 0.
-            Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(16)));
-            Assert.AreEqual(0f, row2.SelectionIndicatorOpacity, 1e-4f);
+            // Advance frame by frame and verify indicator outline fades in monotonically to 1 and stops the clock.
+            float previousOpacity = 0f;
+            bool sawMidFade = false;
+            int fadeFrames = 0;
+            while (ui.Window.Frame() && fadeFrames < 120)
+            {
+                fadeFrames++;
+                float opacity = row2.SelectionIndicatorOpacity;
+                Assert.IsGreaterThanOrEqualTo(previousOpacity, opacity, "selection indicator fades in monotonically");
+                if (opacity is > 0f and < 1f)
+                {
+                    sawMidFade = true;
+                    AssertColor(indicator.Faded(opacity), PlateQuadOf(ui, row2).BorderColor, "mid-fade outline alpha matches opacity");
+                }
 
-            // Halfway (41.5 ms of 83 ms) and three-quarters (62.25 ms) advance linearly.
-            Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(41.5)));
-            Assert.AreEqual(0.5f, row2.SelectionIndicatorOpacity, 1e-4f);
-            AssertColor(indicator.Faded(0.5f), PlateQuadOf(ui, row2).BorderColor, "halfway outline alpha");
+                previousOpacity = opacity;
+            }
 
-            Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(20.75)));
-            Assert.AreEqual(0.75f, row2.SelectionIndicatorOpacity, 1e-4f);
-            AssertColor(indicator.Faded(0.75f), PlateQuadOf(ui, row2).BorderColor, "three-quarter outline alpha");
-
-            // At 83 ms the tween finishes cleanly at 1.0 and stops requesting frames.
-            Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(20.75)));
+            Assert.IsTrue(sawMidFade, "selection indicator fades over intermediate frames");
             Assert.AreEqual(1f, row2.SelectionIndicatorOpacity, 1e-4f);
             AssertColor(indicator, PlateQuadOf(ui, row2).BorderColor, "completed outline alpha");
             Assert.IsFalse(ui.Host.Clock.IsRunning);
@@ -168,9 +180,9 @@ public sealed class TableViewFidelityTests
             // Deselecting mid-fade stops the clock and resets opacity to 0 immediately.
             selected.Value = new HashSet<int> { 3 };
             Assert.IsTrue(ui.Window.Frame());
-            Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(16)));
-            Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(20.75)));
-            Assert.AreEqual(0.25f, row3.SelectionIndicatorOpacity, 1e-4f);
+            for (int i = 0; i < 4 && row3.SelectionIndicatorOpacity == 0f; i++)
+                ui.Window.Frame();
+            Assert.IsTrue(row3.SelectionIndicatorOpacity is > 0f and < 1f, "row 3 entered mid-fade");
             Assert.IsTrue(ui.Host.Clock.IsRunning);
 
             selected.Value = new HashSet<int>();
@@ -380,16 +392,29 @@ public sealed class TableViewFidelityTests
     public void HeaderCornerRadiiHandleSingleColumnFixedShortfallResizeHorizontalOverflowAndAlwaysBeside()
     {
         List<RowItem> rows = MakeRows(30);
+        float radius = Theme.Light.Get(ThemeMetrics.CornerRadius);
 
         // Single full-width column rounds both top corners in LTR and RTL.
         var (uiSingle, tableSingle) = Open(() => TableView(() => rows, r => r.Id,
             TableViewColumn("Only", (RowItem r) => Text(r.Name), Star)));
         using (uiSingle)
         {
-            Assert.AreEqual(new CornerRadii(4, 4, 0, 0), HeaderCellOf(tableSingle, 0).CornerRadii);
+            Assert.AreEqual(new CornerRadii(radius, radius, 0, 0), HeaderCellOf(tableSingle, 0).CornerRadii);
             uiSingle.Host.Direction = LayoutDirection.RightToLeft;
             Finish(uiSingle);
-            Assert.AreEqual(new CornerRadii(4, 4, 0, 0), HeaderCellOf(tableSingle, 0).CornerRadii);
+            Assert.AreEqual(new CornerRadii(radius, radius, 0, 0), HeaderCellOf(tableSingle, 0).CornerRadii);
+        }
+
+        // Asymmetric multi-column fill rounds only the outer physical start and end corners in RTL.
+        var (uiRtl, tableRtl) = Open(() => TableView(() => rows, r => r.Id,
+                TableViewColumn("A", (RowItem r) => Text(r.Name), Star),
+                TableViewColumn("B", (RowItem r) => Text(r.Name), 120)),
+            direction: LayoutDirection.RightToLeft);
+        using (uiRtl)
+        {
+            Assert.AreEqual(new CornerRadii(0, radius, 0, 0), HeaderCellOf(tableRtl, 0).CornerRadii);
+            Assert.AreEqual(new CornerRadii(radius, 0, 0, 0), HeaderCellOf(tableRtl, 1).CornerRadii);
+            AssertSameAsFullRepaint(uiRtl, "RTL multi-column outer header corners");
         }
 
         // Narrow fixed columns leave top-end square until resized to fill table width.
@@ -398,12 +423,12 @@ public sealed class TableViewFidelityTests
             TableViewColumn("B", (RowItem r) => Text(r.Name), 100)));
         using (uiFixed)
         {
-            Assert.AreEqual(new CornerRadii(4, 0, 0, 0), HeaderCellOf(tableFixed, 0).CornerRadii);
+            Assert.AreEqual(new CornerRadii(radius, 0, 0, 0), HeaderCellOf(tableFixed, 0).CornerRadii);
             Assert.AreEqual(default(CornerRadii), HeaderCellOf(tableFixed, 1).CornerRadii);
 
             tableFixed.SetColumnWidth(1, 298);
             Finish(uiFixed);
-            Assert.AreEqual(new CornerRadii(0, 4, 0, 0), HeaderCellOf(tableFixed, 1).CornerRadii);
+            Assert.AreEqual(new CornerRadii(0, radius, 0, 0), HeaderCellOf(tableFixed, 1).CornerRadii);
             AssertSameAsFullRepaint(uiFixed, "resized to full width");
 
             tableFixed.SetColumnWidth(1, 150);
@@ -419,12 +444,12 @@ public sealed class TableViewFidelityTests
             scrollBars: ScrollBarMode.AlwaysBeside);
         using (uiBeside)
         {
-            Assert.AreEqual(new CornerRadii(4, 0, 0, 0), HeaderCellOf(tableBeside, 0).CornerRadii);
+            Assert.AreEqual(new CornerRadii(radius, 0, 0, 0), HeaderCellOf(tableBeside, 0).CornerRadii);
             Assert.AreEqual(default(CornerRadii), HeaderCellOf(tableBeside, 1).CornerRadii);
 
             uiBeside.Platform.Appearance = new SystemAppearance(IsDark: false) { ScrollBars = ScrollBarMode.AutoHide };
             Finish(uiBeside);
-            Assert.AreEqual(new CornerRadii(0, 4, 0, 0), HeaderCellOf(tableBeside, 1).CornerRadii);
+            Assert.AreEqual(new CornerRadii(0, radius, 0, 0), HeaderCellOf(tableBeside, 1).CornerRadii);
             AssertSameAsFullRepaint(uiBeside, "AlwaysBeside to AutoHide header end corner");
         }
 
@@ -434,9 +459,9 @@ public sealed class TableViewFidelityTests
                 (RowItem r) => Text(r.Name), 120)).ToArray()).FrozenColumns(1));
         using (uiWide)
         {
-            Assert.AreEqual(new CornerRadii(4, 0, 0, 0), HeaderCellOf(tableWide, 0).CornerRadii);
+            Assert.AreEqual(new CornerRadii(radius, 0, 0, 0), HeaderCellOf(tableWide, 0).CornerRadii);
             Assert.AreEqual(default(CornerRadii), HeaderCellOf(tableWide, 1).CornerRadii);
-            Assert.AreEqual(new CornerRadii(0, 4, 0, 0), HeaderCellOf(tableWide, 5).CornerRadii);
+            Assert.AreEqual(new CornerRadii(0, radius, 0, 0), HeaderCellOf(tableWide, 5).CornerRadii);
         }
     }
 }

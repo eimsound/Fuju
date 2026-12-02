@@ -27,10 +27,7 @@ public sealed class ApiReferenceTests
         {
             string? directory = Locate(root, name);
             if (directory == null)
-            {
-                Assert.Inconclusive($"{name}.dll and {name}.xml were not found beside the tests or under artifacts/bin/{name}.");
-                return;
-            }
+                Assert.Fail($"{name}.dll and {name}.xml were not found beside the tests or under artifacts/bin/{name}.");
             inputs.Add(new ApiReference.Input(name, Path.Combine(directory, name + ".dll"), Path.Combine(directory, name + ".xml")));
         }
 
@@ -47,17 +44,25 @@ public sealed class ApiReferenceTests
     /// </summary>
     private static string? Locate(string root, string name)
     {
-        string[] candidates =
-        [
+        var candidates = new List<string>
+        {
             AppContext.BaseDirectory,
             Path.Combine(root, "artifacts", "bin", name, "release"),
             Path.Combine(root, "artifacts", "bin", name, "debug"),
-        ];
+        };
+        string assemblyRoot = Path.Combine(root, "artifacts", "bin", name);
+        if (Directory.Exists(assemblyRoot))
+        {
+            candidates.AddRange(Directory.GetDirectories(assemblyRoot, "release_*"));
+            candidates.AddRange(Directory.GetDirectories(assemblyRoot, "debug_*"));
+        }
+
         foreach (string directory in candidates)
         {
             if (File.Exists(Path.Combine(directory, name + ".dll")) && File.Exists(Path.Combine(directory, name + ".xml")))
                 return directory;
         }
+
         return null;
     }
 }

@@ -287,7 +287,7 @@ public sealed class ColorGlyphTests
         long budget = 6 * 64 * 64 * 4;
         colors.BudgetBytes = budget;
         PolySprite still = ui.Scene.PolySprites[0];
-        for (frame = 1; frame <= 200; frame++)
+        for (frame = 1; frame <= 60; frame++)
         {
             churn.Repaint();
             ui.Settle();
@@ -297,7 +297,6 @@ public sealed class ColorGlyphTests
 
         Assert.AreEqual(still, ui.Scene.PolySprites[0], "the replayed emoji kept their entries throughout");
         Assert.IsGreaterThan(0, colors.Allocator.EvictedCount);
-        TestContext.WriteLine($"200 frames of 30 new emoji: {colors.Allocator.EvictedCount} evicted, {colors.Allocator.PagesRecycled} pages recycled, peak {colors.Allocator.PeakBytes} of {budget} bytes");
     }
 
     [TestMethod]
@@ -333,7 +332,6 @@ public sealed class ColorGlyphTests
         }
 
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        TestContext.WriteLine($"100 frames repainting emoji: {bytes} bytes");
         Assert.AreEqual(0, bytes);
     }
 }

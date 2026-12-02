@@ -171,20 +171,14 @@ public sealed class StylingTests
     [TestMethod]
     public void ADesignGivesTheCoresTokensItsValuesAndShapesTheCoresMenus()
     {
-        Design previous = AppTheme.Design;
-        AppTheme.Design = PaperDesign.Instance;
-        try
+        UITest.Run(new PaperApp(), ui =>
         {
+            Assert.AreSame(PaperDesign.Instance, AppTheme.Design);
             Assert.AreEqual(Color.Hex(0xF3EDF7), Theme.Light.Get(ThemeColors.Surface));
             Assert.AreEqual(12, Theme.Light.Get(ThemeMetrics.CornerRadius));
-            using var ui = UITest.Mount(Designs.Editor, new Size(320, 240));
             ui.Click(ui.FindByTestId("file"));
             Node open = ui.FindByText("Open");
             Assert.IsGreaterThanOrEqualTo(40, open.Parent!.Bounds.Height, "the design's item height");
-        }
-        finally
-        {
-            AppTheme.Design = previous;
-        }
+        });
     }
 }

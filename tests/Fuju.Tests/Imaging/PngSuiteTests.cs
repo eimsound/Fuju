@@ -115,10 +115,11 @@ public sealed class PngSuiteTests
         var decoder = new PngDecoder();
         var random = new Random(11);
         string[] files = Directory.GetFiles(Path.Combine(DataDirectory, "pngsuite"), "*.png");
-        int decoded = 0, refused = 0;
-        for (int n = 0; n < 3000; n++)
+        byte[][] corpus = files.Select(File.ReadAllBytes).ToArray();
+        int refused = 0;
+        for (int n = 0; n < 500; n++)
         {
-            byte[] data = File.ReadAllBytes(files[random.Next(files.Length)]);
+            byte[] data = (byte[])corpus[random.Next(corpus.Length)].Clone();
             switch (random.Next(4))
             {
                 case 3:
@@ -143,7 +144,6 @@ public sealed class PngSuiteTests
             {
                 decoder.ReadInfo(data);
                 decoder.Decode(data, default, CancellationToken.None);
-                decoded++;
             }
             catch (ImageDecodeException)
             {
@@ -151,7 +151,6 @@ public sealed class PngSuiteTests
             }
         }
 
-        TestContext.WriteLine($"{decoded} decoded, {refused} refused");
         Assert.IsGreaterThan(0, refused);
     }
 

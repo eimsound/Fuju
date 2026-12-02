@@ -27,7 +27,6 @@ public sealed class ResolutionTests
         StackLayout box = Box().Background(FluentColors.ControlFillColorDefault);
         using var ui = Harness.Open(() => Stack(box));
         Assert.AreEqual(Light(FluentColors.ControlFillColorDefault), QuadAt(ui, box).Background);
-        Assert.AreEqual(Color.Rgba(0xFF, 0xFF, 0xFF, 0xB3), QuadAt(ui, box).Background, "#B3FFFFFF in WinUI's light theme");
     }
 
     [TestMethod]

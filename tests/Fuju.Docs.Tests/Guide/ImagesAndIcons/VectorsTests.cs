@@ -14,6 +14,13 @@ public sealed class VectorsTests
         "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='12' viewBox='0 0 24 12'>" +
         "<rect width='12' height='12' fill='#ff0000'/><rect x='12' width='12' height='12' fill='#0000ff'/></svg>";
 
+    [TestCleanup]
+    public void Cleanup()
+    {
+        foreach (string name in new[] { "logo.svg", "glyph.svg" })
+            File.Delete(Path.Combine(AppContext.BaseDirectory, name));
+    }
+
     private static void WriteSvg(string name) =>
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, name), Square);
 

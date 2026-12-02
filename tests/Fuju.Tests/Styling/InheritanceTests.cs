@@ -12,6 +12,8 @@ public sealed class InheritanceTests
 {
     private static readonly Color Red = Color.Rgb(200, 0, 0);
     private static readonly Color Green = Color.Rgb(0, 200, 0);
+    private static readonly TextStyleToken BodyStyle = TextStyleToken.Define(new TextStyle(null, 15, 21, 400));
+    private static readonly TextStyleToken TitleStyle = TextStyleToken.Define(new TextStyle(null, 26, 34, 600));
 
     private static Color GlyphColor(Harness ui, int index = 0) => ui.Scene.MonoSprites[index].Color;
 
@@ -67,19 +69,21 @@ public sealed class InheritanceTests
     {
         TextNode body = null!, title = null!;
         using var ui = Harness.Open(() => Column(
-            body = Text("ab").TextStyle(FluentTextStyles.Body),
-            Stack(title = Text("ab")).TextStyle(FluentTextStyles.Title)));
-        Assert.AreEqual(new Size(14, 20), body.Size, "Body is 14 on a 20 line");
-        Assert.AreEqual(new Size(28, 36), title.Size, "Title is 28 on a 36 line, inherited");
-        Assert.AreEqual(2, ui.Text.ResolveFont(new global::Fuju.Typography.FontDescriptor(null, 600)).Value, "the fake text system's semibold");
+            body = Text("ab").TextStyle(BodyStyle),
+            Stack(title = Text("ab")).TextStyle(TitleStyle)));
+        Assert.AreEqual(new Size(15, 21), body.Size, "style token sets size and line height");
+        Assert.AreEqual(new Size(26, 34), title.Size, "style token sets size and line height, inherited");
+        global::Fuju.Typography.ParagraphLayout paragraph = title.Layout!.Paragraph(0);
+        global::Fuju.Typography.FontId actualFont = paragraph.RunsOf(paragraph.LineAt(0))[0].Font;
+        Assert.AreEqual(ui.Text.ResolveFont(new global::Fuju.Typography.FontDescriptor(null, 600)), actualFont, "title weight resolves to semibold font");
     }
 
     [TestMethod]
     public void PropertiesSetDirectlyWinOverATextStyleAtTheSameLevel()
     {
         TextNode text = null!;
-        using var ui = Harness.Open(() => Stack(text = Text("ab")).TextStyle(FluentTextStyles.Body).FontSize(18));
-        Assert.AreEqual(new Size(18, 20), text.Size);
+        using var ui = Harness.Open(() => Stack(text = Text("ab")).TextStyle(BodyStyle).FontSize(18));
+        Assert.AreEqual(new Size(18, 21), text.Size);
     }
 
     [TestMethod]

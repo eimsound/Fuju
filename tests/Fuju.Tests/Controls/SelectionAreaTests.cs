@@ -660,7 +660,6 @@ public sealed class SelectionAreaTests
         for (int i = 0; i < 30; i++)
             Round();
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Console.WriteLine("allocation: 30 drags across three texts: " + bytes.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes");
         Assert.AreEqual(0, bytes);
     }
 }

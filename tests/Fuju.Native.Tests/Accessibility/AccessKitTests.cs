@@ -49,7 +49,6 @@ public sealed unsafe class AccessKitTests
             nint update = AccessKitWriter.Write(tree, full: true);
             string text = Debug(update);
             AccessKitNative.TreeUpdateFree(update);
-            Console.WriteLine(text);
             StringAssert.Contains(text, "Window");
             StringAssert.Contains(text, "\"Test\"");
             StringAssert.Contains(text, "Label");
@@ -85,7 +84,6 @@ public sealed unsafe class AccessKitTests
             nint update = AccessKitWriter.Write(tree, full: true);
             string text = Debug(update);
             AccessKitNative.TreeUpdateFree(update);
-            Console.WriteLine(text);
             StringAssert.Contains(text, "level: 0");
             StringAssert.Contains(text, "position_in_set: 0");
             StringAssert.Contains(text, "position_in_set: 2");
@@ -120,13 +118,6 @@ public sealed unsafe class AccessKitTests
     [TestMethod]
     public void TheBindingsMatchTheHeader()
     {
-        string? clang = FindClang();
-        if (clang is null)
-        {
-            Assert.Inconclusive("No C compiler to check the layouts with.");
-            return;
-        }
-
         string header = IOPath.Combine(RepositoryRoot(), "native", "include", "accesskit");
         string dir = Directory.CreateTempSubdirectory("fuju-accesskit-probe").FullName;
         try
@@ -136,7 +127,7 @@ public sealed unsafe class AccessKitTests
                 #include <stdio.h>
                 #include <stddef.h>
                 #include "accesskit.h"
-                #define P(name, value) printf("%s %ld\n", name, (long)(value))
+                #define P(name, value) printf("%s %lld\n", name, (long long)(value))
                 int main(void) {
                     P("sizeof_action_request", sizeof(struct accesskit_action_request));
                     P("action", offsetof(struct accesskit_action_request, action));
@@ -167,10 +158,10 @@ public sealed unsafe class AccessKitTests
                     return 0;
                 }
                 """);
-            string exe = IOPath.Combine(dir, "probe");
-            Run(clang, $"-I\"{header}\" -o \"{exe}\" \"{source}\"");
+            string exe = IOPath.Combine(dir, OperatingSystem.IsWindows() ? "probe.exe" : "probe");
+            CompileProbe(dir, header, source, exe);
             var values = new Dictionary<string, long>();
-            foreach (string line in Run(exe, "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            foreach (string line in Run(exe, "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
             {
                 string[] parts = line.Split(' ');
                 values[parts[0]] = long.Parse(parts[1], CultureInfo.InvariantCulture);
@@ -236,10 +227,65 @@ public sealed unsafe class AccessKitTests
         }
     }
 
+    private static void CompileProbe(string dir, string header, string source, string exe)
+    {
+        if (FindClang() is { } clang)
+        {
+            Run(clang, $"-I\"{header}\" -o \"{exe}\" \"{source}\"");
+            return;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            string vswhere = IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                "Microsoft Visual Studio", "Installer", "vswhere.exe");
+            if (File.Exists(vswhere))
+            {
+                string vs = Run(vswhere, "-latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath").Trim();
+                string vcvars = IOPath.Combine(vs, "VC", "Auxiliary", "Build", "vcvars64.bat");
+                if (File.Exists(vcvars))
+                {
+                    string cmd = IOPath.Combine(dir, "build.cmd");
+                    File.WriteAllText(cmd, $"@echo off\r\ncall \"{vcvars}\" >nul || exit /b 1\r\ncl /nologo /I\"{header}\" \"{source}\" /Fe:\"{exe}\"\r\n");
+                    Run("cmd.exe", $"/c \"{cmd}\"");
+                    return;
+                }
+            }
+        }
+
+        Assert.Fail("No C compiler (clang, cc, or MSVC cl.exe) found to verify AccessKit header layouts.");
+    }
+
     private static string? FindClang()
     {
+        if (OperatingSystem.IsWindows())
+        {
+            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string llvm = IOPath.Combine(pf, "LLVM", "bin", "clang.exe");
+            if (File.Exists(llvm))
+                return llvm;
+            if (FindOnPath("clang.exe") is { } pathClang)
+                return pathClang;
+            return null;
+        }
+
         foreach (string candidate in new[] { "/usr/bin/clang", "/usr/bin/cc" })
         {
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return FindOnPath("clang") ?? FindOnPath("cc");
+    }
+
+    private static string? FindOnPath(string name)
+    {
+        string? envPath = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrEmpty(envPath))
+            return null;
+        foreach (string entry in envPath.Split(IOPath.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string candidate = IOPath.Combine(entry.Trim('"'), name);
             if (File.Exists(candidate))
                 return candidate;
         }

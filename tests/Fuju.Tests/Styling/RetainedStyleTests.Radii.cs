@@ -110,6 +110,22 @@ public sealed partial class RetainedStyleTests
     }
 
     [TestMethod]
+    public void StartEndRadiiAnimateThroughTheTrackedModifier()
+    {
+        Animated<RelativeCornerRadii> radii = null!;
+        StackLayout box = null!;
+        using var ui = Harness.Open(() =>
+        {
+            radii = Animated.Create(RelativeCornerRadii.Start(0));
+            box = Stack().Width(40).Height(20).CornerRadius(() => radii.Value);
+            return Column(box).Direction(LayoutDirection.RightToLeft);
+        });
+        _ = radii.AnimateTo(RelativeCornerRadii.Start(6), Motion.Milliseconds(64));
+        ui.Settle();
+        Assert.AreEqual(new CornerRadii(0, 6, 6, 0), box.CornerRadii, "the start corners are the right ones");
+    }
+
+    [TestMethod]
     public void AnimatedStartEndRadiiInterpolateEachCorner()
     {
         AnimationConverter<RelativeCornerRadii> c = AnimationConverters.RelativeCornerRadii;

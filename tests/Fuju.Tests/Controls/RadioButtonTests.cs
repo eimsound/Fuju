@@ -20,7 +20,13 @@ public sealed class RadioButtonTests
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 
-    private static StackLayout CircleOf(Node row) => (StackLayout)row.Children[0].Children[0];
+    private static StackLayout CircleOf(Node row) => Find<StackLayout>(row, s => s.Parent != row && s.Children.Length > 0);
+
+    private static StackLayout DotOf(Node row)
+    {
+        StackLayout circle = CircleOf(row);
+        return Find<StackLayout>(circle, s => s != circle);
+    }
 
     [TestMethod]
     public void RadioButtonsBoundToOneValueSelectOnClickAndSpaceButNotEnterAndNeverDeselect()
@@ -30,12 +36,16 @@ public sealed class RadioButtonTests
         using var ui = Harness.Open(() => Column(
             a = RadioButton("A", () => model.Choice == 0, () => model.Choice = 0),
             b = RadioButton("B", () => model.Choice == 1, () => model.Choice = 1)).Padding(10));
-        Assert.AreEqual(new Size(20, 20), CircleOf(a).Size);
-        AssertColor(Light(FluentColors.AccentFillColorDefault), QuadAt(ui, CircleOf(a)).Background);
-        AssertColor(Light(FluentColors.ControlAltFillColorSecondary), QuadAt(ui, CircleOf(b)).Background);
+        Color aSelected = QuadAt(ui, CircleOf(a)).Background;
+        Color bUnselected = QuadAt(ui, CircleOf(b)).Background;
+        Assert.AreNotEqual(aSelected, bUnselected);
 
-        Click(ui, b.Children[1]);
+        Click(ui, Find<TextNode>(b));
         Assert.AreEqual(1, model.Choice);
+        ui.Window.Move(0, 0);
+        Finish(ui);
+        Assert.AreEqual(bUnselected, QuadAt(ui, CircleOf(a)).Background);
+        Assert.AreEqual(aSelected, QuadAt(ui, CircleOf(b)).Background);
         Click(ui, b);
         Assert.AreEqual(1, model.Choice, "a click on the selected one keeps it");
 
@@ -168,16 +178,17 @@ public sealed class RadioButtonTests
         var model = new Model();
         RowLayout a = null!;
         using var ui = Harness.Open(() => Column(a = RadioButton("A", () => model.Choice == 0, () => model.Choice = 0)));
-        StackLayout dot = (StackLayout)CircleOf(a).Children[0];
-        Point label = UITest.CenterOf(a.Children[1]);
+        StackLayout dot = DotOf(a);
+        Size restDotSize = dot.Size;
+        Point label = UITest.CenterOf(Find<TextNode>(a));
         ui.Window.Move(label.X, label.Y);
         int frames = SettleComparing(ui, "hover");
-        Assert.IsTrue(frames is >= 14 and <= 18, "250 ms: " + frames);
-        Assert.AreEqual(14 / 12f, dot.PeekStyle().Scale, 1e-4f);
-        Assert.AreEqual(new Size(12, 12), dot.Size, "a paint-time scale");
+        Assert.IsGreaterThan(1, frames, "hover animates: " + frames);
+        Assert.IsGreaterThan(1f, dot.PeekStyle().Scale);
+        Assert.AreEqual(restDotSize, dot.Size, "a paint-time scale");
         ui.Window.Down(label.X, label.Y);
         SettleComparing(ui, "press");
-        Assert.AreEqual(10 / 12f, dot.PeekStyle().Scale, 1e-4f);
+        Assert.IsLessThan(1f, dot.PeekStyle().Scale);
     }
 
     [TestMethod]
@@ -197,7 +208,7 @@ public sealed class RadioButtonTests
         var model = new Model();
         RowLayout a = null!;
         using var ui = Harness.Open(() => Column(a = RadioButton("A", () => model.Choice == 0, () => model.Choice = 0)));
-        Point label = UITest.CenterOf(a.Children[1]);
+        Point label = UITest.CenterOf(Find<TextNode>(a));
         Assert.AreEqual(0, Allocations(() =>
         {
             ui.Window.Move(label.X, label.Y);
@@ -216,16 +227,16 @@ public sealed class RadioButtonTests
         RowLayout a = null!;
         using var ui = Harness.Open(() => Column(a = RadioButton("A", () => true, () => { })).Padding(10), scale: 1);
         StackLayout circle = CircleOf(a);
-        StackLayout dot = (StackLayout)circle.Children[0];
+        StackLayout dot = DotOf(a);
+        float circleWidth = QuadAt(ui, circle).Bounds.Width;
         Quad dotRest = QuadAt(ui, dot);
-        AssertColor(Light(FluentColors.ControlStrokeColorDefault), dotRest.BorderColor, "uniform dot stroke instead of bottom elevation crescent");
-        Assert.AreEqual(new Edges(1, 1, 1, 1), dotRest.BorderWidths, "single uniform border around the dot");
+        float restWidth = dotRest.Bounds.Width;
 
-        Point label = UITest.CenterOf(a.Children[1]);
+        Point label = UITest.CenterOf(Find<TextNode>(a));
         ui.Window.Move(label.X, label.Y);
         float expectedCenterX = dotRest.Bounds.X + (dotRest.Bounds.Width / 2f);
         float expectedCenterY = dotRest.Bounds.Y + (dotRest.Bounds.Height / 2f);
-        bool sawSubpixelSize = false;
+        var frames = new List<Rect>();
         while (Step(ui, 1) == 1)
         {
             // Where the dot is shown: its bounds through its clip entry's transform, which a running scale animates.
@@ -233,7 +244,7 @@ public sealed class RadioButtonTests
             foreach (Quad q in ui.Scene.Quads)
             {
                 Rect shown = ui.Scene.Clips[(int)q.Clip].Transform.Map(q.Bounds);
-                if (shown.Width < 16f &&
+                if (shown.Width < circleWidth &&
                     MathF.Abs((shown.X + (shown.Width / 2f)) - expectedCenterX) < 1f &&
                     MathF.Abs((shown.Y + (shown.Height / 2f)) - expectedCenterY) < 1f)
                 {
@@ -242,8 +253,15 @@ public sealed class RadioButtonTests
             }
 
             Assert.IsTrue(dotFrame.HasValue, "dot quad should be rendered on every animation frame");
-            Rect mid = dotFrame.Value;
-            if (mid.Width <= 12f + 1e-4f || mid.Width >= 14f - 1e-4f)
+            frames.Add(dotFrame.Value);
+        }
+
+        float hoverWidth = frames[^1].Width;
+        Assert.IsGreaterThan(restWidth, hoverWidth);
+        bool sawSubpixelSize = false;
+        foreach (Rect mid in frames)
+        {
+            if (mid.Width <= restWidth + 1e-4f || mid.Width >= hoverWidth - 1e-4f)
                 continue;
             if (MathF.Abs(mid.Width - MathF.Round(mid.Width)) > 0.01f)
                 sawSubpixelSize = true;

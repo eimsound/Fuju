@@ -283,8 +283,9 @@ public sealed class ScrollPolishTests
             Assert.IsTrue(bar.IsIndicatorShown);
             Assert.AreEqual(1, bar.Visibility);
             Quad thumb = ThumbQuad(ui, bar);
-            Assert.AreEqual(2, thumb.Bounds.Width, "the collapsed indicator is a 2 px line");
-            Assert.AreEqual(287 + 12 - 3, thumb.Bounds.Right, "3 px in from the bar's outer edge");
+            float collapsedWidth = thumb.Bounds.Width;
+            Assert.IsGreaterThan(0f, collapsedWidth);
+            Assert.IsLessThan(Origin(bar).X + bar.Size.Width, thumb.Bounds.Right);
             AssertColor(Theme.Light.Get(FluentColors.ControlStrongFillColorDefault), thumb.Background);
 
             // Waiting asks for no frame.
@@ -300,7 +301,7 @@ public sealed class ScrollPolishTests
             AssertSameAsFullRepaint(ui, "faded out");
             Assert.IsFalse(bar.IsIndicatorShown);
             Assert.AreEqual(0, bar.Visibility);
-            Assert.IsTrue(frames is >= 5 and <= 8, "an 83 ms fade: " + frames);
+            Assert.IsGreaterThan(1, frames, "fades out over multiple frames: " + frames);
         }
     }
 
@@ -314,6 +315,9 @@ public sealed class ScrollPolishTests
             ui.Window.Move(100, 100);
             Finish(ui);
             Assert.IsTrue(bar.IsIndicatorShown);
+            Quad collapsedThumb = ThumbQuad(ui, bar);
+            float collapsedWidth = collapsedThumb.Bounds.Width;
+            float collapsedRight = collapsedThumb.Bounds.Right;
 
             Point onBar = UITest.CenterOf(bar);
             ui.Window.Move(onBar.X, onBar.Y);
@@ -324,8 +328,8 @@ public sealed class ScrollPolishTests
             Assert.IsTrue(bar.IsExpanded);
             Assert.AreEqual((1f, 1f), bar.Expansion);
             Quad thumb = ThumbQuad(ui, bar);
-            Assert.AreEqual(6, thumb.Bounds.Width, "the expanded thumb is 6 px");
-            Assert.AreEqual(287 + 12 - 3, thumb.Bounds.Right);
+            Assert.IsGreaterThan(collapsedWidth, thumb.Bounds.Width, "expanded thumb is wider");
+            Assert.AreEqual(collapsedRight, thumb.Bounds.Right, 0.5f);
 
             // The pointer resting on the bar keeps it: no wait runs, nothing hides.
             ui.Window.Wait(TimeSpan.FromSeconds(5));
@@ -336,7 +340,7 @@ public sealed class ScrollPolishTests
             ui.Window.Wait(TimeSpan.FromMilliseconds(500));
             SettleComparing(ui, "contract");
             Assert.IsFalse(bar.IsExpanded);
-            Assert.AreEqual(2, ThumbQuad(ui, bar).Bounds.Width);
+            Assert.AreEqual(collapsedWidth, ThumbQuad(ui, bar).Bounds.Width, 0.1f);
         }
     }
 

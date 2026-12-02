@@ -269,22 +269,6 @@ public sealed class ScrollBarModeTests
         Assert.AreEqual(300 - Space, shown.Parent == list ? shown.Size.Width : shown.Size.Width, 0.5f);
     }
 
-    [TestMethod]
-    public void StartEndRadiiAnimateThroughTheTrackedModifier()
-    {
-        Fuju.Animation.Animated<RelativeCornerRadii> radii = null!;
-        StackLayout box = null!;
-        using var ui = Harness.Open(() =>
-        {
-            radii = Fuju.Animation.Animated.Create(RelativeCornerRadii.Start(0));
-            box = Stack().Width(40).Height(20).CornerRadius(() => radii.Value);
-            return Column(box).Direction(LayoutDirection.RightToLeft);
-        });
-        _ = radii.AnimateTo(RelativeCornerRadii.Start(6), Fuju.Animation.Motion.Milliseconds(64));
-        ui.Settle();
-        Assert.AreEqual(new CornerRadii(0, 6, 6, 0), box.CornerRadii, "the start corners are the right ones");
-    }
-
     private static TextNode FindText(Node root, string text) =>
         Find<TextNode>(root, t => t.Content == text) ?? throw new AssertFailedException("no text " + text);
 

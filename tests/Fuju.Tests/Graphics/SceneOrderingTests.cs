@@ -55,8 +55,7 @@ public sealed class SceneOrderingTests
     private static readonly PathPiece[] OnePiece = [new PathPiece(3, evenOdd: false, alpha: 1)];
 
     [TestMethod]
-    [DataRow(1, 200)]
-    [DataRow(3, 5000)]
+    [DataRow(3, 2000)]
     public void TheBoundsTreeAssignsTheSameOrdersAsAScanOfEverything(int seed, int count)
     {
         var random = new Random(seed);

@@ -12,14 +12,16 @@ public sealed class HotReloadTests
         Assert.IsTrue(HotReload.IsSupported, "Debug builds leave the switch unset, so Hot Reload is available.");
 #else
         Assert.IsFalse(HotReload.IsSupported, "Release builds set the switch to false, so Hot Reload is trimmed away.");
+        Assert.AreEqual(0, HotReload.Simulate(typeof(Counter)));
+        HotReloadHandler.UpdateApplication([typeof(Counter)]);
+        Assert.IsFalse(HotReload.Pending);
 #endif
     }
 
+#if DEBUG
     [TestMethod]
     public void EditingALeafComponentRebuildsEachInstanceAndKeepsItsState()
     {
-        if (!HotReload.IsSupported)
-            Assert.Inconclusive("Hot Reload is trimmed out of this build.");
         HotReload.ForceEnable();
 
         using var ui = Harness.Open(() => new CounterPanel());
@@ -43,8 +45,6 @@ public sealed class HotReloadTests
     [TestMethod]
     public void EditingAParentMigratesChildStateByPosition()
     {
-        if (!HotReload.IsSupported)
-            Assert.Inconclusive("Hot Reload is trimmed out of this build.");
         HotReload.ForceEnable();
 
         CounterPanel panel = null!;
@@ -80,8 +80,6 @@ public sealed class HotReloadTests
     [TestMethod]
     public void AnUpdateFromAnotherThreadIsAppliedInTheNextFrame()
     {
-        if (!HotReload.IsSupported)
-            Assert.Inconclusive("Hot Reload is trimmed out of this build.");
         HotReload.ForceEnable();
 
         var platform = new TestPlatform();
@@ -118,4 +116,5 @@ public sealed class HotReloadTests
             node = node.Children[0];
         return node;
     }
+#endif
 }

@@ -95,14 +95,4 @@ public sealed class MentalModelTests
         ui.RunUntilIdle();
         Assert.IsNotNull(ui.TryFind(n => n is TextNode t && t.Content == "Two"));
     }
-
-    [TestMethod]
-    public void TheSnapshotFromTheTroubleshootingPageDoesNotUpdate()
-    {
-        using var ui = UITest.Mount(() => Column(new Troubleshooting.SnapshotCounter(), new Troubleshooting.TrackedCounter()));
-        foreach (Node plus in ui.FindAll(n => n is TextNode t && t.Content == "+"))
-            ui.Click(plus);
-        Assert.AreEqual(2, ui.FindAllContainingText("Clicked 0 times").Count + ui.FindAllContainingText("Clicked 1 times").Count);
-        Assert.AreEqual(1, ui.FindAllContainingText("Clicked 1 times").Count);
-    }
 }

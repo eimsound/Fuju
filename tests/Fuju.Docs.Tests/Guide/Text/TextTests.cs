@@ -206,15 +206,6 @@ public sealed class TextTests
     }
 
     [TestMethod]
-    public void ADoubleClickSelectsAWordOfSelectableText()
-    {
-        using var ui = UITest.Mount(() => Text("ERR-4021").Selectable());
-        ui.DoubleClick(ui.Find<TextNode>());
-        ui.PressShortcut(Key.FromCodePoint('c'));
-        Assert.IsFalse(string.IsNullOrEmpty(ui.Platform.TestClipboard.Text));
-    }
-
-    [TestMethod]
     public void ASelectionAreaSelectsAcrossItsTextsAndLeavesOutControlsAndExcludedText()
     {
         using var ui = UITest.Mount(() => new ReleaseNotes(), new Size(400, 400));
@@ -293,53 +284,11 @@ public sealed class TextTests
     }
 
     [TestMethod]
-    public void EachParagraphTakesItsDirectionFromItsFirstStrongCharacter()
-    {
-        var text = new TestTextSystem { Runs = [] };
-        using (UITest.Mount(() => Text("שלום, world"), new TestOptions { TextSystem = text }))
-        {
-            // Base direction right to left (level 1); the Latin word inside it at level 2.
-            Assert.AreEqual(1, text.Runs[0].BidiLevel);
-            Assert.IsTrue(text.Runs.Exists(r => r.BidiLevel == 2));
-        }
-
-        text.Runs.Clear();
-        using (UITest.Mount(() => Text("Hello, עולם"), new TestOptions { TextSystem = text }))
-        {
-            Assert.AreEqual(0, text.Runs[0].BidiLevel);
-            Assert.IsTrue(text.Runs.Exists(r => r.BidiLevel == 1));
-        }
-    }
-
-    [TestMethod]
     public void TheMirroredExampleLaysOut()
     {
         var text = new TestTextSystem { Runs = [] };
         using var ui = UITest.Mount(() => new Mixed(), new TestOptions { TextSystem = text });
         Assert.AreEqual(TextDirection.RightToLeft, ui.FindByText("123").ReadingDirection);
         Assert.IsTrue(text.Runs.Exists(r => r.Length == 3 && r.BidiLevel == 2)); // digits in a right-to-left paragraph
-    }
-
-    [TestMethod]
-    public void StartAndEndFollowTheLayoutDirection()
-    {
-        // A Latin label aligned to the start sits at the right edge of a mirrored layout.
-        using var ui = UITest.Mount(() =>
-            Column(Text("Hi").TextAlign(TextAlignment.Start).Width(200)).Direction(LayoutDirection.RightToLeft));
-        Rect bounds = UITest.BoundsOf(ui.FindByText("Hi"));
-        Image image = ui.Capture();
-        int y = (int)(bounds.Y + bounds.Height / 2);
-        Pixel background = image[(int)bounds.X + 1, y];
-        int firstInk = -1;
-        for (int x = (int)bounds.X; x < (int)(bounds.X + bounds.Width); x++)
-        {
-            if (!image[x, y].Equals(background))
-            {
-                firstInk = x;
-                break;
-            }
-        }
-
-        Assert.IsTrue(firstInk > bounds.X + bounds.Width / 2, $"ink starts at {firstInk} in {bounds}");
     }
 }

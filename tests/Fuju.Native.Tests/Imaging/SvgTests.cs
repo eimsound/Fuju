@@ -62,24 +62,26 @@ public sealed class SvgTests
     [TestMethod]
     public void TextIsDrawnWithTheSystemsFontsWhenTheLibraryHasText()
     {
-        // resvg's sans-serif is Arial, which Linux generally lacks; the Linux platform sets fontconfig's family here when
-        // its text system starts, and this test has no platform. DejaVu Sans is in both Linux test images.
-        if (OperatingSystem.IsLinux())
-            SvgFontFamilies.SansSerif ??= "DejaVu Sans";
-        byte[] svg = """<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"><text x="5" y="30" font-family="sans-serif" font-size="30">Hi</text></svg>"""u8.ToArray();
-        byte[] pixels = SvgRasterizer.Render(svg, 100, 40, monochrome: false, out _);
-        int covered = 0;
-        for (int i = 3; i < pixels.Length; i += 4)
+        string? previous = SvgFontFamilies.SansSerif;
+        try
         {
-            if (pixels[i] > 0)
-                covered++;
-        }
+            SvgFontFamilies.AddFontData(TestFontBuilder.Face("FujuSansFallbackTestFont"));
+            SvgFontFamilies.SansSerif = "FujuSansFallbackTestFont";
+            byte[] svg = """<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"><text x="5" y="30" font-family="sans-serif" font-size="30">Hi</text></svg>"""u8.ToArray();
+            byte[] pixels = SvgRasterizer.Render(svg, 100, 40, monochrome: false, out _);
+            int covered = 0;
+            for (int i = 3; i < pixels.Length; i += 4)
+            {
+                if (pixels[i] > 0)
+                    covered++;
+            }
 
-        // The tests link the default library, which has SVG text (FujuSvgText is true). A Linux machine may have no
-        // fonts at all (fontconfig finds none), and then no text can be drawn.
-        if (covered == 0 && OperatingSystem.IsLinux())
-            Assert.Inconclusive("No system fonts were found, so the text could not be drawn.");
-        Assert.IsGreaterThan(50, covered, "the text was drawn");
+            Assert.IsGreaterThan(50, covered, "the text was drawn");
+        }
+        finally
+        {
+            SvgFontFamilies.SansSerif = previous;
+        }
     }
 
     [TestMethod]

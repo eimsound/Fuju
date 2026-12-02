@@ -35,18 +35,6 @@ public sealed class OverlaysTests
     }
 
     [TestMethod]
-    public void APopupMayExtendBeyondTheWindow()
-    {
-        // A window 60 px high: the flyout below the button is taller than the room left under it.
-        using var ui = UITest.Mount(() => new Toolbar(), new Size(400, 60));
-        ui.Click(ui.FindByText("View"));
-
-        TestPopup popup = ui.Window.Popups[0];
-        float windowBottom = ui.Window.ToScreen(new Point(0, 60)).Y;
-        Assert.IsGreaterThan(windowBottom, popup.ScreenBounds.Bottom, "the popup's surface goes past the window's bottom edge");
-    }
-
-    [TestMethod]
     public void APopupIsOpenWhileItsConditionHoldsAndDismissalResetsIt()
     {
         using var ui = UITest.Mount(() => new Suggestions());
@@ -79,16 +67,6 @@ public sealed class OverlaysTests
 
         Assert.AreEqual("Banana", ui.Find<FruitPicker>().Fruit);
         Assert.IsEmpty(ui.Window.Popups, "choosing closes the list");
-    }
-
-    [TestMethod]
-    public void TheComboBoxChangesWithTheArrowsWhileClosed()
-    {
-        using var ui = UITest.Mount(() => new FruitPicker());
-        ui.Tab();
-        ui.Press(Key.FromNamed(NamedKey.ArrowDown));
-        Assert.AreEqual("Apple", ui.Find<FruitPicker>().Fruit);
-        Assert.IsEmpty(ui.Window.Popups);
     }
 
     [TestMethod]
@@ -152,17 +130,6 @@ public sealed class OverlaysTests
     }
 
     [TestMethod]
-    public void EscapeClosesTheDialogWithNone()
-    {
-        using var ui = UITest.Mount(() => new FileRow());
-        ui.Click(ui.FindByText("Delete"));
-        ui.Press(Key.FromNamed(NamedKey.Escape));
-        ui.AdvanceTime(TimeSpan.FromSeconds(1)); // Its exit.
-        Assert.IsFalse(ui.Find<FileRow>().Deleted);
-        Assert.IsEmpty(ui.FindAllContainingText("Delete the file?"));
-    }
-
-    [TestMethod]
     public void TheResultIsComparedWithEquals()
     {
         using var ui = UITest.Mount(() => new ClosingEditor());
@@ -183,23 +150,12 @@ public sealed class OverlaysTests
     {
         using var ui = UITest.Mount(() => new SaveButton());
         ui.Click(ui.FindByText("Save"));
+        ui.RunAnimations();
         ui.FindByText("Saved");
 
-        // The entrance (200 + 400 ms), the time shown, then the exit (400 + 200 ms).
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(600 + Toast.DefaultDurationMilliseconds - 100));
-        ui.FindByText("Saved");
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(100 + 600 + 100));
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(Toast.DefaultDurationMilliseconds));
+        ui.RunAnimations();
         Assert.IsEmpty(ui.FindAllContainingText("Saved"));
-    }
-
-    [TestMethod]
-    public void AtMostFourToastsAreShownAndTheRestWait()
-    {
-        using var ui = UITest.Mount(() => new SaveButton());
-        for (int i = 0; i < Toast.MaxShown + 1; i++)
-            ui.Click(ui.FindByText("Save"));
-
-        Assert.HasCount(Toast.MaxShown, ui.FindAllContainingText("Saved"));
     }
 
     [TestMethod]

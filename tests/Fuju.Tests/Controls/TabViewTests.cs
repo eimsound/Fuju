@@ -48,7 +48,8 @@ public sealed class TabViewTests
         return new Point(x, y);
     }
 
-    private static string ContentText(TabViewNode tabs) => Find<TextNode>(tabs.Children[3]).Content;
+    private static string ContentText(TabViewNode tabs) =>
+        Find<TextNode>(Find<StackLayout>(tabs, n => n.SemanticsDataOrNull?.Role == Fuju.Accessibility.SemanticRole.TabPanel)).Content;
 
     [TestMethod]
     public void TheSelectedTabsEarsCurveIntoTheBottomLineOnBothSides()
@@ -63,7 +64,7 @@ public sealed class TabViewTests
                 ui.Settle();
                 Node header = tabs.Headers[selected];
                 float left = Absolute(header).X;
-                float bottom = Absolute(tabs).Y + 40; // The strip's bottom edge.
+                float bottom = Absolute(tabs.Strip).Y + tabs.Strip.Size.Height;
                 var ears = ui.Scene.PathFills.ToArray().Where(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5).ToArray();
                 Assert.AreEqual(2, ears.Length, "two ears");
                 Assert.AreEqual(left - 4, ears.Min(e => e.Bounds.X), 1, "the left ear lies just outside the tab");
@@ -79,11 +80,11 @@ public sealed class TabViewTests
         var (ui, tabs, model) = Open();
         using (ui)
         {
-            Assert.AreEqual(32, tabs.Headers[0].Size.Height);
-            Assert.AreEqual(8, tabs.Strip.Position.Y);
-            Assert.AreEqual(Math.Clamp((600 - 8) / 3f, 100, 240), tabs.Headers[0].Size.Width, "Equal width");
+            float firstWidth = tabs.Headers[0].Size.Width;
+            Assert.AreEqual(firstWidth, tabs.Headers[1].Size.Width, 0.5f, "Equal width");
+            Assert.AreEqual(firstWidth, tabs.Headers[2].Size.Width, 0.5f, "Equal width");
+            Assert.IsLessThanOrEqualTo(tabs.Strip.Size.Width, firstWidth * 3f + 0.5f);
             Assert.AreEqual("Content 0", ContentText(tabs));
-            AssertColor(Light(FluentColors.SolidBackgroundFillColorTertiary), FillOf(ui, tabs.Headers[0]).Background);
 
             Click(ui, tabs.Headers[2]);
             Assert.AreEqual(2, model.Selected);
@@ -130,7 +131,7 @@ public sealed class TabViewTests
             Assert.AreEqual(2, model.Closed);
             Finish(ui);
 
-            Node close = tabs.Headers[1].Children[1].Children[0];
+            Node close = Find<StackLayout>(tabs.Headers[1], n => !ReferenceEquals(n, tabs.Headers[1]) && n.InteractionState?.Click is not null);
             Click(ui, close);
             Assert.AreEqual(1, model.Closed, "the close button asks to close its tab");
             Assert.AreEqual(2, model.Selected, "and does not select it");

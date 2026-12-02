@@ -44,6 +44,7 @@ public sealed class PatchedFrameTests
             {
                 Assert.AreEqual(other.Clips[i].Bounds, Clips[i].Bounds, what + ": clip " + i);
                 Assert.AreEqual(other.Clips[i].CornerRadii, Clips[i].CornerRadii, what + ": clip radii " + i);
+                Assert.AreEqual(other.Clips[i].Transform, Clips[i].Transform, what + ": clip transform " + i);
             }
 
             CollectionAssert.AreEqual(other.Batches, Batches, what + ": batches");

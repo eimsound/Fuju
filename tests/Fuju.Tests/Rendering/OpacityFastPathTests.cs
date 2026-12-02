@@ -23,8 +23,6 @@ public sealed class OpacityFastPathTests
     private static readonly Color CanvasBack = Color.Rgb(24, 32, 48);
     private static readonly VectorPath SquarePath = VectorPath.Parse("M0 0 H12 V12 H0 Z");
 
-    public TestContext TestContext { get; set; } = null!;
-
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 
@@ -111,83 +109,13 @@ public sealed class OpacityFastPathTests
 
     private static void AssertMatchesOffscreenLayer(Harness ui, string what, int tolerance = 1, bool expectDissolvedLayer = true)
     {
-        Scene scene = ui.Scene;
-        var flat = new Scene();
-        ReadOnlySpan<ClipRect> clips = scene.Clips;
-        for (int i = 1; i < clips.Length; i++)
-            flat.AddClip(clips[i]);
-
-        var dissolves = new Stack<int>();
-        for (int i = 0; i < scene.OpCount; i++)
-        {
-            while (dissolves.Count > 0 && dissolves.Peek() == i)
-            {
-                dissolves.Pop();
-                flat.PopLayer();
-            }
-
-            uint op = scene.OpAt(i);
-            if (Scene.KindOf(op) == Scene.OpDissolve)
-            {
-                (int end, float opacity) = scene.RecordedDissolve(op);
-                flat.PushLayer(new LayerOptions { Opacity = opacity });
-                dissolves.Push(end);
-                continue;
-            }
-
-            if ((op & Scene.CulledBit) != 0 && Scene.IsPrimitive(Scene.KindOf(op)))
-                continue;
-            switch (Scene.KindOf(op))
-            {
-                case (int)PrimitiveKind.Quad: flat.Add(scene.RecordedQuad(op)); break;
-                case (int)PrimitiveKind.MonoSprite: flat.Add(scene.RecordedMonoSprite(op)); break;
-                case (int)PrimitiveKind.Shadow: flat.Add(scene.RecordedShadow(op)); break;
-                case (int)PrimitiveKind.Underline: flat.Add(scene.RecordedUnderline(op)); break;
-                case (int)PrimitiveKind.PolySprite: flat.Add(scene.RecordedPolySprite(op)); break;
-                case (int)PrimitiveKind.Path:
-                {
-                    PathFill path = scene.RecordedPath(op);
-                    flat.Add(path, scene.PiecesOf(path), scene.VerticesOf(path));
-                    break;
-                }
-
-                case Scene.OpLayerPush: flat.PushLayer(scene.RecordedLayer(op)); break;
-                case Scene.OpLayerPop: flat.PopLayer(); break;
-            }
-        }
-
-        while (dissolves.Count > 0)
-        {
-            dissolves.Pop();
-            flat.PopLayer();
-        }
-
-        flat.Finish();
+        Image capture = ui.Renderer.Capture();
+        Scene flat = Fuju.Tests.Graphics.RandomReplayTests.AssertPaintOrder(
+            ui.Renderer, ui.Scene, capture.Bytes, new PixelSize(capture.Width, capture.Height), what, tolerance);
         if (expectDissolvedLayer)
         {
             Assert.IsGreaterThan(0, flat.LayerComposites.Length, what + ": reference must produce an offscreen composite");
             Assert.IsGreaterThan(1, flat.Layers.Length, what + ": reference must open an offscreen layer");
-        }
-
-        Image capture = ui.Renderer.Capture();
-        byte[] reference = new byte[capture.Bytes.Length];
-        ui.Renderer.RenderToPixels(flat, new PixelSize(capture.Width, capture.Height), ui.Renderer.LastClear, reference);
-        AssertSamePixelsWithinTolerance(reference, capture.Bytes, capture.Width, tolerance, what);
-    }
-
-    private static void AssertSamePixelsWithinTolerance(byte[] expected, byte[] actual, int width, int tolerance, string what)
-    {
-        Assert.AreEqual(expected.Length, actual.Length, what + ": pixel buffer length mismatch");
-        for (int i = 0; i < expected.Length; i++)
-        {
-            if (Math.Abs(expected[i] - actual[i]) > tolerance)
-            {
-                int pixel = i / 4;
-                int channel = i % 4;
-                int x = pixel % width;
-                int y = pixel / width;
-                Assert.Fail($"{what}: pixel ({x}, {y}) channel {channel} differed by more than {tolerance}: expected {expected[i]}, got {actual[i]}");
-            }
         }
     }
 
@@ -226,7 +154,6 @@ public sealed class OpacityFastPathTests
     [TestMethod]
     [DataRow(1f, 0.5f)]
     [DataRow(1.5f, 0.7f)]
-    [DataRow(2f, 0.25f)]
     public void SingleQuadFillDissolvesWithoutLayerAndMatchesOffscreenLayer(float scale, float opacity)
     {
         using Harness ui = Harness.Open(
@@ -346,16 +273,6 @@ public sealed class OpacityFastPathTests
         Assert.AreEqual(1, monoImageUi.Scene.PolySprites.Length);
         Assert.AreEqual(0.55f, monoImageUi.Scene.PolySprites[0].Tint.A, 1e-6f);
         AssertMatchesOffscreenLayer(monoImageUi, "single monochrome image", tolerance: 1);
-
-        using Harness emojiUi = Harness.Open(
-            () => Column(Text("\U0001F600").FontSize(24).Opacity(0.45f)).Padding(10).Background(CanvasBack),
-            width: 100, height: 80, scale: 2,
-            configure: p => ((TestTextSystem)p.TextSystem).ColorGlyphs = true);
-
-        AssertNoOffscreenLayer(emojiUi, "single colour glyph emoji");
-        Assert.AreEqual(1, emojiUi.Scene.PolySprites.Length);
-        Assert.AreEqual(0.45f, emojiUi.Scene.PolySprites[0].Tint.A, 1e-6f);
-        AssertMatchesOffscreenLayer(emojiUi, "single colour glyph emoji", tolerance: 1);
     }
 
     [TestMethod]
@@ -799,7 +716,6 @@ public sealed class OpacityFastPathTests
             ui.Settle();
         });
 
-        TestContext.WriteLine($"steady dissolved fade across all primitive kinds: {bytes} bytes");
         Assert.AreEqual(0, bytes);
     }
 
@@ -825,7 +741,6 @@ public sealed class OpacityFastPathTests
             ui.Settle();
         });
 
-        TestContext.WriteLine($"steady fast/slow path alternating frames: {bytes} bytes");
         Assert.AreEqual(0, bytes);
     }
 

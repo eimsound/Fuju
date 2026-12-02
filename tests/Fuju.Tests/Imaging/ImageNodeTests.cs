@@ -330,4 +330,38 @@ public sealed class ImageNodeTests
             CollectionAssert.AreEqual(other._glyphs, _glyphs, what + ": glyphs");
         }
     }
+
+    [TestMethod]
+    public void AnImageIsNotMirroredInARightToLeftLayout()
+    {
+        const int width = 20, height = 10;
+        var pixels = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int i = (y * width + x) * 4;
+                bool left = x < width / 2;
+                pixels[i] = left ? (byte)255 : (byte)0;
+                pixels[i + 2] = left ? (byte)0 : (byte)255;
+                pixels[i + 3] = 255;
+            }
+        }
+
+        byte[] png = Png.Encode(new Fuju.Testing.Image(width, height, pixels));
+        using var ui = UITest.Mount(
+            () => Column(Image(ImageSource.FromBytes(png, "halves")).Width(20)).AlignItems(Align.Start),
+            new Size(40, 20),
+            new TestOptions { ImageDecoder = new PngDecoder() });
+        ImageNode image = ui.Find<ImageNode>();
+        ui.RunUntil(() => image.LoadState is ImageLoadState.Loaded or ImageLoadState.Failed);
+        Assert.AreEqual(ImageLoadState.Loaded, image.LoadState, image.LoadError?.ToString());
+
+        ui.Direction = LayoutDirection.RightToLeft;
+
+        Rect bounds = UITest.BoundsOf(image);
+        Fuju.Testing.Image capture = ui.Capture();
+        Assert.AreEqual(Pixel.Of(Red), capture[(int)bounds.X + 2, 5]);
+        Assert.AreEqual(Pixel.Of(new Color(0, 0, 1, 1)), capture[(int)bounds.Right - 2, 5]);
+    }
 }

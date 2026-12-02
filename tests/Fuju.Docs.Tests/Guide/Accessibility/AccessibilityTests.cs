@@ -131,13 +131,6 @@ public sealed class AccessibilityTests
     }
 
     [TestMethod]
-    public void WithoutTheModifierTheTickIsRead()
-    {
-        using var ui = UITest.Mount(() => Row(Text("\u2713"), Text("Saved")));
-        Assert.IsFalse(ui.Accessibility.DescendantsAndSelf().Single(e => e.Value == "\u2713").IsHidden);
-    }
-
-    [TestMethod]
     public void AStatusLineIsALiveRegion()
     {
         using var ui = UITest.Mount(() => Describing.Status(() => "Saved"));

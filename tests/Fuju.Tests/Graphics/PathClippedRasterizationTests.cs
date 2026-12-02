@@ -423,16 +423,14 @@ public sealed class PathClippedRasterizationTests
     }
 
     [TestMethod]
-    public void ALimitBelowTheRasterisersAppliesToo()
+    public void APathLargerThanTheLargestTextureDraws()
     {
-        // A 3,000 px path is within the rasteriser's 4,096 but not within a renderer whose largest texture is 2,048.
+        // A 3,000 px path on a renderer whose largest texture is 2,048.
         VectorPath path = VectorPath.Parse("M0 0H3000V3000H0Z M1450 1450V1550H1550V1450Z", FillRule.EvenOdd);
         using Harness ui = Harness.Open(
             () => Stack(new PaintCanvas(200, 150, c => c.FillPath(path, new Point(-1400, -1400), 1, Ink))).Clip(),
             200, 150, maxTextureSize: 2048);
-        Assert.IsGreaterThan(0, ui.Scene.MonoSprites.Length, "something is drawn");
-        Assert.IsLessThanOrEqualTo(2048f, ui.Scene.MonoSprites[0].Bounds.Width, "sprite width stays within maxTextureSize");
-        Assert.IsLessThanOrEqualTo(2048f, ui.Scene.MonoSprites[0].Bounds.Height, "sprite height stays within maxTextureSize");
+        Assert.AreEqual(1, ui.Scene.PathFills.Length);
         Image image = ui.Renderer.Capture();
         Assert.AreEqual(Pixel.Of(Ink), image[10, 10]);
         Assert.IsGreaterThan(150, image[100, 100].R, "the hole is background");

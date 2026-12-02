@@ -570,8 +570,6 @@ public sealed class SelectionListTests
         }
 
         long without = Measure(selected: false), with = Measure(selected: true);
-        Console.WriteLine("allocation: scrolling 400 items: " + without.ToString(CultureInfo.InvariantCulture) + " bytes without a selection, " +
-            with.ToString(CultureInfo.InvariantCulture) + " with one");
         Assert.IsLessThanOrEqualTo(without, with);
     }
 

@@ -265,7 +265,7 @@ public sealed class RandomReplayTests
     /// Draws the scene's visible primitives again, in the order they were painted, into a scene filled directly (which
     /// orders each against everything before it), and compares the pixels.
     /// </summary>
-    internal static void AssertPaintOrder(TestRenderer renderer, Scene scene, byte[] pixels, PixelSize size, string what)
+    internal static Scene AssertPaintOrder(TestRenderer renderer, Scene scene, byte[] pixels, PixelSize size, string what, int tolerance = 2)
     {
         var flat = new Scene();
         ReadOnlySpan<ClipRect> clips = scene.Clips;
@@ -322,7 +322,8 @@ public sealed class RandomReplayTests
         renderer.RenderToPixels(flat, size, renderer.LastClear, reference); // The same software renderer, with the window's textures.
         // Two levels: a faded group drawn through its own alpha is quantised once, the reference's layer twice (into its
         // 8-bit target, then at the composite), which the software renderer rounds apart by up to two levels.
-        AssertSamePixels(reference, pixels, what + ": drawn in paint order", tolerance: 2);
+        AssertSamePixels(reference, pixels, what + ": drawn in paint order", tolerance: tolerance);
+        return flat;
     }
 
     private static void AssertSamePixels(byte[] expected, byte[] actual, string what, int tolerance = 0)
@@ -345,11 +346,11 @@ public sealed class RandomReplayTests
 
     /// <summary>Everything a renderer reads from a scene, copied.</summary>
     private sealed record Snapshot(Quad[] Quads, MonoSprite[] Sprites, PolySprite[] ColorSprites, ShadowPrimitive[] Shadows, Underline[] Underlines,
-        LayerComposite[] Composites, Rect[] Clips, Batch[] Batches, LayerInfo[] Layers, string Paths)
+        LayerComposite[] Composites, ClipRect[] Clips, Batch[] Batches, LayerInfo[] Layers, string Paths)
     {
         public static Snapshot Of(Scene scene) => new(scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.PolySprites.ToArray(),
             scene.Shadows.ToArray(), scene.Underlines.ToArray(), scene.LayerComposites.ToArray(),
-            scene.Clips.ToArray().Select(c => c.Bounds).ToArray(), scene.Batches.ToArray(), scene.Layers.ToArray(), ScenePaths.Describe(scene));
+            scene.Clips.ToArray(), scene.Batches.ToArray(), scene.Layers.ToArray(), ScenePaths.Describe(scene));
 
         private static string Difference<T>(T[] retained, T[] full)
         {

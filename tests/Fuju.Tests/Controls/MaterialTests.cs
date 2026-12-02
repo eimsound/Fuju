@@ -3,6 +3,7 @@ using Fuju.Platform;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
+using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
@@ -15,7 +16,7 @@ namespace Fuju.Tests.Controls;
 [TestClass]
 public sealed class MaterialTests
 {
-    private static readonly Color LightFallback = Color.Rgb(0xF9, 0xF9, 0xF9);
+    private static Color LightFallback => Theme.Light.Get(FlyoutStyles.Background);
 
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
@@ -42,18 +43,6 @@ public sealed class MaterialTests
         return false;
     }
 
-    private static void AssertReplayEqualsRepaint(TestWindow window, WindowHost host, string what)
-    {
-        Scene scene = window.TestRenderer.LastScene!;
-        Quad[] quads = scene.Quads.ToArray();
-        Fuju.Graphics.ShadowPrimitive[] shadows = scene.Shadows.ToArray();
-        host.InvalidatePaint();
-        Assert.IsTrue(window.FrameAtSameTime(), what);
-        Scene full = window.TestRenderer.LastScene!;
-        CollectionAssert.AreEqual(full.Quads.ToArray(), quads, what + ": quads");
-        CollectionAssert.AreEqual(full.Shadows.ToArray(), shadows, what + ": shadows");
-    }
-
     [TestMethod]
     public void AFlyoutAsksForItsMaterialBehindTheContentInsideItsBorder()
     {
@@ -63,11 +52,12 @@ public sealed class MaterialTests
         MaterialRequest m = popup.Material;
         Assert.AreEqual(FlyoutStyles.FlyoutBackdrop, m.Backdrop);
         float margin = FlyoutStyles.SurfaceMargin;
+        float radius = Theme.Light.Get(FluentMetrics.OverlayCornerRadius) - 1;
         Assert.AreEqual(new Rect(margin + 1, margin + 1, root.Size.Width - 2, root.Size.Height - 2), m.Bounds, "the content inside its 1 px border, not the shadow margin");
-        Assert.AreEqual(new CornerRadii(8 - 1), m.Radii, "the fill's radii inside the border");
+        Assert.AreEqual(new CornerRadii(radius), m.Radii, "the fill's radii inside the border");
         Assert.AreEqual(1f, m.Opacity);
         Assert.IsFalse(m.IsDark);
-        Assert.AreEqual(new MaterialTint(Color.Rgb(0xFC, 0xFC, 0xFC), 0, 0.85f), m.Tint, "AcrylicInAppFillColorDefaultBrush, light");
+        Assert.AreEqual(FluentAcrylic.Tint(dark: false), m.Tint, "AcrylicInAppFillColorDefaultBrush, light");
         Assert.IsFalse(Paints(popup.TestRenderer.LastScene!, LightFallback), "the material replaces the fallback fill");
         Assert.IsTrue(Paints(popup.TestRenderer.LastScene!, default) || popup.TestRenderer.LastScene!.Quads.Length > 0);
     }
@@ -160,13 +150,13 @@ public sealed class MaterialTests
         using Harness ui = OpenFlyout(MaterialSupport.Full, out _);
         TestPopup popup = ui.Window.Popups[0];
         WindowHost host = ui.Host.OpenPopupHosts[0];
-        AssertReplayEqualsRepaint(popup, host, "with the material");
+        AssertSameAsFullRepaint(popup, host, "with the material");
 
         ui.Platform.MaterialSupport = MaterialSupport.None; // Transparency effects turned off.
         ui.Pump();
         Assert.IsFalse(popup.Material.ShowsMaterial, "taken away");
         Assert.IsTrue(Paints(popup.TestRenderer.LastScene!, LightFallback));
-        AssertReplayEqualsRepaint(popup, host, "with the fallback");
+        AssertSameAsFullRepaint(popup, host, "with the fallback");
 
         ui.Platform.MaterialSupport = MaterialSupport.Full;
         ui.Pump();
@@ -180,9 +170,10 @@ public sealed class MaterialTests
         using Harness ui = OpenFlyout(MaterialSupport.Blur, out _);
         TestPopup popup = ui.Window.Popups[0];
         Assert.AreEqual(FlyoutStyles.FlyoutBackdrop, popup.Material.Backdrop);
-        Assert.IsTrue(Paints(popup.TestRenderer.LastScene!, Color.Rgb(0xFC, 0xFC, 0xFC).WithAlpha(0.85f)), "#FCFCFC at the luminosity opacity");
+        MaterialTint lightTint = FluentAcrylic.Tint(dark: false);
+        Assert.IsTrue(Paints(popup.TestRenderer.LastScene!, lightTint.TintColor.WithAlpha(lightTint.LuminosityOpacity)), "light tint at the luminosity opacity");
         Assert.IsFalse(Paints(popup.TestRenderer.LastScene!, LightFallback));
-        AssertReplayEqualsRepaint(popup, ui.Host.OpenPopupHosts[0], "over a blur");
+        AssertSameAsFullRepaint(popup, ui.Host.OpenPopupHosts[0], "over a blur");
     }
 
     [TestMethod]
@@ -192,7 +183,7 @@ public sealed class MaterialTests
         using Harness ui = OpenFlyout(MaterialSupport.Full, out _);
         MaterialRequest m = ui.Window.Popups[0].Material;
         Assert.IsTrue(m.IsDark);
-        Assert.AreEqual(new MaterialTint(Color.Rgb(0x2C, 0x2C, 0x2C), 0.15f, 0.96f), m.Tint, "AcrylicInAppFillColorDefaultBrush, dark");
+        Assert.AreEqual(FluentAcrylic.Tint(dark: true), m.Tint, "AcrylicInAppFillColorDefaultBrush, dark");
     }
 
     [TestMethod]
@@ -244,9 +235,11 @@ public sealed class MaterialTests
         ui.Window.Press(Key.Escape);
         ui.Pump();
 
-        Assert.AreEqual(ToolTipStyles.Backdrop, ToolTipBehaviour.Of(tip)!.Popup.Options.Backdrop, "WinUI's ToolTip has acrylic (ToolTipBackgroundBrush)");
-        Assert.AreEqual(WindowsMaterial.Acrylic, ToolTipStyles.Backdrop.Windows.Material);
-        Assert.AreEqual(MacVisualEffectMaterial.ToolTip, ToolTipStyles.Backdrop.MacOS.Material);
+        Point tipCenter = UITest.CenterOf(tip);
+        ui.Window.Move(tipCenter.X, tipCenter.Y);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(900));
+        ui.Pump();
+        Assert.AreEqual(ToolTipStyles.Backdrop, ui.Window.Popups[0].Material.Backdrop, "the tooltip asks for its material");
     }
 
     [TestMethod]
@@ -313,7 +306,7 @@ public sealed class MaterialTests
 
         Assert.AreEqual(0, bytes, "hover frames over a material");
         Assert.AreEqual(requests, popup.MaterialRequests, "the shape did not change");
-        AssertReplayEqualsRepaint(popup, host, "an item under the pointer over the material");
+        AssertSameAsFullRepaint(popup, host, "an item under the pointer over the material");
     }
 
     [TestMethod]

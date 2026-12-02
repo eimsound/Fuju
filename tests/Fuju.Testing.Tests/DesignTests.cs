@@ -69,4 +69,17 @@ public sealed class DesignTests
             AppTheme.Design = previous;
         }
     }
+
+    [TestMethod]
+    public void UITestRestoresAppThemeDesignAfterMount()
+    {
+        Design before = AppTheme.Design;
+        using (UITest.Mount(() => Text("custom")))
+        {
+            AppTheme.Design = new TaggedDesign();
+            Assert.IsInstanceOfType<TaggedDesign>(AppTheme.Design);
+        }
+
+        Assert.AreSame(before, AppTheme.Design);
+    }
 }

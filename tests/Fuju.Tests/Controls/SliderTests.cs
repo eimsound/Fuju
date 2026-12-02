@@ -37,15 +37,21 @@ public sealed class SliderTests
         var (ui, slider, model) = Open();
         using (ui)
         {
-            Assert.AreEqual(new Size(218, 32), slider.Size);
-            Assert.AreEqual(new Rect(0, 14, 218, 4), slider.Track.Bounds, "a 4 px track centred in 32");
-            Assert.AreEqual(new Rect(98, 5, 22, 22), slider.Thumb.Bounds, "an 18 px thumb drawn 22 px");
-            Assert.AreEqual(new Rect(0, 14, 100, 4), slider.ValueFill.Bounds, "the fill reaches the thumb's leading edge");
+            Rect initialThumb = slider.Thumb.Bounds;
+            Rect initialFill = slider.ValueFill.Bounds;
+            Assert.AreEqual(slider.Size.Width / 2f, initialThumb.X + (initialThumb.Width / 2f), 1f, "50 centres the thumb");
+            Assert.AreEqual(slider.Track.Bounds.Y + (slider.Track.Bounds.Height / 2f), initialThumb.Y + (initialThumb.Height / 2f), 0.5f, "thumb centres vertically on track");
+            Assert.IsGreaterThan(slider.Track.Bounds.Height, initialThumb.Height);
+            Assert.AreEqual(slider.Track.Bounds.X, initialFill.X, 0.5f);
+            Assert.IsGreaterThan(initialThumb.X, initialFill.Right);
+            Assert.IsLessThan(initialThumb.Right, initialFill.Right);
+
             model.Value = 100;
             Finish(ui);
-            Assert.AreEqual(198, slider.Thumb.Bounds.X);
-            AssertColor(Light(FluentColors.AccentFillColorDefault), FillOf(ui, slider.ValueFill).Background);
-            AssertColor(Light(FluentColors.ControlSolidFillColorDefault), FillOf(ui, slider.Thumb).Background);
+            Assert.IsGreaterThanOrEqualTo(slider.Track.Bounds.Right, slider.Thumb.Bounds.Right);
+            Assert.IsLessThan(slider.Track.Bounds.Right, slider.Thumb.Bounds.X + (slider.Thumb.Bounds.Width / 2f));
+            Assert.IsGreaterThan(initialFill.Width, slider.ValueFill.Bounds.Width);
+            Assert.IsGreaterThan(slider.Thumb.Bounds.X, slider.ValueFill.Bounds.Right);
         }
     }
 

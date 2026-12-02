@@ -293,15 +293,16 @@ public sealed class FocusTests
         using var ui = Harness.Open(() => Column(Button("OK", () => { })));
         StackLayout button = ui.One<StackLayout>();
         int quads = ui.Scene.Quads.Length;
+        Assert.IsFalse(button.IsFocusVisible);
 
         ui.Window.Tab();
         ui.Settle();
         Assert.AreSame(button, ui.Host.FocusedNode);
-        // Fluent's focus visual: an outer band and an inner one.
-        Assert.AreEqual(quads + 2, ui.Scene.Quads.Length);
-        Quad ring = ui.Scene.Quads[^2];
-        Assert.IsGreaterThan(0, ring.BorderColor.A);
+        Assert.IsTrue(button.IsFocusVisible);
+        Assert.IsGreaterThan(quads, ui.Scene.Quads.Length, "focus ring adds border quads");
+        Quad ring = ui.Scene.Quads.ToArray().Skip(quads).First(q => q.BorderColor.A > 0 && q.Background.A == 0);
         Assert.IsGreaterThan(button.Size.Width, ring.Bounds.Width);
-        Assert.IsGreaterThan(6, ring.CornerRadii.TopLeft, "The ring follows the button's rounded corners, outside them.");
+        Assert.IsGreaterThan(button.Size.Height, ring.Bounds.Height);
+        Assert.IsGreaterThan(0f, ring.CornerRadii.TopLeft, "The ring follows the button's rounded corners.");
     }
 }

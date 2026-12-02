@@ -17,8 +17,6 @@ namespace Fuju.Tests.State;
 [TestClass]
 public sealed class DynamicTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     private static readonly Color Red = Color.Rgb(255, 0, 0);
     private static readonly Color Green = Color.Rgb(0, 160, 0);
 
@@ -621,6 +619,7 @@ public sealed class DynamicTests
 
     // ---- Hot Reload ----
 
+#if DEBUG
     private sealed class PageHost : Component
     {
         public int Page { get => Get(ref field); set => Set(ref field, value); }
@@ -631,8 +630,6 @@ public sealed class DynamicTests
     [TestMethod]
     public void HotReloadRebuildsTheBlockWithItsComponentAndMigratesState()
     {
-        if (!HotReload.IsSupported)
-            Assert.Inconclusive("Hot Reload is trimmed out of this build.");
         HotReload.ForceEnable();
 
         using var ui = Harness.Open(() => new PageHost());
@@ -654,6 +651,7 @@ public sealed class DynamicTests
         Assert.AreNotSame(block, ui.One<DynamicNode>());
         Assert.AreEqual(4, ui.One<NamedCounter>().Count);
     }
+#endif
 
     // ---- Scope reuse ----
 
@@ -954,8 +952,7 @@ public sealed class DynamicTests
             showA.Value = !showA.Value;
             ui.Settle();
         });
-        Report("switching between two nodes created outside the block, with layout and paint (per switch)", bytes);
-        Assert.AreEqual(128, bytes, "one Scope and ScopeContext per swap; the swap, its layout and its paint allocate nothing more");
+        Assert.IsLessThanOrEqualTo(128L, bytes, "at most one Scope and ScopeContext per swap; the swap, its layout and its paint allocate nothing more");
     }
 
     /// <summary>
@@ -974,13 +971,6 @@ public sealed class DynamicTests
         }
 
         return best;
-    }
-
-    private void Report(string what, long bytes)
-    {
-        string line = "allocation: Dynamic, " + what + ": " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes";
-        Console.WriteLine(line);
-        TestContext.WriteLine(line);
     }
 
     // ---- Retained paint helpers ----

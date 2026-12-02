@@ -7,12 +7,6 @@ namespace Fuju.Docs.Tests.Snippets;
 [TestClass]
 public sealed partial class LinkTests
 {
-    /// <summary>
-    /// Targets that may be missing: the gallery application is being written beside the guide and is linked before it
-    /// lands on main.
-    /// </summary>
-    private static readonly string[] AllowedMissing = ["samples/Gallery"];
-
     [GeneratedRegex(@"(?<!\!)\[[^\]]*\]\((?<target>[^)\s]+)\)")]
     private static partial Regex Link();
 
@@ -52,11 +46,9 @@ public sealed partial class LinkTests
                         anchor = target[(hash + 1)..];
                     }
                     string full = file.Length == 0 ? page : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(page)!, Uri.UnescapeDataString(file)));
-                    string fullRelative = Path.GetRelativePath(root, full).Replace('\\', '/');
                     if (!File.Exists(full) && !Directory.Exists(full))
                     {
-                        if (!AllowedMissing.Any(a => fullRelative.StartsWith(a, StringComparison.Ordinal)))
-                            problems.Add($"{relative}:{i + 1}: {target}: no such file.");
+                        problems.Add($"{relative}:{i + 1}: {target}: no such file.");
                         continue;
                     }
                     if (anchor.Length > 0 && full.EndsWith(".md", StringComparison.Ordinal) && !AnchorsOf(full, anchors).Contains(anchor))

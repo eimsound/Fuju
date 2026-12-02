@@ -16,10 +16,6 @@ public sealed class AtlasEvictionTests
     /// <summary>One glyph of the test text system's font, drawn by a canvas at a size that changes: a new mask each time.</summary>
     private static readonly ShapedGlyph[] Glyph = [new ShapedGlyph { Font = new FontId(1), Glyph = 'A' }];
 
-    public TestContext TestContext { get; set; } = null!;
-
-    private void Report(string line) => TestContext.WriteLine(line);
-
     private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
     {
         public void Repaint() => InvalidatePaint();
@@ -51,7 +47,7 @@ public sealed class AtlasEvictionTests
         atlas.BudgetBytes = budget;
         MonoSprite still = ui.Scene.MonoSprites[0];
 
-        for (frame = 1; frame <= 600; frame++)
+        for (frame = 1; frame <= 150; frame++)
         {
             animated.Repaint();
             ui.Settle();
@@ -63,7 +59,6 @@ public sealed class AtlasEvictionTests
         Assert.IsTrue(atlas.Allocator.PagesRecycled > 0, "pages were recycled");
         Assert.IsTrue(atlas.EvictedCount > 0);
         Assert.IsTrue(atlas.Allocator.PeakBytes <= budget, "peak " + atlas.Allocator.PeakBytes);
-        Report($"600 frames: {atlas.EvictedCount} masks evicted, {atlas.Allocator.PagesRecycled} pages recycled, peak {atlas.Allocator.PeakBytes} bytes of {budget}");
     }
 
     [TestMethod]

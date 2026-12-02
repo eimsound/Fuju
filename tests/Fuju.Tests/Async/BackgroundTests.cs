@@ -52,7 +52,11 @@ public sealed class BackgroundTests
             resumed.Add(Environment.CurrentManagedThreadId);
             await Background.Run(async () => await Task.Yield());
             resumed.Add(Environment.CurrentManagedThreadId);
-            await Background.Run(async ct => await Task.Delay(1, ct));
+            await Background.Run(async ct =>
+            {
+                await Task.Yield();
+                ct.ThrowIfCancellationRequested();
+            });
             resumed.Add(Environment.CurrentManagedThreadId);
             Assert.AreEqual(3, await Background.Run(async () =>
             {
@@ -62,7 +66,8 @@ public sealed class BackgroundTests
             resumed.Add(Environment.CurrentManagedThreadId);
             Assert.AreEqual(4, await Background.Run(async ct =>
             {
-                await Task.Delay(1, ct);
+                await Task.Yield();
+                ct.ThrowIfCancellationRequested();
                 return 4;
             }));
             resumed.Add(Environment.CurrentManagedThreadId);
@@ -127,11 +132,11 @@ public sealed class BackgroundTests
         })));
         Wait.For(started);
 
+        long droppedBefore = Volatile.Read(ref UIDispatcher.Dropped);
         shown.Value = false;
         ui.Settle();
         Wait.For(observedCancellation);
-        ui.Pump();
-        Thread.Sleep(20); // Give a wrongly queued continuation the chance to arrive.
+        ui.PumpUntil(() => Volatile.Read(ref UIDispatcher.Dropped) > droppedBefore);
         ui.Pump();
         Assert.IsEmpty(log);
         Assert.IsFalse(task!.IsCompleted, "The work of a disposed scope never completes.");

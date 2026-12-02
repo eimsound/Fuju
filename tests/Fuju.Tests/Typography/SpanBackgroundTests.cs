@@ -147,19 +147,21 @@ public sealed class SpanBackgroundTests
         MonoSprite Code() => ui.Scene.MonoSprites.ToArray().OrderBy(s => s.Bounds.X).Last();
 
         Color light = Box().Background;
-        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.SubtleFillColorSecondary), light);
-        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.TextFillColorPrimary), Code().Color);
+        Color lightFg = Code().Color;
+        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeBackground), light);
+        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeForeground), lightFg);
+        Assert.AreNotEqual(lightFg, light);
 
         AppTheme.Mode = ThemeMode.Dark;
         ui.Settle();
         Assert.AreNotEqual(light, Box().Background, "the box follows the theme");
-        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.SubtleFillColorSecondary), Box().Background);
+        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeBackground), Box().Background);
+        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeForeground), Code().Color);
 
         AppTheme.Mode = ThemeMode.HighContrast;
         ui.Settle();
-        HighContrastColors hc = ui.Host.Theme.HighContrastColors;
-        Assert.AreEqual(hc.Window, Box().Background);
-        Assert.AreEqual(hc.WindowText, Code().Color);
+        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeBackground), Box().Background);
+        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeForeground), Code().Color);
     }
 
     [TestMethod]

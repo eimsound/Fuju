@@ -45,9 +45,35 @@ public sealed class AppSettingsTests
     [TestMethod]
     public void WithoutAStoreASettingKeepsItsDefaultAndWhatIsWritten()
     {
-        Setting<int> count = AppSettings.Int("count", 3);
+        Setting<int> count = AppSettings.Int("pending-count", 3);
         Assert.AreEqual(3, count.Value);
         count.Value = 4;
         Assert.AreEqual(4, count.Value);
+
+        Setting<int> cleared = AppSettings.Int("pending-reset", 7);
+        cleared.Value = 12;
+        cleared.Reset();
+        Assert.AreEqual(7, cleared.Value);
+
+        // Once a store attaches, pending pre-launch writes and resets flush over stored values.
+        UITest.Run(new TestApp(() => Text(() => count.Value + " " + cleared.Value)), ui =>
+        {
+            Assert.AreEqual(4, count.Value);
+            Assert.AreEqual("4", ui.Platform.Settings["pending-count"]);
+            Assert.AreEqual(7, cleared.Value);
+            Assert.IsFalse(ui.Platform.Settings.ContainsKey("pending-reset"));
+        }, new TestOptions
+        {
+            Settings = new() { ["pending-count"] = "99", ["pending-reset"] = "88" },
+        });
+
+        // A later run with a different store reloads from that new store.
+        UITest.Run(new TestApp(() => Text(() => count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))), ui =>
+        {
+            Assert.AreEqual(42, count.Value);
+        }, new TestOptions
+        {
+            Settings = new() { ["pending-count"] = "42" },
+        });
     }
 }

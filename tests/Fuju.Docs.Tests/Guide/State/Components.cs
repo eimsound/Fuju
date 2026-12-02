@@ -50,8 +50,3 @@ public sealed partial class Report : Component
     private static string Summarise(int rows) => $"{rows} rows";
 }
 // endsnippet: threading
-
-public sealed class ReportApp : App
-{
-    protected override Window MainWindow() => Window("Report", () => new Report());
-}

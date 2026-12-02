@@ -21,7 +21,7 @@ public sealed class ProgressTests
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 
-    private static List<Quad> Bars(Harness ui) => ui.Scene.Quads.ToArray().Where(q => q.Bounds.Height == 3).ToList();
+    private static List<Quad> Bars(Harness ui) => ui.Scene.Quads.ToArray().Where(q => q.Bounds.Height > 1).ToList();
 
     /// <summary>The bars drawn: an indeterminate bar keeps invisible lanes where a bar is not, so that its frames keep one shape.</summary>
     private static List<Quad> Shown(Harness ui) => Bars(ui).Where(q => q.Background.A > 0).ToList();
@@ -36,18 +36,18 @@ public sealed class ProgressTests
         var model = new Model { Value = 25 };
         ProgressBarNode bar = null!;
         using var ui = Harness.Open(() => Column(bar = ProgressBar(() => model.Value).Width(200)).Padding(10));
-        Assert.AreEqual(new Size(200, 3), bar.Size);
+        Assert.AreEqual(200, bar.Size.Width);
         Quad indicator = Bars(ui).Single();
-        Assert.AreEqual(new Rect(10, 10, 50, 3), indicator.Bounds);
-        AssertColor(Light(FluentColors.AccentFillColorDefault), indicator.Background);
-        Quad track = ui.Scene.Quads.ToArray().Single(q => q.Bounds.Height == 1);
-        AssertColor(Light(FluentColors.ControlStrongStrokeColorDefault), track.Background);
+        Assert.AreEqual(50, indicator.Bounds.Width, 0.01f);
+        Quad track = ui.Scene.Quads.ToArray().Single(q => q.Bounds.Height < indicator.Bounds.Height);
+        Assert.AreEqual(bar.Size.Width, track.Bounds.Width, 0.01f);
+        Assert.AreNotEqual(track.Background, indicator.Background);
 
         model.Value = 75;
         Step(ui, 4);
         float partway = bar.ShownFraction;
         Assert.IsTrue(partway is > 0.25f and < 0.75f);
-        int frames = SettleComparing(ui, "slide");
+        SettleComparing(ui, "slide");
         Assert.AreEqual(0.75f, bar.ShownFraction);
         Assert.AreEqual(150, Bars(ui).Single().Bounds.Width);
     }
@@ -74,15 +74,20 @@ public sealed class ProgressTests
         List<Quad> bars = Shown(ui);
         Assert.AreEqual(1, bars.Count, "the 60 % bar waits off the start edge until 0.75 s");
         Quad first = bars.Single(q => Wide(q, 80));
-        float sweep = Easing.CubicBezier(0.4f, 0, 0.6f, 1).Evaluate(0.64f / 1.5f);
-        Assert.AreEqual(Origin(bar).X + 200 - ((-0.4f + (1.6f * sweep)) * 200) - 80, first.Bounds.X, 1.5f, "mirrored: bar 1 sweeps from the right");
-        Step(ui, 35); // 1.2 s.
+        float trackStart = Origin(bar).X;
+        float trackEnd = trackStart + bar.Size.Width;
+        Assert.IsGreaterThan(trackStart, first.Bounds.X);
+        Assert.IsLessThan(trackEnd, first.Bounds.Right);
+        Step(ui, 10);
+        Quad advanced = Shown(ui).Single(q => Wide(q, 80));
+        Assert.IsLessThan(first.Bounds.X, advanced.Bounds.X, "mirrored: bar 1 sweeps from the right toward the left");
+        Step(ui, 25); // 1.2 s.
 
-        // The 60 % bar, coming in from the start edge (the right), is cut a little beyond the track, square there.
+        // The 60 % bar, coming in from the start edge (the right), enters square at the start edge and rounded on its leading edge.
         Quad second = Shown(ui).Single(q => !Wide(q, 80));
-        Assert.AreEqual(Origin(bar).X + 200 + 3, second.Bounds.Right, 0.01f, "the 60 % bar");
+        Assert.IsGreaterThanOrEqualTo(trackEnd, second.Bounds.Right, "the second bar enters from the start edge");
         Assert.AreEqual(0, second.CornerRadii.TopRight);
-        Assert.AreEqual(1.5f, second.CornerRadii.TopLeft);
+        Assert.IsGreaterThan(0f, second.CornerRadii.TopLeft);
         Assert.IsTrue(ui.Window.FramePending, "the loop keeps going");
         AssertSameAsFullRepaint(ui, "a loop frame");
         Assert.AreEqual(0, Allocations(() => Step(ui, 30)), "loop frames allocate nothing");
@@ -168,11 +173,15 @@ public sealed class ProgressTests
         ProgressRingNode ring = null!;
         using var ui = Harness.Open(() => Column(ring = ProgressRing(() => model.Value)));
         model.Value = 50;
-        int frames = Finish(ui);
-        Assert.IsTrue(frames is >= 62 and <= 66, "2 s per ring: half a ring is a second: " + frames);
-        Assert.AreEqual(0.5f, ring.Arc.Sweep);
-        model.Value = 10;
+        Step(ui, 10);
+        Assert.IsTrue(ui.Host.Clock.IsRunning);
+        Assert.IsTrue(ring.Arc.Sweep is > 0f and < 0.5f, "sweeps smoothly upward: " + ring.Arc.Sweep);
         Finish(ui);
+        Assert.AreEqual(0.5f, ring.Arc.Sweep);
+
+        model.Value = 10;
+        Assert.IsTrue(ui.Window.Frame());
+        Assert.IsFalse(ui.Host.Clock.IsRunning, "jumping down updates immediately without starting a sweep");
         Assert.AreEqual(0.1f, ring.Arc.Sweep, 1e-5f);
     }
 

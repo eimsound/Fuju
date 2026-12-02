@@ -878,6 +878,7 @@ public sealed partial class UITest : IDisposable
     /// <summary>The application-wide theme settings a test may change.</summary>
     private readonly struct ThemeState
     {
+        private readonly Design _design;
         private readonly ThemeMode _mode;
         private readonly Theme _light;
         private readonly Theme _dark;
@@ -887,8 +888,9 @@ public sealed partial class UITest : IDisposable
         private readonly ScrollBarMode? _scrollBars;
         private readonly Fuju.Animation.Motion _transition;
 
-        private ThemeState(ThemeMode mode, Theme light, Theme dark, Theme highContrast, Color? accent, bool? reducesMotion, ScrollBarMode? scrollBars, Fuju.Animation.Motion transition)
+        private ThemeState(Design design, ThemeMode mode, Theme light, Theme dark, Theme highContrast, Color? accent, bool? reducesMotion, ScrollBarMode? scrollBars, Fuju.Animation.Motion transition)
         {
+            _design = design;
             _scrollBars = scrollBars;
             _mode = mode;
             _light = light;
@@ -900,10 +902,11 @@ public sealed partial class UITest : IDisposable
         }
 
         public static ThemeState Save() =>
-            new(AppTheme.Mode, AppTheme.Light, AppTheme.Dark, AppTheme.HighContrast, AppTheme.Accent, AppTheme.ReducesMotion, AppTheme.ScrollBars, AppTheme.Transition);
+            new(AppTheme.Design, AppTheme.Mode, AppTheme.Light, AppTheme.Dark, AppTheme.HighContrast, AppTheme.Accent, AppTheme.ReducesMotion, AppTheme.ScrollBars, AppTheme.Transition);
 
         public void Restore()
         {
+            AppTheme.Design = _design;
             AppTheme.Mode = _mode;
             AppTheme.Light = _light;
             AppTheme.Dark = _dark;

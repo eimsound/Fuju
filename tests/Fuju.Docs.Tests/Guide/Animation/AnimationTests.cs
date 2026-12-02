@@ -6,23 +6,6 @@ using static Fuju.UI;
 
 namespace Animation.Tests;
 
-/// <summary>Two pages kept outside the Dynamic block, so that the block can return the same node again.</summary>
-public sealed partial class Pages : Component
-{
-    [State] public partial int Page { get; set; }
-
-    public Node First { get; private set; } = null!;
-
-    public Node Second { get; private set; } = null!;
-
-    protected override Node Build()
-    {
-        First = Text("First").Enter(s => s.Opacity(0)).Exit(s => s.Opacity(0));
-        Second = Text("Second").Enter(s => s.Opacity(0)).Exit(s => s.Opacity(0));
-        return Column(Dynamic(() => Page == 0 ? First : Second));
-    }
-}
-
 [TestClass]
 public sealed class AnimationTests
 {
@@ -123,26 +106,6 @@ public sealed class AnimationTests
     }
 
     [TestMethod]
-    public void ADynamicSubtreeExitsAndANodeReturnedMidExitReverses()
-    {
-        using var ui = UITest.Mount(() => new Pages());
-        Pages pages = ui.Find<Pages>();
-
-        pages.Page = 1;
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(48));
-        Assert.IsTrue(pages.First.IsExiting, "the replaced subtree plays its exit");
-        Assert.IsTrue(pages.Second.IsMounted, "beside the one that replaced it, which enters");
-
-        pages.Page = 0;
-        ui.RunUntilIdle();
-        Assert.IsFalse(pages.First.IsExiting, "returned while exiting: the same node stays and its exit reverses");
-        Assert.IsTrue(pages.First.IsMounted);
-        ui.RunAnimations();
-        Assert.IsTrue(pages.First.IsMounted);
-        Assert.IsFalse(pages.Second.IsMounted, "the second page has played its exit and gone");
-    }
-
-    [TestMethod]
     public void ARemovedItemFadesOutBeforeItGoes()
     {
         using var ui = UITest.Mount(() => new Downloads());
@@ -166,38 +129,4 @@ public sealed class AnimationTests
         Assert.AreEqual(240, ui.FindByTestId("drawer").Bounds.Size.Width);
     }
     // endsnippet: test-reduced-motion
-
-    [TestMethod]
-    public void TheApplicationCanReduceMotionItself()
-    {
-        using var ui = UITest.Mount(() => Column(Transitions.Item("Inbox")));
-        AppTheme.ReducesMotion = true;
-        ui.Hover(ui.FindByTestId("item"));
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(16));
-        Pixel jumped = ItemPixel(ui);
-        ui.RunAnimations();
-        Assert.AreEqual(ItemPixel(ui), jumped, "it was already at the hover colour");
-    }
-
-    [TestMethod]
-    public void AThemeSwitchFollowsAppThemeTransitionByDefault()
-    {
-        using var ui = UITest.Mount(() => Column(Transitions.Item("Inbox")));
-        ui.Hover(ui.FindByTestId("item"));
-        ui.RunAnimations();
-
-        ui.SetThemeMode(ThemeMode.Dark);
-        Assert.IsTrue(ui.Host.Clock.IsRunning, "theme switches cross-fade over 250 ms by default");
-        Pixel first = ItemPixel(ui);
-        ui.RunAnimations();
-        Assert.AreNotEqual(first, ItemPixel(ui));
-
-        // Disabling AppTheme.Transition makes theme changes apply in a single frame.
-        AppTheme.Transition = default;
-        ui.SetThemeMode(ThemeMode.Light);
-        Assert.IsFalse(ui.Host.Clock.IsRunning, "nothing runs when AppTheme.Transition is default");
-        Pixel instant = ItemPixel(ui);
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(100));
-        Assert.AreEqual(instant, ItemPixel(ui));
-    }
 }

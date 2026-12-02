@@ -236,15 +236,6 @@ public sealed class LayoutTests
     }
 
     [TestMethod]
-    public void AListWithoutABoundedHeightThrows()
-    {
-        Assert.ThrowsExactly<InvalidOperationException>(() =>
-        {
-            using var ui = UITest.Mount(() => ScrollView(List(() => new[] { 1, 2, 3 }, i => i, i => Text(i.ToString()))), new Size(200, 200));
-        });
-    }
-
-    [TestMethod]
     public void RowsMirrorInRightToLeftLayout()
     {
         using var ui = UITest.Mount(() => Column(RightToLeft.Header()), new Size(400, 100));

@@ -153,7 +153,9 @@ public sealed class InlineObjectTests
         Color selection = ui.Host.Theme.Get(ThemeColors.SelectionBackground);
         Quad[] quads = ui.Scene.Quads.ToArray();
         int node = Array.FindIndex(quads, q => q.Background == Red);
-        int tint = Array.FindIndex(quads, q => q.Background == selection.WithAlpha(selection.A * 0.4f));
+        int tint = Array.FindIndex(quads, q =>
+            q.Background.R == selection.R && q.Background.G == selection.G && q.Background.B == selection.B &&
+            q.Background.A > 0f && q.Background.A < selection.A);
         Assert.IsGreaterThanOrEqualTo(0, node);
         Assert.IsGreaterThan(node, tint, "the tint is drawn over the node");
         Assert.AreEqual(new Rect(at.X, first.BoundsInWindow.Y, 20, first.Size.Height), quads[tint].Bounds);

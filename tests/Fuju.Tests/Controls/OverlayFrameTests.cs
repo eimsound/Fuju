@@ -3,6 +3,7 @@ using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
+using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
@@ -31,20 +32,6 @@ public sealed class OverlayFrameTests
         return bytes;
     }
 
-    private static void AssertReplayEqualsRepaint(TestWindow window, WindowHost host, string what)
-    {
-        Scene scene = window.TestRenderer.LastScene!;
-        Quad[] quads = scene.Quads.ToArray();
-        MonoSprite[] sprites = scene.MonoSprites.ToArray();
-        ShadowPrimitive[] shadows = scene.Shadows.ToArray();
-        host.InvalidatePaint();
-        Assert.IsTrue(window.FrameAtSameTime(), what);
-        Scene full = window.TestRenderer.LastScene!;
-        CollectionAssert.AreEqual(full.Quads.ToArray(), quads, what + ": quads");
-        CollectionAssert.AreEqual(full.MonoSprites.ToArray(), sprites, what + ": sprites");
-        CollectionAssert.AreEqual(full.Shadows.ToArray(), shadows, what + ": shadows");
-    }
-
     [TestMethod]
     public void HoveringThroughAnOpenMenuAllocatesNothingAndReplaysAsARepaint()
     {
@@ -60,12 +47,12 @@ public sealed class OverlayFrameTests
 
         popup.Move(a.X, a.Y);
         ui.Settle();
-        AssertReplayEqualsRepaint(popup, host, "an item under the pointer");
+        AssertSameAsFullRepaint(popup, host, "an item under the pointer");
         int painted = host.PaintContext!.PaintedNodes;
         popup.Move(b.X, b.Y);
         popup.Settle();
         Assert.IsLessThan(painted, host.PaintContext!.PaintedNodes, "only the two items repaint");
-        AssertReplayEqualsRepaint(popup, host, "the pointer on another item");
+        AssertSameAsFullRepaint(popup, host, "the pointer on another item");
 
         long bytes = Allocated(() =>
         {
@@ -98,16 +85,16 @@ public sealed class OverlayFrameTests
             popup.Settle(60);
         });
         Assert.AreEqual(0, bytes, "hover frames in a drop-down");
-        AssertReplayEqualsRepaint(popup, ui.Host.OpenPopupHosts[0], "a drop-down item under the pointer");
+        AssertSameAsFullRepaint(popup, ui.Host.OpenPopupHosts[0], "a drop-down item under the pointer");
         ui.Window.Press(Key.Escape);
         ui.Pump();
 
         ui.Window.Click(ask);
         ui.Pump();
         var root = ((OverlayLayers)ui.Host.Layers!).Roots[0];
-        Node card = root.Children[0];
-        Node commands = card.Children[1];
-        Point ok = UITest.CenterOf(commands.Children[0]), cancel = UITest.CenterOf(commands.Children[1]);
+        Node okButton = Find<TextNode>(root, t => t.Content == "OK").Parent!;
+        Node cancelButton = Find<TextNode>(root, t => t.Content == "Cancel").Parent!;
+        Point ok = UITest.CenterOf(okButton), cancel = UITest.CenterOf(cancelButton);
         bytes = Allocated(() =>
         {
             ui.Window.Move(ok.X, ok.Y);
@@ -116,7 +103,7 @@ public sealed class OverlayFrameTests
             ui.Window.Settle(60);
         });
         Assert.AreEqual(0, bytes, "hover frames over a dialog");
-        AssertReplayEqualsRepaint(ui.Window, ui.Host, "a dialog's button under the pointer");
+        AssertSameAsFullRepaint(ui.Window, ui.Host, "a dialog's button under the pointer");
     }
 
     [TestMethod]
@@ -130,7 +117,7 @@ public sealed class OverlayFrameTests
         ui.Pump();
         Assert.HasCount(1, ui.Window.Popups);
         Assert.AreEqual(0, ui.Settle(), "nothing asks for frames while a tooltip is open");
-        AssertReplayEqualsRepaint(ui.Window.Popups[0], ui.Host.OpenPopupHosts[0], "the tooltip's surface");
-        AssertReplayEqualsRepaint(ui.Window, ui.Host, "the owner with its tooltip open");
+        AssertSameAsFullRepaint(ui.Window.Popups[0], ui.Host.OpenPopupHosts[0], "the tooltip's surface");
+        AssertSameAsFullRepaint(ui.Window, ui.Host, "the owner with its tooltip open");
     }
 }

@@ -3,6 +3,7 @@ using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
+using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Editing;
@@ -46,11 +47,14 @@ public sealed class TextValidationTests
             Button("other", () => { })).AlignItems(Align.Start), 400, 300);
         Theme theme = ui.Host.Theme;
         RowLayout row = field.ValidationRow!;
+        float frameHeight = field.FrameBounds.Height;
         Assert.IsTrue(row.IsVisible);
-        Assert.AreEqual(32 + AppTheme.Design.TextFields.ValidationGap, row.Position.Y, "2 px below the 32 px frame");
-        Assert.AreEqual(32 + AppTheme.Design.TextFields.ValidationGap + row.Size.Height, field.Size.Height);
-        Assert.AreEqual(12, row.Children[0].Size.Width, "a 12 px icon");
-        Assert.AreEqual(12 + 4, row.Children[1].Position.X, "4 px after the icon");
+        Assert.AreEqual(frameHeight + AppTheme.Design.TextFields.ValidationGap, row.Position.Y, "below the frame");
+        Assert.AreEqual(frameHeight + AppTheme.Design.TextFields.ValidationGap + row.Size.Height, field.Size.Height);
+        IconNode icon = Find<IconNode>(row);
+        TextNode message = Find<TextNode>(row);
+        Assert.IsGreaterThan(0f, icon.Size.Width);
+        Assert.IsGreaterThan(icon.Position.X + icon.Size.Width, message.Position.X, "message sits after the icon");
         Assert.AreEqual(theme.Get(FluentColors.SystemFillColorCritical), field.PeekStyle().Border.Main, "red at rest");
         Assert.IsTrue(HasTextIn(ui, theme.Get(FluentColors.SystemFillColorCritical)), "the message is red");
 
@@ -61,7 +65,7 @@ public sealed class TextValidationTests
         ui.Window.Type("@");
         Frames(ui);
         Assert.IsFalse(row.IsVisible, "valid: no message");
-        Assert.AreEqual(32, field.Size.Height);
+        Assert.AreEqual(frameHeight, field.Size.Height);
         ui.Window.Tab();
         Frames(ui);
         Assert.AreNotEqual(theme.Get(FluentColors.SystemFillColorCritical), field.PeekStyle().Border.Main, "the resting border comes back");

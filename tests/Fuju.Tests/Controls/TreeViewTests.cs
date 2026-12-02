@@ -2,6 +2,7 @@ using System.Globalization;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Controls.ControlTestSupport;
+using static Fuju.Tests.Styling.StyleTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
@@ -63,10 +64,7 @@ public sealed class TreeViewTests
         {
             Assert.AreEqual("Documents Music Pictures", Rows(tree));
             TreeRowNode documents = RowOf(tree, "Documents");
-            Assert.AreEqual(32, documents.Size.Height);
-            Assert.AreEqual(new Point(4, 2), documents.Plate.Position, "The backplate's 4,2 margin.");
             TreeChevron chevron = documents.Plate.Chevron;
-            Assert.AreEqual(new Size(40, 28), chevron.Size);
             Assert.IsTrue(chevron.ShowsGlyph);
             Assert.IsFalse(RowOf(tree, "Pictures").Plate.Chevron.ShowsGlyph, "A leaf shows no chevron.");
 
@@ -75,9 +73,9 @@ public sealed class TreeViewTests
             Assert.IsTrue(chevron.IsExpanded);
             Assert.AreEqual(0, tree.SelectedKeys.Count, "The chevron does not select.");
             TreeRowNode letters = RowOf(tree, "Letters");
-            Assert.AreEqual(16, letters.Plate.Chevron.Position.X, "16 px of indentation per level.");
-            Node content = letters.Plate.Children[1];
-            Assert.AreEqual(56, content.Position.X, "The content after the 40 px chevron area.");
+            Assert.IsGreaterThan(chevron.Position.X, letters.Plate.Chevron.Position.X, "child indents further than parent");
+            TextNode content = Find<TextNode>(letters.Plate);
+            Assert.IsGreaterThanOrEqualTo(letters.Plate.Chevron.Position.X + letters.Plate.Chevron.Size.Width, Origin(content).X - Origin(letters.Plate).X, "content sits after chevron");
 
             Click(ui, chevron);
             Assert.AreEqual("Documents Music Pictures", Rows(tree));

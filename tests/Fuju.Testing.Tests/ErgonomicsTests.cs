@@ -149,10 +149,10 @@ public sealed class ErgonomicsTests
         Assert.AreEqual("Hello, World again", text.Value);
     }
 
+#if DEBUG
     [TestMethod]
     public void StateUsedOffTheTestsThreadThrowsUnderMount()
     {
-#if DEBUG
         var count = new Signal<int>(0);
         var ui = UITest.Mount(() => Text(() => count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         Exception? error = null;
@@ -185,10 +185,8 @@ public sealed class ErgonomicsTests
         after.Start();
         after.Join();
         Assert.AreEqual(2, count.Peek());
-#else
-        Assert.Inconclusive("The thread check exists only in Debug builds.");
-#endif
     }
+#endif
 
     [TestMethod]
     public void ResolvedColoursFollowTheThemeAndTheState()

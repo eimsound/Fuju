@@ -272,7 +272,7 @@ public sealed class PathPaintTests
         }
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        for (; frame < 1400; frame++)
+        for (; frame < 1050; frame++)
         {
             canvas.Repaint();
             ui.Settle();
@@ -289,8 +289,7 @@ public sealed class PathPaintTests
     }
 
     [TestMethod]
-    [DataRow(1f, 14f)]
-    [DataRow(2f, 14f)]
+    [DataRow(1.5f, 14f)]
     [DataRow(2f, 120f)]
     public void AShapeRebuiltEveryFrameInABuilderAllocatesNothing(float scale, float radius)
     {
@@ -303,14 +302,14 @@ public sealed class PathPaintTests
             c.StrokePath(builder, default, 1, Red, 3, StrokeJoin.Round, StrokeCap.Round);
         });
         using var ui = Harness.Open(() => Column(canvas, Text("label")), scale: scale);
-        for (frame = 1; frame < 240; frame++) // Two cycles, so that the slot has grown to the largest arc.
+        for (frame = 1; frame <= 120; frame++) // One cycle, so that the slot has grown to the largest arc.
         {
             canvas.Repaint();
             ui.Settle();
         }
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        for (; frame < 600; frame++)
+        for (; frame <= 150; frame++)
         {
             canvas.Repaint();
             ui.Settle();

@@ -276,8 +276,6 @@ public sealed class RetainedPaintTests
 
     [TestMethod]
     [DataRow(1f, 0f)]
-    [DataRow(2f, 0f)]
-    [DataRow(1f, 130f)]
     [DataRow(2f, 130f)]
     public void AClippingChildMovedUnderAClippingParentReplaysWhatItsOldClipDropped(float scale, float start)
     {

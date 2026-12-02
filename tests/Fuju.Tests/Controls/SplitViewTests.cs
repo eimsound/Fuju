@@ -192,7 +192,7 @@ public sealed class SplitViewTests
         using var ui = Harness.Open(() => view = SplitView(Text("Pane"), Text("Content"), initiallyOpen: true,
                 displayMode: SplitViewDisplayMode.Overlay, openPaneLength: 200)
             .DimContentInOverlay(() => dim.Value), 600, 400);
-        Node scrim = view.Children[1];
+        Node scrim = Find<StackLayout>(view, n => n.InteractionState?.Click is not null && n.Children.Length == 0);
         Assert.IsTrue(scrim.IsVisible);
         Color scrimColor = Light(SplitViewStyles.Scrim);
         bool hasScrim = false;

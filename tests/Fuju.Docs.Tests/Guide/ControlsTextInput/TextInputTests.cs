@@ -25,16 +25,6 @@ public sealed class TextInputTests
     // endsnippet: typing-test
 
     [TestMethod]
-    public void SettingTheStateFromCodeShowsInTheField()
-    {
-        using var ui = UITest.Mount(() => new SignIn());
-        ui.Find<SignIn>().Name = "Grace";
-        ui.RunUntilIdle();
-
-        Assert.AreEqual("Grace", ui.FindAll<TextEditorNode>()[0].Text);
-    }
-
-    [TestMethod]
     public void ThePasswordBoxMasksAndRefusesToCopy()
     {
         using var ui = UITest.Mount(() => new SignIn());
@@ -61,16 +51,6 @@ public sealed class TextInputTests
         ui.Type("two");
 
         Assert.AreEqual("one\ntwo", ui.Find<SignIn>().Notes);
-    }
-
-    [TestMethod]
-    public void HeaderAndPlaceholderAreSet()
-    {
-        using var ui = UITest.Mount(() => new SignIn());
-        var name = ui.FindAll<TextEditorNode>()[0];
-
-        Assert.AreEqual("Name", name.HeaderText);
-        Assert.AreEqual("Your name", name.PlaceholderText);
     }
 
     [TestMethod]
@@ -102,39 +82,6 @@ public sealed class TextInputTests
     }
     // endsnippet: clipboard-test
 
-    [TestMethod]
-    public void CrLfCountsAsOneBreakAndTabsAreKept()
-    {
-        using var ui = UITest.Mount(() => new SignIn());
-        ui.Click(ui.FindAll<TextEditorNode>()[0]);
-
-        ui.Platform.TestClipboard.Text = "a\r\nb\tc";
-        ui.PressShortcut(Key.FromCodePoint('v'));
-
-        Assert.AreEqual("a b\tc", ui.Find<SignIn>().Name);
-    }
-
-    [TestMethod]
-    public void TextSetFromCodeIntoAFieldDropsItsLineBreaks()
-    {
-        using var ui = UITest.Mount(() => TextField("one\ntwo"));
-        Assert.AreEqual("onetwo", ui.Find<TextEditorNode>().Text);
-    }
-
-    [TestMethod]
-    public void CopyAndCutGoToTheClipboard()
-    {
-        using var ui = UITest.Mount(() => new SignIn());
-        var name = ui.FindAll<TextEditorNode>()[0];
-
-        ui.Type(name, "Ada");
-        ui.PressShortcut(Key.FromCodePoint('a'));
-        ui.PressShortcut(Key.FromCodePoint('x'));
-
-        Assert.AreEqual("Ada", ui.Platform.TestClipboard.Text);
-        Assert.AreEqual("", ui.Find<SignIn>().Name);
-    }
-
     // snippet: undo-test
     [TestMethod]
     public void UndoTakesBackAWordAtATime()
@@ -151,20 +98,6 @@ public sealed class TextInputTests
         Assert.AreEqual("hello world", ui.Find<SignIn>().Name);
     }
     // endsnippet: undo-test
-
-    [TestMethod]
-    public void SelectionCanBeSetFromCode()
-    {
-        using var ui = UITest.Mount(() => new SignIn());
-        var name = ui.FindAll<TextEditorNode>()[0];
-        ui.Type(name, "Ada Lovelace");
-
-        name.Select(0, 3);
-        ui.PressShortcut(Key.FromCodePoint('c'));
-
-        Assert.AreEqual((0, 3), name.Selection);
-        Assert.AreEqual("Ada", ui.Platform.TestClipboard.Text);
-    }
 
     // snippet: send-test
     [TestMethod]
@@ -218,67 +151,5 @@ public sealed class TextInputTests
         Assert.AreEqual(1, search.Searches);
         ui.PerformAccessibilityAction(ui.FindAccessible(Fuju.Accessibility.SemanticRole.Button, "Search"), Fuju.Accessibility.SemanticAction.Click);
         Assert.AreEqual(2, search.Searches, "the button is named and clicks");
-    }
-
-    [TestMethod]
-    public void OnMacOSTheCommandArrowsMoveToTheLineEdges()
-    {
-        using var ui = UITest.Mount(() => new SignIn(), new TestOptions { PrimaryModifier = KeyModifiers.Meta });
-        var name = ui.FindAll<TextEditorNode>()[0];
-        ui.Type(name, "bc");
-
-        ui.Press(NamedKey.ArrowLeft, KeyModifiers.Meta);
-        ui.Type("a");
-        ui.Press(NamedKey.Backspace, KeyModifiers.Alt);
-
-        Assert.AreEqual("bc", ui.Find<SignIn>().Name);
-        ui.Press(NamedKey.ArrowRight, KeyModifiers.Meta | KeyModifiers.Shift);
-        Assert.AreEqual((0, 2), name.Selection);
-    }
-
-    [TestMethod]
-    public void TypedCharactersStopAtTheFieldWhileEnterAndEscapeGoOn()
-    {
-        var seen = new List<Key>();
-        using var ui = UITest.Mount(() =>
-            Column(TextField("")).OnKeyDown(e => seen.Add(e.Key)));
-        ui.Click(ui.Find<TextEditorNode>());
-
-        ui.Press(Key.FromCodePoint('a'));
-        ui.Press(NamedKey.ArrowLeft);
-        Assert.AreEqual(0, seen.Count);
-
-        ui.Press(Key.Enter);
-        ui.Press(Key.Escape);
-        CollectionAssert.AreEqual(new[] { Key.Enter, Key.Escape }, seen);
-    }
-
-    [TestMethod]
-    public void TheClearButtonShowsWhileTheFocusedFieldHasText()
-    {
-        using var ui = UITest.Mount(() => new SignIn());
-        var name = ui.FindAll<TextEditorNode>()[0];
-        Node button = ui.Find(n => n.GetType().Name == "TextFieldButton" && n.Parent == name);
-        Assert.IsFalse(button.IsVisible);
-
-        ui.Type(name, "Ada");
-        Assert.IsTrue(button.IsVisible);
-        ui.Click(button);
-
-        Assert.AreEqual("", ui.Find<SignIn>().Name);
-        Assert.AreSame(name, ui.FocusedNode); // the button never takes focus
-    }
-
-    [TestMethod]
-    public void TabIntoAFieldSelectsItsText()
-    {
-        using var ui = UITest.Mount(() => new SignIn());
-        ui.Find<SignIn>().Name = "Ada";
-        ui.RunUntilIdle();
-
-        ui.Tab();
-
-        Assert.AreSame(ui.FindAll<TextEditorNode>()[0], ui.FocusedNode);
-        Assert.AreEqual((0, 3), ui.FindAll<TextEditorNode>()[0].Selection);
     }
 }

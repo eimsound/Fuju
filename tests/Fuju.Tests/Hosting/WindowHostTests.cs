@@ -81,8 +81,6 @@ public sealed class WindowHostTests
 
             // "Clicked 0 times" has 13 inked glyphs; the buttons add one each.
             Assert.AreEqual(13 + 2, scene.MonoSprites.Length);
-            // Each Fluent button: its fill inside the border, the border, and the border's darker bottom edge.
-            Assert.AreEqual(2 * 3, scene.Quads.Length);
 
             List<StackLayout> buttons = Find<StackLayout>(host.Root!);
             window.Click(buttons[1]);

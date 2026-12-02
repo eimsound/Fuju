@@ -172,15 +172,6 @@ public sealed class WindowsTests
     }
 
     [TestMethod]
-    public void APopupWithoutPlatformSupportPaintsItsSolidBackground()
-    {
-        using var ui = UITest.Mount(() => new Palette()); // MaterialSupport.None, as with transparency effects off.
-
-        ui.Click(ui.FindByText("Palette"));
-        Assert.IsFalse(ui.MaterialOf(ui.Find<PopupNode>()).ShowsMaterial);
-    }
-
-    [TestMethod]
     public void AWindowBackdropIsAskedForPerSystem()
     {
         using var ui = UITest.Mount(MaterialWindows.Mica());

@@ -67,25 +67,6 @@ public sealed class StateTests
     }
 
     [TestMethod]
-    public void ANewObjectWithAKnownKeyIsBuiltAgainFromTheNewObject()
-    {
-        using var ui = UITest.Mount(() => new TodoList());
-        var list = ui.Find<TodoList>();
-        var milk = new TodoItem(1, "Milk");
-        list.Items.Add(milk);
-        ui.RunUntilIdle();
-        TextNode before = ui.FindByText("Milk");
-
-        list.Items[0] = milk; // The same instance: the node is kept.
-        ui.RunUntilIdle();
-        Assert.AreSame(before, ui.FindByText("Milk"));
-
-        list.Items[0] = new TodoItem(1, "Oat milk");
-        ui.RunUntilIdle();
-        Assert.IsNotNull(ui.FindByText("Oat milk"), "the item of key 1 is built again from the new object");
-    }
-
-    [TestMethod]
     public void WhatTheLinqFilterReadsIsTracked()
     {
         using var ui = UITest.Mount(() => new TodoList());
@@ -240,21 +221,5 @@ public sealed class StateTests
         using var ui = UITest.Mount(() => new Report());
         ui.Click(ui.FindByText("Summarise"));
         Assert.AreEqual("42 rows", ui.Find<Report>().Summary);
-    }
-
-    [TestMethod]
-    public void WritingStateOnAnotherThreadThrowsInDevelopmentBuilds()
-    {
-        UITest.Run(new ReportApp(), ui =>
-        {
-            Report report = ui.Find<Report>();
-            Task write = Task.Run(() => report.Summary = "from the thread pool");
-            ui.RunUntil(() => write.IsCompleted);
-#if DEBUG
-            Assert.IsInstanceOfType<InvalidOperationException>(write.Exception?.InnerException);
-#else
-            Assert.IsTrue(write.IsCompletedSuccessfully, "published builds contain no check");
-#endif
-        });
     }
 }

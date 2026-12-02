@@ -5,6 +5,7 @@ using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
+using static Fuju.Tests.Styling.StyleTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
@@ -248,9 +249,9 @@ public sealed class KeyedTabViewTests
                 model.Selected.Value = selected;
                 ui.Settle();
                 Node header = tabs.Headers[selected - 1];
-                float left = 4 + ((selected - 1) * 240);
-                float right = left + 240;
-                Assert.AreEqual(240f, header.Size.Width, 0.01f);
+                float left = Origin(header).X;
+                float right = left + header.Size.Width;
+                float stripBottom = Origin(header).Y + header.Size.Height;
 
                 PathFill[] sprites = ui.Scene.PathFills.ToArray();
                 PathFill[] ears = sprites.Where(s => s.Color == line && s.Bounds.Width <= 5 * Scale && s.Bounds.Height <= 5 * Scale).ToArray();
@@ -265,54 +266,62 @@ public sealed class KeyedTabViewTests
 
                 Assert.AreEqual((left - 4) * Scale, leftEar.Bounds.X, 1, "left ear starts 4 px outside tab");
                 Assert.AreEqual(left * Scale, leftEar.Bounds.Right, 1);
-                Assert.AreEqual(39 * Scale, leftEar.Bounds.Bottom, 1, "left ear meets the bottom line");
+                Assert.AreEqual((stripBottom - 1) * Scale, leftEar.Bounds.Bottom, 1, "left ear meets the bottom line");
                 Assert.AreEqual(right * Scale, rightEar.Bounds.X, 1, "right ear starts at tab's right edge");
                 Assert.AreEqual((right + 4) * Scale, rightEar.Bounds.Right, 1);
-                Assert.AreEqual(39 * Scale, rightEar.Bounds.Bottom, 1);
+                Assert.AreEqual((stripBottom - 1) * Scale, rightEar.Bounds.Bottom, 1);
 
                 Assert.AreEqual((left - 4) * Scale, leftFlare.Bounds.X, 1, "left flare starts 4 px outside tab");
                 Assert.AreEqual(left * Scale, leftFlare.Bounds.Right, 1);
-                Assert.AreEqual(40 * Scale, leftFlare.Bounds.Bottom, 1, "left flare reaches strip bottom");
+                Assert.AreEqual(stripBottom * Scale, leftFlare.Bounds.Bottom, 1, "left flare reaches strip bottom");
                 Assert.AreEqual(right * Scale, rightFlare.Bounds.X, 1, "right flare starts at tab's right edge");
                 Assert.AreEqual((right + 4) * Scale, rightFlare.Bounds.Right, 1);
-                Assert.AreEqual(40 * Scale, rightFlare.Bounds.Bottom, 1);
+                Assert.AreEqual(stripBottom * Scale, rightFlare.Bounds.Bottom, 1);
 
                 Assert.IsLessThan(Array.IndexOf(sprites, leftEar), Array.IndexOf(sprites, leftFlare), "left flare paints before left ear");
                 Assert.IsLessThan(Array.IndexOf(sprites, rightEar), Array.IndexOf(sprites, rightFlare), "right flare paints before right ear");
 
                 Quad[] lines = ui.Scene.Quads.ToArray()
-                    .Where(q => q.Background == line && q.Bounds.Y == 39 * Scale && q.Bounds.Height == Scale && q.Bounds.Width > 0)
+                    .Where(q => q.Background == line && q.Bounds.Y == (stripBottom - 1) * Scale && q.Bounds.Height == Scale && q.Bounds.Width > 0)
                     .OrderBy(q => q.Bounds.X)
                     .ToArray();
                 Assert.HasCount(2, lines, "bottom line opens under selected tab");
                 Assert.AreEqual(0f, lines[0].Bounds.X, 0.5f);
                 Assert.AreEqual(left * Scale, lines[0].Bounds.Right, 0.5f);
                 Assert.AreEqual(right * Scale, lines[1].Bounds.X, 0.5f);
-                Assert.AreEqual(800 * Scale, lines[1].Bounds.Right, 0.5f);
+                Assert.AreEqual(tabs.Size.Width * Scale, lines[1].Bounds.Right, 0.5f);
             }
 
-            // Verify rendered pixels for middle tab (selected = 2: left = 244 -> 488 px, right = 484 -> 968 px).
+            // Verify rendered pixels for middle tab from measured header bounds.
             model.Selected.Value = 2;
             ui.Settle();
+            Node middle = tabs.Headers[1];
+            int mLeft = (int)(Origin(middle).X * Scale);
+            int mRight = (int)((Origin(middle).X + middle.Size.Width) * Scale);
+            int mBottom = (int)((Origin(middle).Y + middle.Size.Height) * Scale);
             Image image = ui.Renderer.Capture();
             Pixel expectedFlare = Pixel.Of(flare);
             Pixel expectedEar = ExpectedOver(line, windowBg);
             Pixel expectedBg = Pixel.Of(windowBg);
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedFlare, image[487, 77]), $"left flare interior: {image[487, 77]}");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedBg, image[481, 73]), $"left concave exterior: {image[481, 73]}");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedEar, image[486, 73]), $"left ear curve: {image[486, 73]}");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedFlare, image[968, 77]), $"right flare interior: {image[968, 77]}");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedBg, image[974, 73]), $"right concave exterior: {image[974, 73]}");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedEar, image[969, 73]), $"right ear curve: {image[969, 73]}");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedFlare, image[728, 79]), $"open bottom under selected tab: {image[728, 79]}");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedEar, image[100, 79]), $"bottom strip border: {image[100, 79]}");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedFlare, image[mLeft - 1, mBottom - 3]), $"left flare interior: {image[mLeft - 1, mBottom - 3]}");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedBg, image[mLeft - 7, mBottom - 7]), $"left concave exterior: {image[mLeft - 7, mBottom - 7]}");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedEar, image[mLeft - 2, mBottom - 7]), $"left ear curve: {image[mLeft - 2, mBottom - 7]}");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedFlare, image[mRight, mBottom - 3]), $"right flare interior: {image[mRight, mBottom - 3]}");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedBg, image[mRight + 6, mBottom - 7]), $"right concave exterior: {image[mRight + 6, mBottom - 7]}");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedEar, image[mRight + 1, mBottom - 7]), $"right ear curve: {image[mRight + 1, mBottom - 7]}");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedFlare, image[(mLeft + mRight) / 2, mBottom - 1]), $"open bottom under selected tab: {image[(mLeft + mRight) / 2, mBottom - 1]}");
+            int firstMid = (int)((Origin(tabs.Headers[0]).X + (tabs.Headers[0].Size.Width / 2f)) * Scale);
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedEar, image[firstMid, mBottom - 2]), $"bottom strip border: {image[firstMid, mBottom - 2]}");
 
-            // Select tab 1: separator between tab 2 and tab 3 (at x = 483 -> 966 px, y = 24 -> 48 px) appears.
+            // Select tab 1: separator between tab 2 and tab 3 appears.
             model.Selected.Value = 1;
             ui.Settle();
             image = ui.Renderer.Capture();
+            Node third = tabs.Headers[2];
+            int sepX = (int)((Origin(third).X - 1) * Scale);
+            int sepY = (int)((Origin(third).Y + (third.Size.Height / 2f)) * Scale);
             Pixel expectedSep = ExpectedOver(theme.Get(TabViewStyles.Separator), windowBg);
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedSep, image[966, 48]), $"unselected separator: {image[966, 48]}");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedSep, image[sepX, sepY]), $"unselected separator: {image[sepX, sepY]}");
         }
     }
 
@@ -320,16 +329,20 @@ public sealed class KeyedTabViewTests
     public void EarsFlaresAndSeparatorsFollowThemeAndHighContrast()
     {
         AppTheme.Mode = ThemeMode.Dark;
-        var (ui, _, model) = OpenStrip(count: 3, width: 800, scale: 2);
+        var (ui, tabs, model) = OpenStrip(count: 3, width: 800, scale: 2);
+        const float Scale = 2;
         using (ui)
         {
             model.Selected.Value = 2;
             ui.Settle();
+            Node middle = tabs.Headers[1];
+            int mLeft = (int)(Origin(middle).X * Scale);
+            int mBottom = (int)((Origin(middle).Y + middle.Size.Height) * Scale);
             Theme dark = ui.Host.Theme;
             Color darkWindow = dark.Get(FluentColors.SolidBackgroundFillColorBase);
             Image image = ui.Renderer.Capture();
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(Pixel.Of(dark.Get(TabViewStyles.SelectedBackground)), image[487, 77]), "dark flare");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(ExpectedOver(dark.Get(TabViewStyles.Line), darkWindow), image[486, 73]), "dark ear");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(Pixel.Of(dark.Get(TabViewStyles.SelectedBackground)), image[mLeft - 1, mBottom - 3]), "dark flare");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(ExpectedOver(dark.Get(TabViewStyles.Line), darkWindow), image[mLeft - 2, mBottom - 7]), "dark ear");
 
             AppTheme.Mode = ThemeMode.HighContrast;
             ui.Settle();
@@ -341,12 +354,15 @@ public sealed class KeyedTabViewTests
             Assert.AreEqual(2, sprites.Count(s => s.Color == hc.HighContrastColors.Highlight && s.Bounds.Width <= 10 && s.Bounds.Height <= 10), "high-contrast ears");
             Assert.AreEqual(2, sprites.Count(s => s.Color == hc.HighContrastColors.Window && s.Bounds.Width <= 10 && s.Bounds.Height <= 10), "high-contrast flares");
             image = ui.Renderer.Capture();
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(Pixel.Of(hc.HighContrastColors.Highlight), image[486, 73]), "high-contrast ear pixel");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(Pixel.Of(hc.HighContrastColors.Highlight), image[mLeft - 2, mBottom - 7]), "high-contrast ear pixel");
 
             model.Selected.Value = 1;
             ui.Settle();
             image = ui.Renderer.Capture();
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(Pixel.Of(hc.HighContrastColors.WindowText), image[966, 48]), "high-contrast separator pixel");
+            Node third = tabs.Headers[2];
+            int sepX = (int)((Origin(third).X - 1) * Scale);
+            int sepY = (int)((Origin(third).Y + (third.Size.Height / 2f)) * Scale);
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(Pixel.Of(hc.HighContrastColors.WindowText), image[sepX, sepY]), "high-contrast separator pixel");
         }
 
         // Custom SelectedBackground override proves high-contrast flares paint in the SelectedBackground token.
@@ -354,23 +370,24 @@ public sealed class KeyedTabViewTests
         AppTheme.Mode = ThemeMode.HighContrast;
         var customModel = new Model();
         customModel.Selected.Value = 2;
-        using Harness custom = Harness.Open(() => TabView(
+        KeyedTabViewNode<Doc, int> customTabs = null!;
+        using Harness custom = Harness.Open(() => customTabs = TabView(
             () => customModel.Docs,
             d => d.Id,
             d => TabViewItem(d.Name, () => Text("Body")),
             () => customModel.Selected.Value,
             id => customModel.Selected.Value = id).Theme(t => t.With(b => b.Set(TabViewStyles.SelectedBackground, customSelected))),
             width: 800, height: 300, scale: 2);
-        Assert.IsLessThanOrEqualTo(1, Pixel.Distance(Pixel.Of(customSelected), custom.Renderer.Capture()[487, 77]), "overridden flare pixel");
+        Node customHeader = customTabs.Headers[1];
+        int cLeft = (int)(Origin(customHeader).X * Scale);
+        int cBottom = (int)((Origin(customHeader).Y + customHeader.Size.Height) * Scale);
+        Assert.IsLessThanOrEqualTo(1, Pixel.Distance(Pixel.Of(customSelected), custom.Renderer.Capture()[cLeft - 1, cBottom - 3]), "overridden flare pixel");
     }
 
     [TestMethod]
     public void MirroredKeyedTabsPlaceEarsFlaresAndSeparatorsOnPhysicalSides()
     {
-        // Width 800, 3 tabs + Add button (addWidth = 43): tabWidth = 240, stripWidth = 720.
-        // Mirrored: _scroll sits at [76, 796], _add at [41, 73].
-        // Tab 1 (index 0) is at [556, 796], Tab 2 at [316, 556], Tab 3 (index 2) at [76, 316].
-        var (ui, _, model) = OpenStrip(count: 3, width: 800, scale: 2, direction: LayoutDirection.RightToLeft, withAdd: true);
+        var (ui, tabs, model) = OpenStrip(count: 3, width: 800, scale: 2, direction: LayoutDirection.RightToLeft, withAdd: true);
         using (ui)
         {
             const float Scale = 2;
@@ -379,33 +396,39 @@ public sealed class KeyedTabViewTests
             Color flare = theme.Get(TabViewStyles.SelectedBackground);
             Color windowBg = theme.Get(FluentColors.SolidBackgroundFillColorBase);
 
-            // Select Tab 3 (leftmost beside the Add button: [76, 316] -> [152, 632] px).
+            // Select Tab 3 (leftmost beside the Add button).
             model.Selected.Value = 3;
             ui.Settle();
+            Node tab3 = tabs.Headers[2];
+            int t3Left = (int)(Origin(tab3).X * Scale);
+            int t3Right = (int)((Origin(tab3).X + tab3.Size.Width) * Scale);
+            int t3Bottom = (int)((Origin(tab3).Y + tab3.Size.Height) * Scale);
             Image image = ui.Renderer.Capture();
             Pixel expectedFlare = Pixel.Of(flare);
             Pixel expectedEar = ExpectedOver(line, windowBg);
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedFlare, image[151, 77]), "RTL left flare beside Add button");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedEar, image[150, 73]), "RTL left ear beside Add button");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedFlare, image[632, 77]), "RTL right flare");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedEar, image[633, 73]), "RTL right ear");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedFlare, image[t3Left - 1, t3Bottom - 3]), "RTL left flare beside Add button");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedEar, image[t3Left - 2, t3Bottom - 7]), "RTL left ear beside Add button");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedFlare, image[t3Right, t3Bottom - 3]), "RTL right flare");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedEar, image[t3Right + 1, t3Bottom - 7]), "RTL right ear");
 
-            // Select Tab 1 (rightmost: [556, 796]): separator of Tab 2 sits at its end (physical left) edge x = 316 -> 632 px.
+            // Select Tab 1 (rightmost): separator of Tab 2 sits at its end (physical left) edge.
             model.Selected.Value = 1;
             ui.Settle();
+            Node tab2 = tabs.Headers[1];
+            float tab2Left = Origin(tab2).X;
+            float tab2Right = tab2Left + tab2.Size.Width;
             Color sep = theme.Get(TabViewStyles.Separator);
             Quad[] seps = ui.Scene.Quads.ToArray()
-                .Where(q => q.Background == sep && q.Bounds.Y == 16 * Scale && q.Bounds.Height == 16 * Scale && q.Bounds.Width == Scale)
+                .Where(q => q.Background == sep && q.Bounds.Height == 16 * Scale && q.Bounds.Width == Scale)
                 .ToArray();
-            Assert.IsTrue(seps.Any(s => Math.Abs(s.Bounds.X - (316 * Scale)) <= 0.5f), "separator at end (left) edge in RTL");
-            Assert.IsFalse(seps.Any(s => Math.Abs(s.Bounds.X - (555 * Scale)) <= 0.5f), "no separator at Tab 2's right edge");
+            Assert.IsTrue(seps.Any(s => Math.Abs(s.Bounds.X - (tab2Left * Scale)) <= 0.5f), "separator at end (left) edge in RTL");
+            Assert.IsFalse(seps.Any(s => Math.Abs(s.Bounds.X - ((tab2Right - 1) * Scale)) <= 0.5f), "no separator at Tab 2's right edge");
         }
     }
 
     [TestMethod]
     public void OverflowingScrolledKeyedTabsClipEarsAndHideOffscreenEars()
     {
-        // 10 tabs in width 500 -> tabWidth = 100, overflow scroll buttons reserve 43 px at start/end so _scroll sits at [47, 453] and Tab 1 starts at [47, 147].
         var (ui, tabs, _) = OpenStrip(count: 10, width: 500);
         using (ui)
         {
@@ -417,25 +440,29 @@ public sealed class KeyedTabViewTests
             Assert.AreEqual(2, ui.Scene.PathFills.ToArray().Count(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
             Assert.AreEqual(2, ui.Scene.PathFills.ToArray().Count(s => s.Color == flare && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
 
-            // Scroll 50 px: Tab 1 shifts -50 px relative to strip, so only the right ear/flare at strip.Position.X + 50 (97) is in view.
-            strip.ScrollTo(50, 0);
+            // Scroll half a tab width: only the right ear/flare remains visible in the strip.
+            float tabWidth = tabs.Headers[0].Size.Width;
+            float halfTab = tabWidth / 2f;
+            float expectedRightX = Origin(tabs.Headers[0]).X + tabWidth - halfTab;
+            strip.ScrollTo(halfTab, 0);
             ui.Settle();
             PathFill[] ears = ui.Scene.PathFills.ToArray().Where(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5).ToArray();
             PathFill[] flares = ui.Scene.PathFills.ToArray().Where(s => s.Color == flare && s.Bounds.Width <= 5 && s.Bounds.Height <= 5).ToArray();
             Assert.HasCount(1, ears, "only right ear visible when left side scrolled off");
             Assert.HasCount(1, flares, "only right flare visible when left side scrolled off");
-            Assert.AreEqual(strip.Position.X + 50f, ears[0].Bounds.X, 1);
-            Assert.AreEqual(strip.Position.X + 50f, flares[0].Bounds.X, 1);
+            Assert.AreEqual(expectedRightX, ears[0].Bounds.X, 1);
+            Assert.AreEqual(expectedRightX, flares[0].Bounds.X, 1);
 
-            // Scroll 120 px: Tab 1 spans [-116, -16], completely off-screen left -> no ears or flares.
-            strip.ScrollTo(120, 0);
+            // Scroll completely past Tab 1 -> no ears or flares.
+            strip.ScrollTo(tabWidth + 20f, 0);
             ui.Settle();
             Assert.AreEqual(0, ui.Scene.PathFills.ToArray().Count(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
             Assert.AreEqual(0, ui.Scene.PathFills.ToArray().Count(s => s.Color == flare && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
+            float bottomLineY = Origin(tabs.Headers[0]).Y + tabs.Headers[0].Size.Height - 1;
             Quad[] lines = ui.Scene.Quads.ToArray()
-                .Where(q => q.Background == line && q.Bounds.Y == 39 && q.Bounds.Height == 1 && q.Bounds.Width > 0)
+                .Where(q => q.Background == line && q.Bounds.Y == bottomLineY && q.Bounds.Height == 1 && q.Bounds.Width > 0)
                 .ToArray();
-            Assert.AreEqual(500f, lines.Sum(q => q.Bounds.Width), 0.5f, "bottom line spans the strip while selected tab is off-screen");
+            Assert.AreEqual(tabs.Size.Width, lines.Sum(q => q.Bounds.Width), 0.5f, "bottom line spans the strip while selected tab is off-screen");
         }
     }
 

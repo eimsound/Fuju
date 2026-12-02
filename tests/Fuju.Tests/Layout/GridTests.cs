@@ -203,11 +203,27 @@ public sealed class GridTests
     [TestMethod]
     public void EveryChildIsMeasuredOnce()
     {
+        GridLayout grid = null!;
+        Node a = null!, b = null!, c = null!, d = null!, e = null!;
         // The debug check throws on a second measurement; this mixes every kind of track and span.
         using var ui = Harness.Open(
-            () => Grid([Auto, Star, 40], [Auto, Star],
-                Box(10, 10), Box(20, 20).Span(columns: 2), Text("x").Span(columns: 3), Box(5, 5).Cell(2, 1), Stack().Cell(0, 1).Span(rows: 2)),
+            () => grid = Grid([Auto, Star, 40], [Auto, Star],
+                a = Box(10, 10),
+                b = Box(20, 20).Span(columns: 2),
+                c = Text("x").Span(columns: 3),
+                d = Box(5, 5).Cell(2, 1),
+                e = Stack().Cell(0, 1).Span(rows: 2)),
             width: 300, height: 200);
-        Assert.IsNotNull(ui.Root);
+        CollectionAssert.AreEqual(new[] { 10f, 250f, 40f }, Columns(grid));
+        float[] rows = Rows(grid);
+        Assert.AreEqual(20f, rows[0]);
+        Assert.AreEqual(200f, rows.Sum(), 0.5f);
+        Assert.AreEqual(new Size(300, 200), grid.Size);
+        Assert.AreEqual(new Size(10, 10), a.Size);
+        Assert.AreEqual(new Size(290, 20), b.Size);
+        Assert.AreEqual(new Point(10, 0), b.Position);
+        Assert.AreEqual(300f, c.Size.Width);
+        Assert.AreEqual(new Point(260, rows[0]), d.Position);
+        Assert.AreEqual(new Point(0, rows[0]), e.Position);
     }
 }

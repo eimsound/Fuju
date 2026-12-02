@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Fuju;
 using Fuju.Testing;
@@ -41,17 +42,6 @@ public sealed class AsyncTests
             Assert.AreEqual("The disk is full.", app.LastError);
             Assert.IsTrue(ui.FindByTestId("save").IsEnabled);
         });
-    }
-
-    [TestMethod]
-    public void WithoutAnApplicationAFailureFailsTheTest()
-    {
-        var store = new ControlledStore();
-        using var ui = UITest.Mount(() => new NoteEditor(store));
-        ui.Click(ui.FindByTestId("save"));
-        store.Pending!.SetException(new IOException("The disk is full."));
-
-        Assert.ThrowsExactly<IOException>(ui.RunUntilIdle);
     }
 
     [TestMethod]
@@ -136,22 +126,6 @@ public sealed class AsyncTests
     }
 
     [TestMethod]
-    public void ExecutingACommandInATestReturnsATask()
-    {
-        var api = new ControlledPublishing();
-        using var ui = UITest.Mount(() => new Publisher(api));
-        Publisher publisher = ui.Find<Publisher>();
-        publisher.Title = "Notes";
-        ui.RunUntilIdle();
-
-        Task done = publisher.Publish.ExecuteAsync();
-        api.Pending!.SetResult();
-        ui.Await(done);
-
-        Assert.IsNull(publisher.Publish.Error);
-    }
-
-    [TestMethod]
     public void AwaitShowsLoadingThenTheContentAndReloadsWhenTheSourceChanges()
     {
         var users = new ControlledDirectory();
@@ -215,9 +189,11 @@ public sealed class AsyncTests
     public void ConsumeHandsAStreamToTheUIThreadAndStopsOnUnmount()
     {
         var channel = Channel.CreateUnbounded<string>();
+        var gotToken = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         var shown = new Signal<bool>(true);
-        using var ui = UITest.Mount(() => Show(() => shown.Value, () => new ChatView(channel.Reader.ReadAllAsync())));
+        using var ui = UITest.Mount(() => Show(() => shown.Value, () => new ChatView(ObserveCancellation(channel.Reader, gotToken))));
 
+        CancellationToken observed = ui.Await(gotToken.Task);
         channel.Writer.TryWrite("hello");
         channel.Writer.TryWrite("there");
         ui.RunUntil(() => ui.FindByTestId<TextNode>("chat").Content == "2 messages, the last: there");
@@ -225,9 +201,20 @@ public sealed class AsyncTests
         ChatView chat = ui.Find<ChatView>();
         shown.Value = false;
         ui.RunUntilIdle();
-        channel.Writer.TryWrite("late");
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(100));
+        Assert.IsTrue(observed.IsCancellationRequested);
+        channel.Writer.Complete();
+        ui.RunUntilIdle();
         Assert.HasCount(2, chat.Messages);
+
+        static async IAsyncEnumerable<string> ObserveCancellation(
+            ChannelReader<string> reader,
+            TaskCompletionSource<CancellationToken> gotToken,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            gotToken.TrySetResult(cancellationToken);
+            await foreach (string item in reader.ReadAllAsync(cancellationToken))
+                yield return item;
+        }
     }
 
     private sealed class CountingFeed : IFeed

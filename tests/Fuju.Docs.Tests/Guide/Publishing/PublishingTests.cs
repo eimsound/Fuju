@@ -23,4 +23,18 @@ public sealed class CursorTests
             Assert.AreEqual(CursorShape.Grabbing, ui.Window.Cursor);
         }
     }
+
+    [TestMethod]
+    public void ToolbarAlignsItemsByCondition()
+    {
+        using var ui = UITest.Mount(() => new Toolbar(), new Size(240, 120));
+        Toolbar toolbar = ui.Find<Toolbar>();
+        Node itemA = ui.FindByText("A");
+
+        Assert.AreEqual(240f, itemA.Bounds.Width, 0.01f, "initially Align.Stretch stretches children across the column");
+
+        toolbar.Compact = true;
+        ui.RunUntilIdle();
+        Assert.IsLessThan(240f, itemA.Bounds.Width, "when Compact is true, Align.Start keeps natural child width");
+    }
 }

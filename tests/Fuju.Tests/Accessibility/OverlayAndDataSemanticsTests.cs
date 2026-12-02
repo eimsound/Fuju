@@ -115,9 +115,11 @@ public sealed class OverlayAndDataSemanticsTests
         Assert.IsTrue(grid.Children.Count < 60, "only the rows that exist are elements");
         Assert.IsNotNull(ui.FindAccessible(SemanticRole.ColumnHeader, "Number"));
         AccessibleElement row = grid.DescendantsAndSelf().First(e => e.Role == SemanticRole.Row);
+        Assert.AreEqual(false, row.Selected);
         Assert.IsTrue(row.DescendantsAndSelf().Any(e => e.Role == SemanticRole.GridCell && e.Name == "0"));
         Assert.IsTrue(ui.PerformAccessibilityAction(row, SemanticAction.Click));
-        Assert.AreEqual(true, grid.DescendantsAndSelf().First(e => e.Role == SemanticRole.Row).Selected is not null);
+        AccessibleElement refreshedGrid = ui.FindAccessible(SemanticRole.Grid);
+        Assert.AreEqual(true, refreshedGrid.DescendantsAndSelf().First(e => e.Role == SemanticRole.Row).Selected);
 
         AccessibleElement a = ui.FindAccessible(SemanticRole.TreeItem, "A");
         Assert.AreEqual(1, a.Level);

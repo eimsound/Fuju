@@ -182,11 +182,14 @@ public sealed class InboxTests
     {
         try
         {
-            for (int i = 0; ; i++)
+            for (int i = 0; i < 3; i++)
             {
-                await Task.Delay(1, token);
+                await Task.Yield();
+                token.ThrowIfCancellationRequested();
                 yield return i;
             }
+
+            await Task.Delay(Timeout.Infinite, token);
         }
         finally
         {

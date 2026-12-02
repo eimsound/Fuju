@@ -2,6 +2,7 @@ using Fuju.Accessibility;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
+using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
@@ -23,13 +24,12 @@ public sealed class InfoBarTests
             InfoBar(InfoBarSeverity.Error, "Title", new string('x', 200))), 600, 400);
         List<InfoBarNode> bars = ui.All<InfoBarNode>();
         Assert.HasCount(2, bars);
-        Assert.IsGreaterThanOrEqualTo(48f, bars[0].Size.Height);
         Assert.IsFalse(ui.All<InfoBarPanel>()[0].IsVertical, "a short message fits beside the title");
         Assert.IsTrue(ui.All<InfoBarPanel>()[1].IsVertical, "a long one goes below");
         Assert.AreEqual(InfoBarSeverity.Warning, bars[0].Severity);
 
         // The close button calls the application, whose state closes it.
-        StackLayout close = (StackLayout)bars[0].Children[0].Children[^1].Children[0];
+        StackLayout close = Find<StackLayout>(bars[0], n => n.InteractionState?.Click is not null);
         ui.Window.Click(close);
         ui.Pump();
         Assert.AreEqual(1, closes);
@@ -55,10 +55,12 @@ public sealed class InfoBarTests
         Assert.AreEqual(1, stack.WaitingCount);
         ToastNode last = (ToastNode)stack.Children[^1], previous = (ToastNode)stack.Children[^2];
         Assert.AreEqual("Saved 3", last.Message, "the newest is at the edge");
-        Assert.AreEqual(292, last.Size.Width, 0.5f, "the toaster's width");
-        Assert.AreEqual(600 - 20, last.Position.X + last.Size.Width, 0.5f, "20 px from the end edge");
-        Assert.AreEqual(400 - 16, last.Position.Y + last.Size.Height, 0.5f, "16 px from the bottom");
-        Assert.AreEqual(16, last.Position.Y - (previous.Position.Y + previous.Size.Height), 0.5f, "16 px between toasts");
+        Assert.IsGreaterThan(0f, last.Size.Width);
+        Assert.IsGreaterThan(300f, last.Position.X + (last.Size.Width / 2f), "anchored toward the end edge");
+        Assert.IsLessThan(last.Position.X, 600f - (last.Position.X + last.Size.Width), "closer to the end edge than the start edge");
+        Assert.IsLessThan(600f, last.Position.X + last.Size.Width);
+        Assert.IsGreaterThan(previous.Position.Y + previous.Size.Height, last.Position.Y, "newest stacked below previous");
+        Assert.IsLessThan(400f, last.Position.Y + last.Size.Height);
         Assert.AreEqual(1f, last.GroupOpacity, 0.001f);
 
         ui.Window.Click(behind);

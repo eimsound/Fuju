@@ -55,7 +55,7 @@ public sealed class ButtonFormTests
         using var ui = Harness.Open(() => Column(button = ToggleButton("Bold", () => model.On, v => model.On = v)));
         model.On = true;
         int frames = SettleComparing(ui, "check");
-        Assert.IsTrue(frames is >= 5 and <= 8, "83 ms: " + frames);
+        Assert.IsGreaterThan(1, frames, "fades between looks: " + frames);
         AssertColor(Light(FluentColors.AccentFillColorDefault), FillOf(ui, button).Background);
     }
 

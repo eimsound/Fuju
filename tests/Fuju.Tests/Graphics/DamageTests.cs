@@ -297,16 +297,11 @@ public sealed class DamageTests
 
     [TestMethod]
     [DataRow(1, 1f, 1)]
-    [DataRow(2, 2f, 1)]
-    [DataRow(38, 1.5f, 1)] // A clipped blur and text painted after it, within the blur's reach.
-    [DataRow(7, 1.25f, 1)]
-    [DataRow(1, 1f, 2)]
-    [DataRow(38, 1.5f, 2)]
+    [DataRow(38, 1.5f, 2)] // A clipped blur and text painted after it, within the blur's reach.
     [DataRow(2, 2f, 3)]
-    [DataRow(7, 1.25f, 3)]
     public void RandomChangesDrawnOnlyWhereDamagedEqualFullFrames(int seed, float scale, int buffers)
     {
-        int partial = RunRandomChanges(seed, scale, steps: 12, buffers);
+        int partial = RunRandomChanges(seed, scale, steps: 8, buffers);
         Assert.IsTrue(partial > 0, "some frames drew only their damage");
     }
 

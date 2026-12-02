@@ -58,6 +58,17 @@ public sealed class ReachingTheWindowTests
             Assert.IsTrue(ui.Await(quitting));
             Assert.IsTrue(ui.Platform.QuitRequested);
         }, new TestOptions { Settings = new() { ["lastFile"] = "notes.txt" } });
+
+        UITest.Run(new QuitApp(), ui =>
+        {
+            ui.Click(ui.FindByText("Quit"));
+            Assert.IsTrue(ui.Platform.QuitRequested);
+        });
+    }
+
+    private sealed class QuitApp : App
+    {
+        protected override Window MainWindow() => new("Quit", () => new QuitButton());
     }
 
     [TestMethod]

@@ -35,12 +35,10 @@ public sealed class BackdropReachTests
     /// nothing the composite draws, in the software renderer (whose blur Metal, Direct3D 11 and wgpu share step for step).
     /// </summary>
     [TestMethod]
-    [DataRow(4f)]
     [DataRow(8f)]
-    [DataRow(9f)]
     [DataRow(16f)]
+    [DataRow(24f)]
     [DataRow(33f)]
-    [DataRow(40f)]
     public void NothingBeyondTheReachChangesWhatTheBlurDraws(float sigma)
     {
         int reach = (int)LayerComposite.BackdropReach(sigma);

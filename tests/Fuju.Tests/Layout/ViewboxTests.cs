@@ -206,20 +206,33 @@ public sealed class ViewboxTests
     public void UniformToFillClipsPaintingAndHitTesting()
     {
         int clicks = 0;
-        StackLayout button = Box(100, 100).Clickable(() => clicks++);
+        Color red = Color.Rgb(220, 40, 40);
+        Color white = Color.Rgb(255, 255, 255);
+        StackLayout button = Box(100, 100).Background(red).Clickable(() => clicks++);
         ViewboxNode vb = null!;
         using var ui = Harness.Open(
-            () => Stack(vb = Viewbox(button).Stretch(Stretch.UniformToFill).Width(100).Height(50)),
+            () => Column(vb = Viewbox(button).Stretch(Stretch.UniformToFill).Width(200).Height(50))
+                .AlignItems(Align.Start).Background(white),
             width: 300, height: 300);
 
-        Assert.AreEqual(1f, vb.AppliedScale, 0.001f);
-        Assert.AreEqual(new Size(100, 50), vb.Size);
-        Assert.AreEqual(new Point(0, -25), button.Position);
+        Assert.AreEqual(2f, vb.AppliedScale, 0.001f);
+        Assert.AreEqual(new Size(200, 50), vb.Size);
+        Assert.AreEqual(new Point(0, -75), button.Position);
+        Assert.IsGreaterThan(0, ui.Scene.Clips.Length, "UniformToFill clips overflow");
+        ControlTestSupport.AssertSameAsFullRepaint(ui, "UniformToFill clipped at 2x");
 
-        // Inside the clipped 100x50 box hits the button.
-        Assert.AreSame(button, ui.Host.HitTest(new Point(50, 25)));
-        // Above/below the clipped box (inside the unclipped child's vertical extent) must not hit.
-        Assert.AreNotSame(button, ui.Host.HitTest(new Point(50, 60)));
+        Fuju.Testing.Image capture = ui.Renderer.Capture();
+        Assert.AreEqual(Pixel.Of(red), capture[100, 25], "inside clipped bounds is painted");
+        Assert.AreEqual(Pixel.Of(white), capture[100, 60], "below clipped bounds stays background");
+
+        ui.Window.Click(100, 25);
+        ui.Settle();
+        Assert.AreEqual(1, clicks);
+        Assert.AreSame(button, ui.Host.HitTest(new Point(100, 25)));
+        ui.Window.Click(100, 60);
+        ui.Settle();
+        Assert.AreEqual(1, clicks);
+        Assert.AreNotSame(button, ui.Host.HitTest(new Point(100, 60)));
     }
 
     [TestMethod]
@@ -256,8 +269,12 @@ public sealed class ViewboxTests
 
         long bytes = ControlTestSupport.Allocations(() =>
         {
-            ui.Window.RequestFrame();
-            ui.Window.Frame();
+            vb.FixedWidth = 200;
+            vb.FixedHeight = 100;
+            ui.Settle();
+            vb.FixedWidth = 100;
+            vb.FixedHeight = 50;
+            ui.Settle();
         });
         Assert.AreEqual(0, bytes);
     }

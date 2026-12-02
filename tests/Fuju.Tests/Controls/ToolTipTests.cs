@@ -95,9 +95,14 @@ public sealed class ToolTipTests
         ui.Window.Wait(TimeSpan.FromMilliseconds(850));
         ui.Pump();
         TestPopup tip = ui.Window.Popups[0];
-        Rect owner = new(a.Position.X, a.Position.Y, a.Size.Width, a.Size.Height);
-        Assert.AreEqual(new Rect(owner.X - 12, owner.Y + 100 - 100 - 12, owner.Width + 24, owner.Height + 24).Width, tip.Request.Anchor.Width);
-        Assert.AreEqual(owner.Width + 24, tip.Request.Anchor.Width);
+        Rect owner = UITest.BoundsOf(a);
+        Assert.AreEqual(PopupSide.Above, tip.Placement.Side);
+        Assert.IsTrue(
+            tip.Request.Anchor.X <= owner.X &&
+            tip.Request.Anchor.Y <= owner.Y &&
+            tip.Request.Anchor.Right >= owner.Right &&
+            tip.Request.Anchor.Bottom >= owner.Bottom,
+            "anchor encloses owner bounds");
         ui.Window.Tab();
         ui.Pump();
         Assert.IsFalse(ToolTipBehaviour.Of(a)!.IsOpen);

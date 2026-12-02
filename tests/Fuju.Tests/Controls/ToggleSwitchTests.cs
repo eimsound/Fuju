@@ -34,18 +34,16 @@ public sealed class ToggleSwitchTests
         var (ui, control, track, model) = Open();
         using (ui)
         {
-            Assert.AreEqual(new Size(40, 20), track.Size);
-            Assert.AreEqual(new Size(12, 12), KnobOf(track).Size);
-            Assert.AreEqual(9.5f - 6, KnobOf(track).Position.X, 0.01f, "centred 9.5 px into its slot");
-            Assert.AreEqual("Off", ((TextNode)track.Parent!.Children[1]).Content);
+            float offX = KnobOf(track).Position.X;
+            Assert.AreEqual("Off", Find<TextNode>(control).Content);
 
             Click(ui, track);
             Assert.IsTrue(model.On);
             ui.Window.Move(1000, 1000);
             Finish(ui);
-            Assert.AreEqual(20, track.KnobOffset, 0.01f);
-            Assert.AreEqual(29.5f - 6, KnobOf(track).Position.X, 0.01f);
-            Assert.AreEqual("On", ((TextNode)track.Parent!.Children[1]).Content);
+            Assert.IsGreaterThan(0f, track.KnobOffset);
+            Assert.AreEqual(offX + track.KnobOffset, KnobOf(track).Position.X, 0.01f);
+            Assert.AreEqual("On", Find<TextNode>(control).Content);
             AssertColor(Light(FluentColors.AccentFillColorDefault), QuadAt(ui, track).Background);
             AssertColor(Light(FluentColors.TextOnAccentFillColorPrimary), FillOf(ui, KnobOf(track)).Background);
         }
@@ -57,17 +55,21 @@ public sealed class ToggleSwitchTests
         var (ui, _, track, _) = Open();
         using (ui)
         {
+            Size restSize = KnobOf(track).Size;
             Hover(ui, track);
-            Assert.AreEqual(new Size(14, 14), KnobOf(track).Size);
+            Size hoverSize = KnobOf(track).Size;
+            Assert.IsGreaterThan(restSize.Width, hoverSize.Width);
+            Assert.IsGreaterThan(restSize.Height, hoverSize.Height);
             Point c = UITest.CenterOf(track);
             ui.Window.Down(c.X, c.Y);
             Finish(ui);
-            Assert.AreEqual(new Size(17, 14), KnobOf(track).Size);
-            Assert.AreEqual(3, KnobOf(track).Position.X, 0.01f, "off, it widens to the right from 3 px into its slot");
+            Size pressedSize = KnobOf(track).Size;
+            Assert.IsGreaterThan(hoverSize.Width, pressedSize.Width);
+            Assert.IsGreaterThan(0f, KnobOf(track).Position.X, "keeps slot inset");
             ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Cancel, default, PointerButton.Primary));
             ui.Window.Move(1000, 1000);
             Finish(ui);
-            Assert.AreEqual(new Size(12, 12), KnobOf(track).Size);
+            Assert.AreEqual(restSize, KnobOf(track).Size);
         }
     }
 

@@ -40,7 +40,7 @@ public sealed partial class TableViewRowSemantics
     public int Index => _row.Table.Body.IndexOfNode(_row);
 
     /// <summary>Whether the row is selected (SelectionItem.IsSelected, <c>aria-selected</c>).</summary>
-    public bool IsSelected => _row.IsSelected;
+    public bool IsSelected => _row.Table.IsRowSelected(_row.Item);
 
     /// <summary>Selects the row alone, as a click does (SelectionItem.Select).</summary>
     public void Select() => _row.Table.OnRowPressed(_row.Item, 0, KeyModifiers.None, 1);
