@@ -32,4 +32,21 @@ public static class Grids
             For(() => tags, tag => tag, tag => Stack(Text(tag)).Padding(8, 2))
         ).Gap(items: 8, lines: 4).Width(200);
     // endsnippet: wrap
+
+    // snippet: viewbox
+    public static Node ScaledBadge() =>
+        Viewbox(
+            Stack(Text("Hi")).Width(80).Height(40).TestId("inner")
+        ).Stretch(Stretch.Uniform).Width(160).Height(120).TestId("viewbox");
+    // endsnippet: viewbox
+
+    // snippet: relative
+    public static Node AnchoredToolbar()
+    {
+        StackLayout icon = Stack().Width(24).Height(24).AlignStartWithPanel().AlignVerticalCenterWithPanel().TestId("icon");
+        StackLayout action = Stack().Width(48).Height(24).AlignEndWithPanel().AlignVerticalCenterWithPanel().TestId("action");
+        StackLayout title = Stack().Height(24).EndOf(icon).StartOf(action).AlignVerticalCenterWithPanel().TestId("title");
+        return RelativePanel(icon, title, action).ColumnGap(8).Width(240).Height(40);
+    }
+    // endsnippet: relative
 }

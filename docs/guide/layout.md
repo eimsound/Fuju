@@ -1,6 +1,6 @@
 # Layout
 
-This page explains how Fuju sizes and places nodes: the containers (`Row`, `Column`, `Stack`, `Grid`, `Wrap`),
+This page explains how Fuju sizes and places nodes: the containers (`Row`, `Column`, `Stack`, `Grid`, `Wrap`, `Viewbox`, `RelativePanel`),
 the modifiers a child uses to say what it needs, scrolling and the lazy `List`, right-to-left layout, and how to
 write a container of your own. It assumes you know what a node and a modifier are and how `Build()` and tracked
 lambdas work ([The mental model](mental-model.md), [State and structure](state.md)).
@@ -242,6 +242,44 @@ public static Node Tags(string[] tags) =>
 A wrapping container needs a bounded width to wrap at; with an unbounded one everything stays on one line.
 `Align.Stretch` acts as `Start` across a line, because a line's height is known only after its children are
 measured. Grow factors are not used.
+
+## Scaling with Viewbox
+
+`Viewbox(child)` measures its single child at its natural size and scales it uniformly to fit (or fill, with
+`.Stretch(Stretch.UniformToFill)`) the space it is given, keeping its aspect ratio. `.StretchDirection(...)`
+limits scaling to `UpOnly`, `DownOnly`, or `Both`, and `.AlignItems(...)` aligns the scaled child when slack
+remains. Pointer hit testing and accessibility coordinates reflect the scale.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Grids.cs#viewbox -->
+```csharp
+public static Node ScaledBadge() =>
+    Viewbox(
+        Stack(Text("Hi")).Width(80).Height(40).TestId("inner")
+    ).Stretch(Stretch.Uniform).Width(160).Height(120).TestId("viewbox");
+```
+<!-- endsnippet -->
+
+## Relative placement
+
+`RelativePanel` places and sizes each child relative to the panel's edges (`.AlignStartWithPanel()`,
+`.AlignEndWithPanel()`, `.AlignTopWithPanel()`, `.AlignBottomWithPanel()`, `.AlignHorizontalCenterWithPanel()`,
+`.AlignVerticalCenterWithPanel()`) or to sibling nodes (`.StartOf`, `.EndOf`, `.Above`, `.Below`,
+`.AlignStartWith`, `.AlignEndWith`, `.AlignTopWith`, `.AlignBottomWith`, `.AlignHorizontalCenterWith`,
+`.AlignVerticalCenterWith`). When both edges on an axis are constrained and the child has no fixed size along
+that axis, it stretches to fill the span; `.Gap(...)`, `.ColumnGap(...)`, and `.RowGap(...)` space adjacent
+siblings, and start/end constraints mirror automatically right to left.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Grids.cs#relative -->
+```csharp
+public static Node AnchoredToolbar()
+{
+    StackLayout icon = Stack().Width(24).Height(24).AlignStartWithPanel().AlignVerticalCenterWithPanel().TestId("icon");
+    StackLayout action = Stack().Width(48).Height(24).AlignEndWithPanel().AlignVerticalCenterWithPanel().TestId("action");
+    StackLayout title = Stack().Height(24).EndOf(icon).StartOf(action).AlignVerticalCenterWithPanel().TestId("title");
+    return RelativePanel(icon, title, action).ColumnGap(8).Width(240).Height(40);
+}
+```
+<!-- endsnippet -->
 
 ## Scrolling
 

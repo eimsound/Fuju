@@ -124,6 +124,29 @@ public sealed class LayoutTests
     }
 
     [TestMethod]
+    public void ViewboxScalesItsChildUniformly()
+    {
+        using var ui = UITest.Mount(() => Column(Grids.ScaledBadge()), new Size(300, 200));
+        Rect inner = Bounds(ui, "inner");
+        Assert.AreEqual(160, inner.Width, 0.01f);
+        Assert.AreEqual(80, inner.Height, 0.01f);
+        Assert.AreEqual(20, inner.Top, 0.01f);
+    }
+
+    [TestMethod]
+    public void RelativePanelPlacesAndStretchesBetweenSiblings()
+    {
+        using var ui = UITest.Mount(() => Column(Grids.AnchoredToolbar()), new Size(300, 100));
+        Rect icon = Bounds(ui, "icon");
+        Rect title = Bounds(ui, "title");
+        Rect action = Bounds(ui, "action");
+        Assert.AreEqual(0, icon.Left, 0.01f);
+        Assert.AreEqual(240, action.Right, 0.01f);
+        Assert.AreEqual(icon.Right + 8, title.Left, 0.01f);
+        Assert.AreEqual(action.Left - 8, title.Right, 0.01f);
+    }
+
+    [TestMethod]
     public void AScrollContainerScrollsWhereItsHeightIsLimited()
     {
         string[] paragraphs = Enumerable.Range(1, 40).Select(i => "Paragraph " + i).ToArray();

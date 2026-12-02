@@ -119,6 +119,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Reactive`](#reactive) | Schedules and runs dirty computations. |
 | [`Rect`](#rect) | An axis-aligned rectangle given by its top-left corner and its size. |
 | [`RelativeCornerRadii`](#relativecornerradii) | Four per-corner radii in direction-relative terms: top-start, top-end, bottom-end and bottom-start, clockwise in left-to-right layout. They are to `Fuju.CornerRadii` what `Fuju.Insets` are to `Fuju.Edges`: a node resolves them to physical corners when it paints, from its `Fuju.LayoutDirection`, so a shape rounded on its start side (the first segment of a split button, the first tab) is rounded on the right in right-to-left layout. |
+| [`RelativePanelLayout`](#relativepanellayout) | A container that positions and sizes its children using constraints relative to sibling nodes and the panel's own edges. Created with `UI.RelativePanel`. |
 | [`RepeatBehaviour`](#repeatbehaviour) | The repeat behaviour (`.Repeating(...)`). Accessibility: the Invoke pattern, whose action is `RepeatBehaviour.Invoke` (one click). |
 | [`Resource`](#resource) | Creates `Fuju.Resource` objects. |
 | [`Resource<T>`](#resourcet) | Asynchronous derived data: the result of a load that runs again when its tracked inputs change, with tracked `Resource`, `Resource` and `Resource`. Created with `Resource.Create` or `Resource.Create`. |
@@ -151,6 +152,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`StateAttribute`](#stateattribute) | Makes a partial property a state property: the source generator supplies its implementation, `{ get => Get(ref field); set => Set(ref field, value); }`, the same body as a hand-written one. |
 | [`StateList<T>`](#statelistt) | A list that reports changes. Every read (count, indexer, enumeration) is tracked as one dependency. |
 | [`Stretch`](#stretch) | How an image fills its node's content box. The names and meanings are WinUI's `Stretch`. |
+| [`StretchDirection`](#stretchdirection) | Which way a `Fuju.ViewboxNode` may scale its child relative to its natural size. |
 | [`SystemMenuBar`](#systemmenubar) | The application's menus in the system's menu bar: on macOS, the menu bar at the top of the screen. |
 | [`SystemNotification`](#systemnotification) | A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux. It has a title, a text, and an action that runs when the user activates it. |
 | [`TableViewColumn<T>`](#tableviewcolumnt) | A column of a table; see `UI.TableViewColumn`. |
@@ -195,6 +197,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ValidationState`](#validationstate) | What a text box's validation message says about its value; see `Fuju.Validation`. |
 | [`VectorPaint`](#vectorpaint) | How a shape in a colour vector path is filled: a solid colour, a linear gradient, or a radial gradient, each with an optional opacity multiplier. |
 | [`VectorPath`](#vectorpath) | An immutable vector shape: contours of straight lines and quadratic and cubic BÃ©zier curves, filled with `PaintContext.FillPath` or stroked with `PaintContext.StrokePath` and drawn by `UI.Icon`. Built with a `Fuju.PathBuilder` or parsed from SVG path data with `VectorPath.Parse`. |
+| [`ViewboxNode`](#viewboxnode) | A container that scales its single child uniformly to the space it is given. Created with `UI.Viewbox`. |
 | [`Window`](#window) | Describes a window an application wants: its title, initial size and content. |
 | [`WindowExtension`](#windowextension) | What a feature keeps per window, attached through a `Fuju.WindowExtensionSlot`, when it needs to hear about the window's frames and life: it overrides only the calls it uses. |
 | [`WindowExtensionSlot<T>`](#windowextensionslott) | The key of something a feature keeps per window, such as the stack of a window's toasts: one static instance per feature (`static readonly WindowExtensionSlot<MyState> s_slot = new();`), read with `WindowHost.GetOrCreateExtension`. There is no global registry: a feature an application never uses leaves no slot and no type behind in a Native AOT binary. |
@@ -2030,6 +2033,16 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static ListNode<T, TKey> SelectionItemContent<T, TKey>(this ListNode<T, TKey> list, Action<T, SelectionContent> content)`: Gives what an item of the list copies as when all of it is selected, its text and other formats, straight from the item's data: `.SelectionText(...)` for an item whose built form supplies formats besides plain text (a `.SelectionContent(...)` provider in its template), so that the copy has them for items out of view too.
 - `static ListNode<T, TKey> SelectionText<T, TKey>(this ListNode<T, TKey> list, Func<T, string> text)`: Gives the text an item of the list copies as when all of it is selected, straight from the item's data, so that copying a selection through items that are not on screen does not build them.
 - `static ListNode<T, TKey> StickyHeaders<T, TKey>(this ListNode<T, TKey> node, Func<T, bool> isHeader)`: Pins the active section header (an item for which `isHeader` returns `true`) at the start edge of the list's viewport while scrolling through its section, clipping scrolled items below it and pushing it out smoothly as the next header arrives. Pass `null` to turn sticky headers off.
+- `static RelativePanelLayout ColumnGap(this RelativePanelLayout node, Func<float> gap)`: Sets the horizontal space between siblings placed by `StartOf` or `EndOf`.
+- `static RelativePanelLayout ColumnGap(this RelativePanelLayout node, Signal<float> gap)`: Sets the horizontal space between siblings placed by `StartOf` or `EndOf`.
+- `static RelativePanelLayout ColumnGap(this RelativePanelLayout node, float gap)`: Sets the horizontal space between siblings placed by `StartOf` or `EndOf`.
+- `static RelativePanelLayout Gap(this RelativePanelLayout node, Func<float> gap)`: Sets the same space between siblings placed by relative adjacency horizontally and vertically.
+- `static RelativePanelLayout Gap(this RelativePanelLayout node, Signal<float> gap)`: Sets the same space between siblings placed by relative adjacency horizontally and vertically.
+- `static RelativePanelLayout Gap(this RelativePanelLayout node, float columns, float rows)`: Sets the horizontal and vertical space between siblings placed by relative adjacency.
+- `static RelativePanelLayout Gap(this RelativePanelLayout node, float gap)`: Sets the same space between siblings placed by relative adjacency horizontally and vertically.
+- `static RelativePanelLayout RowGap(this RelativePanelLayout node, Func<float> gap)`: Sets the vertical space between siblings placed by `Above` or `Below`.
+- `static RelativePanelLayout RowGap(this RelativePanelLayout node, Signal<float> gap)`: Sets the vertical space between siblings placed by `Above` or `Below`.
+- `static RelativePanelLayout RowGap(this RelativePanelLayout node, float gap)`: Sets the vertical space between siblings placed by `Above` or `Below`.
 - `static ScrollViewNode ZoomFactor(this ScrollViewNode node, Func<float> factor, Action<float> onChanged)`: Binds the scroll node's zoom factor two ways to reactive state.
 - `static ScrollViewNode ZoomFactor(this ScrollViewNode node, float factor)`: Sets a fixed zoom factor on the scroll node, clamped to its allowed zoom range.
 - `static ScrollViewNode ZoomMode(this ScrollViewNode node, ScrollZoomMode mode)`: Sets whether the scroll node allows user zooming with the primary modifier and wheel or `+`/`-`/`0`.
@@ -2038,6 +2051,7 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static StackLayout AlignItems(this StackLayout node, Func<Align> alignment)`: Sets how a stack's children are placed, on both axes.
 - `static StackLayout AlignItems(this StackLayout node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a stack's children are placed, on both axes.
 - `static StackLayout AlignItems(this StackLayout node, Signal<Align> alignment)`: Sets how a stack's children are placed, on both axes.
+- `static T Above<T>(this T node, Node sibling)`: Places this node above `sibling` in a `Fuju.RelativePanelLayout`.
 - `static T AccessibilityHidden<T>(this T node)`: Hides the node and everything inside it from assistive technologies; see `Modifiers.AccessibilityHidden`.
 - `static T AccessibilityHidden<T>(this T node, Func<bool> hidden)`: Hides the node and everything inside it from assistive technologies (`true`), or shows it again: for decoration, or for content that is exposed another way. The node is still drawn and still reacts.
 - `static T AccessibilityHidden<T>(this T node, Signal<bool> hidden)`: Hides the node and everything inside it from assistive technologies (`true`), or shows it again: for decoration, or for content that is exposed another way. The node is still drawn and still reacts.
@@ -2050,6 +2064,21 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static T AccessibleName<T>(this T node, Signal<string> name)`: Sets the name a screen reader says for the node ("Save", "Volume"), overriding the text content a button or check box would take its name from. `null` goes back to the content. A node with a name and no other role is exposed as a group.
 - `static T AccessibleName<T>(this T node, string name)`: Sets the name a screen reader says for the node ("Save", "Volume"), overriding the text content a button or check box would take its name from. `null` goes back to the content. A node with a name and no other role is exposed as a group.
 - `static T Adjustable<T>(this T node, Func<double> value, Action<double> setValue, double minimum, double maximum, double smallChange, double largeChange, Orientation orientation, bool reversed)`: Makes the node adjust a value in a range with the keyboard, as WinUI's `Slider` does: the left and right arrows step by `smallChange` (left decreases, mirrored in right-to-left layout and by `reversed`), up increases and down decreases (only `reversed` flips them), and `Home` and `End` go to the ends. Steps land on multiples of `smallChange`. The node becomes focusable. Keys with `Control`, `Alt` or `Meta` are left alone, and so are `Page Up` and `Page Down`, which WinUI's slider ignores.
+- `static T AlignBottomWith<T>(this T node, Node sibling)`: Aligns this node's bottom edge with `sibling`'s bottom edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignBottomWithPanel<T>(this T node)`: Aligns this node's bottom edge with the panel's content bottom edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignBottomWithPanel<T>(this T node, Func<bool> align)`: Aligns this node's bottom edge with the panel's content bottom edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignBottomWithPanel<T>(this T node, Signal<bool> align)`: Aligns this node's bottom edge with the panel's content bottom edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignBottomWithPanel<T>(this T node, bool align)`: Aligns this node's bottom edge with the panel's content bottom edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignEndWith<T>(this T node, Node sibling)`: Aligns this node's end edge with `sibling`'s end edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignEndWithPanel<T>(this T node)`: Aligns this node's end edge with the panel's content end edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignEndWithPanel<T>(this T node, Func<bool> align)`: Aligns this node's end edge with the panel's content end edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignEndWithPanel<T>(this T node, Signal<bool> align)`: Aligns this node's end edge with the panel's content end edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignEndWithPanel<T>(this T node, bool align)`: Aligns this node's end edge with the panel's content end edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignHorizontalCenterWith<T>(this T node, Node sibling)`: Aligns this node's horizontal centre with `sibling`'s horizontal centre in a `Fuju.RelativePanelLayout`.
+- `static T AlignHorizontalCenterWithPanel<T>(this T node)`: Centres this node horizontally inside the panel's content box in a `Fuju.RelativePanelLayout`.
+- `static T AlignHorizontalCenterWithPanel<T>(this T node, Func<bool> align)`: Centres this node horizontally inside the panel's content box in a `Fuju.RelativePanelLayout`.
+- `static T AlignHorizontalCenterWithPanel<T>(this T node, Signal<bool> align)`: Centres this node horizontally inside the panel's content box in a `Fuju.RelativePanelLayout`.
+- `static T AlignHorizontalCenterWithPanel<T>(this T node, bool align)`: Centres this node horizontally inside the panel's content box in a `Fuju.RelativePanelLayout`.
 - `static T AlignItems<T>(this T node, Align alignment)`: Sets how a row's or column's children are placed across its axis.
 - `static T AlignItems<T>(this T node, Func<Align> alignment)`: Sets how a row's or column's children are placed across its axis.
 - `static T AlignItems<T>(this T node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a row's or column's children are placed across its axis.
@@ -2059,6 +2088,21 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static T AlignSelf<T>(this T node, Func<Align> alignment)`: Overrides how the parent places this node: across the axis of a row, column or list, on both axes in a stack or grid cell, and across the line in a wrapping container.
 - `static T AlignSelf<T>(this T node, Func<bool> when, Align alignment, Align otherwise)`: Overrides how the parent places this node: across the axis of a row, column or list, on both axes in a stack or grid cell, and across the line in a wrapping container.
 - `static T AlignSelf<T>(this T node, Signal<Align> alignment)`: Overrides how the parent places this node: across the axis of a row, column or list, on both axes in a stack or grid cell, and across the line in a wrapping container.
+- `static T AlignStartWith<T>(this T node, Node sibling)`: Aligns this node's start edge with `sibling`'s start edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignStartWithPanel<T>(this T node)`: Aligns this node's start edge with the panel's content start edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignStartWithPanel<T>(this T node, Func<bool> align)`: Aligns this node's start edge with the panel's content start edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignStartWithPanel<T>(this T node, Signal<bool> align)`: Aligns this node's start edge with the panel's content start edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignStartWithPanel<T>(this T node, bool align)`: Aligns this node's start edge with the panel's content start edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignTopWith<T>(this T node, Node sibling)`: Aligns this node's top edge with `sibling`'s top edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignTopWithPanel<T>(this T node)`: Aligns this node's top edge with the panel's content top edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignTopWithPanel<T>(this T node, Func<bool> align)`: Aligns this node's top edge with the panel's content top edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignTopWithPanel<T>(this T node, Signal<bool> align)`: Aligns this node's top edge with the panel's content top edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignTopWithPanel<T>(this T node, bool align)`: Aligns this node's top edge with the panel's content top edge in a `Fuju.RelativePanelLayout`.
+- `static T AlignVerticalCenterWith<T>(this T node, Node sibling)`: Aligns this node's vertical centre with `sibling`'s vertical centre in a `Fuju.RelativePanelLayout`.
+- `static T AlignVerticalCenterWithPanel<T>(this T node)`: Centres this node vertically inside the panel's content box in a `Fuju.RelativePanelLayout`.
+- `static T AlignVerticalCenterWithPanel<T>(this T node, Func<bool> align)`: Centres this node vertically inside the panel's content box in a `Fuju.RelativePanelLayout`.
+- `static T AlignVerticalCenterWithPanel<T>(this T node, Signal<bool> align)`: Centres this node vertically inside the panel's content box in a `Fuju.RelativePanelLayout`.
+- `static T AlignVerticalCenterWithPanel<T>(this T node, bool align)`: Centres this node vertically inside the panel's content box in a `Fuju.RelativePanelLayout`.
 - `static T AspectRatio<T>(this T node, Func<float> ratio)`: Keeps the node's width-to-height ratio: it takes the largest width it may and the height the ratio gives, corrected to fit its limits. Ignored where neither axis is bounded. `Single.NaN` removes the ratio.
 - `static T AspectRatio<T>(this T node, Signal<float> ratio)`: Keeps the node's width-to-height ratio: it takes the largest width it may and the height the ratio gives, corrected to fit its limits. Ignored where neither axis is bounded. `Single.NaN` removes the ratio.
 - `static T AspectRatio<T>(this T node, float ratio)`: Keeps the node's width-to-height ratio: it takes the largest width it may and the height the ratio gives, corrected to fit its limits. Ignored where neither axis is bounded. `Single.NaN` removes the ratio.
@@ -2072,6 +2116,7 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static T Background<T>(this T node, Signal<Color> color)`: Sets the background colour.
 - `static T Background<T>(this T node, Signal<ColorToken> color)`: Sets the background colour to a theme token, resolved when the node paints.
 - `static T BackgroundInsideBorder<T>(this T node, bool inside)`: Stops the node's background at the inside of its border, so that the border shows what is behind the node, as WinUI's `BackgroundSizing = InnerBorderEdge` does; `false` fills under the border again.
+- `static T Below<T>(this T node, Node sibling)`: Places this node below `sibling` in a `Fuju.RelativePanelLayout`.
 - `static T Border<T>(this T node, Insets widths, Color color)`: Sets a border with a width per side, in direction-relative terms: the start width is on the left in left-to-right layout and on the right in right-to-left layout.
 - `static T Border<T>(this T node, Insets widths, ColorToken color)`: Sets a border with a width per side in a theme colour.
 - `static T Border<T>(this T node, Insets widths, Func<Color> color)`: Sets a border with a width per side, in direction-relative terms: the start width is on the left in left-to-right layout and on the right in right-to-left layout.
@@ -2124,6 +2169,7 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static T Enabled<T>(this T node, Func<bool> enabled)`: Enables or disables input for the node and everything inside it.
 - `static T Enabled<T>(this T node, Signal<bool> enabled)`: Enables or disables input for the node and everything inside it.
 - `static T Enabled<T>(this T node, bool enabled)`: Enables or disables input for the node and everything inside it.
+- `static T EndOf<T>(this T node, Node sibling)`: Places this node to the end of `sibling` in a `Fuju.RelativePanelLayout`.
 - `static T Enter<T>(this T node, Action<Style> from, MotionToken motion)`: Makes the node enter: when it is added to a window that is already showing (a `Show` branch, a `Dynamic` block's new subtree, a `For` or `List` item added to the source, or any insertion), it starts from the listed paint properties and animates to its own. A `List` item that is created because it scrolled into view does not enter.
 - `static T EnterTiming<T>(this T node, StyleProperties properties, Motion motion, TimeSpan delay)`: Times some properties of the entrance (`Modifiers.Enter`) differently from the rest, as a storyboard times each of its animations: a popup slides over 367 ms while it fades in over 83 ms after 83 ms (`delay`, a storyboard key frame's begin time). Later calls win for the properties they name.
 - `static T Exit<T>(this T node, Action<Style> to, MotionToken motion)`: Makes the node exit: when its `Show` branch, `Dynamic` subtree, or `For` or `List` item is removed, it stays, painted but out of reach of input and focus, while it animates to the listed paint properties, and is removed after. A `List` item that scrolls out of view goes at once.
@@ -2229,6 +2275,7 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static T Semantics<T>(this T node, Action<SemanticsBuilder> describe)`: Describes the node with a function, for what the other modifiers do not cover: a state, a value, a position in a set. It runs while an assistive technology is attached, after the node's behaviour has described it, and again whenever state it read changes; see `Accessibility.SemanticsBuilder`.
 - `static T Semantics<T>(this T node, ISemanticBehaviour behaviour)`: Attaches a behaviour object that describes the node to assistive technologies and carries out their requests (`SemanticAction.Increment` on a custom gauge, `SemanticAction.Expand` on a custom disclosure): for a control the application builds itself, which the other modifiers cannot fully describe.
 - `static T Span<T>(this T node, int columns, int rows)`: Makes the node span several grid columns or rows from its cell.
+- `static T StartOf<T>(this T node, Node sibling)`: Places this node to the start of `sibling` in a `Fuju.RelativePanelLayout`.
 - `static T Style<T>(this T node, Func<Style> style)`: Applies the shared style a tracked function picks, replacing the one it picked before as a whole (its properties, state layers and transitions): how a control's look follows its value, such as `.Style(() => IsChecked ? CheckedStyle : UncheckedStyle)`.
 - `static T Style<T>(this T node, Style style)`: Applies a shared style: its properties as if set by their modifiers here (later modifiers win), its state layers and transitions, its padding and cursor. The style is frozen and its layers are shared, not copied.
 - `static T TabStop<T>(this T node, Func<bool> isTabStop)`: Keeps a focusable node out of `Tab` order (`false`), or puts it back: it still takes focus from a press, from `Node.Focus` or from its control's arrow keys, and once it has focus, `Tab` moves on from it as from any stop. A radio group makes only its selected button a stop this way.
@@ -2291,6 +2338,19 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static TreeViewNode<T, TKey> Selects<T, TKey>(this TreeViewNode<T, TKey> tree, SelectionMode mode)`: Sets how many items can be selected, the tree keeping the selection.
 - `static TreeViewNode<T, TKey> Selects<T, TKey>(this TreeViewNode<T, TKey> tree, SelectionMode mode, Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select)`: Sets how many items can be selected and binds the selection to the application's state: the selected items' keys, replaced by a new set on every change.
 - `static TreeViewNode<T, TKey> TypeAheadText<T, TKey>(this TreeViewNode<T, TKey> tree, Func<T, string> text)`: Sets the text that type-ahead matches typed characters against; the item's `ToString()` by default.
+- `static ViewboxNode AlignItems(this ViewboxNode node, Align alignment)`: Sets how a viewbox places its scaled child inside its content box, on both axes.
+- `static ViewboxNode AlignItems(this ViewboxNode node, Align horizontal, Align vertical)`: Sets how a viewbox places its scaled child inside its content box, per axis.
+- `static ViewboxNode AlignItems(this ViewboxNode node, Func<Align> alignment)`: Sets how a viewbox places its scaled child inside its content box, on both axes.
+- `static ViewboxNode AlignItems(this ViewboxNode node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a viewbox places its scaled child inside its content box, on both axes.
+- `static ViewboxNode AlignItems(this ViewboxNode node, Signal<Align> alignment)`: Sets how a viewbox places its scaled child inside its content box, on both axes.
+- `static ViewboxNode Stretch(this ViewboxNode node, Func<Stretch> stretch)`: Sets how a viewbox scales its child to the available space (`Stretch.Uniform` by default; `Stretch.Fill` is not supported).
+- `static ViewboxNode Stretch(this ViewboxNode node, Func<bool> when, Stretch stretch, Stretch otherwise)`: Sets how a viewbox scales its child to the available space (`Stretch.Uniform` by default; `Stretch.Fill` is not supported).
+- `static ViewboxNode Stretch(this ViewboxNode node, Signal<Stretch> stretch)`: Sets how a viewbox scales its child to the available space (`Stretch.Uniform` by default; `Stretch.Fill` is not supported).
+- `static ViewboxNode Stretch(this ViewboxNode node, Stretch stretch)`: Sets how a viewbox scales its child to the available space (`Stretch.Uniform` by default; `Stretch.Fill` is not supported).
+- `static ViewboxNode StretchDirection(this ViewboxNode node, Func<StretchDirection> direction)`: Sets whether a viewbox may scale up, down, or both (`StretchDirection.Both` by default).
+- `static ViewboxNode StretchDirection(this ViewboxNode node, Func<bool> when, StretchDirection direction, StretchDirection otherwise)`: Sets whether a viewbox may scale up, down, or both (`StretchDirection.Both` by default).
+- `static ViewboxNode StretchDirection(this ViewboxNode node, Signal<StretchDirection> direction)`: Sets whether a viewbox may scale up, down, or both (`StretchDirection.Both` by default).
+- `static ViewboxNode StretchDirection(this ViewboxNode node, StretchDirection direction)`: Sets whether a viewbox may scale up, down, or both (`StretchDirection.Both` by default).
 - `static WrapLayout AlignItems(this WrapLayout node, Align alignment)`: Sets how a wrapping container's children are placed across their line.
 - `static WrapLayout AlignItems(this WrapLayout node, Func<Align> alignment)`: Sets how a wrapping container's children are placed across their line.
 - `static WrapLayout AlignItems(this WrapLayout node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a wrapping container's children are placed across their line.
@@ -2428,6 +2488,16 @@ An element of the interface tree. A node is created once and lives as long as it
 - `LayoutDirection ResolvedDirection { get; }`: The direction the node was laid out in, as of the last layout: its own `Node.FlowDirection` if it sets one, else its parent's, else its window's.
 - `Node AttachedFragment { get; }`: The first fragment attached to the node with `Node.AttachFragment`, if any.
 - `Node Parent { get; }`: The parent, or `null` for a root or a detached node.
+- `Node RelativeAbove { get; set; }`: Places this node above the given sibling in a `Fuju.RelativePanelLayout`, separated by row spacing.
+- `Node RelativeAlignBottomWith { get; set; }`: Aligns this node's bottom edge with the given sibling's bottom edge in a `Fuju.RelativePanelLayout`.
+- `Node RelativeAlignEndWith { get; set; }`: Aligns this node's end edge with the given sibling's end edge in a `Fuju.RelativePanelLayout`.
+- `Node RelativeAlignHorizontalCenterWith { get; set; }`: Aligns this node's horizontal centre with the given sibling's horizontal centre in a `Fuju.RelativePanelLayout`.
+- `Node RelativeAlignStartWith { get; set; }`: Aligns this node's start edge with the given sibling's start edge in a `Fuju.RelativePanelLayout`.
+- `Node RelativeAlignTopWith { get; set; }`: Aligns this node's top edge with the given sibling's top edge in a `Fuju.RelativePanelLayout`.
+- `Node RelativeAlignVerticalCenterWith { get; set; }`: Aligns this node's vertical centre with the given sibling's vertical centre in a `Fuju.RelativePanelLayout`.
+- `Node RelativeBelow { get; set; }`: Places this node below the given sibling in a `Fuju.RelativePanelLayout`, separated by row spacing.
+- `Node RelativeEndOf { get; set; }`: Places this node to the end of the given sibling in a `Fuju.RelativePanelLayout` (to the right in left-to-right layout, to the left in right-to-left layout), separated by the panel's column spacing.
+- `Node RelativeStartOf { get; set; }`: Places this node to the start of the given sibling in a `Fuju.RelativePanelLayout` (to the left in left-to-right layout, to the right in right-to-left layout), separated by the panel's column spacing.
 - `NodeColors ResolvedColors { get; }`: The colours the node paints with now: background, border and foreground (text and icons), with every token resolved against the theme in effect at the node (a subtree's `.Theme(...)` included) and the state styles of the states it is in (hovered, pressed, focused, disabled) applied, as they are once any transition has finished. For tests and diagnostics: Fuju.Testing reads it to check a look without comparing pixels.
 - `ReadOnlySpan<Node> Children { get; }`: The children, in paint order (back to front).
 - `Rect Bounds { get; }`: The rectangle occupied in the parent's coordinates, as of the last layout.
@@ -2450,6 +2520,12 @@ An element of the interface tree. A node is created once and lives as long as it
 - `bool IsRightToLeft { get; }`: Whether the last layout ran right to left.
 - `bool IsTabStop { get; }`: Whether `Tab` stops at the node now: it can take focus and is not left out of `Tab` (`.TabStop(false)`).
 - `bool IsVisible { get; set; }`: Whether the node is shown. A hidden node keeps its state and subtree but takes no space in layout, is not painted and is not hit by the pointer.
+- `bool RelativeAlignBottomWithPanel { get; set; }`: Aligns this node's bottom edge with the panel's content bottom edge in a `Fuju.RelativePanelLayout`.
+- `bool RelativeAlignEndWithPanel { get; set; }`: Aligns this node's end edge with the panel's content end edge in a `Fuju.RelativePanelLayout`.
+- `bool RelativeAlignHorizontalCenterWithPanel { get; set; }`: Centres this node horizontally inside the panel's content box in a `Fuju.RelativePanelLayout`.
+- `bool RelativeAlignStartWithPanel { get; set; }`: Aligns this node's start edge with the panel's content start edge in a `Fuju.RelativePanelLayout`.
+- `bool RelativeAlignTopWithPanel { get; set; }`: Aligns this node's top edge with the panel's content top edge in a `Fuju.RelativePanelLayout`.
+- `bool RelativeAlignVerticalCenterWithPanel { get; set; }`: Centres this node vertically inside the panel's content box in a `Fuju.RelativePanelLayout`.
 - `float BackdropBlurRadius { get; set; }`: The standard deviation, in logical pixels, of a Gaussian blur of what is drawn behind the node, shown inside the node's bounds and corner radii, under its own background and content (an acrylic surface). Zero, the default, blurs nothing.
 - `float FixedAspectRatio { get; set; }`: The width-to-height ratio the node keeps, or `Single.NaN` (the default) for none.
 - `float FixedHeight { get; set; }`: A fixed height, or `Single.NaN` to size to the content. Clamped by the parent's constraints.
@@ -2935,6 +3011,23 @@ Four per-corner radii in direction-relative terms: top-start, top-end, bottom-en
 
 - `static bool operator !=(RelativeCornerRadii left, RelativeCornerRadii right)`: Whether two sets of radii differ.
 - `static bool operator ==(RelativeCornerRadii left, RelativeCornerRadii right)`: Whether two sets of radii are equal.
+
+
+## RelativePanelLayout
+
+`sealed class RelativePanelLayout : Layout`
+
+A container that positions and sizes its children using constraints relative to sibling nodes and the panel's own edges. Created with `UI.RelativePanel`.
+
+**Properties**
+
+- `float ColumnSpacing { get; set; }`: The horizontal space between adjacent siblings placed by `StartOf` or `EndOf`, in logical pixels.
+- `float RowSpacing { get; set; }`: The vertical space between adjacent siblings placed by `Above` or `Below`, in logical pixels.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+- `void Add(Node child)`: Appends a child.
 
 
 ## RepeatBehaviour
@@ -3489,6 +3582,19 @@ How an image fills its node's content box. The names and meanings are WinUI's `S
 - `None`: At its natural size, aligned in the box; what does not fit is cut off.
 - `Uniform`: Scaled, keeping its aspect ratio, to the largest size that fits; aligned in the space left.
 - `UniformToFill`: Scaled, keeping its aspect ratio, to the smallest size that covers the box; aligned, and cut off where it overflows.
+
+
+## StretchDirection
+
+`enum StretchDirection`
+
+Which way a `Fuju.ViewboxNode` may scale its child relative to its natural size.
+
+**Fields**
+
+- `Both`: Scales both up and down to fit the space.
+- `DownOnly`: Scales only down to fit smaller space; never grows above natural size.
+- `UpOnly`: Scales only up to fill larger space; never shrinks below natural size.
 
 
 ## SystemMenuBar
@@ -4363,6 +4469,7 @@ Factory functions for asynchronous work: `Await`.
 - `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, params MenuEntry[] items)`: An entry that opens a submenu: under the pointer after a short rest, or with `Enter`, `Space` or the arrow pointing to the end.
 - `static PopupNode ShowPopup(Func<bool> when, Func<Node> content, PopupOptions options)`: Shows a popup while a condition holds: content of its own beside an anchor (the enclosing node, by default), on a surface that may extend past the window. It opens when the condition becomes true and is torn down, with its state, when it becomes false; see `Fuju.PopupNode` for focus, keyboard and dismissal.
 - `static RadioMenuFlyoutItemEntry RadioMenuFlyoutItem(string text, Func<bool> isSelected, Action select, VectorPath icon, string accelerator, Func<bool> isEnabled)`: A menu item of a group of which one is selected, bound as `RadioButton` is.
+- `static RelativePanelLayout RelativePanel(params ReadOnlySpan<Node> children)`: A container that places and sizes its children relative to its own edges and to sibling nodes.
 - `static RowLayout Row(params ReadOnlySpan<Node> children)`: A container that places its children from the start edge to the end edge: left to right, or right to left in mirrored layout.
 - `static ScrollViewNode ScrollView(Node content, ScrollAxes axes)`: A scrolling container that shows its content through a clipped viewport. It scrolls where its own size is limited, so give it `.Grow()` in a column or a fixed size.
 - `static ShowNode Show(Func<bool> when, Func<Node> then, Func<Node> otherwise)`: Shows a subtree while a condition holds. It is created when the condition becomes true and destroyed, with its state, when it becomes false.
@@ -4386,6 +4493,7 @@ Factory functions for asynchronous work: `Await`.
 - `static ToggleMenuFlyoutItemEntry ToggleMenuFlyoutItem(string text, Func<bool> isChecked, Action<bool> setChecked, VectorPath icon, string accelerator, Func<bool> isEnabled)`: A menu item with a check mark, bound as `CheckBox` is.
 - `static TreeViewNode<T, TKey> TreeView<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, CancellationToken, Task<IEnumerable<T>>> loadChildren, Func<T, Node> content, Func<T, bool> hasChildren)`: A tree whose children are loaded asynchronously, the first time an item is expanded, with a progress ring under it meanwhile; see `UI.TreeView`.
 - `static TreeViewNode<T, TKey> TreeView<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, IEnumerable<T>> children, Func<T, Node> content, Func<T, bool> hasChildren)`: A tree: WinUI's `TreeView` over a keyed hierarchy, creating only the rows in or near view (a lazy list of the visible rows, `Fuju.HierarchyListNode`), so that it stays fast over millions of items.
+- `static ViewboxNode Viewbox(Node child)`: A container that scales its single child uniformly to fit the space it is given, keeping its aspect ratio.
 - `static WindowNode ShowWindow(Func<bool> when, Window window, Action closed)`: Shows a desktop window while a condition holds: it opens when the condition becomes true and closes, with its tree, when it becomes false, when this node leaves the tree, or when the window that declares it closes. See `Fuju.WindowNode`.
 - `static WrapLayout Wrap(params ReadOnlySpan<Node> children)`: A container that places its children from the start edge and wraps them onto new lines when they no longer fit; `.Orientation(Orientation.Vertical)` flows top to bottom instead.
 
@@ -4502,6 +4610,28 @@ An immutable vector shape: contours of straight lines and quadratic and cubic BÃ
 - `static VectorPath FromEncodedColor(ReadOnlySpan<byte> data, Rect viewBox, bool mirroredWhenRightToLeft)`: Decodes a multi-colour or gradient vector path from the compact encoding written by `tools/icons/fluent-icons.cs`, on `viewBox`.
 - `static VectorPath FromEncodedColor(ReadOnlySpan<byte> data, float viewBoxSize, bool mirroredWhenRightToLeft)`: Decodes a multi-colour or gradient vector path from the compact encoding written by `tools/icons/fluent-icons.cs`, on a square view box of `viewBoxSize`.
 - `static VectorPath Parse(string data, FillRule fillRule)`: Parses SVG path data, such as `"M4 8l3 3 5-6"`.
+
+
+## ViewboxNode
+
+`sealed class ViewboxNode : Node`
+
+A container that scales its single child uniformly to the space it is given. Created with `UI.Viewbox`.
+
+**Properties**
+
+- `Align HorizontalContentAlignment { get; set; }`: How the scaled child is placed horizontally in the content box: start, centre or end, following the layout direction. `Align.Center` by default; `Align.Stretch` centres.
+- `Align VerticalContentAlignment { get; set; }`: How the scaled child is placed vertically in the content box. `Align.Center` by default; `Align.Stretch` centres.
+- `Node Child { get; set; }`: The single child scaled by this viewbox, or `null` for none.
+- `Stretch StretchMode { get; set; }`: How the child is scaled to the available space. `Stretch.Uniform` by default; `Stretch.Fill` is not supported because a viewbox scales uniformly.
+- `StretchDirection StretchDirectionMode { get; set; }`: Whether the child may scale up, down, or both. `StretchDirection.Both` by default.
+- `float AppliedScale { get; }`: The uniform scale factor computed by the last layout pass.
+
+**Methods**
+
+- `protected override Node HitTestChildren(float lx, float ly)`: (Inherited documentation.)
+- `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
+- `protected override void PaintChildren(PaintContext context)`: (Inherited documentation.)
 
 
 ## Window

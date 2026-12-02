@@ -41,9 +41,6 @@ WinUI 3 controls not yet in the core or `Fuju.Fluent`:
 - **`SelectorBar`.** A row of text items with an indicator under the selected one, switching between a few views.
 - **`SplitView`.** A pane beside the content, shown inline, over it or reduced to icons, opened and closed by the
   application.
-- **`RelativePanel`.** A container that places each child relative to the panel or to its siblings: beside, above,
-  below, aligned with their edges or centres.
-- **`Viewbox`.** Scales its one child uniformly to the space it is given.
 - **Absolute positioning.** A container that places each child at given coordinates, as WinUI's `Canvas` panel does.
 - **`SemanticZoom`.** Two views of one grouped collection, the items and an index of their groups, switched by a
   pinch, `Control` and the wheel, or a group header.
