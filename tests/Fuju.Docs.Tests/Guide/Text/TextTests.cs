@@ -254,6 +254,25 @@ public sealed class TextTests
     }
 
     [TestMethod]
+    public void AJoinedAreaSelectsOnItsOwnAndWithThePageAroundIt()
+    {
+        using (var ui = UITest.Mount(() => new Note("Shopping", "Eggs and flour.")))
+        {
+            SelectionArea area = SelectionArea.Of(ui.FindByText("Shopping"))!;
+            area.SelectAll();
+            Assert.AreEqual("Shopping\nEggs and flour.", area.GetText());
+        }
+
+        using (var ui = UITest.Mount(() => new NotesPage()))
+        {
+            SelectionArea area = SelectionArea.Of(ui.FindByText("Today"))!;
+            Assert.AreSame(area, SelectionArea.Of(ui.FindByText("Shopping")));
+            area.SelectAll();
+            Assert.AreEqual("Today\nShopping\nEggs and flour.\nTomorrow", area.GetText());
+        }
+    }
+
+    [TestMethod]
     public void ASelectionThroughAListCopiesTheMessagesOutOfView()
     {
         var messages = new StateList<ChatMessage>();

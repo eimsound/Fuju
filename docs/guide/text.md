@@ -431,6 +431,34 @@ Some text inside an area stays out of it:
 - a subtree marked `.SelectionArea(false)`;
 - a `.SelectionArea()` inside another, which has a selection of its own that the outer one passes over.
 
+Content that should be selectable wherever it is put, as a component's is, takes
+`.SelectionArea(SelectionAreaMode.Joined)`: where no area is around it, it is an area of its own; inside an area it
+is part of that one, so a drag runs from the text before it through it and out again, and select-all and copy take
+it with the rest. Its `.SelectionContent(...)` (below) supplies its part of the copy in either place. It is what
+`.Selectable()` is for a single text.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Selection.cs#joined -->
+```csharp
+public sealed class Note(string title, string body) : Component
+{
+    // Selectable on its own, and part of the page's selection where the page has one.
+    protected override Node Build() =>
+        Column(Text(title).FontSize(20), Text(body).Wrap())
+            .SelectionArea(SelectionAreaMode.Joined);
+}
+
+public sealed class NotesPage : Component
+{
+    protected override Node Build() =>
+        Column(
+            Text("Today"),
+            new Note("Shopping", "Eggs and flour."),
+            Text("Tomorrow")
+        ).SelectionArea();
+}
+```
+<!-- endsnippet -->
+
 `.Selectable()` text inside an area is simply part of it. A drag held beyond the edge of a scroll view inside the
 area scrolls it, faster the further the pointer is, and the selection follows. The area takes focus when it is
 pressed but is not a `Tab` stop unless it has `.TabStop(true)`, and it shows the text cursor over its text only.
@@ -540,6 +568,9 @@ public sealed class Conversation(StateList<ChatMessage> messages) : Component
   It must return what the item copies as: its texts in order, with a line break between two. Every wholly selected
   item is copied through it, on screen or not, so the copy does not depend on where the list is scrolled; the two
   items the selection starts and ends in part-way are still built and cut at their positions.
+  `.SelectionItemContent((item, content) => ...)` does the same for items that copy with other formats too: it
+  writes the item's text with `content.Append` and adds to a format with `content.Set(type, content.Get(type) + ...)`,
+  as the `.SelectionContent(...)` provider in the item's template does for a built item.
 - **Select-all** selects from the first item's start to the last item's end without building any item.
 - **The source changing.** Items added or removed between the ends join or leave the selection; adding items
   elsewhere changes nothing. An end whose item is removed moves to the nearest item left inside the selection (the

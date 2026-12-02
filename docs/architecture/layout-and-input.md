@@ -199,7 +199,8 @@ Nodes are not recycled: state belongs in the data, not in the item nodes.
 - **Text selection.** A selection area holds its ends in a list by item index, not by node, and is told of source
   changes and of the list leaving through the internal `ListSelection` hook. `BuildDetached` builds an item that is
   not materialised in a scope of its own, without mounting or laying it out, for a copy to read;
-  `.SelectionText(...)` (`SelectionTextAt`) gives a whole item's text from its data instead. `ItemsTakePresses` marks
+  `.SelectionText(...)` and `.SelectionItemContent(...)` (`AppendSelectionOf`) give a whole item's text, or its text
+  and other formats, from its data instead. `ItemsTakePresses` marks
   a list whose rows are controls (a table's, a tree's), which an area passes over. See "Selection" in
   [`text.md`](text.md).
 - **Allocation and layout cost.** Scrolling within the created range allocates nothing, along or across the axis

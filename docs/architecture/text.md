@@ -217,9 +217,10 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
 - **Membership.** A node's area is the nearest one above it (`SelectionArea.Of`, `FindArea` in
   `SelectionArea.Tree.cs`); the walk stops at a subtree marked `.SelectionArea(false)` and at a node that takes
   presses (an `ITextInputTarget`, a following pointer tracker, a click), so the text of buttons, links and text boxes
-  (with their header and help text) is not an area's. An area of one makes way for an area around it: selectable
-  text inside an area is a member and delegates its presses and keys to that area. A nested `.SelectionArea()` is an
-  area of its own that the outer one passes over. There is no registry: the selection is two endpoints
+  (with their header and help text) is not an area's. A joining area (`.Selectable()`'s area of one, or a
+  container's `.SelectionArea(SelectionAreaMode.Joined)`) makes way for an area around it: what is inside it is a
+  member of that area, to which it delegates its presses and keys (`Effective`); where only joining areas are above a
+  node, the outermost is its area. A nested `.SelectionArea()` is an area of its own that the outer one passes over. There is no registry: the selection is two endpoints
   (`SelectionEndpoint`) held by the area, and its order is the tree's. Outside lazy lists an endpoint is a participant
   and an offset in it; inside one it is held by item (below).
 - **Participants.** A `TextNode` takes part by being in an area; any node takes part with
@@ -257,7 +258,7 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
     indices are followed while that list is built. An area recolours its participants only when an end moved or the
     order of items changed; an append changes nothing.
   - **Copy** walks items by index (`EmitList`). A wholly selected item is copied through the list's
-    `.SelectionText(...)` when there is one, on screen or not, so the result does not depend on the scroll position.
+    `.SelectionText(...)` or `.SelectionItemContent(...)` (`ListNode.AppendSelectionOf`) when there is one, on screen or not, so the result does not depend on the scroll position.
     Otherwise a live item is read in place, and an item that is not built is built off-screen: `ListNode.BuildDetached`
     runs the template in a new scope under the list, builds its components without mounting them
     (`Component.BuildDetached`), the same unit walk and `.SelectionContent` providers read it, and the scope is

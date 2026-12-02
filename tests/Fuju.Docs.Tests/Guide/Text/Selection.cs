@@ -50,6 +50,26 @@ public sealed class Palette : Component
 }
 // endsnippet: participant
 
+// snippet: joined
+public sealed class Note(string title, string body) : Component
+{
+    // Selectable on its own, and part of the page's selection where the page has one.
+    protected override Node Build() =>
+        Column(Text(title).FontSize(20), Text(body).Wrap())
+            .SelectionArea(SelectionAreaMode.Joined);
+}
+
+public sealed class NotesPage : Component
+{
+    protected override Node Build() =>
+        Column(
+            Text("Today"),
+            new Note("Shopping", "Eggs and flour."),
+            Text("Tomorrow")
+        ).SelectionArea();
+}
+// endsnippet: joined
+
 // snippet: content
 public sealed class Recipe : Component
 {
