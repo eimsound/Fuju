@@ -1,61 +1,19 @@
 <Project Sdk="MSTest.Sdk">
 
   <!--
-    Tests of Fuju.Web, in two kinds:
-
-    - Logic tests (Input/, Graphics/, Build/) run in this process on the Mac, against Fuju.Web.dll, whose native
-      imports bind only in a browser and are never called here.
-    - Browser tests (Browser/) drive real browsers through their own automation protocols (Chrome DevTools
-      Protocol, WebDriver BiDi for Zen/Firefox) with temporary profiles, against tests/Fuju.Web.TestApp served
-      by a local static server. Assertions run here; the page renders, reads back and records events. Building
-      this project publishes the test application first (Release; ahead-of-time compiled unless
-      FujuWebTestAot=false), into artifacts/fuju-web-tests.
-
-    Which browsers: FUJU_WEB_BROWSERS (comma-separated: chrome, zen, zen-window; default "chrome,zen").
-    zen-window opens a visible Zen window, the only Zen mode with WebGPU. Safari needs "Allow remote automation"
-    (Safari Settings, Developer), which a test must not switch on in the user's own Safari; its rows report
-    inconclusive until it is on.
+    Tests of Fuju.Web that need no browser: they run in this process against Fuju.Web.dll, whose native imports bind
+    only in a browser and are never called here. Input/ covers the translation of browser input events to the
+    platform contract; Build/ the entry point the [Main] generator calls.
   -->
 
   <PropertyGroup>
     <PublishAot>true</PublishAot>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <FujuWebTestAot Condition="'$(FujuWebTestAot)' == ''">true</FujuWebTestAot>
-    <_FujuWebTestAppOutput>$(ArtifactsPath)/fuju-web-tests/testapp-$(FujuWebTestAot)/</_FujuWebTestAppOutput>
-    <_FujuWebTestPivot>release_aot-$(FujuWebTestAot)</_FujuWebTestPivot>
-    <_FujuWebCounterOutput>$(ArtifactsPath)/fuju-web-tests/counter-$(FujuWebTestAot)/</_FujuWebCounterOutput>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/Fuju.Web/Fuju.Web.csproj" />
     <ProjectReference Include="../../src/Fuju/Fuju.csproj" />
   </ItemGroup>
-
-  <!--
-    The test application, published for the browser tests; its location is compiled into the tests. Each mode has its
-    own intermediate and output directories (ArtifactsPivots): sharing them mixed ahead-of-time and interpreted
-    builds' outputs in one publish.
-  -->
-  <Target Name="FujuWebPublishTestApp" BeforeTargets="CoreCompile" Condition="'$(FujuWebSkipTestApp)' != 'true'">
-    <MSBuild Projects="../Fuju.Web.TestApp/Fuju.Web.TestApp.csproj" Targets="Restore" Properties="Configuration=Release;RunAOTCompilation=$(FujuWebTestAot);ArtifactsPivots=$(_FujuWebTestPivot);_FujuRestore=true" />
-    <MSBuild Projects="../Fuju.Web.TestApp/Fuju.Web.TestApp.csproj" Targets="Publish"
-             Properties="Configuration=Release;RunAOTCompilation=$(FujuWebTestAot);ArtifactsPivots=$(_FujuWebTestPivot);PublishDir=$(_FujuWebTestAppOutput)" />
-    <MSBuild Projects="../Fuju.Web.Counter/Fuju.Web.Counter.csproj" Targets="Restore" Properties="Configuration=Release;RuntimeIdentifier=browser-wasm;RunAOTCompilation=$(FujuWebTestAot);ArtifactsPivots=$(_FujuWebTestPivot);_FujuRestore=true" />
-    <MSBuild Projects="../Fuju.Web.Counter/Fuju.Web.Counter.csproj" Targets="Publish"
-             Properties="Configuration=Release;RuntimeIdentifier=browser-wasm;RunAOTCompilation=$(FujuWebTestAot);ArtifactsPivots=$(_FujuWebTestPivot);PublishDir=$(_FujuWebCounterOutput)" />
-  </Target>
-
-  <Target Name="FujuWebTestPaths" BeforeTargets="CoreCompile">
-    <PropertyGroup>
-      <_FujuWebTestPathsFile>$(IntermediateOutputPath)TestPaths.g.cs</_FujuWebTestPathsFile>
-      <_FujuRepositoryRootForTests>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</_FujuRepositoryRootForTests>
-    </PropertyGroup>
-    <WriteLinesToFile File="$(_FujuWebTestPathsFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
-                      Lines="namespace Fuju.Web.Tests%3B;internal static class TestPaths { public const string TestApp = @&quot;$(_FujuWebTestAppOutput)wwwroot&quot;%3B public const string Counter = @&quot;$(_FujuWebCounterOutput)wwwroot&quot;%3B public const string Repository = @&quot;$(_FujuRepositoryRootForTests)&quot;%3B public const bool Aot = $(FujuWebTestAot)%3B }" />
-    <ItemGroup>
-      <Compile Include="$(_FujuWebTestPathsFile)" />
-      <FileWrites Include="$(_FujuWebTestPathsFile)" />
-    </ItemGroup>
-  </Target>
 
 </Project>

@@ -12,14 +12,13 @@ public sealed class InternalsAccessTests
 {
     /// <summary>
     /// The projects under tests/ and tools/ that build against the public API only, as an application does: the
-    /// tests of Fuju.Testing (an application's view of the framework) and the browser projects (tests/Fuju.Web.Counter, whose assembly is Counter; the browser
-    /// test application and its tests, which see Fuju.Web's internals but not the core's). Every other project there is
-    /// listed in Fuju.csproj.
+    /// tests of Fuju.Testing (an application's view of the framework) and the tests of Fuju.Web, which see Fuju.Web's
+    /// internals but not the core's. Every other project there is listed in Fuju.csproj.
     /// </summary>
     private static readonly string[] PublicApiOnly =
     [
         "Fuju.Testing.Tests", "Fuju.Testing.Gpu.Tests", "Fuju.Packaging.Tests", "Fuju.Docs.Tests",
-        "Counter", "Fuju.Web.TestApp", "Fuju.Web.Tests",
+        "Fuju.Web.Tests",
     ];
 
     /// <summary>The assemblies an application references or ships with.</summary>

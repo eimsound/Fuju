@@ -5,7 +5,7 @@ namespace Fuju.Web.Tests.Build;
 /// <summary>
 /// The shape the [Main] generator's browser entry point calls (src/Fuju.Generators/EntryPoint, kind Browser:
 /// <c>Task&lt;int&gt; Main() =&gt; global::Fuju.Web.WebPlatform.RunAsync(new App())</c>), checked against the real
-/// type. The generator's own tests compile against a fake; tests/Fuju.Web.Counter compiles the real thing.
+/// type. The generator's own tests compile against a fake.
 /// </summary>
 [TestClass]
 public sealed class EntryPointShapeTests

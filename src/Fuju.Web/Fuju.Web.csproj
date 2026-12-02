@@ -14,7 +14,6 @@
   <ItemGroup>
     <ProjectReference Include="../Fuju/Fuju.csproj" />
     <InternalsVisibleTo Include="Fuju.Web.Tests" />
-    <InternalsVisibleTo Include="Fuju.Web.TestApp" />
   </ItemGroup>
 
   <ItemGroup>
