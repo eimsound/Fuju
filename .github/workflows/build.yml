@@ -10,11 +10,10 @@ on:
     branches: [main]
   pull_request:
 
-# A pull request's newer push cancels its older run; on main a run always finishes, and of the pushes made meanwhile
-# only the newest waits for it.
+# A pull request's newer push cancels its older run; on main every push's run starts at once and finishes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 env:
   DOTNET_NOLOGO: 1
@@ -45,15 +44,26 @@ jobs:
       options: --cap-add=SYS_NICE
     timeout-minutes: 60
     steps:
-      # The image's own packages brought up to date first, so that what is installed matches them (zstd and libzstd).
+      # The image's own packages brought up to date first, so that what is installed matches them (zstd and libzstd);
+      # Git, so that the checkout is a repository.
+      - name: Update the image's packages
+        run: dnf -y -q upgrade && dnf -y -q install git
+
+      - uses: actions/checkout@v4
+
+      # The downloaded packages, kept by the install below; a package the mirrors have since updated is downloaded anew.
+      - uses: actions/cache@v4
+        with:
+          path: /var/cache/libdnf5/*/packages
+          key: dnf-${{ matrix.arch }}-${{ hashFiles('.github/workflows/build.yml') }}
+
       # The native library's build (clang, libclang for bindgen), the Native AOT link (clang, lld, zlib), the tests'
       # C probes (gcc, the -devel headers), what the tests run against (Mesa's software Vulkan and GL, the compositors
       # and X servers, their tools, D-Bus, AT-SPI, the input methods, the portal, fonts) and the delivery check's tools.
       - name: Install the system packages
         run: |
-          dnf -y -q upgrade
-          dnf -y -q install --setopt=install_weak_deps=False \
-            git tar zstd gzip which procps-ng diffutils \
+          dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
+            tar zstd gzip which procps-ng diffutils \
             clang lld llvm clang-devel gcc glibc-devel zlib-devel libicu libicu-devel \
             wayland-devel wayland-protocols-devel libxcb-devel libX11-devel libxkbcommon-devel libxkbcommon-x11-devel \
             libXcursor-devel libXi-devel \
@@ -67,8 +77,6 @@ jobs:
             google-noto-sans-cjk-fonts google-noto-sans-thai-fonts google-noto-color-emoji-fonts \
             google-noto-sans-math-fonts dejavu-sans-fonts liberation-sans-fonts \
             desktop-file-utils appstream flatpak-builder python3
-
-      - uses: actions/checkout@v4
 
       # The container runs as root over a checkout the runner's user owns, which Git refuses to read without this; the
       # delivery check reads the repository's commit.
