@@ -70,6 +70,11 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      # The container runs as root over a checkout the runner's user owns, which Git refuses to read without this; the
+      # delivery check reads the repository's commit.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -198,10 +203,12 @@ jobs:
           artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
 
       # The notices check of the delivery check reads the licences of the native library's crates from Cargo's
-      # registry, which a native library restored from the cache did not fill.
+      # registry, which a native library restored from the cache did not fill; the crates include the fetched sources.
       - name: Fetch the native library's crates
         if: matrix.part == 'delivery check'
-        run: cd native && cargo fetch --locked
+        run: |
+          sh native/fetch.sh
+          cd native && cargo fetch --locked
 
       - name: Delivery check
         if: matrix.part == 'delivery check'
