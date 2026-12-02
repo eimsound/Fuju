@@ -36,6 +36,12 @@ internal sealed class NodeInput
     /// <summary>Whether <see cref="Cursor"/> came from the style a tracked <c>.Style(() =&gt; ...)</c> picked, which the node's own cursor replaces.</summary>
     public bool VariantCursor;
     public CursorShape Cursor;
+
+    /// <summary>
+    /// Where <see cref="Cursor"/> applies, when not everywhere over the node: a selection area shows the text cursor only
+    /// over the text it selects. Elsewhere the cursor of the node's ancestors applies.
+    /// </summary>
+    public CursorCondition? CursorCondition;
     public int FocusOrder;
 
     /// <summary>Focusable, but not a stop of <c>Tab</c> unless it has focus already (see <c>.TabStop(false)</c>).</summary>
@@ -138,6 +144,13 @@ internal sealed class NodeInput
             LastShortcut.Next = shortcut;
         LastShortcut = shortcut;
     }
+}
+
+/// <summary>Decides whether a node's cursor applies over the node the pointer is on; see <see cref="NodeInput.CursorCondition"/>.</summary>
+internal abstract class CursorCondition
+{
+    /// <summary>Whether <paramref name="owner"/>'s cursor applies over <paramref name="source"/>, a node inside it.</summary>
+    public abstract bool Applies(Node source, Node owner);
 }
 
 /// <summary>One shortcut registered on a node.</summary>

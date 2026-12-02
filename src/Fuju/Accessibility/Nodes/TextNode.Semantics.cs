@@ -3,7 +3,8 @@ using Fuju.Typography;
 
 namespace Fuju;
 
-// Text is a label whose value is its text; selectable text also exposes its lines and its selection.
+// Text is a label whose value is its text; text in a selection area (or selectable on its own) also exposes its lines
+// and its part of the selection, and takes a selection inside it.
 public sealed partial class TextNode
 {
     private SelectableTextSource? _semanticSource;
@@ -14,13 +15,16 @@ public sealed partial class TextNode
     internal override string? SemanticText => Content;
 
     internal override SemanticTextSource? SemanticTextLayout =>
-        _behavior is SelectableText ? _semanticSource ??= new SelectableTextSource(this) : null;
+        SelectionBehavior is not null ? _semanticSource ??= new SelectableTextSource(this) : null;
+
+    /// <summary>The text's part in selection, created for text inside a selection area that has none yet; null outside one.</summary>
+    private SelectableText? SelectionBehavior => (_behavior ?? TextMembership.Installed?.Join(this)) as SelectableText;
 
     /// <inheritdoc/>
     protected internal override void DescribeSemantics(SemanticsBuilder semantics)
     {
         semantics.Value(Content);
-        if (_behavior is SelectableText selectable)
+        if (SelectionBehavior is { } selectable)
         {
             semantics.TextSelection(selectable.Anchor, selectable.Caret).Actions(SemanticActions.SetTextSelection);
             semantics.TextDirection(ResolvedDirectionIsRightToLeft());
@@ -30,7 +34,7 @@ public sealed partial class TextNode
     /// <inheritdoc/>
     protected internal override bool PerformSemanticAction(in SemanticActionRequest request)
     {
-        if (request.Action != SemanticAction.SetTextSelection || _behavior is not SelectableText selectable)
+        if (request.Action != SemanticAction.SetTextSelection || SelectionBehavior is not { } selectable)
             return false;
         int length = Content.Length;
         selectable.Select(Math.Clamp(request.SelectionAnchor, 0, length), Math.Clamp(request.SelectionFocus, 0, length));

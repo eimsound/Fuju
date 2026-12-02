@@ -1,10 +1,8 @@
-using Fuju.Platform;
-
 namespace Fuju.Typography;
 
 /// <summary>
-/// What a modifier adds to a <see cref="TextNode"/> beyond showing text (selection, for now). The node calls it only
-/// through this abstract type, so an application that never makes text selectable carries none of the code.
+/// What a text node's part in a selection adds to it beyond showing text: its layers and its selected range. The node
+/// calls it only through this abstract type, so an application that never selects text carries none of the code.
 /// </summary>
 internal abstract class TextBehavior
 {
@@ -33,23 +31,29 @@ internal abstract class TextBehavior
     {
     }
 
-    public virtual void PointerPressed(in PointerEvent pointerEvent)
+    /// <summary>The node entered a window's tree.</summary>
+    public virtual void OnMount()
     {
     }
 
-    public virtual void PointerMoved(Point position)
-    {
-    }
-
-    public virtual void PointerReleased(Point position)
-    {
-    }
-
-    public virtual void PointerCancelled()
-    {
-    }
-
+    /// <summary>The node is leaving its window's tree; it is still in its parent.</summary>
     public virtual void OnUnmount()
     {
     }
+}
+
+/// <summary>
+/// How text that has no behaviour learns that it is in a selection area: installed when the first area is created, so
+/// that text in an application without one checks one static field when it mounts.
+/// </summary>
+internal abstract class TextMembership
+{
+    /// <summary>The membership of the selection areas, once one exists.</summary>
+    public static TextMembership? Installed { get; set; }
+
+    /// <summary>A text without a behaviour entered a tree: it takes its part of a selection around it, if there is one.</summary>
+    public abstract void Mounted(TextNode text);
+
+    /// <summary>The behaviour of a text inside a selection area, created if it has none; null for text in no area.</summary>
+    public abstract TextBehavior? Join(TextNode text);
 }

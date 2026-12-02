@@ -1,83 +1,99 @@
 using Fuju.Editing;
 using Fuju.Graphics;
-using Fuju.Input;
-using Fuju.Platform;
-using Fuju.Styling;
 using Fuju.Theming;
 using Fuju.Typography;
 
 namespace Fuju;
 
 /// <summary>
-/// Makes a <see cref="TextNode"/>'s text selectable (<c>.Selectable()</c>): drag to select, double-click for a word,
-/// triple-click for a paragraph, shift-click to extend, the keyboard to extend and copy. The glyphs move to a layer of
-/// their own and the selection is drawn by another above them, so that a selection that moves repaints only its
-/// layer.
+/// A text node's part in the selection of the <see cref="SelectionArea"/> it is in (a <c>.SelectionArea()</c> around it,
+/// or its own with <c>.Selectable()</c>): the range of its text that is selected, and the layers that draw it. The
+/// first time part of the text is selected its glyphs move to a layer of their own and the selection is drawn by
+/// another above them, so that a selection that moves repaints only that layer; text never selected keeps no layers.
 /// </summary>
 internal sealed class SelectableText : TextBehavior
 {
-    private readonly GlyphLayerNode _glyphs;
-    private readonly SelectionLayerNode _selection;
+    private GlyphLayerNode? _glyphs;
+    private SelectionLayerNode? _selection;
+    private int _start;
+    private int _end;
     private int _anchor;
     private int _caret;
-    private int _granularity;
-    private int _dragStart;
-    private int _dragEnd;
-    private bool _dragging;
-
-    public SelectableText()
-    {
-        _glyphs = new GlyphLayerNode(this);
-        _selection = new SelectionLayerNode(this);
-    }
 
     public override Node? GlyphLayer => _glyphs;
 
     public override TextBreaker? Breaker => UnicodeTextBreaker.Instance;
 
-    public int SelectionStart => Math.Min(_anchor, _caret);
+    /// <summary>The area that last gave the text a part of its selection or an end of it, while it has one.</summary>
+    internal SelectionArea? Area { get; set; }
 
-    public int SelectionEnd => Math.Max(_anchor, _caret);
+    /// <summary>The start of the selected range.</summary>
+    public int SelectionStart => _start;
 
-    public string SelectedText => Owner.TextIn(SelectionStart, SelectionEnd);
+    /// <summary>The end of the selected range.</summary>
+    public int SelectionEnd => _end;
 
-    internal SelectionLayerNode SelectionLayer => _selection;
+    /// <summary>The selected text.</summary>
+    public string SelectedText => Owner.TextIn(_start, _end);
 
-    public override void Attach(TextNode owner)
-    {
-        base.Attach(owner);
-        owner.AddLayer(_glyphs, front: false);
-        owner.AddLayer(_selection, front: true);
-        NodeInput input = NodeInput.Of(owner);
-        input.Focusability = Focusability.Focusable;
-        // Not a Tab stop, as WinUI's selectable TextBlock is not (TextBlock is no Control and takes focus only for the
-        // selection a press makes); .TabStop(true) makes it one, in either order.
-        if (!input.TabStopSet)
-            input.SkipsTab = true;
-        NodeInput.AddBehaviorKeyDown(owner, OnKeyDown);
-        input.HasCursor = true;
-        input.Cursor = CursorShape.Text;
-        owner.InvalidateTextPaint();
-    }
+    /// <summary>Where the selection started in this text (it stays when extended), for accessibility.</summary>
+    public int Anchor => _anchor;
 
+    /// <summary>Where the selection ends in this text: the caret, for accessibility.</summary>
+    public int Caret => _caret;
+
+    /// <summary>The layer that draws the selection, created the first time part of the text is selected.</summary>
+    internal SelectionLayerNode SelectionLayer => _selection!;
+
+    private int Length => Owner.Content.Length;
+
+    /// <summary>Selects from <paramref name="anchor"/> to <paramref name="caret"/> in this text, through the area it is in.</summary>
     public void Select(int anchor, int caret)
     {
-        int length = Owner.Content.Length;
+        if (SelectionArea.Of(Owner) is { } area)
+            area.SelectIn(Owner, anchor, caret);
+    }
+
+    /// <summary>Sets the selected range and where the selection's ends are in this text, as its area computed them.</summary>
+    internal void SetRange(int start, int end, int anchor, int caret)
+    {
+        int length = Length;
+        start = Math.Clamp(start, 0, length);
+        end = Math.Clamp(end, start, length);
         anchor = Math.Clamp(anchor, 0, length);
         caret = Math.Clamp(caret, 0, length);
-        if (anchor == _anchor && caret == _caret)
+        bool rangeChanged = start != _start || end != _end;
+        if (!rangeChanged && anchor == _anchor && caret == _caret)
             return;
+        _start = start;
+        _end = end;
         _anchor = anchor;
         _caret = caret;
-        _selection.InvalidateOwnPaint();
+        if (rangeChanged)
+        {
+            if (end > start && _selection is null)
+                CreateLayers();
+            _selection?.InvalidateOwnPaint();
+        }
+
         Owner.Host?.ActiveSemantics?.OnPropertiesChanged(Owner);
     }
 
-    /// <summary>Where the selection started (it stays when extended), for accessibility.</summary>
-    public int Anchor => _anchor;
+    /// <summary>Forgets the range without repainting: the text left its tree.</summary>
+    private void Reset()
+    {
+        _start = _end = _anchor = _caret = 0;
+    }
 
-    /// <summary>Where the selection ends: the caret, for accessibility.</summary>
-    public int Caret => _caret;
+    private void CreateLayers()
+    {
+        TextNode owner = Owner;
+        _glyphs = new GlyphLayerNode(this);
+        _selection = new SelectionLayerNode(this);
+        owner.AddLayer(_glyphs, front: false);
+        owner.AddLayer(_selection, front: true);
+        owner.InvalidatePaint(); // Its own paint no longer draws the glyphs.
+    }
 
     /// <summary>
     /// The selection follows the edit: an end before it stays, one after it moves with the text, one inside what was
@@ -86,144 +102,89 @@ internal sealed class SelectableText : TextBehavior
     /// </summary>
     public override void OnTextChanged(int start, int removed, int inserted)
     {
-        if (start == 0 && removed > 0 && Math.Max(_anchor, _caret) <= removed)
-        {
-            Select(0, 0); // Everything selected was replaced.
-            return;
-        }
-
-        Select(Follow(_anchor, start, removed, inserted), Follow(_caret, start, removed, inserted));
+        if (Area is { } area)
+            area.OnTextEdited(Owner, start, removed, inserted);
+        else
+            Reset();
+        if (_end > _start)
+            _selection?.InvalidateOwnPaint(); // The selected glyphs moved with the layout.
     }
 
-    private static int Follow(int index, int start, int removed, int inserted) =>
+    /// <summary>Where an index goes when <paramref name="removed"/> characters at <paramref name="start"/> give way to <paramref name="inserted"/>.</summary>
+    internal static int Follow(int index, int start, int removed, int inserted) =>
         index <= start ? index : index >= start + removed ? index + inserted - removed : start;
 
-    /// <summary>Copies the selection to the clipboard: the copy key, and the "Copy" action for assistive technologies.</summary>
-    internal void CopySelection()
+    public override void OnMount() => TextMembership.Installed?.Mounted(Owner);
+
+    public override void OnUnmount()
     {
-        if (SelectionEnd > SelectionStart && Owner.Host?.Clipboard is { } clipboard)
-            _ = clipboard.SetTextAsync(SelectedText);
+        if (Area is { } area)
+            area.OnParticipantUnmounted(Owner);
+        Reset();
+        Area = null;
     }
 
     public override void Arrange(LayoutPass pass, in Edges padding, Size content)
     {
+        if (_glyphs is null)
+            return;
         var size = new Size(content.Width + padding.Horizontal, content.Height + padding.Vertical);
         _glyphs.Measure(pass, Constraints.Tight(size));
         _glyphs.SetPosition(default);
-        _selection.Measure(pass, Constraints.Tight(size));
+        _selection!.Measure(pass, Constraints.Tight(size));
         _selection.SetPosition(default);
     }
 
-    private TextSource Source => Owner.Layout!.Source;
+    // ---- The text as a participant: positions are indices of its content ----
 
-    private int HitTest(Point window)
+    /// <summary>The position nearest a point in the text node's coordinates, at a grapheme boundary.</summary>
+    internal static int HitTest(TextNode text, Point local)
     {
-        Point local = PointerTracking.ToLocal(Owner, window);
-        Edges padding = Owner.ResolvedPadding;
-        int index = Owner.Layout!.HitTest(new Point(local.X - padding.Left, local.Y - padding.Top), out _);
-        return TextBoundaries.SnapToGrapheme(Source, UnicodeTextBreaker.Instance, index);
+        if (text.Layout is not { } layout)
+            return 0;
+        Edges padding = text.ResolvedPadding;
+        int index = layout.HitTest(new Point(local.X - padding.Left, local.Y - padding.Top), out _);
+        return TextBoundaries.SnapToGrapheme(layout.Source, UnicodeTextBreaker.Instance, Math.Clamp(index, 0, text.Content.Length));
     }
 
-    public override void PointerPressed(in PointerEvent pointerEvent)
+    /// <summary>The rectangle of the caret at a position, in the text node's coordinates.</summary>
+    internal static Rect CaretRect(TextNode text, int position)
     {
-        if (Owner.Layout is null)
-            return;
-        int index = HitTest(pointerEvent.Position);
-        _granularity = Math.Clamp(pointerEvent.ClickCount, 1, 3);
-        _dragging = true;
-        if (_granularity == 1)
-        {
-            bool extend = (pointerEvent.Modifiers & KeyModifiers.Shift) != 0;
-            Select(extend ? _anchor : index, index);
-            _dragStart = _dragEnd = _anchor;
-            return;
-        }
-
-        (int start, int end) = _granularity == 2 ? TextBoundaries.WordAt(Source, index) : TextBoundaries.ParagraphAt(Source, index);
-        _dragStart = start;
-        _dragEnd = end;
-        Select(start, end);
+        if (text.Layout is not { } layout)
+            return new Rect(0, 0, 1, text.Size.Height);
+        Edges padding = text.ResolvedPadding;
+        return layout.CaretRect(Math.Clamp(position, 0, layout.Source.TotalLength), upstream: false).Offset(padding.Left, padding.Top);
     }
 
-    public override void PointerMoved(Point position)
+    internal static (int Start, int End) WordAt(TextNode text, int position) =>
+        text.Layout is { } layout ? TextBoundaries.WordAt(layout.Source, position) : (0, text.Content.Length);
+
+    internal static (int Start, int End) ParagraphAt(TextNode text, int position) =>
+        text.Layout is { } layout ? TextBoundaries.ParagraphAt(layout.Source, position) : (0, text.Content.Length);
+
+    /// <summary>Where a keyboard movement from a position ends in the text; the position itself at its edge.</summary>
+    internal static int Move(TextNode text, int position, SelectionMovement movement, bool forward)
     {
-        if (!_dragging || Owner.Layout is null)
-            return;
-        int index = HitTest(position);
-        if (_granularity == 1)
+        if (text.Layout is not { } layout)
+            return forward ? text.Content.Length : 0;
+        TextSource source = layout.Source;
+        position = Math.Clamp(position, 0, source.TotalLength);
+        switch (movement)
         {
-            Select(_dragStart, index);
-            return;
-        }
-
-        (int start, int end) = _granularity == 2 ? TextBoundaries.WordAt(Source, index) : TextBoundaries.ParagraphAt(Source, index);
-        if (index < _dragStart)
-            Select(_dragEnd, start);
-        else
-            Select(_dragStart, Math.Max(end, _dragEnd));
-    }
-
-    public override void PointerReleased(Point position) => _dragging = false;
-
-    public override void PointerCancelled() => _dragging = false;
-
-    private void OnKeyDown(KeyEventArgs args)
-    {
-        if (Owner.Layout is null || args.Kind != KeyEventKind.Down)
-            return;
-        EditingKeyBindings keys = EditingKeyBindings.For(args.Host.Input.PrimaryModifier);
-        if (!keys.TryMatch(args.Event, out EditBinding binding))
-            return;
-        TextSource source = Source;
-        int length = Owner.Content.Length;
-        switch (binding.Command)
-        {
-            case TextCommand.SelectAll:
-                Select(0, length);
-                break;
-            case TextCommand.Copy:
-                CopySelection();
-                break;
-            case TextCommand.MoveLeft or TextCommand.MoveRight when binding.Extends:
-            {
-                bool forward = (binding.Command == TextCommand.MoveRight) != Owner.IsRightToLeft;
-                int next = forward
-                    ? TextBoundaries.NextGrapheme(source, UnicodeTextBreaker.Instance, _caret)
-                    : TextBoundaries.PreviousGrapheme(source, UnicodeTextBreaker.Instance, _caret);
-                Select(_anchor, next);
-                break;
-            }
-
-            case TextCommand.MoveWordLeft or TextCommand.MoveWordStartLeft or TextCommand.MoveWordRight or TextCommand.MoveWordEndRight when binding.Extends:
-            {
-                bool forward = (binding.Command is TextCommand.MoveWordRight or TextCommand.MoveWordEndRight) != Owner.IsRightToLeft;
-                int next = !forward ? TextBoundaries.PreviousWordStart(source, _caret)
-                    : keys.IsMac ? TextBoundaries.NextWordEnd(source, _caret) : TextBoundaries.NextWordStart(source, _caret);
-                Select(_anchor, next);
-                break;
-            }
-
-            case TextCommand.MoveLineStart or TextCommand.MoveParagraphStart when binding.Extends:
-                Select(_anchor, TextBoundaries.ParagraphAt(source, _caret).Start);
-                break;
-            case TextCommand.MoveLineEnd or TextCommand.MoveParagraphEnd when binding.Extends:
-            {
-                int p = TextBoundaries.ParagraphOf(source, _caret);
-                Select(_anchor, source.ParagraphStart(p) + source.ParagraphText(p).Length);
-                break;
-            }
-
-            case TextCommand.MoveDocumentStart when binding.Extends:
-                Select(_anchor, 0);
-                break;
-            case TextCommand.MoveDocumentEnd when binding.Extends:
-                Select(_anchor, length);
-                break;
+            case SelectionMovement.Character:
+                return forward
+                    ? TextBoundaries.NextGrapheme(source, UnicodeTextBreaker.Instance, position)
+                    : TextBoundaries.PreviousGrapheme(source, UnicodeTextBreaker.Instance, position);
+            case SelectionMovement.Word:
+                return forward ? TextBoundaries.NextWordStart(source, position) : TextBoundaries.PreviousWordStart(source, position);
+            case SelectionMovement.WordEnd:
+                return forward ? TextBoundaries.NextWordEnd(source, position) : TextBoundaries.PreviousWordStart(source, position);
             default:
-                return;
+                if (!forward)
+                    return TextBoundaries.ParagraphAt(source, position).Start;
+                int p = TextBoundaries.ParagraphOf(source, position);
+                return source.ParagraphStart(p) + source.ParagraphText(p).Length;
         }
-
-        args.Handled = true;
     }
 
     /// <summary>Draws the owner's glyphs, so that the selection above them repaints alone.</summary>
@@ -255,14 +216,15 @@ internal sealed class SelectableText : TextBehavior
         {
             PaintCount++;
             TextNode text = owner.Owner;
-            if (text.Layout is not { } layout || owner.SelectionEnd <= owner.SelectionStart)
+            if (text.Layout is not { } layout || owner._end <= owner._start)
                 return;
             Theme theme = Host!.PaintEnvironment.Theme;
             Color background = theme.Get(ThemeColors.SelectionBackground);
             Color foreground = theme.Get(ThemeColors.SelectionForeground);
             Edges padding = text.ResolvedPadding;
             Span<Rect> rects = stackalloc Rect[256];
-            int n = layout.GetRangeRects(owner.SelectionStart, owner.SelectionEnd, rects);
+            int end = Math.Min(owner._end, layout.Source.TotalLength);
+            int n = layout.GetRangeRects(Math.Min(owner._start, end), end, rects);
             for (int i = 0; i < n; i++)
                 context.FillRect(rects[i].Offset(padding.Left, padding.Top), background);
             for (int i = 0; i < n; i++)

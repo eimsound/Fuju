@@ -43,6 +43,9 @@ internal sealed class NodeExtras
 
     /// <summary>The values the node provides to its subtree, newest first; see <see cref="ContextKey{T}"/>.</summary>
     public Provision? Provisions;
+
+    /// <summary>What the node is to text selection (an area, an excluded subtree, a participant); see <see cref="SelectionMarker"/>.</summary>
+    public SelectionMarker? Selection;
 }
 
 /// <summary>A node's input behaviour, state styles and current interaction state.</summary>

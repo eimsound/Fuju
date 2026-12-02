@@ -29,7 +29,7 @@ namespace Fuju;
 /// <see cref="ThemeColors.Foreground"/>. Spans (<see cref="TextSpan"/>) take what they do not set from the node.
 /// </para>
 /// </remarks>
-public sealed partial class TextNode : Node, IPointerTracker
+public sealed partial class TextNode : Node
 {
     /// <summary>The size used when none is set or inherited, in logical pixels (WinUI's <c>ControlContentThemeFontSize</c>).</summary>
     public const float DefaultFontSize = 14;
@@ -215,7 +215,7 @@ public sealed partial class TextNode : Node, IPointerTracker
     internal float FirstBaseline =>
         _layout is { ParagraphCount: > 0 } layout && layout.Paragraph(0).LineCount > 0 ? layout.Paragraph(0).LineAt(0).Baseline : 0;
 
-    /// <summary>The behaviour installed by <c>.Selectable()</c>, if any.</summary>
+    /// <summary>The text's part in selection, installed by <c>.Selectable()</c> or by the selection area it is in, if any.</summary>
     internal TextBehavior? Behavior
     {
         get => _behavior;
@@ -478,25 +478,16 @@ public sealed partial class TextNode : Node, IPointerTracker
         _behavior?.Arrange(pass, padding, content);
     }
 
-    // ---- Pointer ----
+    // ---- Selection ----
 
-    bool IPointerTracker.TracksPointer => _behavior is not null;
-
-    void IPointerTracker.PointerPressed(Point position)
+    /// <inheritdoc/>
+    protected override void OnMount()
     {
+        if (_behavior is { } behavior)
+            behavior.OnMount();
+        else
+            TextMembership.Installed?.Mounted(this); // Text inside a selection that is already there takes its part of it.
     }
-
-    void IPointerTracker.PointerPressed(in Platform.PointerEvent pointerEvent) => _behavior?.PointerPressed(pointerEvent);
-
-    void IPointerTracker.PointerMoved(Point position) => _behavior?.PointerMoved(position);
-
-    bool IPointerTracker.PointerReleased(Point position)
-    {
-        _behavior?.PointerReleased(position);
-        return false;
-    }
-
-    void IPointerTracker.PointerCancelled() => _behavior?.PointerCancelled();
 
     /// <inheritdoc/>
     protected override void OnUnmount()

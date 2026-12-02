@@ -542,6 +542,7 @@ public abstract partial class Node : Observable
             style.PendingEnter = true;
         OnMount();
         _extras?.Interaction?.Behavior?.Mounted(this, host);
+        _extras?.Selection?.Mounted(this);
         for (int i = 0; i < _childCount; i++)
             _children![i].Mount(host);
         if (_extras?.Attached is { } attached)
@@ -560,6 +561,7 @@ public abstract partial class Node : Observable
         _extras?.Style?.OnUnmount();
         _flags &= ~NodeFlags.Exiting;
         _extras?.Interaction?.Behavior?.Unmounted(this);
+        _extras?.Selection?.Unmounted(this);
         if (_extras?.Interaction is { } interaction)
             interaction.IsHovered = interaction.IsPressed = interaction.IsKeyPressed = interaction.IsFocused = interaction.IsFocusVisible = false; // IsDragOver: the drag-and-drop behaviour clears it (DragDropBehavior.Unmounted).
         _flags &= ~(NodeFlags.Mounted | NodeFlags.LayoutBoundary);

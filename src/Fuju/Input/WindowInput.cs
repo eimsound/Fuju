@@ -107,6 +107,12 @@ internal sealed class WindowInput
     /// <returns>Whether anything could take focus.</returns>
     public bool MoveFocus(bool backward) => MoveFocus(backward, FocusOrigin.Program);
 
+    /// <summary>
+    /// Focus that a press gives to a node other than the nearest focusable one it landed in: a selection area takes it
+    /// from a scroller inside it. Not shown as keyboard focus, and nothing scrolls.
+    /// </summary>
+    public bool FocusFromPointer(Node node) => SetFocus(node, FocusOrigin.Pointer) && _focused == node;
+
     /// <summary>A primary press on <paramref name="hit"/>: focus follows it.</summary>
     public void OnPointerPressed(Node? hit)
     {
@@ -763,7 +769,7 @@ internal sealed class WindowInput
         bool skipping = topDisabled is not null;
         for (Node? node = source; node is not null; node = node.Parent)
         {
-            if (!skipping && node.InteractionState?.Input is { HasCursor: true } input)
+            if (!skipping && node.InteractionState?.Input is { HasCursor: true } input && (input.CursorCondition is null || input.CursorCondition.Applies(source!, node)))
                 return input.Cursor;
             if (node == topDisabled)
                 skipping = false;

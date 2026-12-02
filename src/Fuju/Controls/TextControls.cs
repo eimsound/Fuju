@@ -162,24 +162,29 @@ public static partial class TextModifiers
     }
 
     /// <summary>
-    /// Lets the user select the text and copy it: drag, double-click for a word, triple-click for a paragraph,
-    /// shift-click and <c>Shift</c> with the arrows to extend, the platform's select-all and copy keys. The node takes
-    /// focus by a press and shows the text cursor. The selection uses the theme's selected-text colours.
+    /// Lets the user select the text and copy it: a selection area of its own text (<c>.SelectionArea()</c>). Drag,
+    /// double-click for a word, triple-click for a paragraph, shift-click and <c>Shift</c> with the arrows to extend,
+    /// the platform's select-all and copy keys. The node takes focus by a press and shows the text cursor. The
+    /// selection uses the theme's selected-text colours.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Selectable text is not a <c>Tab</c> stop, as WinUI's <c>TextBlock</c> with <c>IsTextSelectionEnabled</c> is not:
     /// a page of selectable paragraphs would otherwise put a stop on every one. Where a keyboard user must be able to
     /// reach and copy a text (an error code, a generated key), add <c>.TabStop(true)</c>, before or after this modifier;
     /// once focused, <c>Shift</c> with the arrows selects and the copy key copies. Screen readers reach every selectable
     /// text through its text pattern regardless. Links inside it stay <c>Tab</c> stops.
+    /// </para>
+    /// <para>Inside a <c>.SelectionArea()</c> the text is part of that area, as all text there is, and this changes nothing.</para>
     /// </remarks>
     public static TextNode Selectable(this TextNode node)
     {
-        if (node.Behavior is not null)
+        NodeSelection marker = NodeSelection.Of(node);
+        if (marker.Area is not null)
             return node;
-        var selectable = new SelectableText();
-        node.Behavior = selectable;
-        node.AccessibleAction("Copy", selectable.CopySelection); // Kept only where accessibility is (a trimmed switch).
+        SelectionArea.Join(node);
+        marker.Area = new SelectionArea(node, ofOne: true);
+        marker.Area.Install();
         return node;
     }
 
