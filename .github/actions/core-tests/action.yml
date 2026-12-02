@@ -1,6 +1,6 @@
 name: The core's tests
 description: >
-  Runs the core's test executable (tests/Fuju.Tests, built under the JIT or published as Native AOT) as three processes
+  Runs the core's test executable (tests/Fuju.Tests, built under the JIT or published as Native AOT) as four processes
   at once, each a part of the tests: the core has one UI thread per process (ThreadAccess, UIDispatcher), so its tests
   cannot run in parallel within one. Prints each part's output and fails if any part failed.
 inputs:
@@ -13,13 +13,15 @@ runs:
     - name: Run the core's tests
       shell: bash
       run: |
-        damage='FullyQualifiedName~Fuju.Tests.Graphics.DamageTests.'
+        # The damage tests take the longest; their cases with one presented buffer run apart from the others.
+        damage='FullyQualifiedName~Fuju.Tests.Graphics.DamageTests.&Name~,1\)'
+        damage2='FullyQualifiedName~Fuju.Tests.Graphics.DamageTests.&Name!~,1\)'
         drawing='FullyQualifiedName~Fuju.Tests.Graphics.&FullyQualifiedName!~Fuju.Tests.Graphics.DamageTests.'
         rest='FullyQualifiedName!~Fuju.Tests.Graphics.'
         part() { "${{ inputs.executable }}" --filter "$2" > "$RUNNER_TEMP/$1.log" 2>&1; echo $? > "$RUNNER_TEMP/$1.exit"; }
-        part damage "$damage" & part drawing "$drawing" & part rest "$rest" & wait
+        part damage "$damage" & part damage2 "$damage2" & part drawing "$drawing" & part rest "$rest" & wait
         failed=0
-        for name in damage drawing rest; do
+        for name in damage damage2 drawing rest; do
           echo "::group::$name ($(cat "$RUNNER_TEMP/$name.exit"))"
           cat "$RUNNER_TEMP/$name.log"
           echo "::endgroup::"
