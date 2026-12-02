@@ -146,7 +146,7 @@ public sealed class NativeMenuTests
             TestWindow window = platform.Inner.Windows[0];
             window.Settle();
             MenuWindow native = platform.MenuWindows[0];
-            Rect bounds = MenuBehaviour.Bounds(area);
+            Rect bounds = area.BoundsInWindow;
 
             window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, new Point(350, 60), PointerButton.Secondary));
             window.Settle();

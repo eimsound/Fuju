@@ -303,23 +303,11 @@ public sealed partial class MenuBehaviour
         else
         {
             // From the keyboard: below the target's start corner.
-            Rect bounds = Bounds(Target);
+            Rect bounds = Target.BoundsInWindow;
             OpenAt(new Point(Target.IsRightToLeft ? bounds.Right : bounds.X, bounds.Bottom));
         }
 
         e.Handled = true;
-    }
-
-    internal static Rect Bounds(Node node)
-    {
-        float x = 0, y = 0;
-        for (Node? n = node; n is not null; n = n.Parent)
-        {
-            x += n.Position.X;
-            y += n.Position.Y;
-        }
-
-        return new Rect(x, y, node.Size.Width, node.Size.Height);
     }
 }
 

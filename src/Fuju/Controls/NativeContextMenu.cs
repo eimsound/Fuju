@@ -16,7 +16,7 @@ public sealed partial class MenuBehaviour
         }
         else
         {
-            Rect bounds = Bounds(Target);
+            Rect bounds = Target.BoundsInWindow;
             at = new Point(rightToLeft ? bounds.Right : bounds.X, bounds.Bottom);
         }
 
