@@ -3,12 +3,12 @@ using Fuju.Theming;
 namespace Fuju.Styling;
 
 /// <summary>
-/// The looks of <see cref="UI.Table{T, TKey}"/>'s rows, cells and header: WinUI's <c>TableView</c>
+/// The looks of <see cref="UI.TableView{T, TKey}"/>'s rows, cells and header: WinUI's <c>TableView</c>
 /// (<c>controls/dev/TableView/TableView.xaml</c>) and its <c>TabularSurface*</c> brushes
 /// (<c>controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml</c>), whose light and dark values are the WinUI
 /// tokens named in that file's comments; see <c>FluentTokens.md</c>, "Data controls".
 /// </summary>
-public static class TableStyles
+public static class TableViewStyles
 {
     private static Style? s_row, s_rowSelected, s_header, s_headerSortable;
 

@@ -7,7 +7,7 @@ using Fuju.Theming;
 namespace Fuju;
 
 /// <summary>Where a dragged tree item is positioned relative to the hovered target row.</summary>
-public enum TreeDropPosition : byte
+public enum TreeViewDropPosition : byte
 {
     /// <summary>Insert before the target item as its sibling.</summary>
     Before = 0,
@@ -21,9 +21,9 @@ public enum TreeDropPosition : byte
 
 /// <summary>Information about a proposed or completed tree drag-reorder operation.</summary>
 /// <typeparam name="T">The item type.</typeparam>
-public sealed class TreeReorderEventArgs<T>
+public sealed class TreeViewReorderEventArgs<T>
 {
-    internal TreeReorderEventArgs()
+    internal TreeViewReorderEventArgs()
     {
     }
 
@@ -43,7 +43,7 @@ public sealed class TreeReorderEventArgs<T>
     public T Target { get; private set; } = default!;
 
     /// <summary>Where <see cref="Item"/> is dropped relative to <see cref="Target"/>.</summary>
-    public TreeDropPosition Position { get; private set; }
+    public TreeViewDropPosition Position { get; private set; }
 
     /// <summary>Whether the destination is inside a parent item rather than at the root level.</summary>
     public bool HasTargetParent { get; private set; }
@@ -53,7 +53,7 @@ public sealed class TreeReorderEventArgs<T>
 
     /// <summary>
     /// The zero-based insertion index among <see cref="TargetParent"/>'s children (or roots) after removing
-    /// <see cref="Item"/> from its source position. When <see cref="Position"/> is <see cref="TreeDropPosition.Into"/>,
+    /// <see cref="Item"/> from its source position. When <see cref="Position"/> is <see cref="TreeViewDropPosition.Into"/>,
     /// this is the number of currently expanded direct children of <see cref="TargetParent"/> (or <c>0</c> if collapsed or empty).
     /// </summary>
     public int TargetIndex { get; private set; }
@@ -64,7 +64,7 @@ public sealed class TreeReorderEventArgs<T>
         T? sourceParent,
         int sourceIndex,
         T target,
-        TreeDropPosition position,
+        TreeViewDropPosition position,
         bool hasTargetParent,
         T? targetParent,
         int targetIndex)
@@ -80,7 +80,7 @@ public sealed class TreeReorderEventArgs<T>
         TargetIndex = targetIndex;
     }
 
-    internal void CopyFrom(TreeReorderEventArgs<T> other)
+    internal void CopyFrom(TreeViewReorderEventArgs<T> other)
     {
         Item = other.Item;
         HasSourceParent = other.HasSourceParent;
@@ -95,11 +95,11 @@ public sealed class TreeReorderEventArgs<T>
 }
 
 /// <summary>Local-only drag payload identifying the source tree and dragged item.</summary>
-internal sealed class TreeDragPayload(TreeNode owner)
+internal sealed class TreeDragPayload(TreeViewNode owner)
 {
     public static readonly DataFormat Format = DataFormat.Custom("dev.fuju.tree-reorder");
 
-    public TreeNode Owner { get; } = owner;
+    public TreeViewNode Owner { get; } = owner;
 
     public object Key { get; set; } = null!;
 
@@ -112,14 +112,14 @@ internal sealed class TreeDropIndicator : Node
     private bool _hasTarget;
     private Rect _rowBounds;
     private int _depth;
-    private TreeDropPosition _position;
+    private TreeViewDropPosition _position;
 
     public TreeDropIndicator()
     {
         ClipsContent = true;
     }
 
-    public void SetTarget(in Rect rowBounds, int depth, TreeDropPosition position)
+    public void SetTarget(in Rect rowBounds, int depth, TreeViewDropPosition position)
     {
         if (_hasTarget && _rowBounds == rowBounds && _depth == depth && _position == position)
             return;
@@ -151,10 +151,10 @@ internal sealed class TreeDropIndicator : Node
             return;
 
         Theme theme = Host!.PaintEnvironment.Theme;
-        Color color = theme.Get(IsEffectivelyEnabled ? TreeStyles.DropIndicator : TreeStyles.SelectionIndicatorDisabled);
+        Color color = theme.Get(IsEffectivelyEnabled ? TreeViewStyles.DropIndicator : TreeViewStyles.SelectionIndicatorDisabled);
         Size size = Size;
 
-        if (_position == TreeDropPosition.Into)
+        if (_position == TreeViewDropPosition.Into)
         {
             float insetWidth = MathF.Max(0, _rowBounds.Width - 8);
             float insetHeight = MathF.Max(0, _rowBounds.Height - 4);
@@ -166,9 +166,9 @@ internal sealed class TreeDropIndicator : Node
             return;
         }
 
-        float boundaryY = _position == TreeDropPosition.Before ? _rowBounds.Y : _rowBounds.Y + _rowBounds.Height;
+        float boundaryY = _position == TreeViewDropPosition.Before ? _rowBounds.Y : _rowBounds.Y + _rowBounds.Height;
         float lineY = Math.Clamp(boundaryY - 1, 0, MathF.Max(0, size.Height - 2));
-        float startInset = 4 + (_depth * TreeNode.Indentation);
+        float startInset = 4 + (_depth * TreeViewNode.Indentation);
         const float endInset = 4;
         float lineWidth = MathF.Max(0, _rowBounds.Width - startInset - endInset);
         if (lineWidth <= 0)
@@ -192,26 +192,26 @@ internal sealed class TreeDropIndicator : Node
 internal sealed class TreeReorderController<T, TKey>
     where TKey : notnull
 {
-    private readonly TreeNode<T, TKey> _tree;
+    private readonly TreeViewNode<T, TKey> _tree;
     private readonly HierarchyListNode<T, TKey> _list;
     private readonly Func<T, TKey> _key;
     private readonly TreeDropIndicator _indicator;
     private readonly TreeDragPayload _payload;
-    private readonly TreeReorderEventArgs<T> _hoverArgs = new();
+    private readonly TreeViewReorderEventArgs<T> _hoverArgs = new();
     private readonly Action<TreeRowNode, T> _attachRowDelegate;
     private readonly Action<DragResult> _dragEndedDelegate;
 
-    private Action<TreeReorderEventArgs<T>> _reorder;
+    private Action<TreeViewReorderEventArgs<T>> _reorder;
     private Func<T, bool>? _canDrag;
-    private Func<TreeReorderEventArgs<T>, bool>? _canDrop;
+    private Func<TreeViewReorderEventArgs<T>, bool>? _canDrop;
     private bool _hoverActive;
     private Point _lastLocalPoint;
 
     public TreeReorderController(
-        TreeNode<T, TKey> tree,
-        Action<TreeReorderEventArgs<T>> reorder,
+        TreeViewNode<T, TKey> tree,
+        Action<TreeViewReorderEventArgs<T>> reorder,
         Func<T, bool>? canDrag,
-        Func<TreeReorderEventArgs<T>, bool>? canDrop)
+        Func<TreeViewReorderEventArgs<T>, bool>? canDrop)
     {
         _tree = tree;
         _list = tree.Rows;
@@ -236,9 +236,9 @@ internal sealed class TreeReorderController<T, TKey>
     }
 
     public void UpdateHandlers(
-        Action<TreeReorderEventArgs<T>> reorder,
+        Action<TreeViewReorderEventArgs<T>> reorder,
         Func<T, bool>? canDrag,
-        Func<TreeReorderEventArgs<T>, bool>? canDrop)
+        Func<TreeViewReorderEventArgs<T>, bool>? canDrop)
     {
         _reorder = reorder;
         _canDrag = canDrag;
@@ -346,14 +346,14 @@ internal sealed class TreeReorderController<T, TKey>
         if (!TryComputeDrop(e.LocalPosition, payload, _hoverArgs, out _, out _, out _))
             return;
 
-        var dropArgs = new TreeReorderEventArgs<T>();
+        var dropArgs = new TreeViewReorderEventArgs<T>();
         dropArgs.CopyFrom(_hoverArgs);
         _reorder(dropArgs);
     }
 
     private bool UpdateHoverTarget(Point localPosition, TreeDragPayload payload)
     {
-        if (TryComputeDrop(localPosition, payload, _hoverArgs, out Rect bounds, out int depth, out TreeDropPosition visualPos))
+        if (TryComputeDrop(localPosition, payload, _hoverArgs, out Rect bounds, out int depth, out TreeViewDropPosition visualPos))
         {
             _indicator.SetTarget(bounds, depth, visualPos);
             return true;
@@ -366,10 +366,10 @@ internal sealed class TreeReorderController<T, TKey>
     private bool TryComputeDrop(
         Point localPos,
         TreeDragPayload payload,
-        TreeReorderEventArgs<T> args,
+        TreeViewReorderEventArgs<T> args,
         out Rect targetBounds,
         out int targetDepth,
-        out TreeDropPosition visualPosition)
+        out TreeViewDropPosition visualPosition)
     {
         targetBounds = default;
         targetDepth = 0;
@@ -429,7 +429,7 @@ internal sealed class TreeReorderController<T, TKey>
             return false;
 
         int anchorIdx;
-        TreeDropPosition rawPos;
+        TreeViewDropPosition rawPos;
         Node? anchorNode;
 
         if (hitNode is not null)
@@ -442,30 +442,30 @@ internal sealed class TreeReorderController<T, TKey>
 
             bool allowInto = !(hasSrcParent && srcParentIdx == hitSourceIdx) &&
                 TryPopulateCandidate(dragItem, hasSrcParent, srcParent, srcParentIdx, srcChildIndex, dragIndex, dragDepth,
-                    hitSourceIdx, TreeDropPosition.Into, args) &&
+                    hitSourceIdx, TreeViewDropPosition.Into, args) &&
                 (_canDrop is null || _canDrop(args));
 
             if (allowInto && relY >= 0.25f && relY <= 0.75f)
             {
                 targetBounds = new Rect(hitNode.Position, hitNode.Size);
                 targetDepth = _list[hitSourceIdx].Depth;
-                visualPosition = TreeDropPosition.Into;
+                visualPosition = TreeViewDropPosition.Into;
                 return true;
             }
 
-            rawPos = (allowInto ? relY < 0.25f : relY < 0.5f) ? TreeDropPosition.Before : TreeDropPosition.After;
+            rawPos = (allowInto ? relY < 0.25f : relY < 0.5f) ? TreeViewDropPosition.Before : TreeViewDropPosition.After;
             anchorIdx = hitSourceIdx;
             anchorNode = hitNode;
 
             // Bottom edge of an expanded parent visually sits immediately above its first visible child.
             int anchorDepth = _list[anchorIdx].Depth;
-            if (rawPos == TreeDropPosition.After &&
+            if (rawPos == TreeViewDropPosition.After &&
                 anchorIdx + 1 < _list.Count &&
                 _list[anchorIdx + 1].Depth > anchorDepth &&
                 !_list[anchorIdx + 1].IsPlaceholder)
             {
                 anchorIdx = anchorIdx + 1;
-                rawPos = TreeDropPosition.Before;
+                rawPos = TreeViewDropPosition.Before;
                 if (IsSelfOrDescendant(anchorIdx, dragIndex, dragDepth))
                     return false;
                 anchorNode = _list.FindMaterializedNode(anchorIdx);
@@ -480,7 +480,7 @@ internal sealed class TreeReorderController<T, TKey>
         else if (y < firstNode.Position.Y)
         {
             anchorIdx = firstSourceIdx >= 0 ? firstSourceIdx : 0;
-            rawPos = TreeDropPosition.Before;
+            rawPos = TreeViewDropPosition.Before;
             if (_list[anchorIdx].IsPlaceholder || IsSelfOrDescendant(anchorIdx, dragIndex, dragDepth))
                 return false;
             targetBounds = new Rect(firstNode.Position, firstNode.Size);
@@ -495,12 +495,12 @@ internal sealed class TreeReorderController<T, TKey>
                 while (lastRootIdx > 0 && _list[lastRootIdx].Depth > 0)
                     lastRootIdx--;
                 anchorIdx = lastRootIdx;
-                rawPos = TreeDropPosition.After;
+                rawPos = TreeViewDropPosition.After;
             }
             else
             {
                 anchorIdx = lastSourceIdx;
-                rawPos = TreeDropPosition.After;
+                rawPos = TreeViewDropPosition.After;
             }
 
             if (_list[anchorIdx].IsPlaceholder || IsSelfOrDescendant(anchorIdx, dragIndex, dragDepth))
@@ -529,8 +529,8 @@ internal sealed class TreeReorderController<T, TKey>
         int dragIndex,
         int dragDepth,
         int targetRowIdx,
-        TreeDropPosition position,
-        TreeReorderEventArgs<T> args)
+        TreeViewDropPosition position,
+        TreeViewReorderEventArgs<T> args)
     {
         if (IsSelfOrDescendant(targetRowIdx, dragIndex, dragDepth))
             return false;
@@ -538,13 +538,13 @@ internal sealed class TreeReorderController<T, TKey>
         int targetDepth = _list[targetRowIdx].Depth;
         T targetItem = _list[targetRowIdx].Item;
 
-        if (position == TreeDropPosition.Into)
+        if (position == TreeViewDropPosition.Into)
         {
             if (hasSrcParent && srcParentIdx == targetRowIdx)
                 return false;
 
             int childCount = CountVisibleDirectChildren(targetRowIdx, targetDepth);
-            args.Set(dragItem, hasSrcParent, srcParent, srcChildIndex, targetItem, TreeDropPosition.Into,
+            args.Set(dragItem, hasSrcParent, srcParent, srcChildIndex, targetItem, TreeViewDropPosition.Into,
                 hasTargetParent: true, targetParent: targetItem, targetIndex: childCount);
             return true;
         }
@@ -553,7 +553,7 @@ internal sealed class TreeReorderController<T, TKey>
         bool hasDstParent = dstParentIdx >= 0;
         T? dstParent = hasDstParent ? _list[dstParentIdx].Item : default;
         int targetSiblingIdx = SiblingIndex(targetRowIdx, targetDepth, dstParentIdx);
-        int rawDstIndex = position == TreeDropPosition.After ? targetSiblingIdx + 1 : targetSiblingIdx;
+        int rawDstIndex = position == TreeViewDropPosition.After ? targetSiblingIdx + 1 : targetSiblingIdx;
 
         bool sameParent = hasSrcParent == hasDstParent && (!hasSrcParent || srcParentIdx == dstParentIdx);
         int adjustedDstIndex = rawDstIndex;

@@ -27,7 +27,7 @@ The built-in controls describe themselves; an application that uses them writes 
 protected override Node Build() =>
     Column(
         Text("Settings").Heading(1),
-        Checkbox("Notifications", () => Notifications, v => Notifications = v),
+        CheckBox("Notifications", () => Notifications, v => Notifications = v),
         Button("Save", () => Saves++)
     ).Gap(8);
 ```

@@ -10,7 +10,7 @@ namespace Fuju;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>var tray = new TrayIcon { Icon = ImageSource.File("tray.png"), ToolTip = "Sync", Menu = [MenuItem("Quit", Quit)], Activated = Open };</c>
+/// <c>var tray = new TrayIcon { Icon = ImageSource.File("tray.png"), ToolTip = "Sync", Menu = [MenuFlyoutItem("Quit", Quit)], Activated = Open };</c>
 /// </para>
 /// <para>
 /// The icon shows once its image has been read and decoded, off the UI thread, at the size the tray shows it, so it is

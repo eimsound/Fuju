@@ -122,8 +122,8 @@ not public.
   font's own metrics). What a span does not set it takes from its text node. A span belongs to one node; changing
   its text lays the node out again, changing its colour or decorations only repaints. `Span(() => ...)` tracks its
   text.
-- **Links.** `Link(text, onClick)` (a `LinkSpan`) becomes a `LinkNode` child of the text node
-  (`src/Fuju/Controls/TextLink.cs`) that sits over the link's text: focusable, activated by click, Enter and Space,
+- **Links.** `Hyperlink(text, onClick)` (a `HyperlinkSpan`) becomes a `HyperlinkNode` child of the text node
+  (`src/Fuju/Controls/Hyperlink.cs`) that sits over the link's text: focusable, activated by click, Enter and Space,
   with the pointing-hand cursor. Its colours are WinUI's Hyperlink resources (`AccentTextFillColorPrimary`,
   `Secondary` under the pointer, `Tertiary` pressed, `AccentTextFillColorDisabled`); it is underlined except under
   the pointer or pressed outside high contrast, following WinUI's `CHyperlink::UpdateUnderline`. A link repaints alone

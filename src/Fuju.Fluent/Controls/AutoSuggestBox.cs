@@ -64,7 +64,7 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
     private readonly List<T> _snapshot = [];
     private readonly List<Node> _rows = [];
     private readonly Effect _tracker;
-    private ScrollNode? _scroll;
+    private ScrollViewNode? _scroll;
     private string? _lastPushed;
     private bool _suppressFieldChange;
     private bool _suppressOpen;
@@ -374,7 +374,7 @@ public sealed partial class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour
         host.AlignItems(Align.Stretch);
         host.Add(UI.Dynamic(BuildSuggestionsColumn));
 
-        ScrollNode scroll = UI.Scroll(host);
+        ScrollViewNode scroll = UI.ScrollView(host);
         scroll.Focusable(false).AlignSelf(Align.Stretch, Align.Start);
         _scroll = scroll;
 

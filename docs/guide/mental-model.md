@@ -269,14 +269,14 @@ public sealed class TodoRow(TodoItem item) : Component
 {
     protected override Node Build() =>
         Row(
-            Checkbox(() => item.IsDone, done => item.IsDone = done),
+            CheckBox(() => item.IsDone, done => item.IsDone = done),
             Text(() => item.Title)
         ).Gap(8);
 }
 ```
 <!-- endsnippet -->
 
-A two-way binding is a pair of lambdas, one that reads and one that writes (`Checkbox(() => item.IsDone, done =>
+A two-way binding is a pair of lambdas, one that reads and one that writes (`CheckBox(() => item.IsDone, done =>
 item.IsDone = done)`). Setting `item.Title` from anywhere on the UI thread updates the row
 (`MentalModelTests.AModelObjectIsObservedThroughTheLambdasThatReadIt`).
 

@@ -31,7 +31,7 @@ public sealed partial class Options : Component
     protected override Node Build() =>
         Column(
             TextField(() => Code, v => Code = v).MaxLength(6).ReadOnly(() => Locked).TestId("code"),
-            Checkbox("Locked", () => Locked, v => Locked = v)
+            CheckBox("Locked", () => Locked, v => Locked = v)
         ).Gap(8);
 }
 // endsnippet: options

@@ -26,7 +26,7 @@ public sealed class InputAndTextTests
     [TestMethod]
     public void CheckBoxesToggleCycleAndSummariseTheirChildren()
     {
-        (UITest ui, _) = Open("checkbox");
+        (UITest ui, _) = Open("check-box");
         using (ui)
         {
             ui.Click(ui.FindByTestId("checkbox-subscribe"));

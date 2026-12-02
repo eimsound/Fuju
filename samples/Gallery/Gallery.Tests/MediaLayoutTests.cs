@@ -171,7 +171,7 @@ public sealed class MediaLayoutTests
     [TestMethod]
     public void TheScrollButtonsMoveTheScroller()
     {
-        (UITest ui, _) = Open("scroll");
+        (UITest ui, _) = Open("scroll-view");
         using (ui)
         {
             ui.Click(ui.FindByText("Bottom, at once"));
@@ -189,7 +189,7 @@ public sealed class MediaLayoutTests
     [TestMethod]
     public void ScrollingOverTheZoomBoxZooms()
     {
-        (UITest ui, _) = Open("scroll");
+        (UITest ui, _) = Open("scroll-view");
         using (ui)
         {
             Node box = ui.FindByTestId("scroll-zoom");

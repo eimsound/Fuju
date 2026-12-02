@@ -5,13 +5,13 @@ using Fuju.Theming;
 namespace Fuju.Fluent;
 
 /// <summary>
-/// The looks of <see cref="FluentUI.Checkbox(string, Func{bool}, Action{bool})"/>, from WinUI's
+/// The looks of <see cref="FluentUI.CheckBox(string, Func{bool}, Action{bool})"/>, from WinUI's
 /// <c>CheckBox_themeresources.xaml</c>: the row's style and one style of the box per value, each with its
 /// pointer-over, pressed and disabled layers. The colours are tokens that alias Fluent's global tokens in light and
 /// dark and the user's system colours in high contrast; set them in a theme to restyle every checkbox.
 /// </summary>
 /// <remarks>Built on first use; an application without a checkbox carries none of it.</remarks>
-public static class CheckboxStyles
+public static class CheckBoxStyles
 {
     /// <summary>The box's side: <c>CheckBoxSize</c>.</summary>
     public const float BoxSize = 20;
@@ -26,21 +26,21 @@ public static class CheckboxStyles
 
     /// <summary>The row: the label's colour (<c>CheckBoxForeground*</c>), the focus visual.</summary>
     public static Style Root => s_root ??= Freeze(new Style()
-        .Foreground(CheckboxTokens.Foreground)
+        .Foreground(CheckBoxTokens.Foreground)
         .CornerRadius(FluentMetrics.ControlCornerRadius)
-        .Disabled(static s => s.Foreground(CheckboxTokens.ForegroundDisabled))
+        .Disabled(static s => s.Foreground(CheckBoxTokens.ForegroundDisabled))
         .FocusVisible(static s => s.FocusVisual(7, 3))); // CheckBoxFocusVisualMargin -7,-3,-7,-3 (CheckBox_themeresources.xaml 275)
 
     /// <summary>The box when unchecked.</summary>
-    public static Style Unchecked => s_unchecked ??= Box(CheckboxTokens.Unchecked, insideBorder: false);
+    public static Style Unchecked => s_unchecked ??= Box(CheckBoxTokens.Unchecked, insideBorder: false);
 
     /// <summary>The box when checked.</summary>
-    public static Style Checked => s_checked ??= Box(CheckboxTokens.Checked, insideBorder: true);
+    public static Style Checked => s_checked ??= Box(CheckBoxTokens.Checked, insideBorder: true);
 
     /// <summary>The box when indeterminate.</summary>
-    public static Style Indeterminate => s_indeterminate ??= Box(CheckboxTokens.Indeterminate, insideBorder: true);
+    public static Style Indeterminate => s_indeterminate ??= Box(CheckBoxTokens.Indeterminate, insideBorder: true);
 
-    private static Style Box(CheckboxTokens.Look look, bool insideBorder) => Freeze(new Style()
+    private static Style Box(CheckBoxTokens.Look look, bool insideBorder) => Freeze(new Style()
         .Background(look.Fill.Rest).BorderColor(look.Stroke.Rest).Foreground(look.Glyph.Rest)
         .BackgroundInsideBorder(insideBorder)
         .Hover(s => s.Background(look.Fill.Hover).BorderColor(look.Stroke.Hover).Foreground(look.Glyph.Hover))
@@ -55,7 +55,7 @@ public static class CheckboxStyles
 }
 
 /// <summary>The checkbox's colour tokens (<c>CheckBoxCheckBackgroundFill*</c>, <c>*Stroke*</c>, <c>CheckBoxCheckGlyphForeground*</c>).</summary>
-public static class CheckboxTokens
+public static class CheckBoxTokens
 {
     /// <summary>The box's fill, stroke and glyph tokens for one value.</summary>
     public sealed class Look(StateTokens fill, StateTokens stroke, StateTokens glyph)

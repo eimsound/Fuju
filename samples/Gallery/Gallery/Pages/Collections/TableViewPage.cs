@@ -5,10 +5,10 @@ using static Gallery.Examples;
 
 namespace Gallery.Pages;
 
-[GalleryPage("table", "Table", PageGroup.Collections, Icon = nameof(FluentIcons.Table20Regular),
+[GalleryPage("table-view", "Table view", PageGroup.Collections, Icon = nameof(FluentIcons.Table20Regular),
     Description = "WinUI's TableView: rows from a keyed source under a header of columns, created only while in or near view. Sorting by one or several columns, single and multiple selection, frozen and resizable columns, invoking a row, the column menu.",
     Keywords = "table grid data rows columns sort selection freeze resize datagrid tableview")]
-public sealed partial class TablePage : Component
+public sealed partial class TableViewPage : Component
 {
     protected override Node Build() => Column(
             Example<SortedTable>("table-sorting", "A thousand orders, sorted by the table",
@@ -47,11 +47,11 @@ public sealed partial class TablePage : Component
         [State] public partial string Invoked { get; set; } = "Nothing invoked yet.";
 
         protected override Node Build() => Column(
-            Table(() => _orders, o => o.Id,
-                    TableColumn("Order", (Order o) => Text(o.Id.ToString(CultureInfo.InvariantCulture)), 80).SortBy(o => o.Id),
-                    TableColumn("Customer", (Order o) => Text(o.Customer), Star).SortBy(o => o.Customer, StringComparer.Ordinal),
-                    TableColumn("City", (Order o) => Text(o.City), Star).SortBy(o => o.City, StringComparer.Ordinal),
-                    TableColumn("Total", (Order o) => Text(o.Total.ToString("N2", CultureInfo.InvariantCulture)), 100).SortBy(o => o.Total).AlignCells(Align.End))
+            TableView(() => _orders, o => o.Id,
+                    TableViewColumn("Order", (Order o) => Text(o.Id.ToString(CultureInfo.InvariantCulture)), 80).SortBy(o => o.Id),
+                    TableViewColumn("Customer", (Order o) => Text(o.Customer), Star).SortBy(o => o.Customer, StringComparer.Ordinal),
+                    TableViewColumn("City", (Order o) => Text(o.City), Star).SortBy(o => o.City, StringComparer.Ordinal),
+                    TableViewColumn("Total", (Order o) => Text(o.Total.ToString("N2", CultureInfo.InvariantCulture)), 100).SortBy(o => o.Total).AlignCells(Align.End))
                 .SortRows()
                 .OnRowInvoked(o => Invoked = $"Invoked order {o.Id} for {o.Customer}.")
                 .Height(320)
@@ -69,14 +69,14 @@ public sealed partial class TablePage : Component
         [State] public partial IReadOnlySet<int> Selected { get; set; } = new HashSet<int>();
 
         protected override Node Build() => Column(
-            Table(() => _orders, o => o.Id,
-                    TableColumn("Order", (Order o) => Text(o.Id.ToString(CultureInfo.InvariantCulture)), 80).Resizable(false),
-                    TableColumn("Customer", (Order o) => Text(o.Customer), 160),
-                    TableColumn("City", (Order o) => Text(o.City), 160),
-                    TableColumn("Date", (Order o) => Text(o.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), 140),
-                    TableColumn("Total", (Order o) => Text(o.Total.ToString("N2", CultureInfo.InvariantCulture)), 120).AlignCells(Align.End),
-                    TableColumn("Shipped", (Order o) => Text(o.Shipped ? "Yes" : "No"), 100),
-                    TableColumn("Notes", (Order o) => Text("Leave at the door"), Auto))
+            TableView(() => _orders, o => o.Id,
+                    TableViewColumn("Order", (Order o) => Text(o.Id.ToString(CultureInfo.InvariantCulture)), 80).Resizable(false),
+                    TableViewColumn("Customer", (Order o) => Text(o.Customer), 160),
+                    TableViewColumn("City", (Order o) => Text(o.City), 160),
+                    TableViewColumn("Date", (Order o) => Text(o.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), 140),
+                    TableViewColumn("Total", (Order o) => Text(o.Total.ToString("N2", CultureInfo.InvariantCulture)), 120).AlignCells(Align.End),
+                    TableViewColumn("Shipped", (Order o) => Text(o.Shipped ? "Yes" : "No"), 100),
+                    TableViewColumn("Notes", (Order o) => Text("Leave at the door"), Auto))
                 .Selects(SelectionMode.Multiple, () => Selected, s => Selected = s)
                 .FrozenColumns(1)
                 .Height(280)
@@ -96,7 +96,7 @@ public sealed partial class TablePage : Component
     {
         private readonly Order[] _orders = Orders(50);
 
-        [State] public partial TableSort Sort { get; set; } = TableSort.None;
+        [State] public partial TableViewSort Sort { get; set; } = TableViewSort.None;
 
         [State] public partial int MenuColumn { get; set; } = -1;
 
@@ -109,7 +109,7 @@ public sealed partial class TablePage : Component
             IOrderedEnumerable<Order>? ordered = null;
             for (int i = 0; i < Sort.Count; i++)
             {
-                TableSortColumn by = Sort[i];
+                TableViewSortColumn by = Sort[i];
                 Func<Order, IComparable> key = by.Column switch { 0 => o => o.Customer, 1 => o => o.City, _ => o => o.Total };
                 ordered = ordered is null
                     ? (by.Descending ? _orders.OrderByDescending(key) : _orders.OrderBy(key))
@@ -121,10 +121,10 @@ public sealed partial class TablePage : Component
 
         protected override Node Build()
         {
-            TableNode<Order, int> table = Table(Sorted, o => o.Id,
-                    TableColumn("Customer", (Order o) => Text(o.Customer), Star).Sortable(),
-                    TableColumn("City", (Order o) => Text(o.City), Star).Sortable(),
-                    TableColumn("Total", (Order o) => Text(o.Total.ToString("N2", CultureInfo.InvariantCulture)), 100).Sortable().AlignCells(Align.End))
+            TableViewNode<Order, int> table = TableView(Sorted, o => o.Id,
+                    TableViewColumn("Customer", (Order o) => Text(o.Customer), Star).Sortable(),
+                    TableViewColumn("City", (Order o) => Text(o.City), Star).Sortable(),
+                    TableViewColumn("Total", (Order o) => Text(o.Total.ToString("N2", CultureInfo.InvariantCulture)), 100).Sortable().AlignCells(Align.End))
                 .Sort(() => Sort, s => Sort = s)
                 .OnColumnMenu(e => MenuColumn = e.Column)
                 .Height(240)
@@ -136,9 +136,9 @@ public sealed partial class TablePage : Component
                     .TestId("table-sort"),
                 ShowPopup(() => MenuColumn >= 0, () => Column(
                         Text(() => Headers[Math.Max(0, MenuColumn)]).TextStyle(FluentTextStyles.BodyStrong),
-                        Button("Sort ascending", () => { Sort = TableSort.By(MenuColumn); MenuColumn = -1; }),
-                        Button("Sort descending", () => { Sort = TableSort.By(MenuColumn, descending: true); MenuColumn = -1; }),
-                        Button("Clear the sort", () => { Sort = TableSort.None; MenuColumn = -1; }))
+                        Button("Sort ascending", () => { Sort = TableViewSort.By(MenuColumn); MenuColumn = -1; }),
+                        Button("Sort descending", () => { Sort = TableViewSort.By(MenuColumn, descending: true); MenuColumn = -1; }),
+                        Button("Clear the sort", () => { Sort = TableViewSort.None; MenuColumn = -1; }))
                     .Gap(8)
                     .Padding(16)
                     .Style(FlyoutStyles.Presenter),

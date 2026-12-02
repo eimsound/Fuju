@@ -34,7 +34,7 @@ protected override Size Arrange(LayoutChildren children, Constraints constraints
   under the same constraints and direction returns its cached size, but the call still counts as its one
   measurement. `Grid` (`EveryChildIsMeasuredOnce`), `Wrap` and `List` are written to this rule; see each below.
 - `Place(x, y)` is relative to the content's *start* edge (see "Direction").
-- Internal nodes that are not containers in this sense (`ScrollNode`, `ListNode`, `ScrollBar`, `TextNode`,
+- Internal nodes that are not containers in this sense (`ScrollViewNode`, `ListNode`, `ScrollBar`, `TextNode`,
   `IconNode`, `ImageNode`, `ProgressRing`) override the internal `Node.MeasureContent` instead of `Arrange`; a node
   that places children this way must mirror its placements itself.
 
@@ -79,7 +79,7 @@ direction counts as a change of constraints.
   cross-axis list scrolling, and vector icons whose path is marked `MirroredWhenRightToLeft`. Painting and hit testing
   use the mirrored physical positions. Tests: `tests/Fuju.Tests/Layout/DirectionTests.cs`,
   `GridTests.ColumnsStartAtTheStartEdgeInMirroredLayout`, `WrapTests.AHorizontalFlowIsMirrored`,
-  `ScrollTests.TheVerticalBarIsOnTheEndSideInMirroredLayout`, `RetainedStyleTests.BorderWidthsFollowTheLayoutDirection`,
+  `ScrollViewTests.TheVerticalBarIsOnTheEndSideInMirroredLayout`, `RetainedStyleTests.BorderWidthsFollowTheLayoutDirection`,
   `tests/Fuju.Tests/Styling/RetainedStyleTests.Radii.cs`, `ListCapabilityTests.ScrollingAcrossIsMirroredInRightToLeftLayout`.
 - **What is not, by decision.** `CornerRadii` (physical corners, for shapes that do not mirror), `.Translate` (a
   physical paint-time offset: a positive x moves right in either direction), images, and icons whose path is not
@@ -130,13 +130,13 @@ the start of its cell, which is why children of `Auto` tracks keep their content
 for any line gets a line of its own; an unbounded axis gives one line. `Stretch` acts as `Start`, because a line's
 thickness is known only after its children are measured, and grow factors are ignored. Tests: `WrapTests.cs`.
 
-### Scroll
+### ScrollView
 
-`Scroller` (`src/Fuju/Layout/Scroller.cs`) is the base of `ScrollNode` and `ListNode`: it owns the offset, viewport and
+`Scroller` (`src/Fuju/Layout/Scroller.cs`) is the base of `ScrollViewNode` and `ListNode`: it owns the offset, viewport and
 content size as tracked state, clips its content and is focusable. The offset is clamped to the content; there is no
 overscroll.
 
-- `ScrollNode` measures its content unbounded along the scrolling axes and takes the content size clamped to its own
+- `ScrollViewNode` measures its content unbounded along the scrolling axes and takes the content size clamped to its own
   constraints, so it scrolls only where its size is limited (`AScrollSizedToItsContentDoesNotScroll`). Its padding
   scrolls with the content.
 - **Scrolling never lays out.** It moves the content and repaints; retained paint replays the content moved by whole
@@ -190,7 +190,7 @@ Nodes are not recycled: state belongs in the data, not in the item nodes.
   the visible part, so that it creates only the cells in view: that is how horizontal virtualisation is built
   (`AListScrollsAcrossOverItsCrossExtent`, `AFollowerIsToldTheVisiblePartAndKeepsTheViewportWidth`). The list adds
   no overscan across the axis; what a follower creates is its own (a table row creates no cells beyond the viewport,
-  `TableLine.Overscan` in `src/Fuju/Controls/TableParts.cs`).
+  `TableLine.Overscan` in `src/Fuju/Controls/TableViewParts.cs`).
 - **Splices.** The internal `ApplySplice` applies "these items at this index were replaced by those" without matching
   keys, for a source that reports its own changes; `StartAtTopOnNextChange` makes the next change show the list from
   its first item (a table's new sort order).
@@ -304,10 +304,10 @@ one item, and with the arrows moves without selecting; Shift selects the range f
 everything). The selection is either a set the control keeps or a pair the application binds
 (`.Selects(mode, () => Selected, s => Selected = s)`, an `IReadOnlySet<TKey>`). Every change writes a new set, so the
 application can keep it in an ordinary state property; reading whether a key is selected is tracked through the
-application's getter. Tests: `TableTests.ClicksSelectWithControlAndShiftRanges`, `TableTests.SingleAndNoSelection`,
-`TreeTests.ClicksSelectAndInvoke`. Tree rows select in `Interaction.Click` (reading press modifiers and click count from
+application's getter. Tests: `TableViewTests.ClicksSelectWithControlAndShiftRanges`, `TableViewTests.SingleAndNoSelection`,
+`TreeViewTests.ClicksSelectAndInvoke`. Tree rows select in `Interaction.Click` (reading press modifiers and click count from
 `WindowHost`) with `Focusability.NotFocusable`, leaving `Interaction.Tracker` free for `.OnReorder(...)`
-(`src/Fuju/Controls/Tree.Reorder.cs`, `TreeReorderTests`) or custom `.DragSource(...)` content. The tables' and trees'
+(`src/Fuju/Controls/TreeView.Reorder.cs`, `TreeViewReorderTests`) or custom `.DragSource(...)` content. The tables' and trees'
 own rules are under "Controls" in [`styling.md`](styling.md).
 
 ## Accessibility

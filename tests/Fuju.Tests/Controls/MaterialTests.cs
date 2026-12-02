@@ -117,7 +117,7 @@ public sealed class MaterialTests
     {
         StackLayout menu = null!;
         ComboBoxNode<string, string> box = null!;
-        using Harness ui = Harness.Open(() => Column(menu = Button("Menu").MenuFlyout(MenuItem("One", () => { }), MenuItem("Two", () => { })),
+        using Harness ui = Harness.Open(() => Column(menu = Button("Menu").MenuFlyout(MenuFlyoutItem("One", () => { }), MenuFlyoutItem("Two", () => { })),
             box = ComboBox(() => "A", _ => { }, ["A", "B"])), 400, 400, configure: p => p.MaterialSupport = MaterialSupport.Full);
         ui.Window.Click(menu);
         ui.Platform.DrainPosted();
@@ -220,7 +220,7 @@ public sealed class MaterialTests
         StackLayout menu = null!, tip = null!;
         ComboBoxNode<string, string> box = null!;
         using Harness ui = Harness.Open(() => Column(
-            menu = Button("Menu").MenuFlyout(MenuItem("One", () => { }), SubMenu("More", MenuItem("Two", () => { }))),
+            menu = Button("Menu").MenuFlyout(MenuFlyoutItem("One", () => { }), MenuFlyoutSubItem("More", MenuFlyoutItem("Two", () => { }))),
             box = ComboBox(() => "A", _ => { }, ["A", "B"]),
             tip = Button("Tip", () => { }).ToolTip("Help")), 500, 500, configure: p => p.MaterialSupport = MaterialSupport.Full);
 
@@ -288,7 +288,7 @@ public sealed class MaterialTests
     {
         StackLayout button = null!;
         using Harness ui = Harness.Open(() => Column(button = Button("Menu").MenuFlyout(
-            MenuItem("One", () => { }), MenuItem("Two", () => { }), MenuItem("Three", () => { }))), 400, 400, configure: p => p.MaterialSupport = MaterialSupport.Full);
+            MenuFlyoutItem("One", () => { }), MenuFlyoutItem("Two", () => { }), MenuFlyoutItem("Three", () => { }))), 400, 400, configure: p => p.MaterialSupport = MaterialSupport.Full);
         ui.Window.Click(button);
         ui.Pump();
         TestPopup popup = ui.Window.Popups[0];
@@ -319,7 +319,7 @@ public sealed class MaterialTests
     [TestMethod]
     public void AnApplicationAssertsTheMaterialThroughUITest()
     {
-        using UITest ui = UITest.Mount(() => Column(Button("Edit").MenuFlyout(MenuItem("Copy", () => { }))),
+        using UITest ui = UITest.Mount(() => Column(Button("Edit").MenuFlyout(MenuFlyoutItem("Copy", () => { }))),
             new TestOptions { MaterialSupport = MaterialSupport.Full });
         ui.Click(ui.FindByText("Edit"));
         PopupNode popup = MenuBehaviour.Of(ui.FindByText("Edit").Parent!)!.Popup;

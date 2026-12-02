@@ -94,7 +94,7 @@ public sealed unsafe class TrayIconTests
             icon.HandleMessage(window, Win32TrayIcon.CallbackMessage, point, Notification(Shell32.WM_CONTEXTMENU));
             Assert.IsFalse(icon.IsMenuRequested, "without a menu, nothing opens");
 
-            icon.SetMenu([MenuItem("Open", () => { }), MenuSeparator(), MenuItem("Quit", () => { })]);
+            icon.SetMenu([MenuFlyoutItem("Open", () => { }), MenuFlyoutSeparator(), MenuFlyoutItem("Quit", () => { })]);
             icon.HandleMessage(window, Win32TrayIcon.CallbackMessage, point, Notification(Shell32.WM_CONTEXTMENU));
             Assert.IsTrue(icon.IsMenuRequested, "the secondary click, the menu key or Shift+F10 asks for the menu");
             Assert.AreEqual(2, events.Activations);

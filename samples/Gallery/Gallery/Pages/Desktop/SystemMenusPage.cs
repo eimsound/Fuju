@@ -36,19 +36,19 @@ public sealed partial class SystemMenusPage : Component
         private MenuBarItem[] Menus => _menus ??=
         [
             MenuBarItem("Document",
-                MenuItem("New", () => LastChoice = "New", accelerator: "Ctrl+N"),
-                MenuItem("Save", () => LastChoice = "Save", accelerator: "Ctrl+S"),
-                MenuItem("Save as…", () => LastChoice = "Save as…", accelerator: "Ctrl+Shift+S"),
-                MenuSeparator(),
-                MenuItem("Print", () => LastChoice = "Print", accelerator: "Ctrl+P", isEnabled: () => false),
-                SubMenu("Export",
-                    MenuItem("PDF", () => LastChoice = "Export PDF"),
-                    MenuItem("HTML", () => LastChoice = "Export HTML"))),
+                MenuFlyoutItem("New", () => LastChoice = "New", accelerator: "Ctrl+N"),
+                MenuFlyoutItem("Save", () => LastChoice = "Save", accelerator: "Ctrl+S"),
+                MenuFlyoutItem("Save as…", () => LastChoice = "Save as…", accelerator: "Ctrl+Shift+S"),
+                MenuFlyoutSeparator(),
+                MenuFlyoutItem("Print", () => LastChoice = "Print", accelerator: "Ctrl+P", isEnabled: () => false),
+                MenuFlyoutSubItem("Export",
+                    MenuFlyoutItem("PDF", () => LastChoice = "Export PDF"),
+                    MenuFlyoutItem("HTML", () => LastChoice = "Export HTML"))),
             MenuBarItem("Display",
-                ToggleMenuItem("Ruler", () => ShowsRuler, v => { ShowsRuler = v; LastChoice = v ? "Ruler on" : "Ruler off"; }, accelerator: "Ctrl+R"),
-                MenuSeparator(),
-                RadioMenuItem("100 %", () => Zoom == 100, () => { Zoom = 100; LastChoice = "Zoom 100 %"; }, accelerator: "Ctrl+1"),
-                RadioMenuItem("200 %", () => Zoom == 200, () => { Zoom = 200; LastChoice = "Zoom 200 %"; }, accelerator: "Ctrl+2")),
+                ToggleMenuFlyoutItem("Ruler", () => ShowsRuler, v => { ShowsRuler = v; LastChoice = v ? "Ruler on" : "Ruler off"; }, accelerator: "Ctrl+R"),
+                MenuFlyoutSeparator(),
+                RadioMenuFlyoutItem("100 %", () => Zoom == 100, () => { Zoom = 100; LastChoice = "Zoom 100 %"; }, accelerator: "Ctrl+1"),
+                RadioMenuFlyoutItem("200 %", () => Zoom == 200, () => { Zoom = 200; LastChoice = "Zoom 200 %"; }, accelerator: "Ctrl+2")),
         ];
 
         protected override Node Build() => Column(
@@ -93,14 +93,14 @@ public sealed partial class SystemMenusPage : Component
 
         private MenuEntry[] Entries(string area) =>
         [
-            MenuItem("Cut", () => LastChoice = "Cut, from the " + area, accelerator: "Ctrl+X"),
-            MenuItem("Copy", () => LastChoice = "Copy, from the " + area, accelerator: "Ctrl+C"),
-            MenuItem("Paste", () => LastChoice = "Paste, from the " + area, accelerator: "Ctrl+V", isEnabled: () => false),
-            MenuSeparator(),
-            ToggleMenuItem("Word wrap", () => WordWrap, v => { WordWrap = v; LastChoice = (v ? "Word wrap on" : "Word wrap off") + ", from the " + area; }),
-            SubMenu("Zoom",
-                RadioMenuItem("100 %", () => Zoom == 100, () => { Zoom = 100; LastChoice = "Zoom 100 %, from the " + area; }),
-                RadioMenuItem("200 %", () => Zoom == 200, () => { Zoom = 200; LastChoice = "Zoom 200 %, from the " + area; })),
+            MenuFlyoutItem("Cut", () => LastChoice = "Cut, from the " + area, accelerator: "Ctrl+X"),
+            MenuFlyoutItem("Copy", () => LastChoice = "Copy, from the " + area, accelerator: "Ctrl+C"),
+            MenuFlyoutItem("Paste", () => LastChoice = "Paste, from the " + area, accelerator: "Ctrl+V", isEnabled: () => false),
+            MenuFlyoutSeparator(),
+            ToggleMenuFlyoutItem("Word wrap", () => WordWrap, v => { WordWrap = v; LastChoice = (v ? "Word wrap on" : "Word wrap off") + ", from the " + area; }),
+            MenuFlyoutSubItem("Zoom",
+                RadioMenuFlyoutItem("100 %", () => Zoom == 100, () => { Zoom = 100; LastChoice = "Zoom 100 %, from the " + area; }),
+                RadioMenuFlyoutItem("200 %", () => Zoom == 200, () => { Zoom = 200; LastChoice = "Zoom 200 %, from the " + area; })),
         ];
 
         private static StackLayout Area(string label) =>

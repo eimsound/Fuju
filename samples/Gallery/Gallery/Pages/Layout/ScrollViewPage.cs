@@ -7,10 +7,10 @@ using static Gallery.Pages.LayoutSwatch;
 
 namespace Gallery.Pages;
 
-[GalleryPage("scroll", "Scrolling", PageGroup.Layout, Icon = nameof(FluentIcons.ArrowSort20Regular), Order = 3,
-    Description = "Scroll shows part of larger content, vertically, horizontally or both, with the wheel, the trackpad and its momentum, the keyboard (when focused) and scroll bars. Scrolling never lays out. The scroll bars follow the system's setting, or Settings > Scroll bars.",
-    Keywords = "scroll scroller scrollbar overflow wheel trackpad momentum nested scrollto smooth onscroll keyboard page")]
-public sealed partial class ScrollPage : Component
+[GalleryPage("scroll-view", "Scroll view", PageGroup.Layout, Icon = nameof(FluentIcons.ArrowSort20Regular), Order = 3,
+    Description = "ScrollView shows part of larger content, vertically, horizontally or both, with the wheel, the trackpad and its momentum, the keyboard (when focused) and scroll bars. Scrolling never lays out. The scroll bars follow the system's setting, or Settings > Scroll bars.",
+    Keywords = "scroll scrollview scroller scrollbar overflow wheel trackpad momentum nested scrollto smooth onscroll keyboard page")]
+public sealed partial class ScrollViewPage : Component
 {
     protected override Node Build() => Column(
             Example<Vertical>("scroll-vertical", "Vertical", "Click inside and use the arrows, Page Up and Down, Home and End, or Space. The second has its scroll bars turned off."),
@@ -25,10 +25,10 @@ public sealed partial class ScrollPage : Component
     public sealed partial class Vertical : Component
     {
         protected override Node Build() => Row(
-            Scroll(Column(For(() => Enumerable.Range(1, 30), i => i, i => Text("Line " + i.ToString(CultureInfo.InvariantCulture)))).Gap(6).Padding(12))
+            ScrollView(Column(For(() => Enumerable.Range(1, 30), i => i, i => Text("Line " + i.ToString(CultureInfo.InvariantCulture)))).Gap(6).Padding(12))
                 .Height(200).Width(200)
                 .Area(),
-            Scroll(Column(For(() => Enumerable.Range(1, 30), i => i, i => Text("No bars, line " + i.ToString(CultureInfo.InvariantCulture)))).Gap(6).Padding(12))
+            ScrollView(Column(For(() => Enumerable.Range(1, 30), i => i, i => Text("No bars, line " + i.ToString(CultureInfo.InvariantCulture)))).Gap(6).Padding(12))
                 .ScrollBars(false)
                 .Height(200).Width(200)
                 .Area())
@@ -39,7 +39,7 @@ public sealed partial class ScrollPage : Component
     public sealed partial class BothAxes : Component
     {
         protected override Node Build() =>
-            Scroll(
+            ScrollView(
                 Grid([96, 96, 96, 96, 96, 96, 96, 96],
                     For(() => Enumerable.Range(0, 64), i => i, i => Box(i.ToString(CultureInfo.InvariantCulture), i % 3).Height(64)))
                 .Gap(8)
@@ -53,9 +53,9 @@ public sealed partial class ScrollPage : Component
     public sealed partial class Nested : Component
     {
         protected override Node Build() =>
-            Scroll(Column(
+            ScrollView(Column(
                     Text("Outer content above"),
-                    Scroll(Column(For(() => Enumerable.Range(1, 20), i => i, i => Text("Inner line " + i.ToString(CultureInfo.InvariantCulture)))).Gap(6).Padding(8))
+                    ScrollView(Column(For(() => Enumerable.Range(1, 20), i => i, i => Text("Inner line " + i.ToString(CultureInfo.InvariantCulture)))).Gap(6).Padding(8))
                         .Height(120)
                         .Background(FluentColors.SubtleFillColorSecondary),
                     Column(For(() => Enumerable.Range(1, 12), i => i, i => Text("Outer line " + i.ToString(CultureInfo.InvariantCulture)))).Gap(6))
@@ -67,7 +67,7 @@ public sealed partial class ScrollPage : Component
     [Example]
     public sealed partial class FromCode : Component
     {
-        private readonly ScrollNode _scroller = Scroll(Column(For(() => Enumerable.Range(1, 100), i => i, i => Text("Item " + i.ToString(CultureInfo.InvariantCulture)))).Gap(6).Padding(12));
+        private readonly ScrollViewNode _scroller = ScrollView(Column(For(() => Enumerable.Range(1, 100), i => i, i => Text("Item " + i.ToString(CultureInfo.InvariantCulture)))).Gap(6).Padding(12));
 
         protected override Node Build() => Column(
             Row(

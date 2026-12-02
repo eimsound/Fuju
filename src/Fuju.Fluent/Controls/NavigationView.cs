@@ -36,7 +36,7 @@ public abstract class NavigationEntry
 }
 
 /// <summary>A selectable navigation destination (optionally containing nested child items) in a <see cref="NavigationViewNode"/>.</summary>
-public sealed class NavigationItem : NavigationEntry
+public sealed class NavigationViewItem : NavigationEntry
 {
     /// <summary>Creates a navigation item.</summary>
     /// <param name="key">The unique key identifying this destination.</param>
@@ -45,13 +45,13 @@ public sealed class NavigationItem : NavigationEntry
     /// <param name="badge">Optional <see cref="InfoBadgeNode"/> displayed at the trailing end of the item.</param>
     /// <param name="isEnabled">Optional tracked predicate controlling whether the item is enabled.</param>
     /// <param name="children">Optional nested child navigation items.</param>
-    public NavigationItem(
+    public NavigationViewItem(
         string key,
         string label,
         VectorPath? icon = null,
         InfoBadgeNode? badge = null,
         Func<bool>? isEnabled = null,
-        params NavigationItem[] children)
+        params NavigationViewItem[] children)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(label);
@@ -77,18 +77,18 @@ public sealed class NavigationItem : NavigationEntry
     public InfoBadgeNode? Badge { get; }
 
     /// <summary>Nested child items under this item, or <see langword="null"/> if none.</summary>
-    public NavigationItem[]? Children { get; }
+    public NavigationViewItem[]? Children { get; }
 
     /// <summary>Whether the item is enabled; tracked. <see langword="null"/> for always enabled.</summary>
     public Func<bool>? IsEnabled { get; }
 }
 
 /// <summary>A section heading separating groups of items in a <see cref="NavigationViewNode"/>.</summary>
-public sealed class NavigationHeader : NavigationEntry
+public sealed class NavigationViewItemHeader : NavigationEntry
 {
     /// <summary>Creates a navigation section header.</summary>
     /// <param name="title">The section heading text.</param>
-    public NavigationHeader(string title)
+    public NavigationViewItemHeader(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
         Title = title;
@@ -99,10 +99,10 @@ public sealed class NavigationHeader : NavigationEntry
 }
 
 /// <summary>A divider line separating groups of items in a <see cref="NavigationViewNode"/>.</summary>
-public sealed class NavigationSeparator : NavigationEntry
+public sealed class NavigationViewItemSeparator : NavigationEntry
 {
     /// <summary>Creates a navigation separator.</summary>
-    public NavigationSeparator()
+    public NavigationViewItemSeparator()
     {
     }
 }
@@ -257,30 +257,30 @@ public static partial class FluentUI
     /// <param name="badge">Optional <see cref="InfoBadgeNode"/> displayed at the trailing end of the item.</param>
     /// <param name="isEnabled">Optional tracked predicate controlling whether the item is enabled.</param>
     /// <param name="children">Optional nested child items.</param>
-    public static NavigationItem NavigationItem(
+    public static NavigationViewItem NavigationViewItem(
         string key,
         string label,
         VectorPath? icon = null,
         InfoBadgeNode? badge = null,
         Func<bool>? isEnabled = null,
-        params NavigationItem[] children)
+        params NavigationViewItem[] children)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(children);
-        return new NavigationItem(key, label, icon, badge, isEnabled, children);
+        return new NavigationViewItem(key, label, icon, badge, isEnabled, children);
     }
 
     /// <summary>A section heading for <see cref="NavigationView"/>.</summary>
     /// <param name="title">The heading text.</param>
-    public static NavigationHeader NavigationHeader(string title)
+    public static NavigationViewItemHeader NavigationViewItemHeader(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new NavigationHeader(title);
+        return new NavigationViewItemHeader(title);
     }
 
     /// <summary>A horizontal (or vertical in top mode) divider line for <see cref="NavigationView"/>.</summary>
-    public static NavigationSeparator NavigationSeparator() => new();
+    public static NavigationViewItemSeparator NavigationViewItemSeparator() => new();
 
     /// <summary>
     /// A responsive navigation shell with collapsible pane, optional top mode, nested items, animated selection
@@ -429,7 +429,7 @@ public sealed partial class NavigationViewNode : Layout
         RegisterEntries(_footerItems, parent: null, initialSelected);
         if (_showSettings)
         {
-            var settingsItem = new NavigationItem(_settingsKey, ControlStrings.English.Settings, Glyphs.Settings);
+            var settingsItem = new NavigationViewItem(_settingsKey, ControlStrings.English.Settings, Glyphs.Settings);
             var settingsRecord = new NavItemRecord(settingsItem, parent: null, expanded: null);
             _navItems.Add(settingsRecord);
             _keyMap[_settingsKey] = settingsRecord;
@@ -702,7 +702,7 @@ public sealed partial class NavigationViewNode : Layout
         mainColumn.AlignItems(Align.Stretch).Padding(4, 0, 4, 8);
         AddLeftEntries(mainColumn, _items, depth: 0);
 
-        ScrollNode scroll = UI.Scroll(mainColumn);
+        ScrollViewNode scroll = UI.ScrollView(mainColumn);
         scroll.ScrollBars(() => _isPaneOpen.Value && _paneWidth.Value >= NavigationViewStyles.ExpandedPaneWidth - 1f);
         scroll.Focusable(false);
         pane.Add(scroll.Grow());
@@ -726,7 +726,7 @@ public sealed partial class NavigationViewNode : Layout
         for (int i = 0; i < entries.Length; i++)
         {
             NavigationEntry entry = entries[i] ?? throw new ArgumentNullException(nameof(entries), "A navigation entry cannot be null.");
-            if (entry is NavigationItem item)
+            if (entry is NavigationViewItem item)
             {
                 bool hasChildren = item.Children is { Length: > 0 };
                 bool initiallyExpanded = hasChildren && ContainsKey(item, initialSelected);
@@ -751,7 +751,7 @@ public sealed partial class NavigationViewNode : Layout
             NavigationEntry entry = entries[i];
             switch (entry)
             {
-                case NavigationHeader header:
+                case NavigationViewItemHeader header:
                     if (depth == 0 && i == 0)
                     {
                         target.Add(UI.Stack(
@@ -788,17 +788,17 @@ public sealed partial class NavigationViewNode : Layout
                             .Clip());
                     }
                     break;
-                case NavigationSeparator:
+                case NavigationViewItemSeparator:
                     target.Add(FluentUI.Separator().Padding(8, 4));
                     break;
-                case NavigationItem item:
+                case NavigationViewItem item:
                     target.Add(BuildLeftItem(item, depth));
                     break;
             }
         }
     }
 
-    private Node BuildLeftItem(NavigationItem item, int depth)
+    private Node BuildLeftItem(NavigationViewItem item, int depth)
     {
         NavItemRecord record = _keyMap[item.Key];
         Signal<bool>? expanded = record.Expanded;
@@ -947,7 +947,7 @@ public sealed partial class NavigationViewNode : Layout
         itemsRow.Gap(4).AlignItems(Align.Center);
         AddTopEntries(itemsRow, _items);
 
-        ScrollNode scroll = UI.Scroll(itemsRow, ScrollAxes.Horizontal);
+        ScrollViewNode scroll = UI.ScrollView(itemsRow, ScrollAxes.Horizontal);
         scroll.ShowsScrollBars = false;
         scroll.Focusable(false);
         bar.Add(scroll.Grow());
@@ -976,24 +976,24 @@ public sealed partial class NavigationViewNode : Layout
             NavigationEntry entry = entries[i];
             switch (entry)
             {
-                case NavigationHeader header:
+                case NavigationViewItemHeader header:
                     target.Add(UI.Text(header.Title)
                         .TextStyle(FluentTextStyles.Caption)
                         .Foreground(NavigationViewStyles.HeaderForeground)
                         .Padding(8, 0)
                         .AlignSelf(Align.Center));
                     break;
-                case NavigationSeparator:
+                case NavigationViewItemSeparator:
                     target.Add(UI.Stack(FluentUI.Separator(Orientation.Vertical).Height(20)).Padding(4, 0).AlignSelf(Align.Center));
                     break;
-                case NavigationItem item:
+                case NavigationViewItem item:
                     target.Add(BuildTopItem(item));
                     break;
             }
         }
     }
 
-    private Node BuildTopItem(NavigationItem item)
+    private Node BuildTopItem(NavigationViewItem item)
     {
         bool hasChildren = item.Children is { Length: > 0 };
         var row = new RowLayout();
@@ -1055,16 +1055,16 @@ public sealed partial class NavigationViewNode : Layout
         return row;
     }
 
-    private MenuEntry[] ToMenuEntries(NavigationItem[] items)
+    private MenuEntry[] ToMenuEntries(NavigationViewItem[] items)
     {
         var entries = new MenuEntry[items.Length];
         for (int i = 0; i < items.Length; i++)
         {
-            NavigationItem child = items[i];
+            NavigationViewItem child = items[i];
             if (child.Children is { Length: > 0 } sub)
-                entries[i] = UI.SubMenu(child.Label, child.Icon, child.IsEnabled, ToMenuEntries(sub));
+                entries[i] = UI.MenuFlyoutSubItem(child.Label, child.Icon, child.IsEnabled, ToMenuEntries(sub));
             else
-                entries[i] = UI.MenuItem(child.Label, () => _select(child.Key), child.Icon, isEnabled: child.IsEnabled);
+                entries[i] = UI.MenuFlyoutItem(child.Label, () => _select(child.Key), child.Icon, isEnabled: child.IsEnabled);
         }
 
         return entries;
@@ -1131,13 +1131,13 @@ public sealed partial class NavigationViewNode : Layout
         return visible.Item.Key;
     }
 
-    private static bool ContainsKey(NavigationItem item, string? key)
+    private static bool ContainsKey(NavigationViewItem item, string? key)
     {
         if (key is null || item.Children is not { Length: > 0 } children)
             return false;
         for (int i = 0; i < children.Length; i++)
         {
-            NavigationItem child = children[i];
+            NavigationViewItem child = children[i];
             if (string.Equals(child.Key, key, StringComparison.Ordinal) || ContainsKey(child, key))
                 return true;
         }
@@ -1556,9 +1556,9 @@ public sealed partial class NavigationViewNode : Layout
         }
     }
 
-    private sealed class NavItemRecord(NavigationItem item, NavItemRecord? parent, Signal<bool>? expanded)
+    private sealed class NavItemRecord(NavigationViewItem item, NavItemRecord? parent, Signal<bool>? expanded)
     {
-        public NavigationItem Item { get; } = item;
+        public NavigationViewItem Item { get; } = item;
         public RowLayout? Row { get; set; }
         public NavItemRecord? Parent { get; } = parent;
         public Signal<bool>? Expanded { get; } = expanded;

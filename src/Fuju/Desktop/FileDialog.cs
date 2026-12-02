@@ -19,7 +19,7 @@ namespace Fuju;
 /// </para>
 /// <para>
 /// <b>Menus and other popups.</b> A menu item's action runs in the scope of the code that attached the menu (the
-/// component that built the menu's button), not in the menu's, so <c>MenuItem("Open…", () =&gt; _ = OpenAsync())</c>
+/// component that built the menu's button), not in the menu's, so <c>MenuFlyoutItem("Open…", () =&gt; _ = OpenAsync())</c>
 /// in a window's component shows a dialog that outlives the menu, and <c>OpenAsync</c> resumes in that component when
 /// the user answers. Code in any other popup that goes away by itself (light dismissal, which the dialog taking the
 /// focus causes) gets a dialog whose lifetime is its window's: it stays when the popup goes, and closes with the

@@ -22,12 +22,12 @@ public sealed class DataSemanticsTests
     public void ATableDescribesItsGridRowsAndHeaders()
     {
         var lines = Enumerable.Range(0, 1000).Select(i => new Line(i)).ToList();
-        TableNode<Line, int> table = null!;
-        using var ui = Harness.Open(() => Column((table = Table(() => lines, l => l.Id,
-            TableColumn("Id", (Line l) => Text(l.Id.ToString(CultureInfo.InvariantCulture)), 100).SortBy(l => l.Id),
-            TableColumn("Other", (Line l) => Text("x"), Star)).SortRows().Selects(SelectionMode.Multiple)).Grow()).AlignItems(Align.Stretch), 400, 300);
+        TableViewNode<Line, int> table = null!;
+        using var ui = Harness.Open(() => Column((table = TableView(() => lines, l => l.Id,
+            TableViewColumn("Id", (Line l) => Text(l.Id.ToString(CultureInfo.InvariantCulture)), 100).SortBy(l => l.Id),
+            TableViewColumn("Other", (Line l) => Text("x"), Star)).SortRows().Selects(SelectionMode.Multiple)).Grow()).AlignItems(Align.Stretch), 400, 300);
 
-        var grid = (TableSemantics)table.InteractionState!.Semantics!;
+        var grid = (TableViewSemantics)table.InteractionState!.Semantics!;
         Assert.AreEqual(1000, grid.RowCount);
         Assert.AreEqual(2, grid.ColumnCount);
         Assert.AreEqual("Other", grid.ColumnHeader(1));
@@ -35,13 +35,13 @@ public sealed class DataSemanticsTests
         Assert.AreEqual((0, 8), grid.VisibleRows, "266 px of 32 px rows.");
 
         Node row3 = table.Body.Materialized.Single(m => m.Index == 3).Node;
-        var row = (TableRowSemantics)row3.InteractionState!.Semantics!;
+        var row = (TableViewRowSemantics)row3.InteractionState!.Semantics!;
         Assert.AreEqual(3, row.Index);
         row.Select();
         Finish(ui);
         Assert.IsTrue(row.IsSelected);
 
-        var header = (TableColumnHeaderSemantics)TryFind<TableHeaderCell>(table, c => c.Column == 0)!.InteractionState!.Semantics!;
+        var header = (TableViewColumnHeaderSemantics)TryFind<TableHeaderCell>(table, c => c.Column == 0)!.InteractionState!.Semantics!;
         Assert.AreEqual("Id", header.Name);
         Assert.IsNull(header.SortsDescending);
         header.Invoke();
@@ -54,12 +54,12 @@ public sealed class DataSemanticsTests
     public void ATreeDescribesItsItemsPlaces()
     {
         Folder[] roots = [new("A", new Folder("A1"), new Folder("A2"), new Folder("A3")), new("B")];
-        TreeNode<Folder, string> tree = null!;
-        using var ui = Harness.Open(() => Column((tree = Tree(() => roots, f => f.Name, f => f.Children, f => Text(f.Name))).Grow()).AlignItems(Align.Stretch), 300, 300);
-        TreeItemSemantics Item(string name) => (TreeItemSemantics)tree.Rows.Materialized.Select(m => m.Node).OfType<TreeRowNode>()
+        TreeViewNode<Folder, string> tree = null!;
+        using var ui = Harness.Open(() => Column((tree = TreeView(() => roots, f => f.Name, f => f.Children, f => Text(f.Name))).Grow()).AlignItems(Align.Stretch), 300, 300);
+        TreeViewItemSemantics Item(string name) => (TreeViewItemSemantics)tree.Rows.Materialized.Select(m => m.Node).OfType<TreeRowNode>()
             .Single(r => ((Folder)r.Item).Name == name).InteractionState!.Semantics!;
 
-        TreeItemSemantics a = Item("A");
+        TreeViewItemSemantics a = Item("A");
         Assert.AreEqual(1, a.Level);
         Assert.AreEqual((1, 2), a.PositionInSet);
         Assert.IsTrue(a.CanExpand);
@@ -67,7 +67,7 @@ public sealed class DataSemanticsTests
         a.SetExpanded(true);
         Finish(ui);
         Assert.IsTrue(a.IsExpanded);
-        TreeItemSemantics a2 = Item("A2");
+        TreeViewItemSemantics a2 = Item("A2");
         Assert.AreEqual(2, a2.Level);
         Assert.AreEqual((2, 3), a2.PositionInSet);
         Assert.IsFalse(a2.CanExpand, "A leaf.");
@@ -75,6 +75,6 @@ public sealed class DataSemanticsTests
         a2.Select();
         Finish(ui);
         Assert.IsTrue(a2.IsSelected);
-        Assert.AreEqual(5, ((TreeSemantics)tree.InteractionState!.Semantics!).VisibleCount);
+        Assert.AreEqual(5, ((TreeViewSemantics)tree.InteractionState!.Semantics!).VisibleCount);
     }
 }

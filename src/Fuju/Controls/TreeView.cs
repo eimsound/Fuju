@@ -45,37 +45,37 @@ public static partial class UI
     /// <c>Level</c>/<c>PositionInSet</c>/<c>SizeOfSet</c>); a loading row is busy.
     /// </para>
     /// </remarks>
-    public static TreeNode<T, TKey> Tree<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, IEnumerable<T>?> children,
+    public static TreeViewNode<T, TKey> TreeView<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, IEnumerable<T>?> children,
         Func<T, Node> content, Func<T, bool>? hasChildren = null)
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(children);
         ArgumentNullException.ThrowIfNull(content);
-        return new TreeNode<T, TKey>(roots, key, children, null, content, hasChildren, null);
+        return new TreeViewNode<T, TKey>(roots, key, children, null, content, hasChildren, null);
     }
 
     /// <summary>
     /// A tree whose children are loaded asynchronously, the first time an item is expanded, with a progress ring under it
-    /// meanwhile; see <see cref="Tree{T, TKey}(Func{IEnumerable{T}}, Func{T, TKey}, Func{T, IEnumerable{T}?}, Func{T, Node}, Func{T, bool}?)"/>.
+    /// meanwhile; see <see cref="TreeView{T, TKey}(Func{IEnumerable{T}}, Func{T, TKey}, Func{T, IEnumerable{T}?}, Func{T, Node}, Func{T, bool}?)"/>.
     /// </summary>
     /// <param name="roots">The tracked roots.</param>
     /// <param name="key">Identifies an item across changes; keys must be unique in the whole tree.</param>
     /// <param name="loadChildren">Loads an item's children; its awaits resume on the UI thread, and its token is cancelled when the tree goes.</param>
     /// <param name="content">Creates an item's content.</param>
     /// <param name="hasChildren">Whether an item can be expanded before its children are loaded; every item can if <see langword="null"/>.</param>
-    public static TreeNode<T, TKey> Tree<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, CancellationToken, Task<IEnumerable<T>>> loadChildren,
+    public static TreeViewNode<T, TKey> TreeView<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, CancellationToken, Task<IEnumerable<T>>> loadChildren,
         Func<T, Node> content, Func<T, bool>? hasChildren = null)
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(loadChildren);
         ArgumentNullException.ThrowIfNull(content);
-        return new TreeNode<T, TKey>(roots, key, null, new HierarchyListNode<T, TKey>.AsyncLoader(loadChildren), content, hasChildren,
+        return new TreeViewNode<T, TKey>(roots, key, null, new HierarchyListNode<T, TKey>.AsyncLoader(loadChildren), content, hasChildren,
             static depth => new TreeLoadingRow(depth));
     }
 }
 
 /// <summary>The non-generic part of a tree, for its rows.</summary>
-public abstract class TreeNode : Node
+public abstract class TreeViewNode : Node
 {
     /// <summary>A row's height: <c>TreeViewItemMinHeight</c> (28) and the backplate's 2 px margins.</summary>
     public const float RowHeight = 32;
@@ -89,7 +89,7 @@ public abstract class TreeNode : Node
     /// <summary>The chevron's size (<c>GlyphSize</c>).</summary>
     public const float GlyphSize = 8;
 
-    private protected TreeNode()
+    private protected TreeViewNode()
     {
     }
 
@@ -120,10 +120,10 @@ public abstract class TreeNode : Node
     internal abstract (int Position, int Size) PositionInSet(object item);
 }
 
-/// <summary>A tree; see <see cref="UI.Tree{T, TKey}(Func{IEnumerable{T}}, Func{T, TKey}, Func{T, IEnumerable{T}?}, Func{T, Node}, Func{T, bool}?)"/>.</summary>
+/// <summary>A tree; see <see cref="UI.TreeView{T, TKey}(Func{IEnumerable{T}}, Func{T, TKey}, Func{T, IEnumerable{T}?}, Func{T, Node}, Func{T, bool}?)"/>.</summary>
 /// <typeparam name="T">The item type.</typeparam>
 /// <typeparam name="TKey">The key type.</typeparam>
-public sealed partial class TreeNode<T, TKey> : TreeNode
+public sealed partial class TreeViewNode<T, TKey> : TreeViewNode
     where TKey : notnull
 {
     /// <summary>
@@ -152,7 +152,7 @@ public sealed partial class TreeNode<T, TKey> : TreeNode
     private string _typed = "";
     private TimeSpan _typedAt;
 
-    internal TreeNode(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, IEnumerable<T>?>? children,
+    internal TreeViewNode(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, IEnumerable<T>?>? children,
         HierarchyListNode<T, TKey>.Loader? load, Func<T, Node> content, Func<T, bool>? hasChildren, Func<int, Node>? placeholder)
     {
         _key = key;
@@ -172,7 +172,7 @@ public sealed partial class TreeNode<T, TKey> : TreeNode
         input.Focusability = Focusability.Focusable;
         NodeInput.AddBehaviorKeyDown(this, OnKey);
         Interaction.AddFollower(_watcher);
-        Interaction.Semantics = new TreeSemantics(this);
+        Interaction.Semantics = new TreeViewSemantics(this);
     }
 
     internal override ListNode Body => _list;
@@ -569,7 +569,7 @@ public sealed partial class TreeNode<T, TKey> : TreeNode
     }
 
     /// <summary>Told when the tree's focus state changes, through the follower link; has no size.</summary>
-    private sealed class FocusWatcher(TreeNode tree) : Node
+    private sealed class FocusWatcher(TreeViewNode tree) : Node
     {
         /// <inheritdoc/>
         protected internal override void OnStateSourceChanged() => tree.OnFocusStateChanged();
@@ -582,11 +582,11 @@ public sealed partial class TreeNode<T, TKey> : TreeNode
 /// <summary>A tree row: the backplate inset in the row, holding the indentation, the chevron and the content.</summary>
 internal sealed class TreeRowNode : Node
 {
-    private readonly TreeNode _tree;
+    private readonly TreeViewNode _tree;
     private readonly object _item;
     private readonly TreeBackplate _plate;
 
-    public TreeRowNode(TreeNode tree, object item, int depth)
+    public TreeRowNode(TreeViewNode tree, object item, int depth)
     {
         _tree = tree;
         _item = item;
@@ -595,7 +595,7 @@ internal sealed class TreeRowNode : Node
         AddChild(_plate);
         NodeInput.Of(this).Focusability = Focusability.NotFocusable;
         Interaction.Click = OnClicked;
-        Interaction.Semantics = new TreeItemSemantics(tree, item, depth);
+        Interaction.Semantics = new TreeViewItemSemantics(tree, item, depth);
         _plate.InteractionStateFrom(this);
     }
 
@@ -609,7 +609,7 @@ internal sealed class TreeRowNode : Node
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
         float width = constraints.MaxWidth;
-        float height = constraints.HasBoundedHeight ? constraints.MaxHeight : TreeNode.RowHeight;
+        float height = constraints.HasBoundedHeight ? constraints.MaxHeight : TreeViewNode.RowHeight;
         _plate.Measure(pass, Constraints.Tight(new Size(MathF.Max(0, width - 8), MathF.Max(0, height - 4))));
         _plate.SetPosition(new Point(padding.Left + 4, padding.Top + 2)); // TreeViewItemPresenterMargin: symmetric, so not mirrored.
         return new Size(width, height);
@@ -625,14 +625,14 @@ internal sealed class TreeRowNode : Node
 /// <summary>A row's backplate: states, selection indicator, focus visual, indentation, chevron and content.</summary>
 internal sealed class TreeBackplate : Node
 {
-    private readonly TreeNode _tree;
+    private readonly TreeViewNode _tree;
     private readonly TreeChevron _chevron;
     private readonly Node _content;
     private readonly int _depth;
     private bool _selected;
     private bool _focused;
 
-    public TreeBackplate(TreeRowNode row, TreeNode tree, object item, int depth)
+    public TreeBackplate(TreeRowNode row, TreeViewNode tree, object item, int depth)
     {
         _tree = tree;
         _depth = depth;
@@ -649,7 +649,7 @@ internal sealed class TreeBackplate : Node
         AddChild(_chevron);
         AddChild(content);
         ClipsContent = true;
-        this.Style(() => tree.IsSelected(item) ? TreeStyles.ItemSelected : TreeStyles.Item);
+        this.Style(() => tree.IsSelected(item) ? TreeViewStyles.ItemSelected : TreeViewStyles.Item);
         Binding<bool>.Start(this, () => tree.IsSelected(item), static (n, v) => ((TreeBackplate)n).SetSelected(v));
         Binding<bool>.Start(this, () => tree.ShowsFocus(item), static (n, v) => ((TreeBackplate)n).SetFocused(v));
     }
@@ -681,13 +681,13 @@ internal sealed class TreeBackplate : Node
     {
         float width = constraints.MaxWidth;
         float height = constraints.MaxHeight;
-        float indent = _depth * TreeNode.Indentation;
+        float indent = _depth * TreeViewNode.Indentation;
         bool rtl = pass.RightToLeft;
-        _chevron.Measure(pass, Constraints.Tight(new Size(TreeNode.ChevronWidth, height)));
-        _chevron.SetPosition(new Point(rtl ? width - indent - TreeNode.ChevronWidth : indent, 0));
+        _chevron.Measure(pass, Constraints.Tight(new Size(TreeViewNode.ChevronWidth, height)));
+        _chevron.SetPosition(new Point(rtl ? width - indent - TreeViewNode.ChevronWidth : indent, 0));
 
         // TreeViewItemPresenterPadding: 3 above, 5 below; the content at least 20 high, centred in what is left.
-        float start = indent + TreeNode.ChevronWidth;
+        float start = indent + TreeViewNode.ChevronWidth;
         float available = MathF.Max(0, width - start);
         Size size = _content.IsVisible ? _content.Measure(pass, new Constraints(0, available, 0, MathF.Max(0, height - 8))) : default;
         float y = 3 + ((MathF.Max(20, height - 8) - size.Height) / 2);
@@ -704,7 +704,7 @@ internal sealed class TreeBackplate : Node
         {
             // The selection indicator: 3 × 16, at the backplate's start edge, centred, rounded 2 (RadiusX/Y).
             float x = IsRightToLeft ? size.Width - 3 : 0;
-            Color color = theme.Get(IsEffectivelyEnabled ? TreeStyles.SelectionIndicator : TreeStyles.SelectionIndicatorDisabled);
+            Color color = theme.Get(IsEffectivelyEnabled ? TreeViewStyles.SelectionIndicator : TreeViewStyles.SelectionIndicatorDisabled);
             context.FillQuad(new Rect(x, (size.Height - 16) / 2, 3, 16), color, default, default, new CornerRadii(1.5f));
         }
 
@@ -722,17 +722,17 @@ internal sealed class TreeBackplate : Node
 /// <summary>The chevron area: a press expands or collapses the item; the glyph points to the end edge or down.</summary>
 internal sealed class TreeChevron : Node, IPointerTracker
 {
-    private readonly TreeNode _tree;
+    private readonly TreeViewNode _tree;
     private readonly object _item;
     private readonly IconNode _glyph;
     private bool _expanded;
 
-    public TreeChevron(TreeNode tree, object item)
+    public TreeChevron(TreeViewNode tree, object item)
     {
         _tree = tree;
         _item = item;
         _glyph = UI.Icon(Glyphs.ChevronEnd);
-        _glyph.Width(TreeNode.GlyphSize).Height(TreeNode.GlyphSize);
+        _glyph.Width(TreeViewNode.GlyphSize).Height(TreeViewNode.GlyphSize);
         AddChild(_glyph);
         Binding<bool>.Start(this, () => tree.IsExpandedItem(item), static (n, v) => ((TreeChevron)n).SetExpanded(v));
         Binding<bool>.Start(this, () => tree.CanExpandItem(item), static (n, v) => ((TreeChevron)n).SetCanExpand(v));
@@ -754,8 +754,8 @@ internal sealed class TreeChevron : Node, IPointerTracker
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
         Size own = constraints.Min;
-        _glyph.Measure(pass, Constraints.Tight(new Size(TreeNode.GlyphSize, TreeNode.GlyphSize)));
-        _glyph.SetPosition(new Point((own.Width - TreeNode.GlyphSize) / 2, (own.Height - TreeNode.GlyphSize) / 2));
+        _glyph.Measure(pass, Constraints.Tight(new Size(TreeViewNode.GlyphSize, TreeViewNode.GlyphSize)));
+        _glyph.SetPosition(new Point((own.Width - TreeViewNode.GlyphSize) / 2, (own.Height - TreeViewNode.GlyphSize) / 2));
         return own;
     }
 
@@ -791,9 +791,9 @@ internal sealed class TreeLoadingRow : Node
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
         float width = constraints.MaxWidth;
-        float height = constraints.HasBoundedHeight ? constraints.MaxHeight : TreeNode.RowHeight;
+        float height = constraints.HasBoundedHeight ? constraints.MaxHeight : TreeViewNode.RowHeight;
         _ring.Measure(pass, Constraints.Tight(new Size(16, 16)));
-        float x = 4 + (_depth * TreeNode.Indentation) + TreeNode.ChevronWidth;
+        float x = 4 + (_depth * TreeViewNode.Indentation) + TreeViewNode.ChevronWidth;
         _ring.SetPosition(new Point(pass.RightToLeft ? width - x - 16 : x, (height - 16) / 2));
         return new Size(width, height);
     }

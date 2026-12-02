@@ -294,7 +294,7 @@ bounded width in the same way, and a `List` that also scrolls across its axis ne
 
 ### The same key twice
 
-"For received the same key twice: Ada" (or `List`, or `Tabs`). `For` and `List` match items to nodes by key across
+"For received the same key twice: Ada" (or `List`, or `TabView`). `For` and `List` match items to nodes by key across
 changes, so keys must be unique among the items:
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Troubleshooting/RuntimeErrors.cs#duplicate-key -->

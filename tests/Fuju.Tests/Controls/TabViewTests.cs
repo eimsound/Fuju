@@ -8,7 +8,7 @@ using static Fuju.UI;
 namespace Fuju.Tests.Controls;
 
 [TestClass]
-public sealed class TabsTests
+public sealed class TabViewTests
 {
     private sealed class Model : Observable
     {
@@ -20,18 +20,18 @@ public sealed class TabsTests
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 
-    private static (Harness Ui, TabsNode Tabs, Model Model) Open(int count = 3, float width = 600, LayoutDirection direction = LayoutDirection.LeftToRight)
+    private static (Harness Ui, TabViewNode Tabs, Model Model) Open(int count = 3, float width = 600, LayoutDirection direction = LayoutDirection.LeftToRight)
     {
         var model = new Model();
-        TabsNode tabs = null!;
-        var items = new TabItem[count];
+        TabViewNode tabs = null!;
+        var items = new TabViewItem[count];
         for (int i = 0; i < count; i++)
         {
             int index = i;
-            items[i] = Tab("Tab " + i, () => Text("Content " + index), () => model.Closed = index);
+            items[i] = TabViewItem("Tab " + i, () => Text("Content " + index), () => model.Closed = index);
         }
 
-        Harness ui = Harness.Open(() => Column(Button("Before", () => { }), tabs = Tabs(() => model.Selected, i => model.Selected = i, items).Height(200)).Direction(direction),
+        Harness ui = Harness.Open(() => Column(Button("Before", () => { }), tabs = TabView(() => model.Selected, i => model.Selected = i, items).Height(200)).Direction(direction),
             width: width, height: 300);
         return (ui, tabs, model);
     }
@@ -48,7 +48,7 @@ public sealed class TabsTests
         return new Point(x, y);
     }
 
-    private static string ContentText(TabsNode tabs) => Find<TextNode>(tabs.Children[3]).Content;
+    private static string ContentText(TabViewNode tabs) => Find<TextNode>(tabs.Children[3]).Content;
 
     [TestMethod]
     public void TheSelectedTabsEarsCurveIntoTheBottomLineOnBothSides()
@@ -56,7 +56,7 @@ public sealed class TabsTests
         var (ui, tabs, model) = Open();
         using (ui)
         {
-            Color line = ui.Host.PaintEnvironment.Theme.Get(Fuju.Fluent.TabsStyles.Line);
+            Color line = ui.Host.PaintEnvironment.Theme.Get(Fuju.Fluent.TabViewStyles.Line);
             for (int selected = 0; selected < 2; selected++)
             {
                 model.Selected = selected;

@@ -22,7 +22,7 @@ public static class CodeView
 
     /// <summary>The code view of a piece of source.</summary>
     public static Node Of(string source) =>
-        Scroll(
+        ScrollView(
             Text(Highlight(source)).Font(GalleryTokens.Code).FontSize(12).LineHeight(18).Selectable()
                 .AccessibleName("Source code"),
             ScrollAxes.Horizontal)

@@ -68,10 +68,10 @@ internal sealed unsafe class Win32ContextMenu : Win32MenuMessages, IDisposable
             for (int i = 0; i < entries.Length; i++)
             {
                 MenuEntry entry = entries[i];
-                if (entry is MenuSeparatorEntry)
+                if (entry is MenuFlyoutSeparatorEntry)
                     continue;
                 uint state = entry.IsEnabled is { } enabled && !enabled() ? User32.MFS_DISABLED : 0;
-                if (entry is ToggleMenuItemEntry toggle ? toggle.IsChecked() : entry is RadioMenuItemEntry radio && radio.IsSelected())
+                if (entry is ToggleMenuFlyoutItemEntry toggle ? toggle.IsChecked() : entry is RadioMenuFlyoutItemEntry radio && radio.IsSelected())
                     state |= User32.MFS_CHECKED;
                 MENUITEMINFOW info = new() { Size = (uint)sizeof(MENUITEMINFOW), Mask = User32.MIIM_STATE, State = state };
                 User32.SetMenuItemInfoW(menu, (uint)i, 1, &info);
@@ -114,7 +114,7 @@ internal sealed unsafe class Win32ContextMenu : Win32MenuMessages, IDisposable
         {
             MenuEntry entry = entries[i];
             MENUITEMINFOW info = new() { Size = (uint)sizeof(MENUITEMINFOW), Mask = User32.MIIM_FTYPE };
-            if (entry is MenuSeparatorEntry)
+            if (entry is MenuFlyoutSeparatorEntry)
             {
                 info.Type = User32.MFT_SEPARATOR | _order;
                 User32.InsertMenuItemW(menu, (uint)i, 1, &info);
@@ -122,8 +122,8 @@ internal sealed unsafe class Win32ContextMenu : Win32MenuMessages, IDisposable
             }
 
             info.Mask |= User32.MIIM_STRING;
-            info.Type = User32.MFT_STRING | _order | (entry is RadioMenuItemEntry ? User32.MFT_RADIOCHECK : 0);
-            if (entry is SubMenuEntry sub)
+            info.Type = User32.MFT_STRING | _order | (entry is RadioMenuFlyoutItemEntry ? User32.MFT_RADIOCHECK : 0);
+            if (entry is MenuFlyoutSubItemEntry sub)
             {
                 info.Mask |= User32.MIIM_SUBMENU;
                 info.SubMenu = Build(sub.Items);

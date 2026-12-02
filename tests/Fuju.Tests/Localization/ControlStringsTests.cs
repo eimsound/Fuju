@@ -47,8 +47,8 @@ public sealed class ControlStringsTests
         TextEditorNode password = null!;
         using var ui = Harness.Open(() => Column(
             toggle = ToggleSwitch(() => on, v => on = v),
-            Tabs(Tab("One", () => Text("1"), () => { })),
-            Tabs(() => items, static s => s, static s => Tab(s, () => Text(s), () => { }), () => "A", static _ => { }, add: () => { }),
+            TabView(TabViewItem("One", () => Text("1"), () => { })),
+            TabView(() => items, static s => s, static s => TabViewItem(s, () => Text(s), () => { }), () => "A", static _ => { }, add: () => { }),
             InfoBar(InfoBarSeverity.Informational, "Notice", "Body", closed: () => { }),
             bar = ProgressBar(showPaused: () => true),
             field = TextField(() => "abc", static _ => { }),

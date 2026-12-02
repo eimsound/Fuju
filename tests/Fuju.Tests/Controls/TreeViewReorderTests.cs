@@ -10,7 +10,7 @@ using static Fuju.UI;
 namespace Fuju.Tests.Controls;
 
 [TestClass]
-public sealed class TreeReorderTests
+public sealed class TreeViewReorderTests
 {
     [TestInitialize]
     public void Reset() => Scroller.ResetLatch();
@@ -42,13 +42,13 @@ public sealed class TreeReorderTests
         new MutableFolder("Pictures"),
     ]);
 
-    private static void ApplyMove(StateList<MutableFolder> roots, TreeReorderEventArgs<MutableFolder> e)
+    private static void ApplyMove(StateList<MutableFolder> roots, TreeViewReorderEventArgs<MutableFolder> e)
     {
         StateList<MutableFolder> src = e.HasSourceParent ? e.SourceParent!.Children : roots;
         StateList<MutableFolder> dst = e.HasTargetParent ? e.TargetParent!.Children : roots;
         if (ReferenceEquals(src, dst))
         {
-            int insertIndex = e.Position == TreeDropPosition.Into
+            int insertIndex = e.Position == TreeViewDropPosition.Into
                 ? Math.Max(0, src.Count - 1)
                 : e.TargetIndex;
             src.Move(e.SourceIndex, insertIndex);
@@ -56,20 +56,20 @@ public sealed class TreeReorderTests
         }
 
         src.RemoveAt(e.SourceIndex);
-        int targetIndex = e.Position == TreeDropPosition.Into ? dst.Count : Math.Clamp(e.TargetIndex, 0, dst.Count);
+        int targetIndex = e.Position == TreeViewDropPosition.Into ? dst.Count : Math.Clamp(e.TargetIndex, 0, dst.Count);
         dst.Insert(targetIndex, e.Item);
     }
 
-    private static (Harness Ui, TreeNode<MutableFolder, string> Tree, StateList<MutableFolder> Roots) OpenMutable(
-        Func<TreeNode<MutableFolder, string>, TreeNode<MutableFolder, string>>? configure = null,
+    private static (Harness Ui, TreeViewNode<MutableFolder, string> Tree, StateList<MutableFolder> Roots) OpenMutable(
+        Func<TreeViewNode<MutableFolder, string>, TreeViewNode<MutableFolder, string>>? configure = null,
         float width = 300,
         float height = 300)
     {
         StateList<MutableFolder> roots = SampleRoots();
-        TreeNode<MutableFolder, string> tree = null!;
+        TreeViewNode<MutableFolder, string> tree = null!;
         Harness ui = Harness.Open(() =>
         {
-            tree = Tree(() => roots, f => f.Name, f => f.Children, f => Text(f.Name))
+            tree = TreeView(() => roots, f => f.Name, f => f.Children, f => Text(f.Name))
                 .OnReorder(e => ApplyMove(roots, e));
             if (configure is not null)
                 tree = configure(tree);
@@ -78,11 +78,11 @@ public sealed class TreeReorderTests
         return (ui, tree, roots);
     }
 
-    private static string Rows(TreeNode<MutableFolder, string> tree) =>
+    private static string Rows(TreeViewNode<MutableFolder, string> tree) =>
         string.Join(" ", Enumerable.Range(0, tree.Rows.Count).Select(i =>
             new string('.', tree.Rows[i].Depth) + (tree.Rows[i].IsPlaceholder ? "…" : tree.Rows[i].Item.Name)));
 
-    private static TreeRowNode RowOf(TreeNode<MutableFolder, string> tree, string name) =>
+    private static TreeRowNode RowOf(TreeViewNode<MutableFolder, string> tree, string name) =>
         tree.Rows.Materialized.Select(m => m.Node).OfType<TreeRowNode>().Single(r => ((MutableFolder)r.Item).Name == name);
 
     private static Point WindowPoint(Node node, float localX, float localY)
@@ -98,7 +98,7 @@ public sealed class TreeReorderTests
         return new Point(x, y);
     }
 
-    private static Point RowPoint(TreeNode<MutableFolder, string> tree, string name, float yFraction, float xFraction = 0.6f)
+    private static Point RowPoint(TreeViewNode<MutableFolder, string> tree, string name, float yFraction, float xFraction = 0.6f)
     {
         TreeRowNode row = RowOf(tree, name);
         return WindowPoint(row, row.Size.Width * xFraction, row.Size.Height * yFraction);
@@ -194,9 +194,9 @@ public sealed class TreeReorderTests
     {
         var roots = SampleRoots();
         int customDragStarts = 0;
-        TreeNode<MutableFolder, string> tree = null!;
+        TreeViewNode<MutableFolder, string> tree = null!;
         using var ui = Harness.Open(() => Column(
-            (tree = Tree(() => roots, f => f.Name, f => f.Children, f =>
+            (tree = TreeView(() => roots, f => f.Name, f => f.Children, f =>
                 Text(f.Name).DragSource(() =>
                 {
                     customDragStarts++;
@@ -224,7 +224,7 @@ public sealed class TreeReorderTests
     [TestMethod]
     public void DragBeforeAfterIntoAndExpandedBoundaryMoveItemsCorrectly()
     {
-        var events = new List<TreeReorderEventArgs<MutableFolder>>();
+        var events = new List<TreeViewReorderEventArgs<MutableFolder>>();
         StateList<MutableFolder> roots = null!;
         var opened = OpenMutable(t => t.OnReorder(e =>
         {
@@ -249,11 +249,11 @@ public sealed class TreeReorderTests
 
             Assert.AreEqual(DragEffects.Move, drop1);
             Assert.AreEqual("Music Pictures Documents", Rows(tree));
-            TreeReorderEventArgs<MutableFolder> e1 = events[^1];
+            TreeViewReorderEventArgs<MutableFolder> e1 = events[^1];
             Assert.IsFalse(e1.HasSourceParent);
             Assert.IsFalse(e1.HasTargetParent);
             Assert.AreEqual(0, e1.SourceIndex);
-            Assert.AreEqual(TreeDropPosition.After, e1.Position);
+            Assert.AreEqual(TreeViewDropPosition.After, e1.Position);
             Assert.AreEqual("Pictures", e1.Target.Name);
             Assert.AreEqual(2, e1.TargetIndex);
 
@@ -268,8 +268,8 @@ public sealed class TreeReorderTests
 
             Assert.AreEqual(DragEffects.Move, drop2);
             Assert.AreEqual("Music Documents", Rows(tree));
-            TreeReorderEventArgs<MutableFolder> e2 = events[^1];
-            Assert.AreEqual(TreeDropPosition.Into, e2.Position);
+            TreeViewReorderEventArgs<MutableFolder> e2 = events[^1];
+            Assert.AreEqual(TreeViewDropPosition.Into, e2.Position);
             Assert.IsTrue(e2.HasTargetParent);
             Assert.AreEqual("Documents", e2.TargetParent!.Name);
             Assert.AreEqual(0, e2.TargetIndex);
@@ -289,11 +289,11 @@ public sealed class TreeReorderTests
             Finish(ui);
 
             Assert.AreEqual("Music .Invoices .Albums .Mixes Documents .Letters .Pictures", Rows(tree));
-            TreeReorderEventArgs<MutableFolder> e3 = events[^1];
+            TreeViewReorderEventArgs<MutableFolder> e3 = events[^1];
             Assert.AreEqual("Documents", e3.SourceParent!.Name);
             Assert.AreEqual(1, e3.SourceIndex);
             Assert.AreEqual("Albums", e3.Target.Name);
-            Assert.AreEqual(TreeDropPosition.Before, e3.Position);
+            Assert.AreEqual(TreeViewDropPosition.Before, e3.Position);
             Assert.AreEqual("Music", e3.TargetParent!.Name);
             Assert.AreEqual(0, e3.TargetIndex);
 
@@ -320,10 +320,10 @@ public sealed class TreeReorderTests
             Finish(ui);
 
             Assert.AreEqual("Music .Invoices .Albums .Mixes .Letters Documents Pictures", Rows(tree));
-            TreeReorderEventArgs<MutableFolder> e5 = events[^1];
+            TreeViewReorderEventArgs<MutableFolder> e5 = events[^1];
             Assert.IsFalse(e5.HasTargetParent);
             Assert.AreEqual("Documents", e5.Target.Name);
-            Assert.AreEqual(TreeDropPosition.After, e5.Position);
+            Assert.AreEqual(TreeViewDropPosition.After, e5.Position);
             Assert.AreEqual(2, e5.TargetIndex);
         }
     }
@@ -339,11 +339,11 @@ public sealed class TreeReorderTests
             [3] = new ValueNode(3),
         };
         var roots = new StateList<int>([0, 3]);
-        TreeReorderEventArgs<int>? last = null;
-        TreeNode<int, int> tree = null!;
+        TreeViewReorderEventArgs<int>? last = null;
+        TreeViewNode<int, int> tree = null!;
 
         using var ui = UITest.Mount(() => Column(
-            (tree = Tree(
+            (tree = TreeView(
                 () => roots,
                 static id => id,
                 id => nodes[id].Children,
@@ -354,20 +354,20 @@ public sealed class TreeReorderTests
                     StateList<int> src = e.HasSourceParent ? nodes[e.SourceParent].Children : roots;
                     StateList<int> dst = e.HasTargetParent ? nodes[e.TargetParent].Children : roots;
                     src.RemoveAt(e.SourceIndex);
-                    dst.Insert(e.Position == TreeDropPosition.Into ? dst.Count : e.TargetIndex, e.Item);
+                    dst.Insert(e.Position == TreeViewDropPosition.Into ? dst.Count : e.TargetIndex, e.Item);
                 })).Grow()).AlignItems(Align.Stretch), new Size(300, 300));
 
         TreeRowNode row3 = tree.Rows.Materialized.Select(m => m.Node).OfType<TreeRowNode>().Single(r => (int)r.Item == 3);
         TreeRowNode row0 = tree.Rows.Materialized.Select(m => m.Node).OfType<TreeRowNode>().Single(r => (int)r.Item == 0);
 
-        // Drag root 3 into root 0 (center of row 0 -> TreeDropPosition.Into): HasSourceParent=false, HasTargetParent=true, TargetParent=0!
+        // Drag root 3 into root 0 (center of row 0 -> TreeViewDropPosition.Into): HasSourceParent=false, HasTargetParent=true, TargetParent=0!
         DragEffects result = ui.DragAndDrop(row3, row0);
         Assert.AreEqual(DragEffects.Move, result);
         Assert.IsNotNull(last);
         Assert.IsFalse(last.HasSourceParent);
         Assert.IsTrue(last.HasTargetParent);
         Assert.AreEqual(0, last.TargetParent);
-        Assert.AreEqual(TreeDropPosition.Into, last.Position);
+        Assert.AreEqual(TreeViewDropPosition.Into, last.Position);
         CollectionAssert.AreEqual(new[] { 0 }, roots.ToArray());
         CollectionAssert.AreEqual(new[] { 1, 2, 3 }, nodes[0].Children.ToArray());
     }
@@ -442,16 +442,16 @@ public sealed class TreeReorderTests
         var rootsB = SampleRoots();
         int dropA = 0;
         int dropB = 0;
-        TreeNode<MutableFolder, string> treeA = null!;
-        TreeNode<MutableFolder, string> treeB = null!;
+        TreeViewNode<MutableFolder, string> treeA = null!;
+        TreeViewNode<MutableFolder, string> treeB = null!;
 
         using var ui = Harness.Open(() => Row(
-            (treeA = Tree(() => rootsA, f => f.Name, f => f.Children, f => Text(f.Name))
+            (treeA = TreeView(() => rootsA, f => f.Name, f => f.Children, f => Text(f.Name))
                 .OnReorder(
                     _ => dropA++,
                     canDrag: f => f.Name != "Documents",
-                    canDrop: e => e.Position != TreeDropPosition.Into || e.Target.Name != "Pictures")).Width(200).Height(250),
-            (treeB = Tree(() => rootsB, f => f.Name, f => f.Children, f => Text(f.Name))
+                    canDrop: e => e.Position != TreeViewDropPosition.Into || e.Target.Name != "Pictures")).Width(200).Height(250),
+            (treeB = TreeView(() => rootsB, f => f.Name, f => f.Children, f => Text(f.Name))
                 .OnReorder(_ => dropB++)).Width(200).Height(250)),
             width: 420, height: 260);
 
@@ -484,10 +484,10 @@ public sealed class TreeReorderTests
         // Placeholder row under an async-loading node rejects drops.
         var pending = new TaskCompletionSource<IEnumerable<MutableFolder>>();
         var asyncRoots = new StateList<MutableFolder>([new MutableFolder("Remote"), new MutableFolder("Local")]);
-        TreeNode<MutableFolder, string> asyncTree = null!;
+        TreeViewNode<MutableFolder, string> asyncTree = null!;
         int asyncDrops = 0;
         using var asyncUi = Harness.Open(() => Column(
-            (asyncTree = Tree(() => asyncRoots, f => f.Name,
+            (asyncTree = TreeView(() => asyncRoots, f => f.Name,
                 (MutableFolder _, CancellationToken _) => pending.Task, f => Text(f.Name))
                 .OnReorder(_ => asyncDrops++)).Grow()).AlignItems(Align.Stretch), 300, 300);
 
@@ -514,7 +514,7 @@ public sealed class TreeReorderTests
         {
             Click(ui, RowOf(tree, "Documents").Plate.Chevron);
             // Documents(0), Letters(1), Invoices(2), Music(3), Pictures(4)
-            Color accent = ui.Host.Theme.Get(TreeStyles.DropIndicator);
+            Color accent = ui.Host.Theme.Get(TreeViewStyles.DropIndicator);
 
             // LTR: drag Pictures over Before Letters (depth 1 -> indented 4 + 16 = 20 px from left).
             var (drag, data, start) = StartRowDrag(ui, RowOf(tree, "Pictures"));
@@ -578,9 +578,9 @@ public sealed class TreeReorderTests
         for (int i = 0; i < 20; i++)
             roots.Add(new MutableFolder("Folder " + i));
 
-        TreeNode<MutableFolder, string> tree = null!;
+        TreeViewNode<MutableFolder, string> tree = null!;
         using var ui = Harness.Open(
-            () => Column((tree = Tree(() => roots, f => f.Name, f => f.Children, f => Text(f.Name))
+            () => Column((tree = TreeView(() => roots, f => f.Name, f => f.Children, f => Text(f.Name))
                 .OnReorder(e => ApplyMove(roots, e))).Grow()).AlignItems(Align.Stretch),
             width: 300,
             height: 200,
@@ -594,7 +594,7 @@ public sealed class TreeReorderTests
         float barLeft = folder1.Position.X;
         float rowWidth = folder1.Size.Width;
 
-        Color accent = ui.Host.Theme.Get(TreeStyles.DropIndicator);
+        Color accent = ui.Host.Theme.Get(TreeViewStyles.DropIndicator);
         var (drag, data, start) = StartRowDrag(ui, RowOf(tree, "Folder 0"));
         ui.Window.DragEnter(data, start, drag.AllowedEffects);
         Point after1 = RowPoint(tree, "Folder 1", 0.90f);

@@ -99,7 +99,7 @@ public sealed class TrayAndNotificationActivationTests
         protected override void OnStarted()
         {
             Plain = new TrayIcon { Activated = Main.Activate, KeepsApplicationRunning = true };
-            WithMenu = new TrayIcon { Menu = [MenuItem("Show", Main.Activate), MenuItem("Quit", () => Current.Quit())] };
+            WithMenu = new TrayIcon { Menu = [MenuFlyoutItem("Show", Main.Activate), MenuFlyoutItem("Quit", () => Current.Quit())] };
         }
     }
 

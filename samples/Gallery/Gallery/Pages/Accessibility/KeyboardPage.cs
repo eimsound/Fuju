@@ -30,7 +30,7 @@ public sealed partial class KeyboardPage : Component
         protected override Node Build() => Column(
             Wrap(
                 Button("Button", () => { }).OnFocusChanged(f => Track(f, "the button")),
-                Checkbox("Check box", () => On, v => On = v).OnFocusChanged(f => Track(f, "the check box")),
+                CheckBox("Check box", () => On, v => On = v).OnFocusChanged(f => Track(f, "the check box")),
                 Slider(() => Volume, v => Volume = v).Width(160).OnFocusChanged(f => Track(f, "the slider")),
                 Stack(Text("A custom focusable node"))
                     .Padding(12, 6)

@@ -25,7 +25,7 @@ public sealed class AccessibilityTests
     public void StatesFollowTheApplicationsState()
     {
         var agree = new Signal<bool>(false);
-        using var ui = UITest.Mount(() => Column(Checkbox("Agree", () => agree.Value, v => agree.Value = v), Button("Send", () => { }).Enabled(() => agree.Value)));
+        using var ui = UITest.Mount(() => Column(CheckBox("Agree", () => agree.Value, v => agree.Value = v), Button("Send", () => { }).Enabled(() => agree.Value)));
         Assert.AreEqual(false, ui.FindAccessible(SemanticRole.CheckBox, "Agree").Toggled);
         Assert.IsTrue(ui.FindAccessible(SemanticRole.Button, "Send").IsDisabled);
         ui.Click(ui.FindByText("Agree"));

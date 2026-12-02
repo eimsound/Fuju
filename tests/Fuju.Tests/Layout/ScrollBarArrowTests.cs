@@ -23,7 +23,7 @@ public sealed class ScrollBarArrowTests
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 
-    private static (Harness Ui, ScrollNode Scroll) Open(
+    private static (Harness Ui, ScrollViewNode Scroll) Open(
         ScrollAxes axes = ScrollAxes.Vertical,
         bool rightToLeft = false,
         float scale = 1f,
@@ -33,10 +33,10 @@ public sealed class ScrollBarArrowTests
         float height = 200)
     {
         AppTheme.ScrollBars = mode;
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         Harness ui = Harness.Open(() =>
         {
-            scroll = Scroll(Stack().Width(600).Height(600), axes).Width(width).Height(height);
+            scroll = ScrollView(Stack().Width(600).Height(600), axes).Width(width).Height(height);
             if (!enabled)
                 scroll.Enabled(false);
             return Column(scroll).Direction(rightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight);
@@ -76,7 +76,7 @@ public sealed class ScrollBarArrowTests
         return new Point(x, o.Y + (bar.Size.Height * 0.5f));
     }
 
-    private static Point OutsideBar(ScrollNode scroll)
+    private static Point OutsideBar(ScrollViewNode scroll)
     {
         Point o = Origin(scroll);
         return new Point(o.X + (scroll.Size.Width * 0.5f), o.Y + (scroll.Size.Height * 0.5f));

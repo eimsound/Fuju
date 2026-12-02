@@ -12,7 +12,7 @@ public static partial class UI
     /// decorations, and links.
     /// </summary>
     /// <param name="spans">The spans, in reading order. Each belongs to this node only.</param>
-    /// <example><c>Text(Span("Read "), Span("the docs").Bold(), Span(" "), Link("here", OpenDocs))</c></example>
+    /// <example><c>Text(Span("Read "), Span("the docs").Bold(), Span(" "), Hyperlink("here", OpenDocs))</c></example>
     public static TextNode Text(params TextSpan[] spans)
     {
         ArgumentNullException.ThrowIfNull(spans);
@@ -35,12 +35,12 @@ public static partial class UI
     /// <summary>A hyperlink span: Fluent's hyperlink colours and states, a <c>Tab</c> stop, activated by a click, <c>Enter</c> or <c>Space</c>.</summary>
     /// <param name="text">The link text.</param>
     /// <param name="onClick">What activating it does.</param>
-    public static LinkSpan Link(string text, Action onClick) => new(text, onClick);
+    public static HyperlinkSpan Hyperlink(string text, Action onClick) => new(text, onClick);
 
     /// <summary>A hyperlink span whose text follows a tracked function.</summary>
-    public static LinkSpan Link(Func<string> text, Action onClick)
+    public static HyperlinkSpan Hyperlink(Func<string> text, Action onClick)
     {
-        var link = new LinkSpan("", onClick);
+        var link = new HyperlinkSpan("", onClick);
         Binding<string>.Start(link, text, static (s, v) => ((TextSpan)s).Text = v);
         return link;
     }

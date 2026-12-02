@@ -170,7 +170,7 @@ internal static class GalleryHarness
     {
         for (Node? n = node.Parent; n is not null; n = n.Parent)
         {
-            if (n is TableNode)
+            if (n is TableViewNode)
                 return true;
         }
 

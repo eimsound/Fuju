@@ -23,15 +23,15 @@ public sealed class MenuTests
 
     private static MenuEntry[] Entries(Model m) =>
     [
-        MenuItem("Cut", () => m.Invoked.Add("cut"), Glyphs.Close, "Ctrl+X"),
-        MenuItem("Copy", () => m.Invoked.Add("copy"), accelerator: "Ctrl+C"),
-        MenuItem("Paste", () => m.Invoked.Add("paste"), isEnabled: () => m.PasteEnabled.Value),
-        MenuSeparator(),
-        ToggleMenuItem("Word wrap", () => m.Wrap.Value, v => m.Wrap.Value = v),
-        SubMenu("Zoom",
-            RadioMenuItem("Small", () => m.Zoom.Value == 0, () => m.Zoom.Value = 0),
-            RadioMenuItem("Large", () => m.Zoom.Value == 1, () => m.Zoom.Value = 1)),
-        MenuItem("Delete", () => m.Invoked.Add("delete")),
+        MenuFlyoutItem("Cut", () => m.Invoked.Add("cut"), Glyphs.Close, "Ctrl+X"),
+        MenuFlyoutItem("Copy", () => m.Invoked.Add("copy"), accelerator: "Ctrl+C"),
+        MenuFlyoutItem("Paste", () => m.Invoked.Add("paste"), isEnabled: () => m.PasteEnabled.Value),
+        MenuFlyoutSeparator(),
+        ToggleMenuFlyoutItem("Word wrap", () => m.Wrap.Value, v => m.Wrap.Value = v),
+        MenuFlyoutSubItem("Zoom",
+            RadioMenuFlyoutItem("Small", () => m.Zoom.Value == 0, () => m.Zoom.Value = 0),
+            RadioMenuFlyoutItem("Large", () => m.Zoom.Value == 1, () => m.Zoom.Value = 1)),
+        MenuFlyoutItem("Delete", () => m.Invoked.Add("delete")),
     ];
 
     private static WindowHost Level(Harness ui, int depth) => depth == 0 ? ui.Host.OpenPopupHosts[0] : Level(ui, depth - 1).OpenPopupHosts[0];

@@ -78,7 +78,7 @@ public sealed class TodoRow(TodoItem item) : Component
 {
     protected override Node Build() =>
         Row(
-            Checkbox(() => item.IsDone, done => item.IsDone = done),
+            CheckBox(() => item.IsDone, done => item.IsDone = done),
             Text(() => item.Title)
         ).Gap(8);
 }

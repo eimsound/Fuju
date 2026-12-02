@@ -80,7 +80,7 @@ public sealed partial class Toolbar : Component
     protected override Node Build() =>
         Row(
             Button("View").Flyout(() =>
-                Checkbox("Show hidden files", () => ShowHidden, v => ShowHidden = v), FlyoutPlacement.Bottom),
+                CheckBox("Show hidden files", () => ShowHidden, v => ShowHidden = v), FlyoutPlacement.Bottom),
             Button("Refresh", Refresh)
         ).Gap(8);
 
@@ -149,14 +149,14 @@ public sealed partial class Editor : Component
     protected override Node Build() =>
         Column(
             Button("Edit").MenuFlyout(
-                MenuItem("Copy", Copy, accelerator: "Ctrl+C"),
-                MenuSeparator(),
-                ToggleMenuItem("Word wrap", () => WordWrap, v => WordWrap = v),
-                SubMenu("Zoom",
-                    RadioMenuItem("100 %", () => Zoom == 100, () => Zoom = 100),
-                    RadioMenuItem("200 %", () => Zoom == 200, () => Zoom = 200))),
+                MenuFlyoutItem("Copy", Copy, accelerator: "Ctrl+C"),
+                MenuFlyoutSeparator(),
+                ToggleMenuFlyoutItem("Word wrap", () => WordWrap, v => WordWrap = v),
+                MenuFlyoutSubItem("Zoom",
+                    RadioMenuFlyoutItem("100 %", () => Zoom == 100, () => Zoom = 100),
+                    RadioMenuFlyoutItem("200 %", () => Zoom == 200, () => Zoom = 200))),
             Text("A line of the document").ContextMenu(
-                MenuItem("Delete line", () => Deleted++))
+                MenuFlyoutItem("Delete line", () => Deleted++))
         ).Gap(8);
 
     private static void Copy() { }
@@ -164,8 +164,8 @@ public sealed partial class Editor : Component
 ```
 <!-- endsnippet -->
 
-- `MenuItem(text, onClick, icon, accelerator, isEnabled)` runs an action; `ToggleMenuItem` is bound as a `Checkbox`
-  is, `RadioMenuItem` as a `RadioButton` is; `MenuSeparator()` draws a line; `SubMenu(text, entries)` opens a submenu.
+- `MenuFlyoutItem(text, onClick, icon, accelerator, isEnabled)` runs an action; `ToggleMenuFlyoutItem` is bound as a `CheckBox`
+  is, `RadioMenuFlyoutItem` as a `RadioButton` is; `MenuFlyoutSeparator()` draws a line; `MenuFlyoutSubItem(text, entries)` opens a submenu.
   Invoking an item closes the menu and its submenus.
 - The accelerator is only text shown at the end of the item. It does not register a shortcut: handle the key yourself.
 - An item's action runs in the scope of the component that built the menu, not in the menu's: what it starts outlives
@@ -199,9 +199,9 @@ public sealed partial class Track : Component
 
     protected override Node Build() =>
         Text("Track 1").NativeContextMenu(
-            MenuItem("Remove", () => Removed++, accelerator: "Ctrl+Delete"),
-            MenuSeparator(),
-            ToggleMenuItem("Repeat", () => Repeat, v => Repeat = v));
+            MenuFlyoutItem("Remove", () => Removed++, accelerator: "Ctrl+Delete"),
+            MenuFlyoutSeparator(),
+            ToggleMenuFlyoutItem("Repeat", () => Repeat, v => Repeat = v));
 }
 ```
 <!-- endsnippet -->

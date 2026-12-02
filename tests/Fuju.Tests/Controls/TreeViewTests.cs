@@ -7,7 +7,7 @@ using static Fuju.UI;
 namespace Fuju.Tests.Controls;
 
 [TestClass]
-public sealed class TreeTests
+public sealed class TreeViewTests
 {
     [TestInitialize]
     public void Reset() => Scroller.ResetLatch();
@@ -28,12 +28,12 @@ public sealed class TreeTests
         new("Pictures"),
     ];
 
-    private static (Harness Ui, TreeNode<Folder, string> Tree) Open(Folder[] roots, Func<TreeNode<Folder, string>, TreeNode<Folder, string>>? configure = null, float width = 300, float height = 300)
+    private static (Harness Ui, TreeViewNode<Folder, string> Tree) Open(Folder[] roots, Func<TreeViewNode<Folder, string>, TreeViewNode<Folder, string>>? configure = null, float width = 300, float height = 300)
     {
-        TreeNode<Folder, string> tree = null!;
+        TreeViewNode<Folder, string> tree = null!;
         Harness ui = Harness.Open(() =>
         {
-            tree = Tree(() => roots, f => f.Name, f => f.Children, f => Text(f.Name));
+            tree = TreeView(() => roots, f => f.Name, f => f.Children, f => Text(f.Name));
             if (configure is not null)
                 tree = configure(tree);
             return Column(tree.Grow()).AlignItems(Align.Stretch);
@@ -41,10 +41,10 @@ public sealed class TreeTests
         return (ui, tree);
     }
 
-    private static string Rows(TreeNode<Folder, string> tree) =>
+    private static string Rows(TreeViewNode<Folder, string> tree) =>
         string.Join(" ", Enumerable.Range(0, tree.Rows.Count).Select(i => new string('.', tree.Rows[i].Depth) + (tree.Rows[i].IsPlaceholder ? "…" : tree.Rows[i].Item.Name)));
 
-    private static TreeRowNode RowOf(TreeNode<Folder, string> tree, string name) =>
+    private static TreeRowNode RowOf(TreeViewNode<Folder, string> tree, string name) =>
         tree.Rows.Materialized.Select(m => m.Node).OfType<TreeRowNode>().Single(r => ((Folder)r.Item).Name == name);
 
     private static Point Window(Node node, float x, float y)
@@ -232,8 +232,8 @@ public sealed class TreeTests
     {
         var pending = new TaskCompletionSource<IEnumerable<Folder>>();
         Folder[] roots = [new Folder("Server"), new Folder("Local")];
-        TreeNode<Folder, string> tree = null!;
-        using var ui = Harness.Open(() => Column((tree = Tree(() => roots, f => f.Name,
+        TreeViewNode<Folder, string> tree = null!;
+        using var ui = Harness.Open(() => Column((tree = TreeView(() => roots, f => f.Name,
             (Folder f, CancellationToken ct) => pending.Task, f => Text(f.Name))).Grow()).AlignItems(Align.Stretch), 300, 300);
         TreeRowNode server = RowOf(tree, "Server");
         Assert.IsTrue(server.Plate.Chevron.ShowsGlyph, "Unknown children: expandable.");

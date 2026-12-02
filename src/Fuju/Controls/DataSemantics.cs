@@ -4,11 +4,11 @@ namespace Fuju;
 /// What a table is, for accessibility and tests, kept in its interaction data (<c>Interaction.Semantics</c>): UI
 /// Automation's DataGrid control type with the Grid, Table and Selection patterns (ARIA's <c>grid</c>).
 /// </summary>
-public sealed partial class TableSemantics
+public sealed partial class TableViewSemantics
 {
-    private readonly TableNode _table;
+    private readonly TableViewNode _table;
 
-    internal TableSemantics(TableNode table) => _table = table;
+    internal TableViewSemantics(TableViewNode table) => _table = table;
 
     /// <summary>The number of rows in the whole source, not only those created (Grid.RowCount, <c>aria-rowcount</c>).</summary>
     public int RowCount => _table.Body.Count;
@@ -30,11 +30,11 @@ public sealed partial class TableSemantics
 /// What a table row is: a data item (UI Automation DataItem, ARIA <c>row</c>) with SelectionItem, at an index of the
 /// whole source (<c>aria-rowindex</c>, counted from 1 by ARIA, from 0 here).
 /// </summary>
-public sealed partial class TableRowSemantics
+public sealed partial class TableViewRowSemantics
 {
     private readonly TableRowNode _row;
 
-    internal TableRowSemantics(TableRowNode row) => _row = row;
+    internal TableViewRowSemantics(TableRowNode row) => _row = row;
 
     /// <summary>The row's index in the whole source; -1 once it has left.</summary>
     public int Index => _row.Table.Body.IndexOfNode(_row);
@@ -50,11 +50,11 @@ public sealed partial class TableRowSemantics
 /// What a table's header cell is: a column header (UI Automation HeaderItem, ARIA <c>columnheader</c>) with Invoke when
 /// the column sorts, and its sort state (<c>aria-sort</c>).
 /// </summary>
-public sealed partial class TableColumnHeaderSemantics
+public sealed partial class TableViewColumnHeaderSemantics
 {
-    private readonly TableNode _table;
+    private readonly TableViewNode _table;
 
-    internal TableColumnHeaderSemantics(TableNode table, int column)
+    internal TableViewColumnHeaderSemantics(TableViewNode table, int column)
     {
         _table = table;
         Column = column;
@@ -86,11 +86,11 @@ public sealed partial class TableColumnHeaderSemantics
 /// <summary>
 /// What a tree is: UI Automation's Tree control type with the Selection pattern (ARIA <c>tree</c>).
 /// </summary>
-public sealed partial class TreeSemantics
+public sealed partial class TreeViewSemantics
 {
-    private readonly TreeNode _tree;
+    private readonly TreeViewNode _tree;
 
-    internal TreeSemantics(TreeNode tree) => _tree = tree;
+    internal TreeViewSemantics(TreeViewNode tree) => _tree = tree;
 
     /// <summary>The selection mode (Selection.CanSelectMultiple, <c>aria-multiselectable</c>).</summary>
     public SelectionMode SelectionMode => _tree.SelectionModeUntyped;
@@ -103,12 +103,12 @@ public sealed partial class TreeSemantics
 /// What a tree item is: UI Automation's TreeItem with ExpandCollapse and SelectionItem, and its place in the hierarchy
 /// (Level, PositionInSet, SizeOfSet; ARIA's <c>aria-level</c>, <c>aria-posinset</c>, <c>aria-setsize</c>, <c>aria-expanded</c>).
 /// </summary>
-public sealed partial class TreeItemSemantics
+public sealed partial class TreeViewItemSemantics
 {
-    private readonly TreeNode _tree;
+    private readonly TreeViewNode _tree;
     private readonly object _item;
 
-    internal TreeItemSemantics(TreeNode tree, object item, int depth)
+    internal TreeViewItemSemantics(TreeViewNode tree, object item, int depth)
     {
         _tree = tree;
         _item = item;

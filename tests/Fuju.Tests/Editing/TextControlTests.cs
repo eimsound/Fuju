@@ -665,9 +665,9 @@ public sealed class TextControlTests
     [TestMethod]
     public void ALinksUnderlineGoesUnderThePointerExceptInHighContrast()
     {
-        using Harness ui = Open(() => Column(Text(Span("Go "), Link("here", () => { }))).AlignItems(Align.Start));
+        using Harness ui = Open(() => Column(Text(Span("Go "), Hyperlink("here", () => { }))).AlignItems(Align.Start));
         Assert.HasCount(1, ui.Scene.Underlines.ToArray(), "underlined at rest");
-        Point center = UITest.CenterOf(ui.One<LinkNode>());
+        Point center = UITest.CenterOf(ui.One<HyperlinkNode>());
         ui.Window.Move(center.X, center.Y);
         ui.Settle();
         Assert.IsEmpty(ui.Scene.Underlines.ToArray(), "HyperlinkUnderlineVisible False: none under the pointer");
@@ -681,8 +681,8 @@ public sealed class TextControlTests
     {
         int clicks = 0;
         TextNode text = null!;
-        using Harness ui = Open(() => Column(text = Text(Span("Go "), Link("here", () => clicks++))).AlignItems(Align.Start));
-        LinkNode link = ui.One<LinkNode>();
+        using Harness ui = Open(() => Column(text = Text(Span("Go "), Hyperlink("here", () => clicks++))).AlignItems(Align.Start));
+        HyperlinkNode link = ui.One<HyperlinkNode>();
         Assert.AreEqual(3 * Advance, link.Position.X);
         Assert.AreEqual(4 * Advance, link.Size.Width);
         Point center = UITest.CenterOf(link);
@@ -702,8 +702,8 @@ public sealed class TextControlTests
     [TestMethod]
     public void AHoveredLinkRepaintsAlone()
     {
-        using Harness ui = Open(() => Column(Text(Span("Plain text and "), Link("a link", () => { }))));
-        LinkNode link = ui.One<LinkNode>();
+        using Harness ui = Open(() => Column(Text(Span("Plain text and "), Hyperlink("a link", () => { }))));
+        HyperlinkNode link = ui.One<HyperlinkNode>();
         Point center = UITest.CenterOf(link);
         ui.Window.Move(center.X, center.Y);
         ui.Settle();
@@ -715,8 +715,8 @@ public sealed class TextControlTests
     public void AWrappedLinkIsHitOnlyOnItsText()
     {
         int clicks = 0;
-        using Harness ui = Open(() => Column(Text(Span("aaaa "), Link("bbb ccc", () => clicks++)).Wrap().Width(8 * Advance)).AlignItems(Align.Start));
-        LinkNode link = ui.One<LinkNode>();
+        using Harness ui = Open(() => Column(Text(Span("aaaa "), Hyperlink("bbb ccc", () => clicks++)).Wrap().Width(8 * Advance)).AlignItems(Align.Start));
+        HyperlinkNode link = ui.One<HyperlinkNode>();
         Assert.AreEqual(2, link.Rects.Length);
 
         // Below the first line's link text, left of the second line's: inside the bounds, not on the link.
@@ -727,7 +727,7 @@ public sealed class TextControlTests
     [TestMethod]
     public void AWrappedLinkIsNotUnderlinedUnderTheSpaceItWrapsAfter()
     {
-        using Harness ui = Open(() => Column(Text(Span("aaaa "), Link("bbb ccc", () => { })).Wrap().Width(8 * Advance)).AlignItems(Align.Start));
+        using Harness ui = Open(() => Column(Text(Span("aaaa "), Hyperlink("bbb ccc", () => { })).Wrap().Width(8 * Advance)).AlignItems(Align.Start));
         Fuju.Graphics.Underline[] underlines = ui.Scene.Underlines.ToArray();
         Assert.HasCount(2, underlines, "one per line of the link");
         foreach (Fuju.Graphics.Underline underline in underlines)
@@ -737,7 +737,7 @@ public sealed class TextControlTests
     [TestMethod]
     public void InRightToLeftTextTheHangingSpaceIsOnTheLeftAndNotUnderlined()
     {
-        using Harness ui = Open(() => Column(Text(Span("\u05D0\u05D0\u05D0\u05D0 "), Link("\u05D1\u05D1\u05D1 \u05D2\u05D2\u05D2", () => { })).Wrap().Width(8 * Advance)).AlignItems(Align.Start));
+        using Harness ui = Open(() => Column(Text(Span("\u05D0\u05D0\u05D0\u05D0 "), Hyperlink("\u05D1\u05D1\u05D1 \u05D2\u05D2\u05D2", () => { })).Wrap().Width(8 * Advance)).AlignItems(Align.Start));
         Fuju.Graphics.Underline[] underlines = ui.Scene.Underlines.ToArray();
         Assert.HasCount(2, underlines);
         foreach (Fuju.Graphics.Underline underline in underlines)

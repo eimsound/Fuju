@@ -10,7 +10,7 @@ namespace Fuju.Tests.Accessibility;
 public sealed class ControlSemanticsTests
 {
     internal static Node Form(FormState s) =>
-        Scroll(Column(
+        ScrollView(Column(
             Text("Settings").Heading(1),
             Button("Save", () => s.Clicks++),
             AccentButton("Apply", () => s.Clicks++),
@@ -18,8 +18,8 @@ public sealed class ControlSemanticsTests
             HyperlinkButton("Help", () => s.Clicks++),
             RepeatButton("More", () => s.Clicks++),
             ToggleButton("Bold", () => s.Bold, v => s.Bold = v),
-            Checkbox("Agree", () => s.Agree, v => s.Agree = v),
-            Checkbox("Some", () => s.Some, v => s.Some = v),
+            CheckBox("Agree", () => s.Agree, v => s.Agree = v),
+            CheckBox("Some", () => s.Some, v => s.Some = v),
             RadioButtons(() => s.Choice, i => s.Choice = i, "Small", "Large"),
             ToggleSwitch("Wi-Fi", () => s.WiFi, v => s.WiFi = v),
             Slider(() => s.Volume, v => s.Volume = v, 0, 100),
@@ -31,9 +31,9 @@ public sealed class ControlSemanticsTests
             TextArea(() => s.Notes, v => s.Notes = v),
             PasswordBox(() => s.Password, v => s.Password = v),
             Text("Copy me").Selectable(),
-            Text(Span("Read the "), Link("terms", () => s.Clicks++)),
+            Text(Span("Read the "), Hyperlink("terms", () => s.Clicks++)),
             Expander("Details", () => Text("Inside"), () => s.Expanded, v => s.Expanded = v),
-            Tabs(Tab("General", () => Text("General page")), Tab("Advanced", () => Text("Advanced page"), onClose: () => { })),
+            TabView(TabViewItem("General", () => Text("General page")), TabViewItem("Advanced", () => Text("Advanced page"), onClose: () => { })),
             SplitPanel(Text("Left"), Text("Right")).Height(60))).Height(2000);
 
     internal sealed class FormState : Observable

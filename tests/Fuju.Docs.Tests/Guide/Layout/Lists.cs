@@ -9,7 +9,7 @@ public static class Lists
     public static Node Article(string[] paragraphs) =>
         Column(
             Text("Release notes").FontSize(20),
-            Scroll(
+            ScrollView(
                 Column(For(() => paragraphs, p => p, p => Text(p))).Gap(8)
             ).Grow().TestId("scroll")
         ).Padding(16).Gap(12);

@@ -8,10 +8,10 @@ using Fuju.Theming;
 
 namespace Fuju.Fluent;
 
-/// <summary>One tab of <see cref="FluentUI.Tabs(TabItem[])"/>: its header, how to create its content, and whether it can be closed.</summary>
-public sealed class TabItem
+/// <summary>One tab of <see cref="FluentUI.TabView(TabViewItem[])"/>: its header, how to create its content, and whether it can be closed.</summary>
+public sealed class TabViewItem
 {
-    internal TabItem(string header, Func<Node> content, Action? onClose)
+    internal TabViewItem(string header, Func<Node> content, Action? onClose)
     {
         Header = header;
         Content = content;
@@ -30,31 +30,31 @@ public sealed class TabItem
 
 public static partial class FluentUI
 {
-    /// <summary>A tab of <see cref="Tabs(TabItem[])"/>.</summary>
+    /// <summary>A tab of <see cref="TabView(TabViewItem[])"/>.</summary>
     /// <param name="header">The header's text.</param>
     /// <param name="content">Creates the content when the tab is selected.</param>
     /// <param name="onClose">
     /// Called when the user asks to close the tab, which shows a close button. As in WinUI, the tab is not removed: the
     /// application removes it from what it builds the tabs from.
     /// </param>
-    public static TabItem Tab(string header, Func<Node> content, Action? onClose = null)
+    public static TabViewItem TabViewItem(string header, Func<Node> content, Action? onClose = null)
     {
         ArgumentNullException.ThrowIfNull(header);
         ArgumentNullException.ThrowIfNull(content);
-        return new TabItem(header, content, onClose);
+        return new TabViewItem(header, content, onClose);
     }
 
     /// <summary>Tabs that keep their own selection, the first selected at first.</summary>
     /// <param name="tabs">The tabs.</param>
-    /// <remarks><inheritdoc cref="Tabs(Func{int}, Action{int}, TabItem[])" path="/remarks"/></remarks>
-    public static TabsNode Tabs(params TabItem[] tabs)
+    /// <remarks><inheritdoc cref="TabView(Func{int}, Action{int}, TabViewItem[])" path="/remarks"/></remarks>
+    public static TabViewNode TabView(params TabViewItem[] tabs)
     {
         var selected = new Signal<int>(0);
-        return Tabs(() => selected.Value, i => selected.Value = i, tabs);
+        return TabView(() => selected.Value, i => selected.Value = i, tabs);
     }
 
     /// <summary>
-    /// Tabs: WinUI's <c>TabView</c> in its simple form, a strip of tab headers above the selected tab's content.
+    /// WinUI's <c>TabView</c> in its simple form: a strip of tab headers above the selected tab's content.
     /// </summary>
     /// <param name="selectedIndex">The selected tab's index; tracked.</param>
     /// <param name="select">Selects a tab.</param>
@@ -78,7 +78,7 @@ public static partial class FluentUI
     /// </para>
     /// <para>
     /// This form takes a fixed set of tabs; for tabs the application removes, reorders and adds, use the keyed form
-    /// (<see cref="Tabs{T, TKey}"/>). Not reproduced in either form: tearing tabs out, icons, the other width modes, and
+    /// (<see cref="TabView{T, TKey}"/>). Not reproduced in either form: tearing tabs out, icons, the other width modes, and
     /// middle-click closing.
     /// </para>
     /// <para>
@@ -86,17 +86,17 @@ public static partial class FluentUI
     /// pattern, name from the header); a close button is a button named "Close Tab".
     /// </para>
     /// </remarks>
-    public static TabsNode Tabs(Func<int> selectedIndex, Action<int> select, params TabItem[] tabs)
+    public static TabViewNode TabView(Func<int> selectedIndex, Action<int> select, params TabViewItem[] tabs)
     {
         ArgumentNullException.ThrowIfNull(selectedIndex);
         ArgumentNullException.ThrowIfNull(select);
         ArgumentNullException.ThrowIfNull(tabs);
-        return new TabsNode(selectedIndex, select, tabs);
+        return new TabViewNode(selectedIndex, select, tabs);
     }
 }
 
-/// <summary>The tabs made by <see cref="FluentUI.Tabs(Func{int}, Action{int}, TabItem[])"/>: the strip and the selected tab's content.</summary>
-public sealed class TabsNode : Layout
+/// <summary>The tabs made by <see cref="FluentUI.TabView(Func{int}, Action{int}, TabViewItem[])"/>: the strip and the selected tab's content.</summary>
+public sealed class TabViewNode : Layout
 {
     /// <summary>The tabs' height (<c>TabViewItemMinHeight</c>).</summary>
     public const float TabHeight = 32;
@@ -109,16 +109,16 @@ public sealed class TabsNode : Layout
 
     private readonly Func<int> _selected;
     private readonly Action<int> _select;
-    private readonly TabItem[] _tabs;
+    private readonly TabViewItem[] _tabs;
     private readonly RowLayout[] _headers;
     private readonly RowLayout _row;
-    private readonly ScrollNode _scroll;
+    private readonly ScrollViewNode _scroll;
     private readonly StackLayout _back;
     private readonly StackLayout _forward;
     private readonly StackLayout _content;
     private readonly Signal<bool> _focusInside = new(false);
 
-    internal TabsNode(Func<int> selectedIndex, Action<int> select, TabItem[] tabs)
+    internal TabViewNode(Func<int> selectedIndex, Action<int> select, TabViewItem[] tabs)
     {
         _selected = selectedIndex;
         _select = select;
@@ -133,12 +133,12 @@ public sealed class TabsNode : Layout
             _row.Add(header);
         }
 
-        _scroll = UI.Scroll(_row, ScrollAxes.Horizontal).ScrollBars(false);
+        _scroll = UI.ScrollView(_row, ScrollAxes.Horizontal).ScrollBars(false);
         _scroll.Focusable(false);
         _back = ScrollButton(-1);
         _forward = ScrollButton(1);
         _content = new StackLayout();
-        _content.Style(TabsStyles.Content).AlignItems(Align.Stretch).Role(SemanticRole.TabPanel);
+        _content.Style(TabViewStyles.Content).AlignItems(Align.Stretch).Role(SemanticRole.TabPanel);
         // Keyed by index, so that selecting another tab destroys this content and creates that one.
         // Rebuilt when the selection changes; the content's own reads are not the block's.
         _content.Add(UI.Dynamic(() =>
@@ -154,8 +154,8 @@ public sealed class TabsNode : Layout
 
         // The separators and the bottom line are painted here: they follow the selection, the headers' hover and the
         // strip's scrolling.
-        Binding<int>.Start(this, () => Selected, static (n, _) => ((TabsNode)n).InvalidatePaint());
-        Binding<Point>.Start(this, () => _scroll.ScrollOffset, static (n, _) => ((TabsNode)n).InvalidatePaint());
+        Binding<int>.Start(this, () => Selected, static (n, _) => ((TabViewNode)n).InvalidatePaint());
+        Binding<Point>.Start(this, () => _scroll.ScrollOffset, static (n, _) => ((TabViewNode)n).InvalidatePaint());
     }
 
     /// <summary>The selected index, clamped to the tabs; tracked.</summary>
@@ -172,7 +172,7 @@ public sealed class TabsNode : Layout
     public ReadOnlySpan<RowLayout> Headers => _headers;
 
     /// <summary>The strip's scrolling container.</summary>
-    public ScrollNode Strip => _scroll;
+    public ScrollViewNode Strip => _scroll;
 
     /// <summary>The scroll buttons, shown while the strip overflows.</summary>
     public (Node Back, Node Forward) ScrollButtons => (_back, _forward);
@@ -181,12 +181,12 @@ public sealed class TabsNode : Layout
 
     private RowLayout Header(int index)
     {
-        TabItem tab = _tabs[index];
+        TabViewItem tab = _tabs[index];
         TextNode text = UI.Text(tab.Header).FontSize(12).FontWeight(() => Selected == index ? 600 : 400).MaxLines(1);
         RowLayout header = UI.Row(text.Grow()).AlignItems(Align.Center).MinHeight(TabHeight);
         header.Padding(start: 8, top: 3, end: tab.OnClose is null ? 8 : 4, bottom: 3)
-            .Style(TabsStyles.Header)
-            .Style(() => Selected == index ? TabsStyles.SelectedHeader : TabsStyles.UnselectedHeader)
+            .Style(TabViewStyles.Header)
+            .Style(() => Selected == index ? TabViewStyles.SelectedHeader : TabViewStyles.UnselectedHeader)
             .Selectable(() => Selected == index, () => _select(index), enterSelects: true)
             .Role(SemanticRole.Tab)
             .TabStop(() => !_focusInside.Value && Selected == index)
@@ -195,7 +195,7 @@ public sealed class TabsNode : Layout
         if (tab.OnClose is { } close)
         {
             StackLayout button = UI.Stack(UI.Icon(Glyphs.Clear).Width(12).Height(12)).AlignItems(Align.Center).Width(32).Height(24)
-                .Style(TabsStyles.CloseButton).Clickable(close).Focusable(false).Semantics(static s => s.Name(ControlStrings.Current.CloseTab));
+                .Style(TabViewStyles.CloseButton).Clickable(close).Focusable(false).Semantics(static s => s.Name(ControlStrings.Current.CloseTab));
             button.Padding(0);
             header.Add(UI.Stack(button).Padding(start: 4));
         }
@@ -213,7 +213,7 @@ public sealed class TabsNode : Layout
         // to take the same space (as the scroll bar's).
         Node glyph = UI.Icon(direction < 0 ? Glyphs.CaretStart : Glyphs.CaretEnd).Width(14).Height(14);
         StackLayout button = UI.Stack(glyph).AlignItems(Align.Center).Width(32).Height(24)
-            .Style(TabsStyles.ScrollButton)
+            .Style(TabViewStyles.ScrollButton)
             .Repeating(() => _scroll.ScrollBy(direction * ScrollStep, 0, animate: true), 50, 100)
             .Focusable(false)
             .Visible(() => _scroll.MaxScrollOffset.X > 0.5f);
@@ -296,7 +296,7 @@ public sealed class TabsNode : Layout
     internal static void PaintStrip(PaintContext context, Theme theme, float totalWidth, Rect viewport, float rowX,
         ReadOnlySpan<Node> headers, int selected)
     {
-        Color line = theme.Get(TabsStyles.Line);
+        Color line = theme.Get(TabViewStyles.Line);
         float y = StripTop + TabHeight - 1;
         if (selected < 0 || selected >= headers.Length)
         {
@@ -318,7 +318,7 @@ public sealed class TabsNode : Layout
     internal static void PaintStripOverlay(PaintContext context, Theme theme, float totalWidth, Rect viewport, float rowX,
         ReadOnlySpan<Node> headers, int selected, bool rightToLeft)
     {
-        Color separator = theme.Get(TabsStyles.Separator);
+        Color separator = theme.Get(TabViewStyles.Separator);
         bool clipped = context.PushClip(viewport, default);
         for (int i = 0; i < headers.Length; i++)
         {
@@ -336,8 +336,8 @@ public sealed class TabsNode : Layout
 
         if (selected < 0 || selected >= headers.Length)
             return;
-        Color line = theme.Get(TabsStyles.Line);
-        Color flare = theme.Get(TabsStyles.SelectedBackground);
+        Color line = theme.Get(TabViewStyles.Line);
+        Color flare = theme.Get(TabViewStyles.SelectedBackground);
         float y = StripTop + TabHeight - 1;
         Node tab = headers[selected];
         float left = viewport.X + rowX + tab.Bounds.Origin.X;
@@ -408,7 +408,7 @@ public sealed class TabsNode : Layout
     }
 
     /// <summary>Follows a header's hover, so that the separators beside it are painted again.</summary>
-    private sealed class HoverProbe(TabsNode tabs) : Node
+    private sealed class HoverProbe(TabViewNode tabs) : Node
     {
         /// <inheritdoc/>
         protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => default;

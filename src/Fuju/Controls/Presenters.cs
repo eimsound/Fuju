@@ -47,13 +47,13 @@ public class PopupPresenter
 
     /// <summary>
     /// A flyout's surface around the content the application gave it. Content taller or wider than the surface allows
-    /// must scroll: the default puts it in a scroll view (<c>UI.Scroll</c>) that takes no focus.
+    /// must scroll: the default puts it in a scroll view (<c>UI.ScrollView</c>) that takes no focus.
     /// </summary>
     /// <param name="content">The content.</param>
     /// <returns>The surface, the root of the popup.</returns>
     public virtual Node Flyout(Node content)
     {
-        ScrollNode scroll = UI.Scroll(UI.Stack(content).Padding(12)); // Ours: room for the content to breathe.
+        ScrollViewNode scroll = UI.ScrollView(UI.Stack(content).Padding(12)); // Ours: room for the content to breathe.
         scroll.Focusable(false);
         return UI.Stack(scroll).Style(Surface).MinWidth(96).MaxWidth(456).MinHeight(40).MaxHeight(758); // Ours: bounds that keep a flyout a flyout.
     }
@@ -124,7 +124,7 @@ public class MenuPresenter
     /// <param name="scroll">The scroll view around the entries.</param>
     /// <param name="entries">The column of entries.</param>
     /// <returns>The surface, the root of the menu's popup.</returns>
-    public virtual Node Surface(ScrollNode scroll, ColumnLayout entries)
+    public virtual Node Surface(ScrollViewNode scroll, ColumnLayout entries)
     {
         ArgumentNullException.ThrowIfNull(scroll);
         ArgumentNullException.ThrowIfNull(entries);
@@ -141,11 +141,11 @@ public class MenuPresenter
     /// The nodes of an entry that is not a separator: the row the pointer and keyboard act on, which the core makes
     /// clickable and enables or disables, and the node placed in the menu, which may be the row or contain it.
     /// </summary>
-    /// <param name="entry">The entry: a <see cref="MenuItemEntry"/>, <see cref="ToggleMenuItemEntry"/>, <see cref="RadioMenuItemEntry"/> or <see cref="SubMenuEntry"/>.</param>
+    /// <param name="entry">The entry: a <see cref="MenuFlyoutItemEntry"/>, <see cref="ToggleMenuFlyoutItemEntry"/>, <see cref="RadioMenuFlyoutItemEntry"/> or <see cref="MenuFlyoutSubItemEntry"/>.</param>
     /// <param name="checkColumn">Whether some entry of the menu is checkable, so that every item keeps room for a check mark.</param>
     /// <param name="iconColumn">Whether some entry of the menu has an icon, so that every item keeps room for one.</param>
     /// <returns>The row and the node placed in the menu.</returns>
-    public virtual MenuItemNodes Item(MenuEntry entry, bool checkColumn, bool iconColumn)
+    public virtual MenuFlyoutItemNodes Item(MenuEntry entry, bool checkColumn, bool iconColumn)
     {
         ArgumentNullException.ThrowIfNull(entry);
         var row = new RowLayout();
@@ -153,8 +153,8 @@ public class MenuPresenter
         {
             Node mark = entry switch
             {
-                ToggleMenuItemEntry toggle => UI.Icon(Glyphs.Checkmark).Width(12).Height(12).Opacity(() => toggle.IsChecked() ? 1 : 0),
-                RadioMenuItemEntry radio => UI.Icon(Glyphs.Dot).Width(12).Height(12).Opacity(() => radio.IsSelected() ? 1 : 0),
+                ToggleMenuFlyoutItemEntry toggle => UI.Icon(Glyphs.Checkmark).Width(12).Height(12).Opacity(() => toggle.IsChecked() ? 1 : 0),
+                RadioMenuFlyoutItemEntry radio => UI.Icon(Glyphs.Dot).Width(12).Height(12).Opacity(() => radio.IsSelected() ? 1 : 0),
                 _ => UI.Spacer().Width(12).Height(12),
             };
             row.Add(UI.Stack(mark).Padding(end: CheckGap).AlignSelf(Align.Center));
@@ -174,7 +174,7 @@ public class MenuPresenter
             row.Add(UI.Stack(accel).Padding(start: TrailingGap).AlignSelf(Align.Center));
         }
 
-        if (entry is SubMenuEntry)
+        if (entry is MenuFlyoutSubItemEntry)
         {
             IconNode arrow = UI.Icon(Glyphs.ChevronEnd).Width(12).Height(12).Style(SecondaryStyle);
             arrow.InteractionStateFrom(row);
@@ -182,7 +182,7 @@ public class MenuPresenter
         }
 
         row.AlignItems(Align.Center).Padding(ItemPadding).Style(ItemStyle).MinHeight(ItemMinHeight);
-        return new MenuItemNodes(row, UI.Stack(row).Padding(ItemMargin).AlignItems(Align.Stretch));
+        return new MenuFlyoutItemNodes(row, UI.Stack(row).Padding(ItemMargin).AlignItems(Align.Stretch));
     }
 
     /// <summary>How far a submenu reaches back over its item: a negative gap overlaps.</summary>
@@ -275,12 +275,12 @@ public class MenuPresenter
 
 /// <summary>The nodes of a menu item: see <see cref="MenuPresenter.Item"/>.</summary>
 /// <remarks>A plain struct rather than a record struct; see the note in Geometry.cs.</remarks>
-public readonly struct MenuItemNodes
+public readonly struct MenuFlyoutItemNodes
 {
     /// <summary>Creates the nodes of an item.</summary>
     /// <param name="Row">The node the pointer and keyboard act on.</param>
     /// <param name="Outer">The node placed in the menu: <paramref name="Row"/> or one that contains it.</param>
-    public MenuItemNodes(Node Row, Node Outer)
+    public MenuFlyoutItemNodes(Node Row, Node Outer)
     {
         ArgumentNullException.ThrowIfNull(Row);
         ArgumentNullException.ThrowIfNull(Outer);

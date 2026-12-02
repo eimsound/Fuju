@@ -27,11 +27,11 @@ public sealed class AccessibilityCostTests
         for (int i = 0; i < rows.Length; i++)
         {
             int index = i;
-            rows[i] = Row(Text("Setting " + i.ToString(CultureInfo.InvariantCulture)), Checkbox("On", () => (s.Count + index) % 2 == 0, _ => { }),
+            rows[i] = Row(Text("Setting " + i.ToString(CultureInfo.InvariantCulture)), CheckBox("On", () => (s.Count + index) % 2 == 0, _ => { }),
                 Slider(() => index, _ => { }), Button("Reset", () => s.Count++)).Gap(8);
         }
 
-        return Scroll(Column(rows).Gap(4)).Height(600);
+        return ScrollView(Column(rows).Gap(4)).Height(600);
     }
 
     private static double Milliseconds(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;

@@ -159,19 +159,19 @@ public class TextSpan
 
 /// <summary>
 /// A span that is a hyperlink: Fluent's hyperlink colours in every state, underlined, the pointing-hand cursor,
-/// a <c>Tab</c> stop, activated with a click, <c>Enter</c> or <c>Space</c>. Created with <c>UI.Link</c>.
+/// a <c>Tab</c> stop, activated with a click, <c>Enter</c> or <c>Space</c>. Created with <c>UI.Hyperlink</c>.
 /// </summary>
 /// <remarks>
 /// Underlined, as a WinUI <c>Hyperlink</c> is by default (its <c>UnderlineStyle</c>), except under the pointer and while
 /// pressed outside high contrast: <c>Hyperlink_themeresources.xaml</c> sets <c>HyperlinkUnderlineVisible</c> False,
 /// which <c>CHyperlink::UpdateUnderline</c> (<c>Hyperlink.cpp</c>) applies that way. Turn it off with <c>.Underline(false)</c>.
 /// </remarks>
-public sealed class LinkSpan : TextSpan
+public sealed class HyperlinkSpan : TextSpan
 {
     /// <summary>Creates a link.</summary>
     /// <param name="text">Its text.</param>
     /// <param name="onClick">Called when it is activated.</param>
-    public LinkSpan(string text, Action onClick)
+    public HyperlinkSpan(string text, Action onClick)
         : base(text)
     {
         ArgumentNullException.ThrowIfNull(onClick);
@@ -183,5 +183,5 @@ public sealed class LinkSpan : TextSpan
     public Action OnClick { get; }
 
     /// <summary>The node that stands for the link in the tree, for focus, hover and clicks.</summary>
-    internal LinkNode? Node { get; set; }
+    internal HyperlinkNode? Node { get; set; }
 }

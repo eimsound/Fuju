@@ -12,12 +12,12 @@ using static Fuju.UI;
 namespace Fuju.Tests.Controls;
 
 /// <summary>
-/// WinUI <c>TableView</c> visual fidelity details on <see cref="TableNode"/>: the 83 ms linear selection indicator
+/// WinUI <c>TableView</c> visual fidelity details on <see cref="TableViewNode"/>: the 83 ms linear selection indicator
 /// fade-in, terminal grid line suppression on the last row at the bottom edge, and 4 px top outer corner radii on
 /// header cells, including RTL mirroring, retained-paint parity and zero-allocation animation frames.
 /// </summary>
 [TestClass]
-public sealed class TableFidelityTests
+public sealed class TableViewFidelityTests
 {
     private sealed record RowItem(int Id, string Name);
 
@@ -35,15 +35,15 @@ public sealed class TableFidelityTests
         return items;
     }
 
-    private static (Harness Ui, TableNode<RowItem, int> Table) Open(
-        Func<TableNode<RowItem, int>> create,
+    private static (Harness Ui, TableViewNode<RowItem, int> Table) Open(
+        Func<TableViewNode<RowItem, int>> create,
         float width = 400,
         float height = 300,
         float scale = 1,
         LayoutDirection direction = LayoutDirection.Inherit,
         ScrollBarMode scrollBars = ScrollBarMode.AutoHide)
     {
-        TableNode<RowItem, int> table = null!;
+        TableViewNode<RowItem, int> table = null!;
         Harness ui = Harness.Open(
             () => Column((table = create()).Grow())
                 .AlignItems(Align.Stretch)
@@ -55,16 +55,16 @@ public sealed class TableFidelityTests
         return (ui, table);
     }
 
-    private static List<TableRowNode> Rows(TableNode table) =>
+    private static List<TableRowNode> Rows(TableViewNode table) =>
         table.Body.Materialized.Select(m => (TableRowNode)m.Node).ToList();
 
-    private static TableRowNode RowOf(TableNode<RowItem, int> table, int id) =>
+    private static TableRowNode RowOf(TableViewNode<RowItem, int> table, int id) =>
         Rows(table).Single(r => ((RowItem)r.Item).Id == id);
 
-    private static TableHeaderRow HeaderOf(TableNode table) =>
+    private static TableHeaderRow HeaderOf(TableViewNode table) =>
         Find<TableHeaderRow>(table);
 
-    private static TableHeaderCell HeaderCellOf(TableNode table, int column) =>
+    private static TableHeaderCell HeaderCellOf(TableViewNode table, int column) =>
         HeaderOf(table).CellAt(column) as TableHeaderCell
             ?? throw new AssertFailedException("Missing header cell " + column);
 
@@ -98,7 +98,7 @@ public sealed class TableFidelityTests
     {
         Point origin = Origin(row);
         Rect expected = SnapRect(new Rect(origin.X, origin.Y + row.Size.Height - 1, row.Size.Width, 1), ui.Host.Scale);
-        Color divider = ui.Host.Theme.Get(TableStyles.Divider);
+        Color divider = ui.Host.Theme.Get(TableViewStyles.Divider);
         foreach (Quad quad in ui.Scene.Quads)
         {
             if (Close(quad.Bounds, expected) && quad.Background == divider)
@@ -115,8 +115,8 @@ public sealed class TableFidelityTests
     {
         List<RowItem> rows = MakeRows(5);
         var selected = new Signal<IReadOnlySet<int>>(new HashSet<int> { 1 });
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id,
-                TableColumn("Name", (RowItem r) => Text(r.Name), Star))
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id,
+                TableViewColumn("Name", (RowItem r) => Text(r.Name), Star))
             .Selects(SelectionMode.Multiple, () => selected.Value, s => selected.Value = s),
             scrollBars: ScrollBarMode.AlwaysBeside);
 
@@ -185,8 +185,8 @@ public sealed class TableFidelityTests
     {
         List<RowItem> rows = MakeRows(200);
         var selected = new Signal<IReadOnlySet<int>>(new HashSet<int> { 150 });
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id,
-                TableColumn("Name", (RowItem r) => Text(r.Name), Star))
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id,
+                TableViewColumn("Name", (RowItem r) => Text(r.Name), Star))
             .Selects(SelectionMode.Multiple, () => selected.Value, s => selected.Value = s),
             scrollBars: ScrollBarMode.AlwaysBeside);
 
@@ -227,8 +227,8 @@ public sealed class TableFidelityTests
     {
         List<RowItem> rows = MakeRows(6);
         var selected = new Signal<IReadOnlySet<int>>(new HashSet<int>());
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id,
-                TableColumn("Name", (RowItem r) => Text(r.Name), Star))
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id,
+                TableViewColumn("Name", (RowItem r) => Text(r.Name), Star))
             .Selects(SelectionMode.Multiple, () => selected.Value, s => selected.Value = s),
             scale: scale,
             direction: rightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight);
@@ -261,8 +261,8 @@ public sealed class TableFidelityTests
         IReadOnlySet<int> empty = new HashSet<int>();
         IReadOnlySet<int> one = new HashSet<int> { 1 };
         var selected = new Signal<IReadOnlySet<int>>(empty);
-        var (ui, _) = Open(() => Table(() => rows, r => r.Id,
-                TableColumn("Name", (RowItem r) => Text(r.Name), Star))
+        var (ui, _) = Open(() => TableView(() => rows, r => r.Id,
+                TableViewColumn("Name", (RowItem r) => Text(r.Name), Star))
             .Selects(SelectionMode.Single, () => selected.Value, s => selected.Value = s));
 
         using (ui)
@@ -287,8 +287,8 @@ public sealed class TableFidelityTests
     {
         // Fewer rows than viewport (3 * 32 = 96 < 266): last row leaves space below and keeps its bottom line.
         List<RowItem> few = MakeRows(3);
-        var (uiFew, tableFew) = Open(() => Table(() => few, r => r.Id,
-            TableColumn("Name", (RowItem r) => Text(r.Name), Star)));
+        var (uiFew, tableFew) = Open(() => TableView(() => few, r => r.Id,
+            TableViewColumn("Name", (RowItem r) => Text(r.Name), Star)));
         using (uiFew)
         {
             for (int i = 0; i < 3; i++)
@@ -301,8 +301,8 @@ public sealed class TableFidelityTests
 
         // Exact fit (5 * 32 = 160 in 1 + 32 + 160 + 1 = 194 table height): last row suppresses its bottom line.
         List<RowItem> exact = MakeRows(5);
-        var (uiExact, tableExact) = Open(() => Table(() => exact, r => r.Id,
-            TableColumn("Name", (RowItem r) => Text(r.Name), Star)), height: 194);
+        var (uiExact, tableExact) = Open(() => TableView(() => exact, r => r.Id,
+            TableViewColumn("Name", (RowItem r) => Text(r.Name), Star)), height: 194);
         using (uiExact)
         {
             for (int i = 0; i < 4; i++)
@@ -329,8 +329,8 @@ public sealed class TableFidelityTests
         for (int i = 0; i < 9; i++)
             rows.Add(new RowItem(i, "Row " + i.ToString(CultureInfo.InvariantCulture)));
 
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id,
-                TableColumn("Name", (RowItem r) => Text(r.Name), Star)),
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id,
+                TableViewColumn("Name", (RowItem r) => Text(r.Name), Star)),
             direction: rightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight);
 
         using (ui)
@@ -372,8 +372,8 @@ public sealed class TableFidelityTests
 
         // Variable row heights (RowHeight(float.NaN)) also suppress only at the bottom edge.
         List<RowItem> variable = MakeRows(15);
-        var (uiVar, tableVar) = Open(() => Table(() => variable, r => r.Id,
-            TableColumn("Name", (RowItem r) => Stack(Text(r.Name)).Height(r.Id % 2 == 0 ? 30 : 50), Star)).RowHeight(float.NaN));
+        var (uiVar, tableVar) = Open(() => TableView(() => variable, r => r.Id,
+            TableViewColumn("Name", (RowItem r) => Stack(Text(r.Name)).Height(r.Id % 2 == 0 ? 30 : 50), Star)).RowHeight(float.NaN));
         using (uiVar)
         {
             tableVar.Rows.ScrollTo(0, float.PositiveInfinity);
@@ -389,8 +389,8 @@ public sealed class TableFidelityTests
     public void TerminalGridLineStaysAboveHorizontalAlwaysBesideBarUntilAutoHide()
     {
         List<RowItem> rows = MakeRows(20);
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id,
-                Enumerable.Range(0, 6).Select(c => TableColumn("C" + c.ToString(CultureInfo.InvariantCulture),
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id,
+                Enumerable.Range(0, 6).Select(c => TableViewColumn("C" + c.ToString(CultureInfo.InvariantCulture),
                     (RowItem r) => Text(r.Name), 120)).ToArray()),
             scrollBars: ScrollBarMode.AlwaysBeside);
 
@@ -419,10 +419,10 @@ public sealed class TableFidelityTests
     public void HeaderRoundsTopOuterCornersWhenColumnsFillWidthAndMirrorsInRtl()
     {
         List<RowItem> rows = MakeRows(5);
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id,
-            TableColumn("A", (RowItem r) => Text(r.Name), 100).Sortable(),
-            TableColumn("B", (RowItem r) => Text(r.Name), Star).Sortable(),
-            TableColumn("C", (RowItem r) => Text(r.Name), 100).Sortable()));
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id,
+            TableViewColumn("A", (RowItem r) => Text(r.Name), 100).Sortable(),
+            TableViewColumn("B", (RowItem r) => Text(r.Name), Star).Sortable(),
+            TableViewColumn("C", (RowItem r) => Text(r.Name), 100).Sortable()));
 
         using (ui)
         {
@@ -473,8 +473,8 @@ public sealed class TableFidelityTests
         List<RowItem> rows = MakeRows(30);
 
         // Single full-width column rounds both top corners in LTR and RTL.
-        var (uiSingle, tableSingle) = Open(() => Table(() => rows, r => r.Id,
-            TableColumn("Only", (RowItem r) => Text(r.Name), Star)));
+        var (uiSingle, tableSingle) = Open(() => TableView(() => rows, r => r.Id,
+            TableViewColumn("Only", (RowItem r) => Text(r.Name), Star)));
         using (uiSingle)
         {
             Assert.AreEqual(new CornerRadii(4, 4, 0, 0), HeaderCellOf(tableSingle, 0).CornerRadii);
@@ -484,9 +484,9 @@ public sealed class TableFidelityTests
         }
 
         // Narrow fixed columns leave top-end square until resized to fill table width.
-        var (uiFixed, tableFixed) = Open(() => Table(() => rows, r => r.Id,
-            TableColumn("A", (RowItem r) => Text(r.Name), 100),
-            TableColumn("B", (RowItem r) => Text(r.Name), 100)));
+        var (uiFixed, tableFixed) = Open(() => TableView(() => rows, r => r.Id,
+            TableViewColumn("A", (RowItem r) => Text(r.Name), 100),
+            TableViewColumn("B", (RowItem r) => Text(r.Name), 100)));
         using (uiFixed)
         {
             Assert.AreEqual(new CornerRadii(4, 0, 0, 0), HeaderCellOf(tableFixed, 0).CornerRadii);
@@ -504,9 +504,9 @@ public sealed class TableFidelityTests
         }
 
         // AlwaysBeside vertical scrollbar occupies the top-end corner, keeping the last header square until AutoHide.
-        var (uiBeside, tableBeside) = Open(() => Table(() => rows, r => r.Id,
-                TableColumn("A", (RowItem r) => Text(r.Name), Star),
-                TableColumn("B", (RowItem r) => Text(r.Name), Star)),
+        var (uiBeside, tableBeside) = Open(() => TableView(() => rows, r => r.Id,
+                TableViewColumn("A", (RowItem r) => Text(r.Name), Star),
+                TableViewColumn("B", (RowItem r) => Text(r.Name), Star)),
             scrollBars: ScrollBarMode.AlwaysBeside);
         using (uiBeside)
         {
@@ -520,8 +520,8 @@ public sealed class TableFidelityTests
         }
 
         // Horizontally overflowing columns with frozen first column round first top-start and last top-end.
-        var (uiWide, tableWide) = Open(() => Table(() => rows, r => r.Id,
-            Enumerable.Range(0, 6).Select(c => TableColumn("C" + c.ToString(CultureInfo.InvariantCulture),
+        var (uiWide, tableWide) = Open(() => TableView(() => rows, r => r.Id,
+            Enumerable.Range(0, 6).Select(c => TableViewColumn("C" + c.ToString(CultureInfo.InvariantCulture),
                 (RowItem r) => Text(r.Name), 120)).ToArray()).FrozenColumns(1));
         using (uiWide)
         {

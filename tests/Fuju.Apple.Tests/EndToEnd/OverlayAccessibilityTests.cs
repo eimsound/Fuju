@@ -28,8 +28,8 @@ public sealed partial class OverlayAccessibilityTests
     {
         public Node? Menu, Options;
         public ComboBoxNode<string, string>? Combo;
-        public TableNode<int, int>? Table;
-        public TreeNode<Folder, string>? Tree;
+        public TableViewNode<int, int>? Table;
+        public TreeViewNode<Folder, string>? Tree;
     }
 
     private sealed class FormApp(Parts parts, Signal<string?> choice) : App
@@ -42,15 +42,15 @@ public sealed partial class OverlayAccessibilityTests
             int[] rows = Enumerable.Range(0, 2000).ToArray();
             Folder[] roots = [new("Docs", [new("Notes", []), new("Plans", [])]), new("Music", [])];
             return Column(
-                parts.Menu = Button("File").MenuFlyout(MenuItem("Save", () => { }, accelerator: "Cmd+S"), MenuSeparator(),
-                    ToggleMenuItem("Bold", () => true, _ => { }), SubMenu("More", MenuItem("Deep", () => { }))),
+                parts.Menu = Button("File").MenuFlyout(MenuFlyoutItem("Save", () => { }, accelerator: "Cmd+S"), MenuFlyoutSeparator(),
+                    ToggleMenuFlyoutItem("Bold", () => true, _ => { }), MenuFlyoutSubItem("More", MenuFlyoutItem("Deep", () => { }))),
                 parts.Options = Button("Options").Flyout(() => Text("Flyout text")),
                 Button("Hint", () => { }).ToolTip("Helpful words"),
                 parts.Combo = ComboBox(() => choice.Value, v => choice.Value = v, ["One", "Two", "Three"]),
                 InfoBar(InfoBarSeverity.Warning, "Careful", "Something happened"),
-                parts.Table = Table(() => rows, r => r, TableColumn<int>("Number", r => Text(r.ToString(CultureInfo.InvariantCulture))),
-                    TableColumn<int>("Square", r => Text((r * r).ToString(CultureInfo.InvariantCulture)))).Height(160),
-                parts.Tree = Tree(() => roots, f => f.Name, f => f.Children, f => Text(f.Name), f => f.Children.Length > 0).Height(120));
+                parts.Table = TableView(() => rows, r => r, TableViewColumn<int>("Number", r => Text(r.ToString(CultureInfo.InvariantCulture))),
+                    TableViewColumn<int>("Square", r => Text((r * r).ToString(CultureInfo.InvariantCulture)))).Height(160),
+                parts.Tree = TreeView(() => roots, f => f.Name, f => f.Children, f => Text(f.Name), f => f.Children.Length > 0).Height(120));
         });
     }
 

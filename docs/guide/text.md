@@ -196,7 +196,7 @@ the space it is given, and the caret, selection and links follow the stretched l
 ## Rich text
 
 `Text(...)` given spans makes one paragraph (or several, at line breaks) whose parts have their own style.
-`Span(text)` is a stretch of text, and `Link(text, onClick)` is a link.
+`Span(text)` is a stretch of text, and `Hyperlink(text, onClick)` is a link.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#rich -->
 ```csharp
@@ -212,7 +212,7 @@ public sealed partial class Notice : Component
             Span("continue").Underline().Color(FluentColors.AccentTextFillColorPrimary),
             Span(". "),
             Span(() => $"Opened {Opened} times. ").FontSize(12),
-            Link("Open them", () => Opened++)
+            Hyperlink("Open them", () => Opened++)
         ).Wrap();
 }
 ```
@@ -230,7 +230,7 @@ A span can set:
 | `.Underline()`, `.Strikethrough()` | lines at the font's own underline and strikethrough positions |
 
 What a span does not set it takes from the text node, which takes it from its ancestors. `Span(() => ...)` and
-`Link(() => ..., onClick)` take tracked text. A span belongs to one text node. To show the same words in two
+`Hyperlink(() => ..., onClick)` take tracked text. A span belongs to one text node. To show the same words in two
 places, create two spans.
 
 A link has Fluent's hyperlink colours for rest, pointer over, pressed and disabled, and the pointing-hand cursor.

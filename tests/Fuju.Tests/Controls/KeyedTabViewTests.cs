@@ -11,7 +11,7 @@ namespace Fuju.Tests.Controls;
 
 /// <summary>Tabs from the application's list: closing removes through its state, dragging reorders it, the add button adds.</summary>
 [TestClass]
-public sealed class KeyedTabsTests
+public sealed class KeyedTabViewTests
 {
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
@@ -31,14 +31,14 @@ public sealed class KeyedTabsTests
         public int Created;
     }
 
-    private static Harness Open(Model m, out KeyedTabsNode<Doc, int> tabs, LayoutDirection direction = LayoutDirection.LeftToRight)
+    private static Harness Open(Model m, out KeyedTabViewNode<Doc, int> tabs, LayoutDirection direction = LayoutDirection.LeftToRight)
     {
-        KeyedTabsNode<Doc, int> made = null!;
-        Harness ui = Harness.Open(() => made = Tabs(() => m.Docs, d => d.Id,
+        KeyedTabViewNode<Doc, int> made = null!;
+        Harness ui = Harness.Open(() => made = TabView(() => m.Docs, d => d.Id,
             d =>
             {
                 m.Created++;
-                return Tab(d.Name, () => Text("Content " + d.Name), () => m.Docs.Remove(d));
+                return TabViewItem(d.Name, () => Text("Content " + d.Name), () => m.Docs.Remove(d));
             },
             () => m.Selected.Value, id => m.Selected.Value = id,
             move: (d, index) =>
@@ -51,7 +51,7 @@ public sealed class KeyedTabsTests
         return ui;
     }
 
-    private static string[] Names(KeyedTabsNode<Doc, int> tabs)
+    private static string[] Names(KeyedTabViewNode<Doc, int> tabs)
     {
         var names = new string[tabs.Headers.Length];
         for (int i = 0; i < names.Length; i++)
@@ -63,7 +63,7 @@ public sealed class KeyedTabsTests
     public void ClosingRemovesTheTabThroughTheApplicationsStateAndSelectsTheNextOne()
     {
         var m = new Model();
-        using Harness ui = Open(m, out KeyedTabsNode<Doc, int> tabs);
+        using Harness ui = Open(m, out KeyedTabViewNode<Doc, int> tabs);
         Assert.AreEqual(3, m.Created);
         Node two = tabs.Headers[1];
         ui.Window.Click(two);
@@ -82,7 +82,7 @@ public sealed class KeyedTabsTests
     public void TheAddButtonAddsAndControlF4Closes()
     {
         var m = new Model();
-        using Harness ui = Open(m, out KeyedTabsNode<Doc, int> tabs);
+        using Harness ui = Open(m, out KeyedTabViewNode<Doc, int> tabs);
         ui.Window.Click(tabs.AddButton!);
         ui.Pump();
         CollectionAssert.AreEqual(new[] { "One", "Two", "Three", "New 4" }, Names(tabs));
@@ -99,7 +99,7 @@ public sealed class KeyedTabsTests
     public void DraggingATabMovesItInTheApplicationsList()
     {
         var m = new Model();
-        using Harness ui = Open(m, out KeyedTabsNode<Doc, int> tabs);
+        using Harness ui = Open(m, out KeyedTabViewNode<Doc, int> tabs);
         Point from = UITest.CenterOf(tabs.Headers[0]);
         Point to = UITest.CenterOf(tabs.Headers[2]);
         ui.Window.Move(from.X, from.Y);
@@ -122,7 +122,7 @@ public sealed class KeyedTabsTests
     public void MirroredTheStripStartsAtTheRight()
     {
         var m = new Model();
-        using Harness ui = Open(m, out KeyedTabsNode<Doc, int> tabs, LayoutDirection.RightToLeft);
+        using Harness ui = Open(m, out KeyedTabViewNode<Doc, int> tabs, LayoutDirection.RightToLeft);
         Assert.IsGreaterThan(UITest.CenterOf(tabs.Headers[1]).X, UITest.CenterOf(tabs.Headers[0]).X);
         Assert.IsLessThan(UITest.CenterOf(tabs.Headers[2]).X, UITest.CenterOf(tabs.AddButton!).X, "the add button after the last tab, to its left: " + UITest.CenterOf(tabs.Headers[0]).X + " " + UITest.CenterOf(tabs.Headers[2]).X + " " + UITest.CenterOf(tabs.AddButton!).X);
     }
@@ -140,7 +140,7 @@ public sealed class KeyedTabsTests
         StringTabs plain = ui.Find<StringTabs>();
         plain.Open.Remove("A");
         ui.RunUntilIdle();
-        Assert.AreEqual(1, ui.Find<KeyedTabsNode<string, string>>().SelectedIndex, "C moved to index 1");
+        Assert.AreEqual(1, ui.Find<KeyedTabViewNode<string, string>>().SelectedIndex, "C moved to index 1");
 
         CloseSelected(ui);
         CollectionAssert.AreEqual(new[] { "B" }, plain.Open.ToArray());
@@ -167,7 +167,7 @@ public sealed class KeyedTabsTests
         StringTabs plain = ui.Find<StringTabs>();
         ui.Drag(ui.FindByText("C"), ui.FindByText("A"));
         CollectionAssert.AreEqual(new[] { "C", "A", "B" }, plain.Open.ToArray());
-        Assert.AreEqual(0, ui.Find<KeyedTabsNode<string, string>>().SelectedIndex);
+        Assert.AreEqual(0, ui.Find<KeyedTabViewNode<string, string>>().SelectedIndex);
 
         CloseSelected(ui);
         Assert.AreEqual("A", plain.Selected);
@@ -187,9 +187,9 @@ public sealed class KeyedTabsTests
         var docs = new StateList<Named> { new(1, "Notes"), new(2, "Plans") };
         var selected = new Signal<int>(1);
         int closedWith = 0;
-        using UITest ui = UITest.Mount(() => Tabs(() => docs, d => d.Id, d => Tab(d.Name.Value, () => Text("Body"), () => closedWith = d.GetHashCode()),
+        using UITest ui = UITest.Mount(() => TabView(() => docs, d => d.Id, d => TabViewItem(d.Name.Value, () => Text("Body"), () => closedWith = d.GetHashCode()),
             () => selected.Value, id => selected.Value = id));
-        KeyedTabsNode<Named, int> tabs = ui.Find<KeyedTabsNode<Named, int>>();
+        KeyedTabViewNode<Named, int> tabs = ui.Find<KeyedTabViewNode<Named, int>>();
         Node notes = tabs.Headers[0];
 
         docs[0].Name.Value = "Notes (edited)";
@@ -212,18 +212,18 @@ public sealed class KeyedTabsTests
         return new Pixel(Channel(top.R, top.A, b.R), Channel(top.G, top.A, b.G), Channel(top.B, top.A, b.B), 255);
     }
 
-    private static (Harness Ui, KeyedTabsNode<Doc, int> Tabs, Model Model) OpenStrip(
+    private static (Harness Ui, KeyedTabViewNode<Doc, int> Tabs, Model Model) OpenStrip(
         int count = 3, float width = 800, float scale = 1, LayoutDirection direction = LayoutDirection.LeftToRight, bool withAdd = false)
     {
         var model = new Model();
         model.Docs.Clear();
         for (int i = 1; i <= count; i++)
             model.Docs.Add(new Doc(i, "Tab " + i));
-        KeyedTabsNode<Doc, int> tabs = null!;
-        Harness ui = Harness.Open(() => tabs = Tabs(
+        KeyedTabViewNode<Doc, int> tabs = null!;
+        Harness ui = Harness.Open(() => tabs = TabView(
             () => model.Docs,
             d => d.Id,
-            d => Tab(d.Name, () => Text("Content " + d.Name)),
+            d => TabViewItem(d.Name, () => Text("Content " + d.Name)),
             () => model.Selected.Value,
             id => model.Selected.Value = id,
             add: withAdd ? () => model.Docs.Add(new Doc(model.Next, "New " + model.Next++)) : null).Direction(direction),
@@ -239,8 +239,8 @@ public sealed class KeyedTabsTests
         {
             const float Scale = 2;
             Theme theme = ui.Host.PaintEnvironment.Theme;
-            Color line = theme.Get(TabsStyles.Line);
-            Color flare = theme.Get(TabsStyles.SelectedBackground);
+            Color line = theme.Get(TabViewStyles.Line);
+            Color flare = theme.Get(TabViewStyles.SelectedBackground);
             Color windowBg = theme.Get(FluentColors.SolidBackgroundFillColorBase);
 
             for (int selected = 1; selected <= 3; selected++)
@@ -311,7 +311,7 @@ public sealed class KeyedTabsTests
             model.Selected.Value = 1;
             ui.Settle();
             image = ui.Renderer.Capture();
-            Pixel expectedSep = ExpectedOver(theme.Get(TabsStyles.Separator), windowBg);
+            Pixel expectedSep = ExpectedOver(theme.Get(TabViewStyles.Separator), windowBg);
             Assert.IsLessThanOrEqualTo(1, Pixel.Distance(expectedSep, image[966, 48]), $"unselected separator: {image[966, 48]}");
         }
     }
@@ -328,15 +328,15 @@ public sealed class KeyedTabsTests
             Theme dark = ui.Host.Theme;
             Color darkWindow = dark.Get(FluentColors.SolidBackgroundFillColorBase);
             Image image = ui.Renderer.Capture();
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(Pixel.Of(dark.Get(TabsStyles.SelectedBackground)), image[487, 77]), "dark flare");
-            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(ExpectedOver(dark.Get(TabsStyles.Line), darkWindow), image[486, 73]), "dark ear");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(Pixel.Of(dark.Get(TabViewStyles.SelectedBackground)), image[487, 77]), "dark flare");
+            Assert.IsLessThanOrEqualTo(1, Pixel.Distance(ExpectedOver(dark.Get(TabViewStyles.Line), darkWindow), image[486, 73]), "dark ear");
 
             AppTheme.Mode = ThemeMode.HighContrast;
             ui.Settle();
             Theme hc = ui.Host.Theme;
-            Assert.AreEqual(hc.HighContrastColors.Highlight, hc.Get(TabsStyles.Line));
-            Assert.AreEqual(hc.HighContrastColors.Window, hc.Get(TabsStyles.SelectedBackground));
-            Assert.AreEqual(hc.HighContrastColors.WindowText, hc.Get(TabsStyles.Separator));
+            Assert.AreEqual(hc.HighContrastColors.Highlight, hc.Get(TabViewStyles.Line));
+            Assert.AreEqual(hc.HighContrastColors.Window, hc.Get(TabViewStyles.SelectedBackground));
+            Assert.AreEqual(hc.HighContrastColors.WindowText, hc.Get(TabViewStyles.Separator));
             MonoSprite[] sprites = ui.Scene.MonoSprites.ToArray();
             Assert.AreEqual(2, sprites.Count(s => s.Color == hc.HighContrastColors.Highlight && s.Bounds.Width <= 10 && s.Bounds.Height <= 10), "high-contrast ears");
             Assert.AreEqual(2, sprites.Count(s => s.Color == hc.HighContrastColors.Window && s.Bounds.Width <= 10 && s.Bounds.Height <= 10), "high-contrast flares");
@@ -354,12 +354,12 @@ public sealed class KeyedTabsTests
         AppTheme.Mode = ThemeMode.HighContrast;
         var customModel = new Model();
         customModel.Selected.Value = 2;
-        using Harness custom = Harness.Open(() => Tabs(
+        using Harness custom = Harness.Open(() => TabView(
             () => customModel.Docs,
             d => d.Id,
-            d => Tab(d.Name, () => Text("Body")),
+            d => TabViewItem(d.Name, () => Text("Body")),
             () => customModel.Selected.Value,
-            id => customModel.Selected.Value = id).Theme(t => t.With(b => b.Set(TabsStyles.SelectedBackground, customSelected))),
+            id => customModel.Selected.Value = id).Theme(t => t.With(b => b.Set(TabViewStyles.SelectedBackground, customSelected))),
             width: 800, height: 300, scale: 2);
         Assert.IsLessThanOrEqualTo(1, Pixel.Distance(Pixel.Of(customSelected), custom.Renderer.Capture()[487, 77]), "overridden flare pixel");
     }
@@ -375,8 +375,8 @@ public sealed class KeyedTabsTests
         {
             const float Scale = 2;
             Theme theme = ui.Host.Theme;
-            Color line = theme.Get(TabsStyles.Line);
-            Color flare = theme.Get(TabsStyles.SelectedBackground);
+            Color line = theme.Get(TabViewStyles.Line);
+            Color flare = theme.Get(TabViewStyles.SelectedBackground);
             Color windowBg = theme.Get(FluentColors.SolidBackgroundFillColorBase);
 
             // Select Tab 3 (leftmost beside the Add button: [76, 316] -> [152, 632] px).
@@ -393,7 +393,7 @@ public sealed class KeyedTabsTests
             // Select Tab 1 (rightmost: [556, 796]): separator of Tab 2 sits at its end (physical left) edge x = 316 -> 632 px.
             model.Selected.Value = 1;
             ui.Settle();
-            Color sep = theme.Get(TabsStyles.Separator);
+            Color sep = theme.Get(TabViewStyles.Separator);
             Quad[] seps = ui.Scene.Quads.ToArray()
                 .Where(q => q.Background == sep && q.Bounds.Y == 16 * Scale && q.Bounds.Height == 16 * Scale && q.Bounds.Width == Scale)
                 .ToArray();
@@ -409,10 +409,10 @@ public sealed class KeyedTabsTests
         var (ui, tabs, _) = OpenStrip(count: 10, width: 500);
         using (ui)
         {
-            ScrollNode strip = Find<ScrollNode>(tabs);
+            ScrollViewNode strip = Find<ScrollViewNode>(tabs);
             Theme theme = ui.Host.Theme;
-            Color line = theme.Get(TabsStyles.Line);
-            Color flare = theme.Get(TabsStyles.SelectedBackground);
+            Color line = theme.Get(TabViewStyles.Line);
+            Color flare = theme.Get(TabViewStyles.SelectedBackground);
 
             Assert.AreEqual(2, ui.Scene.MonoSprites.ToArray().Count(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
             Assert.AreEqual(2, ui.Scene.MonoSprites.ToArray().Count(s => s.Color == flare && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
@@ -443,7 +443,7 @@ public sealed class KeyedTabsTests
     public void SelectionHoverScrollAndListChangesReplayCleanlyAndAllocateNothingOnHover()
     {
         var m = new Model();
-        using Harness ui = Open(m, out KeyedTabsNode<Doc, int> tabs);
+        using Harness ui = Open(m, out KeyedTabViewNode<Doc, int> tabs);
         AssertSameAsFullRepaint(ui, "initial");
 
         Hover(ui, tabs.Headers[2]);
@@ -492,6 +492,6 @@ internal sealed partial class StringTabs : Component
     public StringTabs() => Selected = "C";
 
     protected override Node Build() =>
-        Tabs(() => Open, s => s, s => Tab(s, () => Text("Content " + s), onClose: () => Open.Remove(s)),
+        TabView(() => Open, s => s, s => TabViewItem(s, () => Text("Content " + s), onClose: () => Open.Remove(s)),
             () => Selected, s => Selected = s, move: (s, i) => Open.Move(Open.IndexOf(s), i));
 }

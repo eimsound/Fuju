@@ -121,7 +121,7 @@ public sealed class UITestTests
     [TestMethod]
     public void ScrollsAScrollView()
     {
-        ScrollNode scroll = Scroll(Column(Stack().Height(1000).Width(100))).Height(100);
+        ScrollViewNode scroll = ScrollView(Column(Stack().Height(1000).Width(100))).Height(100);
         using var ui = UITest.Mount(() => Column(scroll));
         ui.Scroll(scroll, 0, 40);
         Assert.AreEqual(40, scroll.ScrollOffset.Y, 0.01f);

@@ -124,7 +124,7 @@ public sealed partial class PopupsPage : Component
                             Dismissed = () => AtPointer = false,
                         }),
                     wide,
-                    ShowPopup(() => Wide, () => Scroll(Column(For(() => Enumerable.Range(1, 40), i => i, i => Text("Row " + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).Padding(12, 6))))
+                    ShowPopup(() => Wide, () => ScrollView(Column(For(() => Enumerable.Range(1, 40), i => i, i => Text("Row " + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).Padding(12, 6))))
                             .Background(FlyoutStyles.Background).Border(1, FlyoutStyles.Border).CornerRadius(FluentMetrics.OverlayCornerRadius),
                         new PopupOptions
                         {

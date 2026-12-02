@@ -256,7 +256,7 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
         {
             int index = i;
             T item = _snapshot[i];
-            entries[i] = UI.MenuItem(_label(item) ?? string.Empty, () => _onItemClicked(item, index));
+            entries[i] = UI.MenuFlyoutItem(_label(item) ?? string.Empty, () => _onItemClicked(item, index));
         }
 
         return entries;

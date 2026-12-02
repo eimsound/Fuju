@@ -94,7 +94,7 @@ internal sealed class DBusMenu : DBusObject
             var node = new Node(entries[i]);
             ids[i] = _nodes.Count;
             _nodes.Add(node);
-            if (entries[i] is SubMenuEntry sub)
+            if (entries[i] is MenuFlyoutSubItemEntry sub)
                 node.Children = Add(sub.Items);
         }
         return ids;
@@ -338,7 +338,7 @@ internal sealed class DBusMenu : DBusObject
     /// <summary>Reports a chosen entry, if it can be chosen and is enabled now.</summary>
     private void Choose(int id)
     {
-        if (_nodes[id].Entry is not { } entry || entry is MenuSeparatorEntry or SubMenuEntry || entry.IsEnabled is { } enabled && !enabled())
+        if (_nodes[id].Entry is not { } entry || entry is MenuFlyoutSeparatorEntry or MenuFlyoutSubItemEntry || entry.IsEnabled is { } enabled && !enabled())
             return;
         string? token = _item.TakeToken();
         _item.Platform.Guard(p => p.RunWithActivationToken(token, () => _item.Events.OnMenuEntryChosen(entry)));
@@ -350,7 +350,7 @@ internal sealed class DBusMenu : DBusObject
         foreach (int child in _nodes[id].Children)
         {
             Node node = _nodes[child];
-            if (node.Entry is not { } entry || entry is MenuSeparatorEntry)
+            if (node.Entry is not { } entry || entry is MenuFlyoutSeparatorEntry)
                 continue;
             byte state = State(entry);
             if (((node.Sent & KnownEnabled) != 0 && (node.Sent & Enabled) != (state & Enabled))
@@ -370,7 +370,7 @@ internal sealed class DBusMenu : DBusObject
         {
             body.BeginStruct();
             body.Int32(id);
-            WriteProperties(body, id, _nodes[id].Entry is ToggleMenuItemEntry or RadioMenuItemEntry ? ["enabled", "toggle-state"] : ["enabled"]);
+            WriteProperties(body, id, _nodes[id].Entry is ToggleMenuFlyoutItemEntry or RadioMenuFlyoutItemEntry ? ["enabled", "toggle-state"] : ["enabled"]);
         }
         body.EndArray(updated);
         body.EndArray(body.BeginArray(8)); // No property was removed.
@@ -412,9 +412,9 @@ internal sealed class DBusMenu : DBusObject
     private string[] PropertiesOf(int id) => _nodes[id].Entry switch
     {
         null => s_rootProperties,
-        MenuSeparatorEntry => s_separatorProperties,
-        SubMenuEntry => s_subMenuProperties,
-        ToggleMenuItemEntry or RadioMenuItemEntry => s_toggleProperties,
+        MenuFlyoutSeparatorEntry => s_separatorProperties,
+        MenuFlyoutSubItemEntry => s_subMenuProperties,
+        ToggleMenuFlyoutItemEntry or RadioMenuFlyoutItemEntry => s_toggleProperties,
         _ => s_itemProperties,
     };
 
@@ -451,7 +451,7 @@ internal sealed class DBusMenu : DBusObject
             }
             case "toggle-type":
                 body.Variant("s");
-                body.String(entry is RadioMenuItemEntry ? "radio" : "checkmark");
+                body.String(entry is RadioMenuFlyoutItemEntry ? "radio" : "checkmark");
                 break;
             case "toggle-state":
             {
@@ -468,7 +468,7 @@ internal sealed class DBusMenu : DBusObject
     private static byte State(MenuEntry entry)
     {
         int state = entry.IsEnabled is { } enabled && !enabled() ? 0 : Enabled;
-        if (entry is ToggleMenuItemEntry toggle ? toggle.IsChecked() : entry is RadioMenuItemEntry radio && radio.IsSelected())
+        if (entry is ToggleMenuFlyoutItemEntry toggle ? toggle.IsChecked() : entry is RadioMenuFlyoutItemEntry radio && radio.IsSelected())
             state |= Toggled;
         return (byte)state;
     }

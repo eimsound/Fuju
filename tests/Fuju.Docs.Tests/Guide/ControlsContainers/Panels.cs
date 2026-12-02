@@ -25,6 +25,6 @@ public sealed partial class Options : Component
     [State] public partial bool Verbose { get; set; }
 
     protected override Node Build() =>
-        Expander("Advanced options", () => Checkbox("Verbose logging", () => Verbose, v => Verbose = v));
+        Expander("Advanced options", () => CheckBox("Verbose logging", () => Verbose, v => Verbose = v));
 }
 // endsnippet: expander

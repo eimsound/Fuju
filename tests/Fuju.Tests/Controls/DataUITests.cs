@@ -18,17 +18,17 @@ public sealed class DataUITests
     public void ATableIsDrivenByTextAndTestId()
     {
         var rows = Enumerable.Range(0, 1000).Select(i => new Row(i, "Row " + i.ToString(CultureInfo.InvariantCulture))).ToList();
-        TableNode<Row, int> table = null!;
-        using UITest ui = UITest.Mount(() => Column((table = Table(() => rows, r => r.Id,
-                TableColumn("Name", (Row r) => Text(r.Name), 200).SortBy(r => r.Name, StringComparer.Ordinal),
-                TableColumn("Id", (Row r) => Text(r.Id.ToString(CultureInfo.InvariantCulture)), Star).SortBy(r => r.Id))
+        TableViewNode<Row, int> table = null!;
+        using UITest ui = UITest.Mount(() => Column((table = TableView(() => rows, r => r.Id,
+                TableViewColumn("Name", (Row r) => Text(r.Name), 200).SortBy(r => r.Name, StringComparer.Ordinal),
+                TableViewColumn("Id", (Row r) => Text(r.Id.ToString(CultureInfo.InvariantCulture)), Star).SortBy(r => r.Id))
             .SortRows().Selects(SelectionMode.Multiple).TestId("orders")).Grow()).AlignItems(Align.Stretch), new Size(400, 300));
 
         ui.Click(ui.FindByText("Row 2"));
         CollectionAssert.AreEquivalent(new[] { 2 }, table.SelectedKeys.ToArray());
         ui.Click(ui.FindByText("Id"));
         ui.Click(ui.FindByText("Id"));
-        Assert.AreEqual(TableSort.By(1, descending: true), table.CurrentSort, "Clicked twice: descending.");
+        Assert.AreEqual(TableViewSort.By(1, descending: true), table.CurrentSort, "Clicked twice: descending.");
         Assert.AreEqual(999, table.Rows[0].Id);
         Assert.AreEqual("Row 999", ui.FindAllContainingText("Row ").OrderBy(t => UITest.BoundsOf(t).Y).First().Content,
             "Sorted descending by id: " + string.Join(",", ui.FindAllContainingText("Row ").Select(t => t.Content + "@" + UITest.BoundsOf(t).Y.ToString(CultureInfo.InvariantCulture))));
@@ -53,8 +53,8 @@ public sealed class DataUITests
     public void ATreeIsDrivenByTextAndKeys()
     {
         Folder[] roots = [new("Documents", new Folder("Letters")), new("Music")];
-        TreeNode<Folder, string> tree = null!;
-        using UITest ui = UITest.Mount(() => Column((tree = Tree(() => roots, f => f.Name, f => f.Children, f => Text(f.Name))
+        TreeViewNode<Folder, string> tree = null!;
+        using UITest ui = UITest.Mount(() => Column((tree = TreeView(() => roots, f => f.Name, f => f.Children, f => Text(f.Name))
             .TestId("folders")).Grow()).AlignItems(Align.Stretch), new Size(300, 300));
 
         ui.Click(ui.FindByText("Documents"));

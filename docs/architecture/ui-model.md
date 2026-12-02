@@ -117,7 +117,7 @@ A node (`Node`, `src/Fuju/Nodes/Node.cs`) is created once and lives as long as i
 change its properties; they never rebuild it.
 
 - **Factory functions** create nodes. The core's are on the static class `UI`: those in `src/Fuju/UI*.cs`
-  (`Column`, `Row`, `Stack`, `Grid`, `Wrap`, `Spacer`, `Scroll`, `List`, `HierarchyList`, `Text`, `Icon`, `Show`,
+  (`Column`, `Row`, `Stack`, `Grid`, `Wrap`, `Spacer`, `ScrollView`, `List`, `HierarchyList`, `Text`, `Icon`, `Show`,
   `For`, `Dynamic`, `Await`, `ShowPopup`, `ShowWindow`) and, as `partial` parts of `UI`, those of the controls in
   `src/Fuju/Controls/`. The Fluent controls' are on `FluentUI` in `Fuju.Fluent` (`src/Fuju.Fluent/Controls/`), since a
   class cannot be split across assemblies (see "Controls" in [`styling.md`](styling.md)). `using static Fuju.UI;` makes
@@ -337,7 +337,7 @@ are in `tests/Fuju.Tests/Async/`.
 - **Data pushed from other threads** enters through `Inbox<T>` (`Inbox.cs`), whose `Send` may be called from any
   thread and whose handler runs on the UI thread in the inbox's scope, in send order, one work item per batch.
   `Inbox.Consume` consumes an `IAsyncEnumerable<T>` the same way.
-- **Menu actions run in the scope of the code that attached the menu** (`MenuItem` actions,
+- **Menu actions run in the scope of the code that attached the menu** (`MenuFlyoutItem` actions,
   `src/Fuju/Controls/Menu.cs`, `MenuBehaviour.OwnerScope`), so an action that awaits (a file dialog from "Open…")
   resumes in that component after the menu has closed. **A file dialog asked for from any other light-dismissed
   popup belongs to the window's scope**, so it survives the popup going and its task completes, though the popup's

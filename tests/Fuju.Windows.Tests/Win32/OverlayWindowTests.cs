@@ -35,7 +35,7 @@ public sealed unsafe partial class OverlayWindowTests
                 nint foreground = GetForegroundWindow();
                 WindowHost host = WindowHost.Open(platform, new Window("Menu", new Size(200, 120), () => Column(
                     Spacer().Height(80),
-                    Button("Menu").MenuFlyout(MenuItem("One", () => { }), SubMenu("More", MenuItem("Two", () => { }), MenuItem("Three", () => { }))))));
+                    Button("Menu").MenuFlyout(MenuFlyoutItem("One", () => { }), MenuFlyoutSubItem("More", MenuFlyoutItem("Two", () => { }), MenuFlyoutItem("Three", () => { }))))));
                 var events = (IWindowEvents)host;
                 first = Loop.After(platform, 300, () =>
                 {

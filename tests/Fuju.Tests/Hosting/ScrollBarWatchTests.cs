@@ -133,11 +133,11 @@ public sealed class ScrollBarWatchTests
     {
         using var platform = new WatchingPlatform(ScrollBarMode.AlwaysBeside);
         var showScroll = new Signal<bool>(false);
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         StackLayout content = null!;
         WindowHost host = WindowHost.Open(platform, new Window("Main", new Size(300, 400), () => Column(
             Text("Header"),
-            Show(() => showScroll.Value, () => scroll = Scroll(content = Stack().Height(500)).Height(200)))
+            Show(() => showScroll.Value, () => scroll = ScrollView(content = Stack().Height(500)).Height(200)))
             .AlignItems(Align.Stretch)
             .Direction(rightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight)));
         WindowHost? second = null;
@@ -156,7 +156,7 @@ public sealed class ScrollBarWatchTests
             Assert.AreEqual(rightToLeft ? Space : 0, content.Position.X);
 
             second = WindowHost.Open(platform, new Window("Second", new Size(300, 200), () => Column(
-                Scroll(Stack().Height(500)).Height(150)).AlignItems(Align.Stretch)));
+                ScrollView(Stack().Height(500)).Height(150)).AlignItems(Align.Stretch)));
             platform.Settle();
             Assert.AreEqual(1, platform.WatchCalls, "watching is started at most once per platform");
 
@@ -205,12 +205,12 @@ public sealed class ScrollBarWatchTests
     {
         using var firstPlatform = new WatchingPlatform(ScrollBarMode.AlwaysShown);
         using var secondPlatform = new WatchingPlatform(ScrollBarMode.AlwaysBeside);
-        ScrollNode firstScroll = null!;
-        ScrollNode secondScroll = null!;
+        ScrollViewNode firstScroll = null!;
+        ScrollViewNode secondScroll = null!;
         WindowHost first = WindowHost.Open(firstPlatform, new Window("First", new Size(300, 200), () => Column(
-            firstScroll = Scroll(Stack().Height(500)).Height(150)).AlignItems(Align.Stretch)));
+            firstScroll = ScrollView(Stack().Height(500)).Height(150)).AlignItems(Align.Stretch)));
         WindowHost second = WindowHost.Open(secondPlatform, new Window("Second", new Size(300, 200), () => Column(
-            secondScroll = Scroll(Stack().Height(500)).Height(150)).AlignItems(Align.Stretch)));
+            secondScroll = ScrollView(Stack().Height(500)).Height(150)).AlignItems(Align.Stretch)));
         try
         {
             firstPlatform.Settle();
@@ -232,11 +232,11 @@ public sealed class ScrollBarWatchTests
     {
         using var platform = new WatchingPlatform(ScrollBarMode.AlwaysBeside);
         var open = new Signal<bool>(false);
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         StackLayout content = null!;
         WindowHost host = WindowHost.Open(platform, new Window("PopupOwner", new Size(400, 300), () => Column(
             Column().Width(80).Height(30),
-            ShowPopup(() => open.Value, () => scroll = Scroll(content = Stack().Width(120).Height(500)).Height(100), new PopupOptions()))));
+            ShowPopup(() => open.Value, () => scroll = ScrollView(content = Stack().Width(120).Height(500)).Height(100), new PopupOptions()))));
         try
         {
             platform.Settle();

@@ -215,8 +215,8 @@ a replay test in `RetainedStyleTests`.
   `AppTheme.ScrollBars`, is window-wide (`WindowHost.ScrollBars`; a popup uses its owner's). A bar that never hides is
   shown expanded at once and does not contract (`ScrollBar.ApplyMode`). In `AlwaysBeside` a bar the content needs
   takes its thickness and margins (12 + 2 × 1 = 14 logical pixels, `Scroller.BesideSpace`) from the viewport at the end
-  edge (the left in right-to-left layout) and at the bottom, in `Scroll`, `List`, `Table` (its header stays aligned) and
-  `Tree`; a container sized by its content grows by the bar instead. Deciding that needs a second measure of the
+  edge (the left in right-to-left layout) and at the bottom, in `ScrollView`, `List`, `TableView` (its header stays aligned) and
+  `TreeView`; a container sized by its content grows by the bar instead. Deciding that needs a second measure of the
   content, the one exception to the measure-once rule (`LayoutPass.AllowRemeasure`, at most three measures per pass;
   see [`layout-and-input.md`](layout-and-input.md)). A change of setting lays out every node with bars through
   `WindowHost.ScrollBarsChanged`, a static hook the first `ScrollBar` sets, so an application without scrolling
@@ -296,8 +296,8 @@ There is no template mechanism. The controls are in two places:
 
 A control builds ordinary nodes once, applies the family's shared style with `.Style(...)` (and a picked style for a
 value, `.Style(() => ...)`), adds behaviours, and links parts that show the whole control's state with
-`.InteractionStateFrom(...)`. The checkbox is the shortest complete example (`src/Fuju.Fluent/Controls/Checkbox.cs`,
-`CheckboxStyles.cs`). The parts an application has are the same parts the framework uses; the guide's "Building your
+`.InteractionStateFrom(...)`. The checkbox is the shortest complete example (`src/Fuju.Fluent/Controls/CheckBox.cs`,
+`CheckBoxStyles.cs`). The parts an application has are the same parts the framework uses; the guide's "Building your
 own control" ([Styling and themes](../guide/styling.md)) builds one.
 
 - **Behaviours** are public modifiers that carry interaction, keyboard handling and accessibility together:
@@ -333,20 +333,20 @@ The families and their guide pages:
 
 | Family | Files | Guide |
 |---|---|---|
-| Buttons, toggle, hyperlink and repeat buttons, checkbox, radio buttons, toggle switch, slider, progress bar and ring, separator | `src/Fuju.Fluent/Controls`: `Checkbox.cs`, `RadioButton.cs`, `ToggleSwitch.cs`, `Slider.cs`, `ProgressBar.cs`, `ProgressRing.cs`, ...; buttons in `src/Fuju.Fluent/Styling/ButtonStyles.cs` | [basic](../guide/controls/basic.md) |
+| Buttons, toggle, hyperlink and repeat buttons, check box, radio buttons, toggle switch, slider, progress bar and ring, separator | `src/Fuju.Fluent/Controls`: `CheckBox.cs`, `RadioButton.cs`, `ToggleSwitch.cs`, `Slider.cs`, `ProgressBar.cs`, `ProgressRing.cs`, ...; buttons in `src/Fuju.Fluent/Styling/ButtonStyles.cs` | [basic](../guide/controls/basic.md) |
 | Tooltip | `src/Fuju/Controls/ToolTip.cs`; Fluent's look in `src/Fuju.Fluent/Controls/ToolTipStyles.cs` | [basic](../guide/controls/basic.md) |
-| Tabs (fixed and keyed), expander | `src/Fuju.Fluent/Controls`: `Tabs.cs`, `KeyedTabs.cs`, `Expander.cs` | [containers](../guide/controls/containers.md) |
-| Split panel, scrolling | `src/Fuju/Controls/SplitPanel.cs`, `src/Fuju/Layout/ScrollBar.cs` | [containers](../guide/controls/containers.md) |
+| Tab view (fixed and keyed), expander | `src/Fuju.Fluent/Controls`: `TabView.cs`, `KeyedTabView.cs`, `Expander.cs` | [containers](../guide/controls/containers.md) |
+| Split panel, scroll view | `src/Fuju/Controls/SplitPanel.cs`, `src/Fuju/Layout/ScrollBar.cs` | [containers](../guide/controls/containers.md) |
 | Flyout, menu and context menu | `src/Fuju/Controls`: `Flyout.cs`, `Menu.cs`, `MenuBar.cs`, `Presenters.cs`; Fluent's look in `src/Fuju.Fluent/Controls/FluentPresenters.cs` | [overlays](../guide/controls/overlays.md) |
 | Combo box, content dialog, info bar, toast | `src/Fuju.Fluent/Controls`: `ComboBox.cs`, `ContentDialog.cs`, `InfoBar.cs`, `Toast.cs` | [overlays](../guide/controls/overlays.md) |
-| Table, tree, grid view | `src/Fuju/Controls`: `Table*.cs`, `Tree.cs`, `GridView.cs`, `DataStyles.cs` | [data](../guide/controls/data.md) |
+| Table view, tree view, grid view | `src/Fuju/Controls`: `TableView*.cs`, `TreeView*.cs`, `GridView.cs`, `DataStyles.cs` | [data](../guide/controls/data.md) |
 | Text field, text area, password box | `src/Fuju/Controls`: `TextControls.cs`, `TextEditorNode*.cs`; see [`text.md`](text.md) | [text input](../guide/controls/text-input.md) |
 
 ### Control tokens
 
-Each family has a public token class and a public style class (`CheckboxTokens` and `CheckboxStyles`,
-`RadioButtonStyles`, `ToggleSwitchStyles`, `SliderStyles`, `ProgressTokens`, `TabsStyles`, `ExpanderStyles`,
-`ScrollBarColors`, `TableStyles`, `TreeStyles`, `TextFieldStyles`, `ToastStyles` and the others). The rules:
+Each family has a public token class and a public style class (`CheckBoxTokens` and `CheckBoxStyles`,
+`RadioButtonStyles`, `ToggleSwitchStyles`, `SliderStyles`, `ProgressTokens`, `TabViewStyles`, `ExpanderStyles`,
+`ScrollBarColors`, `TableViewStyles`, `TreeViewStyles`, `TextFieldStyles`, `ToastStyles` and the others). The rules:
 
 - A colour a Fluent control draws is a token of its family, defined as an alias of the global token WinUI's
   `*_themeresources.xaml` names for it, with the high-contrast system colour WinUI's high-contrast dictionary gives

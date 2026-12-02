@@ -34,7 +34,7 @@ namespace Fuju;
 /// of constraints.
 /// </item>
 /// <item>
-/// Scrolling a <see cref="ScrollNode"/> lays nothing out: it moves the content and repaints. Scrolling
+/// Scrolling a <see cref="ScrollViewNode"/> lays nothing out: it moves the content and repaints. Scrolling
 /// a <see cref="ListNode"/>, or changing its source, lays out only the list when its size cannot
 /// change (see <see cref="ListNode"/>); its items already measured under unchanged constraints are
 /// only moved.

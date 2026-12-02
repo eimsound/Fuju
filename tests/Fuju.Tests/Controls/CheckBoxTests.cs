@@ -10,7 +10,7 @@ using static Fuju.UI;
 namespace Fuju.Tests.Controls;
 
 [TestClass]
-public sealed class CheckboxTests
+public sealed class CheckBoxTests
 {
     private sealed class Model : Observable
     {
@@ -29,7 +29,7 @@ public sealed class CheckboxTests
         var model = new Model();
         RowLayout box = null!;
         Harness ui = Harness.Open(() => Column(
-                box = (threeState ? Checkbox("Tri", () => model.Tri, v => model.Tri = v) : Checkbox("Done", () => model.Done, v => model.Done = v))
+                box = (threeState ? CheckBox("Tri", () => model.Tri, v => model.Tri = v) : CheckBox("Done", () => model.Done, v => model.Done = v))
                     .Enabled(() => model.Enabled))
             .Padding(10).Direction(direction), scale: scale);
         return (ui, box, model);

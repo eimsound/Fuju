@@ -10,7 +10,7 @@ namespace Fuju.Tests.Controls;
 
 /// <summary>Overflow scroll buttons, selected-tab visibility, and live sibling drag-shifting for keyed tabs.</summary>
 [TestClass]
-public sealed class KeyedTabsScrollAndDragTests
+public sealed class KeyedTabViewScrollAndDragTests
 {
     [TestInitialize]
     public void Init() => Scroller.ResetLatch();
@@ -33,7 +33,7 @@ public sealed class KeyedTabsScrollAndDragTests
         public int Moves;
     }
 
-    private static (Harness Ui, KeyedTabsNode<Doc, int> Tabs, Model Model) Open(
+    private static (Harness Ui, KeyedTabViewNode<Doc, int> Tabs, Model Model) Open(
         int count,
         float width = 500,
         LayoutDirection direction = LayoutDirection.LeftToRight,
@@ -45,11 +45,11 @@ public sealed class KeyedTabsScrollAndDragTests
         for (int i = 1; i <= count; i++)
             model.Docs.Add(new Doc(i, "Tab " + i));
 
-        KeyedTabsNode<Doc, int> tabs = null!;
-        Harness ui = Harness.Open(() => tabs = Tabs(
+        KeyedTabViewNode<Doc, int> tabs = null!;
+        Harness ui = Harness.Open(() => tabs = TabView(
                 () => model.Docs,
                 d => d.Id,
-                d => Tab(d.Name, () => Text("Content " + d.Name), () => model.Docs.Remove(d)),
+                d => TabViewItem(d.Name, () => Text("Content " + d.Name), () => model.Docs.Remove(d)),
                 () => model.Selected.Value,
                 id => model.Selected.Value = id,
                 move: (d, index) =>
@@ -63,7 +63,7 @@ public sealed class KeyedTabsScrollAndDragTests
         return (ui, tabs, model);
     }
 
-    private static string[] Names(KeyedTabsNode<Doc, int> tabs)
+    private static string[] Names(KeyedTabViewNode<Doc, int> tabs)
     {
         var names = new string[tabs.Headers.Length];
         for (int i = 0; i < names.Length; i++)
@@ -124,15 +124,15 @@ public sealed class KeyedTabsScrollAndDragTests
 
                 // Forward scrolls 50 px per click.
                 Click(ui, tabs.ScrollButtons.Forward);
-                Assert.AreEqual(TabsNode.ScrollStep, tabs.Strip.ScrollOffset.X, 0.01f);
+                Assert.AreEqual(TabViewNode.ScrollStep, tabs.Strip.ScrollOffset.X, 0.01f);
                 AssertSameAsFullRepaint(ui, direction + ": scrolled by forward button");
 
                 Click(ui, tabs.ScrollButtons.Forward);
-                Assert.AreEqual(2 * TabsNode.ScrollStep, tabs.Strip.ScrollOffset.X, 0.01f);
+                Assert.AreEqual(2 * TabViewNode.ScrollStep, tabs.Strip.ScrollOffset.X, 0.01f);
 
                 // Back returns by 50 px.
                 Click(ui, tabs.ScrollButtons.Back);
-                Assert.AreEqual(TabsNode.ScrollStep, tabs.Strip.ScrollOffset.X, 0.01f);
+                Assert.AreEqual(TabViewNode.ScrollStep, tabs.Strip.ScrollOffset.X, 0.01f);
 
                 // Wheel over the strip scrolls horizontally and clamps at MaxScrollOffset.X.
                 Point stripCenter = UITest.CenterOf(tabs.Strip);
@@ -422,12 +422,12 @@ public sealed class KeyedTabsScrollAndDragTests
         for (int i = 1; i <= 8; i++)
             docs.Add(new Doc(i, "Doc " + i));
         var selected = new Signal<int>(1);
-        KeyedTabsNode<Doc, int> tabs = null!;
+        KeyedTabViewNode<Doc, int> tabs = null!;
 
-        using UITest ui = UITest.Mount(() => tabs = Tabs(
+        using UITest ui = UITest.Mount(() => tabs = TabView(
             () => docs,
             d => d.Id,
-            d => Tab(d.Name, () => Text("Body " + d.Name)),
+            d => TabViewItem(d.Name, () => Text("Body " + d.Name)),
             () => selected.Value,
             id => selected.Value = id,
             move: (d, index) =>
@@ -439,7 +439,7 @@ public sealed class KeyedTabsScrollAndDragTests
         Assert.IsTrue(tabs.ScrollButtons.Forward.IsVisible);
         ui.Click(tabs.ScrollButtons.Forward);
         ui.RunAnimations();
-        Assert.AreEqual(TabsNode.ScrollStep, tabs.Strip.ScrollOffset.X, 0.01f);
+        Assert.AreEqual(TabViewNode.ScrollStep, tabs.Strip.ScrollOffset.X, 0.01f);
 
         selected.Value = 8;
         ui.RunUntilIdle();

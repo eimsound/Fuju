@@ -41,17 +41,17 @@ public sealed class NativeMenuTests
     private static MenuBarItem[] Bar(Model m) =>
     [
         MenuBarItem("File",
-            MenuItem("Open…", () => m.Invoked.Add("open"), accelerator: "Ctrl+O"),
-            MenuItem("Save As…", () => m.Invoked.Add("save as"), accelerator: "Cmd+Shift+S"),
-            MenuSeparator(),
-            SubMenu("Recent",
-                MenuItem("a.txt", () => m.Invoked.Add("a")),
-                MenuItem("b.txt", () => m.Invoked.Add("b")))),
+            MenuFlyoutItem("Open…", () => m.Invoked.Add("open"), accelerator: "Ctrl+O"),
+            MenuFlyoutItem("Save As…", () => m.Invoked.Add("save as"), accelerator: "Cmd+Shift+S"),
+            MenuFlyoutSeparator(),
+            MenuFlyoutSubItem("Recent",
+                MenuFlyoutItem("a.txt", () => m.Invoked.Add("a")),
+                MenuFlyoutItem("b.txt", () => m.Invoked.Add("b")))),
         MenuBarItem("Edit", () => m.EditEnabled,
-            MenuItem("Paste", () => m.Invoked.Add("paste"), accelerator: "⌘V", isEnabled: () => m.PasteEnabled),
-            ToggleMenuItem("Word wrap", () => m.Wrap, v => m.Wrap = v),
-            RadioMenuItem("Small", () => m.Zoom == 0, () => m.Zoom = 0),
-            RadioMenuItem("Large", () => m.Zoom == 1, () => m.Zoom = 1)),
+            MenuFlyoutItem("Paste", () => m.Invoked.Add("paste"), accelerator: "⌘V", isEnabled: () => m.PasteEnabled),
+            ToggleMenuFlyoutItem("Word wrap", () => m.Wrap, v => m.Wrap = v),
+            RadioMenuFlyoutItem("Small", () => m.Zoom == 0, () => m.Zoom = 0),
+            RadioMenuFlyoutItem("Large", () => m.Zoom == 1, () => m.Zoom = 1)),
     ];
 
     /// <summary>What the core gives the platform: runs the chosen entry's action.</summary>
@@ -111,7 +111,7 @@ public sealed class NativeMenuTests
                 Assert.AreEqual("v", Foundation.ToManaged(Msg.Id(Item(edit, 0), Sel.KeyEquivalent)));
                 Assert.AreEqual(MacMenu.CommandKeyMask, Msg.UInt(Item(edit, 0), Sel.KeyEquivalentModifierMask));
 
-                ((IPlatformMenuBar)platform).SetMenuBar([MenuBarItem("View", MenuItem("Zoom", () => { }))], Invoke);
+                ((IPlatformMenuBar)platform).SetMenuBar([MenuBarItem("View", MenuFlyoutItem("Zoom", () => { }))], Invoke);
                 Assert.AreEqual(2, Count(MainMenu()), "setting the bar again replaces the application's menus");
                 Assert.AreEqual("View", Title(Submenu(Item(MainMenu(), 1))));
                 Assert.IsNotNull(MacMenu.Bar);
@@ -203,11 +203,11 @@ public sealed class NativeMenuTests
         var m = new Model();
         MenuEntry[] entries =
         [
-            MenuItem("Copy", () => m.Invoked.Add("copy"), accelerator: "Cmd+C"),
-            MenuItem("Paste", () => m.Invoked.Add("paste"), isEnabled: () => m.PasteEnabled),
-            MenuSeparator(),
-            ToggleMenuItem("Word wrap", () => m.Wrap, v => m.Wrap = v),
-            SubMenu("More", MenuItem("Delete", () => m.Invoked.Add("delete"), accelerator: "Delete")),
+            MenuFlyoutItem("Copy", () => m.Invoked.Add("copy"), accelerator: "Cmd+C"),
+            MenuFlyoutItem("Paste", () => m.Invoked.Add("paste"), isEnabled: () => m.PasteEnabled),
+            MenuFlyoutSeparator(),
+            ToggleMenuFlyoutItem("Word wrap", () => m.Wrap, v => m.Wrap = v),
+            MenuFlyoutSubItem("More", MenuFlyoutItem("Delete", () => m.Invoked.Add("delete"), accelerator: "Delete")),
         ];
         OnMain(() =>
         {

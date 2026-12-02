@@ -59,7 +59,7 @@ Graphics backends: Metal on macOS and Direct3D 11 on Windows, both hand-written,
 | Source generators; Migrating a hand-written modifier | [architecture/ui-model.md](architecture/ui-model.md#source-generators) |
 | Asynchronous work | [architecture/ui-model.md](architecture/ui-model.md#asynchronous-work) |
 | Hot Reload | [architecture/ui-model.md](architecture/ui-model.md#hot-reload) |
-| Layout (The protocol; Invalidation and relayout boundaries; Direction; Sizing limits; Row, Column and Stack; Grid; Wrap; Scroll; The lazy List; The hierarchy list) | [architecture/layout-and-input.md](architecture/layout-and-input.md#layout) |
+| Layout (The protocol; Invalidation and relayout boundaries; Direction; Sizing limits; Row, Column and Stack; Grid; Wrap; ScrollView; The lazy List; The hierarchy list) | [architecture/layout-and-input.md](architecture/layout-and-input.md#layout) |
 | Input routing and focus; Selection in tables and trees | [architecture/layout-and-input.md](architecture/layout-and-input.md#input-routing-and-focus) |
 | Accessibility (the semantic tree) | [architecture/layout-and-input.md](architecture/layout-and-input.md#accessibility) |
 | Styling, themes and animation (Styles; Themes and tokens; Animation) | [architecture/styling.md](architecture/styling.md#styling-themes-and-animation) |

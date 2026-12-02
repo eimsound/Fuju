@@ -2,7 +2,7 @@
 
 This page shows each of Fuju's basic controls in a few lines: buttons, toggles, checkboxes, radio buttons, the
 slider, progress indicators, separators and tooltips. Read [State and structure](../state.md) first: controls that
-hold a value bind to your state two ways, as `Checkbox("Done", () => Done, v => Done = v)`: the first lambda
+hold a value bind to your state two ways, as `CheckBox("Done", () => Done, v => Done = v)`: the first lambda
 reads the value and is tracked, the second writes the value the user chose.
 
 Every control looks like its WinUI 3 counterpart (Fluent Design 2) on every system, in light, dark and high
@@ -59,19 +59,19 @@ ToggleButton("Bold", () => Bold, v => Bold = v),
 
 A form taking `Func<bool?>` and `Action<bool?>` has a third state, indeterminate, that looks unchecked.
 
-## Checkbox
+## CheckBox
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#checkbox -->
 ```csharp
-Checkbox("Done", () => Done, v => Done = v),
-Checkbox("Select all", () => SelectAll, v => SelectAll = v), // bool?: three states
+CheckBox("Done", () => Done, v => Done = v),
+CheckBox("Select all", () => SelectAll, v => SelectAll = v), // bool?: three states
 ```
 <!-- endsnippet -->
 
-- `Checkbox(label, () => Value, v => Value = v)` with a `bool` has two states. With a `bool?` it has three: a click
+- `CheckBox(label, () => Value, v => Value = v)` with a `bool` has two states. With a `bool?` it has three: a click
   goes from unchecked to checked to indeterminate (`null`, a dash) and back to unchecked, as WinUI's three-state
   checkbox does. Set `null` from code to show "some of these are checked".
-- The label is optional: `Checkbox(() => Done, v => Done = v)`.
+- The label is optional: `CheckBox(() => Done, v => Done = v)`.
 - The whole row is the control: a click anywhere on it toggles the box. `Space` toggles it; `Enter` does not. The
   keypad's `+` and `-` check and uncheck a two-state box.
 

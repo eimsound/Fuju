@@ -17,9 +17,9 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`CalendarDisplayMode`](#calendardisplaymode) | Which level of granularity a `Fluent.CalendarViewNode` is currently displaying. |
 | [`CalendarViewNode`](#calendarviewnode) | A calendar view with Month, Year and Decade views, keyboard navigation, date range bounds and today/selection highlights: WinUI's `CalendarView`. Made by `FluentUI.CalendarView` or `FluentUI.CalendarView`. |
 | [`CalendarViewStyles`](#calendarviewstyles) | The Fluent 2 looks and geometry of `Fluent.CalendarViewNode`, from WinUI's `CalendarView_themeresources.xaml`. |
-| [`CheckboxStyles`](#checkboxstyles) | The looks of `FluentUI.Checkbox`, from WinUI's `CheckBox_themeresources.xaml`: the row's style and one style of the box per value, each with its pointer-over, pressed and disabled layers. The colours are tokens that alias Fluent's global tokens in light and dark and the user's system colours in high contrast; set them in a theme to restyle every checkbox. |
-| [`CheckboxTokens`](#checkboxtokens) | The checkbox's colour tokens (`CheckBoxCheckBackgroundFill*`, `*Stroke*`, `CheckBoxCheckGlyphForeground*`). |
-| [`CheckboxTokens.Look`](#checkboxtokenslook) | The box's fill, stroke and glyph tokens for one value. |
+| [`CheckBoxStyles`](#checkboxstyles) | The looks of `FluentUI.CheckBox`, from WinUI's `CheckBox_themeresources.xaml`: the row's style and one style of the box per value, each with its pointer-over, pressed and disabled layers. The colours are tokens that alias Fluent's global tokens in light and dark and the user's system colours in high contrast; set them in a theme to restyle every checkbox. |
+| [`CheckBoxTokens`](#checkboxtokens) | The checkbox's colour tokens (`CheckBoxCheckBackgroundFill*`, `*Stroke*`, `CheckBoxCheckGlyphForeground*`). |
+| [`CheckBoxTokens.Look`](#checkboxtokenslook) | The box's fill, stroke and glyph tokens for one value. |
 | [`ColorPickerNode`](#colorpickernode) | A colour picker: WinUI's `ColorPicker`, combining a 2D saturation/value spectrum, hue slider, optional alpha slider, preview swatch, hex text field and RGBA numeric channel inputs. Made by `FluentUI.ColorPicker` or `FluentUI.ColorPicker`. |
 | [`ColorPickerStyles`](#colorpickerstyles) | The looks, dimensions and tokens of `FluentUI.ColorPicker`, matching WinUI 3's `ColorPicker`. |
 | [`ComboBoxNode<T, TKey>`](#comboboxnodet-tkey) | The drop-down selection made by `FluentUI.ComboBox`: the box, its drop-down, keyboard and type-ahead. |
@@ -58,14 +58,14 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`InfoBarNode`](#infobarnode) | An info bar: WinUI's `InfoBar`, an inline message of a severity with a title, a message, an optional action and a close button. Made by `FluentUI.InfoBar`. |
 | [`InfoBarSeverity`](#infobarseverity) | How serious an info bar's or a toast's message is; it picks the colours and the icon. |
 | [`InfoBarStyles`](#infobarstyles) | The looks of info bars, from WinUI's `InfoBar_themeresources.xaml`. |
-| [`KeyedTabsNode<T, TKey>`](#keyedtabsnodet-tkey) | The tabs made by `FluentUI.Tabs`. |
+| [`KeyedTabViewNode<T, TKey>`](#keyedtabviewnodet-tkey) | The tabs made by `FluentUI.TabView`. |
 | [`MenuBarStyles`](#menubarstyles) | The looks of menu bars, from WinUI's `MenuBar_themeresources.xaml` and `MenuBarItem_themeresources.xaml`. |
 | [`MenuStyles`](#menustyles) | The looks of menus, from WinUI's `MenuFlyout_themeresources.xaml`. |
 | [`NavigationEntry`](#navigationentry) | Base class for entries in a `Fluent.NavigationViewNode`: an item, a section header, or a separator. |
-| [`NavigationHeader`](#navigationheader) | A section heading separating groups of items in a `Fluent.NavigationViewNode`. |
-| [`NavigationItem`](#navigationitem) | A selectable navigation destination (optionally containing nested child items) in a `Fluent.NavigationViewNode`. |
 | [`NavigationPaneMode`](#navigationpanemode) | How a `Fluent.NavigationViewNode` arranges and adapts its navigation pane. |
-| [`NavigationSeparator`](#navigationseparator) | A divider line separating groups of items in a `Fluent.NavigationViewNode`. |
+| [`NavigationViewItem`](#navigationviewitem) | A selectable navigation destination (optionally containing nested child items) in a `Fluent.NavigationViewNode`. |
+| [`NavigationViewItemHeader`](#navigationviewitemheader) | A section heading separating groups of items in a `Fluent.NavigationViewNode`. |
+| [`NavigationViewItemSeparator`](#navigationviewitemseparator) | A divider line separating groups of items in a `Fluent.NavigationViewNode`. |
 | [`NavigationViewNode`](#navigationviewnode) | A responsive navigation shell: WinUI's `NavigationView`. Made by `FluentUI.NavigationView`. |
 | [`NavigationViewStyles`](#navigationviewstyles) | The looks of `Fluent.NavigationViewNode`, from WinUI's `NavigationView_themeresources.xaml`. |
 | [`NumberBoxNode`](#numberboxnode) | A numeric input box: WinUI's `NumberBox`, supporting formatted display, clamping, optional arithmetic expressions, keyboard stepping, mouse-wheel stepping, and inline or compact spin buttons. Made by `FluentUI.NumberBox`. |
@@ -94,9 +94,9 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`SliderTokens`](#slidertokens) | The slider's colour tokens. In high contrast each takes the system colour of the `SystemControl*Brush` that WinUI's high-contrast dictionary names, resolved through `generic.xaml` (for example `SystemControlForegroundAccentBrush`, the thumb at rest, is ButtonText). |
 | [`SplitButtonNode`](#splitbuttonnode) | A button split into a primary action (or toggle) half and a secondary drop-down half, separated by a 1 px divider: WinUI's `SplitButton` and `ToggleSplitButton`. Made by `FluentUI.SplitButton` and `FluentUI.ToggleSplitButton`. |
 | [`SplitButtonStyles`](#splitbuttonstyles) | The looks of `FluentUI.SplitButton`, `FluentUI.ToggleSplitButton` and `FluentUI.DropDownButton`, from WinUI's `SplitButton_themeresources.xaml` and `ToggleSplitButton_themeresources.xaml`. |
-| [`TabItem`](#tabitem) | One tab of `FluentUI.Tabs`: its header, how to create its content, and whether it can be closed. |
-| [`TabsNode`](#tabsnode) | The tabs made by `FluentUI.Tabs`: the strip and the selected tab's content. |
-| [`TabsStyles`](#tabsstyles) | The looks of `FluentUI.Tabs` and of the keyed tabs (`FluentUI.Tabs`), from WinUI's `TabView_themeresources.xaml`. |
+| [`TabViewItem`](#tabviewitem) | One tab of `FluentUI.TabView`: its header, how to create its content, and whether it can be closed. |
+| [`TabViewNode`](#tabviewnode) | The tabs made by `FluentUI.TabView`: the strip and the selected tab's content. |
+| [`TabViewStyles`](#tabviewstyles) | The looks of `FluentUI.TabView` and of the keyed tabs (`FluentUI.TabView`), from WinUI's `TabView_themeresources.xaml`. |
 | [`TagAppearance`](#tagappearance) | The visual appearance of a `FluentUI.Tag` or `FluentUI.ToggleTag`. |
 | [`TagStyles`](#tagstyles) | The Fluent 2 looks of `FluentUI.Tag`, `FluentUI.ToggleTag` and a tag's dismiss button. |
 | [`TeachingTipNode`](#teachingtipnode) | A non-modal contextual callout or instructional tip: WinUI's `TeachingTip`, shown in an overlay popup either pointing at a `TeachingTipNode.Target` with an optional directional tail or anchored at the bottom centre of the host window. Made by `FluentUI.TeachingTip` or `FluentModifiers.TeachingTip`. |
@@ -381,11 +381,11 @@ The Fluent 2 looks and geometry of `Fluent.CalendarViewNode`, from WinUI's `Cale
 - `static Style TodayCell { get; }`: An unselected today cell style with a 1 px `CalendarViewStyles.TodayBorder` ring.
 
 
-## CheckboxStyles
+## CheckBoxStyles
 
-`static class CheckboxStyles`
+`static class CheckBoxStyles`
 
-The looks of `FluentUI.Checkbox`, from WinUI's `CheckBox_themeresources.xaml`: the row's style and one style of the box per value, each with its pointer-over, pressed and disabled layers. The colours are tokens that alias Fluent's global tokens in light and dark and the user's system colours in high contrast; set them in a theme to restyle every checkbox.
+The looks of `FluentUI.CheckBox`, from WinUI's `CheckBox_themeresources.xaml`: the row's style and one style of the box per value, each with its pointer-over, pressed and disabled layers. The colours are tokens that alias Fluent's global tokens in light and dark and the user's system colours in high contrast; set them in a theme to restyle every checkbox.
 
 **Fields**
 
@@ -401,24 +401,24 @@ The looks of `FluentUI.Checkbox`, from WinUI's `CheckBox_themeresources.xaml`: t
 - `static Style Unchecked { get; }`: The box when unchecked.
 
 
-## CheckboxTokens
+## CheckBoxTokens
 
-`static class CheckboxTokens`
+`static class CheckBoxTokens`
 
 The checkbox's colour tokens (`CheckBoxCheckBackgroundFill*`, `*Stroke*`, `CheckBoxCheckGlyphForeground*`).
 
 **Fields**
 
-- `static readonly CheckboxTokens.Look Checked`: The checked box.
-- `static readonly CheckboxTokens.Look Indeterminate`: The indeterminate box.
-- `static readonly CheckboxTokens.Look Unchecked`: The unchecked box.
+- `static readonly CheckBoxTokens.Look Checked`: The checked box.
+- `static readonly CheckBoxTokens.Look Indeterminate`: The indeterminate box.
+- `static readonly CheckBoxTokens.Look Unchecked`: The unchecked box.
 - `static readonly ColorToken Foreground`: `CheckBoxForegroundUnchecked` (and the other values'): the label.
 - `static readonly ColorToken ForegroundDisabled`: `CheckBoxForeground*Disabled`.
 
 
-## CheckboxTokens.Look
+## CheckBoxTokens.Look
 
-`sealed class CheckboxTokens.Look`
+`sealed class CheckBoxTokens.Look`
 
 The box's fill, stroke and glyph tokens for one value.
 
@@ -1000,7 +1000,7 @@ Fluent's menus: WinUI's `MenuFlyoutPresenter`, `MenuFlyoutItem` and `MenuBarItem
 **Methods**
 
 - `override Node Separator()`: (Inherited documentation.)
-- `override Node Surface(ScrollNode scroll, ColumnLayout entries)`: (Inherited documentation.)
+- `override Node Surface(ScrollViewNode scroll, ColumnLayout entries)`: (Inherited documentation.)
 - `override Style BarItem(bool open)`: (Inherited documentation.)
 
 
@@ -1195,10 +1195,10 @@ The buttons with asynchronous handlers.
 - `static InfoBadgeNode InfoBadge(InfoBadgeSeverity severity)`: A dot info badge: WinUI's `InfoBadge` in its 10 x 10 dot form.
 - `static InfoBadgeNode InfoBadge(VectorPath icon, InfoBadgeSeverity severity)`: An icon info badge: a 16 x 16 pill holding a 10 x 10 icon.
 - `static InfoBadgeNode InfoBadge(int value, InfoBadgeSeverity severity)`: A numeric info badge showing `value` (formatted as `"99+"` above 99, hidden below zero).
-- `static KeyedTabsNode<T, TKey> Tabs<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabItem> tab, Func<TKey> selected, Action<TKey> select, Action<T, int> move, Action add)`: Tabs made from the application's own list: WinUI's `TabView` with an items source. The application removes a tab (its close button calls the `Fluent.TabItem`'s close request), reorders the list (a tab dragged along the strip calls `move`) and adds to it (the add button calls `add`); the strip follows.
-- `static NavigationHeader NavigationHeader(string title)`: A section heading for `FluentUI.NavigationView`.
-- `static NavigationItem NavigationItem(string key, string label, VectorPath icon, InfoBadgeNode badge, Func<bool> isEnabled, params NavigationItem[] children)`: A selectable item for `FluentUI.NavigationView`.
-- `static NavigationSeparator NavigationSeparator()`: A horizontal (or vertical in top mode) divider line for `FluentUI.NavigationView`.
+- `static KeyedTabViewNode<T, TKey> TabView<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabViewItem> tab, Func<TKey> selected, Action<TKey> select, Action<T, int> move, Action add)`: Tabs made from the application's own list: WinUI's `TabView` with an items source. The application removes a tab (its close button calls the `FluentUI.TabViewItem`'s close request), reorders the list (a tab dragged along the strip calls `move`) and adds to it (the add button calls `add`); the strip follows.
+- `static NavigationViewItem NavigationViewItem(string key, string label, VectorPath icon, InfoBadgeNode badge, Func<bool> isEnabled, params NavigationViewItem[] children)`: A selectable item for `FluentUI.NavigationView`.
+- `static NavigationViewItemHeader NavigationViewItemHeader(string title)`: A section heading for `FluentUI.NavigationView`.
+- `static NavigationViewItemSeparator NavigationViewItemSeparator()`: A horizontal (or vertical in top mode) divider line for `FluentUI.NavigationView`.
 - `static NavigationViewNode NavigationView(Func<string> selectedKey, Action<string> select, NavigationEntry[] items, Func<Node> content, NavigationEntry[] footerItems, bool showBackButton, Action onBack, bool showSettings, string settingsKey, NavigationPaneMode paneMode, Node paneHeader, Node autoSuggestBox, float compactThreshold, float expandedThreshold, Func<bool> isBackEnabled)`: A responsive navigation shell with collapsible pane, optional top mode, nested items, animated selection indicator, footer items, optional back and settings entries, and content frame: WinUI's `NavigationView`.
 - `static Node InfoBar(InfoBarSeverity severity, string title, string message, Func<bool> isOpen, Action closed, Node action)`: An info bar: WinUI's `InfoBar`. Shown while `isOpen` holds (always, if it is `null`); its close button, if `closed` is given, calls it so that the application closes it (WinUI sets `IsOpen` to false; here the application's state does).
 - `static NumberBoxNode NumberBox(Func<double> value, Action<double> onChanged, double minimum, double maximum, double smallChange, double largeChange, string numberFormat, NumberBoxSpinButtonPlacement spinButtonPlacement, bool acceptsExpression, string placeholder)`: A numeric input box: WinUI's `NumberBox`, bound two ways to a `System.Double` value.
@@ -1213,10 +1213,10 @@ The buttons with asynchronous handlers.
 - `static ProgressBarNode ProgressBar(Func<double> value, double minimum, double maximum, Func<bool> showPaused, Func<bool> showError)`: A determinate progress bar: WinUI's `ProgressBar` showing a value between a minimum and a maximum.
 - `static ProgressRingNode ProgressRing()`: An indeterminate progress ring: WinUI's `ProgressRing`, 32 px, an arc that grows to half the circle while it turns and shrinks from its tail, in a 2 s loop.
 - `static ProgressRingNode ProgressRing(Func<double> value, double minimum, double maximum)`: A determinate progress ring: an arc from twelve o'clock, clockwise, as long as the value's share of the range. An increase sweeps over 2 s per full ring, linearly; a decrease jumps, as WinUI's does.
-- `static RowLayout Checkbox(Func<bool> isChecked, Action<bool> setChecked)`: A two-state checkbox without a label, bound to a value: `Checkbox(() => Done, v => Done = v)`.
-- `static RowLayout Checkbox(Func<bool?> state, Action<bool?> setState)`: A three-state checkbox without a label.
-- `static RowLayout Checkbox(string label, Func<bool> isChecked, Action<bool> setChecked)`: A two-state checkbox with a label, bound to a value: `Checkbox("Done", () => Done, v => Done = v)`.
-- `static RowLayout Checkbox(string label, Func<bool?> state, Action<bool?> setState)`: A three-state checkbox bound to a nullable value: checked, unchecked or indeterminate (`null`). A click cycles unchecked, checked, indeterminate, as WinUI's `IsThreeState` checkbox does.
+- `static RowLayout CheckBox(Func<bool> isChecked, Action<bool> setChecked)`: A two-state checkbox without a label, bound to a value: `CheckBox(() => Done, v => Done = v)`.
+- `static RowLayout CheckBox(Func<bool?> state, Action<bool?> setState)`: A three-state checkbox without a label.
+- `static RowLayout CheckBox(string label, Func<bool> isChecked, Action<bool> setChecked)`: A two-state checkbox with a label, bound to a value: `CheckBox("Done", () => Done, v => Done = v)`.
+- `static RowLayout CheckBox(string label, Func<bool?> state, Action<bool?> setState)`: A three-state checkbox bound to a nullable value: checked, unchecked or indeterminate (`null`). A click cycles unchecked, checked, indeterminate, as WinUI's `IsThreeState` checkbox does.
 - `static RowLayout RadioButton(string label, Func<bool> isSelected, Action select)`: A radio button: WinUI's `RadioButton`, selected when `isSelected` says so and selecting with `select`. Radio buttons bound to one value form a group: `RadioButton("Red", () => Colour == Red, () => Colour = Red)`.
 - `static RowLayout Tag(string label, VectorPath icon, Action onDismiss, TagAppearance appearance)`: A compact Fluent 2 tag chip with a 12 px label, an optional 12 px leading icon, and an optional dismiss button.
 - `static RowLayout ToggleTag(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath icon, TagAppearance appearance)`: A toggleable Fluent 2 tag chip bound to a boolean value, transitioning smoothly to the accent look when checked.
@@ -1253,9 +1253,9 @@ The buttons with asynchronous handlers.
 - `static StackLayout SubtleButton(string label, Func<Task> onClick)`: A subtle push button whose click handler is asynchronous.
 - `static StackLayout ToggleButton(string label, Func<bool> isChecked, Action<bool> setChecked)`: A button that stays pressed: WinUI's `ToggleButton`, bound to a value. Unchecked it looks like `FluentUI.Button`; checked, like `FluentUI.AccentButton`.
 - `static StackLayout ToggleButton(string label, Func<bool?> state, Action<bool?> setState)`: A three-state toggle button: a click cycles unchecked, checked, indeterminate (which looks unchecked).
-- `static TabItem Tab(string header, Func<Node> content, Action onClose)`: A tab of `FluentUI.Tabs`.
-- `static TabsNode Tabs(Func<int> selectedIndex, Action<int> select, params TabItem[] tabs)`: Tabs: WinUI's `TabView` in its simple form, a strip of tab headers above the selected tab's content.
-- `static TabsNode Tabs(params TabItem[] tabs)`: Tabs that keep their own selection, the first selected at first.
+- `static TabViewItem TabViewItem(string header, Func<Node> content, Action onClose)`: A tab of `FluentUI.TabView`.
+- `static TabViewNode TabView(Func<int> selectedIndex, Action<int> select, params TabViewItem[] tabs)`: WinUI's `TabView` in its simple form: a strip of tab headers above the selected tab's content.
+- `static TabViewNode TabView(params TabViewItem[] tabs)`: Tabs that keep their own selection, the first selected at first.
 - `static TeachingTipNode TeachingTip(string title, string subtitle, Node target, Node heroContent, VectorPath icon, string actionButtonContent, Action onActionClick, string closeButtonContent, Action onCloseClick, TeachingTipPlacement placement, TeachingTipTailVisibility tailVisibility, bool isLightDismissEnabled, Func<bool> isOpen, Action onClosed)`: A contextual teaching tip: WinUI's `TeachingTip`, shown in an overlay popup pointing at `target` (or anchored at the bottom centre of the host window when `target` is `null`).
 - `static TimePickerNode TimePicker(Func<TimeOnly> time, Action<TimeOnly> setTime, bool use24HourClock, int minuteIncrement)`: A segmented Hour | Minute (| AM/PM) time picker button opening a scrollable column flyout: WinUI's `TimePicker`.
 - `static TimePickerNode TimePicker(TimeOnly initialTime, bool use24HourClock, int minuteIncrement)`: An uncontrolled segmented time picker keeping its own time, starting at `initialTime`.
@@ -1432,11 +1432,11 @@ The looks of info bars, from WinUI's `InfoBar_themeresources.xaml`.
 - `static ColorToken IconBackground(InfoBarSeverity severity)`: The icon's circle for a severity.
 
 
-## KeyedTabsNode<T, TKey>
+## KeyedTabViewNode<T, TKey>
 
-`sealed class KeyedTabsNode<T, TKey> : Layout, ISemanticBehaviour`
+`sealed class KeyedTabViewNode<T, TKey> : Layout, ISemanticBehaviour`
 
-The tabs made by `FluentUI.Tabs`.
+The tabs made by `FluentUI.TabView`.
 
 **Properties**
 
@@ -1499,33 +1499,6 @@ The looks of menus, from WinUI's `MenuFlyout_themeresources.xaml`.
 Base class for entries in a `Fluent.NavigationViewNode`: an item, a section header, or a separator.
 
 
-## NavigationHeader
-
-`sealed class NavigationHeader : NavigationEntry`
-
-A section heading separating groups of items in a `Fluent.NavigationViewNode`.
-
-**Properties**
-
-- `string Title { get; }`: The section heading text.
-
-
-## NavigationItem
-
-`sealed class NavigationItem : NavigationEntry`
-
-A selectable navigation destination (optionally containing nested child items) in a `Fluent.NavigationViewNode`.
-
-**Properties**
-
-- `Func<bool> IsEnabled { get; }`: Whether the item is enabled; tracked. `null` for always enabled.
-- `InfoBadgeNode Badge { get; }`: The optional badge node shown at the trailing edge of the item.
-- `NavigationItem[] Children { get; }`: Nested child items under this item, or `null` if none.
-- `VectorPath Icon { get; }`: The optional 16 px icon path.
-- `string Key { get; }`: The unique key identifying this destination.
-- `string Label { get; }`: The display label.
-
-
 ## NavigationPaneMode
 
 `enum NavigationPaneMode`
@@ -1540,9 +1513,36 @@ How a `Fluent.NavigationViewNode` arranges and adapts its navigation pane.
 - `Top`: Displays top-level navigation items in a horizontal bar above the content.
 
 
-## NavigationSeparator
+## NavigationViewItem
 
-`sealed class NavigationSeparator : NavigationEntry`
+`sealed class NavigationViewItem : NavigationEntry`
+
+A selectable navigation destination (optionally containing nested child items) in a `Fluent.NavigationViewNode`.
+
+**Properties**
+
+- `Func<bool> IsEnabled { get; }`: Whether the item is enabled; tracked. `null` for always enabled.
+- `InfoBadgeNode Badge { get; }`: The optional badge node shown at the trailing edge of the item.
+- `NavigationViewItem[] Children { get; }`: Nested child items under this item, or `null` if none.
+- `VectorPath Icon { get; }`: The optional 16 px icon path.
+- `string Key { get; }`: The unique key identifying this destination.
+- `string Label { get; }`: The display label.
+
+
+## NavigationViewItemHeader
+
+`sealed class NavigationViewItemHeader : NavigationEntry`
+
+A section heading separating groups of items in a `Fluent.NavigationViewNode`.
+
+**Properties**
+
+- `string Title { get; }`: The section heading text.
+
+
+## NavigationViewItemSeparator
+
+`sealed class NavigationViewItemSeparator : NavigationEntry`
 
 A divider line separating groups of items in a `Fluent.NavigationViewNode`.
 
@@ -2145,11 +2145,11 @@ The looks of `FluentUI.SplitButton`, `FluentUI.ToggleSplitButton` and `FluentUI.
 - `static Style SecondaryButtonChecked { get; }`: The secondary drop-down button when checked on a toggle split button: accent button colours, end corners rounded, no start border.
 
 
-## TabItem
+## TabViewItem
 
-`sealed class TabItem`
+`sealed class TabViewItem`
 
-One tab of `FluentUI.Tabs`: its header, how to create its content, and whether it can be closed.
+One tab of `FluentUI.TabView`: its header, how to create its content, and whether it can be closed.
 
 **Properties**
 
@@ -2158,11 +2158,11 @@ One tab of `FluentUI.Tabs`: its header, how to create its content, and whether i
 - `string Header { get; }`: The header's text.
 
 
-## TabsNode
+## TabViewNode
 
-`sealed class TabsNode : Layout`
+`sealed class TabViewNode : Layout`
 
-The tabs made by `FluentUI.Tabs`: the strip and the selected tab's content.
+The tabs made by `FluentUI.TabView`: the strip and the selected tab's content.
 
 **Fields**
 
@@ -2174,7 +2174,7 @@ The tabs made by `FluentUI.Tabs`: the strip and the selected tab's content.
 
 - `(Node, Node) ScrollButtons { get; }`: The scroll buttons, shown while the strip overflows.
 - `ReadOnlySpan<RowLayout> Headers { get; }`: The tab headers, for tests and styling.
-- `ScrollNode Strip { get; }`: The strip's scrolling container.
+- `ScrollViewNode Strip { get; }`: The strip's scrolling container.
 - `int Selected { get; }`: The selected index, clamped to the tabs; tracked.
 
 **Methods**
@@ -2184,11 +2184,11 @@ The tabs made by `FluentUI.Tabs`: the strip and the selected tab's content.
 - `protected override void PaintContent(PaintContext context)`: (Inherited documentation.)
 
 
-## TabsStyles
+## TabViewStyles
 
-`static class TabsStyles`
+`static class TabViewStyles`
 
-The looks of `FluentUI.Tabs` and of the keyed tabs (`FluentUI.Tabs`), from WinUI's `TabView_themeresources.xaml`.
+The looks of `FluentUI.TabView` and of the keyed tabs (`FluentUI.TabView`), from WinUI's `TabView_themeresources.xaml`.
 
 **Fields**
 

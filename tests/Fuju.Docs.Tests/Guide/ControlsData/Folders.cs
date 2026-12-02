@@ -16,7 +16,7 @@ public sealed partial class FolderTree(Folder[] roots) : Component
     [State] public partial string Opened { get; set; } = "";
 
     protected override Node Build() =>
-        Tree(() => roots, f => f.Path, f => f.Children, f => Text(f.Name))
+        TreeView(() => roots, f => f.Path, f => f.Children, f => Text(f.Name))
             .TypeAheadText(f => f.Name)
             .OnItemInvoked(f => Opened = f.Path)
             .Grow();
@@ -27,7 +27,7 @@ public sealed partial class FolderTree(Folder[] roots) : Component
 public sealed class RemoteFolders(Func<string, CancellationToken, Task<IEnumerable<string>>> listFolder) : Component
 {
     protected override Node Build() =>
-        Tree(() => ["/"], path => path, listFolder, path => Text(path), hasChildren: path => path.EndsWith('/'))
+        TreeView(() => ["/"], path => path, listFolder, path => Text(path), hasChildren: path => path.EndsWith('/'))
             .Grow();
 }
 // endsnippet: tree-async

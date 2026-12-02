@@ -5,7 +5,7 @@ using static Fuju.UI;
 namespace Fuju.Tests.Layout;
 
 [TestClass]
-public sealed class ScrollTests
+public sealed class ScrollViewTests
 {
     [TestInitialize]
     public void Reset() => Scroller.ResetLatch();
@@ -13,16 +13,16 @@ public sealed class ScrollTests
     private static StackLayout Box(float width, float height) => Stack().Width(width).Height(height);
 
     /// <summary>Ten rows 50 high in a vertical scroll 200 high, in a 300 by 400 window.</summary>
-    private static (Harness Ui, ScrollNode Scroll, StackLayout[] Rows) OpenList(Func<Node, Node>? wrap = null)
+    private static (Harness Ui, ScrollViewNode Scroll, StackLayout[] Rows) OpenList(Func<Node, Node>? wrap = null)
     {
         var rows = new StackLayout[10];
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         Harness ui = Harness.Open(() =>
         {
             var column = new ColumnLayout();
             for (int i = 0; i < rows.Length; i++)
                 column.Add(rows[i] = Stack().Height(50));
-            scroll = Scroll(column.AlignItems(Align.Stretch)).Height(200);
+            scroll = ScrollView(column.AlignItems(Align.Stretch)).Height(200);
             return wrap is null ? Column(scroll).AlignItems(Align.Stretch) : wrap(scroll);
         }, width: 300, height: 400);
         return (ui, scroll, rows);
@@ -67,9 +67,9 @@ public sealed class ScrollTests
     public void ScrollingRepaintsWithoutLayout()
     {
         CountingColumn content = null!;
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         int arrangesBefore;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(content = new CountingColumn(Box(10, 1000))).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(content = new CountingColumn(Box(10, 1000))).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
         arrangesBefore = content.Arranges;
         int renders = ui.Renderer.RenderCount;
 
@@ -98,10 +98,10 @@ public sealed class ScrollTests
     [TestMethod]
     public void AnEdgeLetsTheEventGoToTheOuterContainer()
     {
-        ScrollNode inner = null!;
-        ScrollNode outer = null!;
+        ScrollViewNode inner = null!;
+        ScrollViewNode outer = null!;
         using var ui = Harness.Open(
-            () => outer = Scroll(Column(inner = Scroll(Box(100, 300)).Height(100), Box(100, 500))).Height(300),
+            () => outer = ScrollView(Column(inner = ScrollView(Box(100, 300)).Height(100), Box(100, 500))).Height(300),
             width: 300, height: 300);
 
         ui.Window.Scroll(10, 10, 0, 150);
@@ -119,10 +119,10 @@ public sealed class ScrollTests
     [TestMethod]
     public void AGestureAndItsMomentumStayWithTheContainerThatTookIt()
     {
-        ScrollNode inner = null!;
-        ScrollNode outer = null!;
+        ScrollViewNode inner = null!;
+        ScrollViewNode outer = null!;
         using var ui = Harness.Open(
-            () => outer = Scroll(Column(inner = Scroll(Box(100, 300)).Height(100), Box(100, 500))).Height(300),
+            () => outer = ScrollView(Column(inner = ScrollView(Box(100, 300)).Height(100), Box(100, 500))).Height(300),
             width: 300, height: 300);
 
         Gesture(ui, 10, 10, 0, ScrollPhase.MayBegin);
@@ -174,8 +174,8 @@ public sealed class ScrollTests
     public void KeysBubbleFromAFocusedDescendant()
     {
         StackLayout button = Box(50, 20).Clickable(() => { });
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(Column(button, Box(10, 1000))).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Column(button, Box(10, 1000))).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
         button.Focus();
         ui.Window.KeyDown(NamedKey.ArrowDown);
         Assert.AreEqual(40, scroll.ScrollOffset.Y);
@@ -186,8 +186,8 @@ public sealed class ScrollTests
     public void TabVisitsTheContainerThenItsContentInTreeOrder()
     {
         StackLayout first = Box(50, 20).Clickable(() => { }), second = Box(50, 20).Clickable(() => { });
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(Column(first, Box(10, 1000), second)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Column(first, Box(10, 1000), second)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
         ui.Window.Tab();
         Assert.IsTrue(scroll.IsFocused);
         ui.Window.Tab();
@@ -200,8 +200,8 @@ public sealed class ScrollTests
     public void FocusMovedByTheKeyboardOrTheProgramIsScrolledIntoView()
     {
         StackLayout first = Box(50, 20).Clickable(() => { }), second = Box(50, 20).Clickable(() => { });
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(Column(first, Box(10, 1000), second)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Column(first, Box(10, 1000), second)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
         ui.Window.Tab();
         ui.Window.Tab();
         Assert.AreEqual(0, scroll.ScrollOffset.Y);
@@ -217,8 +217,8 @@ public sealed class ScrollTests
     public void AHorizontalScrollStartsAtTheStartEdgeInMirroredLayout()
     {
         StackLayout first = Box(100, 20), last = Box(100, 20);
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(Row(first, Box(300, 20), last), ScrollAxes.Horizontal)).AlignItems(Align.Stretch), width: 200, height: 100);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Row(first, Box(300, 20), last), ScrollAxes.Horizontal)).AlignItems(Align.Stretch), width: 200, height: 100);
         ui.Host.Direction = LayoutDirection.RightToLeft;
         ui.Settle();
 
@@ -242,8 +242,8 @@ public sealed class ScrollTests
     [TestMethod]
     public void AVerticalWheelScrollsAHorizontalContainerOnlyWithShift()
     {
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(Box(1000, 20), ScrollAxes.Horizontal)).AlignItems(Align.Stretch), width: 200, height: 100);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Box(1000, 20), ScrollAxes.Horizontal)).AlignItems(Align.Stretch), width: 200, height: 100);
         ui.Window.Scroll(10, 10, 0, 60, precise: false);
         ui.Window.Settle(100);
         Assert.AreEqual(new Point(0, 0), scroll.ScrollOffset, "Unshifted vertical wheel is left for enclosing vertical scrollers.");
@@ -257,12 +257,12 @@ public sealed class ScrollTests
     [TestMethod]
     public void AVerticalWheelOverANestedHorizontalScrollerScrollsTheOuterVerticalPage()
     {
-        ScrollNode outer = null!;
-        ScrollNode inner = null!;
+        ScrollViewNode outer = null!;
+        ScrollViewNode inner = null!;
         using var ui = Harness.Open(() =>
-            outer = Scroll(Column(
+            outer = ScrollView(Column(
                 Box(200, 40),
-                inner = Scroll(Box(1000, 60), ScrollAxes.Horizontal).Height(60),
+                inner = ScrollView(Box(1000, 60), ScrollAxes.Horizontal).Height(60),
                 Box(200, 600)).AlignItems(Align.Stretch)).Height(200),
             width: 200, height: 200);
 
@@ -275,8 +275,8 @@ public sealed class ScrollTests
     [TestMethod]
     public void BothAxesScrollIndependently()
     {
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => scroll = Scroll(Box(1000, 1000), ScrollAxes.Both), width: 200, height: 100);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => scroll = ScrollView(Box(1000, 1000), ScrollAxes.Both), width: 200, height: 100);
         ui.Window.Events.OnScroll(new ScrollEvent(new Point(10, 10), 30, 40) { IsPrecise = true });
         Assert.AreEqual(new Point(30, 40), scroll.ScrollOffset);
         Assert.AreEqual(new Point(-30, -40), scroll.Content.Position);
@@ -312,8 +312,8 @@ public sealed class ScrollTests
     public void ScrollIntoViewBeforeLayoutWaitsForIt()
     {
         var items = new StateList<int> { 1 };
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(Column(For(() => items, i => i, i => Stack().Height(50)))).Height(100)).AlignItems(Align.Stretch), width: 100, height: 200);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Column(For(() => items, i => i, i => Stack().Height(50)))).Height(100)).AlignItems(Align.Stretch), width: 100, height: 200);
         for (int i = 2; i <= 10; i++)
             items.Add(i);
         Reactive.Flush();
@@ -327,9 +327,9 @@ public sealed class ScrollTests
     public void BringIntoViewScrollsEveryContainerAroundANode()
     {
         StackLayout target = Box(50, 50);
-        ScrollNode inner = null!, outer = null!;
+        ScrollViewNode inner = null!, outer = null!;
         using var ui = Harness.Open(
-            () => outer = Scroll(Column(Box(10, 400), inner = Scroll(Column(Box(10, 300), target)).Height(100))).Height(200),
+            () => outer = ScrollView(Column(Box(10, 400), inner = ScrollView(Column(Box(10, 300), target)).Height(100))).Height(200),
             width: 300, height: 200);
         Scroller.BringIntoView(target);
         Assert.AreEqual(250, inner.ScrollOffset.Y);
@@ -340,12 +340,12 @@ public sealed class ScrollTests
     [TestMethod]
     public void TheOffsetIsTrackedState()
     {
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         TextNode label = null!;
         using var ui = Harness.Open(
             () =>
             {
-                scroll = Scroll(Box(10, 1000)).Height(100);
+                scroll = ScrollView(Box(10, 1000)).Height(100);
                 return Column(label = Text(() => "y=" + scroll.ScrollOffset.Y), scroll).AlignItems(Align.Stretch);
             },
             width: 100, height: 200);
@@ -360,8 +360,8 @@ public sealed class ScrollTests
     public void TheOffsetIsClampedWhenTheContentShrinks()
     {
         StackLayout content = Box(10, 1000);
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(content).Height(100)).AlignItems(Align.Stretch), width: 100, height: 200);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(content).Height(100)).AlignItems(Align.Stretch), width: 100, height: 200);
         scroll.ScrollTo(0, 800);
         content.FixedHeight = 300;
         ui.Settle();
@@ -426,8 +426,8 @@ public sealed class ScrollTests
     [TestMethod]
     public void BarsAreHiddenWithoutOverflowOrWhenTurnedOff()
     {
-        ScrollNode fits = null!, off = null!;
-        using var ui = Harness.Open(() => Column(fits = Scroll(Box(10, 50)).Height(100), off = Scroll(Box(10, 500)).Height(100).ScrollBars(false)).AlignItems(Align.Stretch), width: 100, height: 300);
+        ScrollViewNode fits = null!, off = null!;
+        using var ui = Harness.Open(() => Column(fits = ScrollView(Box(10, 50)).Height(100), off = ScrollView(Box(10, 500)).Height(100).ScrollBars(false)).AlignItems(Align.Stretch), width: 100, height: 300);
         Assert.IsFalse(fits.VerticalBar!.IsVisible);
         Assert.IsFalse(off.VerticalBar!.IsVisible);
         off.ShowsScrollBars = true;
@@ -450,8 +450,8 @@ public sealed class ScrollTests
     [TestMethod]
     public void AScrollSizedToItsContentDoesNotScroll()
     {
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(Box(10, 150))), width: 100, height: 400);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Box(10, 150))), width: 100, height: 400);
         Assert.AreEqual(150, scroll.Size.Height);
         Assert.AreEqual(Point.Zero, scroll.MaxScrollOffset);
         ui.Window.Scroll(5, 5, 0, 50);

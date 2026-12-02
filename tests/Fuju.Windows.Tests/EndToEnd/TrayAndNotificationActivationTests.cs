@@ -80,8 +80,8 @@ public sealed unsafe class TrayAndNotificationActivationTests
 
         protected override void OnStarted()
         {
-            MenuEntry show = MenuItem("Show", Main.Activate);
-            _ = new TrayIcon { Activated = Main.Activate, Menu = [show, MenuItem("Quit", () => Current.Quit())] };
+            MenuEntry show = MenuFlyoutItem("Show", Main.Activate);
+            _ = new TrayIcon { Activated = Main.Activate, Menu = [show, MenuFlyoutItem("Quit", () => Current.Quit())] };
             platform.Post(() =>
             {
                 nint window = Main.NativeHandle;

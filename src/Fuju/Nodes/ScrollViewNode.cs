@@ -4,10 +4,10 @@ using Fuju.Platform;
 
 namespace Fuju;
 
-/// <summary>Whether a <see cref="ScrollNode"/> lets the user zoom its content in and out.</summary>
+/// <summary>Whether a <see cref="ScrollViewNode"/> lets the user zoom its content in and out.</summary>
 public enum ScrollZoomMode : byte
 {
-    /// <summary>Zooming is disabled; content stays at scale 1 (or the explicit <see cref="ScrollNode.ZoomFactor"/>).</summary>
+    /// <summary>Zooming is disabled; content stays at scale 1 (or the explicit <see cref="ScrollViewNode.ZoomFactor"/>).</summary>
     Disabled,
 
     /// <summary>The user can zoom with <c>Ctrl</c>/<c>Cmd</c> + scroll wheel and <c>Ctrl</c>/<c>Cmd</c> + <c>+</c>/<c>-</c>/<c>0</c>.</summary>
@@ -16,7 +16,7 @@ public enum ScrollZoomMode : byte
 
 /// <summary>
 /// A scrolling container: shows its content through a viewport, clipped to its bounds, and scrolls it
-/// vertically, horizontally or both. Created with <c>UI.Scroll(content)</c>.
+/// vertically, horizontally or both. Created with <c>UI.ScrollView(content)</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -42,7 +42,7 @@ public enum ScrollZoomMode : byte
 /// scroll bar handling are described on <see cref="Scroller"/>.
 /// </para>
 /// </remarks>
-public sealed class ScrollNode : Scroller
+public sealed class ScrollViewNode : Scroller
 {
     private readonly Node _content;
     private Edges _padding;
@@ -53,7 +53,7 @@ public sealed class ScrollNode : Scroller
     private float _maxZoom = 10f;
     private float _zoomFactor = 1f;
 
-    internal ScrollNode(Node content, ScrollAxes axes)
+    internal ScrollViewNode(Node content, ScrollAxes axes)
         : base(axes)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -401,14 +401,14 @@ public sealed class ScrollNode : Scroller
 public static partial class Modifiers
 {
     /// <summary>Sets whether the scroll node allows user zooming with the primary modifier and wheel or <c>+</c>/<c>-</c>/<c>0</c>.</summary>
-    public static ScrollNode ZoomMode(this ScrollNode node, ScrollZoomMode mode)
+    public static ScrollViewNode ZoomMode(this ScrollViewNode node, ScrollZoomMode mode)
     {
         node.ZoomMode = mode;
         return node;
     }
 
     /// <summary>Sets the minimum and maximum allowed zoom factors on the scroll node.</summary>
-    public static ScrollNode ZoomRange(this ScrollNode node, float min, float max)
+    public static ScrollViewNode ZoomRange(this ScrollViewNode node, float min, float max)
     {
         node.MinZoomFactor = min;
         node.MaxZoomFactor = max;
@@ -416,18 +416,18 @@ public static partial class Modifiers
     }
 
     /// <summary>Sets a fixed zoom factor on the scroll node, clamped to its allowed zoom range.</summary>
-    public static ScrollNode ZoomFactor(this ScrollNode node, float factor)
+    public static ScrollViewNode ZoomFactor(this ScrollViewNode node, float factor)
     {
         node.ZoomFactor = factor;
         return node;
     }
 
     /// <summary>Binds the scroll node's zoom factor two ways to reactive state.</summary>
-    public static ScrollNode ZoomFactor(this ScrollNode node, Func<float> factor, Action<float>? onChanged = null)
+    public static ScrollViewNode ZoomFactor(this ScrollViewNode node, Func<float> factor, Action<float>? onChanged = null)
     {
         ArgumentNullException.ThrowIfNull(factor);
         node.OnZoomChanged = onChanged;
-        Binding<float>.Start(node, factor, static (n, v) => ((ScrollNode)n).ZoomFactor = v);
+        Binding<float>.Start(node, factor, static (n, v) => ((ScrollViewNode)n).ZoomFactor = v);
         return node;
     }
 }

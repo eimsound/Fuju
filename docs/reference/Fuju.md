@@ -54,6 +54,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`GridViewStyles`](#gridviewstyles) | The looks, colours, and dimensions of `UI.GridView`: tile surfaces, selection outline, corner checkmark badge, and typography/motion tokens. |
 | [`HierarchyEntry<T>`](#hierarchyentryt) | One row of a `Fuju.HierarchyListNode`: an item at a depth, or the placeholder shown under an item whose children are loading. |
 | [`HierarchyListNode<T, TKey>`](#hierarchylistnodet-tkey) | A lazy list over a hierarchy flattened to its visible rows: the roots, and under each expanded item its children, recursively. Only rows in or near the viewport get nodes, as with `List`. Created with `UI.HierarchyList`; the tree control is built on it. |
+| [`HyperlinkSpan`](#hyperlinkspan) | A span that is a hyperlink: Fluent's hyperlink colours in every state, underlined, the pointing-hand cursor, a `Tab` stop, activated with a click, `Enter` or `Space`. Created with `UI.Hyperlink`. |
 | [`IconNode`](#iconnode) | A vector icon: a `Fuju.VectorPath` filled with one colour or its own embedded colours and gradients. Created with `UI.Icon`. |
 | [`ImageLoadState`](#imageloadstate) | Where an image node is in loading its source. |
 | [`ImageNode`](#imagenode) | An image: a raster or SVG `ImageNode.ImageSource`, loaded off the UI thread and drawn at the size shown. Created with `UI.Image`. |
@@ -70,7 +71,6 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`LayoutDirection`](#layoutdirection) | The direction content flows in horizontally. Layout is written in terms of a start and an end edge; the direction decides which physical edge each one is. |
 | [`LayoutPass`](#layoutpass) | One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in. |
 | [`LinearLayout`](#linearlayout) | A container that places its children one after another along an axis. |
-| [`LinkSpan`](#linkspan) | A span that is a hyperlink: Fluent's hyperlink colours in every state, underlined, the pointing-hand cursor, a `Tab` stop, activated with a click, `Enter` or `Space`. Created with `UI.Link`. |
 | [`LinuxBackdrop`](#linuxbackdrop) | A material on Linux, in the compositors' vocabulary: the background effect of `ext-background-effect-v1` (Wayland) or KWin's blur behind a window (`_KDE_NET_WM_BLUR_BEHIND_REGION`, X11). Neither has a tint; Fuju paints the acrylic tint over the blur. |
 | [`ListNode`](#listnode) | A lazily materialising, keyed, scrolling list: like `For`, it maps a tracked sequence to one node per item matched by key, but it creates only the items in or near its viewport. Created with `UI.List(source, key, template)`. |
 | [`ListNode<T, TKey>`](#listnodet-tkey) | A `Fuju.ListNode` over items of type `T` keyed by `TKey`. |
@@ -85,11 +85,12 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`MenuBarItem`](#menubaritem) | A top-level item of a `Fuju.MenuBarNode`: its title, the menu entries it opens, and whether it is enabled. Made by `UI.MenuBarItem` or directly. |
 | [`MenuBarNode`](#menubarnode) | A horizontal bar of top-level menu items: WinUI's `MenuBar`. Made by `UI.MenuBar`. |
 | [`MenuBehaviour`](#menubehaviour) | A menu attached with `.MenuFlyout(...)` or `.ContextMenu(...)`, for accessibility and tests: its entries, whether it is open, and how to open and close it. |
-| [`MenuEntry`](#menuentry) | One entry of a menu: an item, a check or radio item, a separator or a submenu. Made by `UI.MenuItem` and its siblings. |
-| [`MenuItemEntry`](#menuitementry) | A menu item that runs an action. |
-| [`MenuItemNodes`](#menuitemnodes) | The nodes of a menu item: see `MenuPresenter.Item`. |
+| [`MenuEntry`](#menuentry) | One entry of a menu: an item, a check or radio item, a separator or a submenu. Made by `UI.MenuFlyoutItem` and its siblings. |
+| [`MenuFlyoutItemEntry`](#menuflyoutitementry) | A menu item that runs an action. |
+| [`MenuFlyoutItemNodes`](#menuflyoutitemnodes) | The nodes of a menu item: see `MenuPresenter.Item`. |
+| [`MenuFlyoutSeparatorEntry`](#menuflyoutseparatorentry) | A line between groups of entries. |
+| [`MenuFlyoutSubItemEntry`](#menuflyoutsubitementry) | An entry that opens a submenu (WinUI's `MenuFlyoutSubItem`). |
 | [`MenuPresenter`](#menupresenter) | How the core's drawn menus look: a menu's surface, its items and separators, where a submenu opens beside its item, and a menu bar's items. The core keeps what they do: the keyboard, type-ahead, submenu timing, invoking entries in the code that attached them, the system's own menus where it has them, and what assistive technology is told. |
-| [`MenuSeparatorEntry`](#menuseparatorentry) | A line between groups of entries. |
 | [`ModifierAttribute`](#modifierattribute) | Marks the fixed-value form of a modifier. The source generator adds the two other forms beside it: one that takes a tracked function (`System.Func`) and one that takes a `Fuju.Signal`. |
 | [`Modifiers`](#modifiers) | Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are. |
 | [`NamedKey`](#namedkey) | A key that does not produce a character, as the layout and the system interpret it. Modelled on the named `key` values of the W3C UI Events specification; each member's name is the value that specification uses. Keys that produce characters are `Fuju.Key`s holding the character. |
@@ -109,7 +110,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`PopupPresenter`](#popuppresenter) | How the core's popups look: the surface of a flyout (`.Flyout(...)`), of a menu and of a tooltip, the room they leave for their shadow, the material behind them and how they enter and leave. The core keeps what they do: where they open and stay on screen, how they are dismissed, where focus goes, what assistive technology is told. |
 | [`PropertyBinding`](#propertybinding) | Binds a value that can change to an object, usually a node: what the modifier forms generated from a `Fuju.ModifierAttribute` method call. Hand-written modifiers outside this assembly can use it too. |
 | [`RadioGroup`](#radiogroup) | Choices that behave as one group of radio buttons wherever they are placed: one `Tab` stop, the arrows moving focus and selection among them, disabled ones skipped. A design's radio buttons join one (`RadioGroup.Add`), in any container: |
-| [`RadioMenuItemEntry`](#radiomenuitementry) | A menu item of a group of which one is selected (WinUI's `RadioMenuFlyoutItem`), shown with a dot. |
+| [`RadioMenuFlyoutItemEntry`](#radiomenuflyoutitementry) | A menu item of a group of which one is selected (WinUI's `RadioMenuFlyoutItem`), shown with a dot. |
 | [`RangeBehaviour`](#rangebehaviour) | A value in a range that the keyboard adjusts: what `.Adjustable(...)` attaches, and what accessibility reads. Its stepping is WinUI's `RangeBase` and `Slider`: values snap to multiples of the step counted from zero, ties rounding down, and are clamped to the range. |
 | [`Reactive`](#reactive) | Schedules and runs dirty computations. |
 | [`Rect`](#rect) | An axis-aligned rectangle given by its top-left corner and its size. |
@@ -125,9 +126,9 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ScrollBarColors`](#scrollbarcolors) | The colour tokens of the scroll bars, after WinUI's `ScrollBar_themeresources.xaml`: in light and dark the values of the Fluent tokens WinUI's keys name, in high contrast the user's system colours. Set them in a theme to restyle every scroll bar. |
 | [`ScrollBarMode`](#scrollbarmode) | How the system shows scroll bars: the user's "always show scroll bars" setting, together with where the system puts a bar that stays: over the content or beside it (`SystemAppearance.ScrollBars`). |
 | [`ScrollBarThumb`](#scrollbarthumb) | The draggable part of a `Fuju.ScrollBar`. |
-| [`ScrollNode`](#scrollnode) | A scrolling container: shows its content through a viewport, clipped to its bounds, and scrolls it vertically, horizontally or both. Created with `UI.Scroll(content)`. |
-| [`ScrollZoomMode`](#scrollzoommode) | Whether a `Fuju.ScrollNode` lets the user zoom its content in and out. |
-| [`Scroller`](#scroller) | The base of scrolling containers: `Fuju.ScrollNode` and the lazy list (`Fuju.ListNode`). It owns the scroll offset and extents, reacts to the wheel, the trackpad and the keyboard, and shows scroll bars. |
+| [`ScrollViewNode`](#scrollviewnode) | A scrolling container: shows its content through a viewport, clipped to its bounds, and scrolls it vertically, horizontally or both. Created with `UI.ScrollView(content)`. |
+| [`ScrollZoomMode`](#scrollzoommode) | Whether a `Fuju.ScrollViewNode` lets the user zoom its content in and out. |
+| [`Scroller`](#scroller) | The base of scrolling containers: `Fuju.ScrollViewNode` and the lazy list (`Fuju.ListNode`). It owns the scroll offset and extents, reacts to the wheel, the trackpad and the keyboard, and shows scroll bars. |
 | [`SelectableBehaviour`](#selectablebehaviour) | What a selectable node is, for accessibility and tests: whether it is selected and how to select it. Attached by `.Selectable(...)`, kept in the node's interaction data (`Interaction.Semantics`). |
 | [`SelectionMode`](#selectionmode) | How many items of a table or a tree can be selected. |
 | [`Setting<T>`](#settingt) | One of the application's settings (see `Fuju.AppSettings`): a typed value kept across runs, tracked. |
@@ -141,18 +142,17 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`StateAttribute`](#stateattribute) | Makes a partial property a state property: the source generator supplies its implementation, `{ get => Get(ref field); set => Set(ref field, value); }`, the same body as a hand-written one. |
 | [`StateList<T>`](#statelistt) | A list that reports changes. Every read (count, indexer, enumeration) is tracked as one dependency. |
 | [`Stretch`](#stretch) | How an image fills its node's content box. The names and meanings are WinUI's `Stretch`. |
-| [`SubMenuEntry`](#submenuentry) | An entry that opens a submenu (WinUI's `MenuFlyoutSubItem`). |
 | [`SystemMenuBar`](#systemmenubar) | The application's menus in the system's menu bar: on macOS, the menu bar at the top of the screen. |
 | [`SystemNotification`](#systemnotification) | A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux. It has a title, a text, and an action that runs when the user activates it. |
-| [`TableColumn<T>`](#tablecolumnt) | A column of a table; see `UI.TableColumn`. |
-| [`TableColumnHeaderSemantics`](#tablecolumnheadersemantics) | What a table's header cell is: a column header (UI Automation HeaderItem, ARIA `columnheader`) with Invoke when the column sorts, and its sort state (`aria-sort`). |
-| [`TableColumnMenuEventArgs`](#tablecolumnmenueventargs) | What a request for a column's menu carries; see `.OnColumnMenu(…)`. |
-| [`TableNode`](#tablenode) | The non-generic part of a table, for its internal parts and for accessibility. |
-| [`TableNode<T, TKey>`](#tablenodet-tkey) | A table; see `UI.Table`. |
-| [`TableRowSemantics`](#tablerowsemantics) | What a table row is: a data item (UI Automation DataItem, ARIA `row`) with SelectionItem, at an index of the whole source (`aria-rowindex`, counted from 1 by ARIA, from 0 here). |
-| [`TableSemantics`](#tablesemantics) | What a table is, for accessibility and tests, kept in its interaction data (`Interaction.Semantics`): UI Automation's DataGrid control type with the Grid, Table and Selection patterns (ARIA's `grid`). |
-| [`TableSort`](#tablesort) | A table's sort order: the columns it sorts by, the first deciding first. Immutable: clicking a header produces a new one (`TableSort.Toggle`), which the table reports through its sort binding. |
-| [`TableSortColumn`](#tablesortcolumn) | One column of a table's sort: which column, and in which direction. |
+| [`TableViewColumn<T>`](#tableviewcolumnt) | A column of a table; see `UI.TableViewColumn`. |
+| [`TableViewColumnHeaderSemantics`](#tableviewcolumnheadersemantics) | What a table's header cell is: a column header (UI Automation HeaderItem, ARIA `columnheader`) with Invoke when the column sorts, and its sort state (`aria-sort`). |
+| [`TableViewColumnMenuEventArgs`](#tableviewcolumnmenueventargs) | What a request for a column's menu carries; see `.OnColumnMenu(…)`. |
+| [`TableViewNode`](#tableviewnode) | The non-generic part of a table, for its internal parts and for accessibility. |
+| [`TableViewNode<T, TKey>`](#tableviewnodet-tkey) | A table; see `UI.TableView`. |
+| [`TableViewRowSemantics`](#tableviewrowsemantics) | What a table row is: a data item (UI Automation DataItem, ARIA `row`) with SelectionItem, at an index of the whole source (`aria-rowindex`, counted from 1 by ARIA, from 0 here). |
+| [`TableViewSemantics`](#tableviewsemantics) | What a table is, for accessibility and tests, kept in its interaction data (`Interaction.Semantics`): UI Automation's DataGrid control type with the Grid, Table and Selection patterns (ARIA's `grid`). |
+| [`TableViewSort`](#tableviewsort) | A table's sort order: the columns it sorts by, the first deciding first. Immutable: clicking a header produces a new one (`TableViewSort.Toggle`), which the table reports through its sort binding. |
+| [`TableViewSortColumn`](#tableviewsortcolumn) | One column of a table's sort: which column, and in which direction. |
 | [`TextAlignment`](#textalignment) | How lines are placed across the width of their text: see `.TextAlign(...)`. |
 | [`TextChange`](#textchange) | One change of a `Fuju.TextDocument`: the characters from `TextChange.Start`, `TextChange.RemovedLength` of them, were replaced by `TextChange.InsertedLength` new ones; in lines, the `TextChange.RemovedLines` lines from `TextChange.FirstLine` are now `TextChange.InsertedLines` lines. |
 | [`TextDecorations`](#textdecorations) | Lines drawn with text: see `TextSpan.Underline` and `TextSpan.Strikethrough`. |
@@ -165,15 +165,15 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TextSpan`](#textspan) | A stretch of a rich text paragraph with its own weight, slant, size, colour or decorations. Created with `UI.Span` and passed to `UI.Text(params TextSpan[])`; what it does not set it takes from the text node. |
 | [`TextWrapping`](#textwrapping) | How text that is wider than its space continues: see `.Wrap(...)`. |
 | [`TitleBarStyle`](#titlebarstyle) | Who draws a window's title bar. |
-| [`ToggleMenuItemEntry`](#togglemenuitementry) | A menu item with a check mark that a click turns on and off (WinUI's `ToggleMenuFlyoutItem`). |
+| [`ToggleMenuFlyoutItemEntry`](#togglemenuflyoutitementry) | A menu item with a check mark that a click turns on and off (WinUI's `ToggleMenuFlyoutItem`). |
 | [`ToolTipBehaviour`](#tooltipbehaviour) | A tooltip attached with `.ToolTip(...)`, for accessibility and tests. Accessibility: the owner's help text (and "described by" relation) is the tooltip's text; the popup is a tooltip (role tooltip, not focusable). |
 | [`TrayIcon`](#trayicon) | An icon of the application in the system's tray: the status area of the menu bar on macOS, the notification area of the taskbar on Windows, the panel's tray of the desktops that host StatusNotifierItems on Linux. It has an image, a tooltip, a menu and an action, each of which can change while it is shown. |
-| [`TreeDropPosition`](#treedropposition) | Where a dragged tree item is positioned relative to the hovered target row. |
-| [`TreeItemSemantics`](#treeitemsemantics) | What a tree item is: UI Automation's TreeItem with ExpandCollapse and SelectionItem, and its place in the hierarchy (Level, PositionInSet, SizeOfSet; ARIA's `aria-level`, `aria-posinset`, `aria-setsize`, `aria-expanded`). |
-| [`TreeNode`](#treenode) | The non-generic part of a tree, for its rows. |
-| [`TreeNode<T, TKey>`](#treenodet-tkey) | A tree; see `UI.Tree`. |
-| [`TreeReorderEventArgs<T>`](#treereordereventargst) | Information about a proposed or completed tree drag-reorder operation. |
-| [`TreeSemantics`](#treesemantics) | What a tree is: UI Automation's Tree control type with the Selection pattern (ARIA `tree`). |
+| [`TreeViewDropPosition`](#treeviewdropposition) | Where a dragged tree item is positioned relative to the hovered target row. |
+| [`TreeViewItemSemantics`](#treeviewitemsemantics) | What a tree item is: UI Automation's TreeItem with ExpandCollapse and SelectionItem, and its place in the hierarchy (Level, PositionInSet, SizeOfSet; ARIA's `aria-level`, `aria-posinset`, `aria-setsize`, `aria-expanded`). |
+| [`TreeViewNode`](#treeviewnode) | The non-generic part of a tree, for its rows. |
+| [`TreeViewNode<T, TKey>`](#treeviewnodet-tkey) | A tree; see `UI.TreeView`. |
+| [`TreeViewReorderEventArgs<T>`](#treeviewreordereventargst) | Information about a proposed or completed tree drag-reorder operation. |
+| [`TreeViewSemantics`](#treeviewsemantics) | What a tree is: UI Automation's Tree control type with the Selection pattern (ARIA `tree`). |
 | [`UI`](#ui) | Factory functions for asynchronous work: `Await`. |
 | [`Validation`](#validation) | A text box's validation: a state and the message shown below the box, as Fluent 2's `Field` shows its `validationMessage`. WinUI has no validation of its own; this is the Fluent 2 design. |
 | [`ValidationState`](#validationstate) | What a text box's validation message says about its value; see `Fuju.Validation`. |
@@ -1225,6 +1225,17 @@ A lazy list over a hierarchy flattened to its visible rows: the roots, and under
 - `void SetExpanded(T item, bool expanded)`: Expands or collapses an item, as the user would: through the bound setter if there is one.
 
 
+## HyperlinkSpan
+
+`sealed class HyperlinkSpan : TextSpan`
+
+A span that is a hyperlink: Fluent's hyperlink colours in every state, underlined, the pointing-hand cursor, a `Tab` stop, activated with a click, `Enter` or `Space`. Created with `UI.Hyperlink`.
+
+**Properties**
+
+- `Action OnClick { get; }`: What activating the link does.
+
+
 ## IconNode
 
 `sealed class IconNode : Node`
@@ -1536,17 +1547,6 @@ A container that places its children one after another along an axis.
 - `protected Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
 
 
-## LinkSpan
-
-`sealed class LinkSpan : TextSpan`
-
-A span that is a hyperlink: Fluent's hyperlink colours in every state, underlined, the pointing-hand cursor, a `Tab` stop, activated with a click, `Enter` or `Space`. Created with `UI.Link`.
-
-**Properties**
-
-- `Action OnClick { get; }`: What activating the link does.
-
-
 ## LinuxBackdrop
 
 `enum LinuxBackdrop`
@@ -1793,7 +1793,7 @@ A menu attached with `.MenuFlyout(...)` or `.ContextMenu(...)`, for accessibilit
 
 `abstract class MenuEntry : ISemanticBehaviour`
 
-One entry of a menu: an item, a check or radio item, a separator or a submenu. Made by `UI.MenuItem` and its siblings.
+One entry of a menu: an item, a check or radio item, a separator or a submenu. Made by `UI.MenuFlyoutItem` and its siblings.
 
 **Properties**
 
@@ -1803,16 +1803,16 @@ One entry of a menu: an item, a check or radio item, a separator or a submenu. M
 - `string Text { get; }`: The text; empty for a separator.
 
 
-## MenuItemEntry
+## MenuFlyoutItemEntry
 
-`sealed class MenuItemEntry : MenuEntry`
+`sealed class MenuFlyoutItemEntry : MenuEntry`
 
 A menu item that runs an action.
 
 
-## MenuItemNodes
+## MenuFlyoutItemNodes
 
-`readonly struct MenuItemNodes`
+`readonly struct MenuFlyoutItemNodes`
 
 The nodes of a menu item: see `MenuPresenter.Item`.
 
@@ -1820,6 +1820,24 @@ The nodes of a menu item: see `MenuPresenter.Item`.
 
 - `Node Outer { get; }`: The node placed in the menu.
 - `Node Row { get; }`: The node the pointer and keyboard act on.
+
+
+## MenuFlyoutSeparatorEntry
+
+`sealed class MenuFlyoutSeparatorEntry : MenuEntry`
+
+A line between groups of entries.
+
+
+## MenuFlyoutSubItemEntry
+
+`sealed class MenuFlyoutSubItemEntry : MenuEntry`
+
+An entry that opens a submenu (WinUI's `MenuFlyoutSubItem`).
+
+**Properties**
+
+- `MenuEntry[] Items { get; }`: The submenu's entries.
 
 
 ## MenuPresenter
@@ -1849,17 +1867,10 @@ How the core's drawn menus look: a menu's surface, its items and separators, whe
 
 **Methods**
 
-- `virtual MenuItemNodes Item(MenuEntry entry, bool checkColumn, bool iconColumn)`: The nodes of an entry that is not a separator: the row the pointer and keyboard act on, which the core makes clickable and enables or disables, and the node placed in the menu, which may be the row or contain it.
+- `virtual MenuFlyoutItemNodes Item(MenuEntry entry, bool checkColumn, bool iconColumn)`: The nodes of an entry that is not a separator: the row the pointer and keyboard act on, which the core makes clickable and enables or disables, and the node placed in the menu, which may be the row or contain it.
 - `virtual Node Separator()`: A separator between groups of entries.
-- `virtual Node Surface(ScrollNode scroll, ColumnLayout entries)`: A menu's surface around its entries. `entries` is the column of entries, inside `scroll`, which takes no focus; the default pads the column and puts the scroll view in `PopupPresenter.Surface`.
+- `virtual Node Surface(ScrollViewNode scroll, ColumnLayout entries)`: A menu's surface around its entries. `entries` is the column of entries, inside `scroll`, which takes no focus; the default pads the column and puts the scroll view in `PopupPresenter.Surface`.
 - `virtual Style BarItem(bool open)`: The style of a menu bar's item: closed, or while its menu is open.
-
-
-## MenuSeparatorEntry
-
-`sealed class MenuSeparatorEntry : MenuEntry`
-
-A line between groups of entries.
 
 
 ## ModifierAttribute
@@ -1927,10 +1938,10 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static ListNode<T, TKey> Overscan<T, TKey>(this ListNode<T, TKey> node, Signal<float> extent)`: Sets how far beyond each end of a list's viewport items are created, in logical pixels.
 - `static ListNode<T, TKey> Overscan<T, TKey>(this ListNode<T, TKey> node, float extent)`: Sets how far beyond each end of a list's viewport items are created, in logical pixels.
 - `static ListNode<T, TKey> StickyHeaders<T, TKey>(this ListNode<T, TKey> node, Func<T, bool> isHeader)`: Pins the active section header (an item for which `isHeader` returns `true`) at the start edge of the list's viewport while scrolling through its section, clipping scrolled items below it and pushing it out smoothly as the next header arrives. Pass `null` to turn sticky headers off.
-- `static ScrollNode ZoomFactor(this ScrollNode node, Func<float> factor, Action<float> onChanged)`: Binds the scroll node's zoom factor two ways to reactive state.
-- `static ScrollNode ZoomFactor(this ScrollNode node, float factor)`: Sets a fixed zoom factor on the scroll node, clamped to its allowed zoom range.
-- `static ScrollNode ZoomMode(this ScrollNode node, ScrollZoomMode mode)`: Sets whether the scroll node allows user zooming with the primary modifier and wheel or `+`/`-`/`0`.
-- `static ScrollNode ZoomRange(this ScrollNode node, float min, float max)`: Sets the minimum and maximum allowed zoom factors on the scroll node.
+- `static ScrollViewNode ZoomFactor(this ScrollViewNode node, Func<float> factor, Action<float> onChanged)`: Binds the scroll node's zoom factor two ways to reactive state.
+- `static ScrollViewNode ZoomFactor(this ScrollViewNode node, float factor)`: Sets a fixed zoom factor on the scroll node, clamped to its allowed zoom range.
+- `static ScrollViewNode ZoomMode(this ScrollViewNode node, ScrollZoomMode mode)`: Sets whether the scroll node allows user zooming with the primary modifier and wheel or `+`/`-`/`0`.
+- `static ScrollViewNode ZoomRange(this ScrollViewNode node, float min, float max)`: Sets the minimum and maximum allowed zoom factors on the scroll node.
 - `static StackLayout AlignItems(this StackLayout node, Align alignment)`: Sets how a stack's children are placed, on both axes.
 - `static StackLayout AlignItems(this StackLayout node, Func<Align> alignment)`: Sets how a stack's children are placed, on both axes.
 - `static StackLayout AlignItems(this StackLayout node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a stack's children are placed, on both axes.
@@ -2160,15 +2171,15 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static TNode Provide<TNode, T>(this TNode node, ContextKey<T> key, Func<T> value)`: Provides a value that follows state: `value` is a binding, re-run when state it reads changes, and code below that read the key runs again with the new value.
 - `static TNode Provide<TNode, T>(this TNode node, ContextKey<T> key, Signal<T> value)`: Provides the value of a signal to the node's subtree, followed as it changes.
 - `static TNode Provide<TNode, T>(this TNode node, ContextKey<T> key, T value)`: Provides a value to the node's subtree: `ContextKey` below the node reads it instead of the key's default, and so does the content of popups and windows declared below it.
-- `static TableNode<T, TKey> FrozenColumns<T, TKey>(this TableNode<T, TKey> table, int count)`: Keeps the first `count` columns in place while the table scrolls across.
-- `static TableNode<T, TKey> OnColumnMenu<T, TKey>(this TableNode<T, TKey> table, Action<TableColumnMenuEventArgs> menu)`: Calls a handler when the user asks for a column's menu: the menu key or `Shift`+`F10` on a header, a secondary click or a long press on one (`TableColumnMenuEventArgs.ByKeyboard` tells which). The extension point for a column menu, which the application shows in a flyout anchored to the header.
-- `static TableNode<T, TKey> OnRowInvoked<T, TKey>(this TableNode<T, TKey> table, Action<T> invoked)`: Calls a handler when a row is invoked: `Enter` on the current row, or a double click.
-- `static TableNode<T, TKey> RowHeight<T, TKey>(this TableNode<T, TKey> table, float height)`: Sets the rows' height, 32 px by default (WinUI's `TableViewRowMinHeightMedium`). Every row then has exactly that height, which keeps scrolling and jumps exact over any number of rows; `Single.NaN` lets each row be as high as its tallest cell, measured as rows are created (the lazy list's estimating path).
-- `static TableNode<T, TKey> Selects<T, TKey>(this TableNode<T, TKey> table, SelectionMode mode)`: Sets how many rows can be selected, the table keeping the selection.
-- `static TableNode<T, TKey> Selects<T, TKey>(this TableNode<T, TKey> table, SelectionMode mode, Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select)`: Sets how many rows can be selected and binds the selection to the application's state: the selected rows' keys, replaced by a new set on every change (`.Selects(SelectionMode.Multiple, () => Selected, s => Selected = s)`).
-- `static TableNode<T, TKey> Sort<T, TKey>(this TableNode<T, TKey> table, Func<TableSort> sort, Action<TableSort> setSort)`: Binds the sort the table shows: a click on a sortable header calls `setSort` with the requested sort, and the application orders the rows its source returns (it may sort a query on a server). The headers show whatever `sort` returns.
-- `static TableNode<T, TKey> SortRows<T, TKey>(this TableNode<T, TKey> table)`: Has the table order the rows itself, in memory, by the sort columns' `SortBy` keys (stably, so equal rows keep the source's order), keeping the sort state itself.
-- `static TableNode<T, TKey> SortRows<T, TKey>(this TableNode<T, TKey> table, Func<TableSort> sort, Action<TableSort> setSort)`: Has the table order the rows itself, as `Modifiers.SortRows`, by a sort the application keeps.
+- `static TableViewNode<T, TKey> FrozenColumns<T, TKey>(this TableViewNode<T, TKey> table, int count)`: Keeps the first `count` columns in place while the table scrolls across.
+- `static TableViewNode<T, TKey> OnColumnMenu<T, TKey>(this TableViewNode<T, TKey> table, Action<TableViewColumnMenuEventArgs> menu)`: Calls a handler when the user asks for a column's menu: the menu key or `Shift`+`F10` on a header, a secondary click or a long press on one (`TableViewColumnMenuEventArgs.ByKeyboard` tells which). The extension point for a column menu, which the application shows in a flyout anchored to the header.
+- `static TableViewNode<T, TKey> OnRowInvoked<T, TKey>(this TableViewNode<T, TKey> table, Action<T> invoked)`: Calls a handler when a row is invoked: `Enter` on the current row, or a double click.
+- `static TableViewNode<T, TKey> RowHeight<T, TKey>(this TableViewNode<T, TKey> table, float height)`: Sets the rows' height, 32 px by default (WinUI's `TableViewRowMinHeightMedium`). Every row then has exactly that height, which keeps scrolling and jumps exact over any number of rows; `Single.NaN` lets each row be as high as its tallest cell, measured as rows are created (the lazy list's estimating path).
+- `static TableViewNode<T, TKey> Selects<T, TKey>(this TableViewNode<T, TKey> table, SelectionMode mode)`: Sets how many rows can be selected, the table keeping the selection.
+- `static TableViewNode<T, TKey> Selects<T, TKey>(this TableViewNode<T, TKey> table, SelectionMode mode, Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select)`: Sets how many rows can be selected and binds the selection to the application's state: the selected rows' keys, replaced by a new set on every change (`.Selects(SelectionMode.Multiple, () => Selected, s => Selected = s)`).
+- `static TableViewNode<T, TKey> Sort<T, TKey>(this TableViewNode<T, TKey> table, Func<TableViewSort> sort, Action<TableViewSort> setSort)`: Binds the sort the table shows: a click on a sortable header calls `setSort` with the requested sort, and the application orders the rows its source returns (it may sort a query on a server). The headers show whatever `sort` returns.
+- `static TableViewNode<T, TKey> SortRows<T, TKey>(this TableViewNode<T, TKey> table)`: Has the table order the rows itself, in memory, by the sort columns' `SortBy` keys (stably, so equal rows keep the source's order), keeping the sort state itself.
+- `static TableViewNode<T, TKey> SortRows<T, TKey>(this TableViewNode<T, TKey> table, Func<TableViewSort> sort, Action<TableViewSort> setSort)`: Has the table order the rows itself, as `Modifiers.SortRows`, by a sort the application keeps.
 - `static TextNode Color(this TextNode node, Color color)`: Sets the text colour.
 - `static TextNode Color(this TextNode node, ColorToken color)`: Sets the text colour to a theme token.
 - `static TextNode Color(this TextNode node, Func<Color> color)`: Sets the text colour.
@@ -2178,12 +2189,12 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static TextNode Font(this TextNode node, FontDescriptor font)`: Sets a text node's font to one face exactly: one family name, a weight and a slant, which replace what the node inherits; a `null` family is the system's interface font.
 - `static TextNode Font(this TextNode node, Func<FontDescriptor> font)`: Sets a text node's font to one face exactly: one family name, a weight and a slant, which replace what the node inherits; a `null` family is the system's interface font.
 - `static TextNode Font(this TextNode node, Signal<FontDescriptor> font)`: Sets a text node's font to one face exactly: one family name, a weight and a slant, which replace what the node inherits; a `null` family is the system's interface font.
-- `static TreeNode<T, TKey> Expanded<T, TKey>(this TreeNode<T, TKey> tree, Func<T, bool> isExpanded, Action<T, bool> setExpanded)`: Binds which items are expanded to the application's state: `isExpanded` is read (tracked) for the visible items, and the tree calls `setExpanded` when the user expands or collapses one. Without it the tree keeps the expansion itself, every item collapsed at first.
-- `static TreeNode<T, TKey> OnItemInvoked<T, TKey>(this TreeNode<T, TKey> tree, Action<T> invoked)`: Calls a handler when an item is invoked: clicked, or `Enter` on the current item (WinUI's `ItemInvoked`).
-- `static TreeNode<T, TKey> OnReorder<T, TKey>(this TreeNode<T, TKey> tree, Action<TreeReorderEventArgs<T>> reorder, Func<T, bool> canDrag, Func<TreeReorderEventArgs<T>, bool> canDrop)`: Enables drag-and-drop reordering of items in the tree.
-- `static TreeNode<T, TKey> Selects<T, TKey>(this TreeNode<T, TKey> tree, SelectionMode mode)`: Sets how many items can be selected, the tree keeping the selection.
-- `static TreeNode<T, TKey> Selects<T, TKey>(this TreeNode<T, TKey> tree, SelectionMode mode, Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select)`: Sets how many items can be selected and binds the selection to the application's state: the selected items' keys, replaced by a new set on every change.
-- `static TreeNode<T, TKey> TypeAheadText<T, TKey>(this TreeNode<T, TKey> tree, Func<T, string> text)`: Sets the text that type-ahead matches typed characters against; the item's `ToString()` by default.
+- `static TreeViewNode<T, TKey> Expanded<T, TKey>(this TreeViewNode<T, TKey> tree, Func<T, bool> isExpanded, Action<T, bool> setExpanded)`: Binds which items are expanded to the application's state: `isExpanded` is read (tracked) for the visible items, and the tree calls `setExpanded` when the user expands or collapses one. Without it the tree keeps the expansion itself, every item collapsed at first.
+- `static TreeViewNode<T, TKey> OnItemInvoked<T, TKey>(this TreeViewNode<T, TKey> tree, Action<T> invoked)`: Calls a handler when an item is invoked: clicked, or `Enter` on the current item (WinUI's `ItemInvoked`).
+- `static TreeViewNode<T, TKey> OnReorder<T, TKey>(this TreeViewNode<T, TKey> tree, Action<TreeViewReorderEventArgs<T>> reorder, Func<T, bool> canDrag, Func<TreeViewReorderEventArgs<T>, bool> canDrop)`: Enables drag-and-drop reordering of items in the tree.
+- `static TreeViewNode<T, TKey> Selects<T, TKey>(this TreeViewNode<T, TKey> tree, SelectionMode mode)`: Sets how many items can be selected, the tree keeping the selection.
+- `static TreeViewNode<T, TKey> Selects<T, TKey>(this TreeViewNode<T, TKey> tree, SelectionMode mode, Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select)`: Sets how many items can be selected and binds the selection to the application's state: the selected items' keys, replaced by a new set on every change.
+- `static TreeViewNode<T, TKey> TypeAheadText<T, TKey>(this TreeViewNode<T, TKey> tree, Func<T, string> text)`: Sets the text that type-ahead matches typed characters against; the item's `ToString()` by default.
 - `static WrapLayout AlignItems(this WrapLayout node, Align alignment)`: Sets how a wrapping container's children are placed across their line.
 - `static WrapLayout AlignItems(this WrapLayout node, Func<Align> alignment)`: Sets how a wrapping container's children are placed across their line.
 - `static WrapLayout AlignItems(this WrapLayout node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a wrapping container's children are placed across their line.
@@ -2684,7 +2695,7 @@ How the core's popups look: the surface of a flyout (`.Flyout(...)`), of a menu 
 - `virtual Node AnimateFlyout(Node surface, PopupNode popup)`: Gives a flyout's surface its entrance and exit, as it opens in `popup`; none by default.
 - `virtual Node AnimateMenu(Node surface, PopupNode popup)`: Gives a menu's or submenu's surface its entrance and exit; none by default.
 - `virtual Node AnimateToolTip(Node surface)`: Gives a tooltip's surface its entrance and exit; none by default.
-- `virtual Node Flyout(Node content)`: A flyout's surface around the content the application gave it. Content taller or wider than the surface allows must scroll: the default puts it in a scroll view (`UI.Scroll`) that takes no focus.
+- `virtual Node Flyout(Node content)`: A flyout's surface around the content the application gave it. Content taller or wider than the surface allows must scroll: the default puts it in a scroll view (`UI.ScrollView`) that takes no focus.
 - `virtual Node ToolTip(Node content)`: A tooltip's surface around its content, which is short text or a small node.
 
 
@@ -2712,9 +2723,9 @@ Choices that behave as one group of radio buttons wherever they are placed: one 
 - `static RadioGroup Vertical()`: Creates a group laid out as one column, as WinUI's `RadioButtons` is: only up and down move between its choices, and left and right are left to the page.
 
 
-## RadioMenuItemEntry
+## RadioMenuFlyoutItemEntry
 
-`sealed class RadioMenuItemEntry : MenuEntry`
+`sealed class RadioMenuFlyoutItemEntry : MenuEntry`
 
 A menu item of a group of which one is selected (WinUI's `RadioMenuFlyoutItem`), shown with a dot.
 
@@ -3007,39 +3018,39 @@ The draggable part of a `Fuju.ScrollBar`.
 - `bool IsDragging { get; }`: Whether the thumb is being dragged. Tracked.
 
 
-## ScrollNode
+## ScrollViewNode
 
-`sealed class ScrollNode : Scroller`
+`sealed class ScrollViewNode : Scroller`
 
-A scrolling container: shows its content through a viewport, clipped to its bounds, and scrolls it vertically, horizontally or both. Created with `UI.Scroll(content)`.
+A scrolling container: shows its content through a viewport, clipped to its bounds, and scrolls it vertically, horizontally or both. Created with `UI.ScrollView(content)`.
 
 **Properties**
 
-- `Action<float> OnZoomChanged { get; set; }`: Called when `ScrollNode.ZoomFactor` changes.
+- `Action<float> OnZoomChanged { get; set; }`: Called when `ScrollViewNode.ZoomFactor` changes.
 - `Node Content { get; }`: The content being scrolled.
 - `ScrollZoomMode ZoomMode { get; set; }`: Whether interactive wheel and keyboard zooming is enabled.
-- `float MaxZoomFactor { get; set; }`: The largest allowed `ScrollNode.ZoomFactor`; at least `ScrollNode.MinZoomFactor`.
-- `float MinZoomFactor { get; set; }`: The smallest allowed `ScrollNode.ZoomFactor`; must be positive.
-- `float ZoomFactor { get; set; }`: The scale factor applied to `ScrollNode.Content`, clamped to `ScrollNode.MinZoomFactor`..`ScrollNode.MaxZoomFactor`; tracked.
+- `float MaxZoomFactor { get; set; }`: The largest allowed `ScrollViewNode.ZoomFactor`; at least `ScrollViewNode.MinZoomFactor`.
+- `float MinZoomFactor { get; set; }`: The smallest allowed `ScrollViewNode.ZoomFactor`; must be positive.
+- `float ZoomFactor { get; set; }`: The scale factor applied to `ScrollViewNode.Content`, clamped to `ScrollViewNode.MinZoomFactor`..`ScrollViewNode.MaxZoomFactor`; tracked.
 
 **Methods**
 
 - `protected override Node HitTestChildren(float lx, float ly)`: (Inherited documentation.)
 - `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
 - `protected override void PaintChildren(PaintContext context)`: (Inherited documentation.)
-- `void ChangeZoom(float factor, Point? focalPoint)`: Sets `ScrollNode.ZoomFactor` clamped to `ScrollNode.MinZoomFactor`..`ScrollNode.MaxZoomFactor`, keeping the content under `focalPoint` (in viewport coordinates, or the viewport centre when `null`) stationary.
-- `void ResetZoom()`: Resets `ScrollNode.ZoomFactor` to `1`.
+- `void ChangeZoom(float factor, Point? focalPoint)`: Sets `ScrollViewNode.ZoomFactor` clamped to `ScrollViewNode.MinZoomFactor`..`ScrollViewNode.MaxZoomFactor`, keeping the content under `focalPoint` (in viewport coordinates, or the viewport centre when `null`) stationary.
+- `void ResetZoom()`: Resets `ScrollViewNode.ZoomFactor` to `1`.
 
 
 ## ScrollZoomMode
 
 `enum ScrollZoomMode`
 
-Whether a `Fuju.ScrollNode` lets the user zoom its content in and out.
+Whether a `Fuju.ScrollViewNode` lets the user zoom its content in and out.
 
 **Fields**
 
-- `Disabled`: Zooming is disabled; content stays at scale 1 (or the explicit `ScrollNode.ZoomFactor`).
+- `Disabled`: Zooming is disabled; content stays at scale 1 (or the explicit `ScrollViewNode.ZoomFactor`).
 - `Enabled`: The user can zoom with `Ctrl`/`Cmd` + scroll wheel and `Ctrl`/`Cmd` + `+`/`-`/`0`.
 
 
@@ -3047,7 +3058,7 @@ Whether a `Fuju.ScrollNode` lets the user zoom its content in and out.
 
 `abstract class Scroller : Node, IAnimator`
 
-The base of scrolling containers: `Fuju.ScrollNode` and the lazy list (`Fuju.ListNode`). It owns the scroll offset and extents, reacts to the wheel, the trackpad and the keyboard, and shows scroll bars.
+The base of scrolling containers: `Fuju.ScrollViewNode` and the lazy list (`Fuju.ListNode`). It owns the scroll offset and extents, reacts to the wheel, the trackpad and the keyboard, and shows scroll bars.
 
 **Fields**
 
@@ -3291,17 +3302,6 @@ How an image fills its node's content box. The names and meanings are WinUI's `S
 - `UniformToFill`: Scaled, keeping its aspect ratio, to the smallest size that covers the box; aligned, and cut off where it overflows.
 
 
-## SubMenuEntry
-
-`sealed class SubMenuEntry : MenuEntry`
-
-An entry that opens a submenu (WinUI's `MenuFlyoutSubItem`).
-
-**Properties**
-
-- `MenuEntry[] Items { get; }`: The submenu's entries.
-
-
 ## SystemMenuBar
 
 `static class SystemMenuBar`
@@ -3338,11 +3338,11 @@ A notification shown by the system: in Notification Centre on macOS, as a toast 
 - `void Withdraw()`: Removes the notification from the screen and from the system's list of notifications, if it is still there. `SystemNotification.Activated` does not run afterwards.
 
 
-## TableColumn<T>
+## TableViewColumn<T>
 
-`sealed class TableColumn<T>`
+`sealed class TableViewColumn<T>`
 
-A column of a table; see `UI.TableColumn`.
+A column of a table; see `UI.TableViewColumn`.
 
 **Fields**
 
@@ -3358,16 +3358,16 @@ A column of a table; see `UI.TableColumn`.
 
 **Methods**
 
-- `TableColumn<T> AlignCells(Align alignment)`: Places the cells' content across the column: `Align.End` for numbers, say.
-- `TableColumn<T> Resizable(bool resizable)`: Lets the user resize the column, or not.
-- `TableColumn<T> SortBy(Comparison<T> comparison)`: Makes the column sortable by a comparison of two rows; see `TableColumn`.
-- `TableColumn<T> SortBy<TValue>(Func<T, TValue> key, IComparer<TValue> comparer)`: Makes the column sortable by a key read from each row, compared with the key type's default comparer. The table uses it when it sorts rows itself (`.SortRows()`); otherwise a click only reports the requested sort.
-- `TableColumn<T> Sortable(bool sortable)`: Makes the header clickable for sorting without a key: the table reports the requested sort and the application orders the rows it supplies (from a database query, say).
+- `TableViewColumn<T> AlignCells(Align alignment)`: Places the cells' content across the column: `Align.End` for numbers, say.
+- `TableViewColumn<T> Resizable(bool resizable)`: Lets the user resize the column, or not.
+- `TableViewColumn<T> SortBy(Comparison<T> comparison)`: Makes the column sortable by a comparison of two rows; see `TableViewColumn`.
+- `TableViewColumn<T> SortBy<TValue>(Func<T, TValue> key, IComparer<TValue> comparer)`: Makes the column sortable by a key read from each row, compared with the key type's default comparer. The table uses it when it sorts rows itself (`.SortRows()`); otherwise a click only reports the requested sort.
+- `TableViewColumn<T> Sortable(bool sortable)`: Makes the header clickable for sorting without a key: the table reports the requested sort and the application orders the rows it supplies (from a database query, say).
 
 
-## TableColumnHeaderSemantics
+## TableViewColumnHeaderSemantics
 
-`sealed class TableColumnHeaderSemantics : ISemanticBehaviour`
+`sealed class TableViewColumnHeaderSemantics : ISemanticBehaviour`
 
 What a table's header cell is: a column header (UI Automation HeaderItem, ARIA `columnheader`) with Invoke when the column sorts, and its sort state (`aria-sort`).
 
@@ -3383,9 +3383,9 @@ What a table's header cell is: a column header (UI Automation HeaderItem, ARIA `
 - `void Invoke()`: Sorts by the column, as a click does (Invoke).
 
 
-## TableColumnMenuEventArgs
+## TableViewColumnMenuEventArgs
 
-`sealed class TableColumnMenuEventArgs`
+`sealed class TableViewColumnMenuEventArgs`
 
 What a request for a column's menu carries; see `.OnColumnMenu(…)`.
 
@@ -3396,9 +3396,9 @@ What a request for a column's menu carries; see `.OnColumnMenu(…)`.
 - `int Column { get; }`: The column's index.
 
 
-## TableNode
+## TableViewNode
 
-`abstract class TableNode : Node`
+`abstract class TableViewNode : Node`
 
 The non-generic part of a table, for its internal parts and for accessibility.
 
@@ -3408,7 +3408,7 @@ The non-generic part of a table, for its internal parts and for accessibility.
 - `const float DefaultRowHeight`: The rows' height unless `.RowHeight(…)` changes it: WinUI's `TableViewRowMinHeightMedium`, the standard density.
 - `const float HeaderHeight`: The header row's height: WinUI's `TableViewHeaderCellPaddingMedium` (12,6,12,6) around a 20 px line of the 14 px `TableViewHeaderFontSize` (`TableView_themeresources.xaml`).
 - `const float OuterBorder`: The table's outer border: WinUI's `TableView``BorderThickness` 1.
-- `const float ResizeLargeStepFactor`: What `Shift` multiplies `TableNode.ResizeStep` by: WinUI's `ResizeGripper``c_largeIncrementMultiplier`.
+- `const float ResizeLargeStepFactor`: What `Shift` multiplies `TableViewNode.ResizeStep` by: WinUI's `ResizeGripper``c_largeIncrementMultiplier`.
 - `const float ResizeStep`: How far an `Alt`+arrow resizes the current column: WinUI's `ResizeGripper``c_defaultKeyboardIncrement`.
 
 **Properties**
@@ -3420,20 +3420,20 @@ The non-generic part of a table, for its internal parts and for accessibility.
 - `float ColumnWidth(int column)`: A column's current width, as laid out.
 
 
-## TableNode<T, TKey>
+## TableViewNode<T, TKey>
 
-`sealed class TableNode<T, TKey> : TableNode`
+`sealed class TableViewNode<T, TKey> : TableViewNode`
 
-A table; see `UI.Table`.
+A table; see `UI.TableView`.
 
 **Properties**
 
 - `(bool, TKey, int) CurrentCell { get; }`: The current row's key and whether there is one; tracked.
 - `IReadOnlySet<TKey> SelectedKeys { get; }`: The selected rows' keys; tracked.
 - `ListNode<T, TKey> Rows { get; }`: The list of rows inside the table: its scroll position, visible range and materialised rows.
-- `ReadOnlySpan<TableColumn<T>> TableColumns { get; }`: The columns.
+- `ReadOnlySpan<TableViewColumn<T>> TableColumns { get; }`: The columns.
 - `SelectionMode SelectionKind { get; set; }`: How many rows can be selected.
-- `TableSort CurrentSort { get; }`: The sort the table shows (and applies, with `.SortRows()`); tracked.
+- `TableViewSort CurrentSort { get; }`: The sort the table shows (and applies, with `.SortRows()`); tracked.
 - `bool SortsRows { get; }`: Whether the table orders the rows itself by the columns' sort keys.
 - `float RowExtent { get; set; }`: The rows' height, or `Single.NaN` for rows as high as their content (measured, a slower path).
 - `int ColumnCount { get; }`: (Inherited documentation.)
@@ -3442,13 +3442,13 @@ A table; see `UI.Table`.
 **Methods**
 
 - `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
-- `protected override void PaintContent(PaintContext context)`: The table's border: 1 px of `TableStyles.Divider` (`TabularSurfaceOuterBorderBrush`), rounded `ControlCornerRadius`.
+- `protected override void PaintContent(PaintContext context)`: The table's border: 1 px of `TableViewStyles.Divider` (`TabularSurfaceOuterBorderBrush`), rounded `ControlCornerRadius`.
 - `void MoveCurrent(TKey key, int column)`: Makes a row current, as a click does without selecting, and scrolls it into view.
 
 
-## TableRowSemantics
+## TableViewRowSemantics
 
-`sealed class TableRowSemantics : ISemanticBehaviour`
+`sealed class TableViewRowSemantics : ISemanticBehaviour`
 
 What a table row is: a data item (UI Automation DataItem, ARIA `row`) with SelectionItem, at an index of the whole source (`aria-rowindex`, counted from 1 by ARIA, from 0 here).
 
@@ -3462,9 +3462,9 @@ What a table row is: a data item (UI Automation DataItem, ARIA `row`) with Selec
 - `void Select()`: Selects the row alone, as a click does (SelectionItem.Select).
 
 
-## TableSemantics
+## TableViewSemantics
 
-`sealed class TableSemantics : ISemanticBehaviour`
+`sealed class TableViewSemantics : ISemanticBehaviour`
 
 What a table is, for accessibility and tests, kept in its interaction data (`Interaction.Semantics`): UI Automation's DataGrid control type with the Grid, Table and Selection patterns (ARIA's `grid`).
 
@@ -3480,32 +3480,32 @@ What a table is, for accessibility and tests, kept in its interaction data (`Int
 - `string ColumnHeader(int column)`: A column's header text, the name of its column header (Table.GetColumnHeaders).
 
 
-## TableSort
+## TableViewSort
 
-`sealed class TableSort : IEquatable<TableSort>`
+`sealed class TableViewSort : IEquatable<TableViewSort>`
 
-A table's sort order: the columns it sorts by, the first deciding first. Immutable: clicking a header produces a new one (`TableSort.Toggle`), which the table reports through its sort binding.
+A table's sort order: the columns it sorts by, the first deciding first. Immutable: clicking a header produces a new one (`TableViewSort.Toggle`), which the table reports through its sort binding.
 
 **Properties**
 
-- `TableSortColumn this[int index] { get; }`: The sort column at a position, the first deciding first.
+- `TableViewSortColumn this[int index] { get; }`: The sort column at a position, the first deciding first.
 - `int Count { get; }`: How many columns it sorts by.
-- `static TableSort None { get; }`: No sort: the rows in the source's order.
+- `static TableViewSort None { get; }`: No sort: the rows in the source's order.
 
 **Methods**
 
-- `TableSort ThenBy(int column, bool descending)`: This sort with another column after the existing ones, deciding where they tie.
-- `TableSort Toggle(int column, bool add)`: What a click on a column's header makes of this sort: the column cycles ascending, descending, unsorted. Without `add` the column becomes the only one (starting ascending unless it was the only one already); with it (`Shift` held) the column is added at the end, or cycles where it is, and the others stay.
-- `bool Equals(TableSort other)`: (Inherited documentation.)
+- `TableViewSort ThenBy(int column, bool descending)`: This sort with another column after the existing ones, deciding where they tie.
+- `TableViewSort Toggle(int column, bool add)`: What a click on a column's header makes of this sort: the column cycles ascending, descending, unsorted. Without `add` the column becomes the only one (starting ascending unless it was the only one already); with it (`Shift` held) the column is added at the end, or cycles where it is, and the others stay.
+- `bool Equals(TableViewSort other)`: (Inherited documentation.)
 - `int IndexOf(int column)`: Where a column is in the sort, or -1 if it is not sorted by.
 - `override bool Equals(object obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
-- `static TableSort By(int column, bool descending)`: A sort by one column.
+- `static TableViewSort By(int column, bool descending)`: A sort by one column.
 
 
-## TableSortColumn
+## TableViewSortColumn
 
-`readonly struct TableSortColumn : IEquatable<TableSortColumn>`
+`readonly struct TableViewSortColumn : IEquatable<TableViewSortColumn>`
 
 One column of a table's sort: which column, and in which direction.
 
@@ -3516,14 +3516,14 @@ One column of a table's sort: which column, and in which direction.
 
 **Methods**
 
-- `bool Equals(TableSortColumn other)`: (Inherited documentation.)
+- `bool Equals(TableViewSortColumn other)`: (Inherited documentation.)
 - `override bool Equals(object obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
 
-- `static bool operator !=(TableSortColumn left, TableSortColumn right)`: Whether two sort columns differ.
-- `static bool operator ==(TableSortColumn left, TableSortColumn right)`: Whether two sort columns are equal.
+- `static bool operator !=(TableViewSortColumn left, TableViewSortColumn right)`: Whether two sort columns differ.
+- `static bool operator ==(TableViewSortColumn left, TableViewSortColumn right)`: Whether two sort columns are equal.
 
 
 ## TextAlignment
@@ -3832,9 +3832,9 @@ Who draws a window's title bar.
 - `System`: The system draws it.
 
 
-## ToggleMenuItemEntry
+## ToggleMenuFlyoutItemEntry
 
-`sealed class ToggleMenuItemEntry : MenuEntry`
+`sealed class ToggleMenuFlyoutItemEntry : MenuEntry`
 
 A menu item with a check mark that a click turns on and off (WinUI's `ToggleMenuFlyoutItem`).
 
@@ -3886,9 +3886,9 @@ An icon of the application in the system's tray: the status area of the menu bar
 - `void Dispose()`: Removes the icon from the tray. Later changes to the properties are kept but show nothing.
 
 
-## TreeDropPosition
+## TreeViewDropPosition
 
-`enum TreeDropPosition`
+`enum TreeViewDropPosition`
 
 Where a dragged tree item is positioned relative to the hovered target row.
 
@@ -3899,9 +3899,9 @@ Where a dragged tree item is positioned relative to the hovered target row.
 - `Into`: Move into the target item as its child.
 
 
-## TreeItemSemantics
+## TreeViewItemSemantics
 
-`sealed class TreeItemSemantics : ISemanticBehaviour`
+`sealed class TreeViewItemSemantics : ISemanticBehaviour`
 
 What a tree item is: UI Automation's TreeItem with ExpandCollapse and SelectionItem, and its place in the hierarchy (Level, PositionInSet, SizeOfSet; ARIA's `aria-level`, `aria-posinset`, `aria-setsize`, `aria-expanded`).
 
@@ -3920,9 +3920,9 @@ What a tree item is: UI Automation's TreeItem with ExpandCollapse and SelectionI
 - `void SetExpanded(bool expanded)`: Expands or collapses the item (ExpandCollapse.Expand and Collapse).
 
 
-## TreeNode
+## TreeViewNode
 
-`abstract class TreeNode : Node`
+`abstract class TreeViewNode : Node`
 
 The non-generic part of a tree, for its rows.
 
@@ -3934,11 +3934,11 @@ The non-generic part of a tree, for its rows.
 - `const float RowHeight`: A row's height: `TreeViewItemMinHeight` (28) and the backplate's 2 px margins.
 
 
-## TreeNode<T, TKey>
+## TreeViewNode<T, TKey>
 
-`sealed class TreeNode<T, TKey> : TreeNode`
+`sealed class TreeViewNode<T, TKey> : TreeViewNode`
 
-A tree; see `UI.Tree`.
+A tree; see `UI.TreeView`.
 
 **Fields**
 
@@ -3957,28 +3957,28 @@ A tree; see `UI.Tree`.
 - `void MoveCurrent(TKey key)`: Makes an item current and scrolls it into view; it must be visible (its ancestors expanded).
 
 
-## TreeReorderEventArgs<T>
+## TreeViewReorderEventArgs<T>
 
-`sealed class TreeReorderEventArgs<T>`
+`sealed class TreeViewReorderEventArgs<T>`
 
 Information about a proposed or completed tree drag-reorder operation.
 
 **Properties**
 
 - `T Item { get; }`: The item being moved.
-- `T SourceParent { get; }`: The current parent of `TreeReorderEventArgs`, or `default` when it is a root.
+- `T SourceParent { get; }`: The current parent of `TreeViewReorderEventArgs`, or `default` when it is a root.
 - `T Target { get; }`: The item anchoring the drop location.
 - `T TargetParent { get; }`: The destination parent item, or `default` when dropping at the root level.
-- `TreeDropPosition Position { get; }`: Where `TreeReorderEventArgs` is dropped relative to `TreeReorderEventArgs`.
-- `bool HasSourceParent { get; }`: Whether `TreeReorderEventArgs` currently has a parent item rather than being a root.
+- `TreeViewDropPosition Position { get; }`: Where `TreeViewReorderEventArgs` is dropped relative to `TreeViewReorderEventArgs`.
+- `bool HasSourceParent { get; }`: Whether `TreeViewReorderEventArgs` currently has a parent item rather than being a root.
 - `bool HasTargetParent { get; }`: Whether the destination is inside a parent item rather than at the root level.
-- `int SourceIndex { get; }`: The zero-based index of `TreeReorderEventArgs` among its current parent's children (or roots).
-- `int TargetIndex { get; }`: The zero-based insertion index among `TreeReorderEventArgs`'s children (or roots) after removing `TreeReorderEventArgs` from its source position. When `TreeReorderEventArgs` is `TreeDropPosition.Into`, this is the number of currently expanded direct children of `TreeReorderEventArgs` (or `0` if collapsed or empty).
+- `int SourceIndex { get; }`: The zero-based index of `TreeViewReorderEventArgs` among its current parent's children (or roots).
+- `int TargetIndex { get; }`: The zero-based insertion index among `TreeViewReorderEventArgs`'s children (or roots) after removing `TreeViewReorderEventArgs` from its source position. When `TreeViewReorderEventArgs` is `TreeViewDropPosition.Into`, this is the number of currently expanded direct children of `TreeViewReorderEventArgs` (or `0` if collapsed or empty).
 
 
-## TreeSemantics
+## TreeViewSemantics
 
-`sealed class TreeSemantics : ISemanticBehaviour`
+`sealed class TreeViewSemantics : ISemanticBehaviour`
 
 What a tree is: UI Automation's Tree control type with the Selection pattern (ARIA `tree`).
 
@@ -4013,32 +4013,32 @@ Factory functions for asynchronous work: `Await`.
 - `static GridViewNode<T, TKey> GridView<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, Node> template, float itemWidth, float itemHeight, float spacing, SelectionMode selectionMode, Func<IReadOnlySet<TKey>> selectedKeys, Action<IReadOnlySet<TKey>> setSelectedKeys, Action<T> onItemInvoked)`: A Fluent 2 / WinUI `GridView`: a vertically scrolling, virtualized grid of uniform tiles supporting keyed reuse across source updates, single or extended multi-selection, responsive column wrapping, and 2D keyboard navigation.
 - `static HierarchyListNode<T, TKey> HierarchyList<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, CancellationToken, Task<IEnumerable<T>>> loadChildren, Func<HierarchyEntry<T>, Node> template, Func<T, bool> hasChildren)`: A lazy list over a hierarchy whose children are loaded asynchronously, the first time an item is expanded; a placeholder row (`HierarchyEntry`) stands under it meanwhile.
 - `static HierarchyListNode<T, TKey> HierarchyList<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, IEnumerable<T>> children, Func<HierarchyEntry<T>, Node> template, Func<T, bool> hasChildren)`: A lazy list over a hierarchy flattened to its visible rows: the roots and, under each expanded item, its children, creating nodes only for the rows in or near view. See `Fuju.HierarchyListNode`; the tree control is built on it.
+- `static HyperlinkSpan Hyperlink(Func<string> text, Action onClick)`: A hyperlink span whose text follows a tracked function.
+- `static HyperlinkSpan Hyperlink(string text, Action onClick)`: A hyperlink span: Fluent's hyperlink colours and states, a `Tab` stop, activated by a click, `Enter` or `Space`.
 - `static IconNode Icon(Func<VectorPath> path)`: A vector icon whose path follows a tracked function, such as a chevron that turns with an expander.
 - `static IconNode Icon(VectorPath path)`: A vector icon, 16 by 16 logical pixels unless sized otherwise, in the inherited foreground colour unless `.Color(...)` sets one: `Icon(Glyphs.Checkmark)`. See `Fuju.IconNode`.
 - `static ImageNode Image(Func<ImageSource> source)`: An image whose source follows a tracked function; a new source cancels the running load.
 - `static ImageNode Image(ImageSource source)`: An image: a raster file (`ImageSource.File`), bytes, a stream, an embedded resource or an address, or an SVG document (`Imaging.SvgSource`), loaded off the UI thread and drawn at the size it is shown.
 - `static ImageNode Image(string path)`: An image from a raster file: `Image(ImageSource.File(path))`.
-- `static LinkSpan Link(Func<string> text, Action onClick)`: A hyperlink span whose text follows a tracked function.
-- `static LinkSpan Link(string text, Action onClick)`: A hyperlink span: Fluent's hyperlink colours and states, a `Tab` stop, activated by a click, `Enter` or `Space`.
 - `static ListNode<T, TKey> List<T, TKey>(Func<IEnumerable<T>> source, Func<T, TKey> key, Func<T, Node> template, Orientation orientation)`: A scrolling list that creates nodes only for the items in or near its viewport, matched by key across changes. It takes the same parameters as `For`, which always creates every item. Items that scroll out of range are destroyed with their state, except the one that holds the keyboard focus.
 - `static MenuBarItem MenuBarItem(string title, Func<bool> isEnabled, params MenuEntry[] items)`: A top-level item of `UI.MenuBar` whose availability is tracked.
 - `static MenuBarItem MenuBarItem(string title, params MenuEntry[] items)`: A top-level item of `UI.MenuBar`.
 - `static MenuBarNode MenuBar(params MenuBarItem[] items)`: A horizontal bar of top-level menu items: WinUI's `MenuBar`.
-- `static MenuItemEntry MenuItem(string text, Action onClick, VectorPath icon, string accelerator, Func<bool> isEnabled)`: A menu item that runs an action when it is clicked or invoked from the keyboard; the menu then closes.
-- `static MenuSeparatorEntry MenuSeparator()`: A line between groups of menu entries.
+- `static MenuFlyoutItemEntry MenuFlyoutItem(string text, Action onClick, VectorPath icon, string accelerator, Func<bool> isEnabled)`: A menu item that runs an action when it is clicked or invoked from the keyboard; the menu then closes.
+- `static MenuFlyoutSeparatorEntry MenuFlyoutSeparator()`: A line between groups of menu entries.
+- `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, VectorPath icon, Func<bool> isEnabled, params MenuEntry[] items)`: An entry with an icon that opens a submenu, enabled while `isEnabled` says so.
+- `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, VectorPath icon, params MenuEntry[] items)`: An entry with an icon that opens a submenu.
+- `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, params MenuEntry[] items)`: An entry that opens a submenu: under the pointer after a short rest, or with `Enter`, `Space` or the arrow pointing to the end.
 - `static PopupNode ShowPopup(Func<bool> when, Func<Node> content, PopupOptions options)`: Shows a popup while a condition holds: content of its own beside an anchor (the enclosing node, by default), on a surface that may extend past the window. It opens when the condition becomes true and is torn down, with its state, when it becomes false; see `Fuju.PopupNode` for focus, keyboard and dismissal.
-- `static RadioMenuItemEntry RadioMenuItem(string text, Func<bool> isSelected, Action select, VectorPath icon, string accelerator, Func<bool> isEnabled)`: A menu item of a group of which one is selected, bound as `RadioButton` is.
+- `static RadioMenuFlyoutItemEntry RadioMenuFlyoutItem(string text, Func<bool> isSelected, Action select, VectorPath icon, string accelerator, Func<bool> isEnabled)`: A menu item of a group of which one is selected, bound as `RadioButton` is.
 - `static RowLayout Row(params ReadOnlySpan<Node> children)`: A container that places its children from the start edge to the end edge: left to right, or right to left in mirrored layout.
-- `static ScrollNode Scroll(Node content, ScrollAxes axes)`: A scrolling container that shows its content through a clipped viewport. It scrolls where its own size is limited, so give it `.Grow()` in a column or a fixed size.
+- `static ScrollViewNode ScrollView(Node content, ScrollAxes axes)`: A scrolling container that shows its content through a clipped viewport. It scrolls where its own size is limited, so give it `.Grow()` in a column or a fixed size.
 - `static ShowNode Show(Func<bool> when, Func<Node> then, Func<Node> otherwise)`: Shows a subtree while a condition holds. It is created when the condition becomes true and destroyed, with its state, when it becomes false.
 - `static SpacerNode Spacer()`: An empty node that takes a row's or column's free space (a grow factor of one).
 - `static SplitPanelNode SplitPanel(Node start, Node end, Orientation orientation, float startMinimum, float endMinimum, Func<float> position, Action<float> setPosition)`: Two panes side by side (or one above the other) with a divider between them that the pointer drags and the keyboard moves; the start pane keeps its own size and the end pane takes the rest.
 - `static StackLayout Stack(params ReadOnlySpan<Node> children)`: A container that places its children on top of each other, later ones in front.
-- `static SubMenuEntry SubMenu(string text, VectorPath icon, Func<bool> isEnabled, params MenuEntry[] items)`: An entry with an icon that opens a submenu, enabled while `isEnabled` says so.
-- `static SubMenuEntry SubMenu(string text, VectorPath icon, params MenuEntry[] items)`: An entry with an icon that opens a submenu.
-- `static SubMenuEntry SubMenu(string text, params MenuEntry[] items)`: An entry that opens a submenu: under the pointer after a short rest, or with `Enter`, `Space` or the arrow pointing to the end.
-- `static TableColumn<T> TableColumn<T>(string header, Func<T, Node> cell, GridTrack? width)`: A column of `UI.Table`: its header, the node each row shows in it, and its width. Name the row's type in the cell's lambda, which is how the column learns it: `TableColumn("Name", (Order o) => Text(o.Name), Star)`.
-- `static TableNode<T, TKey> Table<T, TKey>(Func<IEnumerable<T>> rows, Func<T, TKey> key, params TableColumn<T>[] columns)`: A table: rows from a keyed source under a header of columns, creating only the rows and cells in or near view, so that it stays fast over hundreds of thousands of rows and dozens of columns.
+- `static TableViewColumn<T> TableViewColumn<T>(string header, Func<T, Node> cell, GridTrack? width)`: A column of `UI.TableView`: its header, the node each row shows in it, and its width. Name the row's type in the cell's lambda, which is how the column learns it: `TableViewColumn("Name", (Order o) => Text(o.Name), Star)`.
+- `static TableViewNode<T, TKey> TableView<T, TKey>(Func<IEnumerable<T>> rows, Func<T, TKey> key, params TableViewColumn<T>[] columns)`: A table: rows from a keyed source under a header of columns, creating only the rows and cells in or near view, so that it stays fast over hundreds of thousands of rows and dozens of columns.
 - `static TextEditorNode PasswordBox(Func<string> password, Action<string> onChanged)`: A password box: the text is shown as bullets (U+25CF), cannot be copied or cut, is moved through as one word, and input methods are told it is a password.
 - `static TextEditorNode PasswordBox(string password)`: A password box holding its own text.
 - `static TextEditorNode TextArea(Func<string> text, Action<string> onChanged)`: A multi-line text box that wraps its lines, bound two ways to a value. `Enter` inserts a line break.
@@ -4051,9 +4051,9 @@ Factory functions for asynchronous work: `Await`.
 - `static TextNode Text(string content)`: Text that does not change: one or more paragraphs, laid out as `Fuju.TextNode` describes.
 - `static TextSpan Span(Func<string> text)`: A span whose text follows a tracked function; the node lays out again when it changes.
 - `static TextSpan Span(string text)`: A span of fixed text, for `UI.Text`.
-- `static ToggleMenuItemEntry ToggleMenuItem(string text, Func<bool> isChecked, Action<bool> setChecked, VectorPath icon, string accelerator, Func<bool> isEnabled)`: A menu item with a check mark, bound as `Checkbox` is.
-- `static TreeNode<T, TKey> Tree<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, CancellationToken, Task<IEnumerable<T>>> loadChildren, Func<T, Node> content, Func<T, bool> hasChildren)`: A tree whose children are loaded asynchronously, the first time an item is expanded, with a progress ring under it meanwhile; see `UI.Tree`.
-- `static TreeNode<T, TKey> Tree<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, IEnumerable<T>> children, Func<T, Node> content, Func<T, bool> hasChildren)`: A tree: WinUI's `TreeView` over a keyed hierarchy, creating only the rows in or near view (a lazy list of the visible rows, `Fuju.HierarchyListNode`), so that it stays fast over millions of items.
+- `static ToggleMenuFlyoutItemEntry ToggleMenuFlyoutItem(string text, Func<bool> isChecked, Action<bool> setChecked, VectorPath icon, string accelerator, Func<bool> isEnabled)`: A menu item with a check mark, bound as `CheckBox` is.
+- `static TreeViewNode<T, TKey> TreeView<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, CancellationToken, Task<IEnumerable<T>>> loadChildren, Func<T, Node> content, Func<T, bool> hasChildren)`: A tree whose children are loaded asynchronously, the first time an item is expanded, with a progress ring under it meanwhile; see `UI.TreeView`.
+- `static TreeViewNode<T, TKey> TreeView<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, IEnumerable<T>> children, Func<T, Node> content, Func<T, bool> hasChildren)`: A tree: WinUI's `TreeView` over a keyed hierarchy, creating only the rows in or near view (a lazy list of the visible rows, `Fuju.HierarchyListNode`), so that it stays fast over millions of items.
 - `static WindowNode ShowWindow(Func<bool> when, Window window, Action closed)`: Shows a desktop window while a condition holds: it opens when the condition becomes true and closes, with its tree, when it becomes false, when this node leaves the tree, or when the window that declares it closes. See `Fuju.WindowNode`.
 - `static WrapLayout Wrap(params ReadOnlySpan<Node> children)`: A container that places its children from the start edge and wraps them onto new lines when they no longer fit; `.Orientation(Orientation.Vertical)` flows top to bottom instead.
 

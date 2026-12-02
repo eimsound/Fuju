@@ -86,10 +86,10 @@ public sealed class PopupAccessTests
     public void BoundsInWindowFollowScrollingAndRightToLeftLayout()
     {
         StackLayout item = null!;
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         using var ui = UITest.Mount(() => Column(
             Stack().Height(10),
-            scroll = Scroll(Column(Stack().Height(200), item = Stack().Width(40).Height(20))).Height(100)), new Size(300, 300));
+            scroll = ScrollView(Column(Stack().Height(200), item = Stack().Width(40).Height(20))).Height(100)), new Size(300, 300));
 
         Assert.AreEqual(new Rect(0, 210, 40, 20), item.BoundsInWindow);
         Assert.AreEqual(UITest.BoundsOf(item), item.BoundsInWindow);

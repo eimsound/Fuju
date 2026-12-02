@@ -33,7 +33,7 @@ public class FluentPopupPresenter : PopupPresenter
     /// <inheritdoc/>
     public override Node Flyout(Node content)
     {
-        ScrollNode scroll = UI.Scroll(UI.Stack(content).Padding(16, 15, 16, 17));
+        ScrollViewNode scroll = UI.ScrollView(UI.Stack(content).Padding(16, 15, 16, 17));
         scroll.Focusable(false);
         return UI.Stack(scroll).Style(FlyoutStyles.Presenter).MinWidth(96).MaxWidth(456).MinHeight(40).MaxHeight(758);
     }
@@ -58,7 +58,7 @@ public class FluentPopupPresenter : PopupPresenter
 public class FluentMenuPresenter : MenuPresenter
 {
     /// <inheritdoc/>
-    public override Node Surface(ScrollNode scroll, ColumnLayout entries)
+    public override Node Surface(ScrollViewNode scroll, ColumnLayout entries)
     {
         entries.Padding(0, 2, 0, 2); // Source: MenuFlyoutPresenter's padding, 2 above and below.
         return UI.Stack(scroll).Style(MenuStyles.Presenter).MinWidth(96).MinHeight(32); // Source: MenuFlyoutThemeMinWidth 96, MenuFlyoutPresenter's MinHeight 32.

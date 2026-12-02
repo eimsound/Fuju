@@ -235,10 +235,10 @@ public sealed partial class TodoList : Component
 
     protected override Node Build() =>
         Column(
-            Checkbox("Hide done", () => HideDone, v => HideDone = v),
+            CheckBox("Hide done", () => HideDone, v => HideDone = v),
             For(() => Items.Where(item => !HideDone || !item.Done),
                 key: item => item.Id,
-                template: item => Checkbox(item.Title, () => item.Done, v => item.Done = v))
+                template: item => CheckBox(item.Title, () => item.Done, v => item.Done = v))
         );
 }
 ```

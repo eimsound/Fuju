@@ -47,7 +47,7 @@ public static class ThemeColors
     // Source: WinUI's TextOnAccentFillColorSelectedText.
     public static readonly ColorToken SelectionForeground = ColorToken.Define(Color.Argb(0xFFFFFFFF), Color.Argb(0xFFFFFFFF), HighContrastRole.WindowText);
 
-    /// <summary>A link in text (<c>UI.Link</c>): a shade of the accent colour, WindowText in high contrast.</summary>
+    /// <summary>A link in text (<c>UI.Hyperlink</c>): a shade of the accent colour, WindowText in high contrast.</summary>
     // Source: WinUI's Hyperlink, AccentTextFillColorPrimary.
     public static readonly ColorToken Link = ColorToken.DefineAccent(AccentShade.Dark2, AccentShade.Light3, HighContrastRole.WindowText);
 

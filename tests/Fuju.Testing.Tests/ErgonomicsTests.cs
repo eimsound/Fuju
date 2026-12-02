@@ -68,7 +68,7 @@ public sealed class ErgonomicsTests
                 column.Add(Text("Row " + i).Height(30));
             last = Button("Last", () => clicks++);
             column.Add(last);
-            return Scroll(column).Height(200);
+            return ScrollView(column).Height(200);
         }, new Size(300, 200));
 
         Assert.IsGreaterThan(200f, UITest.BoundsOf(last).Y, "below the fold to start with");

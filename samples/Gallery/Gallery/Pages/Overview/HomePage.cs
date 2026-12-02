@@ -37,7 +37,7 @@ public sealed class HomePage : Component
         for (int i = 0; i < pages.Length; i++)
         {
             string id = pages[i].Id;
-            links[i * 2] = Link(pages[i].Title, () => state.Navigate(id));
+            links[i * 2] = Hyperlink(pages[i].Title, () => state.Navigate(id));
             if (i < pages.Length - 1)
                 links[i * 2 + 1] = Span(" · ");
         }

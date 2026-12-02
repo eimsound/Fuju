@@ -35,14 +35,14 @@ public sealed partial class IconNode
     }
 }
 
-internal sealed partial class LinkNode
+internal sealed partial class HyperlinkNode
 {
     // A link inside a text: clickable, named by its span's text.
     /// <inheritdoc/>
     protected internal override SemanticRole SemanticRoleHint => SemanticRole.Link;
 
     /// <inheritdoc/>
-    protected internal override void DescribeSemantics(SemanticsBuilder semantics) => semantics.Name(LinkSpan.Text);
+    protected internal override void DescribeSemantics(SemanticsBuilder semantics) => semantics.Name(HyperlinkSpan.Text);
 }
 
 internal sealed partial class TextFieldButton

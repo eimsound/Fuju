@@ -50,7 +50,7 @@ public sealed partial class AccessibilityChurnTests
             return Column(
                 anchor,
                 ShowPopup(() => model.Step % 4 >= 2, () => Column(Button("Popup item", () => { })).Role(SemanticRole.Menu), new PopupOptions { Anchor = anchor, LightDismiss = false }),
-                Checkbox("Agree", () => model.Agree, v => model.Agree = v),
+                CheckBox("Agree", () => model.Agree, v => model.Agree = v),
                 Show(() => model.Step % 3 != 0, () => label),
                 TextField(() => model.Text, v => model.Text = v).LabelledBy(label),
                 For(() => model.Items, i => i, i => Button("Item " + i.ToString(CultureInfo.InvariantCulture), () => { })),

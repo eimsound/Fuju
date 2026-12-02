@@ -100,7 +100,7 @@ public sealed class StatusItemTests
                 item.OnClicked();
                 Assert.AreEqual(1, events.Activations, "without a menu, a click activates");
 
-                MenuEntry[] entries = [MenuItem("Open", () => { }), MenuSeparator(), MenuItem("Quit", () => { })];
+                MenuEntry[] entries = [MenuFlyoutItem("Open", () => { }), MenuFlyoutSeparator(), MenuFlyoutItem("Quit", () => { })];
                 item.SetMenu(entries);
                 nint menu = Msg.Id(item.Item, Sel.Menu);
                 Assert.AreNotEqual(0, menu);
@@ -111,7 +111,7 @@ public sealed class StatusItemTests
                 item.OnClicked();
                 Assert.AreEqual(1, events.Activations, "with a menu, a click opens it and activates nothing");
 
-                item.SetMenu([MenuItem("Show", () => { })]);
+                item.SetMenu([MenuFlyoutItem("Show", () => { })]);
                 Assert.AreEqual(1, Msg.Int(Msg.Id(item.Item, Sel.Menu), MacMenu.Sel.NumberOfItems), "a new menu replaces the old");
 
                 item.SetToolTip(null);

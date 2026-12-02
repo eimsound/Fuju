@@ -42,7 +42,7 @@ public enum ScrollAlignment : byte
 }
 
 /// <summary>
-/// The base of scrolling containers: <see cref="ScrollNode"/> and the lazy list
+/// The base of scrolling containers: <see cref="ScrollViewNode"/> and the lazy list
 /// (<see cref="ListNode"/>). It owns the scroll offset and extents, reacts to the wheel, the
 /// trackpad and the keyboard, and shows scroll bars.
 /// </summary>

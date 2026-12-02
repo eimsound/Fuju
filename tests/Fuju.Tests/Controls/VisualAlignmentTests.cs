@@ -51,7 +51,7 @@ public sealed class VisualAlignmentTests
         InfoBarNode bar = null!;
 
         using var ui = Harness.Open(() => Column(
-            cb = Checkbox("Check", () => check, v => check = v),
+            cb = CheckBox("Check", () => check, v => check = v),
             rb = RadioButton("Radio", () => radio == 0, () => radio = 0),
             ts = ToggleSwitch(() => toggle, v => toggle = v),
             bar = (InfoBarNode)InfoBar(InfoBarSeverity.Informational, "Info", "Body")), width: 500, height: 300);
@@ -101,8 +101,8 @@ public sealed class VisualAlignmentTests
             disabledCombo = ComboBox(() => picked, v => picked = v, ["One", "Two"], placeholder: "Pick").Enabled(false),
             selectedCombo = ComboBox(() => selected, v => selected = v, ["VeryLongSelectedValue"]),
             menuBtn = Button("Menu").MenuFlyout([
-                MenuItem("Disabled", static () => { }, accelerator: "Ctrl+D", isEnabled: () => false),
-                SubMenu("More", MenuItem("Inner", static () => { }, isEnabled: () => subEnabled)),
+                MenuFlyoutItem("Disabled", static () => { }, accelerator: "Ctrl+D", isEnabled: () => false),
+                MenuFlyoutSubItem("More", MenuFlyoutItem("Inner", static () => { }, isEnabled: () => subEnabled)),
             ])), width: 400, height: 300);
 
         var disabledLabel = (TextNode)disabledCombo.Children[0].Children[0].Children[0];
@@ -145,7 +145,7 @@ public sealed class VisualAlignmentTests
         {
             ui.Click(ui.FindByText("Ask"));
             ui.RunAnimations();
-            var scroll = (ScrollNode)ui.Find(static n => n is ScrollNode && n.Parent is not StackLayout);
+            var scroll = (ScrollViewNode)ui.Find(static n => n is ScrollViewNode && n.Parent is not StackLayout);
             Assert.AreEqual(new Insets(0, 0, 0, 1), scroll.BorderWidths);
             Assert.AreEqual(new CornerRadii(7, 7, 0, 0), scroll.CornerRadii);
             Assert.AreEqual(default(Insets), ((ColumnLayout)scroll.Content).BorderWidths);
@@ -160,7 +160,7 @@ public sealed class VisualAlignmentTests
         {
             ui.Click(ui.FindByText("Ask"));
             ui.RunAnimations();
-            var scroll = (ScrollNode)ui.Find(static n => n is ScrollNode && n.Parent is not StackLayout);
+            var scroll = (ScrollViewNode)ui.Find(static n => n is ScrollViewNode && n.Parent is not StackLayout);
             Assert.AreEqual(default(Insets), scroll.BorderWidths);
             Assert.AreEqual(new CornerRadii(7, 7, 7, 7), scroll.CornerRadii);
         }

@@ -218,7 +218,7 @@ public sealed class SemanticTreeTests
         var level = new Signal<double>(30);
         var choice = new Signal<int>(1);
         using var h = Harness.Open(() => Column(
-            Checkbox("Agree", () => on.Value, v => on.Value = v),
+            CheckBox("Agree", () => on.Value, v => on.Value = v),
             Slider(() => level.Value, v => level.Value = v, 0, 100),
             RadioButtons(() => choice.Value, i => choice.Value = i, "One", "Two")), 600, 600);
         SemanticTree tree = Activate(h);
@@ -275,8 +275,8 @@ public sealed class SemanticTreeTests
     [TestMethod]
     public void BoundsFollowLayoutAndScrolling()
     {
-        ScrollNode? scroll = null;
-        using var h = Harness.Open(() => Column(Text("Top").Height(50), scroll = Scroll(Column(Text("A").Height(30), Button("Deep", () => { }).Height(30)).Padding(0, 100)).Height(80)).Padding(10), 300, 400);
+        ScrollViewNode? scroll = null;
+        using var h = Harness.Open(() => Column(Text("Top").Height(50), scroll = ScrollView(Column(Text("A").Height(30), Button("Deep", () => { }).Height(30)).Padding(0, 100)).Height(80)).Padding(10), 300, 400);
         SemanticTree tree = Activate(h);
         SemanticRecord view = FindElement(tree, SemanticRole.ScrollView);
         SemanticRecord deep = FindElement(tree, SemanticRole.Button, "Deep");

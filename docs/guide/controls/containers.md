@@ -7,7 +7,7 @@ bounded size. Every control with all of its options is shown in the [gallery](..
 
 ## Scrolling
 
-`Scroll(content)` shows its content through a clipped viewport and scrolls it with the wheel, the trackpad, the
+`ScrollView(content)` shows its content through a clipped viewport and scrolls it with the wheel, the trackpad, the
 keyboard and its scroll bars. It scrolls only where its own size is limited, so give it `.Grow()` in a column or a fixed
 size. The second argument chooses the axes: `ScrollAxes.Vertical` (the default), `Horizontal` or `Both`.
 
@@ -18,7 +18,7 @@ public sealed class LongPage : Component
     protected override Node Build()
     {
         Node end = Text("The end").TestId("end");
-        ScrollNode scroll = Scroll(Column(Text("The start"), Spacer().Height(2000), end)).Grow();
+        ScrollViewNode scroll = ScrollView(Column(Text("The start"), Spacer().Height(2000), end)).Grow();
         return Column(
             Row(
                 Button("Go to the end", () => Scroller.BringIntoView(end)),
@@ -31,7 +31,7 @@ public sealed class LongPage : Component
 ```
 <!-- endsnippet -->
 
-To move it from code, keep the `ScrollNode` that `Scroll` returns:
+To move it from code, keep the `ScrollViewNode` that `ScrollView` returns:
 
 - `ScrollTo(x, y)` and `ScrollBy(dx, dy)` jump; with `animate: true` they glide, over 5 ms per pixel of distance, at
   least 50 ms and at most one second (WinUI's `ScrollPresenter` default). Under reduced motion they jump.
@@ -81,9 +81,9 @@ public sealed class Contacts(List<string> names) : Component
 
 How it sizes, creates and destroys items is explained in [Layout](../layout.md#the-lazy-list).
 
-## Tabs
+## TabView
 
-`Tabs(...)` is a strip of tab headers above the selected tab's content: WinUI's `TabView`. Every tab gets the same width,
+`TabView(...)` is a strip of tab headers above the selected tab's content, as in WinUI. Every tab gets the same width,
 between 100 and 240 px; when they do not fit, the strip scrolls and shows scroll buttons at its ends.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Settings.cs#tabs -->
@@ -91,9 +91,9 @@ between 100 and 240 px; when they do not fit, the strip scrolls and shows scroll
 public sealed class Settings : Component
 {
     protected override Node Build() =>
-        Tabs(
-            Tab("General", () => new ClickCounter()),
-            Tab("Advanced", () => Text("Advanced settings")));
+        TabView(
+            TabViewItem("General", () => new ClickCounter()),
+            TabViewItem("Advanced", () => Text("Advanced settings")));
 }
 
 public sealed partial class ClickCounter : Component
@@ -109,20 +109,20 @@ public sealed partial class ClickCounter : Component
 **Only the selected tab's content exists.** When another tab is selected, the previous tab's whole subtree is
 destroyed, with its components and their state; selecting the tab again builds it anew. In the example, clicking
 "General" after "Advanced" shows "Clicked 0 times" again. State that must survive a tab switch belongs above the
-`Tabs`, in the component that builds them.
+`TabView`, in the component that builds them.
 
-`Tabs(tabs)` keeps its own selection, starting at the first tab; `Tabs(() => index, i => index = i, tabs)` binds it to
+`TabView(tabs)` keeps its own selection, starting at the first tab; `TabView(() => index, i => index = i, tabs)` binds it to
 your state. The strip is one `Tab` stop: the left and right arrows move between headers (mirrored in right-to-left
 layout), `Enter` or `Space` selects, `Control`+`Tab` and `Control`+`Shift`+`Tab` select the next and previous tab from
 anywhere inside the tabs, and `Control`+`F4` asks to close the selected one.
 
-`Tab(header, content, onClose)` with an `onClose` shows a close button. As in WinUI, closing does not remove the tab: it
+`TabViewItem(header, content, onClose)` with an `onClose` shows a close button. As in WinUI, closing does not remove the tab: it
 calls you, and you remove the tab from what you build the tabs from. The form above takes a fixed list, so for tabs
 that come and go use the keyed form below.
 
 ### Tabs over your own list
 
-`Tabs(items, key, tab, selected, select, move, add)` makes one tab per item of a tracked sequence, matched by key, as
+`TabView(items, key, tab, selected, select, move, add)` makes one tab per item of a tracked sequence, matched by key, as
 `For` does: when you add, remove or reorder items, the strip follows and the tabs that remain keep their headers.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Documents.cs#keyed-tabs -->
@@ -144,8 +144,8 @@ public sealed partial class Documents : Component
     public Documents() => SelectedId = 1;
 
     protected override Node Build() =>
-        Tabs(() => Open, d => d.Id,
-            d => Tab(d.Name, () => Text($"Editing {d.Name}"), onClose: () => Close(d)),
+        TabView(() => Open, d => d.Id,
+            d => TabViewItem(d.Name, () => Text($"Editing {d.Name}"), onClose: () => Close(d)),
             () => SelectedId, id => SelectedId = id,
             move: (d, index) => Open.Move(Open.IndexOf(d), index),
             add: () =>
@@ -224,7 +224,7 @@ public sealed partial class Options : Component
     [State] public partial bool Verbose { get; set; }
 
     protected override Node Build() =>
-        Expander("Advanced options", () => Checkbox("Verbose logging", () => Verbose, v => Verbose = v));
+        Expander("Advanced options", () => CheckBox("Verbose logging", () => Verbose, v => Verbose = v));
 }
 ```
 <!-- endsnippet -->

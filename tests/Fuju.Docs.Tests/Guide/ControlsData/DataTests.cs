@@ -34,14 +34,14 @@ public sealed class DataTests
     public void AHeaderClickSortsAscendingThenDescending()
     {
         using var ui = UITest.Mount(() => new Orders(ManyOrders(1_000)), new Size(600, 400));
-        var table = ui.Find<TableNode<Order, int>>();
+        var table = ui.Find<TableViewNode<Order, int>>();
 
         ui.Click(ui.FindByText("Quantity"));
-        Assert.AreEqual(TableSort.By(1), table.CurrentSort);
+        Assert.AreEqual(TableViewSort.By(1), table.CurrentSort);
         Assert.AreEqual(0, table.Rows[0].Quantity);
 
         ui.Click(ui.FindByText("Quantity"));
-        Assert.AreEqual(TableSort.By(1, descending: true), table.CurrentSort);
+        Assert.AreEqual(TableViewSort.By(1, descending: true), table.CurrentSort);
         Assert.AreEqual(999, table.Rows[0].Quantity);
     }
 
@@ -63,7 +63,7 @@ public sealed class DataTests
     public void AltAndAnArrowResizeTheCurrentColumn()
     {
         using var ui = UITest.Mount(() => new Orders(ManyOrders(10)), new Size(600, 400));
-        var table = ui.Find<TableNode<Order, int>>();
+        var table = ui.Find<TableViewNode<Order, int>>();
         Assert.AreEqual(120f, table.ColumnWidth(1));
 
         ui.Click(ui.FindAllContainingText("Customer 00000")[0]);
@@ -94,7 +94,7 @@ public sealed class DataTests
     public void TypingMovesToTheNextItemThatStartsWithIt()
     {
         using var ui = UITest.Mount(() => new FolderTree(Roots));
-        var tree = ui.Find<TreeNode<Folder, string>>();
+        var tree = ui.Find<TreeViewNode<Folder, string>>();
         ui.Tab();
         ui.Press(Key.FromCodePoint('s')); // Type-ahead reads key presses, not text input.
         Assert.AreEqual("src", tree.CurrentItem.Key);
@@ -110,7 +110,7 @@ public sealed class DataTests
         ui.Tab();
         ui.Press(Key.FromNamed(NamedKey.ArrowRight));
         Assert.AreEqual(1, loads);
-        var tree = ui.Find<TreeNode<string, string>>();
+        var tree = ui.Find<TreeViewNode<string, string>>();
         Assert.IsTrue(tree.Rows.IsLoading("/"), "a progress ring stands under it meanwhile");
 
         pending.SetResult(["/photos/", "/notes.txt"]);

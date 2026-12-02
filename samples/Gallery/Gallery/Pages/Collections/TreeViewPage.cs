@@ -5,10 +5,10 @@ using static Gallery.Examples;
 
 namespace Gallery.Pages;
 
-[GalleryPage("tree", "Tree", PageGroup.Collections, Icon = nameof(FluentIcons.TextBulletListTree20Regular),
+[GalleryPage("tree-view", "Tree view", PageGroup.Collections, Icon = nameof(FluentIcons.TextBulletListTree20Regular),
     Description = "WinUI's TreeView over a keyed hierarchy, creating only the rows in view: static or asynchronously loaded children, selection, expansion as application state, type-ahead and invoking an item.",
     Keywords = "tree treeview hierarchy folders expand collapse lazy load children")]
-public sealed partial class TreePage : Component
+public sealed partial class TreeViewPage : Component
 {
     protected override Node Build() => Column(
             Example<StaticTree>("tree-static", "A folder tree",
@@ -34,7 +34,7 @@ public sealed partial class TreePage : Component
     [
         new("src",
             new("Fuju",
-                new("Controls", new Entry("Button.cs"), new Entry("Slider.cs"), new Entry("Table.cs"), new Entry("Tree.cs")),
+                new("Controls", new Entry("Button.cs"), new Entry("Slider.cs"), new Entry("TableView.cs"), new Entry("TreeView.cs")),
                 new("Layout", new Entry("Grid.cs"), new Entry("Scroller.cs"), new Entry("Wrap.cs")),
                 new Entry("UI.cs")),
             new("Fuju.Apple", new Entry("MacWindow.cs"), new Entry("MetalRenderer.cs")),
@@ -57,7 +57,7 @@ public sealed partial class TreePage : Component
         [State] public partial string Opened { get; set; } = "Nothing opened yet.";
 
         protected override Node Build() => Column(
-            Tree(() => Folders, e => e.Name, e => e.IsFolder ? e.Children : null, Row)
+            TreeView(() => Folders, e => e.Name, e => e.IsFolder ? e.Children : null, Row)
                 .TypeAheadText(e => e.Name)
                 .OnItemInvoked(e => Opened = "Opened " + e.Name)
                 .Height(300)
@@ -82,7 +82,7 @@ public sealed partial class TreePage : Component
                 Button("Expand all", () => OpenFolders = AllFolders(Folders).ToHashSet()),
                 Button("Collapse all", () => OpenFolders = new HashSet<string>()))
                 .Gap(8),
-            Tree(() => Folders, e => e.Name, e => e.IsFolder ? e.Children : null, Row)
+            TreeView(() => Folders, e => e.Name, e => e.IsFolder ? e.Children : null, Row)
                 .Expanded(e => OpenFolders.Contains(e.Name), (e, open) =>
                 {
                     var next = new HashSet<string>(OpenFolders);
@@ -111,7 +111,7 @@ public sealed partial class TreePage : Component
         private static readonly Item[] Roots = [new("1", 0), new("2", 0), new("3", 0)];
 
         protected override Node Build() =>
-            Tree(() => Roots, i => i.Path,
+            TreeView(() => Roots, i => i.Path,
                     async (item, ct) =>
                     {
                         await Delay(500, ct); // A server's round trip.

@@ -330,7 +330,7 @@ internal sealed class ShownDialog : IAnimator
             content.Add(make() ?? throw new InvalidOperationException("A dialog's content was null."));
         content.Padding(24).FontSize(14).AlignItems(Align.Stretch).Grow();
 
-        ScrollNode scroll = UI.Scroll(content);
+        ScrollViewNode scroll = UI.ScrollView(content);
         scroll.Style(ContentDialogStyles.ContentArea);
         Node? commands = Commands();
         if (commands is not null)

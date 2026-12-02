@@ -7,7 +7,7 @@ namespace Fuju;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>SystemMenuBar.Set(MenuBarItem("File", MenuItem("Open…", Open, accelerator: "Ctrl+O")), ...)</c>
+/// <c>SystemMenuBar.Set(MenuBarItem("File", MenuFlyoutItem("Open…", Open, accelerator: "Ctrl+O")), ...)</c>
 /// </para>
 /// <para>
 /// The menus are described with the same entries as the drawn <see cref="UI.MenuBar(Fuju.MenuBarItem[])"/>. On macOS the

@@ -54,7 +54,7 @@ public static class Designs
     public static Node Editor() =>
         Column(
             Stack(Text("File")).Padding(8).TestId("file").MenuFlyout(
-                MenuItem("Open", () => { }),
-                MenuItem("Save", () => { }))
+                MenuFlyoutItem("Open", () => { }),
+                MenuFlyoutItem("Save", () => { }))
         ).Padding(16);
 }

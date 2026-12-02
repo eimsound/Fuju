@@ -42,7 +42,7 @@ the user had reached: the instance and every field of it are the same.
 - **The component keeps its instance**, so its state properties, its other fields and its constructor parameters
   keep their values.
 - **Every node inside it is new.** What lives in nodes rather than in your state starts again: the scroll offset of a
-  `Scroll`, the focus, the caret, a running animation, text typed into a field that is not bound to your state. Keep in
+  `ScrollView`, the focus, the caret, a running animation, text typed into a field that is not bound to your state. Keep in
   state what should survive.
 - **An edit outside any component** (a static helper that `Build()` calls, say) cannot be traced to one, so every
   mounted component is rebuilt.

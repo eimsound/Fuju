@@ -7,7 +7,7 @@ using static Fuju.UI;
 namespace Fuju.Tests.Controls;
 
 [TestClass]
-public sealed class TableTests
+public sealed class TableViewTests
 {
     [TestInitialize]
     public void Reset() => Scroller.ResetLatch();
@@ -22,30 +22,30 @@ public sealed class TableTests
         return orders;
     }
 
-    private static TableColumn<Order>[] WideColumns(int count)
+    private static TableViewColumn<Order>[] WideColumns(int count)
     {
-        var columns = new TableColumn<Order>[count];
+        var columns = new TableViewColumn<Order>[count];
         for (int c = 0; c < count; c++)
         {
             int column = c;
-            columns[c] = TableColumn("C" + c.ToString(CultureInfo.InvariantCulture),
+            columns[c] = TableViewColumn("C" + c.ToString(CultureInfo.InvariantCulture),
                 (Order o) => Text((o.Id + column).ToString(CultureInfo.InvariantCulture)), 100);
         }
 
         return columns;
     }
 
-    private static (Harness Ui, TableNode<Order, int> Table) Open(Func<TableNode<Order, int>> create, float width = 400, float height = 300)
+    private static (Harness Ui, TableViewNode<Order, int> Table) Open(Func<TableViewNode<Order, int>> create, float width = 400, float height = 300)
     {
-        TableNode<Order, int> table = null!;
+        TableViewNode<Order, int> table = null!;
         Harness ui = Harness.Open(() => Column((table = create()).Grow()).AlignItems(Align.Stretch), width, height);
         return (ui, table);
     }
 
-    private static List<TableRowNode> Rows(TableNode table) =>
+    private static List<TableRowNode> Rows(TableViewNode table) =>
         table.Body.Materialized.Select(m => (TableRowNode)m.Node).ToList();
 
-    private static TableRowNode RowOf(TableNode<Order, int> table, int id) =>
+    private static TableRowNode RowOf(TableViewNode<Order, int> table, int id) =>
         Rows(table).Single(r => ((Order)r.Item).Id == id);
 
     private static int[] CellColumns(TableLine line) =>
@@ -85,7 +85,7 @@ public sealed class TableTests
         Finish(ui);
     }
 
-    private static void ClickRow(Harness ui, TableNode<Order, int> table, int id, KeyModifiers modifiers = KeyModifiers.None, int clicks = 1) =>
+    private static void ClickRow(Harness ui, TableViewNode<Order, int> table, int id, KeyModifiers modifiers = KeyModifiers.None, int clicks = 1) =>
         ClickAt(ui, Window(RowOf(table, id), 30, 20), modifiers, clicks);
 
     // ---- Virtualisation ----
@@ -94,7 +94,7 @@ public sealed class TableTests
     public void OnlyTheRowsAndCellsInViewAreCreated()
     {
         List<Order> orders = Orders(100_000);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id, WideColumns(20)));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(20)));
         using (ui)
         {
             // 266 px of rows inside the 1 px border and under the 32 px header, 32 px each (WinUI's standard density),
@@ -126,7 +126,7 @@ public sealed class TableTests
     public void FrozenColumnsStayWhileTheOthersScroll()
     {
         List<Order> orders = Orders(100);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id, WideColumns(10)).FrozenColumns(1));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(10)).FrozenColumns(1));
         using (ui)
         {
             table.Rows.ScrollBy(250, 0);
@@ -143,7 +143,7 @@ public sealed class TableTests
     public void TheTableIsMirroredInRightToLeftLayout()
     {
         List<Order> orders = Orders(100);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id, WideColumns(10)).FrozenColumns(1));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(10)).FrozenColumns(1));
         using (ui)
         {
             ui.Host.Direction = LayoutDirection.RightToLeft;
@@ -162,8 +162,8 @@ public sealed class TableTests
     public void RowsCanBeAsHighAsTheirContent()
     {
         List<Order> orders = Orders(1000);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id,
-            TableColumn("Name", (Order o) => Stack(Text(o.Name)).Height(o.Id % 2 == 0 ? 30 : 60), 150)).RowHeight(float.NaN));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
+            TableViewColumn("Name", (Order o) => Stack(Text(o.Name)).Height(o.Id % 2 == 0 ? 30 : 60), 150)).RowHeight(float.NaN));
         using (ui)
         {
             Assert.IsTrue(float.IsNaN(table.Rows.FixedItemExtent), "The measured path.");
@@ -182,11 +182,11 @@ public sealed class TableTests
     public void ColumnsAreFixedAutoOrAShare()
     {
         List<Order> orders = Orders(5);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id,
-            TableColumn("Id", (Order o) => Text(o.Id.ToString(CultureInfo.InvariantCulture)), 60),
-            TableColumn("Name", (Order o) => Text(o.Name)),
-            TableColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), Star),
-            TableColumn("Region", (Order o) => Text(o.Region.ToString(CultureInfo.InvariantCulture)), 2 * Star)));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
+            TableViewColumn("Id", (Order o) => Text(o.Id.ToString(CultureInfo.InvariantCulture)), 60),
+            TableViewColumn("Name", (Order o) => Text(o.Name)),
+            TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), Star),
+            TableViewColumn("Region", (Order o) => Text(o.Region.ToString(CultureInfo.InvariantCulture)), 2 * Star)));
         using (ui)
         {
             Settle(ui);
@@ -203,9 +203,9 @@ public sealed class TableTests
     {
         var orders = Orders(1000);
         orders[500] = orders[500] with { Name = "A much longer name" };
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id,
-            TableColumn("Name", (Order o) => Text(o.Name)),
-            TableColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), Star)));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
+            TableViewColumn("Name", (Order o) => Text(o.Name)),
+            TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), Star)));
         using (ui)
         {
             Settle(ui);
@@ -225,9 +225,9 @@ public sealed class TableTests
     public void DraggingAHeaderEdgeResizesAndDoubleClickingFits()
     {
         List<Order> orders = Orders(10);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id,
-            TableColumn("Name", (Order o) => Text(o.Name), 150),
-            TableColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), Star)));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
+            TableViewColumn("Name", (Order o) => Text(o.Name), 150),
+            TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), Star)));
         using (ui)
         {
             ResizeGrip grip = All<ResizeGrip>(table).First();
@@ -241,7 +241,7 @@ public sealed class TableTests
             ui.Window.Move(at.X - 500, at.Y);
             ui.Window.Up(at.X - 500, at.Y);
             ui.Settle();
-            Assert.AreEqual(TableColumn<Order>.DefaultMinimumWidth, table.ColumnWidth(0), "Not below the minimum.");
+            Assert.AreEqual(TableViewColumn<Order>.DefaultMinimumWidth, table.ColumnWidth(0), "Not below the minimum.");
 
             ClickAt(ui, Window(All<ResizeGrip>(table).First(), 4, 10), clicks: 2);
             Assert.AreEqual(73, table.ColumnWidth(0), "Fitted to the widest cell in view: \"Order 0\" and its padding, not " + table.ColumnWidth(0).ToString(CultureInfo.InvariantCulture));
@@ -252,9 +252,9 @@ public sealed class TableTests
     public void ADisabledTableNeitherResizesNorSortsNorSelects()
     {
         List<Order> orders = Orders(10);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id,
-            TableColumn("Name", (Order o) => Text(o.Name), 150).SortBy(o => o.Name),
-            TableColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), Star)).SortRows().Enabled(false));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
+            TableViewColumn("Name", (Order o) => Text(o.Name), 150).SortBy(o => o.Name),
+            TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), Star)).SortRows().Enabled(false));
         using (ui)
         {
             ResizeGrip grip = All<ResizeGrip>(table).First();
@@ -265,7 +265,7 @@ public sealed class TableTests
             Finish(ui);
             Assert.AreEqual(150, table.ColumnWidth(0));
             Click(ui, All<TableHeaderCell>(table).Single(c => c.Column == 0));
-            Assert.AreEqual(TableSort.None, table.CurrentSort);
+            Assert.AreEqual(TableViewSort.None, table.CurrentSort);
             ClickRow(ui, table, 2);
             Assert.AreEqual(0, table.SelectedKeys.Count);
         }
@@ -275,7 +275,7 @@ public sealed class TableTests
     public void VerticalScrollingLeavesTheHeaderAlone()
     {
         List<Order> orders = Orders(1000);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id, WideColumns(6)));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(6)));
         using (ui)
         {
             ui.Window.Scroll(200, 200, 0, 15);
@@ -294,7 +294,7 @@ public sealed class TableTests
     public void AltWithTheArrowsResizesTheCurrentColumn()
     {
         List<Order> orders = Orders(10);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id, WideColumns(3)));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(3)));
         using (ui)
         {
             table.Focus();
@@ -313,27 +313,27 @@ public sealed class TableTests
     public void AHeaderClickReportsTheSortAndTheApplicationSorts()
     {
         List<Order> orders = Orders(10);
-        var sort = new Signal<TableSort>(TableSort.None);
-        var (ui, table) = Open(() => Table(() => sort.Value.Count == 0 ? orders : orders.OrderByDescending(o => o.Amount), o => o.Id,
-                TableColumn("Name", (Order o) => Text(o.Name), 150).Sortable(),
-                TableColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 150).Sortable())
+        var sort = new Signal<TableViewSort>(TableViewSort.None);
+        var (ui, table) = Open(() => TableView(() => sort.Value.Count == 0 ? orders : orders.OrderByDescending(o => o.Amount), o => o.Id,
+                TableViewColumn("Name", (Order o) => Text(o.Name), 150).Sortable(),
+                TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 150).Sortable())
             .Sort(() => sort.Value, s => sort.Value = s));
         using (ui)
         {
             TableHeaderCell amount = All<TableHeaderCell>(table).Single(c => c.Column == 1);
             Click(ui, amount);
-            Assert.AreEqual(TableSort.By(1), sort.Value);
+            Assert.AreEqual(TableViewSort.By(1), sort.Value);
             Assert.AreEqual(0, amount.SortState, "First in the sort, ascending, alone.");
             Click(ui, amount);
-            Assert.AreEqual(TableSort.By(1, descending: true), sort.Value);
+            Assert.AreEqual(TableViewSort.By(1, descending: true), sort.Value);
             Assert.AreEqual(2, amount.SortState);
             Click(ui, amount);
-            Assert.AreEqual(TableSort.None, sort.Value);
+            Assert.AreEqual(TableViewSort.None, sort.Value);
             Assert.AreEqual(-1, amount.SortState);
 
             Click(ui, amount);
             ClickAt(ui, UITest.CenterOf(All<TableHeaderCell>(table).Single(c => c.Column == 0)), KeyModifiers.Shift);
-            Assert.AreEqual(TableSort.By(1).ThenBy(0), sort.Value, "Shift adds a column.");
+            Assert.AreEqual(TableViewSort.By(1).ThenBy(0), sort.Value, "Shift adds a column.");
             Assert.AreEqual(1, amount.SortState, "First of several.");
             Assert.AreEqual((1 << 2) | 1, All<TableHeaderCell>(table).Single(c => c.Column == 0).SortState);
         }
@@ -343,10 +343,10 @@ public sealed class TableTests
     public void TheTableCanSortInMemoryStably()
     {
         List<Order> orders = Orders(1000);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id,
-                TableColumn("Name", (Order o) => Text(o.Name), 150).SortBy(o => o.Name, StringComparer.Ordinal),
-                TableColumn("Region", (Order o) => Text(o.Region.ToString(CultureInfo.InvariantCulture)), 100).SortBy(o => o.Region),
-                TableColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 100).SortBy(o => o.Amount))
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
+                TableViewColumn("Name", (Order o) => Text(o.Name), 150).SortBy(o => o.Name, StringComparer.Ordinal),
+                TableViewColumn("Region", (Order o) => Text(o.Region.ToString(CultureInfo.InvariantCulture)), 100).SortBy(o => o.Region),
+                TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 100).SortBy(o => o.Amount))
             .SortRows());
         using (ui)
         {
@@ -363,7 +363,7 @@ public sealed class TableTests
             Click(ui, All<TableHeaderCell>(table).Single(c => c.Column == 1));
             Click(ui, All<TableHeaderCell>(table).Single(c => c.Column == 1));
             Click(ui, All<TableHeaderCell>(table).Single(c => c.Column == 1));
-            Assert.AreEqual(TableSort.None, table.CurrentSort);
+            Assert.AreEqual(TableViewSort.None, table.CurrentSort);
             Assert.AreEqual(0, table.Rows[0].Id, "Unsorted: the source's order.");
         }
     }
@@ -375,7 +375,7 @@ public sealed class TableTests
     {
         List<Order> orders = Orders(100);
         var selected = new Signal<IReadOnlySet<int>>(new HashSet<int>());
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id, WideColumns(2))
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(2))
             .Selects(SelectionMode.Multiple, () => selected.Value, s => selected.Value = s));
         using (ui)
         {
@@ -400,7 +400,7 @@ public sealed class TableTests
     public void SingleAndNoSelection()
     {
         List<Order> orders = Orders(100);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id, WideColumns(2)));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(2)));
         using (ui)
         {
             ClickRow(ui, table, 2);
@@ -418,7 +418,7 @@ public sealed class TableTests
     {
         List<Order> orders = Orders(1000);
         T? Invoked = null;
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id, WideColumns(10))
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(10))
             .Selects(SelectionMode.Multiple).OnRowInvoked(o => Invoked = new T(o.Id)));
         using (ui)
         {
@@ -469,9 +469,9 @@ public sealed class TableTests
     public void TheHeaderIsReachedByTheKeyboardAndSorts()
     {
         List<Order> orders = Orders(10);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id,
-            TableColumn("Name", (Order o) => Text(o.Name), 150).SortBy(o => o.Name),
-            TableColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 150).SortBy(o => o.Amount)).SortRows());
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
+            TableViewColumn("Name", (Order o) => Text(o.Name), 150).SortBy(o => o.Name),
+            TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 150).SortBy(o => o.Amount)).SortRows());
         using (ui)
         {
             ui.Window.Tab();
@@ -481,7 +481,7 @@ public sealed class TableTests
             TableHeaderCell amount = All<TableHeaderCell>(table).Single(c => c.Column == 1);
             Assert.IsTrue(amount.ShowsFocus);
             PressKey(ui, NamedKey.Enter);
-            Assert.AreEqual(TableSort.By(1), table.CurrentSort);
+            Assert.AreEqual(TableViewSort.By(1), table.CurrentSort);
             Assert.AreEqual(0, table.Rows[0].Amount);
             PressKey(ui, NamedKey.ArrowDown);
             Assert.IsFalse(amount.ShowsFocus);
@@ -493,8 +493,8 @@ public sealed class TableTests
     public void TheColumnMenuIsAnExtensionPoint()
     {
         List<Order> orders = Orders(10);
-        TableColumnMenuEventArgs? asked = null;
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id, WideColumns(3)).OnColumnMenu(e => asked = e));
+        TableViewColumnMenuEventArgs? asked = null;
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(3)).OnColumnMenu(e => asked = e));
         using (ui)
         {
             ui.Window.Tab();
@@ -517,7 +517,7 @@ public sealed class TableTests
         // Without a handler, a secondary click on a header is left to whatever else wants it.
         bool context = false;
         List<Order> few = Orders(3);
-        var (ui2, _) = Open(() => Table(() => few, o => o.Id, WideColumns(3)).OnContextRequested(_ => context = true));
+        var (ui2, _) = Open(() => TableView(() => few, o => o.Id, WideColumns(3)).OnContextRequested(_ => context = true));
         using (ui2)
         {
             SecondaryClick(ui2, ui2.All<TableHeaderCell>()[0]);
@@ -538,9 +538,9 @@ public sealed class TableTests
     public void ACellCanHoldATextFieldThatKeepsItsFocusWhileScrolledAway()
     {
         List<Order> orders = Orders(1000);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id,
-            TableColumn("Name", (Order o) => TextField(o.Name), 150),
-            TableColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 150)));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
+            TableViewColumn("Name", (Order o) => TextField(o.Name), 150),
+            TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 150)));
         using (ui)
         {
             TextEditorNode field = All<TextEditorNode>(RowOf(table, 1)).Single();
@@ -558,9 +558,9 @@ public sealed class TableTests
     public void ATextFieldInACellKeepsItsKeysAndTheTableKeepsItsNavigation()
     {
         List<Order> orders = Orders(50);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id,
-            TableColumn("Name", (Order o) => TextField(o.Name), 150),
-            TableColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 150)));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
+            TableViewColumn("Name", (Order o) => TextField(o.Name), 150),
+            TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 150)));
         using (ui)
         {
             TextEditorNode field = All<TextEditorNode>(RowOf(table, 1)).Single();
@@ -581,7 +581,7 @@ public sealed class TableTests
     public void ScrollingReplaysTheSameFramesAsAFullRepaint()
     {
         List<Order> orders = Orders(10_000);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id, WideColumns(12)).FrozenColumns(1).Selects(SelectionMode.Multiple));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(12)).FrozenColumns(1).Selects(SelectionMode.Multiple));
         using (ui)
         {
             ClickRow(ui, table, 3);
@@ -609,7 +609,7 @@ public sealed class TableTests
     public void ScrollingATableAllocatesNothingOnceWarm()
     {
         List<Order> orders = Orders(100_000);
-        var (ui, table) = Open(() => Table(() => orders, o => o.Id, WideColumns(20)).FrozenColumns(1));
+        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(20)).FrozenColumns(1));
         using (ui)
         {
             // Within the materialised rows and cells: down and back by 10 px, across and back by 10 px.

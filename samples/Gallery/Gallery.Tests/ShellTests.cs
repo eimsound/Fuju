@@ -248,7 +248,7 @@ public sealed class ShellTests
         {
             NavigationPane pane = ui.Find<NavigationPane>();
             Node nav = ui.FindByTestId("navigation");
-            ScrollNode scroll = (ScrollNode)ui.FindAll(n => Inside(n, nav) && n is ScrollNode)[0];
+            ScrollViewNode scroll = (ScrollViewNode)ui.FindAll(n => Inside(n, nav) && n is ScrollViewNode)[0];
             Assert.IsGreaterThan(100f, scroll.MaxScrollOffset.Y, "navigation pane should overflow vertically");
 
             // Start an animation downward, then scroll the pane up mid-flight.
@@ -287,7 +287,7 @@ public sealed class ShellTests
         {
             NavigationPane pane = ui.Find<NavigationPane>();
             Node nav = ui.FindByTestId("navigation");
-            ScrollNode scroll = (ScrollNode)ui.FindAll(n => Inside(n, nav) && n is ScrollNode)[0];
+            ScrollViewNode scroll = (ScrollViewNode)ui.FindAll(n => Inside(n, nav) && n is ScrollViewNode)[0];
 
             scroll.ScrollBy(0, 60);
             ui.RunUntilIdle();

@@ -11,7 +11,7 @@ public sealed class ContainersTests
     public void TheButtonsScrollToTheEndAndBack()
     {
         using var ui = UITest.Mount(() => new LongPage(), new Size(400, 300));
-        ScrollNode scroll = ui.Find<ScrollNode>();
+        ScrollViewNode scroll = ui.Find<ScrollViewNode>();
 
         ui.Click(ui.FindByText("Go to the end"));
         Assert.AreEqual(scroll.MaxScrollOffset.Y, scroll.ScrollOffset.Y, "the last line is brought into view");
@@ -26,7 +26,7 @@ public sealed class ContainersTests
     public void ScrollBarsFollowTheSystemsAlwaysShowSetting()
     {
         using var ui = UITest.Mount(() => new LongPage(), new Size(400, 300));
-        ScrollNode scroll = ui.Find<ScrollNode>();
+        ScrollViewNode scroll = ui.Find<ScrollViewNode>();
         Assert.IsFalse(scroll.VerticalBar!.IsAlwaysShown, "bars hide by default");
 
         ui.Appearance = ui.Appearance with { ScrollBars = ScrollBarMode.AlwaysShown };
@@ -56,7 +56,7 @@ public sealed class ContainersTests
         Documents documents = ui.Find<Documents>();
         ui.FindByText("Editing Notes");
 
-        ui.Click(ui.Find<KeyedTabsNode<Document, int>>().AddButton!);
+        ui.Click(ui.Find<KeyedTabViewNode<Document, int>>().AddButton!);
         Assert.HasCount(3, documents.Open);
         ui.FindByText("Editing Untitled");
 

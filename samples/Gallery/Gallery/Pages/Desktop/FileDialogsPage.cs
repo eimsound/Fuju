@@ -91,8 +91,8 @@ public sealed partial class FileDialogsPage : Component
         protected override Node Build() => Column(
                 Button("File", () => { })
                     .MenuFlyout(
-                        MenuItem("Open…", () => _ = OpenAsync(), accelerator: "Ctrl+O"),
-                        MenuItem("Save as…", () => _ = SaveAsync()))
+                        MenuFlyoutItem("Open…", () => _ = OpenAsync(), accelerator: "Ctrl+O"),
+                        MenuFlyoutItem("Save as…", () => _ = SaveAsync()))
                     .TestId("file-dialogs-menu-button"),
                 Text(() => Result).Wrap().Color(FluentColors.TextFillColorSecondary).TestId("file-dialogs-menu-result"))
             .Gap(12);

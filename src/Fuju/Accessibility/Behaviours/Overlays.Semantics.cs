@@ -96,16 +96,16 @@ public abstract partial class MenuEntry : ISemanticBehaviour
     {
         switch (this)
         {
-            case MenuSeparatorEntry:
+            case MenuFlyoutSeparatorEntry:
                 semantics.Role(SemanticRole.Splitter).Orientation(Orientation.Horizontal);
                 return;
-            case ToggleMenuItemEntry toggle:
+            case ToggleMenuFlyoutItemEntry toggle:
                 semantics.Role(SemanticRole.MenuItemCheckBox).Toggled(toggle.IsChecked());
                 break;
-            case RadioMenuItemEntry radio:
+            case RadioMenuFlyoutItemEntry radio:
                 semantics.Role(SemanticRole.MenuItemRadio).Toggled(radio.IsSelected());
                 break;
-            case SubMenuEntry:
+            case MenuFlyoutSubItemEntry:
                 semantics.Role(SemanticRole.MenuItem).HasPopup(PopupKind.Menu);
                 if (PopupNode.FindAttached<MenuLevel.SubMenu>(semantics.Node) is { } subMenu)
                 {
@@ -128,7 +128,7 @@ public abstract partial class MenuEntry : ISemanticBehaviour
 
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)
     {
-        if (this is SubMenuEntry && PopupNode.FindAttached<MenuLevel.SubMenu>(node) is { } subMenu)
+        if (this is MenuFlyoutSubItemEntry && PopupNode.FindAttached<MenuLevel.SubMenu>(node) is { } subMenu)
         {
             switch (request.Action)
             {

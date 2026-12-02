@@ -149,7 +149,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     private readonly Func<TKey, int> _indexOfKey;
 
     private readonly Scope? _ownerScope;
-    private readonly ScrollNode _scroll;
+    private readonly ScrollViewNode _scroll;
     private readonly GridSurface _surface;
 
     private readonly List<T> _items = [];
@@ -208,7 +208,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         _ownerScope = Scope.Current;
 
         _surface = new GridSurface(this);
-        _scroll = UI.Scroll(_surface, ScrollAxes.Vertical)
+        _scroll = UI.ScrollView(_surface, ScrollAxes.Vertical)
             .Role(SemanticRole.GenericContainer)
             .Focusable(false);
         AddChild(_scroll);
@@ -244,7 +244,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
     private int Count => Get(ref _sourceVersion) >= 0 ? _items.Count : 0;
 
-    internal ScrollNode Scroll => _scroll;
+    internal ScrollViewNode Scroll => _scroll;
 
     internal bool IsKeySelected(TKey k) => _selection.Contains(k);
 

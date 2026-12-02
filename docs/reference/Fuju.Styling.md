@@ -7,8 +7,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`StateTokens`](#statetokens) | A colour token for each of the four interaction states of one part of a control. |
 | [`Style`](#style) | A set of visual properties, each a value or a theme token, with optional state layers and transitions. Used in two ways: as the overrides of a state style, written in place (`.Hover(s => s.Background(...))`), and as a shared, named style built once and applied to many nodes with `.Style(...)`, which is how controls get their look (see `ButtonStyles`). |
 | [`StyleProperties`](#styleproperties) | The properties a `Styling.Style` can set, as flags: for transitions and for state styles. |
-| [`TableStyles`](#tablestyles) | The looks of `UI.Table`'s rows, cells and header: WinUI's `TableView` (`controls/dev/TableView/TableView.xaml`) and its `TabularSurface*` brushes (`controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml`), whose light and dark values are the WinUI tokens named in that file's comments; see `FluentTokens.md`, "Data controls". |
-| [`TreeStyles`](#treestyles) | The looks of `UI.Tree`'s items, from WinUI's `TreeView_themeresources.xaml`. |
+| [`TableViewStyles`](#tableviewstyles) | The looks of `UI.TableView`'s rows, cells and header: WinUI's `TableView` (`controls/dev/TableView/TableView.xaml`) and its `TabularSurface*` brushes (`controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml`), whose light and dark values are the WinUI tokens named in that file's comments; see `FluentTokens.md`, "Data controls". |
+| [`TreeViewStyles`](#treeviewstyles) | The looks of `UI.TreeView`'s items, from WinUI's `TreeView_themeresources.xaml`. |
 
 ## StateTokens
 
@@ -119,11 +119,11 @@ The properties a `Styling.Style` can set, as flags: for transitions and for stat
 - `Translation`: The translation of the node and its subtree, applied when painting.
 
 
-## TableStyles
+## TableViewStyles
 
-`static class TableStyles`
+`static class TableViewStyles`
 
-The looks of `UI.Table`'s rows, cells and header: WinUI's `TableView` (`controls/dev/TableView/TableView.xaml`) and its `TabularSurface*` brushes (`controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml`), whose light and dark values are the WinUI tokens named in that file's comments; see `FluentTokens.md`, "Data controls".
+The looks of `UI.TableView`'s rows, cells and header: WinUI's `TableView` (`controls/dev/TableView/TableView.xaml`) and its `TabularSurface*` brushes (`controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml`), whose light and dark values are the WinUI tokens named in that file's comments; see `FluentTokens.md`, "Data controls".
 
 **Fields**
 
@@ -142,18 +142,18 @@ The looks of `UI.Table`'s rows, cells and header: WinUI's `TableView` (`controls
 
 **Properties**
 
-- `static ColorToken SelectionIndicator { get; }`: The selection indicator at rest: `TableStyles.SelectionOutline`'s resting colour.
+- `static ColorToken SelectionIndicator { get; }`: The selection indicator at rest: `TableViewStyles.SelectionOutline`'s resting colour.
 - `static Style Header { get; }`: A header cell of a column that does not sort: WinUI keeps it in its `Normal` state.
 - `static Style HeaderSortable { get; }`: A header cell of a sortable column.
-- `static Style Row { get; }`: A row: the text colours per state; the row draws its backplate and outline itself (`TableStyles.RowBackground`).
+- `static Style Row { get; }`: A row: the text colours per state; the row draws its backplate and outline itself (`TableViewStyles.RowBackground`).
 - `static Style RowSelected { get; }`: A selected row.
 
 
-## TreeStyles
+## TreeViewStyles
 
-`static class TreeStyles`
+`static class TreeViewStyles`
 
-The looks of `UI.Tree`'s items, from WinUI's `TreeView_themeresources.xaml`.
+The looks of `UI.TreeView`'s items, from WinUI's `TreeView_themeresources.xaml`.
 
 **Fields**
 

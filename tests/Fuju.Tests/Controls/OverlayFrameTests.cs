@@ -50,7 +50,7 @@ public sealed class OverlayFrameTests
     {
         StackLayout button = null!;
         using var ui = Harness.Open(() => Column(button = Button("Menu").MenuFlyout(
-            MenuItem("One", () => { }, Glyphs.Add, "Ctrl+1"), MenuItem("Two", () => { }), MenuSeparator(), MenuItem("Three", () => { }))), 400, 400);
+            MenuFlyoutItem("One", () => { }, Glyphs.Add, "Ctrl+1"), MenuFlyoutItem("Two", () => { }), MenuFlyoutSeparator(), MenuFlyoutItem("Three", () => { }))), 400, 400);
         ui.Window.Click(button);
         ui.Pump();
         TestPopup popup = ui.Window.Popups[0];

@@ -16,7 +16,7 @@ public static partial class UI
     /// </summary>
     /// <param name="rows">The tracked sequence of rows, as for <c>List</c>; it may be a LINQ query.</param>
     /// <param name="key">Identifies a row across changes; keys must be unique. Selection is by key.</param>
-    /// <param name="columns">The columns, from the start edge: <c>TableColumn("Name", (Order o) =&gt; Text(o.Name), Star)</c>.</param>
+    /// <param name="columns">The columns, from the start edge: <c>TableViewColumn("Name", (Order o) =&gt; Text(o.Name), Star)</c>.</param>
     /// <remarks>
     /// <para>
     /// <b>Layout.</b> WinUI's <c>TableView</c> at its standard density: a 1 px border rounded 4 px, the header row
@@ -49,7 +49,7 @@ public static partial class UI
     /// row (SelectionItem; its index in the whole source); each cell a grid item (row, column, its column header).
     /// </para>
     /// </remarks>
-    public static TableNode<T, TKey> Table<T, TKey>(Func<IEnumerable<T>> rows, Func<T, TKey> key, params TableColumn<T>[] columns)
+    public static TableViewNode<T, TKey> TableView<T, TKey>(Func<IEnumerable<T>> rows, Func<T, TKey> key, params TableViewColumn<T>[] columns)
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -57,14 +57,14 @@ public static partial class UI
         ArgumentNullException.ThrowIfNull(columns);
         if (columns.Length == 0)
             throw new ArgumentException("A table needs at least one column.", nameof(columns));
-        return new TableNode<T, TKey>(rows, key, columns);
+        return new TableViewNode<T, TKey>(rows, key, columns);
     }
 }
 
 /// <summary>What a request for a column's menu carries; see <c>.OnColumnMenu(…)</c>.</summary>
-public sealed class TableColumnMenuEventArgs
+public sealed class TableViewColumnMenuEventArgs
 {
-    internal TableColumnMenuEventArgs(int column, Node header, bool byKeyboard)
+    internal TableViewColumnMenuEventArgs(int column, Node header, bool byKeyboard)
     {
         Column = column;
         Header = header;
@@ -85,7 +85,7 @@ public sealed class TableColumnMenuEventArgs
 }
 
 /// <summary>The non-generic part of a table, for its internal parts and for accessibility.</summary>
-public abstract class TableNode : Node
+public abstract class TableViewNode : Node
 {
     /// <summary>
     /// The header row's height: WinUI's <c>TableViewHeaderCellPaddingMedium</c> (12,6,12,6) around a 20 px line of the
@@ -108,7 +108,7 @@ public abstract class TableNode : Node
     /// <summary>What <c>Shift</c> multiplies <see cref="ResizeStep"/> by: WinUI's <c>ResizeGripper</c> <c>c_largeIncrementMultiplier</c>.</summary>
     public const float ResizeLargeStepFactor = 4;
 
-    private protected TableNode()
+    private protected TableViewNode()
     {
     }
 
@@ -173,13 +173,13 @@ public abstract class TableNode : Node
     internal float CrossOffset => Body.CrossOffsetUntracked;
 }
 
-/// <summary>A table; see <see cref="UI.Table{T, TKey}"/>.</summary>
+/// <summary>A table; see <see cref="UI.TableView{T, TKey}"/>.</summary>
 /// <typeparam name="T">The rows' type.</typeparam>
 /// <typeparam name="TKey">The rows' key type.</typeparam>
-public sealed class TableNode<T, TKey> : TableNode
+public sealed class TableViewNode<T, TKey> : TableViewNode
     where TKey : notnull
 {
-    private readonly TableColumn<T>[] _columns;
+    private readonly TableViewColumn<T>[] _columns;
     private readonly TableColumnLayout _layout;
     private readonly Func<IEnumerable<T>> _source;
     private readonly Func<T, TKey> _key;
@@ -190,14 +190,14 @@ public sealed class TableNode<T, TKey> : TableNode
     private readonly Func<TKey, int> _indexOf;
 
     // Sorting: the request (bound or kept here) and whether the table orders the rows itself.
-    private Func<TableSort> _sort;
-    private Action<TableSort> _setSort;
-    private readonly Signal<TableSort> _ownSort = new(TableSort.None);
+    private Func<TableViewSort> _sort;
+    private Action<TableViewSort> _setSort;
+    private readonly Signal<TableViewSort> _ownSort = new(TableViewSort.None);
     private readonly Signal<bool> _sortsRows = new(false);
     private readonly List<T> _sortInput = [];
     private readonly List<T> _sortOutput = [];
     private int[] _permutation = [];
-    private TableSort? _presentedSort;
+    private TableViewSort? _presentedSort;
     private int[] _scratch = [];
 
     // The current cell: tracked, so that rows show the focus visual on it.
@@ -216,11 +216,11 @@ public sealed class TableNode<T, TKey> : TableNode
     private bool _measuringList;
 
     private Action<T>? _invoked;
-    private Action<TableColumnMenuEventArgs>? _menu;
+    private Action<TableViewColumnMenuEventArgs>? _menu;
 
-    internal TableNode(Func<IEnumerable<T>> rows, Func<T, TKey> key, TableColumn<T>[] columns)
+    internal TableViewNode(Func<IEnumerable<T>> rows, Func<T, TKey> key, TableViewColumn<T>[] columns)
     {
-        _columns = (TableColumn<T>[])columns.Clone();
+        _columns = (TableViewColumn<T>[])columns.Clone();
         _source = rows;
         _key = key;
         int n = _columns.Length;
@@ -255,15 +255,15 @@ public sealed class TableNode<T, TKey> : TableNode
         input.Focusability = Focusability.Focusable;
         NodeInput.AddBehaviorKeyDown(this, OnKey);
         Interaction.AddFollower(_header); // Told when the table's focus state changes.
-        Interaction.Semantics = new TableSemantics(this);
-        Binding<int>.Start(this, () => Get(ref _columnsVersion), static (n, _) => ((TableNode<T, TKey>)n).ApplyColumnGrowth());
+        Interaction.Semantics = new TableViewSemantics(this);
+        Binding<int>.Start(this, () => Get(ref _columnsVersion), static (n, _) => ((TableViewNode<T, TKey>)n).ApplyColumnGrowth());
     }
 
     /// <inheritdoc/>
     public override int ColumnCount => _columns.Length;
 
     /// <summary>The columns.</summary>
-    public ReadOnlySpan<TableColumn<T>> TableColumns => _columns;
+    public ReadOnlySpan<TableViewColumn<T>> TableColumns => _columns;
 
     /// <summary>The list of rows inside the table: its scroll position, visible range and materialised rows.</summary>
     public ListNode<T, TKey> Rows => _list;
@@ -305,7 +305,7 @@ public sealed class TableNode<T, TKey> : TableNode
     public IReadOnlySet<TKey> SelectedKeys => _selection.Keys;
 
     /// <summary>The sort the table shows (and applies, with <c>.SortRows()</c>); tracked.</summary>
-    public TableSort CurrentSort => _sort() ?? TableSort.None;
+    public TableViewSort CurrentSort => _sort() ?? TableViewSort.None;
 
     /// <summary>Whether the table orders the rows itself by the columns' sort keys.</summary>
     public bool SortsRows => Reactive.Untracked(() => _sortsRows.Value);
@@ -326,7 +326,7 @@ public sealed class TableNode<T, TKey> : TableNode
 
     internal override SelectionMode SelectionModeUntyped => _selection.Mode;
 
-    internal void BindSort(Func<TableSort> sort, Action<TableSort> setSort, bool sortsRows)
+    internal void BindSort(Func<TableViewSort> sort, Action<TableViewSort> setSort, bool sortsRows)
     {
         ArgumentNullException.ThrowIfNull(sort);
         ArgumentNullException.ThrowIfNull(setSort);
@@ -341,7 +341,7 @@ public sealed class TableNode<T, TKey> : TableNode
 
     internal void SetInvoked(Action<T> invoked) => _invoked = invoked;
 
-    internal void SetColumnMenu(Action<TableColumnMenuEventArgs> menu) => _menu = menu;
+    internal void SetColumnMenu(Action<TableViewColumnMenuEventArgs> menu) => _menu = menu;
 
     /// <summary>Makes a row current, as a click does without selecting, and scrolls it into view.</summary>
     public void MoveCurrent(TKey key, int column = 0)
@@ -361,7 +361,7 @@ public sealed class TableNode<T, TKey> : TableNode
         IEnumerable<T> rows = _source();
         if (!_sortsRows.Value)
             return rows;
-        TableSort sort = _sort() ?? TableSort.None;
+        TableViewSort sort = _sort() ?? TableViewSort.None;
         if (!sort.Equals(_presentedSort))
         {
             if (_presentedSort is not null)
@@ -403,13 +403,13 @@ public sealed class TableNode<T, TKey> : TableNode
         return _sortOutput;
     }
 
-    private void SortRowsNow(List<T> input, TableSort sort)
+    private void SortRowsNow(List<T> input, TableViewSort sort)
     {
         int count = input.Count;
         var comparer = new RowComparer(sort.Count);
         for (int i = 0; i < sort.Count; i++)
         {
-            TableSortColumn c = sort[i];
+            TableViewSortColumn c = sort[i];
             if (c.Column < _columns.Length && _columns[c.Column].SortKey is { } key)
             {
                 key.Prepare(input);
@@ -467,7 +467,7 @@ public sealed class TableNode<T, TKey> : TableNode
 
     internal override (int Position, bool Descending, int Count) SortStateOf(int column)
     {
-        TableSort sort = _sort() ?? TableSort.None;
+        TableViewSort sort = _sort() ?? TableViewSort.None;
         int at = sort.IndexOf(column);
         return at < 0 ? (-1, false, sort.Count) : (at, sort[at].Descending, sort.Count);
     }
@@ -476,8 +476,8 @@ public sealed class TableNode<T, TKey> : TableNode
     {
         if (!_columns[column].IsSortable)
             return;
-        TableSort current = Reactive.Untracked(_sort) ?? TableSort.None;
-        TableSort next = current.Toggle(column, add: (modifiers & KeyModifiers.Shift) != 0);
+        TableViewSort current = Reactive.Untracked(_sort) ?? TableViewSort.None;
+        TableViewSort next = current.Toggle(column, add: (modifiers & KeyModifiers.Shift) != 0);
         if (!_sortsRows.Value)
             _list.StartAtTopOnNextChange(); // The application's rows in the new order arrive with its next change.
         _setSort(next);
@@ -487,7 +487,7 @@ public sealed class TableNode<T, TKey> : TableNode
     {
         if (_menu is not { } menu)
             return false;
-        menu(new TableColumnMenuEventArgs(column, header, byKeyboard));
+        menu(new TableViewColumnMenuEventArgs(column, header, byKeyboard));
         return true;
     }
 
@@ -605,7 +605,7 @@ public sealed class TableNode<T, TKey> : TableNode
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
         if (!constraints.HasBoundedWidth || !constraints.HasBoundedHeight)
-            throw new InvalidOperationException("A Table needs a bounded size: give it .Grow() in a column, a fixed size, or put it where its size is limited.");
+            throw new InvalidOperationException("A TableView needs a bounded size: give it .Grow() in a column, a fixed size, or put it where its size is limited.");
         float width = constraints.MaxWidth;
         float height = constraints.MaxHeight;
 
@@ -670,11 +670,11 @@ public sealed class TableNode<T, TKey> : TableNode
         return new Size(width, height);
     }
 
-    /// <summary>The table's border: 1 px of <see cref="TableStyles.Divider"/> (<c>TabularSurfaceOuterBorderBrush</c>), rounded <c>ControlCornerRadius</c>.</summary>
+    /// <summary>The table's border: 1 px of <see cref="TableViewStyles.Divider"/> (<c>TabularSurfaceOuterBorderBrush</c>), rounded <c>ControlCornerRadius</c>.</summary>
     protected override void PaintContent(PaintContext context)
     {
         Theme theme = Host!.PaintEnvironment.Theme;
-        context.FillQuad(new Rect(0, 0, Size.Width, Size.Height), default, theme.Get(TableStyles.Divider), new Edges(OuterBorder, OuterBorder, OuterBorder, OuterBorder),
+        context.FillQuad(new Rect(0, 0, Size.Width, Size.Height), default, theme.Get(TableViewStyles.Divider), new Edges(OuterBorder, OuterBorder, OuterBorder, OuterBorder),
             new CornerRadii(theme.Get(ThemeMetrics.CornerRadius)));
     }
 

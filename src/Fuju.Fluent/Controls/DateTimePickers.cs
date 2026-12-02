@@ -2112,13 +2112,13 @@ internal sealed class PickerColumn
         _onSelect = onSelect;
         Column = new ColumnLayout();
         Column.AlignItems(Align.Stretch).Padding(0, 2, 0, 2).Role(SemanticRole.ListBox);
-        Scroll = UI.Scroll(Column);
+        Scroll = UI.ScrollView(Column);
         Scroll.Focusable(false);
     }
 
     public ColumnLayout Column { get; }
 
-    public ScrollNode Scroll { get; }
+    public ScrollViewNode Scroll { get; }
 
     public void AddItem(string text)
     {

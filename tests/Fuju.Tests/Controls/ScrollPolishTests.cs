@@ -19,15 +19,15 @@ public sealed class ScrollPolishTests
     public void Cleanup() => AppTheme.Reset();
 
     /// <summary>Ten rows 50 high in a vertical scroll 200 high: 300 px of travel.</summary>
-    private static (Harness Ui, ScrollNode Scroll) Open(float scale = 1)
+    private static (Harness Ui, ScrollViewNode Scroll) Open(float scale = 1)
     {
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         Harness ui = Harness.Open(() =>
         {
             var column = new ColumnLayout();
             for (int i = 0; i < 10; i++)
                 column.Add(Stack().Height(50));
-            scroll = Scroll(column.AlignItems(Align.Stretch)).Height(200);
+            scroll = ScrollView(column.AlignItems(Align.Stretch)).Height(200);
             return Column(scroll).AlignItems(Align.Stretch);
         }, width: 300, height: 400, scale: scale);
         return (ui, scroll);
@@ -100,14 +100,14 @@ public sealed class ScrollPolishTests
     [TestMethod]
     public void AGlideStopsAtTheEdgeAndTheNextNotchGoesToTheOuterContainer()
     {
-        ScrollNode outer = null!, inner = null!;
+        ScrollViewNode outer = null!, inner = null!;
         using var ui = Harness.Open(() =>
         {
             var column = new ColumnLayout();
             for (int i = 0; i < 10; i++)
                 column.Add(Stack().Height(50));
-            inner = Scroll(column.AlignItems(Align.Stretch)).Height(200);
-            outer = Scroll(Column(inner, Stack().Height(600)).AlignItems(Align.Stretch)).Height(300);
+            inner = ScrollView(column.AlignItems(Align.Stretch)).Height(200);
+            outer = ScrollView(Column(inner, Stack().Height(600)).AlignItems(Align.Stretch)).Height(300);
             return Column(outer).AlignItems(Align.Stretch);
         }, width: 300, height: 400);
 
@@ -175,13 +175,13 @@ public sealed class ScrollPolishTests
     {
         int MeasureFrames(ScrollProfile profile, float delta, out float peakAtSecondActiveFrame)
         {
-            ScrollNode scroll = null!;
+            ScrollViewNode scroll = null!;
             using var ui = Harness.Open(() =>
             {
                 var column = new ColumnLayout();
                 for (int i = 0; i < 40; i++)
                     column.Add(Stack().Height(50));
-                scroll = Scroll(column.AlignItems(Align.Stretch)).Height(200);
+                scroll = ScrollView(column.AlignItems(Align.Stretch)).Height(200);
                 return Column(scroll).AlignItems(Align.Stretch);
             }, width: 300, height: 400, configure: p => p.WheelScrollProfile = profile);
 
@@ -213,13 +213,13 @@ public sealed class ScrollPolishTests
         Assert.IsTrue(winFrames <= 16, $"Windows single notch should stay responsive (~220 ms): {winFrames} frames");
 
         // Rapid accumulated notches shorten duration via inverse-delta scaling instead of stretching to 1 second.
-        ScrollNode fastScroll = null!;
+        ScrollViewNode fastScroll = null!;
         using var fastUi = Harness.Open(() =>
         {
             var column = new ColumnLayout();
             for (int i = 0; i < 40; i++)
                 column.Add(Stack().Height(50));
-            fastScroll = Scroll(column.AlignItems(Align.Stretch)).Height(200);
+            fastScroll = ScrollView(column.AlignItems(Align.Stretch)).Height(200);
             return Column(fastScroll).AlignItems(Align.Stretch);
         }, width: 300, height: 400, configure: p => p.WheelScrollProfile = ScrollProfile.Windows);
 
@@ -233,13 +233,13 @@ public sealed class ScrollPolishTests
     [TestMethod]
     public void ConsecutiveWheelNotchesMaintainVelocityAndReversalStopsOldMomentum()
     {
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         using var ui = Harness.Open(() =>
         {
             var column = new ColumnLayout();
             for (int i = 0; i < 30; i++)
                 column.Add(Stack().Height(50));
-            scroll = Scroll(column.AlignItems(Align.Stretch)).Height(200);
+            scroll = ScrollView(column.AlignItems(Align.Stretch)).Height(200);
             return Column(scroll).AlignItems(Align.Stretch);
         }, width: 300, height: 400, configure: p => p.WheelScrollProfile = ScrollProfile.Windows);
 

@@ -7,9 +7,9 @@ namespace ControlsContainers;
 public sealed class Settings : Component
 {
     protected override Node Build() =>
-        Tabs(
-            Tab("General", () => new ClickCounter()),
-            Tab("Advanced", () => Text("Advanced settings")));
+        TabView(
+            TabViewItem("General", () => new ClickCounter()),
+            TabViewItem("Advanced", () => Text("Advanced settings")));
 }
 
 public sealed partial class ClickCounter : Component

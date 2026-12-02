@@ -108,8 +108,8 @@ public sealed class MaterialWindowTests
         Run(platform, () =>
         {
             WindowHost host = WindowHost.Open(platform, new Window("Material", new Size(320, 300), () => Column(
-                Button("Menu").MenuFlyout(MenuItem("Cut", () => { }), MenuItem("Copy", () => { }), MenuItem("Paste", () => { }),
-                    MenuSeparator(), MenuItem("Select all", () => { })),
+                Button("Menu").MenuFlyout(MenuFlyoutItem("Cut", () => { }), MenuFlyoutItem("Copy", () => { }), MenuFlyoutItem("Paste", () => { }),
+                    MenuFlyoutSeparator(), MenuFlyoutItem("Select all", () => { })),
                 Column(stripes))) { AlwaysOnTop = true });
             RunLoopTimer.After(0.3, () =>
             {

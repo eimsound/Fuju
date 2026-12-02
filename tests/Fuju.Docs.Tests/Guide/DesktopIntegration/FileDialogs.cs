@@ -54,7 +54,7 @@ public sealed partial class FileMenu : Component
         Column(
             Text(() => Opened).TestId("opened"),
             Button("File").MenuFlyout(
-                MenuItem("Open…", () => _ = OpenAsync()))
+                MenuFlyoutItem("Open…", () => _ = OpenAsync()))
         );
 
     private async Task OpenAsync()

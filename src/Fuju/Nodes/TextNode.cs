@@ -275,9 +275,9 @@ public sealed partial class TextNode : Node, IPointerTracker
             if (span.Owner is not null)
                 throw new ArgumentException("A span belongs to one text node; create a new one for each.", nameof(spans));
             span.Owner = this;
-            if (span is LinkSpan link)
+            if (span is HyperlinkSpan link)
             {
-                var node = new LinkNode(this, link, i + 1);
+                var node = new HyperlinkNode(this, link, i + 1);
                 link.Node = node;
                 AddChild(node);
             }
@@ -295,7 +295,7 @@ public sealed partial class TextNode : Node, IPointerTracker
         for (int i = spans.Length - 1; i >= 0; i--)
         {
             spans[i].Owner = null;
-            if (spans[i] is LinkSpan { Node: { } node } link)
+            if (spans[i] is HyperlinkSpan { Node: { } node } link)
             {
                 int index = IndexOfChild(node);
                 if (index >= 0)
@@ -354,7 +354,7 @@ public sealed partial class TextNode : Node, IPointerTracker
         ReadOnlySpan<Node> children = Children;
         for (int i = 0; i < children.Length; i++)
         {
-            if (children[i] is LinkNode link)
+            if (children[i] is HyperlinkNode link)
                 link.InvalidateOwnPaint();
         }
     }
@@ -540,13 +540,13 @@ public sealed partial class TextNode : Node, IPointerTracker
         int spanIndex = 0;
         for (int c = 0; c < children.Length; c++)
         {
-            if (children[c] is not LinkNode link)
+            if (children[c] is not HyperlinkNode link)
                 continue;
 
             // The link's range: the spans before it give its start.
             while (spanIndex < link.StyleIndex - 1)
                 at += _spans![spanIndex++].Text.Length;
-            int length = link.LinkSpan.Text.Length;
+            int length = link.HyperlinkSpan.Text.Length;
             int n = layout.GetRangeRects(at, at + length, rects);
             Rect bounds = n == 0 ? default : rects[0];
             for (int i = 1; i < n; i++)
@@ -698,7 +698,7 @@ internal struct ResolvedRunStyle
         var style = new ResolvedRunStyle { Font = font, Size = size };
         if (span is null)
             return style;
-        style.IsLink = span is LinkSpan;
+        style.IsLink = span is HyperlinkSpan;
         FontMetrics metrics = textSystem.GetFontMetrics(font, size);
         style.UnderlineOffset = metrics.UnderlineOffset;
         style.UnderlineThickness = metrics.UnderlineThickness;

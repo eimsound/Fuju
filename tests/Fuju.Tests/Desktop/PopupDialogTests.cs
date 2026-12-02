@@ -22,8 +22,8 @@ public sealed partial class PopupDialogTests
 
         protected override Node Build() =>
             Column(FileButton = Button("File").MenuFlyout(
-                MenuItem("Open…", () => _ = OpenAsync()),
-                MenuItem("Close", () => Document = "")));
+                MenuFlyoutItem("Open…", () => _ = OpenAsync()),
+                MenuFlyoutItem("Close", () => Document = "")));
 
         private async Task OpenAsync()
         {

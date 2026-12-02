@@ -133,14 +133,14 @@ internal sealed unsafe class MacMenu : IDisposable
         for (int i = 0; i < entries.Length; i++)
         {
             MenuEntry entry = entries[i];
-            if (entry is MenuSeparatorEntry)
+            if (entry is MenuFlyoutSeparatorEntry)
             {
                 Msg.Void(menu, AppKit.Sel.AddItem, Msg.Id(ObjC.Class("NSMenuItem"u8), Sel.SeparatorItem));
                 continue;
             }
 
             nint item = NewItem(entry.Text, entry.Accelerator, entry, entry.IsEnabled);
-            if (entry is SubMenuEntry sub)
+            if (entry is MenuFlyoutSubItemEntry sub)
             {
                 nint submenu = Build(sub.Text, sub.Items, rightToLeft);
                 Msg.Void(item, AppKit.Sel.SetSubmenu, submenu);
@@ -283,10 +283,10 @@ internal sealed unsafe class MacMenu : IDisposable
             return false;
         switch (_entries[(int)tag])
         {
-            case ToggleMenuItemEntry toggle:
+            case ToggleMenuFlyoutItemEntry toggle:
                 Msg.Void(item, Sel.SetState, toggle.IsChecked() ? StateOn : StateOff);
                 break;
-            case RadioMenuItemEntry radio:
+            case RadioMenuFlyoutItemEntry radio:
                 Msg.Void(item, Sel.SetState, radio.IsSelected() ? StateOn : StateOff);
                 break;
         }

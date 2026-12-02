@@ -35,7 +35,7 @@ public sealed partial class ThemesPage : Component
             Column(
                 Text(title).TextStyle(FluentTextStyles.BodyStrong),
                 Row(Button("Button", () => { }), AccentButton("Accent", () => { })).Gap(8),
-                Checkbox("Check box", () => Checked, v => Checked = v),
+                CheckBox("Check box", () => Checked, v => Checked = v),
                 ToggleSwitch(() => On, v => On = v))
             .Gap(12)
             .Padding(16)

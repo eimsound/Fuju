@@ -9,7 +9,7 @@ internal sealed partial class MenuEditor : Component
 
     protected override Node Build() =>
         Column(
-            Button("File", () => { }).TestId("file").MenuFlyout(MenuItem("Open…", () => _ = OpenAsync())),
+            Button("File", () => { }).TestId("file").MenuFlyout(MenuFlyoutItem("Open…", () => _ = OpenAsync())),
             Text(() => Document ?? "").TestId("document"));
 
     private async Task OpenAsync() => Document = (await FileDialog.Open())?.Name ?? "cancelled";

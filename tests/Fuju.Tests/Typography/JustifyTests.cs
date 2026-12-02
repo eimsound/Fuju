@@ -249,9 +249,9 @@ public sealed class JustifyTests
     public void JustifiedTextInATextNodeStretchesItsLinksAndUnderlines()
     {
         using Harness ui = Harness.Open(() => Column(
-            Text(Span("aaa "), Link("bbb ccc", () => { }), Span(" ddd").Underline()).Wrap().TextAlign(TextAlignment.Justify).Width(10 * Advance))
+            Text(Span("aaa "), Hyperlink("bbb ccc", () => { }), Span(" ddd").Underline()).Wrap().TextAlign(TextAlignment.Justify).Width(10 * Advance))
             .AlignItems(Align.Start));
-        LinkNode link = ui.One<LinkNode>();
+        HyperlinkNode link = ui.One<HyperlinkNode>();
         Assert.AreEqual(2, link.Rects.Length);
         Assert.AreEqual(49, link.Position.X + link.Rects[0].X - ui.One<TextNode>().Position.X, 0.01f, "bbb starts where the stretched line puts it");
         Assert.AreEqual(70, ui.One<TextNode>().Size.Width);
@@ -283,12 +283,12 @@ public sealed class JustifyTests
     public void SteadyFramesOverJustifiedTextAllocateNothing()
     {
         using Harness ui = Harness.Open(() => Column(
-            Text(Span("aaa bbb ccc "), Link("ddd eee", () => { }), Span(" fff ggg 漢字漢字 hhh")).Wrap().Selectable().TextAlign(TextAlignment.Justify).Width(10 * Advance))
+            Text(Span("aaa bbb ccc "), Hyperlink("ddd eee", () => { }), Span(" fff ggg 漢字漢字 hhh")).Wrap().Selectable().TextAlign(TextAlignment.Justify).Width(10 * Advance))
             .AlignItems(Align.Start));
         TextNode text = ui.One<TextNode>();
         Point origin = text.Position;
 
-        Point link = UITest.CenterOf(ui.One<LinkNode>());
+        Point link = UITest.CenterOf(ui.One<HyperlinkNode>());
 
         void Round()
         {

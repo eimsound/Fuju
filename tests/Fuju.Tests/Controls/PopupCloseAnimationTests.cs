@@ -88,9 +88,9 @@ public sealed class PopupCloseAnimationTests
         StackLayout button = null!;
         using var ui = UITest.Mount(() => Column(
             button = Button("File").MenuFlyout(
-                MenuItem("One", () => { }),
-                SubMenu("More", MenuItem("Deep", () => { })),
-                MenuItem("Two", () => { }))), new Size(400, 300));
+                MenuFlyoutItem("One", () => { }),
+                MenuFlyoutSubItem("More", MenuFlyoutItem("Deep", () => { })),
+                MenuFlyoutItem("Two", () => { }))), new Size(400, 300));
 
         ui.Click(button);
         ui.AdvanceTime(TimeSpan.FromMilliseconds(300));
@@ -342,7 +342,7 @@ public sealed class PopupCloseAnimationTests
         // Closing a parent menu closes its fading submenu immediately, and closing the owner window closes the fading menu first.
         using (var ui = UITest.Mount(() => Column(
             button = Button("File").MenuFlyout(
-                SubMenu("More", MenuItem("Deep", () => { })))), new Size(400, 300)))
+                MenuFlyoutSubItem("More", MenuFlyoutItem("Deep", () => { })))), new Size(400, 300)))
         {
             ui.Click(button);
             ui.AdvanceTime(TimeSpan.FromMilliseconds(300));

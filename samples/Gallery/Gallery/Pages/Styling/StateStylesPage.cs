@@ -40,7 +40,7 @@ public sealed partial class StateStylesPage : Component
                 .Clickable(() => Clicks++)
                 .Enabled(() => Allowed)
                 .AccessibleName("A plain clickable node"),
-            Checkbox("Enabled", () => Allowed, v => Allowed = v))
+            CheckBox("Enabled", () => Allowed, v => Allowed = v))
             .Gap(24)
             .AlignItems(Align.Center);
     }

@@ -105,8 +105,8 @@ public sealed class KeyOrderTests
     public void SpaceTypedIntoAFieldInAScrollerIsTextNotPaging()
     {
         TextEditorNode field = null!;
-        ScrollNode scroll = null!;
-        using Harness ui = Harness.Open(() => scroll = Scroll(Column(field = TextField(""), Spacer().Height(2000))).Height(200));
+        ScrollViewNode scroll = null!;
+        using Harness ui = Harness.Open(() => scroll = ScrollView(Column(field = TextField(""), Spacer().Height(2000))).Height(200));
         ui.Window.Click(field);
         Frames(ui);
         Assert.IsFalse(ui.Window.KeyDown(Key.Space), "left to the platform, which makes text of it");

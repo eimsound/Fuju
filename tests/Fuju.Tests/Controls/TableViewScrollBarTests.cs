@@ -9,13 +9,13 @@ using static Fuju.UI;
 namespace Fuju.Tests.Controls;
 
 /// <summary>
-/// A <see cref="TableNode"/>'s horizontal and vertical scroll bars under <see cref="ScrollBarMode.AlwaysBeside"/>,
+/// A <see cref="TableViewNode"/>'s horizontal and vertical scroll bars under <see cref="ScrollBarMode.AlwaysBeside"/>,
 /// <see cref="ScrollBarMode.AutoHide"/> and <see cref="ScrollBarMode.AlwaysShown"/>: bottom reservation, mutual
 /// dependency convergence, corner gap, header alignment, scrolling to the last row, clipping, hit testing, live mode
 /// changes, retained paint parity and zero-allocation scrolling.
 /// </summary>
 [TestClass]
-public sealed class TableScrollBarTests
+public sealed class TableViewScrollBarTests
 {
     private const float Space = ScrollBar.DefaultThickness + (2 * ScrollBar.EdgeMargin);
 
@@ -35,27 +35,27 @@ public sealed class TableScrollBarTests
         return items;
     }
 
-    private static TableColumn<RowItem>[] FixedColumns(int count, float width)
+    private static TableViewColumn<RowItem>[] FixedColumns(int count, float width)
     {
-        var columns = new TableColumn<RowItem>[count];
+        var columns = new TableViewColumn<RowItem>[count];
         for (int c = 0; c < count; c++)
         {
             int column = c;
-            columns[c] = TableColumn("C" + c.ToString(CultureInfo.InvariantCulture),
+            columns[c] = TableViewColumn("C" + c.ToString(CultureInfo.InvariantCulture),
                 (RowItem r) => Text((r.Id + column).ToString(CultureInfo.InvariantCulture)), width);
         }
 
         return columns;
     }
 
-    private static (Harness Ui, TableNode<RowItem, int> Table) Open(
-        Func<TableNode<RowItem, int>> create,
+    private static (Harness Ui, TableViewNode<RowItem, int> Table) Open(
+        Func<TableViewNode<RowItem, int>> create,
         bool rightToLeft = false,
         ScrollBarMode mode = ScrollBarMode.AutoHide,
         float width = 400,
         float height = 300)
     {
-        TableNode<RowItem, int> table = null!;
+        TableViewNode<RowItem, int> table = null!;
         Harness ui = Harness.Open(
             () => Column((table = create()).Grow())
                 .AlignItems(Align.Stretch)
@@ -72,16 +72,16 @@ public sealed class TableScrollBarTests
         ui.Settle();
     }
 
-    private static List<TableRowNode> Rows(TableNode table) =>
+    private static List<TableRowNode> Rows(TableViewNode table) =>
         table.Body.Materialized.Select(m => (TableRowNode)m.Node).ToList();
 
-    private static TableRowNode RowOf(TableNode<RowItem, int> table, int id) =>
+    private static TableRowNode RowOf(TableViewNode<RowItem, int> table, int id) =>
         Rows(table).Single(r => ((RowItem)r.Item).Id == id);
 
-    private static TableHeaderRow HeaderOf(TableNode table) =>
+    private static TableHeaderRow HeaderOf(TableViewNode table) =>
         Find<TableHeaderRow>(table);
 
-    private static TableHeaderCell HeaderCellOf(TableNode table, int column) =>
+    private static TableHeaderCell HeaderCellOf(TableViewNode table, int column) =>
         HeaderOf(table).CellAt(column) as TableHeaderCell
             ?? throw new AssertFailedException("Missing header cell " + column);
 
@@ -108,7 +108,7 @@ public sealed class TableScrollBarTests
         // 400x300 table -> 398 inner width, 266 list height under 32 px header and 1 px outer border.
         // 5 rows (160 px) fit vertically; 5 x 120 px columns (600 px) overflow horizontally.
         List<RowItem> rows = MakeRows(5);
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id, FixedColumns(5, 120)), rightToLeft, ScrollBarMode.AutoHide);
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id, FixedColumns(5, 120)), rightToLeft, ScrollBarMode.AutoHide);
         using (ui)
         {
             ScrollBar vBar = table.Rows.VerticalBar!;
@@ -143,7 +143,7 @@ public sealed class TableScrollBarTests
     public void AlwaysBesideReservesBothBarsWithCornerGapAndAlignedHeader(bool rightToLeft)
     {
         List<RowItem> rows = MakeRows(40);
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id, FixedColumns(6, 120)), rightToLeft, ScrollBarMode.AlwaysBeside);
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id, FixedColumns(6, 120)), rightToLeft, ScrollBarMode.AlwaysBeside);
         using (ui)
         {
             ScrollBar vBar = table.Rows.VerticalBar!;
@@ -197,7 +197,7 @@ public sealed class TableScrollBarTests
     {
         // 3 columns x 130 px = 390 px: fits in 398 px without a vertical bar, but overflows 384 px once vertical AlwaysBeside reserves 14 px.
         List<RowItem> rows = MakeRows(20);
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id, FixedColumns(3, 130)), rightToLeft, ScrollBarMode.AlwaysBeside);
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id, FixedColumns(3, 130)), rightToLeft, ScrollBarMode.AlwaysBeside);
         using (ui)
         {
             ScrollBar vBar = table.Rows.VerticalBar!;
@@ -227,7 +227,7 @@ public sealed class TableScrollBarTests
         // Start with 3 x 130 px columns (390 px <= 398 px, neither bar), then widen column 0 to 154 px (414 px > 398 px):
         // horizontal overflow -> bottom bar -> vertical overflow -> vertical bar -> re-layout columns/header at 384 px.
         List<RowItem> rows = MakeRows(8);
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id, FixedColumns(3, 130)), rightToLeft, ScrollBarMode.AlwaysBeside);
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id, FixedColumns(3, 130)), rightToLeft, ScrollBarMode.AlwaysBeside);
         using (ui)
         {
             ScrollBar vBar = table.Rows.VerticalBar!;
@@ -261,11 +261,11 @@ public sealed class TableScrollBarTests
         List<RowItem> rows = MakeRows(20);
         var (ui, table) = Open(() =>
         {
-            TableNode<RowItem, int> t = Table(() => rows, r => r.Id,
-                TableColumn("Name", (RowItem r) => Stack(Text(r.Name)).Height(variableRowHeight ? (r.Id % 2 == 0 ? 30 : 44) : 32), 160),
-                TableColumn("A", (RowItem r) => Text(r.Id.ToString(CultureInfo.InvariantCulture)), 160),
-                TableColumn("B", (RowItem r) => Text(r.Name), 160),
-                TableColumn("C", (RowItem r) => Text(r.Name), 160));
+            TableViewNode<RowItem, int> t = TableView(() => rows, r => r.Id,
+                TableViewColumn("Name", (RowItem r) => Stack(Text(r.Name)).Height(variableRowHeight ? (r.Id % 2 == 0 ? 30 : 44) : 32), 160),
+                TableViewColumn("A", (RowItem r) => Text(r.Id.ToString(CultureInfo.InvariantCulture)), 160),
+                TableViewColumn("B", (RowItem r) => Text(r.Name), 160),
+                TableViewColumn("C", (RowItem r) => Text(r.Name), 160));
             return variableRowHeight ? t.RowHeight(float.NaN) : t;
         }, rightToLeft: false, mode: ScrollBarMode.AlwaysBeside);
 
@@ -311,9 +311,9 @@ public sealed class TableScrollBarTests
         List<RowItem> rows = MakeRows(20);
         GridTrack track = withMinimum ? Star.AtLeast(195) : Star;
         var (ui, table) = Open(
-            () => Table(() => rows, r => r.Id,
-                TableColumn("A", (RowItem r) => Text(r.Name), track),
-                TableColumn("B", (RowItem r) => Text(r.Id.ToString(CultureInfo.InvariantCulture)), track)),
+            () => TableView(() => rows, r => r.Id,
+                TableViewColumn("A", (RowItem r) => Text(r.Name), track),
+                TableViewColumn("B", (RowItem r) => Text(r.Id.ToString(CultureInfo.InvariantCulture)), track)),
             rightToLeft: false,
             mode: ScrollBarMode.AlwaysBeside);
 
@@ -343,14 +343,14 @@ public sealed class TableScrollBarTests
         Color bgColor = Color.Rgb(0x10, 0x30, 0x60);
         Color cellColor = Color.Rgb(0xD0, 0x20, 0x20);
         List<RowItem> rows = MakeRows(20);
-        TableNode<RowItem, int> table = null!;
+        TableViewNode<RowItem, int> table = null!;
         AppTheme.ScrollBars = ScrollBarMode.AlwaysBeside;
 
         using var ui = Harness.Open(
             () => Column(
-                    (table = Table(() => rows, r => r.Id,
+                    (table = TableView(() => rows, r => r.Id,
                         Enumerable.Range(0, 6).Select(c =>
-                            TableColumn("C" + c.ToString(CultureInfo.InvariantCulture),
+                            TableViewColumn("C" + c.ToString(CultureInfo.InvariantCulture),
                                 (RowItem _) => Stack().Height(32).Background(cellColor), 120)
                             .AlignCells(Align.Stretch)).ToArray()))
                     .Grow())
@@ -421,7 +421,7 @@ public sealed class TableScrollBarTests
     public void AutoHideAndAlwaysShownDoNotReserveHorizontalSpace(ScrollBarMode mode)
     {
         List<RowItem> rows = MakeRows(20);
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id, FixedColumns(6, 120)), rightToLeft: false, mode: mode);
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id, FixedColumns(6, 120)), rightToLeft: false, mode: mode);
         using (ui)
         {
             ScrollBar vBar = table.Rows.VerticalBar!;
@@ -453,7 +453,7 @@ public sealed class TableScrollBarTests
     {
         List<RowItem> rows = MakeRows(100);
         var (ui, table) = Open(
-            () => Table(() => rows, r => r.Id, FixedColumns(12, 100)).FrozenColumns(1).Selects(SelectionMode.Multiple),
+            () => TableView(() => rows, r => r.Id, FixedColumns(12, 100)).FrozenColumns(1).Selects(SelectionMode.Multiple),
             rightToLeft,
             ScrollBarMode.AlwaysBeside);
 
@@ -505,7 +505,7 @@ public sealed class TableScrollBarTests
         for (int i = 0; i < 4; i++)
             rows.Add(new RowItem(i, "Row " + i.ToString(CultureInfo.InvariantCulture)));
 
-        var (ui, table) = Open(() => Table(() => rows, r => r.Id, FixedColumns(6, 120)), rightToLeft: false, mode: ScrollBarMode.AlwaysBeside);
+        var (ui, table) = Open(() => TableView(() => rows, r => r.Id, FixedColumns(6, 120)), rightToLeft: false, mode: ScrollBarMode.AlwaysBeside);
         using (ui)
         {
             Assert.IsFalse(table.Rows.VerticalBar!.IsVisible, "4 rows fit in 252 px");
@@ -543,7 +543,7 @@ public sealed class TableScrollBarTests
     {
         List<RowItem> rows = MakeRows(10_000);
         var (ui, table) = Open(
-            () => Table(() => rows, r => r.Id, FixedColumns(20, 100)).FrozenColumns(1),
+            () => TableView(() => rows, r => r.Id, FixedColumns(20, 100)).FrozenColumns(1),
             rightToLeft: false,
             mode: ScrollBarMode.AlwaysBeside);
 

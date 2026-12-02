@@ -215,16 +215,16 @@ values from the same commit of `microsoft/microsoft-ui-xaml` (`104537a2`):
   `SystemControlForegroundAccentBrush` is ButtonText, `SystemControlHighlightAccentBrush` Highlight,
   `SystemControlHyperlinkTextBrush` Hotlight, `SystemControlDisabledChromeDisabledHighBrush` GrayText).
 
-**Control-family tokens.** Each control defines its own colour tokens (`CheckboxTokens`, `RadioButtonTokens`,
+**Control-family tokens.** Each control defines its own colour tokens (`CheckBoxTokens`, `RadioButtonTokens`,
 `ToggleSwitchTokens`, `SliderTokens`, `ProgressTokens`, `ScrollBarColors`, `HyperlinkButtonStyles`, `ExpanderStyles`,
-`TabsStyles`) in a static class of its own, so that an application carries only the tokens of the controls it uses.
+`TabViewStyles`) in a static class of its own, so that an application carries only the tokens of the controls it uses.
 In light and dark a token aliases the global token WinUI's key references (it follows the accent and theme overrides
 of that token); in high contrast it takes the system colour WinUI's high-contrast dictionary gives that key, which
 often differs from the global token's own high-contrast role (`ColorToken.DefineAlias`).
 
 | Control | Geometry | States and motion |
 |---|---|---|
-| Checkbox | box 20, radius 4, stroke 1; label 8 after, top 5; row min 32 x 120; glyph `Glyphs.Checkmark` / `Dash` (the official 12 px icons) drawn 15 px wide, centred: 9.4 px span at a 1.25 px stroke (WinUI's check spans (5.35,10.57)-(8.47,13.68)-(14.70,7.40) of the box at stroke 1.225, its dash (6.40,9.96)-(13.64,9.96)) | fill/stroke/glyph per value and state, instant; the check draws on in 317 ms `0.55,0,0,1` (trim end) and off in 67 ms `0.167,0.167,0.833,0.833` (trim start), none to or from indeterminate (`AnimatedAcceptVisualSource`) |
+| CheckBox | box 20, radius 4, stroke 1; label 8 after, top 5; row min 32 x 120; glyph `Glyphs.Checkmark` / `Dash` (the official 12 px icons) drawn 15 px wide, centred: 9.4 px span at a 1.25 px stroke (WinUI's check spans (5.35,10.57)-(8.47,13.68)-(14.70,7.40) of the box at stroke 1.225, its dash (6.40,9.96)-(13.64,9.96)) | fill/stroke/glyph per value and state, instant; the check draws on in 317 ms `0.55,0,0,1` (trim end) and off in 67 ms `0.167,0.167,0.833,0.833` (trim start), none to or from indeterminate (`AnimatedAcceptVisualSource`) |
 | Radio button | circle 20, stroke 1; dot 12 (CheckGlyph); label 8 after, top 6; cell 32 high | dot 14 hover, 10 pressed, 14 disabled, 250 ms `0,0,0,1`; unselected pressed dot 4 to 10 in 167 ms |
 | Toggle switch | track 40 x 20 radius 10; knob 12, 14 hover, 17 x 14 pressed, centre 9.5 into a 20 slot; travel 20; label 12 after; rows 10 above and below; min width 154 | knob size 83 ms `0,0,0,1` (250 disabled); off track colours 83 ms linear; the knob travels with `RepositionThemeAnimation` (lines 376-425), Windows' `TAS_REPOSITION`, 367 ms `0.1,0.9,0.2,1` |
 | Toggle, hyperlink, repeat buttons | `ButtonPadding` 11,5,11,6 + border 1; radius 4 | background 83 ms (`BrushTransition`); toggle checked = accent button; hyperlink accent text, subtle fills, no underline (`HyperLinkButton_Partial.cpp` 207: underlined only in high contrast when `HyperlinkUnderlineVisible` is False; the high-contrast underline is not reproduced) |
@@ -232,7 +232,7 @@ often differs from the global token's own high-contrast role (`ColorToken.Define
 | Progress bar | 3 high, radius 1.5; track 1, radius 0.5 | indeterminate: 40 % bar -0.4W to 1.2W over 0-1.5 s, 60 % bar -0.9W to 0.996W over 0.75-2 s, `0.4,0,0.6,1`, 2 s loop; a new value slides over Windows' `TAS_REPOSITION` (367 ms `0.1,0.9,0.2,1`; `ProgressBar.xaml` 20-22 `RepositionThemeAnimation`); paused / error colours (Caution / Critical) in 167 ms |
 | Progress ring | 32 (min 16); indeterminate r 0.4375 S, stroke 0.09375 S; determinate r 0.4425 S, stroke 0.083 S | indeterminate 2 s: rotation 0-450-900 deg, head to 180 deg then tail, `0.167,0.167,0.833,0.833`; determinate increase linear 2 s per ring, decrease instant |
 | Scroll bar | 12 thick, 1 in from the edges; arrows 12 long (8 px glyph box, 4 padding; the official 12 px carets drawn in a 14 px box on its centre, WinUI's footprint); thumb min 30; fill 2 collapsed, 6 expanded, 3 from the outer edge, radius half the width; track radius 6 | show at once; hide 2 s after activity (83 ms fade); expand 400 ms after the pointer rests (83 ms extras, 167 ms width `0,0,0,1`); contract 500 ms after it leaves; arrows 16 px, repeat 50 ms after 500 ms |
-| Tabs | strip 8 + 32; tab width (W - 8) / n in 100-240; padding 8,3,4,3 (8,3,8,3 without close); close 32 x 24 radius 4; separators 1 x 16; selected top radius 8, border 1,1,1,0 | colours instant; scroll 50 px per click, repeat 100 ms after 50 ms |
+| TabView | strip 8 + 32; tab width (W - 8) / n in 100-240; padding 8,3,4,3 (8,3,8,3 without close); close 32 x 24 radius 4; separators 1 x 16; selected top radius 8, border 1,1,1,0 | colours instant; scroll 50 px per click, repeat 100 ms after 50 ms |
 | Expander | header min 48, padding start 16, chevron 32 with 20 before and 8 after, glyph 12; content padding 16, border 1,0,1,1 | expand 333 ms `0,0,0,1` from -height; collapse 167 ms `1,1,0,1`; chevron (`AnimatedChevronUpDownSmallVisualSource`, 48-unit design): pressed, nudged 2 units against its direction in 150 ms `0.167,0.167,0,1`; flip 317 ms from a press (8 units along its direction in 83 ms, `0.85,0,0.45,1` down or `0.85,0,0.75,1` up; a 180 degree turn over the next 167 ms `0.167,0.167,0,1`; back to the centre by 317 ms `0.35,0,0,1`), 483 ms without one (the nudge first, 167 ms) |
 
 **Smooth scrolling.** WinUI's `ScrollPresenter` times an animated `ScrollTo`/`ScrollBy` as `clamp(5 ms x distance,
@@ -270,7 +270,7 @@ The TabView's concave 4 px "ears" are the paths of `TabView.xaml`'s `LeftRadiusR
 them is `SelectedBackgroundPath` (`TabViewItemHeaderBackgroundSelected`), whose geometry `TabViewItem.cpp`'s
 `UpdateTabGeometry` builds: the tab's rounded top (`OverlayCornerRadius`, 8) widened by 4 px either side in its bottom
 4 px, each side curving out concavely (`a 4,4 0 0 0 4,-4` and `a 4,4 0 0 0 4,4`, centred 4 px outside the item, 4 px above
-its bottom). The header fills the tab itself; `TabsNode` and `KeyedTabsNode<T, TKey>` draw the two corner pieces outside it, under the ears, which
+its bottom). The header fills the tab itself; `TabViewNode` and `KeyedTabViewNode<T, TKey>` draw the two corner pieces outside it, under the ears, which
 outline them, as well as the 1 x 16 px separators between unselected tabs. Not reproduced: WinUI's selected item has its side borders 1 px outside the item (`TabContainer` margin
 -1,0,-1,1) and fading out over the bottom 4 px (`TabViewSelectedItemBorderBrush`), where Fuju's are inside the item and
 run to its bottom.
@@ -281,7 +281,7 @@ radio button's ellipses are drawn as rounded quads, which are exact circles.
 
 ## Overlays
 
-The overlay controls (`src/Fuju/Controls/{Flyout,ToolTip,Menu,ComboBox,ContentDialog,InfoBar,Toast,KeyedTabs}.cs`) take
+The overlay controls (`src/Fuju/Controls/{Flyout,ToolTip,Menu,ComboBox,ContentDialog,InfoBar,Toast,KeyedTabView}.cs`) take
 their values from the same commit `104537a2`:
 
 - `controls/dev/CommonStyles/{ToolTip,FlyoutPresenter,MenuFlyout,ContentDialog}_themeresources.xaml`,
@@ -300,7 +300,7 @@ their values from the same commit `104537a2`:
 | Drop-down | box: padding 12,5,0,7, chevron 12 at 14 from the end, min 64 x 32; list: items 32 high, 2 px apart (margin 5,2,5,2), padding 11,5,11,7, radius 3, list margin 0,4, max 504 high; pill 3 x 16 radius 1.5 accent | over the box with the selected item's middle on the box's middle; appears at once, opaque, as `SplitOpenThemeAnimation` makes it (its 250 ms `0,0,0,1` growing clip, `SplitOpenThemeAnimation_Partial.h`, is not reproduced); text search continues within 1 s (`ComboBox::HasSearchStringTimedOut`) |
 | Dialog | width 320-548, height 184-756; radius 8; border 1; content padding 24 with a 1 px separator; title 20 semibold, 12 above the content; commands padding 24, gap 8; depth 128 | shows: scale 1.05 to 1 in 250 ms `0,0,0,1`, opacity 83 ms linear; hides: scale to 1.05 in 167 ms, opacity 83 ms (`ContentDialogOpenCloseThemeTransition_Partial.h`, `LayoutTransition_partial.cpp` 2350-2410: confirmed) |
 | Info bar | min height 48; padding start 16; icon 16 at 0,16,14,16; title semibold 14; message 12 after (row) or 4 below (stacked); action 16 after or 12 below; close 38 x 38 at 5; radius 4; border 1 `CardStrokeColorDefault` | shows and hides at once (`InfoBar.xaml` has no transitions: confirmed) |
-| Tabs (keyed) | add button 32 x 24, radius 4, 12 px plus, 3 px after the tabs | dragged tab at 80 % opacity; a drag starts beyond twice the system's drag threshold (`TabViewItem::IsOutsideDragRectangle`, `SM_CXDRAG` x `c_tabViewItemMouseDragThresholdMultiplier` 2) |
+| TabView (keyed) | add button 32 x 24, radius 4, 12 px plus, 3 px after the tabs | dragged tab at 80 % opacity; a drag starts beyond twice the system's drag threshold (`TabViewItem::IsOutsideDragRectangle`, `SM_CXDRAG` x `c_tabViewItemMouseDragThresholdMultiplier` 2) |
 
 **Theme animations.** WinUI's theme transitions and animations (`PopupThemeTransition`, `FadeInThemeAnimation`,
 `ReorderThemeTransition`, `EntranceThemeTransition`, ...) carry no timings of their own: `ThemeGenerator.cpp` (727-728)
@@ -410,13 +410,13 @@ nothing shows).
 
 ## Data controls
 
-The table and the tree (`src/Fuju/Controls/Table*.cs`, `Tree*.cs`, `DataStyles.cs`, `TreeStyles.cs`) take their values
+The table and the tree (`src/Fuju/Controls/TableView*.cs`, `TreeView*.cs`, `DataStyles.cs`, `TreeViewStyles.cs`) take their values
 from the same `microsoft-ui-xaml` commit (`104537a2`). WinUI has a table there, `TableView` (`controls/dev/TableView`,
 with `controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml`, `controls/dev/SortIndicator` and
 `controls/dev/ResizeGripper`), so the table follows it rather than ListView or Fluent UI's web table, which earlier
 versions of this note used.
 
-**Tree** (`controls/dev/TreeView/TreeViewItem.xaml`, `TreeView_themeresources.xaml`, `TreeView.idl`, `TreeViewItem.cpp`):
+**TreeView** (`controls/dev/TreeView/TreeViewItem.xaml`, `TreeView_themeresources.xaml`, `TreeView.idl`, `TreeViewItem.cpp`):
 
 | What | Value | Source |
 |---|---|---|
@@ -427,7 +427,7 @@ versions of this note used.
 | Fills | transparent; `SubtleFillColorSecondary` hover; `…Tertiary` pressed; selected `…Secondary`, hover `…Tertiary`, pressed `…Secondary`; disabled `SubtleFillColorDisabled` | `TreeViewItemBackground*` |
 | Text and chevron | `TextFillColorPrimary`; `…Secondary` pressed; `…Disabled` | `TreeViewItemForeground*`, `GlyphBrush` |
 | Selection indicator | 3 × 16, `RadiusX="2"` (drawn 1.5, half the width), `AccentFillColorDefault`; disabled `TextFillColorDisabled` | `SelectionIndicator`, `TreeViewItemSelectionIndicatorForeground*` |
-| Drop indicator | 2 px insertion line with 6 px start cap (`Before`/`After`) or 2 px `ControlCornerRadius` 4 backplate outline (`Into`), `AccentFillColorDefault`; disabled `TextFillColorDisabled` | `DropIndicator` (`TreeStyles.DropIndicator`) |
+| Drop indicator | 2 px insertion line with 6 px start cap (`Before`/`After`) or 2 px `ControlCornerRadius` 4 backplate outline (`Into`), `AccentFillColorDefault`; disabled `TextFillColorDisabled` | `DropIndicator` (`TreeViewStyles.DropIndicator`) |
 | High contrast | Window fill, ButtonText text, Highlight under the pointer and selected, 1 px border | the HighContrast dictionary |
 | Keys | Left/Right collapse, parent, expand, first child, mirrored | `TreeViewItem::HandleExpandCollapse` |
 | Motion | rows added or removed by expanding and collapsing appear and go at once | `TreeView.xaml` sets `ItemContainerTransitions` to `ContentThemeTransition`, `ReorderThemeTransition`, `EntranceThemeTransition IsStaggeringEnabled="False"`; in `dxaml/xcp/dxaml/lib/LayoutTransition_partial.cpp` Reorder runs only in reorder contexts, Content only in a content-transition context, Entrance only in the Entrance context (the first layout, `ItemsControl_Partial.cpp`), so none runs for an add or a delete |
@@ -437,7 +437,7 @@ below, `DependencyProperty.cpp`, over Windows' `TAS_ENTERPAGE` storyboard, which
 translate and opacity over 667 ms, `cubic-bezier(0.1,0.9,0.2,1)`): Fuju's list gives no entrance to the rows it starts
 with, and rows reordered through `.OnReorder(...)` snap to their new positions without a `ReorderThemeTransition`.
 
-**Table** (`controls/dev/TableView/{TableView.xaml,TableView_themeresources.xaml,TableViewFallbackMetrics.h,TableView.idl,TableView.cpp,TableView_Keyboard.cpp,TableView_Sort.cpp,TableViewRow.cpp,TableViewColumnHeader.cpp}`;
+**TableView** (`controls/dev/TableView/{TableView.xaml,TableView_themeresources.xaml,TableViewFallbackMetrics.h,TableView.idl,TableView.cpp,TableView_Keyboard.cpp,TableView_Sort.cpp,TableViewRow.cpp,TableViewColumnHeader.cpp}`;
 the light and dark values of the `TabularSurface*` brushes are literal colours whose comments name the WinUI token each
 mirrors; Fuju uses that token):
 
@@ -472,7 +472,7 @@ Differences from WinUI that remain (see "Values that are our own" for the ones t
   into its first cell; Left from the first cell comes back to the row) and the table is one Tab stop whose entry lands
   on the header row. Fuju moves by cell (`focusMode` `cell`, Fluent UI's model) and enters the header with Up from the
   first row.
-- Reproduced (`TableFidelityTests`): the selection indicator's 83 ms linear fade-in (`Selected` storyboard); the
+- Reproduced (`TableViewFidelityTests`): the selection indicator's 83 ms linear fade-in (`Selected` storyboard); the
   header's 4 px top outer corner radii (`TableViewHeaderLeftCornerRadius` and its siblings, including RTL); and
   leaving out the row's bottom grid line on the last row where it meets the table's bottom edge
   (`SetTerminalGridLineSuppression`).

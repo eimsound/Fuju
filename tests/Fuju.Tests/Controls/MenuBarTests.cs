@@ -24,14 +24,14 @@ public sealed class MenuBarTests
     private static MenuBarItem[] Items(Model m) =>
     [
         MenuBarItem("File",
-            MenuItem("Open", () => m.Invoked.Add("open"), accelerator: "Ctrl+O"),
-            MenuSeparator(),
-            MenuItem("Quit", () => m.Invoked.Add("quit"))),
+            MenuFlyoutItem("Open", () => m.Invoked.Add("open"), accelerator: "Ctrl+O"),
+            MenuFlyoutSeparator(),
+            MenuFlyoutItem("Quit", () => m.Invoked.Add("quit"))),
         MenuBarItem("Edit", () => m.EditEnabled.Value,
-            MenuItem("Copy", () => m.Invoked.Add("copy")),
-            ToggleMenuItem("Word wrap", () => m.Wrap.Value, v => m.Wrap.Value = v)),
+            MenuFlyoutItem("Copy", () => m.Invoked.Add("copy")),
+            ToggleMenuFlyoutItem("Word wrap", () => m.Wrap.Value, v => m.Wrap.Value = v)),
         MenuBarItem("View",
-            MenuItem("Zoom", () => m.Invoked.Add("zoom"))),
+            MenuFlyoutItem("Zoom", () => m.Invoked.Add("zoom"))),
     ];
 
     private static (Harness Ui, MenuBarNode Bar, StackLayout Before, StackLayout After) Open(Model m, LayoutDirection direction = LayoutDirection.LeftToRight)
@@ -80,7 +80,7 @@ public sealed class MenuBarTests
         StackLayout before = null!;
         using Harness ui = Harness.Open(() => Column(
             before = Button("Before"),
-            bar = MenuBar(MenuBarItem("File", () => false, MenuItem("Open", () => { })), MenuBarItem("Edit", MenuItem("Copy", () => { })))), 500, 400);
+            bar = MenuBar(MenuBarItem("File", () => false, MenuFlyoutItem("Open", () => { })), MenuBarItem("Edit", MenuFlyoutItem("Copy", () => { })))), 500, 400);
         before.Focus();
         PressKey(ui, NamedKey.Tab);
         Assert.AreEqual(bar.ItemButtons[1], ui.Host.FocusedNode);

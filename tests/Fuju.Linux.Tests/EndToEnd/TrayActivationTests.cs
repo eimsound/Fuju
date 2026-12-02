@@ -39,7 +39,7 @@ public sealed class TrayActivationTests
                 Icon = Dot,
                 ToolTip = "Tray",
                 Activated = Main.Activate,
-                Menu = [MenuItem("Show", Main.Activate), MenuItem("Quit", () => App.Current.Quit())],
+                Menu = [MenuFlyoutItem("Show", Main.Activate), MenuFlyoutItem("Quit", () => App.Current.Quit())],
                 KeepsApplicationRunning = keepsRunning,
             };
             Started = true;

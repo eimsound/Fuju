@@ -153,6 +153,6 @@ public static class M3Sample
     public static Node Page() =>
         Column(
             M3UI.FilledButton("Save", () => { }).TestId("save"),
-            Stack(Text("More")).Padding(8).TestId("more").MenuFlyout(MenuItem("Archive", () => { }), MenuItem("Delete", () => { }))
+            Stack(Text("More")).Padding(8).TestId("more").MenuFlyout(MenuFlyoutItem("Archive", () => { }), MenuFlyoutItem("Delete", () => { }))
         ).Gap(12).Padding(16);
 }

@@ -151,7 +151,7 @@ public sealed class ContentDialogTests
         using UITest ui = UITest.Mount(new Window("Test", new Size(width, height), () => Button("Ask", () => operation = Dialog.Show(dialog))) { Direction = direction });
         ui.Click(ui.FindByText("Ask"));
         ui.RunAnimations();
-        Node card = ui.Find(n => n.Children.Length > 0 && n.Children[0] is ScrollNode && n.Parent is StackLayout);
+        Node card = ui.Find(n => n.Children.Length > 0 && n.Children[0] is ScrollViewNode && n.Parent is StackLayout);
         return (card, card.Children[0], card.Children[^1]);
     }
 

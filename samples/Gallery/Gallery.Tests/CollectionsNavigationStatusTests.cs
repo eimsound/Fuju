@@ -20,13 +20,13 @@ public sealed class CollectionsNavigationStatusTests
 
     private static string TextOf(UITest ui, string id) => ui.FindByTestId<TextNode>(id).Content;
 
-    // ---- Table ----
+    // ---- TableView ----
 
     [TestMethod]
     public void TheTableSortsByAClickedHeaderAndInvokesADoubleClickedRow()
     {
-        using UITest ui = Mount(() => new TablePage.SortedTable());
-        var table = ui.FindByTestId<TableNode<TablePage.Order, int>>("table-orders");
+        using UITest ui = Mount(() => new TableViewPage.SortedTable());
+        var table = ui.FindByTestId<TableViewNode<TableViewPage.Order, int>>("table-orders");
         ui.Click(ui.FindByText("Customer"));
         ui.RunUntilIdle();
         Assert.IsLessThanOrEqualTo(0, string.CompareOrdinal(table.Rows[0].Customer, table.Rows[999].Customer), "ascending by customer");
@@ -45,7 +45,7 @@ public sealed class CollectionsNavigationStatusTests
     [TestMethod]
     public void TheWideTableSelectsSeveralRowsWithShift()
     {
-        using UITest ui = Mount(() => new TablePage.WideTable());
+        using UITest ui = Mount(() => new TableViewPage.WideTable());
         ui.Click(ui.FindByText("1000"));
         ui.RunUntilIdle();
         StringAssert.StartsWith(TextOf(ui, "table-selected"), "1 rows selected");
@@ -60,7 +60,7 @@ public sealed class CollectionsNavigationStatusTests
     [TestMethod]
     public void TheApplicationSortsWhatTheTableReportsAndTheColumnMenuSortsToo()
     {
-        using UITest ui = Mount(() => new TablePage.ApplicationSort());
+        using UITest ui = Mount(() => new TableViewPage.ApplicationSort());
         ui.Click(ui.FindByText("City"));
         ui.RunUntilIdle();
         Assert.AreEqual("Sorted by City.", TextOf(ui, "table-sort"));
@@ -74,12 +74,12 @@ public sealed class CollectionsNavigationStatusTests
         StringAssert.EndsWith(TextOf(ui, "table-sort"), "(descending).");
     }
 
-    // ---- Tree ----
+    // ---- TreeView ----
 
     [TestMethod]
     public void TheTreeExpandsWithTheKeyboardAndInvokesWithEnter()
     {
-        using UITest ui = Mount(() => new TreePage.StaticTree());
+        using UITest ui = Mount(() => new TreeViewPage.StaticTree());
         ui.Focus(ui.FindByTestId("tree-folders"));
         Assert.IsNull(ui.TryFind(n => n is TextNode { Content: "Fuju" }));
         ui.Press(NamedKey.ArrowRight);
@@ -92,7 +92,7 @@ public sealed class CollectionsNavigationStatusTests
     [TestMethod]
     public void TheTreeFollowsExpansionKeptByTheApplication()
     {
-        using UITest ui = Mount(() => new TreePage.BoundExpansion());
+        using UITest ui = Mount(() => new TreeViewPage.BoundExpansion());
         ui.Click(ui.FindByText("Expand all"));
         ui.RunAnimations();
         Assert.IsNotNull(ui.TryFind(n => n is TextNode { Content: "Controls" }));
@@ -105,7 +105,7 @@ public sealed class CollectionsNavigationStatusTests
     [TestMethod]
     public void TheTreeLoadsChildrenWhenAnItemFirstOpens()
     {
-        using UITest ui = Mount(() => new TreePage.LoadingTree());
+        using UITest ui = Mount(() => new TreeViewPage.LoadingTree());
         ui.Focus(ui.FindByTestId("tree-async-tree"));
         ui.Press(NamedKey.ArrowRight);
         ui.RunUntil(() => ui.TryFind(n => n is TextNode { Content: "Item 1.1" }) is not null, TimeSpan.FromSeconds(5));
@@ -144,12 +144,12 @@ public sealed class CollectionsNavigationStatusTests
         Assert.IsNotNull(ui.TryFind(n => n is TextNode { Content: "Components" }));
     }
 
-    // ---- Tabs ----
+    // ---- TabView ----
 
     [TestMethod]
     public void ClickingATabSelectsIt()
     {
-        using UITest ui = Mount(() => new TabsPage.FixedTabs());
+        using UITest ui = Mount(() => new TabViewPage.FixedTabs());
         ui.Click(ui.FindByText("Advanced"));
         ui.RunUntilIdle();
         Assert.AreEqual("Selected tab: 3", TextOf(ui, "tabs-fixed-selected"));
@@ -158,8 +158,8 @@ public sealed class CollectionsNavigationStatusTests
     [TestMethod]
     public void TheAddButtonAndCtrlF4ChangeTheApplicationsTabs()
     {
-        using UITest ui = Mount(() => new TabsPage.DocumentTabs());
-        var tabs = ui.FindByTestId<KeyedTabsNode<TabsPage.DocumentTabs.Document, int>>("tabs-keyed-strip");
+        using UITest ui = Mount(() => new TabViewPage.DocumentTabs());
+        var tabs = ui.FindByTestId<KeyedTabViewNode<TabViewPage.DocumentTabs.Document, int>>("tabs-keyed-strip");
         ui.Click(tabs.AddButton!);
         ui.RunUntilIdle();
         Assert.IsNotNull(ui.TryFind(n => n is TextNode { Content: "Untitled 4" }), "added and selected");
@@ -172,8 +172,8 @@ public sealed class CollectionsNavigationStatusTests
     [TestMethod]
     public void AStripWithMoreTabsThanFitScrolls()
     {
-        using UITest ui = Mount(() => new TabsPage.ManyTabs(), 700);
-        var tabs = ui.FindByTestId<TabsNode>("tabs-many");
+        using UITest ui = Mount(() => new TabViewPage.ManyTabs(), 700);
+        var tabs = ui.FindByTestId<TabViewNode>("tabs-many");
         Assert.IsGreaterThan(0f, tabs.Strip.MaxScrollOffset.X);
         Assert.IsTrue(tabs.ScrollButtons.Forward.IsVisible);
         ui.Click(tabs.ScrollButtons.Forward);

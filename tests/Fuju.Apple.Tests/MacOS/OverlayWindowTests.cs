@@ -48,7 +48,7 @@ public sealed class OverlayWindowTests
         {
             WindowHost host = WindowHost.Open(platform, new Window("Menu", new Size(200, 120), () => Column(
                 Spacer().Height(80),
-                button = Button("Menu").MenuFlyout(MenuItem("One", () => { }), SubMenu("More", MenuItem("Two", () => { }), MenuItem("Three", () => { }))))));
+                button = Button("Menu").MenuFlyout(MenuFlyoutItem("One", () => { }), MenuFlyoutSubItem("More", MenuFlyoutItem("Two", () => { }), MenuFlyoutItem("Three", () => { }))))));
             RunLoopTimer.After(0.3, () =>
             {
                 var window = (MacWindow)host.Window;

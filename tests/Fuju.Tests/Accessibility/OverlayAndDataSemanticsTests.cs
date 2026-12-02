@@ -18,8 +18,8 @@ public sealed class OverlayAndDataSemanticsTests
         var choice = new Signal<string?>("Two");
         int saved = 0;
         using var ui = UITest.Mount(() => Column(
-            Button("File").MenuFlyout(MenuItem("Save", () => saved++, accelerator: "Ctrl+S"), MenuSeparator(),
-                ToggleMenuItem("Bold", () => bold.Value, v => bold.Value = v), SubMenu("More", MenuItem("Deep", () => { }))),
+            Button("File").MenuFlyout(MenuFlyoutItem("Save", () => saved++, accelerator: "Ctrl+S"), MenuFlyoutSeparator(),
+                ToggleMenuFlyoutItem("Bold", () => bold.Value, v => bold.Value = v), MenuFlyoutSubItem("More", MenuFlyoutItem("Deep", () => { }))),
             Button("Options").Flyout(() => Text("Flyout content")),
             Button("Hint", () => { }).ToolTip("Helpful words"),
             ComboBox(() => choice.Value, v => choice.Value = v, ["One", "Two", "Three"]),
@@ -93,9 +93,9 @@ public sealed class OverlayAndDataSemanticsTests
         int[] rows = Enumerable.Range(0, 5000).ToArray();
         Folder[] roots = [new("A", [new("A1", []), new("A2", [])]), new("B", [])];
         using var ui = UITest.Mount(() => Column(
-            Table(() => rows, r => r, TableColumn<int>("Number", r => Text(r.ToString(CultureInfo.InvariantCulture))),
-                TableColumn<int>("Square", r => Text((r * r).ToString(CultureInfo.InvariantCulture)))).Height(200),
-            Tree(() => roots, f => f.Name, f => f.Children, f => Text(f.Name), f => f.Children.Length > 0).Height(200)), new Size(500, 500));
+            TableView(() => rows, r => r, TableViewColumn<int>("Number", r => Text(r.ToString(CultureInfo.InvariantCulture))),
+                TableViewColumn<int>("Square", r => Text((r * r).ToString(CultureInfo.InvariantCulture)))).Height(200),
+            TreeView(() => roots, f => f.Name, f => f.Children, f => Text(f.Name), f => f.Children.Length > 0).Height(200)), new Size(500, 500));
 
         AccessibleElement grid = ui.FindAccessible(SemanticRole.Grid);
         Assert.IsTrue(grid.Children.Count < 60, "only the rows that exist are elements");
@@ -123,11 +123,11 @@ public sealed class OverlayAndDataSemanticsTests
     {
         using var ui = UITest.Mount(() => Column(
             Button("File").MenuFlyout(
-                MenuItem("Save", () => { }),
-                SubMenu("More",
-                    MenuItem("Deep", () => { }),
-                    SubMenu("Deeper", MenuItem("Leaf", () => { }))),
-                SubMenu("Other", MenuItem("Alt", () => { })))), new Size(500, 500));
+                MenuFlyoutItem("Save", () => { }),
+                MenuFlyoutSubItem("More",
+                    MenuFlyoutItem("Deep", () => { }),
+                    MenuFlyoutSubItem("Deeper", MenuFlyoutItem("Leaf", () => { }))),
+                MenuFlyoutSubItem("Other", MenuFlyoutItem("Alt", () => { })))), new Size(500, 500));
 
         AccessibleElement file = ui.FindAccessible(SemanticRole.Button, "File");
         Assert.IsTrue(ui.PerformAccessibilityAction(file, SemanticAction.Expand));

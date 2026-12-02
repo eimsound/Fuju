@@ -6,7 +6,7 @@ using Fuju.Theming;
 namespace Fuju;
 
 /// <summary>
-/// The node that stands for a <see cref="LinkSpan"/> inside its text node: it sits over the link's text, takes focus,
+/// The node that stands for a <see cref="HyperlinkSpan"/> inside its text node: it sits over the link's text, takes focus,
 /// hover and clicks, and draws the link's glyphs in the colour of its state. Only the link repaints when its state
 /// changes.
 /// </summary>
@@ -14,23 +14,23 @@ namespace Fuju;
 /// Its bounds are those of all the link's text; hit testing is confined to the rectangles of its lines, so a link
 /// wrapped over two lines is not hit between them.
 /// </remarks>
-internal sealed partial class LinkNode : Node
+internal sealed partial class HyperlinkNode : Node
 {
     private static Style? s_style;
     private readonly TextNode _owner;
     private Rect[] _rects = [];
     private int _rectCount;
 
-    public LinkNode(TextNode owner, LinkSpan span, int styleIndex)
+    public HyperlinkNode(TextNode owner, HyperlinkSpan span, int styleIndex)
     {
         _owner = owner;
-        LinkSpan = span;
+        HyperlinkSpan = span;
         StyleIndex = styleIndex;
         this.Style(HyperlinkStyle);
         this.Clickable(span.OnClick);
     }
 
-    public LinkSpan LinkSpan { get; }
+    public HyperlinkSpan HyperlinkSpan { get; }
 
     /// <summary>The span's style index in the owner's layout.</summary>
     public int StyleIndex { get; }

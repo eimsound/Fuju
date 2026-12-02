@@ -12,13 +12,13 @@ public static partial class FluentUI
 {
     /// <summary>
     /// Tabs made from the application's own list: WinUI's <c>TabView</c> with an items source. The application removes a
-    /// tab (its close button calls the <see cref="TabItem"/>'s close request), reorders the list (a tab dragged along the
+    /// tab (its close button calls the <see cref="TabViewItem"/>'s close request), reorders the list (a tab dragged along the
     /// strip calls <paramref name="move"/>) and adds to it (the add button calls <paramref name="add"/>); the strip follows.
     /// </summary>
     /// <param name="items">The tabs' items, as <c>For</c> takes them; tracked.</param>
     /// <param name="key">Identifies an item across changes; keys must be unique.</param>
     /// <param name="tab">
-/// Makes an item's tab (<see cref="Tab(string, Func{Node}, Action?)"/>): once per key, and again, tracked, when what it
+/// Makes an item's tab (<see cref="TabViewItem(string, Func{Node}, Action?)"/>): once per key, and again, tracked, when what it
 /// read changes or another item arrives with the same key, which updates the header's text and the close request.
 /// </param>
     /// <param name="selected">The selected item's key; tracked.</param>
@@ -27,7 +27,7 @@ public static partial class FluentUI
     /// <param name="add">Called by the add button; without it there is none.</param>
     /// <remarks>
     /// <para>
-    /// Look and keyboard as <see cref="Tabs(Func{int}, Action{int}, TabItem[])"/>; when tabs exceed the strip width,
+    /// Look and keyboard as <see cref="TabView(Func{int}, Action{int}, TabViewItem[])"/>; when tabs exceed the strip width,
     /// 32 x 24 scroll buttons appear at the strip's ends (before the add button if present), scrolling 50 px per press
     /// and every 100 ms after 50 ms while held, and keeping the selected tab scrolled into view. The add button is
     /// WinUI's: 32 x 24, radius 4, a 12 px plus, the subtle fills, 3 px after the strip.
@@ -43,7 +43,7 @@ public static partial class FluentUI
     /// </para>
     /// <para>Not reproduced: tearing tabs out, a keyboard shortcut to move a tab (none in WinUI's sources).</para>
     /// </remarks>
-    public static KeyedTabsNode<T, TKey> Tabs<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabItem> tab, Func<TKey> selected,
+    public static KeyedTabViewNode<T, TKey> TabView<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabViewItem> tab, Func<TKey> selected,
         Action<TKey> select, Action<T, int>? move = null, Action? add = null)
         where TKey : notnull
     {
@@ -52,26 +52,26 @@ public static partial class FluentUI
         ArgumentNullException.ThrowIfNull(tab);
         ArgumentNullException.ThrowIfNull(selected);
         ArgumentNullException.ThrowIfNull(select);
-        return new KeyedTabsNode<T, TKey>(items, key, tab, selected, select, move, add);
+        return new KeyedTabViewNode<T, TKey>(items, key, tab, selected, select, move, add);
     }
 }
 
-/// <summary>The tabs made by <see cref="FluentUI.Tabs{T, TKey}"/>.</summary>
-public sealed partial class KeyedTabsNode<T, TKey> : Layout
+/// <summary>The tabs made by <see cref="FluentUI.TabView{T, TKey}"/>.</summary>
+public sealed partial class KeyedTabViewNode<T, TKey> : Layout
     where TKey : notnull
 {
     private const float DragThreshold = 8; // 2 x 4, the drag threshold of a platform without drag and drop (the test platform's).
 
     private readonly Func<IEnumerable<T>> _items;
     private readonly Func<T, TKey> _key;
-    private readonly Func<T, TabItem> _tab;
+    private readonly Func<T, TabViewItem> _tab;
     private readonly Func<TKey> _selected;
     private readonly Action<TKey> _select;
     private readonly Action<T, int>? _move;
     private readonly List<Entry> _entries = [];
     private readonly List<Entry> _next = [];
     private readonly RowLayout _row = new();
-    private readonly ScrollNode _scroll;
+    private readonly ScrollViewNode _scroll;
     private readonly StackLayout _back;
     private readonly StackLayout _forward;
     private readonly StackLayout? _add;
@@ -85,7 +85,7 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
     private int _dragFromIndex = -1;
     private int _dropIndex = -1;
 
-    internal KeyedTabsNode(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabItem> tab, Func<TKey> selected, Action<TKey> select,
+    internal KeyedTabViewNode(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabViewItem> tab, Func<TKey> selected, Action<TKey> select,
         Action<T, int>? move, Action? add)
     {
         _items = items;
@@ -94,7 +94,7 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
         _selected = selected;
         _select = select;
         _move = move;
-        _scroll = UI.Scroll(_row, ScrollAxes.Horizontal).ScrollBars(false);
+        _scroll = UI.ScrollView(_row, ScrollAxes.Horizontal).ScrollBars(false);
         _scroll.Focusable(false);
         _back = ScrollButton(-1);
         _forward = ScrollButton(1);
@@ -104,13 +104,13 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
         if (add is not null)
         {
             _add = UI.Stack(UI.Icon(Glyphs.Add).Width(12).Height(12)).AlignItems(Align.Center).Width(32).Height(24)
-                .Style(TabsStyles.CloseButton).Clickable(add).Semantics(static s => s.Name(ControlStrings.Current.AddNewTab)); // Source: TabView Resources.resw, TabViewAddButtonName.
+                .Style(TabViewStyles.CloseButton).Clickable(add).Semantics(static s => s.Name(ControlStrings.Current.AddNewTab)); // Source: TabView Resources.resw, TabViewAddButtonName.
             _add.ContentPadding = default;
             AddChild(_add);
         }
 
         _content = new StackLayout();
-        _content.Style(TabsStyles.Content).AlignItems(Align.Stretch);
+        _content.Style(TabViewStyles.Content).AlignItems(Align.Stretch);
         Effect.Start(Reconcile);
         _content.Add(UI.Dynamic(() =>
         {
@@ -122,8 +122,8 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
         }));
         AddChild(_content);
         this.OnControlKeyDown(OnKey);
-        Binding<int>.Start(this, () => IndexOf(_selected()), static (n, i) => ((KeyedTabsNode<T, TKey>)n).OnSelected(i));
-        Binding<Point>.Start(this, () => _scroll.ScrollOffset, static (n, _) => ((KeyedTabsNode<T, TKey>)n).InvalidatePaint());
+        Binding<int>.Start(this, () => IndexOf(_selected()), static (n, i) => ((KeyedTabViewNode<T, TKey>)n).OnSelected(i));
+        Binding<Point>.Start(this, () => _scroll.ScrollOffset, static (n, _) => ((KeyedTabViewNode<T, TKey>)n).InvalidatePaint());
         SemanticBehaviour = this;
     }
 
@@ -145,7 +145,7 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
     /// <summary>The index of the selected tab, or -1.</summary>
     public int SelectedIndex => _selectedIndex;
 
-    internal ScrollNode Strip => _scroll;
+    internal ScrollViewNode Strip => _scroll;
 
     internal (Node Back, Node Forward) ScrollButtons => (_back, _forward);
 
@@ -183,7 +183,7 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
             for (int i = 0; i < _next.Count; i++)
             {
                 if (EqualityComparer<TKey>.Default.Equals(_next[i].Key, k))
-                    throw new InvalidOperationException("Tabs received the same key twice.");
+                    throw new InvalidOperationException("TabView received the same key twice.");
             }
 
             if (entry is null)
@@ -286,12 +286,12 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
         var entry = new Entry(k, item);
         // The template runs here, tracked: again when what it read changes or the key's item is replaced.
         TextNode text = UI.Text(() => (entry.Tab = _tab(entry.Item.Value!) ?? throw new InvalidOperationException("A tab template returned null.")).Header);
-        TabItem tab = entry.Tab;
+        TabViewItem tab = entry.Tab;
         text.FontSize(12).FontWeight(() => EqualityComparer<TKey>.Default.Equals(_selected(), k) ? 600 : 400).MaxLines(1);
-        RowLayout header = UI.Row(text.Grow()).AlignItems(Align.Center).MinHeight(TabsNode.TabHeight);
+        RowLayout header = UI.Row(text.Grow()).AlignItems(Align.Center).MinHeight(TabViewNode.TabHeight);
         header.Padding(start: 8, top: 3, end: tab.OnClose is null ? 8 : 4, bottom: 3)
-            .Style(TabsStyles.Header)
-            .Style(() => EqualityComparer<TKey>.Default.Equals(_selected(), k) ? TabsStyles.SelectedHeader : TabsStyles.UnselectedHeader)
+            .Style(TabViewStyles.Header)
+            .Style(() => EqualityComparer<TKey>.Default.Equals(_selected(), k) ? TabViewStyles.SelectedHeader : TabViewStyles.UnselectedHeader)
             .Selectable(() => EqualityComparer<TKey>.Default.Equals(_selected(), k), () => _select(k), enterSelects: true)
             .Role(SemanticRole.Tab)
             .TabStop(() => EqualityComparer<TKey>.Default.Equals(_selected(), k));
@@ -300,7 +300,7 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
         if (tab.OnClose is { } close)
         {
             StackLayout button = UI.Stack(UI.Icon(Glyphs.Clear).Width(12).Height(12)).AlignItems(Align.Center).Width(32).Height(24)
-                .Style(TabsStyles.CloseButton).Clickable(() => (entry.Tab.OnClose ?? close)()).Focusable(false).Semantics(static s => s.Name(ControlStrings.Current.CloseTab));
+                .Style(TabViewStyles.CloseButton).Clickable(() => (entry.Tab.OnClose ?? close)()).Focusable(false).Semantics(static s => s.Name(ControlStrings.Current.CloseTab));
             button.ContentPadding = default;
             header.Add(UI.Stack(button).Padding(start: 4));
         }
@@ -317,8 +317,8 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
         // Source: microsoft-ui-xaml TabView.xaml, ScrollDecreaseButton / ScrollIncreaseButton (32 x 24, CaretStart / CaretEnd, Delay 50 ms, Interval 100 ms).
         Node glyph = UI.Icon(direction < 0 ? Glyphs.CaretStart : Glyphs.CaretEnd).Width(14).Height(14);
         StackLayout button = UI.Stack(glyph).AlignItems(Align.Center).Width(32).Height(24)
-            .Style(TabsStyles.ScrollButton)
-            .Repeating(() => _scroll.ScrollBy(direction * TabsNode.ScrollStep, 0, animate: true), 50, 100)
+            .Style(TabViewStyles.ScrollButton)
+            .Repeating(() => _scroll.ScrollBy(direction * TabViewNode.ScrollStep, 0, animate: true), 50, 100)
             .Focusable(false)
             .Visible(() => _scroll.MaxScrollOffset.X > 0.5f);
         return button;
@@ -475,15 +475,15 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
             ? MathF.Max(0, available - (2 * buttons))
             : Math.Min(available, tabWidth * _entries.Count);
         float stripStart = 4 + buttons;
-        float strip = TabsNode.StripTop + TabsNode.TabHeight;
+        float strip = TabViewNode.StripTop + TabViewNode.TabHeight;
         for (int i = 0; i < children.Count; i++)
         {
             LayoutChild child = children[i];
             Node node = child.Node;
             if (node == _scroll)
             {
-                child.Measure(Constraints.Tight(new Size(stripWidth, TabsNode.TabHeight)));
-                child.Place(stripStart, TabsNode.StripTop); // Arranged left to right; the container mirrors it.
+                child.Measure(Constraints.Tight(new Size(stripWidth, TabViewNode.TabHeight)));
+                child.Place(stripStart, TabViewNode.StripTop); // Arranged left to right; the container mirrors it.
             }
             else if (node == _back || node == _forward)
             {
@@ -561,13 +561,13 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
 
         int from = _dragFromIndex;
         int to = _dropIndex;
-        int vis = KeyedTabsPainter.VisualSlot(index, from, to);
-        int selVis = _selectedIndex >= 0 && _selectedIndex != from ? KeyedTabsPainter.VisualSlot(_selectedIndex, from, to) : -1;
+        int vis = KeyedTabViewPainter.VisualSlot(index, from, to);
+        int selVis = _selectedIndex >= 0 && _selectedIndex != from ? KeyedTabViewPainter.VisualSlot(_selectedIndex, from, to) : -1;
         if (vis == selVis || vis + 1 == selVis)
             return false;
         if (entry.Header.GetInteraction() is { IsHovered: true })
             return false;
-        int nextIndex = KeyedTabsPainter.EntryAtVisualSlot(vis + 1, _entries.Count, from, to);
+        int nextIndex = KeyedTabViewPainter.EntryAtVisualSlot(vis + 1, _entries.Count, from, to);
         return nextIndex < 0 || _entries[nextIndex].Header.GetInteraction() is not { IsHovered: true };
     }
 
@@ -575,7 +575,7 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
     protected override void PaintContent(PaintContext context)
     {
         bool hasSelected = TryGetSelectedBounds(out float left, out float right);
-        KeyedTabsPainter.PaintStrip(context, context.Theme, Bounds.Size.Width,
+        KeyedTabViewPainter.PaintStrip(context, context.Theme, Bounds.Size.Width,
             new Rect(_scroll.Bounds.Origin.X, _scroll.Bounds.Origin.Y, _scroll.Bounds.Size.Width, _scroll.Bounds.Size.Height),
             hasSelected, left, right);
     }
@@ -586,7 +586,7 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
         base.PaintChildren(context);
         Theme theme = context.Theme;
         var viewport = new Rect(_scroll.Bounds.Origin.X, _scroll.Bounds.Origin.Y, _scroll.Bounds.Size.Width, _scroll.Bounds.Size.Height);
-        Color separator = theme.Get(TabsStyles.Separator);
+        Color separator = theme.Get(TabViewStyles.Separator);
         bool rtl = IsRightToLeft;
         bool clipped = context.PushClip(viewport, default);
         if (clipped)
@@ -605,7 +605,7 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
         }
 
         if (TryGetSelectedBounds(out float left, out float right))
-            KeyedTabsPainter.PaintSelectedEars(context, theme, Bounds.Size.Width, viewport, left, right);
+            KeyedTabViewPainter.PaintSelectedEars(context, theme, Bounds.Size.Width, viewport, left, right);
     }
 
     private void OnKey(KeyEventArgs e)
@@ -665,7 +665,7 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
         public TKey Key { get; } = key;
 
         /// <summary>What the template made of the item last.</summary>
-        public TabItem Tab { get; set; } = null!;
+        public TabViewItem Tab { get; set; } = null!;
 
         /// <summary>The key's item, which may be replaced by another with the same key.</summary>
         public Signal<T> Item { get; } = new(item);
@@ -680,8 +680,8 @@ public sealed partial class KeyedTabsNode<T, TKey> : Layout
     }
 }
 
-/// <summary>Non-generic painting and drag-slot math shared across <see cref="KeyedTabsNode{T, TKey}"/> instantiations.</summary>
-file static class KeyedTabsPainter
+/// <summary>Non-generic painting and drag-slot math shared across <see cref="KeyedTabViewNode{T, TKey}"/> instantiations.</summary>
+file static class KeyedTabViewPainter
 {
     // Source: microsoft-ui-xaml TabView.xaml, LeftRadiusRenderArc and RightRadiusRenderArc (4 x 4, bottom-aligned with
     // the item, filled with TabViewBorderBrush, 4 px outside the selected item on either side).
@@ -716,8 +716,8 @@ file static class KeyedTabsPainter
     public static void PaintStrip(PaintContext context, Theme theme, float totalWidth, Rect viewport,
         bool hasSelected, float selectedLeft, float selectedRight)
     {
-        Color line = theme.Get(TabsStyles.Line);
-        float y = TabsNode.StripTop + TabsNode.TabHeight - 1;
+        Color line = theme.Get(TabViewStyles.Line);
+        float y = TabViewNode.StripTop + TabViewNode.TabHeight - 1;
         if (!hasSelected)
         {
             context.FillRect(new Rect(0, y, totalWidth, 1), line);
@@ -732,9 +732,9 @@ file static class KeyedTabsPainter
 
     public static void PaintSelectedEars(PaintContext context, Theme theme, float totalWidth, Rect viewport, float left, float right)
     {
-        Color line = theme.Get(TabsStyles.Line);
-        Color flare = theme.Get(TabsStyles.SelectedBackground);
-        float y = TabsNode.StripTop + TabsNode.TabHeight - 1;
+        Color line = theme.Get(TabViewStyles.Line);
+        Color flare = theme.Get(TabViewStyles.SelectedBackground);
+        float y = TabViewNode.StripTop + TabViewNode.TabHeight - 1;
         if (left >= viewport.X && left < viewport.Right && left - EarSize >= 0)
         {
             context.FillPath(s_leftFlare, new Point(left - EarSize, y + 1 - EarSize), 1, flare);

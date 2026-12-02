@@ -17,10 +17,10 @@ public sealed partial class Orders(List<Order> all) : Component
     [State] public partial string Opened { get; set; } = "";
 
     protected override Node Build() =>
-        Table(() => all, o => o.Id,
-                TableColumn("Customer", (Order o) => Text(o.Customer), Star)
+        TableView(() => all, o => o.Id,
+                TableViewColumn("Customer", (Order o) => Text(o.Customer), Star)
                     .SortBy(o => o.Customer, StringComparer.CurrentCulture),
-                TableColumn("Quantity", (Order o) => Text($"{o.Quantity}"), 120)
+                TableViewColumn("Quantity", (Order o) => Text($"{o.Quantity}"), 120)
                     .SortBy(o => o.Quantity)
                     .AlignCells(Align.End))
             .SortRows()

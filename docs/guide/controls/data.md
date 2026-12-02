@@ -1,17 +1,17 @@
 # Tables and trees
 
-This page covers the data controls: `Table`, which shows rows under a header of columns, `Tree`, which shows a
+This page covers the data controls: `TableView`, which shows rows under a header of columns, `TreeView`, which shows a
 hierarchy, and `HierarchyList`, the lazy list the tree is built on. All three create nodes only for what is in or near
 view, so they stay fast over hundreds of thousands of rows. Read [the lazy list](../layout.md#the-lazy-list) first: these
 controls take their rows from a tracked, keyed source in the same way. Every option is shown in the
 [gallery](../../../samples/Gallery).
 
-## Table
+## TableView
 
-`Table(rows, key, columns)` takes a function that returns the rows, a key that identifies a row across changes, and the
+`TableView(rows, key, columns)` takes a function that returns the rows, a key that identifies a row across changes, and the
 columns. The function is tracked: the table follows a `StateList` it returns, or the state a LINQ query in it reads. A
 plain `List<T>`, as in the example, is shown as it is; changing it later does not update the table. A column is
-`TableColumn(header, cell, width)`; name the row's type in the cell's lambda, which is how the column learns it.
+`TableViewColumn(header, cell, width)`; name the row's type in the cell's lambda, which is how the column learns it.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Orders.cs#table -->
 ```csharp
@@ -28,10 +28,10 @@ public sealed partial class Orders(List<Order> all) : Component
     [State] public partial string Opened { get; set; } = "";
 
     protected override Node Build() =>
-        Table(() => all, o => o.Id,
-                TableColumn("Customer", (Order o) => Text(o.Customer), Star)
+        TableView(() => all, o => o.Id,
+                TableViewColumn("Customer", (Order o) => Text(o.Customer), Star)
                     .SortBy(o => o.Customer, StringComparer.CurrentCulture),
-                TableColumn("Quantity", (Order o) => Text($"{o.Quantity}"), 120)
+                TableViewColumn("Quantity", (Order o) => Text($"{o.Quantity}"), 120)
                     .SortBy(o => o.Quantity)
                     .AlignCells(Align.End))
             .SortRows()
@@ -67,7 +67,7 @@ exist at a time.
 ### Sorting
 
 A click on a sortable column's header cycles it ascending, descending and unsorted; with `Shift` held, it adds the
-column to the sort instead of replacing it. The sort is a `TableSort`: the columns sorted by, in order, each ascending or
+column to the sort instead of replacing it. The sort is a `TableViewSort`: the columns sorted by, in order, each ascending or
 descending. Who orders the rows is your choice:
 
 - `.SortRows()`: the table sorts the rows in memory by the columns' `SortBy` keys. The sort is stable, so equal rows
@@ -81,9 +81,9 @@ descending. Who orders the rows is your choice:
 `.OnColumnMenu(e => ...)` is called when the user asks for a column's menu with the menu key or `Shift`+`F10` on a
 header; show your own flyout or menu anchored to `e.Header`. A secondary click on a header does not ask for it.
 
-## Tree
+## TreeView
 
-`Tree(roots, key, children, content)` is WinUI's `TreeView` over a keyed hierarchy. Keys must be unique in the whole
+`TreeView(roots, key, children, content)` shows a keyed hierarchy as WinUI's `TreeView` does. Keys must be unique in the whole
 tree; selection and expansion are by key. `children` returns an item's children (or `null`) and is read only for
 expanded items, so a collapsed folder is never asked for its contents.
 
@@ -101,7 +101,7 @@ public sealed partial class FolderTree(Folder[] roots) : Component
     [State] public partial string Opened { get; set; } = "";
 
     protected override Node Build() =>
-        Tree(() => roots, f => f.Path, f => f.Children, f => Text(f.Name))
+        TreeView(() => roots, f => f.Path, f => f.Children, f => Text(f.Name))
             .TypeAheadText(f => f.Name)
             .OnItemInvoked(f => Opened = f.Path)
             .Grow();
@@ -129,7 +129,7 @@ Pass a function that returns a task instead of the children, and they are loaded
 public sealed class RemoteFolders(Func<string, CancellationToken, Task<IEnumerable<string>>> listFolder) : Component
 {
     protected override Node Build() =>
-        Tree(() => ["/"], path => path, listFolder, path => Text(path), hasChildren: path => path.EndsWith('/'))
+        TreeView(() => ["/"], path => path, listFolder, path => Text(path), hasChildren: path => path.EndsWith('/'))
             .Grow();
 }
 ```
@@ -191,7 +191,7 @@ change writes a new set, so an ordinary state property holds it. `SelectedKeys` 
 Each control is one `Tab` stop with a current item (the table: a current cell). Left and right are mirrored in
 right-to-left layout.
 
-| Keys | Table | Tree |
+| Keys | TableView | TreeView |
 |---|---|---|
 | `Up`, `Down` | the previous or next row; `Up` from the first row reaches the header | the previous or next row |
 | `Left`, `Right` | the previous or next cell | `Right` expands a collapsed item or moves to its first child; `Left` collapses an expanded item or moves to its parent |

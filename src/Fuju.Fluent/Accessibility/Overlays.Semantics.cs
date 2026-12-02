@@ -78,7 +78,7 @@ internal sealed partial class ToastStack
     }
 }
 
-public sealed partial class KeyedTabsNode<T, TKey>
+public sealed partial class KeyedTabViewNode<T, TKey>
 {
     // The strip of keyed tabs: a tab list whose headers are tabs (selectable, as the fixed tabs are).
     /// <inheritdoc/>

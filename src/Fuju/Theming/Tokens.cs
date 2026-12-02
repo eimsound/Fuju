@@ -8,7 +8,7 @@ namespace Fuju.Theming;
 /// <remarks>
 /// <para>
 /// Built-in tokens are listed on <c>FluentColors</c>; each built-in control adds its own (for example
-/// <c>CheckboxTokens</c>). An application defines more, once each, in a static field:
+/// <c>CheckBoxTokens</c>). An application defines more, once each, in a static field:
 /// </para>
 /// <list type="bullet">
 /// <item><see cref="Define(Color, Color, Color?)"/>: fixed colours for light and dark (and, optionally, high contrast).</item>
@@ -21,8 +21,8 @@ namespace Fuju.Theming;
 /// </list>
 /// <para>
 /// <b>Building a control family.</b> The built-in controls are made of public parts, and an application's own controls
-/// are made the same way (<c>src/Fuju/Controls</c> holds the examples, such as <c>CheckboxStyles</c>,
-/// <c>ButtonStyles</c> and the data controls' <see cref="Styling.TableStyles"/> and <see cref="Styling.TreeStyles"/>):
+/// are made the same way (<c>src/Fuju/Controls</c> holds the examples, such as <c>CheckBoxStyles</c>,
+/// <c>ButtonStyles</c> and the data controls' <see cref="Styling.TableViewStyles"/> and <see cref="Styling.TreeViewStyles"/>):
 /// </para>
 /// <list type="number">
 /// <item><b>Tokens.</b> A static class of the family's colour tokens, one per part and state, each an alias of the

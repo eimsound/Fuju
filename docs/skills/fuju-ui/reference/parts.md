@@ -20,7 +20,7 @@ use each part below.
 ## Nodes and layout
 
 `using static Fuju.UI;` gives the factories: `Column`, `Row`, `Stack` (children on top of each other), `Grid`, `Wrap`,
-`Spacer`, `Scroll`, `List`, `Text`, `Icon`, `Show`, `For`, `Dynamic`, `Await`. Modifiers set a node's properties and
+`Spacer`, `ScrollView`, `List`, `Text`, `Icon`, `Show`, `For`, `Dynamic`, `Await`. Modifiers set a node's properties and
 return it, as a fixed value or a tracked `Func`: `.Padding`, `.Gap`, `.Width`, `.MinHeight`, `.Grow`, `.AlignItems`,
 `.AlignSelf`, `.Background`, `.TestId`.
 Guide: [mental model](https://github.com/eimsound/Fuju/blob/main/docs/guide/mental-model.md),
@@ -72,7 +72,7 @@ Guide: [accessibility](https://github.com/eimsound/Fuju/blob/main/docs/guide/acc
 ## Popups and overlays
 
 `.Flyout(content)`, `.MenuFlyout(entries)` or `.MenuFlyout(() => entries)`, `.ContextMenu(...)`, `.ToolTip(...)`,
-`MenuItem`, `ToggleMenuItem`, `RadioMenuItem`, `SubMenu`, `MenuSeparator`, `UI.ShowPopup(...)`. In-window overlays (a
+`MenuFlyoutItem`, `ToggleMenuFlyoutItem`, `RadioMenuFlyoutItem`, `MenuFlyoutSubItem`, `MenuFlyoutSeparator`, `UI.ShowPopup(...)`. In-window overlays (a
 dialog, a toast): `WindowHost.Current`, `host.TopLevel`, `host.ShowOverlay(root, modal)`, `host.SetOverlayPassive`,
 `host.RemoveOverlay`, `host.LastFocused`.
 Guide: [overlays](https://github.com/eimsound/Fuju/blob/main/docs/guide/controls/overlays.md).

@@ -1,12 +1,12 @@
 namespace Fuju;
 
 /// <summary>One column of a table's sort: which column, and in which direction.</summary>
-public readonly struct TableSortColumn : IEquatable<TableSortColumn>
+public readonly struct TableViewSortColumn : IEquatable<TableViewSortColumn>
 {
     /// <summary>Creates a sort column.</summary>
     /// <param name="column">The column's index among the table's columns.</param>
     /// <param name="descending">Whether it sorts from the largest value down.</param>
-    public TableSortColumn(int column, bool descending)
+    public TableViewSortColumn(int column, bool descending)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(column);
         Column = column;
@@ -20,53 +20,53 @@ public readonly struct TableSortColumn : IEquatable<TableSortColumn>
     public bool Descending { get; }
 
     /// <inheritdoc/>
-    public bool Equals(TableSortColumn other) => Column == other.Column && Descending == other.Descending;
+    public bool Equals(TableViewSortColumn other) => Column == other.Column && Descending == other.Descending;
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is TableSortColumn other && Equals(other);
+    public override bool Equals(object? obj) => obj is TableViewSortColumn other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode() => (Column << 1) | (Descending ? 1 : 0);
 
     /// <summary>Whether two sort columns are equal.</summary>
-    public static bool operator ==(TableSortColumn left, TableSortColumn right) => left.Equals(right);
+    public static bool operator ==(TableViewSortColumn left, TableViewSortColumn right) => left.Equals(right);
 
     /// <summary>Whether two sort columns differ.</summary>
-    public static bool operator !=(TableSortColumn left, TableSortColumn right) => !left.Equals(right);
+    public static bool operator !=(TableViewSortColumn left, TableViewSortColumn right) => !left.Equals(right);
 }
 
 /// <summary>
 /// A table's sort order: the columns it sorts by, the first deciding first. Immutable: clicking a header produces a
 /// new one (<see cref="Toggle"/>), which the table reports through its sort binding.
 /// </summary>
-public sealed class TableSort : IEquatable<TableSort>
+public sealed class TableViewSort : IEquatable<TableViewSort>
 {
-    private readonly TableSortColumn[] _columns;
+    private readonly TableViewSortColumn[] _columns;
 
-    private TableSort(TableSortColumn[] columns) => _columns = columns;
+    private TableViewSort(TableViewSortColumn[] columns) => _columns = columns;
 
     /// <summary>No sort: the rows in the source's order.</summary>
-    public static TableSort None { get; } = new([]);
+    public static TableViewSort None { get; } = new([]);
 
     /// <summary>A sort by one column.</summary>
-    public static TableSort By(int column, bool descending = false) => new([new TableSortColumn(column, descending)]);
+    public static TableViewSort By(int column, bool descending = false) => new([new TableViewSortColumn(column, descending)]);
 
     /// <summary>This sort with another column after the existing ones, deciding where they tie.</summary>
-    public TableSort ThenBy(int column, bool descending = false)
+    public TableViewSort ThenBy(int column, bool descending = false)
     {
         if (IndexOf(column) >= 0)
             throw new ArgumentException("The sort already has that column.", nameof(column));
-        var next = new TableSortColumn[_columns.Length + 1];
+        var next = new TableViewSortColumn[_columns.Length + 1];
         Array.Copy(_columns, next, _columns.Length);
-        next[^1] = new TableSortColumn(column, descending);
-        return new TableSort(next);
+        next[^1] = new TableViewSortColumn(column, descending);
+        return new TableViewSort(next);
     }
 
     /// <summary>How many columns it sorts by.</summary>
     public int Count => _columns.Length;
 
     /// <summary>The sort column at a position, the first deciding first.</summary>
-    public TableSortColumn this[int index] => _columns[index];
+    public TableViewSortColumn this[int index] => _columns[index];
 
     /// <summary>Where a column is in the sort, or -1 if it is not sorted by.</summary>
     public int IndexOf(int column)
@@ -85,7 +85,7 @@ public sealed class TableSort : IEquatable<TableSort>
     /// <paramref name="add"/> the column becomes the only one (starting ascending unless it was the only one already);
     /// with it (<c>Shift</c> held) the column is added at the end, or cycles where it is, and the others stay.
     /// </summary>
-    public TableSort Toggle(int column, bool add)
+    public TableViewSort Toggle(int column, bool add)
     {
         int at = IndexOf(column);
         if (!add)
@@ -99,19 +99,19 @@ public sealed class TableSort : IEquatable<TableSort>
             return ThenBy(column);
         if (!_columns[at].Descending)
         {
-            var flipped = (TableSortColumn[])_columns.Clone();
-            flipped[at] = new TableSortColumn(column, descending: true);
-            return new TableSort(flipped);
+            var flipped = (TableViewSortColumn[])_columns.Clone();
+            flipped[at] = new TableViewSortColumn(column, descending: true);
+            return new TableViewSort(flipped);
         }
 
-        var removed = new TableSortColumn[_columns.Length - 1];
+        var removed = new TableViewSortColumn[_columns.Length - 1];
         Array.Copy(_columns, removed, at);
         Array.Copy(_columns, at + 1, removed, at, _columns.Length - at - 1);
-        return removed.Length == 0 ? None : new TableSort(removed);
+        return removed.Length == 0 ? None : new TableViewSort(removed);
     }
 
     /// <inheritdoc/>
-    public bool Equals(TableSort? other)
+    public bool Equals(TableViewSort? other)
     {
         if (other is null || other._columns.Length != _columns.Length)
             return false;
@@ -125,13 +125,13 @@ public sealed class TableSort : IEquatable<TableSort>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => Equals(obj as TableSort);
+    public override bool Equals(object? obj) => Equals(obj as TableViewSort);
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
         int hash = 17;
-        foreach (TableSortColumn c in _columns)
+        foreach (TableViewSortColumn c in _columns)
             hash = (hash * 31) + c.GetHashCode();
         return hash;
     }

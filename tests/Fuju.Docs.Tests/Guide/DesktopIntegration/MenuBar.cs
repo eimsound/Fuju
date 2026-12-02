@@ -12,13 +12,13 @@ public static class NoteMenus
     public static MenuBarItem[] Bar() =>
     [
         MenuBarItem("File",
-            MenuItem("Save", () => Saved.Value++, accelerator: "Ctrl+S"),
-            MenuSeparator(),
-            SubMenu("Export",
-                MenuItem("PDF…", () => { }),
-                MenuItem("HTML…", () => { }))),
+            MenuFlyoutItem("Save", () => Saved.Value++, accelerator: "Ctrl+S"),
+            MenuFlyoutSeparator(),
+            MenuFlyoutSubItem("Export",
+                MenuFlyoutItem("PDF…", () => { }),
+                MenuFlyoutItem("HTML…", () => { }))),
         MenuBarItem("View",
-            ToggleMenuItem("Word wrap", () => WordWrap.Value, v => WordWrap.Value = v, accelerator: "Ctrl+Alt+W")),
+            ToggleMenuFlyoutItem("Word wrap", () => WordWrap.Value, v => WordWrap.Value = v, accelerator: "Ctrl+Alt+W")),
     ];
 }
 

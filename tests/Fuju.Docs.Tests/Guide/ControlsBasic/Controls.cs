@@ -36,8 +36,8 @@ public sealed partial class Toggles : Component
             ToggleButton("Bold", () => Bold, v => Bold = v),
             // endsnippet: toggle-button
             // snippet: checkbox
-            Checkbox("Done", () => Done, v => Done = v),
-            Checkbox("Select all", () => SelectAll, v => SelectAll = v), // bool?: three states
+            CheckBox("Done", () => Done, v => Done = v),
+            CheckBox("Select all", () => SelectAll, v => SelectAll = v), // bool?: three states
             // endsnippet: checkbox
             // snippet: switch
             ToggleSwitch("Wi-Fi", () => Wifi, v => Wifi = v)

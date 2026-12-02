@@ -545,7 +545,7 @@ The colours the core draws with itself: text and icons that set no colour, the w
 - `static readonly ColorToken ForegroundSecondary`: Text of less importance, such as a text field's placeholder: `#9E000000` light, `#C5FFFFFF` dark, WindowText in high contrast.
 - `static readonly ColorToken HoverFill`: The fill of an item under the pointer, such as a menu item: black at 6% light, white at 8% dark, Highlight in high contrast.
 - `static readonly ColorToken HoverForeground`: Text on `ThemeColors.HoverFill` and `ThemeColors.PressedFill`: `ThemeColors.Foreground`, HighlightText in high contrast.
-- `static readonly ColorToken Link`: A link in text (`UI.Link`): a shade of the accent colour, WindowText in high contrast.
+- `static readonly ColorToken Link`: A link in text (`UI.Hyperlink`): a shade of the accent colour, WindowText in high contrast.
 - `static readonly ColorToken LinkDisabled`: A disabled link: `#5C000000` light, `#5DFFFFFF` dark, GrayText in high contrast.
 - `static readonly ColorToken LinkPointerOver`: A link under the pointer.
 - `static readonly ColorToken LinkPressed`: A link while pressed.

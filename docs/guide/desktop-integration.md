@@ -118,7 +118,7 @@ public sealed partial class FileMenu : Component
         Column(
             Text(() => Opened).TestId("opened"),
             Button("File").MenuFlyout(
-                MenuItem("Open…", () => _ = OpenAsync()))
+                MenuFlyoutItem("Open…", () => _ = OpenAsync()))
         );
 
     private async Task OpenAsync()
@@ -489,13 +489,13 @@ public static class NoteMenus
     public static MenuBarItem[] Bar() =>
     [
         MenuBarItem("File",
-            MenuItem("Save", () => Saved.Value++, accelerator: "Ctrl+S"),
-            MenuSeparator(),
-            SubMenu("Export",
-                MenuItem("PDF…", () => { }),
-                MenuItem("HTML…", () => { }))),
+            MenuFlyoutItem("Save", () => Saved.Value++, accelerator: "Ctrl+S"),
+            MenuFlyoutSeparator(),
+            MenuFlyoutSubItem("Export",
+                MenuFlyoutItem("PDF…", () => { }),
+                MenuFlyoutItem("HTML…", () => { }))),
         MenuBarItem("View",
-            ToggleMenuItem("Word wrap", () => WordWrap.Value, v => WordWrap.Value = v, accelerator: "Ctrl+Alt+W")),
+            ToggleMenuFlyoutItem("Word wrap", () => WordWrap.Value, v => WordWrap.Value = v, accelerator: "Ctrl+Alt+W")),
     ];
 }
 
@@ -568,9 +568,9 @@ public sealed class SyncApp : App
         ToolTip = "Sync",
         Menu =
         [
-            MenuItem("Sync now", () => Syncs.Value++),
-            MenuSeparator(),
-            MenuItem("Quit", () => App.Current.Quit()),
+            MenuFlyoutItem("Sync now", () => Syncs.Value++),
+            MenuFlyoutSeparator(),
+            MenuFlyoutItem("Quit", () => App.Current.Quit()),
         ],
         Activated = () => Syncs.Value++, // A click on Windows and most Linux panels; on macOS the click opens the menu.
         KeepsApplicationRunning = true,   // Closing the window leaves the application in the tray.
@@ -680,9 +680,9 @@ public sealed class InboxApp : App
         Activated = _window.Activate, // A click on Windows and most Linux panels: shown, restored and in front.
         Menu =
         [
-            MenuItem("Show", _window.Activate), // On macOS the click opens the menu.
-            MenuSeparator(),
-            MenuItem("Quit", () => App.Current.Quit()),
+            MenuFlyoutItem("Show", _window.Activate), // On macOS the click opens the menu.
+            MenuFlyoutSeparator(),
+            MenuFlyoutItem("Quit", () => App.Current.Quit()),
         ],
     };
 }
@@ -711,7 +711,7 @@ public sealed class HistoryApp : App
         Icon = ImageSource.File("tray.png"),
         IsTemplate = true,
         Activated = ShowMainWindow, // Opens the window again, or brings it to the front.
-        Menu = [MenuItem("Show history", ShowMainWindow), MenuSeparator(), MenuItem("Quit", () => App.Current.Quit())],
+        Menu = [MenuFlyoutItem("Show history", ShowMainWindow), MenuFlyoutSeparator(), MenuFlyoutItem("Quit", () => App.Current.Quit())],
         KeepsApplicationRunning = true, // Windows and Linux: run on in the tray once the window closes; macOS does anyway.
     };
 

@@ -60,7 +60,7 @@ public sealed class TrayIconTests
             {
                 Icon = Picture(16, 16, new Color(1, 0, 0, 1)),
                 ToolTip = "Tip",
-                Menu = [MenuItem("Open", () => { })],
+                Menu = [MenuFlyoutItem("Open", () => { })],
                 IsTemplate = true,
                 KeepsApplicationRunning = true,
             };
@@ -85,8 +85,8 @@ public sealed class TrayIconTests
         // The first decode waits until the script has seen the icon without its image.
         using var decoded = new ManualResetEventSlim();
         ((FakeImageDecoder)platform.Inner.ImageDecoder!).Gate = decoded;
-        MenuEntry[] menu = [MenuItem("Open", () => { }), MenuSeparator(), MenuItem("Quit", () => { })];
-        MenuEntry[] other = [MenuItem("Show", () => { })];
+        MenuEntry[] menu = [MenuFlyoutItem("Open", () => { }), MenuFlyoutSeparator(), MenuFlyoutItem("Quit", () => { })];
+        MenuEntry[] other = [MenuFlyoutItem("Show", () => { })];
         TrayIcon? icon = null;
         var app = new TrayApp(() => icon = new TrayIcon
         {
@@ -165,9 +165,9 @@ public sealed class TrayIconTests
         var m = new Model();
         MenuEntry[] menu =
         [
-            MenuItem("Open", () => m.Record("open")),
-            MenuItem("Disabled", () => m.Record("disabled"), isEnabled: () => false),
-            MenuSeparator(),
+            MenuFlyoutItem("Open", () => m.Record("open")),
+            MenuFlyoutItem("Disabled", () => m.Record("disabled"), isEnabled: () => false),
+            MenuFlyoutSeparator(),
         ];
         TrayIcon? icon = null;
         var app = new TrayApp(() => icon = new TrayIcon { Menu = menu, Activated = () => m.Record("activated") });
@@ -315,7 +315,7 @@ public sealed class TrayIconTests
             using var icon = new TrayIcon();
             try
             {
-                icon.Menu = [MenuItem("Open", () => { }), null!];
+                icon.Menu = [MenuFlyoutItem("Open", () => { }), null!];
             }
             catch (ArgumentNullException e)
             {

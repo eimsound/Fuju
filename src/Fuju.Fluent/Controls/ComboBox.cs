@@ -257,7 +257,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout
         }
 
         column.AlignItems(Align.Stretch).Padding(0, ComboBoxStyles.ListMargin, 0, ComboBoxStyles.ListMargin);
-        ScrollNode scroll = UI.Scroll(column);
+        ScrollViewNode scroll = UI.ScrollView(column);
         scroll.Focusable(false).AlignSelf(Align.Stretch, Align.Start);
         StackLayout root = UI.Stack(scroll).Style(FlyoutStyles.Presenter).AlignItems(Align.Stretch);
         column.OnControlKeyDown(OnDropDownKey); // Inside the scroller, which would take Home, End and the arrows for scrolling.

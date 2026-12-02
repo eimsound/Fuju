@@ -547,8 +547,8 @@ the same folder). [Testing](testing.md) describes capturing and reference images
 A control that is not a button needs to tell assistive technologies what it is: a behaviour does this for you
 (`.Checkable` is a check box, `.Adjustable` a slider), and `.Role(...)`, `.AccessibleName(...)` and
 `.Semantics(...)` describe anything else. [Accessibility](accessibility.md) explains them. For larger examples,
-read the built-in families in `src/Fuju.Fluent/Controls` (`CheckboxStyles`, `ButtonStyles`) and `src/Fuju/Controls`
-(`TableStyles`, `TreeStyles`); the remarks on `ColorToken` (`src/Fuju/Theming/Tokens.cs`) describe the recipe step by
+read the built-in families in `src/Fuju.Fluent/Controls` (`CheckBoxStyles`, `ButtonStyles`) and `src/Fuju/Controls`
+(`TableViewStyles`, `TreeViewStyles`); the remarks on `ColorToken` (`src/Fuju/Theming/Tokens.cs`) describe the recipe step by
 step. Every built-in control is shown with its code in the gallery application, [`samples/Gallery`](../../samples/Gallery).
 
 ## Designs

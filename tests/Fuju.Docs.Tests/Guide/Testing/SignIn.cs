@@ -56,7 +56,7 @@ public sealed partial class Mailbox : Component
     public StateList<string> Subjects { get; } = [.. Enumerable.Range(1, 30).Select(i => "Message " + i)];
 
     protected override Node Build() =>
-        Scroll(
+        ScrollView(
             Column(
                 For(() => Subjects, s => s, subject =>
                     Row(Text(subject).Grow(), Button("Delete", () => Subjects.Remove(subject)))

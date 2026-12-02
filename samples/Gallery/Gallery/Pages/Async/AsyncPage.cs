@@ -58,7 +58,7 @@ public sealed partial class AsyncPage : Component
             Row(
                 Button("Save", Save).TestId("async-save"),
                 Button("Cancel", () => Save.Cancel()).Enabled(() => Save.IsRunning),
-                Checkbox("Fail next time", () => Fails, v => Fails = v)).Gap(8).AlignItems(Align.Center),
+                CheckBox("Fail next time", () => Fails, v => Fails = v)).Gap(8).AlignItems(Align.Center),
             Show(() => Save.IsRunning, () => ProgressBar().Width(200)),
             Text(() => Save.Error is { } error ? "Failed: " + error.Message : $"Saved {Saved} times")
                 .Color(() => Save.Error is null ? FluentColors.TextFillColorPrimary : FluentColors.SystemFillColorCritical))

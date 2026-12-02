@@ -37,11 +37,11 @@ public sealed unsafe class UIAutomationTests
             return;
         int[] rows = Enumerable.Range(0, 2000).ToArray();
         using var ui = UITest.Mount(() => Fuju.UI.Column(
-            Fuju.Fluent.FluentUI.Button("File").MenuFlyout(Fuju.UI.MenuItem("Save", () => { }), Fuju.UI.ToggleMenuItem("Bold", () => true, _ => { })),
+            Fuju.Fluent.FluentUI.Button("File").MenuFlyout(Fuju.UI.MenuFlyoutItem("Save", () => { }), Fuju.UI.ToggleMenuFlyoutItem("Bold", () => true, _ => { })),
             Fuju.Fluent.FluentUI.ComboBox(() => "Two", _ => { }, ["One", "Two"]),
-            Fuju.Fluent.FluentUI.Checkbox("Agree", () => false, _ => { }),
+            Fuju.Fluent.FluentUI.CheckBox("Agree", () => false, _ => { }),
             Fuju.Fluent.FluentUI.Slider(() => 30, _ => { }, 0, 100),
-            Fuju.UI.Table(() => rows, r => r, Fuju.UI.TableColumn<int>("Number", r => Fuju.UI.Text(r.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Height(120)),
+            Fuju.UI.TableView(() => rows, r => r, Fuju.UI.TableViewColumn<int>("Number", r => Fuju.UI.Text(r.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Height(120)),
             new Size(400, 500));
         string text = RunClient(ui, "-Expand \"File\"", deliver: true);
         StringAssert.Contains(text, "Button 'File'");

@@ -66,21 +66,21 @@ public sealed partial class TrayIconPage : Component
         {
             0 =>
             [
-                MenuItem("Show the gallery", ShowGallery),
-                MenuItem("Say hello", () => LastEvent = "Say hello, from the menu"),
-                ToggleMenuItem("Notifications", () => Notifications, v => { Notifications = v; LastEvent = v ? "Notifications on" : "Notifications off"; }),
-                SubMenu("Status",
-                    RadioMenuItem("Online", () => Status == "Online", () => { Status = "Online"; LastEvent = "Status: online"; }),
-                    RadioMenuItem("Away", () => Status == "Away", () => { Status = "Away"; LastEvent = "Status: away"; })),
-                MenuSeparator(),
-                MenuItem("Disabled", () => LastEvent = "Disabled (never)", isEnabled: () => false),
-                MenuItem("Remove the icon", Remove),
+                MenuFlyoutItem("Show the gallery", ShowGallery),
+                MenuFlyoutItem("Say hello", () => LastEvent = "Say hello, from the menu"),
+                ToggleMenuFlyoutItem("Notifications", () => Notifications, v => { Notifications = v; LastEvent = v ? "Notifications on" : "Notifications off"; }),
+                MenuFlyoutSubItem("Status",
+                    RadioMenuFlyoutItem("Online", () => Status == "Online", () => { Status = "Online"; LastEvent = "Status: online"; }),
+                    RadioMenuFlyoutItem("Away", () => Status == "Away", () => { Status = "Away"; LastEvent = "Status: away"; })),
+                MenuFlyoutSeparator(),
+                MenuFlyoutItem("Disabled", () => LastEvent = "Disabled (never)", isEnabled: () => false),
+                MenuFlyoutItem("Remove the icon", Remove),
             ],
             1 =>
             [
-                MenuItem("Show the gallery", ShowGallery),
-                MenuItem("The second menu", () => LastEvent = "The second menu, from the menu", accelerator: "Ctrl+2"),
-                MenuItem("Remove the icon", Remove),
+                MenuFlyoutItem("Show the gallery", ShowGallery),
+                MenuFlyoutItem("The second menu", () => LastEvent = "The second menu, from the menu", accelerator: "Ctrl+2"),
+                MenuFlyoutItem("Remove the icon", Remove),
             ],
             _ => null,
         };

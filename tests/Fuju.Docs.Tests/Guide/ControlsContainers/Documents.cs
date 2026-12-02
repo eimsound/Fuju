@@ -21,8 +21,8 @@ public sealed partial class Documents : Component
     public Documents() => SelectedId = 1;
 
     protected override Node Build() =>
-        Tabs(() => Open, d => d.Id,
-            d => Tab(d.Name, () => Text($"Editing {d.Name}"), onClose: () => Close(d)),
+        TabView(() => Open, d => d.Id,
+            d => TabViewItem(d.Name, () => Text($"Editing {d.Name}"), onClose: () => Close(d)),
             () => SelectedId, id => SelectedId = id,
             move: (d, index) => Open.Move(Open.IndexOf(d), index),
             add: () =>

@@ -3,8 +3,8 @@ namespace Fuju;
 public static partial class UI
 {
     /// <summary>
-    /// A column of <see cref="Table{T, TKey}"/>: its header, the node each row shows in it, and its width. Name the
-    /// row's type in the cell's lambda, which is how the column learns it: <c>TableColumn("Name", (Order o) =&gt;
+    /// A column of <see cref="TableView{T, TKey}"/>: its header, the node each row shows in it, and its width. Name the
+    /// row's type in the cell's lambda, which is how the column learns it: <c>TableViewColumn("Name", (Order o) =&gt;
     /// Text(o.Name), Star)</c>.
     /// </summary>
     /// <param name="header">The header's text, which is also the column's name for accessibility.</param>
@@ -15,17 +15,17 @@ public static partial class UI
     /// columns leave; <c>.AtLeast(…)</c> sets the share's minimum, 48 by default). Dragging the header's edge makes
     /// the column a fixed width.
     /// </param>
-    public static TableColumn<T> TableColumn<T>(string header, Func<T, Node> cell, GridTrack? width = null)
+    public static TableViewColumn<T> TableViewColumn<T>(string header, Func<T, Node> cell, GridTrack? width = null)
     {
         ArgumentNullException.ThrowIfNull(header);
         ArgumentNullException.ThrowIfNull(cell);
-        return new TableColumn<T>(header, cell, width ?? GridTrack.Auto);
+        return new TableViewColumn<T>(header, cell, width ?? GridTrack.Auto);
     }
 }
 
-/// <summary>A column of a table; see <see cref="UI.TableColumn{T}"/>.</summary>
+/// <summary>A column of a table; see <see cref="UI.TableViewColumn{T}"/>.</summary>
 /// <typeparam name="T">The rows' type.</typeparam>
-public sealed class TableColumn<T>
+public sealed class TableViewColumn<T>
 {
     /// <summary>
     /// The smallest width a column gets by resizing or as a share, unless its track says otherwise: WinUI's
@@ -33,7 +33,7 @@ public sealed class TableColumn<T>
     /// </summary>
     public const float DefaultMinimumWidth = 20;
 
-    internal TableColumn(string header, Func<T, Node> cell, GridTrack width)
+    internal TableViewColumn(string header, Func<T, Node> cell, GridTrack width)
     {
         Header = header;
         Cell = cell;
@@ -72,7 +72,7 @@ public sealed class TableColumn<T>
     /// <typeparam name="TValue">The key's type.</typeparam>
     /// <param name="key">Reads a row's key; it is read once per row and sort.</param>
     /// <param name="comparer">The comparer; <see cref="Comparer{T}.Default"/> if <see langword="null"/>.</param>
-    public TableColumn<T> SortBy<TValue>(Func<T, TValue> key, IComparer<TValue>? comparer = null)
+    public TableViewColumn<T> SortBy<TValue>(Func<T, TValue> key, IComparer<TValue>? comparer = null)
     {
         ArgumentNullException.ThrowIfNull(key);
         SortKey = new ValueSortKey<T, TValue>(key, comparer ?? Comparer<TValue>.Default);
@@ -81,7 +81,7 @@ public sealed class TableColumn<T>
     }
 
     /// <summary>Makes the column sortable by a comparison of two rows; see <see cref="SortBy{TValue}"/>.</summary>
-    public TableColumn<T> SortBy(Comparison<T> comparison)
+    public TableViewColumn<T> SortBy(Comparison<T> comparison)
     {
         ArgumentNullException.ThrowIfNull(comparison);
         SortKey = new ComparisonSortKey<T>(comparison);
@@ -93,21 +93,21 @@ public sealed class TableColumn<T>
     /// Makes the header clickable for sorting without a key: the table reports the requested sort and the application
     /// orders the rows it supplies (from a database query, say).
     /// </summary>
-    public TableColumn<T> Sortable(bool sortable = true)
+    public TableViewColumn<T> Sortable(bool sortable = true)
     {
         IsSortable = sortable;
         return this;
     }
 
     /// <summary>Lets the user resize the column, or not.</summary>
-    public TableColumn<T> Resizable(bool resizable)
+    public TableViewColumn<T> Resizable(bool resizable)
     {
         IsResizable = resizable;
         return this;
     }
 
     /// <summary>Places the cells' content across the column: <see cref="Align.End"/> for numbers, say.</summary>
-    public TableColumn<T> AlignCells(Align alignment)
+    public TableViewColumn<T> AlignCells(Align alignment)
     {
         CellAlignment = alignment;
         return this;

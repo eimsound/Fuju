@@ -25,7 +25,7 @@ internal abstract class TableLine : Node, ICrossScrollFollower
     /// </summary>
     internal const float Overscan = 0;
 
-    private protected readonly TableNode _table;
+    private protected readonly TableViewNode _table;
     private readonly CellStrip _frozen;
     private readonly CellStrip _scrolling;
     private readonly LineClip _clip;
@@ -33,7 +33,7 @@ internal abstract class TableLine : Node, ICrossScrollFollower
     private float _viewport = -1;
     private int _version = -1;
 
-    private protected TableLine(TableNode table)
+    private protected TableLine(TableViewNode table)
     {
         _table = table;
         OwnerScope = Scope.Current;
@@ -44,7 +44,7 @@ internal abstract class TableLine : Node, ICrossScrollFollower
         AddChild(_frozen);
     }
 
-    internal TableNode Table => _table;
+    internal TableViewNode Table => _table;
 
     /// <summary>The line's width as of its last layout or the list's last report.</summary>
     internal float Viewport => _viewport;
@@ -355,11 +355,11 @@ internal sealed class CellStrip : Node
 /// <summary>A cell: padding, alignment and clipping around content created in a scope of its own.</summary>
 internal partial class TableCell : Node
 {
-    private readonly TableNode _table;
+    private readonly TableViewNode _table;
     private readonly int _column;
     private readonly Node _content;
 
-    public TableCell(TableNode table, Scope? owner, int column, Func<Node> create)
+    public TableCell(TableViewNode table, Scope? owner, int column, Func<Node> create)
     {
         _table = table;
         _column = column;
@@ -400,12 +400,12 @@ internal partial class TableCell : Node
     /// <summary>Whether the cell draws the focus visual.</summary>
     internal bool ShowsFocus { get; set; }
 
-    private protected TableNode Table => _table;
+    private protected TableViewNode Table => _table;
 
     /// <inheritdoc/>
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
-        const float pad = TableNode.CellPadding;
+        const float pad = TableViewNode.CellPadding;
         float width = constraints.MaxWidth;
         float inner = MathF.Max(0, width - (2 * pad) - ExtraEnd);
         bool auto = _table.Columns.IsAuto(_column);
@@ -452,7 +452,7 @@ internal partial class TableCell : Node
         if (DrawsGridLine && (_column < layout.Count - 1 || layout.Total < _table.Size.Width - 2.5f))
         {
             float x = IsRightToLeft ? 0 : Size.Width - 1;
-            context.FillRect(new Rect(x, 0, 1, Size.Height), theme.Get(TableStyles.Divider));
+            context.FillRect(new Rect(x, 0, 1, Size.Height), theme.Get(TableViewStyles.Divider));
         }
 
         if (!ShowsFocus)
@@ -485,13 +485,13 @@ internal sealed class TableRowNode : TableLine, ISlottedAnimator
     private bool _viewportClipped;
     private bool _viewportHidden;
 
-    public TableRowNode(TableNode table, object row)
+    public TableRowNode(TableViewNode table, object row)
         : base(table)
     {
         _row = row;
         Interaction.Tracker = new RowPress(this);
-        Interaction.Semantics = new TableRowSemantics(this);
-        this.Style(() => table.IsRowSelected(row) ? TableStyles.RowSelected : TableStyles.Row);
+        Interaction.Semantics = new TableViewRowSemantics(this);
+        this.Style(() => table.IsRowSelected(row) ? TableViewStyles.RowSelected : TableViewStyles.Row);
         Binding<bool>.Start(this, () => table.IsRowSelected(row), static (n, v) => ((TableRowNode)n).SetSelected(v));
         Binding<int>.Start(this, () => table.FocusedColumnOf(row), static (n, v) => ((TableRowNode)n).SetFocusColumn(v));
     }
@@ -637,7 +637,7 @@ internal sealed class TableRowNode : TableLine, ISlottedAnimator
         // The grid line under the row (BorderThickness 0,0,0,1, TabularSurfaceGridLineBrush), left out on the last
         // row where it meets the table's bottom edge (TableView's SetTerminalGridLineSuppression).
         if (!_suppressBottomLine)
-            context.FillRect(new Rect(0, size.Height - 1, size.Width, 1), theme.Get(TableStyles.Divider));
+            context.FillRect(new Rect(0, size.Height - 1, size.Width, 1), theme.Get(TableViewStyles.Divider));
 
         // WinUI's TableViewRow: a backplate (PART_RootBorder) inset by TableViewSelectionIndicatorMargin (3,2,3,2) inside
         // the row above its grid line, rounded ControlCornerRadius, with the selection indicator as a 1 px outline of
@@ -645,8 +645,8 @@ internal sealed class TableRowNode : TableLine, ISlottedAnimator
         bool disabled = !IsEffectivelyEnabled;
         bool pressed = !disabled && InteractionState is { IsPressed: true };
         bool hovered = !disabled && InteractionState is { IsHovered: true };
-        StateTokens fill = _selected ? TableStyles.RowBackgroundSelected : TableStyles.RowBackground;
-        StateTokens outline = _selected ? TableStyles.SelectionOutline : TableStyles.RowOutline;
+        StateTokens fill = _selected ? TableViewStyles.RowBackgroundSelected : TableViewStyles.RowBackground;
+        StateTokens outline = _selected ? TableViewStyles.SelectionOutline : TableViewStyles.RowOutline;
         ColorToken Pick(StateTokens t) => disabled ? t.Disabled : pressed ? t.Pressed : hovered ? t.Hover : t.Rest;
         var plate = new Rect(3, 2, MathF.Max(0, size.Width - 6), MathF.Max(0, size.Height - 1 - 4));
         Color stroke = theme.Get(Pick(outline));
@@ -733,7 +733,7 @@ internal sealed class TableHeaderRow : TableLine
 {
     private readonly ResizeGrip?[] _grips;
 
-    public TableHeaderRow(TableNode table)
+    public TableHeaderRow(TableViewNode table)
         : base(table)
     {
         _grips = new ResizeGrip?[table.ColumnCount];
@@ -798,7 +798,7 @@ internal sealed class TableHeaderRow : TableLine
     protected override void PaintContent(PaintContext context)
     {
         Theme theme = Host!.PaintEnvironment.Theme;
-        context.FillRect(new Rect(0, Size.Height - 1, Size.Width, 1), theme.Get(TableStyles.Divider));
+        context.FillRect(new Rect(0, Size.Height - 1, Size.Width, 1), theme.Get(TableViewStyles.Divider));
     }
 }
 
@@ -819,21 +819,21 @@ internal sealed class TableHeaderCell : TableCell
     private int _state = -1;
     private bool _focused;
 
-    public TableHeaderCell(TableNode table, Scope? owner, int column)
+    public TableHeaderCell(TableViewNode table, Scope? owner, int column)
         : base(table, owner, column, () => UI.Text(table.HeaderOf(column)))
     {
         _glyph = UI.Icon(Glyphs.SortAscending);
-        _glyph.Width(GlyphSize).Height(GlyphSize).Color(TableStyles.HeaderGlyph);
+        _glyph.Width(GlyphSize).Height(GlyphSize).Color(TableViewStyles.HeaderGlyph);
         _glyph.IsVisible = false;
         _priority = UI.Text("");
-        _priority.TextStyle(ThemeTextStyles.Small).Color(TableStyles.HeaderGlyph);
+        _priority.TextStyle(ThemeTextStyles.Small).Color(TableViewStyles.HeaderGlyph);
         _priority.IsVisible = false;
         AddChild(_glyph);
         AddChild(_priority);
         ClipsContent = false;
 
-        this.Style(table.IsSortable(column) ? TableStyles.HeaderSortable : TableStyles.Header);
-        Interaction.Semantics = new TableColumnHeaderSemantics(table, column);
+        this.Style(table.IsSortable(column) ? TableViewStyles.HeaderSortable : TableViewStyles.Header);
+        Interaction.Semantics = new TableViewColumnHeaderSemantics(table, column);
         // A secondary click or a long press asks for the column's menu (the keys are the table's: OnKey).
         this.OnContextRequested(e =>
         {
@@ -902,7 +902,7 @@ internal sealed class TableHeaderCell : TableCell
         Size priority = _priority.IsVisible ? _priority.Measure(pass, Constraints.Loose(new Size(float.PositiveInfinity, constraints.MaxHeight))) : default;
         Size own = base.MeasureContent(pass, constraints, padding);
         bool rtl = pass.RightToLeft;
-        float at = TableNode.CellPadding + GlyphSize; // From the end edge to the indicator's start.
+        float at = TableViewNode.CellPadding + GlyphSize; // From the end edge to the indicator's start.
         if (_glyph.IsVisible)
         {
             _glyph.Measure(pass, Constraints.Tight(new Size(GlyphSize, GlyphSize)));
@@ -956,13 +956,13 @@ internal sealed class ResizeGrip : Node, IPointerTracker
 {
     internal const float Width = 8;
 
-    private readonly TableNode _table;
+    private readonly TableViewNode _table;
     private readonly int _column;
     private float _startX;
     private float _startWidth;
     private bool _dragging;
 
-    public ResizeGrip(TableNode table, int column)
+    public ResizeGrip(TableViewNode table, int column)
     {
         _table = table;
         _column = column;
@@ -1025,7 +1025,7 @@ internal sealed class ResizeGrip : Node, IPointerTracker
     {
         if (!_dragging)
             return;
-        Color line = Host!.PaintEnvironment.Theme.Get(TableStyles.ResizeLine);
+        Color line = Host!.PaintEnvironment.Theme.Get(TableViewStyles.ResizeLine);
         context.FillRect(new Rect(IsRightToLeft ? 0 : Size.Width - 1, 0, 1, Size.Height), line);
     }
 }

@@ -9,7 +9,7 @@ public sealed class LongPage : Component
     protected override Node Build()
     {
         Node end = Text("The end").TestId("end");
-        ScrollNode scroll = Scroll(Column(Text("The start"), Spacer().Height(2000), end)).Grow();
+        ScrollViewNode scroll = ScrollView(Column(Text("The start"), Spacer().Height(2000), end)).Grow();
         return Column(
             Row(
                 Button("Go to the end", () => Scroller.BringIntoView(end)),

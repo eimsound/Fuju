@@ -70,7 +70,7 @@ public sealed class HandlerWindowTests
     [TestMethod]
     public void AMenuItemByPointerKeyAndAssistiveTechnology()
     {
-        using UITest ui = UITest.Mount(() => Text("Body").ContextMenu(MenuItem("Save", Saved)), new Size(400, 300));
+        using UITest ui = UITest.Mount(() => Text("Body").ContextMenu(MenuFlyoutItem("Save", Saved)), new Size(400, 300));
         ui.RightClick(ui.FindByText("Body"));
         ui.Click(ui.FindByText("Save"));
         AssertToastShown(ui, "menu item, pointer");

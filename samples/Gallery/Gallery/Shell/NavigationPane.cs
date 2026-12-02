@@ -78,10 +78,10 @@ public sealed class NavigationPane(AppState state, Func<float> paneWidth) : Comp
 
         Node column = Column(
                 Show(() => state.Search.Length == 0,
-                    () => Scroll(Column(For(() => groups, g => g, g => Group(g, hasFirstGroup && g == firstGroup))).Padding(4, 0, 4, 8))
+                    () => ScrollView(Column(For(() => groups, g => g, g => Group(g, hasFirstGroup && g == firstGroup))).Padding(4, 0, 4, 8))
                         .ScrollBars(ShowScrollBars)
                         .Grow(),
-                    () => Scroll(Column(
+                    () => ScrollView(Column(
                             Text(() => Results().Count == 0 ? "No results" : "Results")
                                 .TextStyle(FluentTextStyles.BodyStrong)
                                 .MaxLines(1)
@@ -471,7 +471,7 @@ public sealed class PageView(PageInfo page, string? anchor) : Component
     protected override Node Build()
     {
         Content = page.Create();
-        return Scroll(
+        return ScrollView(
                 Column(
                     Text(page.Title).TextStyle(FluentTextStyles.TitleLarge).Heading(1).TestId("page-title"),
                     page.Description is { } description ? Text(description).Wrap().Color(FluentColors.TextFillColorSecondary) : Spacer().Height(0),

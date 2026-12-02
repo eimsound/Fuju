@@ -128,7 +128,7 @@ public sealed class LayoutTests
     {
         string[] paragraphs = Enumerable.Range(1, 40).Select(i => "Paragraph " + i).ToArray();
         using var ui = UITest.Mount(() => Lists.Article(paragraphs), new Size(300, 200));
-        var scroll = ui.FindByTestId<ScrollNode>("scroll");
+        var scroll = ui.FindByTestId<ScrollViewNode>("scroll");
         Assert.IsGreaterThan(0f, scroll.MaxScrollOffset.Y, "the content overflows the viewport");
         scroll.ScrollTo(0, 100);
         ui.RunUntilIdle();
@@ -201,7 +201,7 @@ public sealed class LayoutTests
     {
         Assert.ThrowsExactly<InvalidOperationException>(() =>
         {
-            using var ui = UITest.Mount(() => Scroll(List(() => new[] { 1, 2, 3 }, i => i, i => Text(i.ToString()))), new Size(200, 200));
+            using var ui = UITest.Mount(() => ScrollView(List(() => new[] { 1, 2, 3 }, i => i, i => Text(i.ToString()))), new Size(200, 200));
         });
     }
 

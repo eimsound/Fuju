@@ -26,7 +26,7 @@ public sealed class DefectTests
         Node? card = null;
         for (Node? n = ui.FindByText("The file will be moved to the bin."); n is not null; n = n.Parent)
         {
-            if (n is ScrollNode)
+            if (n is ScrollViewNode)
                 card = n.Parent;
         }
 

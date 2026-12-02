@@ -39,7 +39,7 @@ public sealed partial class SemanticTreePage : Component
                 .Gap(12)
                 .AlignItems(Align.Center),
             Show(() => Root is not null && Filter.Length == 0,
-                () => Tree<AccessibleElement, ulong>(() => Root is { } root ? [root] : [], e => e.Id, e => e.Children, ElementRow, e => e.Children.Count > 0)
+                () => TreeView<AccessibleElement, ulong>(() => Root is { } root ? [root] : [], e => e.Id, e => e.Children, ElementRow, e => e.Children.Count > 0)
                     .Expanded(e => e.Parent is null || e.Parent.Parent is null, (_, _) => { })
                     .OnItemInvoked(e => Selected = e)
                     .Height(420)

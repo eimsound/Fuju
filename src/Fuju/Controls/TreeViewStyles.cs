@@ -2,8 +2,8 @@ using Fuju.Theming;
 
 namespace Fuju.Styling;
 
-/// <summary>The looks of <see cref="UI.Tree{T, TKey}(Func{IEnumerable{T}}, Func{T, TKey}, Func{T, IEnumerable{T}?}, Func{T, Node}, Func{T, bool}?)"/>'s items, from WinUI's <c>TreeView_themeresources.xaml</c>.</summary>
-public static class TreeStyles
+/// <summary>The looks of <see cref="UI.TreeView{T, TKey}(Func{IEnumerable{T}}, Func{T, TKey}, Func{T, IEnumerable{T}?}, Func{T, Node}, Func{T, bool}?)"/>'s items, from WinUI's <c>TreeView_themeresources.xaml</c>.</summary>
+public static class TreeViewStyles
 {
     private static Style? s_item, s_itemSelected;
 

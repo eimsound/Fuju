@@ -54,7 +54,7 @@ public static partial class UI
     /// </summary>
     /// <param name="content">The content to scroll.</param>
     /// <param name="axes">The axes to scroll along; vertical by default.</param>
-    public static ScrollNode Scroll(Node content, ScrollAxes axes = ScrollAxes.Vertical) => new(content, axes);
+    public static ScrollViewNode ScrollView(Node content, ScrollAxes axes = ScrollAxes.Vertical) => new(content, axes);
 
     /// <summary>
     /// A scrolling list that creates nodes only for the items in or near its viewport, matched by key

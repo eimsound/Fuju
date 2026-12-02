@@ -47,7 +47,7 @@ public sealed partial class DialogPage : Component
                         Title = "Install the update?",
                         Content = () => Column(
                                 Text("Fuju Gallery 1.1 is ready. The gallery restarts after installing it.").Wrap(),
-                                Checkbox("I have saved my work", () => Agreed, v => Agreed = v))
+                                CheckBox("I have saved my work", () => Agreed, v => Agreed = v))
                             .Gap(12),
                         PrimaryButtonText = "Install",
                         SecondaryButtonText = "Remind me later",

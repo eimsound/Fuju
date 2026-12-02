@@ -30,20 +30,20 @@ public sealed partial class MenusPage : Component
             Row(
                 Button("Edit", () => { })
                     .MenuFlyout(
-                        MenuItem("Cut", () => LastCommand = "Cut", FluentIcons.Cut16Regular, "Ctrl+X", isEnabled: () => HasSelection),
-                        MenuItem("Copy", () => LastCommand = "Copy", FluentIcons.Copy16Regular, "Ctrl+C", isEnabled: () => HasSelection),
-                        MenuItem("Paste", () => LastCommand = "Paste", FluentIcons.ClipboardPaste16Regular, "Ctrl+V"),
-                        MenuSeparator(),
-                        SubMenu("Insert", FluentIcons.Add16Regular,
-                            MenuItem("Date", () => LastCommand = "Insert the date"),
-                            MenuItem("Time", () => LastCommand = "Insert the time"),
-                            SubMenu("Symbol",
-                                MenuItem("Copyright ©", () => LastCommand = "Insert ©"),
-                                MenuItem("Trademark ™", () => LastCommand = "Insert ™"))),
-                        MenuSeparator(),
-                        MenuItem("Select all", () => { HasSelection = true; LastCommand = "Select all"; }, accelerator: "Ctrl+A"))
+                        MenuFlyoutItem("Cut", () => LastCommand = "Cut", FluentIcons.Cut16Regular, "Ctrl+X", isEnabled: () => HasSelection),
+                        MenuFlyoutItem("Copy", () => LastCommand = "Copy", FluentIcons.Copy16Regular, "Ctrl+C", isEnabled: () => HasSelection),
+                        MenuFlyoutItem("Paste", () => LastCommand = "Paste", FluentIcons.ClipboardPaste16Regular, "Ctrl+V"),
+                        MenuFlyoutSeparator(),
+                        MenuFlyoutSubItem("Insert", FluentIcons.Add16Regular,
+                            MenuFlyoutItem("Date", () => LastCommand = "Insert the date"),
+                            MenuFlyoutItem("Time", () => LastCommand = "Insert the time"),
+                            MenuFlyoutSubItem("Symbol",
+                                MenuFlyoutItem("Copyright ©", () => LastCommand = "Insert ©"),
+                                MenuFlyoutItem("Trademark ™", () => LastCommand = "Insert ™"))),
+                        MenuFlyoutSeparator(),
+                        MenuFlyoutItem("Select all", () => { HasSelection = true; LastCommand = "Select all"; }, accelerator: "Ctrl+A"))
                     .TestId("menus-edit"),
-                Checkbox("Something is selected", () => HasSelection, v => HasSelection = v))
+                CheckBox("Something is selected", () => HasSelection, v => HasSelection = v))
                 .Gap(12)
                 .AlignItems(Align.Center),
             Text(() => LastCommand).TestId("menus-last"))
@@ -62,12 +62,12 @@ public sealed partial class MenusPage : Component
         protected override Node Build() => Column(
             Button("View", () => { })
                 .MenuFlyout(
-                    ToggleMenuItem("Ruler", () => ShowsRuler, v => ShowsRuler = v),
-                    ToggleMenuItem("Wrap lines", () => WrapsLines, v => WrapsLines = v, FluentIcons.TextWrap16Regular),
-                    MenuSeparator(),
-                    RadioMenuItem("75 %", () => Zoom == 75, () => Zoom = 75),
-                    RadioMenuItem("100 %", () => Zoom == 100, () => Zoom = 100),
-                    RadioMenuItem("150 %", () => Zoom == 150, () => Zoom = 150))
+                    ToggleMenuFlyoutItem("Ruler", () => ShowsRuler, v => ShowsRuler = v),
+                    ToggleMenuFlyoutItem("Wrap lines", () => WrapsLines, v => WrapsLines = v, FluentIcons.TextWrap16Regular),
+                    MenuFlyoutSeparator(),
+                    RadioMenuFlyoutItem("75 %", () => Zoom == 75, () => Zoom = 75),
+                    RadioMenuFlyoutItem("100 %", () => Zoom == 100, () => Zoom = 100),
+                    RadioMenuFlyoutItem("150 %", () => Zoom == 150, () => Zoom = 150))
                 .TestId("menus-view"),
             Text(() => $"Ruler {(ShowsRuler ? "on" : "off")}, wrapping {(WrapsLines ? "on" : "off")}, zoom {Zoom} %").TestId("menus-view-state"))
             .Gap(12);
@@ -89,14 +89,14 @@ public sealed partial class MenusPage : Component
                 .FocusVisible(s => s.FocusVisual())
                 .AccessibleName("Context menu area")
                 .ContextMenu(
-                    MenuItem("Refresh", () => Action = "Refreshed", FluentIcons.ArrowClockwise16Regular, "F5"),
-                    MenuItem("Rename", () => Action = "Renaming", FluentIcons.Rename16Regular, "F2"),
-                    MenuItem("Delete", () => Action = "Deleted", FluentIcons.Delete16Regular, "Del"),
-                    MenuSeparator(),
-                    SubMenu("Sort by",
-                        MenuItem("Name", () => Action = "Sorted by name"),
-                        MenuItem("Date", () => Action = "Sorted by date")),
-                    MenuItem("Properties", () => Action = "Properties", isEnabled: () => false))
+                    MenuFlyoutItem("Refresh", () => Action = "Refreshed", FluentIcons.ArrowClockwise16Regular, "F5"),
+                    MenuFlyoutItem("Rename", () => Action = "Renaming", FluentIcons.Rename16Regular, "F2"),
+                    MenuFlyoutItem("Delete", () => Action = "Deleted", FluentIcons.Delete16Regular, "Del"),
+                    MenuFlyoutSeparator(),
+                    MenuFlyoutSubItem("Sort by",
+                        MenuFlyoutItem("Name", () => Action = "Sorted by name"),
+                        MenuFlyoutItem("Date", () => Action = "Sorted by date")),
+                    MenuFlyoutItem("Properties", () => Action = "Properties", isEnabled: () => false))
                 .TestId("menus-context-area"),
             Text(() => Action).TestId("menus-context-action"))
             .Gap(12)

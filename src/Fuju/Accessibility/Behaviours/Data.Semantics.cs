@@ -6,7 +6,7 @@ namespace Fuju;
 // headers, a tree a tree of items, both virtualised. Counts and positions are those of the whole source, not of the
 // rows that exist.
 
-public sealed partial class TableSemantics : ISemanticBehaviour
+public sealed partial class TableViewSemantics : ISemanticBehaviour
 {
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics) =>
         semantics.Role(SemanticRole.Grid).TableSize(RowCount + 1, ColumnCount).Multiselectable(SelectionMode == SelectionMode.Multiple);
@@ -14,7 +14,7 @@ public sealed partial class TableSemantics : ISemanticBehaviour
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
 }
 
-public sealed partial class TableRowSemantics : ISemanticBehaviour
+public sealed partial class TableViewRowSemantics : ISemanticBehaviour
 {
     // A row's index counts the header row as row 0, as UI Automation's grid does.
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics) =>
@@ -29,7 +29,7 @@ public sealed partial class TableRowSemantics : ISemanticBehaviour
     }
 }
 
-public sealed partial class TableColumnHeaderSemantics : ISemanticBehaviour
+public sealed partial class TableViewColumnHeaderSemantics : ISemanticBehaviour
 {
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
     {
@@ -60,12 +60,12 @@ internal partial class TableCell
     /// <inheritdoc/>
     protected internal override void DescribeSemantics(SemanticsBuilder semantics)
     {
-        int row = Parent?.InteractionState?.Semantics is TableRowSemantics line ? line.Index + 1 : 0;
+        int row = Parent?.InteractionState?.Semantics is TableViewRowSemantics line ? line.Index + 1 : 0;
         semantics.Cell(row, Column);
     }
 }
 
-public sealed partial class TreeSemantics : ISemanticBehaviour
+public sealed partial class TreeViewSemantics : ISemanticBehaviour
 {
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics) =>
         semantics.Role(SemanticRole.Tree).Multiselectable(SelectionMode == SelectionMode.Multiple);
@@ -73,7 +73,7 @@ public sealed partial class TreeSemantics : ISemanticBehaviour
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
 }
 
-public sealed partial class TreeItemSemantics : ISemanticBehaviour
+public sealed partial class TreeViewItemSemantics : ISemanticBehaviour
 {
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
     {

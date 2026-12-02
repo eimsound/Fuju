@@ -94,7 +94,7 @@ public sealed partial class WindowsPage : Component
                 ShowWindow(() => Open,
                     new Window("Limited window", new Size(400, 260), () => Column(
                             Text("Resize me: 320 x 200 at least, 640 x 480 at most."),
-                            Checkbox("Unsaved changes (closing asks first)", () => Unsaved, v => Unsaved = v),
+                            CheckBox("Unsaved changes (closing asks first)", () => Unsaved, v => Unsaved = v),
                             Button("Close from code", () => AppWindow.Current.Close()).TestId("windows-limits-close"))
                         .Padding(24).Gap(12))
                     {

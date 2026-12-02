@@ -17,7 +17,7 @@ public sealed partial class Notice : Component
             Span("continue").Underline().Color(FluentColors.AccentTextFillColorPrimary),
             Span(". "),
             Span(() => $"Opened {Opened} times. ").FontSize(12),
-            Link("Open them", () => Opened++)
+            Hyperlink("Open them", () => Opened++)
         ).Wrap();
 }
 // endsnippet: rich

@@ -4,8 +4,8 @@ using Fuju.Theming;
 
 namespace Fuju.Fluent;
 
-/// <summary>The looks of <see cref="FluentUI.Tabs(TabItem[])"/> and of the keyed tabs (<see cref="FluentUI.Tabs{T, TKey}"/>), from WinUI's <c>TabView_themeresources.xaml</c>.</summary>
-public static class TabsStyles
+/// <summary>The looks of <see cref="FluentUI.TabView(TabViewItem[])"/> and of the keyed tabs (<see cref="FluentUI.TabView{T, TKey}"/>), from WinUI's <c>TabView_themeresources.xaml</c>.</summary>
+public static class TabViewStyles
 {
     private static Style? s_header, s_selected, s_unselected, s_close, s_scroll, s_content;
 

@@ -159,8 +159,8 @@ public sealed class TextRetainedPaintTests
     public void APageScrollerAroundATextAreaFollowsTheCaret()
     {
         TextEditorNode area = null!;
-        ScrollNode page = null!;
-        using Harness ui = Harness.Open(() => page = Scroll(Column(area = TextArea(Lines(40)))), 400, 120);
+        ScrollViewNode page = null!;
+        using Harness ui = Harness.Open(() => page = ScrollView(Column(area = TextArea(Lines(40)))), 400, 120);
         Frames(ui);
         Assert.IsGreaterThan(500, area.Size.Height, "the area grows with its text");
         area.Focus();
@@ -209,12 +209,12 @@ public sealed class TextRetainedPaintTests
     public void ASelectableTextSelectionAndAHoveredLink()
     {
         TextNode text = null!;
-        using Harness ui = Harness.Open(() => Column(text = Text(Span("Select "), Span("this").Underline(), Link(" link", () => { })).Selectable()));
+        using Harness ui = Harness.Open(() => Column(text = Text(Span("Select "), Span("this").Underline(), Hyperlink(" link", () => { })).Selectable()));
         ui.Settle();
         ((SelectableText)text.Behavior!).Select(2, 9);
         ui.Settle();
         AssertSameAsFullRepaint(ui, "a selection in text");
-        Point link = UITest.CenterOf(ui.One<LinkNode>());
+        Point link = UITest.CenterOf(ui.One<HyperlinkNode>());
         ui.Window.Move(link.X, link.Y);
         ui.Settle();
         AssertSameAsFullRepaint(ui, "a hovered link");
@@ -242,7 +242,7 @@ public sealed class TextRetainedPaintTests
         TextEditorNode field = null!;
         TextNode text = null!;
         int clicks = 0;
-        using Harness ui = Harness.Open(() => Column(field = TextField("abc").Width(120), text = Text(Span("go "), Link("here", () => clicks++)).Selectable())
+        using Harness ui = Harness.Open(() => Column(field = TextField("abc").Width(120), text = Text(Span("go "), Hyperlink("here", () => clicks++)).Selectable())
             .AlignItems(Align.Start), 300, 200);
         ui.Host.Direction = LayoutDirection.RightToLeft;
         ui.Settle();
@@ -254,7 +254,7 @@ public sealed class TextRetainedPaintTests
         Assert.AreEqual(right - TextEditorNode.CaretWidth, lastGlyph.Bounds.Right, 1, $"the text ends at the field's start edge, on the right: field {field.Position.X}+{field.Size.Width} glyphs {string.Join(",", ui.Scene.MonoSprites.ToArray().Select(s => s.Bounds.X + "/" + s.Bounds.Y))}");
 
         // The link is drawn and hit where its text is.
-        LinkNode link = ui.One<LinkNode>();
+        HyperlinkNode link = ui.One<HyperlinkNode>();
         Assert.AreEqual(text.Size.Width - (4 * Advance), link.Position.X, "the Latin paragraph's link is at its end");
         ui.Window.Click(link);
         Assert.AreEqual(1, clicks);

@@ -428,7 +428,7 @@ public sealed partial class CommandBarNode : Layout
             var secondaryEntries = new List<MenuEntry>(_secondaryCommands.Length);
             AppendEntries(secondaryEntries, _secondaryCommands, 0);
             if (primaryAdded > 0 && secondaryEntries.Count > 0)
-                entries.Add(UI.MenuSeparator());
+                entries.Add(UI.MenuFlyoutSeparator());
             entries.AddRange(secondaryEntries);
         }
 
@@ -449,20 +449,20 @@ public sealed partial class CommandBarNode : Layout
                 case AppBarButtonEntry button:
                     if (pendingSeparator)
                     {
-                        target.Add(UI.MenuSeparator());
+                        target.Add(UI.MenuFlyoutSeparator());
                         pendingSeparator = false;
                     }
 
-                    target.Add(UI.MenuItem(button.Label, button.OnClick, button.Icon, isEnabled: button.IsEnabled));
+                    target.Add(UI.MenuFlyoutItem(button.Label, button.OnClick, button.Icon, isEnabled: button.IsEnabled));
                     break;
                 case AppBarToggleButtonEntry toggle:
                     if (pendingSeparator)
                     {
-                        target.Add(UI.MenuSeparator());
+                        target.Add(UI.MenuFlyoutSeparator());
                         pendingSeparator = false;
                     }
 
-                    target.Add(UI.ToggleMenuItem(toggle.Label, toggle.IsChecked, toggle.SetChecked, toggle.Icon, isEnabled: toggle.IsEnabled));
+                    target.Add(UI.ToggleMenuFlyoutItem(toggle.Label, toggle.IsChecked, toggle.SetChecked, toggle.Icon, isEnabled: toggle.IsEnabled));
                     break;
             }
         }

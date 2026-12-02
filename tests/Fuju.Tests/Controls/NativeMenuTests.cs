@@ -29,15 +29,15 @@ public sealed class NativeMenuTests
 
     private static MenuEntry[] Entries(Model m) =>
     [
-        MenuItem("Copy", () =>
+        MenuFlyoutItem("Copy", () =>
         {
             m.Invoked.Add("copy");
             m.InvokedIn = WindowHost.Ambient;
         }, accelerator: "Ctrl+C"),
-        MenuItem("Paste", () => m.Invoked.Add("paste"), isEnabled: () => m.PasteEnabled),
-        MenuSeparator(),
-        ToggleMenuItem("Word wrap", () => m.Wrap.Value, v => m.Wrap.Value = v),
-        SubMenu("More", MenuItem("Delete", () => m.Invoked.Add("delete"))),
+        MenuFlyoutItem("Paste", () => m.Invoked.Add("paste"), isEnabled: () => m.PasteEnabled),
+        MenuFlyoutSeparator(),
+        ToggleMenuFlyoutItem("Word wrap", () => m.Wrap.Value, v => m.Wrap.Value = v),
+        MenuFlyoutSubItem("More", MenuFlyoutItem("Delete", () => m.Invoked.Add("delete"))),
     ];
 
     // ---- Context menus ----
@@ -105,7 +105,7 @@ public sealed class NativeMenuTests
             invoke(entries[1]);
             invoke(entries[2]);
             invoke(entries[4]);
-            invoke(((SubMenuEntry)entries[4]).Items[0]);
+            invoke(((MenuFlyoutSubItemEntry)entries[4]).Items[0]);
             CollectionAssert.AreEqual(new[] { "copy", "paste", "delete" }, m.Invoked, "separators and submenus run nothing");
             invoke(entries[3]);
             Assert.IsTrue(m.Wrap.Peek());
@@ -243,7 +243,7 @@ public sealed class NativeMenuTests
 
     private static MenuBarItem[] Bar(Model m) =>
     [
-        MenuBarItem("File", MenuItem("Open…", () =>
+        MenuBarItem("File", MenuFlyoutItem("Open…", () =>
         {
             m.Invoked.Add("open");
             m.InvokedIn = WindowHost.Ambient;

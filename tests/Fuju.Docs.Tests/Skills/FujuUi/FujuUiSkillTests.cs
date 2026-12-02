@@ -49,7 +49,7 @@ public sealed class FujuUiSkillTests
         AppTheme.Design = new RoomyFluent();
         try
         {
-            using var menus = UITest.Mount(() => Column(Stack(Text("More")).TestId("more").MenuFlyout(MenuItem("Archive", () => { }))), new Size(360, 240));
+            using var menus = UITest.Mount(() => Column(Stack(Text("More")).TestId("more").MenuFlyout(MenuFlyoutItem("Archive", () => { }))), new Size(360, 240));
             menus.Click(menus.FindByTestId("more"));
             Assert.IsGreaterThanOrEqualTo(36f, menus.FindByText("Archive").Parent!.Bounds.Height, "the derived Fluent menu item");
         }

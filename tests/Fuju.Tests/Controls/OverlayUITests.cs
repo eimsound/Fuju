@@ -20,7 +20,7 @@ public sealed class OverlayUITests
     public void AMenuItemIsFoundByItsTextAndClicked()
     {
         int copies = 0;
-        using UITest ui = UITest.Mount(() => Column(Button("Edit").MenuFlyout(MenuItem("Copy", () => copies++), MenuItem("Paste", () => { }))));
+        using UITest ui = UITest.Mount(() => Column(Button("Edit").MenuFlyout(MenuFlyoutItem("Copy", () => copies++), MenuFlyoutItem("Paste", () => { }))));
         ui.Click(ui.FindByText("Edit"));
         ui.Click(ui.FindByText("Copy"));
         Assert.AreEqual(1, copies);
@@ -66,7 +66,7 @@ public sealed class OverlayUITests
     public void KeyedTabsShowTheSelectedTabsContentAtOnce()
     {
         var items = new StateList<string> { "A", "B" };
-        using Harness ui = Harness.Open(() => Tabs(() => items, s => s, s => Tab(s, () => Text("Content " + s)), () => "B", _ => { }));
+        using Harness ui = Harness.Open(() => TabView(() => items, s => s, s => TabViewItem(s, () => Text("Content " + s)), () => "B", _ => { }));
         Assert.IsTrue(ui.All<TextNode>().Exists(t => t.Content == "Content B"));
     }
 
@@ -75,7 +75,7 @@ public sealed class OverlayUITests
     {
         var entries = new MenuEntry[60];
         for (int i = 0; i < entries.Length; i++)
-            entries[i] = MenuItem("Item " + i, () => { });
+            entries[i] = MenuFlyoutItem("Item " + i, () => { });
         StackLayout button = null!;
         using Harness ui = Harness.Open(() => Column(button = Button("Menu").MenuFlyout(entries)), 400, 300,
             configure: p => p.Screens.Add(new TestScreen(new Rect(0, 0, 800, 600), new Rect(0, 0, 800, 600), 1)));
@@ -84,7 +84,7 @@ public sealed class OverlayUITests
         TestPopup popup = ui.Window.Popups[0];
         Assert.IsLessThanOrEqualTo(600f, popup.Placement.Bounds.Height, "shrunk to the work area");
         WindowHost menu = ui.Host.OpenPopupHosts[0];
-        ScrollNode scroll = (ScrollNode)menu.Root!.Children[0];
+        ScrollViewNode scroll = (ScrollViewNode)menu.Root!.Children[0];
         Assert.IsGreaterThan(0f, scroll.MaxScrollOffset.Y, "and it scrolls");
         var level = (MenuLevel)menu.Root.InteractionState!.Semantics!;
         ui.Window.Press(Key.FromNamed(NamedKey.End));

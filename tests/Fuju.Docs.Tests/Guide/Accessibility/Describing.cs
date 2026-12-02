@@ -15,7 +15,7 @@ public sealed partial class Settings : Component
     protected override Node Build() =>
         Column(
             Text("Settings").Heading(1),
-            Checkbox("Notifications", () => Notifications, v => Notifications = v),
+            CheckBox("Notifications", () => Notifications, v => Notifications = v),
             Button("Save", () => Saves++)
         ).Gap(8);
     // endsnippet: built-in

@@ -23,16 +23,16 @@ public sealed unsafe class ContextMenuTests
 
     private static MenuEntry[] Entries(Model m) =>
     [
-        MenuItem("Copy", () => m.Ran.Add("copy"), accelerator: "Ctrl+C"),
-        MenuItem("Paste", () => m.Ran.Add("paste"), accelerator: "Ctrl+V", isEnabled: () => m.PasteEnabled),
-        MenuSeparator(),
-        ToggleMenuItem("Word wrap", () => m.Wrap, v => m.Wrap = v),
-        RadioMenuItem("100 %", () => m.Zoom == 100, () => m.Zoom = 100),
-        RadioMenuItem("200 %", () => m.Zoom == 200, () => m.Zoom = 200),
-        SubMenu("Fish & chips",
-            MenuItem("Delete", () => m.Ran.Add("delete"), accelerator: "Del", isEnabled: () => m.DeleteEnabled),
-            MenuSeparator(),
-            MenuItem("Rename", () => m.Ran.Add("rename"))),
+        MenuFlyoutItem("Copy", () => m.Ran.Add("copy"), accelerator: "Ctrl+C"),
+        MenuFlyoutItem("Paste", () => m.Ran.Add("paste"), accelerator: "Ctrl+V", isEnabled: () => m.PasteEnabled),
+        MenuFlyoutSeparator(),
+        ToggleMenuFlyoutItem("Word wrap", () => m.Wrap, v => m.Wrap = v),
+        RadioMenuFlyoutItem("100 %", () => m.Zoom == 100, () => m.Zoom = 100),
+        RadioMenuFlyoutItem("200 %", () => m.Zoom == 200, () => m.Zoom = 200),
+        MenuFlyoutSubItem("Fish & chips",
+            MenuFlyoutItem("Delete", () => m.Ran.Add("delete"), accelerator: "Del", isEnabled: () => m.DeleteEnabled),
+            MenuFlyoutSeparator(),
+            MenuFlyoutItem("Rename", () => m.Ran.Add("rename"))),
     ];
 
     private static MENUITEMINFOW Item(nint menu, int position, out string text)
@@ -146,7 +146,7 @@ public sealed unsafe class ContextMenuTests
         menu.OnInitMenuPopup(sub);
         Assert.AreEqual(0u, State(sub, 0));
 
-        using var other = new Win32ContextMenu([MenuItem("Other", () => { }, isEnabled: () => false)], rightToLeft: false, _ => { });
+        using var other = new Win32ContextMenu([MenuFlyoutItem("Other", () => { }, isEnabled: () => false)], rightToLeft: false, _ => { });
         menu.OnInitMenuPopup(other.Handle);
         Assert.AreEqual(0u, State(other.Handle, 0), "another menu is not touched");
     }
@@ -168,7 +168,7 @@ public sealed unsafe class ContextMenuTests
         Assert.IsTrue(menu.Choose(Item(handle, 0, out _).Id));
         Assert.IsTrue(menu.Choose(Item(handle, 3, out _).Id));
         Assert.IsTrue(menu.Choose(Item(sub, 2, out _).Id));
-        CollectionAssert.AreEqual(new[] { entries[0], entries[3], ((SubMenuEntry)entries[6]).Items[2] }, chosen);
+        CollectionAssert.AreEqual(new[] { entries[0], entries[3], ((MenuFlyoutSubItemEntry)entries[6]).Items[2] }, chosen);
         CollectionAssert.AreEqual(new[] { "copy", "rename" }, m.Ran);
         Assert.IsTrue(m.Wrap, "the check item toggled");
 

@@ -19,8 +19,8 @@ public sealed class ClipReplayTests
     [TestMethod]
     public void AClippedChildMovedOutOfItsParentsClipReplaysAsAFullRepaint()
     {
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => (scroll = Scroll(Row(Clipped("a"), Clipped("b"), Clipped("c"), Clipped("d"), Clipped("e")), ScrollAxes.Horizontal))
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => (scroll = ScrollView(Row(Clipped("a"), Clipped("b"), Clipped("c"), Clipped("d"), Clipped("e")), ScrollAxes.Horizontal))
             .Width(130).Height(20), width: 200, height: 100);
         AssertSameAsFullRepaint(ui, "at rest");
 

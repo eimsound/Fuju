@@ -107,7 +107,7 @@ public sealed partial class TextPage : Component
                 Span("Rich text mixes "), Span("bold").Bold(), Span(", "), Span("italic").Italic(), Span(", "),
                 Span("underlined").Underline(), Span(", "), Span("struck").Strikethrough(), Span(", "),
                 Span("coloured").Color(FluentColors.AccentTextFillColorPrimary), Span(" and "), Span("larger").FontSize(20),
-                Span(" spans, and "), Link("a link", () => Opened++), Span(" in the middle of a sentence that wraps."))
+                Span(" spans, and "), Hyperlink("a link", () => Opened++), Span(" in the middle of a sentence that wraps."))
                 .Wrap(),
             Text(() => $"The link was opened {Opened} times").Color(FluentColors.TextFillColorSecondary).TestId("text-link-count"))
             .Gap(8);

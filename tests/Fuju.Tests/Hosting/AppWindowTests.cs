@@ -188,7 +188,7 @@ public sealed class AppWindowTests
         Node inPopup = null!;
         AppWindow? fromPopupBuild = null;
         using var ui = UITest.Mount(() => Column(
-            menu = Button("File").MenuFlyout(MenuItem("Save", seen.Record)),
+            menu = Button("File").MenuFlyout(MenuFlyoutItem("Save", seen.Record)),
             ShowPopup(() => open.Value, () =>
             {
                 fromPopupBuild = AppWindow.Current;

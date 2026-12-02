@@ -223,7 +223,7 @@ public sealed class TrayIconTests
 
         // With a menu, registered again: the menu is served beside the item.
         item.SetActivates(true);
-        item.SetMenu([MenuItem("Open", () => { })]);
+        item.SetMenu([MenuFlyoutItem("Open", () => { })]);
         string withMenu = item.UniqueName!;
         Assert.AreNotEqual(name, withMenu);
         Assert.AreEqual("/MenuBar", GetAll(platform, tray, withMenu, "/StatusNotifierItem", ItemInterface)["Menu"]);
@@ -293,7 +293,7 @@ public sealed class TrayIconTests
         var events = new Events(platform);
         var item = (StatusNotifierItem)platform.CreateTrayIcon(events);
         item.SetToolTip("Tip");
-        item.SetMenu([MenuItem("Open", () => { })]);
+        item.SetMenu([MenuFlyoutItem("Open", () => { })]);
         item.SetImage(Picture(), new Size(64, 32));
         platform.Pump(() => false, 200);
         Assert.IsFalse(item.IsShown);
@@ -359,7 +359,7 @@ public sealed class TrayIconTests
         IPlatformTrayIcon icon = platform.CreateTrayIcon(events);
         icon.SetImage(Picture(), new Size(64, 32));
         icon.SetToolTip("Tip");
-        icon.SetMenu([MenuItem("Open", () => { })]);
+        icon.SetMenu([MenuFlyoutItem("Open", () => { })]);
         icon.SetActivates(true);
         platform.Pump(() => false, 100);
         Assert.IsFalse(icon.IsShown);
@@ -380,13 +380,13 @@ public sealed class TrayIconTests
         string status = "Away";
         MenuEntry[] menu =
         [
-            MenuItem("Open_the_window", () => { }, accelerator: "Ctrl+O"),
-            ToggleMenuItem("Notifications", () => notify, v => notify = v),
-            SubMenu("Status",
-                RadioMenuItem("Online", () => status == "Online", () => status = "Online"),
-                RadioMenuItem("Away", () => status == "Away", () => status = "Away")),
-            MenuSeparator(),
-            MenuItem("Disabled", () => { }, isEnabled: () => false),
+            MenuFlyoutItem("Open_the_window", () => { }, accelerator: "Ctrl+O"),
+            ToggleMenuFlyoutItem("Notifications", () => notify, v => notify = v),
+            MenuFlyoutSubItem("Status",
+                RadioMenuFlyoutItem("Online", () => status == "Online", () => status = "Online"),
+                RadioMenuFlyoutItem("Away", () => status == "Away", () => status = "Away")),
+            MenuFlyoutSeparator(),
+            MenuFlyoutItem("Disabled", () => { }, isEnabled: () => false),
         ];
         (StatusNotifierItem item, _) = Shown(platform, tray);
         item.SetMenu(menu);
@@ -467,9 +467,9 @@ public sealed class TrayIconTests
         string status = "Away";
         MenuEntry[] menu =
         [
-            ToggleMenuItem("Notifications", () => notify, v => notify = v),
-            MenuItem("Sometimes", () => { }, isEnabled: () => enabled),
-            SubMenu("Status", RadioMenuItem("Online", () => status == "Online", () => status = "Online")),
+            ToggleMenuFlyoutItem("Notifications", () => notify, v => notify = v),
+            MenuFlyoutItem("Sometimes", () => { }, isEnabled: () => enabled),
+            MenuFlyoutSubItem("Status", RadioMenuFlyoutItem("Online", () => status == "Online", () => status = "Online")),
         ];
         (StatusNotifierItem item, _) = Shown(platform, tray);
         item.SetMenu(menu);
@@ -523,11 +523,11 @@ public sealed class TrayIconTests
 
         MenuEntry[] menu =
         [
-            MenuItem("Open", () => { }),
-            MenuItem("Quit", () => { }),
-            MenuItem("Disabled", () => { }, isEnabled: () => false),
-            MenuSeparator(),
-            SubMenu("More", MenuItem("Inner", () => { })),
+            MenuFlyoutItem("Open", () => { }),
+            MenuFlyoutItem("Quit", () => { }),
+            MenuFlyoutItem("Disabled", () => { }, isEnabled: () => false),
+            MenuFlyoutSeparator(),
+            MenuFlyoutSubItem("More", MenuFlyoutItem("Inner", () => { })),
         ];
         (StatusNotifierItem item, Events events) = Shown(platform, tray);
         item.SetMenu(menu);
@@ -566,7 +566,7 @@ public sealed class TrayIconTests
         Returned(group, out DBusReader r);
         CollectionAssert.AreEqual(new[] { 999 }, (int[])Read(ref r, "ai"), "the id that was not found");
         Assert.IsTrue(platform.Pump(() => events.Chosen.Count == 2, 5000));
-        Assert.AreSame(((SubMenuEntry)menu[4]).Items[0], events.Chosen[1], "a submenu's entry, once");
+        Assert.AreSame(((MenuFlyoutSubItemEntry)menu[4]).Items[0], events.Chosen[1], "a submenu's entry, once");
 
         DBusMessage none = Wait(platform, tray.Call(name, "/MenuBar", MenuInterface, "EventGroup", "a(isvu)", b =>
         {
@@ -593,7 +593,7 @@ public sealed class TrayIconTests
         using LinuxPlatform platform = Open(x, bus.Address);
 
         (StatusNotifierItem item, Events events) = Shown(platform, tray);
-        item.SetMenu([MenuItem("Open", () => { })]);
+        item.SetMenu([MenuFlyoutItem("Open", () => { })]);
         item.SetActivates(true);
         string name = item.UniqueName!;
         Assert.IsFalse((bool)GetAll(platform, tray, name, "/StatusNotifierItem", ItemInterface)["ItemIsMenu"], "an action: a click activates");
@@ -639,7 +639,7 @@ public sealed class TrayIconTests
         // A menu and an action before the image, as applications set them: every change below keeps the connection.
         var item = (StatusNotifierItem)platform.CreateTrayIcon(new Events(platform));
         item.SetActivates(true);
-        item.SetMenu([MenuItem("Show", () => { })]);
+        item.SetMenu([MenuFlyoutItem("Show", () => { })]);
         item.SetImage(Picture(), new Size(64, 32));
         Assert.IsTrue(platform.Pump(() => item.IsShown, 5000));
         string name = item.UniqueName!;
@@ -658,12 +658,12 @@ public sealed class TrayIconTests
         Expect("org.kde.StatusNotifierItem.NewToolTip");
         Assert.AreEqual("Synced", ToolTip(GetAll(platform, tray, name, "/StatusNotifierItem", ItemInterface)["ToolTip"]).Item3);
         uint revision = item.Menu.Revision;
-        item.SetMenu([MenuItem("Open", () => { })]);
+        item.SetMenu([MenuFlyoutItem("Open", () => { })]);
         Expect("com.canonical.dbusmenu.LayoutUpdated");
         DBusReader layout = tray.Signals.First(s => s.Member == "LayoutUpdated").Message.Reader();
         Assert.AreEqual(revision + 1, layout.UInt32());
         Assert.AreEqual(0, layout.Int32(), "the root");
-        item.SetMenu([MenuItem("Open", () => { }), MenuItem("Quit", () => { })]);
+        item.SetMenu([MenuFlyoutItem("Open", () => { }), MenuFlyoutItem("Quit", () => { })]);
         Expect("com.canonical.dbusmenu.LayoutUpdated");
         Assert.HasCount(2, GetLayout(platform, tray, name, 0, 1).Children);
         item.SetTemplate(true);
@@ -686,7 +686,7 @@ public sealed class TrayIconTests
 
         var events = new Events(platform);
         var item = (StatusNotifierItem)platform.CreateTrayIcon(events);
-        item.SetMenu([MenuItem("Open", () => { })]); // A menu and no action, before the image: registered as a menu.
+        item.SetMenu([MenuFlyoutItem("Open", () => { })]); // A menu and no action, before the image: registered as a menu.
         item.SetImage(Picture(), new Size(64, 32));
         Assert.IsTrue(platform.Pump(() => item.IsShown, 5000));
         Dictionary<string, object> HostView()
@@ -715,7 +715,7 @@ public sealed class TrayIconTests
         int Entries(StatusNotifierItem icon) => GetLayout(platform, tray, icon.UniqueName!, 0, -1).Children.Count;
 
         string sameConnection = item.UniqueName!;
-        item.SetMenu([MenuItem("Open", () => { }), MenuItem("Quit", () => { })]);
+        item.SetMenu([MenuFlyoutItem("Open", () => { }), MenuFlyoutItem("Quit", () => { })]);
         Assert.AreEqual(sameConnection, item.UniqueName, "a menu that stays a menu changes in place");
         Assert.AreEqual(2, Entries(item));
         item.SetActivates(false);
@@ -729,12 +729,12 @@ public sealed class TrayIconTests
             Wait(platform, tray.Call(item.UniqueName!, "/MenuBar", MenuInterface, "GetLayout", "iias", b => { b.Int32(0); b.Int32(-1); b.EndArray(b.BeginArray(4)); })).ErrorName,
             "no empty menu is served");
 
-        item.SetMenu([MenuItem("Open", () => { })]);
+        item.SetMenu([MenuFlyoutItem("Open", () => { })]);
         Assert.AreEqual("/MenuBar", HostMenu(item), "a menu given later: the host holds it");
         Assert.IsTrue((bool)HostView()["ItemIsMenu"]);
         Assert.AreEqual(1, Entries(item));
         sameConnection = item.UniqueName!;
-        item.SetMenu([MenuItem("Open", () => { }), MenuItem("Quit", () => { })]);
+        item.SetMenu([MenuFlyoutItem("Open", () => { }), MenuFlyoutItem("Quit", () => { })]);
         Assert.AreEqual(sameConnection, item.UniqueName, "its entries change in place");
         Assert.AreEqual(2, Entries(item));
         Assert.HasCount(5, tray.Registrations, "registered again for each change of ItemIsMenu or of having a menu, and only for those");

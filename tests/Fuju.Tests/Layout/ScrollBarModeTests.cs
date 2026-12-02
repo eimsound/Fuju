@@ -32,9 +32,9 @@ public sealed class ScrollBarModeTests
     [TestMethod]
     public void BarsThatNeverHideStayExpandedOverTheContent()
     {
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         StackLayout content = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(content = Stack().Height(500)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(content = Stack().Height(500)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
         ScrollBar bar = scroll.VerticalBar!;
         Assert.IsFalse(bar.IsIndicatorShown, "auto-hiding: nothing shown until something happens");
 
@@ -62,9 +62,9 @@ public sealed class ScrollBarModeTests
     [DataRow(true)]
     public void BarsBesideTheContentTakeItsSpaceAtTheEndEdge(bool rightToLeft)
     {
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         StackLayout content = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(content = Stack().Height(500)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(content = Stack().Height(500)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
         ui.Host.Direction = rightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight;
         SetMode(ui, ScrollBarMode.AlwaysBeside);
 
@@ -89,8 +89,8 @@ public sealed class ScrollBarModeTests
     [TestMethod]
     public void TwoAxesEachGiveUpTheirBarsSpace()
     {
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(Box(500, 500), ScrollAxes.Both).Width(200).Height(150)), width: 300, height: 400);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Box(500, 500), ScrollAxes.Both).Width(200).Height(150)), width: 300, height: 400);
         SetMode(ui, ScrollBarMode.AlwaysBeside);
         Assert.AreEqual(new Size(200, 150), scroll.Size);
         Assert.AreEqual(new Size(200 - Space, 150 - Space), scroll.ViewportSize);
@@ -104,8 +104,8 @@ public sealed class ScrollBarModeTests
     {
         // 290 wide content fits a 300 wide container, but not beside a vertical bar: the horizontal bar the vertical
         // one causes must come, and neither may flip back.
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(Box(290, 500), ScrollAxes.Both).Width(300).Height(200)), width: 400, height: 400);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Box(290, 500), ScrollAxes.Both).Width(300).Height(200)), width: 400, height: 400);
         SetMode(ui, ScrollBarMode.AlwaysBeside);
         Assert.IsTrue(scroll.VerticalBar!.IsVisible);
         Assert.IsTrue(scroll.HorizontalBar!.IsVisible, "the vertical bar's space makes the content wider than the viewport");
@@ -121,9 +121,9 @@ public sealed class ScrollBarModeTests
     public void ContainersSizedByTheirContentGrowByTheBar()
     {
         // A drop-down or a menu: as wide as its content, which does not narrow for the bar.
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         StackLayout content = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(content = Box(120, 500)).Height(100)), width: 300, height: 400);
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(content = Box(120, 500)).Height(100)), width: 300, height: 400);
         SetMode(ui, ScrollBarMode.AlwaysBeside);
         Assert.AreEqual(120, content.Size.Width);
         Assert.AreEqual(new Size(120 + Space, 100), scroll.Size);
@@ -132,9 +132,9 @@ public sealed class ScrollBarModeTests
     [TestMethod]
     public void ContainersWithoutBarsKeepNoSpace()
     {
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         StackLayout content = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(content = Stack().Height(500)).Height(200).ScrollBars(false)).AlignItems(Align.Stretch), width: 300, height: 400);
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(content = Stack().Height(500)).Height(200).ScrollBars(false)).AlignItems(Align.Stretch), width: 300, height: 400);
         SetMode(ui, ScrollBarMode.AlwaysBeside);
         Assert.AreEqual(300, content.Size.Width);
         Assert.IsFalse(scroll.VerticalBar!.IsVisible);
@@ -166,8 +166,8 @@ public sealed class ScrollBarModeTests
     [TestMethod]
     public void TheApplicationCanAskForBarsThatNeverHide()
     {
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(Box(10, 500)).Height(200)), width: 300, height: 400);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Box(10, 500)).Height(200)), width: 300, height: 400);
         AppTheme.ScrollBars = ScrollBarMode.AlwaysShown;
         ui.Settle();
         Assert.IsTrue(scroll.VerticalBar!.IsAlwaysShown);
@@ -179,10 +179,10 @@ public sealed class ScrollBarModeTests
     public void PopupsFollowTheSettingAndGrowByTheBar()
     {
         var open = new Signal<bool>(false);
-        ScrollNode scroll = null!;
+        ScrollViewNode scroll = null!;
         StackLayout content = null!;
         using var ui = Harness.Open(() => Column(Column().Width(80).Height(30),
-            ShowPopup(() => open.Value, () => scroll = Scroll(content = Box(120, 500)).Height(100), new PopupOptions())), 400, 300);
+            ShowPopup(() => open.Value, () => scroll = ScrollView(content = Box(120, 500)).Height(100), new PopupOptions())), 400, 300);
         open.Value = true;
         ui.Pump();
         Assert.AreEqual(120, scroll.Size.Width);
@@ -198,8 +198,8 @@ public sealed class ScrollBarModeTests
     [DataRow(ScrollBarMode.AlwaysBeside)]
     public void ABarThatNeverHidesLetsTheWindowGoIdleAfterThePointerLeaves(ScrollBarMode mode)
     {
-        ScrollNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = Scroll(Stack().Height(500)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(scroll = ScrollView(Stack().Height(500)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
         SetMode(ui, mode);
         ScrollBar bar = scroll.VerticalBar!;
         Point on = StyleTestSupport.Origin(bar);
@@ -220,10 +220,10 @@ public sealed class ScrollBarModeTests
     public void ATablesHeaderStaysAlignedWithItsCellsBesideTheBar(bool rightToLeft)
     {
         string[] rows = Enumerable.Range(0, 40).Select(i => "r" + i).ToArray();
-        TableNode<string, string> table = null!;
+        TableViewNode<string, string> table = null!;
         AppTheme.ScrollBars = ScrollBarMode.AlwaysBeside;
-        using var ui = Harness.Open(() => Column(table = Table(() => rows, static r => r,
-                TableColumn("Name", static (string r) => Text(r), Star), TableColumn("Other", static (string r) => Text("x"), Star)).Height(300))
+        using var ui = Harness.Open(() => Column(table = TableView(() => rows, static r => r,
+                TableViewColumn("Name", static (string r) => Text(r), Star), TableViewColumn("Other", static (string r) => Text("x"), Star)).Height(300))
             .AlignItems(Align.Stretch).Direction(rightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight), width: 400, height: 400);
         Node header = FindText(table, "Other").Parent!;
         Node cell = FindText(table, "x").Parent!;
@@ -246,7 +246,7 @@ public sealed class ScrollBarModeTests
         ui.Window.Click(new Point(at.X + 10, at.Y + 10));
         ui.Pump();
         WindowHost popup = ui.Host.OpenPopupHosts.Count > 0 ? ui.Host.OpenPopupHosts[0] : throw new AssertFailedException("the drop-down did not open");
-        ScrollNode scroll = FindScroll(popup.Root!) ?? throw new AssertFailedException("no scrolling list in the drop-down");
+        ScrollViewNode scroll = FindScroll(popup.Root!) ?? throw new AssertFailedException("no scrolling list in the drop-down");
         Assert.IsTrue(scroll.VerticalBar!.IsVisible && scroll.VerticalBar.IsAlwaysShown);
         Node item = FindText(scroll, "Item 0");
         Assert.IsTrue(StyleTestSupport.Origin(item).X + item.Size.Width <= StyleTestSupport.Origin(scroll.VerticalBar).X, "the items end before the bar");
@@ -302,7 +302,7 @@ public sealed class ScrollBarModeTests
     private static TextNode FindText(Node root, string text) =>
         Find<TextNode>(root, t => t.Content == text) ?? throw new AssertFailedException("no text " + text);
 
-    private static ScrollNode? FindScroll(Node root) => Find<ScrollNode>(root, static _ => true);
+    private static ScrollViewNode? FindScroll(Node root) => Find<ScrollViewNode>(root, static _ => true);
 
     private static T? Find<T>(Node node, Func<T, bool> match)
         where T : Node

@@ -245,9 +245,9 @@ measured. Grow factors are not used.
 
 ## Scrolling
 
-`Scroll(content)` shows its content through a clipped viewport and scrolls it with the wheel, the trackpad, the
+`ScrollView(content)` shows its content through a clipped viewport and scrolls it with the wheel, the trackpad, the
 keyboard and its scroll bars. It scrolls only along an axis where its own size is limited, so it needs a bounded
-size: `.Grow()` in a column, a fixed height, or a parent that limits it. A `Scroll` that is free to be as tall as
+size: `.Grow()` in a column, a fixed height, or a parent that limits it. A `ScrollView` that is free to be as tall as
 its content never scrolls.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Lists.cs#scroll -->
@@ -255,14 +255,14 @@ its content never scrolls.
 public static Node Article(string[] paragraphs) =>
     Column(
         Text("Release notes").FontSize(20),
-        Scroll(
+        ScrollView(
             Column(For(() => paragraphs, p => p, p => Text(p))).Gap(8)
         ).Grow().TestId("scroll")
     ).Padding(16).Gap(12);
 ```
 <!-- endsnippet -->
 
-`Scroll(content, ScrollAxes.Horizontal)` or `ScrollAxes.Both` scroll the other axis. `ScrollOffset`,
+`ScrollView(content, ScrollAxes.Horizontal)` or `ScrollAxes.Both` scroll the other axis. `ScrollOffset`,
 `ViewportSize`, `ContentSize` and `MaxScrollOffset` are tracked, so a lambda that reads them follows the scroll;
 `ScrollTo`, `ScrollBy` and `ScrollIntoView` scroll from code. Scrolling moves content and repaints; it lays
 nothing out. `.ScrollBars(false)` hides the bars.
