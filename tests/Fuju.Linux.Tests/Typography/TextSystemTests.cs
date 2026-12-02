@@ -1,3 +1,4 @@
+using Fuju.HarfRust;
 using Fuju.Linux.Typography;
 using Fuju.Typography;
 

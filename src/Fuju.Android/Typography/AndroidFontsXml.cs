@@ -287,11 +287,11 @@ internal sealed class AndroidFontsXml
 
     private string? ResolveFontPath(string fileName)
     {
-        if (Path.IsPathRooted(fileName))
+        if (fileName.StartsWith('/'))
             return _fileExists(fileName) ? fileName : null;
         foreach (string dir in _fontDirs)
         {
-            string candidate = Path.Combine(dir, fileName);
+            string candidate = dir.EndsWith('/') ? dir + fileName : dir + "/" + fileName;
             if (_fileExists(candidate))
                 return candidate;
         }
