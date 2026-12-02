@@ -376,7 +376,7 @@ The framework's own core tests use the same types: `tests/Fuju.Tests` drives `Te
   - Any NOTICE or COPYRIGHT file a crate ships is kept.
   - A copyleft or unknown licence stops the generator. So does a crate without a registry source that no component
     file claims, or a licence the generator cannot establish.
-  - Widen the list only after the owner has agreed to the licence.
+  - Widen the list only after the maintainers have agreed to the licence.
 - **Staleness is a test failure.** The file ends with the sha256 of every input and of its own text, and
   `tests/Fuju.Packaging.Tests` recomputes them without cargo or Python, so the check runs offline, under Native AOT
   and on every system:

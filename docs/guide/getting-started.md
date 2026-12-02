@@ -18,7 +18,7 @@ is](what-is-fuju.md) first if you have not decided whether Fuju fits.
 
 ## Getting the packages
 
-Fuju is not published on nuget.org yet, and its repository is private. You build its packages from a clone of the
+Fuju is not published on nuget.org yet. You build its packages from a clone of the
 repository and use the directory they are written to as a package source. First build the native library for the
 system you will build applications on:
 

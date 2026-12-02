@@ -229,7 +229,7 @@ Run `dotnet run --file tools/licenses/ThirdPartyNotices.cs` from the repository 
 in `native/` first; `build.sh` does it.
 
 - `Fuju.Packaging.Tests` fails while `THIRD-PARTY-NOTICES` is stale.
-- The generator fails on a licence outside its allow-list. Widen the list only with the owner's agreement.
+- The generator fails on a licence outside its allow-list. Widen the list only with the maintainers' agreement.
 - `-- --check` compares without writing.
 
 ## Commit style
