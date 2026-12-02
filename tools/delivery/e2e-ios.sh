@@ -3,12 +3,13 @@
 # application from the fuju-mobile template in a temporary directory that restores from that feed (and nuget.org for
 # SDK packs), builds it for the iOS Simulator as a Debug app and as a Release Native AOT app, checks what the bundles
 # declare (the window scene, iPhone and iPad, the icon), and launches the Native AOT app in the booted Simulator if one
-# is booted.
+# is booted. With native/out/aarch64-apple-ios it also packs Fuju.Native.ios-arm64 and links the Native AOT app for a
+# device, unsigned.
 #
 #   sh tools/delivery/e2e-ios.sh [--keep]
 #
 # Needs macOS with Xcode, the ios workload and native/out/aarch64-apple-ios-sim (sh native/build.sh
-# aarch64-apple-ios-sim). With native/out/aarch64-apple-ios it also packs and checks Fuju.Native.ios-arm64.
+# aarch64-apple-ios-sim).
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 keep=${1:-}
@@ -99,16 +100,16 @@ grep -q "\"Fuju.Sdk\": \"$version\"" global.json || fail "global.json lacks Fuju
 ok
 
 build_app() {
-    configuration=$1
-    shift
-    run dotnet build IosE2E/IosE2E.csproj -p:TargetFrameworks=net11.0-ios -f net11.0-ios -r iossimulator-arm64 -c "$configuration" "$@"
-    app="IosE2E/bin/$configuration/net11.0-ios/iossimulator-arm64/IosE2E.app"
+    configuration=$1 rid=$2
+    shift 2
+    run dotnet build IosE2E/IosE2E.csproj -p:TargetFrameworks=net11.0-ios -f net11.0-ios -r "$rid" -c "$configuration" "$@"
+    app="IosE2E/bin/$configuration/net11.0-ios/$rid/IosE2E.app"
     [ -d "$app" ] || fail "no $app"
 }
 
 step "Debug app (iossimulator-arm64)"
 start=$(date +%s)
-build_app Debug
+build_app Debug iossimulator-arm64
 [ "$(plist "$app" UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication.0.UISceneDelegateClassName)" = FujuSceneDelegate ] || fail "Info.plist lacks the FujuSceneDelegate scene"
 [ "$(plist "$app" UIDeviceFamily.1)" = 2 ] || fail "Info.plist lacks iPad in UIDeviceFamily"
 [ "$(plist "$app" CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName)" = AppIcon ] || fail "Info.plist lacks the AppIcon from FujuIcon"
@@ -117,10 +118,21 @@ ok "$(( $(date +%s) - start )) s"
 
 step "Release Native AOT app (iossimulator-arm64)"
 start=$(date +%s)
-build_app Release -p:_IsPublishing=true
+build_app Release iossimulator-arm64 -p:_IsPublishing=true
 ! ls "$app" | grep -q '\.dll$' || fail "managed assemblies in the Native AOT bundle"
 [ -x "$app/IosE2E" ] || fail "no executable in the bundle"
 ok "$(( $(date +%s) - start )) s, $(du -sh "$app" | cut -f1)"
+
+simulator_app=$app
+if [ "$has_device" = true ]; then
+    step "Release Native AOT app (ios-arm64, unsigned)"
+    start=$(date +%s)
+    build_app Release ios-arm64 -p:_IsPublishing=true -p:EnableCodeSigning=false
+    ! ls "$app" | grep -q '\.dll$' || fail "managed assemblies in the Native AOT bundle"
+    file "$app/IosE2E" | grep -q 'Mach-O 64-bit executable arm64' || fail "the executable is not arm64"
+    ok "$(( $(date +%s) - start )) s, $(du -sh "$app" | cut -f1)"
+fi
+app=$simulator_app
 
 booted=$(xcrun simctl list devices booted | sed -n 's/.*(\([0-9A-F-]\{36\}\)) (Booted).*/\1/p' | head -1)
 if [ -n "$booted" ]; then
