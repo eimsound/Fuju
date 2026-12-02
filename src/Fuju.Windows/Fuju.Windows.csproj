@@ -10,6 +10,8 @@
   <ItemGroup>
     <ProjectReference Include="../Fuju/Fuju.csproj" />
     <InternalsVisibleTo Include="Fuju.Windows.Tests" />
+    <!-- Whether Direct3D runs on a GPU or on a software rasteriser (D3D11Context.IsSoftware). -->
+    <InternalsVisibleTo Include="Fuju.Testing.Gpu.Tests" />
   </ItemGroup>
 
   <!-- The HLSL shaders, compiled by fxc at build time and embedded (Direct3D/Shaders.targets). -->

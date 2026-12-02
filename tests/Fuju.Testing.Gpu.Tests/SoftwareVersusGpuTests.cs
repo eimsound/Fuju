@@ -97,6 +97,12 @@ public sealed class SoftwareVersusGpuTests
     [DataRow("frame")]
     public void SoftwareMatchesTheGpu(string kind)
     {
+#if FUJU_D3D11
+        // The bounds are those of a GPU; a machine without one (a virtual machine) has Direct3D draw with a software
+        // rasteriser, whose rounding is its own.
+        if (D3D11Context.Shared.IsSoftware)
+            Assert.Inconclusive("No GPU: Direct3D draws with " + D3D11Context.Shared.AdapterName + ", a software rasteriser.");
+#endif
         using IRenderer gpu = CreateGpu();
         using var software = new SoftwareRenderer();
         var failures = new List<string>();
