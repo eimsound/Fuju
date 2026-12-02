@@ -17,6 +17,10 @@ namespace Fuju;
 /// <c>closed</c> callback, so that the application updates the state its condition reads; until the condition stops
 /// holding and holds again, it stays closed.
 /// </para>
+/// <para>
+/// On a system that gives an application one window (Android, iOS: <see cref="WindowHost.CanOpenWindows"/> is
+/// <see langword="false"/>) it never opens.
+/// </para>
 /// </remarks>
 public sealed class WindowNode : Node
 {

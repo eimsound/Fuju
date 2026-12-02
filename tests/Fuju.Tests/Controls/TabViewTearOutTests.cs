@@ -104,6 +104,30 @@ public sealed class TabViewTearOutTests
     }
 
     [TestMethod]
+    public void ATabDoesNotTearOutWhereTheApplicationHasOneWindow()
+    {
+        StateList<TabDoc> docs = [new(1, "Alpha"), new(2, "Beta")];
+        KeyedTabViewNode<TabDoc, int> tabs = null!;
+        using var ui = Harness.Open(() =>
+            tabs = TabView(() => docs, d => d.Id, d => TabViewItem(d.Title, () => Text(d.Title)), () => 1, _ => { })
+                .TearOutToWindow(d => docs.Remove(d)),
+            width: 600, height: 300, configure: p => p.SupportsMultipleWindows = false);
+
+        Point start = UITest.CenterOf(tabs.Headers[1]);
+        Point outside = new(start.X, tabs.Headers[1].BoundsInWindow.Bottom + KeyedTabViewNode<TabDoc, int>.DefaultTearOutThreshold + 20f);
+        ui.Window.Move(start);
+        ui.Window.Down(start);
+        ui.Window.Move(outside);
+        Finish(ui);
+        Assert.IsFalse(tabs.IsTearingOut);
+        ui.Window.Up(outside);
+        ui.Pump();
+
+        Assert.HasCount(1, ui.Platform.Windows);
+        Assert.HasCount(2, docs, "the tab stays");
+    }
+
+    [TestMethod]
     public void DraggingBackInsideStripCancelsTearOutAndReordersNormally()
     {
         StateList<TabDoc> docs = [new(1, "Alpha"), new(2, "Beta"), new(3, "Gamma")];

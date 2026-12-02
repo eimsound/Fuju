@@ -59,8 +59,8 @@ These are decisions of the project, and they explain much of what you will meet:
   `INotifyPropertyChanged`, no control templates and no style selectors. Bindings are lambdas; styles are
   modifiers and shared `Style` objects; a control with a different structure is built from basic nodes and
   behaviours.
-- **Not cross-platform beyond the desktop yet.** The web, iOS and Android are deferred: nothing is built for them
-  now. The framework's contracts are kept so that they can be added later.
+- **Not yet as complete on phones and the web as on the desktop.** iOS and Android run Fuju applications
+  ([below](#ios-and-android)); the web platform is experimental. The desktop systems are the reference.
 - **Not published.** There are no packages on nuget.org yet; you build them from the repository
   ([Getting started](getting-started.md)).
 
@@ -106,5 +106,28 @@ guarantee, and leaves out what only Windows 11 has:
 - Windows have square corners, and pointing at the maximise button shows no snap layouts.
 - Animations still run at the display's refresh rate; the frames follow the desktop window manager's compositions
   instead of the compositor clock.
+
+### iOS and Android
+
+An application made from the `fuju-mobile` template builds for both, beside the desktop. One window fills the screen;
+popups (menus, flyouts, the text box's edit menu) are views over it.
+
+| | iOS | Android |
+|---|---|---|
+| Versions | iOS and iPadOS 27, iPhone and iPad | Android 11 (API 30) or later, arm64 or x64 |
+| Windows and input | UIKit: one window scene; touch, a keyboard, a pointer | One activity with a `SurfaceView`; touch, a keyboard, a mouse; the back gesture closes popups |
+| Rendering | Metal | wgpu: Vulkan, or OpenGL ES where Vulkan cannot present |
+| Text | Core Text | The system's fonts, HarfRust, Fuju's rasteriser |
+| Input methods | The system's (`UITextInput`) | The system's (`InputConnection`) |
+| Images | ImageIO | The system's decoder; PNG animations from Fuju's decoder |
+| Accessibility | AccessKit (VoiceOver) | AccessKit (TalkBack) |
+| Follows dark mode and text size | Yes (Dynamic Type) | Yes (font scale) |
+| File dialogs, drag and drop, materials, more windows | No | No |
+| Packaging | The iOS SDK's `.app`; `FujuIcon` is its icon | The Android SDK's `.apk`; `FujuIcon` is its icon |
+
+On both, a long press in a text box selects a word with a handle at each end and opens the edit menu. The on-screen
+keyboard offers no suggestions, corrections or automatic capitals, since it cannot read the text around the caret.
+On iOS, pasting what another application copied from that edit menu asks the user to allow it, as the system does for
+any application that reads the clipboard by itself.
 
 Next: [Getting started](getting-started.md).

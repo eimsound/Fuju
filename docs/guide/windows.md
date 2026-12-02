@@ -718,10 +718,12 @@ draws, and `UITest.MaterialOf(popup)` returns the material the popup asked for; 
 
 ## The web and mobile systems
 
-Fuju's targets today are the three desktop systems. On the web and on mobile systems, which are deferred, an
-application may not get separate system windows: a second window might be shown as an overlay inside the page, or
-not at all, and popups would be positioned inside the page. Title bars, materials, always-on-top and remembered
-placements have no meaning there. Nothing of this is built, and the behaviour there is not decided; do not rely on
-a second window being a system window if your application is meant to reach those systems later.
+On iOS and Android an application has one window, which fills the screen: `WindowHost.CanOpenWindows` is false, a
+window declared with `ShowWindow` does not open, `OpenWindow` throws `NotSupportedException` and a tab view's tabs do
+not tear out into windows. Offer another way to what a second window would show (a page, a dialog). Popups are
+views over that window, placed inside its safe area and above the on-screen keyboard, and moved when the keyboard
+comes or goes. Title bars, materials, always-on-top and remembered placements have no meaning there. On the web, which
+is experimental, the same holds inside the page; do not rely on a second window being a system window if your
+application is meant to reach those systems.
 
 Next: [Asynchronous work](async.md), [Desktop integration](desktop-integration.md).

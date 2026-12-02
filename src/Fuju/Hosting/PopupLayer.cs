@@ -67,7 +67,7 @@ internal sealed class PopupLayer(WindowHost host) : WindowPopups
             for (int i = 0; i < windows.Count; i++)
             {
                 WindowNode node = windows[i];
-                if (node.Wanted && node.Opened is null && host.IsShowing)
+                if (node.Wanted && node.Opened is null && host.IsShowing && host.CanOpenWindows)
                     node.Open(host.Platform, host);
                 else if (!node.Wanted && node.Opened is not null)
                     node.Close();

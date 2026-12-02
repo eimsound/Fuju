@@ -264,6 +264,13 @@ public sealed partial class WindowHost : IWindowEvents
     /// <summary>The platform the window belongs to (for the image loader's decoder).</summary>
     internal IPlatform Platform => _platform;
 
+    /// <summary>
+    /// Whether the application can open more windows than its main one: <see langword="false"/> on Android and iOS,
+    /// where its one window fills the screen. There a window declared with <see cref="UI.ShowWindow"/> does not open and
+    /// <see cref="OpenWindow"/> throws, so an application offers another way to what such a window shows.
+    /// </summary>
+    public bool CanOpenWindows => _platform.SupportsMultipleWindows;
+
     /// <summary>What nodes inherit while the window paints.</summary>
     internal PaintEnvironment PaintEnvironment => _paintEnvironment;
 
@@ -299,9 +306,12 @@ public sealed partial class WindowHost : IWindowEvents
     /// when an <see cref="App"/> session is running, it is tracked alongside the application's other windows.
     /// </summary>
     /// <param name="description">What to open.</param>
+    /// <exception cref="NotSupportedException">The platform has one window (<see cref="CanOpenWindows"/>).</exception>
     public WindowHost OpenWindow(Window description)
     {
         ArgumentNullException.ThrowIfNull(description);
+        if (!CanOpenWindows)
+            throw new NotSupportedException("This system gives an application one window, which fills the screen: check WindowHost.CanOpenWindows before opening another.");
         WindowHost host = Open(_platform, description);
         App.TrackWindow(host);
         return host;

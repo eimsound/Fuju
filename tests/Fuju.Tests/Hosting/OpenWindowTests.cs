@@ -41,6 +41,25 @@ public sealed class OpenWindowTests
     }
 
     [TestMethod]
+    public void WhereTheApplicationHasOneWindowNoOtherOpens()
+    {
+        var platform = new TestPlatform(new TestOptions { SupportsMultipleWindows = false });
+        var open = new Signal<bool>(false);
+        WindowHost main = WindowHost.Open(platform, new Window("Main", new Size(400, 300), () =>
+            Column(Text("Main"), ShowWindow(() => open.Value, new Window("Settings", new Size(300, 200), () => Text("Settings"))))));
+        platform.Windows[0].Settle();
+        Assert.IsFalse(main.CanOpenWindows);
+
+        open.Value = true;
+        platform.Windows[0].Settle();
+        Assert.HasCount(1, platform.Windows, "a declared window does not open");
+
+        Assert.ThrowsExactly<NotSupportedException>(() => main.OpenWindow(new Window("Detached", new Size(300, 200), () => Text("Tab"))));
+        Assert.HasCount(1, platform.Windows);
+        main.Close();
+    }
+
+    [TestMethod]
     public void OpenWindowParticipatesInAppSessionLifetime()
     {
         var platform = new TestPlatform();

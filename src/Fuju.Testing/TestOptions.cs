@@ -52,6 +52,12 @@ public sealed class TestOptions
     public bool HasWindowButtons { get; init; } = true;
 
     /// <summary>
+    /// Whether the application may have more than its main window (<see cref="Platform.IPlatform.SupportsMultipleWindows"/>):
+    /// <see langword="true"/> by default, as on a desktop system; <see langword="false"/> to test as on Android and iOS.
+    /// </summary>
+    public bool SupportsMultipleWindows { get; init; } = true;
+
+    /// <summary>
     /// The time between display refreshes: between the frames <see cref="UITest.AdvanceTime"/> delivers and the step of
     /// <see cref="TestWindow.Frame()"/>. 16 ms by default, about 60 Hz and a whole number of milliseconds, so that
     /// animation values at each frame come out exact.

@@ -29,6 +29,7 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
         _appearance = _options.Appearance;
         Scale = _options.Scale;
         PrimaryModifier = _options.PrimaryModifier;
+        SupportsMultipleWindows = _options.SupportsMultipleWindows;
         ImageDecoder = _options.ImageDecoder;
         _materialSupport = _options.MaterialSupport;
     }
@@ -80,6 +81,10 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
 
     /// <inheritdoc/>
     public bool HasWindowButtons => _options.HasWindowButtons;
+
+    /// <inheritdoc/>
+    /// <remarks>From <see cref="TestOptions.SupportsMultipleWindows"/>; a test may change it, to test as on Android and iOS.</remarks>
+    public bool SupportsMultipleWindows { get; set; }
 
     /// <inheritdoc/>
     /// <remarks>Settable, so that a test can act as Windows (<see langword="true"/>) or as the other systems.</remarks>

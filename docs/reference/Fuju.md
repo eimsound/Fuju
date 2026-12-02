@@ -4467,6 +4467,7 @@ The window's semantic tree: connecting it to the platform, flushing it after fra
 - `Theme Theme { get; }`: The theme of the window: `Theming.AppTheme`'s choice for the system's appearance. Subtrees can use another with the `.Theme(...)` modifier.
 - `WindowHost Owner { get; }`: For a popup, the window that opened it (a window or another popup); otherwise `null`.
 - `WindowHost TopLevel { get; }`: The top-level window this one belongs to: itself, or for a popup the window its chain of owners starts at.
+- `bool CanOpenWindows { get; }`: Whether the application can open more windows than its main one: `false` on Android and iOS, where its one window fills the screen. There a window declared with `UI.ShowWindow` does not open and `WindowHost.OpenWindow` throws, so an application offers another way to what such a window shows.
 - `bool IsClosed { get; }`: Whether the window has closed.
 - `bool IsFocused { get; }`: Whether the window has keyboard focus: it is the window that receives key presses.
 - `bool IsPopup { get; }`: Whether this window is a popup.

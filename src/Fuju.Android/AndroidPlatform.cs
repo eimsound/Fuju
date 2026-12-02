@@ -102,6 +102,9 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposab
     public bool HasWindowButtons => false;
 
     /// <inheritdoc/>
+    public bool SupportsMultipleWindows => false;
+
+    /// <inheritdoc/>
     public ScrollProfile WheelScrollProfile => ScrollProfile.Windows;
 
     /// <inheritdoc/>

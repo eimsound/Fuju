@@ -946,6 +946,14 @@ public interface IPlatform
     bool HasWindowButtons => true;
 
     /// <summary>
+    /// Whether the application may have more than its main window: <see langword="true"/>, the default, on desktop
+    /// systems; <see langword="false"/> on Android and iOS, where its one window fills the screen. Without it, a window
+    /// declared with <see cref="UI.ShowWindow"/> does not open and <see cref="WindowHost.OpenWindow"/> throws; see
+    /// <see cref="WindowHost.CanOpenWindows"/>.
+    /// </summary>
+    bool SupportsMultipleWindows => true;
+
+    /// <summary>
     /// Whether the system has a Dock in which an application may be shown or not (macOS); see
     /// <see cref="SetShowsInDock"/>. The default is <see langword="false"/>.
     /// </summary>

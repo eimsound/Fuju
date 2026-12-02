@@ -95,6 +95,9 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IDisposable
     public bool HasWindowButtons => false;
 
     /// <inheritdoc/>
+    public bool SupportsMultipleWindows => false;
+
+    /// <inheritdoc/>
     public ScrollProfile WheelScrollProfile => ScrollProfile.MacOS;
 
     /// <inheritdoc/>

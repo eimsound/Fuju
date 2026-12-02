@@ -328,6 +328,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 - `TimeSpan FrameInterval { get; init; }`: The time between display refreshes: between the frames `UITest.AdvanceTime` delivers and the step of `TestWindow.Frame`. 16 ms by default, about 60 Hz and a whole number of milliseconds, so that animation values at each frame come out exact.
 - `TimeSpan Timeout { get; init; }`: How long `UITest.RunUntilIdle` and `UITest.RunUntil` wait for work on other threads before they fail; 10 seconds by default. Only a broken test reaches it.
 - `bool HasWindowButtons { get; init; }`: Whether the platform's windows have buttons (`IPlatform.HasWindowButtons`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
+- `bool SupportsMultipleWindows { get; init; }`: Whether the application may have more than its main window (`IPlatform.SupportsMultipleWindows`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
 - `float Scale { get; init; }`: Device pixels per logical pixel of the windows; 1 by default.
 - `int MaxTextureSize { get; init; }`: The largest texture size of the default software renderer; 8192 by default.
 
@@ -363,6 +364,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `bool QuitRequested { get; }`: Whether `TestPlatform.Quit` has been called.
 - `bool RunsWithoutWindows { get; }`: (Inherited documentation.)
 - `bool ShowsInDock { get; }`: Whether the application is shown in the Dock, as the core last set it (`true` until then).
+- `bool SupportsMultipleWindows { get; set; }`: (Inherited documentation.)
 - `bool SupportsPopups { get; set; }`: Whether windows can open popups (true by default); a platform without them returns none.
 - `float Scale { get; set; }`: The scale of windows opened from now on.
 - `int MaxTextureSize { get; }`: The largest texture size of the windows' default renderers.
