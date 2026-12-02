@@ -111,12 +111,11 @@ public sealed unsafe class InputTests
             SetKeys([], [User32.VK_NUMLOCK]);
             KeyDown(window, User32.VK_NUMPAD0 + 1, 0x4F);
             KeyUp(window, User32.VK_NUMPAD0 + 1, 0x4F);
-        }, usKeyboard: true);
             SetKeys([]);
             KeyUp(window, 'Q', 0x10); // A release whose press the window never saw: dropped.
             KeyDown(window, 'X', 0x2D, repeat: true); // Held since before: a new press.
             KeyUp(window, 'X', 0x2D);
-        });
+        }, usKeyboard: true);
 
         KeyEvent[] expected =
         [
