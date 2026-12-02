@@ -270,10 +270,24 @@ public sealed partial class PaintContext
     /// <param name="fontSize">The font size they were shaped at, in logical pixels.</param>
     /// <param name="color">The colour.</param>
     /// <param name="colorGlyphs">Whether to draw colour glyphs; false for a pass that redraws text in another colour over itself.</param>
-    internal void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs)
+    internal void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs) =>
+        DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs, opacity: 1);
+
+    /// <summary>
+    /// Draws positioned glyphs at an opacity that reaches every glyph, the colour glyphs among them through their tint,
+    /// as the node's opacity does; the text colour's own alpha still does not reach colour glyphs. For text effects.
+    /// </summary>
+    /// <param name="glyphs">The glyphs, positioned relative to <paramref name="baselineOrigin"/>.</param>
+    /// <param name="baselineOrigin">Where their origin falls, on the baseline, relative to the painting node.</param>
+    /// <param name="fontSize">The font size they were shaped at, in logical pixels.</param>
+    /// <param name="color">The colour.</param>
+    /// <param name="colorGlyphs">Whether to draw colour glyphs.</param>
+    /// <param name="opacity">The opacity, from 0 to 1.</param>
+    internal void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity)
     {
-        if (color.A <= 0)
+        if (color.A <= 0 || opacity <= 0)
             return;
+        Color mono = opacity >= 1 ? color : color.WithAlpha(color.A * opacity);
 
         float s = Scale * _k;
         float originX = LocalX(baselineOrigin.X * s);
@@ -296,7 +310,7 @@ public sealed partial class PaintContext
             if (entry.Width == 0)
             {
                 if (entry.IsColor && colorGlyphs && ColorGlyphSupport.IsSupported)
-                    DrawColorGlyph(glyph, gx + _ix, baseline, fontSize, s, color);
+                    DrawColorGlyph(glyph, gx + _ix, baseline, fontSize, s, color, opacity);
                 continue;
             }
 
@@ -305,7 +319,7 @@ public sealed partial class PaintContext
                 Clip = _clip.Index,
                 Texture = entry.Texture,
                 Bounds = new Rect(pixel + entry.Left, baseline + entry.Top, entry.Width, entry.Height),
-                Color = color,
+                Color = mono,
                 Source = entry.Source,
             });
         }

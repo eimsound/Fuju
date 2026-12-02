@@ -7,7 +7,8 @@ public sealed partial class PaintContext
     /// <summary>
     /// Draws one colour glyph from the colour atlas, in its own colours at full opacity: as Core Text and Direct2D draw
     /// colour glyphs, the text colour's alpha (Fluent's text colours are translucent black) does not reach them. Text
-    /// fades with the node's opacity, which reaches every primitive.
+    /// fades with the node's opacity, which reaches every primitive, and with a text effect's opacity, which reaches the
+    /// sprite as its tint's alpha.
     /// </summary>
     /// <param name="glyph">The glyph.</param>
     /// <param name="x">The device x position of its origin.</param>
@@ -15,7 +16,8 @@ public sealed partial class PaintContext
     /// <param name="fontSize">The font size, in logical pixels.</param>
     /// <param name="scale">Device pixels per logical pixel, paint-time scale included.</param>
     /// <param name="color">The text colour, for the parts of glyphs that use it.</param>
-    private void DrawColorGlyph(in ShapedGlyph glyph, float x, float baseline, float fontSize, float scale, Color color)
+    /// <param name="opacity">The opacity of a text effect, from 0 to 1; 1 for text drawn as it is.</param>
+    private void DrawColorGlyph(in ShapedGlyph glyph, float x, float baseline, float fontSize, float scale, Color color, float opacity)
     {
         bool paintScaled = _k != 1;
         float rasterScale = ColorGlyphAtlas.RasterScale(scale, paintScaled);
@@ -42,7 +44,7 @@ public sealed partial class PaintContext
             Texture = entry.Texture,
             Bounds = bounds,
             Source = entry.Source,
-            Tint = Color.White, // A colour glyph draws its own colours: no tint.
+            Tint = opacity >= 1 ? Color.White : new Color(1, 1, 1, opacity), // A colour glyph draws its own colours: no tint but an effect's opacity.
             Nearest = paintScaled ? 0u : 1u,
         });
     }
