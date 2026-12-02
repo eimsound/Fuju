@@ -287,11 +287,11 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         public fixed float Taps[MaxBlurTaps * 4];
     }
 
-    private WgpuRenderer(WgpuContext context, bool ownsContext, WGPUSurface surface, PixelSize size, WGPUPresentMode presentMode)
+    private WgpuRenderer(WgpuContext context, bool ownsContext, WGPUSurface surface, PixelSize size, WGPUPresentMode presentMode, bool forWindow = false)
     {
         _context = context;
         _ownsContext = ownsContext;
-        _isWindowRenderer = !surface.IsNull;
+        _isWindowRenderer = forWindow || !surface.IsNull;
         _surface = surface;
         _size = size;
         _presentMode = presentMode;
@@ -331,15 +331,26 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
     }
 
     /// <summary>
+    /// Creates a renderer for a window whose surface comes later, through <see cref="AttachSurface"/> (an Android
+    /// popup's view gets its surface after it is laid out). Until then <see cref="Render(Scene, Color)"/> draws nothing.
+    /// </summary>
+    internal static WgpuRenderer ForPendingSurface(WgpuContext context, PixelSize size, WGPUPresentMode presentMode, bool transparent = false)
+    {
+        WgpuRenderer renderer = new(context, false, default, size, presentMode, forWindow: true);
+        renderer.SetTransparent(transparent);
+        return renderer;
+    }
+
+    /// <summary>
     /// Makes the window system composite the surface with its alpha (premultiplied, as every Fuju target is), or
     /// opaquely. A surface that offers no premultiplied composition stays opaque; <see cref="IsTransparent"/> says which.
     /// </summary>
     internal void SetTransparent(bool transparent)
     {
         ThrowIfDisposed();
+        _wantsTransparent = transparent;
         if (_surface.IsNull)
             return;
-        _wantsTransparent = transparent;
         WGPUCompositeAlphaMode mode = ChooseAlphaMode();
         if (mode == _alphaMode)
             return;
@@ -841,6 +852,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         ThrowIfDisposed();
         ReleaseSurface();
         _surface = surface;
+        if (_surfaceFormat == WGPUTextureFormat.Undefined)
+            ChooseSurfaceFormat(); // The first surface of a renderer made by ForPendingSurface.
         Configure();
     }
 
