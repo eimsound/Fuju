@@ -32,7 +32,7 @@ public sealed unsafe partial class LayoutTests
         {
             "u32" or "i32" or "f32" => (4, 4),
             "vec2<f32>" or "vec2<u32>" => (8, 8),
-            "vec4<f32>" or "vec4<u32>" => (16, 16),
+            "vec4<f32>" or "vec4<u32>" or "vec4<i32>" => (16, 16),
             _ => throw new InvalidOperationException("No layout rule for " + type),
         };
     }
@@ -141,9 +141,18 @@ public sealed unsafe partial class LayoutTests
         uint* pf = (uint*)&path;
         AssertLayout(source, "PathFill", sizeof(PathFill),
             ("order", At(&path, &path.Order)), ("clip", At(&path, &path.Clip)), ("piece_count", At(&path, &path.PieceCount)), ("layer", At(&path, pf + 3)),
-            ("bounds", At(&path, &path.Bounds)), ("color", At(&path, &path.Color)), ("piece_start", At(&path, &path.PieceStart)),
-            // A renderer's copy holds its coverage layer in place of VertexStart, and its offset in the two words after.
-            ("coverage_layer", At(&path, &path.VertexStart)), ("coverage_offset", At(&path, &path.VertexStart) + 4));
+            ("bounds", At(&path, &path.Bounds)), ("color", At(&path, &path.Color)),
+            // A renderer's copy holds whether it is a colour path in place of PieceStart, its layer in place of
+            // VertexStart, and its offset in place of PaintStart and the word after.
+            ("is_color", At(&path, &path.PieceStart)), ("coverage_layer", At(&path, &path.VertexStart)),
+            ("coverage_offset", At(&path, &path.PaintStart)));
+
+        PathPaintUniforms paint = default;
+        AssertLayout(source, "PathPaintUniforms", sizeof(PathPaintUniforms),
+            ("kind", At(&paint, &paint.Kind)), ("stop_count", At(&paint, &paint.StopCount)), ("radius", At(&paint, &paint.Radius)),
+            ("layer", At(&paint, &paint.Layer)), ("color", At(&paint, &paint.Color)), ("map0", At(&paint, &paint.Map0)), ("map1", At(&paint, &paint.Map1)),
+            ("region", At(&paint, &paint.RegionX)), ("shift", At(&paint, &paint.Shift)), ("blur", At(&paint, &paint.Blur)),
+            ("stop_offsets", At(&paint, &paint.StopOffsets)), ("stop_colors", At(&paint, &paint.StopColors)));
 
         WgpuRenderer.CompositeUniforms layer = default;
         AssertLayout(source, "CompositeUniforms", sizeof(WgpuRenderer.CompositeUniforms),

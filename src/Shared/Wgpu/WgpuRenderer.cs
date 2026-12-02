@@ -40,8 +40,9 @@ namespace Fuju.Wgpu;
 /// to the surface. Offscreen targets are sized in steps of 64 pixels and released after some frames without use.
 /// </para>
 /// <para>
-/// A scene with paths first fills their coverage into a texture of the renderer's, in passes of their own before the
-/// frame's (<c>WgpuRenderer.Paths.cs</c>); the path batches then read it in the scene's order.
+/// A scene with paths first fills their coverage, and paints the pictures of its colour paths, into textures of the
+/// renderer's, in passes of their own before the frame's (<c>WgpuRenderer.Paths.cs</c>); the path batches then read them
+/// in the scene's order.
 /// </para>
 /// <para>All members must be called on the UI thread.</para>
 /// </remarks>
@@ -1424,8 +1425,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
 
     /// <summary>
     /// The most uniform bytes a frame of this scene can use: a slot per layer pass, one for an intermediate target and one
-    /// for the paths' coverage pass, a composite's slot and up to three blur passes per composite, the copy, and a slot
-    /// per mipmap level to regenerate.
+    /// for the paths' passes, a slot per paint, shadow and blur of the paths, a composite's slot and up to three blur
+    /// passes per composite, the copy, and a slot per mipmap level to regenerate.
     /// </summary>
     private nuint UniformBound(Scene scene, int damageRects = 0)
     {
@@ -1441,7 +1442,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         }
         blurs += (nuint)_dirtyVideoCount; // One conversion pass per video texture written since the last frame.
         nuint blurSlot = Slot(sizeof(BlurUniforms));
-        return passes * Slot(sizeof(Uniforms)) + composites * (Slot(sizeof(CompositeUniforms)) + 3 * blurSlot) + blurs * blurSlot;
+        return passes * Slot(sizeof(Uniforms)) + (nuint)PathPaintCount(scene) * Slot(sizeof(PathPaintUniforms)) +
+            composites * (Slot(sizeof(CompositeUniforms)) + 3 * blurSlot) + blurs * blurSlot;
     }
 
     /// <summary>Appends one value to the frame's uniforms and returns its dynamic offset.</summary>
@@ -1596,7 +1598,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
 
     /// <summary>
     /// Makes bind group 0 of every kind whose array grew (a bit per kind in <paramref name="grownKinds"/>), or of every
-    /// kind, the blur passes and the paths' coverage pass when <paramref name="allKinds"/> (the clips or the uniform
+    /// kind, the blur passes and the paths' passes when <paramref name="allKinds"/> (the clips or the uniform
     /// buffer changed).
     /// </summary>
     private void CreateBindGroups(bool allKinds, int grownKinds)

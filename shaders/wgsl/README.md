@@ -50,20 +50,23 @@ constants and formulas. What differs:
 
 ### Paths (shaders/metal/PORTING.md, "Paths")
 
-`PathFill` (with `coverage_layer` and `coverage_offset`, which the renderer writes into its copy of the array with
-`PathCoverageLayout.WriteOffsets`), `load_path`, and the entry points `path_coverage_vertex`, `path_stencil_fragment`,
-`path_cover_vertex`, `path_cover_fragment`, `path_vertex` and `path_fragment`. The coverage pass, the layout and the
+`PathFill` (with `is_color`, `coverage_layer` and `coverage_offset`, which the renderer writes into its copy of the
+array with `PathCoverageLayout.WriteOffsets`), `load_path`, `PathPaintUniforms`, and the entry points
+`path_coverage_vertex`, `path_stencil_fragment`, `path_cover_vertex`, `path_cover_fragment`, `path_blur_fragment`,
+`path_paint_fragment`, `path_vertex` and `path_fragment`. The coverage, blur and colour passes, the layout and the
 sample positions are Metal's (WebGPU's 4x sample positions are the standard ones). What differs:
 
 | Metal | WGSL | Why |
 |---|---|---|
 | `coverage.read(uint2, layer)` on a `texture2d_array<float, access::read>` at texture 0 | `textureLoad(path_coverage, vec2<i32>, i32(layer), 0)`; `path_coverage` is a `texture_2d_array<f32>` at group 1, binding 3 (`WgpuContext.PathCoverageLayout`) | `bound_texture` is a 2D texture that sprites share; the coverage texture is an array. |
+| The colour texture at `TextureIndexPathColor`; the blur pass's coverage and a shadow's blurred silhouettes at texture 0 | `path_pictures` at group 1, binding 4, next to `path_coverage` in the path batches' group; the blur and colour passes read their one texture through a group of their own at binding 3 (`WgpuContext.PathSourceLayout`) | The batches' group holds the colour texture, which the colour pass renders into, so that pass cannot bind it. |
+| `PathPaintUniforms` by `setFragmentBytes` per draw | `paint` at group 0, binding 11: every draw's slot in the frame's uniform buffer, 256-byte aligned, chosen by a dynamic offset; every path pipeline shares that group 0, the coverage pass passing an unused second offset | No storage buffer is added (eight per stage at most), and group 0 stays bound across the passes' pipeline changes. |
 | `vertices[vertex_id]` from a `device const float2 *` buffer | `@location(0) position: vec2<f32>` from vertex buffer 0 (two floats per point) | A vertex attribute works on every back end, GL ES 3.0 included, where the vertex stage may have no storage buffers. |
 | `PathUniforms` (target size, the piece's alpha) by `setVertexBytes` / `setFragmentBytes` per draw | One `Uniforms` slot for the whole coverage pass (viewport: the target's size; origin zero), so `path_coverage_vertex` maps texels with `to_clip_space`; the alpha is the pass's blend constant, set per draw: the cover pipeline blends (Constant, OneMinusConstant) and `path_cover_fragment` returns one | A uniform slot per piece would need a dynamic offset per draw; the blend constant gives the same `alpha + coverage (1 - alpha)` with nothing to upload. |
-| Depth-stencil states set per draw (`PathNonZeroState`, `PathEvenOddState`, `PathCoverState`) | Three pipelines: `WgpuPipeline.PathNonZero`, `PathEvenOdd` and `PathCover` | WebGPU fixes the stencil operations in the pipeline. |
-| A coverage texture of one layer or more | Two layers or more | wgpu's GL back end makes a texture of one layer a plain 2D texture, which cannot be viewed as an array. |
-| The multisampled colour's store action `MultisampleResolve` (the samples are not kept) | `Discard` on Vulkan, `Store` on GL; the resolve target is a single-layer view of the coverage texture | wgpu's GL back end renders a pass whose samples are not stored straight into its resolve target where the driver has multisampled rendering to a texture, which binds an array layer without samples. |
-| The pass ends with the last draw's scissor rectangle | The pass ends with a scissor rectangle of the whole target | wgpu's GL back end resolves with a framebuffer blit, which the scissor rectangle cuts. |
+| Depth-stencil states set per draw (`PathNonZeroState`, `PathEvenOddState`, `PathCoverState`, `PathPaintKeepState`, `PathShadowState`) | A pipeline per state and target: `WgpuPipeline.PathNonZero`, `PathEvenOdd`, `PathCover`, `PathBlur`, `PathReset`, `PathPaint`, `PathPaintKeep` and `PathShadow` (the stencil fills made at R8 and at RGBA8) | WebGPU fixes the stencil operations in the pipeline. |
+| A coverage, blur or colour texture of one layer or more; a 1 by 1 colour texture of one layer without colour paths | Two layers or more | wgpu's GL back end makes a texture of one layer a plain 2D texture, which cannot be viewed as an array. |
+| The multisampled colour's store action `MultisampleResolve` (the samples are not kept) | `Discard` on Vulkan, `Store` on GL; the resolve target is a single-layer view of the coverage or colour texture | wgpu's GL back end renders a pass whose samples are not stored straight into its resolve target where the driver has multisampled rendering to a texture, which binds an array layer without samples. |
+| A coverage or colour pass ends with the last draw's scissor rectangle | It ends with a scissor rectangle of the whole target | wgpu's GL back end resolves with a framebuffer blit, which the scissor rectangle cuts. |
 | `Stencil8` | `Stencil8` | wgpu emulates it with a combined depth and stencil format on a Vulkan device without `S8_UINT`; GL has `STENCIL_INDEX8`. |
 
 The renderer side follows `MetalRenderer`: layer rectangles, pooled targets in steps of 64, the downsampling factors
@@ -98,5 +101,5 @@ centres of the source's edge texels, as on Metal.
   platform packs its data the same way.
 
 The renderer uploads both kinds with `wgpuQueueWriteBuffer` / `wgpuQueueWriteTexture` from the scene's arrays without
-conversion (the paths from its copy of the array, which holds each path's coverage layer and offset). Both kinds of
+conversion (the paths from its copy of the array, which holds whether each path is a colour path, its layer and its offset). Both kinds of
 access produce identical images (`ScaleConsistencyTests.TheConfigurationsAgree`).

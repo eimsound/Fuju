@@ -149,7 +149,7 @@ fn load_path(index: u32) -> PathFill {
     path.layer = header.w;
     path.bounds = bitcast<vec4<f32>>(fetch_texel(path_texels, base + 1u));
     path.color = bitcast<vec4<f32>>(fetch_texel(path_texels, base + 2u));
-    path.piece_start = last.x;
+    path.is_color = last.x;
     path.coverage_layer = last.y;
     path.coverage_offset = bitcast<vec2<f32>>(last.zw);
     return path;
