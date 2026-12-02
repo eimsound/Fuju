@@ -49,7 +49,7 @@ Each solution contains only what can be built on its system:
 |---|---|---|
 | `Fuju.slnx` | macOS | The core, `Fuju.Apple`, the generators, `Fuju.Testing`, `Fuju.Icons.Fluent`, `Fuju.Sdk`, `Fuju.Templates`, `Fuju.Native`, the Gallery, and every test project that runs on macOS |
 | `Fuju.Windows.slnx` | Windows | The core, `Fuju.Windows`, the same shared projects and tests, `Fuju.Windows.Tests`. Nothing in it needs macOS |
-| `Fuju.Linux.slnx` | Linux | The core, `Fuju.Linux`, the same shared projects, the Gallery, `Fuju.Linux.Tests`, `Fuju.Native.Tests` |
+| `Fuju.Linux.slnx` | Linux | The core, `Fuju.Linux`, the same shared projects, the Gallery, `Fuju.Linux.Tests`, `Fuju.Native.Tests`, and `Fuju.Web` with its tests (`Fuju.Web.Tests`, which need no browser) |
 
 All build output goes to `artifacts/` (`UseArtifactsOutput`). Published executables land in
 `artifacts/publish/<project>/release_<rid>/`.
