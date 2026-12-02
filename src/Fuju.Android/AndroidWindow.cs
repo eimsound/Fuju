@@ -24,7 +24,7 @@ namespace Fuju.Android;
 /// The single main window backed by an Android <see cref="FujuSurfaceView"/> and rendered by
 /// <see cref="WgpuRenderer"/> on <see cref="WGPUSurface"/> from <c>ANativeWindow</c>.
 /// </summary>
-internal sealed unsafe class AndroidWindow : IPlatformWindow
+internal sealed unsafe partial class AndroidWindow : IPlatformWindow
 {
     // Source: standard Android mouse scroll wheel notch distance in dp (~48 dp, matches ViewConfiguration/Wayland).
     private const float ScrollPixelsPerTick = 48f;
@@ -119,18 +119,25 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
     {
         if (_closed)
             return;
+        ClosePopups();
         _closed = true;
         _frameRequested = false;
         _surfaceReady = false;
+        CancelFrame();
         _inputConnection?.ResetComposition();
         _view.DetachWindow();
+        if (IsPopup)
+            ClosePopupView();
+        else
+            UpdateBackCallback();
         try
         {
             _events.OnClosed();
         }
         finally
         {
-            _platform.OnWindowClosed(this);
+            if (!IsPopup)
+                _platform.OnWindowClosed(this);
         }
     }
 
@@ -147,7 +154,8 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
 
         // Release WgpuRenderer (and its WGPUSurface) strictly BEFORE releasing ANativeWindow.
         _renderer.Dispose();
-        _context.Dispose();
+        if (!IsPopup)
+            _context.Dispose(); // A popup draws with its main window's device.
         ReleaseNativeWindow();
 
         _inputConnection?.Dispose();
@@ -168,6 +176,13 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
     /// <inheritdoc/>
     public void SetTextInput(in TextInputState state)
     {
+        if (_closed || RouteTextInput(state))
+            return;
+        ApplyTextInput(state);
+    }
+
+    private void ApplyTextInput(in TextInputState state)
+    {
         if (_closed)
             return;
         bool wasActive = _textInput.IsActive;
@@ -177,13 +192,10 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
         var imm = _view.Context?.GetSystemService(Context.InputMethodService) as InputMethodManager;
         if (state.IsActive)
         {
+            if (!wasActive)
+                _view.RequestFocus();
             if (!wasActive || state.Purpose != prevPurpose)
                 imm?.RestartInput(_view);
-            if (!wasActive)
-            {
-                _view.RequestFocus();
-                imm?.ShowSoftInput(_view, ShowFlags.Implicit);
-            }
         }
         else if (wasActive)
         {
@@ -191,6 +203,21 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
             imm?.HideSoftInputFromWindow(_view.WindowToken, HideSoftInputFlags.None);
             imm?.RestartInput(_view);
         }
+    }
+
+    /// <inheritdoc/>
+    public void ShowSoftKeyboard()
+    {
+        if (_popupOwner is not null)
+        {
+            if (!_closed)
+                Root.ShowSoftKeyboard();
+            return;
+        }
+        if (_closed || !_textInput.IsActive)
+            return;
+        _view.RequestFocus();
+        (_view.Context?.GetSystemService(Context.InputMethodService) as InputMethodManager)?.ShowSoftInput(_view, ShowFlags.Implicit);
     }
 
     /// <inheritdoc/>
@@ -210,7 +237,7 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
     /// <inheritdoc/>
     public void SetAppearance(bool isDark)
     {
-        if (_closed || _platform.Activity?.Window?.InsetsController is not { } controller)
+        if (_closed || IsPopup || _platform.Activity?.Window?.InsetsController is not { } controller)
             return;
         int mask = (int)(WindowInsetsControllerAppearance.LightStatusBars | WindowInsetsControllerAppearance.LightNavigationBars);
         int value = isDark ? 0 : mask;
@@ -268,7 +295,7 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
         if (_disposed)
             return;
         _surfaceReady = false;
-        _frameScheduled = false;
+        CancelFrame();
         // Release WgpuRenderer's WGPUSurface strictly BEFORE ANativeWindow_release.
         _renderer.ReleaseSurface();
         ReleaseNativeWindow();
@@ -297,6 +324,8 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
 
         _renderer.Resize(_pixelSize);
         _events.OnResize(_size, _scale);
+        if (!IsPopup)
+            RequestPopupsClose();
     }
 
     // ---- Focus & insets ----
@@ -311,7 +340,7 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
 
     internal void OnApplyWindowInsets(WindowInsets insets)
     {
-        if (_closed)
+        if (_closed || IsPopup)
             return;
         ReadInsets(insets, notify: true);
     }
@@ -328,7 +357,11 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
         _safeAreaInsets = nextSafe;
         _keyboardInsets = nextKeyboard;
         if (notify)
+        {
             _events.OnSafeAreaChanged();
+            if (!_closed)
+                PlacePopupsAgain();
+        }
     }
 
     // ---- Frame loop ----
@@ -342,6 +375,15 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
             _frameScheduled = true;
             choreographer.PostFrameCallback(_frameCallback);
         }
+    }
+
+    /// <summary>Takes back a posted frame callback: one whose peer is disposed would fail when the choreographer ran it.</summary>
+    private void CancelFrame()
+    {
+        if (!_frameScheduled)
+            return;
+        _frameScheduled = false;
+        Choreographer.Instance?.RemoveFrameCallback(_frameCallback);
     }
 
     private void DoFrame(long frameTimeNanos)
@@ -484,6 +526,8 @@ internal sealed unsafe class AndroidWindow : IPlatformWindow
     {
         if (_closed)
             return false;
+        if (ev.KeyCode == AndroidKeycode.Back && OnBackKey(kind))
+            return true;
 
         FujuKeyEvent keyEvent = AndroidKeyMap.Translate(ev, kind);
         bool handled = _events.OnKey(keyEvent);
