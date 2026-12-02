@@ -21,7 +21,7 @@ namespace Fuju.Apple;
 /// event loop and is rethrown, with its original stack trace, by <see cref="Run"/>.
 /// </para>
 /// </remarks>
-public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IDisposable
+public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private CoreTextSystem? _ownTextSystem;
@@ -184,6 +184,22 @@ public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatfor
     /// one thrown by any other platform callback: <see cref="Run"/> stops and rethrows it.
     /// </remarks>
     public void Post(Action action) => Interop.MainThreadQueue.Post(action);
+
+    /// <inheritdoc/>
+    /// <remarks>Always <see langword="true"/>: <c>NSWorkspace</c> is there for every process.</remarks>
+    public bool CanOpenUris => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>NSWorkspace</c> opens the URI in the default application for its scheme; the task is complete when it is
+    /// returned. <see langword="false"/> when no application is registered for the scheme. The owner is not used:
+    /// the system shows nothing over the window.
+    /// </remarks>
+    public Task<bool> OpenUriAsync(Uri uri, IPlatformWindow? owner)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        return MacUriLauncher.Open(uri);
+    }
 
     /// <inheritdoc />
     /// <remarks>The general <c>NSPasteboard</c>. Both operations complete synchronously.</remarks>
