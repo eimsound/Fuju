@@ -6,8 +6,9 @@
 
       - the usings Fuju.Fluent and static Fuju.Fluent.FluentUI, so that Button(...) and the other Fluent factories are
         written as the core's are (with ImplicitUsings);
-      - in an executable, a module initializer that installs the Fluent design (FluentDesign.Install) before Main, so
-        the themes and what the core draws are Fluent's from the first window on.
+      - in an application, a module initializer that installs the Fluent design (FluentDesign.Install) before any of
+        its code runs, so the themes and what the core draws are Fluent's from the first window on. An Android
+        application builds as a library (OutputType Library, AndroidApplication true) and starts from its activity.
   -->
 
   <ItemGroup>
@@ -15,7 +16,7 @@
     <Using Include="Fuju.Fluent.FluentUI" Static="true" />
   </ItemGroup>
 
-  <Target Name="FujuFluentInstallDesign" BeforeTargets="CoreCompile" Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
+  <Target Name="FujuFluentInstallDesign" BeforeTargets="CoreCompile" Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe' or '$(AndroidApplication)' == 'true'">
     <PropertyGroup>
       <_FujuFluentInstallFile>$(IntermediateOutputPath)Fuju.Fluent.Design.g.cs</_FujuFluentInstallFile>
     </PropertyGroup>
