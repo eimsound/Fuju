@@ -98,7 +98,12 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IDisposable
     public ScrollProfile WheelScrollProfile => ScrollProfile.MacOS;
 
     /// <inheritdoc/>
-    public SystemAppearance Appearance => iOSAppearance.Read(_viewController?.TraitCollection, _uiWindow);
+    /// <remarks>
+    /// The system's light or dark style comes from the window scene, not the window: <c>SetAppearance</c> overrides the
+    /// window's style (and so its view controller's) to match the application's theme.
+    /// </remarks>
+    public SystemAppearance Appearance =>
+        iOSAppearance.Read(_uiWindow?.WindowScene?.TraitCollection ?? _viewController?.TraitCollection, _uiWindow);
 
     /// <inheritdoc/>
     public void ObserveAppearance(Action? changed)
@@ -106,7 +111,7 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IDisposable
         _appearanceChanged = changed;
         if (changed is not null && _appearanceObservers is null)
         {
-            _appearanceObservers = iOSAppearance.Observe(NotifyAppearanceChanged);
+            _appearanceObservers = iOSAppearance.Observe(NotifyAppearanceChanged, _uiWindow?.WindowScene);
         }
         else if (changed is null && _appearanceObservers is not null)
         {
