@@ -23,18 +23,23 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="content/**/*" Exclude="content/**/bin/**;content/**/obj/**;content/fuju/.template.config/template.json" Pack="true" PackagePath="content/" />
+    <None Include="content/**/*" Exclude="content/**/bin/**;content/**/obj/**;content/*/.template.config/template.json" Pack="true" PackagePath="content/" />
   </ItemGroup>
 
   <Target Name="FujuWriteTemplateJson" BeforeTargets="_GetPackageFiles">
     <PropertyGroup>
-      <_FujuTemplateJson>$(IntermediateOutputPath)template.json</_FujuTemplateJson>
+      <_FujuTemplateJson>$(IntermediateOutputPath)fuju/template.json</_FujuTemplateJson>
       <_FujuTemplateText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)content/fuju/.template.config/template.json').Replace('@FUJU_VERSION@', '$(PackageVersion)'))</_FujuTemplateText>
+      <_FujuMobileTemplateJson>$(IntermediateOutputPath)fuju-mobile/template.json</_FujuMobileTemplateJson>
+      <_FujuMobileTemplateText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)content/fuju-mobile/.template.config/template.json').Replace('@FUJU_VERSION@', '$(PackageVersion)'))</_FujuMobileTemplateText>
     </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)fuju;$(IntermediateOutputPath)fuju-mobile" />
     <WriteLinesToFile File="$(_FujuTemplateJson)" Lines="$(_FujuTemplateText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_FujuMobileTemplateJson)" Lines="$(_FujuMobileTemplateText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <None Include="$(_FujuTemplateJson)" Pack="true" PackagePath="content/fuju/.template.config/" />
-      <FileWrites Include="$(_FujuTemplateJson)" />
+      <None Include="$(_FujuMobileTemplateJson)" Pack="true" PackagePath="content/fuju-mobile/.template.config/" />
+      <FileWrites Include="$(_FujuTemplateJson);$(_FujuMobileTemplateJson)" />
     </ItemGroup>
   </Target>
 

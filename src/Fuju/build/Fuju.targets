@@ -95,7 +95,7 @@
   </ItemGroup>
 
   <Target Name="_FujuCheckNativeLibrary" BeforeTargets="PrepareForBuild"
-          Condition="'$(_FujuRepositoryBuild)' != 'true' and '$(FujuNativeRequired)' == 'true' and '$(FujuNativeEnabled)' != 'false' and '$(_FujuNativeTargetsImported)' != 'true' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')">
+          Condition="'$(_FujuRepositoryBuild)' != 'true' and '$(FujuNativeRequired)' == 'true' and '$(FujuNativeEnabled)' != 'false' and '$(_FujuNativeTargetsImported)' != 'true' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe' or '$(AndroidApplication)' == 'true') and ('$(RuntimeIdentifier)' != '' or ('$(TargetPlatformIdentifier)' != 'android' and '$(TargetPlatformIdentifier)' != 'ios'))">
     <PropertyGroup>
       <_FujuCheckNativeRid>$(RuntimeIdentifier)</_FujuCheckNativeRid>
       <_FujuCheckNativeRid Condition="'$(_FujuCheckNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_FujuCheckNativeRid>

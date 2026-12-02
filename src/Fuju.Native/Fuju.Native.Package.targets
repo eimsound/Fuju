@@ -14,7 +14,7 @@
   <PropertyGroup>
     <_FujuNativePackageRid>$(MSBuildThisFileName.Substring(12))</_FujuNativePackageRid>
     <_FujuNativeBuildRid>$(RuntimeIdentifier)</_FujuNativeBuildRid>
-    <_FujuNativeBuildRid Condition="'$(_FujuNativeBuildRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeBuildRid>
+    <_FujuNativeBuildRid Condition="'$(_FujuNativeBuildRid)' == '' and '$(TargetPlatformIdentifier)' != 'android' and '$(TargetPlatformIdentifier)' != 'ios'">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeBuildRid>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(_FujuNativeBuildRid)' == '$(_FujuNativePackageRid)'">

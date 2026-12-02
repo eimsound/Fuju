@@ -6,6 +6,10 @@
     assembly for direct binding under Native AOT and links Fuju's native library.
   -->
 
+  <PropertyGroup>
+    <FujuNativeRequired Condition="'$(FujuNativeRequired)' == ''">true</FujuNativeRequired>
+  </PropertyGroup>
+
   <ItemGroup>
     <DirectPInvoke Include="fuju_native" />
     <DirectPInvoke Include="libc" />

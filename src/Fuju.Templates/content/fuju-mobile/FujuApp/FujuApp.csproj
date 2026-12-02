@@ -1,0 +1,21 @@
+<Project Sdk="Fuju.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net11.0-android</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('osx'))">$(TargetFrameworks);net11.0-ios</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <OutputType Condition="'$(TargetFramework)' == 'net11.0'">WinExe</OutputType>
+    <PublishAot Condition="'$(Configuration)' == 'Release' or '$(TargetFramework)' == 'net11.0'">true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <Version>1.0.0</Version>
+    <ApplicationId Condition="'$(TargetFramework)' != 'net11.0'">com.example.fujuappbundle</ApplicationId>
+    <FujuAppName>FujuApp</FujuAppName>
+    <FujuBundleIdentifier>com.example.fujuappbundle</FujuBundleIdentifier>
+    <FujuIcon>Assets/icon.png</FujuIcon>
+  </PropertyGroup>
+
+</Project>

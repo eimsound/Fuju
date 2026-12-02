@@ -20,24 +20,35 @@
     <_FujuPlatformPackage Condition="'$(_FujuAppPlatform)' == 'macos'">Fuju.Apple</_FujuPlatformPackage>
     <_FujuPlatformPackage Condition="'$(_FujuAppPlatform)' == 'windows'">Fuju.Windows</_FujuPlatformPackage>
     <_FujuPlatformPackage Condition="'$(_FujuAppPlatform)' == 'linux'">Fuju.Linux</_FujuPlatformPackage>
+    <_FujuPlatformPackage Condition="'$(_FujuAppPlatform)' == 'android'">Fuju.Android</_FujuPlatformPackage>
+    <_FujuPlatformPackage Condition="'$(_FujuAppPlatform)' == 'ios'">Fuju.iOS</_FujuPlatformPackage>
     <!-- The web: one line when Fuju.Web is packed. -->
 
-    <!-- Fuju's native library for the target: the build's runtime identifier, or the SDK's own for dotnet run. -->
+    <OutputType Condition="'$(OutputType)' == 'WinExe' and ('$(_FujuAppPlatform)' == 'android' or '$(_FujuAppPlatform)' == 'ios')">Exe</OutputType>
+    <SupportedOSPlatformVersion Condition="'$(SupportedOSPlatformVersion)' == '' and '$(_FujuAppPlatform)' == 'android'">30.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="'$(SupportedOSPlatformVersion)' == '' and '$(_FujuAppPlatform)' == 'ios'">27.0</SupportedOSPlatformVersion>
+    <PublishAot Condition="'$(_FujuDefaultPublishAot)' == 'true' and '$(Configuration)' != 'Release' and '$(_FujuAppPlatform)' == 'android'">false</PublishAot>
+
+    <!-- Fuju's native library for the target: the build's runtime identifier, or the SDK's own for desktop dotnet run. -->
     <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
-    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>
+    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(_FujuAppPlatform)' != 'android' and '$(_FujuAppPlatform)' != 'ios'">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(FujuReferencePackages)' != 'false'">
     <PackageReference Include="Fuju" Version="$(FujuVersion)" />
     <PackageReference Include="Fuju.Fluent" Version="$(FujuVersion)" Condition="'$(FujuFluent)' != 'false'" />
     <PackageReference Include="$(_FujuPlatformPackage)" Version="$(FujuVersion)" Condition="'$(_FujuPlatformPackage)' != ''" />
-    <PackageReference Include="Fuju.Native.$(_FujuNativeRid)" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuPlatformPackage)' != ''" />
+    <PackageReference Include="Fuju.Native.$(_FujuNativeRid)" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuPlatformPackage)' != '' and '$(_FujuNativeRid)' != ''" />
+    <PackageReference Include="Fuju.Native.android-arm64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'android' and '$(RuntimeIdentifier)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('android-arm64')))" />
+    <PackageReference Include="Fuju.Native.android-x64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'android' and '$(RuntimeIdentifier)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('android-x64')))" />
+    <PackageReference Include="Fuju.Native.ios-arm64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'ios' and '$(RuntimeIdentifier)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('ios-arm64')))" />
+    <PackageReference Include="Fuju.Native.iossimulator-arm64" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuAppPlatform)' == 'ios' and '$(RuntimeIdentifier)' == '' and ('$(RuntimeIdentifiers)' == '' or $(RuntimeIdentifiers.Contains('iossimulator-arm64')))" />
   </ItemGroup>
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 
   <Target Name="_FujuCheckSdkPlatform" BeforeTargets="CollectPackageReferences;ResolveAssemblyReferences" Condition="'$(FujuReferencePackages)' != 'false' and '$(_FujuPlatformPackage)' == ''">
-    <Error Text="Fuju has no platform package for this build yet (platform '$(_FujuAppPlatform)', runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Supported so far: macOS, Windows and Linux." />
+    <Error Text="Fuju has no platform package for this build yet (platform '$(_FujuAppPlatform)', runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Supported so far: macOS, Windows, Linux, Android and iOS." />
   </Target>
 
 </Project>

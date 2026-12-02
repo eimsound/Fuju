@@ -2,8 +2,8 @@
 
   <!--
     Which platform an application is built for, by the rule the [Main] generator uses to choose the platform
-    type (src/Fuju.Generators/EntryPoint): FujuPlatform if set, else the runtime identifier, else the system the
-    build runs on. Sets _FujuAppPlatform to macos, windows, linux or browser (empty if none applies).
+    type (src/Fuju.Generators/EntryPoint): FujuPlatform if set, else the runtime identifier, else the target
+    framework, else the system the build runs on. Sets _FujuAppPlatform to macos, windows, linux, android, ios or browser (empty if none applies).
 
     Shared by Fuju.Sdk (which adds the platform's package reference) and, in the repository, by
     src/Fuju.Platform.targets (which adds the platform's project reference). Imported after the project's own
@@ -17,7 +17,8 @@
     <_FujuAppPlatform>$(FujuPlatform)</_FujuAppPlatform>
     <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('win'))">windows</_FujuAppPlatform>
     <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('osx'))">macos</_FujuAppPlatform>
-    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and ($(_FujuPlatformRid.StartsWith('linux-bionic')) or $(_FujuPlatformRid.StartsWith('android')) or '$(TargetPlatformIdentifier)' == 'android')">android</_FujuAppPlatform>
+    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and ($(_FujuPlatformRid.StartsWith('linux-bionic')) or $(_FujuPlatformRid.StartsWith('android')) or '$(TargetPlatformIdentifier)' == 'android' or ('$(TargetFramework)' != '' and $(TargetFramework.Contains('-android'))))">android</_FujuAppPlatform>
+    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and ($(_FujuPlatformRid.StartsWith('ios')) or '$(TargetPlatformIdentifier)' == 'ios' or ('$(TargetFramework)' != '' and $(TargetFramework.Contains('-ios'))))">ios</_FujuAppPlatform>
     <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('linux'))">linux</_FujuAppPlatform>
     <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('browser'))">browser</_FujuAppPlatform>
     <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and '$(_FujuPlatformRid)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">windows</_FujuAppPlatform>

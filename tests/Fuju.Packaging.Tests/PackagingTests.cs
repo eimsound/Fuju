@@ -24,6 +24,8 @@ public sealed class PackagingTests
     [DataRow("linux-bionic-arm64", "", "android")]
     [DataRow("android-arm64", "", "android")]
     [DataRow("android-x64", "", "android")]
+    [DataRow("ios-arm64", "", "ios")]
+    [DataRow("iossimulator-arm64", "", "ios")]
     [DataRow("browser-wasm", "", "browser")]
     [DataRow("osx-arm64", "windows", "windows")]
     public void ThePlatformFollowsTheEntryPointGeneratorsRule(string rid, string fujuPlatform, string expected)
@@ -76,10 +78,55 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
+    public void TheSdkConfiguresMobileTargets()
+    {
+        string body = "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
+            + "  <PropertyGroup><TargetFramework>{0}</TargetFramework><FujuVersion>9.9.9</FujuVersion></PropertyGroup>\n"
+            + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n</Project>";
+        string androidProject = WriteScratchProject("SdkAndroid", body.Replace("{0}", "net11.0-android", StringComparison.Ordinal));
+        string iosProject = WriteScratchProject("SdkIos", body.Replace("{0}", "net11.0-ios", StringComparison.Ordinal));
+
+        Evaluation androidArm64 = MSBuild.Evaluate(androidProject, new Dictionary<string, string> { ["RuntimeIdentifier"] = "android-arm64" },
+            ["OutputType", "AndroidApplication", "SupportedOSPlatformVersion", "PublishAot"], ["PackageReference"]);
+        CollectionAssert.AreEquivalent(new[] { "Fuju|9.9.9", "Fuju.Fluent|9.9.9", "Fuju.Android|9.9.9", "Fuju.Native.android-arm64|9.9.9" },
+            androidArm64.Items("PackageReference", "Version").FindAll(r => r.StartsWith("Fuju", StringComparison.Ordinal)));
+        Assert.AreNotEqual("WinExe", androidArm64.Property("OutputType"));
+        Assert.IsTrue(
+            androidArm64.Property("AndroidApplication") == "true" || androidArm64.Property("OutputType") == "Exe",
+            $"Expected AndroidApplication=true or OutputType=Exe, got AndroidApplication='{androidArm64.Property("AndroidApplication")}', OutputType='{androidArm64.Property("OutputType")}'.");
+        Assert.AreEqual("30.0", androidArm64.Property("SupportedOSPlatformVersion"));
+        Assert.AreEqual("false", androidArm64.Property("PublishAot"));
+
+        Evaluation androidRelease = MSBuild.Evaluate(androidProject, new Dictionary<string, string> { ["RuntimeIdentifier"] = "android-arm64", ["Configuration"] = "Release" },
+            ["PublishAot"]);
+        Assert.AreEqual("true", androidRelease.Property("PublishAot"));
+
+        Evaluation androidX64 = MSBuild.Evaluate(androidProject, new Dictionary<string, string> { ["RuntimeIdentifier"] = "android-x64" },
+            ["OutputType"], ["PackageReference"]);
+        CollectionAssert.AreEquivalent(new[] { "Fuju|9.9.9", "Fuju.Fluent|9.9.9", "Fuju.Android|9.9.9", "Fuju.Native.android-x64|9.9.9" },
+            androidX64.Items("PackageReference", "Version").FindAll(r => r.StartsWith("Fuju", StringComparison.Ordinal)));
+
+        Evaluation androidMulti = MSBuild.Evaluate(androidProject, null, ["OutputType"], ["PackageReference"]);
+        CollectionAssert.AreEquivalent(new[] { "Fuju|9.9.9", "Fuju.Fluent|9.9.9", "Fuju.Android|9.9.9", "Fuju.Native.android-arm64|9.9.9", "Fuju.Native.android-x64|9.9.9" },
+            androidMulti.Items("PackageReference", "Version").FindAll(r => r.StartsWith("Fuju", StringComparison.Ordinal)));
+
+        foreach (string iosRid in new[] { "ios-arm64", "iossimulator-arm64" })
+        {
+            Evaluation ios = MSBuild.Evaluate(iosProject, new Dictionary<string, string> { ["RuntimeIdentifier"] = iosRid },
+                ["OutputType", "SupportedOSPlatformVersion", "PublishAot"], ["PackageReference"]);
+            CollectionAssert.AreEquivalent(new[] { "Fuju|9.9.9", "Fuju.Fluent|9.9.9", "Fuju.iOS|9.9.9", "Fuju.Native." + iosRid + "|9.9.9" },
+                ios.Items("PackageReference", "Version").FindAll(r => r.StartsWith("Fuju", StringComparison.Ordinal)), iosRid);
+            Assert.AreEqual("Exe", ios.Property("OutputType"), iosRid);
+            Assert.AreEqual("27.0", ios.Property("SupportedOSPlatformVersion"), iosRid);
+            Assert.AreEqual("true", ios.Property("PublishAot"), iosRid);
+        }
+    }
+
+    [TestMethod]
     public void OnlyTheFrameworksPackagesArePackable()
     {
         var candidates = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string solution in new[] { "Fuju.slnx", "Fuju.Windows.slnx", "Fuju.Linux.slnx" })
+        foreach (string solution in new[] { "Fuju.slnx", "Fuju.Windows.slnx", "Fuju.Linux.slnx", "Fuju.Android.slnx", "Fuju.iOS.slnx" })
         {
             foreach (XElement project in XDocument.Load(Path.Combine(MSBuild.Root, solution)).Descendants("Project"))
             {
@@ -101,7 +148,7 @@ public sealed class PackagingTests
         var list = packable.ToList();
         // Fuju.Native is packable only where native/out holds the library for the build machine.
         list.Remove("Fuju.Native");
-        CollectionAssert.AreEquivalent(new[] { "Fuju", "Fuju.Fluent", "Fuju.Apple", "Fuju.Windows", "Fuju.Linux", "Fuju.Testing", "Fuju.Icons.Fluent", "Fuju.Sdk", "Fuju.Templates" }, list);
+        CollectionAssert.AreEquivalent(new[] { "Fuju", "Fuju.Fluent", "Fuju.Apple", "Fuju.Windows", "Fuju.Linux", "Fuju.Android", "Fuju.iOS", "Fuju.Testing", "Fuju.Icons.Fluent", "Fuju.Sdk", "Fuju.Templates" }, list);
     }
 
     [TestMethod]
@@ -301,6 +348,17 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
+    public void TheIosBuildFilesTakeTheNativeLibraryFromItsPackageOutsideTheRepository()
+    {
+        string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0-ios</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>"
+            + "<Import Project=\"" + Src("Fuju.iOS/build/Fuju.iOS.targets") + "\" /></Project>";
+        Evaluation app = MSBuild.Evaluate(WriteScratchProject("IosApp", body), new Dictionary<string, string> { ["RuntimeIdentifier"] = "ios-arm64", ["PublishAot"] = "true" },
+            ["_FujuNativeTargetsImported"], ["DirectPInvoke"]);
+        Assert.AreEqual("", app.Property("_FujuNativeTargetsImported"));
+        CollectionAssert.IsSubsetOf(new[] { "fuju_native", "/System/Library/Frameworks/Metal.framework/Metal" }, app.Items("DirectPInvoke"));
+    }
+
+    [TestMethod]
     public void AnExecutableWithoutTheNativeLibraryItNeedsStopsBeforeItCompiles()
     {
         // Outside the repository, as an application or its test project is: Fuju.targets imported, no Fuju.Native.<rid>.
@@ -362,5 +420,35 @@ public sealed class PackagingTests
         Assert.AreEqual("Fuju.Sdk", app.Root!.Attribute("Sdk")!.Value);
         foreach ((string name, string value) in new[] { ("OutputType", "WinExe"), ("PublishAot", "true"), ("InvariantGlobalization", "true") })
             Assert.AreEqual(value, app.Descendants(name).Single().Value, name);
+    }
+
+    [TestMethod]
+    public void TheMobileTemplateCarriesTheFrameworkVersionAndNoMachinePaths()
+    {
+        string content = Src("Fuju.Templates/content/fuju-mobile");
+        Assert.IsFalse(File.Exists(Path.Combine(content, "nuget.config")), "an application restores from its author's sources");
+        using JsonDocument template = JsonDocument.Parse(File.ReadAllText(Path.Combine(content, ".template.config/template.json")));
+        JsonElement root = template.RootElement;
+        Assert.AreEqual("fuju-mobile", root.GetProperty("shortName").GetString());
+        Assert.AreEqual("FujuApp", root.GetProperty("sourceName").GetString());
+        foreach (JsonProperty symbol in root.GetProperty("symbols").EnumerateObject())
+            Assert.AreNotEqual("parameter", symbol.Value.GetProperty("type").GetString(), symbol.Name + ": a value only the packing machine knows");
+
+        JsonElement version = root.GetProperty("symbols").GetProperty("fujuVersion");
+        Assert.AreEqual("@FUJU_VERSION@", version.GetProperty("parameters").GetProperty("value").GetString(), "replaced when packing");
+        string placeholder = version.GetProperty("replaces").GetString()!;
+
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "global.json")), "\"Fuju.Sdk\": \"" + placeholder + "\"");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp.Tests/FujuApp.Tests.csproj")), "Include=\"Fuju.Testing\" Version=\"" + placeholder + "\"");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp.Tests/CounterTests.cs")), "using Fuju.Platform;");
+        foreach (JsonElement output in root.GetProperty("primaryOutputs").EnumerateArray())
+            Assert.IsTrue(File.Exists(Path.Combine(content, output.GetProperty("path").GetString()!)));
+
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp/MainApp.cs")), "[Main]");
+        XDocument app = XDocument.Load(Path.Combine(content, "FujuApp/FujuApp.csproj"));
+        Assert.AreEqual("Fuju.Sdk", app.Root!.Attribute("Sdk")!.Value);
+        string tfms = string.Join(";", app.Descendants("TargetFrameworks").Select(e => e.Value));
+        StringAssert.Contains(tfms, "net11.0-android");
+        StringAssert.Contains(tfms, "net11.0-ios");
     }
 }

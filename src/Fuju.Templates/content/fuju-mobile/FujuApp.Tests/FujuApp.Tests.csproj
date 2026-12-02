@@ -1,0 +1,16 @@
+<Project Sdk="MSTest.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../FujuApp/FujuApp.csproj" SetTargetFramework="TargetFramework=net11.0" />
+    <PackageReference Include="Fuju.Testing" Version="0.0.0-fujuversion" />
+  </ItemGroup>
+
+</Project>

@@ -89,6 +89,10 @@ jobs:
             runner: xcode-27
             target: aarch64-apple-darwin
             projects: src/Fuju.Apple src/Fuju.Native
+          - system: Android
+            runner: ubuntu-24.04
+            target: aarch64-linux-android
+            projects: src/Fuju.Android
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -102,20 +106,45 @@ jobs:
         if: runner.os == 'macOS'
         run: xcodebuild -downloadComponent MetalToolchain
 
+      - name: Install the Android SDK platform, NDK and .NET workload
+        if: matrix.system == 'Android'
+        run: |
+          sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          set +o pipefail
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          set -o pipefail
+          "$sdkmanager" "platforms;android-37.0" "ndk;27.1.12297006"
+          echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
+
+      - name: Install the .NET Android workload
+        if: matrix.system == 'Android'
+        run: dotnet workload install android
 
       - uses: ./.github/actions/native
         with:
           target: ${{ matrix.target }}
 
+      - uses: ./.github/actions/native
+        if: matrix.system == 'Android'
+        with:
+          target: x86_64-linux-android
+
       - name: Pack
         shell: bash
         run: |
-          for project in ${{ matrix.projects }}; do
-            dotnet pack "$project" -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA"
-          done
+          if [ "${{ matrix.system }}" = "Android" ]; then
+            dotnet pack src/Fuju.Android -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" "-p:AndroidSdkDirectory=$ANDROID_HOME"
+            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=android-arm64
+            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=android-x64
+          else
+            for project in ${{ matrix.projects }}; do
+              dotnet pack "$project" -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA"
+            done
+          fi
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -149,8 +178,10 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          expected="Fuju Fuju.Fluent Fuju.Apple Fuju.Windows Fuju.Linux Fuju.Testing Fuju.Icons.Fluent Fuju.Sdk
-            Fuju.Templates Fuju.Native.osx-arm64 Fuju.Native.win-x64 Fuju.Native.linux-x64 Fuju.Native.linux-arm64"
+          # Fuju.iOS, Fuju.Native.ios-arm64 and Fuju.Native.iossimulator-arm64 will be enabled on macOS after Mac validation.
+          expected="Fuju Fuju.Fluent Fuju.Apple Fuju.Windows Fuju.Linux Fuju.Android Fuju.Testing Fuju.Icons.Fluent Fuju.Sdk
+            Fuju.Templates Fuju.Native.osx-arm64 Fuju.Native.win-x64 Fuju.Native.linux-x64 Fuju.Native.linux-arm64
+            Fuju.Native.android-arm64 Fuju.Native.android-x64"
           cd packages
           ls -l
           for id in $expected; do echo "$id.$VERSION.nupkg"; done | sort > expected.txt

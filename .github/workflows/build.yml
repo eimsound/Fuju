@@ -427,3 +427,40 @@ jobs:
           name: macos-arm64-other tests
           save: true
           save-packages: true
+
+  android:
+    name: Android arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install the native library's build tools, Android SDK platform and NDK
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev
+          sdkmanager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          set +o pipefail
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          set -o pipefail
+          "$sdkmanager" "platforms;android-37.0" "ndk;27.1.12297006"
+          echo "NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+
+      - name: Install the .NET Android workload
+        run: dotnet workload install android
+
+      - uses: ./.github/actions/native
+        with:
+          target: aarch64-linux-android
+
+      - name: Build
+        env:
+          IncludeSourceRevisionInInformationalVersion: false
+          EnableSourceLink: false
+        run: dotnet build Fuju.Android.slnx "-p:AndroidSdkDirectory=$ANDROID_HOME"
+
+      - name: Delivery check
+        run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-android.sh

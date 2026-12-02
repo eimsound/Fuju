@@ -45,7 +45,7 @@
     <FujuNativeVariant Condition="'$(FujuNativeVariant)' == '' and '$(FujuSvgText)' == 'false'">notext</FujuNativeVariant>
     <!-- A JIT build has no runtime identifier; it runs on the SDK's own. A multi-RID Android outer build leaves it empty so the host RID does not leak in. -->
     <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
-    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(TargetPlatformIdentifier)' != 'android'">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>
+    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(TargetPlatformIdentifier)' != 'android' and '$(TargetPlatformIdentifier)' != 'ios'">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'osx-arm64'">aarch64-apple-darwin</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'ios-arm64'">aarch64-apple-ios</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'iossimulator-arm64'">aarch64-apple-ios-sim</_FujuNativeTarget>
