@@ -187,8 +187,9 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
   presses (an `ITextInputTarget`, a following pointer tracker, a click), so the text of buttons, links and text boxes
   (with their header and help text) is not an area's. An area of one makes way for an area around it: selectable
   text inside an area is a member and delegates its presses and keys to that area. A nested `.SelectionArea()` is an
-  area of its own that the outer one passes over. There is no registry: the selection is two endpoints (a node and
-  an offset) held by the area, and its order is the tree's.
+  area of its own that the outer one passes over. There is no registry: the selection is two endpoints
+  (`SelectionEndpoint`) held by the area, and its order is the tree's. Outside lazy lists an endpoint is a participant
+  and an offset in it; inside one it is held by item (below).
 - **Participants.** A `TextNode` takes part by being in an area; any node takes part with
   `.SelectionParticipant(ISelectionParticipant)`. A participant mounted inside an area asks it for its part
   (`TextMembership` for text, `NodeSelection.Mounted` for others), so text added between the ends is selected and a
@@ -209,6 +210,37 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
   between two participants, empty text skipped. A container with `.SelectionContent(...)` is asked first for its
   whole part; the outermost that answers writes it, and its formats go with the text to
   `IClipboard.SetContentAsync`.
+- **Lazy lists.** An item's nodes come and go with scrolling, so an endpoint inside a `ListNode` is held by item: the
+  outermost list, then for each list level the item's index and a slot (the ordinal of a unit among the item's units
+  in tree order, a unit being a participant or a list, the walk not entering either), then the offset in the
+  participant; `SelectionEndpoint.ItemEnd` as the slot is the item's end. Order is by index, then slot, level by
+  level, then offset. `PositionOf` builds a position from a live participant (`FramesOf` walks up through the
+  lists), `ResolveLive` turns one back into a participant when its item is built, and `CompareUnits` places a live
+  participant against the ends, so a rebuilt item's texts find their part when they mount and those of items not
+  built are never visited. Applying a change walks only the live items between the ends.
+  - **Source changes** reach the area through the `ListSelection` hook (`Node.Selection.cs`), called from
+    `ListNode.ApplySourceChange` with the old-to-new index map and from `ListNode.OnUnmount`. Each end follows its
+    item's new index; an end whose item was removed moves to the next surviving item's start (the start end) or the
+    previous one's end (the end end), and the selection collapses when no item is left between them. A nested list's
+    indices are followed while that list is built. An area recolours its participants only when an end moved or the
+    order of items changed; an append changes nothing.
+  - **Copy** walks items by index (`EmitList`). A wholly selected item is copied through the list's
+    `.SelectionText(...)` when there is one, on screen or not, so the result does not depend on the scroll position.
+    Otherwise a live item is read in place, and an item that is not built is built off-screen: `ListNode.BuildDetached`
+    runs the template in a new scope under the list, builds its components without mounting them
+    (`Component.BuildDetached`), the same unit walk and `.SelectionContent` providers read it, and the scope is
+    disposed. Nothing is mounted, laid out, shaped, focused or added to the semantic tree; the cost per item is the
+    template call, its scope and components and the text objects, and a copy costs that per item it reads.
+  - **Select-all** sets the ends to the first unit's start and the last unit's end, given for a list as its first and
+    last index with no build. `Shift` with a movement past an item's edge moves the end to the next item and reveals
+    it (`ScrollToIndex` when it is not built); a key pressed while the end's item is not built only reveals it. A
+    press or drag maps its point to a live participant first.
+  - **Lists of controls.** The internal lists of `TableView` and `TreeView` set `ListNode.ItemsTakePresses`, and an
+    area passes over them like any node that takes presses; `GridView` tiles take presses themselves.
+  - **Cost.** Scrolling with a selection costs what it costs without one plus a constant per built item that is
+    selected (its `SelectableText` and two layers); nothing is proportional to the selection's size
+    (`ScrollingAListWithASelectionElsewhereAllocatesNoMoreThanWithout`, `DraggingAcrossItemsAllocatesNothing`).
+    Tests: `SelectionListTests` in `tests/Fuju.Tests/Controls/`.
 - **Scrolling at an edge.** A drag held beyond the edge of a scroller around where it started scrolls that scroller
   on the window's animation clock (`EdgeScroller`, an `ISlottedAnimator`), and the selection follows the content
   arriving at the edge; the clock stops when the pointer comes back or is released.
@@ -218,7 +250,8 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
 - **Cursor.** The text cursor shows over member text only (a `CursorCondition` on the area's input), not over
   controls or gaps.
 - **Accessibility.** Each member text exposes its own part of the selection and takes `SetTextSelection` within
-  itself; the area has a "Copy" action. Tests: `SelectionAreaTests` in `tests/Fuju.Tests/Controls/`.
+  itself; the area has a "Copy" action, which copies the whole selection, items not built included. A lazy list's
+  items that are not built are not in the semantic tree, so their part is not exposed until they are. Tests: `SelectionAreaTests` in `tests/Fuju.Tests/Controls/`.
 
 ## Text effects
 

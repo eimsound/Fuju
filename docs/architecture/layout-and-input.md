@@ -196,6 +196,12 @@ Nodes are not recycled: state belongs in the data, not in the item nodes.
   its first item (a table's new sort order).
 - **Enter and exit.** Items added by a source change enter when they are created; items brought in by scrolling do
   not. Removed items with an exit style stay until it ends (see "Nodes" in [`ui-model.md`](ui-model.md)).
+- **Text selection.** A selection area holds its ends in a list by item index, not by node, and is told of source
+  changes and of the list leaving through the internal `ListSelection` hook. `BuildDetached` builds an item that is
+  not materialised in a scope of its own, without mounting or laying it out, for a copy to read;
+  `.SelectionText(...)` (`SelectionTextAt`) gives a whole item's text from its data instead. `ItemsTakePresses` marks
+  a list whose rows are controls (a table's, a tree's), which an area passes over. See "Selection" in
+  [`text.md`](text.md).
 - **Allocation and layout cost.** Scrolling within the created range allocates nothing, along or across the axis
   (`ScrollingWithinTheMaterialisedRangeAllocatesNothing`, `HorizontalScrollingWithinTheMaterialisedRangeAllocatesNothing`),
   and does not lay out the list's ancestors when the cross axis is bounded (`ScrollingDoesNotLayOutTheListsAncestors`).
