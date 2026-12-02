@@ -41,6 +41,9 @@ internal sealed unsafe class D3D11Context
 
     private static D3D11Context? s_shared;
 
+    /// <summary>The PCI vendor id of Microsoft's adapters (WARP, the Basic Render Driver).</summary>
+    private const uint MicrosoftVendorId = 0x1414;
+
     private readonly bool _warp;
     private void* _instanceIndices;
     private int _instanceIndexCapacity;
@@ -75,7 +78,9 @@ internal sealed unsafe class D3D11Context
         DXGI_ADAPTER_DESC1 desc;
         Com.Check(adapter->GetDesc1(&desc), "IDXGIAdapter1::GetDesc1");
         AdapterName = new string(desc.Description);
-        IsSoftware = (desc.Flags & D3D.DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
+        // Microsoft's own adapters are software: WARP, and the Basic Render Driver of a machine without a GPU
+        // driver (a virtual machine), which draws with WARP without carrying the software flag.
+        IsSoftware = (desc.Flags & D3D.DXGI_ADAPTER_FLAG_SOFTWARE) != 0 || desc.VendorId == MicrosoftVendorId;
 
         IDXGIFactory2* factory = null;
         Guid iidFactory = Iids.IDXGIFactory2;
@@ -106,7 +111,7 @@ internal sealed unsafe class D3D11Context
     /// <summary>The adapter's description, for diagnostics.</summary>
     internal string AdapterName { get; }
 
-    /// <summary>Whether the adapter is a software rasteriser.</summary>
+    /// <summary>Whether the adapter is a software rasteriser: WARP, or the Basic Render Driver.</summary>
     internal bool IsSoftware { get; }
 
     /// <summary>How many lost devices this context's line has replaced: zero for the first.</summary>
