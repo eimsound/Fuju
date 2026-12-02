@@ -18,7 +18,7 @@ namespace Fuju.iOS;
 /// The iOS main <see cref="UIWindow"/> hosting <see cref="FujuMetalView"/>, <see cref="MetalRenderer"/> and
 /// <see cref="CADisplayLink"/> frame pacing.
 /// </summary>
-internal sealed class iOSWindow : IPlatformWindow
+internal sealed partial class iOSWindow : IPlatformWindow
 {
     private readonly iOSPlatform _platform;
     private readonly UIWindow _uiWindow;
@@ -117,8 +117,14 @@ internal sealed class iOSWindow : IPlatformWindow
             return;
         _closed = true;
         _frameRequested = false;
+        ClosePopups();
         StopDisplayLink();
         _view.DetachWindow();
+        if (_popupOwner is not null)
+        {
+            DetachFromOwner();
+            _view.RemoveFromSuperview();
+        }
         try
         {
             _events.OnClosed();
@@ -160,6 +166,14 @@ internal sealed class iOSWindow : IPlatformWindow
     /// <inheritdoc/>
     public void SetTextInput(in TextInputState state)
     {
+        if (_closed || RouteTextInput(state))
+            return;
+        ApplyTextInput(state);
+    }
+
+    /// <summary>Applies a text-input state to this window's view: its own content's, or one of its popups'.</summary>
+    private void ApplyTextInput(in TextInputState state)
+    {
         if (_closed)
             return;
         TextInputState previous = _textInput;
@@ -173,9 +187,11 @@ internal sealed class iOSWindow : IPlatformWindow
                 if (previous.IsActive && _view.IsFirstResponder)
                     _view.ReloadInputViews();
             }
-            if (!_view.IsFirstResponder)
+            // Becoming first responder brings up the on-screen keyboard, which waits for ShowSoftKeyboard; with a
+            // hardware keyboard there is none to bring up, and text is typed at once.
+            if (!_view.IsFirstResponder && ios::GameController.GCKeyboard.CoalescedKeyboard is not null)
                 _view.BecomeFirstResponder();
-            else if (state.CaretBounds != previous.CaretBounds)
+            else if (_view.IsFirstResponder && state.CaretBounds != previous.CaretBounds)
                 _view.NotifySelectionChanged();
         }
         else if (previous.IsActive)
@@ -189,6 +205,15 @@ internal sealed class iOSWindow : IPlatformWindow
             if (_view.IsFirstResponder)
                 _view.ResignFirstResponder();
         }
+    }
+
+    /// <inheritdoc/>
+    public void ShowSoftKeyboard()
+    {
+        if (_popupOwner is { } owner)
+            owner.ShowSoftKeyboard();
+        else if (!_closed && _textInput.IsActive && !_view.IsFirstResponder)
+            _view.BecomeFirstResponder();
     }
 
     /// <inheritdoc/>
@@ -208,7 +233,7 @@ internal sealed class iOSWindow : IPlatformWindow
     /// <inheritdoc/>
     public void SetAppearance(bool isDark)
     {
-        if (_closed)
+        if (_closed || _popupOwner is not null)
             return;
         _uiWindow.OverrideUserInterfaceStyle = isDark ? UIUserInterfaceStyle.Dark : UIUserInterfaceStyle.Light;
         _viewController.SetStatusBarAppearance(isDark);
@@ -262,12 +287,14 @@ internal sealed class iOSWindow : IPlatformWindow
         }
 
         _renderer.Resize(_pixelSize);
+        if (_popupOwner is null)
+            RequestPopupsClose(); // As a desktop window's popups close when it is resized: the device turned.
         _events.OnResize(_size, _scale);
     }
 
     internal void OnSafeAreaInsetsChanged()
     {
-        if (!_closed)
+        if (!_closed && _popupOwner is null)
             ReadSafeArea(notify: true);
     }
 
@@ -279,7 +306,7 @@ internal sealed class iOSWindow : IPlatformWindow
             return;
         _safeAreaInsets = next;
         if (notify)
-            _events.OnSafeAreaChanged();
+            OnWorkAreaChanged();
     }
 
     private void OnKeyboardFrameChanged(object? sender, UIKeyboardEventArgs args)
@@ -293,7 +320,7 @@ internal sealed class iOSWindow : IPlatformWindow
         if (next == _keyboardInsets)
             return;
         _keyboardInsets = next;
-        _events.OnSafeAreaChanged();
+        OnWorkAreaChanged();
     }
 
     private void OnKeyboardHidden(object? sender, UIKeyboardEventArgs args)
@@ -301,7 +328,14 @@ internal sealed class iOSWindow : IPlatformWindow
         if (_closed || _keyboardInsets == default)
             return;
         _keyboardInsets = default;
+        OnWorkAreaChanged();
+    }
+
+    private void OnWorkAreaChanged()
+    {
         _events.OnSafeAreaChanged();
+        if (!_closed)
+            PlacePopupsAgain();
     }
 
     private void OnDisplayLink()
@@ -321,6 +355,8 @@ internal sealed class iOSWindow : IPlatformWindow
         _frameRequested = false;
         double timestamp = _displayLink?.TargetTimestamp ?? CAAnimation.CurrentMediaTime();
         _events.OnFrame(TimeSpan.FromSeconds(timestamp));
+        if (_popupOwner is not null && _view.Hidden && !_closed)
+            _view.Hidden = false; // A popup shows once it has drawn its first frame.
         if (!_frameRequested && _displayLink is not null)
             _displayLink.Paused = true;
     }
