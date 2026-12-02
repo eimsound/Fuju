@@ -10,7 +10,7 @@ It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.
 
 | Namespace | Assembly | Types |
 |---|---|---:|
-| [`Fuju`](Fuju.md) | Fuju, Fuju.Icons.Fluent | 196 |
+| [`Fuju`](Fuju.md) | Fuju, Fuju.Icons.Fluent | 198 |
 | [`Fuju.Accessibility`](Fuju.Accessibility.md) | Fuju | 9 |
 | [`Fuju.Animation`](Fuju.Animation.md) | Fuju | 11 |
 | [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 111 |

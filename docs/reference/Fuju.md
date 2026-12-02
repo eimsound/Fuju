@@ -169,7 +169,9 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TextEditorNode`](#texteditornode) | An editable plain-text area: the node behind `UI.TextField`, `UI.TextArea` and `UI.PasswordBox`. It takes focus, typed text and input-method compositions, draws its text, selection, composition and a blinking caret, scrolls to keep the caret in view, and handles the platform's editing keys, the pointer and the clipboard. |
 | [`TextEffect`](#texteffect) | How each grapheme cluster of a range revealed with `TextNode.Reveal` looks, as a function of the time since the reveal: its opacity, translation, scale and colour. Built-in effects are in `Fuju.TextEffects`. |
 | [`TextEffectContext`](#texteffectcontext) | What a `Fuju.TextEffect` knows of one grapheme cluster at one moment. |
+| [`TextEffectCounts`](#texteffectcounts) | The numbers of clusters, words and lines in a range revealed with a `Fuju.TextEffect`. |
 | [`TextEffectState`](#texteffectstate) | How a `Fuju.TextEffect` draws one grapheme cluster: its opacity, translation, scale and colour. |
+| [`TextEffectUnit`](#texteffectunit) | What a `Fuju.TextEffect` staggers by: each cluster, each word or each line of a range. |
 | [`TextEffects`](#texteffects) | The built-in `Fuju.TextEffect`s, made from a motion and the distances you choose. |
 | [`TextFieldPresenter`](#textfieldpresenter) | How the core's text fields look (`TextField`, `TextArea`, `PasswordBox`): the frame around the text, the header above it and the description below, a validation message, and the buttons inside the frame's end (clear, reveal, `EndButton`). The core keeps the editing: the caret and selection, input methods, the keyboard and the clipboard, undo, scrolling, what assistive technology is told. |
 | [`TextModifiers`](#textmodifiers) | The modifiers of text nodes and text fields. |
@@ -3829,9 +3831,14 @@ An editable plain-text area: the node behind `UI.TextField`, `UI.TextArea` and `
 
 How each grapheme cluster of a range revealed with `TextNode.Reveal` looks, as a function of the time since the reveal: its opacity, translation, scale and colour. Built-in effects are in `Fuju.TextEffects`.
 
+**Properties**
+
+- `bool UsesLines { get; }`: Whether the effect reads the clusters' lines: `TextEffectContext.LineIndex` and `TextEffectCounts.Lines` are zero unless it does. Read once, when a range is revealed.
+- `bool UsesWords { get; }`: Whether the effect reads the clusters' words: `TextEffectContext.WordIndex` and `TextEffectCounts.Words` are zero unless it does. Read once, when a range is revealed.
+
 **Methods**
 
-- `abstract TimeSpan GetDuration(int count)`: How long after the reveal every cluster of a range of `count` clusters has reached its final look: opacity 1, no translation, scale 1 and its own colour. The range is dropped then.
+- `abstract TimeSpan GetDuration(ref TextEffectCounts counts)`: How long after the reveal every cluster of a range has reached its final look: opacity 1, no translation, scale 1 and its own colour. The range is dropped then. Asked again when the counts change: after an edit inside the range, and, for an effect that `TextEffect.UsesLines`, when the text is laid out again.
 - `abstract void Apply(ref TextEffectContext context, ref TextEffectState state)`: The look of one cluster at a moment of its range's effect.
 
 
@@ -3844,15 +3851,21 @@ What a `Fuju.TextEffect` knows of one grapheme cluster at one moment.
 **Properties**
 
 - `Color Color { get; }`: The cluster's text colour, resolved: the colour its final look has.
+- `TextEffectCounts Counts { get; }`: The numbers of clusters, words and lines in the range.
 - `TimeSpan Elapsed { get; }`: The time since the range was revealed; zero before the reveal (during a delay).
 - `bool IsRightToLeft { get; }`: Whether the cluster is in a right-to-left run.
 - `float FontSize { get; }`: The cluster's font size, in logical pixels.
 - `int Count { get; }`: The number of clusters in the range.
 - `int Index { get; }`: The cluster's position in its range, from 0, in logical (reading) order whatever the direction.
+- `int LineCount { get; }`: The number of lines in the range; zero unless the effect `TextEffect.UsesLines`.
+- `int LineIndex { get; }`: The position in the range of the line the cluster is laid out on, from 0 for the line the range starts on; it follows the lines when the text wraps again. Zero unless the effect `TextEffect.UsesLines`.
+- `int WordCount { get; }`: The number of words in the range; zero unless the effect `TextEffect.UsesWords`.
+- `int WordIndex { get; }`: The position in the range of the cluster's word, from 0, in reading order; the range's first cluster is in word 0 wherever in a word the range starts. Zero unless the effect `TextEffect.UsesWords`.
 
 **Methods**
 
 - `bool Equals(TextEffectContext other)`: (Inherited documentation.)
+- `int IndexOf(TextEffectUnit unit)`: The cluster's position by `unit`: `TextEffectContext.Index`, `TextEffectContext.WordIndex` or `TextEffectContext.LineIndex`.
 - `override bool Equals(object obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
@@ -3860,6 +3873,31 @@ What a `Fuju.TextEffect` knows of one grapheme cluster at one moment.
 
 - `static bool operator !=(TextEffectContext left, TextEffectContext right)`: Whether two contexts differ.
 - `static bool operator ==(TextEffectContext left, TextEffectContext right)`: Whether two contexts are equal.
+
+
+## TextEffectCounts
+
+`readonly struct TextEffectCounts : IEquatable<TextEffectCounts>`
+
+The numbers of clusters, words and lines in a range revealed with a `Fuju.TextEffect`.
+
+**Properties**
+
+- `int Clusters { get; }`: The number of grapheme clusters in the range.
+- `int Lines { get; }`: The number of lines the range is laid out on, from the line it starts on to the line it ends on; zero unless the effect `TextEffect.UsesLines`.
+- `int Words { get; }`: The number of words in the range (see `TextEffectUnit.Word`); zero unless the effect `TextEffect.UsesWords`.
+
+**Methods**
+
+- `bool Equals(TextEffectCounts other)`: (Inherited documentation.)
+- `int CountOf(TextEffectUnit unit)`: The count of `unit`: `TextEffectCounts.Clusters`, `TextEffectCounts.Words` or `TextEffectCounts.Lines`.
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(TextEffectCounts left, TextEffectCounts right)`: Whether two counts differ.
+- `static bool operator ==(TextEffectCounts left, TextEffectCounts right)`: Whether two counts are equal.
 
 
 ## TextEffectState
@@ -3887,6 +3925,19 @@ How a `Fuju.TextEffect` draws one grapheme cluster: its opacity, translation, sc
 - `static bool operator ==(TextEffectState left, TextEffectState right)`: Whether two states are equal.
 
 
+## TextEffectUnit
+
+`enum TextEffectUnit`
+
+What a `Fuju.TextEffect` staggers by: each cluster, each word or each line of a range.
+
+**Fields**
+
+- `Cluster`: Each grapheme cluster: a letter, an emoji, a letter with its accents.
+- `Line`: Each line the text is laid out on.
+- `Word`: Each word with the punctuation, symbols and white space after it: what white space separates, and also a run of ideographs, kana or Hangul, which are written without spaces and start a word after punctuation.
+
+
 ## TextEffects
 
 `static class TextEffects`
@@ -3895,8 +3946,8 @@ The built-in `Fuju.TextEffect`s, made from a motion and the distances you choose
 
 **Methods**
 
-- `static TextEffect Fade(Motion motion, TimeSpan stagger)`: Each cluster fades in from transparent over `motion`, the next one `stagger` after it in reading order.
-- `static TextEffect FadeAndRise(Motion motion, float distance, TimeSpan stagger)`: Each cluster fades in from transparent and rises into place from `distance` below it over `motion`, the next one `stagger` after it in reading order.
+- `static TextEffect Fade(Motion motion, TimeSpan stagger, TextEffectUnit unit)`: Each cluster fades in from transparent over `motion`; each `unit` (a cluster, a word or a line) starts `stagger` after the one before it in reading order.
+- `static TextEffect FadeAndRise(Motion motion, float distance, TimeSpan stagger, TextEffectUnit unit)`: Each cluster fades in from transparent and rises into place from `distance` below it over `motion`; each `unit` (a cluster, a word or a line) starts `stagger` after the one before it in reading order.
 
 
 ## TextFieldPresenter
