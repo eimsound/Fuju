@@ -23,7 +23,13 @@ public sealed class TextSpanEditTests
     /// <summary>A new span with the same text and properties.</summary>
     private static TextSpan Copy(TextSpan span)
     {
-        TextSpan copy = span is HyperlinkSpan link ? new HyperlinkSpan(span.Text, link.OnClick) : new TextSpan(span.Text);
+        TextSpan copy = span switch
+        {
+            HyperlinkSpan link => new HyperlinkSpan(span.Text, link.OnClick),
+            InlineObjectSpan inline => Box(inline.AlternativeText).Alignment(inline.VerticalAlignment).BaselineOffset(inline.BaselineShift),
+            _ => new TextSpan(span.Text),
+        };
+        copy.Padding(span.HorizontalPadding);
         if (span.Weight > 0)
             copy.FontWeight(span.Weight);
         if (!float.IsNaN(span.TextSize))
@@ -37,8 +43,16 @@ public sealed class TextSpanEditTests
 
     private static TextSpan RandomSpan(Random random)
     {
+        if (random.Next(7) == 0)
+        {
+            return Box($"{random.Next(1, 4)}x{random.Next(1, 4)}")
+                .Alignment((InlineAlignment)random.Next(4)).BaselineOffset(random.Next(3)).Padding(random.Next(2) * 2);
+        }
+
         string text = RandomText(random, random.Next(0, 9));
         TextSpan span = random.Next(6) == 0 ? Hyperlink(text, () => { }) : Span(text);
+        if (random.Next(4) == 0)
+            span.Padding(random.Next(1, 3) * 2);
         if (random.Next(4) == 0)
             span.FontSize(random.Next(2) == 0 ? 20 : 10);
         if (random.Next(5) == 0)
@@ -47,6 +61,10 @@ public sealed class TextSpanEditTests
             span.Underline();
         return span;
     }
+
+    /// <summary>An inline box whose alternative text, "<c>w</c>x<c>h</c>", gives its size in advances and in nine-pixel steps.</summary>
+    private static InlineObjectSpan Box(string size) =>
+        InlineObject(Column().Width((size[0] - '0') * Advance).Height((size[2] - '0') * 9), size);
 
     private static string RandomText(Random random, int length)
     {
@@ -77,6 +95,19 @@ public sealed class TextSpanEditTests
             Assert.AreEqual(freshLinks[i].Position, links[i].Position, what + ": link " + i + "'s position");
             CollectionAssert.AreEqual(freshLinks[i].Rects.ToArray(), links[i].Rects.ToArray(), what + ": link " + i + "'s rectangles");
         }
+
+        // So are the inline objects' holders, each placed where the fresh node places its copy.
+        InlineObjectNode[] boxes = edited.Children.ToArray().OfType<InlineObjectNode>().ToArray();
+        InlineObjectSpan[] boxSpans = edited.Spans.ToArray().OfType<InlineObjectSpan>().ToArray();
+        Assert.HasCount(boxSpans.Length, boxes, what + ": a holder per inline object");
+        InlineObjectNode[] freshBoxes = fresh.Children.ToArray().OfType<InlineObjectNode>().ToArray();
+        for (int i = 0; i < boxes.Length; i++)
+        {
+            Assert.AreSame(boxSpans[i], boxes[i].Span, what + ": object " + i);
+            Assert.AreEqual(freshBoxes[i].IsCut, boxes[i].IsCut, what + ": object " + i + " cut");
+            if (!boxes[i].IsCut)
+                Assert.AreEqual(freshBoxes[i].Position, boxes[i].Position, what + ": object " + i + "'s place");
+        }
     }
 
     /// <summary>One random change of the spans: a span's text, the list, a font, or the node's plain text and back.</summary>
@@ -92,6 +123,8 @@ public sealed class TextSpanEditTests
                 if (count == 0)
                     goto case 3;
                 TextSpan last = spans[random.Next(Math.Max(0, count - 2), count)];
+                if (last is InlineObjectSpan)
+                    goto case 3;
                 string piece = RandomText(random, random.Next(1, 6));
                 last.Append(piece);
                 return $"appended \"{piece}\" to a span";
@@ -129,6 +162,12 @@ public sealed class TextSpanEditTests
                 if (count == 0)
                     goto case 3;
                 TextSpan span = spans[random.Next(count)];
+                if (span is InlineObjectSpan inline)
+                {
+                    inline.Padding(random.Next(3) * 2);
+                    return "a box's padding";
+                }
+
                 string text = span.Text;
                 int at = random.Next(text.Length + 1);
                 int removed = random.Next(text.Length - at + 1);

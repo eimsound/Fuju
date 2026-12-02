@@ -108,26 +108,62 @@ public sealed class TextLayoutEditTests
 
     /// <summary>
     /// Style spans that follow the text: each '*' toggles a wide, bold-looking style (style 2) on and off, and a
-    /// paragraph break turns it off; the rest is style 1. A paragraph's styles depend on its own text only.
+    /// paragraph break turns it off; the rest is style 1. A paragraph's styles depend on its own text only. When
+    /// <paramref name="decorated"/>, the wide spans have padding at their ends, and each U+FFFC is an inline object of
+    /// its own (style 3) whose size, padding and alignment follow its place in the text.
     /// </summary>
-    private static StyleSpan[] StylesOf(ReadOnlySpan<char> text)
+    private static StyleSpan[] StylesOf(ReadOnlySpan<char> text, bool decorated = false)
     {
         var spans = new List<StyleSpan>();
         bool wide = false;
         int start = 0;
+        int paragraph = 0;
         for (int i = 0; i <= text.Length; i++)
         {
             bool separator = i < text.Length && TextSource.IsSeparator(text[i]);
-            if (i < text.Length && text[i] != '*' && !separator)
+            bool inline = decorated && i < text.Length && text[i] == '\uFFFC';
+            if (i < text.Length && text[i] != '*' && !separator && !inline)
                 continue;
+            if (inline)
+            {
+                if (i > start)
+                    spans.Add(Styled(start, i, wide, decorated));
+                int local = i - paragraph;
+                spans.Add(new StyleSpan(i, 1, new FontId(1), Size, 3)
+                {
+                    Object = (byte)(1 + (local % 4)),
+                    ObjectWidth = 10 + (local % 3 * 7),
+                    ObjectHeight = 6 + (local % 5 * 6),
+                    ObjectBaseline = 4 + (local % 4),
+                    PaddingStart = local % 2,
+                    PaddingEnd = 2,
+                });
+                start = i + 1;
+                continue;
+            }
+
             int end = i < text.Length ? i + 1 : i;
             if (end > start || i == text.Length)
-                spans.Add(new StyleSpan(start, end - start, new FontId(wide ? 3 : 1), Size, wide ? 2 : 1));
+                spans.Add(Styled(start, end, wide, decorated));
             wide = !wide && !separator;
             start = end;
+            if (separator)
+                paragraph = end;
         }
 
         return spans.ToArray();
+    }
+
+    private static StyleSpan Styled(int start, int end, bool wide, bool padded)
+    {
+        var span = new StyleSpan(start, end - start, new FontId(wide ? 3 : 1), Size, wide ? 2 : 1);
+        if (padded && wide)
+        {
+            span.PaddingStart = 3;
+            span.PaddingEnd = 5;
+        }
+
+        return span;
     }
 
     /// <summary>An edited source and its layout, next to the text as a string.</summary>
@@ -137,14 +173,16 @@ public sealed class TextLayoutEditTests
         public readonly TextLayout Layout;
         public string Text;
         private readonly bool _styled;
+        private readonly bool _decorated;
 
-        public Edited(string text, bool styled)
+        public Edited(string text, bool styled, bool decorated = false)
         {
             Text = text;
-            _styled = styled;
+            _styled = styled || decorated;
+            _decorated = decorated;
             Source.SetText(text);
-            if (styled)
-                Source.SetStyles(StylesOf(text));
+            if (_styled)
+                Source.SetStyles(StylesOf(text, decorated));
             Layout = new TextLayout(Source);
         }
 
@@ -164,7 +202,7 @@ public sealed class TextLayoutEditTests
 
             Assert.AreEqual(Text, Source.Chars.ToString());
             if (_styled)
-                Source.SetStyles(StylesOf(Text));
+                Source.SetStyles(StylesOf(Text, _decorated));
             Layout.EditParagraphs(edit.First, edit.Removed, edit.Inserted, edit.LocalStart);
         }
 
@@ -173,7 +211,7 @@ public sealed class TextLayoutEditTests
             var source = new StringTextSource();
             source.SetText(Text);
             if (_styled)
-                source.SetStyles(StylesOf(Text));
+                source.SetStyles(StylesOf(Text, _decorated));
             var layout = new TextLayout(source);
             layout.Layout(system, parameters);
             return layout;
@@ -220,8 +258,8 @@ public sealed class TextLayoutEditTests
                     VisualRun x = er[r];
                     VisualRun y = ar[r];
                     string run = line + ", run " + r;
-                    Assert.AreEqual((x.Start, x.Length, x.Level, x.Style, x.Font, x.Size, x.IsTab, x.IsEllipsis, x.GlyphCount),
-                        (y.Start, y.Length, y.Level, actualStyle(y.Style), y.Font, y.Size, y.IsTab, y.IsEllipsis, y.GlyphCount), run);
+                    Assert.AreEqual((x.Start, x.Length, x.Level, x.Style, x.Font, x.Size, x.IsTab, x.IsObject, x.IsEllipsis, x.GlyphCount),
+                        (y.Start, y.Length, y.Level, actualStyle(y.Style), y.Font, y.Size, y.IsTab, y.IsObject, y.IsEllipsis, y.GlyphCount), run);
                     Assert.AreEqual((x.X, x.Width), (y.X, y.Width), run + ": position");
                     ReadOnlySpan<ShapedGlyph> eg = e.GlyphsOf(x);
                     ReadOnlySpan<ShapedGlyph> ag = a.GlyphsOf(y);
@@ -234,20 +272,26 @@ public sealed class TextLayoutEditTests
 
     private const string Alphabet = "abcdefghij  klmnfiAVx*\t.,-\nאבגمرحبا 12 中文́😀\r";
 
-    private static string RandomText(Random random, int length)
+    /// <summary>The alphabet with inline objects (U+FFFC), which decorated styles lay out as boxes.</summary>
+    private const string DecoratedAlphabet = Alphabet + "\uFFFC\uFFFC**";
+
+    private static string RandomText(Random random, int length, bool decorated = false)
     {
+        string alphabet = decorated ? DecoratedAlphabet : Alphabet;
         var chars = new char[length];
         for (int i = 0; i < length; i++)
-            chars[i] = Alphabet[random.Next(Alphabet.Length)];
+            chars[i] = alphabet[random.Next(alphabet.Length)];
         return new string(chars);
     }
 
     /// <summary>Random edits, mostly appends, each laid out and compared with a fresh layout of the same text.</summary>
-    private static void RunRandomEdits(int seed, TextLayoutParams parameters, bool styled, bool usesContext, int steps = 120, string initial = "")
+    private static void RunRandomEdits(int seed, TextLayoutParams parameters, bool styled, bool usesContext, int steps = 120, string initial = "",
+        bool decorated = false)
     {
         var random = new Random(seed);
         var system = new ShapingTextSystem { UsesContext = usesContext };
-        var edited = new Edited(initial, styled);
+        var edited = new Edited(initial, styled, decorated);
+        string RandomText(Random random, int length) => TextLayoutEditTests.RandomText(random, length, decorated);
         edited.Layout.Layout(system, parameters);
         for (int step = 0; step < steps; step++)
         {
@@ -326,6 +370,22 @@ public sealed class TextLayoutEditTests
             RunRandomEdits(500 + seed, Parameters(75, TextWrapping.Wrap, rightToLeft: true, direction: seed % 2 == 0 ? TextDirection.RightToLeft : TextDirection.Auto),
                 styled: seed % 2 == 0, usesContext: seed < 2, initial: "אב مرحبا ");
         }
+    }
+
+    [TestMethod]
+    public void RandomEditsOfPaddedSpansAndInlineObjectsLayOutAsAFreshLayout()
+    {
+        TextLayoutParams[] parameters =
+        [
+            Parameters(float.PositiveInfinity, TextWrapping.NoWrap),
+            Parameters(70, TextWrapping.Wrap),
+            Parameters(55, TextWrapping.WrapAnywhere),
+            Parameters(90, TextWrapping.Wrap, justify: true),
+            Parameters(70, TextWrapping.Wrap, maxLines: 3),
+            Parameters(75, TextWrapping.Wrap, rightToLeft: true, direction: TextDirection.Auto),
+        ];
+        for (int i = 0; i < parameters.Length; i++)
+            RunRandomEdits(600 + i, parameters[i], styled: true, usesContext: i % 2 == 0, decorated: true);
     }
 
     [TestMethod]
