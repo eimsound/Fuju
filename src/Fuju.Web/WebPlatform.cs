@@ -52,9 +52,12 @@ namespace Fuju.Web;
 /// are uploaded again.
 /// </para>
 /// </remarks>
-public sealed class WebPlatform : IPlatform, IDisposable
+public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
 {
     private const int InitialScratchChars = 256;
+
+    private static readonly Task<bool> s_uriOpened = Task.FromResult(true);
+    private static readonly Task<bool> s_uriRefused = Task.FromResult(false);
 
     private static WebPlatform? s_current;
 
@@ -159,6 +162,36 @@ public sealed class WebPlatform : IPlatform, IDisposable
 
     /// <inheritdoc />
     public IClipboard? Clipboard => _clipboard;
+
+    /// <inheritdoc />
+    public bool CanOpenUris => true;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// An <c>http</c> or <c>https</c> URI opens in a new tab (<c>window.open</c> with <c>noopener,noreferrer</c>):
+    /// the tab has no reference to the application's page and is not told the page's address. Any other scheme, such as
+    /// <c>mailto</c>, is handed to the browser's handler for it through a hidden frame of the page, so the page stays
+    /// where it is and no empty tab is left behind an external mail program.
+    /// </para>
+    /// <para>
+    /// A <c>javascript:</c> URI is refused whatever the caller allowed: it is code to run in the page, not a location
+    /// to open. Browsers open a tab only while the page handles user input and do not tell the page when they blocked
+    /// one, so <see langword="true"/> means the browser was asked. <see langword="false"/> as well before
+    /// <see cref="StartAsync"/> and after <see cref="Dispose"/>.
+    /// </para>
+    /// </remarks>
+    public unsafe Task<bool> OpenUriAsync(Uri uri, IPlatformWindow? owner)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        if (_scratch == null || _disposed || !uri.IsAbsoluteUri || string.Equals(uri.Scheme, "javascript", StringComparison.OrdinalIgnoreCase))
+            return s_uriRefused;
+        string text = uri.AbsoluteUri;
+        int result;
+        fixed (char* chars = text)
+            result = Browser.fuju_web_open_uri(chars, text.Length);
+        return result > 0 ? s_uriOpened : s_uriRefused;
+    }
 
     /// <inheritdoc />
     /// <remarks><see cref="KeyModifiers.Meta"/> when the user agent runs on an Apple system, otherwise <see cref="KeyModifiers.Control"/>.</remarks>

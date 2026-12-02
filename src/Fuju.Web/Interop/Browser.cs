@@ -92,6 +92,13 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern int fuju_web_clipboard_read(int request);
 
+    /// <summary>
+    /// Opens a URI: an <c>http</c> or <c>https</c> one in a new tab without access to the page, any other through a
+    /// hidden frame that hands it to the browser's handler for the scheme. 1 the browser was asked, 0 the call threw.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_open_uri(char* uri, int length);
+
     /// <summary>Tells the page the application ended (kind 0, with a code) or failed (kind 1, with a message).</summary>
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_report_exit(int kind, int code, char* message, int messageLength);

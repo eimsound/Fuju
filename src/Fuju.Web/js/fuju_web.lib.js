@@ -27,6 +27,7 @@ addToLibrary({
     keyKeepsDefault: false,
     host: null,
     firstFrameReported: false,
+    uriFrame: null,
 
     // Callback slots; the order matches Browser.Callbacks in C#.
     FRAME: 0, RESIZE: 1, POINTER: 2, WHEEL: 3, KEY: 4, TEXT: 5, FOCUS: 6, CLIPBOARD: 7, POSTED: 8,
@@ -694,6 +695,36 @@ addToLibrary({
     FujuWeb.pendingRead = request;
     FujuWeb.keyKeepsDefault = true;
     return 0;
+  },
+
+  // Opens a URI the core has checked and C# has refused javascript: for. An http or https one opens in a new tab
+  // that has no reference to this page (noopener) and is not told where it came from (noreferrer); with noopener
+  // window.open returns null whether or not a popup blocker stopped it. Any other scheme (mailto:, tel:) is handed
+  // to the browser's handler for it by navigating a hidden frame of this page: the page itself is not navigated away,
+  // and no new tab is left empty behind an external program. Returns 1 when the browser was asked, 0 when it threw.
+  fuju_web_open_uri__deps: ['$FujuWeb'],
+  fuju_web_open_uri: (uri, length) => {
+    const url = FujuWeb.text(uri, length);
+    try {
+      const scheme = url.slice(0, url.indexOf(':') + 1).toLowerCase();
+      if (scheme === 'javascript:') return 0;
+      if (scheme === 'http:' || scheme === 'https:') {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return 1;
+      }
+      let frame = FujuWeb.uriFrame;
+      if (!frame || !frame.isConnected) {
+        frame = FujuWeb.uriFrame = document.createElement('iframe');
+        frame.setAttribute('aria-hidden', 'true');
+        frame.tabIndex = -1;
+        frame.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden;';
+        document.body.appendChild(frame);
+      }
+      frame.src = url;
+      return 1;
+    } catch (_) {
+      return 0;
+    }
   },
 
   // kind 0: the application has ended (code); 1: it failed (message).
