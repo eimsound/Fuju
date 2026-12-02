@@ -1,0 +1,101 @@
+using Fuju.Graphics;
+using Fuju.Styling;
+using Fuju.Theming;
+using Fuju.Typography;
+
+namespace Fuju;
+
+// Painting: the glyphs and decorations of every run, for the node itself, its glyph layer, its links and the selection.
+public sealed partial class TextNode
+{
+    /// <inheritdoc/>
+    protected override void PaintContent(PaintContext context)
+    {
+        if (_behavior?.GlyphLayer is not null)
+            return;
+        PaintGlyphs(context, default, linkStyles: false);
+    }
+
+    /// <summary>The node's own text colour resolved, when it sets one and keeps it out of style data; else <see langword="null"/>.</summary>
+    internal Color? OwnColorOrNull(Theme theme) => _hasColor && StyleDataOrNull is null ? _color.Resolve(theme) : null;
+
+    /// <summary>The colour of the node's own text.</summary>
+    internal Color BaseColor()
+    {
+        PaintEnvironment environment = Host!.PaintEnvironment;
+        return _hasColor && StyleDataOrNull is null ? _color.Resolve(environment.Theme)
+            : environment.HasForeground ? environment.Foreground
+            : environment.Theme.Get(ThemeColors.Foreground);
+    }
+
+    /// <summary>
+    /// Draws the text's glyphs and decorations at <paramref name="offset"/> from the node's top-left corner: every run
+    /// except links' (which their nodes draw), or, with <paramref name="only"/>, only the runs of that style index.
+    /// </summary>
+    internal void PaintGlyphs(PaintContext context, Point offset, bool linkStyles, int only = -1, Color? color = null, float firstY = float.NegativeInfinity, float lastY = float.PositiveInfinity, bool noUnderline = false)
+    {
+        TextLayout? layout = _layout;
+        if (layout is null || layout.ParagraphCount == 0)
+            return;
+        Edges padding = ResolvedPadding;
+        Theme theme = Host!.PaintEnvironment.Theme;
+        Color baseColor = color ?? BaseColor();
+        float originX = offset.X + padding.Left;
+        float originY = offset.Y + padding.Top;
+        int first = float.IsFinite(firstY) ? layout.ParagraphAtY(firstY - originY) : 0;
+        for (int p = first; p < layout.ParagraphCount; p++)
+        {
+            float top = (float)layout.ParagraphTop(p);
+            if (originY + top > lastY)
+                break;
+            ParagraphLayout paragraph = layout.Paragraph(p);
+            ReadOnlySpan<LayoutLine> lines = paragraph.Lines;
+            for (int l = 0; l < lines.Length; l++)
+            {
+                ref readonly LayoutLine line = ref lines[l];
+                float left = originX + layout.LineLeft(paragraph, line);
+                float baseline = originY + top + line.Baseline;
+                // Decorations stop where the white space hanging at the line's end begins (at its right end in a
+                // left-to-right paragraph, its left end in a right-to-left one): a link wrapped after its space is
+                // not underlined under it.
+                float decorationStart = left + (paragraph.IsRightToLeft ? line.TrailingWidth : 0);
+                float decorationEnd = decorationStart + line.Width;
+                ReadOnlySpan<VisualRun> runs = paragraph.RunsOf(line);
+                for (int r = 0; r < runs.Length; r++)
+                {
+                    ref readonly VisualRun run = ref runs[r];
+                    if (run.IsTab)
+                        continue;
+                    ref readonly ResolvedRunStyle style = ref _styles[run.Style];
+                    if (only >= 0 ? run.Style != only : (style.IsLink && !linkStyles))
+                        continue;
+                    TextSpan? span = run.Style > 0 && _spans is { } spans ? spans[run.Style - 1] : null;
+                    Color runColor = color ?? (span is { HasColor: true } && only < 0 ? span.ColorValue.Resolve(theme) : baseColor);
+                    float x = left + run.X;
+                    context.DrawGlyphs(paragraph.GlyphsOf(run), new Point(x, baseline), run.Size, runColor);
+                    if (span is { Decorations: not TextDecorations.None } && !run.IsEllipsis)
+                    {
+                        float start = MathF.Max(x, decorationStart), end = MathF.Min(x + run.Width, decorationEnd);
+                        if (end > start)
+                            PaintDecorations(context, style, noUnderline ? span.Decorations & ~TextDecorations.Underline : span.Decorations, start, baseline, end - start, runColor);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void PaintDecorations(PaintContext context, in ResolvedRunStyle style, TextDecorations decorations, float x, float baseline, float width, Color color)
+    {
+        if ((decorations & TextDecorations.Underline) != 0)
+        {
+            float thickness = Math.Max(style.UnderlineThickness, 1);
+            context.DrawUnderline(x, baseline + style.UnderlineOffset - (thickness / 2), width, thickness, color);
+        }
+
+        if ((decorations & TextDecorations.Strikethrough) != 0)
+        {
+            float thickness = Math.Max(style.StrikethroughThickness, 1);
+            context.DrawUnderline(x, baseline - style.StrikethroughOffset - (thickness / 2), width, thickness, color);
+        }
+    }
+}

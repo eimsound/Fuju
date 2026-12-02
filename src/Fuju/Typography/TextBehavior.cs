@@ -20,8 +20,11 @@ internal abstract class TextBehavior
     /// <summary>Called once, when the behaviour is installed.</summary>
     public virtual void Attach(TextNode owner) => Owner = owner;
 
-    /// <summary>The text changed.</summary>
-    public virtual void OnTextChanged()
+    /// <summary>
+    /// The text changed: <paramref name="removed"/> characters at <paramref name="start"/> gave way to
+    /// <paramref name="inserted"/> new ones.
+    /// </summary>
+    public virtual void OnTextChanged(int start, int removed, int inserted)
     {
     }
 

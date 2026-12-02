@@ -39,7 +39,7 @@ internal sealed class SelectableText : TextBehavior
 
     public int SelectionEnd => Math.Max(_anchor, _caret);
 
-    public string SelectedText => SelectionEnd > SelectionStart ? Owner.Content.Substring(SelectionStart, SelectionEnd - SelectionStart) : "";
+    public string SelectedText => Owner.TextIn(SelectionStart, SelectionEnd);
 
     internal SelectionLayerNode SelectionLayer => _selection;
 
@@ -79,7 +79,24 @@ internal sealed class SelectableText : TextBehavior
     /// <summary>Where the selection ends: the caret, for accessibility.</summary>
     public int Caret => _caret;
 
-    public override void OnTextChanged() => Select(0, 0);
+    /// <summary>
+    /// The selection follows the edit: an end before it stays, one after it moves with the text, one inside what was
+    /// removed goes to where the edit starts. Text appended after the selection therefore leaves it alone, and a text
+    /// replaced as a whole loses it.
+    /// </summary>
+    public override void OnTextChanged(int start, int removed, int inserted)
+    {
+        if (start == 0 && removed > 0 && Math.Max(_anchor, _caret) <= removed)
+        {
+            Select(0, 0); // Everything selected was replaced.
+            return;
+        }
+
+        Select(Follow(_anchor, start, removed, inserted), Follow(_caret, start, removed, inserted));
+    }
+
+    private static int Follow(int index, int start, int removed, int inserted) =>
+        index <= start ? index : index >= start + removed ? index + inserted - removed : start;
 
     /// <summary>Copies the selection to the clipboard: the copy key, and the "Copy" action for assistive technologies.</summary>
     internal void CopySelection()
