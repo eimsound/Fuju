@@ -44,7 +44,4 @@
   </PropertyGroup>
   <Import Project="../../src/Fuju.Windows/Direct3D/Shaders.targets" />
 
-  <!-- The ABI probe: vtable slots, interface ids, constants and struct layouts from the SDK headers. -->
-  <Import Project="Interop/AbiProbe.targets" />
-
 </Project>

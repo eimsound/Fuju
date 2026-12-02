@@ -42,7 +42,6 @@ internal struct WICRect
 }
 
 /// <summary>Constants from <c>wincodec.h</c>, <c>wtypes.h</c>, <c>objbase.h</c> and <c>winerror.h</c>, with the headers' names.</summary>
-/// <remarks>The ABI probe (<c>Fuju.Windows.Tests</c>, <c>Interop/AbiProbe.targets</c>) compares each with the C++ compiler's value.</remarks>
 internal static class WicConstants
 {
     public const uint CLSCTX_INPROC_SERVER = 1;
@@ -63,7 +62,6 @@ internal static class WicConstants
 }
 
 /// <summary>The vtable slots of the WIC methods the decoder calls, named <c>Interface_Method</c> (see <c>Typography/Interop/Slots.cs</c>).</summary>
-/// <remarks>Checked against <c>wincodec.h</c> by the ABI probe.</remarks>
 internal static class WicSlots
 {
     public const int IWICImagingFactory_CreateDecoderFromStream = 4;
@@ -110,7 +108,7 @@ internal static class WicSlots
     public const int IWICMetadataQueryReader_GetMetadataByName = 5;
 }
 
-/// <summary>Interface ids, named after their interfaces; the ABI probe compares each with <c>__uuidof</c>.</summary>
+/// <summary>Interface ids, named after their interfaces.</summary>
 internal static class WicIids
 {
     public static readonly Guid IWICImagingFactory = new(0xec5ec8a9, 0xc395, 0x4314, 0x9c, 0x77, 0x54, 0xd7, 0xa9, 0x35, 0xff, 0x70);

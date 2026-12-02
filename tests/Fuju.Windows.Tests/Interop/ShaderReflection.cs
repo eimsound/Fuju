@@ -6,8 +6,7 @@ namespace Fuju.Windows.Tests.Interop;
 
 // Shader reflection (d3d11shader.h), used only by the tests to read the layouts fxc produced. The
 // reflection interfaces other than ID3D11ShaderReflection do not derive from IUnknown: their methods
-// start at slot 0. Slots, the IID and the struct layouts are checked by the ABI probe like those of the
-// renderer.
+// start at slot 0.
 
 #pragma warning disable CS0649 // The vtable pointers are written by the native side; the structs are only used through pointers.
 

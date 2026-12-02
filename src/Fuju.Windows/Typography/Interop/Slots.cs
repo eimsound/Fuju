@@ -10,11 +10,8 @@ namespace Fuju.Windows.Typography.Interop;
 /// (MSVC does not lay overloads out in declaration order, so these were not derived by counting).
 /// </para>
 /// <para>
-/// Checked mechanically, like every binding of this assembly: <c>Fuju.Windows.Tests</c> generates a C++ probe from
-/// this file at build time (<c>Interop/AbiProbe.targets</c>), compiles it against the Windows SDK headers and checks
-/// every constant here, in the form <c>public const int Interface_Method = N;</c>, against the slot the C++ compiler
-/// uses. An overloaded method names the overload in a trailing <c>// overload Result(Arguments)</c> comment, in the
-/// header's types, which the probe uses to select it. The <c>IUnknown</c> slots are in <see cref="Fuju.Windows.Interop.Com"/>.
+/// An overloaded method names the overload in a trailing <c>// overload Result(Arguments)</c> comment, in the
+/// header's types. The <c>IUnknown</c> slots are in <see cref="Fuju.Windows.Interop.Com"/>.
 /// </para>
 /// </remarks>
 internal static class Slots

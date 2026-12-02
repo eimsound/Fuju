@@ -2,7 +2,7 @@ using Fuju.Windows.Interop;
 
 namespace Fuju.Windows.Tests.Imaging;
 
-/// <summary>The vtable slots of the WIC encoder methods the tests call; checked against <c>wincodec.h</c> by the ABI probe.</summary>
+/// <summary>The vtable slots of the WIC encoder methods the tests call, from <c>wincodec.h</c>.</summary>
 internal static class EncoderSlots
 {
     public const int IWICImagingFactory_CreateEncoder = 8;

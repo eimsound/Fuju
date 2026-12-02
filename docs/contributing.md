@@ -29,7 +29,7 @@ someone runs it, so run the ones your change touches before you hand it in.
 
 A Windows 11 machine with:
 - the .NET 11 SDK;
-- the Visual Studio C++ build tools (found with `vswhere`; MSVC compiles the ABI probe and the instruction-set message,
+- the Visual Studio C++ build tools (found with `vswhere`; MSVC compiles the instruction-set message,
   and Native AOT links with it);
 - the Windows SDK 10.0.26100 (`fxc` compiles the HLSL at build time).
 
@@ -122,9 +122,6 @@ On Windows, with the prerequisites above, the solution is `Fuju.Windows.slnx`:
 dotnet test --solution Fuju.Windows.slnx
 dotnet publish samples/Gallery/Gallery -c Release -r win-x64
 ```
-
-`tests/Fuju.Windows.Tests` compiles a probe with MSVC that checks the hand-written bindings against the SDK headers.
-`-p:FujuSkipAbiProbe=true` builds without MSVC, and that test is then inconclusive.
 
 ### On Linux
 
@@ -269,7 +266,7 @@ that part.
 | What changes the paint invalidates exactly its node, tested against a full repaint | Replay tests for the existing features (`RetainedPaintTests`, `RetainedStyleTests`, `ControlTestSupport.AssertSameAsFullRepaint`, and `RetainedRenderingTests` in each renderer suite). That a new feature has one: reviewers check it |
 | Layout works mirrored | Mirrored tests for the existing containers (`tests/Fuju.Tests/Layout/DirectionTests.cs` and the right-to-left tests of each container). That a new one has one: reviewers check it |
 | Pixel tolerance of 1 per channel between renderers | The renderer suites' pixel tests compare with that tolerance; `ImageComparison` and `UITest.AssertMatchesReference` default to it; `SoftwareVersusGpuTests` bounds the software renderer against Metal and Direct3D 11. Rendering is checked from read-back pixels, never by eye: reviewers check new tests for it |
-| Hand-written native layouts and signatures are checked against the system headers | Windows: `AbiTests` with the MSVC probe (`tests/Fuju.Windows.Tests/Interop/AbiProbe.targets`; inconclusive with `FujuSkipAbiProbe=true`). Linux: `AbiTests` (`tests/Fuju.Linux.Tests/Interop/AbiProbe.targets`) and `ProtocolTableTests`. macOS: `SignatureTests` (Objective-C type encodings) and `NativeLayoutTests` (the text interop's structs and constants, against a C probe compiled with the SDK's clang). Shader structs: each renderer's `LayoutTests`. A new struct or slot left out of the probe: reviewers check it |
+| Hand-written native signatures and tables match what they call | macOS: `SignatureTests` (Objective-C type encodings, against the runtime). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). Shader structs: each renderer's `LayoutTests` |
 | Tests pass under the JIT and inside a Native AOT executable | Not automatic, because there is no CI. Run both on each system you touch; report the counts |
 | The core's internals are seen only by the framework's own tests | `InternalsAccessTests` (`Fuju.Testing` and every package an application uses get no `InternalsVisibleTo`) |
 | Third-party licences are on the allow-list and the notices are current | `LicenceTests.TheThirdPartyNoticesAreCurrent`, `TheGeneratorRejectsLicencesOutsideTheAllowList`; `ThirdPartyNotices.cs -- --check` in `e2e-macos.sh` |

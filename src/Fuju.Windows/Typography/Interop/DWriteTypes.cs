@@ -3,10 +3,7 @@ using System.Runtime.InteropServices;
 namespace Fuju.Windows.Typography.Interop;
 
 /// <summary>Constants from the Windows SDK headers (<c>dwrite_3.h</c>, <c>winuser.h</c>, <c>winnt.h</c>, <c>winerror.h</c>).</summary>
-/// <remarks>
-/// Every constant has the header's name; the ABI probe (<c>Fuju.Windows.Tests</c>, <c>Interop/AbiProbe.targets</c>)
-/// compares each one with the value the C++ compiler sees.
-/// </remarks>
+/// <remarks>Every constant has the header's name.</remarks>
 internal static class DW
 {
     public const int S_OK = 0;
@@ -56,7 +53,7 @@ internal static class DW
     public const int E_FAIL = -2147467259;
 }
 
-/// <summary>Interface ids, named after their interfaces; the ABI probe compares each with <c>__uuidof</c>.</summary>
+/// <summary>Interface ids, named after their interfaces.</summary>
 internal static class Iids
 {
     public static readonly Guid IUnknown = new(0x00000000, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46);

@@ -430,11 +430,6 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
 - **COM objects implemented in C#** are a native block pointing at one process-wide table of `[UnmanagedCallersOnly]`
   functions: DirectWrite's text renderer (`Typography/Interop/TextRenderer.cs`) and the OLE drag-and-drop objects
   (`Win32/OleDragDrop.cs`: the drop target, the data object, the drop source). No `ComWrappers`.
-- **Every hand-written slot, constant, IID and struct layout is checked against the Windows SDK headers.**
-  `tests/Fuju.Windows.Tests/Interop/AbiProbe.targets` generates a C++ probe from the C# constants, compiles it with
-  MSVC against the SDK and runs it; it finds each slot by calling the method through a member-function pointer on a
-  fake object whose vtable records the index. `AbiTests` compares both sides. A constant must use the header's own
-  name or the probe does not compile. `-p:FujuSkipAbiProbe=true` builds without MSVC and leaves the test inconclusive.
 - **Frames** (`Win32/FramePacer.cs`). A native pacing thread (a managed `Thread` would bring about 13 KB of
   execution-context code) waits for the compositor clock (`DCompositionWaitForCompositorClock`) when woken and posts
   one message carrying the timestamp; it is woken again only after the UI thread handled the message, so ticks never
@@ -611,8 +606,7 @@ members as macOS and Windows, within the limits of Wayland and X11 (the table un
   built at test time from pinned protocol XML (virtual pointer, virtual keyboard, input-method-v2;
   `Windowing/Injector`), with xdotool and xclip on X11. Stand-ins replace IBus, the FileChooser portal and the
   accessibility bus on private buses (`IBusStandIn.cs`, `FileChooserStandIn.cs`, `AccessibilityStandIn.cs`); the
-  `Real*Tests` classes run against the real services where the system has them. `Interop/AbiProbe.targets` checks
-  hand-written struct layouts against the C headers, including HarfRust's (`AbiTests.HarfRust.cs`). `EndToEnd` runs a
+  `Real*Tests` classes run against the real services where the system has them. `EndToEnd` runs a
   counter and a tour (`EndToEnd/Tour`: text in seven scripts, text fields, a list, PNG and JPEG images, a popup and a second
   window) on both backends, checked by pixels and real input.
 

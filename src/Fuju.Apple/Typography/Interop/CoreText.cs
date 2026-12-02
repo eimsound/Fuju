@@ -7,7 +7,7 @@ namespace Fuju.Apple.Typography.Interop;
 /// <remarks>
 /// Object parameters are untyped Core Foundation references. "Copy" and "Create" functions return
 /// a +1 reference the caller must release; "Get" functions return a borrowed reference.
-/// Constants are checked against the SDK headers by <c>NativeLayoutTests</c>.
+/// Constants have the SDK headers' values.
 /// </remarks>
 internal static unsafe partial class CoreText
 {

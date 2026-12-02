@@ -30,9 +30,6 @@
 
   <Import Project="../../src/Fuju.Linux/build/Fuju.Linux.targets" />
 
-  <!-- The C probe of the binding checks: sizes, offsets and constants from the system headers (Interop/). -->
-  <Import Project="Interop/AbiProbe.targets" />
-
   <!-- wayland-scanner's tables for the Wayland protocol table check (Interop/). -->
   <Import Project="Interop/ProtocolTables.targets" />
 

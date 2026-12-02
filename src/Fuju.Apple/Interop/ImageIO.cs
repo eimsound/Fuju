@@ -8,8 +8,8 @@ namespace Fuju.Apple.Interop;
 /// </summary>
 /// <remarks>
 /// Kept apart from the text system's bindings so that nothing of the decoder is reachable from them. C <c>bool</c>
-/// results are declared as <see cref="byte"/> so that no marshalling code is generated. Constants and data symbols
-/// are checked against the SDK headers by <c>ImageIOLayoutTests</c>.
+/// results are declared as <see cref="byte"/> so that no marshalling code is generated. Constants have the SDK
+/// headers' values.
 /// </remarks>
 internal static unsafe partial class ImageIO
 {

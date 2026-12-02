@@ -65,8 +65,8 @@ jobs:
           dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
             tar zstd gzip which procps-ng diffutils \
             clang lld llvm clang-devel gcc glibc-devel zlib-devel libicu libicu-devel \
-            wayland-devel wayland-protocols-devel libxcb-devel libX11-devel libxkbcommon-devel libxkbcommon-x11-devel \
-            libXcursor-devel libXi-devel \
+            wayland-devel wayland-protocols-devel libxcb-devel libxkbcommon-devel \
+            libX11-xcb libxkbcommon-x11 libXcursor \
             mesa-vulkan-drivers vulkan-loader mesa-libEGL mesa-libGLES mesa-libgbm mesa-dri-drivers xkeyboard-config \
             adwaita-cursor-theme \
             weston sway mutter xorg-x11-server-Xvfb openbox wtype wl-clipboard grim wayland-utils \

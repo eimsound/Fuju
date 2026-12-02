@@ -50,7 +50,7 @@ internal struct CGAffineTransform
 /// <summary>The Core Graphics functions used by the text system.</summary>
 /// <remarks>
 /// C <c>bool</c> parameters are declared as <see cref="byte"/> so that no marshalling code is generated.
-/// Struct layouts and constants are checked against the SDK headers by <c>NativeLayoutTests</c>.
+/// Struct layouts and constants are the SDK headers'.
 /// </remarks>
 internal static unsafe partial class CoreGraphics
 {

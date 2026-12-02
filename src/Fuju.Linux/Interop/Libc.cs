@@ -29,8 +29,7 @@ internal struct Itimerspec
 
 /// <summary>
 /// The glibc functions used by this assembly, bound directly at link time (see <see cref="Libraries.Libc"/>).
-/// Constants are the values of glibc's headers on aarch64 and x86-64, which agree for everything here; the ABI probe
-/// of the tests checks them.
+/// Constants are the values of glibc's headers on aarch64 and x86-64, which agree for everything here.
 /// </summary>
 internal static unsafe partial class Libc
 {

@@ -20,7 +20,6 @@ namespace Fuju.Apple.Typography.Interop;
 /// <c>@autoreleasepool</c> block compiles to. They are not in the SDK's public headers but are a stable part
 /// of the runtime ABI, specified in Clang's Objective-C ARC documentation ("Runtime support"):
 /// <c>void *objc_autoreleasePoolPush(void)</c> and <c>void objc_autoreleasePoolPop(void *pool)</c>.
-/// The probe in the tests links against both.
 /// </para>
 /// </remarks>
 internal readonly unsafe ref partial struct AutoreleasePool

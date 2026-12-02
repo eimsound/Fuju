@@ -486,7 +486,7 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
     }
 }
 
-/// <summary>Sizes of header structures the text system only passes on, checked against the SDK by the ABI probe.</summary>
+/// <summary>Sizes of header structures the text system only passes on, as the SDK headers define them.</summary>
 internal static class AbiSizes
 {
     /// <summary><c>sizeof(DWRITE_PAINT_ELEMENT)</c>.</summary>

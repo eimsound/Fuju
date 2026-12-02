@@ -6,9 +6,8 @@ namespace Fuju.Windows.Interop;
 /// The vtable slots of the OLE and shell interfaces that drag and drop and the file dialogs call or implement.
 /// </summary>
 /// <remarks>
-/// Named <c>Interface_Method</c> after the interface that declares the method, and checked against the Windows SDK
-/// headers by <c>Fuju.Windows.Tests</c> (<c>Interop/AbiProbe.targets</c>), like every other binding here. The
-/// <c>IUnknown</c> slots are in <see cref="Com"/>.
+/// Named <c>Interface_Method</c> after the interface that declares the method, with the Windows SDK headers'
+/// slots, like every other binding here. The <c>IUnknown</c> slots are in <see cref="Com"/>.
 /// </remarks>
 internal static class OleSlots
 {
@@ -65,10 +64,10 @@ internal static class OleSlots
     public const int IDropTargetHelper_Drop = 6;
 }
 
-/// <summary>Interface and class identifiers of the OLE and shell objects used here; checked against the headers.</summary>
+/// <summary>Interface and class identifiers of the OLE and shell objects used here.</summary>
 internal static class OleIids
 {
-    // Checked as the text system's Iids.IUnknown; a property, so that the probe does not list it twice.
+    // The text system's Iids.IUnknown.
     public static Guid IUnknown => new(0x00000000, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46);
     public static readonly Guid IDataObject = new(0x0000010e, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46);
     public static readonly Guid IDropTarget = new(0x00000122, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46);
@@ -81,7 +80,7 @@ internal static class OleIids
     public static readonly Guid IDragSourceHelper = new(0xde5bf786, 0x477a, 0x11d2, 0x83, 0x9d, 0x00, 0xc0, 0x4f, 0xd9, 0x18, 0xd0);
     public static readonly Guid IDropTargetHelper = new(0x4657278b, 0x411b, 0x11d2, 0x83, 0x9a, 0x00, 0xc0, 0x4f, 0xd9, 0x18, 0xd0);
 
-    // Classes, named after their C++ coclass declarations so that the probe can take __uuidof of them.
+    // Classes, named after their C++ coclass declarations.
     public static readonly Guid FileOpenDialog = new(0xdc1c5a9c, 0xe88a, 0x4dde, 0xa5, 0xa1, 0x60, 0xf8, 0x2a, 0x20, 0xae, 0xf7);
     public static readonly Guid FileSaveDialog = new(0xc0b4e2f3, 0xba21, 0x4773, 0x8d, 0xba, 0x33, 0x5e, 0xc9, 0x46, 0xeb, 0x8b);
     public static readonly Guid DragDropHelper = new(0x4657278a, 0x411b, 0x11d2, 0x83, 0x9a, 0x00, 0xc0, 0x4f, 0xd9, 0x18, 0xd0);

@@ -16,9 +16,8 @@ namespace Fuju.Windows.Interop;
 /// first argument. The interfaces this assembly uses are declared as structs whose only field is that
 /// table pointer, with one method per COM method calling through a slot number (<c>Direct3D/Slots.cs</c>,
 /// <c>Typography/Interop/Slots.cs</c>, and the <c>IUnknown</c> slots here); they are only ever used
-/// through pointers. Slot numbers, interface identifiers, constants and struct layouts are checked against
-/// the Windows SDK headers by <c>Fuju.Windows.Tests</c>, through a C++ probe generated from these sources
-/// and compiled against the headers at build time (<c>Interop/AbiProbe.targets</c>).
+/// through pointers. Slot numbers, interface identifiers, constants and struct layouts are the Windows SDK
+/// headers'.
 /// </para>
 /// <para>
 /// On x64 there is one calling convention, so <c>unmanaged[Stdcall]</c> is documentation only. A COM
@@ -33,8 +32,8 @@ namespace Fuju.Windows.Interop;
 /// </remarks>
 internal static unsafe class Com
 {
-    // IUnknown, the first three slots of every interface. A trailing "// overload Result(Arguments)" selects one
-    // of several C++ overloads for the ABI probe.
+    // IUnknown, the first three slots of every interface. A trailing "// overload Result(Arguments)" names which
+    // of several C++ overloads the slot is.
     public const int IUnknown_QueryInterface = 0; // overload HRESULT(REFIID, void**)
     public const int IUnknown_AddRef = 1;
     public const int IUnknown_Release = 2;

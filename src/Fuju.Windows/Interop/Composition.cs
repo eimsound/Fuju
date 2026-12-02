@@ -7,7 +7,7 @@ namespace Fuju.Windows.Interop;
 /// The part of <c>Windows.UI.Composition</c> the popup material uses, called through vtables: the compositor of the UI
 /// thread, a window's desktop target, sprite visuals, rounded rectangle clips, effect brushes and the host backdrop
 /// brush. The slots, ids and constants are in <see cref="CompositionSlots"/>, <see cref="CompositionIids"/>,
-/// <see cref="CompositionGuids"/> and <see cref="CompositionConstants"/>, which the ABI probe checks against the SDK headers.
+/// <see cref="CompositionGuids"/> and <see cref="CompositionConstants"/>, with the SDK headers' values.
 /// </summary>
 internal static unsafe class Composition
 {

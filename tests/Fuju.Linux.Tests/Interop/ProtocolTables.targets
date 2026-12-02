@@ -5,15 +5,15 @@
     wayland-scanner's own tables for the same pinned XML (tools/linux/wayland/protocols/, the extensions only: the
     core tables are libwayland-client's). wayland-scanner writes private-code C for each file, protocol_tables.c prints
     every message of every interface as ProtocolTables.g.cs, which ProtocolTableTests.cs compares
-    with the run-time tables. Needs wayland-scanner and cc; without them, or with
-    FujuSkipAbiProbe=true, the list is empty and the test fails saying so.
+    with the run-time tables. Needs wayland-scanner and cc; off Linux the list is empty and the test fails
+    saying so.
   -->
 
   <PropertyGroup>
     <_FujuTablesSource>$(MSBuildThisFileDirectory)protocol_tables.c</_FujuTablesSource>
     <_FujuTablesXmlDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', 'tools', 'linux', 'wayland', 'protocols'))</_FujuTablesXmlDir>
     <_FujuTablesRun>false</_FujuTablesRun>
-    <_FujuTablesRun Condition="'$(FujuSkipAbiProbe)' != 'true' and $([MSBuild]::IsOSPlatform('Linux'))">true</_FujuTablesRun>
+    <_FujuTablesRun Condition="$([MSBuild]::IsOSPlatform('Linux'))">true</_FujuTablesRun>
   </PropertyGroup>
 
   <ItemGroup>
