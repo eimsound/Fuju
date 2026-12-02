@@ -13,6 +13,7 @@ public sealed partial class SelectionAreaPage : Component
             Note("Text inside .SelectionArea() is one selection, in the order of the tree, copied with a line break between texts. Text in controls that take a press (buttons, links, check boxes) and in text boxes is not part of it, nor a block marked .SelectionArea(false)."),
             Example<Article>("selection-article", "An article", "Drag across the paragraphs; hold the pointer below the box to scroll it while selecting. The link and the button keep their clicks; the sponsored block is left out."),
             Example<Nested>("selection-nested", "A nested area", "The quotation is an area of its own: a selection made in it is separate from the one around it, which passes over it."),
+            Example<Joined>("selection-joined", "An area that joins the one around it", "The card is selectable wherever it is put: on the left it is an area of its own, on the right it is part of the page's area, so a drag runs from the text above it through it to the text below."),
             Example<Swatches>("selection-participant", "Something other than text", "Each colour chip takes part with .SelectionParticipant(...) and copies as its colour's code."),
             Example<Steps>("selection-content", "A container's own content", "Select the whole list and copy: it is copied as a Markdown list (with text/markdown for applications that take it); part of it copies as plain text."),
             Example<Conversation>("selection-list", "Through a long list", "Five hundred messages in a lazy list, which builds only those in view. Drag below the list to select while it scrolls, or select all: the copy has every message selected, including those not built."))
@@ -67,6 +68,27 @@ public sealed partial class SelectionAreaPage : Component
             .Gap(12)
             .AlignItems(Align.Stretch)
             .SelectionArea();
+    }
+
+    [Example]
+    public sealed partial class Joined : Component
+    {
+        private static Node Card() => Column(
+                Text("Release 2").FontWeight(600),
+                Text("Selection across paragraphs.").Wrap())
+            .Gap(4)
+            .Padding(12)
+            .Border(1, FluentColors.CardStrokeColorDefault)
+            .SelectionArea(SelectionAreaMode.Joined);
+
+        protected override Node Build() => Row(
+                Column(Text("On its own (no area around it):").Wrap(), Card()).Gap(12).AlignItems(Align.Stretch).Grow(),
+                Column(Text("Inside an area, before the card.").Wrap(), Card(), Text("And after it.").Wrap())
+                    .Gap(12)
+                    .AlignItems(Align.Stretch)
+                    .Grow()
+                    .SelectionArea())
+            .Gap(24);
     }
 
     [Example]
