@@ -82,6 +82,9 @@ public sealed class TrayIconTests
     public void TheDescriptionAndItsChangesReachThePlatformAndDisposalRemovesTheIcon()
     {
         using var platform = new TrayPlatform { IconPixels = new PixelSize(32, 32), IconScale = 2 };
+        // The first decode waits until the script has seen the icon without its image.
+        using var decoded = new ManualResetEventSlim();
+        ((FakeImageDecoder)platform.Inner.ImageDecoder!).Gate = decoded;
         MenuEntry[] menu = [MenuItem("Open", () => { }), MenuSeparator(), MenuItem("Quit", () => { })];
         MenuEntry[] other = [MenuItem("Show", () => { })];
         TrayIcon? icon = null;
@@ -100,6 +103,7 @@ public sealed class TrayIconTests
             Assert.AreSame(menu, fake.Menu, "the description, unchanged");
             Assert.IsTrue(fake.IsTemplate);
 
+            decoded.Set();
             WaitFor(p, () => fake.Images.Count == 1);
             Assert.IsTrue(icon!.IsShown);
             (DecodedImage? image, Size size) = fake.Images[0];
