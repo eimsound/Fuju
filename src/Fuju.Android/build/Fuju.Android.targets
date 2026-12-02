@@ -8,6 +8,9 @@
 
   <PropertyGroup>
     <FujuNativeRequired Condition="'$(FujuNativeRequired)' == ''">true</FujuNativeRequired>
+    <!-- The application's identity, from the properties the SDK documents for every system. -->
+    <ApplicationId Condition="'$(ApplicationId)' == '' and '$(FujuBundleIdentifier)' != ''">$(FujuBundleIdentifier)</ApplicationId>
+    <ApplicationTitle Condition="'$(ApplicationTitle)' == '' and '$(FujuAppName)' != ''">$(FujuAppName)</ApplicationTitle>
   </PropertyGroup>
 
   <ItemGroup>

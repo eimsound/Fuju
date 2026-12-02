@@ -22,6 +22,7 @@ public abstract class FujuActivity : global::Android.App.Activity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        RequestWindowFeature(WindowFeatures.NoTitle); // The application draws all of its window, title bar included.
 
         if (!OperatingSystem.IsAndroidVersionAtLeast(35))
         {
