@@ -132,8 +132,9 @@ struct LayerComposite {
     reserved1: u32,
 }
 
-// A path (see "Paths" below). The scene holds vertex_start where coverage_layer is and zero in coverage_offset;
-// the renderer's copy holds what PathCoverageLayout.WriteOffsets writes there.
+// A path (see "Paths" below). The scene holds piece_start where is_color is, vertex_start where coverage_layer is, and
+// paint_start and the word after it where coverage_offset is; the renderer's copy holds what
+// PathCoverageLayout.WriteOffsets writes there.
 struct PathFill {
     order: u32,
     clip: u32,
@@ -141,9 +142,9 @@ struct PathFill {
     reserved0: u32,           // the layer index in C#
     bounds: vec4<f32>,        // x, y, width, height: holds every triangle
     color: vec4<f32>,         // straight alpha
-    piece_start: u32,
-    coverage_layer: u32,      // the layer of the coverage texture holding the path
-    coverage_offset: vec2<f32>, // from a target pixel to its coverage texel
+    is_color: u32,            // 1: a colour path, whose picture the colour texture holds; 0: its coverage texture does
+    coverage_layer: u32,      // the layer of that texture holding the path
+    coverage_offset: vec2<f32>, // from a target pixel to the texel of that layer holding it
 }
 
 // Per-pass values, mirrored by Uniforms in src/Fuju.Web/Graphics/Shaders.cs. A pass draws into a target that
@@ -167,6 +168,23 @@ struct CompositeUniforms {
     reserved: u32,
 }
 
+// What a draw of the paths' blur and colour passes reads, mirrored by Fuju.Graphics.PathPaintUniforms, which documents
+// it. Laid out as std140 lays it out too (scalars, then vectors and arrays of vectors), for the WebGL 2 uniform block.
+struct PathPaintUniforms {
+    kind: u32,                // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 blur
+    stop_count: u32,
+    radius: i32,
+    layer: i32,
+    color: vec4<f32>,         // straight alpha
+    map0: vec4<f32>,
+    map1: vec4<f32>,          // the last coefficients of a radial map, then the range of t drawn
+    region: vec4<i32>,        // x, y, width, height
+    shift: vec4<f32>,
+    blur: vec4<f32>,          // sigma, the fraction of a texel the kernel is moved by
+    stop_offsets: array<vec4<f32>, 4>,
+    stop_colors: array<vec4<f32>, 16>,
+}
+
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
 
 // Group 1: what one batch reads besides the scene. Each pipeline's layout holds the bindings its entry points
@@ -184,6 +202,11 @@ struct CompositeUniforms {
 @group(1) @binding(5) var<uniform> composite_uniforms: CompositeUniforms;
 // The coverage of a frame's paths, one rectangle per path, in the layers of an array texture (see "Paths").
 @group(1) @binding(6) var coverage: texture_2d_array<f32>;
+// What a draw of the paths' blur and colour passes reads (one slot per draw), and the blurred silhouettes a shadow reads.
+@group(1) @binding(7) var<uniform> path_paint: PathPaintUniforms;
+@group(1) @binding(8) var blurred: texture_2d_array<f32>;
+// The premultiplied pictures of a frame's colour paths, laid out as the coverage is.
+@group(1) @binding(9) var path_colors: texture_2d_array<f32>;
 
 // A pixel whose centre lies this far inside an edge is fully covered; one this far outside is not covered
 // at all. Between the two, coverage is linear in the signed distance, which is exact for a straight edge
@@ -875,16 +898,32 @@ fn composite_fragment(input: CompositeVaryings) -> @location(0) vec4<f32> {
 // written (path_coverage_vertex, path_stencil_fragment); then a quad over the rectangle where the stencil is not
 // zero writes the piece's alpha over what the pieces before it wrote and zeroes the stencil for the next piece
 // (path_cover_vertex, path_cover_fragment). The pass resolves into its layer of the coverage texture: the mean of
-// each pixel's four samples. Then, in the scene's order, each path is drawn like a monochrome sprite over every
-// pixel its bounds touch, its coverage fetched texel for texel from coverage_layer at the pixel plus
-// coverage_offset (path_vertex, path_fragment).
+// each pixel's four samples. The same pass fills the silhouette of every piece of a colour path that casts a shadow,
+// with an alpha of 1.
+//
+// A colour path takes two more passes per layer (src/Fuju/Graphics/PathCoverageLayout.cs). The blur pass,
+// single-sampled into a layer of an R8 array texture, blurs each silhouette along its rows (path_cover_vertex,
+// path_blur_fragment). The colour pass, over a 4x multisampled RGBA8 target with the same stencil, resolved into a
+// layer of an RGBA8 array texture, draws each piece of each colour path in turn: its triangles into the stencil as
+// above, then each of its paints as a quad over the rectangle where the stencil is not zero (path_paint_fragment),
+// blended (One, OneMinusSrcAlpha), the last zeroing the stencil; a shadow is a quad without the stencil that blurs
+// the blurred silhouette along its columns. A fragment is computed once per pixel, at its centre, and written to the
+// samples the stencil lets through. Each draw reads its own slot of PathPaintUniforms (path_paint).
+//
+// Then, in the scene's order, each path is drawn like a sprite over every pixel its bounds touch, its coverage or its
+// premultiplied picture fetched texel for texel from coverage_layer at the pixel plus coverage_offset (path_vertex,
+// path_fragment); the picture is multiplied by the path's alpha.
 //
 // Where Fuju.metal passes the piece's alpha in PathUniforms, the web renderers set it as the blend constant:
 // path_cover_fragment writes 1 and the pipeline blends with (Constant, OneMinusConstant), which is the same
-// alpha + coverage (1 - alpha) without a uniform slot per piece. The coverage pass's target size is the pass's
-// Uniforms.viewport, with origin zero.
+// alpha + coverage (1 - alpha) without a uniform slot per piece. The target size of the coverage and colour passes
+// is the pass's Uniforms.viewport, with origin zero.
+//
+// The blur and paint fragments take the texel from the position builtin, unlike the fragment stages of the scene:
+// the WebGL 2 renderer draws every path pass with its rows stored as WebGPU stores them (see path_coverage_vertex),
+// so gl_FragCoord, counted from the first row stored, names the texel of the layout in both APIs.
 
-// The triangles' points, in texels of the coverage target. The WebGL 2 renderer passes a negative viewport
+// The triangles' points, in texels of the coverage or colour target. The WebGL 2 renderer passes a negative viewport
 // height and an origin at the bottom (see WebGlRenderer.DrawPaths), so that GL stores the target's rows in the
 // order WebGPU does and path_fragment reads both alike.
 @vertex
@@ -908,6 +947,108 @@ fn path_cover_vertex(@builtin(vertex_index) vertex_id: u32) -> @builtin(position
 @fragment
 fn path_cover_fragment() -> @location(0) vec4<f32> {
     return vec4<f32>(1.0);
+}
+
+fn path_region_contains(p: vec2<i32>) -> bool {
+    let r = path_paint.region;
+    return p.x >= r.x && p.x < r.x + r.z && p.y >= r.y && p.y < r.y + r.w;
+}
+
+// A weight of a blur's kernel before it is divided by their sum.
+fn path_blur_weight(k: i32, fraction: f32, sigma: f32) -> f32 {
+    let d = f32(k) - fraction;
+    return exp(d * d * (-0.5 / (sigma * sigma)));
+}
+
+fn path_stop_offset(i: i32) -> f32 {
+    return path_paint.stop_offsets[i / 4][i % 4];
+}
+
+// The colour of a gradient's stops at t, straight alpha.
+fn path_stops_at(t: f32) -> vec4<f32> {
+    let last = i32(path_paint.stop_count) - 1;
+    if (last < 0) {
+        return vec4<f32>(0.0);
+    }
+    if (t <= path_stop_offset(0)) {
+        return path_paint.stop_colors[0];
+    }
+    if (t >= path_stop_offset(last)) {
+        return path_paint.stop_colors[last];
+    }
+    var i = 0;
+    while (i + 1 <= last && path_stop_offset(i + 1) <= t) {
+        i++;
+    }
+    if (i >= last) {
+        return path_paint.stop_colors[last];
+    }
+    let lo = path_stop_offset(i);
+    let span = path_stop_offset(i + 1) - lo;
+    if (span <= 1e-6) {
+        return path_paint.stop_colors[i + 1];
+    }
+    return mix(path_paint.stop_colors[i], path_paint.stop_colors[i + 1], (t - lo) / span);
+}
+
+// The blur pass: a silhouette blurred along its rows.
+@fragment
+fn path_blur_fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    let p = vec2<i32>(floor(position.xy));
+    var sum = 0.0;
+    var total = 0.0;
+    for (var k = -path_paint.radius; k <= path_paint.radius; k++) {
+        let w = path_blur_weight(k, path_paint.blur.y, path_paint.blur.x);
+        total += w;
+        let q = vec2<i32>(p.x - k, p.y);
+        if (path_region_contains(q) && textureLoad(coverage, q, path_paint.layer, 0).r > 0.0) {
+            sum += w;
+        }
+    }
+    return vec4<f32>(select(0.0, sum / total, total > 0.0));
+}
+
+// A paint or a shadow of the colour pass, premultiplied.
+@fragment
+fn path_paint_fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    if (path_paint.kind == 3u) {
+        let p = vec2<i32>(floor(position.xy)) + vec2<i32>(path_paint.shift.xy);
+        var sum = 0.0;
+        var total = 0.0;
+        for (var k = -path_paint.radius; k <= path_paint.radius; k++) {
+            let w = path_blur_weight(k, path_paint.blur.y, path_paint.blur.x);
+            total += w;
+            let q = vec2<i32>(p.x, p.y - k);
+            if (path_region_contains(q)) {
+                sum += w * textureLoad(blurred, q, path_paint.layer, 0).r;
+            }
+        }
+        var a = select(0.0, sum / total, total > 0.0);
+        if (a <= 1e-4) {
+            discard;
+        }
+        a = min(a, 1.0) * path_paint.color.a;
+        return vec4<f32>(path_paint.color.rgb * a, a);
+    }
+
+    var c = path_paint.color;
+    if (path_paint.kind != 0u) {
+        let p = position.xy;
+        var t: f32;
+        if (path_paint.kind == 1u) {
+            t = path_paint.map0.x * p.x + path_paint.map0.y * p.y + path_paint.map0.z;
+        } else {
+            let g = vec2<f32>(path_paint.map0.x * p.x + path_paint.map0.z * p.y + path_paint.map1.x,
+                path_paint.map0.y * p.x + path_paint.map0.w * p.y + path_paint.map1.y);
+            t = length(g);
+        }
+        if (t < path_paint.map1.z || t >= path_paint.map1.w) {
+            discard;
+        }
+        let stop = path_stops_at(t);
+        c = vec4<f32>(stop.rgb, stop.a * c.a);
+    }
+    return vec4<f32>(c.rgb * c.a, c.a);
 }
 
 struct PathVaryings {
@@ -943,11 +1084,18 @@ fn path_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) i
 @fragment
 fn path_fragment(input: PathVaryings) -> @location(0) vec4<f32> {
     let path = read_path(input.path);
-    let last = vec2<f32>(textureDimensions(coverage, 0)) - 1.0;
-    let layer = min(path.coverage_layer, textureNumLayers(coverage) - 1u);
-    var alpha = path.color.a * textureLoad(coverage, vec2<i32>(clamp(floor(input.texel), vec2<f32>(0.0), last)), layer, 0).r;
+    var alpha = path.color.a;
     if (input.rounded_clip != 0u) {
         alpha *= clip_coverage(input.pixel, read_clip(input.rounded_clip));
     }
+    if (path.is_color != 0u) {
+        let last = vec2<f32>(textureDimensions(path_colors, 0)) - 1.0;
+        let layer = min(path.coverage_layer, textureNumLayers(path_colors) - 1u);
+        return textureLoad(path_colors, vec2<i32>(clamp(floor(input.texel), vec2<f32>(0.0), last)), layer, 0) * alpha;
+    }
+
+    let last = vec2<f32>(textureDimensions(coverage, 0)) - 1.0;
+    let layer = min(path.coverage_layer, textureNumLayers(coverage) - 1u);
+    alpha *= textureLoad(coverage, vec2<i32>(clamp(floor(input.texel), vec2<f32>(0.0), last)), layer, 0).r;
     return vec4<f32>(path.color.rgb * alpha, alpha);
 }

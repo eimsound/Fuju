@@ -151,7 +151,7 @@ fn read_path(index: u32) -> PathFill {
     p.bounds = bitcast<vec4<f32>>(textureLoad(paths, texel_position(base + 1u), 0));
     p.color = bitcast<vec4<f32>>(textureLoad(paths, texel_position(base + 2u), 0));
     let tail = textureLoad(paths, texel_position(base + 3u), 0);
-    p.piece_start = tail.x;
+    p.is_color = tail.x;
     p.coverage_layer = tail.y;
     p.coverage_offset = bitcast<vec2<f32>>(tail.zw);
     return p;

@@ -103,6 +103,8 @@ try
         ("PathStencilFragmentGlsl", texturePath, "path_stencil_fragment", ".frag"),
         ("PathCoverVertexGlsl", texturePath, "path_cover_vertex", ".vert"),
         ("PathCoverFragmentGlsl", texturePath, "path_cover_fragment", ".frag"),
+        ("PathBlurFragmentGlsl", texturePath, "path_blur_fragment", ".frag"),
+        ("PathPaintFragmentGlsl", texturePath, "path_paint_fragment", ".frag"),
         ("FullscreenVertexGlsl", blurPath, "fullscreen_vertex", ".vert"),
         ("BlurFragmentGlsl", blurPath, "blur_fragment", ".frag"),
         ("DownsampleFragmentGlsl", blurPath, "downsample_fragment", ".frag"),

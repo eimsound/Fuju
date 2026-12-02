@@ -82,6 +82,7 @@ internal static unsafe class Gl
     public const uint ONE_MINUS_CONSTANT_COLOR = 0x8002;
     public const uint ARRAY_BUFFER = 0x8892;
     public const uint FLOAT = 0x1406;
+    public const uint UNIFORM_BUFFER_OFFSET_ALIGNMENT = 0x8A34;
 
     [DllImport(Lib)] public static extern uint glCreateShader(uint type);
     [DllImport(Lib)] public static extern void glShaderSource(uint shader, int count, byte** strings, int* lengths);
@@ -108,6 +109,7 @@ internal static unsafe class Gl
     [DllImport(Lib)] public static extern void glBufferData(uint target, nint size, void* data, uint usage);
     [DllImport(Lib)] public static extern void glBufferSubData(uint target, nint offset, nint size, void* data);
     [DllImport(Lib)] public static extern void glBindBufferBase(uint target, uint index, uint buffer);
+    [DllImport(Lib)] public static extern void glBindBufferRange(uint target, uint index, uint buffer, nint offset, nint size);
 
     [DllImport(Lib)] public static extern void glGenTextures(int n, uint* textures);
     [DllImport(Lib)] public static extern void glDeleteTextures(int n, uint* textures);

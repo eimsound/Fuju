@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Fuju.Graphics;
 using Fuju.Interop.WebGpu;
 using Fuju.Web.Interop;
 using static Fuju.Interop.WebGpu.WebGpuApi;
@@ -75,8 +76,14 @@ internal sealed class WebGpuDevice : IDisposable
     /// <summary>Group 1 of the composite pipeline: the sampler, the layer texture, the backdrop and the composite uniforms (dynamic offset).</summary>
     public WGPUBindGroupLayout CompositeLayout { get; private set; }
 
-    /// <summary>Group 1 of the path pipeline: the coverage array texture.</summary>
+    /// <summary>Group 1 of the path pipeline: the coverage and colour array textures.</summary>
     public WGPUBindGroupLayout PathLayout { get; private set; }
+
+    /// <summary>Group 1 of the paths' blur pipeline: the coverage array texture and the paint uniforms (dynamic offset).</summary>
+    public WGPUBindGroupLayout PathBlurLayout { get; private set; }
+
+    /// <summary>Group 1 of the paths' paint pipelines: the paint uniforms (dynamic offset) and the blur array texture.</summary>
+    public WGPUBindGroupLayout PathPaintLayout { get; private set; }
 
     /// <summary>Group 0 of the blur and downsampling pipelines: their uniforms (dynamic offset), the source and the sampler.</summary>
     public WGPUBindGroupLayout BlurLayout { get; private set; }
@@ -119,6 +126,27 @@ internal sealed class WebGpuDevice : IDisposable
 
     /// <summary>The coverage pass's quad that writes a piece's alpha (the blend constant) where the stencil is not zero.</summary>
     public WGPURenderPipeline PathCoverPipeline { get; private set; }
+
+    /// <summary>The blur pass's quad that blurs a silhouette along its rows, single-sampled and unblended.</summary>
+    public WGPURenderPipeline PathBlurPipeline { get; private set; }
+
+    /// <summary>The colour pass's fill of a piece's triangles into the stencil by the non-zero rule, writing no colour.</summary>
+    public WGPURenderPipeline PathColorNonZeroPipeline { get; private set; }
+
+    /// <summary>The colour pass's fill of a piece's triangles into the stencil by the even-odd rule, writing no colour.</summary>
+    public WGPURenderPipeline PathColorEvenOddPipeline { get; private set; }
+
+    /// <summary>The colour pass's quad that zeroes the stencil where it is not zero, writing no colour.</summary>
+    public WGPURenderPipeline PathColorResetPipeline { get; private set; }
+
+    /// <summary>The colour pass's quad of a paint where the stencil is not zero, blended premultiplied, zeroing the stencil there.</summary>
+    public WGPURenderPipeline PathPaintPipeline { get; private set; }
+
+    /// <summary>The colour pass's quad of a paint where the stencil is not zero, blended premultiplied, keeping the stencil.</summary>
+    public WGPURenderPipeline PathPaintKeepPipeline { get; private set; }
+
+    /// <summary>The colour pass's quad of a shadow, blended premultiplied, without the stencil.</summary>
+    public WGPURenderPipeline PathShadowPipeline { get; private set; }
 
     /// <summary>One pass of the separable Gaussian, into a target of <see cref="Format"/>.</summary>
     public WGPURenderPipeline BlurPipeline { get; private set; }
@@ -289,9 +317,17 @@ internal sealed class WebGpuDevice : IDisposable
         entries[1] = SamplerEntry(2);
         ImageLayout = CreateLayout(device, entries, 2);
 
-        entries[0] = TextureEntry(6, WGPUTextureSampleType.UnfilterableFloat);
-        entries[0].Texture.ViewDimension = WGPUTextureViewDimension.D2Array;
-        PathLayout = CreateLayout(device, entries, 1);
+        entries[0] = ArrayTextureEntry(6);
+        entries[1] = ArrayTextureEntry(9);
+        PathLayout = CreateLayout(device, entries, 2);
+
+        entries[0] = ArrayTextureEntry(6);
+        entries[1] = UniformEntry(7, sizeof(PathPaintUniforms));
+        PathBlurLayout = CreateLayout(device, entries, 2);
+
+        entries[0] = UniformEntry(7, sizeof(PathPaintUniforms));
+        entries[1] = ArrayTextureEntry(8);
+        PathPaintLayout = CreateLayout(device, entries, 2);
 
         entries[0] = SamplerEntry(2);
         entries[1] = TextureEntry(3, WGPUTextureSampleType.UnfilterableFloat);
@@ -331,6 +367,10 @@ internal sealed class WebGpuDevice : IDisposable
         WGPUPipelineLayout compositeLayout = CreatePipelineLayout(device, layouts, 2);
         layouts[1] = PathLayout;
         WGPUPipelineLayout pathLayout = CreatePipelineLayout(device, layouts, 2);
+        layouts[1] = PathBlurLayout;
+        WGPUPipelineLayout pathBlurLayout = CreatePipelineLayout(device, layouts, 2);
+        layouts[1] = PathPaintLayout;
+        WGPUPipelineLayout pathPaintLayout = CreatePipelineLayout(device, layouts, 2);
         QuadPipeline = CreatePipeline(device, module, sceneOnly, "quad_vertex"u8, "quad_fragment"u8, Format, blend: true, WGPUPrimitiveTopology.TriangleStrip);
         MonoSpritePipeline = CreatePipeline(device, module, maskLayout, "mono_sprite_vertex"u8, "mono_sprite_fragment"u8, Format, blend: true, WGPUPrimitiveTopology.TriangleStrip);
         ShadowPipeline = CreatePipeline(device, module, sceneOnly, "shadow_vertex"u8, "shadow_fragment"u8, Format, blend: true, WGPUPrimitiveTopology.TriangleStrip);
@@ -338,14 +378,14 @@ internal sealed class WebGpuDevice : IDisposable
         PolySpritePipeline = CreatePipeline(device, module, imageLayout, "poly_sprite_vertex"u8, "poly_sprite_fragment"u8, Format, blend: true, WGPUPrimitiveTopology.TriangleStrip);
         CompositePipeline = CreatePipeline(device, module, compositeLayout, "composite_vertex"u8, "composite_fragment"u8, Format, blend: true, WGPUPrimitiveTopology.TriangleStrip);
         PathPipeline = CreatePipeline(device, module, pathLayout, "path_vertex"u8, "path_fragment"u8, Format, blend: true, WGPUPrimitiveTopology.TriangleStrip);
-        PathNonZeroPipeline = CreateCoveragePipeline(device, module, sceneOnly, cover: false, WGPUStencilOperation.IncrementWrap, WGPUStencilOperation.DecrementWrap);
-        PathEvenOddPipeline = CreateCoveragePipeline(device, module, sceneOnly, cover: false, WGPUStencilOperation.Invert, WGPUStencilOperation.Invert);
-        PathCoverPipeline = CreateCoveragePipeline(device, module, sceneOnly, cover: true, WGPUStencilOperation.Zero, WGPUStencilOperation.Zero);
+        CreatePathPipelines(device, module, sceneOnly, pathBlurLayout, pathPaintLayout);
         wgpuPipelineLayoutRelease(sceneOnly);
         wgpuPipelineLayoutRelease(maskLayout);
         wgpuPipelineLayoutRelease(imageLayout);
         wgpuPipelineLayoutRelease(compositeLayout);
         wgpuPipelineLayoutRelease(pathLayout);
+        wgpuPipelineLayoutRelease(pathBlurLayout);
+        wgpuPipelineLayoutRelease(pathPaintLayout);
         wgpuShaderModuleRelease(module);
 
         WGPUShaderModule blur = CreateModule(device, Shaders.BlurWgsl);
@@ -380,6 +420,13 @@ internal sealed class WebGpuDevice : IDisposable
         entry.Visibility = WGPUShaderStage.Fragment;
         entry.Texture.SampleType = type;
         entry.Texture.ViewDimension = WGPUTextureViewDimension.D2;
+        return entry;
+    }
+
+    private static WGPUBindGroupLayoutEntry ArrayTextureEntry(uint binding)
+    {
+        WGPUBindGroupLayoutEntry entry = TextureEntry(binding, WGPUTextureSampleType.UnfilterableFloat);
+        entry.Texture.ViewDimension = WGPUTextureViewDimension.D2Array;
         return entry;
     }
 
@@ -464,30 +511,82 @@ internal sealed class WebGpuDevice : IDisposable
     }
 
     /// <summary>
-    /// A pipeline of the paths' coverage pass: an R8 target with an 8-bit stencil, four samples per pixel, no culling.
-    /// The stencil fills (<paramref name="cover"/> false) draw a piece's triangles from the vertex buffer of points with
-    /// no colour written, compare Always, applying <paramref name="front"/> under front faces and
-    /// <paramref name="back"/> under back faces. The cover quad passes where the stencil is not zero, applies
-    /// <paramref name="front"/> (Zero) there, and blends one with (Constant, OneMinusConstant): the piece's alpha,
-    /// set as the blend constant, over what the pieces before it wrote.
+    /// The pipelines of the paths' passes (see "Paths" in <c>fuju_common.wgsl</c>). The coverage pass draws into an R8
+    /// target, the colour pass into an RGBA8 one, both with four samples per pixel and an 8-bit stencil; the blur pass
+    /// into a single-sampled R8 target without one.
     /// </summary>
-    private static unsafe WGPURenderPipeline CreateCoveragePipeline(WGPUDevice device, WGPUShaderModule module, WGPUPipelineLayout layout,
-        bool cover, WGPUStencilOperation front, WGPUStencilOperation back)
+    private unsafe void CreatePathPipelines(WGPUDevice device, WGPUShaderModule module, WGPUPipelineLayout sceneOnly,
+        WGPUPipelineLayout blurLayout, WGPUPipelineLayout paintLayout)
+    {
+        const WGPUTextureFormat r8 = WGPUTextureFormat.R8Unorm, rgba8 = WGPUTextureFormat.RGBA8Unorm;
+        const int samples = Shaders.PathSampleCount;
+        ReadOnlySpan<byte> points = "path_coverage_vertex"u8, quad = "path_cover_vertex"u8, stencil = "path_stencil_fragment"u8;
+        PathNonZeroPipeline = CreatePathPipeline(device, module, sceneOnly, points, stencil, r8, PathBlend.NoWrite, samples,
+            WGPUCompareFunction.Always, WGPUStencilOperation.IncrementWrap, WGPUStencilOperation.DecrementWrap);
+        PathEvenOddPipeline = CreatePathPipeline(device, module, sceneOnly, points, stencil, r8, PathBlend.NoWrite, samples,
+            WGPUCompareFunction.Always, WGPUStencilOperation.Invert, WGPUStencilOperation.Invert);
+        PathCoverPipeline = CreatePathPipeline(device, module, sceneOnly, quad, "path_cover_fragment"u8, r8, PathBlend.Constant, samples,
+            WGPUCompareFunction.NotEqual, WGPUStencilOperation.Zero, WGPUStencilOperation.Zero);
+        PathBlurPipeline = CreatePathPipeline(device, module, blurLayout, quad, "path_blur_fragment"u8, r8, PathBlend.None, 1,
+            WGPUCompareFunction.Always, WGPUStencilOperation.Keep, WGPUStencilOperation.Keep);
+        PathColorNonZeroPipeline = CreatePathPipeline(device, module, sceneOnly, points, stencil, rgba8, PathBlend.NoWrite, samples,
+            WGPUCompareFunction.Always, WGPUStencilOperation.IncrementWrap, WGPUStencilOperation.DecrementWrap);
+        PathColorEvenOddPipeline = CreatePathPipeline(device, module, sceneOnly, points, stencil, rgba8, PathBlend.NoWrite, samples,
+            WGPUCompareFunction.Always, WGPUStencilOperation.Invert, WGPUStencilOperation.Invert);
+        PathColorResetPipeline = CreatePathPipeline(device, module, sceneOnly, quad, stencil, rgba8, PathBlend.NoWrite, samples,
+            WGPUCompareFunction.NotEqual, WGPUStencilOperation.Zero, WGPUStencilOperation.Zero);
+        PathPaintPipeline = CreatePathPipeline(device, module, paintLayout, quad, "path_paint_fragment"u8, rgba8, PathBlend.Premultiplied, samples,
+            WGPUCompareFunction.NotEqual, WGPUStencilOperation.Zero, WGPUStencilOperation.Zero);
+        PathPaintKeepPipeline = CreatePathPipeline(device, module, paintLayout, quad, "path_paint_fragment"u8, rgba8, PathBlend.Premultiplied, samples,
+            WGPUCompareFunction.NotEqual, WGPUStencilOperation.Keep, WGPUStencilOperation.Keep);
+        PathShadowPipeline = CreatePathPipeline(device, module, paintLayout, quad, "path_paint_fragment"u8, rgba8, PathBlend.Premultiplied, samples,
+            WGPUCompareFunction.Always, WGPUStencilOperation.Keep, WGPUStencilOperation.Keep);
+    }
+
+    /// <summary>How a pipeline of the path passes writes its target.</summary>
+    private enum PathBlend
+    {
+        /// <summary>Replaces it.</summary>
+        None,
+
+        /// <summary>Writes no colour: only the stencil changes.</summary>
+        NoWrite,
+
+        /// <summary>
+        /// The blend constant over what is there, (Constant, OneMinusConstant): one written by the fragment, scaled by a
+        /// piece's alpha set as the blend constant, over what the pieces before it wrote.
+        /// </summary>
+        Constant,
+
+        /// <summary>Premultiplied colour over what is there, (One, OneMinusSrcAlpha).</summary>
+        Premultiplied,
+    }
+
+    /// <summary>
+    /// A pipeline of the path passes, with no culling. With <paramref name="vertex"/> <c>path_coverage_vertex</c> it draws
+    /// a piece's triangles from the vertex buffer of points; otherwise a quad over the whole target, which the scissor
+    /// keeps to one rectangle. A multisampled pipeline has an 8-bit stencil, compared with <paramref name="compare"/>,
+    /// applying <paramref name="front"/> under front faces and <paramref name="back"/> under back faces where it passes;
+    /// a single-sampled one has none.
+    /// </summary>
+    private static unsafe WGPURenderPipeline CreatePathPipeline(WGPUDevice device, WGPUShaderModule module, WGPUPipelineLayout layout,
+        ReadOnlySpan<byte> vertex, ReadOnlySpan<byte> fragment, WGPUTextureFormat format, PathBlend blend, int samples,
+        WGPUCompareFunction compare, WGPUStencilOperation front, WGPUStencilOperation back)
     {
         WGPUBlendState blendState = default;
         blendState.Color.Operation = WGPUBlendOperation.Add;
-        blendState.Color.SrcFactor = WGPUBlendFactor.Constant;
-        blendState.Color.DstFactor = WGPUBlendFactor.OneMinusConstant;
+        blendState.Color.SrcFactor = blend == PathBlend.Constant ? WGPUBlendFactor.Constant : WGPUBlendFactor.One;
+        blendState.Color.DstFactor = blend == PathBlend.Constant ? WGPUBlendFactor.OneMinusConstant : WGPUBlendFactor.OneMinusSrcAlpha;
         blendState.Alpha = blendState.Color;
 
         WGPUColorTargetState target = default;
-        target.Format = WGPUTextureFormat.R8Unorm;
-        target.Blend = cover ? &blendState : null;
-        target.WriteMask = cover ? WGPUColorWriteMask.All : WGPUColorWriteMask.None;
+        target.Format = format;
+        target.Blend = blend is PathBlend.Constant or PathBlend.Premultiplied ? &blendState : null;
+        target.WriteMask = blend == PathBlend.NoWrite ? WGPUColorWriteMask.None : WGPUColorWriteMask.All;
 
         WGPUFragmentState fragmentState = default;
         fragmentState.Module = module;
-        fragmentState.EntryPoint = WGPUStringView.Literal(cover ? "path_cover_fragment"u8 : "path_stencil_fragment"u8);
+        fragmentState.EntryPoint = WGPUStringView.Literal(fragment);
         fragmentState.TargetCount = 1;
         fragmentState.Targets = &target;
 
@@ -503,7 +602,7 @@ internal sealed class WebGpuDevice : IDisposable
         WGPUDepthStencilState stencil = default;
         stencil.Format = WGPUTextureFormat.Stencil8;
         stencil.DepthWriteEnabled = WGPUOptionalBool.False;
-        stencil.StencilFront.Compare = stencil.StencilBack.Compare = cover ? WGPUCompareFunction.NotEqual : WGPUCompareFunction.Always;
+        stencil.StencilFront.Compare = stencil.StencilBack.Compare = compare;
         stencil.StencilFront.FailOp = stencil.StencilBack.FailOp = WGPUStencilOperation.Keep;
         stencil.StencilFront.DepthFailOp = stencil.StencilBack.DepthFailOp = WGPUStencilOperation.Keep;
         stencil.StencilFront.PassOp = front;
@@ -514,22 +613,21 @@ internal sealed class WebGpuDevice : IDisposable
         WGPURenderPipelineDescriptor descriptor = default;
         descriptor.Layout = layout;
         descriptor.Vertex.Module = module;
-        if (cover)
+        descriptor.Vertex.EntryPoint = WGPUStringView.Literal(vertex);
+        if (vertex.SequenceEqual("path_coverage_vertex"u8))
         {
-            descriptor.Vertex.EntryPoint = WGPUStringView.Literal("path_cover_vertex"u8);
-            descriptor.Primitive.Topology = WGPUPrimitiveTopology.TriangleStrip;
-        }
-        else
-        {
-            descriptor.Vertex.EntryPoint = WGPUStringView.Literal("path_coverage_vertex"u8);
             descriptor.Vertex.BufferCount = 1;
             descriptor.Vertex.Buffers = &points;
             descriptor.Primitive.Topology = WGPUPrimitiveTopology.TriangleList;
         }
+        else
+        {
+            descriptor.Primitive.Topology = WGPUPrimitiveTopology.TriangleStrip;
+        }
         descriptor.Primitive.FrontFace = WGPUFrontFace.CCW;
         descriptor.Primitive.CullMode = WGPUCullMode.None;
-        descriptor.DepthStencil = &stencil;
-        descriptor.Multisample.Count = Shaders.PathSampleCount;
+        descriptor.DepthStencil = samples > 1 ? &stencil : null;
+        descriptor.Multisample.Count = (uint)samples;
         descriptor.Multisample.Mask = 0xFFFFFFFF;
         descriptor.Fragment = &fragmentState;
         return wgpuDeviceCreateRenderPipeline(device, &descriptor);
@@ -557,6 +655,13 @@ internal sealed class WebGpuDevice : IDisposable
         Release(PathNonZeroPipeline);
         Release(PathEvenOddPipeline);
         Release(PathCoverPipeline);
+        Release(PathBlurPipeline);
+        Release(PathColorNonZeroPipeline);
+        Release(PathColorEvenOddPipeline);
+        Release(PathColorResetPipeline);
+        Release(PathPaintPipeline);
+        Release(PathPaintKeepPipeline);
+        Release(PathShadowPipeline);
         Release(BlurPipeline);
         Release(DownsamplePipeline);
         Release(MipmapRgbaPipeline);
@@ -568,6 +673,8 @@ internal sealed class WebGpuDevice : IDisposable
         Release(ImageLayout);
         Release(CompositeLayout);
         Release(PathLayout);
+        Release(PathBlurLayout);
+        Release(PathPaintLayout);
         Release(BlurLayout);
         Release(ReadbackLayout);
         Release(YuvLayout);
@@ -576,8 +683,11 @@ internal sealed class WebGpuDevice : IDisposable
         if (!Device.IsNull) wgpuDeviceRelease(Device);
         QuadPipeline = MonoSpritePipeline = ShadowPipeline = UnderlinePipeline = PolySpritePipeline = CompositePipeline = default;
         PathPipeline = PathNonZeroPipeline = PathEvenOddPipeline = PathCoverPipeline = default;
+        PathBlurPipeline = PathColorNonZeroPipeline = PathColorEvenOddPipeline = PathColorResetPipeline = default;
+        PathPaintPipeline = PathPaintKeepPipeline = PathShadowPipeline = default;
         BlurPipeline = DownsamplePipeline = MipmapRgbaPipeline = MipmapAlphaPipeline = ReadbackPipeline = YuvPipeline = default;
-        SceneLayout = MaskLayout = ImageLayout = CompositeLayout = PathLayout = BlurLayout = ReadbackLayout = YuvLayout = default;
+        SceneLayout = MaskLayout = ImageLayout = CompositeLayout = PathLayout = PathBlurLayout = PathPaintLayout = default;
+        BlurLayout = ReadbackLayout = YuvLayout = default;
         LinearSampler = default;
         Queue = default;
         Device = default;

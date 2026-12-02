@@ -36,8 +36,10 @@ namespace Fuju.Web.Graphics.WebGl;
 /// </para>
 /// <para>
 /// <b>Paths</b> follow <c>shaders/metal/PORTING.md</c>: before the frame's other passes, the pieces of each path
-/// are filled with four samples per pixel through the stencil and resolved into the layers of an R8 array texture
-/// (<c>WebGlRenderer.Paths.cs</c>); the path batches then read that texture in the scene's order.
+/// are filled with four samples per pixel through the stencil and resolved into the layers of an R8 array texture, the
+/// silhouettes of shadows are blurred into the layers of another, and the pictures of colour paths are painted with four
+/// samples per pixel through the same stencil and resolved into the layers of an RGBA8 array texture
+/// (<c>WebGlRenderer.Paths.cs</c>); the path batches then read those textures in the scene's order.
 /// </para>
 /// <para>
 /// <b>Context loss.</b> When the browser loses the context (<c>webglcontextlost</c>, or <c>WEBGL_lose_context</c>),
@@ -52,7 +54,7 @@ namespace Fuju.Web.Graphics.WebGl;
 internal sealed unsafe partial class WebGlRenderer : IRenderer
 {
     // Texture units: the instance arrays (group 0, bindings 1 to 7) on units 0 to 6, then what one batch reads; the
-    // paths' instance array and coverage texture on units 9 and 10 (WebGlRenderer.Paths.cs).
+    // paths' instance array and their coverage, blur and colour textures on units 9 to 12 (WebGlRenderer.Paths.cs).
     private const uint UnitQuads = 0;
     private const uint UnitSprites = 1;
     private const uint UnitClips = 2;
@@ -68,6 +70,7 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
     private const uint BlockComposite = 1;
     private const uint BlockBlur = 2;
     private const uint BlockYuv = 3;
+    private const uint BlockPathPaint = 4; // one draw's slot of the paths' paint uniforms (WebGlRenderer.Paths.cs)
 
     /// <summary>Offscreen targets are rounded up to a multiple of this, so that sizes repeat from frame to frame.</summary>
     private const int TargetGranularity = 64;
@@ -722,6 +725,8 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
             BindSampler(program, "_group_1_binding_3_fs\0"u8, UnitImage);
             BindSampler(program, "_group_1_binding_4_fs\0"u8, UnitBackdrop);
             BindSampler(program, "_group_1_binding_6_fs\0"u8, UnitCoverage);
+            BindSampler(program, "_group_1_binding_8_fs\0"u8, UnitPathBlur);
+            BindSampler(program, "_group_1_binding_9_fs\0"u8, UnitPathColor);
         }
         else
         {
@@ -765,7 +770,8 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
             int length;
             glGetActiveUniformBlockName(program, i, 128, &length, name);
             var text = new ReadOnlySpan<byte>(name, length);
-            uint binding = text.StartsWith("CompositeUniforms_"u8) ? BlockComposite
+            uint binding = text.StartsWith("PathPaintUniforms_"u8) ? BlockPathPaint
+                : text.StartsWith("CompositeUniforms_"u8) ? BlockComposite
                 : text.StartsWith("BlurUniforms_"u8) ? BlockBlur
                 : text.StartsWith("YuvUniforms_"u8) ? BlockYuv
                 : text.StartsWith("Uniforms_"u8) ? BlockUniforms
@@ -1160,6 +1166,8 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
                         continue;
                     glActiveTexture(TEXTURE0 + UnitCoverage);
                     glBindTexture(TEXTURE_2D_ARRAY, _pathCoverage);
+                    glActiveTexture(TEXTURE0 + UnitPathColor);
+                    glBindTexture(TEXTURE_2D_ARRAY, _pathColor);
                     next = _pathProgram;
                     break;
 

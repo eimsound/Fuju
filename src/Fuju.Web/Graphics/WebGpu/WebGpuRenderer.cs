@@ -39,8 +39,10 @@ namespace Fuju.Web.Graphics.WebGpu;
 /// </para>
 /// <para>
 /// <b>Paths</b> follow <c>shaders/metal/PORTING.md</c>: before the frame's other passes, a coverage pass per layer of
-/// an R8 array texture fills each path's pieces with four samples per pixel through the stencil
-/// (<c>WebGpuRenderer.Paths.cs</c>); the path batches then read that texture in the scene's order.
+/// an R8 array texture fills each path's pieces with four samples per pixel through the stencil, a blur pass per layer
+/// blurs the silhouettes of shadows, and a colour pass per layer of an RGBA8 array texture paints the pictures of colour
+/// paths through the same stencil (<c>WebGpuRenderer.Paths.cs</c>); the path batches then read those textures in the
+/// scene's order.
 /// </para>
 /// <para>
 /// <b>Mipmaps.</b> WebGPU has no mipmap generation: after each update of a mipmapped texture, each level is drawn
@@ -1002,7 +1004,7 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         ReadOnlySpan<LayerInfo> layers = scene.Layers;
         int compositeCount = scene.LayerComposites.Length;
 
-        // Every pass, composite and blur pass of this frame has its own uniform slot; the coverage passes of paths share one.
+        // Every pass, composite and blur pass of this frame has its own uniform slot; the passes of paths share one.
         bool grown = EnsureRing(ref _passUniforms, layers.Length + 3, PassSlot);
         EnsureRing(ref _compositeUniforms, compositeCount + 1, CompositeSlot);
         EnsureRing(ref _blurUniforms, compositeCount * 3 + 2, BlurSlot);
