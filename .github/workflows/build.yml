@@ -71,3 +71,58 @@ jobs:
 
       - name: Delivery check
         run: sh tools/delivery/e2e-linux.sh
+
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: ./.github/actions/native
+        with:
+          target: x86_64-pc-windows-msvc
+
+      - name: Build
+        run: dotnet build Fuju.Windows.slnx
+
+      - name: Test
+        run: dotnet test --solution Fuju.Windows.slnx --no-build
+
+      - name: Delivery check
+        shell: pwsh
+        run: powershell -NoProfile -File tools\delivery\e2e-windows.ps1
+
+  macos:
+    name: macOS arm64
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: ./.github/actions/native
+        with:
+          target: aarch64-apple-darwin
+
+      - name: Build
+        run: dotnet build Fuju.slnx
+
+      - name: Test
+        run: dotnet test --solution Fuju.slnx --no-build
+
+      - name: Delivery check
+        run: sh tools/delivery/e2e-macos.sh
