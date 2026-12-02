@@ -1,7 +1,8 @@
-# Builds and tests Fuju on each system in parallel jobs: the system's solution and its tests under the JIT (on Linux and
-# Windows split into the core's tests, the platform's tests and the rest; on macOS the core's tests run only as Native
-# AOT, since they do not depend on the system and run under the JIT on the others), each job building what it runs; the
-# core's tests as a Native AOT executable (the form that ships); and the delivery check (tools/delivery/e2e-*), which
+# Builds and tests Fuju on each system in parallel jobs (on macOS in one job, as parts run at once): the system's solution
+# and its tests under the JIT (on Linux and Windows split into the core's tests, the platform's tests and the rest; on
+# macOS the core's tests run only as Native AOT, since they do not depend on the system and run under the JIT on the
+# others), each job building what it runs; the core's tests as a Native AOT executable (the form that ships); and the
+# delivery check (tools/delivery/e2e-*), which
 # packs the packages an application on the system uses and builds, tests, publishes, packages and launches an
 # application made from the template. Every job starts from the native library and from its own build output of the
 # last run on main (both cached), and rebuilds what changed since; each kind of cache is kept once (prune-caches). Each
@@ -259,15 +260,15 @@ jobs:
           save: true
           save-packages: ${{ matrix.part == 'other tests' }}
 
-  # On macOS the platform's tests run with the rest.
+  # macOS runners are few, so a run takes one: the platform's tests run with the rest, and the parts that the other
+  # systems run as jobs run here at once, each in a checkout of its own with its own build output: the rest in the job's
+  # checkout, the core's Native AOT tests in ../aot and the delivery check in ../delivery (worktrees of it). A part
+  # started in the background writes its output to $RUNNER_TEMP/<part>.log and its exit code to <part>.exit, and the
+  # step named after it waits for it and prints that output.
   macos:
-    name: macOS arm64, ${{ matrix.part }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [other tests, Native AOT tests, delivery check]
+    name: macOS arm64
     runs-on: xcode-27
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -282,70 +283,130 @@ jobs:
         with:
           target: aarch64-apple-darwin
 
+      - name: Make the checkouts of the Native AOT tests and the delivery check
+        run: |
+          for part in aot delivery; do
+            git worktree add -q --detach "${{ runner.workspace }}/$part" HEAD
+            cp -R native/out "${{ runner.workspace }}/$part/native/"
+          done
+
       - uses: ./.github/actions/build-cache
         with:
-          name: macos-arm64-${{ matrix.part }}
+          name: macos-arm64-other tests
 
-      # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
-      # project is not rebuilt.
-      # Other tests: the solution without the core's tests, which run as Native AOT.
+      - uses: ./.github/actions/build-cache
+        with:
+          name: macos-arm64-Native AOT tests
+          directory: ${{ runner.workspace }}/aot
+          packages: false
+
+      - uses: ./.github/actions/build-cache
+        with:
+          name: macos-arm64-delivery check
+          directory: ${{ runner.workspace }}/delivery
+          packages: false
+
+      # The notices check of the delivery check reads each crate's Cargo.toml and licence files from Cargo's registry,
+      # which a native library restored from the cache did not fill: fetched (with the sources fetch.sh adds, which
+      # cargo fetch needs) and kept between runs, while the native library's dependencies are unchanged, as those files
+      # only.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: crates
+        with:
+          path: ~/.cargo/registry/src
+          key: crate-licences-macos-${{ hashFiles('native/Cargo.lock', 'native/fetch.sh', 'native/patches/**') }}
+
+      - name: Fetch the native library's crates
+        if: steps.crates.outputs.cache-hit != 'true'
+        run: |
+          sh native/fetch.sh
+          (cd native && cargo fetch --locked)
+          find ~/.cargo/registry/src -mindepth 3 -maxdepth 3 -type d -exec rm -rf {} +
+
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.crates.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cargo/registry/src
+          key: ${{ steps.crates.outputs.cache-primary-key }}
+
+      - uses: ./.github/actions/prune-caches
+        if: steps.crates.outputs.cache-hit != 'true'
+        with:
+          prefix: crate-licences-macos-
+          keep: ${{ steps.crates.outputs.cache-primary-key }}
+
+      # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
+      # come only from the packed feed), instead of downloading them all again. The commit stays out of the assemblies
+      # of the core's tests (their informational version, the SDK's source link), so that an unchanged project is not
+      # rebuilt.
+      - name: Start the delivery check and the Native AOT build of the core's tests
+        run: |
+          start() {
+            part=$1 directory=$2; shift 2
+            (from=$(date +%s); status=0; cd "$directory" && "$@" || status=$?
+              echo "($(( $(date +%s) - from )) s)"; echo $status > "$RUNNER_TEMP/$part.exit") \
+              > "$RUNNER_TEMP/$part.log" 2>&1 < /dev/null &
+          }
+          start delivery "${{ runner.workspace }}/delivery" \
+            env NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
+          start aot "${{ runner.workspace }}/aot" \
+            env IncludeSourceRevisionInInformationalVersion=false EnableSourceLink=false \
+            dotnet publish tests/Fuju.Tests -c Release -r osx-arm64
+
+      # The solution without the core's tests, which run as Native AOT.
       - name: Build
         id: build
-        if: matrix.part != 'delivery check'
         env:
           IncludeSourceRevisionInInformationalVersion: false
           EnableSourceLink: false
         run: |
-          case "${{ matrix.part }}" in
-            'other tests')
-              dotnet sln Fuju.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj
-              dotnet build Fuju.slnx ;;
-            'Native AOT tests') dotnet publish tests/Fuju.Tests -c Release -r osx-arm64 ;;
-          esac
+          dotnet sln Fuju.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj
+          dotnet build Fuju.slnx
 
-      - name: Test the rest
-        if: matrix.part == 'other tests'
-        run: dotnet test --solution Fuju.slnx --no-build
+      - name: Build the core's tests as Native AOT
+        id: aot
+        run: |
+          while [ ! -f "$RUNNER_TEMP/aot.exit" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/aot.log"
+          exit "$(cat "$RUNNER_TEMP/aot.exit")"
 
       - name: Test as a Native AOT executable
-        if: matrix.part == 'Native AOT tests'
+        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         uses: ./.github/actions/core-tests
         with:
-          executable: artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
+          executable: ${{ runner.workspace }}/aot/artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
 
-      # The notices check of the delivery check reads the licences of the native library's crates from Cargo's
-      # registry, which a native library restored from the cache did not fill; the crates include the fetched sources.
-      # Kept between runs while the native library's dependencies are unchanged.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        id: crates
-        if: matrix.part == 'delivery check'
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/registry/src
-            native/third_party
-          key: crates-macos-${{ hashFiles('native/Cargo.lock', 'native/fetch.sh', 'native/patches/**') }}
+      - name: Test the rest
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet test --solution Fuju.slnx --no-build
 
-      - name: Fetch the native library's crates
-        if: matrix.part == 'delivery check' && steps.crates.outputs.cache-hit != 'true'
-        run: |
-          sh native/fetch.sh
-          cd native && cargo fetch --locked
-
-      # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
-      # come only from the packed feed), instead of downloading them all again.
       - name: Delivery check
         id: delivery
-        if: matrix.part == 'delivery check'
+        if: ${{ !cancelled() }}
         run: |
-          NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
-          # The compiler and MSBuild servers it leaves running, which the runner takes about ten seconds to find and end.
+          while [ ! -f "$RUNNER_TEMP/delivery.exit" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/delivery.log"
+          # The compiler and MSBuild servers left running, which the runner takes about ten seconds to find and end.
           pkill -f 'VBCSCompiler|MSBuild\.dll' || true
+          exit "$(cat "$RUNNER_TEMP/delivery.exit")"
 
       - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && (steps.build.outcome == 'success' || steps.delivery.outcome == 'success') }}
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
         with:
-          name: macos-arm64-${{ matrix.part }}
+          name: macos-arm64-other tests
           save: true
-          save-packages: ${{ matrix.part == 'other tests' }}
+          save-packages: true
+
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
+        with:
+          name: macos-arm64-Native AOT tests
+          directory: ${{ runner.workspace }}/aot
+          save: true
+
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
+        with:
+          name: macos-arm64-delivery check
+          directory: ${{ runner.workspace }}/delivery
+          save: true

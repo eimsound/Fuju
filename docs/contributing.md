@@ -11,8 +11,9 @@ inclusion is licensed under its terms, without additional terms or conditions. S
 the licence covers the whole repository.
 
 Two GitHub Actions workflows build, verify and release Fuju, and they are how it is built: what runs there is what
-counts. `.github/workflows/build.yml` runs on every push to `main` and every pull request, on GitHub-hosted runners
-(Linux x64 and arm64, Windows x64, macOS on Apple silicon): it builds the native library (cached by what it is built
+counts. `.github/workflows/build.yml` runs on every push to `main` and every pull request (a newer push cancels the
+older run of its branch), on GitHub-hosted runners (Linux x64 and arm64, Windows x64, macOS on Apple silicon, there in
+one job): it builds the native library (cached by what it is built
 from, `.github/actions/native`), builds the system's solution from the build output of the last run on `main` (only what
 changed is compiled again, `.github/actions/build-cache`), runs its tests under the JIT and the core's tests as a Native
 AOT executable, and runs the system's delivery check. `.github/workflows/release.yml`, started by hand or by a version tag,

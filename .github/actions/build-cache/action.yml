@@ -1,15 +1,21 @@
 name: Build output
 description: >
-  Restores the NuGet packages of the last run on main (one set per system), and the job's build output (artifacts/bin,
-  artifacts/obj) of its last run on main, so that MSBuild rebuilds only what changed since: a file whose content is
-  what that build compiled is dated before the restored output, as is an SDK installed after it; a changed file keeps
-  the checkout's date. The output of another SDK version is discarded. A package missing from the restored set is
-  downloaded, which rebuilds nothing. With save, records what was built and saves it for the next run, and with
-  save-packages also the packages; the earlier saves of each are deleted.
+  Restores the NuGet packages of the last run on main (one set per system), and the build output (artifacts/bin,
+  artifacts/obj) of a checkout as the last run on main left it, so that MSBuild rebuilds only what changed since: a file
+  whose content is what that build compiled is dated before the restored output, as is an SDK installed after it; a
+  changed file keeps the checkout's date. The output of another SDK version is discarded. A package missing from the
+  restored set is downloaded, which rebuilds nothing. With save, records what was built and saves it for the next run,
+  and with save-packages also the packages (unless the set is already saved); the earlier saves of each are deleted.
 inputs:
   name:
-    description: The job's name for its build output, such as linux-x64-core; none for the packages only.
+    description: The name of the build output, such as linux-x64-core tests; none for the packages only.
     default: ''
+  directory:
+    description: The checkout whose build output it is (another worktree, as an absolute path); the job's checkout by default.
+    default: '.'
+  packages:
+    description: Restore the NuGet packages too.
+    default: 'true'
   save:
     description: Save instead of restore.
     default: 'false'
@@ -20,7 +26,7 @@ runs:
   using: composite
   steps:
     - name: Restore the NuGet packages
-      if: inputs.save != 'true'
+      if: inputs.save != 'true' && inputs.packages == 'true'
       uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ~/.nuget/packages
@@ -32,14 +38,15 @@ runs:
       uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
-          artifacts/bin
-          artifacts/obj
+          ${{ inputs.directory == '.' && 'artifacts/bin' || format('{0}/artifacts/bin', inputs.directory) }}
+          ${{ inputs.directory == '.' && 'artifacts/obj' || format('{0}/artifacts/obj', inputs.directory) }}
         key: build-${{ inputs.name }}-${{ github.sha }}
         restore-keys: build-${{ inputs.name }}-
 
     - name: Date the unchanged sources and the SDK before the output
       if: inputs.save != 'true' && inputs.name != ''
       shell: bash
+      working-directory: ${{ inputs.directory }}
       run: |
         manifest=artifacts/obj/sources.txt
         if [ ! -f "$manifest" ]; then exit 0; fi
@@ -63,6 +70,7 @@ runs:
     - name: Record what was built
       if: inputs.save == 'true' && inputs.name != ''
       shell: bash
+      working-directory: ${{ inputs.directory }}
       run: |
         { echo "sdk $(dotnet --version)"; git -c core.quotepath=off ls-files -s; } > artifacts/obj/sources.txt
 
@@ -71,8 +79,8 @@ runs:
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
-          artifacts/bin
-          artifacts/obj
+          ${{ inputs.directory == '.' && 'artifacts/bin' || format('{0}/artifacts/bin', inputs.directory) }}
+          ${{ inputs.directory == '.' && 'artifacts/obj' || format('{0}/artifacts/obj', inputs.directory) }}
         key: build-${{ inputs.name }}-${{ github.sha }}
 
     - name: Delete the earlier build output
@@ -83,16 +91,25 @@ runs:
         keep: build-${{ inputs.name }}-${{ github.sha }}
 
     # Saved under the key of the project files: once for each change to them.
-    - name: Save the NuGet packages
+    - name: Look for the NuGet packages' key
+      id: packages
       if: inputs.save == 'true' && inputs.save-packages == 'true'
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ~/.nuget/packages
         key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', '!artifacts/**', '!native/third_party/**') }}
+        lookup-only: true
+
+    - name: Save the NuGet packages
+      if: inputs.save == 'true' && inputs.save-packages == 'true' && steps.packages.outputs.cache-hit != 'true'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ~/.nuget/packages
+        key: ${{ steps.packages.outputs.cache-primary-key }}
 
     - name: Delete the earlier NuGet packages
-      if: inputs.save == 'true' && inputs.save-packages == 'true'
+      if: inputs.save == 'true' && inputs.save-packages == 'true' && steps.packages.outputs.cache-hit != 'true'
       uses: ./.github/actions/prune-caches
       with:
         prefix: nuget-${{ runner.os }}-${{ runner.arch }}-
-        keep: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', '!artifacts/**', '!native/third_party/**') }}
+        keep: ${{ steps.packages.outputs.cache-primary-key }}
