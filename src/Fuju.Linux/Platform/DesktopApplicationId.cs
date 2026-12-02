@@ -63,7 +63,7 @@ internal static class DesktopApplicationId
     {
         if (!string.IsNullOrEmpty(configured))
             return configured;
-        string name = string.IsNullOrEmpty(processPath) ? "" : Path.GetFileNameWithoutExtension(processPath);
+        string name = ProgramName(processPath);
         return name.Length == 0 ? id : name;
     }
 
@@ -74,7 +74,17 @@ internal static class DesktopApplicationId
             return configured;
         if (!string.IsNullOrEmpty(flatpakId))
             return flatpakId;
-        string name = string.IsNullOrEmpty(processPath) ? "" : Path.GetFileNameWithoutExtension(processPath);
+        string name = ProgramName(processPath);
         return name.Length == 0 ? "application" : name;
+    }
+
+    /// <summary>
+    /// The program's file name, without the <c>.dll</c> of an entry assembly run by <c>dotnet</c>. A Linux executable
+    /// has no extension: everything after a dot in its name (<c>Org.Example.Notes</c>) is part of the name.
+    /// </summary>
+    private static string ProgramName(string? processPath)
+    {
+        string name = string.IsNullOrEmpty(processPath) ? "" : Path.GetFileName(processPath);
+        return name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
     }
 }

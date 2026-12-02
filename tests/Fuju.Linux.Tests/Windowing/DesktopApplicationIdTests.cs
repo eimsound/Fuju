@@ -16,6 +16,8 @@ public sealed class DesktopApplicationIdTests
         Assert.AreEqual("com.other.App", DesktopApplicationId.Resolve(null, "com.other.App", "/usr/bin/notes"));
         Assert.AreEqual("com.other.App", DesktopApplicationId.Resolve("", "com.other.App", "/usr/bin/notes"));
         Assert.AreEqual("notes", DesktopApplicationId.Resolve(null, "", "/usr/bin/notes"));
+        Assert.AreEqual("Org.Example.Notes", DesktopApplicationId.Resolve(null, null, "/opt/notes/Org.Example.Notes"), "a dotted executable name is whole");
+        Assert.AreEqual("Org.Example.Notes", DesktopApplicationId.Resolve(null, null, "/opt/notes/Org.Example.Notes.dll"), "an entry assembly's .dll is not");
         Assert.AreEqual("application", DesktopApplicationId.Resolve(null, null, null));
     }
 
@@ -24,6 +26,7 @@ public sealed class DesktopApplicationIdTests
     {
         Assert.AreEqual("Notes & Lists", DesktopApplicationId.ResolveName("Notes & Lists", "/usr/bin/notes", "org.example.Notes"));
         Assert.AreEqual("notes", DesktopApplicationId.ResolveName(null, "/usr/bin/notes", "org.example.Notes"));
+        Assert.AreEqual("Notes.App", DesktopApplicationId.ResolveName(null, "/usr/bin/Notes.App", "org.example.Notes"));
         Assert.AreEqual("notes", DesktopApplicationId.ResolveName("", "/usr/bin/notes", "org.example.Notes"));
         Assert.AreEqual("org.example.Notes", DesktopApplicationId.ResolveName(null, null, "org.example.Notes"));
     }
