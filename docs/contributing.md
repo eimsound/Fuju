@@ -198,6 +198,7 @@ sh tools/delivery/e2e-macos.sh [--keep]
 powershell -NoProfile -File tools\delivery\e2e-windows.ps1 [-Keep]
 sh tools/delivery/e2e-linux.sh [--keep]
 sh tools/delivery/e2e-android.sh [--keep]      # macOS or Linux, with ANDROID_HOME; needs the -notext variant
+sh tools/delivery/e2e-ios.sh [--keep]          # macOS, with Xcode; needs native/out/aarch64-apple-ios-sim
 ```
 
 [delivery.md](architecture/delivery.md#the-end-to-end-scripts) says what each one checks.
