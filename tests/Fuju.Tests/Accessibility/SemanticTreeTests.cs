@@ -418,9 +418,13 @@ public sealed class SemanticTreeTests
             Settle(h);
         }
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++)
+        // Counted from the second round: the first warms its call sites, which a Native AOT executable resolves
+        // on first use.
+        long before = 0;
+        for (int i = 0; i <= 20; i++)
         {
+            if (i == 1)
+                before = GC.GetAllocatedBytesForCurrentThread();
             h.Root.InvalidateOwnPaint();
             Settle(h);
         }

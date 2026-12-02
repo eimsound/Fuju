@@ -30,11 +30,13 @@ public sealed partial class RetainedStyleTests
         Assert.AreEqual(new Size(50, 20), box.Size, "nothing but text is scaled");
         Assert.AreEqual(1.5f, ui.Host.TextScale);
 
-        // Idle frames at the new scale allocate nothing.
+        // Idle frames at the new scale allocate nothing, counted from the second: the first warms the call sites.
         ui.Settle();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++)
+        long before = 0;
+        for (int i = 0; i <= 20; i++)
         {
+            if (i == 1)
+                before = GC.GetAllocatedBytesForCurrentThread();
             ui.Host.InvalidatePaint();
             ui.Window.FrameAtSameTime();
         }
