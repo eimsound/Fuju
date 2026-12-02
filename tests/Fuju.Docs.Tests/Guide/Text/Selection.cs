@@ -68,3 +68,18 @@ public sealed class Recipe : Component
         ).SelectionArea();
 }
 // endsnippet: content
+
+// snippet: list
+public sealed record ChatMessage(int Id, string Author, string Body);
+
+public sealed class Conversation(StateList<ChatMessage> messages) : Component
+{
+    protected override Node Build() =>
+        Column(
+            List(() => messages, m => m.Id, m => Column(Text(m.Author).FontSize(12), Text(m.Body).Wrap()).Gap(4))
+                .SelectionText(m => m.Author + "\n" + m.Body)   // optional: a whole message copies from its data
+                .Gap(12)
+                .Grow()
+        ).SelectionArea();
+}
+// endsnippet: list

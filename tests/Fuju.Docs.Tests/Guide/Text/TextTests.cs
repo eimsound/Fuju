@@ -225,6 +225,26 @@ public sealed class TextTests
     }
 
     [TestMethod]
+    public void ASelectionThroughAListCopiesTheMessagesOutOfView()
+    {
+        var messages = new StateList<ChatMessage>();
+        for (int i = 0; i < 300; i++)
+            messages.Add(new ChatMessage(i, "Ada", "Message " + i.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        using var ui = UITest.Mount(() => new Conversation(messages), new Size(300, 300));
+        ui.Click(ui.FindByText("Message 0"));
+        ui.PressShortcut(Key.FromCodePoint('a'));
+        ui.PressShortcut(Key.FromCodePoint('c'));
+        string copied = ui.Platform.TestClipboard.Text!;
+        StringAssert.StartsWith(copied, "Ada\nMessage 0\nAda\nMessage 1\n");
+        StringAssert.EndsWith(copied, "Ada\nMessage 299");
+
+        messages.Add(new ChatMessage(300, "Ada", "Message 300"));
+        ui.RunUntilIdle();
+        ui.PressShortcut(Key.FromCodePoint('c'));
+        StringAssert.EndsWith(ui.Platform.TestClipboard.Text!, "Ada\nMessage 299", "a message added after the selection is not in it");
+    }
+
+    [TestMethod]
     public void EachParagraphTakesItsDirectionFromItsFirstStrongCharacter()
     {
         var text = new TestTextSystem { Runs = [] };

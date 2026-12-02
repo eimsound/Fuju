@@ -79,7 +79,9 @@ public sealed class Contacts(List<string> names) : Component
 ```
 <!-- endsnippet -->
 
-How it sizes, creates and destroys items is explained in [Layout](../layout.md#the-lazy-list).
+How it sizes, creates and destroys items is explained in [Layout](../layout.md#the-lazy-list). Inside a selection
+area, a selection runs through its items and copies the ones out of view too; see
+[Selecting through a lazy list](../text.md#selecting-through-a-lazy-list).
 
 ## TabView
 

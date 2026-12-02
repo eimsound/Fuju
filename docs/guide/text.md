@@ -417,6 +417,59 @@ public sealed class Recipe : Component
 ```
 <!-- endsnippet -->
 
+### Selecting through a lazy list
+
+A `List` inside a selection area takes part like any other content: a drag, a click with `Shift`, the keys and
+select-all run through its items, and copying includes every item the selection runs through, whether it is on
+screen or not.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Selection.cs#list -->
+```csharp
+public sealed record ChatMessage(int Id, string Author, string Body);
+
+public sealed class Conversation(StateList<ChatMessage> messages) : Component
+{
+    protected override Node Build() =>
+        Column(
+            List(() => messages, m => m.Id, m => Column(Text(m.Author).FontSize(12), Text(m.Body).Wrap()).Gap(4))
+                .SelectionText(m => m.Author + "\n" + m.Body)   // optional: a whole message copies from its data
+                .Gap(12)
+                .Grow()
+        ).SelectionArea();
+}
+```
+<!-- endsnippet -->
+
+- **The ends belong to items, not to their nodes.** An end in an item is held as the item (by its index, which
+  follows its key when the source changes), the participant's place among the item's texts and participants in
+  tree order, and the position in it. When the list destroys the item's nodes because it scrolled away, the
+  selection stays; when the item is built again, its texts show their part again.
+- **Copying reads items out of view.** An item the selection runs through that has no nodes is built from the
+  list's template for the copy, read as a shown item is (its texts, participants and containers with
+  `.SelectionContent(...)`), and dropped: it is not shown, laid out, focused or exposed to screen readers, and its
+  scope ends at once, so what its template created (tracked text, components) ends with it; components in it are
+  built but never mounted. This costs one template
+  call per item, as materialising does, without the layout.
+- **`.SelectionText(...)`** gives a wholly selected item's text from its data, so that a long copy builds nothing.
+  It must return what the item copies as: its texts in order, with a line break between two. Every wholly selected
+  item is copied through it, on screen or not, so the copy does not depend on where the list is scrolled; the two
+  items the selection starts and ends in part-way are still built and cut at their positions.
+- **Select-all** selects from the first item's start to the last item's end without building any item.
+- **The source changing.** Items added or removed between the ends join or leave the selection; adding items
+  elsewhere changes nothing. An end whose item is removed moves to the nearest item left inside the selection (the
+  next item's start, or the previous item's end), and the selection goes if none is left. A moved item keeps the
+  end it holds. While an item is built, its texts changing follow the same rule as other text.
+- **Scrolling while selecting.** Dragging beyond the list's edge scrolls it, and the selection follows the items that
+  arrive; the wheel during a drag leaves the start where it was. `Shift` with an arrow at the edge of the last item
+  on screen moves into the next item and scrolls to it.
+- A list nested in a list's item works the same way. A screen reader sees each shown text's part of the selection;
+  items that are not built are not in the accessibility tree, so the part of a selection inside them is not
+  exposed until they are scrolled into view.
+
+The rows of a `TableView`, a `TreeView` and a `GridView` take presses (they select, expand and open), so their text is
+not part of an area around them, and the area passes over them without building any row. A column header that
+does not sort is text like any other. A `HierarchyList` whose rows do not take presses is copied like a `List`.
+
 ## Revealing text
 
 `Reveal(start, end, effect)` on a text node plays an effect on a range of its text: new words fade in, rise into
