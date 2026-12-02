@@ -39,6 +39,20 @@ public sealed class TextFrameTests
     }
 
     [TestMethod]
+    public void ASingleLineFieldCentresItsLineInATallerFrame()
+    {
+        TextEditorNode field = null!, area = null!;
+        using Harness ui = Harness.Open(() => Column(field = TextField("x").Height(80), area = TextArea("x").Height(80)).AlignItems(Align.Start));
+        Frames(ui);
+        float line = field.CaretLayer.Size.Height;
+        float top = field.Viewport.Position.Y + field.CaretLayer.Position.Y;
+        Assert.AreEqual(field.Size.Height / 2, top + line / 2, 1f, "the line is in the middle of the frame, whatever the font's line height");
+
+        float areaTop = area.Viewport.Position.Y + area.CaretLayer.Position.Y;
+        Assert.IsLessThan(area.Size.Height / 4, areaTop, "a text area keeps its first line at the top");
+    }
+
+    [TestMethod]
     public void ATextAreaShowsAScrollBarWhenItsTextOverflows()
     {
         TextEditorNode area = null!;

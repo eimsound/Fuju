@@ -76,6 +76,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private bool _innerButtonHidden;
     private bool _revealInAncestors;
     private float _reservedEnd;
+    private float _lineOffset;
     private bool _besideKept;
     private float _lastFieldMaxWidth;
 
@@ -263,7 +264,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         {
             Rect caret = CaretRectInView();
             Edges padding = ResolvedPadding;
-            return new Rect(ViewportLeft(padding, IsRightToLeft) + caret.X, FrameTop + padding.Top + caret.Y, Math.Max(1, caret.Width), caret.Height);
+            return new Rect(ViewportLeft(padding, IsRightToLeft) + caret.X, TextTop(padding) + caret.Y, Math.Max(1, caret.Width), caret.Height);
         }
     }
 
@@ -548,6 +549,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         // decision so steady scrolling and typing lay out in one pass, and re-wrap only when overflow flips.
         bool beside = barSpace > 0 && _besideKept;
         float reserve;
+        float lineHeight;
         Size size, view;
         for (int attempt = 0; ; attempt++)
         {
@@ -582,7 +584,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             if (anchor >= 0 && anchor < layout.ParagraphCount)
                 _scrollY = Math.Max(0, layout.ParagraphTop(anchor) + anchorOffset);
 
-            float lineHeight = layout.ParagraphCount > 0 && layout.Paragraph(0).LineCount > 0 ? layout.Paragraph(0).LineAt(0).Height : _size * 1.33f;
+            lineHeight = layout.ParagraphCount > 0 && layout.Paragraph(0).LineCount > 0 ? layout.Paragraph(0).LineAt(0).Height : _size * 1.33f;
             // A single-line field is as wide as its text unless stretched (WinUI's TextBox grows with its text); a multi-line one
             // takes the width it is given, which it wraps at.
             float width = _editor.IsMultiline && float.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : layout.Width + CaretWidth + reserve;
@@ -608,6 +610,9 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
         _reservedEnd = reserve;
         _contentSize = view;
+        // A single line is centred in a box taller than it (the least height is the design's, made for Segoe UI's taller
+        // line; other faces' lines are shorter), as the button's label is, rather than left at the top.
+        _lineOffset = _editor.IsMultiline ? 0 : Math.Max(0, (view.Height - lineHeight) / 2);
         layout.AlignWidth = _editor.IsMultiline ? view.Width - CaretWidth : Math.Max(view.Width - CaretWidth, layout.Width);
         layout.Alignment = TextAlignment.Start;
 
@@ -722,12 +727,15 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _scrollY = Math.Clamp(layout.ParagraphTop(anchor) + offset, 0, Math.Max(0, layout.TotalHeight - viewport.Height));
     }
 
+    /// <summary>Where the text starts down the node: below the header and the padding, and centred if it is one line.</summary>
+    private float TextTop(in Edges padding) => FrameTop + padding.Top + _lineOffset;
+
     internal float ViewportLeft(in Edges padding, bool rightToLeft) => padding.Left + (rightToLeft ? _reservedEnd : 0);
 
     private void ArrangeLayers(LayoutPass pass, in Edges padding, Size viewport)
     {
         _viewport.Measure(pass, Constraints.Tight(viewport));
-        _viewport.SetPosition(new Point(ViewportLeft(padding, pass.RightToLeft), FrameTop + padding.Top));
+        _viewport.SetPosition(new Point(ViewportLeft(padding, pass.RightToLeft), TextTop(padding)));
         TextLayout layout = _editor.Layout;
         float width = Math.Max(viewport.Width, layout.AlignWidth + CaretWidth);
         if (_scrollX != _arrangedScrollX || _scrollY != _arrangedScrollY)
@@ -875,7 +883,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _lineHeight, IsRightToLeft, _contentSize.Width);
         Color color = theme.Get(environment.DisabledDepth > 0 ? ThemeColors.ForegroundDisabled : ThemeColors.ForegroundSecondary);
         Edges padding = ResolvedPadding;
-        TextPainter.Paint(context, layout, new Point(ViewportLeft(padding, IsRightToLeft), FrameTop + padding.Top), color, default, -1, -1, default, -1, -1, -1, 0);
+        TextPainter.Paint(context, layout, new Point(ViewportLeft(padding, IsRightToLeft), TextTop(padding)), color, default, -1, -1, default, -1, -1, -1, 0);
     }
 
     /// <summary>Paints one chunk's paragraphs, relative to the chunk's top-left corner.</summary>
@@ -1132,7 +1140,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     {
         Point local = PointerTracking.ToLocal(this, window);
         Edges padding = ResolvedPadding;
-        return new Point(local.X - ViewportLeft(padding, IsRightToLeft) + _scrollX, local.Y - FrameTop - padding.Top);
+        return new Point(local.X - ViewportLeft(padding, IsRightToLeft) + _scrollX, local.Y - TextTop(padding));
     }
 
     /// <summary>The viewport: clips the text to the content box and is never hit itself.</summary>
