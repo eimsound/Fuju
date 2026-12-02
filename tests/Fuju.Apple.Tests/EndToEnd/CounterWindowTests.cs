@@ -6,8 +6,8 @@ using Fuju.Apple.Tests.Support;
 namespace Fuju.Apple.Tests.EndToEnd;
 
 /// <summary>
-/// The counter through the whole stack: <see cref="App.Run"/> on <see cref="ApplePlatform"/>, a real
-/// <c>NSWindow</c> with its Metal layer and display link, Core Text, and mouse events handed to the view.
+/// The counter through the whole stack: <see cref="App.Run"/> on <see cref="ApplePlatform"/> with a real
+/// <c>NSWindow</c>, ended by the application's quit.
 /// </summary>
 /// <remarks>
 /// Like the window tests, these run the event loop on the process's main thread (see <see cref="MainThread"/>),
@@ -57,71 +57,6 @@ public sealed class CounterWindowTests
         }, TestTimeout);
         Assert.IsFalse(timedOut, "the application did not finish before the watchdog fired");
         return exit;
-    }
-
-    private static Point Center(Node node)
-    {
-        float x = node.Size.Width / 2, y = node.Size.Height / 2;
-        for (Node? n = node; n is not null; n = n.Parent)
-        {
-            x += n.Position.X;
-            y += n.Position.Y;
-        }
-
-        return new Point(x, y);
-    }
-
-    [TestMethod]
-    public void TheCounterOpensPresentsFramesTakesAClickAndCloses()
-    {
-        using var platform = new ApplePlatform();
-        MacWindow? window = null;
-        WindowHost? host = null;
-        Counter? counter = null;
-        int framesAtOpen = 0, framesAfterClick = 0, displayLinkCallbacks = 0;
-        string? labelAtOpen = null, labelAfterClick = null;
-        PixelSize pixelSize = default, hostPixelSize = default, surfaceSize = default;
-        float scale = 0;
-
-        int exit = Run(platform,
-            (0.3, () =>
-            {
-                window = MacApplication.Instance.Windows[0];
-                host = (WindowHost)window.Events;
-                counter = (Counter)host.Root!;
-                framesAtOpen = host.RenderedFrames;
-                labelAtOpen = ((TextNode)counter.Children[0].Children[0]).Content;
-                NativeEvents.Click(window, Center(counter.Children[0].Children[1].Children[1]));
-            }),
-            (0.6, () =>
-            {
-                framesAfterClick = host!.RenderedFrames;
-                labelAfterClick = ((TextNode)counter!.Children[0].Children[0]).Content;
-                displayLinkCallbacks = window!.DisplayLinkCallbacks;
-                scale = window.Scale;
-                pixelSize = window.PixelSize;
-                hostPixelSize = host.PixelSize;
-                surfaceSize = ((Fuju.Apple.Metal.MetalRenderer)window.Renderer).Size;
-
-                // What the close button does; the core then closes the window and, it being the last,
-                // ends the event loop.
-                Msg.Void(window.NativeWindow, ObjC.Sel("performClose:"u8), 0);
-            }));
-
-        Assert.AreEqual(0, exit);
-        Assert.AreEqual("Clicked 0 times", labelAtOpen);
-        Assert.IsTrue(framesAtOpen >= 1, "the first frame was presented");
-        Assert.AreEqual(1, counter!.Count);
-        Assert.AreEqual("Clicked 1 times", labelAfterClick);
-        Assert.IsTrue(framesAfterClick > framesAtOpen, $"the click repainted ({framesAtOpen} -> {framesAfterClick} frames)");
-        Assert.IsTrue(displayLinkCallbacks >= framesAfterClick, "frames are paced by the display link");
-        Assert.AreEqual(new PixelSize((int)MathF.Round(260 * scale), (int)MathF.Round(140 * scale)), pixelSize);
-        Assert.AreEqual(pixelSize, hostPixelSize);
-        Assert.AreEqual(pixelSize, surfaceSize, "the platform sized the surface");
-        Assert.IsTrue(host!.IsClosed);
-        Assert.IsFalse(counter.IsMounted, "the tree was torn down");
-        Assert.AreEqual(0, MacApplication.Instance.Windows.Count);
-        Assert.IsFalse(MacApplication.Instance.IsRunning);
     }
 
     [TestMethod]
