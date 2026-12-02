@@ -68,11 +68,28 @@ aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim)
     case "$target" in
         *-darwin) "$exe" ;;
         *-ios-sim)
-            runtime=$(xcrun simctl list runtimes -j | python3 -I -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["platform"]=="iOS" and x["isAvailable"]]; print(sorted(r,key=lambda x:x["version"])[-1]["identifier"])')
-            udid=$(xcrun simctl create fuju-native-test com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro "$runtime")
+            # The newest iOS runtime of at least the version the program is built for, and an iPhone that runtime
+            # runs. A machine that has just started (a build machine) lists a runtime only once it is mounted, and
+            # which device types a runtime runs changes with the Xcode, so this waits for one and takes its device.
+            min=$(echo "$triple" | sed 's/.*-ios\([0-9]*\).*/\1/')
+            pick='import json, sys
+r = [x for x in json.load(sys.stdin)["runtimes"] if x["platform"] == "iOS" and x["isAvailable"]]
+r = [x for x in r if int(x["version"].split(".")[0]) >= int(sys.argv[1])]
+r = [x for x in r if any(d["productFamily"] == "iPhone" for d in x["supportedDeviceTypes"])]
+if r:
+    x = max(r, key=lambda x: [int(p) for p in x["version"].split(".")])
+    print(x["identifier"], next(d["identifier"] for d in x["supportedDeviceTypes"] if d["productFamily"] == "iPhone"))'
+            tries=0
+            until sim=$(xcrun simctl list runtimes -j | python3 -I -c "$pick" "$min") && [ -n "$sim" ]; do
+                tries=$((tries + 1))
+                [ "$tries" -lt 36 ] || { xcrun simctl list runtimes; die "no simulator runtime of iOS $min or later"; }
+                sleep 5
+            done
+            runtime=${sim% *}
+            udid=$(xcrun simctl create fuju-native-test "${sim#* }" "$runtime")
             trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" >/dev/null 2>&1 || true' EXIT
             xcrun simctl bootstatus "$udid" -b >/dev/null
-            echo "simulator: $runtime ($udid)"
+            echo "simulator: $sim ($udid)"
             xcrun simctl spawn "$udid" "$exe" ;;
         *-ios) echo "run: no iOS device; link only" ;;
     esac ;;
