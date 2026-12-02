@@ -51,11 +51,13 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      # The downloaded packages, kept by the install below; a package the mirrors have since updated is downloaded anew.
+      # The downloaded packages, kept by the install below (after a change to this file, those of the last run); a package
+      # the mirrors have since updated is downloaded anew.
       - uses: actions/cache@v4
         with:
           path: /var/cache/libdnf5/*/packages
           key: dnf-${{ matrix.arch }}-${{ hashFiles('.github/workflows/build.yml') }}
+          restore-keys: dnf-${{ matrix.arch }}-
 
       # The native library's build (clang, libclang for bindgen), the Native AOT link (clang, lld, zlib), the tests'
       # C probes (gcc, the -devel headers), what the tests run against (Mesa's software Vulkan and GL, the compositors
