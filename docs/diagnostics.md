@@ -111,7 +111,7 @@ More than one class is marked `[Main]`. The diagnostic is on the attribute of ev
 
 The build targets a platform whose assembly the project does not reference, for example `-r win-x64` without `Fuju.Windows`. The message names the platform, what selected it, the type the entry point needs and the assembly that declares it. Reference the platform assembly, build for another runtime identifier, or set `FujuPlatform`.
 
-The Android platform assembly (`Fuju.Android`) does not exist yet, so building for Android targets reports FUJU0012 until it does. `Fuju.Linux` exists (`linux-*` builds referencing it get their entry point; `linux-bionic-*` is Android), and `Fuju.Web` (`src/Fuju.Web/`) is on `main` as an experimental browser backend outside the default desktop solutions (so `browser-wasm` builds referencing it get the generated `WebPlatform.RunAsync` entry point).
+Every target has its platform assembly: `Fuju.Apple` (macOS), `Fuju.Windows`, `Fuju.Linux` (`linux-*`; `linux-bionic-*` is Android), `Fuju.iOS`, `Fuju.Android` and `Fuju.Web` (`browser-wasm`, whose generated entry point calls `WebPlatform.RunAsync`).
 
 ### FUJU0013
 
@@ -119,7 +119,7 @@ No Fuju platform builds for the target: the runtime identifier names another sys
 
 ### FUJU0014
 
-The entry point is generated, but the platform type cannot run on this target yet. Today this is iOS (`ios-*`, `iossimulator-*`): `Fuju.Apple.ApplePlatform` implements only macOS, and the message says what iOS still needs (`PlatformTarget.Ios` in `src/Fuju.Generators/EntryPoint/PlatformTargets.cs`).
+The entry point is generated, but the platform type cannot run on this target yet: the target's `Incomplete` text in `src/Fuju.Generators/EntryPoint/PlatformTargets.cs` says what it still needs. No target is incomplete today; the warning is for a platform whose entry point exists before the platform runs.
 
 ### FUJU0015
 

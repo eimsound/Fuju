@@ -55,7 +55,7 @@ The one `App` class marked `[Main]` gets a generated `Main` for the system you b
 | [FUJU0011](../diagnostics.md#fuju0011) | "More than one [Main] class" | Two classes are marked | Keep `[Main]` on one |
 | [FUJU0012](../diagnostics.md#fuju0012) | "The target platform is not referenced" | You build for a system (`-r win-x64`, say) whose platform package the project does not reference | With `Fuju.Sdk` this is automatic; otherwise reference the platform package the message names |
 | [FUJU0013](../diagnostics.md#fuju0013) | "No entry point for the target" | No Fuju platform exists for the runtime identifier, or `FujuPlatform` has an unknown value | Build for `osx-arm64`, `win-x64`, `linux-x64` or `linux-arm64` |
-| [FUJU0014](../diagnostics.md#fuju0014) | "The target platform is not complete" (a warning) | The platform builds an entry point but cannot run there yet; today that is iOS | Build for a supported system |
+| [FUJU0014](../diagnostics.md#fuju0014) | "The target platform is not complete" (a warning) | The platform builds an entry point but cannot run there yet; no platform is like that today | Build for a supported system |
 | [FUJU0015](../diagnostics.md#fuju0015) | "[Main] in a project that is not an application" (a warning) | `[Main]` is in a library, so no `Main` is generated | Set `OutputType` to `WinExe`; in a project that has its own entry point and compiles your application's files (a test project), set `FujuGenerateEntryPoint=false` |
 | [FUJU0016](../diagnostics.md#fuju0016) | "The platform cannot be created" | The platform class has no public parameterless constructor | Not something an application causes; report it |
 
