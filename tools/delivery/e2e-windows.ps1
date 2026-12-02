@@ -53,7 +53,7 @@ foreach ($package in Get-ChildItem $feed -Filter *.nupkg) {
             try { return $reader.ReadToEnd().Replace("`r`n", "`n") } finally { $reader.Dispose() }
         }
         foreach ($file in 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES') {
-            Check ((Text $file) -ceq (Get-Content -Raw (Join-Path $root $file)).Replace("`r`n", "`n"))
+            Check ((Text $file) -ceq (Get-Content -Raw -Encoding UTF8 (Join-Path $root $file)).Replace("`r`n", "`n"))
         }
         $nuspec = Text ($zip.Entries | Where-Object { $_.FullName -like '*.nuspec' } | Select-Object -First 1).FullName
         Check ($nuspec.Contains('<license type="expression">Apache-2.0</license>') -and $nuspec.Contains('<readme>README.md</readme>'))
