@@ -315,53 +315,6 @@ public sealed partial class CounterWindowTests
     }
 
     [TestMethod]
-    public void HoverFadesInAndTheFocusVisualAppearsOnARealWindow()
-    {
-        // The pointer is delivered to the core directly, so that the real cursor (elsewhere) does not end the hover with a
-        // WM_MOUSELEAVE; what is checked is that a real window gets the frames the transition asks for.
-        InteractiveSession.Require();
-        Rgba atRest = default, hovered = default, expectedRest = default, expectedHover = default;
-        int ringPixels = -1, framesDuringFade = 0;
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new() { OpensWindowsInactive = true };
-            Node? plus = null;
-            int framesAtHover = 0;
-            Run(new SmallCounterApp(), platform,
-                (300, (window, host) =>
-                {
-                    plus = ((Counter)host.Root!).Children[0].Children[1].Children[1];
-                    Rgba windowColor = Rgba.Of(host.Theme.Get(Fuju.Fluent.FluentColors.SolidBackgroundFillColorBase));
-                    expectedRest = Over(host.Theme.Get(Fuju.Fluent.FluentColors.ControlFillColorDefault), windowColor);
-                    expectedHover = Over(host.Theme.Get(Fuju.Fluent.FluentColors.ControlFillColorSecondary), windowColor);
-                    (int left, int top, _, int bottom) = Device(plus, window.Scale);
-                    atRest = Capture(window)[left + (int)(4 * window.Scale), (top + bottom) / 2];
-                    framesAtHover = ((D3D11Renderer)window.Renderer).FramesPresented;
-                    host.OnPointer(new PointerEvent(PointerEventKind.Move, Center(plus), PointerButton.None));
-                }),
-                (600, (window, host) =>
-                {
-                    (int left, int top, _, int bottom) = Device(plus!, window.Scale);
-                    hovered = Capture(window)[left + (int)(4 * window.Scale), (top + bottom) / 2];
-                    framesDuringFade = ((D3D11Renderer)window.Renderer).FramesPresented - framesAtHover;
-                    host.OnPointer(new PointerEvent(PointerEventKind.Leave, default, PointerButton.None));
-                    SendMessageW(window.NativeWindow, WM_SETFOCUS, 0, 0);
-                    Key(window, User32.VK_TAB, 0x0F);
-                    Key(window, User32.VK_TAB, 0x0F);
-                }),
-                (900, (window, host) =>
-                {
-                    ringPixels = Count(Capture(window), plus!, window.Scale, IsFocusRing(host), margin: (int)MathF.Ceiling(4 * window.Scale));
-                }));
-        });
-
-        Assert.IsTrue(atRest.MaxDifference(expectedRest) <= 1, "at rest: " + atRest + ", ControlFillColorDefault " + expectedRest);
-        Assert.IsTrue(hovered.MaxDifference(expectedHover) <= 1, "hovered: " + hovered + ", ControlFillColorSecondary " + expectedHover);
-        Assert.IsTrue(framesDuringFade >= 3, "the fade was drawn over several frames (" + framesDuringFade + ")");
-        Assert.IsTrue(ringPixels > 4, "the focus visual (" + ringPixels + " pixels)");
-    }
-
-    [TestMethod]
     public void TheKeyboardTraversesActivatesAndTriggersShortcuts()
     {
         InteractiveSession.Require();

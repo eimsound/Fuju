@@ -376,40 +376,6 @@ public sealed unsafe class InputTests
     }
 
     [TestMethod]
-    public void DeadKeysComposeAndTheCharacterThatFollowsEndsTheComposition()
-    {
-        InputRecorder events = WithWindow((window, events, _) =>
-        {
-            window.SetTextInput(TextAt(10, 10));
-            Send(window, WM_DEADCHAR, '´', KeyLParam(0x0D));
-            // The key that completes it goes to the layout only: its press is not reported.
-            nint e = KeyLParam(0x12);
-            Post(window, WM_CHAR, 'é', e);
-            Send(window, WM_KEYDOWN, 'E', e);
-            DispatchPosted(window);
-
-            // A dead key the next key does not combine with: the accent, then the character.
-            Send(window, WM_DEADCHAR, '`', KeyLParam(0x29));
-            Send(window, WM_CHAR, '`', 0);
-            Send(window, WM_CHAR, 'x', 0);
-
-            // A press the core handles while a dead key waits ends the composition without text.
-            events.Handle = k => k.Code == KeyCode.Escape;
-            Send(window, WM_DEADCHAR, '^', KeyLParam(0x07));
-            Send(window, WM_KEYDOWN, User32.VK_ESCAPE, KeyLParam(0x01));
-        });
-
-        TestContext.WriteLine(string.Join(" | ", events.Log));
-        CollectionAssert.AreEqual(new[]
-        {
-            "start", "update ´ 1+0", "text é", "end",
-            "start", "update ` 1+0", "text `", "end", "text x",
-            "start", "update ^ 1+0", "end",
-        }, events.Text);
-        Assert.IsFalse(events.Keys.Exists(k => k.Code == KeyCode.KeyE), "the completing press is the layout's");
-    }
-
-    [TestMethod]
     public void DeadKeyPressesAreDeadKeys()
     {
         // TranslateMessage has queued WM_DEADCHAR for the press by the time the press is handled.

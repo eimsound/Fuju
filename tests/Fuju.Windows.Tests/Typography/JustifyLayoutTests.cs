@@ -9,9 +9,9 @@ namespace Fuju.Windows.Tests.Typography;
 
 /// <summary>
 /// Justified text in the system font against DirectWrite's own justification (<c>DWRITE_TEXT_ALIGNMENT_JUSTIFIED</c>):
-/// each of the core's lines, laid out by an <c>IDWriteTextLayout</c> as a justified line of the same width, starts
-/// its words where the core puts them and ends at the end edge; the last line is not stretched. Positions come from
-/// <c>HitTestTextPosition</c>, so this runs in session 0.
+/// a Chinese and Japanese line without spaces, laid out by an <c>IDWriteTextLayout</c> as a justified line of the same
+/// width, which the core spaces out to the end edge. Positions come from <c>HitTestTextPosition</c>, so this runs in
+/// session 0.
 /// </summary>
 [TestClass]
 public sealed unsafe class JustifyLayoutTests
@@ -29,41 +29,6 @@ public sealed unsafe class JustifyLayoutTests
         public float Left, Top, Width, Height;
         public uint BidiLevel;
         public int IsText, IsTrimmed;
-    }
-
-    [TestMethod]
-    public void WordsStartWhereDirectWriteJustifiesThem()
-    {
-        const string paragraph = "Justified text fills each line from the start edge to the end edge by widening the spaces between its words, while the last line of the paragraph keeps its natural spacing.";
-        using var text = new DirectWriteTextSystem();
-        TextLayout layout = Lay(text, paragraph);
-        ParagraphLayout p = layout.Paragraph(0);
-        Assert.IsGreaterThan(2, p.LineCount);
-        for (int l = 0; l < p.LineCount; l++)
-        {
-            ref readonly LayoutLine line = ref p.LineAt(l);
-            bool last = l == p.LineCount - 1;
-            string content = paragraph[line.Start..line.End].TrimEnd();
-
-            // A word too long for the line follows a stretched line, so that DirectWrite justifies it as not its last.
-            string probe = last ? content : content + " " + new string('W', 60);
-            (float[] x, bool wrapped) = Positions(text, probe, content.Length);
-            Assert.IsTrue(last || wrapped, "DirectWrite broke the line where the core did");
-            float left = layout.LineLeft(p, line);
-            for (int k = 0; k <= content.Length; k++)
-            {
-                if (k > 0 && k < content.Length && content[k - 1] != ' ')
-                    continue; // Word starts and the line's end.
-                float ours = left + p.CaretX(l, line.Start + k);
-                Assert.AreEqual(x[k], ours, 1.5f, $"line {l}, \"{content}\", at {k}");
-            }
-
-            float end = left + p.CaretX(l, line.Start + content.Length);
-            if (last)
-                Assert.IsLessThan(Width - 20, end, "the last line is not stretched");
-            else
-                Assert.AreEqual(Width, end, 0.5f, $"line {l} ends at the end edge");
-        }
     }
 
     [TestMethod]

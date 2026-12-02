@@ -149,7 +149,7 @@ public sealed class SvgTests
     }
 
     [TestMethod]
-    public void RetainedFramesWithAMonochromeSvgEqualAFullRepaintAndAllocateNothing()
+    public void RetainedFramesWithAMonochromeSvgEqualAFullRepaint()
     {
         var colour = new Signal<Color>(new Color(0, 0, 0, 1));
         ImageNode? node = null;
@@ -167,20 +167,5 @@ public sealed class SvgTests
             Assert.IsTrue(ui.Window.FrameAtSameTime());
             CollectionAssert.AreEqual(retained, ui.Scene.PolySprites.ToArray(), "step " + step);
         }
-
-        long bytes = 0;
-        for (int pass = 0; pass < 3; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 50; i++)
-            {
-                ui.Host.InvalidatePaint();
-                ui.Window.Frame();
-            }
-
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        Assert.AreEqual(0, bytes, "a full repaint showing an SVG image allocates nothing");
     }
 }

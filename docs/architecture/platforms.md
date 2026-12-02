@@ -189,7 +189,7 @@ its own part, so one source states all three without conditional compilation.
   `ext-background-effect-v1` on Wayland and KWin's `_KDE_NET_WM_BLUR_BEHIND_REGION` on X11, with no tint and no
   radius, so the core paints the tint and the region approximates the corners with one-unit rows
   (`LinuxWindow.Material.cs`, `MaterialRegion.cs`). A compositor cannot fade its blur, so the region appears at once.
-  Tests: `MaterialWindowTests` (macOS, Windows), `MaterialTests` and `MutterMaterialTests` (Linux).
+  Tests: `MaterialWindowTests` (macOS), `MaterialTests` and `MutterMaterialTests` (Linux).
 
 ### Input
 

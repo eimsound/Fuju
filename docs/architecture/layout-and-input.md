@@ -380,8 +380,7 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   adds a live region to the window (`AnAnnouncementIsALiveRegionOfTheWindow`).
 - **Consistency.** AccessKit aborts the process on an inconsistent update. `ChurnKeepsTheTreeConsistent` adds,
   removes and moves `For` items, switches a `Dynamic`, opens popups, scrolls a list and edits a field, and checks every
-  update; on macOS `AccessibilityChurnTests` (`tests/Fuju.Apple.Tests/EndToEnd/`) passes the same kind of churn
-  through AccessKit's own consumer while an out-of-process client walks the tree.
+  update.
 - **Rule for contributors.** A node type that exposes something overrides `SemanticRoleHint`, `DescribeSemantics` and
   `PerformSemanticAction` in a `*.Semantics.cs` partial file; a control behaviour implements `ISemanticBehaviour` and
   stores itself in `Interaction.Semantics`. Anything a describer reads must be tracked state or be followed by a hook;

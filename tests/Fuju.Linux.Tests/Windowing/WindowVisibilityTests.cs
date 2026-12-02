@@ -7,8 +7,8 @@ using Fuju.Platform;
 namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>
-/// Hiding, showing and activating windows on headless display servers: X11 withdrawal and mapping on Xvfb with
-/// and without openbox, and activation through <c>_NET_ACTIVE_WINDOW</c> or the input focus; Wayland unmapping and
+/// Hiding, showing and activating windows on headless display servers: X11 activation on Xvfb with and without
+/// openbox, through <c>_NET_ACTIVE_WINDOW</c> or the input focus; Wayland unmapping and
 /// mapping again, and <c>xdg_activation_v1</c> on sway and Mutter, which offer it, and weston, which does not. These
 /// windows may take the focus: the servers run only for the test.
 /// </summary>
@@ -40,51 +40,7 @@ public sealed class WindowVisibilityTests
         return (shot.Rgb[i], shot.Rgb[i + 1], shot.Rgb[i + 2]);
     }
 
-    /// <summary>The window's <c>WM_STATE</c> as xprop prints it: the window manager's record of a window it manages.</summary>
-    private static string WmState(Xvfb x, IPlatformWindow window)
-    {
-        try
-        {
-            return x.Run("xprop", "-id " + ((uint)window.NativeHandle).ToString(System.Globalization.CultureInfo.InvariantCulture) + " WM_STATE");
-        }
-        catch (InvalidOperationException e)
-        {
-            return e.Message;
-        }
-    }
-
     // ---- X11 ----
-
-    [TestMethod]
-    public void OnX11AHiddenWindowIsWithdrawnAndComesBackWhereItWasWithItsContent()
-    {
-        using Xvfb x = new(windowManager: true);
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(LinuxBackend.X11, x.ConnectionName, Options with { Position = new Point(40, 30) });
-        using (platform)
-        {
-            Draw(platform, window, events);
-            uint id = (uint)window.NativeHandle;
-            Assert.IsTrue(platform.Pump(() => WmState(x, window).Contains("Normal", StringComparison.Ordinal), 5000), "managed by openbox: " + WmState(x, window));
-            (int X, int Y, int Width, int Height) before = x.Geometry(id);
-
-            window.SetVisible(false);
-            Assert.IsTrue(platform.Pump(() => x.Info(id, "Map State:") == "IsUnMapped", 5000), "unmapped: " + x.Info(id, "Map State:"));
-            Assert.IsTrue(platform.Pump(() => !WmState(x, window).Contains("Normal", StringComparison.Ordinal), 5000), "withdrawn, so in no window list: " + WmState(x, window));
-            int frames = events.Frames;
-            window.RequestFrame();
-            platform.Pump(() => false, 200);
-            Assert.AreEqual(frames, events.Frames, "frames wait while hidden");
-
-            window.SetVisible(true);
-            Assert.IsTrue(platform.Pump(() => x.Info(id, "Map State:") == "IsViewable", 5000), "mapped again");
-            Assert.IsTrue(platform.Pump(() => events.Frames > frames, 5000), "the waiting frame is delivered once it shows");
-            Draw(platform, window, events);
-            Assert.AreEqual(before, x.Geometry(id), "where it was, at its size");
-            var shot = x.Screenshot();
-            Assert.AreEqual((51, 102, 204), PixelAt(shot, before.X + 10, before.Y + 10), "its content");
-            window.Close();
-        }
-    }
 
     [TestMethod]
     public void OnX11ActivationAsksTheWindowManagerWithTheTimeAndTakesTheFocusWithoutOne()

@@ -147,11 +147,11 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
-    public void TheDeclaredNameIsTheWindowsFileDescriptionAndTheMacApplicationMenus()
+    [OSCondition(OperatingSystems.Windows)]
+    public void TheDeclaredNameIsTheWindowsFileDescription()
     {
         var windows = new Dictionary<string, string> { ["RuntimeIdentifier"] = "win-x64" };
         string gallery = Path.Combine(MSBuild.Root, "samples/Gallery/Gallery/Gallery.csproj");
-        string plain = MSBuild.RepositoryApp;
 
         // The Gallery imports the platform's build files before Microsoft.NET.Sdk's targets.
         Evaluation app = MSBuild.Evaluate(gallery, windows, ["AssemblyTitle", "Product"]);
@@ -170,9 +170,16 @@ public sealed class PackagingTests
         Assert.AreEqual("Own title", app.Property("AssemblyTitle"), "the project's own title stays");
 
         // Without FujuAppName: the assembly name, as before.
-        Assert.AreEqual("App", MSBuild.Evaluate(plain, windows, ["AssemblyTitle", "Product"]).Property("AssemblyTitle"));
+        Assert.AreEqual("App", MSBuild.Evaluate(MSBuild.RepositoryApp, windows, ["AssemblyTitle", "Product"]).Property("AssemblyTitle"));
+    }
 
+    [TestMethod]
+    [OSCondition(OperatingSystems.OSX)]
+    public void TheDeclaredNameIsTheMacApplicationMenus()
+    {
         var mac = new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64" };
+        string gallery = Path.Combine(MSBuild.Root, "samples/Gallery/Gallery/Gallery.csproj");
+        string plain = MSBuild.RepositoryApp;
         CollectionAssert.Contains(MSBuild.Evaluate(gallery, mac, ["FujuAppName", "MSBuildProjectName"], ["RuntimeHostConfigurationOption"]).Items("RuntimeHostConfigurationOption", "Value"),
             "Fuju.Apple.AppName|Fuju Gallery");
         Assert.IsFalse(MSBuild.Evaluate(plain, mac, ["FujuAppName", "MSBuildProjectName"], ["RuntimeHostConfigurationOption"]).Items("RuntimeHostConfigurationOption")

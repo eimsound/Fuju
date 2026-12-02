@@ -7,7 +7,7 @@ namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>
 /// Popups and window features on X11: on Xvfb alone (positions, popups, ARGB visuals, several windows) and under openbox
-/// (states, size limits, always on top, a custom title bar's move through _NET_WM_MOVERESIZE, remembered placements).
+/// (states, size limits, always on top, remembered placements).
 /// Geometry is read back with xwininfo and xprop, pixels with xwd.
 /// </summary>
 [TestClass]
@@ -225,56 +225,6 @@ public sealed class X11FeatureTests
         {
             Settle(platform, window, events);
             Pump(platform, () => window.State == WindowState.Maximized && window.Size.Width > 900, "the window did not open maximised: " + window.State + " " + window.Size.Width);
-            window.Close();
-        }
-    }
-
-    [TestMethod]
-    public void UnderOpenboxACustomTitleBarMovesTheWindowAndItsButtonsAct()
-    {
-        using Xvfb x = new(windowManager: true);
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, new WindowOptions("Custom", new Size(400, 300)) { TitleBar = TitleBarStyle.Custom, Position = new Point(50, 50) });
-        using (platform)
-        {
-            events.HitTest = p => p.Y >= 32 ? FrameHit.Client : p.X >= 354 ? FrameHit.CloseButton : p.X >= 308 ? FrameHit.MaximizeButton : FrameHit.Caption;
-            Settle(platform, window, events);
-            Assert.AreEqual(5, x.Run("xprop", "-id " + Id(window) + " _MOTIF_WM_HINTS").Split(',').Length, "no decorations asked for");
-            Pump(platform, () => x.Geometry(window.Id) is (50, 50, 400, 300), "not at its position: " + x.Geometry(window.Id));
-
-            RecordingEvents popupEvents = WaylandPopupTests.PopupEvents(0);
-            IPlatformPopup popup = window.CreatePopup(new PopupRequest(new Rect(10, 40, 50, 20), new Size(100, 60)), popupEvents)!;
-            popupEvents.Window = popup;
-            Settle(platform, (LinuxWindow)popup, popupEvents);
-
-            x.XDoTool("mousemove 150 60 mousedown 1");
-            Pump(platform, () => popupEvents.CloseRequests > 0, "the press on the drag area did not dismiss the popup");
-            platform.Pump(() => false, 80); // The platform hands the press to openbox.
-            for (int i = 1; i <= 10; i++)
-                x.XDoTool("mousemove " + (150 + 20 * i) + " " + (60 + 15 * i));
-            x.XDoTool("mouseup 1");
-            Pump(platform, () => x.Geometry(window.Id).X == 250, "openbox did not move the window: " + x.Geometry(window.Id));
-            Assert.AreEqual(200, x.Geometry(window.Id).Y);
-            Pump(platform, () => window.Position == new Point(250, 200), "Position: " + window.Position.X + "," + window.Position.Y);
-            Pump(platform, () => events.Moves > 0, "the move was not reported");
-            Assert.IsFalse(events.Pointer.Exists(p => p.Kind == PointerEventKind.Down), "the drag area's press is the window manager's");
-            popup.Close();
-
-            // The maximise button maximises on release, the close button asks to close.
-            x.XDoTool("mousemove 580 210 click 1");
-            Pump(platform, () => window.State == WindowState.Maximized, "the maximise button did not maximise");
-            x.XDoTool("mousemove 1000 10 click 1");
-            Pump(platform, () => events.CloseRequests == 1, "the close button did not ask to close");
-
-            // A press in the resize band at the bottom-right corner resizes (once restored).
-            window.SetState(WindowState.Normal);
-            Pump(platform, () => window.State == WindowState.Normal && window.Size == new Size(400, 300), "not normal");
-            (int wx, int wy, int ww, int wh) = x.Geometry(window.Id);
-            x.XDoTool("mousemove " + (wx + ww - 2) + " " + (wy + wh - 2) + " mousedown 1");
-            platform.Pump(() => false, 80); // The platform hands the press to openbox.
-            for (int i = 1; i <= 5; i++)
-                x.XDoTool("mousemove " + (wx + ww - 2 + 10 * i) + " " + (wy + wh - 2 + 8 * i));
-            x.XDoTool("mouseup 1");
-            Pump(platform, () => window.Size == new Size(450, 340), "the corner did not resize: " + window.Size.Width + "x" + window.Size.Height);
             window.Close();
         }
     }

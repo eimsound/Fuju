@@ -75,7 +75,7 @@ internal static class MSBuild
         string error = process.StandardError.ReadToEnd();
         process.WaitForExit();
         if (process.ExitCode != 0)
-            throw new InvalidOperationException("dotnet " + arguments + " failed:\n" + output + error);
+            throw new InvalidOperationException("dotnet " + arguments + " failed with " + process.ExitCode + ":\n" + output + error);
         int json = output.IndexOf('{');
         return new Evaluation(JsonDocument.Parse(output[json..]));
     }
