@@ -34,6 +34,10 @@ public abstract partial class Node
             return true;
         ref PaintRecord record = ref _paint;
 
+        // Painted detached (for a drag image) since its parent last painted it: its record is no longer from this window's scene.
+        if (record.Version >= PaintContext.DetachedVersions)
+            return context.RefusePatch("painted detached since");
+
         // Not painted by the parent's last paint (a child it skips, or one never painted): its next paint, which a full frame
         // would run, skips it as well, since it is no different.
         if (record.Version == 0 || record.ParentVersion != parentVersion)

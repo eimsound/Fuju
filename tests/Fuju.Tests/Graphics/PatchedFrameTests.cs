@@ -427,6 +427,28 @@ public sealed class PatchedFrameTests
         AssertSameAsFullRepaint(ui, "blinking");
     }
 
+    [TestMethod]
+    public void DetachedPaintAtOriginRefusesPatchAndRepaintsDirtyChild()
+    {
+        StackLayout outer = null!;
+        StackLayout inner = null!;
+        using var ui = Harness.Open(
+            () => Column(
+                outer = Stack(
+                    inner = Stack().Width(40).Height(20).Background(Red)).Width(60).Height(40)),
+            200, 120);
+
+        Assert.AreEqual(default, outer.Position, "The child sits at the origin so detached paint does not mark the parent LaidOut.");
+        Fuju.Input.DragImageRenderer.Render(outer, ui.Host, default);
+
+        inner.Background(Blue);
+        ui.Settle();
+
+        Assert.IsTrue(ui.Scene.Quads.ToArray().Any(q => q.Background == Blue));
+        Assert.IsFalse(ui.Scene.Quads.ToArray().Any(q => q.Background == Red));
+        AssertSameAsFullRepaint(ui, "after detached paint at origin");
+    }
+
     // ---- Random ----
 
     /// <summary>

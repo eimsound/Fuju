@@ -3,7 +3,7 @@ namespace Fuju.Graphics;
 public sealed partial class PaintContext
 {
     /// <summary>The first record version of a context that paints a subtree on its own, far above any window's.</summary>
-    private const ulong DetachedVersions = 1UL << 62;
+    internal const ulong DetachedVersions = 1UL << 62;
 
     /// <summary>
     /// Paints one mounted node and its subtree into a scene of its own, with its top-left corner at the origin: for a
@@ -21,6 +21,7 @@ public sealed partial class PaintContext
         if (_versions < DetachedVersions)
             _versions = DetachedVersions;
         Point position = node.Position;
+        int flags = node.PaintFlags;
         node.SetPosition(default);
         try
         {
@@ -29,6 +30,8 @@ public sealed partial class PaintContext
         finally
         {
             node.SetPosition(position);
+            if (flags != 0)
+                node.InvalidateSubtreePaint();
         }
     }
 }
