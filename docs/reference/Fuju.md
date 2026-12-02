@@ -61,6 +61,8 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ImageNode`](#imagenode) | An image: a raster or SVG `ImageNode.ImageSource`, loaded off the UI thread and drawn at the size shown. Created with `UI.Image`. |
 | [`Inbox`](#inbox) | Consumes asynchronous streams on the UI thread. |
 | [`Inbox<T>`](#inboxt) | An entry point for data produced on other threads: `Inbox` may be called from any thread, and the handler runs on the UI thread, once per item, in the order the items were sent. |
+| [`InlineAlignment`](#inlinealignment) | Where an inline object (`Fuju.InlineObjectSpan`) is placed on its line, vertically. |
+| [`InlineObjectSpan`](#inlineobjectspan) | A node placed in the middle of a text: an image in a sentence, a formula, a small control. Created with `UI.InlineObject`. In the text it is one character, U+FFFC (OBJECT REPLACEMENT CHARACTER). |
 | [`InputModifiers`](#inputmodifiers) | Chained modifiers for focus, the keyboard, scrolling and the cursor: each changes the node it is called on and returns it. |
 | [`Insets`](#insets) | Four per-side amounts in direction-relative terms: start, top, end and bottom. Used for padding and border widths, which are resolved to physical `Fuju.Edges` from the node's `Fuju.LayoutDirection` when it is laid out and painted. |
 | [`Justify`](#justify) | How a container distributes the space its children leave free along its axis. |
@@ -1355,6 +1357,39 @@ An entry point for data produced on other threads: `Inbox` may be called from an
 
 - `bool Send(T item)`: Queues an item for the handler. May be called from any thread.
 - `void Dispose()`: Closes the inbox: waiting items are dropped and later ones are ignored.
+
+
+## InlineAlignment
+
+`enum InlineAlignment`
+
+Where an inline object (`Fuju.InlineObjectSpan`) is placed on its line, vertically.
+
+**Fields**
+
+- `Baseline`: The node's bottom on the text's baseline, as an image in a sentence sits, or for a text node its first line's baseline on the text's. `InlineObjectSpan.BaselineOffset` raises it.
+- `Bottom`: The node's bottom at the line's bottom.
+- `Center`: The node's middle at the middle of the font box (ascent to descent) of the span's font.
+- `Top`: The node's top at the line's top.
+
+
+## InlineObjectSpan
+
+`sealed class InlineObjectSpan : TextSpan`
+
+A node placed in the middle of a text: an image in a sentence, a formula, a small control. Created with `UI.InlineObject`. In the text it is one character, U+FFFC (OBJECT REPLACEMENT CHARACTER).
+
+**Properties**
+
+- `InlineAlignment VerticalAlignment { get; }`: Where the node is placed on its line, vertically; `InlineAlignment.Baseline` by default.
+- `Node ObjectNode { get; }`: The node shown.
+- `float BaselineShift { get; }`: How far above where `InlineAlignment.Baseline` puts it the node is raised, in logical pixels.
+- `string AlternativeText { get; }`: What the object is copied as, and what a screen reader reads in the text's value.
+
+**Methods**
+
+- `InlineObjectSpan Alignment(InlineAlignment alignment)`: Sets where the node is placed on its line, vertically.
+- `InlineObjectSpan BaselineOffset(float offset)`: Raises the node above where `InlineAlignment.Baseline` puts it, in logical pixels (negative lowers it): for a formula whose own baseline is not at its bottom. Other alignments ignore it.
 
 
 ## InputModifiers
@@ -3989,6 +4024,8 @@ A stretch of a rich text paragraph with its own weight, slant, size, colour or d
 
 - `TextDecorations Decorations { get; }`: The decorations drawn with the span.
 - `bool? IsItalic { get; }`: The span's own slant, or `null` to take the node's.
+- `float BackgroundCornerRadius { get; }`: The radius of the background's corners, in logical pixels.
+- `float HorizontalPadding { get; }`: The padding at each end of the span, in logical pixels.
 - `float TextSize { get; }`: The span's own size in logical pixels, or `Single.NaN` to take the node's.
 - `int Weight { get; }`: The span's own weight, or zero to take the node's.
 - `string Text { get; set; }`: The text.
@@ -3996,14 +4033,19 @@ A stretch of a rich text paragraph with its own weight, slant, size, colour or d
 **Methods**
 
 - `TextSpan Append(ReadOnlySpan<char> text)`: Appends to the text without building it whole: the characters are copied to the span's buffer, and the node lays out only what the new text can change. Returns the span.
+- `TextSpan Background(Color color)`: Fills the box of the span's text with a colour, under its glyphs: inline code, a highlighted word.
+- `TextSpan Background(ColorToken color)`: Fills the box of the span's text with a theme token, resolved when painting, so that it follows the theme. See `TextSpan.Background`.
+- `TextSpan Background(Func<Color> color)`: Fills the box of the span's text with a colour from a tracked function: the text repaints when its value changes. See `TextSpan.Background`.
 - `TextSpan Bold()`: Bold, 700.
 - `TextSpan Color(Color color)`: Sets the colour.
 - `TextSpan Color(ColorToken color)`: Sets the colour to a theme token, resolved when painting.
 - `TextSpan Color(Func<Color> color)`: Sets the colour from a tracked function: the node repaints when the function's value changes.
+- `TextSpan CornerRadius(float radius)`: Sets the radius of the corners of the background's boxes, in logical pixels. Only repaints.
 - `TextSpan Font(FontFamily family)`: Sets the font family.
 - `TextSpan FontSize(float size)`: Sets the size, in logical pixels.
 - `TextSpan FontWeight(int weight)`: Sets the weight on the usual 100 to 900 scale.
 - `TextSpan Italic(bool italic)`: Sets the slant.
+- `TextSpan Padding(float horizontal)`: Sets the space before the span's first character and after its last, inside its background, in logical pixels. It takes part in layout as part of those characters' advances: line widths, wrapping, hit testing, the caret, selection and links' rectangles all count it. Changing it lays the text out again.
 - `TextSpan SemiBold()`: Semibold, 600, the weight of Fluent's strong text styles.
 - `TextSpan Strikethrough(bool strikethrough)`: Strikes the span through.
 - `TextSpan Underline(bool underline)`: Underlines the span.
@@ -4222,6 +4264,7 @@ Factory functions for asynchronous work: `Await`.
 - `static ImageNode Image(Func<ImageSource> source)`: An image whose source follows a tracked function; a new source cancels the running load.
 - `static ImageNode Image(ImageSource source)`: An image: a raster file (`ImageSource.File`), bytes, a stream, an embedded resource or an address, or an SVG document (`Imaging.SvgSource`), loaded off the UI thread and drawn at the size it is shown.
 - `static ImageNode Image(string path)`: An image from a raster file: `Image(ImageSource.File(path))`.
+- `static InlineObjectSpan InlineObject(Node node, string alternativeText)`: A node placed in the middle of a text, as one character: an image in a sentence, a formula. See `Fuju.InlineObjectSpan`.
 - `static ListNode<T, TKey> List<T, TKey>(Func<IEnumerable<T>> source, Func<T, TKey> key, Func<T, Node> template, Orientation orientation)`: A scrolling list that creates nodes only for the items in or near its viewport, matched by key across changes. It takes the same parameters as `For`, which always creates every item. Items that scroll out of range are destroyed with their state, except the one that holds the keyboard focus.
 - `static MenuBarItem MenuBarItem(string title, Func<bool> isEnabled, params MenuEntry[] items)`: A top-level item of `UI.MenuBar` whose availability is tracked.
 - `static MenuBarItem MenuBarItem(string title, params MenuEntry[] items)`: A top-level item of `UI.MenuBar`.

@@ -885,6 +885,8 @@ The Fluent colour tokens, named after WinUI's resource keys (`Common_themeresour
 - `static readonly ColorToken DividerStrokeColorDefault`: `DividerStrokeColorDefault`: `#0F000000` light, `#15FFFFFF` dark, WindowText in high contrast.
 - `static readonly ColorToken FocusStrokeColorInner`: `FocusStrokeColorInner`: `#B3FFFFFF` light, `#B3000000` dark, Window in high contrast.
 - `static readonly ColorToken FocusStrokeColorOuter`: `FocusStrokeColorOuter`: `#E4000000` light, `#FFFFFFFF` dark, WindowText in high contrast.
+- `static readonly ColorToken InlineCodeBackground`: The background of inline code in running text (`Span(...).Background(...)`): `FluentColors.SubtleFillColorSecondary` in light and dark, Window in high contrast, under `FluentColors.InlineCodeForeground`. Not a WinUI key; see `FluentTokens.md`, "Inline code".
+- `static readonly ColorToken InlineCodeForeground`: The text colour of inline code: `FluentColors.TextFillColorPrimary` in light and dark, WindowText in high contrast, so that it reads on `FluentColors.InlineCodeBackground` in every theme. Not a WinUI key; see `FluentTokens.md`.
 - `static readonly ColorToken LayerFillColorAlt`: `LayerFillColorAlt`: `#FFFFFFFF` light, `#0DFFFFFF` dark, Window in high contrast.
 - `static readonly ColorToken LayerFillColorDefault`: `LayerFillColorDefault`: `#80FFFFFF` light, `#4C3A3A3A` dark, Window in high contrast.
 - `static readonly ColorToken LayerOnAccentAcrylicFillColorDefault`: `LayerOnAccentAcrylicFillColorDefault`: `#40FFFFFF` light, `#09FFFFFF` dark, Window in high contrast.
