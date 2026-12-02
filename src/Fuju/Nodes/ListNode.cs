@@ -729,17 +729,9 @@ public abstract partial class ListNode : Scroller
             return;
         }
 
-        float x = 0;
-        float y = 0;
-        for (Node? node = descendant; node is not null && node != child; node = node.Parent)
-        {
-            x += node.Position.X;
-            y += node.Position.Y;
-        }
-
-        Size size = descendant.Size;
-        float start = _vertical ? y : (IsRightToLeft ? child.Size.Width - x - size.Width : x);
-        Reveal(item.Index, alignment, start, _vertical ? size.Height : size.Width);
+        Rect bounds = descendant.BoundsIn(child);
+        float start = _vertical ? bounds.Y : (IsRightToLeft ? child.Size.Width - bounds.Right : bounds.X);
+        Reveal(item.Index, alignment, start, _vertical ? bounds.Height : bounds.Width);
     }
 
     // ---- Layout ----

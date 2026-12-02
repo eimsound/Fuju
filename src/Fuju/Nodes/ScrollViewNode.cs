@@ -263,22 +263,12 @@ public sealed class ScrollViewNode : Scroller
     private void Reveal(Node descendant, ScrollAlignment alignment, bool rtl)
     {
         // The descendant's rectangle in the content's coordinates, scaled and made start-relative horizontally.
-        float x = 0;
-        float y = 0;
-        for (Node? node = descendant; node is not null && node != _content; node = node.Parent)
-        {
-            x += node.Position.X;
-            y += node.Position.Y;
-        }
-
-        if (descendant == _content)
-            x = y = 0;
+        Rect bounds = descendant == _content ? new Rect(0, 0, _content.Size.Width, _content.Size.Height) : descendant.BoundsIn(_content);
         float zoom = _zoomFactor;
-        Size size = descendant.Size;
-        float sx = x * zoom;
-        float sy = y * zoom;
-        float sw = size.Width * zoom;
-        float sh = size.Height * zoom;
+        float sx = bounds.X * zoom;
+        float sy = bounds.Y * zoom;
+        float sw = bounds.Width * zoom;
+        float sh = bounds.Height * zoom;
         Size content = ContentSizeUntracked;
         Size viewport = ViewportSizeUntracked;
         float start = rtl ? content.Width - sx - sw : sx;
@@ -287,6 +277,8 @@ public sealed class ScrollViewNode : Scroller
             RevealOffset(start, sw, offset.X, viewport.Width, alignment),
             RevealOffset(sy, sh, offset.Y, viewport.Height, alignment));
     }
+
+    internal override float ScaleOfChild(Node child) => ReferenceEquals(child, _content) ? _zoomFactor : 1f;
 
     private bool IsLayoutPending(Node descendant)
     {

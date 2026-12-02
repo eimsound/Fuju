@@ -69,8 +69,7 @@ internal static class PointerTracking
     public static Point ToLocal(Node node, Point window)
     {
         Point p = node.Parent is { } parent ? ToLocal(parent, window) : window;
-        if (ViewboxNode.ScalingParentOf(node, out float s) is not null)
-            return new Point((p.X - node.Position.X) / s, (p.Y - node.Position.Y) / s);
-        return new Point(p.X - node.Position.X, p.Y - node.Position.Y);
+        float s = Node.ScaleInParent(node);
+        return new Point((p.X - node.Position.X) / s, (p.Y - node.Position.Y) / s);
     }
 }

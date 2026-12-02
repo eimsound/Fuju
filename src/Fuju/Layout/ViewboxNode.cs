@@ -132,32 +132,7 @@ public sealed class ViewboxNode : Node
     /// <summary>The uniform scale factor computed by the last layout pass.</summary>
     public float AppliedScale => _scale;
 
-    internal bool AppliesScaleTo(Node node, out float scale)
-    {
-        if (ReferenceEquals(node, _activeChild) && _scale > 0f && _scale != 1f)
-        {
-            scale = _scale;
-            return true;
-        }
-
-        scale = 1f;
-        return false;
-    }
-
-    internal static ViewboxNode? ScalingParentOf(Node node, out float scale)
-    {
-        for (Node? parent = node.Parent; parent is not null; parent = parent.Parent)
-        {
-            if (parent.IsFragment)
-                continue;
-            if (parent is ViewboxNode vb && vb.AppliesScaleTo(node, out scale))
-                return vb;
-            break;
-        }
-
-        scale = 1f;
-        return null;
-    }
+    internal override float ScaleOfChild(Node child) => ReferenceEquals(child, _activeChild) && _scale > 0f ? _scale : 1f;
 
     /// <inheritdoc/>
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)

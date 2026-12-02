@@ -12,6 +12,28 @@ public sealed class ScrollViewTests
 
     private static StackLayout Box(float width, float height) => Stack().Width(width).Height(height);
 
+    [TestMethod]
+    public void ZoomedContentIsMeasuredPointedAtAndRevealedAtItsZoom()
+    {
+        Point local = default;
+        StackLayout target = Box(40, 20).Clickable(() => { }).OnPointerPressed(e => local = e.Position);
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(
+            () => Column(scroll = ScrollView(Column(Box(100, 60), Row(Box(20, 20), target)).AlignItems(Align.Start), ScrollAxes.Both).Width(200).Height(150)).AlignItems(Align.Start),
+            width: 300, height: 400);
+
+        scroll.ChangeZoom(2, focalPoint: new Point(0, 0));
+        ui.Settle();
+        Assert.AreEqual(new Rect(40, 120, 80, 40), target.BoundsInWindow, "at (20, 60) in the content, twice the size");
+
+        ui.Window.Click(new Point(60, 130));
+        Assert.AreEqual((10f, 5f), (local.X, local.Y), "the pointer in the target's own coordinates");
+
+        Scroller.BringIntoView(target);
+        ui.Settle();
+        Assert.AreEqual(10f, scroll.ScrollOffset.Y, 0.01f, "the zoomed target's bottom edge at the viewport's");
+    }
+
     /// <summary>Ten rows 50 high in a vertical scroll 200 high, in a 300 by 400 window.</summary>
     private static (Harness Ui, ScrollViewNode Scroll, StackLayout[] Rows) OpenList(Func<Node, Node>? wrap = null)
     {

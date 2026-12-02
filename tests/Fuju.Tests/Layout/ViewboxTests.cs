@@ -172,6 +172,23 @@ public sealed class ViewboxTests
         Assert.AreEqual(20f, found.Height, 0.01f);
     }
 
+    [TestMethod]
+    public void ScrollingANodeIntoViewGoesThroughTheScale()
+    {
+        // The Viewbox shows its 100 by 50 content at twice its size, 300 down a scroll 200 high: the button, at
+        // (10, 5, 50, 20) in the content, is at 310 to 350 in the scrolled content, not at 305 to 325.
+        StackLayout button = Stack().Width(50).Height(20).Clickable(() => { });
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(
+            () => Column(scroll = ScrollView(Column(Box(200, 300), Viewbox(Stack(button).Padding(10, 5).Width(100).Height(50)).Width(200).Height(100)).AlignItems(Align.Start)).Height(200)),
+            width: 400, height: 300);
+
+        Scroller.BringIntoView(button);
+        ui.Settle();
+        Assert.AreEqual(150f, scroll.ScrollOffset.Y, 0.01f, "the scaled button's bottom edge at the viewport's");
+        Assert.AreEqual(new Rect(20, 160, 100, 40), button.BoundsInWindow);
+    }
+
     private static SemanticRecord? FindSemanticButton(SemanticRecord record)
     {
         if (record.Properties.Role == SemanticRole.Button)
