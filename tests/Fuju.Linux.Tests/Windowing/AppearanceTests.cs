@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Fuju.Linux.DBus;
 using Fuju.Linux.Interop;
 using Fuju.Platform;
@@ -15,40 +14,6 @@ namespace Fuju.Linux.Tests.Windowing;
 [TestClass]
 public sealed class AppearanceTests
 {
-    /// <summary>
-    /// A session bus of its own, in a runtime directory of its own, which starts no service: where the system has the
-    /// real portal installed, a call to it would otherwise start it, and it would own the stand-in's name.
-    /// </summary>
-    internal sealed class Bus : DisplayServer
-    {
-        public Bus()
-        {
-            Address = "unix:path=" + Path.Combine(RuntimeDirectory, "bus");
-            string config = Path.Combine(RuntimeDirectory, "bus.conf");
-            File.WriteAllText(config, $$"""
-                <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
-                 "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-                <busconfig>
-                  <type>session</type>
-                  <listen>{{Address}}</listen>
-                  <policy context="default">
-                    <allow send_destination="*" eavesdrop="true"/>
-                    <allow eavesdrop="true"/>
-                    <allow own="*"/>
-                  </policy>
-                </busconfig>
-                """);
-            Process daemon = Start("dbus-daemon", "--config-file=" + config + " --nofork --nopidfile");
-            WaitUntil(() => File.Exists(Path.Combine(RuntimeDirectory, "bus")), daemon, "dbus-daemon");
-        }
-
-        public string Address { get; }
-
-        public override string ConnectionName => Address;
-
-        public override (string Name, string Value)[] ClientEnvironment() => [("DBUS_SESSION_BUS_ADDRESS", Address)];
-    }
-
     /// <summary>The portal's Settings interface with a table of values, on a thread of its own.</summary>
     internal sealed unsafe class FakePortal : IDisposable
     {
@@ -175,14 +140,14 @@ public sealed class AppearanceTests
         }
     }
 
-    private static LinuxPlatform Platform(Sway sway, Bus bus) =>
+    private static LinuxPlatform Platform(Sway sway, PrivateBus bus) =>
         new(null, LinuxBackend.Wayland, sway.ConnectionName) { SessionBusAddress = bus.Address };
 
     [TestMethod]
     public void ThePortalsSettingsAreReadOnce()
     {
         using Sway sway = new();
-        using Bus bus = new();
+        using PrivateBus bus = new();
         using FakePortal portal = new(bus.Address, new()
         {
             [("org.freedesktop.appearance", "color-scheme")] = 1u,
@@ -206,7 +171,7 @@ public sealed class AppearanceTests
     public void ChangesAreFollowedThroughSettingChanged()
     {
         using Sway sway = new();
-        using Bus bus = new();
+        using PrivateBus bus = new();
         using FakePortal portal = new(bus.Address, new()
         {
             [("org.freedesktop.appearance", "color-scheme")] = 2u,
@@ -242,11 +207,10 @@ public sealed class AppearanceTests
     public void WithoutAPortalTheAppearanceIsTheDefaultAtOnce()
     {
         using Sway sway = new();
-        using Bus bus = new();
+        using PrivateBus bus = new();
         using LinuxPlatform platform = Platform(sway, bus);
-        Stopwatch watch = Stopwatch.StartNew();
         Assert.AreEqual(default, platform.Appearance);
-        Assert.IsLessThan(DesktopAppearanceTimeout, watch.ElapsedMilliseconds, "the bus answers ServiceUnknown at once");
+        StringAssert.Contains(platform.AppearanceProblem, "ServiceUnknown");
     }
 
     [TestMethod]
@@ -260,6 +224,4 @@ public sealed class AppearanceTests
             platform.ObserveAppearance(() => { });
         }
     }
-
-    private const long DesktopAppearanceTimeout = Fuju.Linux.Platform.DesktopAppearance.FirstReadTimeout;
 }

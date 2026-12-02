@@ -9,7 +9,7 @@ namespace Fuju.Linux.Tests.Windowing;
 /// <summary>
 /// Hiding, showing and activating windows on headless display servers: X11 activation on Xvfb with and without
 /// openbox, through <c>_NET_ACTIVE_WINDOW</c> or the input focus; Wayland unmapping and
-/// mapping again, and <c>xdg_activation_v1</c> on sway and Mutter, which offer it, and weston, which does not. These
+/// mapping again, and <c>xdg_activation_v1</c> on sway, which offers it, and weston, which does not. These
 /// windows may take the focus: the servers run only for the test.
 /// </summary>
 [TestClass]
@@ -145,25 +145,6 @@ public sealed class WindowVisibilityTests
             Assert.IsFalse(platform.HasPendingError);
             second.Close();
             first.Close();
-        }
-    }
-
-    [TestMethod]
-    public void OnMutterAHiddenWindowMapsAgainAndActivationIsAskedFor()
-    {
-        using Mutter mutter = new();
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(LinuxBackend.Wayland, mutter.ConnectionName, Options);
-        using (platform)
-        {
-            Draw(platform, window, events);
-            window.SetVisible(false);
-            platform.Pump(() => false, 100);
-            window.Activate();
-            Draw(platform, window, events);
-            var wayland = (WaylandWindow)window;
-            Assert.IsTrue(platform.Pump(() => wayland.ActivationRequests == 1, 5000), "Mutter offers xdg_activation_v1 and gave a token");
-            Assert.IsFalse(platform.HasPendingError);
-            window.Close();
         }
     }
 

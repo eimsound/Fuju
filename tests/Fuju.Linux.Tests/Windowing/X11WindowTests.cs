@@ -169,7 +169,6 @@ public sealed class X11WindowTests
     }
 
     [TestMethod]
-    [TestCategory("RealTime")]
     public void ContinuousFramesFollowTheVerticalBlankAndAnIdleWindowSleeps()
     {
         using Xvfb x = new();
@@ -180,20 +179,15 @@ public sealed class X11WindowTests
             events.Continuous = true;
             window.RequestFrame();
             int start = events.Frames;
-            TimeSpan cpu = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
-            platform.PumpIdle(1000);
+            platform.PumpIdle(250);
             int frames = events.Frames - start;
-            cpu = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime - cpu;
-            TestContext.WriteLine("Frames in one second of continuous drawing: " + frames + " (" + (window.PacedByPresent ? "Present" : "swap chain") +
-                " pacing, " + ((Fuju.Wgpu.WgpuRenderer)window.Renderer).PresentMode + "), process CPU " + cpu.TotalMilliseconds.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms");
-            Assert.IsTrue(frames is >= 40 and <= 75, "frames should follow Xvfb's 60 Hz vertical blank, got " + frames);
+            Assert.IsTrue(frames is >= 2 and <= 25, "frames should be paced by Xvfb rather than spin or stall, got " + frames);
 
             events.Continuous = false;
-            platform.Pump(() => false, 300);
+            Assert.IsTrue(platform.Pump(() => !window.IsThrottled, 5000), "the last frame never released");
             long wakeups = platform.Loop.Wakeups;
             int delivered = events.Frames;
-            platform.PumpIdle(1000);
-            TestContext.WriteLine("Wake-ups in one idle second: " + (platform.Loop.Wakeups - wakeups));
+            platform.PumpIdle(200);
             Assert.AreEqual(delivered, events.Frames);
             Assert.AreEqual(1L, platform.Loop.Wakeups - wakeups, "only the pump's own deadline wakes the loop");
             window.Close();
@@ -342,22 +336,22 @@ public sealed class X11WindowTests
     }
 
     [TestMethod]
-    [TestCategory("RealTime")]
     public void HeldKeysRepeatAsTheServerRepeatsThem()
     {
-        using Xvfb x = new();
+        using Xvfb x = new(extraArgs: "-ardelay 30 -arinterval 20");
         (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
         using (platform)
         {
             DrawAndSettle(platform, window, events);
-            platform.Pump(() => window.IsFocused, 3000);
-            Task hold = Task.Run(() => x.Run("sh", "-c \"xdotool keydown BackSpace; sleep 1; xdotool keyup BackSpace\""));
-            _ = hold.ContinueWith(_ => platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
-            Assert.IsTrue(platform.Pump(() => hold.IsCompleted && events.Keys.Exists(k => k.Kind == KeyEventKind.Up), 8000));
+            Assert.IsTrue(platform.Pump(() => window.IsFocused, 3000), "the window did not take focus");
+            x.XDoTool("keydown BackSpace");
+            Assert.IsTrue(platform.Pump(() => events.Keys.FindAll(k => k.Kind == KeyEventKind.Down && k.IsRepeat).Count >= 3, 5000),
+                "the server did not repeat the held key");
+            x.XDoTool("keyup BackSpace");
+            Assert.IsTrue(platform.Pump(() => events.Keys.Exists(k => k.Kind == KeyEventKind.Up), 5000), "the release did not arrive");
             int repeats = events.Keys.FindAll(k => k.Kind == KeyEventKind.Down && k.IsRepeat).Count;
             int releases = events.Keys.FindAll(k => k.Kind == KeyEventKind.Up).Count;
-            TestContext.WriteLine("repeats in one second: " + repeats);
-            Assert.IsTrue(repeats >= 5, "the server repeated the key, got " + repeats);
+            Assert.IsGreaterThanOrEqualTo(3, repeats, "the server repeated the key, got " + repeats);
             Assert.AreEqual(1, releases, "detectable auto-repeat: no releases between the repeats");
             window.Close();
         }

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using Fuju.Linux.Portal;
 using Fuju.Linux.X11;
@@ -18,7 +17,7 @@ public sealed class FileDialogTests
     private static readonly FileFilter Images = new("Images", "png", ".JPG");
     private static readonly FileFilter Everything = new("Everything", "*");
 
-    private static (LinuxPlatform Platform, X11Window Window) OpenX11(Xvfb x, PortalBus bus)
+    private static (LinuxPlatform Platform, X11Window Window) OpenX11(Xvfb x, PrivateBus bus)
     {
         (LinuxPlatform platform, X11Window window, _) = X11WindowTests.Open(x, 200, 150);
         platform.PortalBusAddress = bus.Address;
@@ -45,7 +44,7 @@ public sealed class FileDialogTests
     public void AnOpenDialogSendsItsOptionsAndTheX11WindowAsParent()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using BusMonitor monitor = new(bus.Address);
         using PortalStandIn portal = new(bus.Address);
         portal.Response = 0;
@@ -113,7 +112,7 @@ public sealed class FileDialogTests
     public void ASaveDialogSuggestsANameAndAFolder()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address);
         portal.Uris = ["file:///home/u/report%231.txt"];
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
@@ -137,7 +136,7 @@ public sealed class FileDialogTests
     public void AFolderDialogAsksForDirectoriesWithoutFilters()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address);
         portal.Uris = ["file:///srv/one", "file:///srv/two/"];
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
@@ -160,7 +159,7 @@ public sealed class FileDialogTests
     public void TheUsersCancelAndAnInteractionEndedOtherwiseGiveNull()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address);
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
         using (platform)
@@ -183,7 +182,7 @@ public sealed class FileDialogTests
     public void CancellingTheTokenClosesTheRequest()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address) { Answer = ChooserAnswer.ReplyOnly };
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
         using (platform)
@@ -212,7 +211,7 @@ public sealed class FileDialogTests
     public void AnotherHandleThanThePredictedOneIsFollowed()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address) { Answer = ChooserAnswer.ReplyWithOtherHandle };
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
         using (platform)
@@ -234,7 +233,7 @@ public sealed class FileDialogTests
     public void AnErrorFromThePortalFailsTheTask()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address) { Answer = ChooserAnswer.Error };
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
         using (platform)
@@ -252,13 +251,12 @@ public sealed class FileDialogTests
     public void WithoutAPortalTheCallThrowsNotSupported()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
         using (platform)
         {
-            Stopwatch watch = Stopwatch.StartNew();
-            Assert.ThrowsExactly<NotSupportedException>(() => window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default));
-            Assert.IsLessThan(DesktopPortal.ProbeTimeout, watch.ElapsedMilliseconds, "the bus answers ServiceUnknown at once");
+            NotSupportedException e = Assert.ThrowsExactly<NotSupportedException>(() => window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default));
+            StringAssert.Contains(e.Message, "ServiceUnknown");
             Assert.ThrowsExactly<NotSupportedException>(() => window.ShowFileDialogAsync(FileDialogKind.Save, false, new FileDialogOptions(), default));
         }
 
@@ -274,7 +272,7 @@ public sealed class FileDialogTests
     public void APortalWithoutAFileChooserOrWithoutFoldersThrowsNotSupported()
     {
         using Xvfb x = new();
-        using (PortalBus bus = new())
+        using (PrivateBus bus = new())
         using (PortalStandIn portal = new(bus.Address, version: 0))
         {
             (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
@@ -286,7 +284,7 @@ public sealed class FileDialogTests
             }
         }
 
-        using (PortalBus bus = new())
+        using (PrivateBus bus = new())
         using (PortalStandIn portal = new(bus.Address, version: 2))
         {
             portal.Uris = ["file:///tmp/f"];
@@ -304,7 +302,7 @@ public sealed class FileDialogTests
     public void AClosedWindowGivesACancelledTaskAndAPopupsDialogGoesToItsOwner()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address);
         portal.Uris = ["file:///tmp/p"];
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
@@ -327,7 +325,7 @@ public sealed class FileDialogTests
     public void ABusThatGoesAwayFailsTheDialogAndTheNextOneReconnects()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address) { Answer = ChooserAnswer.ReplyOnly };
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
         using (platform)
@@ -348,7 +346,7 @@ public sealed class FileDialogTests
     public void OnSwayTheParentIsAnXdgForeignHandle()
     {
         using Sway sway = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address);
         portal.Uris = ["file:///tmp/w"];
         (LinuxPlatform platform, IPlatformWindow window, _) = WaylandWindowTests.Open(sway, 200, 150);
@@ -373,7 +371,7 @@ public sealed class FileDialogTests
     public void OnWestonWithoutAnExporterTheParentIsEmpty()
     {
         using Weston weston = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address);
         portal.Uris = ["file:///tmp/w"];
         (LinuxPlatform platform, IPlatformWindow window, _) = WaylandWindowTests.Open(weston, 200, 150);
@@ -389,7 +387,7 @@ public sealed class FileDialogTests
     public void TheCoresFileDialogGoesThroughThePortalAndClosesWithItsWindow()
     {
         using Sway sway = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address);
         portal.Uris = ["file:///tmp/core.txt"];
         using LinuxPlatform platform = new(null, LinuxBackend.Wayland, sway.ConnectionName) { PortalBusAddress = bus.Address };

@@ -108,7 +108,7 @@ public sealed class TrayActivationTests
     public void TheIconsActivationBringsTheHiddenWindowBackWithTheHostsToken()
     {
         using Sway sway = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using StatusNotifierStandIn tray = new(bus.Address, host: true);
         var platform = new LinuxPlatform(null, LinuxBackend.Wayland, sway.ConnectionName) { SessionBusAddress = bus.Address };
         var app = new TrayApp(hidesOnClose: true, keepsRunning: false);
@@ -133,7 +133,7 @@ public sealed class TrayActivationTests
     public void AnIconThatKeepsTheApplicationRunningDoesSoOnlyWhileAHostShowsIt()
     {
         using Sway sway = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         StatusNotifierStandIn tray = new(bus.Address, host: true);
         var platform = new LinuxPlatform(null, LinuxBackend.Wayland, sway.ConnectionName) { SessionBusAddress = bus.Address, TrayIconGraceMilliseconds = 500 };
         var app = new TrayApp(hidesOnClose: false, keepsRunning: true);
@@ -144,15 +144,11 @@ public sealed class TrayActivationTests
             Until(() => OnUi(platform, () => app.Icon!.IsShown), "the icon is not shown");
             sway.Message("[title=\"Tray\"] kill");
             Until(() => sway.View("Tray") is null, "the window did not close");
-            Thread.Sleep(300);
-            if (ended())
+            if (!OnUi(platform, () => app.Icon!.IsShown) || ended())
                 throw new InvalidOperationException("the application ended although a host shows its icon");
 
             tray.SetHost(false);
             hostLeft = Environment.TickCount64;
-            Thread.Sleep(200);
-            if (ended())
-                throw new InvalidOperationException("the application ended within the grace");
             Until(ended, "the application did not end once no host showed its icon");
         });
         tray.Dispose();

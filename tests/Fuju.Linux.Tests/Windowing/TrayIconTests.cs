@@ -137,7 +137,7 @@ public sealed class TrayIconTests
     public void TheIconRegistersByPathUnderAConnectionOfItsOwnAndOwnsNoName()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using StatusNotifierStandIn tray = new(bus.Address, host: true);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -160,7 +160,7 @@ public sealed class TrayIconTests
     public void AHostReadsTheItemsPropertiesAndIntrospectionData()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using StatusNotifierStandIn tray = new(bus.Address, host: true);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -253,7 +253,7 @@ public sealed class TrayIconTests
     public void ThePixmapsComeInEachSizeAsStraightArgbInNetworkOrderFittedAndCentred()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using StatusNotifierStandIn tray = new(bus.Address, host: true);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -286,7 +286,7 @@ public sealed class TrayIconTests
     public void WithoutAWatcherOrAHostNothingIsShownAndAHostThatComesLaterShowsTheIcon()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using LinuxPlatform platform = Open(x, bus.Address);
 
         Assert.IsFalse(platform.ShowsTrayIcons, "no watcher");
@@ -332,7 +332,7 @@ public sealed class TrayIconTests
     public void AWatcherThatRestartsGetsTheIconAgainAndItStaysShownThroughout()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using LinuxPlatform platform = Open(x, bus.Address);
         platform.TrayIconGraceMilliseconds = 3000;
 
@@ -352,7 +352,7 @@ public sealed class TrayIconTests
     public void WithoutASessionBusNothingIsShownAndNothingFails()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using LinuxPlatform platform = Open(x, "unix:path=" + Path.Combine(bus.RuntimeDirectory, "missing"));
         Assert.IsFalse(platform.ShowsTrayIcons);
         var events = new Events(platform);
@@ -372,7 +372,7 @@ public sealed class TrayIconTests
     public void TheMenuComesOneLevelAtATimeWithEveryKindOfEntry()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using StatusNotifierStandIn tray = new(bus.Address, host: true);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -459,7 +459,7 @@ public sealed class TrayIconTests
     public void TheStateIsReadAgainWhenTheHostOpensTheMenu()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using StatusNotifierStandIn tray = new(bus.Address, host: true);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -517,7 +517,7 @@ public sealed class TrayIconTests
     public void AClickedEventChoosesTheEntryOnceAndOtherEventsDoNothing()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using StatusNotifierStandIn tray = new(bus.Address, host: true);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -588,7 +588,7 @@ public sealed class TrayIconTests
     public void ActivateRunsTheActionWithTheHostsTokenAndTheOtherMethodsDoNothing()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using StatusNotifierStandIn tray = new(bus.Address, host: true);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -632,7 +632,7 @@ public sealed class TrayIconTests
     public void ChangesWhileShownReachTheHostAsTheSignalsItListensFor()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using StatusNotifierStandIn tray = new(bus.Address, host: true);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -680,7 +680,7 @@ public sealed class TrayIconTests
     public void WhetherAClickOpensTheMenuReachesHostsThatReadItOnlyWhenAnItemAppears(bool hostIgnoresNewMenu)
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using StatusNotifierStandIn tray = new(bus.Address, host: true, hostIgnoresNewMenu ? HostReads.MappedPropertiesOnly : HostReads.EverythingOnAnySignal);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -758,7 +758,7 @@ public sealed class TrayIconTests
     public void TwoIconsAreTwoItemsAndRemovalTakesEachAway()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using StatusNotifierStandIn tray = new(bus.Address, host: true);
         LinuxPlatform platform = Open(x, bus.Address);
         try

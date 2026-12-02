@@ -16,7 +16,6 @@ namespace Fuju.Linux.Tests.Support;
 internal sealed class OffscreenPlatform(string adapter) : IPlatform, IDisposable
 {
     private readonly IDisposable? _ownTextSystem;
-    private readonly Queue<Action> _posted = new();
 
     /// <summary>Vulkan and the real text system, as the Apple and Windows offscreen platforms have their own.</summary>
     public OffscreenPlatform()
@@ -55,55 +54,6 @@ internal sealed class OffscreenPlatform(string adapter) : IPlatform, IDisposable
 
     public void Post(Action action)
     {
-        lock (_posted)
-        {
-            _posted.Enqueue(action);
-            Monitor.PulseAll(_posted);
-        }
-    }
-
-    /// <summary>Runs posted actions, including ones they post, until none is left; returns how many ran.</summary>
-    public int DrainPosted()
-    {
-        int count = 0;
-        while (true)
-        {
-            Action action;
-            lock (_posted)
-            {
-                if (!_posted.TryDequeue(out action!))
-                    return count;
-            }
-
-            action();
-            count++;
-        }
-    }
-
-    /// <summary>Runs posted work and frames until a condition holds, waiting for work other threads post.</summary>
-    public void PumpUntil(Func<bool> condition, int timeoutSeconds = 10)
-    {
-        DateTime deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
-        while (true)
-        {
-            int ran;
-            do
-            {
-                ran = DrainPosted();
-                foreach (OffscreenWindow window in Windows)
-                    ran += window.Settle();
-            }
-            while (ran > 0);
-            if (condition())
-                return;
-            if (DateTime.UtcNow > deadline)
-                throw new TimeoutException("The condition did not become true.");
-            lock (_posted)
-            {
-                if (_posted.Count == 0)
-                    Monitor.Wait(_posted, 50);
-            }
-        }
     }
 
     public void Dispose()
@@ -115,14 +65,10 @@ internal sealed class OffscreenPlatform(string adapter) : IPlatform, IDisposable
 }
 
 /// <summary>
-/// A text system that shapes every character as a box half the font size wide; enough for layout. With
-/// <see cref="Solid"/>, each glyph's mask is a fully covered box (0.4 × 0.6 of the size, on the baseline), so a label
-/// is drawn in exactly its colour somewhere; otherwise glyphs are empty.
+/// A text system that shapes every character as a box half the font size wide; enough for layout. Glyphs are empty.
 /// </summary>
 internal sealed class BoxTextSystem : ITextSystem
 {
-    public bool Solid { get; init; }
-
     public FontId ResolveFont(in FontDescriptor descriptor) => new(1);
 
     public FontMetrics GetFontMetrics(FontId font, float size) =>
@@ -140,16 +86,8 @@ internal sealed class BoxTextSystem : ITextSystem
         output.EndRun(run.Length * run.Size * 0.5f);
     }
 
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX)
-    {
-        if (!Solid || glyph == ' ')
-            return new(0, 0, 0, 0, []);
-        int width = Math.Max(1, (int)(size * 0.4f * scale));
-        int height = Math.Max(1, (int)(size * 0.6f * scale));
-        byte[] coverage = new byte[width * height];
-        Array.Fill(coverage, (byte)255);
-        return new(width, height, 0, -height, coverage);
-    }
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX) =>
+        new(0, 0, 0, 0, []);
 }
 
 /// <summary>A window without a surface. Its frames are rendered offscreen and read back.</summary>
@@ -195,9 +133,6 @@ internal sealed class OffscreenWindow : IPlatformWindow
     /// <summary>What the last frame that rendered drew.</summary>
     public Image Image => _renderer.Last ?? throw new InvalidOperationException("Nothing has been rendered.");
 
-    /// <summary>The layers of the last scene rendered.</summary>
-    public int LastLayerCount => _renderer.LastLayerCount;
-
     public bool IsClosed { get; private set; }
 
     public void RequestFrame() => _framePending = true;
@@ -221,33 +156,7 @@ internal sealed class OffscreenWindow : IPlatformWindow
         return frames;
     }
 
-    /// <summary>Delivers at most <paramref name="count"/> frames, for content that keeps animating (a blinking caret).</summary>
-    public void Frames(int count)
-    {
-        for (int i = 0; i < count && _framePending; i++)
-        {
-            _framePending = false;
-            _time += TimeSpan.FromMilliseconds(8);
-            Events.OnFrame(_time);
-        }
-    }
-
     public void Move(Point point) => Events.OnPointer(new PointerEvent(PointerEventKind.Move, point, PointerButton.None));
-
-    public void Down(Point point) => Events.OnPointer(new PointerEvent(PointerEventKind.Down, point, PointerButton.Primary) { ClickCount = 1 });
-
-    public void Up(Point point) => Events.OnPointer(new PointerEvent(PointerEventKind.Up, point, PointerButton.Primary) { ClickCount = 1 });
-
-    public void Leave() => Events.OnPointer(new PointerEvent(PointerEventKind.Leave, default, PointerButton.None));
-
-    /// <summary>Moves to a point, presses and releases there, and delivers the frames that follow.</summary>
-    public void Click(Point point)
-    {
-        Move(point);
-        Down(point);
-        Up(point);
-        Settle();
-    }
 
     public void Close()
     {
@@ -278,8 +187,6 @@ internal sealed class CapturingRenderer(WgpuRenderer inner, OffscreenWindow wind
 
     /// <summary>Whether frames of the same size are read back into one image instead of a new one each.</summary>
     public bool ReuseImage { get; set; }
-
-    public int LastLayerCount { get; private set; }
 
     public int MaxTextureSize => inner.MaxTextureSize;
 
@@ -319,7 +226,6 @@ internal sealed class CapturingRenderer(WgpuRenderer inner, OffscreenWindow wind
         if (Last is null || !ReuseImage || Last.Width != size.Width || Last.Height != size.Height)
             Last = new Image(size.Width, size.Height, new byte[size.Width * size.Height * 4]);
         inner.RenderKeptToPixels(scene, size, clear, damage, Last.Bytes);
-        LastLayerCount = scene.Layers.Length;
     }
 
     public void RenderToPixels(Scene scene, PixelSize size, Color clear, Span<byte> rgba) => inner.RenderToPixels(scene, size, clear, rgba);

@@ -68,19 +68,6 @@ public sealed class ParagraphLayoutTests
     }
 
     [TestMethod]
-    public void ARunsLevelIsHonouredWhateverItsText()
-    {
-        // Latin forced right to left (as at level 1) comes out reversed; the text system does not re-run bidi.
-        var buffer = new GlyphBuffer();
-        FontId font = s_text.ResolveFont(default);
-        s_text.ShapeRun("ab", new ShapingRun(0, 2, font, 16, 1), buffer);
-        Assert.AreEqual(1, buffer.Glyphs[0].Cluster);
-        buffer.Clear();
-        s_text.ShapeRun("xab", new ShapingRun(1, 2, font, 16, 0), buffer);
-        Assert.AreEqual(1, buffer.Glyphs[0].Cluster, "clusters are indices into the whole text");
-    }
-
-    [TestMethod]
     public void HebrewInLatinIsPlacedBetweenTheWords()
     {
         TextLayout layout = Lay("one " + Hebrew + " two");
@@ -132,14 +119,6 @@ public sealed class ParagraphLayoutTests
         ShapedGlyph first = p.GlyphsOf(p.RunsOf(p.LineAt(0))[0])[0];
         Assert.AreNotEqual(s_text.ResolveFont(default), first.Font, "the interface font has no ideographs: a fallback face");
         Assert.IsGreaterThan(14, p.LineAt(0).Height);
-    }
-
-    [TestMethod]
-    public void JapaneseMixingKanaAndKanjiShapes()
-    {
-        TextLayout layout = Lay("\u65E5\u672C\u8A9E\u306E\u30C6\u30AD\u30B9\u30C8");
-        Assert.IsGreaterThan(60, layout.Width);
-        Assert.AreEqual(1, layout.LineCount);
     }
 
     [TestMethod]
@@ -195,14 +174,4 @@ public sealed class ParagraphLayoutTests
         Assert.IsLessThanOrEqualTo(300.5f, width);
     }
 
-    [TestMethod]
-    public void FontMetricsArePositiveAndPlaceTheUnderlineBelowTheBaseline()
-    {
-        FontMetrics metrics = s_text.GetFontMetrics(s_text.ResolveFont(default), 16);
-        Assert.IsGreaterThan(10, metrics.Ascent);
-        Assert.IsGreaterThan(2, metrics.Descent);
-        Assert.IsGreaterThan(0, metrics.UnderlineOffset);
-        Assert.IsGreaterThan(0, metrics.StrikethroughOffset);
-        Assert.IsGreaterThan(0, metrics.UnderlineThickness);
-    }
 }

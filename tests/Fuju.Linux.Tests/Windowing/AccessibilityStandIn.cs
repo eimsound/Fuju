@@ -1,72 +1,8 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Fuju.Linux.DBus;
 using Fuju.Linux.Interop;
 
 namespace Fuju.Linux.Tests.Windowing;
-
-/// <summary>A session bus of its own (the standard session configuration), in a runtime directory of its own.</summary>
-internal sealed class SessionBus : DisplayServer
-{
-    public SessionBus()
-    {
-        Address = "unix:path=" + Path.Combine(RuntimeDirectory, "bus");
-        Process daemon = Start("dbus-daemon", "--session --nofork --nopidfile --address=" + Address);
-        WaitUntil(() => File.Exists(Path.Combine(RuntimeDirectory, "bus")), daemon, "dbus-daemon");
-    }
-
-    public string Address { get; }
-
-    public override string ConnectionName => Address;
-
-    public override (string Name, string Value)[] ClientEnvironment() => [("DBUS_SESSION_BUS_ADDRESS", Address)];
-
-    /// <summary>Calls a method of the bus itself with one string argument and waits for the reply.</summary>
-    public static DBusMessage Ask(DBusConnection bus, string member, string argument)
-    {
-        bus.Body().String(argument);
-        DBusMessage reply = bus.CallAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", member, "s", 5000)
-            ?? throw new TimeoutException("the bus did not answer " + member);
-        return reply;
-    }
-
-    /// <summary>Whether <paramref name="name"/> has an owner on the bus.</summary>
-    public bool HasOwner(string name)
-    {
-        using DBusConnection bus = DBusConnection.Open(Address, out string? error) ?? throw new InvalidOperationException(error);
-        DBusMessage reply = Ask(bus, "NameHasOwner", name);
-        DBusReader reader = reply.Reader();
-        return reply.Type == DBusMessageType.MethodReturn && reader.Boolean();
-    }
-
-    /// <summary>The unique names on the bus whose connection belongs to the process <paramref name="pid"/>.</summary>
-    public int ConnectionsOf(int pid)
-    {
-        using DBusConnection bus = DBusConnection.Open(Address, out string? error) ?? throw new InvalidOperationException(error);
-        DBusMessage? names = bus.CallAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames", "", 5000)
-            ?? throw new TimeoutException("ListNames");
-        List<string> unique = [];
-        DBusReader reader = names.Reader();
-        int end = reader.BeginArray(4);
-        while (reader.Position < end)
-        {
-            string name = reader.String();
-            if (name.StartsWith(':') && name != bus.UniqueName)
-                unique.Add(name);
-        }
-        int count = 0;
-        foreach (string name in unique)
-        {
-            DBusMessage reply = Ask(bus, "GetConnectionUnixProcessID", name);
-            if (reply.Type != DBusMessageType.MethodReturn)
-                continue;
-            DBusReader r = reply.Reader();
-            if (r.UInt32() == (uint)pid)
-                count++;
-        }
-        return count;
-    }
-}
 
 /// <summary>
 /// A stand-in for AT-SPI's bus launcher: owns <c>org.a11y.Bus</c> and serves <c>org.a11y.Status.IsEnabled</c> at

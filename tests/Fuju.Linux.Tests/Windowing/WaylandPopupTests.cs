@@ -112,13 +112,7 @@ public sealed class WaylandPopupTests
             Assert.AreEqual(new Size(166, 66), popup.Size, "the new size applies at once");
             Assert.AreEqual((new Size(166, 66), 1f), popupEvents.Resizes[^1]);
             uint version = ((WaylandWindow)popup).PopupVersion;
-            if (version < 3)
-            {
-                // xdg_popup.reposition is since version 3: the popup keeps its place; only its size followed.
-                AssertPlacement(new PopupPlacement(new Rect(40, 46, 150, 50), PopupSide.Above), popup.Placement, "where it was, version " + version);
-                window.Close();
-                Assert.Inconclusive("The compositor's xdg_wm_base is version " + version + ", without reposition.");
-            }
+            Assert.IsGreaterThanOrEqualTo(3u, version, "xdg_wm_base v3+ is required for xdg_popup.reposition");
             int configures = ((WaylandWindow)popup).PopupConfigures;
             Assert.IsTrue(platform.Pump(() => ((WaylandWindow)popup).PopupConfigures > configures, 5000), "the compositor did not answer the reposition (version " + version + ")");
             AssertPlacement(new PopupPlacement(new Rect(40, 274, 150, 50), PopupSide.Below), popup.Placement);

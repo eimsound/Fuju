@@ -1,26 +1,8 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Fuju.Linux.DBus;
 using Fuju.Linux.Interop;
 
 namespace Fuju.Linux.Tests.Windowing;
-
-/// <summary>A D-Bus bus of its own (dbus-daemon), in a runtime directory of its own.</summary>
-internal sealed class PrivateBus : DisplayServer
-{
-    public PrivateBus()
-    {
-        Address = "unix:path=" + System.IO.Path.Combine(RuntimeDirectory, "bus");
-        Process daemon = Start("dbus-daemon", "--session --nofork --nopidfile --address=" + Address);
-        WaitUntil(() => File.Exists(System.IO.Path.Combine(RuntimeDirectory, "bus")), daemon, "dbus-daemon");
-    }
-
-    public string Address { get; }
-
-    public override string ConnectionName => Address;
-
-    public override (string Name, string Value)[] ClientEnvironment() => [("DBUS_SESSION_BUS_ADDRESS", Address)];
-}
 
 /// <summary>
 /// A stand-in for IBus on a private bus, served by the platform's own D-Bus client on a thread of its own: it owns

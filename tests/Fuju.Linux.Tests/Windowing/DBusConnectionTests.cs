@@ -10,7 +10,7 @@ public sealed class DBusConnectionTests
     [TestMethod]
     public void ALargeMessageIsSentWithoutWaitingAndArrivesWhole()
     {
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using DBusConnection sender = DBusConnection.Open(bus.Address, out string? error) ?? throw new InvalidOperationException(error);
         using DBusConnection receiver = DBusConnection.Open(bus.Address, out error) ?? throw new InvalidOperationException(error);
         DBusMessage? received = null;

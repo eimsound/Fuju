@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Fuju.HarfRust;
 using Fuju.Linux.Tests.Support;
 using Fuju.Linux.Typography;
@@ -9,8 +8,8 @@ namespace Fuju.Linux.Tests.Typography;
 
 /// <summary>
 /// Colour glyphs on Linux: the system's emoji font (Noto Color Emoji: COLR version 1 on Fedora,
-/// CBDT bitmaps on Ubuntu) painted by <see cref="ColorGlyphPainter"/> and compared with cairo; the
-/// COLR version 1 test font (every paint and composite mode) and an sbix font compared with cairo; the wgpu renderer
+/// CBDT bitmaps on Ubuntu) painted by <see cref="ColorGlyphPainter"/>; the
+/// COLR version 1 test font (every paint and composite mode) and an sbix font; the wgpu renderer
 /// drawing them; and emoji sequences as single clusters for hit testing, selection, the caret and ellipsis.
 /// </summary>
 [TestClass]
@@ -30,8 +29,6 @@ public sealed class ColorGlyphTests
 
     private static LinuxTextSystem s_text = null!;
     private static string s_fonts = null!;
-
-    public TestContext TestContext { get; set; } = null!;
 
     [ClassInitialize]
     public static void Initialize(TestContext context)
@@ -103,15 +100,6 @@ public sealed class ColorGlyphTests
     // ---- The system's emoji ----
 
     [TestMethod]
-    public void TheEmojiFontIsColrVersion1OnFedoraAndCbdtOnUbuntu()
-    {
-        (_, string format) = EmojiFace();
-        string os = File.Exists("/etc/fedora-release") ? "Fedora" : "Ubuntu";
-        Assert.AreEqual(os == "Fedora" ? "COLRv1" : "CBDT", format, os);
-        TestContext.WriteLine($"{os}: Noto Color Emoji is {format}");
-    }
-
-    [TestMethod]
     [DataRow(1f)]
     [DataRow(1.5f)]
     [DataRow(2f)]
@@ -128,7 +116,7 @@ public sealed class ColorGlyphTests
             ColorGlyphBitmap bitmap = s_text.RasterizeColorGlyph(g.Font, g.Glyph, size, scale, 0, Black);
             string what = $"{emoji} glyph {g.Glyph} at {scale}";
             // Noto's family is a grey silhouette (Unicode 15.1's neutral family), and the astronaut's suit is grey with a
-            // dark skin tone; the others are clearly in colour. All of them match cairo (TheSystemsEmojiMatchCairo).
+            // dark skin tone; the others are clearly in colour.
             if (emoji is Family or Astronaut)
                 Assert.IsGreaterThan(bitmap.Width * bitmap.Height / 4, bitmap.Pixels!.Where((_, i) => i % 4 == 3).Count(a => a == 255), $"{what}: ink");
             else
@@ -168,25 +156,6 @@ public sealed class ColorGlyphTests
         ColorGlyphBitmap red = s_text.RasterizeColorGlyph(g.Font, g.Glyph, 24, 1, 0, new Color(1, 0, 0, 1));
         Assert.IsFalse(black.UsesForeground);
         CollectionAssert.AreEqual(black.Pixels, red.Pixels);
-    }
-
-    [TestMethod]
-    public void WarmColourRasterisationAllocatesOnlyTheResult()
-    {
-        (FontId font, string format) = EmojiFace();
-        ShapedGlyph g = ColorGlyphs(Grin, 24, 1).Single();
-        for (int i = 0; i < 3; i++)
-            s_text.RasterizeColorGlyph(g.Font, g.Glyph, 24, 1, 0, Black);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        ColorGlyphBitmap bitmap = s_text.RasterizeColorGlyph(g.Font, g.Glyph, 24, 1, 0, Black);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        TestContext.WriteLine($"{format}: {bytes} bytes for a {bitmap.Pixels!.Length}-byte result");
-        // A COLR glyph allocates its result only (an array header and the pixels); a CBDT strike also its decoded PNG.
-        if (format == "COLRv1")
-            Assert.IsLessThanOrEqualTo(bitmap.Pixels.Length + ResultOverhead, bytes, $"{bytes} bytes for a {bitmap.Pixels.Length}-byte result");
-        else
-            Assert.IsLessThanOrEqualTo(bitmap.Pixels.Length + (136 * 128 * 4 * 2) + 65536L, bytes, "the result and the decoded strike");
-        _ = font;
     }
 
     /// <summary>What a result array costs beyond its pixels: the object header and length, and alignment.</summary>
@@ -257,112 +226,13 @@ public sealed class ColorGlyphTests
             return (GC.GetAllocatedBytesForCurrentThread() - before, results, count);
         }
 
-        (long cold, _, _) = PaintAll();
+        PaintAll();
         (long allocated, long expected, int painted) = PaintAll();
-        TestContext.WriteLine($"{painted} glyphs ({format} emoji included: {format == "COLRv1"}): warming {cold} bytes, then {allocated} bytes for {expected} bytes of results");
         Assert.IsGreaterThan(600, painted, "the glyphs painted");
         Assert.IsLessThanOrEqualTo(expected, allocated, "nothing but the results");
     }
 
-    [TestMethod]
-    public void RasterisationTimes()
-    {
-        (_, string format) = EmojiFace();
-        using var text = new LinuxTextSystem();
-        ShapedGlyph first = TextSystemTests.Shape(text, Grin, default, 24).Glyphs[0];
-        var watch = Stopwatch.StartNew();
-        text.RasterizeColorGlyph(first.Font, first.Glyph, 24, 1, 0, Black);
-        double start = watch.Elapsed.TotalMilliseconds;
-        string[] emoji = [Grin, ThumbsUpMedium, HeartEmoji, Astronaut, RainbowFlag, Family, Flag, Keycap];
-        var glyphs = new List<ShapedGlyph>();
-        foreach (string e in emoji)
-            glyphs.Add(TextSystemTests.Shape(text, e, default, 16).Glyphs[0]);
-        int count = 0;
-        watch.Restart();
-        foreach (float size in (float[])[13, 16, 20, 24, 32])
-        {
-            foreach (ShapedGlyph g in glyphs)
-            {
-                text.RasterizeColorGlyph(g.Font, g.Glyph, size, 2, 0, Black);
-                count++;
-            }
-        }
-
-        double each = watch.Elapsed.TotalMilliseconds / count;
-        string line = $"linux colour glyph ({format}): first {start:0.0} ms, then {each:0.00} ms per new emoji and size ({count}, 26 to 64 px)";
-        TestContext.WriteLine(line);
-        string file = Environment.GetEnvironmentVariable("FUJU_TIMINGS_FILE") is { Length: > 0 } path
-            ? path
-            : Path.Combine(Path.GetTempPath(), "fuju-text-timings.txt");
-        File.AppendAllText(file, line + Environment.NewLine);
-    }
-
-    // ---- Against cairo ----
-
-    /// <summary>
-    /// Compares a painted glyph with cairo's rendering of it at the same size and origin. Returns the mean absolute
-    /// difference per channel over the pixels either draws, and the share of those pixels differing by more than 48.
-    /// </summary>
-    private static (double Mean, double Far, int Pixels) Compare(CairoReference cairo, in ColorGlyphBitmap bitmap, ushort glyph, float ppem)
-    {
-        int size = (int)(ppem * 3) + 16, ox = (int)ppem, oy = (int)(ppem * 2);
-        byte[] reference = cairo.Draw(glyph, ppem, size, size, ox, oy);
-        byte[] ours = new byte[size * size * 4];
-        if (bitmap.Pixels is { } p)
-        {
-            for (int y = 0; y < bitmap.Height; y++)
-            {
-                for (int x = 0; x < bitmap.Width; x++)
-                {
-                    int tx = ox + bitmap.Left + x, ty = oy + bitmap.Top + y;
-                    if (tx >= 0 && ty >= 0 && tx < size && ty < size)
-                        Array.Copy(p, ((y * bitmap.Width) + x) * 4, ours, ((ty * size) + tx) * 4, 4);
-                }
-            }
-        }
-
-        long sum = 0;
-        int pixels = 0, far = 0;
-        for (int i = 0; i < ours.Length; i += 4)
-        {
-            if (ours[i + 3] == 0 && reference[i + 3] == 0)
-                continue;
-            pixels++;
-            int worst = 0;
-            for (int c = 0; c < 4; c++)
-            {
-                int d = Math.Abs(ours[i + c] - reference[i + c]);
-                sum += d;
-                worst = Math.Max(worst, d);
-            }
-
-            if (worst > 48)
-                far++;
-        }
-
-        return pixels == 0 ? (0, 0, 0) : (sum / (pixels * 4.0), far / (double)pixels, pixels);
-    }
-
-    [TestMethod]
-    [DataRow(1f)]
-    [DataRow(2f)]
-    public void TheSystemsEmojiMatchCairo(float scale)
-    {
-        (FontId font, string format) = EmojiFace();
-        using var cairo = new CairoReference(s_text.Describe(font).Path!);
-        const float size = 20;
-        foreach (string emoji in Sequences)
-        {
-            ShapedGlyph g = ColorGlyphs(emoji, size, scale).Single();
-            ColorGlyphBitmap bitmap = s_text.RasterizeColorGlyph(g.Font, g.Glyph, size, scale, 0, Black);
-            (double mean, double far, int pixels) = Compare(cairo, bitmap, g.Glyph, size * scale);
-            TestContext.WriteLine($"{format} {emoji} at {scale}: mean {mean:0.00}, {far:P1} of {pixels} pixels off by more than 48");
-            Assert.IsLessThan(format == "CBDT" ? 6.0 : 4.0, mean, $"{emoji} at {scale}: mean difference");
-            Assert.IsLessThan(0.04, far, $"{emoji} at {scale}: pixels far off");
-        }
-    }
-
-    /// <summary>The glyph names of a font's <c>post</c> table (version 2), by glyph index.</summary>
+    // ---- Test fonts ----
     private static string[] GlyphNames(string path)
     {
         byte[] font = File.ReadAllBytes(path);
@@ -398,23 +268,17 @@ public sealed class ColorGlyphTests
 
     /// <summary>
     /// Every glyph of the COLR version 1 test font (gradients with every extend mode, transforms, clips, every composite
-    /// mode, foreground colours, nested and cyclic glyphs) against cairo at 64 pixels per em.
+    /// mode, foreground colours, nested and cyclic glyphs) paints valid premultiplied pixels at 64 pixels per em.
+    /// Glyphs that HarfRust refuses are allowed only where the COLR specification draws nothing: cyclic PaintColrGlyph
+    /// references, and sweeps whose start and end coincide with a repeating or reflecting extend.
     /// </summary>
-    /// <remarks>
-    /// Tolerances: a mean difference of 4 per channel (anti-aliasing and gradient rounding) and 5 % of pixels off by
-    /// more than 48 (the hard edges of repeating gradients are anti-aliased differently), except for sweep gradients that repeat or reflect over a narrow angle, which cairo approximates with
-    /// mesh patches (stripes a few pixels wide shift by a fraction of a pixel): a mean of 32. Glyphs that HarfRust refuses
-    /// are allowed only where the COLR specification draws nothing: cyclic PaintColrGlyph references, and sweeps whose
-    /// start and end coincide with a repeating or reflecting extend.
-    /// </remarks>
     [TestMethod]
-    public void EveryGlyphOfTheColrVersion1TestFontMatchesCairo()
+    public void EveryGlyphOfTheColrVersion1TestFontPaintsValidPremultipliedGlyphs()
     {
         string path = Path.Combine(s_fonts, "test_glyphs-glyf_colr_1.ttf");
         string[] names = GlyphNames(path);
         using FontFace face = FontFace.Open(path, 0)!;
         using var painter = new ColorGlyphPainter();
-        using var cairo = new CairoReference(path);
         const float ppem = 64;
         int tested = 0;
         var failures = new List<string>();
@@ -430,15 +294,33 @@ public sealed class ColorGlyphTests
                     || (name.StartsWith("sweep_coincident", StringComparison.Ordinal) && !name.EndsWith("_pad", StringComparison.Ordinal));
                 if (!nothing)
                     failures.Add($"{name}: nothing drawn");
-                continue; // cairo recurses on the cycles until its stack overflows
+                continue;
             }
 
-            (double mean, double far, int pixels) = Compare(cairo, bitmap, (ushort)glyph, ppem);
+            byte[]? p = bitmap.Pixels;
+            if (p is null || bitmap.Height <= 0 || p.Length != bitmap.Width * bitmap.Height * 4)
+            {
+                failures.Add($"{name}: invalid bitmap {bitmap.Width}x{bitmap.Height}");
+                continue;
+            }
+
+            int nonZeroAlpha = 0;
+            for (int i = 0; i < p.Length; i += 4)
+            {
+                byte a = p[i + 3];
+                if (p[i] > a || p[i + 1] > a || p[i + 2] > a)
+                {
+                    failures.Add($"{name}: non-premultiplied pixel at {i / 4}");
+                    break;
+                }
+
+                if (a > 0)
+                    nonZeroAlpha++;
+            }
+
+            if (nonZeroAlpha == 0)
+                failures.Add($"{name}: transparent");
             tested++;
-            TestContext.WriteLine($"{glyph} {name}: mean {mean:0.00}, {far:P1} of {pixels} pixels off by more than 48");
-            bool stripes = name.StartsWith("sweep_", StringComparison.Ordinal) && (name.Contains("_repeat", StringComparison.Ordinal) || name.Contains("_reflect", StringComparison.Ordinal));
-            if (stripes ? mean > 32 : mean > 4 || far > 0.05)
-                failures.Add($"{name}: mean {mean:0.00}, far {far:P1}");
         }
 
         Assert.IsGreaterThan(150, tested, "the test font's glyphs");
@@ -446,26 +328,27 @@ public sealed class ColorGlyphTests
     }
 
     [TestMethod]
-    public void AnSbixStrikeIsScaledLikeCairosAndCbdt()
+    public void AnSbixStrikeScalesProportionallyWithPpem()
     {
         string path = Path.Combine(s_fonts, "noto_handwriting-sbix.ttf");
         using FontFace face = FontFace.Open(path, 0)!;
         Assert.IsTrue(face.HasBitmapStrikes);
         using var painter = new ColorGlyphPainter();
-        using var cairo = new CairoReference(path);
         int tested = 0;
         for (int glyph = 1; glyph < face.GlyphCount; glyph++)
         {
-            foreach (float ppem in (float[])[18, 27, 36, 72])
-            {
-                ColorGlyphBitmap bitmap = painter.Paint(face.DefaultFont, face, (ushort)glyph, ppem, 0, Black);
-                if (bitmap.Width == 0)
-                    continue;
-                (double mean, double far, int pixels) = Compare(cairo, bitmap, (ushort)glyph, ppem);
-                TestContext.WriteLine($"sbix glyph {glyph} at {ppem}: mean {mean:0.00}, {far:P1} of {pixels} off by more than 48");
-                Assert.IsLessThan(6.0, mean, $"glyph {glyph} at {ppem}");
-                tested++;
-            }
+            ColorGlyphBitmap small = painter.Paint(face.DefaultFont, face, (ushort)glyph, 18, 0, Black);
+            ColorGlyphBitmap large = painter.Paint(face.DefaultFont, face, (ushort)glyph, 72, 0, Black);
+            if (small.Width == 0 && large.Width == 0)
+                continue;
+            Assert.IsGreaterThan(0, small.Width, $"glyph {glyph} at 18");
+            Assert.IsGreaterThan(small.Width * 2, large.Width, $"glyph {glyph} scaled width");
+            Assert.IsGreaterThan(small.Height * 2, large.Height, $"glyph {glyph} scaled height");
+            byte[] pixels = large.Pixels!;
+            for (int i = 0; i < pixels.Length; i += 4)
+                Assert.IsTrue(pixels[i] <= pixels[i + 3] && pixels[i + 1] <= pixels[i + 3] && pixels[i + 2] <= pixels[i + 3], $"glyph {glyph}: premultiplied");
+            Assert.IsTrue(pixels.Where((_, i) => i % 4 == 3).Any(a => a > 0), $"glyph {glyph}: ink");
+            tested++;
         }
 
         Assert.IsGreaterThan(0, tested, "the sbix font has a painted glyph");

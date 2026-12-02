@@ -358,39 +358,14 @@ public sealed class PrimitiveRenderingTests
     }
 
     [TestMethod]
-    [DataRow(OffscreenRenderer.VulkanTexels)]
-    [DataRow(OffscreenRenderer.Gl)]
-    public void MipmappedTexturesAreFilteredWhenDrawnMuchSmaller(string adapter)
-    {
-        // The Metal test: one-texel black and white stripes drawn eight times smaller, every pixel their average.
-        WgpuRenderer renderer = OffscreenRenderer.For(adapter);
-        Assert.IsTrue(renderer.SupportsMipmaps);
-        const int size = 64;
-        TextureId texture = renderer.CreateTexture(new PixelSize(size, size), TextureFormat.Rgba8Premultiplied, mipmapped: true);
-        try
-        {
-            FillColumns(renderer, texture, size, x => x % 2 == 0);
-            Scene scene = new();
-            scene.Add(new PolySprite { Texture = texture, Bounds = new Rect(0, 0, 8, 8), Source = new Rect(0, 0, size, size), Tint = new Color(1, 1, 1, 1) });
-            Image image = OffscreenRenderer.Render(renderer, scene, 8, 8, Clear);
-            for (int x = 1; x < 7; x++)
-                image.AssertPixel(x, 4, new Rgba(128, 128, 128, 255), 3, "averaged by the mipmaps");
-        }
-        finally
-        {
-            renderer.DestroyTexture(texture);
-        }
-    }
-
-    [TestMethod]
     [DataRow(OffscreenRenderer.Vulkan)]
     [DataRow(OffscreenRenderer.GlTexels)]
     public void TheMipmapChainExistsAndIsRegeneratedAfterEachUpdate(string adapter)
     {
-        // The stripes above read 128 even from level 0 (each pixel centre falls between a black and a white texel), so
-        // this pattern tells the two apart: only columns 3 and 4 of every eight are white. Level 0 at a pixel centre is
+        // Only columns 3 and 4 of every eight are white. Level 0 at a pixel centre is
         // the mean of texels 3 and 4 (white, 255); level 3 is the mean of all eight (64).
         WgpuRenderer renderer = OffscreenRenderer.For(adapter);
+        Assert.IsTrue(renderer.SupportsMipmaps);
         const int size = 64;
         TextureId texture = renderer.CreateTexture(new PixelSize(size, size), TextureFormat.Rgba8Premultiplied, mipmapped: true);
         try

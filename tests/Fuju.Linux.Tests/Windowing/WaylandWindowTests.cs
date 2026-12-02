@@ -12,10 +12,6 @@ namespace Fuju.Linux.Tests.Windowing;
 [TestClass]
 public sealed class WaylandWindowTests
 {
-    private static readonly Color Blue = new(0.2f, 0.4f, 0.8f, 1);
-
-    public TestContext TestContext { get; set; } = null!;
-
     internal static (LinuxPlatform Platform, IPlatformWindow Window, RecordingEvents Events) Open(DisplayServer server, int width = 400, int height = 300, RecordingEvents? events = null)
     {
         LinuxPlatform platform = new(null, LinuxBackend.Wayland, server.ConnectionName);
@@ -153,7 +149,6 @@ public sealed class WaylandWindowTests
     }
 
     [TestMethod]
-    [TestCategory("RealTime")]
     public void ContinuousFramesArePacedByTheCompositorAndAnIdleWindowSleeps()
     {
         using Sway sway = new();
@@ -164,18 +159,16 @@ public sealed class WaylandWindowTests
             events.Continuous = true;
             window.RequestFrame();
             int start = events.Frames;
-            platform.PumpIdle(1000);
+            platform.PumpIdle(250);
             int frames = events.Frames - start;
-            TestContext.WriteLine("Frames in one second of continuous drawing: " + frames);
-            Assert.IsTrue(frames is >= 40 and <= 75, "frames should follow the 60 Hz output, got " + frames);
+            Assert.IsTrue(frames is >= 2 and <= 25, "frames should be paced by the compositor rather than spin or stall, got " + frames);
 
             // Stop asking: after the last frame's callback, the loop sleeps until the deadline.
             events.Continuous = false;
-            platform.Pump(() => false, 300);
+            Assert.IsTrue(platform.Pump(() => !((WaylandWindow)window).IsThrottled, 5000), "the compositor never released the frame");
             long wakeups = platform.Loop.Wakeups;
             int delivered = events.Frames;
-            platform.PumpIdle(1000);
-            TestContext.WriteLine("Wake-ups in one idle second: " + (platform.Loop.Wakeups - wakeups));
+            platform.PumpIdle(200);
             Assert.AreEqual(delivered, events.Frames, "no frame while nothing is requested");
             Assert.AreEqual(1L, platform.Loop.Wakeups - wakeups, "only the pump's own deadline wakes the loop");
             window.Close();

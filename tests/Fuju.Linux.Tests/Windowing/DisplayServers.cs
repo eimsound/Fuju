@@ -316,14 +316,16 @@ internal sealed class Xvfb : DisplayServer
 
     /// <param name="dpi">An <c>Xft.dpi</c> resource to set before any client connects, or 0 for none.</param>
     /// <param name="windowManager">Whether to run openbox on the display (started before any client connects).</param>
-    public Xvfb(int dpi = 0, bool windowManager = false)
+    /// <param name="extraArgs">Extra command-line arguments passed to Xvfb.</param>
+    public Xvfb(int dpi = 0, bool windowManager = false, string extraArgs = "")
     {
         (int number, _claimFile, _claimPath) = ClaimDisplayNumber();
         try
         {
             _display = ":" + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
             string socket = "/tmp/.X11-unix/X" + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Process xvfb = Start("Xvfb", _display + " -screen 0 " + Width + "x" + Height + "x24 -nolisten tcp -noreset");
+            string extra = string.IsNullOrEmpty(extraArgs) ? "" : " " + extraArgs;
+            Process xvfb = Start("Xvfb", _display + " -screen 0 " + Width + "x" + Height + "x24 -nolisten tcp -noreset" + extra);
             WaitUntil(() => File.Exists(socket) && TryRun("xdpyinfo", ""), xvfb, "Xvfb");
             if (dpi > 0)
                 Resources("Xft.dpi: " + dpi.ToString(System.Globalization.CultureInfo.InvariantCulture));

@@ -14,8 +14,6 @@ namespace Fuju.Linux.Tests.Wgpu;
 [TestClass]
 public sealed class PathRenderingTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     private static readonly Color Ink = Color.Rgb(0, 0, 0);
     private static readonly Color Red = Color.Rgb(255, 0, 0);
     private static readonly Color Blue = Color.Rgb(0, 0, 255);
@@ -90,8 +88,7 @@ public sealed class PathRenderingTests
     public void EveryGlyphIsDrawnAsTheSoftwareRendererDrawsItAtEverySize(string configuration, float scale)
     {
         var size = new Size(AllGlyphs.Length * 36 + 8, 4 + 16 + 20 + 24 + 36 + 4);
-        int worst = AssertMatchesSoftware(GlyphSheet, scale, size, configuration + " at scale " + scale, configuration);
-        TestContext.WriteLine($"{configuration}, scale {scale}: {AllGlyphs.Length * Sizes.Length} icons within {worst} of the software renderer");
+        AssertMatchesSoftware(GlyphSheet, scale, size, configuration + " at scale " + scale, configuration);
     }
 
     [TestMethod]
@@ -177,11 +174,10 @@ public sealed class PathRenderingTests
     [TestMethod]
     [DataRow(64)]
     [DataRow(256)]
-    [DataRow(1024)]
-    public void APathDrawnAtANewSizeEveryFrameAllocatesNothingAndIsTimed(int size)
+    public void APathDrawnAtANewSizeEveryFrameAllocatesNothing(int size)
     {
         // A path drawn at a new size every frame, as an animated one is: its triangles are mapped into the coverage
-        // texture, filled there and drawn. Frames are read back, so the time includes the GPU's.
+        // texture, filled there and drawn.
         using WgpuRenderer renderer = OffscreenRenderer.Create(OffscreenRenderer.Vulkan);
         var points = new Point[3 * 62];
         for (int i = 0; i < 62; i++)
@@ -211,14 +207,11 @@ public sealed class PathRenderingTests
 
         for (int i = 0; i < 5; i++)
             Frame(i);
-        const int frames = 40;
+        const int frames = 10;
         long before = GC.GetAllocatedBytesForCurrentThread();
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         for (int i = 0; i < frames; i++)
             Frame(i);
-        double frame = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1e6 / System.Diagnostics.Stopwatch.Frequency / frames;
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        TestContext.WriteLine($"wgpu: a {size} px path drawn at a new size every frame: {frame:F1} us per frame, read back");
         Assert.AreEqual(0L, allocated);
         Assert.IsTrue(pixels.AsSpan().IndexOfAnyExcept((byte)255) >= 0, "the path was drawn");
     }

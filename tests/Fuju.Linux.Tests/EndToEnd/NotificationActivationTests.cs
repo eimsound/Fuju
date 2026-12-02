@@ -34,7 +34,7 @@ public sealed class NotificationActivationTests
     public void TheCompositorsCloseHidesTheWindowAndTheNotificationsClickBringsItBackWithTheServicesToken()
     {
         using Sway sway = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using NotificationStandIn service = new(bus.Address);
         var platform = new LinuxPlatform(null, LinuxBackend.Wayland, sway.ConnectionName) { SessionBusAddress = bus.Address, NotificationsThroughPortal = false };
         var app = new NotifiedApp();

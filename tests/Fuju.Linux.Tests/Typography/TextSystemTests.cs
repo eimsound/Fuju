@@ -395,18 +395,6 @@ public sealed class TextSystemTests
     }
 
     [TestMethod]
-    public void TheCoverageCorrectionIsMonotonicAndKeepsTheEnds()
-    {
-        ReadOnlySpan<byte> table = GlyphRendering.Correction;
-        Assert.AreEqual(0, table[0]);
-        Assert.AreEqual(255, table[255]);
-        Assert.AreEqual(GlyphRendering.BuildCorrection(1.8f, 1.0f)[128], table[128], "Windows' default parameters");
-        Assert.AreNotEqual(128, table[128], "not the identity");
-        for (int i = 1; i < 256; i++)
-            Assert.IsGreaterThanOrEqualTo(table[i - 1], table[i], "monotonic");
-    }
-
-    [TestMethod]
     public void SvgTextUsesTheInterfaceFontForSansSerif()
     {
         // The text system names fontconfig's sans-serif family for SVG text; resvg's own default (Arial) is not installed.

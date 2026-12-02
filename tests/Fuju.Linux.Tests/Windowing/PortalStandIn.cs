@@ -1,35 +1,8 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Fuju.Linux.DBus;
 using Fuju.Linux.Interop;
 
 namespace Fuju.Linux.Tests.Windowing;
-
-/// <summary>A session bus of its own (a private dbus-daemon), in a runtime directory of its own.</summary>
-internal sealed class PortalBus : DisplayServer
-{
-    private readonly Process _daemon;
-
-    public PortalBus()
-    {
-        Address = "unix:path=" + System.IO.Path.Combine(RuntimeDirectory, "bus");
-        _daemon = Start("dbus-daemon", "--session --nofork --nopidfile --address=" + Address);
-        WaitUntil(() => File.Exists(System.IO.Path.Combine(RuntimeDirectory, "bus")), _daemon, "dbus-daemon");
-    }
-
-    public string Address { get; }
-
-    public override string ConnectionName => Address;
-
-    public override (string Name, string Value)[] ClientEnvironment() => [("DBUS_SESSION_BUS_ADDRESS", Address)];
-
-    /// <summary>Ends the daemon, which closes every connection to it.</summary>
-    public void Kill()
-    {
-        _daemon.Kill();
-        _daemon.WaitForExit();
-    }
-}
 
 /// <summary>How the stand-in answers a FileChooser or OpenURI call.</summary>
 internal enum ChooserAnswer
@@ -347,16 +320,6 @@ internal sealed unsafe class BusMonitor : IDisposable
                 }
                 Calls.Enqueue((call.Sender ?? "", call.Member ?? "", argument));
             };
-            bus.OnSignal(signal =>
-            {
-                uint? code = null;
-                if (signal.Signature.StartsWith('u'))
-                {
-                    DBusReader reader = signal.Reader();
-                    code = reader.UInt32();
-                }
-                Signals.Enqueue((signal.Path ?? "", signal.Member ?? "", code));
-            });
             DBusWriter body = bus.Body();
             body.EndArray(body.BeginArray(4));
             body.UInt32(0);
@@ -385,9 +348,6 @@ internal sealed unsafe class BusMonitor : IDisposable
 
     /// <summary>The method calls seen: sender, member, and the first argument if it is a string.</summary>
     public ConcurrentQueue<(string Sender, string Member, string? Argument)> Calls { get; } = new();
-
-    /// <summary>The signals seen: path, member, and the first argument if it is a uint32 (a Response's code).</summary>
-    public ConcurrentQueue<(string Path, string Member, uint? Code)> Signals { get; } = new();
 
     public void Dispose()
     {

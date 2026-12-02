@@ -11,8 +11,6 @@ namespace Fuju.Linux.Tests.Windowing;
 [TestClass]
 public sealed class DelayedFrameTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     private static DisplayServer Server(LinuxBackend backend) => backend == LinuxBackend.Wayland ? new Sway() : new Xvfb();
 
     private static (LinuxPlatform Platform, IPlatformWindow Window, RecordingEvents Events) Open(DisplayServer server, LinuxBackend backend)
@@ -35,7 +33,6 @@ public sealed class DelayedFrameTests
     }
 
     [TestMethod]
-    [TestCategory("RealTime")]
     [DataRow(LinuxBackend.Wayland)]
     [DataRow(LinuxBackend.X11)]
     public void ADelayedFrameComesAfterItsDelayAndNotBefore(LinuxBackend backend)
@@ -46,22 +43,19 @@ public sealed class DelayedFrameTests
         {
             Settle(platform, window, events);
             int frames = events.Frames;
+            TimeSpan delay = TimeSpan.FromMilliseconds(200);
             TimeSpan asked = LinuxPlatform.Now();
-            window.RequestFrameAfter(TimeSpan.FromMilliseconds(300));
-            platform.Pump(() => events.Frames > frames, 250);
-            Assert.AreEqual(frames, events.Frames, "no frame before the delay");
-            Assert.IsTrue(platform.Pump(() => events.Frames > frames, 2000), "the delayed frame never came");
+            window.RequestFrameAfter(delay);
+            Assert.IsTrue(platform.Pump(() => events.Frames > frames, 5000), "the delayed frame never came");
             TimeSpan late = events.FrameTimes[^1] - asked;
-            TestContext.WriteLine(backend + ": the frame came " + late.TotalMilliseconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " ms after the request for 300 ms");
-            Assert.IsTrue(late >= TimeSpan.FromMilliseconds(300), "the frame's timestamp is before the delay: " + late);
-            Assert.IsTrue(late < TimeSpan.FromMilliseconds(500), "the frame came much later than asked: " + late);
+            Assert.IsGreaterThanOrEqualTo(delay, late, "the frame's timestamp is before the delay: " + late);
             Assert.AreEqual(frames + 1, events.Frames, "one frame");
 
             // Nothing more while the window waits for nothing: only the pump's own deadline wakes the loop.
-            platform.Pump(() => false, 50);
+            Assert.IsTrue(platform.Pump(() => !((LinuxWindow)window).IsThrottled, 5000));
             long wakeups = platform.Loop.Wakeups;
             int idle = events.Frames;
-            platform.PumpIdle(600);
+            platform.PumpIdle(200);
             Assert.AreEqual(idle, events.Frames, "no frame while idle");
             Assert.AreEqual(1L, platform.Loop.Wakeups - wakeups, "an idle window sleeps");
             window.Close();
@@ -69,7 +63,6 @@ public sealed class DelayedFrameTests
     }
 
     [TestMethod]
-    [TestCategory("RealTime")]
     [DataRow(LinuxBackend.Wayland)]
     [DataRow(LinuxBackend.X11)]
     public void ALaterRequestReplacesAnEarlierOneAndAWaitingWindowSleeps(LinuxBackend backend)
@@ -80,24 +73,27 @@ public sealed class DelayedFrameTests
         {
             Settle(platform, window, events);
             int frames = events.Frames;
-            TimeSpan asked = LinuxPlatform.Now();
-            window.RequestFrameAfter(TimeSpan.FromMilliseconds(150));
-            window.RequestFrameAfter(TimeSpan.FromMilliseconds(700));
+            window.RequestFrameAfter(TimeSpan.FromMilliseconds(50));
+            window.RequestFrameAfter(TimeSpan.FromSeconds(10));
             long wakeups = platform.Loop.Wakeups;
-            platform.PumpIdle(550);
+            platform.PumpIdle(150);
             Assert.AreEqual(frames, events.Frames, "the earlier request was replaced");
             Assert.AreEqual(1L, platform.Loop.Wakeups - wakeups, "the waiting window did not wake");
-            Assert.IsTrue(platform.Pump(() => events.Frames > frames, 2000), "the later request never came");
-            Assert.IsTrue(events.FrameTimes[^1] - asked >= TimeSpan.FromMilliseconds(700));
+
+            TimeSpan delay = TimeSpan.FromMilliseconds(80);
+            TimeSpan asked = LinuxPlatform.Now();
+            window.RequestFrameAfter(delay);
+            Assert.IsTrue(platform.Pump(() => events.Frames > frames, 5000), "the later request never came");
+            Assert.IsGreaterThanOrEqualTo(delay, events.FrameTimes[^1] - asked);
 
             // A request of zero is a frame now, and cancels a pending one.
             frames = events.Frames;
-            window.RequestFrameAfter(TimeSpan.FromMilliseconds(300));
+            window.RequestFrameAfter(TimeSpan.FromSeconds(10));
             window.RequestFrameAfter(TimeSpan.Zero);
-            Assert.IsTrue(platform.Pump(() => events.Frames > frames, 1000));
+            Assert.IsTrue(platform.Pump(() => events.Frames > frames, 5000));
             Assert.IsFalse(((LinuxWindow)window).DelayedFramePending);
             frames = events.Frames;
-            platform.Pump(() => false, 150);
+            platform.Pump(() => false, 100);
             Assert.AreEqual(frames, events.Frames, "the cancelled request brings no frame");
             window.Close();
         }

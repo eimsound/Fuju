@@ -86,26 +86,6 @@ public sealed unsafe class MaterialTests
     }
 
     [TestMethod]
-    public void MutterOffersTheBlurAndTheBindingReceivesItsCapability()
-    {
-        using Mutter mutter = new();
-        LinuxPlatform platform = new(null, LinuxBackend.Wayland, mutter.ConnectionName);
-        using (platform)
-        {
-            RecordingEvents events = new();
-            IPlatformWindow window = platform.CreateWindow(new WindowOptions("Fuju test", new Size(200, 150)) { ShowInactive = true }, events);
-            events.Window = window;
-            Fuju.Linux.Wayland.WaylandDisplay.BackgroundEffects? effects = ((Fuju.Linux.Wayland.WaylandDisplay)platform.Connection).GetBackgroundEffects();
-            Assert.IsNotNull(effects, "Mutter 51 advertises ext_background_effect_manager_v1:\n" + mutter.Log);
-            Assert.IsTrue(platform.Pump(() => effects.CanBlur, 5000), "and reports the blur capability once it is bound (no round trip: it arrives with the next dispatch)");
-
-            // A window's surface without alpha (all of them until transparent surfaces land) asks for no material.
-            Assert.AreEqual(MaterialSupport.None, window.GetMaterialSupport(FlyoutStyles.FlyoutBackdrop));
-            window.Close();
-        }
-    }
-
-    [TestMethod]
     public void KWinsAnnouncementOnTheRootTurnsTheX11BlurOnAndTheRegionIsItsProperty()
     {
         using Xvfb x = new();

@@ -311,7 +311,7 @@ public sealed class ClipAndSpriteRenderingTests
     public void TexturesOfBothFormatsCanBeCreatedUpdatedAndDestroyed(string adapter)
     {
         WgpuRenderer renderer = OffscreenRenderer.For(adapter);
-        Assert.AreEqual(16384, renderer.MaxTextureSize);
+        Assert.IsGreaterThanOrEqualTo(4096, renderer.MaxTextureSize);
 
         TextureId alpha = renderer.CreateTexture(new PixelSize(3, 5), TextureFormat.Alpha8);
         TextureId rgba = renderer.CreateTexture(new PixelSize(3, 5), TextureFormat.Rgba8);

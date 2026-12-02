@@ -41,7 +41,7 @@ public sealed class NotificationTests
     public void TheServiceGetsTheTitleTheBodyTheDefaultActionAndTheDesktopEntry()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using NotificationStandIn service = new(bus.Address);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -67,7 +67,7 @@ public sealed class NotificationTests
     public void TheDefaultActionActivatesOnceAndOtherActionsAndClosingDoNot()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using NotificationStandIn service = new(bus.Address);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -95,7 +95,7 @@ public sealed class NotificationTests
     public void WithdrawingClosesTheNotificationEvenBeforeTheServerHasAnswered()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using NotificationStandIn service = new(bus.Address);
         using LinuxPlatform platform = Open(x, bus.Address);
 
@@ -124,7 +124,7 @@ public sealed class NotificationTests
     public void InASandboxThePortalShowsTheNotificationAndReportsItsDefaultAction()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using NotificationStandIn portal = new(bus.Address, portal: true);
         using LinuxPlatform platform = Open(x, bus.Address, portal: true);
 
@@ -160,7 +160,7 @@ public sealed class NotificationTests
     public void AnErrorFromTheServiceOrThePortalIsReportedOnceAsNotShown(bool portal)
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using NotificationStandIn service = new(bus.Address, portal);
         using LinuxPlatform platform = Open(x, bus.Address, portal);
         service.Refusal = "Notifications are off";
@@ -184,7 +184,7 @@ public sealed class NotificationTests
     public void WithoutAServiceOrABusNothingIsSupported()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using (LinuxPlatform platform = Open(x, bus.Address))
         {
             Assert.IsFalse(platform.CanShowNotifications, "a bus without a notification service");

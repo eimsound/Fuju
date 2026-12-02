@@ -48,7 +48,7 @@ jobs:
             target: aarch64-unknown-linux-gnu
             rid: linux-arm64
     runs-on: ${{ matrix.runner }}
-    # Fedora 45: the compositors (mutter 51, sway, weston), Mesa and the fonts the Linux tests are written against.
+    # Fedora 45: the compositors (sway, weston), Mesa and the fonts the Linux tests are written against.
     # SYS_NICE: sway carries it as a file capability, which a container must grant for sway to start.
     container:
       image: fedora:45
@@ -73,7 +73,7 @@ jobs:
 
       # The native library's build (clang, libclang for bindgen), the Native AOT link (clang, lld, zlib), the tests'
       # C probes (gcc, the -devel headers), what the tests run against (Mesa's software Vulkan and GL, the compositors
-      # and X servers, their tools, D-Bus, AT-SPI, the input methods, the portal, fonts) and the delivery check's tools.
+      # and X servers, their tools, D-Bus, fonts) and the delivery check's tools.
       - name: Install the system packages
         run: |
           # The core's tests and their Native AOT form run on no system service: they need the tools only.
@@ -84,10 +84,9 @@ jobs:
               libX11-xcb libxkbcommon-x11 libXcursor
               mesa-vulkan-drivers vulkan-loader mesa-libEGL mesa-libGLES mesa-libgbm mesa-dri-drivers xkeyboard-config
               adwaita-cursor-theme
-              weston sway mutter xorg-x11-server-Xvfb openbox wtype wl-clipboard grim wayland-utils
+              weston sway xorg-x11-server-Xvfb openbox wl-clipboard grim
               xdotool xprop xwininfo xdpyinfo xclip xwd xrdb
-              dbus-daemon dbus-tools dbus-x11 at-spi2-core ibus ibus-m17n fcitx5
-              xdg-desktop-portal xdg-desktop-portal-gtk pango
+              dbus-daemon
               fontconfig google-noto-sans-fonts google-noto-sans-hebrew-fonts google-noto-sans-arabic-fonts
               google-noto-sans-cjk-fonts google-noto-sans-thai-fonts google-noto-color-emoji-fonts
               google-noto-sans-math-fonts dejavu-sans-fonts liberation-sans-fonts

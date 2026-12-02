@@ -171,6 +171,9 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
 
     private DesktopAppearance AppearanceSource => _appearance ??= new DesktopAppearance(this);
 
+    /// <summary>Why the desktop's appearance could not be read, if it could not; for tests.</summary>
+    internal string? AppearanceProblem => AppearanceSource.Problem;
+
     /// <summary>The desktop's drag threshold through the settings portal, or null where it reports none (Wayland's source of it).</summary>
     internal float? DesktopDragThreshold => AppearanceSource.DragThreshold;
 

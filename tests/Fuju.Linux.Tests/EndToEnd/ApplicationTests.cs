@@ -249,7 +249,10 @@ public sealed class ApplicationTests
         Tour? tour = null;
         WindowHost host = desktop.Open(new Window("Tour", new Size(560, 420), () => tour = new Tour()));
         desktop.Pump(() => tour!.Picture!.Size.Width > 0, "laid out");
-        desktop.Settle(200); // The images decode off the UI thread and arrive in a later frame.
+        var pngNode = (ImageNode)tour!.Picture!;
+        var jpegNode = (ImageNode)pngNode.Parent!.Children[1];
+        desktop.Pump(() => pngNode.LoadState == ImageLoadState.Loaded && jpegNode.LoadState == ImageLoadState.Loaded, "images did not load");
+        desktop.Settle();
         var shot = desktop.Screenshot();
 
         Node line = Find(host.Root!, n => n is TextNode t && t.Content == Tour.Scripts);

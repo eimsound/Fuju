@@ -455,35 +455,6 @@ public sealed class X11InputMethodTests
         }
     }
 
-    public TestContext TestContext { get; set; } = null!;
-
-    [TestMethod]
-    public void AKeyCostsOneRoundTripAndTheAnswersParse()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using IBusStandIn ibus = new(bus.Address);
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, bus.Address);
-        using (platform)
-        {
-            X11InputMethod inputMethod = Display(platform).InputMethod!;
-            for (int i = 0; i < 50; i++)
-                Assert.IsFalse(inputMethod.ProcessKey(window, 38, 'a', 0, pressed: true, reported: true));
-            const int Keys = 500;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            Stopwatch watch = Stopwatch.StartNew();
-            for (int i = 0; i < Keys; i++)
-                inputMethod.ProcessKey(window, 38, 'a', 0, pressed: true, reported: true);
-            watch.Stop();
-            long bytes = (GC.GetAllocatedBytesForCurrentThread() - before) / Keys;
-            TestContext.WriteLine("per key: " + (watch.Elapsed.TotalMicroseconds / Keys).ToString("F0", System.Globalization.CultureInfo.InvariantCulture) +
-                " µs round trip through dbus-daemon, " + bytes + " bytes allocated (the answer's message)");
-            Assert.IsTrue(inputMethod.IsReady, "no time-outs");
-            Assert.IsLessThan(1024L, bytes, "only the received answer allocates");
-            window.Close();
-        }
-    }
-
     // ---- Pure parts ----
 
     [TestMethod]

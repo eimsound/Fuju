@@ -33,9 +33,6 @@ public sealed class AppFontTests
     public void HanIdeographsFollowTheLanguage()
     {
         using var text = new LinuxTextSystem();
-        FontId system = text.ResolveFont(new FontDescriptor(null, 400));
-        if (AppFontChecks.Faces(text, system, "直", "ja")[0] == system && text.Describe(system).Path is null)
-            Assert.Inconclusive("No CJK font is installed here.");
         AppFontChecks.HanIdeographsFollowTheLanguage(text, text.ResolveFont(new FontDescriptor(null, 400)));
     }
 

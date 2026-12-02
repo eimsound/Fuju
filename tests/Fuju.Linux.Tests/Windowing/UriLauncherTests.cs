@@ -50,7 +50,7 @@ public sealed class UriLauncherTests
     public void ThePortalOpensTheUriForTheWindowAndAnswersWithItsResponse()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address);
         string empty = Directory.CreateDirectory(Path.Combine(bus.RuntimeDirectory, "empty")).FullName;
         WithPath(empty, () =>
@@ -85,7 +85,7 @@ public sealed class UriLauncherTests
     public void XdgOpenTakesTheUriWhereThePortalHasNoOpenUriOrThereIsNoBus()
     {
         using Xvfb x = new();
-        using PortalBus bus = new();
+        using PrivateBus bus = new();
         using PortalStandIn portal = new(bus.Address, openUri: false);
         string empty = Directory.CreateDirectory(Path.Combine(bus.RuntimeDirectory, "empty")).FullName;
         string tools = Directory.CreateDirectory(Path.Combine(bus.RuntimeDirectory, "tools")).FullName;

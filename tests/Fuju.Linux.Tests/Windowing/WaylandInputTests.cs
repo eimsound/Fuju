@@ -18,8 +18,6 @@ public sealed class WaylandInputTests
     private const uint KeyEqual = 13;
     private const uint KeyBackspace = 14;
 
-    public TestContext TestContext { get; set; } = null!;
-
     private sealed class Session : IDisposable
     {
         public Sway Sway { get; }
@@ -28,9 +26,9 @@ public sealed class WaylandInputTests
         public IPlatformWindow Window { get; }
         public RecordingEvents Events { get; }
 
-        public Session(bool inputMethod = false, float scale = 1)
+        public Session(bool inputMethod = false, float scale = 1, string extraConfig = "")
         {
-            Sway = new Sway(scale);
+            Sway = new Sway(scale, extraConfig);
             Input = new Injector(Sway, inputMethod);
             (Platform, Window, Events) = WaylandWindowTests.Open(Sway);
             WaylandWindowTests.DrawAndSettle(Platform, Window, Events);
@@ -166,22 +164,19 @@ public sealed class WaylandInputTests
     }
 
     [TestMethod]
-    [TestCategory("RealTime")]
     public void HeldKeysRepeatAtTheCompositorsRate()
     {
-        using Session s = new();
+        using Session s = new(extraConfig: "input * repeat_delay 40\ninput * repeat_rate 50");
         s.Window.SetTextInput(new TextInputState(true, new Rect(10, 10, 1, 16), TextInputPurpose.Text));
-        (int rate, int delay) = ((WaylandDisplay)s.Platform.Connection).Seat!.RepeatInfo;
-        TestContext.WriteLine("repeat rate " + rate + "/s, delay " + delay + " ms");
+        Assert.AreEqual((50, 40), ((WaylandDisplay)s.Platform.Connection).Seat!.RepeatInfo);
         s.Input.Key(KeyBackspace, true);
-        s.Platform.Pump(() => false, delay + 400);
+        s.Pump(() => s.Events.Keys.FindAll(k => k.Kind == KeyEventKind.Down && k.IsRepeat).Count >= 2, "key repeats");
         s.Input.Key(KeyBackspace, false);
         s.Pump(() => s.Events.Keys.Exists(k => k.Kind == KeyEventKind.Up), "the release");
-        int repeats = s.Events.Keys.FindAll(k => k.Kind == KeyEventKind.Down && k.IsRepeat).Count;
-        TestContext.WriteLine("repeats in " + (delay + 400) + " ms: " + repeats);
-        Assert.IsTrue(repeats >= rate * 400 / 1000 / 2 && repeats <= rate * 400 / 1000 + 3, "repeats " + repeats);
+        int repeatsAfterRelease = s.Events.Keys.FindAll(k => k.Kind == KeyEventKind.Down && k.IsRepeat).Count;
+        Assert.IsGreaterThanOrEqualTo(2, repeatsAfterRelease);
         int afterRelease = s.Events.Keys.Count;
-        s.Platform.Pump(() => false, 300);
+        s.Platform.Pump(() => false, 80);
         Assert.AreEqual(afterRelease, s.Events.Keys.Count, "no repeat after the release");
     }
 
