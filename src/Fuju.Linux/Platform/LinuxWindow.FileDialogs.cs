@@ -49,9 +49,9 @@ internal abstract partial class LinuxWindow : IPlatformFileDialogs
     }
 
     /// <summary>
-    /// Finds this window's identifier for a portal dialog's <c>parent_window</c> and passes it to
-    /// <see cref="PortalFileDialog.OnParentKnown"/>, before returning or later from the event loop; an empty one where
-    /// there is none. Returns what to release when the dialog ends (an export), or null.
+    /// Finds this window's identifier for a portal request's <c>parent_window</c> (a file dialog, opening a URI) and
+    /// passes it to <see cref="PortalRequest.OnParentKnown"/>, before returning or later from the event loop; an empty
+    /// one where there is none. Returns what to release when the request ends (an export), or null.
     /// </summary>
-    internal abstract IDisposable? ExportForPortal(PortalFileDialog dialog);
+    internal abstract IDisposable? ExportForPortal(PortalRequest request);
 }

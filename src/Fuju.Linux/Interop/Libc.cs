@@ -40,9 +40,12 @@ internal static unsafe partial class Libc
     public const short POLLNVAL = 0x020;
 
     public const int EINTR = 4;
+    public const int ECHILD = 10;
     public const int EAGAIN = 11;
     public const int EPIPE = 32;
 
+    public const int O_RDONLY = 0;
+    public const int O_WRONLY = 1;
     public const int O_NONBLOCK = 0x800;
     public const int O_CLOEXEC = 0x80000;
 
@@ -68,6 +71,17 @@ internal static unsafe partial class Libc
     public const int SOCK_STREAM = 1;
     public const int SOCK_NONBLOCK = 0x800;
     public const int SOCK_CLOEXEC = 0x80000;
+
+    public const int X_OK = 1;
+
+    public const int SIGPIPE = 13;
+
+    public const short POSIX_SPAWN_SETSIGDEF = 0x04;
+    public const short POSIX_SPAWN_SETSIGMASK = 0x08;
+    public const short POSIX_SPAWN_SETSID = 0x80;
+
+    /// <summary>Room for glibc's <c>posix_spawn_file_actions_t</c> (80 bytes), <c>posix_spawnattr_t</c> (336) or <c>sigset_t</c> (128).</summary>
+    public const int SpawnStructSize = 512;
 
     public const int RTLD_LAZY = 0x001;
     public const int RTLD_NOW = 0x002;
@@ -151,6 +165,46 @@ internal static unsafe partial class Libc
 
     [LibraryImport(Libraries.Libc)]
     public static partial uint getuid();
+
+    [LibraryImport(Libraries.Libc)]
+    public static partial int access(byte* path, int mode);
+
+    /// <summary>Returns 0 or an error number (not through <c>errno</c>).</summary>
+    [LibraryImport(Libraries.Libc)]
+    public static partial int posix_spawn(int* pid, byte* path, void* fileActions, void* attributes, byte** argv, byte** envp);
+
+    [LibraryImport(Libraries.Libc)]
+    public static partial int posix_spawn_file_actions_init(void* fileActions);
+
+    [LibraryImport(Libraries.Libc)]
+    public static partial int posix_spawn_file_actions_destroy(void* fileActions);
+
+    [LibraryImport(Libraries.Libc)]
+    public static partial int posix_spawn_file_actions_addopen(void* fileActions, int fd, byte* path, int flags, uint mode);
+
+    [LibraryImport(Libraries.Libc)]
+    public static partial int posix_spawnattr_init(void* attributes);
+
+    [LibraryImport(Libraries.Libc)]
+    public static partial int posix_spawnattr_destroy(void* attributes);
+
+    [LibraryImport(Libraries.Libc)]
+    public static partial int posix_spawnattr_setflags(void* attributes, short flags);
+
+    [LibraryImport(Libraries.Libc)]
+    public static partial int posix_spawnattr_setsigmask(void* attributes, void* mask);
+
+    [LibraryImport(Libraries.Libc)]
+    public static partial int posix_spawnattr_setsigdefault(void* attributes, void* signals);
+
+    [LibraryImport(Libraries.Libc)]
+    public static partial int sigemptyset(void* set);
+
+    [LibraryImport(Libraries.Libc)]
+    public static partial int sigaddset(void* set, int signal);
+
+    [LibraryImport(Libraries.Libc, SetLastError = true)]
+    public static partial int waitpid(int pid, int* status, int options);
 
     /// <summary>The monotonic clock, as the time of frames and events.</summary>
     public static TimeSpan MonotonicNow()

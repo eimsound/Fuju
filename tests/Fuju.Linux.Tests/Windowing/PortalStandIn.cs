@@ -31,13 +31,13 @@ internal sealed class PortalBus : DisplayServer
     }
 }
 
-/// <summary>How the stand-in answers a FileChooser call.</summary>
+/// <summary>How the stand-in answers a FileChooser or OpenURI call.</summary>
 internal enum ChooserAnswer
 {
     /// <summary>Emits the Response first, then replies with the handle: only a subscription made before the call sees it.</summary>
     RespondBeforeReply,
 
-    /// <summary>Replies with the handle and waits for <see cref="FileChooserStandIn.Respond"/> (or Close).</summary>
+    /// <summary>Replies with the handle and waits for <see cref="PortalStandIn.Respond"/> (or Close).</summary>
     ReplyOnly,
 
     /// <summary>Replies with a handle other than the predicted one (as portals before 0.9 did) and waits.</summary>
@@ -47,16 +47,20 @@ internal enum ChooserAnswer
     Error,
 }
 
-/// <summary>One call the stand-in received.</summary>
+/// <summary>One FileChooser call the stand-in received.</summary>
 internal sealed record ChooserCall(string Member, string ParentWindow, string Title, Dictionary<string, object> Options, string Handle);
 
+/// <summary>One OpenURI call the stand-in received.</summary>
+internal sealed record UriCall(string ParentWindow, string Uri, Dictionary<string, object> Options, string Handle);
+
 /// <summary>
-/// A stand-in for the XDG desktop portal's FileChooser and its Request objects, served by the platform's own D-Bus
-/// client on a thread of its own: it owns <c>org.freedesktop.portal.Desktop</c>, answers the <c>version</c> property,
-/// records every <c>OpenFile</c> and <c>SaveFile</c> with its options and every <c>Request.Close</c>, and emits
-/// <c>Response</c> as a broadcast signal, which reaches the platform only through a match rule.
+/// A stand-in for the XDG desktop portal's FileChooser and OpenURI and their Request objects, served by the platform's
+/// own D-Bus client on a thread of its own: it owns <c>org.freedesktop.portal.Desktop</c>, answers the interfaces'
+/// <c>version</c> property, records every <c>OpenFile</c>, <c>SaveFile</c> and <c>OpenURI</c> with its options and
+/// every <c>Request.Close</c>, and emits <c>Response</c> as a broadcast signal, which reaches the platform only through
+/// a match rule.
 /// </summary>
-internal sealed unsafe class FileChooserStandIn : IDisposable
+internal sealed unsafe class PortalStandIn : IDisposable
 {
     private readonly Thread _thread;
     private readonly ConcurrentQueue<(string Path, uint Response, string[] Uris)> _responses = new();
@@ -64,9 +68,11 @@ internal sealed unsafe class FileChooserStandIn : IDisposable
 
     /// <param name="address">The bus.</param>
     /// <param name="version">The FileChooser version it reports; 0 for a portal without a FileChooser.</param>
-    public FileChooserStandIn(string address, uint version = 4)
+    /// <param name="openUri">Whether it has OpenURI.</param>
+    public PortalStandIn(string address, uint version = 4, bool openUri = true)
     {
         Version = version;
+        HasOpenUri = openUri;
         using ManualResetEventSlim ready = new();
         string? failure = null;
         _thread = new Thread(() =>
@@ -98,6 +104,8 @@ internal sealed unsafe class FileChooserStandIn : IDisposable
 
     public uint Version { get; }
 
+    public bool HasOpenUri { get; }
+
     /// <summary>How the next calls are answered.</summary>
     public volatile ChooserAnswer Answer = ChooserAnswer.RespondBeforeReply;
 
@@ -107,8 +115,11 @@ internal sealed unsafe class FileChooserStandIn : IDisposable
     /// <summary>The URIs of <see cref="ChooserAnswer.RespondBeforeReply"/>.</summary>
     public volatile string[] Uris = [];
 
-    /// <summary>The calls received.</summary>
+    /// <summary>The FileChooser calls received.</summary>
     public ConcurrentQueue<ChooserCall> Calls { get; } = new();
+
+    /// <summary>The OpenURI calls received.</summary>
+    public ConcurrentQueue<UriCall> UriCalls { get; } = new();
 
     /// <summary>The request paths closed with <c>Request.Close</c>.</summary>
     public ConcurrentQueue<string> Closed { get; } = new();
@@ -132,20 +143,30 @@ internal sealed unsafe class FileChooserStandIn : IDisposable
                 DBusReader reader = call.Reader();
                 string iface = reader.String();
                 string property = reader.String();
-                if (Version == 0 || iface != "org.freedesktop.portal.FileChooser" || property != "version")
+                uint version = (iface, property) switch
+                {
+                    ("org.freedesktop.portal.FileChooser", "version") => Version,
+                    ("org.freedesktop.portal.OpenURI", "version") when HasOpenUri => 4,
+                    _ => 0,
+                };
+                if (version == 0)
                 {
                     bus.ReplyError(call, "org.freedesktop.DBus.Error.UnknownInterface", "No such interface " + iface);
                     return;
                 }
-                Interlocked.Increment(ref VersionReads);
+                if (iface == "org.freedesktop.portal.FileChooser")
+                    Interlocked.Increment(ref VersionReads);
                 DBusWriter body = bus.Body();
                 body.Variant("u");
-                body.UInt32(Version);
+                body.UInt32(version);
                 bus.Reply(call, "v");
                 return;
             }
             case ("org.freedesktop.portal.FileChooser", "OpenFile" or "SaveFile") when Version > 0:
                 Choose(bus, call);
+                return;
+            case ("org.freedesktop.portal.OpenURI", "OpenURI") when HasOpenUri:
+                OpenUri(bus, call);
                 return;
             case ("org.freedesktop.portal.Request", "Close"):
                 Closed.Enqueue(call.Path!);
@@ -163,15 +184,7 @@ internal sealed unsafe class FileChooserStandIn : IDisposable
         DBusReader reader = call.Reader();
         string parent = reader.String();
         string title = reader.String();
-        Dictionary<string, object> options = [];
-        int end = reader.BeginArray(8);
-        while (reader.Position < end)
-        {
-            reader.BeginStruct();
-            string key = reader.String();
-            string type = reader.Signature();
-            options[key] = Value(ref reader, type);
-        }
+        Dictionary<string, object> options = Options(ref reader);
         string token = options.TryGetValue("handle_token", out object? t) ? (string)t : "t" + Calls.Count;
         string handle = Predicted(call.Sender!, token);
         ChooserAnswer answer = Answer;
@@ -190,6 +203,39 @@ internal sealed unsafe class FileChooserStandIn : IDisposable
         DBusWriter body = bus.Body();
         body.String(handle);
         bus.Reply(call, "o");
+    }
+
+    private void OpenUri(DBusConnection bus, DBusMessage call)
+    {
+        DBusReader reader = call.Reader();
+        string parent = reader.String();
+        string uri = reader.String();
+        Dictionary<string, object> options = Options(ref reader);
+        string handle = Predicted(call.Sender!, options.TryGetValue("handle_token", out object? t) ? (string)t : "u" + UriCalls.Count);
+        UriCalls.Enqueue(new UriCall(parent, uri, options, handle));
+        if (Answer == ChooserAnswer.Error)
+        {
+            bus.ReplyError(call, "org.freedesktop.portal.Error.NotAllowed", "Not allowed");
+            return;
+        }
+        EmitResponse(bus, handle, Response, []);
+        DBusWriter body = bus.Body();
+        body.String(handle);
+        bus.Reply(call, "o");
+    }
+
+    private static Dictionary<string, object> Options(ref DBusReader reader)
+    {
+        Dictionary<string, object> options = [];
+        int end = reader.BeginArray(8);
+        while (reader.Position < end)
+        {
+            reader.BeginStruct();
+            string key = reader.String();
+            string type = reader.Signature();
+            options[key] = Value(ref reader, type);
+        }
+        return options;
     }
 
     private static void EmitResponse(DBusConnection bus, string path, uint response, string[] uris)

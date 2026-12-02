@@ -5,30 +5,30 @@ using Fuju.Linux.Wayland.Protocols;
 
 namespace Fuju.Linux.Wayland;
 
-/// <summary>The window's identifier for the portal's file dialogs: an xdg-foreign v2 export of its toplevel.</summary>
+/// <summary>The window's identifier for the portal's requests (file dialogs, opening a URI): an xdg-foreign v2 export of its toplevel.</summary>
 internal sealed unsafe partial class WaylandWindow
 {
     /// <summary>
     /// Exports the toplevel (<c>zxdg_exporter_v2.export_toplevel</c>) and passes <c>wayland:</c> and the handle the
     /// compositor answers with; a <c>wl_display.sync</c> sent after the export bounds the wait, so a compositor that
     /// answers it without a handle gives an empty identifier. Empty at once where there is no exporter. The export lives
-    /// until the dialog ends: the handle is valid only as long.
+    /// until the request ends: the handle is valid only as long.
     /// </summary>
-    internal override IDisposable? ExportForPortal(PortalFileDialog dialog)
+    internal override IDisposable? ExportForPortal(PortalRequest request)
     {
         nint exporter = _display.Exporter;
         if (exporter == 0 || ContentSurface == 0 || Toplevel == 0)
         {
-            dialog.OnParentKnown("");
+            request.OnParentKnown("");
             return null;
         }
-        var export = new ToplevelExport(this, dialog);
+        var export = new ToplevelExport(this, request);
         export.Begin(exporter, ContentSurface, _display);
         return export;
     }
 
-    /// <summary>One export of the window's toplevel while a dialog is up, and the sync that bounds the wait for its handle.</summary>
-    private sealed class ToplevelExport(WaylandWindow window, PortalFileDialog dialog) : WaylandListener(window.Platform), IDisposable
+    /// <summary>One export of the window's toplevel while a request is in flight, and the sync that bounds the wait for its handle.</summary>
+    private sealed class ToplevelExport(WaylandWindow window, PortalRequest request) : WaylandListener(window.Platform), IDisposable
     {
         private nint _exported;
         private nint _sync;
@@ -62,7 +62,7 @@ internal sealed unsafe partial class WaylandWindow
             if (_answered)
                 return;
             _answered = true;
-            dialog.OnParentKnown(identifier);
+            request.OnParentKnown(identifier);
         }
 
         public void Dispose()

@@ -5,32 +5,24 @@ using Fuju.Platform;
 namespace Fuju.Linux.Portal;
 
 /// <summary>
-/// One file dialog through the portal's FileChooser (<c>OpenFile</c> or <c>SaveFile</c>), from the request to its
-/// <c>Response</c>: the options copied when it was asked for, the parent window's identifier, the request object, and
-/// the task.
+/// One file dialog through the portal's FileChooser (<c>OpenFile</c> or <c>SaveFile</c>): the options copied when it
+/// was asked for, and the task. The request itself is a <see cref="PortalRequest"/>.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Steps.</b> The window first finds its identifier for <c>parent_window</c> (<see cref="OnParentKnown"/>: at once
-/// on X11, after the compositor's answer on Wayland). Then the request is subscribed to and the call sent; the
-/// call's reply names the request object, which is followed instead if it is not the predicted one; its
-/// <c>Response</c> ends the dialog.
-/// </para>
 /// <para>
 /// <b>Results.</b> Response 0 gives <c>uris</c>, which become paths (<see cref="PathOfUri"/>); URIs that are not
 /// local <c>file://</c> ones are left out, and when none is left the result is null, as when the user cancels.
 /// Response 1 (the user cancelled) and 2 (the interaction ended some other way: the GTK back end reports closing the
 /// dialog's window, or Escape, so) are both null. An error answer to the call fails the task with an
-/// <see cref="IOException"/>.
+/// <see cref="IOException"/>, as does a bus that goes away while the dialog is up.
 /// </para>
 /// <para>
 /// <b>Cancellation.</b> The token, which may be cancelled on any thread, posts <see cref="Cancel"/> to the UI thread:
 /// it sends <c>Request.Close</c>, after which the portal sends no <c>Response</c>, and makes the task cancelled.
 /// </para>
 /// </remarks>
-internal sealed class PortalFileDialog
+internal sealed class PortalFileDialog : PortalRequest
 {
-    private readonly DesktopPortal _portal;
     private readonly LinuxPlatform _platform;
     private readonly FileDialogKind _kind;
     private readonly bool _multiple;
@@ -40,15 +32,11 @@ internal sealed class PortalFileDialog
     private readonly string? _name;
     private readonly CancellationToken _token;
     private readonly TaskCompletionSource<FileItem[]?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private CancellationTokenRegistration _registration;
-    private IDisposable? _parentExport;
-    private string? _path;
-    private bool _called;
-    private bool _done;
+    private readonly CancellationTokenRegistration _registration;
 
     public PortalFileDialog(DesktopPortal portal, LinuxPlatform platform, FileDialogKind kind, bool multiple, FileDialogOptions options, CancellationToken token)
+        : base(portal)
     {
-        _portal = portal;
         _platform = platform;
         _kind = kind;
         _multiple = multiple && kind != FileDialogKind.Save;
@@ -57,47 +45,20 @@ internal sealed class PortalFileDialog
         _folder = options.Folder;
         _name = kind == FileDialogKind.Save ? options.DefaultName : null;
         _token = token;
-    }
-
-    public Task<FileItem[]?> Task => _result.Task;
-
-    /// <summary>
-    /// Starts the dialog for <paramref name="window"/> (a window, not a popup): asks for its identifier, which may call
-    /// <see cref="OnParentKnown"/> before this returns.
-    /// </summary>
-    public void Start(Platform.LinuxWindow window)
-    {
-        _registration = _token.Register(static state =>
+        _registration = token.Register(static state =>
         {
             var self = (PortalFileDialog)state!;
             self._platform.Post(self.Cancel);
         }, this);
-        IDisposable? export = window.ExportForPortal(this);
-        if (_done)
-            export?.Dispose();
-        else
-            _parentExport = export;
     }
 
-    /// <summary>The window's identifier for <c>parent_window</c> (empty when it has none); sends the call. Once only.</summary>
-    internal void OnParentKnown(string parentWindow)
+    public Task<FileItem[]?> Task => _result.Task;
+
+    protected override void Call(DBusConnection bus, string parentWindow, string token, Action<DBusMessage> reply)
     {
-        if (_done || _called)
-            return;
-        _called = true;
-        (string token, string path) = _portal.NextRequest();
-        _path = path;
-        _portal.Subscribe(path, this);
-        try
-        {
-            WriteCall(_portal.Bus.Body(), parentWindow, token);
-            _portal.Bus.Call(DesktopPortal.PortalName, DesktopPortal.PortalPath, DesktopPortal.FileChooserInterface,
-                _kind == FileDialogKind.Save ? "SaveFile" : "OpenFile", "ssa{sv}", OnReply);
-        }
-        catch (IOException e)
-        {
-            Fail(e);
-        }
+        WriteCall(bus.Body(), parentWindow, token);
+        bus.Call(DesktopPortal.PortalName, DesktopPortal.PortalPath, DesktopPortal.FileChooserInterface,
+            _kind == FileDialogKind.Save ? "SaveFile" : "OpenFile", "ssa{sv}", reply);
     }
 
     /// <summary>The body of <c>OpenFile</c> or <c>SaveFile</c>: <c>parent_window</c>, <c>title</c> and the options.</summary>
@@ -210,47 +171,9 @@ internal sealed class PortalFileDialog
         return glob.ToString();
     }
 
-    private void OnReply(DBusMessage reply)
+    /// <summary>The <c>Response</c>: the <c>uris</c> of response 0 as paths.</summary>
+    protected override void Answered(uint response, ref DBusReader reader)
     {
-        if (_done)
-        {
-            // Cancelled before the reply: close the request it names, if that is not the one already closed.
-            if (reply.Type == DBusMessageType.MethodReturn && reply.Signature == "o" && Handle(reply) is { } late && late != _path)
-                _portal.Close(late);
-            return;
-        }
-        if (reply.Type == DBusMessageType.Error)
-        {
-            Fail(new IOException("The XDG desktop portal refused the file dialog: " + reply.ErrorText()));
-            return;
-        }
-        if (reply.Signature != "o" || Handle(reply) is not { } handle)
-        {
-            Fail(new IOException("The XDG desktop portal answered the file dialog with '" + reply.Signature + "'."));
-            return;
-        }
-        if (handle != _path)
-        {
-            // A portal older than 0.9 chose its own path: follow that one.
-            _portal.Unsubscribe(_path!);
-            _path = handle;
-            _portal.Subscribe(handle, this);
-        }
-    }
-
-    private static string? Handle(DBusMessage reply)
-    {
-        DBusReader reader = reply.Reader();
-        return reader.String();
-    }
-
-    /// <summary>The request's <c>Response</c>: <c>u</c> response, <c>a{sv}</c> results.</summary>
-    internal void OnResponse(DBusMessage signal)
-    {
-        if (_done)
-            return;
-        DBusReader reader = signal.Reader();
-        uint response = reader.UInt32();
         List<FileItem>? items = null;
         int end = reader.BeginArray(8);
         while (reader.Position < end)
@@ -270,39 +193,26 @@ internal sealed class PortalFileDialog
                     (items ??= []).Add(new FileItem(path));
             }
         }
-        Finish();
         _result.TrySetResult(response == 0 && items is { Count: > 0 } ? [.. items] : null);
     }
+
+    protected override void Refused(DBusMessage error) =>
+        _result.TrySetException(new IOException("The XDG desktop portal refused the file dialog: " + error.ErrorText()));
+
+    protected override void Failed(Exception error) => _result.TrySetException(error);
+
+    protected override void OnFinished() => _registration.Dispose();
 
     /// <summary>Closes the dialog and cancels the task; on the UI thread.</summary>
     internal void Cancel()
     {
-        if (_done)
+        if (IsDone)
             return;
-        string? path = _path;
+        string? path = RequestPath;
         Finish();
         if (path is not null)
-            _portal.Close(path);
+            Portal.Close(path);
         _result.TrySetCanceled(_token);
-    }
-
-    /// <summary>Ends the dialog with an error.</summary>
-    internal void Fail(Exception error)
-    {
-        if (_done)
-            return;
-        Finish();
-        _result.TrySetException(error);
-    }
-
-    private void Finish()
-    {
-        _done = true;
-        if (_path is not null)
-            _portal.Unsubscribe(_path);
-        _registration.Dispose();
-        _parentExport?.Dispose();
-        _parentExport = null;
     }
 
     /// <summary>
