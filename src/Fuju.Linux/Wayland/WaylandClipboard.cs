@@ -9,7 +9,7 @@ using Fuju.Platform;
 namespace Fuju.Linux.Wayland;
 
 /// <summary>
-/// The clipboard of a Wayland seat, through its <c>wl_data_device</c>: plain text in and out.
+/// The clipboard of a Wayland seat, through its <c>wl_data_device</c>: plain text in and out, other formats out.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,7 +22,9 @@ namespace Fuju.Linux.Wayland;
 /// <para>
 /// <b>Writing.</b> A <c>wl_data_source</c> offering those types becomes the selection, which needs the serial of a
 /// recent input event (the platform keeps the last one). Each request for the text gets a descriptor that is written
-/// from the event loop without blocking. The source stays until another client takes the selection.
+/// from the event loop without blocking. The source stays until another client takes the selection. Content with other
+/// formats offers each under its MIME type (<c>text/html</c>, <c>text/markdown</c>, …) beside the text types and serves
+/// it as UTF-8 when that type is asked for.
 /// </para>
 /// </remarks>
 internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDisposable
@@ -45,6 +47,8 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     private nint _source;
     private byte[]? _sourceText;
     private string? _sourceString;
+    private byte[][]? _sourceTypes; // The other formats' MIME types, null-terminated.
+    private byte[][]? _sourceData; // Their data, as UTF-8.
 
     public WaylandClipboard(WaylandDisplay display, WaylandSeat seat, nint device)
         : base(display.Platform)
@@ -92,9 +96,22 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     public ValueTask<bool> SetTextAsync(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        return ValueTask.FromResult(Own(text, null));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetContentAsync(ClipboardContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return content.FormatCount == 0 ? SetTextAsync(content.Text) : ValueTask.FromResult(Own(content.Text, content));
+    }
+
+    /// <summary>Makes a new data source of the text and the content's other formats the selection.</summary>
+    private bool Own(string text, ClipboardContent? content)
+    {
         _display.Platform.RequireUiThread();
         if (_display.DataDeviceManager == 0 || _device == 0)
-            return ValueTask.FromResult(false);
+            return false;
         DestroySource();
         _source = WlDataDeviceManager.CreateDataSource(_display.DataDeviceManager);
         Listen(_source);
@@ -103,11 +120,49 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             fixed (byte* p = mime)
                 WlDataSource.Offer(_source, p);
         }
+        if (content is not null)
+        {
+            List<byte[]> types = [], data = [];
+            for (int i = 0; i < content.FormatCount; i++)
+            {
+                string mimeType = content.GetMimeType(i);
+                if (IsPlainText(mimeType))
+                    continue; // The content's text is the plain text.
+                byte[] mime = Encoding.UTF8.GetBytes(mimeType + "\0");
+                fixed (byte* p = mime)
+                    WlDataSource.Offer(_source, p);
+                types.Add(mime);
+                data.Add(Encoding.UTF8.GetBytes(content.GetData(i)));
+            }
+            _sourceTypes = [.. types];
+            _sourceData = [.. data];
+        }
         _sourceString = text;
         _sourceText = Encoding.UTF8.GetBytes(text);
         WlDataDevice.SetSelection(_device, _source, _seat.LastInputSerial);
         _display.Flush();
-        return ValueTask.FromResult(true);
+        return true;
+    }
+
+    /// <summary>Whether a MIME type is <c>text/plain</c>, with or without parameters.</summary>
+    private static bool IsPlainText(string mimeType) =>
+        mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase)
+        && (mimeType.Length == 10 || mimeType[10] is ';' or ' ');
+
+    /// <summary>What the source serves for a requested MIME type: one of the other formats, else the text.</summary>
+    private byte[]? SourceDataFor(byte* requested)
+    {
+        if (_sourceTypes is { } types)
+        {
+            ReadOnlySpan<byte> mime = new(requested, (int)Libc.strlen(requested) + 1);
+            for (int i = 0; i < types.Length; i++)
+            {
+                if (mime.SequenceEqual(types[i]))
+                    return _sourceData![i];
+            }
+        }
+
+        return _sourceText;
     }
 
     public void Dispose()
@@ -175,13 +230,14 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             if (opcode == WlDataSource.Events.Send)
             {
                 int fd = args[1].H;
-                if (_sourceText is null)
+                byte[]? data = SourceDataFor(args[0].S);
+                if (data is null)
                 {
                     Libc.close(fd);
                     return;
                 }
                 Libc.SetNonBlocking(fd);
-                _ = new PipeWriter(_display.Platform, fd, _sourceText);
+                _ = new PipeWriter(_display.Platform, fd, data);
             }
             else if (opcode == WlDataSource.Events.Cancelled)
             {
@@ -218,6 +274,8 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         _source = 0;
         _sourceText = null;
         _sourceString = null;
+        _sourceTypes = null;
+        _sourceData = null;
     }
 
     /// <summary>Reads a pipe to its end from the event loop, then completes with the text.</summary>

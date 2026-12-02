@@ -395,6 +395,50 @@ public sealed class X11WindowTests
         }
     }
 
+    [TestMethod]
+    public void TheClipboardOffersContentsOtherFormatsAsTargets()
+    {
+        using Xvfb x = new();
+        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
+        using (platform)
+        {
+            DrawAndSettle(platform, window, events);
+            X11Clipboard clipboard = (X11Clipboard)platform.Clipboard!;
+            var content = new ClipboardContent("héllo 世界");
+            content.Set("text/html", "<b>héllo</b> 世界");
+            content.Set("text/markdown", "**héllo** 世界");
+            content.Set("application/x-fuju-test", "custom ✓");
+            Assert.IsTrue(clipboard.SetContentAsync(content).Result);
+            string[] targets = Paste(platform, x, "TARGETS").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            CollectionAssert.IsSubsetOf(new[] { "TARGETS", "UTF8_STRING", "STRING", "text/html", "text/markdown", "application/x-fuju-test" }, targets, string.Join(" ", targets));
+            Assert.AreEqual("héllo 世界", Paste(platform, x, "UTF8_STRING"));
+            Assert.AreEqual("<b>héllo</b> 世界", Paste(platform, x, "text/html"));
+            Assert.AreEqual("**héllo** 世界", Paste(platform, x, "text/markdown"));
+            Assert.AreEqual("custom ✓", Paste(platform, x, "application/x-fuju-test"));
+            string large = new string('h', 1_000_000) + "é";
+            content.Set("text/html", large);
+            Assert.IsTrue(clipboard.SetContentAsync(content).Result);
+            Assert.AreEqual(large, Paste(platform, x, "text/html"), "a large format goes out incrementally");
+
+            Assert.IsTrue(clipboard.SetContentAsync(new ClipboardContent("plain")).Result);
+            CollectionAssert.DoesNotContain(Paste(platform, x, "TARGETS").Split('\n'), "text/html", "plain-text content offers the text alone");
+            Assert.IsTrue(clipboard.SetContentAsync(content).Result);
+            Assert.IsTrue(clipboard.SetTextAsync("text").Result);
+            CollectionAssert.DoesNotContain(Paste(platform, x, "TARGETS").Split('\n'), "text/html", "text written afterwards replaces every format");
+            Assert.AreEqual("text", Paste(platform, x, "UTF8_STRING"));
+            window.Close();
+        }
+    }
+
+    /// <summary>Runs xclip for a target while the platform serves the selection from its event loop.</summary>
+    private static string Paste(LinuxPlatform platform, Xvfb x, string target)
+    {
+        Task<string> paste = Task.Run(() => x.Run("xclip", "-o -selection clipboard -t " + target));
+        _ = paste.ContinueWith(_ => platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
+        Assert.IsTrue(platform.Pump(() => paste.IsCompleted, 15_000), "xclip -t " + target + " finished");
+        return paste.Result;
+    }
+
     private static string WriteFile(DisplayServer server, string text)
     {
         string file = Path.Combine(server.RuntimeDirectory, "clip.txt");

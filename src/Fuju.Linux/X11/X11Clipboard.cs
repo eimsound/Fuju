@@ -1,4 +1,5 @@
 using System.Text;
+using Fuju.Linux.Interop;
 using Fuju.Linux.Platform;
 using Fuju.Linux.X11.Interop;
 using Fuju.Platform;
@@ -6,14 +7,16 @@ using Fuju.Platform;
 namespace Fuju.Linux.X11;
 
 /// <summary>
-/// The <c>CLIPBOARD</c> selection, text only, through a hidden window of the platform's own.
+/// The <c>CLIPBOARD</c> selection through a hidden window of the platform's own: text in and out, other formats out.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Owning.</b> <see cref="SetTextAsync"/> takes ownership with the time of the last input event and answers
 /// requests for <c>TARGETS</c>, <c>TIMESTAMP</c>, <c>UTF8_STRING</c>, <c>TEXT</c> (as UTF-8) and <c>STRING</c> (Latin-1,
-/// with '?' for what Latin-1 lacks). Text larger than a quarter of the server's maximum request goes out incrementally
-/// (<c>INCR</c>), one chunk per deletion of the requestor's property.
+/// with '?' for what Latin-1 lacks). <see cref="SetContentAsync"/> adds a target for each of the content's other
+/// formats, the atom named by its MIME type (<c>text/html</c>, <c>text/markdown</c>, …), served as UTF-8 with that
+/// atom as its type. Data larger than a quarter of the server's maximum request goes out incrementally (<c>INCR</c>),
+/// one chunk per deletion of the requestor's property.
 /// </para>
 /// <para>
 /// <b>Reading.</b> <see cref="GetTextAsync"/> converts the selection to <c>UTF8_STRING</c> (falling back to
@@ -35,6 +38,8 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     private string? _ownedText;
     private byte[]? _ownedUtf8;
     private uint _ownedTime;
+    private uint[]? _ownedTargets; // The other formats' atoms.
+    private byte[][]? _ownedData; // Their data, as UTF-8.
 
     // The read in progress.
     private TaskCompletionSource<string?>? _read;
@@ -95,16 +100,74 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     public ValueTask<bool> SetTextAsync(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        return ValueTask.FromResult(Own(text, null, null));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetContentAsync(ClipboardContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (content.FormatCount == 0)
+            return SetTextAsync(content.Text);
+        _display.Platform.RequireUiThread();
+        List<string> names = [];
+        List<byte[]> data = [];
+        for (int i = 0; i < content.FormatCount; i++)
+        {
+            string mimeType = content.GetMimeType(i);
+            if (IsPlainText(mimeType))
+                continue; // The content's text is the plain text.
+            names.Add(mimeType);
+            data.Add(Encoding.UTF8.GetBytes(content.GetData(i)));
+        }
+
+        return ValueTask.FromResult(Own(content.Text, InternAll(names), [.. data]));
+    }
+
+    /// <summary>Takes the selection for the text and the other formats' targets.</summary>
+    private bool Own(string text, uint[]? targets, byte[][]? data)
+    {
         _display.Platform.RequireUiThread();
         uint time = _display.LastInputTime;
         Xcb.SetSelectionOwner(_display.Connection, _window, _display.Atoms.Clipboard, time);
         if (_display.SelectionOwner(_display.Atoms.Clipboard) != _window)
-            return ValueTask.FromResult(false);
+            return false;
         _ownedText = text;
         _ownedUtf8 = Encoding.UTF8.GetBytes(text);
         _ownedTime = time;
-        return ValueTask.FromResult(true);
+        _ownedTargets = targets;
+        _ownedData = data;
+        return true;
     }
+
+    /// <summary>Interns atoms: all requests first, then all replies.</summary>
+    private uint[] InternAll(List<string> names)
+    {
+        var cookies = new uint[names.Count];
+        for (int i = 0; i < cookies.Length; i++)
+        {
+            byte[] name = Encoding.UTF8.GetBytes(names[i]);
+            fixed (byte* p = name)
+                cookies[i] = Xcb.InternAtom(_display.Connection, 0, (ushort)name.Length, p);
+        }
+
+        var atoms = new uint[cookies.Length];
+        for (int i = 0; i < atoms.Length; i++)
+        {
+            XcbGenericError* error = null;
+            XcbInternAtomReply* reply = Xcb.InternAtomReply(_display.Connection, cookies[i], &error);
+            atoms[i] = reply == null ? 0 : reply->Atom;
+            Libc.free(reply);
+            Libc.free(error);
+        }
+
+        return atoms;
+    }
+
+    /// <summary>Whether a MIME type is <c>text/plain</c>, with or without parameters.</summary>
+    private static bool IsPlainText(string mimeType) =>
+        mimeType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase)
+        && (mimeType.Length == 10 || mimeType[10] is ';' or ' ');
 
     public void Dispose()
     {
@@ -203,6 +266,8 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
         {
             _ownedText = null;
             _ownedUtf8 = null;
+            _ownedTargets = null;
+            _ownedData = null;
         }
     }
 
@@ -213,10 +278,23 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
         bool served = false;
         if (e->Selection == atoms.Clipboard && _ownedUtf8 is not null)
         {
+            int others = _ownedTargets?.Length ?? 0;
+            int other = _ownedTargets is { } owned && e->Target != Xcb.AtomNone ? Array.IndexOf(owned, e->Target) : -1;
             if (e->Target == atoms.Targets)
             {
-                uint* targets = stackalloc uint[5] { atoms.Targets, atoms.Timestamp, atoms.Utf8String, atoms.Text, Xcb.AtomString };
-                _display.SetProperty(e->Requestor, property, Xcb.AtomAtom, 32, 5, targets);
+                uint* targets = stackalloc uint[5 + others];
+                targets[0] = atoms.Targets;
+                targets[1] = atoms.Timestamp;
+                targets[2] = atoms.Utf8String;
+                targets[3] = atoms.Text;
+                targets[4] = Xcb.AtomString;
+                _ownedTargets.AsSpan().CopyTo(new Span<uint>(targets + 5, others));
+                _display.SetProperty(e->Requestor, property, Xcb.AtomAtom, 32, (uint)(5 + others), targets);
+                served = true;
+            }
+            else if (other >= 0)
+            {
+                Send(e->Requestor, property, e->Target, _ownedData![other]);
                 served = true;
             }
             else if (e->Target == atoms.Timestamp)

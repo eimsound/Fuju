@@ -236,6 +236,43 @@ public sealed class WaylandInputTests
     }
 
     [TestMethod]
+    public void TheClipboardOffersContentsOtherFormatsToOtherClients()
+    {
+        using Session s = new();
+        IClipboard clipboard = s.Platform.Clipboard ?? throw new AssertFailedException("no clipboard");
+        s.Input.Tap(KeyA); // A recent input serial for the selection request.
+        s.Pump(() => s.Events.Keys.Count >= 2, "keys");
+
+        var content = new ClipboardContent("héllo 世界");
+        content.Set("text/html", "<b>héllo</b> 世界");
+        content.Set("text/markdown", "**héllo** 世界");
+        content.Set("application/x-fuju-test", "custom ✓");
+        Assert.IsTrue(clipboard.SetContentAsync(content).Result);
+        string[] types = Paste(s, "--list-types").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        CollectionAssert.IsSubsetOf(new[] { "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "text/html", "text/markdown", "application/x-fuju-test" }, types, string.Join(" ", types));
+        Assert.AreEqual("héllo 世界", Paste(s, "--no-newline --type text/plain"));
+        Assert.AreEqual("<b>héllo</b> 世界", Paste(s, "--no-newline --type text/html"));
+        Assert.AreEqual("**héllo** 世界", Paste(s, "--no-newline --type text/markdown"));
+        Assert.AreEqual("custom ✓", Paste(s, "--no-newline --type application/x-fuju-test"));
+
+        Assert.IsTrue(clipboard.SetContentAsync(new ClipboardContent("plain")).Result);
+        CollectionAssert.DoesNotContain(Paste(s, "--list-types").Split('\n'), "text/html", "plain-text content offers the text alone");
+        Assert.IsTrue(clipboard.SetContentAsync(content).Result);
+        Assert.IsTrue(clipboard.SetTextAsync("text").Result);
+        CollectionAssert.DoesNotContain(Paste(s, "--list-types").Split('\n'), "text/html", "text written afterwards replaces every format");
+        Assert.AreEqual("text", Paste(s, "--no-newline"));
+    }
+
+    /// <summary>Runs wl-paste while the platform serves the selection from its event loop.</summary>
+    private static string Paste(Session s, string arguments)
+    {
+        Task<string> paste = Task.Run(() => s.Sway.Run("wl-paste", arguments));
+        _ = paste.ContinueWith(_ => s.Platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
+        s.Pump(() => paste.IsCompleted, "wl-paste " + arguments);
+        return paste.Result;
+    }
+
+    [TestMethod]
     public void CursorShapesAreSetByNameWhenThePointerIsOverTheContent()
     {
         using Session s = new();
