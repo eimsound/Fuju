@@ -458,7 +458,7 @@ public sealed partial class SelectionArea : IPointerTracker
 
     private void ExtendToEdge(bool forward)
     {
-        if (FirstParticipant(_node, forward) is not { } edge)
+        if (FirstParticipant(_node, forward: !forward) is not { } edge) // The last participant going forward, the first going back.
             return;
         SelectionEndpoint anchor = _focus.Node is not null ? _anchor : AreaStart();
         var next = new SelectionEndpoint(edge, forward ? LengthOf(edge) : 0);
