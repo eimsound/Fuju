@@ -240,6 +240,45 @@ handler does whatever the link means.
 
 The text node's `Content` is the spans' texts joined.
 
+### Changing the spans
+
+A text node's spans can change after it is made, which suits text that arrives in pieces, such as a streamed answer:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#streaming -->
+```csharp
+public sealed class Answer : Component
+{
+    private readonly TextSpan _reply = Span("");
+    private TextNode _text = null!;
+
+    protected override Node Build() =>
+        _text = Text(Span("Assistant: ").SemiBold(), _reply).Wrap().Selectable();
+
+    // A piece of the streamed reply: only the new text is laid out, and a selection in what came before stays.
+    public void Receive(string piece) => _reply.Append(piece);
+
+    // A source, as a link after the reply.
+    public void Cite(string title, Action open) => _text.AppendSpan(Hyperlink(title, open));
+}
+```
+<!-- endsnippet -->
+
+| Call | What it does |
+|---|---|
+| `span.Append(text)` | adds to the span's text, without building the whole string |
+| `span.Text = text` | replaces the span's text; the change is found by comparing the old text with the new |
+| `node.AppendSpan(span)` | adds a span at the end |
+| `node.InsertSpans(index, spans...)`, `node.RemoveSpans(index, count)` | add spans before `index`, or remove `count` from `index` on |
+| `node.ReplaceSpans(index, count, spans...)` | replaces `count` spans from `index` on; the other calls are this one |
+| `node.SetSpans(spans...)` | makes the node's spans these. Spans it already has stay, and the others are added or removed |
+
+The node stays the same node. It lays out again only what the change can reach: the text before the change keeps
+its shaping and lines, and so do the paragraphs after it. A selection before the change, or after it, stays where
+it is. A link the change keeps keeps its focus and hover. A link removed with its span leaves the tab order.
+`SetSpans` also works on a node made from plain text, and setting `Content` on a node of spans makes it plain again.
+Setting `Content` on a plain node compares the texts in the same way, so `Text(() => reply)` with a growing `reply`
+keeps its selection too.
+
 Rich text is for display only. Text boxes edit plain text; there is no rich text editing.
 
 ## Selectable text

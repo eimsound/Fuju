@@ -22,6 +22,23 @@ public sealed partial class Notice : Component
 }
 // endsnippet: rich
 
+// snippet: streaming
+public sealed class Answer : Component
+{
+    private readonly TextSpan _reply = Span("");
+    private TextNode _text = null!;
+
+    protected override Node Build() =>
+        _text = Text(Span("Assistant: ").SemiBold(), _reply).Wrap().Selectable();
+
+    // A piece of the streamed reply: only the new text is laid out, and a selection in what came before stays.
+    public void Receive(string piece) => _reply.Append(piece);
+
+    // A source, as a link after the reply.
+    public void Cite(string title, Action open) => _text.AppendSpan(Hyperlink(title, open));
+}
+// endsnippet: streaming
+
 // snippet: selectable
 public sealed class ErrorDetails : Component
 {

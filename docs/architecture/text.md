@@ -105,6 +105,36 @@ not public.
   `ArabicCutByABreakIsShapedAgainOnEachSide`). Laying out again at the same width does nothing. A source that edits
   one paragraph invalidates only that one. Every array grows and is reused: measuring at alternating widths
   allocates nothing (`MeasuringAtAWidthAllocatesNothingOnceWarm`, `WrappedTextLaidOutAgainAtAnotherWidthAllocatesNothing`).
+- **Edits.** `StringTextSource` keeps its text in a buffer that grows by doubling and splits again only the
+  paragraphs an edit touches (`SetText(text, start, removed, inserted)`, `BeginReplace`/`EndReplace`);
+  `TextLayout.EditParagraphs` keeps the other paragraphs' layouts and tells the edited one where its change starts
+  (`ParagraphLayout.Edit`). That paragraph then works through `ShapeEdited`:
+  - **Linear passes.** The bidi levels are resolved again and compared, except for left-to-right text whose new
+    part needs no bidi. The grapheme interiors are marked again from a boundary before the change. With wrapping,
+    the line-break opportunities are found again and compared. These passes cost the paragraph's length, but they
+    are cheap and allocate nothing.
+  - **Reshaping.** Items that end, with `ShapingContext` (16) characters of context, before the change keep their
+    glyphs. The others are built and shaped again. A rebuilt item that matches its old one keeps the clusters whose
+    glyphs agree: a left-to-right item's agreeing clusters before the change, or a right-to-left item only as a whole.
+  - **Lines.** Each `LayoutLine.Reach` records the characters the line depends on (one past its end, the break it
+    found when it overflowed, or its shaping context when a piece was shaped again). Lines whose reach is before the
+    unchanged text are kept, and `Break` resumes at the first other line.
+
+  An append to a long wrapped paragraph therefore shapes only its tail items and rebuilds only its last lines
+  (`AppendingToALongWrappedParagraphShapesOnlyItsTailAndRebuildsOnlyItsLastLines`), and once warm, appends allocate
+  nothing (`AppendingToASpanWithinItsCapacityAllocatesNothing`). An edit in the middle reshapes
+  from the change to the paragraph's end. The paragraph is laid out from scratch when its base direction changes, and
+  its lines are all broken again when it is justified. A lazy layout (the editor's) replaces the edited paragraphs
+  whole. `TextLayoutEditTests` compares random edits of every kind with a fresh layout.
+
+  A piece that is not glyphs takes part in the same way. A tab is an item of its own, with its advance set when
+  lines are broken (`SetTabAdvance`), and that marks the characters whose advances `Break` puts back. A line piece
+  shaped again (a joining script cut by a break, an ellipsis) marks its line's reach with the shaping context and
+  its characters as dirty. A new kind of piece follows those two rules: an item whose width depends on its line
+  sets its advances through a method that marks them dirty, and a line that builds content of its own extends its
+  reach as far as that content looks.
+- **What changed.** `TextLayout.ChangedTop` is the top of the first line the last layout built or moved; a layer
+  drawn over part of the text, such as the selection, repaints only when this reaches it.
 - **Geometry.** `ParagraphLayout` answers caret positions, hit tests and selection rectangles in visual order with
   bidi (`CaretsInARightToLeftRunAdvanceLeftwards`, `SelectionRectanglesFollowVisualRuns`).
 - **Pay for use.** Line breaking and grapheme clusters are reached only through the abstract `TextBreaker`
@@ -119,16 +149,30 @@ not public.
 
 - **Spans.** `UI.Text(params TextSpan[])` with `Span(...)` (`src/Fuju/Typography/TextSpan.cs`): weight, italic,
   family, size, colour (fixed, token or tracked) and `TextDecorations` (`Underline`, `Strikethrough`, drawn at the
-  font's own metrics). What a span does not set it takes from its text node. A span belongs to one node; changing
-  its text lays the node out again, changing its colour or decorations only repaints. `Span(() => ...)` tracks its
-  text.
+  font's own metrics). What a span does not set it takes from its text node. A span belongs to one node. Changing
+  its text lays the node out again from the first character that differs, and `Append` adds to a buffer of the
+  span's own. Changing its colour or decorations only repaints. `Span(() => ...)` tracks its text.
+- **Changing the spans** (`TextNode.Spans.cs`). `ReplaceSpans` is the one change, and `SetSpans`, `AppendSpan`,
+  `InsertSpans` and `RemoveSpans` reduce to it. Spans the change keeps (the same objects) are left alone.
+  - **Style indices.** Each span holds a style index (`TextSpan.StyleId`) while it is in the node. The layout's runs
+    and a link's node refer to that index, so they stay valid whatever is added or removed around the span. A new
+    span in the place of a removed one takes over its index, and freed indices are given out again.
+  - **What is laid out again.** The node keeps where each span starts (`_spanStarts`). It compares the old spans'
+    text with the new and reports only the changed range to `OnTextEdited`, so a selection outside it stays. Edits
+    since the last layout merge into one window, which reaches the source and `TextLayout.EditParagraphs` at the
+    next measure. Only the new spans' fonts are resolved, and the source's style spans are rewritten from the first
+    changed span on. `Content` is joined from the spans when it is read and kept until they change. A change of the
+    node's own font, or a change between plain text and spans, lays everything out again.
+  - **Plain text.** Setting `Content` on a plain node compares the texts in the same way.
 - **Links.** `Hyperlink(text, onClick)` (a `HyperlinkSpan`) becomes a `HyperlinkNode` child of the text node
   (`src/Fuju/Controls/Hyperlink.cs`) that sits over the link's text: focusable, activated by click, Enter and Space,
   with the pointing-hand cursor. Its colours are WinUI's Hyperlink resources (`AccentTextFillColorPrimary`,
   `Secondary` under the pointer, `Tertiary` pressed, `AccentTextFillColorDisabled`); it is underlined except under
   the pointer or pressed outside high contrast, following WinUI's `CHyperlink::UpdateUnderline`. A link repaints alone
   when its state changes, and a link wrapped over two lines is hit only on the rectangles of its lines. Links stay
-  Tab stops inside selectable text.
+  Tab stops inside selectable text. A link node lives as long as its span is in the node: a kept link keeps its
+  focus and hover across span changes, and a removed one leaves the tree. The link nodes are kept among the
+  children in reading order, between the selection's glyph layer and its selection layer.
 
 ## Selection
 
@@ -158,6 +202,9 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
   (`AMovingSelectionRepaintsOnlyTheLayersWhosePartChanged`; replay against a full repaint in
   `ASelectionAcrossTextsAndALinkReplaysAsAFullRepaint`, `AMirroredAreaSelectsRightToLeftTextInVisualOrder`,
   `ASelectableTextSelectionAndAHoveredLink`). A drag allocates nothing (`DraggingAcrossTextsAllocatesNothing`).
+  After an edit, a text's selection layer repaints only when the changed lines (`TextLayout.ChangedTop`) reach the
+  bottom of its rectangles; that includes the line just below, whose glyphs can reach into them. A layer laid out at
+  another size repaints, as every node does.
 - **Copy** is a walk from the start to the end (`SelectionArea.Content.cs`): each participant's part, a line break
   between two participants, empty text skipped. A container with `.SelectionContent(...)` is asked first for its
   whole part; the outermost that answers writes it, and its formats go with the text to
@@ -218,10 +265,9 @@ so nothing outlives it.
   whose time has passed. A hidden node (`IsEffectivelyVisible` false) drops its ranges.
 - **Reduced motion.** With `AnimationClock.ReducesMotion`, `Tick` drops every range, `Reveal` adds none, and painting
   ignores the ranges, so a range never shows a state between its start and its end.
-- **Edits.** `TextNode.OnTextEdited` passes every edit on. An edit reported as a whole replacement (setting `Content`,
-  a span's text) is narrowed first to the characters that changed, against the text the ranges last saw, so appending
-  by replacing the whole text leaves every range alone. Then a range after the edit moves with the text, text inserted
-  inside a range joins it, and the part of a range the edit removed is dropped (the range with it when nothing is left).
+- **Edits.** `TextNode.OnTextEdited` passes every edit on with the range it changed. A range after the edit moves with
+  the text, text inserted inside a range joins it, and the part of a range the edit removed is dropped (the range with
+  it when nothing is left); appended text leaves every range alone.
 - **The bound.** A caller that reveals at most one range per frame has at most ⌈the longest duration ÷ the frame
   interval⌉ + 1 ranges alive, whatever the text's speed (`OneRangePerFrameKeepsTheLiveRangesBoundedByTheDuration`). A
   frame costs a binary search per run and per cluster of an affected run, and one pass over each range's text for

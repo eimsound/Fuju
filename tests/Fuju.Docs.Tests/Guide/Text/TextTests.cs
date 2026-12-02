@@ -139,6 +139,29 @@ public sealed class TextTests
     }
 
     [TestMethod]
+    public void AStreamedAnswerGrowsAndEndsWithALink()
+    {
+        int opened = 0;
+        using var ui = UITest.Mount(() => new Answer());
+        Answer answer = ui.Find<Answer>();
+        foreach (string piece in new[] { "The ", "answer ", "is ", "42. " })
+        {
+            answer.Receive(piece);
+            ui.RunUntilIdle();
+        }
+
+        answer.Cite("Source", () => opened++);
+        ui.RunUntilIdle();
+        TextNode text = ui.Find<TextNode>();
+        Assert.AreEqual("Assistant: The answer is 42. Source", text.Content);
+        Assert.AreEqual(3, text.Spans.Length);
+
+        ui.Tab();          // the new link is a Tab stop
+        ui.Press(Key.Enter);
+        Assert.AreEqual(1, opened);
+    }
+
+    [TestMethod]
     public void SelectableTextIsSkippedByTabUnlessItIsATabStop()
     {
         using var ui = UITest.Mount(() => new ErrorDetails());
