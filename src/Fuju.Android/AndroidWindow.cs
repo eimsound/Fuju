@@ -410,6 +410,9 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
 
         switch (action)
         {
+            case (int)MotionEventActions.Down when !TakesTouchAt(ev.GetX(actionIndex), ev.GetY(actionIndex)):
+                return false;
+
             case (int)MotionEventActions.Down:
             case (int)MotionEventActions.PointerDown:
                 DispatchPointer(ev, actionIndex, PointerEventKind.Down, time, modifiers);

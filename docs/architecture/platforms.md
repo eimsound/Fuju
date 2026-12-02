@@ -156,7 +156,8 @@ and closes with it.
   (`AndroidWindow.Popup.cs`). The work area is the main view inside its safe area and above the on-screen keyboard;
   when the keyboard comes or goes, the platform places its popups again and reports it with `OnPlacementChanged`, so a
   flyout whose field brought up the keyboard moves above it. A popup's view never takes focus: keys and the input
-  method stay with the main view. On Android the back gesture closes the last popup opened.
+  method stay with the main view. A touch in the margin around a popup's content (the shadow's) goes to the view
+  beneath, as one outside the popup does. On Android the back gesture closes the last popup opened.
 - **Without popups.** The default `CreatePopup` returns null; the core then keeps the popup closed and sets
   `PopupNode.IsUnavailable` (`src/Fuju/Hosting/Popup.cs`, test `WithoutPopupsOnThePlatformNothingOpens`).
 - **Popup-only code is reached through roles.** The core reaches what only popups do through an abstract role whose one

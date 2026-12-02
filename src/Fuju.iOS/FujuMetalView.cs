@@ -65,6 +65,9 @@ internal sealed partial class FujuMetalView : UIView
         _window?.OnSafeAreaInsetsChanged();
     }
 
+    public override bool PointInside(CGPoint point, UIEvent? uievent) =>
+        base.PointInside(point, uievent) && (_window is not { } window || window.TakesTouchAt(point));
+
     public override void TouchesBegan(NSSet touches, UIEvent? evt)
     {
         base.TouchesBegan(touches, evt);

@@ -23,8 +23,9 @@ namespace Fuju.Android;
 /// the keyboard. The view's frame is the placed rectangle rounded to device pixels.
 /// </para>
 /// <para>
-/// <b>Input and dismissal.</b> Touches inside a popup reach its own view; a touch outside reaches the view beneath (the
-/// main window's), which the core takes as a press outside the popup. A popup's view never takes focus: keys and the
+/// <b>Input and dismissal.</b> Touches on a popup's content reach its own view; a touch outside it, in the margin
+/// around the content too, reaches the view beneath (another popup's or the main window's), which the core takes as a
+/// press outside the popup. A popup's view never takes focus: keys and the
 /// input method stay with the main window's view, the core passes them on, and a popup's text-input state is moved into
 /// the main window's and applied there. The back gesture closes the last popup opened. The main window asks its popups
 /// to close when its size changes (the device turned).
@@ -89,6 +90,19 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
     }
 
     private bool IsPopup => _popupOwner is not null;
+
+    /// <summary>
+    /// Whether a touch that starts at (<paramref name="x"/>, <paramref name="y"/>), in the view's pixels, is the window's:
+    /// a popup's margin around its content (where the shadow is drawn) lets it through to the view beneath, as if the
+    /// popup were only its content.
+    /// </summary>
+    private bool TakesTouchAt(float x, float y)
+    {
+        if (_popupOwner is null)
+            return true;
+        float margin = Math.Max(0, _popupRequest.Margin) * _scale;
+        return x >= margin && y >= margin && x < _popupFrame.Width - margin && y < _popupFrame.Height - margin;
+    }
 
     /// <inheritdoc/>
     public PopupPlacement Placement => _placement;

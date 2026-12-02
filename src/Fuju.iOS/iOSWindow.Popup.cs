@@ -23,8 +23,9 @@ namespace Fuju.iOS;
 /// notch, the home indicator or the keyboard, and never past the screen.
 /// </para>
 /// <para>
-/// <b>Input and dismissal.</b> Touches inside a popup reach its own view; a touch outside reaches the view beneath (the
-/// main window's), which the core takes as a press outside the popup. A popup's text-input state is moved into the
+/// <b>Input and dismissal.</b> Touches on a popup's content reach its own view; a touch outside it, in the margin
+/// around the content too, reaches the view beneath (another popup's or the main window's), which the core takes as a
+/// press outside the popup. A popup's text-input state is moved into the
 /// main window's view and applied there, since that view holds the keyboard and the input method; the text it types
 /// reaches the main window, and the core passes it on. The main window asks its popups to close when its size changes
 /// (the device turned).
@@ -91,6 +92,19 @@ internal sealed partial class iOSWindow : IPlatformPopup
 
     /// <inheritdoc/>
     public PopupPlacement Placement => _placement;
+
+    /// <summary>
+    /// Whether a touch at <paramref name="point"/>, in the view's points, is the window's: a popup's margin around its
+    /// content (where the shadow is drawn) lets it through to the view beneath, as if the popup were only its content.
+    /// </summary>
+    internal bool TakesTouchAt(CGPoint point)
+    {
+        if (_popupOwner is null)
+            return true;
+        float margin = Math.Max(0, _popupRequest.Margin);
+        CGRect bounds = _view.Bounds;
+        return point.X >= margin && point.Y >= margin && point.X < bounds.Width - margin && point.Y < bounds.Height - margin;
+    }
 
     /// <inheritdoc/>
     public IPlatformPopup? CreatePopup(in PopupRequest request, IWindowEvents events)
