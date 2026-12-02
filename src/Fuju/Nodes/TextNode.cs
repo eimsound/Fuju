@@ -277,6 +277,7 @@ public sealed partial class TextNode : Node, IPointerTracker
     {
         _contentDirty = true;
         _behavior?.OnTextChanged(start, removed, inserted);
+        _effects?.OnTextEdited(start, removed, inserted);
         InvalidateLayout();
         Host?.ActiveSemantics?.OnPropertiesChanged(this);
     }
@@ -333,7 +334,7 @@ public sealed partial class TextNode : Node, IPointerTracker
             {
                 MaxWidth = widthMatters ? constraints.MaxWidth : float.PositiveInfinity,
                 Wrapping = _wrapping,
-                Breaker = _wrapping != TextWrapping.NoWrap ? _behavior?.Breaker ?? WrappingBreaker : _behavior?.Breaker,
+                Breaker = _wrapping != TextWrapping.NoWrap ? _behavior?.Breaker ?? WrappingBreaker : _behavior?.Breaker ?? _effects?.Breaker,
                 MaxLines = _maxLines,
                 Ellipsis = _maxLines > 0,
                 LineHeight = _resolvedLineHeight,
@@ -498,7 +499,11 @@ public sealed partial class TextNode : Node, IPointerTracker
     void IPointerTracker.PointerCancelled() => _behavior?.PointerCancelled();
 
     /// <inheritdoc/>
-    protected override void OnUnmount() => _behavior?.OnUnmount();
+    protected override void OnUnmount()
+    {
+        _behavior?.OnUnmount();
+        _effects?.Unmounted();
+    }
 }
 
 /// <summary>A style index's font, size, metrics and paint, resolved at layout.</summary>

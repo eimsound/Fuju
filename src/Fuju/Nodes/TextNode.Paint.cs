@@ -49,6 +49,7 @@ public sealed partial class TextNode
             if (originY + top > lastY)
                 break;
             ParagraphLayout paragraph = layout.Paragraph(p);
+            int paragraphStart = layout.ParagraphStart(p);
             ReadOnlySpan<LayoutLine> lines = paragraph.Lines;
             for (int l = 0; l < lines.Length; l++)
             {
@@ -72,19 +73,29 @@ public sealed partial class TextNode
                     TextSpan? span = run.Style > 0 && _spans is { } spans ? spans[run.Style - 1] : null;
                     Color runColor = color ?? (span is { HasColor: true } && only < 0 ? span.ColorValue.Resolve(theme) : baseColor);
                     float x = left + run.X;
+                    TextDecorations decorations = span is null || run.IsEllipsis ? TextDecorations.None
+                        : noUnderline ? span.Decorations & ~TextDecorations.Underline : span.Decorations;
+                    if (_effects is { } effects && !run.IsEllipsis && effects.Touches(paragraphStart + run.Start, paragraphStart + run.End))
+                    {
+                        // A run a revealed range touches is drawn cluster by cluster, each in its effect's state.
+                        var decorated = new DecorationSpan(decorations, decorationStart, decorationEnd);
+                        effects.PaintRun(context, paragraph, run, paragraphStart, new Point(x, baseline), runColor, color is not null, style, decorated);
+                        continue;
+                    }
+
                     context.DrawGlyphs(paragraph.GlyphsOf(run), new Point(x, baseline), run.Size, runColor);
-                    if (span is { Decorations: not TextDecorations.None } && !run.IsEllipsis)
+                    if (decorations != TextDecorations.None)
                     {
                         float start = MathF.Max(x, decorationStart), end = MathF.Min(x + run.Width, decorationEnd);
                         if (end > start)
-                            PaintDecorations(context, style, noUnderline ? span.Decorations & ~TextDecorations.Underline : span.Decorations, start, baseline, end - start, runColor);
+                            PaintDecorations(context, style, decorations, start, baseline, end - start, runColor);
                     }
                 }
             }
         }
     }
 
-    private static void PaintDecorations(PaintContext context, in ResolvedRunStyle style, TextDecorations decorations, float x, float baseline, float width, Color color)
+    internal static void PaintDecorations(PaintContext context, in ResolvedRunStyle style, TextDecorations decorations, float x, float baseline, float width, Color color)
     {
         if ((decorations & TextDecorations.Underline) != 0)
         {

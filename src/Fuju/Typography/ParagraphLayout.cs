@@ -246,6 +246,25 @@ internal sealed partial class ParagraphLayout
     /// <summary>The advance of one character as last laid out (a ligature's advance is shared by its characters).</summary>
     public float AdvanceAt(int index) => _advances[index];
 
+    /// <summary>
+    /// The number of characters from <paramref name="start"/> to <paramref name="end"/> that start a cluster: a
+    /// grapheme cluster when the paragraph was shaped with a breaker, else one of the shaper's clusters, never the low
+    /// half of a surrogate pair. Text effects number the clusters of a range by it.
+    /// </summary>
+    public int CountClusters(int start, int end)
+    {
+        int count = 0;
+        bool graphemes = _shapedBreaker is not null;
+        for (int i = start; i < end; i++)
+        {
+            byte flags = _flags[i];
+            if ((flags & InsideGraphemeFlag) == 0 && (graphemes || (flags & ClusterStartFlag) != 0))
+                count++;
+        }
+
+        return count;
+    }
+
     /// <summary>Drops the shaping, so that the next <see cref="Shape"/> shapes again.</summary>
     public void Invalidate()
     {
