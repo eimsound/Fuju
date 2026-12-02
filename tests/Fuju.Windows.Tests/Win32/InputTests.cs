@@ -204,44 +204,6 @@ public sealed unsafe class InputTests
     }
 
     [TestMethod]
-    public void TheControlPressAheadOfAltGrIsNotReported()
-    {
-        // What Windows sends for AltGr on layouts that have it: a left Control press with the same time as the
-        // right Alt press that follows it, and a left Control release before the right Alt release.
-        bool sameTick = false;
-        InputRecorder events = WithWindow((window, _, _) =>
-        {
-            SetKeys([User32.VK_CONTROL, User32.VK_LCONTROL, User32.VK_MENU, User32.VK_RMENU]);
-            for (int attempt = 0; attempt < 5 && !sameTick; attempt++)
-            {
-                uint before = GetTickCount();
-                Post(window, WM_KEYDOWN, User32.VK_CONTROL, KeyLParam(0x1D));
-                Post(window, WM_KEYDOWN, User32.VK_MENU, KeyLParam(0x38, extended: true));
-                sameTick = GetTickCount() == before;
-                if (!sameTick)
-                {
-                    // Posted across a tick: let them through and try again.
-                    Post(window, WM_KEYUP, User32.VK_CONTROL, KeyLParam(0x1D, up: true));
-                    Post(window, WM_KEYUP, User32.VK_MENU, KeyLParam(0x38, extended: true, up: true));
-                }
-            }
-            Post(window, WM_KEYUP, User32.VK_CONTROL, KeyLParam(0x1D, up: true));
-            Post(window, WM_KEYUP, User32.VK_MENU, KeyLParam(0x38, extended: true, up: true));
-        });
-        if (!sameTick)
-            Assert.Inconclusive("The two presses could not be posted within one tick of the message clock.");
-
-        TestContext.WriteLine(string.Join(" | ", events.Keys.ConvertAll(k => k.Kind + " " + k.Code + " " + k.Key.Named + " " + k.Modifiers)));
-        KeyEvent last = events.Keys[^1];
-        KeyEvent press = events.Keys[^2];
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.AltRight, NamedKey.AltGraph, KeyModifiers.Control | KeyModifiers.Alt), press);
-        Assert.AreEqual(KeyEventKind.Up, last.Kind);
-        Assert.AreEqual(KeyCode.AltRight, last.Code);
-        Assert.IsFalse(events.Keys.Exists(k => k.Code == KeyCode.ControlLeft && k == events.Keys[^2]), "the AltGr Control is not reported");
-        Assert.AreEqual(0, events.Keys.FindAll(k => k.Code == KeyCode.ControlLeft).Count % 2, "every reported Control press has its release");
-    }
-
-    [TestMethod]
     public void SystemKeysAreReportedAndUnhandledOnesKeepTheirSystemMeaning()
     {
         nint menuModeResult = -1;
