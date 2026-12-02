@@ -74,7 +74,7 @@ public sealed partial class RevealPage : Component
                 Button("Word by word", () => _text.Reveal(0, _text.Content.Length, ByWord)),
                 Button("Line by line", () => _text.Reveal(0, _text.Content.Length, ByLine)))
             .Gap(8),
-            _text = Text("A word is what a double click selects, with the white space after it; punctuation and emoji 🎉 are words of their own. A line is a line the text is laid out on, so a paragraph that wraps comes in one line after another, and right-to-left text such as שלום עולם comes in from the right.")
+            _text = Text("A word comes with the punctuation and the white space after it, so a comma appears with its word, and an emoji 🎉 after a space is a word. A line is a line the text is laid out on, so a paragraph that wraps comes in one line after another, and right-to-left text such as שלום עולם comes in from the right.")
                 .Wrap().Selectable().FontSize(16).TestId("reveal-units-text"))
             .Gap(12)
             .AlignItems(Align.Stretch);
