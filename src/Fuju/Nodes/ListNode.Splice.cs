@@ -31,6 +31,64 @@ public abstract partial class ListNode
 
     internal Node? FindMaterializedNode(int sourceIndex) =>
         FindItem(sourceIndex) is { } item && item.Stamp == _pass ? item.Node : null;
+
+    // ---- For text selection ----
+
+    /// <summary>Whether the items are controls that take presses (a table's or a tree's rows), whose text no selection includes.</summary>
+    internal bool ItemsTakePresses { get; set; }
+
+    /// <summary>The number of materialised items, including one kept outside the range because it holds focus.</summary>
+    internal int LiveItemCount => _items.Count;
+
+    /// <summary>The materialised item at a position among them, in index order.</summary>
+    internal Node LiveItemAt(int position, out int index)
+    {
+        Item item = _items[position];
+        index = item.Index;
+        return item.Node;
+    }
+
+    /// <summary>The node of the item at an index, if it is materialised.</summary>
+    internal Node? LiveItemNode(int index) => FindItem(index)?.Node;
+
+    /// <summary>
+    /// Builds the item at an index from the template without materialising it: in a scope of its own, not mounted, not
+    /// laid out, with the components in it built, for reading its content (a copy of a selection through items out of
+    /// view). The caller disposes <paramref name="scope"/>, which ends everything the build started.
+    /// </summary>
+    internal Node BuildDetached(int index, out Scope scope)
+    {
+        scope = new Scope(_owner ?? Host?.RootScope, this);
+        Scope.Activation activation = scope.Enter();
+        try
+        {
+            Node node = CreateItemNode(index) ?? throw new InvalidOperationException("A List template returned null.");
+            BuildComponents(node);
+            return node;
+        }
+        finally
+        {
+            Scope.Exit(activation);
+        }
+    }
+
+    private static void BuildComponents(Node node)
+    {
+        if (node is Component component)
+            component.BuildDetached();
+        foreach (Node child in node.Children)
+            BuildComponents(child);
+    }
+
+    /// <summary>The text an item copies as when all of it is selected, given straight from its data (<c>.SelectionText(...)</c>), or null.</summary>
+    internal virtual string? SelectionTextAt(int index) => null;
+
+    /// <inheritdoc/>
+    protected override void OnUnmount()
+    {
+        ListSelection.Installed?.Unmounted(this);
+        base.OnUnmount();
+    }
 }
 
 public sealed partial class ListNode<T, TKey>
@@ -42,6 +100,12 @@ public sealed partial class ListNode<T, TKey>
     private bool _indexDirty;
     private List<StateListSegment>? _segments;
     private List<int>? _removedOldIndices;
+    private Func<T, string>? _selectionText;
+
+    /// <summary>Gives the text a wholly selected item copies as straight from its data (<c>.SelectionText(...)</c>).</summary>
+    internal void SetSelectionText(Func<T, string>? text) => _selectionText = text;
+
+    internal override string? SelectionTextAt(int index) => _selectionText is { } text && (uint)index < (uint)_values.Count ? text(_values[index]) : null;
 
     private void EnsureIndexValid()
     {

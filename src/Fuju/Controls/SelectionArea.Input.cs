@@ -83,7 +83,7 @@ public sealed partial class SelectionArea : IPointerTracker
                 return;
         }
 
-        if (!Locate(pointerEvent.Position, out SelectionEndpoint at))
+        if (!Locate(pointerEvent.Position, out Node participant, out int offset) || !PositionOf(participant, offset, out SelectionEndpoint at))
             return;
         host.Input.FocusFromPointer(_node);
         _granularity = Math.Clamp(pointerEvent.ClickCount, 1, 3);
@@ -92,6 +92,7 @@ public sealed partial class SelectionArea : IPointerTracker
         _pointer = pointerEvent.Position;
         if (_granularity == 1)
         {
+            // Shift extends from the anchor, which holds its place in a list's item however far the list has scrolled.
             bool extend = (pointerEvent.Modifiers & KeyModifiers.Shift) != 0;
             SelectionEndpoint anchor = !extend ? at : _focus.Node is not null ? _anchor : AreaStart();
             SetEndpoints(anchor, at);
@@ -99,9 +100,9 @@ public sealed partial class SelectionArea : IPointerTracker
             return;
         }
 
-        (int start, int end) = UnitAt(at);
-        _dragStart = new SelectionEndpoint(at.Node, start);
-        _dragEnd = new SelectionEndpoint(at.Node, end);
+        (int start, int end) = GranuleAt(participant, offset);
+        _dragStart = at.WithOffset(start);
+        _dragEnd = at.WithOffset(end);
         SetEndpoints(_dragStart, _dragEnd);
     }
 
@@ -126,8 +127,12 @@ public sealed partial class SelectionArea : IPointerTracker
     /// <summary>Extends the selection to the position under a point, by the unit the press chose.</summary>
     private void ExtendTo(Point position)
     {
-        if (_dragStart.Node is null || !Locate(position, out SelectionEndpoint at))
+        if (_dragStart.Node is null || !Locate(position, out Node participant, out int offset) ||
+            !PositionOf(participant, offset, out SelectionEndpoint at))
+        {
             return;
+        }
+
         SelectionEndpoint focus = _focus;
         if (_granularity == 1)
         {
@@ -135,14 +140,14 @@ public sealed partial class SelectionArea : IPointerTracker
         }
         else
         {
-            (int start, int end) = UnitAt(at);
+            (int start, int end) = GranuleAt(participant, offset);
             if (Compare(at, _dragStart) < 0)
             {
-                SetEndpoints(_dragEnd, new SelectionEndpoint(at.Node, start));
+                SetEndpoints(_dragEnd, at.WithOffset(start));
             }
             else
             {
-                var to = new SelectionEndpoint(at.Node, end);
+                SelectionEndpoint to = at.WithOffset(end);
                 SetEndpoints(_dragStart, Compare(to, _dragEnd) >= 0 ? to : _dragEnd);
             }
         }
@@ -150,14 +155,13 @@ public sealed partial class SelectionArea : IPointerTracker
         _dragMoved |= !_focus.Equals(focus);
     }
 
-    /// <summary>The word or the paragraph (by the click count) around a position.</summary>
-    private (int Start, int End) UnitAt(in SelectionEndpoint at)
+    /// <summary>The word or the paragraph (by the click count) around a position in a participant.</summary>
+    private (int Start, int End) GranuleAt(Node node, int offset)
     {
-        Node node = at.Node!;
         if (node is TextNode text)
-            return _granularity == 2 ? SelectableText.WordAt(text, at.Offset) : SelectableText.ParagraphAt(text, at.Offset);
+            return _granularity == 2 ? SelectableText.WordAt(text, offset) : SelectableText.ParagraphAt(text, offset);
         ISelectionParticipant participant = ParticipantOf(node)!;
-        (int start, int end) = _granularity == 2 ? participant.WordAt(at.Offset) : participant.ParagraphAt(at.Offset);
+        (int start, int end) = _granularity == 2 ? participant.WordAt(offset) : participant.ParagraphAt(offset);
         int length = LengthOf(node);
         start = Math.Clamp(start, 0, length);
         return (start, Math.Clamp(end, start, length));
@@ -168,9 +172,10 @@ public sealed partial class SelectionArea : IPointerTracker
     /// it (the one it is level with, then the nearest across), looking into containers from the deepest one under the
     /// point that the area takes part in.
     /// </summary>
-    private bool Locate(Point window, out SelectionEndpoint at)
+    private bool Locate(Point window, out Node participant, out int offset)
     {
-        at = default;
+        participant = null!;
+        offset = 0;
         Node? hit = _node.Host?.HitTest(window);
         Node? candidate = null, topBlocked = null;
         bool inside = false;
@@ -205,7 +210,8 @@ public sealed partial class SelectionArea : IPointerTracker
                 return false;
         }
 
-        at = new SelectionEndpoint(candidate, HitTestIn(candidate, PointerTracking.ToLocal(candidate, window)));
+        participant = candidate;
+        offset = HitTestIn(candidate, PointerTracking.ToLocal(candidate, window));
         return true;
     }
 
@@ -428,19 +434,33 @@ public sealed partial class SelectionArea : IPointerTracker
         args.Handled = true;
     }
 
-    /// <summary>Moves the selection's focus by a movement in the direction of an arrow, crossing into the next participant at an edge.</summary>
+
+    /// <summary>
+    /// Moves the selection's focus by a movement in the direction of an arrow, crossing into the next participant at an
+    /// edge. Crossing into a list item that is not built moves to its start (or end) and scrolls the list to it; an
+    /// end in an item that is not built is scrolled to first, and the next press moves on from it.
+    /// </summary>
     private void Extend(SelectionMovement movement, bool right)
     {
         SelectionEndpoint focus = _focus.Node is not null ? _focus : AreaStart();
-        if (focus.Node is not { } node)
+        if (focus.Node is null)
             return;
         SelectionEndpoint anchor = _focus.Node is not null ? _anchor : focus;
+        if (!ResolveLive(focus, out Node node, out int offset))
+        {
+            Reveal(focus);
+            return;
+        }
+
         bool forward = right != node.IsRightToLeft;
-        int offset = Math.Clamp(focus.Offset, 0, LengthOf(node));
         int moved = MoveIn(node, offset, movement, forward);
-        SelectionEndpoint next = new(node, moved);
-        if (moved == offset && NextParticipant(node, forward) is { } other)
-            next = new SelectionEndpoint(other, forward ? 0 : LengthOf(other));
+        SelectionEndpoint next;
+        if (moved != offset || !NextPosition(node, forward, out next))
+        {
+            if (!PositionOf(node, moved, out next))
+                return;
+        }
+
         SetEndpoints(anchor, next);
         Reveal(next);
     }
@@ -448,20 +468,27 @@ public sealed partial class SelectionArea : IPointerTracker
     private void ExtendInParagraph(bool forward)
     {
         SelectionEndpoint focus = _focus.Node is not null ? _focus : AreaStart();
-        if (focus.Node is not { } node)
+        if (focus.Node is null)
             return;
         SelectionEndpoint anchor = _focus.Node is not null ? _anchor : focus;
-        SelectionEndpoint next = new(node, MoveIn(node, Math.Clamp(focus.Offset, 0, LengthOf(node)), SelectionMovement.Paragraph, forward));
+        if (!ResolveLive(focus, out Node node, out int offset))
+        {
+            Reveal(focus);
+            return;
+        }
+
+        if (!PositionOf(node, MoveIn(node, offset, SelectionMovement.Paragraph, forward), out SelectionEndpoint next))
+            return;
         SetEndpoints(anchor, next);
         Reveal(next);
     }
 
     private void ExtendToEdge(bool forward)
     {
-        if (FirstParticipant(_node, forward: !forward) is not { } edge) // The last participant going forward, the first going back.
+        if (FirstUnit(_node, forward: !forward) is not { } edge) // The last unit going forward, the first going back.
             return;
         SelectionEndpoint anchor = _focus.Node is not null ? _anchor : AreaStart();
-        var next = new SelectionEndpoint(edge, forward ? LengthOf(edge) : 0);
+        SelectionEndpoint next = EdgeOf(edge, forward: !forward);
         SetEndpoints(anchor, next);
         Reveal(next);
     }
@@ -475,11 +502,42 @@ public sealed partial class SelectionArea : IPointerTracker
         return Math.Clamp(moved, 0, length);
     }
 
-    /// <summary>Scrolls the containers around a position vertically so that it is in view, as a moving caret is kept.</summary>
-    private static void Reveal(in SelectionEndpoint at)
+    /// <summary>
+    /// Scrolls the containers around a position vertically so that it is in view, as a moving caret is kept; a position
+    /// in a list item that is not built scrolls the list to the item.
+    /// </summary>
+    private void Reveal(in SelectionEndpoint at)
     {
-        Node node = at.Node!;
-        Rect local = node is TextNode text ? SelectableText.CaretRect(text, at.Offset) : new Rect(0, 0, node.Size.Width, node.Size.Height);
+        if (ResolveLive(at, out Node participant, out int offset))
+        {
+            RevealLive(participant, offset);
+            return;
+        }
+
+        // The first list on the way down whose item is not built is scrolled to it.
+        if (!at.InList || !Contains(at.Node!))
+            return;
+        var list = (ListNode)at.Node!;
+        for (int level = 0; level < at.Depth; level++)
+        {
+            int index = at.IndexAt(level);
+            if ((uint)index >= (uint)list.Count)
+                return;
+            if (list.LiveItemNode(index) is not { } item)
+            {
+                list.ScrollToIndex(index, ScrollAlignment.Nearest);
+                return;
+            }
+
+            if (level + 1 >= at.Depth || UnitAt(item, at.SlotAt(level)) is not ListNode nested)
+                return;
+            list = nested;
+        }
+    }
+
+    private static void RevealLive(Node node, int offset)
+    {
+        Rect local = node is TextNode text ? SelectableText.CaretRect(text, offset) : new Rect(0, 0, node.Size.Width, node.Size.Height);
         Point origin = node.BoundsInWindow.Origin;
         float top = origin.Y + local.Y, bottom = top + local.Height;
         for (Node? n = node.Parent; n is not null; n = n.Parent)

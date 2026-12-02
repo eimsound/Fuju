@@ -160,6 +160,7 @@ public sealed partial class TreeViewNode<T, TKey> : TreeViewNode
         _content = content;
         _list = new HierarchyListNode<T, TKey>(roots, key, children, load, hasChildren, CreateRow);
         _list.Role(SemanticRole.GenericContainer); // Items are the tree's, not a list's.
+        _list.ItemsTakePresses = true; // Rows are pressed, not selected as text.
         _list.FixedItemExtent = RowHeight;
         NodeInput.Of(_list).Focusability = Focusability.NotFocusable;
         _keyAt = i => _list.KeyAt(i);

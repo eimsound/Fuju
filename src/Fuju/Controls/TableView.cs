@@ -243,6 +243,7 @@ public sealed class TableViewNode<T, TKey> : TableViewNode
         _header = new TableHeaderRow(this);
         _list = new ListNode<T, TKey>(Present, key, row => new TableRowNode(this, row!), Orientation.Vertical);
         _list.Role(SemanticRole.GenericContainer); // Rows are the grid's, not a list's.
+        _list.ItemsTakePresses = true; // Rows are pressed, not selected as text.
         _list.FixedItemExtent = _rowHeight;
         _list.ContentCrossExtent = 0;
         NodeInput.Of(_list).Focusability = Focusability.NotFocusable;

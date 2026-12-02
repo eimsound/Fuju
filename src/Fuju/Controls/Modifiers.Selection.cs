@@ -89,4 +89,27 @@ public static partial class Modifiers
         NodeSelection.Of(node).Provider = provider;
         return node;
     }
+    /// <summary>
+    /// Gives the text an item of the list copies as when all of it is selected, straight from the item's data, so that
+    /// copying a selection through items that are not on screen does not build them.
+    /// </summary>
+    /// <param name="list">The list, inside a selection area.</param>
+    /// <param name="text">
+    /// The item's text as its template would copy it: its texts (and participants) in order, a line break between two.
+    /// It must return what the built item would; the copy does not check.
+    /// </param>
+    /// <remarks>
+    /// Every item that is wholly selected is copied through it, on screen or not, so that what is copied does not depend
+    /// on where the list is scrolled. An item where the selection starts or ends part-way is built from the template and
+    /// cut at the selection's positions. Without it, wholly selected items out of view are built from the template too,
+    /// read and dropped.
+    /// </remarks>
+    public static ListNode<T, TKey> SelectionText<T, TKey>(this ListNode<T, TKey> list, Func<T, string> text)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(text);
+        list.SetSelectionText(text);
+        return list;
+    }
 }

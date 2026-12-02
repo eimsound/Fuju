@@ -12,8 +12,19 @@ public sealed partial class SelectionArea
     private readonly List<Node> _from = [];
     private readonly List<Node> _to = [];
 
+    // The (item index, slot) pairs of the lists above a unit, outermost first, as FramesOf leaves them; and a copy kept
+    // while a list's change is followed.
+    private readonly List<int> _frames = [];
+    private readonly List<int> _listFrames = [];
+
     /// <summary>Whether a node holds selectable content: text, or a node with a participant attached.</summary>
     internal static bool IsParticipant(Node node) => node is TextNode || node.SelectionMarker is NodeSelection { Participant: not null };
+
+    /// <summary>
+    /// Whether a node is a unit of an item's content: a participant, or a lazy list, whose items hold positions of
+    /// their own.
+    /// </summary>
+    private static bool IsUnit(Node node) => IsParticipant(node) || node is ListNode;
 
     /// <summary>The participant attached to a node, if any.</summary>
     internal static ISelectionParticipant? ParticipantOf(Node node) => (node.SelectionMarker as NodeSelection)?.Participant;
@@ -29,16 +40,17 @@ public sealed partial class SelectionArea
 
     /// <summary>
     /// Whether an area does not look into a node: hidden or leaving, excluded (<c>.SelectionArea(false)</c>), an area of
-    /// its own, or a control that takes presses.
+    /// its own, a control that takes presses, or a list whose rows are such controls (a table's, a tree's).
     /// </summary>
     internal static bool IsBlocked(Node node) =>
         !node.IsVisible || node.IsExiting ||
         node.SelectionMarker is NodeSelection { Excluded: true } or NodeSelection { Area.IsOfOne: false } ||
+        node is ListNode { ItemsTakePresses: true } ||
         TakesPresses(node);
 
     /// <summary>
-    /// The area a node is in: the nearest area at or above it, stopping at an excluded subtree or a control that takes
-    /// presses. An area of one (<c>.Selectable()</c>) makes way for an area around it.
+    /// The area a node is in: the nearest area at or above it, stopping at an excluded subtree, a control that takes
+    /// presses or a list of such controls. An area of one (<c>.Selectable()</c>) makes way for an area around it.
     /// </summary>
     internal static SelectionArea? FindArea(Node node)
     {
@@ -57,7 +69,7 @@ public sealed partial class SelectionArea
                 }
             }
 
-            if (n != node && TakesPresses(n))
+            if (n != node && (TakesPresses(n) || n is ListNode { ItemsTakePresses: true }))
                 return ofOne;
         }
 
@@ -68,7 +80,7 @@ public sealed partial class SelectionArea
     internal static int LengthOf(Node participant) =>
         participant is TextNode text ? text.TextLength : Math.Max(0, ParticipantOf(participant)?.Length ?? 0);
 
-    /// <summary>The first participant at or inside a node, going forward or back; null if there is none.</summary>
+    /// <summary>The first participant at or inside a node, going forward or back, among the nodes that exist; null if there is none.</summary>
     internal static Node? FirstParticipant(Node node, bool forward)
     {
         if (IsParticipant(node))
@@ -86,27 +98,329 @@ public sealed partial class SelectionArea
         return null;
     }
 
-    /// <summary>The participant after (or before) one, in the area's order; null at the area's end.</summary>
-    private Node? NextParticipant(Node participant, bool forward)
+    /// <summary>The first unit at or inside a node, going forward or back: a participant, or a list with items; null if there is none.</summary>
+    internal static Node? FirstUnit(Node node, bool forward)
     {
-        if (!BuildPath(participant, _pathA))
-            return null;
-        for (int d = _pathA.Count - 2; d >= 0; d--)
+        if (IsParticipant(node))
+            return node;
+        if (node is ListNode list)
+            return list.Count > 0 ? list : null;
+        ReadOnlySpan<Node> children = node.Children;
+        for (int k = 0; k < children.Length; k++)
         {
-            Node parent = _pathA[d];
-            ReadOnlySpan<Node> children = parent.Children;
-            int index = parent.IndexOfChild(_pathA[d + 1]);
-            if (index < 0)
-                return null;
-            for (int i = forward ? index + 1 : index - 1; i >= 0 && i < children.Length; i += forward ? 1 : -1)
-            {
-                Node child = children[i];
-                if (!IsBlocked(child) && FirstParticipant(child, forward) is { } found)
-                    return found;
-            }
+            Node child = children[forward ? k : children.Length - 1 - k];
+            if (!IsBlocked(child) && FirstUnit(child, forward) is { } found)
+                return found;
         }
 
         return null;
+    }
+
+    // ---- The units of an item, by slot ----
+
+    /// <summary>The slot of a unit among the units of a subtree (an item), in tree order; -1 if it is not one of them.</summary>
+    internal static int SlotOf(Node root, Node unit)
+    {
+        int count = 0;
+        return CountTo(root, unit, ref count) ? count : -1;
+    }
+
+    private static bool CountTo(Node node, Node target, ref int count)
+    {
+        if (node == target)
+            return true;
+        if (IsBlocked(node))
+            return false;
+        if (IsUnit(node))
+        {
+            count++;
+            return false;
+        }
+
+        foreach (Node child in node.Children)
+        {
+            if (CountTo(child, target, ref count))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>The number of units in a subtree.</summary>
+    internal static int CountUnits(Node node)
+    {
+        if (IsBlocked(node))
+            return 0;
+        if (IsUnit(node))
+            return 1;
+        int count = 0;
+        foreach (Node child in node.Children)
+            count += CountUnits(child);
+        return count;
+    }
+
+    /// <summary>The unit at a slot of a subtree, or null if it has fewer.</summary>
+    internal static Node? UnitAt(Node root, int slot)
+    {
+        int count = 0;
+        return FindUnit(root, slot, ref count);
+    }
+
+    private static Node? FindUnit(Node node, int slot, ref int count)
+    {
+        if (IsBlocked(node))
+            return null;
+        if (IsUnit(node))
+            return count++ == slot ? node : null;
+        foreach (Node child in node.Children)
+        {
+            if (FindUnit(child, slot, ref count) is { } found)
+                return found;
+        }
+
+        return null;
+    }
+
+    /// <summary>The last unit of a subtree, or null if it has none.</summary>
+    internal static Node? LastUnit(Node node)
+    {
+        if (IsBlocked(node))
+            return null;
+        if (IsUnit(node))
+            return node;
+        ReadOnlySpan<Node> children = node.Children;
+        for (int k = children.Length - 1; k >= 0; k--)
+        {
+            if (LastUnit(children[k]) is { } found)
+                return found;
+        }
+
+        return null;
+    }
+
+    // ---- Positions ----
+
+    /// <summary>
+    /// Fills <see cref="_frames"/> with the (item index, slot) pairs of the lazy lists between the area's node and a
+    /// unit, outermost first, and gives the top of the position: the outermost list, or the unit itself outside lists.
+    /// </summary>
+    /// <returns>Whether the unit is in the area.</returns>
+    private bool FramesOf(Node unit, out Node top)
+    {
+        _frames.Clear();
+        top = unit;
+        if (unit == _node)
+            return true;
+        Node child = unit, current = unit;
+        for (Node? n = unit.Parent; n is not null; n = n.Parent)
+        {
+            if (n is ListNode list && list.IndexOfNode(child) is var index and >= 0)
+            {
+                int slot = SlotOf(child, current);
+                if (slot < 0)
+                    break;
+                _frames.Add(slot);
+                _frames.Add(index);
+                current = list;
+            }
+
+            if (n == _node)
+            {
+                _frames.Reverse();
+                top = current;
+                return true;
+            }
+
+            child = n;
+        }
+
+        _frames.Clear();
+        return false;
+    }
+
+    /// <summary>A position from <see cref="_frames"/> and its top, with an index in the last unit.</summary>
+    private SelectionEndpoint MakePosition(Node top, int offset)
+    {
+        int n = _frames.Count;
+        if (n == 0)
+            return new SelectionEndpoint(top, offset);
+        int[]? deep = null;
+        if (n > 2)
+        {
+            deep = new int[n - 2]; // Only for lists nested in list items.
+            for (int i = 2; i < n; i++)
+                deep[i - 2] = _frames[i];
+        }
+
+        return new SelectionEndpoint((ListNode)top, _frames[0], _frames[1], deep, offset);
+    }
+
+    /// <summary>The position of an index in a participant of the area that exists.</summary>
+    internal bool PositionOf(Node participant, int offset, out SelectionEndpoint at)
+    {
+        if (!FramesOf(participant, out Node top))
+        {
+            at = default;
+            return false;
+        }
+
+        at = MakePosition(top, offset);
+        return true;
+    }
+
+    /// <summary>A position at a slot of an item of a list of the area, whether or not the item is built.</summary>
+    private bool PositionInItem(ListNode list, int index, int slot, out SelectionEndpoint at)
+    {
+        if (!FramesOf(list, out Node top))
+        {
+            at = default;
+            return false;
+        }
+
+        _frames.Add(index);
+        _frames.Add(slot);
+        at = MakePosition(top, 0);
+        return true;
+    }
+
+    /// <summary>
+    /// The first (or last) position in a unit: in a participant its start (or end); in a list the start of its first
+    /// item (or the end of its last), looking into the item when it is built.
+    /// </summary>
+    private bool FirstPositionIn(Node unit, bool forward, out SelectionEndpoint at)
+    {
+        for (int depth = 0; depth < 64; depth++)
+        {
+            if (unit is not ListNode list)
+                return PositionOf(unit, forward ? 0 : LengthOf(unit), out at);
+            if (list.Count == 0)
+                break;
+            int index = forward ? 0 : list.Count - 1;
+            if (list.LiveItemNode(index) is { } item && (forward ? UnitAt(item, 0) : LastUnit(item)) is { } inner)
+            {
+                unit = inner;
+                continue;
+            }
+
+            return PositionInItem(list, index, forward ? 0 : SelectionEndpoint.ItemEnd, out at);
+        }
+
+        at = default;
+        return false;
+    }
+
+    /// <summary>The first or last position in a unit, without looking into a list's items: what select-all takes.</summary>
+    private SelectionEndpoint EdgeOf(Node unit, bool forward)
+    {
+        if (unit is ListNode list)
+            return PositionInItem(list, forward ? 0 : list.Count - 1, forward ? 0 : SelectionEndpoint.ItemEnd, out SelectionEndpoint at) ? at : default;
+        return PositionOf(unit, forward ? 0 : LengthOf(unit), out SelectionEndpoint position) ? position : default;
+    }
+
+    /// <summary>
+    /// The participant that exists at a position and the index in it: an item's end is its last participant's end, and
+    /// a slot that is a list is its first item's start. False if the nodes do not exist (an item out of view).
+    /// </summary>
+    private bool ResolveLive(in SelectionEndpoint at, out Node participant, out int offset)
+    {
+        participant = null!;
+        offset = 0;
+        if (at.Node is not { } top || !Contains(top))
+            return false;
+        if (!at.InList)
+        {
+            participant = top;
+            offset = Math.Clamp(at.Offset, 0, LengthOf(top));
+            return true;
+        }
+
+        var list = (ListNode)top;
+        int depth = at.Depth, level = 0;
+        int index = at.Index, slot = at.Slot;
+        bool exact = true;
+        for (int guard = 0; guard < 64; guard++)
+        {
+            if (list.LiveItemNode(index) is not { } item)
+                return false;
+            Node? unit = slot == SelectionEndpoint.ItemEnd ? null : UnitAt(item, slot);
+            bool atEnd = unit is null;
+            if (atEnd)
+            {
+                exact = false;
+                unit = LastUnit(item);
+                if (unit is null)
+                    return false; // An item with nothing to select.
+            }
+
+            if (unit is ListNode nested)
+            {
+                if (nested.Count == 0)
+                    return false;
+                if (exact && level + 1 < depth)
+                {
+                    level++;
+                    index = at.IndexAt(level);
+                    slot = at.SlotAt(level);
+                }
+                else
+                {
+                    exact = false;
+                    index = atEnd ? nested.Count - 1 : 0;
+                    slot = atEnd ? SelectionEndpoint.ItemEnd : 0;
+                }
+
+                list = nested;
+                continue;
+            }
+
+            participant = unit!;
+            int length = LengthOf(unit!);
+            offset = atEnd ? length : exact ? Math.Clamp(at.Offset, 0, length) : 0;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The position after (or before) a participant that exists, in the area's order: the next participant's start
+    /// (or the previous one's end), or the start of the next item of a list (or the end of the previous), built or not.
+    /// </summary>
+    /// <returns>False at the area's edge.</returns>
+    private bool NextPosition(Node participant, bool forward, out SelectionEndpoint at)
+    {
+        Node child = participant;
+        for (Node? parent = participant.Parent; parent is not null; child = parent, parent = parent.Parent)
+        {
+            if (parent is ListNode list && list.IndexOfNode(child) is var index and >= 0)
+            {
+                // At the edge of an item: the next item of its list; past the last, what follows the list.
+                int next = index + (forward ? 1 : -1);
+                if (next >= 0 && next < list.Count)
+                {
+                    if (list.LiveItemNode(next) is { } item && FirstUnit(item, forward) is { } inner && FirstPositionIn(inner, forward, out at))
+                        return true;
+                    return PositionInItem(list, next, forward ? 0 : SelectionEndpoint.ItemEnd, out at);
+                }
+            }
+            else
+            {
+                ReadOnlySpan<Node> children = parent.Children;
+                int position = parent.IndexOfChild(child);
+                for (int i = forward ? position + 1 : position - 1; position >= 0 && i >= 0 && i < children.Length; i += forward ? 1 : -1)
+                {
+                    Node sibling = children[i];
+                    if (!IsBlocked(sibling) && FirstUnit(sibling, forward) is { } found && FirstPositionIn(found, forward, out at))
+                        return true;
+                }
+            }
+
+            if (parent == _node)
+                break;
+        }
+
+        at = default;
+        return false;
     }
 
     /// <summary>Whether a node is in the area's subtree.</summary>
@@ -132,8 +446,34 @@ public sealed partial class SelectionArea
     }
 
     /// <summary>The order of two positions: negative if <paramref name="a"/> comes first.</summary>
-    private int Compare(in SelectionEndpoint a, in SelectionEndpoint b) =>
-        a.Node == b.Node ? a.Offset.CompareTo(b.Offset) : CompareNodes(a.Node!, b.Node!);
+    private int Compare(in SelectionEndpoint a, in SelectionEndpoint b)
+    {
+        int order = CompareUnits(a, b);
+        return order != 0 ? order : a.Offset.CompareTo(b.Offset);
+    }
+
+    /// <summary>
+    /// The order of the units two positions are in, ignoring the index in them: by the tree outside lists, by item index
+    /// then slot inside one; a position at a slot that is a list comes before the positions in its items.
+    /// </summary>
+    private int CompareUnits(in SelectionEndpoint a, in SelectionEndpoint b)
+    {
+        if (a.Node != b.Node)
+            return CompareNodes(a.Node!, b.Node!);
+        int depthA = a.Depth, depthB = b.Depth;
+        int shared = Math.Min(depthA, depthB);
+        for (int level = 0; level < shared; level++)
+        {
+            int order = a.IndexAt(level).CompareTo(b.IndexAt(level));
+            if (order != 0)
+                return order;
+            order = a.SlotAt(level).CompareTo(b.SlotAt(level));
+            if (order != 0)
+                return order;
+        }
+
+        return depthA.CompareTo(depthB);
+    }
 
     /// <summary>The order of two nodes in the tree: negative if <paramref name="a"/> comes first; an ancestor comes before what it contains.</summary>
     private int CompareNodes(Node a, Node b)

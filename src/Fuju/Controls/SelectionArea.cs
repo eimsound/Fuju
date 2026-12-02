@@ -20,6 +20,12 @@ namespace Fuju;
 /// participant and the start of the next are two positions, and the selection between them is the line break that
 /// copying puts between participants.
 /// </para>
+/// <para>
+/// Inside a lazy <c>List</c>, a position belongs to an item, not to its nodes: the item's index (which follows its key
+/// when the source changes), the participant's place among the item's participants, and the index in it. The selection
+/// therefore survives the item's nodes being destroyed by scrolling, its highlight comes back when they are built again,
+/// and copying reads the items that are not on screen from the list's template.
+/// </para>
 /// </remarks>
 public sealed partial class SelectionArea
 {
@@ -38,6 +44,7 @@ public sealed partial class SelectionArea
         _node = node;
         _ofOne = ofOne;
         TextMembership.Installed ??= AreaMembership.Instance;
+        ListSelection.Installed ??= AreaLists.Instance;
     }
 
     /// <summary>The selection area a node is in (the one on the node itself, if it has one), or <see langword="null"/>.</summary>
@@ -69,6 +76,7 @@ public sealed partial class SelectionArea
     internal SelectionEndpoint Focus => _focus;
 
     /// <summary>The selected text as it is copied, with a line break between participants; empty when nothing is selected.</summary>
+    /// <remarks>Items of a lazy list that are not on screen are read from the list (see <see cref="GetContent"/>).</remarks>
     public string GetText()
     {
         if (!HasSelection)
@@ -79,11 +87,12 @@ public sealed partial class SelectionArea
     }
 
     /// <summary>Selects everything in the area.</summary>
+    /// <remarks>A lazy list in the area is selected from its first item to its last without building any of them.</remarks>
     public void SelectAll()
     {
-        if (FirstParticipant(_node, forward: true) is not { } first || FirstParticipant(_node, forward: false) is not { } last)
+        if (FirstUnit(_node, forward: true) is not { } first || FirstUnit(_node, forward: false) is not { } last)
             return;
-        SetEndpoints(new SelectionEndpoint(first, 0), new SelectionEndpoint(last, LengthOf(last)));
+        SetEndpoints(EdgeOf(first, forward: true), EdgeOf(last, forward: false));
     }
 
     /// <summary>Selects nothing.</summary>
@@ -113,7 +122,13 @@ public sealed partial class SelectionArea
     internal void SelectIn(Node participant, int anchor, int focus)
     {
         int length = LengthOf(participant);
-        SetEndpoints(new SelectionEndpoint(participant, Math.Clamp(anchor, 0, length)), new SelectionEndpoint(participant, Math.Clamp(focus, 0, length)));
+        if (!PositionOf(participant, Math.Clamp(anchor, 0, length), out SelectionEndpoint from) ||
+            !PositionOf(participant, Math.Clamp(focus, 0, length), out SelectionEndpoint to))
+        {
+            return;
+        }
+
+        SetEndpoints(from, to);
     }
 
     /// <summary>
@@ -158,36 +173,33 @@ public sealed partial class SelectionArea
     /// <summary>Tells the participants between where an end was and where it is now their part.</summary>
     private void ApplyRegion(in SelectionEndpoint was, in SelectionEndpoint now)
     {
-        if (was.Equals(now))
-        {
-            ApplyTo(now.Node!, inside: false);
-            return;
-        }
-
         bool before = Compare(was, now) <= 0;
         ApplyBetween(before ? was : now, before ? now : was);
     }
 
     /// <summary>The start of the area's first participant: where a caret is when nothing was selected.</summary>
-    private SelectionEndpoint AreaStart() => FirstParticipant(_node, forward: true) is { } first ? new SelectionEndpoint(first, 0) : default;
+    private SelectionEndpoint AreaStart() =>
+        FirstUnit(_node, forward: true) is { } first && FirstPositionIn(first, forward: true, out SelectionEndpoint at) ? at : default;
 
     // ---- Following the tree ----
 
     /// <summary>A participant's text changed: an end in it follows the edit, and its part is worked out again.</summary>
     internal void OnTextEdited(TextNode text, int start, int removed, int inserted)
     {
-        bool holdsAnchor = _anchor.Node == text, holdsFocus = _focus.Node == text;
-        bool wasInside = !holdsAnchor && !holdsFocus && Inside(text);
+        if (!PositionOf(text, 0, out SelectionEndpoint at))
+            return;
+        bool holdsAnchor = _anchor.Node is not null && CompareUnits(at, _anchor) == 0;
+        bool holdsFocus = _focus.Node is not null && CompareUnits(at, _focus) == 0;
         if (holdsAnchor && holdsFocus && start == 0 && removed > 0 && Math.Max(_anchor.Offset, _focus.Offset) <= removed)
         {
-            _anchor = _focus = new SelectionEndpoint(text, 0); // Everything selected was replaced.
+            _anchor = _focus = at; // Everything selected was replaced.
         }
         else
         {
             if (holdsAnchor)
-                _anchor = new SelectionEndpoint(text, SelectableText.Follow(_anchor.Offset, start, removed, inserted));
+                _anchor = _anchor.WithOffset(SelectableText.Follow(_anchor.Offset, start, removed, inserted));
             if (holdsFocus)
-                _focus = new SelectionEndpoint(text, SelectableText.Follow(_focus.Offset, start, removed, inserted));
+                _focus = _focus.WithOffset(SelectableText.Follow(_focus.Offset, start, removed, inserted));
         }
 
         if (holdsAnchor || holdsFocus)
@@ -198,18 +210,25 @@ public sealed partial class SelectionArea
             _end = _forward ? _focus : _anchor;
         }
 
-        ApplyTo(text, wasInside);
+        ApplyTo(text, at);
     }
 
-    /// <summary>A participant is leaving the tree: a selection that ends in it is dropped, since the end is gone.</summary>
+    /// <summary>
+    /// A participant is leaving the tree: a selection that ends in it is dropped, since the end is gone. Positions in a
+    /// lazy list's items do not hold their nodes, so an item scrolled away keeps the selection.
+    /// </summary>
     internal void OnParticipantUnmounted(Node participant)
     {
         if (_anchor.Node == participant || _focus.Node == participant || _dragStart.Node == participant || _dragEnd.Node == participant)
-        {
-            _dragging = false;
-            _dragStart = _dragEnd = default;
-            Clear();
-        }
+            DropSelection();
+    }
+
+    private void DropSelection()
+    {
+        _dragging = false;
+        _dragStart = _dragEnd = default;
+        StopEdgeScrolling();
+        Clear();
     }
 
     /// <summary>The area's own node is leaving the tree: everything it points into is leaving with it.</summary>
@@ -221,24 +240,146 @@ public sealed partial class SelectionArea
         StopEdgeScrolling();
     }
 
-    /// <summary>A participant entered the tree inside the area: it takes the part of the selection where it now is.</summary>
+    /// <summary>A participant entered the tree inside the area (a list item built again, say): it takes its part of the selection.</summary>
     internal void Restore(Node participant)
     {
-        if (_start.Node is null || !Contains(participant))
+        if (_start.Node is null || !PositionOf(participant, 0, out SelectionEndpoint at))
             return;
-        ApplyTo(participant, Inside(participant));
+        ApplyTo(participant, at);
     }
 
-    /// <summary>Whether a participant other than the selection's ends lies between them.</summary>
-    private bool Inside(Node participant) =>
-        _start.Node is { } start && participant != start && participant != _end.Node &&
-        CompareNodes(participant, start) > 0 && CompareNodes(participant, _end.Node!) < 0;
+    // ---- A lazy list's source changing ----
+
+    /// <summary>
+    /// A list in the area installed a new version of its source: the positions in its items follow their keys. An end
+    /// whose item went moves to the nearest surviving item in the direction that shrinks the selection, or the selection
+    /// goes if none is left between the ends.
+    /// </summary>
+    private void OnListChanged(ListNode list, ReadOnlySpan<int> newOf)
+    {
+        if (_focus.Node is null && _dragStart.Node is null)
+            return;
+        if (!FramesOf(list, out Node top))
+            return;
+        _listFrames.Clear();
+        _listFrames.AddRange(_frames);
+        int level = _listFrames.Count / 2;
+
+        bool relocated = false, lost = false;
+        if (_focus.Node is not null)
+        {
+            SelectionEndpoint start = _start, end = _end;
+            bool moved = Follow(ref start, top, level, newOf, towardsEnd: true, ref relocated);
+            moved |= Follow(ref end, top, level, newOf, towardsEnd: false, ref relocated);
+            lost = start.Node is null || end.Node is null || (relocated && Compare(start, end) > 0);
+            if (lost)
+            {
+                _anchor = _focus = _start = _end = default;
+                _forward = true;
+            }
+            else if (moved)
+            {
+                _anchor = _forward ? start : end;
+                _focus = _forward ? end : start;
+                _forward = Compare(_anchor, _focus) <= 0; // A move may have put the ends the other way round.
+                _start = _forward ? _anchor : _focus;
+                _end = _forward ? _focus : _anchor;
+            }
+        }
+
+        if (_dragStart.Node is not null)
+        {
+            bool dragForward = Compare(_dragStart, _dragEnd) <= 0;
+            bool ignored = false;
+            SelectionEndpoint dragStart = _dragStart, dragEnd = _dragEnd;
+            Follow(ref dragStart, top, level, newOf, towardsEnd: dragForward, ref ignored);
+            Follow(ref dragEnd, top, level, newOf, towardsEnd: !dragForward, ref ignored);
+            if (dragStart.Node is null || dragEnd.Node is null)
+            {
+                _dragging = false;
+                StopEdgeScrolling();
+                dragStart = dragEnd = default;
+            }
+
+            _dragStart = dragStart;
+            _dragEnd = dragEnd;
+        }
+
+        // Items that stayed in order keep their parts; added ones take theirs when they are built.
+        if (lost || relocated || !InOrder(newOf))
+            ApplyAll();
+    }
+
+    private static bool InOrder(ReadOnlySpan<int> newOf)
+    {
+        int last = -1;
+        foreach (int index in newOf)
+        {
+            if (index < 0)
+                continue;
+            if (index < last)
+                return false;
+            last = index;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Moves a position in the changed list to its item's new index; if the item went, to the start of the next
+    /// surviving item (<paramref name="towardsEnd"/>) or the end of the previous one. Leaves positions elsewhere alone.
+    /// </summary>
+    /// <returns>Whether the position changed. It has no node afterwards if no item survived that way.</returns>
+    private bool Follow(ref SelectionEndpoint at, Node top, int level, ReadOnlySpan<int> newOf, bool towardsEnd, ref bool relocated)
+    {
+        if (at.Node != top || at.Depth <= level)
+            return false;
+        for (int k = 0; k < level; k++)
+        {
+            if (at.IndexAt(k) != _listFrames[2 * k] || at.SlotAt(k) != _listFrames[(2 * k) + 1])
+                return false;
+        }
+
+        int old = at.IndexAt(level);
+        int now = old >= 0 && old < newOf.Length ? newOf[old] : -1;
+        if (now >= 0)
+        {
+            if (now == old)
+                return false;
+            at = at.WithIndex(level, now);
+            return true;
+        }
+
+        relocated = true;
+        int step = towardsEnd ? 1 : -1;
+        for (int s = Math.Clamp(old, -1, newOf.Length) + step; s >= 0 && s < newOf.Length; s += step)
+        {
+            if (newOf[s] < 0)
+                continue;
+            at = at.Truncated(level, newOf[s], towardsEnd ? 0 : SelectionEndpoint.ItemEnd);
+            return true;
+        }
+
+        at = default;
+        return true;
+    }
+
+    /// <summary>A list holding an end of the selection is leaving the tree: the selection goes with it.</summary>
+    private void OnListUnmounted(ListNode list)
+    {
+        if (_anchor.Node == list || _focus.Node == list || _dragStart.Node == list || _dragEnd.Node == list)
+            DropSelection();
+    }
 
     // ---- Telling participants their part ----
 
-    private bool _inside;
+    private SelectionEndpoint _visitFrom;
+    private SelectionEndpoint _visitTo;
 
-    /// <summary>Tells every participant from <paramref name="from"/> to <paramref name="to"/> (in order) its part of the selection.</summary>
+    /// <summary>
+    /// Tells the participants that exist from <paramref name="from"/> to <paramref name="to"/> (in order) their part of
+    /// the selection: a list's items outside the range are passed over, those not built get theirs when they are.
+    /// </summary>
     private void ApplyBetween(in SelectionEndpoint from, in SelectionEndpoint to)
     {
         if (!BuildPath(from.Node!, _from) || !BuildPath(to.Node!, _to))
@@ -247,8 +388,10 @@ public sealed partial class SelectionArea
             return;
         }
 
-        _inside = Inside(from.Node!);
+        _visitFrom = from;
+        _visitTo = to;
         Visit(_node, 0, onFrom: true, onTo: true);
+        _visitFrom = _visitTo = default;
     }
 
     /// <summary>Tells every participant in the area its part: after the tree changed under the selection's ends.</summary>
@@ -258,7 +401,6 @@ public sealed partial class SelectionArea
             _anchor = _focus = _start = _end = default;
         _from.Clear();
         _to.Clear();
-        _inside = false;
         Visit(_node, 0, onFrom: false, onTo: false);
     }
 
@@ -266,7 +408,23 @@ public sealed partial class SelectionArea
     {
         if (IsParticipant(node))
         {
-            Apply(node);
+            ApplyTo(node);
+            return;
+        }
+
+        if (node is ListNode list)
+        {
+            // The range's ends bound the items when they are in this list; inside an item, everything is visited.
+            int low = onFrom && node == _visitFrom.Node && _visitFrom.InList ? _visitFrom.Index : int.MinValue;
+            int high = onTo && node == _visitTo.Node && _visitTo.InList ? _visitTo.Index : int.MaxValue;
+            for (int k = 0; k < list.LiveItemCount; k++)
+            {
+                Node item = list.LiveItemAt(k, out int index);
+                if (index < low || index > high || IsBlocked(item))
+                    continue;
+                Visit(item, depth + 1, onFrom: false, onTo: false);
+            }
+
             return;
         }
 
@@ -287,36 +445,31 @@ public sealed partial class SelectionArea
         }
     }
 
-    /// <summary>Tells a participant its part, the walk having worked out whether it lies between the ends.</summary>
-    private void Apply(Node participant)
+    private void ApplyTo(Node participant)
     {
-        bool isStart = participant == _start.Node, isEnd = participant == _end.Node;
-        ApplyTo(participant, _inside);
-        if (isStart)
-            _inside = true;
-        if (isEnd)
-            _inside = false;
+        if (PositionOf(participant, 0, out SelectionEndpoint at))
+            ApplyTo(participant, at);
     }
 
-    private void ApplyTo(Node participant, bool inside)
+    /// <summary>Tells a participant at a position its part: all of it between the ends, from or to an end in it.</summary>
+    private void ApplyTo(Node participant, in SelectionEndpoint at)
     {
         int length = LengthOf(participant);
-        bool isStart = participant == _start.Node, isEnd = participant == _end.Node;
-        int start, end;
-        if (isStart || isEnd)
+        int start = 0, end = 0;
+        if (_start.Node is not null)
         {
-            start = isStart ? Math.Clamp(_start.Offset, 0, length) : 0;
-            end = isEnd ? Math.Clamp(_end.Offset, 0, length) : length;
-        }
-        else
-        {
-            start = 0;
-            end = inside ? length : 0;
+            int fromStart = CompareUnits(at, _start), toEnd = CompareUnits(at, _end);
+            if (fromStart >= 0 && toEnd <= 0)
+            {
+                start = fromStart == 0 ? Math.Clamp(_start.Offset, 0, length) : 0;
+                end = toEnd == 0 ? Math.Clamp(_end.Offset, 0, length) : length;
+            }
         }
 
         if (participant is TextNode text)
         {
-            bool holdsAnchor = participant == _anchor.Node, holdsFocus = participant == _focus.Node;
+            bool holdsAnchor = _anchor.Node is not null && CompareUnits(at, _anchor) == 0;
+            bool holdsFocus = _focus.Node is not null && CompareUnits(at, _focus) == 0;
             SelectableText? part = text.Behavior as SelectableText;
             if (part is null)
             {
@@ -354,28 +507,112 @@ public sealed partial class SelectionArea
 
         public override TextBehavior? Join(TextNode text) => FindArea(text) is null ? null : SelectionArea.Join(text);
     }
+
+    /// <summary>How a lazy list tells the area it is in about its source and its leaving; see <see cref="ListSelection"/>.</summary>
+    private sealed class AreaLists : ListSelection
+    {
+        public static readonly AreaLists Instance = new();
+
+        public override void SourceChanged(ListNode list, ReadOnlySpan<int> newOf, int count) => FindArea(list)?.OnListChanged(list, newOf);
+
+        public override void Unmounted(ListNode list) => FindArea(list)?.OnListUnmounted(list);
+    }
 }
 
-/// <summary>An end of a selection: a participant node and a position in it.</summary>
+/// <summary>
+/// An end of a selection. Outside lazy lists: a participant and a position in it. Inside one: the outermost list, then
+/// for each list on the way down the item's index and the participant's (or nested list's) place among the item's
+/// participants and lists in tree order (its slot), and the position in the participant; the nodes may not exist.
+/// </summary>
 internal readonly struct SelectionEndpoint : IEquatable<SelectionEndpoint>
 {
+    /// <summary>A slot after every participant of an item: the end of the item.</summary>
+    public const int ItemEnd = int.MaxValue;
+
+    private readonly int[]? _deep;
+    private readonly int _indexAfter; // The index plus one, so that the default is outside lists.
+
     public SelectionEndpoint(Node? node, int offset)
     {
         Node = node;
         Offset = offset;
     }
 
-    /// <summary>The participant, or null for no selection.</summary>
+    public SelectionEndpoint(ListNode list, int index, int slot, int[]? deep, int offset)
+    {
+        Node = list;
+        _indexAfter = index + 1;
+        Slot = slot;
+        _deep = deep;
+        Offset = offset;
+    }
+
+    /// <summary>The participant, or the outermost list the position is in; null for no selection.</summary>
     public Node? Node { get; }
 
-    /// <summary>The position in it.</summary>
+    /// <summary>The item's index in the outermost list, or -1 outside lists.</summary>
+    public int Index => _indexAfter - 1;
+
+    /// <summary>The slot in that item.</summary>
+    public int Slot { get; }
+
+    /// <summary>The position in the participant.</summary>
     public int Offset { get; }
 
-    public bool Equals(SelectionEndpoint other) => ReferenceEquals(Node, other.Node) && Offset == other.Offset;
+    /// <summary>Whether the position is in a lazy list's item.</summary>
+    public bool InList => Index >= 0;
+
+    /// <summary>How many lists the position is in.</summary>
+    public int Depth => Index < 0 ? 0 : 1 + ((_deep?.Length ?? 0) / 2);
+
+    public int IndexAt(int level) => level == 0 ? Index : _deep![(2 * level) - 2];
+
+    public int SlotAt(int level) => level == 0 ? Slot : _deep![(2 * level) - 1];
+
+    public SelectionEndpoint WithOffset(int offset) =>
+        Index < 0 ? new SelectionEndpoint(Node, offset) : new SelectionEndpoint((ListNode)Node!, Index, Slot, _deep, offset);
+
+    /// <summary>The same position with the item's index in the list at <paramref name="level"/> replaced.</summary>
+    public SelectionEndpoint WithIndex(int level, int index)
+    {
+        if (level == 0)
+            return new SelectionEndpoint((ListNode)Node!, index, Slot, _deep, Offset);
+        int[] deep = (int[])_deep!.Clone();
+        deep[(2 * level) - 2] = index;
+        return new SelectionEndpoint((ListNode)Node!, Index, Slot, deep, Offset);
+    }
+
+    /// <summary>A slot of an item in the list at <paramref name="level"/>, at its start: the lists above as they are.</summary>
+    public SelectionEndpoint Truncated(int level, int index, int slot)
+    {
+        if (level == 0)
+            return new SelectionEndpoint((ListNode)Node!, index, slot, null, 0);
+        int[] deep = new int[2 * level];
+        Array.Copy(_deep!, deep, (2 * level) - 2);
+        deep[(2 * level) - 2] = index;
+        deep[(2 * level) - 1] = slot;
+        return new SelectionEndpoint((ListNode)Node!, Index, Slot, deep, 0);
+    }
+
+    public bool Equals(SelectionEndpoint other)
+    {
+        if (!ReferenceEquals(Node, other.Node) || Index != other.Index || Slot != other.Slot || Offset != other.Offset)
+            return false;
+        int length = _deep?.Length ?? 0;
+        if (length != (other._deep?.Length ?? 0))
+            return false;
+        for (int i = 0; i < length; i++)
+        {
+            if (_deep![i] != other._deep![i])
+                return false;
+        }
+
+        return true;
+    }
 
     public override bool Equals(object? obj) => obj is SelectionEndpoint other && Equals(other);
 
-    public override int GetHashCode() => HashCode.Combine(Node, Offset);
+    public override int GetHashCode() => HashCode.Combine(Node, Index, Slot, Offset);
 
     public static bool operator ==(SelectionEndpoint left, SelectionEndpoint right) => left.Equals(right);
 

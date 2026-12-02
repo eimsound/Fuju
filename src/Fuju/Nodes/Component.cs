@@ -93,6 +93,16 @@ public abstract class Component : Node
         DropChildren();
     }
 
+    /// <summary>
+    /// Builds the subtree without mounting, for reading its content while it is not shown (a lazy list's item copied out
+    /// of view). The subtree's scope is owned by the scope the component was created in and ends with it.
+    /// </summary>
+    internal void BuildDetached()
+    {
+        if (!IsMounted && Children.Length == 0)
+            BuildContent();
+    }
+
     private void BuildContent()
     {
         var scope = new Scope(_owner ?? Host?.RootScope, this);

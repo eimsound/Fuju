@@ -549,6 +549,7 @@ public abstract partial class ListNode : Scroller
         if (count == 0)
             _anchor = 0;
         InvalidateScroll();
+        ListSelection.Installed?.SourceChanged(this, new ReadOnlySpan<int>(_newOf, 0, oldCount), count);
     }
 
     /// <summary>
