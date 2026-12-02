@@ -1,0 +1,3 @@
+# Every system checks out text with LF, as it is stored: the native headers and patches must match the published
+# sources byte for byte, and scripts, test data and generated files read the same everywhere.
+* text=auto eol=lf

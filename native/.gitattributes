@@ -1,2 +1,0 @@
-# The patches apply to the sources as published, so they keep their line endings on every system.
-patches/*.patch -text
