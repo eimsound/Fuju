@@ -33,7 +33,7 @@ internal enum DamageKind : byte
 /// </para>
 /// <para>
 /// <b>What hashing cannot see</b> is reported: texture contents (<see cref="TextureChanged"/>: a bitmap updated in place,
-/// a path mask redrawn in its slot, an external surface's new frame, a texture number reused), which make every sprite
+/// an external surface's new frame, a texture number reused), which make every sprite
 /// sampling the changed texels differ; and a surface whose contents are gone or unknown (<see cref="InvalidateAll"/>:
 /// a resize, a renderer reset), which makes the next frame full.
 /// </para>
@@ -383,6 +383,9 @@ internal sealed partial class DamageTracker
                     break;
                 case PrimitiveKind.PolySprite:
                     HashBatch(scene.PolySprites.Slice(batch.Start, batch.Count), scene.PolySpriteIds.Slice(batch.Start, batch.Count), layer, clips);
+                    break;
+                case PrimitiveKind.Path:
+                    HashBatch(scene.PathFills.Slice(batch.Start, batch.Count), scene.PathFillIds.Slice(batch.Start, batch.Count), layer, clips);
                     break;
                 case PrimitiveKind.Layer:
                 {

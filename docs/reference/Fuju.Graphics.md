@@ -24,7 +24,11 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`NativeGraphicsDevice`](#nativegraphicsdevice) | Identifies the native GPU device associated with a window's renderer. |
 | [`PaintContext`](#paintcontext) | Turns a node tree into scene primitives. Nodes paint through it in logical pixels relative to their own top-left corner; it applies the accumulated translation, the logical-to-device scale and the current clip, snaps to device pixels and appends to the `Graphics.Scene` in back-to-front order. |
 | [`PaintContext.TransformState`](#paintcontexttransformstate) | The state `PaintContext.PushTransform` replaces, which `PaintContext.PopTransform` puts back. |
+| [`PathCoverageDraw`](#pathcoveragedraw) | One draw of a coverage pass (see `Graphics.PathCoverageLayout`): a piece of a path, its triangles filled into the stencil inside `PathCoverageDraw.Scissor` of layer `PathCoverageDraw.Layer` and then covered with `PathCoverageDraw.Alpha` where the stencil is not zero. |
+| [`PathCoverageLayout`](#pathcoveragelayout) | What a renderer needs for the coverage pass of a scene's paths (see `Graphics.PathFill`): a rectangle of its coverage texture for every path that can be seen, the path's triangles mapped there, and the draws that fill them piece by piece. Shared by every renderer, so that they all place and map paths alike. |
+| [`PathFill`](#pathfill) | A path filled with one colour: triangles drawn with four samples per pixel. All coordinates are in device pixels. |
 | [`PathOutlines`](#pathoutlines) | Strokes with round ends built as filled outlines, for shapes that must not need the stroker (`Graphics.PathStroker`, about 10 KB): the glyphs, and the controls that animate them or draw arcs. Every contour runs clockwise (with y down), as a circle from `PathBuilder.AddCircle` does, so that pieces that overlap add up under the non-zero rule. |
+| [`PathPiece`](#pathpiece) | One piece of a `Graphics.PathFill`: a run of triangles filled under one rule and drawn at one alpha over the pieces before it, as an SVG renderer paints separate paths of one colour. |
 | [`PolySprite`](#polysprite) | A rectangle textured from a colour texture (an image or a colour glyph), with an optional tint, rounded corners and nearest-texel sampling. All coordinates are in device pixels. |
 | [`PrimitiveKind`](#primitivekind) | The kinds of primitive a scene can hold. |
 | [`Quad`](#quad) | A filled rectangle. All coordinates are in device pixels with the origin at the top-left of the surface. |
@@ -491,7 +495,7 @@ Turns a node tree into scene primitives. Nodes paint through it in logical pixel
 - `void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy)`: Draws a straight or wavy line, such as an underline, a strikethrough or a spelling squiggle.
 - `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii, float opacity)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded and translucent.
 - `void FillPath(PathBuilder path, Point origin, float scale, Color color)`: Fills the shape a builder holds now, as `PaintContext.FillPath` fills a path, without creating a `Fuju.VectorPath`: for a shape rebuilt every frame, such as a progress ring's arc.
-- `void FillPath(PathBuilder path, Point origin, float scale, Color color, Rect extent)`: Fills what a builder holds into a mask that covers `extent` (in the builder's coordinates) whatever the shape: a shape that changes inside it every frame (a progress ring's arc) keeps its sprite's bounds and slot, so that its frames are patched in place (PaintContext.Patch.cs).
+- `void FillPath(PathBuilder path, Point origin, float scale, Color color, Rect extent)`: Fills what a builder holds with bounds that hold `extent` (in the builder's coordinates) whatever the shape: a shape that changes inside it every frame (a progress ring's arc) keeps its bounds, so that its frames are patched in place (PaintContext.Patch.cs).
 - `void FillPath(PathBuilder path, Point origin, float scale, Color color, bool snap)`: Fills what a builder holds, as `PaintContext.FillPath` does; with `snap`, the origin is rounded to a whole device pixel, as an icon's is, which keeps a shape designed on a pixel grid sharp.
 - `void FillPath(VectorPath path, Point origin, float scale, Color color)`: Fills a path with one colour, under the path's `VectorPath.FillRule`.
 - `void FillPath(VectorPath path, Point origin, float scale, Color color, bool snap)`: Fills a path, as `PaintContext.FillPath` does; with `snap`, the origin is rounded to a whole device pixel, as an icon's is.
@@ -515,6 +519,78 @@ Turns a node tree into scene primitives. Nodes paint through it in logical pixel
 The state `PaintContext.PushTransform` replaces, which `PaintContext.PopTransform` puts back.
 
 
+## PathCoverageDraw
+
+`readonly struct PathCoverageDraw : IEquatable<PathCoverageDraw>`
+
+One draw of a coverage pass (see `Graphics.PathCoverageLayout`): a piece of a path, its triangles filled into the stencil inside `PathCoverageDraw.Scissor` of layer `PathCoverageDraw.Layer` and then covered with `PathCoverageDraw.Alpha` where the stencil is not zero.
+
+**Properties**
+
+- `PixelRect Scissor { get; }`: The path's rectangle of the coverage texture.
+- `bool EvenOdd { get; }`: Whether it fills by the even-odd rule rather than the non-zero rule.
+- `float Alpha { get; }`: The coverage it writes, blended over what the pieces before it wrote.
+- `int Layer { get; }`: The layer of the coverage texture the rectangle is in.
+- `int VertexCount { get; }`: The number of points, three per triangle.
+- `int VertexStart { get; }`: The index of its first point in `PathCoverageLayout.Vertices`.
+
+**Methods**
+
+- `bool Equals(PathCoverageDraw other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(PathCoverageDraw left, PathCoverageDraw right)`: Whether two draws differ.
+- `static bool operator ==(PathCoverageDraw left, PathCoverageDraw right)`: Whether two draws are equal.
+
+
+## PathCoverageLayout
+
+`sealed class PathCoverageLayout`
+
+What a renderer needs for the coverage pass of a scene's paths (see `Graphics.PathFill`): a rectangle of its coverage texture for every path that can be seen, the path's triangles mapped there, and the draws that fill them piece by piece. Shared by every renderer, so that they all place and map paths alike.
+
+**Fields**
+
+- `const int MaximumLayers`: The most layers a coverage texture has.
+- `const int MinimumWidth`: The narrowest coverage texture.
+
+**Properties**
+
+- `ReadOnlySpan<PathCoverageDraw> Draws { get; }`: The draws of the coverage pass, one per piece of every path laid out, in order, layer by layer.
+- `ReadOnlySpan<Point> Offsets { get; }`: The offset of each path of `Scene.PathFills`, in its order; zero for one left out.
+- `ReadOnlySpan<Point> Vertices { get; }`: The points of every draw's triangles, in texels of the coverage texture.
+- `ReadOnlySpan<int> Layers { get; }`: The layer of the coverage texture each path of `Scene.PathFills` is in, in its order.
+- `int Height { get; }`: The height the coverage texture must have, at least: what the rectangles of its fullest layer take.
+- `int LayerCount { get; }`: The number of layers the coverage texture must have, at least; zero when no path is drawn.
+- `int PathCount { get; }`: The number of paths laid out: every path of the scene.
+- `int Width { get; }`: The width the coverage texture must have: a power of two.
+
+**Methods**
+
+- `void Build(Scene scene, PixelSize surface, int maxTextureSize, ReadOnlySpan<PixelRect> damage)`: Lays out the paths of a finished scene.
+- `void WriteOffsets(Span<byte> paths)`: Writes the layers and offsets into a renderer's copy of `Scene.PathFills`, as its bytes: the three last words of each path (see `Graphics.PathFill`).
+
+
+## PathFill
+
+`struct PathFill`
+
+A path filled with one colour: triangles drawn with four samples per pixel. All coordinates are in device pixels.
+
+**Fields**
+
+- `Color Color`: The colour, straight alpha. The path's coverage multiplies its alpha.
+- `Rect Bounds`: A rectangle that holds every triangle; their points are relative to its top-left corner.
+- `uint Clip`: Index into the scene's clip table. Zero means not clipped.
+- `uint Order`: The draw order. Assigned by the scene; callers leave it zero.
+- `uint PieceCount`: The number of pieces. Assigned by the scene.
+- `uint PieceStart`: The index of the first piece in `Scene.PathPieces`. Assigned by the scene.
+- `uint VertexStart`: The index of the first point in `Scene.PathVertices`. Assigned by the scene.
+
+
 ## PathOutlines
 
 `static class PathOutlines`
@@ -525,6 +601,31 @@ Strokes with round ends built as filled outlines, for shapes that must not need 
 
 - `static void AddArcStroke(PathBuilder builder, Point centre, float radius, float half, float startDegrees, float sweepDegrees)`: The stroke of a circular arc with round ends, `half` either side of the circle: from `startDegrees` (clockwise from the positive x axis, with y down) for `sweepDegrees` clockwise, up to a whole turn, which is a ring without ends.
 - `static void AddCapsule(PathBuilder builder, float x0, float y0, float x1, float y1, float half)`: The stroke of one line with round ends: a contour of two straight sides and two half circles of radius `half`.
+
+
+## PathPiece
+
+`struct PathPiece : IEquatable<PathPiece>`
+
+One piece of a `Graphics.PathFill`: a run of triangles filled under one rule and drawn at one alpha over the pieces before it, as an SVG renderer paints separate paths of one colour.
+
+**Fields**
+
+- `const uint EvenOddFlag`: The bit of `PathPiece.Flags` that fills by the even-odd rule instead of the non-zero rule.
+- `float Alpha`: The coverage it adds where it fills, from 0 to 1, drawn over the pieces before it.
+- `uint Flags`: How its triangles are filled: `PathPiece.EvenOddFlag` or zero.
+- `uint VertexCount`: The number of points of its triangles, three per triangle.
+
+**Methods**
+
+- `bool Equals(PathPiece other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(PathPiece left, PathPiece right)`: Whether two pieces differ.
+- `static bool operator ==(PathPiece left, PathPiece right)`: Whether two pieces are equal.
 
 
 ## PolySprite
@@ -555,6 +656,7 @@ The kinds of primitive a scene can hold.
 
 - `Layer`: An offscreen layer composited back into its parent. See `Graphics.LayerComposite`.
 - `MonoSprite`: A single-channel coverage mask, such as a glyph, tinted with one colour.
+- `Path`: A filled path: triangles the GPU covers with four samples per pixel. See `Graphics.PathFill`.
 - `PolySprite`: A rectangle textured from a colour texture, such as an image or a colour glyph. See `Graphics.PolySprite`.
 - `Quad`: A filled rectangle with optional rounded corners and border.
 - `Shadow`: A blurred rounded rectangle cast by a box, outside it or inside it. See `Graphics.ShadowPrimitive`.
@@ -591,6 +693,9 @@ One frame's worth of primitives, in the form a renderer consumes.
 - `ReadOnlySpan<LayerComposite> LayerComposites { get; }`: The layer composites, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<LayerInfo> Layers { get; }`: The layers, layer zero first. Valid once `Scene.Finish` has run; a scene without layers has exactly one, holding every batch.
 - `ReadOnlySpan<MonoSprite> MonoSprites { get; }`: The monochrome sprites, sorted by draw order once `Scene.Finish` has run.
+- `ReadOnlySpan<PathFill> PathFills { get; }`: The filled paths, sorted by draw order once `Scene.Finish` has run.
+- `ReadOnlySpan<PathPiece> PathPieces { get; }`: The pieces of `Scene.PathFills` (`PathFill.PieceStart`).
+- `ReadOnlySpan<Point> PathVertices { get; }`: The points of the triangles of `Scene.PathFills`, three to a triangle, each relative to the top-left corner of the bounds of the path that refers to it (`PathFill.VertexStart`).
 - `ReadOnlySpan<PolySprite> PolySprites { get; }`: The colour sprites, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<Quad> Quads { get; }`: The quads, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<ShadowPrimitive> Shadows { get; }`: The shadows, sorted by draw order once `Scene.Finish` has run.
@@ -600,6 +705,7 @@ One frame's worth of primitives, in the form a renderer consumes.
 
 - `uint AddClip(ref ClipRect clip)`: Adds a clip to the clip table and returns its index.
 - `void Add(MonoSprite sprite)`: Appends a monochrome sprite. Sprites that are entirely clipped away are dropped.
+- `void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles)`: Appends a filled path, its pieces and their triangles. Paths that are entirely clipped away are dropped.
 - `void Add(PolySprite sprite)`: Appends a colour sprite. Sprites that are entirely clipped away are dropped.
 - `void Add(Quad quad)`: Appends a quad. Quads that are entirely clipped away are dropped.
 - `void Add(ShadowPrimitive shadow)`: Appends a shadow. Shadows that are entirely clipped away are dropped.

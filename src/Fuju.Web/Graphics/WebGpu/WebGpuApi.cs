@@ -66,6 +66,7 @@ internal enum WGPUTextureFormat : uint
     RGBA8UnormSrgb = 0x17,
     BGRA8Unorm = 0x1B,
     BGRA8UnormSrgb = 0x1C,
+    Stencil8 = 0x2C,
 }
 
 internal enum WGPUPresentMode : uint { Undefined = 0, Fifo = 1, FifoRelaxed = 2, Immediate = 3, Mailbox = 4 }
@@ -73,13 +74,13 @@ internal enum WGPUCompositeAlphaMode : uint { Auto = 0, Opaque = 1, Premultiplie
 internal enum WGPUSurfaceGetCurrentTextureStatus : uint { SuccessOptimal = 1, SuccessSuboptimal = 2, Timeout = 3, Outdated = 4, Lost = 5, Error = 6 }
 internal enum WGPUBufferBindingType : uint { BindingNotUsed = 0, Undefined = 1, Uniform = 2, Storage = 3, ReadOnlyStorage = 4 }
 internal enum WGPUTextureSampleType : uint { BindingNotUsed = 0, Undefined = 1, Float = 2, UnfilterableFloat = 3, Depth = 4, Sint = 5, Uint = 6 }
-internal enum WGPUTextureViewDimension : uint { Undefined = 0, D1 = 1, D2 = 2 }
+internal enum WGPUTextureViewDimension : uint { Undefined = 0, D1 = 1, D2 = 2, D2Array = 3 }
 internal enum WGPUPrimitiveTopology : uint { Undefined = 0, PointList = 1, LineList = 2, LineStrip = 3, TriangleList = 4, TriangleStrip = 5 }
 internal enum WGPUIndexFormat : uint { Undefined = 0, Uint16 = 1, Uint32 = 2 }
 internal enum WGPUFrontFace : uint { Undefined = 0, CCW = 1, CW = 2 }
 internal enum WGPUCullMode : uint { Undefined = 0, None = 1, Front = 2, Back = 3 }
 internal enum WGPUBlendOperation : uint { Undefined = 0, Add = 1 }
-internal enum WGPUBlendFactor : uint { Undefined = 0, Zero = 1, One = 2, SrcAlpha = 5, OneMinusSrcAlpha = 6 }
+internal enum WGPUBlendFactor : uint { Undefined = 0, Zero = 1, One = 2, SrcAlpha = 5, OneMinusSrcAlpha = 6, Constant = 0x0C, OneMinusConstant = 0x0D }
 internal enum WGPULoadOp : uint { Undefined = 0, Load = 1, Clear = 2 }
 internal enum WGPUStoreOp : uint { Undefined = 0, Store = 1, Discard = 2 }
 internal enum WGPUTextureDimension : uint { Undefined = 0, D1 = 1, D2 = 2, D3 = 3 }
@@ -88,6 +89,11 @@ internal enum WGPUAddressMode : uint { Undefined = 0, ClampToEdge = 1, Repeat = 
 internal enum WGPUFilterMode : uint { Undefined = 0, Nearest = 1, Linear = 2 }
 internal enum WGPUMipmapFilterMode : uint { Undefined = 0, Nearest = 1, Linear = 2 }
 internal enum WGPUSamplerBindingType : uint { BindingNotUsed = 0, Undefined = 1, Filtering = 2, NonFiltering = 3, Comparison = 4 }
+internal enum WGPUOptionalBool : uint { False = 0, True = 1, Undefined = 2 }
+internal enum WGPUCompareFunction : uint { Undefined = 0, Never = 1, Less = 2, Equal = 3, LessEqual = 4, Greater = 5, NotEqual = 6, GreaterEqual = 7, Always = 8 }
+internal enum WGPUStencilOperation : uint { Undefined = 0, Keep = 1, Zero = 2, Replace = 3, Invert = 4, IncrementClamp = 5, DecrementClamp = 6, IncrementWrap = 7, DecrementWrap = 8 }
+internal enum WGPUVertexFormat : uint { Float32x2 = 0x1D }
+internal enum WGPUVertexStepMode : uint { Undefined = 0, Vertex = 1, Instance = 2 }
 
 // ---- Flags (uint64_t) ----
 
@@ -323,6 +329,23 @@ internal unsafe struct WGPUPipelineLayoutDescriptor
     public uint ImmediateSize;
 }
 
+internal unsafe struct WGPUVertexAttribute
+{
+    public WGPUChainedStruct* NextInChain;
+    public WGPUVertexFormat Format;
+    public ulong Offset;
+    public uint ShaderLocation;
+}
+
+internal unsafe struct WGPUVertexBufferLayout
+{
+    public WGPUChainedStruct* NextInChain;
+    public WGPUVertexStepMode StepMode;
+    public ulong ArrayStride;
+    public nuint AttributeCount;
+    public WGPUVertexAttribute* Attributes;
+}
+
 internal unsafe struct WGPUVertexState
 {
     public WGPUChainedStruct* NextInChain;
@@ -350,6 +373,29 @@ internal unsafe struct WGPUMultisampleState
     public uint Count;
     public uint Mask;
     public uint AlphaToCoverageEnabled;
+}
+
+internal struct WGPUStencilFaceState
+{
+    public WGPUCompareFunction Compare;
+    public WGPUStencilOperation FailOp;
+    public WGPUStencilOperation DepthFailOp;
+    public WGPUStencilOperation PassOp;
+}
+
+internal unsafe struct WGPUDepthStencilState
+{
+    public WGPUChainedStruct* NextInChain;
+    public WGPUTextureFormat Format;
+    public WGPUOptionalBool DepthWriteEnabled;
+    public WGPUCompareFunction DepthCompare;
+    public WGPUStencilFaceState StencilFront;
+    public WGPUStencilFaceState StencilBack;
+    public uint StencilReadMask;
+    public uint StencilWriteMask;
+    public int DepthBias;
+    public float DepthBiasSlopeScale;
+    public float DepthBiasClamp;
 }
 
 internal struct WGPUBlendComponent
@@ -439,6 +485,20 @@ internal unsafe struct WGPURenderPassColorAttachment
     public WGPULoadOp LoadOp;
     public WGPUStoreOp StoreOp;
     public WGPUColor ClearValue;
+}
+
+internal unsafe struct WGPURenderPassDepthStencilAttachment
+{
+    public WGPUChainedStruct* NextInChain;
+    public WGPUTextureView View;
+    public WGPULoadOp DepthLoadOp;
+    public WGPUStoreOp DepthStoreOp;
+    public float DepthClearValue;
+    public uint DepthReadOnly;
+    public WGPULoadOp StencilLoadOp;
+    public WGPUStoreOp StencilStoreOp;
+    public uint StencilClearValue;
+    public uint StencilReadOnly;
 }
 
 internal unsafe struct WGPURenderPassDescriptor
@@ -576,6 +636,9 @@ internal static unsafe partial class WebGpuApi
     [DllImport(Lib)] public static extern void wgpuRenderPassEncoderSetPipeline(WGPURenderPassEncoder renderPassEncoder, WGPURenderPipeline pipeline);
     [DllImport(Lib)] public static extern void wgpuRenderPassEncoderSetBindGroup(WGPURenderPassEncoder renderPassEncoder, uint groupIndex, WGPUBindGroup group, nuint dynamicOffsetCount, uint* dynamicOffsets);
     [DllImport(Lib)] public static extern void wgpuRenderPassEncoderSetViewport(WGPURenderPassEncoder renderPassEncoder, float x, float y, float width, float height, float minDepth, float maxDepth);
+    [DllImport(Lib)] public static extern void wgpuRenderPassEncoderSetScissorRect(WGPURenderPassEncoder renderPassEncoder, uint x, uint y, uint width, uint height);
+    [DllImport(Lib)] public static extern void wgpuRenderPassEncoderSetBlendConstant(WGPURenderPassEncoder renderPassEncoder, WGPUColor* color);
+    [DllImport(Lib)] public static extern void wgpuRenderPassEncoderSetVertexBuffer(WGPURenderPassEncoder renderPassEncoder, uint slot, WGPUBuffer buffer, ulong offset, ulong size);
     [DllImport(Lib)] public static extern void wgpuRenderPassEncoderDraw(WGPURenderPassEncoder renderPassEncoder, uint vertexCount, uint instanceCount, uint firstVertex, uint firstInstance);
     [DllImport(Lib)] public static extern void wgpuRenderPassEncoderEnd(WGPURenderPassEncoder renderPassEncoder);
 

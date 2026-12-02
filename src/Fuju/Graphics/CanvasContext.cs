@@ -12,8 +12,8 @@ namespace Fuju.Graphics;
 /// <para>
 /// Coordinates are logical pixels from the top-left corner of the content box (inside the node's padding), physical in
 /// either layout direction (see <see cref="FromStart(float)"/>). Shapes are anti-aliased; rectangles snap to device
-/// pixels as every node's do; paths and strokes are rasterised on the CPU at the device scale and drawn as masks, as
-/// icons are (see <see cref="PaintContext"/>).
+/// pixels as every node's do; paths and strokes are turned into triangles at the device scale and filled by the GPU
+/// with four samples per pixel, as icons are (see <see cref="PaintContext"/>).
 /// </para>
 /// <para>
 /// Colours are resolved by the caller: <see cref="Resolve(ColorToken)"/> reads a token from the theme in effect here, so

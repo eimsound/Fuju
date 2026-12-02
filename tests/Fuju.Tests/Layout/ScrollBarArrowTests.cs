@@ -82,7 +82,7 @@ public sealed class ScrollBarArrowTests
         return new Point(o.X + (scroll.Size.Width * 0.5f), o.Y + (scroll.Size.Height * 0.5f));
     }
 
-    private static (MonoSprite Start, MonoSprite End) ArrowSprites(Harness ui, ScrollBar bar)
+    private static (PathFill Start, PathFill End) ArrowSprites(Harness ui, ScrollBar bar)
     {
         Point o = Origin(bar);
         float s = ui.Host.Scale;
@@ -91,10 +91,13 @@ public sealed class ScrollBarArrowTests
         float right = (o.X + bar.Size.Width) * s;
         float bottom = (o.Y + bar.Size.Height) * s;
 
-        MonoSprite start = default, end = default;
+        PathFill start = default, end = default;
         bool hasStart = false, hasEnd = false;
-        foreach (MonoSprite sprite in ui.Scene.MonoSprites)
+        foreach (PathFill path in ui.Scene.PathFills)
         {
+            // An arrow scaled while pressed is scaled by its clip entry's transform: its bounds as drawn.
+            PathFill sprite = path;
+            sprite.Bounds = ui.Scene.Clips[(int)path.Clip].Transform.Map(path.Bounds);
             Rect b = sprite.Bounds;
             float cx = b.X + (b.Width * 0.5f);
             float cy = b.Y + (b.Height * 0.5f);
@@ -150,7 +153,7 @@ public sealed class ScrollBarArrowTests
             Assert.AreNotEqual(restColor, hoverColor);
 
             Assert.AreEqual(0, bar.HoveredArrow);
-            (MonoSprite start, MonoSprite end) = ArrowSprites(ui, bar);
+            (PathFill start, PathFill end) = ArrowSprites(ui, bar);
             AssertColor(restColor, start.Color, "rest start");
             AssertColor(restColor, end.Color, "rest end");
 
@@ -204,7 +207,7 @@ public sealed class ScrollBarArrowTests
             ui.Window.Move(startPoint);
             Finish(ui);
             Assert.AreEqual(-1, bar.HoveredArrow);
-            (MonoSprite start, MonoSprite end) = ArrowSprites(ui, bar);
+            (PathFill start, PathFill end) = ArrowSprites(ui, bar);
             AssertColor(hoverColor, start.Color, "hovered horizontal start");
             AssertColor(restColor, end.Color, "unhovered horizontal end");
 
@@ -242,7 +245,7 @@ public sealed class ScrollBarArrowTests
             Color hoverColor = theme.Get(ScrollBarColors.ArrowPointerOver);
             Color pressedColor = theme.Get(ScrollBarColors.ArrowPressed);
 
-            (MonoSprite unpressedStart, MonoSprite unpressedEnd) = ArrowSprites(ui, bar);
+            (PathFill unpressedStart, PathFill unpressedEnd) = ArrowSprites(ui, bar);
 
             // Start arrow press (after moving away from 0 via End arrow so both directions can step).
             Point endPoint = EndArrowCenter(bar);
@@ -253,7 +256,7 @@ public sealed class ScrollBarArrowTests
 
             Assert.AreEqual(1, bar.PressedArrow);
             Assert.AreEqual(1, bar.HoveredArrow);
-            (MonoSprite start, MonoSprite end) = ArrowSprites(ui, bar);
+            (PathFill start, PathFill end) = ArrowSprites(ui, bar);
             AssertColor(restColor, start.Color, "unpressed start during end press");
             Assert.AreEqual(unpressedStart.Bounds, start.Bounds, "start keeps rest bounds");
             AssertColor(pressedColor, end.Color, "pressed end");
@@ -309,21 +312,21 @@ public sealed class ScrollBarArrowTests
             AssertColor(highlight, theme.Get(ScrollBarColors.ArrowPointerOver), "HC ArrowPointerOver");
             AssertColor(highlight, theme.Get(ScrollBarColors.ArrowPressed), "HC ArrowPressed");
 
-            (MonoSprite restStart, MonoSprite restEnd) = ArrowSprites(ui, bar);
+            (PathFill restStart, PathFill restEnd) = ArrowSprites(ui, bar);
             AssertColor(buttonText, restStart.Color, "HC rest start");
             AssertColor(buttonText, restEnd.Color, "HC rest end");
 
             Point endPoint = EndArrowCenter(bar);
             ui.Window.Move(endPoint);
             Finish(ui);
-            (MonoSprite hoveredStart, MonoSprite hoveredEnd) = ArrowSprites(ui, bar);
+            (PathFill hoveredStart, PathFill hoveredEnd) = ArrowSprites(ui, bar);
             AssertColor(buttonText, hoveredStart.Color, "HC unhovered start");
             AssertColor(highlight, hoveredEnd.Color, "HC hovered end");
             Assert.AreEqual(restEnd.Bounds, hoveredEnd.Bounds, "HC hover stays 1.0 scale");
 
             ui.Window.Down(endPoint);
             Finish(ui);
-            (MonoSprite pressedStart, MonoSprite pressedEnd) = ArrowSprites(ui, bar);
+            (PathFill pressedStart, PathFill pressedEnd) = ArrowSprites(ui, bar);
             AssertColor(buttonText, pressedStart.Color, "HC unpressed start");
             AssertColor(highlight, pressedEnd.Color, "HC pressed end");
             AssertSmallerBounds(pressedEnd.Bounds, restEnd.Bounds, 2f, "HC pressed end");
@@ -343,7 +346,7 @@ public sealed class ScrollBarArrowTests
             Color hoverColor = theme.Get(ScrollBarColors.ArrowPointerOver);
             Color pressedColor = theme.Get(ScrollBarColors.ArrowPressed);
 
-            (MonoSprite unpressedStart, MonoSprite unpressedEnd) = ArrowSprites(ui, bar);
+            (PathFill unpressedStart, PathFill unpressedEnd) = ArrowSprites(ui, bar);
             Point endPoint = EndArrowCenter(bar);
             Point trackPoint = TrackPoint(bar);
             Point startPoint = StartArrowCenter(bar);
@@ -360,7 +363,7 @@ public sealed class ScrollBarArrowTests
             Finish(ui);
             Assert.AreEqual(0, bar.PressedArrow);
             Assert.AreEqual(0, bar.HoveredArrow);
-            (_, MonoSprite end) = ArrowSprites(ui, bar);
+            (_, PathFill end) = ArrowSprites(ui, bar);
             AssertColor(restColor, end.Color, "dragged to track");
             Assert.AreEqual(unpressedEnd.Bounds, end.Bounds, "dragged to track restores bounds");
 
@@ -396,7 +399,7 @@ public sealed class ScrollBarArrowTests
             Finish(ui);
             Assert.AreEqual(0, bar.PressedArrow);
             Assert.AreEqual(-1, bar.HoveredArrow);
-            (MonoSprite start, _) = ArrowSprites(ui, bar);
+            (PathFill start, _) = ArrowSprites(ui, bar);
             (_, end) = ArrowSprites(ui, bar);
             AssertColor(hoverColor, start.Color, "opposite arrow only hovered");
             Assert.AreEqual(unpressedStart.Bounds, start.Bounds, "opposite arrow not scaled");
@@ -425,7 +428,7 @@ public sealed class ScrollBarArrowTests
         {
             ScrollBar bar = scroll.VerticalBar!;
             Color restColor = ui.Host.Theme.Get(ScrollBarColors.Arrow);
-            (MonoSprite _, MonoSprite unpressedEnd) = ArrowSprites(ui, bar);
+            (PathFill _, PathFill unpressedEnd) = ArrowSprites(ui, bar);
 
             Point endPoint = EndArrowCenter(bar);
             ui.Window.Move(endPoint);
@@ -440,7 +443,7 @@ public sealed class ScrollBarArrowTests
 
             Assert.AreEqual(0, bar.PressedArrow);
             Assert.AreEqual(0, bar.HoveredArrow);
-            (MonoSprite start, MonoSprite end) = ArrowSprites(ui, bar);
+            (PathFill start, PathFill end) = ArrowSprites(ui, bar);
             AssertColor(restColor, start.Color, "cancelled start");
             AssertColor(restColor, end.Color, "cancelled end");
             Assert.AreEqual(unpressedEnd.Bounds, end.Bounds, "cancelled restores rest bounds");
@@ -455,7 +458,7 @@ public sealed class ScrollBarArrowTests
         {
             ScrollBar bar = scroll.VerticalBar!;
             Color disabledColor = ui.Host.Theme.Get(ScrollBarColors.ArrowDisabled).Faded(0.5f);
-            (MonoSprite restStart, MonoSprite restEnd) = ArrowSprites(ui, bar);
+            (PathFill restStart, PathFill restEnd) = ArrowSprites(ui, bar);
             AssertColor(disabledColor, restStart.Color, "disabled rest start");
             AssertColor(disabledColor, restEnd.Color, "disabled rest end");
 
@@ -467,7 +470,7 @@ public sealed class ScrollBarArrowTests
 
             Assert.AreEqual(Point.Zero, scroll.ScrollOffset, "disabled scrollbar does not scroll");
             Assert.AreEqual(0, bar.PressedArrow, "disabled scrollbar does not enter pressed state");
-            (MonoSprite start, MonoSprite end) = ArrowSprites(ui, bar);
+            (PathFill start, PathFill end) = ArrowSprites(ui, bar);
             AssertColor(disabledColor, start.Color, "disabled start after hover/press");
             AssertColor(disabledColor, end.Color, "disabled end after hover/press");
             Assert.AreEqual(restStart.Bounds, start.Bounds, "disabled start stays 1.0 scale");
@@ -480,7 +483,7 @@ public sealed class ScrollBarArrowTests
         {
             ScrollBar bar2 = scroll2.VerticalBar!;
             Color disabledColor = ui2.Host.Theme.Get(ScrollBarColors.ArrowDisabled).Faded(0.5f);
-            (_, MonoSprite unpressedEnd) = ArrowSprites(ui2, bar2);
+            (_, PathFill unpressedEnd) = ArrowSprites(ui2, bar2);
 
             Point endPoint = EndArrowCenter(bar2);
             ui2.Window.Move(endPoint);
@@ -491,7 +494,7 @@ public sealed class ScrollBarArrowTests
 
             scroll2.IsEnabled = false;
             Finish(ui2);
-            (_, MonoSprite disabledEnd) = ArrowSprites(ui2, bar2);
+            (_, PathFill disabledEnd) = ArrowSprites(ui2, bar2);
             AssertColor(disabledColor, disabledEnd.Color, "disabled mid-press colour");
             Assert.AreEqual(unpressedEnd.Bounds, disabledEnd.Bounds, "disabled mid-press restores 1.0 scale");
         }
@@ -518,7 +521,7 @@ public sealed class ScrollBarArrowTests
             ui.Window.Wait(TimeSpan.FromMilliseconds(400));
             Finish(ui);
             Assert.IsTrue(bar.IsExpanded);
-            (MonoSprite start, MonoSprite end) = ArrowSprites(ui, bar);
+            (PathFill start, PathFill end) = ArrowSprites(ui, bar);
             AssertColor(hoverColor, start.Color, "auto-hide expanded hovered start");
             AssertColor(restColor, end.Color, "auto-hide expanded unhovered end");
 

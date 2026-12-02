@@ -290,7 +290,7 @@ public sealed class RandomReplayTests
                 continue;
             }
 
-            if ((op & Scene.CulledBit) != 0 && Scene.KindOf(op) < 5)
+            if ((op & Scene.CulledBit) != 0 && Scene.IsPrimitive(Scene.KindOf(op)))
                 continue;
             switch (Scene.KindOf(op))
             {
@@ -299,6 +299,13 @@ public sealed class RandomReplayTests
                 case (int)PrimitiveKind.Shadow: flat.Add(scene.RecordedShadow(op)); break;
                 case (int)PrimitiveKind.Underline: flat.Add(scene.RecordedUnderline(op)); break;
                 case (int)PrimitiveKind.PolySprite: flat.Add(scene.RecordedPolySprite(op)); break;
+                case (int)PrimitiveKind.Path:
+                {
+                    PathFill path = scene.RecordedPath(op);
+                    flat.Add(path, scene.PiecesOf(path), scene.VerticesOf(path));
+                    break;
+                }
+
                 case Scene.OpLayerPush: flat.PushLayer(scene.RecordedLayer(op)); break;
                 case Scene.OpLayerPop: flat.PopLayer(); break;
             }
@@ -338,11 +345,11 @@ public sealed class RandomReplayTests
 
     /// <summary>Everything a renderer reads from a scene, copied.</summary>
     private sealed record Snapshot(Quad[] Quads, MonoSprite[] Sprites, PolySprite[] ColorSprites, ShadowPrimitive[] Shadows, Underline[] Underlines,
-        LayerComposite[] Composites, Rect[] Clips, Batch[] Batches, LayerInfo[] Layers)
+        LayerComposite[] Composites, Rect[] Clips, Batch[] Batches, LayerInfo[] Layers, string Paths)
     {
         public static Snapshot Of(Scene scene) => new(scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.PolySprites.ToArray(),
             scene.Shadows.ToArray(), scene.Underlines.ToArray(), scene.LayerComposites.ToArray(),
-            scene.Clips.ToArray().Select(c => c.Bounds).ToArray(), scene.Batches.ToArray(), scene.Layers.ToArray());
+            scene.Clips.ToArray().Select(c => c.Bounds).ToArray(), scene.Batches.ToArray(), scene.Layers.ToArray(), ScenePaths.Describe(scene));
 
         private static string Difference<T>(T[] retained, T[] full)
         {
@@ -369,6 +376,7 @@ public sealed class RandomReplayTests
             CollectionAssert.AreEqual(other.ColorSprites, ColorSprites, what + "colour sprites");
             CollectionAssert.AreEqual(other.Shadows, Shadows, what + "shadows" + Difference(other.Shadows, Shadows));
             CollectionAssert.AreEqual(other.Underlines, Underlines, what + "underlines");
+            Assert.AreEqual(other.Paths, Paths, what + "paths");
             CollectionAssert.AreEqual(other.Composites, Composites, what + "composites");
             CollectionAssert.AreEqual(other.Clips, Clips, what + "clips");
             CollectionAssert.AreEqual(other.Batches, Batches, what + "batches");

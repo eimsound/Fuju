@@ -8,7 +8,7 @@ using static Fuju.UI;
 namespace Fuju.Tests.Graphics;
 
 /// <summary>
-/// Painting paths and icons: what reaches the scene, the cache, clipping, paint-time scale, direction, colour,
+/// Painting paths and icons: what reaches the scene, clipping, paint-time scale, direction, colour,
 /// the glyph set, retained paint and allocation.
 /// </summary>
 [TestClass]
@@ -33,87 +33,49 @@ public sealed class PathPaintTests
 
     private static readonly VectorPath Square = VectorPath.Parse("M0 0 H10 V10 H0 Z");
 
-    /// <summary>The coverage a sprite samples at a device pixel, from the fake renderer's copy of its texture.</summary>
-    private static int Coverage(Harness ui, in MonoSprite sprite, int x, int y)
-    {
-        int sx = x - (int)sprite.Bounds.X, sy = y - (int)sprite.Bounds.Y;
-        if (sx < 0 || sy < 0 || sx >= sprite.Bounds.Width || sy >= sprite.Bounds.Height)
-            return 0;
-        TextureContents texture = ui.Renderer.GetTexture(sprite.Texture);
-        return texture.Pixels[((int)sprite.Source.Y + sy) * texture.Size.Width + (int)sprite.Source.X + sx];
-    }
+    private static PathPiece[] Pieces(Scene scene, int index) => ScenePaths.Pieces(scene, index);
 
-    /// <summary>A mask as rows of coverage, for comparing two sprites.</summary>
-    private static byte[] Mask(Harness ui, in MonoSprite sprite)
-    {
-        TextureContents texture = ui.Renderer.GetTexture(sprite.Texture);
-        int w = (int)sprite.Source.Width, h = (int)sprite.Source.Height;
-        var mask = new byte[w * h];
-        for (int y = 0; y < h; y++)
-        {
-            for (int x = 0; x < w; x++)
-                mask[y * w + x] = texture.Pixels[((int)sprite.Source.Y + y) * texture.Size.Width + (int)sprite.Source.X + x];
-        }
+    private static Point[] Points(Scene scene, int index) => ScenePaths.Points(scene, index);
 
-        return mask;
-    }
+    private static string Paths(Scene scene) => ScenePaths.Describe(scene);
 
     [TestMethod]
     [DataRow(1f)]
     [DataRow(1.5f)]
     [DataRow(2f)]
-    public void AFilledPathIsAMonochromeSpriteAtTheDeviceScale(float scale)
+    public void AFilledPathIsAPathFillOfTrianglesAtTheDeviceScale(float scale)
     {
-        using var ui = Harness.Open(() => new Canvas(40, 40, c => c.FillPath(Square, new Point(4, 6), 2, Red)), scale: scale);
-        MonoSprite sprite = ui.Scene.MonoSprites[0];
-        Assert.AreEqual(1, ui.Scene.MonoSprites.Length);
-        Assert.AreEqual(Red, sprite.Color);
-        Assert.AreEqual(new Rect(4 * scale, 6 * scale, 20 * scale, 20 * scale), sprite.Bounds, "a 10-unit square at two pixels per unit");
-        Assert.AreEqual(sprite.Bounds.Size, sprite.Source.Size);
-        Assert.AreEqual(TextureFormat.Alpha8, ui.Renderer.GetTexture(sprite.Texture).Format);
-        Assert.AreEqual(255, Coverage(ui, sprite, (int)(10 * scale), (int)(10 * scale)));
+        using var ui = Harness.Open(() => new Canvas(40, 40, c => c.FillPath(Square, new Point(4.3f, 6), 2, Red)), scale: scale);
+        Assert.AreEqual(1, ui.Scene.PathFills.Length);
+        PathFill path = ui.Scene.PathFills[0];
+        Assert.AreEqual(Red, path.Color);
+        Assert.AreEqual(4.3f * scale, path.Bounds.X, 1 / 512f, "not snapped to whole pixels, only to 1/256 of one");
+        Assert.AreEqual(6 * scale, path.Bounds.Y, 1 / 512f);
+        Assert.AreEqual(20 * scale, path.Bounds.Width, 1e-4f, "a 10-unit square at two pixels per unit");
+        Assert.AreEqual(20 * scale, path.Bounds.Height, 1e-4f);
+        PathPiece[] pieces = Pieces(ui.Scene, 0);
+        Assert.AreEqual(1, pieces.Length);
+        Assert.AreEqual(6u, pieces[0].VertexCount, "the square's fan: two triangles");
+        Assert.AreEqual(1f, pieces[0].Alpha);
+        Assert.AreEqual(0u, pieces[0].Flags & PathPiece.EvenOddFlag);
+        foreach (Point point in Points(ui.Scene, 0))
+            Assert.IsTrue(point.X >= 0 && point.Y >= 0 && point.X <= path.Bounds.Width && point.Y <= path.Bounds.Height, "relative to the bounds");
     }
 
     [TestMethod]
-    public void APathIsRasterisedOncePerSizeAndEqualGeometryShares()
+    public void PathsDrawInOneBatchAndAnEvenOddFillSaysSo()
     {
         var canvas = new Canvas(100, 40, c =>
         {
             c.FillPath(Square, new Point(0, 0), 1, Red);
-            c.FillPath(VectorPath.Parse("M0 0 H10 V10 H0 Z"), new Point(20, 0), 1, Blue); // Equal geometry, another object.
-            c.FillPath(Square, new Point(40, 0), 2, Red);                              // Another size.
+            c.FillPath(VectorPath.Parse("M0 0 H20 V20 H0 Z M5 5 H15 V15 H5 Z", FillRule.EvenOdd), new Point(20, 0), 1, Blue);
+            c.FillPath(Square, new Point(60, 0), 2, Red);
         });
         using var ui = Harness.Open(() => canvas);
-        PathMasks masks = ui.Host.Atlas!.Paths!;
-        Assert.AreEqual(2, masks.RasterizeCount);
-        ReadOnlySpan<MonoSprite> sprites = ui.Scene.MonoSprites;
-        Assert.AreEqual(sprites[0].Source, sprites[1].Source);
-        Assert.AreEqual(sprites[0].Texture, sprites[2].Texture);
-        Assert.AreEqual(1, ui.Scene.Batches.Length, "every path shares the atlas texture and draws in one batch");
-
-        canvas.Repaint();
-        ui.Settle();
-        Assert.AreEqual(2, masks.RasterizeCount, "repainting looks the masks up");
-    }
-
-    [TestMethod]
-    public void OriginsAreSnappedToQuarterPixelsAndTheSpriteToWholeOnes()
-    {
-        var canvas = new Canvas(40, 40, c =>
-        {
-            c.FillPath(Square, new Point(3.3f, 5.6f), 1, Red);
-            c.FillPath(Square, new Point(13.24f, 5.6f), 1, Red);  // 0.24 and 0.3 both round to the quarter at 0.25.
-        });
-        using var ui = Harness.Open(() => canvas);
-        MonoSprite a = ui.Scene.MonoSprites[0], b = ui.Scene.MonoSprites[1];
-        Assert.AreEqual(3, a.Bounds.X);
-        Assert.AreEqual(5, a.Bounds.Y);
-        Assert.AreEqual(11, a.Bounds.Width, "x from 3.25 to 13.25");
-        Assert.AreEqual(11, a.Bounds.Height, "y from 5.5 to 15.5");
-        Assert.AreEqual(191, Coverage(ui, a, 3, 8), 1, "three quarters of the first column");
-        Assert.AreEqual(64, Coverage(ui, a, 13, 8), 1, "a quarter of the last");
-        Assert.AreEqual(128, Coverage(ui, a, 6, 5), 1, "half of the first row");
-        Assert.AreEqual(a.Source, b.Source, "the same quarter pixel along both axes shares the mask");
+        Assert.AreEqual(3, ui.Scene.PathFills.Length);
+        Assert.AreEqual(1, ui.Scene.Batches.Length, "every path draws in one batch");
+        Assert.AreEqual(PrimitiveKind.Path, ui.Scene.Batches[0].Kind);
+        Assert.AreEqual(PathPiece.EvenOddFlag, Pieces(ui.Scene, 1)[0].Flags & PathPiece.EvenOddFlag);
     }
 
     [TestMethod]
@@ -121,9 +83,7 @@ public sealed class PathPaintTests
     {
         var canvas = new Canvas(60, 60, c => c.StrokePath(VectorPath.Parse("M0 5 H20"), new Point(0, 0), 2, Blue, 1, cap: StrokeCap.Butt));
         using var ui = Harness.Open(() => canvas);
-        MonoSprite sprite = ui.Scene.MonoSprites[0];
-        Assert.AreEqual(new Rect(0, 9, 40, 2), sprite.Bounds, "one unit wide at two pixels per unit");
-        Assert.AreEqual(255, Coverage(ui, sprite, 20, 10));
+        Assert.AreEqual(new Rect(0, 9, 40, 2), ui.Scene.PathFills[0].Bounds, "one unit wide at two pixels per unit");
     }
 
     [TestMethod]
@@ -137,10 +97,10 @@ public sealed class PathPaintTests
         using var ui = Harness.Open(() => content);
         Assert.AreEqual(2, ui.Scene.Batches.Length);
         Assert.AreEqual(PrimitiveKind.Quad, ui.Scene.Batches[0].Kind);
-        Assert.AreEqual(PrimitiveKind.MonoSprite, ui.Scene.Batches[1].Kind);
-        MonoSprite sprite = ui.Scene.MonoSprites[0];
-        Assert.AreNotEqual(0u, sprite.Clip);
-        Assert.AreEqual(new Rect(0, 0, 35, 35), ui.Scene.Clips[(int)sprite.Clip].Bounds);
+        Assert.AreEqual(PrimitiveKind.Path, ui.Scene.Batches[1].Kind);
+        PathFill path = ui.Scene.PathFills[0];
+        Assert.AreNotEqual(0u, path.Clip);
+        Assert.AreEqual(new Rect(0, 0, 35, 35), ui.Scene.Clips[(int)path.Clip].Bounds);
     }
 
     /// <summary>A dot half as wide as the default 16-unit view box, centred.</summary>
@@ -151,9 +111,10 @@ public sealed class PathPaintTests
     {
         Node icon = Icon(HalfDot).Scale(2);
         using var ui = Harness.Open(() => Stack(icon).Padding(20));
-        MonoSprite sprite = ui.Scene.MonoSprites[0];
-        Assert.AreEqual(16, sprite.Bounds.Width, "a dot 8 wide in a 16-pixel icon, scaled by two about its centre");
-        Assert.AreEqual(20, sprite.Bounds.X, "the icon at 20..36, its scaled dot at 28 - 8");
+        PathFill path = ui.Scene.PathFills[0];
+        Rect bounds = ui.Scene.Clips[(int)path.Clip].Transform.Map(path.Bounds);
+        Assert.AreEqual(16, bounds.Width, 1e-3f, "a dot 8 wide in a 16-pixel icon, scaled by two about its centre");
+        Assert.AreEqual(20, bounds.X, 1e-3f, "the icon at 20..36, its scaled dot at 28 - 8");
     }
 
     [TestMethod]
@@ -164,10 +125,10 @@ public sealed class PathPaintTests
         using var ui = Harness.Open(() => Column(small, large, boxed));
         Assert.AreEqual(new Size(16, 16), small.Size);
         Assert.AreEqual(new Size(32, 24), large.Size);
-        ReadOnlySpan<MonoSprite> sprites = ui.Scene.MonoSprites;
-        Assert.AreEqual(new Rect(4, 4, 8, 8), sprites[0].Bounds, "the dot is half the box, centred");
-        Assert.AreEqual(new Rect(10, 16 + 6, 12, 12), sprites[1].Bounds, "fitted by height (1.5 per unit) and centred along x");
-        Assert.AreEqual(new Rect(0, 40, 16, 16), sprites[2].Bounds, "a 48-unit view box fills the 16-pixel icon");
+        ReadOnlySpan<PathFill> paths = ui.Scene.PathFills;
+        Assert.AreEqual(new Rect(4, 4, 8, 8), paths[0].Bounds, "the dot is half the box, centred");
+        Assert.AreEqual(new Rect(10, 16 + 6, 12, 12), paths[1].Bounds, "fitted by height (1.5 per unit) and centred along x");
+        Assert.AreEqual(new Rect(0, 40, 16, 16), paths[2].Bounds, "a 48-unit view box fills the 16-pixel icon");
     }
 
     [TestMethod]
@@ -178,7 +139,7 @@ public sealed class PathPaintTests
         using var ui = Harness.Open(() => Column(
             Row(Icon(Glyphs.Dot), Icon(Glyphs.Dot).Color(Blue), tracked = Icon(Glyphs.Dot).Color(label)).Foreground(Red),
             Icon(Glyphs.Dot)));
-        ReadOnlySpan<MonoSprite> sprites = ui.Scene.MonoSprites;
+        ReadOnlySpan<PathFill> sprites = ui.Scene.PathFills;
         Assert.AreEqual(Red, sprites[0].Color);
         Assert.AreEqual(Blue, sprites[1].Color);
         Assert.AreEqual(Red, sprites[2].Color);
@@ -187,7 +148,7 @@ public sealed class PathPaintTests
         label.Value = Blue;
         ui.Settle();
         Assert.AreEqual(Blue, tracked!.IconColor);
-        Assert.AreEqual(Blue, ui.Scene.MonoSprites[2].Color);
+        Assert.AreEqual(Blue, ui.Scene.PathFills[2].Color);
         Assert.AreEqual(1, ui.Host.PaintContext!.PaintedNodes, "a colour change repaints the icon alone");
         Assert.AreEqual(1, ui.Host.PaintContext!.PatchedNodes, "written over its last paint, in place");
     }
@@ -197,18 +158,42 @@ public sealed class PathPaintTests
     {
         var host = Row(Icon(Glyphs.ChevronEnd), Icon(Glyphs.ChevronStart), Icon(Glyphs.Checkmark));
         using var ui = Harness.Open(() => host);
-        byte[] endLtr = Mask(ui, ui.Scene.MonoSprites[0]), startLtr = Mask(ui, ui.Scene.MonoSprites[1]);
-        byte[] checkLtr = Mask(ui, ui.Scene.MonoSprites[2]);
-        Rect endBounds = ui.Scene.MonoSprites[0].Bounds;
+        // Each icon's bounds from the left of its 16-pixel box, and its triangles' points from them, x negated when
+        // mirrored: a mirrored glyph's triangles are its own, mirrored.
+        Rect[] boxes = [new(0, 0, 16, 16), new(16, 0, 16, 16), new(32, 0, 16, 16)];
+        (Rect Bounds, Point[] Points) Shape(int index, Rect box, bool mirrored)
+        {
+            PathFill path = ui.Scene.PathFills[index];
+            Rect b = path.Bounds;
+            Point[] points = Points(ui.Scene, index);
+            if (!mirrored)
+                return (new Rect(b.X - box.X, b.Y, b.Width, b.Height), points);
+            for (int i = 0; i < points.Length; i++)
+                points[i] = new Point(MathF.Round((b.Width - points[i].X) * 1024) / 1024, MathF.Round(points[i].Y * 1024) / 1024);
+            return (new Rect(box.Right - b.Right, b.Y, b.Width, b.Height), points);
+        }
+
+        static (Rect, Point[]) Rounded((Rect Bounds, Point[] Points) shape) =>
+            (shape.Bounds, Array.ConvertAll(shape.Points, p => new Point(MathF.Round(p.X * 1024) / 1024, MathF.Round(p.Y * 1024) / 1024)));
+
+        (Rect, Point[]) endLtr = Rounded(Shape(0, boxes[0], false)), startLtr = Rounded(Shape(1, boxes[1], false));
+        (Rect, Point[]) checkLtr = Rounded(Shape(2, boxes[2], false));
 
         host.Direction(LayoutDirection.RightToLeft);
         ui.Settle();
         // In a right-to-left row the first icon is at the right; ChevronEnd now points left, like ChevronStart did.
-        MonoSprite end = ui.Scene.MonoSprites[0];
-        Assert.IsTrue(end.Bounds.X >= 400 - 16 && endBounds.X < 16, "the first icon moved to the right");
-        CollectionAssert.AreEqual(startLtr, Mask(ui, end), "ChevronEnd mirrored is ChevronStart");
-        CollectionAssert.AreEqual(endLtr, Mask(ui, ui.Scene.MonoSprites[1]), "ChevronStart mirrored is ChevronEnd");
-        CollectionAssert.AreEqual(checkLtr, Mask(ui, ui.Scene.MonoSprites[2]), "the check mark keeps its shape");
+        Rect end = ui.Scene.PathFills[0].Bounds;
+        Assert.IsTrue(end.X >= 400 - 16 && endLtr.Item1.X < 16, "the first icon moved to the right");
+        (Rect, Point[]) endRtl = Shape(0, new Rect(400 - 16, 0, 16, 16), true);
+        (Rect, Point[]) startRtl = Shape(1, new Rect(400 - 32, 0, 16, 16), true);
+        (Rect, Point[]) checkRtl = Rounded(Shape(2, new Rect(400 - 48, 0, 16, 16), false));
+        Assert.AreEqual(endLtr.Item1.Width, endRtl.Item1.Width, 1e-3f, "ChevronEnd keeps its size");
+        Assert.AreEqual(endLtr.Item1.X, endRtl.Item1.X, 1e-3f, "ChevronEnd mirrored in its box");
+        CollectionAssert.AreEqual(endLtr.Item2, endRtl.Item2, "ChevronEnd is mirrored");
+        CollectionAssert.AreEqual(startLtr.Item2, startRtl.Item2, "ChevronStart is mirrored");
+        Assert.AreEqual(checkLtr.Item1.X, checkRtl.Item1.X, 1e-3f, "the check mark keeps its place in its box");
+        Assert.AreEqual(checkLtr.Item1.Width, checkRtl.Item1.Width, 1e-3f, "the check mark keeps its size");
+        CollectionAssert.AreEqual(checkLtr.Item2, checkRtl.Item2, "the check mark keeps its shape");
     }
 
     [TestMethod]
@@ -310,12 +295,12 @@ public sealed class PathPaintTests
             ui.Settle();
             PaintContext paint = ui.Host.PaintContext!;
             Assert.IsTrue(paint.ReplayedNodes > 0 || ui.Host.PatchedFrames > patched, "the unchanged nodes were replayed or kept");
-            MonoSprite[] retained = ui.Scene.MonoSprites.ToArray();
+            string retained = Paths(ui.Scene);
             Batch[] batches = ui.Scene.Batches.ToArray();
             ui.Host.InvalidatePaint();
             ui.Settle();
             Assert.AreEqual(0, paint.ReplayedNodes);
-            CollectionAssert.AreEqual(ui.Scene.MonoSprites.ToArray(), retained, direction + ": sprites");
+            Assert.AreEqual(retained, Paths(ui.Scene), direction + ": paths");
             CollectionAssert.AreEqual(ui.Scene.Batches.ToArray(), batches, direction + ": batches");
             _ = moving;
         }
@@ -350,15 +335,13 @@ public sealed class PathPaintTests
     }
 
     [TestMethod]
-    public void AnAnimatedScaleAllocatesNothingOnceTheAtlasIsAtItsBudget()
+    public void APathPaintedAtANewScaleEveryFrameAllocatesNothing()
     {
-        // Every frame rasterises the icon at a new size (as a scale transition does), forever: once the atlas has
-        // reached its budget and recycles pages, a frame allocates nothing.
+        // Every frame paints the icon at a new size: its triangles are made again, in the arrays they were made in.
         int frame = 0;
         var canvas = new Canvas(64, 64, c => c.FillPath(Glyphs.Search, new Point(0, 0), 2 + frame % 1000 / 1000f, Red));
-        using var ui = Harness.Open(() => Column(canvas), maxTextureSize: 128);
-        ui.Host.Atlas!.BudgetBytes = 4 * 128 * 128;
-        for (frame = 1; frame < 1000; frame++) // Until the cache's tables have grown to their size at the budget.
+        using var ui = Harness.Open(() => Column(canvas));
+        for (frame = 1; frame < 1000; frame++) // Until the largest size has been painted.
         {
             canvas.Repaint();
             ui.Settle();
@@ -372,7 +355,6 @@ public sealed class PathPaintTests
         }
 
         Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.IsTrue(ui.Host.Atlas.Paths!.RasterizeCount >= 1399, "every frame rasterised");
     }
 
     /// <summary>An arc that turns and grows every frame, as an indeterminate progress ring's, rebuilt in one builder.</summary>
@@ -386,9 +368,9 @@ public sealed class PathPaintTests
     [DataRow(1f, 14f)]
     [DataRow(2f, 14f)]
     [DataRow(2f, 120f)]
-    public void AShapeRebuiltEveryFrameInABuilderAllocatesNothingAndKeepsItsAtlasSpace(float scale, float radius)
+    public void AShapeRebuiltEveryFrameInABuilderAllocatesNothing(float scale, float radius)
     {
-        // A builder painted every frame redraws its own atlas slot: no Path, no new cache entry, no growing atlas.
+        // A builder painted every frame is triangulated into the paint context's arrays: no Path, nothing kept.
         var builder = new PathBuilder();
         int frame = 0;
         var canvas = new Canvas(2 * radius + 4, 2 * radius + 4, c =>
@@ -403,9 +385,6 @@ public sealed class PathPaintTests
             ui.Settle();
         }
 
-        AtlasAllocator allocator = ui.Host.Atlas!.Allocator;
-        (long bytes, int pages, int slots) = (allocator.Bytes, allocator.PageCount, allocator.LiveSlots);
-        int cached = ui.Host.Atlas.Paths!.Count;
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (; frame < 600; frame++)
         {
@@ -414,9 +393,7 @@ public sealed class PathPaintTests
         }
 
         Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.AreEqual((bytes, pages, slots), (allocator.Bytes, allocator.PageCount, allocator.LiveSlots), "the atlas holds as much as before");
-        Assert.AreEqual(cached, ui.Host.Atlas.Paths.Count, "nothing is cached by geometry");
-        Assert.AreEqual(1, builder.Masks!.Count, "one slot, redrawn in place");
+        Assert.AreEqual(1, ui.Scene.PathFills.Length);
     }
 
     [TestMethod]
@@ -434,9 +411,9 @@ public sealed class PathPaintTests
             c.StrokePath(reference, new Point(1.3f, 0.6f), 1, Blue, 3, StrokeJoin.Round, StrokeCap.Round);
         });
         using var ui = Harness.Open(() => Column(canvas, Icon(Glyphs.Add).Color(other)), scale: 1.5f);
-        MonoSprite fromBuilder = ui.Scene.MonoSprites[0], fromPath = ui.Scene.MonoSprites[1];
+        PathFill fromBuilder = ui.Scene.PathFills[0], fromPath = ui.Scene.PathFills[1];
         Assert.AreEqual(fromPath.Bounds, fromBuilder.Bounds);
-        CollectionAssert.AreEqual(Mask(ui, fromPath), Mask(ui, fromBuilder), "the same coverage as the path's cached mask");
+        CollectionAssert.AreEqual(Points(ui.Scene, 1), Points(ui.Scene, 0), "the same triangles as the path's");
 
         // The canvas replays while something else changes, then the arc changes and the canvas paints again.
         foreach (int next in new[] { 30, 31, 31, 90 })
@@ -449,19 +426,17 @@ public sealed class PathPaintTests
 
             other.Value = other.Value == Red ? Blue : Red;
             ui.Settle();
-            MonoSprite[] retained = ui.Scene.MonoSprites.ToArray();
-            byte[] mask = Mask(ui, retained[0]);
+            string retained = Paths(ui.Scene);
             ui.Host.InvalidatePaint();
             ui.Settle();
-            CollectionAssert.AreEqual(ui.Scene.MonoSprites.ToArray(), retained, "sprites");
-            CollectionAssert.AreEqual(Mask(ui, ui.Scene.MonoSprites[0]), mask, "the builder's mask");
+            Assert.AreEqual(retained, Paths(ui.Scene), "paths");
         }
     }
 
     [TestMethod]
     public void ABuilderPaintedInALoopDrawsEveryShapeAndThenAllocatesNothing()
     {
-        // One builder reused for nine shapes in a frame: nine slots, every one drawn, kept for the next frames.
+        // One builder reused for nine shapes in a frame: every one drawn.
         var builder = new PathBuilder();
         int frame = 0;
         var canvas = new Canvas(400, 40, c =>
@@ -473,8 +448,7 @@ public sealed class PathPaintTests
             }
         });
         using var ui = Harness.Open(() => canvas);
-        Assert.AreEqual(9, ui.Scene.MonoSprites.Length);
-        Assert.AreEqual(9, builder.Masks!.Count);
+        Assert.AreEqual(9, ui.Scene.PathFills.Length);
         for (frame = 1; frame < 10; frame++)
         {
             canvas.Repaint();
@@ -489,12 +463,11 @@ public sealed class PathPaintTests
         }
 
         Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.AreEqual(9, ui.Scene.MonoSprites.Length);
-        Assert.AreEqual(9, builder.Masks.Count);
+        Assert.AreEqual(9, ui.Scene.PathFills.Length);
     }
 
     [TestMethod]
-    public void ABuilderPaintedTwiceInAFrameTakesTwoSlotsAndEmptyShapesNone()
+    public void ABuilderPaintedTwiceInAFrameDrawsTwoShapesAndEmptyShapesNone()
     {
         var builder = new PathBuilder();
         var canvas = new Canvas(80, 40, c =>
@@ -507,10 +480,8 @@ public sealed class PathPaintTests
             c.FillPath(builder, new Point(60, 0), 1, Blue); // A lone move: nothing to draw.
         });
         using var ui = Harness.Open(() => canvas);
-        Assert.AreEqual(2, ui.Scene.MonoSprites.Length);
-        Assert.AreNotEqual(ui.Scene.MonoSprites[0].Source, ui.Scene.MonoSprites[1].Source);
-        Assert.AreEqual(2, builder.Masks!.Count);
-        Assert.AreEqual(255, Coverage(ui, ui.Scene.MonoSprites[0], 8, 8));
-        Assert.AreEqual(255, Coverage(ui, ui.Scene.MonoSprites[1], 38, 8));
+        Assert.AreEqual(2, ui.Scene.PathFills.Length);
+        Assert.AreEqual(new Rect(2, 2, 12, 12), ui.Scene.PathFills[0].Bounds);
+        Assert.AreEqual(new Rect(34, 4, 8, 8), ui.Scene.PathFills[1].Bounds);
     }
 }

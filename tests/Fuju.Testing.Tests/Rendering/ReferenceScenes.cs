@@ -86,6 +86,8 @@ internal static class ReferenceScenes
             yield return c;
         foreach (Case c in Transforms())
             yield return c;
+        foreach (Case c in Paths())
+            yield return c;
         yield return CounterLike(1);
         yield return CounterLike(2);
     }
@@ -297,6 +299,105 @@ internal static class ReferenceScenes
             s.Add(new MonoSprite { Texture = mask, Bounds = new Rect(10, 46, 32, 24), Source = new Rect(0, 0, 16, 12), Color = Black, Clip = rounded });
             return s;
         });
+    }
+
+    /// <summary>
+    /// Paths: a star by each fill rule, a circle, thin slivers, pieces at alphas over each other, a rounded clip, a
+    /// translucent colour and a clip entry's transform.
+    /// </summary>
+    internal static IEnumerable<Case> Paths()
+    {
+        yield return new("stars, a circle, slivers and pieces", "path", 160, 120, White, _ =>
+        {
+            var s = new Scene();
+            Point[] star = Star(30, 30, 24);
+            AddPath(s, Red, 0, (star, false, 1));
+            AddPath(s, Blue, 0, (Offset(star, 50, 0), true, 1));
+            AddPath(s, new Color(0.1f, 0.6f, 0.2f, 1), 0, (Polygon(130, 30, 22.3f, 64), false, 1));
+            AddPath(s, Black, 0, ([new Point(5, 70), new Point(150, 72), new Point(150, 72.6f)], false, 1),
+                ([new Point(10.25f, 80), new Point(11.1f, 80), new Point(60, 115)], false, 1));
+            uint rounded = s.AddClip(new ClipRect { Bounds = new Rect(70, 62, 80, 52), CornerRadii = new CornerRadii(12) });
+            AddPath(s, new Color(0.8f, 0.3f, 0.1f, 0.7f), rounded, (Polygon(105.5f, 90.25f, 30, 7), false, 1),
+                (Offset(Polygon(105.5f, 90.25f, 18, 5), 8, 4), false, 0.5f));
+            return s;
+        });
+
+        yield return new("paths scaled and moved by a clip entry's transform", "path", 160, 120, White, _ =>
+        {
+            var s = new Scene();
+            var transform = new DrawTransform(1.375f, 3.25f, 2.5f);
+            uint plain = s.AddClip(new ClipRect { Bounds = new Rect(-1e9f, -1e9f, 2e9f, 2e9f), Transform = transform });
+            uint rounded = s.AddClip(new ClipRect { Bounds = new Rect(4, 50, 150, 64), CornerRadii = new CornerRadii(14), Transform = transform });
+            AddPath(s, new Color(0.2f, 0.3f, 0.8f, 1), plain, (Star(25, 22, 18), false, 1));
+            AddPath(s, Red, rounded, (Polygon(60, 55, 30, 48), true, 1), (Polygon(60, 55, 15, 48), false, 1));
+            return s;
+        });
+    }
+
+    private static void AddPath(Scene scene, Color color, uint clip, params (Point[] Fan, bool EvenOdd, float Alpha)[] pieces)
+    {
+        float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+        foreach ((Point[] fan, _, _) in pieces)
+        {
+            foreach (Point p in fan)
+            {
+                minX = MathF.Min(minX, p.X);
+                minY = MathF.Min(minY, p.Y);
+                maxX = MathF.Max(maxX, p.X);
+                maxY = MathF.Max(maxY, p.Y);
+            }
+        }
+
+        var triangles = new List<Point>();
+        var parts = new List<PathPiece>();
+        foreach ((Point[] fan, bool evenOdd, float alpha) in pieces)
+        {
+            int start = triangles.Count;
+            for (int i = 1; i + 1 < fan.Length; i++)
+            {
+                triangles.Add(new Point(fan[0].X - minX, fan[0].Y - minY));
+                triangles.Add(new Point(fan[i].X - minX, fan[i].Y - minY));
+                triangles.Add(new Point(fan[i + 1].X - minX, fan[i + 1].Y - minY));
+            }
+
+            parts.Add(new PathPiece((uint)(triangles.Count - start), evenOdd, alpha));
+        }
+
+        scene.Add(new PathFill { Bounds = new Rect(minX, minY, maxX - minX, maxY - minY), Color = color, Clip = clip },
+            parts.ToArray(), triangles.ToArray());
+    }
+
+    /// <summary>A five-pointed star drawn in one stroke, which crosses itself: its centre is filled by the non-zero rule only.</summary>
+    private static Point[] Star(float cx, float cy, float r)
+    {
+        var points = new Point[5];
+        for (int i = 0; i < 5; i++)
+        {
+            double a = -Math.PI / 2 + i * 4 * Math.PI / 5;
+            points[i] = new Point(cx + r * (float)Math.Cos(a), cy + r * (float)Math.Sin(a));
+        }
+
+        return points;
+    }
+
+    private static Point[] Polygon(float cx, float cy, float r, int sides)
+    {
+        var points = new Point[sides];
+        for (int i = 0; i < sides; i++)
+        {
+            double a = i * 2 * Math.PI / sides;
+            points[i] = new Point(cx + r * (float)Math.Cos(a), cy + r * (float)Math.Sin(a));
+        }
+
+        return points;
+    }
+
+    private static Point[] Offset(Point[] points, float dx, float dy)
+    {
+        var moved = new Point[points.Length];
+        for (int i = 0; i < points.Length; i++)
+            moved[i] = new Point(points[i].X + dx, points[i].Y + dy);
+        return moved;
     }
 
     internal static IEnumerable<Case> Layers()

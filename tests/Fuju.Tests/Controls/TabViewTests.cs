@@ -64,7 +64,7 @@ public sealed class TabViewTests
                 Node header = tabs.Headers[selected];
                 float left = Absolute(header).X;
                 float bottom = Absolute(tabs).Y + 40; // The strip's bottom edge.
-                var ears = ui.Scene.MonoSprites.ToArray().Where(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5).ToArray();
+                var ears = ui.Scene.PathFills.ToArray().Where(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5).ToArray();
                 Assert.AreEqual(2, ears.Length, "two ears");
                 Assert.AreEqual(left - 4, ears.Min(e => e.Bounds.X), 1, "the left ear lies just outside the tab");
                 Assert.AreEqual(left + header.Size.Width + 4, ears.Max(e => e.Bounds.Right), 1, "the right ear lies just outside the tab");

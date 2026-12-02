@@ -60,6 +60,27 @@ internal static unsafe class Gl
     public const uint LINEAR = 0x2601;
     public const uint LINEAR_MIPMAP_LINEAR = 0x2703;
     public const uint ACTIVE_UNIFORM_BLOCKS = 0x8A36;
+    public const uint TEXTURE_2D_ARRAY = 0x8C1A;
+    public const uint RENDERBUFFER = 0x8D41;
+    public const uint DEPTH24_STENCIL8 = 0x88F0;
+    public const uint DEPTH_STENCIL_ATTACHMENT = 0x821A;
+    public const uint DRAW_FRAMEBUFFER = 0x8CA9;
+    public const uint STENCIL_BUFFER_BIT = 0x0400;
+    public const uint STENCIL_TEST = 0x0B90;
+    public const uint SCISSOR_TEST = 0x0C11;
+    public const uint ALWAYS = 0x0207;
+    public const uint NOTEQUAL = 0x0205;
+    public const uint KEEP = 0x1E00;
+    public const uint ZERO = 0;
+    public const uint INVERT = 0x150A;
+    public const uint INCR_WRAP = 0x8507;
+    public const uint DECR_WRAP = 0x8508;
+    public const uint FRONT = 0x0404;
+    public const uint BACK = 0x0405;
+    public const uint CONSTANT_COLOR = 0x8001;
+    public const uint ONE_MINUS_CONSTANT_COLOR = 0x8002;
+    public const uint ARRAY_BUFFER = 0x8892;
+    public const uint FLOAT = 0x1406;
 
     [DllImport(Lib)] public static extern uint glCreateShader(uint type);
     [DllImport(Lib)] public static extern void glShaderSource(uint shader, int count, byte** strings, int* lengths);
@@ -93,6 +114,7 @@ internal static unsafe class Gl
     [DllImport(Lib)] public static extern void glBindTexture(uint target, uint texture);
     [DllImport(Lib)] public static extern void glTexParameteri(uint target, uint pname, int param);
     [DllImport(Lib)] public static extern void glTexStorage2D(uint target, int levels, uint internalformat, int width, int height);
+    [DllImport(Lib)] public static extern void glTexStorage3D(uint target, int levels, uint internalformat, int width, int height, int depth);
     [DllImport(Lib)] public static extern void glTexSubImage2D(uint target, int level, int xoffset, int yoffset, int width, int height, uint format, uint type, void* pixels);
     [DllImport(Lib)] public static extern void glPixelStorei(uint pname, int param);
 
@@ -101,10 +123,19 @@ internal static unsafe class Gl
     [DllImport(Lib)] public static extern void glBindFramebuffer(uint target, uint framebuffer);
     [DllImport(Lib)] public static extern void glFramebufferTexture2D(uint target, uint attachment, uint textarget, uint texture, int level);
     [DllImport(Lib)] public static extern uint glCheckFramebufferStatus(uint target);
+    [DllImport(Lib)] public static extern void glFramebufferTextureLayer(uint target, uint attachment, uint texture, int level, int layer);
+    [DllImport(Lib)] public static extern void glBlitFramebuffer(int srcX0, int srcY0, int srcX1, int srcY1, int dstX0, int dstY0, int dstX1, int dstY1, uint mask, uint filter);
+    [DllImport(Lib)] public static extern void glGenRenderbuffers(int n, uint* renderbuffers);
+    [DllImport(Lib)] public static extern void glDeleteRenderbuffers(int n, uint* renderbuffers);
+    [DllImport(Lib)] public static extern void glBindRenderbuffer(uint target, uint renderbuffer);
+    [DllImport(Lib)] public static extern void glRenderbufferStorageMultisample(uint target, int samples, uint internalformat, int width, int height);
+    [DllImport(Lib)] public static extern void glFramebufferRenderbuffer(uint target, uint attachment, uint renderbuffertarget, uint renderbuffer);
 
     [DllImport(Lib)] public static extern void glGenVertexArrays(int n, uint* arrays);
     [DllImport(Lib)] public static extern void glDeleteVertexArrays(int n, uint* arrays);
     [DllImport(Lib)] public static extern void glBindVertexArray(uint array);
+    [DllImport(Lib)] public static extern void glVertexAttribPointer(uint index, int size, uint type, byte normalized, int stride, void* pointer);
+    [DllImport(Lib)] public static extern void glEnableVertexAttribArray(uint index);
 
     [DllImport(Lib)] public static extern void glViewport(int x, int y, int width, int height);
     [DllImport(Lib)] public static extern void glClearColor(float r, float g, float b, float a);
@@ -112,6 +143,14 @@ internal static unsafe class Gl
     [DllImport(Lib)] public static extern void glEnable(uint cap);
     [DllImport(Lib)] public static extern void glDisable(uint cap);
     [DllImport(Lib)] public static extern void glBlendFunc(uint sfactor, uint dfactor);
+    [DllImport(Lib)] public static extern void glBlendColor(float red, float green, float blue, float alpha);
+    [DllImport(Lib)] public static extern void glColorMask(byte red, byte green, byte blue, byte alpha);
+    [DllImport(Lib)] public static extern void glScissor(int x, int y, int width, int height);
+    [DllImport(Lib)] public static extern void glClearStencil(int s);
+    [DllImport(Lib)] public static extern void glStencilFunc(uint func, int reference, uint mask);
+    [DllImport(Lib)] public static extern void glStencilOp(uint fail, uint zfail, uint zpass);
+    [DllImport(Lib)] public static extern void glStencilOpSeparate(uint face, uint sfail, uint dpfail, uint dppass);
+    [DllImport(Lib)] public static extern void glDrawArrays(uint mode, int first, int count);
     [DllImport(Lib)] public static extern void glDrawArraysInstanced(uint mode, int first, int count, int instanceCount);
     [DllImport(Lib)] public static extern void glReadPixels(int x, int y, int width, int height, uint format, uint type, void* pixels);
     [DllImport(Lib)] public static extern void glGetIntegerv(uint pname, int* data);

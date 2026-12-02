@@ -176,13 +176,13 @@ public sealed class CheckBoxTests
             model.Done = true;
             Finish(ui);
             AssertColor(Dark(FluentColors.AccentFillColorDefault), QuadAt(ui, BoxOf(row)).Background);
-            AssertColor(Dark(FluentColors.TextOnAccentFillColorPrimary), ui.Scene.MonoSprites[0].Color, "the check");
+            AssertColor(Dark(FluentColors.TextOnAccentFillColorPrimary), ui.Scene.PathFills[0].Color, "the check");
 
             AppTheme.Mode = ThemeMode.HighContrast;
             Finish(ui);
             HighContrastColors hc = ui.Host.Theme.HighContrastColors;
             AssertColor(hc.Highlight, QuadAt(ui, BoxOf(row)).Background);
-            AssertColor(hc.HighlightText, ui.Scene.MonoSprites[0].Color);
+            AssertColor(hc.HighlightText, ui.Scene.PathFills[0].Color);
             Hover(ui, row);
             AssertColor(hc.ButtonText, QuadAt(ui, BoxOf(row)).Background, "CheckBoxCheckBackgroundFillCheckedPointerOver");
         }
@@ -200,20 +200,8 @@ public sealed class CheckBoxTests
         }
     }
 
-    /// <summary>The coverage of a mono sprite, row by row, from the fake renderer's copy of its texture.</summary>
-    private static byte[] MaskOf(Harness ui, in MonoSprite sprite)
-    {
-        TextureContents texture = ui.Renderer.GetTexture(sprite.Texture);
-        int w = (int)sprite.Source.Width, h = (int)sprite.Source.Height;
-        var mask = new byte[w * h];
-        for (int y = 0; y < h; y++)
-        {
-            for (int x = 0; x < w; x++)
-                mask[y * w + x] = texture.Pixels[((int)sprite.Source.Y + y) * texture.Size.Width + (int)sprite.Source.X + x];
-        }
-
-        return mask;
-    }
+    /// <summary>The glyph a path draws: its triangles, relative to its bounds.</summary>
+    private static Point[] MaskOf(Harness ui, int path) => ScenePaths.Points(ui.Scene, path);
 
     [TestMethod]
     [DataRow(1f)]
@@ -232,9 +220,9 @@ public sealed class CheckBoxTests
             {
                 model.Tri = state;
                 Finish(ui);
-                MonoSprite glyph = ui.Scene.MonoSprites[0];
-                MonoSprite icon = reference.Scene.MonoSprites[index];
-                CollectionAssert.AreEqual(MaskOf(reference, icon), MaskOf(ui, glyph), state + ": the glyph's own coverage");
+                PathFill glyph = ui.Scene.PathFills[0];
+                PathFill icon = reference.Scene.PathFills[index];
+                CollectionAssert.AreEqual(MaskOf(reference, index), MaskOf(ui, 0), state + ": the glyph's own triangles");
 
                 // The 15 px glyph centred in the 20 px box, 2.5 px in, on a whole device pixel as an icon's origin is.
                 Point iconBox = Origin(reference.Root.Children[index]);

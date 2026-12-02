@@ -488,7 +488,7 @@ public interface IWindowEvents
     /// The window's renderer started again: it lost its device (a driver update or reset, a GPU removed or switched) and
     /// moved to a new one, or the system discarded its textures' contents. Every <see cref="Graphics.TextureId"/> the
     /// renderer handed out still exists, with its size and format, but its contents are undefined; the core uploads
-    /// again what it draws (the glyph atlas rasterises its glyphs and path masks again as they are drawn, the image atlas
+    /// again what it draws (the glyph atlas rasterises its glyphs and colour paths again as they are drawn, the image atlas
     /// writes its bitmaps again from their pixels) and paints the next frame afresh. The frame being rendered when the
     /// loss was found may be dropped. Called on the UI thread, possibly from inside <see cref="Graphics.IRenderer.Render(Graphics.Scene, Color)"/>.
     /// </summary>

@@ -34,7 +34,7 @@ public sealed unsafe partial class WgpuRenderer
 
     /// <summary>
     /// Releases everything this renderer made on the old device and makes it again on the new one: buffers and bind
-    /// groups now, offscreen targets when next needed, the surface's configuration at the next frame, and every texture
+    /// groups now, offscreen and coverage targets when next needed, the surface's configuration at the next frame, and every texture
     /// under its identifier, with its size, format and mipmaps but empty. Then reports the reset.
     /// </summary>
     private void MoveToNewDevice()
@@ -47,6 +47,7 @@ public sealed unsafe partial class WgpuRenderer
 
         ReleaseGroup(ref _blurGroup);
         ReleaseArray(ref _clips);
+        ReleasePathObjects(); // The coverage targets come back, empty, with the next frame that has a path.
         if (!_uniformBuffer.IsNull)
             wgpuBufferRelease(_uniformBuffer);
         _uniformBuffer = default;

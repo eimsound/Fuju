@@ -15,6 +15,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Fuju.Linux/Fuju.Linux.csproj" />
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <!-- The software renderer the path tests compare the wgpu renderer's paths with. -->
+    <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
     <!-- The end-to-end tests run the counter shared with the other platforms' suites, and the tour (EndToEnd/Tour/). -->
     <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
     <!-- The controls' pixel tests, shared with the other renderers' test projects. -->

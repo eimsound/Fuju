@@ -252,16 +252,16 @@ public sealed class KeyedTabViewTests
                 float right = left + 240;
                 Assert.AreEqual(240f, header.Size.Width, 0.01f);
 
-                MonoSprite[] sprites = ui.Scene.MonoSprites.ToArray();
-                MonoSprite[] ears = sprites.Where(s => s.Color == line && s.Bounds.Width <= 5 * Scale && s.Bounds.Height <= 5 * Scale).ToArray();
-                MonoSprite[] flares = sprites.Where(s => s.Color == flare && s.Bounds.Width <= 5 * Scale && s.Bounds.Height <= 5 * Scale).ToArray();
+                PathFill[] sprites = ui.Scene.PathFills.ToArray();
+                PathFill[] ears = sprites.Where(s => s.Color == line && s.Bounds.Width <= 5 * Scale && s.Bounds.Height <= 5 * Scale).ToArray();
+                PathFill[] flares = sprites.Where(s => s.Color == flare && s.Bounds.Width <= 5 * Scale && s.Bounds.Height <= 5 * Scale).ToArray();
                 Assert.HasCount(2, ears, "two ears");
                 Assert.HasCount(2, flares, "two background flares");
 
-                MonoSprite leftEar = ears.OrderBy(e => e.Bounds.X).First();
-                MonoSprite rightEar = ears.OrderBy(e => e.Bounds.X).Last();
-                MonoSprite leftFlare = flares.OrderBy(f => f.Bounds.X).First();
-                MonoSprite rightFlare = flares.OrderBy(f => f.Bounds.X).Last();
+                PathFill leftEar = ears.OrderBy(e => e.Bounds.X).First();
+                PathFill rightEar = ears.OrderBy(e => e.Bounds.X).Last();
+                PathFill leftFlare = flares.OrderBy(f => f.Bounds.X).First();
+                PathFill rightFlare = flares.OrderBy(f => f.Bounds.X).Last();
 
                 Assert.AreEqual((left - 4) * Scale, leftEar.Bounds.X, 1, "left ear starts 4 px outside tab");
                 Assert.AreEqual(left * Scale, leftEar.Bounds.Right, 1);
@@ -337,7 +337,7 @@ public sealed class KeyedTabViewTests
             Assert.AreEqual(hc.HighContrastColors.Highlight, hc.Get(TabViewStyles.Line));
             Assert.AreEqual(hc.HighContrastColors.Window, hc.Get(TabViewStyles.SelectedBackground));
             Assert.AreEqual(hc.HighContrastColors.WindowText, hc.Get(TabViewStyles.Separator));
-            MonoSprite[] sprites = ui.Scene.MonoSprites.ToArray();
+            PathFill[] sprites = ui.Scene.PathFills.ToArray();
             Assert.AreEqual(2, sprites.Count(s => s.Color == hc.HighContrastColors.Highlight && s.Bounds.Width <= 10 && s.Bounds.Height <= 10), "high-contrast ears");
             Assert.AreEqual(2, sprites.Count(s => s.Color == hc.HighContrastColors.Window && s.Bounds.Width <= 10 && s.Bounds.Height <= 10), "high-contrast flares");
             image = ui.Renderer.Capture();
@@ -414,14 +414,14 @@ public sealed class KeyedTabViewTests
             Color line = theme.Get(TabViewStyles.Line);
             Color flare = theme.Get(TabViewStyles.SelectedBackground);
 
-            Assert.AreEqual(2, ui.Scene.MonoSprites.ToArray().Count(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
-            Assert.AreEqual(2, ui.Scene.MonoSprites.ToArray().Count(s => s.Color == flare && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
+            Assert.AreEqual(2, ui.Scene.PathFills.ToArray().Count(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
+            Assert.AreEqual(2, ui.Scene.PathFills.ToArray().Count(s => s.Color == flare && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
 
             // Scroll 50 px: Tab 1 shifts -50 px relative to strip, so only the right ear/flare at strip.Position.X + 50 (97) is in view.
             strip.ScrollTo(50, 0);
             ui.Settle();
-            MonoSprite[] ears = ui.Scene.MonoSprites.ToArray().Where(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5).ToArray();
-            MonoSprite[] flares = ui.Scene.MonoSprites.ToArray().Where(s => s.Color == flare && s.Bounds.Width <= 5 && s.Bounds.Height <= 5).ToArray();
+            PathFill[] ears = ui.Scene.PathFills.ToArray().Where(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5).ToArray();
+            PathFill[] flares = ui.Scene.PathFills.ToArray().Where(s => s.Color == flare && s.Bounds.Width <= 5 && s.Bounds.Height <= 5).ToArray();
             Assert.HasCount(1, ears, "only right ear visible when left side scrolled off");
             Assert.HasCount(1, flares, "only right flare visible when left side scrolled off");
             Assert.AreEqual(strip.Position.X + 50f, ears[0].Bounds.X, 1);
@@ -430,8 +430,8 @@ public sealed class KeyedTabViewTests
             // Scroll 120 px: Tab 1 spans [-116, -16], completely off-screen left -> no ears or flares.
             strip.ScrollTo(120, 0);
             ui.Settle();
-            Assert.AreEqual(0, ui.Scene.MonoSprites.ToArray().Count(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
-            Assert.AreEqual(0, ui.Scene.MonoSprites.ToArray().Count(s => s.Color == flare && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
+            Assert.AreEqual(0, ui.Scene.PathFills.ToArray().Count(s => s.Color == line && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
+            Assert.AreEqual(0, ui.Scene.PathFills.ToArray().Count(s => s.Color == flare && s.Bounds.Width <= 5 && s.Bounds.Height <= 5));
             Quad[] lines = ui.Scene.Quads.ToArray()
                 .Where(q => q.Background == line && q.Bounds.Y == 39 && q.Bounds.Height == 1 && q.Bounds.Width > 0)
                 .ToArray();

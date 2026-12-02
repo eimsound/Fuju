@@ -12,6 +12,7 @@
 @group(0) @binding(5) var underline_texels: texture_2d<u32>;
 @group(0) @binding(6) var poly_sprite_texels: texture_2d<u32>;
 @group(0) @binding(7) var composite_texels: texture_2d<u32>;
+@group(0) @binding(10) var path_texels: texture_2d<u32>;
 
 // Mirrored by WgpuRenderer.TexelsPerRow; 2048 is the smallest maximum texture size GL ES 3.0 allows.
 const texels_per_row: u32 = 2048u;
@@ -135,4 +136,21 @@ fn load_composite(index: u32) -> LayerComposite {
     composite.flags = last.z;
     composite.reserved0 = last.w;
     return composite;
+}
+
+fn load_path(index: u32) -> PathFill {
+    let base = index * 4u;
+    let header = fetch_texel(path_texels, base);
+    let last = fetch_texel(path_texels, base + 3u);
+    var path: PathFill;
+    path.order = header.x;
+    path.clip = header.y;
+    path.piece_count = header.z;
+    path.layer = header.w;
+    path.bounds = bitcast<vec4<f32>>(fetch_texel(path_texels, base + 1u));
+    path.color = bitcast<vec4<f32>>(fetch_texel(path_texels, base + 2u));
+    path.piece_start = last.x;
+    path.coverage_layer = last.y;
+    path.coverage_offset = bitcast<vec2<f32>>(last.zw);
+    return path;
 }

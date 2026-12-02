@@ -45,8 +45,14 @@ public sealed class SceneOrderingTests
         PrimitiveKind.Underline => 2,
         PrimitiveKind.MonoSprite => 3,
         PrimitiveKind.PolySprite => 4,
+        PrimitiveKind.Path => 6,
         _ => 5,
     };
+
+    /// <summary>A triangle filling the top-left half of a path's bounds.</summary>
+    private static readonly Point[] Triangle = [new(0, 0), new(1, 0), new(0, 1)];
+
+    private static readonly PathPiece[] OnePiece = [new PathPiece(3, evenOdd: false, alpha: 1)];
 
     [TestMethod]
     [DataRow(1, 200)]
@@ -60,13 +66,14 @@ public sealed class SceneOrderingTests
         var expectedSprites = new List<(uint Order, int Index)>();
         var expectedShadows = new List<(uint Order, int Index)>();
         var expectedUnderlines = new List<(uint Order, int Index)>();
+        var expectedPaths = new List<(uint Order, int Index)>();
         for (int i = 0; i < count; i++)
         {
             // Mostly small rectangles in a 2000 x 2000 area, some large ones, like an interface.
             float size = random.Next(10) == 0 ? random.Next(100, 800) : random.Next(2, 40);
             var bounds = new Rect(random.Next(0, 2000), random.Next(0, 2000), size * (0.5f + (float)random.NextDouble()), size);
             var marker = new Color(i, 0, 0, 1);
-            switch (random.Next(4))
+            switch (random.Next(5))
             {
                 case 0:
                     scene.Add(new Quad { Bounds = bounds, Background = marker });
@@ -81,6 +88,10 @@ public sealed class SceneOrderingTests
                     scene.Add(shadow);
                     expectedShadows.Add((reference.Place(shadow.PaintBounds, RankOf(PrimitiveKind.Shadow)), i));
                     break;
+                case 3:
+                    scene.Add(new PathFill { Bounds = bounds, Color = marker }, OnePiece, Triangle);
+                    expectedPaths.Add((reference.Place(bounds, RankOf(PrimitiveKind.Path)), i));
+                    break;
                 default:
                     scene.Add(new Underline { Bounds = bounds, Color = marker });
                     expectedUnderlines.Add((reference.Place(bounds, RankOf(PrimitiveKind.Underline)), i));
@@ -93,6 +104,7 @@ public sealed class SceneOrderingTests
         AssertSorted(expectedSprites, scene.MonoSprites.ToArray().Select(q => (q.Order, (int)q.Color.R)).ToList(), "sprites");
         AssertSorted(expectedShadows, scene.Shadows.ToArray().Select(q => (q.Order, (int)q.Color.R)).ToList(), "shadows");
         AssertSorted(expectedUnderlines, scene.Underlines.ToArray().Select(q => (q.Order, (int)q.Color.R)).ToList(), "underlines");
+        AssertSorted(expectedPaths, scene.PathFills.ToArray().Select(q => (q.Order, (int)q.Color.R)).ToList(), "paths");
         AssertBatchesCoverEverythingInOrder(scene);
     }
 
@@ -128,6 +140,7 @@ public sealed class SceneOrderingTests
         Assert.AreEqual(scene.Shadows.Length, covered.GetValueOrDefault(PrimitiveKind.Shadow));
         Assert.AreEqual(scene.Underlines.Length, covered.GetValueOrDefault(PrimitiveKind.Underline));
         Assert.AreEqual(scene.PolySprites.Length, covered.GetValueOrDefault(PrimitiveKind.PolySprite));
+        Assert.AreEqual(scene.PathFills.Length, covered.GetValueOrDefault(PrimitiveKind.Path));
         Assert.AreEqual(scene.LayerComposites.Length, covered.GetValueOrDefault(PrimitiveKind.Layer));
     }
 
@@ -138,6 +151,7 @@ public sealed class SceneOrderingTests
         PrimitiveKind.Shadow => scene.Shadows[index].Order,
         PrimitiveKind.Underline => scene.Underlines[index].Order,
         PrimitiveKind.PolySprite => scene.PolySprites[index].Order,
+        PrimitiveKind.Path => scene.PathFills[index].Order,
         _ => scene.LayerComposites[index].Order,
     };
 
@@ -325,6 +339,7 @@ public sealed class SceneOrderingTests
                     scene.PushLayer(new LayerOptions { Opacity = 0.5f });
                 scene.Add(new MonoSprite { Bounds = new Rect(c * 20 + 2, 2, 4, 4), Texture = new TextureId(1) });
                 scene.Add(new PolySprite { Bounds = new Rect(c * 20 + 8, 2, 4, 4), Texture = new TextureId(2) });
+                scene.Add(new PathFill { Bounds = new Rect(c * 20 + 12, 2, 4, 4) }, OnePiece, Triangle);
                 if (c % 20 == 0)
                     scene.PopLayer();
             }
@@ -347,6 +362,8 @@ public sealed class SceneOrderingTests
             Assert.AreEqual(112, sizeof(ShadowPrimitive));
             Assert.AreEqual(64, sizeof(Underline));
             Assert.AreEqual(96, sizeof(PolySprite));
+            Assert.AreEqual(64, sizeof(PathFill));
+            Assert.AreEqual(16, sizeof(PathPiece));
             Assert.AreEqual(80, sizeof(LayerComposite));
         }
     }

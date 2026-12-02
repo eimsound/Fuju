@@ -104,6 +104,9 @@ internal unsafe struct ID3D11Device
     public int CreateRenderTargetView(void* resource, void* desc, void** view) =>
         ((delegate* unmanaged[Stdcall]<ID3D11Device*, void*, void*, void**, int>)Vtbl[ID3D11Device_CreateRenderTargetView])(This, resource, desc, view);
 
+    public int CreateDepthStencilView(void* resource, void* desc, void** view) =>
+        ((delegate* unmanaged[Stdcall]<ID3D11Device*, void*, void*, void**, int>)Vtbl[ID3D11Device_CreateDepthStencilView])(This, resource, desc, view);
+
     public int CreateInputLayout(D3D11_INPUT_ELEMENT_DESC* elements, uint count, void* bytecode, nuint length, void** layout) =>
         ((delegate* unmanaged[Stdcall]<ID3D11Device*, D3D11_INPUT_ELEMENT_DESC*, uint, void*, nuint, void**, int>)Vtbl[ID3D11Device_CreateInputLayout])(This, elements, count, bytecode, length, layout);
 
@@ -115,6 +118,9 @@ internal unsafe struct ID3D11Device
 
     public int CreateBlendState(D3D11_BLEND_DESC* desc, void** state) =>
         ((delegate* unmanaged[Stdcall]<ID3D11Device*, D3D11_BLEND_DESC*, void**, int>)Vtbl[ID3D11Device_CreateBlendState])(This, desc, state);
+
+    public int CreateDepthStencilState(D3D11_DEPTH_STENCIL_DESC* desc, void** state) =>
+        ((delegate* unmanaged[Stdcall]<ID3D11Device*, D3D11_DEPTH_STENCIL_DESC*, void**, int>)Vtbl[ID3D11Device_CreateDepthStencilState])(This, desc, state);
 
     public int CreateRasterizerState(D3D11_RASTERIZER_DESC* desc, void** state) =>
         ((delegate* unmanaged[Stdcall]<ID3D11Device*, D3D11_RASTERIZER_DESC*, void**, int>)Vtbl[ID3D11Device_CreateRasterizerState])(This, desc, state);
@@ -199,6 +205,9 @@ internal unsafe struct ID3D11DeviceContext
     public void OMSetBlendState(void* state, float* blendFactor, uint sampleMask) =>
         ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext*, void*, float*, uint, void>)Vtbl[ID3D11DeviceContext_OMSetBlendState])(This, state, blendFactor, sampleMask);
 
+    public void OMSetDepthStencilState(void* state, uint stencilRef) =>
+        ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext*, void*, uint, void>)Vtbl[ID3D11DeviceContext_OMSetDepthStencilState])(This, state, stencilRef);
+
     public void RSSetState(void* state) =>
         ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext*, void*, void>)Vtbl[ID3D11DeviceContext_RSSetState])(This, state);
 
@@ -219,6 +228,12 @@ internal unsafe struct ID3D11DeviceContext
 
     public void ClearRenderTargetView(void* view, float* rgba) =>
         ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext*, void*, float*, void>)Vtbl[ID3D11DeviceContext_ClearRenderTargetView])(This, view, rgba);
+
+    public void ClearDepthStencilView(void* view, uint clearFlags, float depth, byte stencil) =>
+        ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext*, void*, uint, float, byte, void>)Vtbl[ID3D11DeviceContext_ClearDepthStencilView])(This, view, clearFlags, depth, stencil);
+
+    public void ResolveSubresource(void* destination, uint destinationSubresource, void* source, uint sourceSubresource, uint format) =>
+        ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext*, void*, uint, void*, uint, uint, void>)Vtbl[ID3D11DeviceContext_ResolveSubresource])(This, destination, destinationSubresource, source, sourceSubresource, format);
 
     public void GenerateMips(void* shaderResourceView) =>
         ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext*, void*, void>)Vtbl[ID3D11DeviceContext_GenerateMips])(This, shaderResourceView);

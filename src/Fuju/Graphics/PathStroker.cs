@@ -46,7 +46,7 @@ internal sealed class PathStroker : IPathStroker
     /// <param name="join">The join.</param>
     /// <param name="cap">The cap.</param>
     /// <param name="miterLimit">The miter limit, as SVG's <c>stroke-miterlimit</c>: the largest ratio of miter length to stroke width.</param>
-    public void Stroke(OutlineRasterizer sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> p, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit)
+    public void Stroke(IOutlineSink sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> p, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit)
     {
         if (!(halfWidth > 0))
             return;
@@ -160,7 +160,7 @@ internal sealed class PathStroker : IPathStroker
     }
 
     /// <summary>Strokes the subpath gathered so far and starts the next one where it ended.</summary>
-    private void Flush(OutlineRasterizer sink, bool closed, float h, StrokeJoin join, StrokeCap cap, float miterLimit)
+    private void Flush(IOutlineSink sink, bool closed, float h, StrokeJoin join, StrokeCap cap, float miterLimit)
     {
         int n = _count;
         if (n == 0)
@@ -295,7 +295,7 @@ internal sealed class PathStroker : IPathStroker
     }
 
     /// <summary>One strip over <paramref name="count"/> lines from vertex <paramref name="start"/>.</summary>
-    private void Strip(OutlineRasterizer sink, int start, int count, int n, float h)
+    private void Strip(IOutlineSink sink, int start, int count, int n, float h)
     {
         Span<float> poly = Scratch(4 * (count + 1));
         int last = 2 * (2 * (count + 1)) - 2;
@@ -312,7 +312,7 @@ internal sealed class PathStroker : IPathStroker
     }
 
     /// <summary>A closed subpath without corners: its two offset loops, the outer one wound positively and the inner one the other way.</summary>
-    private void Ring(OutlineRasterizer sink, int n, float h)
+    private void Ring(IOutlineSink sink, int n, float h)
     {
         Span<float> both = Scratch(4 * n);
         Span<float> left = both.Slice(0, 2 * n), right = both.Slice(2 * n, 2 * n);
@@ -357,7 +357,7 @@ internal sealed class PathStroker : IPathStroker
     }
 
     /// <summary>Emits a closed polygon wound positively (<paramref name="sign"/> 1) or negatively (-1).</summary>
-    private static void Contour(OutlineRasterizer sink, ReadOnlySpan<float> xy, int sign)
+    private static void Contour(IOutlineSink sink, ReadOnlySpan<float> xy, int sign)
     {
         int n = xy.Length / 2;
         float area = SignedArea(xy);
@@ -380,7 +380,7 @@ internal sealed class PathStroker : IPathStroker
     }
 
     /// <summary>The join piece at vertex b between lines a-b and b-c, on the outer side of the turn.</summary>
-    private void Join(OutlineRasterizer sink, float ax, float ay, float bx, float by, float cx, float cy, float h, StrokeJoin join, float miterLimit)
+    private void Join(IOutlineSink sink, float ax, float ay, float bx, float by, float cx, float cy, float h, StrokeJoin join, float miterLimit)
     {
         float ux = bx - ax, uy = by - ay, ul = MathF.Sqrt(ux * ux + uy * uy);
         float vx = cx - bx, vy = cy - by, vl = MathF.Sqrt(vx * vx + vy * vy);
@@ -424,7 +424,7 @@ internal sealed class PathStroker : IPathStroker
     }
 
     /// <summary>The cap at the end b of a line from a.</summary>
-    private void Cap(OutlineRasterizer sink, float ax, float ay, float bx, float by, float h, StrokeCap cap)
+    private void Cap(IOutlineSink sink, float ax, float ay, float bx, float by, float h, StrokeCap cap)
     {
         if (cap == StrokeCap.Butt)
             return;
@@ -442,7 +442,7 @@ internal sealed class PathStroker : IPathStroker
     }
 
     /// <summary>A pie slice of radius h at (x, y) from the offset n1 to the offset n2, the short way round.</summary>
-    private void Wedge(OutlineRasterizer sink, float x, float y, float n1x, float n1y, float n2x, float n2y, float h)
+    private void Wedge(IOutlineSink sink, float x, float y, float n1x, float n1y, float n2x, float n2y, float h)
     {
         float a1 = MathF.Atan2(n1y, n1x), a2 = MathF.Atan2(n2y, n2x);
         float sweep = a2 - a1;
@@ -467,7 +467,7 @@ internal sealed class PathStroker : IPathStroker
     }
 
     /// <summary>A circle of radius r, as a polygon.</summary>
-    private void Circle(OutlineRasterizer sink, float x, float y, float r)
+    private void Circle(IOutlineSink sink, float x, float y, float r)
     {
         int steps = Math.Max(8, ArcSteps(r, 2 * MathF.PI));
         Span<float> poly = _polygon.AsSpan(0, 2 * steps);
@@ -500,14 +500,14 @@ internal sealed class PathStroker : IPathStroker
     private static float ChordScale(float step) => 2 / (1 + MathF.Cos(step / 2));
 
     /// <summary>Emits a closed polygon with positive orientation, so that every piece adds to the winding number.</summary>
-    private static void Polygon(OutlineRasterizer sink, ReadOnlySpan<float> xy) => Contour(sink, xy, 1);
+    private static void Polygon(IOutlineSink sink, ReadOnlySpan<float> xy) => Contour(sink, xy, 1);
 }
 
 /// <summary>Turns the stroke of a path into a fill outline; see <see cref="PathStroker"/>.</summary>
 internal interface IPathStroker
 {
     /// <summary>See <see cref="PathStroker.Stroke"/>.</summary>
-    void Stroke(OutlineRasterizer sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> coordinates, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit);
+    void Stroke(IOutlineSink sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> coordinates, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit);
 }
 
 /// <summary>The shape of a stroke where two of its lines or curves meet at an angle (SVG <c>stroke-linejoin</c>).</summary>
@@ -534,4 +534,23 @@ public enum StrokeCap : byte
 
     /// <summary>A half square beyond the end point, as far as half the stroke width.</summary>
     Square,
+}
+
+/// <summary>How a path is stroked: its width (zero for a fill), join, cap and miter limit.</summary>
+internal readonly struct StrokeStyle(float width, StrokeJoin join, StrokeCap cap, float miterLimit) : IEquatable<StrokeStyle>
+{
+    public float Width { get; } = width;
+
+    public StrokeJoin Join { get; } = join;
+
+    public StrokeCap Cap { get; } = cap;
+
+    public float MiterLimit { get; } = miterLimit;
+
+    public bool Equals(StrokeStyle other) =>
+        Width.Equals(other.Width) && Join == other.Join && Cap == other.Cap && MiterLimit.Equals(other.MiterLimit);
+
+    public override bool Equals(object? obj) => obj is StrokeStyle other && Equals(other);
+
+    public override int GetHashCode() => HashCode.Combine(Width, (int)Join | ((int)Cap << 8), MiterLimit);
 }

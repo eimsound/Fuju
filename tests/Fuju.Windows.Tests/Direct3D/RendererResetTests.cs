@@ -8,8 +8,9 @@ namespace Fuju.Windows.Tests.Direct3D;
 
 /// <summary>
 /// A lost device through a window: the renderer moves to a new device with its textures empty and reports it, the core
-/// writes again everything it draws (glyphs, a path, a mipmapped image of its own texture), and a frame after the loss
-/// has the pixels of the frame before, a layer and a backdrop blur included.
+/// writes again everything it draws (glyphs, a mipmapped image of its own texture), the renderer fills the coverage of
+/// a path again on the new device, and a frame after the loss has the pixels of the frame before, a layer and a
+/// backdrop blur included.
 /// </summary>
 [TestClass]
 public sealed class RendererResetTests

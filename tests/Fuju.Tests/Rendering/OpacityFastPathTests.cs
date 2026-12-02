@@ -49,7 +49,8 @@ public sealed class OpacityFastPathTests
         Rect[] Clips,
         CornerRadii[] ClipRadii,
         Batch[] Batches,
-        LayerInfo[] Layers)
+        LayerInfo[] Layers,
+        string Paths)
     {
         public static Snapshot Of(Scene scene)
         {
@@ -71,7 +72,8 @@ public sealed class OpacityFastPathTests
                 clips,
                 radii,
                 scene.Batches.ToArray(),
-                scene.Layers.ToArray());
+                scene.Layers.ToArray(),
+                ScenePaths.Describe(scene));
         }
 
         public void AssertSameAs(Snapshot expected, string what)
@@ -81,6 +83,7 @@ public sealed class OpacityFastPathTests
             CollectionAssert.AreEqual(expected.ColorSprites, ColorSprites, what + ": poly sprites");
             CollectionAssert.AreEqual(expected.Shadows, Shadows, what + ": shadows");
             CollectionAssert.AreEqual(expected.Underlines, Underlines, what + ": underlines");
+            Assert.AreEqual(expected.Paths, Paths, what + ": paths");
             CollectionAssert.AreEqual(expected.Composites, Composites, what + ": layer composites");
             CollectionAssert.AreEqual(expected.Clips, Clips, what + ": clip bounds");
             CollectionAssert.AreEqual(expected.ClipRadii, ClipRadii, what + ": clip radii");
@@ -127,7 +130,7 @@ public sealed class OpacityFastPathTests
                 continue;
             }
 
-            if ((op & Scene.CulledBit) != 0 && Scene.KindOf(op) < 5)
+            if ((op & Scene.CulledBit) != 0 && Scene.IsPrimitive(Scene.KindOf(op)))
                 continue;
             switch (Scene.KindOf(op))
             {
@@ -136,6 +139,13 @@ public sealed class OpacityFastPathTests
                 case (int)PrimitiveKind.Shadow: flat.Add(scene.RecordedShadow(op)); break;
                 case (int)PrimitiveKind.Underline: flat.Add(scene.RecordedUnderline(op)); break;
                 case (int)PrimitiveKind.PolySprite: flat.Add(scene.RecordedPolySprite(op)); break;
+                case (int)PrimitiveKind.Path:
+                {
+                    PathFill path = scene.RecordedPath(op);
+                    flat.Add(path, scene.PiecesOf(path), scene.VerticesOf(path));
+                    break;
+                }
+
                 case Scene.OpLayerPush: flat.PushLayer(scene.RecordedLayer(op)); break;
                 case Scene.OpLayerPop: flat.PopLayer(); break;
             }
@@ -282,8 +292,8 @@ public sealed class OpacityFastPathTests
             width: 100, height: 80, scale: 2);
 
         AssertNoOffscreenLayer(iconUi, "single icon");
-        Assert.AreEqual(1, iconUi.Scene.MonoSprites.Length);
-        Assert.AreEqual(0.35f, iconUi.Scene.MonoSprites[0].Color.A, 1e-6f);
+        Assert.AreEqual(1, iconUi.Scene.PathFills.Length);
+        Assert.AreEqual(0.35f, iconUi.Scene.PathFills[0].Color.A, 1e-6f);
         AssertMatchesOffscreenLayer(iconUi, "single icon", tolerance: 1);
 
         using Harness fillPathUi = Harness.Open(
@@ -292,8 +302,8 @@ public sealed class OpacityFastPathTests
             width: 100, height: 80);
 
         AssertNoOffscreenLayer(fillPathUi, "single filled path");
-        Assert.AreEqual(1, fillPathUi.Scene.MonoSprites.Length);
-        Assert.AreEqual(0.6f, fillPathUi.Scene.MonoSprites[0].Color.A, 1e-6f);
+        Assert.AreEqual(1, fillPathUi.Scene.PathFills.Length);
+        Assert.AreEqual(0.6f, fillPathUi.Scene.PathFills[0].Color.A, 1e-6f);
         AssertMatchesOffscreenLayer(fillPathUi, "single filled path", tolerance: 1);
 
         using Harness strokePathUi = Harness.Open(
@@ -302,8 +312,8 @@ public sealed class OpacityFastPathTests
             width: 100, height: 80);
 
         AssertNoOffscreenLayer(strokePathUi, "single stroked path");
-        Assert.AreEqual(1, strokePathUi.Scene.MonoSprites.Length);
-        Assert.AreEqual(0.5f, strokePathUi.Scene.MonoSprites[0].Color.A, 1e-6f);
+        Assert.AreEqual(1, strokePathUi.Scene.PathFills.Length);
+        Assert.AreEqual(0.5f, strokePathUi.Scene.PathFills[0].Color.A, 1e-6f);
         AssertMatchesOffscreenLayer(strokePathUi, "single stroked path", tolerance: 1);
     }
 
@@ -726,7 +736,7 @@ public sealed class OpacityFastPathTests
             width: 200, height: 140);
 
         Assert.AreEqual(1, ui.Scene.LayerComposites.Length, "LTR initial: only background+border needs an offscreen layer");
-        Assert.IsLessThan(ui.Scene.MonoSprites[1].Bounds.X, ui.Scene.MonoSprites[0].Bounds.X, "LTR: icon precedes text");
+        Assert.IsLessThan(ui.Scene.MonoSprites[0].Bounds.X, ui.Scene.PathFills[0].Bounds.X, "LTR: icon precedes text");
         Quad ltrBorderOnly = FindBorderOnlyQuad(ui.Scene);
         Assert.AreEqual(new Edges(4, 0, 0, 0), ltrBorderOnly.BorderWidths);
         Assert.AreEqual(new CornerRadii(6, 0, 0, 6), ltrBorderOnly.CornerRadii);
@@ -736,7 +746,7 @@ public sealed class OpacityFastPathTests
         ui.Host.Direction = LayoutDirection.RightToLeft;
         ui.Settle();
         Assert.AreEqual(1, ui.Scene.LayerComposites.Length, "RTL switch");
-        Assert.IsGreaterThan(ui.Scene.MonoSprites[1].Bounds.X, ui.Scene.MonoSprites[0].Bounds.X, "RTL: icon mirrors right of text");
+        Assert.IsGreaterThan(ui.Scene.MonoSprites[0].Bounds.X, ui.Scene.PathFills[0].Bounds.X, "RTL: icon mirrors right of text");
         Quad rtlBorderOnly = FindBorderOnlyQuad(ui.Scene);
         Assert.AreEqual(new Edges(0, 0, 4, 0), rtlBorderOnly.BorderWidths);
         Assert.AreEqual(new CornerRadii(0, 6, 6, 0), rtlBorderOnly.CornerRadii);
@@ -746,7 +756,7 @@ public sealed class OpacityFastPathTests
         ui.Host.Direction = LayoutDirection.LeftToRight;
         ui.Settle();
         Assert.AreEqual(1, ui.Scene.LayerComposites.Length, "LTR restored");
-        Assert.IsLessThan(ui.Scene.MonoSprites[1].Bounds.X, ui.Scene.MonoSprites[0].Bounds.X, "LTR restored: icon precedes text");
+        Assert.IsLessThan(ui.Scene.MonoSprites[0].Bounds.X, ui.Scene.PathFills[0].Bounds.X, "LTR restored: icon precedes text");
         Quad restoredBorderOnly = FindBorderOnlyQuad(ui.Scene);
         Assert.AreEqual(new Edges(4, 0, 0, 0), restoredBorderOnly.BorderWidths);
         Assert.AreEqual(new CornerRadii(6, 0, 0, 6), restoredBorderOnly.CornerRadii);

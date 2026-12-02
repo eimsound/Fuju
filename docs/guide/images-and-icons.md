@@ -313,8 +313,9 @@ public static Node Row2() => Row(Icon(Check), Icon(Next).Width(24).Height(24)).G
   that opens a submenu). An icon mirrors such a path in a right-to-left layout; every other path keeps its shape.
   The name and meaning are WinUI's `MirroredWhenRightToLeft`.
 
-Paths with the same geometry share one rasterisation, so building an equal path again costs a lookup. The paths the
-built-in controls draw are in `Glyphs` (`Glyphs.Checkmark`, `Glyphs.ChevronEnd`, ...).
+A path keeps the triangles it was last drawn with, so drawing it again at the same size costs nothing: build a path
+once and keep it rather than building an equal one every time it paints. The paths the built-in controls draw are in
+`Glyphs` (`Glyphs.Checkmark`, `Glyphs.ChevronEnd`, ...).
 
 The type used to be called `Path`; it was renamed because `Path` clashes with `System.IO.Path` in every file that
 uses Fuju.
@@ -371,8 +372,8 @@ public sealed partial class Sparkline : Component
   container do it. Decoration (`.Background`, `.Border`, `.CornerRadius`) is drawn under the callback's drawing;
   `.Clip()` keeps the drawing inside the node.
 - **Cost.** A replayed frame costs what any node's does and allocates nothing; a run that draws the same shapes again
-  reuses the canvas's path builders and its shaped text, and allocates nothing once warm. Paths and strokes are
-  rasterised on the CPU at the device scale, as icons are.
+  reuses the canvas's path builders and its shaped text, and allocates nothing once warm. Paths and strokes are turned
+  into triangles on the CPU at the device scale and filled by the GPU with four samples per pixel, as icons are.
 - **Accessibility.** A canvas is not an element of its own: name it (`.AccessibleName(...)`) or describe it with
   `.Semantics(...)` ([Accessibility](accessibility.md#a-behaviour-of-your-own)).
 

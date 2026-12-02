@@ -5,7 +5,7 @@
 // structs lay them out: records are back to back, in rows of instance_texture_width texels, left to right
 // and top to bottom. Floats travel as their bit patterns. A Quad is 96 bytes (6 texels), a MonoSprite 64
 // bytes (4 texels), a ClipRect 48 bytes (3 texels), a Shadow 112 (7), an Underline 64 (4), a PolySprite 96 (6),
-// a LayerComposite 80 (5). The build copies instance_texture_width into the
+// a LayerComposite 80 (5), a PathFill 64 (4). The build copies instance_texture_width into the
 // generated C# so that the renderer packs rows of the same width.
 
 const instance_texture_width: u32 = 1024u;
@@ -17,6 +17,7 @@ const instance_texture_width: u32 = 1024u;
 @group(0) @binding(5) var underlines: texture_2d<u32>;
 @group(0) @binding(6) var poly_sprites: texture_2d<u32>;
 @group(0) @binding(7) var composites: texture_2d<u32>;
+@group(0) @binding(8) var paths: texture_2d<u32>;
 
 fn texel_position(index: u32) -> vec2<i32> {
     return vec2<i32>(i32(index % instance_texture_width), i32(index / instance_texture_width));
@@ -137,4 +138,21 @@ fn read_composite(index: u32) -> LayerComposite {
     c.flags = tail.z;
     c.reserved1 = tail.w;
     return c;
+}
+
+fn read_path(index: u32) -> PathFill {
+    let base = index * 4u;
+    let head = textureLoad(paths, texel_position(base), 0);
+    var p: PathFill;
+    p.order = head.x;
+    p.clip = head.y;
+    p.piece_count = head.z;
+    p.reserved0 = head.w;
+    p.bounds = bitcast<vec4<f32>>(textureLoad(paths, texel_position(base + 1u), 0));
+    p.color = bitcast<vec4<f32>>(textureLoad(paths, texel_position(base + 2u), 0));
+    let tail = textureLoad(paths, texel_position(base + 3u), 0);
+    p.piece_start = tail.x;
+    p.coverage_layer = tail.y;
+    p.coverage_offset = bitcast<vec2<f32>>(tail.zw);
+    return p;
 }

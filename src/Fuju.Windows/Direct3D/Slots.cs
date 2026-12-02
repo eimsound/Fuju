@@ -41,10 +41,12 @@ internal static class Slots
     public const int ID3D11Device_CreateTexture2D = 5;
     public const int ID3D11Device_CreateShaderResourceView = 7;
     public const int ID3D11Device_CreateRenderTargetView = 9;
+    public const int ID3D11Device_CreateDepthStencilView = 10;
     public const int ID3D11Device_CreateInputLayout = 11;
     public const int ID3D11Device_CreateVertexShader = 12;
     public const int ID3D11Device_CreatePixelShader = 15;
     public const int ID3D11Device_CreateBlendState = 20;
+    public const int ID3D11Device_CreateDepthStencilState = 21;
     public const int ID3D11Device_CreateRasterizerState = 22;
     public const int ID3D11Device_CreateSamplerState = 23;
     public const int ID3D11Device_OpenSharedResource = 28;
@@ -72,6 +74,7 @@ internal static class Slots
     public const int ID3D11DeviceContext_VSSetShaderResources = 25;
     public const int ID3D11DeviceContext_OMSetRenderTargets = 33;
     public const int ID3D11DeviceContext_OMSetBlendState = 35;
+    public const int ID3D11DeviceContext_OMSetDepthStencilState = 36;
     public const int ID3D11DeviceContext_RSSetState = 43;
     public const int ID3D11DeviceContext_RSSetViewports = 44;
     public const int ID3D11DeviceContext_RSSetScissorRects = 45;
@@ -79,7 +82,9 @@ internal static class Slots
     public const int ID3D11DeviceContext_CopyResource = 47;
     public const int ID3D11DeviceContext_UpdateSubresource = 48;
     public const int ID3D11DeviceContext_ClearRenderTargetView = 50;
+    public const int ID3D11DeviceContext_ClearDepthStencilView = 53;
     public const int ID3D11DeviceContext_GenerateMips = 54;
+    public const int ID3D11DeviceContext_ResolveSubresource = 57;
     public const int ID3D11DeviceContext_ClearState = 110;
     public const int ID3D11DeviceContext_Flush = 111;
 

@@ -22,6 +22,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Fuju.Apple/Fuju.Apple.csproj" />
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <!-- The software renderer the path tests compare the Metal renderer's paths with. -->
+    <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
     <!-- The end-to-end tests run the shared test counter's component and application. -->
     <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
     <!-- The controls' pixel tests, shared with the other renderer's test project. -->

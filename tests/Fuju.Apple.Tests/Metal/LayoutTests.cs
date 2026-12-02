@@ -105,6 +105,23 @@ public sealed unsafe class LayoutTests
         };
     }
 
+    private static Dictionary<string, int> PathOffsets()
+    {
+        PathFill p = default;
+        return new()
+        {
+            ["order"] = Offset(ref p, ref p.Order),
+            ["clip"] = Offset(ref p, ref p.Clip),
+            ["piece_count"] = Offset(ref p, ref p.PieceCount),
+            ["bounds"] = Offset(ref p, ref p.Bounds),
+            ["color"] = Offset(ref p, ref p.Color),
+            ["piece_start"] = Offset(ref p, ref p.PieceStart),
+            // A renderer's copy holds its coverage layer in place of VertexStart, and its offset in the two words after.
+            ["coverage_layer"] = Offset(ref p, ref p.VertexStart),
+            ["coverage_offset"] = Offset(ref p, ref p.VertexStart) + 4,
+        };
+    }
+
     private static Dictionary<string, int> PolySpriteOffsets()
     {
         PolySprite p = default;
@@ -169,12 +186,15 @@ public sealed unsafe class LayoutTests
         Assert.AreEqual(MetalRenderer.ShadowStride, sizeof(ShadowPrimitive));
         Assert.AreEqual(MetalRenderer.UnderlineStride, sizeof(Underline));
         Assert.AreEqual(MetalRenderer.PolySpriteStride, sizeof(PolySprite));
+        Assert.AreEqual(MetalRenderer.PathStride, sizeof(PathFill));
+        Assert.AreEqual(16, sizeof(PathPiece));
+        Assert.AreEqual(16, sizeof(MetalRenderer.PathUniforms));
         Assert.AreEqual(MetalRenderer.CompositeStride, sizeof(LayerComposite));
         Assert.AreEqual(48, sizeof(MetalRenderer.CompositeUniforms));
         Assert.AreEqual(48 + 16 * MetalRenderer.MaxBlurTaps, sizeof(MetalRenderer.BlurUniforms));
 
         // Every four-float member starts at a multiple of 16 bytes (the first 16 bytes are single values).
-        foreach (Dictionary<string, int> offsets in new[] { ShadowOffsets(), UnderlineOffsets(), PolySpriteOffsets(), CompositeOffsets() })
+        foreach (Dictionary<string, int> offsets in new[] { ShadowOffsets(), UnderlineOffsets(), PolySpriteOffsets(), PathOffsets(), CompositeOffsets() })
         {
             foreach ((string name, int offset) in offsets)
             {
@@ -191,12 +211,14 @@ public sealed unsafe class LayoutTests
         CollectBufferStructs("shadow_vertex\0"u8, "shadow_fragment\0"u8, structs);
         CollectBufferStructs("underline_vertex\0"u8, "underline_fragment\0"u8, structs);
         CollectBufferStructs("poly_sprite_vertex\0"u8, "poly_sprite_fragment\0"u8, structs);
+        CollectBufferStructs("path_vertex\0"u8, "path_fragment\0"u8, structs);
         CollectBufferStructs("composite_vertex\0"u8, "composite_fragment\0"u8, structs);
         CollectBufferStructs("fullscreen_vertex\0"u8, "blur_fragment\0"u8, structs);
 
         AssertStruct(structs, "shadows", sizeof(ShadowPrimitive), ShadowOffsets());
         AssertStruct(structs, "underlines", sizeof(Underline), UnderlineOffsets());
         AssertStruct(structs, "poly_sprites", sizeof(PolySprite), PolySpriteOffsets());
+        AssertStruct(structs, "paths", sizeof(PathFill), PathOffsets());
         AssertStruct(structs, "composites", sizeof(LayerComposite), CompositeOffsets());
         AssertStruct(structs, "clips", sizeof(ClipRect), ClipOffsets());
         AssertStruct(structs, "uniforms", sizeof(MetalRenderer.Uniforms), UniformOffsets());

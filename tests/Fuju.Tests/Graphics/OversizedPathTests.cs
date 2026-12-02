@@ -6,8 +6,8 @@ using static Fuju.UI;
 namespace Fuju.Tests.Graphics;
 
 /// <summary>
-/// A path too large to rasterise whole (wider or taller than 4,096 device pixels, or than the renderer's largest
-/// texture) draws its visible part: what the clip and the surface leave of it, rasterised alone.
+/// A path far larger than the window, or than the renderer's largest texture, draws its visible part: its coverage is
+/// only computed where the clip and the surface leave it.
 /// </summary>
 [TestClass]
 public sealed class OversizedPathTests
@@ -55,8 +55,7 @@ public sealed class OversizedPathTests
             else
                 c.FillPath(p, origin, 1, Ink);
         })).Clip(), 200, 150, scale, maxTextureSize);
-        Assert.IsTrue(ui.Scene.MonoSprites.Length > 0, "something is drawn");
-        Assert.IsTrue(ui.Scene.MonoSprites[0].Bounds.Width <= 4096 && ui.Scene.MonoSprites[0].Bounds.Height <= 4096, "a mask no larger than the limit");
+        Assert.AreEqual(1, ui.Scene.PathFills.Length);
         return ui.Renderer.Capture();
     }
 
@@ -79,9 +78,9 @@ public sealed class OversizedPathTests
     }
 
     [TestMethod]
-    public void ALimitBelowTheRasterisersAppliesToo()
+    public void APathLargerThanTheLargestTextureDraws()
     {
-        // A 3,000 px path is within the rasteriser's 4,096 but not within a renderer whose largest texture is 2,048.
+        // A 3,000 px path on a renderer whose largest texture is 2,048.
         Image image = Draw(new Point(-1400, -1400), maxTextureSize: 2048,
             path: () => VectorPath.Parse("M0 0H3000V3000H0Z M1450 1450V1550H1550V1450Z", FillRule.EvenOdd));
         Assert.IsTrue(IsInk(image[10, 10]));

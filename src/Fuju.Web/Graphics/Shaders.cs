@@ -17,6 +17,7 @@ internal static partial class Shaders
     public const int UnderlineStride = 64;
     public const int PolySpriteStride = 96;
     public const int CompositeStride = 80;
+    public const int PathStride = 64;
 
     /// <summary>Texels of 16 bytes per record in the WebGL 2 instance textures.</summary>
     public const int QuadTexels = QuadStride / 16;
@@ -26,6 +27,13 @@ internal static partial class Shaders
     public const int UnderlineTexels = UnderlineStride / 16;
     public const int PolySpriteTexels = PolySpriteStride / 16;
     public const int CompositeTexels = CompositeStride / 16;
+    public const int PathTexels = PathStride / 16;
+
+    /// <summary>Bytes per point of the paths' triangles (two floats), the coverage pass's vertex stride.</summary>
+    public const int PathVertexStride = 8;
+
+    /// <summary>Samples per pixel of the paths' coverage pass.</summary>
+    public const int PathSampleCount = 4;
 
     /// <summary>The most taps of one blur pass (<c>max_blur_taps</c> in <c>blur.wgsl</c>).</summary>
     public const int MaxBlurTaps = 32;

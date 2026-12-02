@@ -100,34 +100,64 @@ reserved members explicitly. WGSL uniform arrays need a 16-byte stride, which `t
    layer zero into an intermediate texture and copy it with `downsample_fragment` (scale 1, one tap).
    `RenderToPixels` targets are readable, so they need no copy.
 
-# Vector paths: nothing new to port, and what the renderers must guarantee
+# Paths: a primitive of triangles, filled with four samples per pixel
 
-Paths (`VectorPath`, drawn by `PaintContext.FillPath` and `StrokePath`, `UI.Icon`, `Fuju.Glyphs`) add **no primitive kind, no struct
-and no shader**. The core rasterises each path on the CPU with the exact-area rasteriser
-(`src/Fuju/Typography/Rasterization`, the one glyphs use on Linux and the web) into the same
-`TextureFormat.Alpha8` atlas pages as glyphs, and draws it as a `MonoSprite`: pixel-aligned, with a source the
-size of its bounds, sampled texel for texel by `mono_sprite_fragment` exactly as a glyph is. A renderer that draws
-glyphs draws paths, and `LayoutTests` (Metal) and the Direct3D layout check need no change. Strokes are turned
-into fill outlines on the CPU too. Why this design rather than GPUI's (triangles rasterised with multisampling
-into an intermediate target): exact coverage at
-icon sizes (4x MSAA errs by up to 80 of 255 levels on a 1-pixel stroke), no new pass or shader on four
-renderers, and masks cached like glyphs.
+Paths (`VectorPath` and `PathBuilder`, drawn by `PaintContext.FillPath` and `StrokePath`, `UI.Icon`, `Fuju.Glyphs`,
+`CanvasContext`) are the primitive kind `Path = 6`, drawn last within an order (rank 6, after `Layer`), in the scene
+array `Scene.PathFills`. The core turns each path into triangles on the CPU (curves flattened to within 1/16 of a
+device pixel, each contour a fan from its first point; strokes outlined first) and keeps them with the path, so a path
+painted again at the same scale makes nothing new. The renderer decides coverage; colour and gradient icons
+(`IColorPath`) are still rasterised on the CPU and drawn as `PolySprite`s.
 
-What a WGSL or GLSL port must make sure of, all of which glyphs already need but paths exercise harder:
+## What the scene holds
 
-- **Alpha8 textures of any size**, not only atlas pages: a mask larger than a page (1024 texels) gets a texture of
-  its own, as large as `MaxTextureSize` allows (the rasteriser stops at 4096). WebGL 2: `R8` with
-  `UNPACK_ALIGNMENT` 1, since rows are tightly packed and of any width.
-- **Ordered updates.** `UpdateTexture` takes effect for the next render and never for one already submitted (see
-  its documentation in `IRenderer.cs`). Evicted atlas space is rewritten while the GPU may still be drawing an
-  older frame, and an animated path rewrites its mask every frame. Metal stages uploads in the frame's buffer and
-  blits them before the frame's passes; Direct3D 11's immediate context orders `UpdateSubresource` with draws.
-  wgpu's `queue.writeTexture` is ordered the same way; on WebGL 2, `texSubImage2D` is.
-- **Textures come and go.** The atlases destroy pages and textures of their own when they evict (to stay within
-  their budgets: 16 MB of masks and 16 MB of shared image pages per window by default) and create others later,
-  so `DestroyTexture` followed by `CreateTexture` must not leak or stall. Updates and texture churn must not
-  allocate once warm.
-- **Device loss**: see "Renderer resets" below. The core rasterises the masks again; a renderer keeps no copy.
+- `PathFill`, 64 bytes: `order` @0, `clip` @4, `piece_count` @8, layer @12 (C# `internal`; shaders ignore it),
+  `bounds` @16, `color` @32 (straight alpha), `piece_start` @48, `vertex_start` @52, and two words the scene leaves
+  zero @56 and @60. A renderer's copy of the array holds, in place of `vertex_start`, the layer of its coverage texture
+  that holds the path (`coverage_layer`), and @56 the offset from a target pixel to its coverage texel
+  (`coverage_offset`, two floats). `PathCoverageLayout.WriteOffsets` writes both.
+- `PathPiece`, 16 bytes (`Scene.PathPieces`): a vertex count, flags (bit 0: even-odd instead of non-zero) and an
+  alpha. A path is `piece_count` pieces from `piece_start`, each a run of triangles; their points are consecutive in
+  `Scene.PathVertices` from `vertex_start`, three to a triangle, relative to the top-left corner of `bounds`.
+- Coverage at a sample: each piece in turn makes it `alpha + coverage · (1 − alpha)` where its triangles fill the
+  sample under its rule (layers of an icon composite over one another, as separate SVG paths of one colour do).
+  The path's colour is drawn at the mean coverage of the pixel's four samples.
+
+## What a renderer does
+
+`PathCoverageLayout` (in the core, shared by every renderer) does the CPU side: `Build(scene, surface,
+maxTextureSize, damage)` gives each path a rectangle of a coverage texture (the whole pixels its mapped bounds
+touch within its clip and the surface), packed in rows into the layers of an array texture `Width` texels wide and at
+least `Height` tall with `LayerCount` layers, maps every triangle there (`Vertices`, floats in texels: `scale ·
+(bounds + point) + offset of the clip's transform + offset of the path`), and lists the `Draws`, one per piece, in
+order and layer by layer, each with its `Scissor`, `Layer`, vertex range, rule and alpha. A renderer then:
+
+1. **Coverage pass, once per layer before the frame's other passes** (`MetalRenderer.EncodePaths`): a render pass
+   over a 4x multisampled `R8Unorm` colour target with an 8-bit stencil (`Stencil8`, or `D24S8`/`Depth24PlusStencil8`
+   where that is what exists), both cleared to zero, resolving into the layer of the coverage texture
+   (`R8Unorm`, single sample, an array of `LayerCount` layers or more). For each draw of the layer: set the scissor;
+   draw its triangles (`path_coverage_vertex`: position in texels to clip space by the target's size, y down) with no
+   colour written, the stencil incremented with wrap by front faces and decremented with wrap by back faces (no
+   culling) for the non-zero rule, or inverted for the even-odd rule, compare Always; then a quad over the whole
+   target (`path_cover_vertex`, the scissor keeps it to the rectangle) passing where the stencil is not zero
+   (compare NotEqual, reference 0) and setting it back to zero (pass op Zero), writing the piece's alpha with blend
+   (One, OneMinusSrcColor); the web renderers write 1 and blend with the piece's alpha as the blend constant
+   (Constant, OneMinusConstant), which stores the same value without a uniform per piece. The standard sample positions of 4x multisampling are required: (0.375, 0.125),
+   (0.875, 0.375), (0.125, 0.625), (0.625, 0.875) — Metal, Direct3D 11, Vulkan and WebGPU use them by default.
+2. **The path batches**, in the scene's order like any other kind (`path_vertex`, `path_fragment`): an instance per
+   path over every pixel its mapped bounds touch (floor and ceiling, clamped to the clip), reading the coverage texel
+   at `position + coverage_offset` in layer `coverage_layer` with an exact fetch (no filtering, clamped to the
+   texture), times the colour's alpha and the rounded clip's coverage, premultiplied, blended like a monochrome
+   sprite.
+
+The coverage textures are the renderer's own: grown (by powers of two in height and layers), never shrunk, recreated
+empty on a reset. Once a scene has a path the coverage texture exists, so a path batch whose paths were all left out
+(outside the damage) still binds a valid texture. Nothing of this allocates once warm.
+
+`src/Fuju.Testing/Rendering/SoftwareRenderer.cs` rasterises the same layout sample by sample (points snapped to
+1/256 of a texel, the top-left rule, 8-bit storage per sample and at the resolve) and is the reference:
+`tests/Fuju.Testing.Gpu.Tests` (`SoftwareVersusGpuTests`, case `path`) compares a GPU renderer with it to within one
+level, and each renderer's `PathRenderingTests` compares windows of icons with it.
 
 # Transforms in clip entries
 
@@ -262,8 +292,3 @@ is replayed: the last scene's sprites point at forgotten slots). A cache that ke
   recreate pipelines, buffers and every texture empty under its identifier, then report the reset (see the Linux
   renderer).
 - Fuju.Testing: `TestWindow.SimulateRendererReset` fills every texture with 0xCD and reports the reset.
-
-# Paths too large for a texture
-
-No renderer change. A path whose mask would exceed 4,096 pixels or `MaxTextureSize` on a side is rasterised only
-inside what the clip and the surface leave visible, and drawn as an ordinary `MonoSprite` of that size.

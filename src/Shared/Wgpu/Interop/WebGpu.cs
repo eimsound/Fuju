@@ -95,6 +95,8 @@ internal static unsafe partial class WebGpu
     [LibraryImport(Library)] public static partial void wgpuRenderPassEncoderSetBindGroup(WGPURenderPassEncoder pass, uint index, WGPUBindGroup group, nuint dynamicOffsetCount, uint* dynamicOffsets);
     [LibraryImport(Library)] public static partial void wgpuRenderPassEncoderDraw(WGPURenderPassEncoder pass, uint vertexCount, uint instanceCount, uint firstVertex, uint firstInstance);
     [LibraryImport(Library)] public static partial void wgpuRenderPassEncoderSetScissorRect(WGPURenderPassEncoder pass, uint x, uint y, uint width, uint height);
+    [LibraryImport(Library)] public static partial void wgpuRenderPassEncoderSetVertexBuffer(WGPURenderPassEncoder pass, uint slot, WGPUBuffer buffer, ulong offset, ulong size);
+    [LibraryImport(Library)] public static partial void wgpuRenderPassEncoderSetBlendConstant(WGPURenderPassEncoder pass, WGPUColor* color);
     [LibraryImport(Library)] public static partial void wgpuRenderPassEncoderEnd(WGPURenderPassEncoder pass);
     [LibraryImport(Library)] public static partial void wgpuRenderPassEncoderRelease(WGPURenderPassEncoder pass);
 

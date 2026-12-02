@@ -35,6 +35,11 @@ namespace Fuju.Web.Graphics.WebGl;
 /// bottom (<see cref="FlipOffset"/>), so the shaders are those of WebGPU.
 /// </para>
 /// <para>
+/// <b>Paths</b> follow <c>shaders/metal/PORTING.md</c>: before the frame's other passes, the pieces of each path
+/// are filled with four samples per pixel through the stencil and resolved into the layers of an R8 array texture
+/// (<c>WebGlRenderer.Paths.cs</c>); the path batches then read that texture in the scene's order.
+/// </para>
+/// <para>
 /// <b>Context loss.</b> When the browser loses the context (<c>webglcontextlost</c>, or <c>WEBGL_lose_context</c>),
 /// drawing stops; when it restores it, <see cref="OnContextRestored"/> recreates every object. Textures keep their
 /// ids and sizes; their contents are lost, and the window notifies the core via
@@ -44,9 +49,10 @@ namespace Fuju.Web.Graphics.WebGl;
 /// Each window's canvas has its own context. Every entry point makes this renderer's context current first.
 /// </para>
 /// </remarks>
-internal sealed unsafe class WebGlRenderer : IRenderer
+internal sealed unsafe partial class WebGlRenderer : IRenderer
 {
-    // Texture units: the instance arrays (group 0, bindings 1 to 7) on units 0 to 6, then what one batch reads.
+    // Texture units: the instance arrays (group 0, bindings 1 to 7) on units 0 to 6, then what one batch reads; the
+    // paths' instance array and coverage texture on units 9 and 10 (WebGlRenderer.Paths.cs).
     private const uint UnitQuads = 0;
     private const uint UnitSprites = 1;
     private const uint UnitClips = 2;
@@ -559,6 +565,7 @@ internal sealed unsafe class WebGlRenderer : IRenderer
         _blurProgram = Link(Shaders.FullscreenVertexGlsl, Shaders.BlurFragmentGlsl, scene: false);
         _downsampleProgram = Link(Shaders.FullscreenVertexGlsl, Shaders.DownsampleFragmentGlsl, scene: false);
         _yuvProgram = LinkYuv(Shaders.YuvVertexGlsl, Shaders.YuvFragmentGlsl);
+        CreatePathObjects();
 
         _uniformBuffer = CreateUniformBuffer(BlockUniforms, sizeof(Shaders.Uniforms));
         _compositeBuffer = CreateUniformBuffer(BlockComposite, sizeof(Shaders.CompositeUniforms));
@@ -626,6 +633,7 @@ internal sealed unsafe class WebGlRenderer : IRenderer
         _uniformBuffer = _compositeBuffer = _blurBuffer = _yuvBuffer = _vertexArray = _linearSampler = _transparent = 0;
         _framebuffer = _framebufferTexture = _passFramebuffer = 0;
         _framebufferSize = default;
+        ForgetPathObjects();
         Array.Clear(_targets);
         _targetCount = 0;
         _dirtyVideoCount = 0;
@@ -665,6 +673,7 @@ internal sealed unsafe class WebGlRenderer : IRenderer
         glDeleteProgram(_blurProgram.Handle);
         glDeleteProgram(_downsampleProgram.Handle);
         glDeleteProgram(_yuvProgram.Handle);
+        DeletePathObjects();
     }
 
     /// <summary>
@@ -706,10 +715,13 @@ internal sealed unsafe class WebGlRenderer : IRenderer
             BindSampler(program, "_group_0_binding_6_fs\0"u8, UnitPolySprites);
             BindSampler(program, "_group_0_binding_7_vs\0"u8, UnitComposites);
             BindSampler(program, "_group_0_binding_7_fs\0"u8, UnitComposites);
+            BindSampler(program, "_group_0_binding_8_vs\0"u8, UnitPaths);
+            BindSampler(program, "_group_0_binding_8_fs\0"u8, UnitPaths);
             BindSampler(program, "_group_1_binding_0_fs\0"u8, UnitImage);
             BindSampler(program, "_group_1_binding_1_fs\0"u8, UnitImage);
             BindSampler(program, "_group_1_binding_3_fs\0"u8, UnitImage);
             BindSampler(program, "_group_1_binding_4_fs\0"u8, UnitBackdrop);
+            BindSampler(program, "_group_1_binding_6_fs\0"u8, UnitCoverage);
         }
         else
         {
@@ -1005,8 +1017,11 @@ internal sealed unsafe class WebGlRenderer : IRenderer
             Upload(ref _underlines, UnitUnderlines, MemoryMarshal.AsBytes(scene.Underlines), scene.Underlines.Length * Shaders.UnderlineTexels);
             Upload(ref _polySprites, UnitPolySprites, MemoryMarshal.AsBytes(scene.PolySprites), scene.PolySprites.Length * Shaders.PolySpriteTexels);
             Upload(ref _composites, UnitComposites, MemoryMarshal.AsBytes(scene.LayerComposites), scene.LayerComposites.Length * Shaders.CompositeTexels);
+            UploadPaths(scene, size);
         }
 
+        if (batches.Length > 0 && !scene.PathFills.IsEmpty)
+            DrawPaths(scene);
         glBindVertexArray(_vertexArray);
         var surface = new PixelRect(0, 0, size.Width, size.Height);
         ReadOnlySpan<LayerInfo> layers = scene.Layers;
@@ -1135,6 +1150,15 @@ internal sealed unsafe class WebGlRenderer : IRenderer
                 case PrimitiveKind.Underline:
                     TextureTable.CheckRange(batch, scene.Underlines.Length);
                     next = _underlineProgram;
+                    break;
+
+                case PrimitiveKind.Path:
+                    TextureTable.CheckRange(batch, scene.PathFills.Length);
+                    if (_pathCoverage == 0)
+                        continue;
+                    glActiveTexture(TEXTURE0 + UnitCoverage);
+                    glBindTexture(TEXTURE_2D_ARRAY, _pathCoverage);
+                    next = _pathProgram;
                     break;
 
                 case PrimitiveKind.Layer:

@@ -8,9 +8,9 @@ using static Fuju.UI;
 namespace Fuju.Tests.Graphics;
 
 /// <summary>
-/// Clipped and tiled rasterisation of oversized vector paths (beyond <see cref="OutlineRasterizer.MaxDimension"/> or
-/// the renderer's maximum texture size): exact pixel alignment, quadrants, outside-clip culling, strokes, layered paths,
-/// tiling across clip regions larger than the limit, RTL mirroring, resize invalidation and steady-state reuse.
+/// Paths far larger than the window they are seen through, and more large paths than one layer of the coverage texture
+/// holds, against small paths of the same edges, pixel for pixel: in every quadrant, outside the clip, as strokes, in
+/// layers, mirrored, after a resize, and repainted while scrolled.
 /// </summary>
 [TestClass]
 public sealed class PathClippedRasterizationTests
@@ -210,10 +210,6 @@ public sealed class PathClippedRasterizationTests
             using var ui = Harness.Open(
                 () => Stack(Canvas(c => c.FillPath(huge, Ink, origin)).Width(200).Height(200)).Width(200).Height(200).Clip(),
                 width: 200, height: 200);
-            Assert.AreEqual(0, ui.Scene.MonoSprites.Length, "no sprite emitted at " + origin);
-            Assert.AreEqual(0, ui.Host.Atlas?.Paths?.Count ?? 0, "nothing cached at " + origin);
-            Assert.AreEqual(0, ui.Host.Atlas?.Paths?.RasterizeCount ?? 0, "rasteriser not invoked at " + origin);
-            Assert.AreEqual(0, ui.Host.Atlas?.Allocator.LiveSlots ?? 0, "no atlas slot allocated at " + origin);
             CollectionAssert.AreEqual(blank.Bytes, ui.Renderer.Capture().Bytes, "clean empty pixels at " + origin);
         }
     }
@@ -270,102 +266,38 @@ public sealed class PathClippedRasterizationTests
     }
 
     [TestMethod]
-    public void ClippedRegionLargerThanMaxTextureSizeTilesWithoutSeamsOrDoubleBlending()
+    public void APathAsLargeAsTheLargestTextureDrawsAsWithALargerOne()
     {
-        // A 400x400 viewport on a renderer with MaxTextureSize = 400 (maxTile = 396) tiles into a 2x2 grid.
-        // Using a translucent ink with a diagonal cut across the tile boundaries catches any 1px overlap or gap.
+        // A diagonal cut across a 400x400 viewport, on a renderer whose largest texture is 400 texels.
         VectorPath oversized = VectorPath.Parse(
             "M0 0 H6000 V6000 H0 Z M2800 2800 L3200 3200 L2800 3200 Z", FillRule.EvenOdd);
         var origin = new Point(-2800, -2800);
 
-        Image singleSlice = RenderCanvas(() => Canvas(c => c.FillPath(oversized, TranslucentInk, origin)), 400, 400, scale: 1, maxTextureSize: 8192);
-        using var tiled = Harness.Open(
-            () => Stack(Canvas(c => c.FillPath(oversized, TranslucentInk, origin)).Width(400).Height(400)).Width(400).Height(400).Clip(),
-            width: 400, height: 400, scale: 1, maxTextureSize: 400);
+        Image large = RenderCanvas(() => Canvas(c => c.FillPath(oversized, TranslucentInk, origin)), 400, 400, scale: 1, maxTextureSize: 8192);
+        Image limited = RenderCanvas(() => Canvas(c => c.FillPath(oversized, TranslucentInk, origin)), 400, 400, scale: 1, maxTextureSize: 400);
+        CollectionAssert.AreEqual(large.Bytes, limited.Bytes);
+    }
 
-        ReadOnlySpan<MonoSprite> sprites = tiled.Scene.MonoSprites;
-        Assert.IsGreaterThan(1, sprites.Length, "tiled across multiple sprites");
-        for (int i = 0; i < sprites.Length; i++)
+    [TestMethod]
+    public void PathsThatFillMoreThanOneLayerOfTheCoverageTextureAreAllDrawn()
+    {
+        // Five overlapping translucent paths, each 200 pixels tall: a coverage texture at most 256 texels tall holds one
+        // per layer.
+        VectorPath triangle = VectorPath.Parse("M0 0 H200 L0 200 Z");
+        void Paint(CanvasContext c)
         {
-            Assert.IsLessThanOrEqualTo(400f, sprites[i].Bounds.Width, "tile fits max texture width");
-            Assert.IsLessThanOrEqualTo(400f, sprites[i].Bounds.Height, "tile fits max texture height");
-            for (int j = i + 1; j < sprites.Length; j++)
-                Assert.IsFalse(sprites[i].Bounds.Intersects(sprites[j].Bounds), "tiles do not overlap");
+            for (int i = 0; i < 5; i++)
+                c.FillPath(triangle, TranslucentInk, new Point(i * 3, i * 5));
         }
 
-        CollectionAssert.AreEqual(singleSlice.Bytes, tiled.Renderer.Capture().Bytes, "tiled rendering matches single-slice pixel-for-pixel");
+        Image layered = RenderCanvas(() => Canvas(Paint), 220, 220, scale: 1, maxTextureSize: 256);
+        Image single = RenderCanvas(() => Canvas(Paint), 220, 220, scale: 1, maxTextureSize: 8192);
+        CollectionAssert.AreEqual(single.Bytes, layered.Bytes);
+        Assert.AreNotEqual(layered[20, 20], layered[150, 10], "the paths overlap more at the top left");
     }
 
     [TestMethod]
-    public void ClippedRegionLargerThanOutlineRasterizerMaxDimensionTilesCleanly()
-    {
-        // A 4500x32 window exceeds OutlineRasterizer.MaxDimension (4096) horizontally so it splits at x = 4092.
-        // A diagonal edge crosses x = 4092 between (4080, 0) and (4104, 32).
-        VectorPath oversized = VectorPath.Parse("M0 0 H4080 L4104 32 H6000 V6000 H0 Z");
-        using var ui = Harness.Open(
-            () => Stack(Canvas(c => c.FillPath(oversized, TranslucentInk)).Width(4500).Height(32)).Width(4500).Height(32).Clip(),
-            width: 4500, height: 32, scale: 1, maxTextureSize: 8192);
-
-        ReadOnlySpan<MonoSprite> sprites = ui.Scene.MonoSprites;
-        Assert.AreEqual(2, sprites.Length, "split into two horizontal tiles");
-        Assert.IsLessThanOrEqualTo((float)OutlineRasterizer.MaxDimension, sprites[0].Bounds.Width);
-        Assert.IsLessThanOrEqualTo((float)OutlineRasterizer.MaxDimension, sprites[1].Bounds.Width);
-        Assert.IsFalse(sprites[0].Bounds.Intersects(sprites[1].Bounds), "adjacent tiles are disjoint");
-
-        // Compare pixels around the x = 4092 tile seam against a small reference path of the exact same edge.
-        VectorPath seamRef = VectorPath.Parse("M4060 0 H4080 L4104 32 H4140 V32 H4060 Z");
-        Image expectedSeam = RenderCanvas(() => Canvas(c => c.FillPath(seamRef, TranslucentInk, new Point(-4070, 0))), 50, 32);
-        Image actualSeam = ui.Renderer.Capture().Crop(4070, 0, 50, 32);
-        AssertImagesWithin(expectedSeam, actualSeam, 1, "pixels across the 4092 seam match reference");
-    }
-
-    [TestMethod]
-    public void VirtualClipOfSixThousandPixelsTilesFullClipInPaintContext()
-    {
-        // Directly tests a 6000x6000 clip rectangle through PaintContext without allocating a 6000x6000 surface.
-        VectorPath huge = VectorPath.Parse("M0 0 H6000 V6000 H0 Z");
-        var renderer = new TestRenderer(maxTextureSize: 8192);
-        var text = new TestTextSystem();
-        using var atlas = new GlyphAtlas(renderer, text);
-        var context = new PaintContext(atlas);
-        var scene = new Scene();
-        Node root = Stack(new PaintCanvas(6000, 6000, c => c.FillPath(huge, default, 1, TranslucentInk)))
-            .Width(6000).Height(6000).Clip();
-
-        new LayoutPass(text).Run(root, Constraints.Tight(new Size(6000, 6000)));
-        scene.Clear();
-        context.Paint(root, scene, 1);
-        scene.Finish();
-
-        ReadOnlySpan<MonoSprite> sprites = scene.MonoSprites;
-        Assert.AreEqual(4, sprites.Length, "6000x6000 clip splits into a 2x2 grid of <= 4092 tiles");
-        double coveredArea = 0;
-        for (int i = 0; i < sprites.Length; i++)
-        {
-            Rect b = sprites[i].Bounds;
-            Assert.IsLessThanOrEqualTo((float)OutlineRasterizer.MaxDimension, b.Width);
-            Assert.IsLessThanOrEqualTo((float)OutlineRasterizer.MaxDimension, b.Height);
-            Assert.IsGreaterThanOrEqualTo(0f, b.X);
-            Assert.IsGreaterThanOrEqualTo(0f, b.Y);
-            Assert.IsLessThanOrEqualTo(6000f, b.Right);
-            Assert.IsLessThanOrEqualTo(6000f, b.Bottom);
-            coveredArea += (double)b.Width * b.Height;
-            for (int j = i + 1; j < sprites.Length; j++)
-                Assert.IsFalse(b.Intersects(sprites[j].Bounds), "virtual clip tiles do not overlap");
-
-            // Every tile has solid 255 coverage in its atlas texture, including its border texels.
-            TextureContents tex = renderer.GetTexture(sprites[i].Texture);
-            int sx = (int)sprites[i].Source.X, sy = (int)sprites[i].Source.Y;
-            int sw = (int)sprites[i].Source.Width, sh = (int)sprites[i].Source.Height;
-            Assert.AreEqual(255, tex.Pixels[sy * tex.Size.Width + sx]);
-            Assert.AreEqual(255, tex.Pixels[(sy + sh - 1) * tex.Size.Width + sx + sw - 1]);
-        }
-
-        Assert.AreEqual(6000d * 6000d, coveredArea, "tiles cover the entire 6000x6000 clip");
-    }
-
-    [TestMethod]
-    public void OversizedPathBuilderTilesAndReusesSlotsWithoutSteadyStateAllocations()
+    public void AnOversizedBuilderPathDrawsAsAVectorPathDoesAndAllocatesNothing()
     {
         float shift = 0;
         CanvasNode canvas = null!;
@@ -380,14 +312,12 @@ public sealed class PathClippedRasterizationTests
             return Stack(canvas).Width(260).Height(260).Clip();
         }, width: 260, height: 260, scale: 1, maxTextureSize: 260);
 
-        Assert.IsGreaterThan(1, ui.Scene.MonoSprites.Length, "builder tiled to atlas page limit");
-
         // Compare pixels against an equivalent tiled VectorPath.
         VectorPath pathRef = VectorPath.Parse("M-1000 -1000 H5000 V5000 H-1000 Z");
         Image expected = RenderCanvas(() => Canvas(c => c.FillPath(pathRef, TranslucentInk)), 260, 260, scale: 1, maxTextureSize: 260);
-        CollectionAssert.AreEqual(expected.Bytes, ui.Renderer.Capture().Bytes, "tiled PathBuilder matches VectorPath");
+        CollectionAssert.AreEqual(expected.Bytes, ui.Renderer.Capture().Bytes, "the builder's path matches the VectorPath");
 
-        // Repainting with changing geometry reuses the builder's slots with zero allocations once warm.
+        // Repainting with changing geometry allocates nothing once warm.
         int n = 0;
         long bytes = Allocated(() =>
         {
@@ -395,16 +325,16 @@ public sealed class PathClippedRasterizationTests
             canvas.Invalidate();
             ui.Settle();
         });
-        Assert.AreEqual(0, bytes, "steady-state PathBuilder tiling allocates nothing");
+        Assert.AreEqual(0, bytes, "a builder repainted every frame allocates nothing");
 
-        // Also verify oversized stroked PathBuilder.
+        // An oversized stroked builder path too.
         Image expectedStroke = RenderCanvas(
             () => Canvas(c => c.StrokePath(VectorPath.Parse("M0 0 L6000 6000"), Ink, 20, StrokeJoin.Round, StrokeCap.Butt, new Point(-2900, -2900))),
             200, 200, scale: 1, maxTextureSize: 200);
         Image actualStroke = RenderCanvas(
             () => Canvas(c => c.StrokePath(c.NewPath().MoveTo(-2900, -2900).LineTo(3100, 3100), Ink, 20, StrokeJoin.Round, StrokeCap.Butt)),
             200, 200, scale: 1, maxTextureSize: 200);
-        CollectionAssert.AreEqual(expectedStroke.Bytes, actualStroke.Bytes, "tiled stroked PathBuilder matches VectorPath");
+        CollectionAssert.AreEqual(expectedStroke.Bytes, actualStroke.Bytes, "the stroked builder path matches the VectorPath");
     }
 
     [TestMethod]
@@ -457,9 +387,8 @@ public sealed class PathClippedRasterizationTests
     }
 
     [TestMethod]
-    public void NormalFastPathAndScrollingOversizedPathStayWithinAtlasBudget()
+    public void AScrolledPathReplaysAndAHugeOneRepaintedEveryFrameAllocatesNothing()
     {
-        // Non-oversized paths take the fast path without marking records Incomplete.
         VectorPath small = VectorPath.Parse("M0 0 H100 V100 H0 Z");
         var scroll = new RetainedPaintTests.ScrollBox();
         using (var smallUi = Harness.Open(() =>
@@ -470,13 +399,11 @@ public sealed class PathClippedRasterizationTests
         {
             scroll.Offset = 20;
             smallUi.Settle();
-            Assert.IsGreaterThan(0, smallUi.Host.PaintContext!.ReplayedNodes, "normal path replays moved without repainting");
-            Assert.AreEqual(1, smallUi.Host.Atlas!.Paths!.RasterizeCount);
-            Assert.AreEqual(1, smallUi.Scene.MonoSprites.Length);
-            Assert.AreEqual(new Rect(0, -20, 100, 100), smallUi.Scene.MonoSprites[0].Bounds);
+            Assert.IsGreaterThan(0, smallUi.Host.PaintContext!.ReplayedNodes, "the path replays moved without repainting");
+            Assert.AreEqual(1, smallUi.Scene.PathFills.Length);
+            Assert.AreEqual(new Rect(0, -20, 100, 100), smallUi.Scene.PathFills[0].Bounds);
         }
 
-        // Scrolling an oversized path over many distinct windows stays bounded by GlyphAtlas.BudgetBytes.
         VectorPath huge = VectorPath.Parse("M0 0 H6000 V6000 H0 Z");
         int offset = 0;
         CanvasNode scrollCanvas = null!;
@@ -486,25 +413,12 @@ public sealed class PathClippedRasterizationTests
             return Stack(scrollCanvas).Width(120).Height(120).Clip();
         }, width: 120, height: 120, scale: 1, maxTextureSize: 256);
 
-        GlyphAtlas atlas = hugeUi.Host.Atlas!;
-        long budget = 4L * 256 * 256;
-        atlas.BudgetBytes = budget;
-
-        for (offset = 1; offset <= 240; offset++)
+        long bytes = Allocated(() =>
         {
-            scrollCanvas.Invalidate();
-            hugeUi.Settle();
-            Assert.IsLessThanOrEqualTo(budget, atlas.Allocator.Bytes, "atlas stays within budget at scroll " + offset);
-        }
-
-        Assert.IsGreaterThan(0, atlas.EvictedCount, "old scroll slices were evicted");
-
-        // Repainting a steady cached slice allocates nothing once warm.
-        long cachedBytes = Allocated(() =>
-        {
+            offset = (offset + 7) % 240;
             scrollCanvas.Invalidate();
             hugeUi.Settle();
         });
-        Assert.AreEqual(0, cachedBytes, "cached clipped slice allocates nothing");
+        Assert.AreEqual(0, bytes);
     }
 }

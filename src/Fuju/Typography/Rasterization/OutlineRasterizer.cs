@@ -47,7 +47,7 @@ namespace Fuju.Typography.Rasterization;
 /// </para>
 /// <para>Not thread-safe: use one instance per thread.</para>
 /// </remarks>
-public sealed partial class OutlineRasterizer
+public sealed partial class OutlineRasterizer : Fuju.Graphics.IOutlineSink
 {
     /// <summary>The largest width or height of a mask, in pixels.</summary>
     public const int MaxDimension = 4096;

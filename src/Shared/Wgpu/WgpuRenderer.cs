@@ -16,8 +16,8 @@ namespace Fuju.Wgpu;
 /// depends on wgpu only, not on the Linux window systems, so that it can serve Android as well.
 /// </para>
 /// <para>
-/// Each frame copies the scene's arrays (quads, sprites, shadows, underlines, colour sprites, layer composites and the
-/// clip table) into buffers (or data textures, on devices whose vertex stage has no storage buffers) with
+/// Each frame copies the scene's arrays (quads, sprites, shadows, underlines, colour sprites, layer composites, paths and
+/// the clip table) into buffers (or data textures, on devices whose vertex stage has no storage buffers) with
 /// <c>wgpuQueueWriteBuffer</c>, which copies the bytes at once and applies them in queue order, so a frame never waits
 /// for the previous one to finish reading. The arrays grow to the next power of two when a scene needs more and are
 /// reused otherwise, and the bind groups that refer to them are created only when they grow. The values of each pass
@@ -38,6 +38,10 @@ namespace Fuju.Wgpu;
 /// needs from that pass's target (downsampled first for large blurs), and resumes the pass. A surface's images are not
 /// assumed to be readable, so a scene whose top level blurs a backdrop is drawn into an intermediate texture and copied
 /// to the surface. Offscreen targets are sized in steps of 64 pixels and released after some frames without use.
+/// </para>
+/// <para>
+/// A scene with paths first fills their coverage into a texture of the renderer's, in passes of their own before the
+/// frame's (<c>WgpuRenderer.Paths.cs</c>); the path batches then read it in the scene's order.
 /// </para>
 /// <para>All members must be called on the UI thread.</para>
 /// </remarks>
@@ -60,7 +64,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         (int)PrimitiveKind.Shadow => ShadowStride,
         (int)PrimitiveKind.Underline => UnderlineStride,
         (int)PrimitiveKind.PolySprite => PolySpriteStride,
-        _ => CompositeStride,
+        (int)PrimitiveKind.Layer => CompositeStride,
+        _ => PathStride,
     };
 
     /// <summary>Columns of the data textures; mirrors <c>texels_per_row</c> in Fuju.texels.wgsl.</summary>
@@ -871,6 +876,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         }
         ReleaseGroup(ref _blurGroup);
         ReleaseArray(ref _clips);
+        ReleasePathObjects();
         if (!_uniformBuffer.IsNull)
             wgpuBufferRelease(_uniformBuffer);
         _uniformBuffer = default;
@@ -914,13 +920,14 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
     private void DrawScene(WGPUTextureView target, WGPUTextureFormat format, WGPUBindGroup targetGroup, PixelSize size, Scene scene, Color clear, ReadbackCopy copy,
         ReadOnlySpan<PixelRect> damage = default, WGPUTextureView present = default, WGPUBindGroup presentSource = default)
     {
-        UploadScene(scene);
+        UploadScene(scene, size, damage);
         EnsureUniformCapacity(UniformBound(scene, damage.Length));
         _uniformUsed = 0;
 
         WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(_context.Device, null);
         EncodeMipmaps(encoder);
         EncodeVideoConversions(encoder);
+        EncodePaths(encoder, scene);
         EncodeScene(encoder, target, format, targetGroup, size, scene, clear, damage);
         if (!present.IsNull)
         {
@@ -1149,6 +1156,13 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
                 case PrimitiveKind.PolySprite:
                     CheckRange(batch, scene.PolySprites.Length);
                     texture = LookUpTextureGroup(batch.Texture);
+                    if (texture.IsNull)
+                        continue;
+                    break;
+
+                case PrimitiveKind.Path:
+                    CheckRange(batch, scene.PathFills.Length);
+                    texture = _pathCoverageGroup; // Made by EncodePaths for every scene with a path.
                     if (texture.IsNull)
                         continue;
                     break;
@@ -1409,12 +1423,13 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
     private nuint Slot(int size) => Align((nuint)size, _context.UniformAlignment);
 
     /// <summary>
-    /// The most uniform bytes a frame of this scene can use: a slot per layer pass and one for an intermediate target, a
-    /// composite's slot and up to three blur passes per composite, the copy, and a slot per mipmap level to regenerate.
+    /// The most uniform bytes a frame of this scene can use: a slot per layer pass, one for an intermediate target and one
+    /// for the paths' coverage pass, a composite's slot and up to three blur passes per composite, the copy, and a slot
+    /// per mipmap level to regenerate.
     /// </summary>
     private nuint UniformBound(Scene scene, int damageRects = 0)
     {
-        nuint passes = (nuint)Math.Max(1, scene.Layers.Length) + 1;
+        nuint passes = (nuint)Math.Max(1, scene.Layers.Length) + 2;
         // A partial frame draws layer zero's composites once per rectangle; its fill colour takes a blur slot.
         nuint composites = (nuint)scene.LayerComposites.Length * (nuint)Math.Max(1, damageRects);
         nuint blurs = damageRects > 0 ? 2u : 1u;
@@ -1463,13 +1478,18 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
 
     // ---- Instance arrays ----
 
-    /// <summary>Copies the scene's arrays to the GPU, growing those that are too small and remaking their bind groups.</summary>
-    private void UploadScene(Scene scene)
+    /// <summary>
+    /// Copies the scene's arrays to the GPU, growing those that are too small and remaking their bind groups; the paths
+    /// as laid out for a frame of <paramref name="size"/> drawn inside <paramref name="damage"/> (see
+    /// <see cref="LayOutPaths"/>).
+    /// </summary>
+    private void UploadScene(Scene scene, PixelSize size, ReadOnlySpan<PixelRect> damage)
     {
+        ReadOnlySpan<byte> paths = LayOutPaths(scene, size, damage);
         int grown = 0;
         for (int kind = 0; kind < WgpuContext.KindCount; kind++)
         {
-            ReadOnlySpan<byte> bytes = KindBytes(scene, (PrimitiveKind)kind);
+            ReadOnlySpan<byte> bytes = kind == (int)PrimitiveKind.Path ? paths : KindBytes(scene, (PrimitiveKind)kind);
             if (Upload(ref _arrays[kind], bytes, bytes.Length / Stride(kind), Stride(kind)))
                 grown |= 1 << kind;
         }
@@ -1478,6 +1498,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             CreateBindGroups(clipsGrown, grown);
     }
 
+    /// <summary>The bytes of a kind's array as the scene holds them; the paths' are uploaded from the renderer's copy.</summary>
     private static ReadOnlySpan<byte> KindBytes(Scene scene, PrimitiveKind kind) => kind switch
     {
         PrimitiveKind.Quad => MemoryMarshal.AsBytes(scene.Quads),
@@ -1485,7 +1506,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         PrimitiveKind.Shadow => MemoryMarshal.AsBytes(scene.Shadows),
         PrimitiveKind.Underline => MemoryMarshal.AsBytes(scene.Underlines),
         PrimitiveKind.PolySprite => MemoryMarshal.AsBytes(scene.PolySprites),
-        _ => MemoryMarshal.AsBytes(scene.LayerComposites),
+        PrimitiveKind.Layer => MemoryMarshal.AsBytes(scene.LayerComposites),
+        _ => MemoryMarshal.AsBytes(scene.PathFills),
     };
 
     /// <summary>Copies one of the scene's arrays to the GPU, growing it first if it is too small; returns whether it grew.</summary>
@@ -1574,7 +1596,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
 
     /// <summary>
     /// Makes bind group 0 of every kind whose array grew (a bit per kind in <paramref name="grownKinds"/>), or of every
-    /// kind and the blur passes when <paramref name="allKinds"/> (the clips or the uniform buffer changed).
+    /// kind, the blur passes and the paths' coverage pass when <paramref name="allKinds"/> (the clips or the uniform
+    /// buffer changed).
     /// </summary>
     private void CreateBindGroups(bool allKinds, int grownKinds)
     {
@@ -1617,6 +1640,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             descriptor.Entries = entries;
             ReleaseGroup(ref _blurGroup);
             _blurGroup = wgpuDeviceCreateBindGroup(_context.Device, &descriptor);
+            CreatePathPassGroup();
         }
         _context.ThrowIfFailed("creating the scene's bind groups");
     }

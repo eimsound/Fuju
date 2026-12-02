@@ -116,6 +116,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
     internal const int PolySpriteStride = 96;
     internal const int CompositeStride = 80;
     internal const int ClipStride = 48;
+    internal const int PathStride = 64;
 
     // Argument table indices; see shaders/metal/Fuju.metal.
     private const nuint BufferIndexPrimitives = 0;
@@ -219,6 +220,8 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         public nuint StagingCapacity;
         public nuint StagingUsed;
         public nint CommandBuffer;
+        public nint PathVertices;
+        public nuint PathVertexCapacity;
     }
 
     private struct TextureEntry
@@ -253,6 +256,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         public nuint UnderlineOffset;
         public nuint PolySpriteOffset;
         public nuint CompositeOffset;
+        public nuint PathOffset;
         public nuint ClipOffset;
         public uint ClipCount;
     }
@@ -951,6 +955,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             }
             ObjC.Release(slot.Instances);
             ObjC.Release(slot.Staging);
+            ObjC.Release(slot.PathVertices);
             slot = default;
         }
 
@@ -963,6 +968,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             ObjC.Release(_targets[i].Texture);
         _targetCount = 0;
         ObjC.Release(_dummyTexture);
+        ReleasePathTargets();
         ObjC.Release(_offscreenTarget);
         ForgetDrawables();
         ObjC.Release(_keptOffscreen);
@@ -1021,6 +1027,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         ReadOnlySpan<byte> underlines = MemoryMarshal.AsBytes(scene.Underlines);
         ReadOnlySpan<byte> polySprites = MemoryMarshal.AsBytes(scene.PolySprites);
         ReadOnlySpan<byte> composites = MemoryMarshal.AsBytes(scene.LayerComposites);
+        ReadOnlySpan<byte> paths = MemoryMarshal.AsBytes(scene.PathFills);
         ReadOnlySpan<byte> clips = MemoryMarshal.AsBytes(scene.Clips);
 
         FrameLayout layout;
@@ -1029,7 +1036,8 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         layout.UnderlineOffset = Align(layout.ShadowOffset + (nuint)shadows.Length, ArrayAlignment);
         layout.PolySpriteOffset = Align(layout.UnderlineOffset + (nuint)underlines.Length, ArrayAlignment);
         layout.CompositeOffset = Align(layout.PolySpriteOffset + (nuint)polySprites.Length, ArrayAlignment);
-        layout.ClipOffset = Align(layout.CompositeOffset + (nuint)composites.Length, ArrayAlignment);
+        layout.PathOffset = Align(layout.CompositeOffset + (nuint)composites.Length, ArrayAlignment);
+        layout.ClipOffset = Align(layout.PathOffset + (nuint)paths.Length, ArrayAlignment);
         layout.ClipCount = (uint)scene.Clips.Length;
         nuint total = layout.ClipOffset + (nuint)clips.Length;
 
@@ -1046,6 +1054,8 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             polySprites.CopyTo(new Span<byte>(contents + layout.PolySpriteOffset, polySprites.Length));
         if (composites.Length > 0)
             composites.CopyTo(new Span<byte>(contents + layout.CompositeOffset, composites.Length));
+        if (paths.Length > 0)
+            paths.CopyTo(new Span<byte>(contents + layout.PathOffset, paths.Length));
         clips.CopyTo(new Span<byte>(contents + layout.ClipOffset, clips.Length));
         return layout;
     }
@@ -1094,6 +1104,8 @@ public sealed unsafe partial class MetalRenderer : IRenderer
     private void EncodeScene(nint commandBuffer, nint target, PixelSize size, Scene scene, Color clear, ref FrameSlot slot, FrameLayout layout,
         bool targetReadable, ReadOnlySpan<PixelRect> damage = default)
     {
+        if (!scene.PathFills.IsEmpty)
+            EncodePaths(commandBuffer, size, scene, ref slot, layout, damage);
         ReadOnlySpan<LayerInfo> layers = scene.Layers;
         var surface = new PxRect(0, 0, size.Width, size.Height);
         MTLClearColor clearColor = new() { Red = clear.R * clear.A, Green = clear.G * clear.A, Blue = clear.B * clear.A, Alpha = clear.A };
@@ -1318,6 +1330,20 @@ public sealed unsafe partial class MetalRenderer : IRenderer
                     }
                     batchPipeline = _context.PolySpritePipeline;
                     offset = layout.PolySpriteOffset + (nuint)batch.Start * PolySpriteStride;
+                    break;
+                }
+
+                case PrimitiveKind.Path:
+                {
+                    CheckRange(batch, scene.PathFills.Length);
+                    nint texture = _pathCoverage;
+                    if (texture != boundTexture)
+                    {
+                        MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, texture, TextureIndexMask);
+                        boundTexture = texture;
+                    }
+                    batchPipeline = _context.PathPipeline;
+                    offset = layout.PathOffset + (nuint)batch.Start * PathStride;
                     break;
                 }
 

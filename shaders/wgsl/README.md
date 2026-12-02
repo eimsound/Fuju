@@ -1,9 +1,10 @@
 # WGSL shaders
 
-`Fuju.wgsl` is a line-for-line port of `../metal/Fuju.metal` for the wgpu renderer (`src/Fuju.Linux/Wgpu/`). Every
-function, every constant and every branch of the coverage and border math is the Metal one; names follow the Metal
-file except where `Fuju.hlsl` already renamed them. `src/Fuju.Linux/Wgpu/Shaders.targets` embeds the three files
-without their comments; the renderer joins `Fuju.wgsl` with one data access file into one module.
+`Fuju.wgsl` is a line-for-line port of `../metal/Fuju.metal` for the wgpu renderer (`src/Shared/Wgpu/`, built into
+Fuju.Linux and Fuju.Android). Every function, every constant and every branch of the coverage and border math is the
+Metal one; names follow the Metal file except where `Fuju.hlsl` already renamed them. `src/Shared/Wgpu/Shaders.targets`
+embeds the three files without their comments; the renderer joins `Fuju.wgsl` with one data access file into one
+module.
 
 ## What differs from Fuju.metal, and why
 
@@ -33,7 +34,7 @@ constants and formulas. What differs:
 |---|---|---|
 | `to_clip_space(position, uniforms)` | `to_clip_space(position)`; `window_point(frag_position)` | Module-scope `uniforms`, as before; the viewport and origin both come from it. |
 | Uniforms passed per encoder with `setVertexBytes` / `setFragmentBytes` | One uniform buffer per frame; `Uniforms` (binding 0), `CompositeUniforms` (binding 8 of the composites' group) and `BlurUniforms` (binding 9 of the passes' group 0) are bound with dynamic offsets, one 256-byte-aligned slot per pass, composite and blur pass | A queue write lands before every pass of the frame it belongs to, so values that differ between passes cannot share one buffer range. |
-| Every array in the argument table at once | Bind group 0 of each kind holds the uniforms, that kind's array and the clips (quads 1, mono sprites 2, clips 3, shadows 4, underlines 5, colour sprites 6, composites 7) | A pipeline then needs two storage buffers (or data textures) per stage, not seven; distinct binding numbers keep one module valid for every entry point. |
+| Every array in the argument table at once | Bind group 0 of each kind holds the uniforms, that kind's array and the clips (quads 1, mono sprites 2, clips 3, shadows 4, underlines 5, colour sprites 6, composites 7, paths 10) | A pipeline then needs two storage buffers (or data textures) per stage, not eight; distinct binding numbers keep one module valid for every entry point. |
 | `constexpr sampler` declared in the shader; textures as `texture(0)` / `texture(1)` | `linear_sampler` (bilinear, linear between mipmaps, clamp to edge, LOD up to 32) in group 1 with `bound_texture`; the backdrop in group 2 | WebGPU has no samplers in shader source. The one sampler serves every sampled read; textures that Metal reads with `read` are fetched with `textureLoad`. |
 | `image.sample` inside the `else` of `nearest` | `textureSample` taken first, before any branch, and replaced by `textureLoad` when `nearest` | WGSL requires uniform control flow for implicit derivatives (naga and browsers reject the Metal form). |
 | `backdrop.sample`, `source.sample` | `textureSampleLevel(..., 0.0)` | No derivatives needed: the backdrop may be sampled inside the flag test, and each pass reads a single-level view. |
@@ -46,6 +47,24 @@ constants and formulas. What differs:
 | Load action DontCare for the blur and downsampling targets | Clear | WebGPU has no "don't care" load operation; every texel is written anyway. |
 | None | `yuv_fragment`, `chroma_texture` (group 1, binding 2) and `WgpuPipeline.Yuv` | Video textures (`VideoTexture`) exist only on this renderer: macOS and Windows show video through their own GPU surfaces. NV12 planes become RGB in one full-screen pass per frame, the matrix in `BlurUniforms.taps`. |
 | `fill_fragment` reads one `float4` at buffer 3 | `fill_fragment` returns `blur.taps[0]`, with the blur passes' bind groups (`WgpuPipeline.Fill`) | No bind group layout of its own for one colour; the fill is a full-screen pass like theirs. |
+
+### Paths (shaders/metal/PORTING.md, "Paths")
+
+`PathFill` (with `coverage_layer` and `coverage_offset`, which the renderer writes into its copy of the array with
+`PathCoverageLayout.WriteOffsets`), `load_path`, and the entry points `path_coverage_vertex`, `path_stencil_fragment`,
+`path_cover_vertex`, `path_cover_fragment`, `path_vertex` and `path_fragment`. The coverage pass, the layout and the
+sample positions are Metal's (WebGPU's 4x sample positions are the standard ones). What differs:
+
+| Metal | WGSL | Why |
+|---|---|---|
+| `coverage.read(uint2, layer)` on a `texture2d_array<float, access::read>` at texture 0 | `textureLoad(path_coverage, vec2<i32>, i32(layer), 0)`; `path_coverage` is a `texture_2d_array<f32>` at group 1, binding 3 (`WgpuContext.PathCoverageLayout`) | `bound_texture` is a 2D texture that sprites share; the coverage texture is an array. |
+| `vertices[vertex_id]` from a `device const float2 *` buffer | `@location(0) position: vec2<f32>` from vertex buffer 0 (two floats per point) | A vertex attribute works on every back end, GL ES 3.0 included, where the vertex stage may have no storage buffers. |
+| `PathUniforms` (target size, the piece's alpha) by `setVertexBytes` / `setFragmentBytes` per draw | One `Uniforms` slot for the whole coverage pass (viewport: the target's size; origin zero), so `path_coverage_vertex` maps texels with `to_clip_space`; the alpha is the pass's blend constant, set per draw: the cover pipeline blends (Constant, OneMinusConstant) and `path_cover_fragment` returns one | A uniform slot per piece would need a dynamic offset per draw; the blend constant gives the same `alpha + coverage (1 - alpha)` with nothing to upload. |
+| Depth-stencil states set per draw (`PathNonZeroState`, `PathEvenOddState`, `PathCoverState`) | Three pipelines: `WgpuPipeline.PathNonZero`, `PathEvenOdd` and `PathCover` | WebGPU fixes the stencil operations in the pipeline. |
+| A coverage texture of one layer or more | Two layers or more | wgpu's GL back end makes a texture of one layer a plain 2D texture, which cannot be viewed as an array. |
+| The multisampled colour's store action `MultisampleResolve` (the samples are not kept) | `Discard` on Vulkan, `Store` on GL; the resolve target is a single-layer view of the coverage texture | wgpu's GL back end renders a pass whose samples are not stored straight into its resolve target where the driver has multisampled rendering to a texture, which binds an array layer without samples. |
+| The pass ends with the last draw's scissor rectangle | The pass ends with a scissor rectangle of the whole target | wgpu's GL back end resolves with a framebuffer blit, which the scissor rectangle cuts. |
+| `Stencil8` | `Stencil8` | wgpu emulates it with a combined depth and stencil format on a Vulkan device without `S8_UINT`; GL has `STENCIL_INDEX8`. |
 
 The renderer side follows `MetalRenderer`: layer rectangles, pooled targets in steps of 64, the downsampling factors
 and reduced sigma of a backdrop blur, `BlurTaps`, resuming a pass with Load after a backdrop, and the intermediate
@@ -69,14 +88,15 @@ centres of the source's edge texels, as on Metal.
 
 ## The two data access files
 
-- `Fuju.storage.wgsl`: the seven arrays as read-only storage buffers, holding the scene's arrays exactly as the C#
+- `Fuju.storage.wgsl`: the eight arrays as read-only storage buffers, holding the scene's arrays exactly as the C#
   structs lay them out (Metal, Direct3D and Vulkan read them the same way).
 - `Fuju.texels.wgsl`: the same bytes in RGBA32Uint textures of 2048 columns, one 16-byte texel per row of a struct
-  (a quad is 6 texels, a sprite 4, a clip 3, a shadow 7, an underline 4, a colour sprite 6, a composite 5), floats
+  (a quad is 6 texels, a sprite 4, a clip 3, a shadow 7, an underline 4, a colour sprite 6, a composite 5, a path 4), floats
   recovered with `bitcast`, per component where a row mixes `u32` and `f32` members. For GL ES 3.0, whose vertex stage has
   no storage buffers; wgpu reports that as `maxStorageBuffersPerShaderStage` below 2 (each pipeline reads its own
   array and the clips). The WebGL 2 renderer of the web
   platform packs its data the same way.
 
 The renderer uploads both kinds with `wgpuQueueWriteBuffer` / `wgpuQueueWriteTexture` from the scene's arrays without
-conversion. Both paths produce identical images (`ScaleConsistencyTests.TheConfigurationsAgree`).
+conversion (the paths from its copy of the array, which holds each path's coverage layer and offset). Both kinds of
+access produce identical images (`ScaleConsistencyTests.TheConfigurationsAgree`).

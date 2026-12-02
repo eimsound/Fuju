@@ -117,7 +117,7 @@ public sealed class EveryIconTests
             }
             else
             {
-                GlyphBitmap mask = PathMasks.RasterizeFill(local.Rasterizer, path, new OutlineTransform(1, 0, 0, 1, 0, 0), null);
+                GlyphBitmap mask = Fuju.Tests.PathCoverage.ExactCoverage.Fill(local.Rasterizer, path, new OutlineTransform(1, 0, 0, 1, 0, 0));
                 Assert.IsTrue(mask.Width > 0 && mask.Height > 0, $"{icon.Official}: empty mask");
                 Assert.IsTrue(mask.Left >= 0 && mask.Top >= 0 && mask.Left + mask.Width <= Math.Ceiling(path.ViewBox.Width) &&
                               mask.Top + mask.Height <= Math.Ceiling(path.ViewBox.Height),

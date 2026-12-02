@@ -37,6 +37,26 @@ internal static class PrimitiveIds
 
     internal static ulong Of(in PolySprite sprite) => OfWords(5, MemoryMarshal.Cast<PolySprite, ulong>(new ReadOnlySpan<PolySprite>(in sprite)), 0xFFFF_FFFFUL);
 
+    /// <summary>
+    /// A path's id: its size, colour, pieces and points (relative to its bounds, so that they move with it), but not where
+    /// in the scene's arrays its pieces and points are.
+    /// </summary>
+    internal static ulong Of(in PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles)
+    {
+        PathFill content = path;
+        content.PieceStart = 0;
+        content.VertexStart = 0;
+        ulong h = OfWords(7, MemoryMarshal.Cast<PathFill, ulong>(new ReadOnlySpan<PathFill>(in content)), 0xFFFF_FFFFUL);
+        h = OfAll(h, MemoryMarshal.Cast<PathPiece, ulong>(pieces));
+        ReadOnlySpan<ulong> points = MemoryMarshal.Cast<Point, ulong>(triangles);
+        int i = 0;
+        for (; i + 1 < points.Length; i += 2)
+            h ^= Fold(points[i] ^ Secret(i), points[i + 1] ^ (Secret(i) + (ulong)i));
+        if (i < points.Length)
+            h ^= Fold(points[i] ^ Secret0, Secret3 + (ulong)i);
+        return Fold(h ^ Secret1, (ulong)points.Length ^ Secret2);
+    }
+
     /// <summary>A layer composite's id (composites are few: the tracker computes it each frame).</summary>
     internal static ulong Of(in LayerComposite composite) =>
         OfWords(6, MemoryMarshal.Cast<LayerComposite, ulong>(new ReadOnlySpan<LayerComposite>(in composite)), 0xFFFF_FFFF_0000_0000UL);

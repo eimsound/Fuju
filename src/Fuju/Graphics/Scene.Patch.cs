@@ -21,11 +21,17 @@ public sealed partial class Scene
     private int[] _shadowSortedAt = [];
     private int[] _underlineSortedAt = [];
     private int[] _polySpriteSortedAt = [];
+    private int[] _pathSortedAt = [];
     private bool _quadsByKeys;
     private bool _spritesByKeys;
     private bool _shadowsByKeys;
     private bool _underlinesByKeys;
     private bool _polySpritesByKeys;
+    private bool _pathsByKeys;
+
+    // The number of path points when the scene was finished: a patch appends the points of the paths it writes, and
+    // refuses once that would more than double them, so that a scene patched frame after frame does not grow without end.
+    private int _finishedPathVertexCount;
 
     /// <summary>
     /// The clip around the primitives being patched: its index in each scene, its visible bounds there, and whether the patch
@@ -165,6 +171,38 @@ public sealed partial class Scene
                     }
 
                     break;
+
+                case 6:
+                {
+                    ref PathFill old = ref drawn ? ref _paths[oi] : ref _culledPaths[oi];
+                    PathFill next = source.RecordedPath(n);
+                    ulong nextId = source.RecordedPathId(n);
+                    if (nextId == (drawn ? _pathIds[oi] : _culledPathIds[oi]) && next.PieceCount == old.PieceCount)
+                    {
+                        // The same pieces and triangles: the old ones serve.
+                        next.PieceStart = old.PieceStart;
+                        next.VertexStart = old.VertexStart;
+                    }
+                    else if (damage is null)
+                    {
+                        if (_pathVertexCount + (long)source.VerticesOf(next).Length > Math.Max(2L * _finishedPathVertexCount, 1L << 14))
+                            return Refuse("too many path points patched");
+                    }
+                    else
+                    {
+                        CopyPathData(ref next, source);
+                    }
+
+                    if (!PatchItem(ref old, ref drawn ? ref _pathIds[oi] : ref _culledPathIds[oi],
+                        next, nextId, drawn,
+                        SortedSlot(drawn, _pathsPermuted, _pathsByKeys, _pathSortedAt, oi), _pathsSorted, _pathIdsSorted,
+                        delta, ref clips[depth], this, damage))
+                    {
+                        return false;
+                    }
+
+                    break;
+                }
 
                 case OpClipPush:
                 {

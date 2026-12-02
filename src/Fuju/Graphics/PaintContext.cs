@@ -1,4 +1,5 @@
 using Fuju.Typography;
+using Fuju.Typography.Rasterization;
 
 namespace Fuju.Graphics;
 
@@ -85,6 +86,11 @@ public sealed partial class PaintContext
     private static readonly Rect Unbounded = new(-1e9f, -1e9f, 2e9f, 2e9f);
 
     private readonly GlyphAtlas _atlas;
+
+    // Turns paths into triangles, and strokes into outlines (created by the first stroke, so that an application that
+    // only fills paths links no stroker).
+    private PathTriangulator? _triangulator;
+    private IPathStroker? _stroker;
     private ClipState[] _clips = new ClipState[8];
     private int _clipDepth;
     private ClipState _clip;
@@ -557,10 +563,9 @@ public sealed partial class PaintContext
     /// <param name="scale">Logical pixels per path unit.</param>
     /// <param name="color">The colour.</param>
     /// <remarks>
-    /// The path is rasterised on the CPU with exact area coverage at the device scale (including a paint-time scale)
-    /// and cached in the window's glyph atlas, keyed by its geometry, the scale and the origin's quarter pixel along
-    /// each axis; the result is drawn as a monochrome sprite, ordered and batched with text. Painting the same path at
-    /// the same size again costs a lookup. See <see cref="VectorPath"/>.
+    /// The path's curves are flattened at the device scale (including a paint-time scale) and each contour becomes a fan
+    /// of triangles, kept with the path for the next paint at the same scale; the renderer fills them with four samples
+    /// per pixel, wherever a transform shows them (see <see cref="PathFill"/>). See <see cref="VectorPath"/>.
     /// </remarks>
     public void FillPath(VectorPath path, Point origin, float scale, Color color)
     {
@@ -578,8 +583,8 @@ public sealed partial class PaintContext
     /// <param name="cap">The shape of open ends; SVG's default is <see cref="StrokeCap.Butt"/>.</param>
     /// <param name="miterLimit">The largest ratio of a miter's length to the stroke width before it is bevelled, as SVG's <c>stroke-miterlimit</c>; at least one.</param>
     /// <remarks>
-    /// The stroke is turned into a fill outline on the CPU and rasterised and cached as
-    /// <see cref="FillPath(VectorPath, Point, float, Color)"/> does; the outline is always filled with the non-zero rule.
+    /// The stroke is turned into a fill outline on the CPU and drawn as <see cref="FillPath(VectorPath, Point, float, Color)"/>
+    /// draws a path; the outline is always filled with the non-zero rule.
     /// </remarks>
     public void StrokePath(VectorPath path, Point origin, float scale, Color color, float width,
         StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4)
@@ -587,7 +592,7 @@ public sealed partial class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
-        (_atlas.Paths ??= new PathMasks(_atlas)).Stroker ??= new PathStroker();
+        _stroker ??= new PathStroker();
         DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit)), float.NaN, snap: false);
     }
 
@@ -600,16 +605,9 @@ public sealed partial class PaintContext
     /// <param name="scale">Logical pixels per path unit.</param>
     /// <param name="color">The colour.</param>
     /// <remarks>
-    /// <para>
-    /// The mask is rasterised at every call and is not cached by its geometry. It goes into atlas space that belongs
-    /// to the builder and is redrawn in place at the builder's next paint, so a shape that changes every frame takes the
-    /// same memory frame after frame and, once the builder has grown, painting allocates nothing.
-    /// </para>
-    /// <para>
-    /// Paint a builder from one node only, and keep it for as long as the node paints with it: a node that replays its
-    /// recorded paint draws from the builder's atlas space, which only that node's next paint may redraw. A shape that
-    /// does not change from frame to frame is cheaper as a <see cref="VectorPath"/>, whose mask is cached.
-    /// </para>
+    /// The shape is flattened and triangulated at every call, into memory the paint context reuses, so a shape that
+    /// changes every frame allocates nothing once the buffers have grown. A shape that does not change from frame to
+    /// frame is cheaper as a <see cref="VectorPath"/>, whose triangles are kept.
     /// </remarks>
     public void FillPath(PathBuilder path, Point origin, float scale, Color color)
     {
@@ -635,7 +633,7 @@ public sealed partial class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
-        (_atlas.Paths ??= new PathMasks(_atlas)).Stroker ??= new PathStroker();
+        _stroker ??= new PathStroker();
         DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit)), snap: false);
     }
 
@@ -663,9 +661,9 @@ public sealed partial class PaintContext
         DrawPath(path, origin, scale, color, default, float.NaN, snap);
 
     /// <summary>
-    /// Fills what a builder holds into a mask that covers <paramref name="extent"/> (in the builder's coordinates) whatever
-    /// the shape: a shape that changes inside it every frame (a progress ring's arc) keeps its sprite's bounds and slot, so
-    /// that its frames are patched in place (PaintContext.Patch.cs).
+    /// Fills what a builder holds with bounds that hold <paramref name="extent"/> (in the builder's coordinates) whatever
+    /// the shape: a shape that changes inside it every frame (a progress ring's arc) keeps its bounds, so that its frames
+    /// are patched in place (PaintContext.Patch.cs).
     /// </summary>
     public void FillPath(PathBuilder path, Point origin, float scale, Color color, Rect extent) =>
         DrawPath(path, origin, scale, color, default, snap: false, extent);
@@ -675,37 +673,131 @@ public sealed partial class PaintContext
         if (color.A <= 0 || path.Commands.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
             return;
 
-        ComputePathPlacement(origin, scale, mirrorAxis: float.NaN, snap, out float s, out float pixelX, out float pixelY, out int subX, out int subY);
-        PathMasks masks = _atlas.Paths ??= new PathMasks(_atlas);
-        float originX = pixelX + subX / (float)PathMasks.SubpixelSteps;
-        float originY = pixelY + subY / (float)PathMasks.SubpixelSteps;
-        if (!TryGetOversizedBounds(BoundsOf(path.Coordinates), s, stroke, originX, originY, mirrored: false,
-            _atlas.PageSize - AtlasAllocator.Spacing, out bool skipDraw, out int visLeft, out int visTop, out int visRight, out int visBottom, out int maxTile))
+        PathOrigin(origin, scale, float.NaN, snap, out float s, out float ox, out float oy);
+        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
+        triangles.Reset();
+        Outline(triangles, path.Commands, path.Coordinates, s, mirrored: false, stroke);
+        triangles.EndPiece(stroke.Width <= 0 && path.FillRule == FillRule.EvenOdd, 1);
+        triangles.Finish(extent.IsEmpty ? default : new Rect(extent.X * s, extent.Y * s, extent.Width * s, extent.Height * s));
+        if (!triangles.Points.IsEmpty)
+            AddPath(triangles.Bounds, ox, oy, color, triangles.Pieces, triangles.Points);
+    }
+
+    /// <summary>
+    /// Fills or strokes a path. With a <paramref name="mirrorAxis"/>, x is first mirrored about that vertical line
+    /// (in path units); with <paramref name="snap"/>, the origin is rounded to a whole device pixel, which keeps an
+    /// icon designed on a pixel grid sharp.
+    /// </summary>
+    internal void DrawPath(VectorPath path, Point origin, float scale, Color color, in StrokeStyle stroke, float mirrorAxis, bool snap)
+    {
+        if (stroke.Width <= 0 && path.ColorData is { } colorPath)
         {
-            if (skipDraw)
-                return;
-            EmitPathSprite(masks.Draw(path, s, subX, subY, mirrored: false, stroke, extent: extent), pixelX, pixelY, color);
+            colorPath.Draw(this, path, origin, scale, color, mirrorAxis, snap);
             return;
         }
 
-        for (int ty = visTop; ty < visBottom; ty += maxTile)
+        if (color.A <= 0 || path.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
+            return;
+
+        PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
+        PathMesh mesh = MeshOf(path, s, !float.IsNaN(mirrorAxis), stroke);
+        if (!mesh.Points.IsEmpty)
+            AddPath(mesh.Bounds, ox, oy, color, mesh.Pieces, mesh.Points);
+    }
+
+    /// <summary>
+    /// A path's triangles at a device scale (see <see cref="PathMesh"/>): the ones it keeps if they were made for the same
+    /// scale, mirroring and stroke, otherwise made now and kept in their place.
+    /// </summary>
+    private PathMesh MeshOf(VectorPath path, float s, bool mirrored, in StrokeStyle stroke)
+    {
+        PathMesh? kept = path.Mesh;
+        if (kept is not null && kept.Matches(s, mirrored, stroke))
+            return kept;
+
+        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
+        triangles.Reset();
+        if (stroke.Width > 0)
         {
-            int th = Math.Min(maxTile, visBottom - ty);
-            for (int tx = visLeft; tx < visRight; tx += maxTile)
+            Outline(triangles, path.Commands, path.Coordinates, s, mirrored, stroke);
+            triangles.EndPiece(evenOdd: false, 1);
+        }
+        else if (path.HasLayers)
+        {
+            bool evenOdd = path.FillRule == FillRule.EvenOdd;
+            for (int i = 0; i < path.LayerCount; i++)
             {
-                int tw = Math.Min(maxTile, visRight - tx);
-                var window = new Rect(tx - pixelX, ty - pixelY, tw, th);
-                EmitPathSprite(masks.Draw(path, s, subX, subY, mirrored: false, stroke, window), pixelX, pixelY, color);
+                path.GetLayer(i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates, out byte alpha);
+                Outline(triangles, verbs, coordinates, s, mirrored, default);
+                triangles.EndPiece(evenOdd, alpha / 255f);
             }
         }
+        else
+        {
+            Outline(triangles, path.Commands, path.Coordinates, s, mirrored, default);
+            triangles.EndPiece(path.FillRule == FillRule.EvenOdd, 1);
+        }
+
+        triangles.Finish();
+        kept ??= path.Mesh = new PathMesh();
+        kept.Set(s, mirrored, stroke, triangles);
+        return kept;
+    }
+
+    /// <summary>Adds the outline of commands and coordinates, scaled by <paramref name="s"/> about the origin, or its stroke.</summary>
+    private void Outline(PathTriangulator triangles, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> coordinates, float s, bool mirrored, in StrokeStyle stroke)
+    {
+        if (stroke.Width > 0)
+        {
+            _stroker!.Stroke(triangles, verbs, coordinates, new OutlineTransform(mirrored ? -s : s, 0, 0, s, 0, 0),
+                stroke.Width * s / 2, stroke.Join, stroke.Cap, stroke.MiterLimit);
+            return;
+        }
+
+        triangles.Append(verbs, coordinates, mirrored ? -s : s, s, 0, 0);
+    }
+
+    /// <summary>
+    /// Adds a path whose triangles cover <paramref name="bounds"/> about a device origin, under the current clip. The
+    /// corner of its bounds is rounded to 1/256 of a pixel, the grid a GPU snaps a triangle's points to: a path moved by
+    /// whole pixels then lands where painting it there would put it, to the bit, as a replayed one is.
+    /// </summary>
+    private void AddPath(Rect bounds, float ox, float oy, Color color, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> points) =>
+        _scene.Add(new PathFill
+        {
+            Clip = _clip.Index,
+            Bounds = new Rect(MathF.Round((ox + bounds.X) * 256) / 256, MathF.Round((oy + bounds.Y) * 256) / 256, bounds.Width, bounds.Height),
+            Color = color,
+        }, pieces, points);
+
+    /// <summary>
+    /// The device scale of a path drawn at <paramref name="scale"/> and the device position of its point (0, 0): mirrored
+    /// about <paramref name="mirrorAxis"/> (in path units) unless it is NaN, and rounded to a whole pixel with
+    /// <paramref name="snap"/>.
+    /// </summary>
+    private void PathOrigin(Point origin, float scale, float mirrorAxis, bool snap, out float s, out float ox, out float oy)
+    {
+        s = Scale * _k * scale;
+        ox = LocalX(origin.X * _k * Scale);
+        oy = LocalY(origin.Y * _k * Scale);
+        if (!float.IsNaN(mirrorAxis))
+            ox += 2 * mirrorAxis * s;
+        if (snap)
+        {
+            ox = Snap(ox);
+            oy = Snap(oy);
+        }
+
+        ox += _ix;
+        oy += _iy;
     }
 
     /// <summary>The size of the surface painted, in device pixels; empty when unknown (a subtree painted on its own).</summary>
     internal PixelSize Surface { get; set; }
 
     /// <summary>
-    /// For a path whose mask would be too large to rasterise whole (wider or taller than the rasteriser's limit or the
-    /// renderer's largest texture, or for a builder than an atlas page), computes the visible integer device-pixel bounds
+    /// For a colour path whose mask would be too large to rasterise whole (wider or taller than the rasteriser's limit or
+    /// the renderer's largest texture), computes the visible integer device-pixel bounds
     /// intersected with the active clip and surface and the maximum tile side to split them into. Returns <see langword="false"/>
     /// with <paramref name="skipDraw"/> false when the path fits and can take the unclipped fast path, or with
     /// <paramref name="skipDraw"/> true when nothing of an oversized path lies inside the clip.
@@ -787,43 +879,12 @@ public sealed partial class PaintContext
         pixelY += _iy;
     }
 
-    private void EmitPathSprite(in GlyphEntry entry, float pixelX, float pixelY, Color color)
-    {
-        if (entry.Width == 0)
-            return;
-        _scene.Add(new MonoSprite
-        {
-            Clip = _clip.Index,
-            Texture = entry.Texture,
-            Bounds = new Rect(pixelX + entry.Left, pixelY + entry.Top, entry.Width, entry.Height),
-            Color = color,
-            Source = entry.Source,
-        });
-    }
-
-    /// <summary>The bounding box of a builder's coordinates (control points included).</summary>
-    private static Rect BoundsOf(ReadOnlySpan<float> coordinates)
-    {
-        if (coordinates.Length < 2)
-            return default;
-        float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
-        for (int i = 0; i + 1 < coordinates.Length; i += 2)
-        {
-            minX = MathF.Min(minX, coordinates[i]);
-            maxX = MathF.Max(maxX, coordinates[i]);
-            minY = MathF.Min(minY, coordinates[i + 1]);
-            maxY = MathF.Max(maxY, coordinates[i + 1]);
-        }
-
-        return new Rect(minX, minY, maxX - minX, maxY - minY);
-    }
-
     /// <summary>Splits a device coordinate into its pixel and its quarter inside it, carrying a fourth quarter into the next pixel.</summary>
     private static void SplitSubpixel(float value, out float pixel, out int step)
     {
         pixel = MathF.Floor(value);
-        step = (int)MathF.Floor((value - pixel) * PathMasks.SubpixelSteps + 0.5f);
-        if (step == PathMasks.SubpixelSteps)
+        step = (int)MathF.Floor((value - pixel) * ColorPathAtlas.SubpixelSteps + 0.5f);
+        if (step == ColorPathAtlas.SubpixelSteps)
         {
             pixel += 1;
             step = 0;
@@ -852,48 +913,6 @@ public sealed partial class PaintContext
             Tint = new Color(1, 1, 1, opacity),
             Nearest = 0u,
         });
-    }
-
-    /// <summary>
-    /// Fills or strokes a path. With a <paramref name="mirrorAxis"/>, x is first mirrored about that vertical line
-    /// (in path units); with <paramref name="snap"/>, the origin is rounded to a whole device pixel, which keeps an
-    /// icon designed on a pixel grid sharp.
-    /// </summary>
-    internal void DrawPath(VectorPath path, Point origin, float scale, Color color, in StrokeStyle stroke, float mirrorAxis, bool snap)
-    {
-        if (stroke.Width <= 0 && path.ColorData is { } colorPath)
-        {
-            colorPath.Draw(this, path, origin, scale, color, mirrorAxis, snap);
-            return;
-        }
-
-        if (color.A <= 0 || path.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
-            return;
-
-        ComputePathPlacement(origin, scale, mirrorAxis, snap, out float s, out float pixelX, out float pixelY, out int subX, out int subY);
-        bool mirrored = !float.IsNaN(mirrorAxis);
-        PathMasks masks = _atlas.Paths ??= new PathMasks(_atlas);
-        float originX = pixelX + subX / (float)PathMasks.SubpixelSteps;
-        float originY = pixelY + subY / (float)PathMasks.SubpixelSteps;
-        if (!TryGetOversizedBounds(path.Bounds, s, stroke, originX, originY, mirrored,
-            int.MaxValue, out bool skipDraw, out int visLeft, out int visTop, out int visRight, out int visBottom, out int maxTile))
-        {
-            if (skipDraw)
-                return;
-            EmitPathSprite(masks.Get(path, s, subX, subY, mirrored, stroke), pixelX, pixelY, color);
-            return;
-        }
-
-        for (int ty = visTop; ty < visBottom; ty += maxTile)
-        {
-            int th = Math.Min(maxTile, visBottom - ty);
-            for (int tx = visLeft; tx < visRight; tx += maxTile)
-            {
-                int tw = Math.Min(maxTile, visRight - tx);
-                var window = new Rect(tx - pixelX, ty - pixelY, tw, th);
-                EmitPathSprite(masks.Get(path, s, subX, subY, mirrored, stroke, window), pixelX, pixelY, color);
-            }
-        }
     }
 
     /// <summary>
@@ -1242,7 +1261,7 @@ public sealed partial class PaintContext
             return true;
         }
 
-        // A range that misses a clipped-away subtree, or rasterised a huge path to what was visible, is only valid under the very same clip and surface.
+        // A range that misses a clipped-away subtree, or rasterised a huge colour path to what was visible, is only valid under the very same clip and surface.
         if (record.Incomplete && (_surfaceChanged || rx != 0 || ry != 0 || record.Clip != _clip.Bounds))
             return false;
 
@@ -1490,6 +1509,16 @@ public sealed partial class PaintContext
                         sprite.Bounds = sprite.Bounds.Offset(dx, dy);
                     sprite.Clip = _clip.Index;
                     scene.AddReplayed(sprite, depth == 0, source.RecordedPolySpriteId(op));
+                    break;
+                }
+
+                case (int)PrimitiveKind.Path:
+                {
+                    PathFill path = source.RecordedPath(op);
+                    if (moved)
+                        path.Bounds = path.Bounds.Offset(dx, dy); // Its points are relative to its bounds.
+                    path.Clip = _clip.Index;
+                    scene.AddReplayed(path, source, depth == 0, source.RecordedPathId(op));
                     break;
                 }
 

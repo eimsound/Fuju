@@ -171,6 +171,30 @@ static_assert(__builtin_offsetof(PolySprite, corner_radii) == 48, "PolySprite.co
 static_assert(__builtin_offsetof(PolySprite, tint) == 64, "PolySprite.tint");
 static_assert(__builtin_offsetof(PolySprite, nearest) == 80, "PolySprite.nearest");
 
+// A filled path (src/Fuju/Graphics/Primitives.cs). Its triangles never reach a shader: the renderer maps them to its
+// coverage texture on the CPU (see "Paths" below). In the renderer's copy, coverage_layer (the scene's vertex_start) is
+// the layer of the coverage texture that holds the path's coverage, and coverage_offset is from a target pixel to the
+// texel of that layer that holds that pixel's coverage.
+struct PathFill
+{
+    uint order;
+    uint clip;
+    uint piece_count;
+    uint layer;
+    float4 bounds;          // x, y, width, height: holds every triangle
+    float4 color;           // straight alpha
+    uint piece_start;
+    uint coverage_layer;
+    float2 coverage_offset;
+};
+
+static_assert(sizeof(PathFill) == 64, "PathFill must be 64 bytes");
+static_assert(__builtin_offsetof(PathFill, piece_count) == 8, "PathFill.piece_count");
+static_assert(__builtin_offsetof(PathFill, bounds) == 16, "PathFill.bounds");
+static_assert(__builtin_offsetof(PathFill, color) == 32, "PathFill.color");
+static_assert(__builtin_offsetof(PathFill, coverage_layer) == 52, "PathFill.coverage_layer");
+static_assert(__builtin_offsetof(PathFill, coverage_offset) == 56, "PathFill.coverage_offset");
+
 static_assert(sizeof(LayerComposite) == 80, "LayerComposite must be 80 bytes");
 static_assert(__builtin_offsetof(LayerComposite, source) == 12, "LayerComposite.source");
 static_assert(__builtin_offsetof(LayerComposite, bounds) == 16, "LayerComposite.bounds");
@@ -628,6 +652,110 @@ fragment float4 mono_sprite_fragment(
     if (in.rounded_clip != 0u)
         alpha *= clip_coverage(window_point(in.position, uniforms), clips[in.rounded_clip]);
     return float4(sprite.color.rgb * alpha, alpha);
+}
+
+// ---- Paths -------------------------------------------------------------------------------------
+//
+// A path is drawn in two passes. First the renderer gives each path of the frame a rectangle of its coverage texture
+// (where the path can be seen, whole pixels) in a layer of the texture and maps its triangles there on the CPU; a pass
+// per layer over a 4x multisampled R8 target with an 8-bit stencil then fills each piece of each path inside its
+// rectangle (the scissor): its triangles
+// into the stencil, incrementing and decrementing by facing for the non-zero rule or inverting for the even-odd rule,
+// with no colour written (path_coverage_vertex, path_stencil_fragment); then a quad over the rectangle where the
+// stencil is not zero writes the piece's alpha blended over what the pieces before it wrote, (One,
+// OneMinusSourceColor), and zeroes the stencil for the next piece (path_cover_vertex, path_cover_fragment). The pass
+// resolves into its layer of the coverage texture: the mean of each pixel's four samples. Then, in the scene's order,
+// each path is drawn like a monochrome sprite over every pixel its bounds touch, its coverage fetched texel for texel
+// from coverage_layer at the pixel plus coverage_offset (path_vertex, path_fragment).
+
+// Per-pass values of the coverage pass, mirrored by MetalRenderer.PathUniforms.
+struct PathUniforms
+{
+    float2 target_size;   // the coverage target's size, in texels
+    float alpha;          // the piece's alpha (the cover quad)
+    float reserved;
+};
+
+static_assert(sizeof(PathUniforms) == 16, "PathUniforms must be 16 bytes");
+
+static float4 coverage_clip_space(float2 position, float2 size)
+{
+    return float4(position / size * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+}
+
+vertex float4 path_coverage_vertex(
+    uint vertex_id [[vertex_id]],
+    device const float2 *vertices [[buffer(BufferIndexPrimitives)]],
+    constant PathUniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    return coverage_clip_space(vertices[vertex_id], uniforms.target_size);
+}
+
+// Writes nothing: the pipeline's colour write mask is empty, and only the stencil changes.
+fragment float4 path_stencil_fragment()
+{
+    return float4(0.0);
+}
+
+// The whole target; the scissor rectangle keeps the quad to one path's rectangle.
+vertex float4 path_cover_vertex(uint vertex_id [[vertex_id]])
+{
+    return float4(unit_corner(vertex_id) * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+}
+
+fragment float4 path_cover_fragment(constant PathUniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    return float4(uniforms.alpha);
+}
+
+struct PathVaryings
+{
+    float4 position [[position]];
+    // The coverage texel of this position.
+    float2 texel;
+    uint path [[flat]];
+    uint rounded_clip [[flat]];
+};
+
+vertex PathVaryings path_vertex(
+    uint vertex_id [[vertex_id]],
+    uint instance_id [[instance_id]],
+    device const PathFill *paths [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    PathFill path = paths[instance_id];
+    uint clip_index = checked_clip(path.clip, uniforms);
+    ClipRect clip = clips[clip_index];
+    float4 bounds = map_rect(path.bounds, clip.transform);
+
+    // Every pixel the bounds touch: a sample of a pixel whose centre lies outside them may still be inside a triangle.
+    float2 lo = floor(bounds.xy);
+    float2 hi = ceil(bounds.xy + bounds.zw);
+    float2 position = clamp_corner(vertex_id, lo, hi, clip.bounds);
+
+    PathVaryings out;
+    out.position = to_clip_space(position, uniforms);
+    out.texel = position + path.coverage_offset;
+    out.path = instance_id;
+    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    return out;
+}
+
+fragment float4 path_fragment(
+    PathVaryings in [[stage_in]],
+    device const PathFill *paths [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]],
+    texture2d_array<float, access::read> coverage [[texture(TextureIndexMask)]])
+{
+    PathFill path = paths[in.path];
+    float2 last = float2(coverage.get_width() - 1, coverage.get_height() - 1);
+    uint layer = min(path.coverage_layer, coverage.get_array_size() - 1);
+    float alpha = path.color.a * coverage.read(uint2(clamp(floor(in.texel), float2(0.0), last)), layer).r;
+    if (in.rounded_clip != 0u)
+        alpha *= clip_coverage(window_point(in.position, uniforms), clips[in.rounded_clip]);
+    return float4(path.color.rgb * alpha, alpha);
 }
 
 // ---- Shadows -----------------------------------------------------------------------------------

@@ -95,6 +95,7 @@ public sealed class SoftwareVersusGpuTests
     [DataRow("layer")]
     [DataRow("backdrop")]
     [DataRow("transform")]
+    [DataRow("path")]
     [DataRow("frame")]
     public void SoftwareMatchesTheGpu(string kind)
     {

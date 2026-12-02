@@ -28,7 +28,7 @@ internal readonly unsafe struct WgpuDisplay
     public int Screen { get; }
 }
 
-/// <summary>The render pipelines of the renderer; the first six are indexed like <see cref="Fuju.Graphics.PrimitiveKind"/>.</summary>
+/// <summary>The render pipelines of the renderer; the first seven are indexed like <see cref="Fuju.Graphics.PrimitiveKind"/>.</summary>
 internal enum WgpuPipeline
 {
     Quad = 0,
@@ -37,11 +37,24 @@ internal enum WgpuPipeline
     Underline = 3,
     PolySprite = 4,
     Composite = 5,
-    Blur = 6,
-    Downsample = 7,
-    Fill = 8,
-    Yuv = 9,
-    Count = 10,
+    Path = 6,
+    Blur = 7,
+    Downsample = 8,
+    Fill = 9,
+    Yuv = 10,
+
+    /// <summary>
+    /// The coverage pass's fill of a piece's triangles into the stencil by the non-zero rule: incremented with wrap by
+    /// front faces, decremented with wrap by back faces (R8Unorm targets only).
+    /// </summary>
+    PathNonZero = 11,
+
+    /// <summary>The coverage pass's fill by the even-odd rule: the stencil inverted by every triangle (R8Unorm targets only).</summary>
+    PathEvenOdd = 12,
+
+    /// <summary>The coverage pass's quad that writes a piece's alpha where the stencil is not zero (R8Unorm targets only).</summary>
+    PathCover = 13,
+    Count = 14,
 }
 
 /// <summary>Which wgpu back end a context uses.</summary>
@@ -85,7 +98,7 @@ internal sealed unsafe class WgpuContext : IDisposable
     }
 
     /// <summary>The binding of each primitive kind's array in bind group 0, indexed by <see cref="Graphics.PrimitiveKind"/>.</summary>
-    internal static ReadOnlySpan<byte> ArrayBindings => [1, 2, 4, 5, 6, 7];
+    internal static ReadOnlySpan<byte> ArrayBindings => [1, 2, 4, 5, 6, 7, 10];
 
     /// <summary>The binding of the clip table in each kind's bind group 0.</summary>
     internal const uint ClipBinding = 3;
@@ -96,8 +109,17 @@ internal sealed unsafe class WgpuContext : IDisposable
     /// <summary>The binding of <c>BlurUniforms</c> in the bind group 0 of the blur and downsampling passes.</summary>
     internal const uint BlurUniformsBinding = 9;
 
+    /// <summary>The binding of the coverage texture in the path batches' bind group 1.</summary>
+    internal const uint PathCoverageBinding = 3;
+
     /// <summary>The number of primitive kinds with a pipeline of their own.</summary>
-    internal const int KindCount = 6;
+    internal const int KindCount = 7;
+
+    /// <summary>The samples per pixel of the paths' coverage pass.</summary>
+    internal const uint PathSampleCount = 4;
+
+    /// <summary>The format of the coverage pass's stencil: 8 bits, which every back end offers (Vulkan without S8 through a combined format).</summary>
+    internal const WGPUTextureFormat PathStencilFormat = WGPUTextureFormat.Stencil8;
 
     private static WgpuContext? s_headless;
 
@@ -261,6 +283,12 @@ internal sealed unsafe class WgpuContext : IDisposable
     /// <summary>Layout of bind group 1 of the video conversion pass: the luma plane, the sampler and the chroma plane.</summary>
     public WGPUBindGroupLayout VideoLayout { get; private set; }
 
+    /// <summary>Layout of bind group 1 of the path batches: the coverage texture, an array of R8 layers.</summary>
+    public WGPUBindGroupLayout PathCoverageLayout { get; private set; }
+
+    /// <summary>Layout of bind group 0 of the paths' coverage pass: its per-pass values, at a dynamic offset.</summary>
+    public WGPUBindGroupLayout PathPassLayout { get; private set; }
+
     /// <summary>The one sampler: bilinear, trilinear between mipmaps, clamped to the edge.</summary>
     public WGPUSampler LinearSampler { get; private set; }
 
@@ -308,6 +336,8 @@ internal sealed unsafe class WgpuContext : IDisposable
                 WgpuPipeline.Underline => CreatePipeline(which, "underline_vertex"u8, "underline_fragment"u8, format, blend: true),
                 WgpuPipeline.PolySprite => CreatePipeline(which, "poly_sprite_vertex"u8, "poly_sprite_fragment"u8, format, blend: true),
                 WgpuPipeline.Composite => CreatePipeline(which, "composite_vertex"u8, "composite_fragment"u8, format, blend: true),
+                WgpuPipeline.Path => CreatePipeline(which, "path_vertex"u8, "path_fragment"u8, format, blend: true),
+                WgpuPipeline.PathNonZero or WgpuPipeline.PathEvenOdd or WgpuPipeline.PathCover => CreateCoveragePipeline(which, format),
                 WgpuPipeline.Blur => CreatePipeline(which, "fullscreen_vertex"u8, "blur_fragment"u8, format, blend: false),
                 WgpuPipeline.Fill => CreatePipeline(which, "fullscreen_vertex"u8, "fill_fragment"u8, format, blend: false),
                 WgpuPipeline.Yuv => CreatePipeline(which, "fullscreen_vertex"u8, "yuv_fragment"u8, format, blend: false),
@@ -379,6 +409,10 @@ internal sealed unsafe class WgpuContext : IDisposable
             wgpuBindGroupLayoutRelease(TextureLayout);
         if (!VideoLayout.IsNull)
             wgpuBindGroupLayoutRelease(VideoLayout);
+        if (!PathCoverageLayout.IsNull)
+            wgpuBindGroupLayoutRelease(PathCoverageLayout);
+        if (!PathPassLayout.IsNull)
+            wgpuBindGroupLayoutRelease(PathPassLayout);
         if (!LinearSampler.IsNull)
             wgpuSamplerRelease(LinearSampler);
         if (!Queue.IsNull)
@@ -390,6 +424,8 @@ internal sealed unsafe class WgpuContext : IDisposable
         BlurLayout = default;
         TextureLayout = default;
         VideoLayout = default;
+        PathCoverageLayout = default;
+        PathPassLayout = default;
         LinearSampler = default;
         Queue = default;
         Device = default;
@@ -560,6 +596,29 @@ internal sealed unsafe class WgpuContext : IDisposable
         videoDescriptor.Entries = entries;
         VideoLayout = wgpuDeviceCreateBindGroupLayout(Device, &videoDescriptor);
 
+        // Bind group 1 of the path batches: the coverage texture, fetched with textureLoad.
+        new Span<WGPUBindGroupLayoutEntry>(entries, 4).Clear();
+        entries[0].Binding = PathCoverageBinding;
+        entries[0].Visibility = WGPUShaderStage.Fragment;
+        entries[0].Texture.SampleType = WGPUTextureSampleType.Float;
+        entries[0].Texture.ViewDimension = WGPUTextureViewDimension.D2Array;
+        WGPUBindGroupLayoutDescriptor coverageDescriptor = default;
+        coverageDescriptor.EntryCount = 1;
+        coverageDescriptor.Entries = entries;
+        PathCoverageLayout = wgpuDeviceCreateBindGroupLayout(Device, &coverageDescriptor);
+
+        // Bind group 0 of the coverage pass: its Uniforms (the coverage target's size), read by path_coverage_vertex.
+        new Span<WGPUBindGroupLayoutEntry>(entries, 4).Clear();
+        entries[0].Binding = 0;
+        entries[0].Visibility = WGPUShaderStage.Vertex;
+        entries[0].Buffer.Type = WGPUBufferBindingType.Uniform;
+        entries[0].Buffer.HasDynamicOffset = 1;
+        entries[0].Buffer.MinBindingSize = (ulong)sizeof(WgpuRenderer.Uniforms);
+        WGPUBindGroupLayoutDescriptor passDescriptor = default;
+        passDescriptor.EntryCount = 1;
+        passDescriptor.Entries = entries;
+        PathPassLayout = wgpuDeviceCreateBindGroupLayout(Device, &passDescriptor);
+
         WGPUSamplerDescriptor sampler = default;
         sampler.AddressModeU = sampler.AddressModeV = sampler.AddressModeW = WGPUAddressMode.ClampToEdge;
         sampler.MagFilter = sampler.MinFilter = WGPUFilterMode.Linear;
@@ -579,14 +638,20 @@ internal sealed unsafe class WgpuContext : IDisposable
                 layouts[1] = which == (int)WgpuPipeline.Yuv ? VideoLayout : TextureLayout;
                 count = 2;
             }
+            else if (which is (int)WgpuPipeline.PathNonZero or (int)WgpuPipeline.PathEvenOdd or (int)WgpuPipeline.PathCover)
+            {
+                // One layout for the three, so that the pass's bind group stays bound across them.
+                layouts[0] = PathPassLayout;
+                count = 1;
+            }
             else
             {
                 layouts[0] = _kindLayouts[which];
-                layouts[1] = TextureLayout;
+                layouts[1] = which == (int)WgpuPipeline.Path ? PathCoverageLayout : TextureLayout;
                 layouts[2] = TextureLayout;
                 count = which switch
                 {
-                    (int)WgpuPipeline.MonoSprite or (int)WgpuPipeline.PolySprite => 2,
+                    (int)WgpuPipeline.MonoSprite or (int)WgpuPipeline.PolySprite or (int)WgpuPipeline.Path => 2,
                     (int)WgpuPipeline.Composite => 3,
                     _ => 1,
                 };
@@ -665,6 +730,89 @@ internal sealed unsafe class WgpuContext : IDisposable
         descriptor.Primitive.FrontFace = WGPUFrontFace.CCW;
         descriptor.Primitive.CullMode = WGPUCullMode.None;
         descriptor.Multisample.Count = 1;
+        descriptor.Multisample.Mask = 0xFFFFFFFF;
+        descriptor.Fragment = &fragmentState;
+        return wgpuDeviceCreateRenderPipeline(Device, &descriptor);
+    }
+
+    /// <summary>
+    /// A pipeline of the paths' coverage pass, on an R8Unorm target with a <see cref="PathStencilFormat"/> stencil and
+    /// <see cref="PathSampleCount"/> samples per pixel. A stencil fill (one pipeline per rule, since WebGPU fixes the
+    /// stencil operations in the pipeline) draws the piece's triangles from vertex buffer 0, without culling, writing no
+    /// colour; the cover quad passes where the stencil is not zero, sets it back to zero, and blends the blend constant
+    /// (the piece's alpha) over what the pieces before it wrote: alpha + coverage (1 - alpha).
+    /// </summary>
+    private WGPURenderPipeline CreateCoveragePipeline(WgpuPipeline which, WGPUTextureFormat format)
+    {
+        bool cover = which == WgpuPipeline.PathCover;
+        WGPUBlendState blendState = default;
+        blendState.Color.Operation = WGPUBlendOperation.Add;
+        blendState.Color.SrcFactor = WGPUBlendFactor.Constant;
+        blendState.Color.DstFactor = WGPUBlendFactor.OneMinusConstant;
+        blendState.Alpha = blendState.Color;
+
+        WGPUColorTargetState target = default;
+        target.Format = format;
+        target.Blend = cover ? &blendState : null;
+        target.WriteMask = cover ? WGPUColorWriteMask.All : WGPUColorWriteMask.None;
+
+        WGPUFragmentState fragmentState = default;
+        fragmentState.Module = Shader;
+        fragmentState.EntryPoint = WGPUStringView.Literal(cover ? "path_cover_fragment"u8 : "path_stencil_fragment"u8);
+        fragmentState.TargetCount = 1;
+        fragmentState.Targets = &target;
+
+        WGPUStencilFaceState front = default, back = default;
+        front.FailOp = back.FailOp = WGPUStencilOperation.Keep;
+        front.DepthFailOp = back.DepthFailOp = WGPUStencilOperation.Keep;
+        switch (which)
+        {
+            case WgpuPipeline.PathNonZero:
+                front.Compare = back.Compare = WGPUCompareFunction.Always;
+                front.PassOp = WGPUStencilOperation.IncrementWrap;
+                back.PassOp = WGPUStencilOperation.DecrementWrap;
+                break;
+            case WgpuPipeline.PathEvenOdd:
+                front.Compare = back.Compare = WGPUCompareFunction.Always;
+                front.PassOp = back.PassOp = WGPUStencilOperation.Invert;
+                break;
+            default:
+                // Against the reference value, which stays zero (a pass starts with it).
+                front.Compare = back.Compare = WGPUCompareFunction.NotEqual;
+                front.PassOp = back.PassOp = WGPUStencilOperation.Zero;
+                break;
+        }
+
+        WGPUDepthStencilState depthStencil = default;
+        depthStencil.Format = PathStencilFormat;
+        depthStencil.DepthWriteEnabled = WGPUOptionalBool.False;
+        depthStencil.DepthCompare = WGPUCompareFunction.Always;
+        depthStencil.StencilFront = front;
+        depthStencil.StencilBack = back;
+        depthStencil.StencilReadMask = 0xFF;
+        depthStencil.StencilWriteMask = 0xFF;
+
+        // The triangles' points: two floats each, at location 0.
+        WGPUVertexAttribute attribute = default;
+        attribute.Format = WGPUVertexFormat.Float32x2;
+        attribute.ShaderLocation = 0;
+        WGPUVertexBufferLayout points = default;
+        points.StepMode = WGPUVertexStepMode.Vertex;
+        points.ArrayStride = (ulong)sizeof(Point);
+        points.AttributeCount = 1;
+        points.Attributes = &attribute;
+
+        WGPURenderPipelineDescriptor descriptor = default;
+        descriptor.Layout = _pipelineLayouts[(int)which];
+        descriptor.Vertex.Module = Shader;
+        descriptor.Vertex.EntryPoint = WGPUStringView.Literal(cover ? "path_cover_vertex"u8 : "path_coverage_vertex"u8);
+        descriptor.Vertex.BufferCount = cover ? 0u : 1u;
+        descriptor.Vertex.Buffers = cover ? null : &points;
+        descriptor.Primitive.Topology = cover ? WGPUPrimitiveTopology.TriangleStrip : WGPUPrimitiveTopology.TriangleList;
+        descriptor.Primitive.FrontFace = WGPUFrontFace.CCW;
+        descriptor.Primitive.CullMode = WGPUCullMode.None;
+        descriptor.DepthStencil = &depthStencil;
+        descriptor.Multisample.Count = PathSampleCount;
         descriptor.Multisample.Mask = 0xFFFFFFFF;
         descriptor.Fragment = &fragmentState;
         return wgpuDeviceCreateRenderPipeline(Device, &descriptor);

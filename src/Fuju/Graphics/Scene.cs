@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Fuju.Graphics;
 
 /// <summary>
@@ -33,25 +35,31 @@ public sealed partial class Scene
 {
     // Operations of the record: the kind in the top four bits, a flag for primitives dropped by their clip,
     // and an index into the array the kind is kept in.
-    internal const int OpClipPush = 6;
-    internal const int OpClipPop = 7;
-    internal const int OpLayerPush = 8;
-    internal const int OpLayerPop = 9;
-    internal const int OpSpaceEnd = 10;
-    internal const int OpDissolve = 11;
-    internal const int OpTransformPush = 12;
-    internal const int OpTransformPop = 13;
+    // The kinds of primitive are 0 to 6 (PrimitiveKind; 5, a composite, is never recorded).
+    internal const int OpClipPush = 7;
+    internal const int OpClipPop = 8;
+    internal const int OpLayerPush = 9;
+    internal const int OpLayerPop = 10;
+    internal const int OpSpaceEnd = 11;
+    internal const int OpDissolve = 12;
+    internal const int OpTransformPush = 13;
+    internal const int OpTransformPop = 14;
     internal const uint CulledBit = 1u << 27;
     internal const uint IndexMask = CulledBit - 1;
 
     // The draw rank of each kind within one order, indexed by the kind's value; and the kind of each rank.
-    private static ReadOnlySpan<byte> RankOfKind => [1, 3, 0, 2, 4, 5];
+    private static ReadOnlySpan<byte> RankOfKind => [1, 3, 0, 2, 4, 5, 6];
 
     private static ReadOnlySpan<byte> KindOfRank => [
         (byte)PrimitiveKind.Shadow, (byte)PrimitiveKind.Quad, (byte)PrimitiveKind.Underline,
-        (byte)PrimitiveKind.MonoSprite, (byte)PrimitiveKind.PolySprite, (byte)PrimitiveKind.Layer];
+        (byte)PrimitiveKind.MonoSprite, (byte)PrimitiveKind.PolySprite, (byte)PrimitiveKind.Layer, (byte)PrimitiveKind.Path];
 
-    private const int RankCount = 6;
+    private const int RankCount = 7;
+    private const int PathRank = 6;
+
+    /// <summary>Whether an operation's kind is a primitive's (one of the arrays of the record).</summary>
+    internal static bool IsPrimitive(int kind) => kind <= (int)PrimitiveKind.Path && kind != (int)PrimitiveKind.Layer;
+
     private const int LayerRank = 5;
 
     private static readonly ClipRect Unclipped = new()
@@ -253,6 +261,20 @@ public sealed partial class Scene
     private int _culledPolySpriteCount;
     private bool _polySpritesPermuted;
 
+    private PathFill[] _paths = [];
+    private PathFill[] _pathsSorted = [];
+    private PathFill[] _culledPaths = [];
+    private ulong[] _pathIds = [];
+    private ulong[] _pathIdsSorted = [];
+    private ulong[] _culledPathIds = [];
+    private int _pathCount;
+    private int _culledPathCount;
+    private bool _pathsPermuted;
+    private Point[] _pathVertices = [];
+    private int _pathVertexCount;
+    private PathPiece[] _pathPieces = [];
+    private int _pathPieceCount;
+
     private LayerComposite[] _composites = [];
     private LayerComposite[] _compositesSorted = [];
     private int _compositeCount;
@@ -331,6 +353,18 @@ public sealed partial class Scene
     /// <summary>The colour sprites, sorted by draw order once <see cref="Finish"/> has run.</summary>
     public ReadOnlySpan<PolySprite> PolySprites => (_polySpritesPermuted ? _polySpritesSorted : _polySprites).AsSpan(0, _polySpriteCount);
 
+    /// <summary>The filled paths, sorted by draw order once <see cref="Finish"/> has run.</summary>
+    public ReadOnlySpan<PathFill> PathFills => (_pathsPermuted ? _pathsSorted : _paths).AsSpan(0, _pathCount);
+
+    /// <summary>
+    /// The points of the triangles of <see cref="PathFills"/>, three to a triangle, each relative to the top-left corner of
+    /// the bounds of the path that refers to it (<see cref="PathFill.VertexStart"/>).
+    /// </summary>
+    public ReadOnlySpan<Point> PathVertices => _pathVertices.AsSpan(0, _pathVertexCount);
+
+    /// <summary>The pieces of <see cref="PathFills"/> (<see cref="PathFill.PieceStart"/>).</summary>
+    public ReadOnlySpan<PathPiece> PathPieces => _pathPieces.AsSpan(0, _pathPieceCount);
+
     /// <summary>The layer composites, sorted by draw order once <see cref="Finish"/> has run.</summary>
     public ReadOnlySpan<LayerComposite> LayerComposites => (_compositesPermuted ? _compositesSorted : _composites).AsSpan(0, _compositeCount);
 
@@ -348,6 +382,9 @@ public sealed partial class Scene
 
     /// <summary>The content ids of <see cref="PolySprites"/>, in the same order.</summary>
     internal ReadOnlySpan<ulong> PolySpriteIds => (_polySpritesPermuted ? _polySpriteIdsSorted : _polySpriteIds).AsSpan(0, _polySpriteCount);
+
+    /// <summary>The content ids of <see cref="PathFills"/>, in the same order.</summary>
+    internal ReadOnlySpan<ulong> PathFillIds => (_pathsPermuted ? _pathIdsSorted : _pathIds).AsSpan(0, _pathCount);
 
     /// <summary>The clip table. Entry zero is the unbounded clip.</summary>
     public ReadOnlySpan<ClipRect> Clips => _clips.AsSpan(0, _clipCount);
@@ -375,8 +412,11 @@ public sealed partial class Scene
         _shadowCount = _culledShadowCount = 0;
         _underlineCount = _culledUnderlineCount = 0;
         _polySpriteCount = _culledPolySpriteCount = 0;
+        _pathCount = _culledPathCount = 0;
+        _pathVertexCount = 0;
+        _pathPieceCount = 0;
         _compositeCount = 0;
-        _quadsPermuted = _spritesPermuted = _shadowsPermuted = _underlinesPermuted = _polySpritesPermuted = _compositesPermuted = false;
+        _quadsPermuted = _spritesPermuted = _shadowsPermuted = _underlinesPermuted = _polySpritesPermuted = _pathsPermuted = _compositesPermuted = false;
         _batchCount = 0;
         _opCount = 0;
         _clipRecordCount = 0;
@@ -504,6 +544,84 @@ public sealed partial class Scene
         Record(4, Append(ref _polySprites, ref _polySpriteIds, ref _polySpriteCount, sprite, id), CurrentSpaceId);
     }
 
+    /// <summary>Appends a filled path, its pieces and their triangles. Paths that are entirely clipped away are dropped.</summary>
+    /// <param name="path">The path; its <see cref="PathFill.PieceStart"/>, <see cref="PathFill.PieceCount"/> and <see cref="PathFill.VertexStart"/> are set here.</param>
+    /// <param name="pieces">Its pieces, in the order they are drawn.</param>
+    /// <param name="triangles">
+    /// The points of the pieces' triangles, piece after piece, three to a triangle, relative to the top-left corner of the
+    /// path's bounds, which must hold them all.
+    /// </param>
+    /// <exception cref="ArgumentException">The pieces do not take the points three to a triangle.</exception>
+    public void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles)
+    {
+        EnsureOpen();
+        long total = 0;
+        foreach (PathPiece piece in pieces)
+        {
+            if (piece.VertexCount % 3 != 0)
+                throw new ArgumentException("Triangles take three points each.", nameof(pieces));
+            total += piece.VertexCount;
+        }
+
+        if (total != triangles.Length)
+            throw new ArgumentException("The pieces must take every point.", nameof(triangles));
+        path.Layer = _currentLayer;
+        path.PieceStart = AppendPieces(pieces);
+        path.PieceCount = (uint)pieces.Length;
+        path.VertexStart = AppendVertices(triangles);
+        ulong id = PrimitiveIds.Of(path, pieces, triangles);
+        if (!TryPlace(PathRank, path.Bounds, path.Clip, out path.Order))
+        {
+            Record((int)PrimitiveKind.Path, Append(ref _culledPaths, ref _culledPathIds, ref _culledPathCount, path, id) | CulledBit, CurrentSpaceId);
+            return;
+        }
+
+        Record((int)PrimitiveKind.Path, Append(ref _paths, ref _pathIds, ref _pathCount, path, id), CurrentSpaceId);
+    }
+
+    /// <summary>Appends points to <see cref="PathVertices"/> and returns the index of the first.</summary>
+    private uint AppendVertices(ReadOnlySpan<Point> points)
+    {
+        int start = _pathVertexCount;
+        if (_pathVertices.Length - start < points.Length)
+            Array.Resize(ref _pathVertices, Math.Max(Math.Max(256, start + points.Length), _pathVertices.Length * 2));
+        points.CopyTo(_pathVertices.AsSpan(start));
+        _pathVertexCount = start + points.Length;
+        return (uint)start;
+    }
+
+    /// <summary>Appends pieces to <see cref="PathPieces"/> and returns the index of the first.</summary>
+    private uint AppendPieces(ReadOnlySpan<PathPiece> pieces)
+    {
+        int start = _pathPieceCount;
+        if (_pathPieces.Length - start < pieces.Length)
+            Array.Resize(ref _pathPieces, Math.Max(Math.Max(16, start + pieces.Length), _pathPieces.Length * 2));
+        pieces.CopyTo(_pathPieces.AsSpan(start));
+        _pathPieceCount = start + pieces.Length;
+        return (uint)start;
+    }
+
+    /// <summary>The pieces of a path of this scene.</summary>
+    internal ReadOnlySpan<PathPiece> PiecesOf(in PathFill path) => _pathPieces.AsSpan((int)path.PieceStart, (int)path.PieceCount);
+
+    /// <summary>The points of the triangles of a path of this scene.</summary>
+    internal ReadOnlySpan<Point> VerticesOf(in PathFill path)
+    {
+        int count = 0;
+        foreach (PathPiece piece in PiecesOf(path))
+            count += (int)piece.VertexCount;
+        return _pathVertices.AsSpan((int)path.VertexStart, count);
+    }
+
+    /// <summary>Copies a path's pieces and points from the scene it was recorded in, pointing it at the copies.</summary>
+    private void CopyPathData(ref PathFill path, Scene source)
+    {
+        ReadOnlySpan<PathPiece> pieces = source.PiecesOf(path);
+        ReadOnlySpan<Point> points = source.VerticesOf(path);
+        path.PieceStart = AppendPieces(pieces);
+        path.VertexStart = AppendVertices(points);
+    }
+
     /// <summary>
     /// Starts a layer: what is added until the matching <see cref="PopLayer"/> is drawn into an offscreen
     /// target and composited back as one primitive, with <paramref name="options"/>.
@@ -623,7 +741,7 @@ public sealed partial class Scene
                 continue;
             }
 
-            if (kind > 4)
+            if (!IsPrimitive(kind))
                 continue;
             _opSpace[i] = spaceId;
             int index = (int)(op & IndexMask);
@@ -634,7 +752,8 @@ public sealed partial class Scene
                 case 1: { ref MonoSprite p = ref culled ? ref _culledSprites[index] : ref _sprites[index]; p.Order = order; p.Layer = parent; break; }
                 case 2: { ref ShadowPrimitive p = ref culled ? ref _culledShadows[index] : ref _shadows[index]; p.Order = order; p.Layer = parent; break; }
                 case 3: { ref Underline p = ref culled ? ref _culledUnderlines[index] : ref _underlines[index]; p.Order = order; p.Layer = parent; break; }
-                default: { ref PolySprite p = ref culled ? ref _culledPolySprites[index] : ref _polySprites[index]; p.Order = order; p.Layer = parent; break; }
+                case 4: { ref PolySprite p = ref culled ? ref _culledPolySprites[index] : ref _polySprites[index]; p.Order = order; p.Layer = parent; break; }
+                default: { ref PathFill p = ref culled ? ref _culledPaths[index] : ref _paths[index]; p.Order = order; p.Layer = parent; break; }
             }
         }
 
@@ -811,6 +930,7 @@ public sealed partial class Scene
         if (_depth != 0)
             throw new InvalidOperationException("A layer is still open; every PushLayer needs a PopLayer.");
         _finished = true;
+        _finishedPathVertexCount = _pathVertexCount;
         if (_spaceCount > 1)
             ResolveOrders();
 
@@ -825,7 +945,7 @@ public sealed partial class Scene
         if (dissolved)
             ApplyDissolves(1, _spriteCount);
 
-        if (!layered && _shadowCount == 0 && _underlineCount == 0 && _polySpriteCount == 0)
+        if (!layered && _shadowCount == 0 && _underlineCount == 0 && _polySpriteCount == 0 && _pathCount == 0)
         {
             BatchQuadsAndSprites();
             _layerInfos[0] = new LayerInfo(0, -1, 0, _batchCount, false);
@@ -844,6 +964,10 @@ public sealed partial class Scene
         _polySpritesByKeys = _sortedByKeys;
         if (dissolved)
             ApplyDissolves(4, _polySpriteCount);
+        _pathsPermuted = Sort(_paths, _pathIds, _pathCount, ref _pathsSorted, ref _pathIdsSorted, ref _pathSortedAt, layered, dissolved);
+        _pathsByKeys = _sortedByKeys;
+        if (dissolved)
+            ApplyDissolves(6, _pathCount);
         ulong[] noIds = [];
         int[] noIndex = [];
         _compositesPermuted = Sort(_composites, noIds, _compositeCount, ref _compositesSorted, ref noIds, ref noIndex, layered, false);
@@ -896,6 +1020,7 @@ public sealed partial class Scene
         count[3] = _spriteCount;
         count[4] = _polySpriteCount;
         count[5] = _compositeCount;
+        count[6] = _pathCount;
 
         if (_layerInfos.Length < _layerCount)
             _layerInfos = new LayerInfo[Math.Max(_layerCount, _layerInfos.Length * 2)];
@@ -909,6 +1034,10 @@ public sealed partial class Scene
         for (int c = 0; c < composites.Length; c++)
             _layerInfos[(int)composites[c].Source] = _layerInfos[(int)composites[c].Source] with { Composite = c };
 
+        // Each kind's next key, kept here and recomputed only for the kind a batch advanced.
+        Span<ulong> head = stackalloc ulong[RankCount];
+        for (int r = 0; r < RankCount; r++)
+            head[r] = count[r] > 0 ? MergeKey(r, 0) : ulong.MaxValue;
         while (true)
         {
             int rank = -1;
@@ -916,9 +1045,7 @@ public sealed partial class Scene
             ulong second = ulong.MaxValue;
             for (int r = 0; r < RankCount; r++)
             {
-                if (cursor[r] >= count[r])
-                    continue;
-                ulong key = MergeKey(r, cursor[r]);
+                ulong key = head[r];
                 if (key < lowest)
                 {
                     second = lowest;
@@ -935,22 +1062,46 @@ public sealed partial class Scene
                 break;
 
             int start = cursor[rank];
-            int layer = (int)(lowest >> 40);
-            TextureId texture = TextureAt(rank, start);
+            uint layer = (uint)(lowest >> 40);
+            TextureId texture = default;
             int i = start + 1;
-            if (rank != LayerRank)
+            switch (rank)
             {
-                while (i < count[rank] && MergeKey(rank, i) < second && (int)(MergeKey(rank, i) >> 40) == layer && TextureAt(rank, i) == texture)
-                    i++;
+                case 0: i = RunEnd(Shadows, i, rank, layer, texture, second); break;
+                case 1: i = RunEnd(Quads, i, rank, layer, texture, second); break;
+                case 2: i = RunEnd(Underlines, i, rank, layer, texture, second); break;
+                case 3: texture = MonoSprites[start].Texture; i = RunEnd(MonoSprites, i, rank, layer, texture, second); break;
+                case 4: texture = PolySprites[start].Texture; i = RunEnd(PolySprites, i, rank, layer, texture, second); break;
+                case PathRank: i = RunEnd(PathFills, i, rank, layer, texture, second); break;
+                default: break; // A layer's composite is a batch of its own.
             }
 
             cursor[rank] = i;
-            ref LayerInfo info = ref _layerInfos[layer];
+            head[rank] = i < count[rank] ? MergeKey(rank, i) : ulong.MaxValue;
+            ref LayerInfo info = ref _layerInfos[(int)layer];
             if (info.BatchCount == 0)
                 info = info with { BatchStart = _batchCount };
             info = info with { BatchCount = info.BatchCount + 1 };
-            AddBatch(new Batch((PrimitiveKind)KindOfRank[rank], start, i - start, texture) { Layer = layer });
+            AddBatch(new Batch((PrimitiveKind)KindOfRank[rank], start, i - start, texture) { Layer = (int)layer });
         }
+    }
+
+    /// <summary>
+    /// The end of a batch of one kind from <paramref name="i"/>: the first primitive in another layer, with another
+    /// texture, or whose merge key is not below <paramref name="second"/>, the lowest key of the other kinds.
+    /// </summary>
+    private static int RunEnd<T>(ReadOnlySpan<T> items, int i, int rank, uint layer, TextureId texture, ulong second)
+        where T : struct, IScenePrimitive
+    {
+        for (; i < items.Length; i++)
+        {
+            // Not a readonly reference: members of a generic struct called through one copy the whole struct each time.
+            ref T p = ref Unsafe.AsRef(in items[i]);
+            if (p.SortLayer != layer || p.SampledTexture != texture || (((ulong)layer << 40) | ((ulong)p.SortOrder << 3) | (uint)rank) >= second)
+                break;
+        }
+
+        return i;
     }
 
     private ulong MergeKey(int rank, int index)
@@ -963,18 +1114,12 @@ public sealed partial class Scene
             case 2: { ref readonly Underline p = ref Underlines[index]; layer = p.Layer; order = p.Order; break; }
             case 3: { ref readonly MonoSprite p = ref MonoSprites[index]; layer = p.Layer; order = p.Order; break; }
             case 4: { ref readonly PolySprite p = ref PolySprites[index]; layer = p.Layer; order = p.Order; break; }
+            case PathRank: { ref readonly PathFill p = ref PathFills[index]; layer = p.Layer; order = p.Order; break; }
             default: { ref readonly LayerComposite p = ref LayerComposites[index]; layer = p.Layer; order = p.Order; break; }
         }
 
         return ((ulong)layer << 40) | ((ulong)order << 3) | (uint)rank;
     }
-
-    private TextureId TextureAt(int rank, int index) => rank switch
-    {
-        3 => MonoSprites[index].Texture,
-        4 => PolySprites[index].Texture,
-        _ => default,
-    };
 
     private void EnsureOpen()
     {
@@ -1184,7 +1329,7 @@ public sealed partial class Scene
                 continue;
             uint op = ops[i];
             int kind = KindOf(op);
-            if (kind > 4)
+            if (!IsPrimitive(kind))
                 continue;
             int index = (int)(op & IndexMask);
             bool culled = (op & CulledBit) != 0;
@@ -1195,7 +1340,8 @@ public sealed partial class Scene
                 case 1: { ref MonoSprite p = ref culled ? ref _culledSprites[index] : ref _sprites[index]; p.Order = PlaceDeferred(depth, p.Bounds, rank); break; }
                 case 2: { ref ShadowPrimitive p = ref culled ? ref _culledShadows[index] : ref _shadows[index]; p.Order = PlaceDeferred(depth, p.PaintBounds, rank); break; }
                 case 3: { ref Underline p = ref culled ? ref _culledUnderlines[index] : ref _underlines[index]; p.Order = PlaceDeferred(depth, p.Bounds, rank); break; }
-                default: { ref PolySprite p = ref culled ? ref _culledPolySprites[index] : ref _polySprites[index]; p.Order = PlaceDeferred(depth, p.Bounds, rank); break; }
+                case 4: { ref PolySprite p = ref culled ? ref _culledPolySprites[index] : ref _polySprites[index]; p.Order = PlaceDeferred(depth, p.Bounds, rank); break; }
+                default: { ref PathFill p = ref culled ? ref _culledPaths[index] : ref _paths[index]; p.Order = PlaceDeferred(depth, p.Bounds, rank); break; }
             }
         }
     }
@@ -1620,6 +1766,7 @@ public sealed partial class Scene
                 case 2: (culled ? ref _culledShadows[index] : ref _shadows[index]).Order += b; break;
                 case 3: (culled ? ref _culledUnderlines[index] : ref _underlines[index]).Order += b; break;
                 case 4: (culled ? ref _culledPolySprites[index] : ref _polySprites[index]).Order += b; break;
+                case 6: (culled ? ref _culledPaths[index] : ref _paths[index]).Order += b; break;
                 case OpSpaceEnd: _summaries[index].Base += b; break;
             }
         }
@@ -1683,6 +1830,16 @@ public sealed partial class Scene
             : Append(ref _culledPolySprites, ref _culledPolySpriteIds, ref _culledPolySpriteCount, sprite, id) | CulledBit, space);
     }
 
+    /// <summary>Adds a path of a replayed range, copying its triangles from <paramref name="source"/>, where it was recorded.</summary>
+    internal void AddReplayed(PathFill path, Scene source, bool context, ulong id)
+    {
+        path.Layer = _currentLayer;
+        CopyPathData(ref path, source);
+        int space = Replayed(PathRank, path.Bounds, path.Order, path.Clip, context, out bool visible);
+        Record((int)PrimitiveKind.Path, visible ? Append(ref _paths, ref _pathIds, ref _pathCount, path, id)
+            : Append(ref _culledPaths, ref _culledPathIds, ref _culledPathCount, path, id) | CulledBit, space);
+    }
+
     /// <summary>What a replayed primitive needs: its space, its visibility, and its layer's content.</summary>
     private int Replayed(int rank, in Rect bounds, uint order, uint clip, bool context, out bool visible)
     {
@@ -1735,6 +1892,11 @@ public sealed partial class Scene
     internal ref readonly PolySprite RecordedPolySprite(uint op) =>
         ref (op & CulledBit) != 0 ? ref _culledPolySprites[op & IndexMask] : ref _polySprites[op & IndexMask];
 
+    internal ulong RecordedPathId(uint op) => (op & CulledBit) != 0 ? _culledPathIds[op & IndexMask] : _pathIds[op & IndexMask];
+
+    internal ref readonly PathFill RecordedPath(uint op) =>
+        ref (op & CulledBit) != 0 ? ref _culledPaths[op & IndexMask] : ref _paths[op & IndexMask];
+
     /// <summary>The clip of a clip operation as it was before intersection with the clips around it.</summary>
     internal ref readonly ClipRect RecordedClip(uint op) => ref _clipRecords[op & IndexMask];
 
@@ -1763,7 +1925,7 @@ public sealed partial class Scene
 
     /// <summary>The number of primitives dropped by their clip and kept only in the record.</summary>
     internal int CulledCount =>
-        _culledQuadCount + _culledSpriteCount + _culledShadowCount + _culledUnderlineCount + _culledPolySpriteCount;
+        _culledQuadCount + _culledSpriteCount + _culledShadowCount + _culledUnderlineCount + _culledPolySpriteCount + _culledPathCount;
 
     /// <summary>
     /// Adds a clip that a paint context pushes: <paramref name="visible"/> goes into the table, and
@@ -1973,9 +2135,13 @@ public sealed partial class Scene
                     _underlinesSorted[i].Color = _underlinesSorted[i].Color.WithAlpha(_underlinesSorted[i].Color.A * a);
                     _underlineIdsSorted[i] = PrimitiveIds.Faded(_underlineIdsSorted[i], a);
                     break;
-                default:
+                case 4:
                     _polySpritesSorted[i].Tint = _polySpritesSorted[i].Tint.WithAlpha(_polySpritesSorted[i].Tint.A * a);
                     _polySpriteIdsSorted[i] = PrimitiveIds.Faded(_polySpriteIdsSorted[i], a);
+                    break;
+                default:
+                    _pathsSorted[i].Color = _pathsSorted[i].Color.WithAlpha(_pathsSorted[i].Color.A * a);
+                    _pathIdsSorted[i] = PrimitiveIds.Faded(_pathIdsSorted[i], a);
                     break;
             }
         }

@@ -12,9 +12,9 @@ namespace Fuju.Apple.Tests.Metal;
 
 /// <summary>
 /// Paths and icons through a window, the paint context and the Metal renderer: every glyph at 12, 16, 20 and 32
-/// pixels and scales 1, 1.5 and 2 matches its exact coverage to within one level; fills, strokes, clips and layers
-/// reach the pixels; mirroring; replayed frames equal fresh ones; texture updates of animated paths allocate
-/// nothing. The Direct3D test of the same name is a port of this one.
+/// pixels and scales 1, 1.5 and 2, and mirrored, is drawn as the software renderer of <c>Fuju.Testing</c> draws it, to
+/// within one level; fills, strokes, clips and layers reach the pixels; replayed frames equal fresh ones; a path drawn
+/// at a new size every frame allocates nothing. The Direct3D and wgpu tests of the same name are ports of this one.
 /// </summary>
 [TestClass]
 public sealed class PathRenderingTests
@@ -54,17 +54,33 @@ public sealed class PathRenderingTests
         }
     }
 
-    /// <summary>The exact coverage of a path at a device scale, placed with its origin at a whole pixel.</summary>
-    private static GlyphBitmap Reference(VectorPath path, float deviceScale)
+    /// <summary>The same window drawn by the software renderer of <c>Fuju.Testing</c>.</summary>
+    private static Image RenderSoftware(Func<Node> content, float scale, Size size)
     {
-        var rasterizer = new OutlineRasterizer();
-        return PathMasks.RasterizeFill(rasterizer, path, new OutlineTransform(deviceScale, 0, 0, deviceScale, 0, 0), null);
+        using var ui = Fuju.Testing.UITest.Mount(new Window("Paths", size, content) { Background = Color.White },
+            new Fuju.Testing.TestOptions { Scale = scale });
+        Fuju.Testing.Image image = ui.Capture();
+        return new Image(image.Width, image.Height, image.Bytes);
     }
 
-    private static int CoverageAt(GlyphBitmap mask, int x, int y)
+    /// <summary>Fails unless a window drawn by Metal is the one the software renderer draws, to within one level.</summary>
+    private static int AssertMatchesSoftware(Func<Node> content, float scale, Size size, string what)
     {
-        int mx = x - mask.Left, my = y - mask.Top;
-        return mx >= 0 && my >= 0 && mx < mask.Width && my < mask.Height ? mask.Coverage[my * mask.Width + mx] : 0;
+        Image gpu = RenderWindow(content, scale, size);
+        Image software = RenderSoftware(content, scale, size);
+        Assert.AreEqual((software.Width, software.Height), (gpu.Width, gpu.Height), what + ": size");
+        int worst = 0;
+        for (int y = 0; y < gpu.Height; y++)
+        {
+            for (int x = 0; x < gpu.Width; x++)
+            {
+                int error = gpu[x, y].MaxDifference(software[x, y]);
+                worst = Math.Max(worst, error);
+                Assert.IsTrue(error <= 1, $"{what}: pixel {x}, {y} is {gpu[x, y]}, the software renderer's {software[x, y]}");
+            }
+        }
+
+        return worst;
     }
 
     /// <summary>One row per size, one icon per glyph, 4 pixels apart and 4 in from the edges.</summary>
@@ -75,40 +91,12 @@ public sealed class PathRenderingTests
     [DataRow(1f)]
     [DataRow(1.5f)]
     [DataRow(2f)]
-    public void EveryGlyphMatchesItsExactCoverageAtEverySize(float scale)
+    public void EveryGlyphIsDrawnAsTheSoftwareRendererDrawsItAtEverySize(float scale)
     {
-        Image image = RenderWindow(GlyphSheet, scale, new Size(AllGlyphs.Length * 36 + 8, 4 + 16 + 20 + 24 + 36 + 4));
-        SaveSample(image, "glyphs-x" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture));
-
-        int worst = 0, compared = 0;
-        float y = 4;
-        foreach (int size in Sizes)
-        {
-            for (int g = 0; g < AllGlyphs.Length; g++)
-            {
-                float x = 4 + g * (size + 4);
-                int ox = (int)MathF.Floor(x * scale + 0.5f), oy = (int)MathF.Floor(y * scale + 0.5f);
-                GlyphBitmap mask = Reference(AllGlyphs[g].Path, scale * size / AllGlyphs[g].Path.ViewBox.Width);
-                int extent = (int)MathF.Ceiling(size * scale);
-                for (int py = 0; py < extent; py++)
-                {
-                    for (int px = 0; px < extent; px++)
-                    {
-                        // Black ink over white: every channel is 255 minus the coverage.
-                        int expected = 255 - CoverageAt(mask, px, py);
-                        Rgba actual = image[ox + px, oy + py];
-                        int error = Math.Abs(actual.R - expected);
-                        worst = Math.Max(worst, error);
-                        compared++;
-                        Assert.IsTrue(error <= 1, $"{AllGlyphs[g].Name} at {size} px, scale {scale}: pixel {px}, {py} is {actual}, expected {expected}");
-                    }
-                }
-            }
-
-            y += size + 4;
-        }
-
-        TestContext.WriteLine($"Scale {scale}: {compared} pixels of {AllGlyphs.Length * Sizes.Length} icons within {worst} of their exact coverage");
+        var size = new Size(AllGlyphs.Length * 36 + 8, 4 + 16 + 20 + 24 + 36 + 4);
+        SaveSample(RenderWindow(GlyphSheet, scale, size), "glyphs-x" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        int worst = AssertMatchesSoftware(GlyphSheet, scale, size, "scale " + scale);
+        TestContext.WriteLine($"Scale {scale}: {AllGlyphs.Length * Sizes.Length} icons within {worst} of the software renderer");
     }
 
     [TestMethod]
@@ -147,17 +135,10 @@ public sealed class PathRenderingTests
     }
 
     [TestMethod]
-    public void ARightToLeftLayoutMirrorsDirectionalGlyphs()
+    public void ARightToLeftLayoutsMirroredGlyphsAreDrawnAsTheSoftwareRendererDrawsThem()
     {
-        Image rtl = RenderWindow(() => Row(Icon(Glyphs.ChevronEnd).Color(Ink)).Direction(LayoutDirection.RightToLeft), 2, new Size(40, 20));
-        Image ltr = RenderWindow(() => Row(Icon(Glyphs.ChevronStart).Color(Ink)), 2, new Size(40, 20));
-        for (int y = 0; y < 32; y++)
-        {
-            for (int x = 0; x < 32; x++)
-                Assert.IsTrue(ltr[x, y].MaxDifference(rtl[80 - 32 + x, y]) <= 1, $"pixel {x}, {y}: {ltr[x, y]} and {rtl[80 - 32 + x, y]}");
-        }
-
-        Assert.IsTrue(ltr.CountBetween(0, 0, 32, 32, Rgba.Of(Ink), Rgba.Of(Color.White)) > 10, "something was drawn");
+        Node Content() => Row(Icon(Glyphs.ChevronEnd).Color(Ink), Icon(Glyphs.CaretStart).Color(Ink)).Direction(LayoutDirection.RightToLeft);
+        AssertMatchesSoftware(Content, 2, new Size(40, 20), "right to left");
     }
 
     [TestMethod]
@@ -202,45 +183,49 @@ public sealed class PathRenderingTests
     [DataRow(64)]
     [DataRow(256)]
     [DataRow(1024)]
-    public void AnAnimatedPathsUploadAndDrawAllocateNothingAndAreTimed(int size)
+    public void APathDrawnAtANewSizeEveryFrameAllocatesNothingAndIsTimed(int size)
     {
-        // An animated path is rasterised again every frame: one mask upload into the atlas page (or its own texture)
-        // and one sprite. The rasterisation is the core's (timed in Fuju.Tests); this is the renderer's share.
+        // A path drawn at a new size every frame, as an animated one is: its triangles are mapped into the coverage
+        // texture, filled there and drawn. Frames are read back, so the time includes the GPU's.
         using MetalRenderer renderer = MetalRenderer.CreateOffscreen();
-        TextureId texture = renderer.CreateTexture(new PixelSize(size, size), TextureFormat.Alpha8);
-        byte[] mask = new byte[size * size];
-        for (int i = 0; i < mask.Length; i++)
-            mask[i] = (byte)i;
+        var points = new Point[3 * 62];
+        for (int i = 0; i < 62; i++)
+        {
+            (float sin0, float cos0) = MathF.SinCos(2 * MathF.PI * (i + 1) / 64);
+            (float sin1, float cos1) = MathF.SinCos(2 * MathF.PI * (i + 2) / 64);
+            points[3 * i] = new Point(0.5f, 0);
+            points[3 * i + 1] = new Point(0.5f - 0.5f * sin0, 0.5f - 0.5f * cos0);
+            points[3 * i + 2] = new Point(0.5f - 0.5f * sin1, 0.5f - 0.5f * cos1);
+        }
+
+        var mapped = new Point[points.Length];
+        PathPiece[] pieces = [new PathPiece((uint)points.Length, evenOdd: false, alpha: 1)];
         Scene scene = new();
-        scene.Add(Prim.Sprite(texture, new Rect(0, 0, size, size), new Rect(0, 0, size, size), Ink));
-        scene.Finish();
         int target = Math.Min(size, 256);
         byte[] pixels = new byte[target * target * 4];
+        void Frame(int i)
+        {
+            float d = size - i % 7;
+            for (int p = 0; p < points.Length; p++)
+                mapped[p] = new Point(points[p].X * d, points[p].Y * d);
+            scene.Clear();
+            scene.Add(new PathFill { Bounds = new Rect(0, 0, d, d), Color = Ink }, pieces, mapped);
+            scene.Finish();
+            renderer.RenderToPixels(scene, new PixelSize(target, target), Color.White, pixels);
+        }
 
         for (int i = 0; i < 5; i++)
-        {
-            renderer.UpdateTexture(texture, 0, 0, size, size, mask);
-            renderer.RenderToPixels(scene, new PixelSize(target, target), Color.White, pixels);
-        }
-
-        // Each frame uploads the new mask and draws it; the upload's CPU time (the copy into the frame's staging
-        // buffer and the blit it queues) is timed alone.
+            Frame(i);
         const int frames = 40;
         long before = GC.GetAllocatedBytesForCurrentThread();
-        long ticks = 0;
+        long start = Stopwatch.GetTimestamp();
         for (int i = 0; i < frames; i++)
-        {
-            long start = Stopwatch.GetTimestamp();
-            renderer.UpdateTexture(texture, 0, 0, size, size, mask);
-            ticks += Stopwatch.GetTimestamp() - start;
-            renderer.RenderToPixels(scene, new PixelSize(target, target), Color.White, pixels);
-        }
-
+            Frame(i);
+        double frame = (Stopwatch.GetTimestamp() - start) * 1e6 / Stopwatch.Frequency / frames;
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        double upload = ticks * 1e6 / Stopwatch.Frequency / frames;
-        TextTestSupport.AppendMeasurement($"metal: uploading a {size} x {size} mask for an animated path: {upload:F1} us of CPU per frame");
+        TextTestSupport.AppendMeasurement($"metal: a {size} px path drawn at a new size every frame: {frame:F1} us per frame, read back");
         Assert.AreEqual(0L, allocated);
-        renderer.DestroyTexture(texture);
+        Assert.IsTrue(pixels.AsSpan().IndexOfAnyExcept((byte)255) >= 0, "the path was drawn");
     }
 
     private static void SaveSample(Image image, string name)

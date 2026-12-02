@@ -8,6 +8,7 @@
 @group(0) @binding(5) var<storage, read> underlines: array<Underline>;
 @group(0) @binding(6) var<storage, read> poly_sprites: array<PolySprite>;
 @group(0) @binding(7) var<storage, read> composites: array<LayerComposite>;
+@group(0) @binding(8) var<storage, read> paths: array<PathFill>;
 
 fn read_quad(index: u32) -> Quad {
     return quads[index];
@@ -35,4 +36,8 @@ fn read_poly_sprite(index: u32) -> PolySprite {
 
 fn read_composite(index: u32) -> LayerComposite {
     return composites[index];
+}
+
+fn read_path(index: u32) -> PathFill {
+    return paths[index];
 }

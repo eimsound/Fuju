@@ -5,7 +5,7 @@ namespace Fuju.Graphics;
 
 /// <summary>
 /// Caches rasterised glyphs and packs their coverage masks into <see cref="TextureFormat.Alpha8"/>
-/// textures owned by one renderer. Rasterised paths share the same textures (see <see cref="PathMasks"/>).
+/// textures owned by one renderer.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -63,11 +63,8 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     /// <summary>The renderer that owns the textures.</summary>
     public IRenderer Renderer { get; }
 
-    /// <summary>The textures and their eviction policy, shared with <see cref="Paths"/>.</summary>
+    /// <summary>The textures and their eviction policy.</summary>
     public AtlasAllocator Allocator { get; }
-
-    /// <summary>The cache of rasterised paths, created when the first path is painted.</summary>
-    public PathMasks? Paths { get; set; }
 
     /// <summary>The cache of rasterised multi-colour paths, created when the first colour path is painted.</summary>
     public IColorPathCache? ColorPaths { get; set; }
@@ -148,8 +145,8 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     }
 
     /// <summary>
-    /// The renderer lost its textures' contents: every glyph and path mask, and every colour glyph, is forgotten, and
-    /// rasterised again when next drawn.
+    /// The renderer lost its textures' contents: every glyph, colour path and colour glyph is forgotten, and rasterised
+    /// again when next drawn.
     /// </summary>
     public void ResetContents()
     {
@@ -164,7 +161,6 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
 
     public void Dispose()
     {
-        // The path cache, if any, is dropped with this atlas: its slots go with the allocator's textures.
         Allocator.Dispose();
         ColorPaths?.Dispose();
         if (ColorGlyphSupport.IsSupported)

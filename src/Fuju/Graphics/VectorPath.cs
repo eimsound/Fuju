@@ -24,11 +24,11 @@ public enum FillRule : byte
 /// pixels with a scale; an icon fits the <see cref="ViewBox"/> into its node.
 /// </para>
 /// <para>
-/// <b>Identity.</b> A path's geometry (its commands, coordinates and fill rule) is its identity for caching:
-/// two paths with the same geometry share one rasterisation at a given size, whether or not they are the same
-/// object, so rebuilding an equal path costs a lookup, not a rasterisation. The hash of the geometry is computed
-/// once, when the path is created. <see cref="ViewBox"/> and <see cref="MirroredWhenRightToLeft"/> describe how
-/// an icon places the path and are not part of what is rasterised.
+/// <b>Identity.</b> A path's geometry (its commands, coordinates and fill rule) is its identity: two paths with the
+/// same geometry are equal whether or not they are the same object. The hash of the geometry is computed once, when
+/// the path is created. <see cref="ViewBox"/> and <see cref="MirroredWhenRightToLeft"/> describe how an icon places
+/// the path and are not part of its geometry. A path keeps the triangles it was last drawn with, so drawing the same
+/// object again at the same size makes nothing new.
 /// </para>
 /// <para>
 /// Arcs are stored as cubic Bézier curves (at most a quarter turn each), so a path holds only moves, lines,
@@ -57,6 +57,9 @@ public sealed partial class VectorPath : IEquatable<VectorPath>
 
     // Multi-colour/gradient paint data (see FromEncodedColor / ColorPathBuilder), or null for monochrome paths.
     private readonly IColorPath? _color;
+
+    /// <summary>The triangles the path was last painted with, kept for its next paint at the same scale (PaintContext).</summary>
+    internal Graphics.PathMesh? Mesh;
 
     internal VectorPath(byte[] verbs, float[] points, FillRule fillRule, Rect viewBox, bool mirrored, Layer[]? layers = null, IColorPath? color = null)
     {

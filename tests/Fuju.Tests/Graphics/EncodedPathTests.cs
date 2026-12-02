@@ -64,7 +64,7 @@ public sealed class EncodedPathTests
 
     private static int At(VectorPath path, int x, int y)
     {
-        GlyphBitmap mask = PathMasks.RasterizeFill(new OutlineRasterizer(), path, new OutlineTransform(1, 0, 0, 1, 0, 0), null);
+        GlyphBitmap mask = Fuju.Tests.PathCoverage.ExactCoverage.Fill(path, new OutlineTransform(1, 0, 0, 1, 0, 0));
         int mx = x - mask.Left, my = y - mask.Top;
         return mx >= 0 && my >= 0 && mx < mask.Width && my < mask.Height ? mask.Coverage[my * mask.Width + mx] : 0;
     }
@@ -110,18 +110,17 @@ public sealed class EncodedPathTests
     }
 
     [TestMethod]
-    public void ALayeredIconReachesTheWindowThroughTheMaskCache()
+    public void ALayeredIconReachesTheWindowAsPiecesThatCompositeOver()
     {
         var outer = Square(2, 2, 14, 14, clockwise: true);
         var inner = Square(5, 5, 11, 11, clockwise: false);
         VectorPath layered = VectorPath.FromEncoded(Encode(1024, (255, outer), (255, inner)), 16);
         using var ui = Harness.Open(() => Stack(Icon(layered).Color(Color.Black)));
-        MonoSprite sprite = ui.Scene.MonoSprites[0];
-        Assert.AreEqual(new Rect(2, 2, 12, 12), sprite.Bounds);
-        TextureContents texture = ui.Renderer.GetTexture(sprite.Texture);
-        int At(int x, int y) => texture.Pixels[((int)sprite.Source.Y + y - 2) * texture.Size.Width + (int)sprite.Source.X + x - 2];
-        Assert.AreEqual(255, At(8, 8), "the overlap is filled in the atlas");
-        Assert.AreEqual(255, At(3, 3));
+        Assert.AreEqual(new Rect(2, 2, 12, 12), ui.Scene.PathFills[0].Bounds);
+        Assert.HasCount(2, ScenePaths.Pieces(ui.Scene, 0), "a piece per layer");
+        Image image = ui.Renderer.Capture();
+        Assert.AreEqual(0, image[8, 8].R, "the overlap is filled: opposite windings in two layers do not cancel");
+        Assert.AreEqual(0, image[3, 3].R);
     }
 
     [TestMethod]

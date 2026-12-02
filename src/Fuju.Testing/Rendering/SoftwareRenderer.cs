@@ -374,6 +374,8 @@ public sealed class SoftwareRenderer : IRenderer
     /// </summary>
     private void DrawScene(Target target, PixelSize size, Scene scene, Color clear, ReadOnlySpan<PixelRect> damage)
     {
+        if (!scene.PathFills.IsEmpty)
+            RasterizePaths(scene, size, damage);
         ReadOnlySpan<LayerInfo> layers = scene.Layers;
         var surface = new PxRect(0, 0, size.Width, size.Height);
         Rgba clearColor = Rgba.Premultiply(clear);
@@ -509,6 +511,12 @@ public sealed class SoftwareRenderer : IRenderer
                 case PrimitiveKind.Layer:
                     CheckRange(batch, scene.LayerComposites.Length);
                     DrawComposite(pass, batch.Start, scene);
+                    break;
+
+                case PrimitiveKind.Path:
+                    CheckRange(batch, scene.PathFills.Length);
+                    for (int f = batch.Start; f < batch.Start + batch.Count; f++)
+                        DrawPath(pass, scene.PathFills[f], f, scene);
                     break;
             }
         }
@@ -678,6 +686,179 @@ public sealed class SoftwareRenderer : IRenderer
                 pass.Target.Blend(x, y, new Rgba(sprite.Color.R * alpha, sprite.Color.G * alpha, sprite.Color.B * alpha, alpha));
             }
         }
+    }
+
+    // ---- Paths: the coverage pass of the GPU renderers, sample by sample, laid out by the same PathCoverageLayout. Each
+    // draw's points, already in texels of the coverage texture, are snapped to 1/256 of a texel as a rasteriser snaps them,
+    // and each of the four standard sample positions of 4x multisampling is inside a triangle by its edge functions in those
+    // fixed-point units, with the top-left rule for a sample on an edge. A triangle adds +1 or -1 to the samples it holds by
+    // its orientation, as the stencil's increment and decrement by facing do (an even-odd fill only needs the parity). Each
+    // piece then blends its alpha over the coverage of the samples it fills, stored in 8 bits as the multisampled target
+    // stores it, and the resolve averages the four and stores the mean in 8 bits. A path is then drawn like a monochrome
+    // sprite over every pixel its bounds touch, fetching the coverage texel of its layer at the pixel plus its offset.
+
+    private static ReadOnlySpan<int> SampleX => [96, 224, 32, 160];
+
+    private static ReadOnlySpan<int> SampleY => [32, 96, 160, 224];
+
+    private readonly PathCoverageLayout _pathLayout = new();
+    private int[] _winding = [];
+    private byte[] _sampleCoverage = [];
+    private byte[] _pathCoverage = [];
+    private int _pathCoverageWidth;
+    private int _pathCoverageHeight;
+
+    private void RasterizePaths(Scene scene, PixelSize size, ReadOnlySpan<PixelRect> damage)
+    {
+        PathCoverageLayout layout = _pathLayout;
+        layout.Build(scene, size, MaxTextureSize, damage);
+        int width = layout.Width, height = Math.Max(1, layout.Height), layers = Math.Max(1, layout.LayerCount);
+        _pathCoverageWidth = width;
+        _pathCoverageHeight = height;
+        if (_pathCoverage.Length < width * height * layers)
+            _pathCoverage = new byte[width * height * layers];
+        _pathCoverage.AsSpan(0, width * height * layers).Clear();
+
+        ReadOnlySpan<Point> vertices = layout.Vertices;
+        ReadOnlySpan<PathCoverageDraw> draws = layout.Draws;
+        int d = 0;
+        while (d < draws.Length)
+        {
+            // The draws of one path share its rectangle: its samples start cleared, and its pieces blend in turn.
+            PixelRect region = draws[d].Scissor;
+            int layer = draws[d].Layer;
+            int samples = region.Width * region.Height * 4;
+            if (_winding.Length < samples)
+            {
+                _winding = new int[samples];
+                _sampleCoverage = new byte[samples];
+            }
+
+            Span<int> winding = _winding.AsSpan(0, samples);
+            Span<byte> coverage = _sampleCoverage.AsSpan(0, samples);
+            coverage.Clear();
+            for (; d < draws.Length && draws[d].Scissor == region && draws[d].Layer == layer; d++)
+            {
+                PathCoverageDraw draw = draws[d];
+                winding.Clear();
+                long originX = (long)region.X << 8, originY = (long)region.Y << 8;
+                for (int v = draw.VertexStart; v + 2 < draw.VertexStart + draw.VertexCount; v += 3)
+                {
+                    Snap(vertices[v], out long ax, out long ay);
+                    Snap(vertices[v + 1], out long bx, out long by);
+                    Snap(vertices[v + 2], out long cx, out long cy);
+                    AddTriangle(winding, region.Width, region.Height, ax - originX, ay - originY, bx - originX, by - originY, cx - originX, cy - originY);
+                }
+
+                for (int i = 0; i < samples; i++)
+                {
+                    if (draw.EvenOdd ? (winding[i] & 1) == 0 : winding[i] == 0)
+                        continue;
+                    coverage[i] = Unorm8(draw.Alpha + coverage[i] / 255f * (1 - draw.Alpha));
+                }
+            }
+
+            for (int y = 0; y < region.Height; y++)
+            {
+                for (int x = 0; x < region.Width; x++)
+                {
+                    int s = (y * region.Width + x) * 4;
+                    float mean = (coverage[s] + coverage[s + 1] + coverage[s + 2] + coverage[s + 3]) / (4 * 255f);
+                    _pathCoverage[(layer * height + region.Y + y) * width + region.X + x] = Unorm8(mean);
+                }
+            }
+        }
+    }
+
+    private void DrawPath(in Pass pass, in PathFill path, int index, Scene scene)
+    {
+        ReadOnlySpan<ClipRect> clips = scene.Clips;
+        uint clipIndex = CheckedClip(path.Clip, clips.Length);
+        ref readonly ClipRect clip = ref clips[(int)clipIndex];
+        Rect b = Map(clip.Transform, path.Bounds);
+        // Every pixel the mapped bounds touch: a sample of a pixel whose centre lies outside them may be inside the path.
+        if (!Cover(pass, MathF.Floor(b.X), MathF.Floor(b.Y), MathF.Ceiling(b.X + b.Width), MathF.Ceiling(b.Y + b.Height), clip.Bounds,
+            out int x0, out int y0, out int x1, out int y1))
+            return;
+
+        Point offset = index < _pathLayout.PathCount ? _pathLayout.Offsets[index] : default;
+        int layer = index < _pathLayout.PathCount ? _pathLayout.Layers[index] : 0;
+        bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
+        int lastX = _pathCoverageWidth - 1, lastY = _pathCoverageHeight - 1;
+        for (int y = y0; y < y1; y++)
+        {
+            float py = pass.OriginY + y + 0.5f;
+            int texelY = layer * _pathCoverageHeight + (int)Math.Clamp(MathF.Floor(py + offset.Y), 0, lastY);
+            for (int x = x0; x < x1; x++)
+            {
+                float px = pass.OriginX + x + 0.5f;
+                int texelX = (int)Math.Clamp(MathF.Floor(px + offset.X), 0, lastX);
+                float alpha = path.Color.A * (_pathCoverage[texelY * _pathCoverageWidth + texelX] / 255f);
+                if (alpha == 0)
+                    continue;
+                if (rounded)
+                    alpha *= Shading.ClipCoverage(px, py, clip);
+                pass.Target.Blend(x, y, new Rgba(path.Color.R * alpha, path.Color.G * alpha, path.Color.B * alpha, alpha));
+            }
+        }
+    }
+
+    private static byte Unorm8(float value) => (byte)MathF.Floor(Math.Clamp(value, 0f, 1f) * 255 + 0.5f);
+
+    /// <summary>A point of the coverage texture in 1/256 of a texel.</summary>
+    private static void Snap(Point p, out long x, out long y)
+    {
+        x = (long)MathF.Round(p.X * 256);
+        y = (long)MathF.Round(p.Y * 256);
+    }
+
+    /// <summary>
+    /// Adds a triangle's winding, +1 or -1 by its orientation, to the samples of a region (<paramref name="width"/> by
+    /// <paramref name="height"/> texels from 0, the points in 1/256 of a texel) that it holds.
+    /// </summary>
+    private static void AddTriangle(Span<int> winding, int width, int height, long ax, long ay, long bx, long by, long cx, long cy)
+    {
+        long area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        if (area == 0)
+            return;
+        int sign = 1;
+        if (area < 0)
+        {
+            (bx, cx) = (cx, bx);
+            (by, cy) = (cy, by);
+            sign = -1;
+        }
+
+        int px0 = (int)Math.Max(0, Math.Min(Math.Min(ax, bx), cx) >> 8);
+        int py0 = (int)Math.Max(0, Math.Min(Math.Min(ay, by), cy) >> 8);
+        int px1 = (int)Math.Min(width - 1, Math.Max(Math.Max(ax, bx), cx) >> 8);
+        int py1 = (int)Math.Min(height - 1, Math.Max(Math.Max(ay, by), cy) >> 8);
+        ReadOnlySpan<int> sampleX = SampleX, sampleY = SampleY;
+        for (int y = py0; y <= py1; y++)
+        {
+            for (int x = px0; x <= px1; x++)
+            {
+                for (int s = 0; s < 4; s++)
+                {
+                    long sx = ((long)x << 8) + sampleX[s], sy = ((long)y << 8) + sampleY[s];
+                    if (Inside(ax, ay, bx, by, sx, sy) && Inside(bx, by, cx, cy, sx, sy) && Inside(cx, cy, ax, ay, sx, sy))
+                        winding[(y * width + x) * 4 + s] += sign;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a sample is on the inner side of an edge of a triangle whose edge functions are positive inside, counting a
+    /// sample exactly on it only for a top edge (horizontal, the inside below) or a left edge (the inside to its right).
+    /// </summary>
+    private static bool Inside(long x0, long y0, long x1, long y1, long px, long py)
+    {
+        long e = (x1 - x0) * (py - y0) - (y1 - y0) * (px - x0);
+        if (e != 0)
+            return e > 0;
+        long dy = y1 - y0;
+        return dy < 0 || (dy == 0 && x1 > x0);
     }
 
     private static void DrawShadow(in Pass pass, in ShadowPrimitive source, ReadOnlySpan<ClipRect> clips)

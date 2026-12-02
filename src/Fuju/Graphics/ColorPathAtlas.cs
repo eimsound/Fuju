@@ -10,6 +10,9 @@ namespace Fuju.Graphics;
 /// </summary>
 internal sealed class ColorPathAtlas : GlyphAtlas.IColorPathCache, IAtlasClient
 {
+    /// <summary>The number of positions per device pixel, along each axis, a colour path's origin is rasterised at.</summary>
+    public const int SubpixelSteps = 4;
+
     public const int PreferredPageSize = 1024;
     public const long DefaultBudgetBytes = 2L * 4 * PreferredPageSize * PreferredPageSize;
     private const int MaxScratchFloats = 256 * 256 * 4;
@@ -90,7 +93,7 @@ internal sealed class ColorPathAtlas : GlyphAtlas.IColorPathCache, IAtlasClient
         RasterizeCount++;
         float s = key.Scale;
         var transform = new OutlineTransform(key.Mirrored ? -s : s, 0, 0, s,
-            key.SubX / (float)PathMasks.SubpixelSteps, key.SubY / (float)PathMasks.SubpixelSteps);
+            key.SubX / (float)ColorPathAtlas.SubpixelSteps, key.SubY / (float)ColorPathAtlas.SubpixelSteps);
         ColorPathBitmap bitmap = ColorPathRasterizer.Rasterize(_rasterizer, key.Path, colorPath, transform, key.Window, _scratch);
         int width = bitmap.Width, height = bitmap.Height;
         if (width <= 0 || height <= 0)

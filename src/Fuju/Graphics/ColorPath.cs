@@ -47,8 +47,8 @@ internal sealed class ColorPath : VectorPath.IColorPath
         context.ComputePathPlacement(origin, scale, mirrorAxis, snap, out float s, out float pixelX, out float pixelY, out int subX, out int subY);
         bool mirrored = !float.IsNaN(mirrorAxis);
         ColorPathAtlas cache = context.GetColorPaths();
-        float originX = pixelX + subX / (float)PathMasks.SubpixelSteps;
-        float originY = pixelY + subY / (float)PathMasks.SubpixelSteps;
+        float originX = pixelX + subX / (float)ColorPathAtlas.SubpixelSteps;
+        float originY = pixelY + subY / (float)ColorPathAtlas.SubpixelSteps;
         float reach = MaxShadowReach * s;
         if (!context.TryGetOversizedBounds(path.Bounds, s, default, originX, originY, mirrored,
             int.MaxValue, out bool skipDraw, out int visLeft, out int visTop, out int visRight, out int visBottom, out int maxTile, reach))

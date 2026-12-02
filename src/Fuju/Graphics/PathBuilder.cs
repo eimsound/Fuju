@@ -283,12 +283,6 @@ public sealed class PathBuilder
     /// <summary>The coordinates as <see cref="ToPath"/> would take them.</summary>
     internal ReadOnlySpan<float> Coordinates => _points.AsSpan(0, _pendingMove ? _pointCount - 2 : _pointCount);
 
-    /// <summary>
-    /// The masks this builder was last painted into, kept and redrawn in place when it is painted again (see
-    /// <see cref="Graphics.PaintContext.FillPath(PathBuilder, Point, float, Color)"/>); created by the first such paint.
-    /// </summary>
-    internal Graphics.BuilderMasks? Masks { get; set; }
-
     /// <summary>Starts a contour at the current point if none is open.</summary>
     private void Begin()
     {

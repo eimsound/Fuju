@@ -17,7 +17,7 @@ namespace Fuju.Web.Graphics.WebGpu;
 /// only into offscreen targets through <see cref="RenderToPixels"/>.
 /// </para>
 /// <para>
-/// Each frame writes the scene's seven arrays into storage buffers with <c>wgpuQueueWriteBuffer</c> and issues one
+/// Each frame writes the scene's eight arrays into storage buffers with <c>wgpuQueueWriteBuffer</c> and issues one
 /// instanced draw per batch. The buffers grow to the next power of two when a scene needs more and are reused
 /// otherwise, and every descriptor lives on the stack, so after warm-up a frame allocates no managed memory. The
 /// browser presents the canvas when the animation frame callback returns; nothing calls <c>wgpuSurfacePresent</c>.
@@ -38,6 +38,11 @@ namespace Fuju.Web.Graphics.WebGpu;
 /// the bytes are exact.
 /// </para>
 /// <para>
+/// <b>Paths</b> follow <c>shaders/metal/PORTING.md</c>: before the frame's other passes, a coverage pass per layer of
+/// an R8 array texture fills each path's pieces with four samples per pixel through the stencil
+/// (<c>WebGpuRenderer.Paths.cs</c>); the path batches then read that texture in the scene's order.
+/// </para>
+/// <para>
 /// <b>Mipmaps.</b> WebGPU has no mipmap generation: after each update of a mipmapped texture, each level is drawn
 /// from the one above with <c>downsample_fragment</c> (a 2 x 2 box).
 /// </para>
@@ -47,7 +52,7 @@ namespace Fuju.Web.Graphics.WebGpu;
 /// via <see cref="Fuju.Platform.IWindowEvents.OnRendererReset"/> so atlases are uploaded again.
 /// </para>
 /// </remarks>
-internal sealed unsafe class WebGpuRenderer : IRenderer
+internal sealed unsafe partial class WebGpuRenderer : IRenderer
 {
     private const int MinimumElements = 256;
 
@@ -526,6 +531,7 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         _underlines = CreateInstanceBuffer(MinimumElements, Shaders.UnderlineStride);
         _polySprites = CreateInstanceBuffer(MinimumElements, Shaders.PolySpriteStride);
         _composites = CreateInstanceBuffer(MinimumElements, Shaders.CompositeStride);
+        _paths = CreateInstanceBuffer(MinimumElements, Shaders.PathStride);
         EnsureRing(ref _passUniforms, 8, PassSlot);
         EnsureRing(ref _compositeUniforms, 4, CompositeSlot);
         EnsureRing(ref _blurUniforms, 8, BlurSlot);
@@ -639,8 +645,8 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
     {
         if (!_sceneGroup.IsNull)
             wgpuBindGroupRelease(_sceneGroup);
-        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[8];
-        for (int i = 0; i < 8; i++)
+        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[9];
+        for (int i = 0; i < 9; i++)
         {
             entries[i] = default;
             entries[i].Binding = (uint)i;
@@ -655,9 +661,10 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         entries[5].Buffer = _underlines.Buffer;
         entries[6].Buffer = _polySprites.Buffer;
         entries[7].Buffer = _composites.Buffer;
+        entries[8].Buffer = _paths.Buffer;
         WGPUBindGroupDescriptor descriptor = default;
         descriptor.Layout = _gpu.SceneLayout;
-        descriptor.EntryCount = 8;
+        descriptor.EntryCount = 9;
         descriptor.Entries = entries;
         _sceneGroup = wgpuDeviceCreateBindGroup(_gpu.Device, &descriptor);
     }
@@ -938,6 +945,7 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         ReleaseBuffer(ref _polySprites.Buffer);
         ReleaseBuffer(ref _composites.Buffer);
         _quads = _sprites = _clips = _shadows = _underlines = _polySprites = _composites = default;
+        ReleasePathObjects();
         ReleaseBuffer(ref _passUniforms.Buffer);
         ReleaseBuffer(ref _compositeUniforms.Buffer);
         ReleaseBuffer(ref _blurUniforms.Buffer);
@@ -994,8 +1002,8 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
         ReadOnlySpan<LayerInfo> layers = scene.Layers;
         int compositeCount = scene.LayerComposites.Length;
 
-        // Every pass, composite and blur pass of this frame has its own uniform slot.
-        bool grown = EnsureRing(ref _passUniforms, layers.Length + 2, PassSlot);
+        // Every pass, composite and blur pass of this frame has its own uniform slot; the coverage passes of paths share one.
+        bool grown = EnsureRing(ref _passUniforms, layers.Length + 3, PassSlot);
         EnsureRing(ref _compositeUniforms, compositeCount + 1, CompositeSlot);
         EnsureRing(ref _blurUniforms, compositeCount * 3 + 2, BlurSlot);
         if (batches.Length > 0)
@@ -1007,9 +1015,12 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
             grown |= Upload(ref _underlines, MemoryMarshal.AsBytes(scene.Underlines), scene.Underlines.Length, Shaders.UnderlineStride);
             grown |= Upload(ref _polySprites, MemoryMarshal.AsBytes(scene.PolySprites), scene.PolySprites.Length, Shaders.PolySpriteStride);
             grown |= Upload(ref _composites, MemoryMarshal.AsBytes(scene.LayerComposites), compositeCount, Shaders.CompositeStride);
+            grown |= UploadPaths(scene, size);
         }
         if (grown)
             CreateSceneGroup();
+        if (batches.Length > 0 && !scene.PathFills.IsEmpty)
+            EncodePaths(encoder, scene);
 
         var surface = new PixelRect(0, 0, size.Width, size.Height);
         if (layers.Length <= 1)
@@ -1149,6 +1160,18 @@ internal sealed unsafe class WebGpuRenderer : IRenderer
                 case PrimitiveKind.Underline:
                     TextureTable.CheckRange(batch, scene.Underlines.Length);
                     next = _gpu.UnderlinePipeline;
+                    break;
+
+                case PrimitiveKind.Path:
+                    TextureTable.CheckRange(batch, scene.PathFills.Length);
+                    if (_pathGroup.IsNull)
+                        continue;
+                    if (_pathGroup.Handle != boundGroup.Handle)
+                    {
+                        wgpuRenderPassEncoderSetBindGroup(pass, 1, _pathGroup, 0, null);
+                        boundGroup = _pathGroup;
+                    }
+                    next = _gpu.PathPipeline;
                     break;
 
                 case PrimitiveKind.Layer:

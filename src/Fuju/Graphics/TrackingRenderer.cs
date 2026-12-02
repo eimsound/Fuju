@@ -8,9 +8,9 @@ namespace Fuju.Graphics;
 /// Creating, importing, replacing and destroying a texture count as changing all of it: a renderer may hand a destroyed
 /// texture's number to the next texture it creates, which a sprite of the last frame would otherwise seem to still draw.
 /// <para>
-/// With <c>exclusive</c>, the changes are the glyph atlas's: a glyph, path or mask written where nothing the last scene
-/// draws samples (its slots are only evicted when no sprite of that scene draws them), or a path builder's mask redrawn
-/// by the one node that paints it. Only sprites painted in the same frame can sample them, which lets a patched frame
+/// With <c>exclusive</c>, the changes are the glyph atlas's: a glyph or colour path written where nothing the last scene
+/// draws samples (its slots are only evicted when no sprite of that scene draws them). Only sprites painted in the same
+/// frame can sample them, which lets a patched frame
 /// (<see cref="DamageTracker.ComputePatched"/>) look at those alone.
 /// </para>
 /// </remarks>

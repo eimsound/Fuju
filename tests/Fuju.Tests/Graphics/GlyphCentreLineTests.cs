@@ -36,8 +36,8 @@ public sealed class GlyphCentreLineTests
     {
         var rasterizer = new OutlineRasterizer();
         var transform = new OutlineTransform(deviceScale, 0, 0, deviceScale, 0, 0);
-        GlyphBitmap a = PathMasks.RasterizeFill(rasterizer, expected, transform, null);
-        GlyphBitmap b = PathMasks.RasterizeFill(rasterizer, actual, transform, null);
+        GlyphBitmap a = Fuju.Tests.PathCoverage.ExactCoverage.Fill(rasterizer, expected, transform);
+        GlyphBitmap b = Fuju.Tests.PathCoverage.ExactCoverage.Fill(rasterizer, actual, transform);
         int left = Math.Min(a.Left, b.Left), top = Math.Min(a.Top, b.Top);
         int right = Math.Max(a.Left + a.Width, b.Left + b.Width), bottom = Math.Max(a.Top + a.Height, b.Top + b.Height);
         int worst = 0;

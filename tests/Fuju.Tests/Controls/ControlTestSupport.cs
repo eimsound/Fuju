@@ -108,7 +108,7 @@ internal static class ControlTestSupport
     }
 
     /// <summary>Everything a renderer reads from a scene, copied.</summary>
-    internal sealed class Snapshot(Quad[] quads, MonoSprite[] sprites, ShadowPrimitive[] shadows, LayerComposite[] composites, Rect[] clips, Batch[] batches, LayerInfo[] layers)
+    internal sealed class Snapshot(Quad[] quads, MonoSprite[] sprites, ShadowPrimitive[] shadows, LayerComposite[] composites, Rect[] clips, Batch[] batches, LayerInfo[] layers, string paths)
     {
         public static Snapshot Of(Scene scene)
         {
@@ -116,13 +116,14 @@ internal static class ControlTestSupport
             for (int i = 0; i < clips.Length; i++)
                 clips[i] = scene.Clips[i].Bounds;
             return new(scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.Shadows.ToArray(), scene.LayerComposites.ToArray(),
-                clips, scene.Batches.ToArray(), scene.Layers.ToArray());
+                clips, scene.Batches.ToArray(), scene.Layers.ToArray(), ScenePaths.Describe(scene));
         }
 
         public void AssertSameAs(Snapshot other, string what)
         {
             CollectionAssert.AreEqual(other.Quads, quads, what + ": quads");
             CollectionAssert.AreEqual(other.Sprites, sprites, what + ": sprites");
+            Assert.AreEqual(other.Paths, paths, what + ": paths");
             CollectionAssert.AreEqual(other.Shadows, shadows, what + ": shadows");
             CollectionAssert.AreEqual(other.Composites, composites, what + ": composites");
             CollectionAssert.AreEqual(other.Clips, clips, what + ": clips");
@@ -133,6 +134,8 @@ internal static class ControlTestSupport
         private Quad[] Quads => quads;
 
         private MonoSprite[] Sprites => sprites;
+
+        private string Paths => paths;
 
         private ShadowPrimitive[] Shadows => shadows;
 

@@ -62,16 +62,36 @@ internal static class MTL
     public const nuint PixelFormatR8Unorm = 10;
     public const nuint PixelFormatRGBA8Unorm = 70;
     public const nuint PixelFormatBGRA8Unorm = 80;
+    public const nuint PixelFormatStencil8 = 253;
+
+    public const nuint TextureType2DArray = 3;
+    public const nuint TextureType2DMultisample = 4;
 
     public const nuint BlendFactorOne = 1;
+    public const nuint BlendFactorOneMinusSourceColor = 3;
     public const nuint BlendFactorOneMinusSourceAlpha = 5;
+
+    public const nuint ColorWriteMaskNone = 0;
+
+    public const nuint CompareFunctionNotEqual = 5;
+    public const nuint CompareFunctionAlways = 7;
+
+    public const nuint StencilOperationKeep = 0;
+    public const nuint StencilOperationZero = 1;
+    public const nuint StencilOperationInvert = 5;
+    public const nuint StencilOperationIncrementWrap = 6;
+    public const nuint StencilOperationDecrementWrap = 7;
+
+    public const nuint PrimitiveTypeTriangle = 3;
 
     public const nuint PrimitiveTypeTriangleStrip = 4;
 
     public const nuint LoadActionDontCare = 0;
     public const nuint LoadActionLoad = 1;
     public const nuint LoadActionClear = 2;
+    public const nuint StoreActionDontCare = 0;
     public const nuint StoreActionStore = 1;
+    public const nuint StoreActionMultisampleResolve = 2;
 
     public const nuint StorageModeShared = 0;
     public const nuint StorageModePrivate = 2;

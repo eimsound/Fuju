@@ -125,33 +125,29 @@ public sealed class ProgressTests
     [DataRow(1f, 32f)]
     [DataRow(2f, 32f)]
     [DataRow(2f, 200f)]
-    public void AnIndeterminateRingStrokesItsArcAndLoopsWithoutAllocatingOrGrowingTheAtlas(float scale, float size)
+    public void AnIndeterminateRingStrokesItsArcAndLoopsWithoutAllocating(float scale, float size)
     {
         ProgressRingNode ring = null!;
         using var ui = Harness.Open(() => Column(ring = ProgressRing().Width(size).Height(size)).Padding(10), 400, 300, scale, 8192, settle: false);
         Assert.AreEqual(new Size(size, size), ring.Size);
         Step(ui, 20);
-        MonoSprite arc = ui.Scene.MonoSprites.ToArray().Single();
-        Assert.IsLessThanOrEqualTo(MathF.Ceiling(2 * (0.4375f + 0.09375f / 2) * size * scale) + 1, Ink(ui, arc).Width, "inside the ring's outer edge, 31 of 32");
+        Assert.AreEqual(1, ui.Scene.PathFills.Length);
+        PathFill arc = ui.Scene.PathFills[0];
+        Assert.IsLessThanOrEqualTo(MathF.Ceiling(2 * (0.4375f + 0.09375f / 2) * size * scale) + 1, Ink(ui).Width, "inside the ring's outer edge, 31 of 32");
         AssertColor(Light(FluentColors.AccentFillColorDefault), arc.Color);
 
-        // The arc's mask covers the whole ring wherever the arc is, so that each frame writes one sprite in place (its slot
-        // redrawn, which Ink reads as it is now).
-        Rect ink = Ink(ui, arc);
+        // The arc's bounds cover the whole ring wherever the arc is, so that each frame writes one path in place.
+        Rect ink = Ink(ui);
         Step(ui, 7);
-        Assert.AreEqual(arc.Bounds, ui.Scene.MonoSprites[0].Bounds);
-        Assert.AreEqual(arc.Source, ui.Scene.MonoSprites[0].Source);
-        Assert.AreNotEqual(ink, Ink(ui, ui.Scene.MonoSprites[0]), "the arc turned inside it");
+        Assert.AreEqual(arc.Bounds, ui.Scene.PathFills[0].Bounds);
+        Assert.AreNotEqual(ink, Ink(ui), "the arc turned inside it");
         AssertSameAsFullRepaint(ui, "a ring frame");
 
-        // One cycle (2 s, 125 frames) grows the arc's atlas slot to its largest and calls every site once (under Native
-        // AOT an interface call site allocates its cache on first use): the steady state starts after it. The next
-        // cycle is measured.
+        // One cycle (2 s, 125 frames) grows the arrays the arc is made in to their largest and calls every site once
+        // (under Native AOT an interface call site allocates its cache on first use): the steady state starts after it.
+        // The next cycle is measured.
         Step(ui, 125);
-        Fuju.Graphics.AtlasAllocator atlas = ui.Host.Atlas!.Allocator;
-        (long Bytes, int Pages, int Slots) before = (atlas.Bytes, atlas.PageCount, atlas.LiveSlots);
         Assert.AreEqual(0, Allocations(() => Step(ui, 125), warmups: 0), "a whole cycle of an indeterminate ring allocates nothing");
-        Assert.AreEqual(before, (atlas.Bytes, atlas.PageCount, atlas.LiveSlots), "and keeps the same atlas space");
         AssertSameAsFullRepaint(ui, "a ring frame later");
     }
 
@@ -161,39 +157,21 @@ public sealed class ProgressTests
         // The arc, an outline of the stroke filled, covers the pixels the same arc as a path stroked with round caps covers.
         ProgressRingNode ring = null!;
         using var ui = Harness.Open(() => Column(ring = ProgressRing(() => 30)), scale: 2);
-        MonoSprite arc = ui.Scene.MonoSprites.ToArray().Single();
+        Assert.AreEqual(1, ui.Scene.PathFills.Length);
         float radius = 0.4425f * 32, stroke = 0.083f * 32;
         VectorPath path = new PathBuilder().AddArc(default, radius, -90, 0.3f * 360).ToPath();
         Point centre = new(ring.Position.X + 16, ring.Position.Y + 16);
         using var reference = Harness.Open(() => new Fuju.Tests.Graphics.PrimitivePaintTests.Canvas(64, 64, c =>
             c.StrokePath(path, centre, 1, Color.Black, stroke, StrokeJoin.Round, StrokeCap.Round)), scale: 2);
-        Rect expected = Ink(reference, reference.Scene.MonoSprites[0]), ink = Ink(ui, arc);
+        Rect expected = Ink(reference), ink = Ink(ui);
         Assert.AreEqual(expected.X, ink.X, 1);
         Assert.AreEqual(expected.Y, ink.Y, 1);
         Assert.AreEqual(expected.Right, ink.Right, 1);
         Assert.AreEqual(expected.Bottom, ink.Bottom, 1);
     }
 
-    /// <summary>Where a monochrome sprite's mask has any coverage, in device pixels.</summary>
-    private static Rect Ink(Harness ui, MonoSprite sprite)
-    {
-        TextureContents texture = ui.Renderer.GetTexture(sprite.Texture);
-        int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
-        for (int y = 0; y < (int)sprite.Source.Height; y++)
-        {
-            for (int x = 0; x < (int)sprite.Source.Width; x++)
-            {
-                if (texture.Pixels[(((int)sprite.Source.Y + y) * texture.Size.Width) + (int)sprite.Source.X + x] == 0)
-                    continue;
-                left = Math.Min(left, x);
-                top = Math.Min(top, y);
-                right = Math.Max(right, x + 1);
-                bottom = Math.Max(bottom, y + 1);
-            }
-        }
-
-        return right < left ? default : new Rect(sprite.Bounds.X + left, sprite.Bounds.Y + top, right - left, bottom - top);
-    }
+    /// <summary>What the triangles of a scene's first path cover, in device pixels.</summary>
+    private static Rect Ink(Harness ui) => ScenePaths.Ink(ui.Scene, 0);
 
     [TestMethod]
     public void ADeterminateRingSweepsUpLinearlyAndJumpsDown()
@@ -215,7 +193,7 @@ public sealed class ProgressTests
     {
         AppTheme.Mode = ThemeMode.HighContrast;
         using var ui = Harness.Open(() => Column(ProgressRing(() => 50)));
-        Assert.HasCount(2, ui.Scene.MonoSprites.ToArray());
-        AssertColor(ui.Host.Theme.HighContrastColors.ButtonFace, ui.Scene.MonoSprites[0].Color);
+        Assert.HasCount(2, ui.Scene.PathFills.ToArray());
+        AssertColor(ui.Host.Theme.HighContrastColors.ButtonFace, ui.Scene.PathFills[0].Color);
     }
 }

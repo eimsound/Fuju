@@ -23,10 +23,12 @@ internal static class Iids
 internal static class D3D
 {
     public const uint DXGI_FORMAT_UNKNOWN = 0;
+    public const uint DXGI_FORMAT_R32G32_FLOAT = 16;
     public const uint DXGI_FORMAT_R32_UINT = 42;
     public const uint DXGI_FORMAT_R8G8B8A8_UNORM = 28;
     public const uint DXGI_FORMAT_R8_UNORM = 61;
     public const uint DXGI_FORMAT_B8G8R8A8_UNORM = 87;
+    public const uint DXGI_FORMAT_D24_UNORM_S8_UINT = 45;
 
     public const uint DXGI_USAGE_RENDER_TARGET_OUTPUT = 0x20;
     public const uint DXGI_USAGE_SHADER_INPUT = 0x10;
@@ -61,6 +63,7 @@ internal static class D3D
     public const uint D3D11_BIND_CONSTANT_BUFFER = 0x4;
     public const uint D3D11_BIND_SHADER_RESOURCE = 0x8;
     public const uint D3D11_BIND_RENDER_TARGET = 0x20;
+    public const uint D3D11_BIND_DEPTH_STENCIL = 0x40;
     public const uint D3D11_CPU_ACCESS_WRITE = 0x10000;
     public const uint D3D11_CPU_ACCESS_READ = 0x20000;
     public const uint D3D11_RESOURCE_MISC_BUFFER_STRUCTURED = 0x40;
@@ -70,17 +73,35 @@ internal static class D3D
     public const uint D3D11_COMPARISON_NEVER = 1;
     public const float D3D11_FLOAT32_MAX = 3.402823466e+38f;
     public const uint D3D11_SRV_DIMENSION_BUFFER = 1;
+    public const uint D3D11_SRV_DIMENSION_TEXTURE2DARRAY = 5;
+
+    /// <summary>The standard sample positions of a multisampled texture, the same on every adapter (quality 0 is the vendor's).</summary>
+    public const uint D3D11_STANDARD_MULTISAMPLE_PATTERN = 0xffffffff;
     public const uint D3D11_MAP_READ = 1;
     public const uint D3D11_MAP_WRITE_DISCARD = 4;
+    public const uint D3D11_INPUT_PER_VERTEX_DATA = 0;
     public const uint D3D11_INPUT_PER_INSTANCE_DATA = 1;
 
+    public const uint D3D11_BLEND_ZERO = 1;
     public const uint D3D11_BLEND_ONE = 2;
+    public const uint D3D11_BLEND_INV_SRC_COLOR = 4;
     public const uint D3D11_BLEND_INV_SRC_ALPHA = 6;
     public const uint D3D11_BLEND_OP_ADD = 1;
     public const byte D3D11_COLOR_WRITE_ENABLE_ALL = 0xF;
     public const uint D3D11_FILL_SOLID = 3;
     public const uint D3D11_CULL_NONE = 1;
+    public const uint D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST = 4;
     public const uint D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP = 5;
+
+    public const uint D3D11_COMPARISON_NOT_EQUAL = 6;
+    public const uint D3D11_COMPARISON_ALWAYS = 8;
+    public const uint D3D11_DEPTH_WRITE_MASK_ZERO = 0;
+    public const uint D3D11_STENCIL_OP_KEEP = 1;
+    public const uint D3D11_STENCIL_OP_ZERO = 2;
+    public const uint D3D11_STENCIL_OP_INVERT = 6;
+    public const uint D3D11_STENCIL_OP_INCR = 7;
+    public const uint D3D11_STENCIL_OP_DECR = 8;
+    public const uint D3D11_CLEAR_STENCIL = 0x2;
 
     /// <summary><c>D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION</c>: the largest 2D texture at feature level 11.</summary>
     public const int D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION = 16384;
@@ -170,18 +191,20 @@ internal struct D3D11_TEXTURE2D_DESC
 }
 
 /// <summary>
-/// <c>D3D11_SHADER_RESOURCE_VIEW_DESC</c> with the <c>Buffer</c> member of its union. The union is
-/// 16 bytes (its largest members hold four UINTs).
+/// <c>D3D11_SHADER_RESOURCE_VIEW_DESC</c> with the <c>Buffer</c> and <c>Texture2DArray</c> members of its union. The
+/// union is 16 bytes (its largest members hold four UINTs).
 /// </summary>
-[StructLayout(LayoutKind.Sequential)]
+[StructLayout(LayoutKind.Explicit, Size = 24)]
 internal struct D3D11_SHADER_RESOURCE_VIEW_DESC
 {
-    public uint Format;
-    public uint ViewDimension;
-    public uint BufferFirstElement;
-    public uint BufferNumElements;
-    private uint _union2;
-    private uint _union3;
+    [FieldOffset(0)] public uint Format;
+    [FieldOffset(4)] public uint ViewDimension;
+    [FieldOffset(8)] public uint BufferFirstElement;
+    [FieldOffset(12)] public uint BufferNumElements;
+    [FieldOffset(8)] public uint Texture2DArrayMostDetailedMip;
+    [FieldOffset(12)] public uint Texture2DArrayMipLevels;
+    [FieldOffset(16)] public uint Texture2DArrayFirstArraySlice;
+    [FieldOffset(20)] public uint Texture2DArrayArraySize;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -256,6 +279,28 @@ internal struct D3D11_RASTERIZER_DESC
     public int ScissorEnable;
     public int MultisampleEnable;
     public int AntialiasedLineEnable;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3D11_DEPTH_STENCILOP_DESC
+{
+    public uint StencilFailOp;
+    public uint StencilDepthFailOp;
+    public uint StencilPassOp;
+    public uint StencilFunc;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3D11_DEPTH_STENCIL_DESC
+{
+    public int DepthEnable;
+    public uint DepthWriteMask;
+    public uint DepthFunc;
+    public int StencilEnable;
+    public byte StencilReadMask;
+    public byte StencilWriteMask;
+    public D3D11_DEPTH_STENCILOP_DESC FrontFace;
+    public D3D11_DEPTH_STENCILOP_DESC BackFace;
 }
 
 [StructLayout(LayoutKind.Sequential)]

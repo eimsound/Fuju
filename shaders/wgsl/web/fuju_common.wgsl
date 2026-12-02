@@ -15,7 +15,8 @@
 // One instanced pipeline per primitive kind. There is no vertex buffer: each instance is a quad drawn as a
 // four-vertex triangle strip whose corners come from the vertex index. instance_index already includes the
 // draw's first instance (WebGPU adds it; naga's GLSL adds the uniform naga_vs_first_instance), so it is the
-// primitive's index in the scene's array.
+// primitive's index in the scene's array. Only the coverage pass of paths reads a vertex buffer: the points of
+// their triangles.
 //
 // Coordinates are device pixels with the origin at the top-left of the target. Colours arrive as
 // straight-alpha values in the sRGB transfer curve; the fragment stages output premultiplied colour and
@@ -131,6 +132,20 @@ struct LayerComposite {
     reserved1: u32,
 }
 
+// A path (see "Paths" below). The scene holds vertex_start where coverage_layer is and zero in coverage_offset;
+// the renderer's copy holds what PathCoverageLayout.WriteOffsets writes there.
+struct PathFill {
+    order: u32,
+    clip: u32,
+    piece_count: u32,
+    reserved0: u32,           // the layer index in C#
+    bounds: vec4<f32>,        // x, y, width, height: holds every triangle
+    color: vec4<f32>,         // straight alpha
+    piece_start: u32,
+    coverage_layer: u32,      // the layer of the coverage texture holding the path
+    coverage_offset: vec2<f32>, // from a target pixel to its coverage texel
+}
+
 // Per-pass values, mirrored by Uniforms in src/Fuju.Web/Graphics/Shaders.cs. A pass draws into a target that
 // covers the rectangle (origin, viewport) of window device pixels: the whole surface, or a layer's texture.
 struct Uniforms {
@@ -167,6 +182,8 @@ struct CompositeUniforms {
 @group(1) @binding(3) var layer_content: texture_2d<f32>;
 @group(1) @binding(4) var backdrop: texture_2d<f32>;
 @group(1) @binding(5) var<uniform> composite_uniforms: CompositeUniforms;
+// The coverage of a frame's paths, one rectangle per path, in the layers of an array texture (see "Paths").
+@group(1) @binding(6) var coverage: texture_2d_array<f32>;
 
 // A pixel whose centre lies this far inside an edge is fully covered; one this far outside is not covered
 // at all. Between the two, coverage is linear in the signed distance, which is exact for a straight edge
@@ -846,4 +863,91 @@ fn composite_fragment(input: CompositeVaryings) -> @location(0) vec4<f32> {
         coverage *= clip_coverage(p, read_clip(input.rounded_clip));
     }
     return color * coverage;
+}
+
+// ---- Paths -----------------------------------------------------------------------------------------
+//
+// A path is drawn in two passes, as in Fuju.metal. First the renderer gives each path of the frame a rectangle of
+// its coverage texture (where the path can be seen, whole pixels) in a layer of the texture and maps its triangles
+// there on the CPU (PathCoverageLayout); a pass per layer over a 4x multisampled R8 target with an 8-bit stencil
+// then fills each piece of each path inside its rectangle (the scissor): its triangles into the stencil,
+// incrementing and decrementing by facing for the non-zero rule or inverting for the even-odd rule, with no colour
+// written (path_coverage_vertex, path_stencil_fragment); then a quad over the rectangle where the stencil is not
+// zero writes the piece's alpha over what the pieces before it wrote and zeroes the stencil for the next piece
+// (path_cover_vertex, path_cover_fragment). The pass resolves into its layer of the coverage texture: the mean of
+// each pixel's four samples. Then, in the scene's order, each path is drawn like a monochrome sprite over every
+// pixel its bounds touch, its coverage fetched texel for texel from coverage_layer at the pixel plus
+// coverage_offset (path_vertex, path_fragment).
+//
+// Where Fuju.metal passes the piece's alpha in PathUniforms, the web renderers set it as the blend constant:
+// path_cover_fragment writes 1 and the pipeline blends with (Constant, OneMinusConstant), which is the same
+// alpha + coverage (1 - alpha) without a uniform slot per piece. The coverage pass's target size is the pass's
+// Uniforms.viewport, with origin zero.
+
+// The triangles' points, in texels of the coverage target. The WebGL 2 renderer passes a negative viewport
+// height and an origin at the bottom (see WebGlRenderer.DrawPaths), so that GL stores the target's rows in the
+// order WebGPU does and path_fragment reads both alike.
+@vertex
+fn path_coverage_vertex(@location(0) position: vec2<f32>) -> @builtin(position) vec4<f32> {
+    return to_clip_space(position);
+}
+
+// Writes nothing: the pipeline's colour write mask is empty, and only the stencil changes.
+@fragment
+fn path_stencil_fragment() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0);
+}
+
+// The whole target; the scissor rectangle keeps the quad to one path's rectangle.
+@vertex
+fn path_cover_vertex(@builtin(vertex_index) vertex_id: u32) -> @builtin(position) vec4<f32> {
+    return vec4<f32>(unit_corner(vertex_id) * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
+}
+
+// One, scaled by the blend constant (the piece's alpha).
+@fragment
+fn path_cover_fragment() -> @location(0) vec4<f32> {
+    return vec4<f32>(1.0);
+}
+
+struct PathVaryings {
+    @builtin(position) position: vec4<f32>,
+    @location(0) pixel: vec2<f32>,
+    // The coverage texel of this position.
+    @location(1) texel: vec2<f32>,
+    @location(2) @interpolate(flat) path: u32,
+    @location(3) @interpolate(flat) rounded_clip: u32,
+}
+
+@vertex
+fn path_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance: u32) -> PathVaryings {
+    let path = read_path(instance);
+    let clip_index = checked_clip(path.clip);
+    let clip = read_clip(clip_index);
+    let bounds = map_rect(path.bounds, clip.transform);
+
+    // Every pixel the bounds touch: a sample of a pixel whose centre lies outside them may still be inside a triangle.
+    let lo = floor(bounds.xy);
+    let hi = ceil(bounds.xy + bounds.zw);
+    let position = clamp_corner(vertex_id, lo, hi, clip.bounds);
+
+    var output: PathVaryings;
+    output.position = to_clip_space(position);
+    output.pixel = position;
+    output.texel = position + path.coverage_offset;
+    output.path = instance;
+    output.rounded_clip = select(0u, clip_index, any(clip.corner_radii != vec4<f32>(0.0)));
+    return output;
+}
+
+@fragment
+fn path_fragment(input: PathVaryings) -> @location(0) vec4<f32> {
+    let path = read_path(input.path);
+    let last = vec2<f32>(textureDimensions(coverage, 0)) - 1.0;
+    let layer = min(path.coverage_layer, textureNumLayers(coverage) - 1u);
+    var alpha = path.color.a * textureLoad(coverage, vec2<i32>(clamp(floor(input.texel), vec2<f32>(0.0), last)), layer, 0).r;
+    if (input.rounded_clip != 0u) {
+        alpha *= clip_coverage(input.pixel, read_clip(input.rounded_clip));
+    }
+    return vec4<f32>(path.color.rgb * alpha, alpha);
 }

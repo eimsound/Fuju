@@ -227,9 +227,10 @@ public sealed class ContainerTests
 
         // At rest it is ChevronUp as an icon draws it.
         using var reference = Harness.Open(() => Column(Icon(Glyphs.ChevronUp).Width(12).Height(12)), scale: 2);
-        MonoSprite icon = reference.Scene.MonoSprites[0];
-        MonoSprite drawn = ui.Scene.MonoSprites.ToArray().Single(s => s.Bounds.Width == icon.Bounds.Width && s.Bounds.Height == icon.Bounds.Height && s.Color == ui.Host.Theme.Get(FluentColors.TextFillColorPrimary));
-        Assert.AreEqual(icon.Source.Size, drawn.Source.Size);
+        PathFill icon = reference.Scene.PathFills[0];
+        int drawn = Enumerable.Range(0, ui.Scene.PathFills.Length).Single(i => ui.Scene.PathFills[i].Color == ui.Host.Theme.Get(FluentColors.TextFillColorPrimary));
+        Assert.AreEqual(icon.Bounds.Size, ui.Scene.PathFills[drawn].Bounds.Size);
+        CollectionAssert.AreEqual(ScenePaths.Points(reference.Scene, 0), ScenePaths.Points(ui.Scene, drawn));
 
         // Collapsed from code: the nudge first, then the same flip, 483 ms (NormalOnToNormalOff).
         ui.Window.Move(1000, 1000);

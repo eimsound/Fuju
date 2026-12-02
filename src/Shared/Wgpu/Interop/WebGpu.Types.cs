@@ -89,7 +89,15 @@ internal enum WGPUFilterMode : uint { Undefined = 0, Nearest = 1, Linear = 2 }
 
 internal enum WGPUMipmapFilterMode : uint { Undefined = 0, Nearest = 1, Linear = 2 }
 
-internal enum WGPUCompareFunction : uint { Undefined = 0 }
+internal enum WGPUCompareFunction : uint { Undefined = 0, NotEqual = 6, Always = 8 }
+
+internal enum WGPUStencilOperation : uint { Undefined = 0, Keep = 1, Zero = 2, Invert = 4, IncrementWrap = 7, DecrementWrap = 8 }
+
+internal enum WGPUOptionalBool : uint { False = 0, True = 1, Undefined = 2 }
+
+internal enum WGPUVertexFormat : uint { Float32x2 = 0x1D }
+
+internal enum WGPUVertexStepMode : uint { Undefined = 0, Vertex = 1 }
 
 internal enum WGPUTextureAspect : uint { Undefined = 0, All = 1, StencilOnly = 2, DepthOnly = 3 }
 
@@ -103,6 +111,7 @@ internal enum WGPUTextureFormat : uint
     BGRA8Unorm = 0x1B,
     BGRA8UnormSrgb = 0x1C,
     RGBA32Uint = 0x2A,
+    Stencil8 = 0x2C,
 }
 
 internal enum WGPUPrimitiveTopology : uint { Undefined = 0, PointList = 1, LineList = 2, LineStrip = 3, TriangleList = 4, TriangleStrip = 5 }
@@ -115,7 +124,7 @@ internal enum WGPUCullMode : uint { Undefined = 0, None = 1, Front = 2, Back = 3
 
 internal enum WGPUBlendOperation : uint { Undefined = 0, Add = 1 }
 
-internal enum WGPUBlendFactor : uint { Undefined = 0, Zero = 1, One = 2, OneMinusSrcAlpha = 6 }
+internal enum WGPUBlendFactor : uint { Undefined = 0, Zero = 1, One = 2, OneMinusSrcAlpha = 6, Constant = 0xC, OneMinusConstant = 0xD }
 
 internal enum WGPULoadOp : uint { Undefined = 0, Load = 1, Clear = 2 }
 
@@ -500,6 +509,23 @@ internal unsafe struct WGPUPipelineLayoutDescriptor
     public uint ImmediateSize;
 }
 
+internal unsafe struct WGPUVertexAttribute
+{
+    public WGPUChainedStruct* NextInChain;
+    public WGPUVertexFormat Format;
+    public ulong Offset;
+    public uint ShaderLocation;
+}
+
+internal unsafe struct WGPUVertexBufferLayout
+{
+    public WGPUChainedStruct* NextInChain;
+    public WGPUVertexStepMode StepMode;
+    public ulong ArrayStride;
+    public nuint AttributeCount;
+    public WGPUVertexAttribute* Attributes;
+}
+
 internal unsafe struct WGPUVertexState
 {
     public WGPUChainedStruct* NextInChain;
@@ -508,7 +534,7 @@ internal unsafe struct WGPUVertexState
     public nuint ConstantCount;
     public void* Constants;
     public nuint BufferCount;
-    public void* Buffers;
+    public WGPUVertexBufferLayout* Buffers;
 }
 
 internal unsafe struct WGPUPrimitiveState
@@ -561,6 +587,29 @@ internal unsafe struct WGPUFragmentState
     public WGPUColorTargetState* Targets;
 }
 
+internal struct WGPUStencilFaceState
+{
+    public WGPUCompareFunction Compare;
+    public WGPUStencilOperation FailOp;
+    public WGPUStencilOperation DepthFailOp;
+    public WGPUStencilOperation PassOp;
+}
+
+internal unsafe struct WGPUDepthStencilState
+{
+    public WGPUChainedStruct* NextInChain;
+    public WGPUTextureFormat Format;
+    public WGPUOptionalBool DepthWriteEnabled;
+    public WGPUCompareFunction DepthCompare;
+    public WGPUStencilFaceState StencilFront;
+    public WGPUStencilFaceState StencilBack;
+    public uint StencilReadMask;
+    public uint StencilWriteMask;
+    public int DepthBias;
+    public float DepthBiasSlopeScale;
+    public float DepthBiasClamp;
+}
+
 internal unsafe struct WGPURenderPipelineDescriptor
 {
     public WGPUChainedStruct* NextInChain;
@@ -568,7 +617,7 @@ internal unsafe struct WGPURenderPipelineDescriptor
     public WGPUPipelineLayout Layout;
     public WGPUVertexState Vertex;
     public WGPUPrimitiveState Primitive;
-    public void* DepthStencil;
+    public WGPUDepthStencilState* DepthStencil;
     public WGPUMultisampleState Multisample;
     public WGPUFragmentState* Fragment;
 }
@@ -592,13 +641,27 @@ internal unsafe struct WGPURenderPassColorAttachment
     public WGPUColor ClearValue;
 }
 
+internal unsafe struct WGPURenderPassDepthStencilAttachment
+{
+    public WGPUChainedStruct* NextInChain;
+    public WGPUTextureView View;
+    public WGPULoadOp DepthLoadOp;
+    public WGPUStoreOp DepthStoreOp;
+    public float DepthClearValue;
+    public uint DepthReadOnly;
+    public WGPULoadOp StencilLoadOp;
+    public WGPUStoreOp StencilStoreOp;
+    public uint StencilClearValue;
+    public uint StencilReadOnly;
+}
+
 internal unsafe struct WGPURenderPassDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
     public nuint ColorAttachmentCount;
     public WGPURenderPassColorAttachment* ColorAttachments;
-    public void* DepthStencilAttachment;
+    public WGPURenderPassDepthStencilAttachment* DepthStencilAttachment;
     public nint OcclusionQuerySet;
     public void* TimestampWrites;
 }

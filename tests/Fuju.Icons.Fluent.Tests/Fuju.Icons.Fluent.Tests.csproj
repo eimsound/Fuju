@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Fuju.Icons.Fluent/Fuju.Icons.Fluent.csproj" />
+    <Compile Include="../Shared/PathCoverage/ExactCoverage.cs" Link="PathCoverage/ExactCoverage.cs" />
   </ItemGroup>
 
 </Project>

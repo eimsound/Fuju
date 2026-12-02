@@ -18,12 +18,14 @@ public sealed class CanvasTests
     {
         Quad[] quads = ui.Scene.Quads.ToArray();
         MonoSprite[] sprites = ui.Scene.MonoSprites.ToArray();
+        string paths = ScenePaths.Describe(ui.Scene);
         Batch[] batches = ui.Scene.Batches.ToArray();
         ui.Host.InvalidatePaint();
         Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": the reference frame");
         Assert.AreEqual(0, ui.Host.PaintContext!.ReplayedNodes, what + ": the reference frame repaints everything");
         CollectionAssert.AreEqual(ui.Scene.Quads.ToArray(), quads, what + ": quads");
         CollectionAssert.AreEqual(ui.Scene.MonoSprites.ToArray(), sprites, what + ": sprites");
+        Assert.AreEqual(paths, ScenePaths.Describe(ui.Scene), what + ": paths");
         CollectionAssert.AreEqual(ui.Scene.Batches.ToArray(), batches, what + ": batches");
     }
 
@@ -151,7 +153,7 @@ public sealed class CanvasTests
     }
 
     [TestMethod]
-    public void StrokesAndPathsDrawAsMasksAndReplayAsTheyWere()
+    public void StrokesAndPathsDrawAsPathsAndReplayAsTheyWere()
     {
         var points = new Signal<int>(3);
         using var ui = Harness.Open(() => Column(Canvas(c =>
@@ -164,7 +166,8 @@ public sealed class CanvasTests
             PathBuilder area = c.NewPath().MoveTo(0, 40).LineTo(40, 20).LineTo(80, 40).Close();
             c.FillPath(area, c.Resolve(FluentColors.AccentFillColorSecondary));
         }).Width(100).Height(50), Text("x")));
-        Assert.AreEqual(4, ui.Scene.MonoSprites.Length, "the polyline, the circle, the area and the text");
+        Assert.AreEqual(3, ui.Scene.PathFills.Length, "the polyline, the circle and the area");
+        Assert.AreEqual(1, ui.Scene.MonoSprites.Length, "the text");
 
         points.Value = 5;
         Settle(ui);

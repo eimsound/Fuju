@@ -16,7 +16,7 @@ namespace Fuju.Windows.Direct3D;
 /// </para>
 /// <para>
 /// Each frame copies the scene's instance arrays (quads, monochrome and colour sprites, shadows,
-/// underlines, layer composites) and its clip table into dynamic structured buffers with
+/// underlines, layer composites, paths) and its clip table into dynamic structured buffers with
 /// <c>D3D11_MAP_WRITE_DISCARD</c> and issues one instanced draw per batch. Discarding hands the
 /// driver a fresh region while the GPU may still read the previous frame's, so no frame waits for
 /// another; the buffers grow to the next power of two when a scene needs more and are reused
@@ -33,6 +33,11 @@ namespace Fuju.Windows.Direct3D;
 /// pass without clearing. <see cref="RenderToPixels"/> targets are readable, and so is the kept frame below.
 /// Mipmapped textures (<see cref="CreateTexture(PixelSize, TextureFormat, bool)"/>) have their smaller levels
 /// generated before the first frame that follows an update.
+/// </para>
+/// <para>
+/// <b>Paths</b> follow <c>shaders/metal/PORTING.md</c> as well: before the frame's passes, a coverage pass per layer of
+/// <see cref="PathCoverageLayout"/> fills every piece of every path into a 4x multisampled stencil and resolves it into a
+/// layer of an R8 array texture, which the path batches then read in the scene's order (<c>D3D11Renderer.Paths.cs</c>).
 /// </para>
 /// <para>
 /// <b>Drawing only what changed.</b> A window's swap chain is flip-sequential, so each of its two buffers keeps what was
@@ -77,6 +82,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
     internal const int UnderlineStride = 64;
     internal const int PolySpriteStride = 96;
     internal const int CompositeStride = 80;
+    internal const int PathStride = 64;
 
     // Register numbers; see shaders/hlsl/Fuju.hlsl.
     internal const uint SlotQuads = 0;
@@ -89,12 +95,17 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
     internal const uint SlotComposites = 7;
     internal const uint SlotImage = 8;
     internal const uint SlotBackdrop = 9;
+    internal const uint SlotPaths = 10;
+    internal const uint SlotPathCoverage = 11;
     internal const uint RegisterUniforms = 0;
     internal const uint RegisterCompositeUniforms = 1;
     internal const uint RegisterBlurUniforms = 2;
 
     /// <summary>The register of <c>FillUniforms</c> in the shaders.</summary>
     internal const uint RegisterFillUniforms = 3;
+
+    /// <summary>The register of <c>PathUniforms</c> in the shaders.</summary>
+    internal const uint RegisterPathUniforms = 4;
 
     /// <summary>The most taps of one blur pass: <c>MAX_BLUR_TAPS</c> in the shaders.</summary>
     internal const int MaxBlurTaps = 32;
@@ -1170,6 +1181,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         ReleaseBuffer(ref _underlines);
         ReleaseBuffer(ref _polySprites);
         ReleaseBuffer(ref _composites);
+        ReleasePaths();
         ReleaseTargetPool();
         Com.Release(ref _offscreenShaderView);
         Com.Release(ref _offscreenView);
@@ -1181,8 +1193,9 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
     }
 
     /// <summary>
-    /// Uploads the scene and draws it into <paramref name="target"/>: one pass without layers; otherwise every
-    /// layer into a pooled texture of its own first, from the last to the first, then layer zero into the target.
+    /// Uploads the scene and draws it into <paramref name="target"/>: the coverage of its paths first, then one pass without
+    /// layers; otherwise every layer into a pooled texture of its own first, from the last to the first, then layer zero
+    /// into the target.
     /// A backdrop blur of layer zero samples the target through <paramref name="targetShaderView"/>; when that is
     /// null (a swap chain's back buffer), layer zero is drawn into a pooled texture and copied over.
     /// </summary>
@@ -1192,6 +1205,8 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         ID3D11DeviceContext* context = _context.Context;
         GenerateStaleMipmaps();
         UploadScene(scene);
+        if (!scene.PathFills.IsEmpty)
+            DrawPathCoverage(scene, size, damage);
 
         ReadOnlySpan<LayerInfo> layers = scene.Layers;
         var surface = new PxRect(0, 0, size.Width, size.Height);
@@ -1345,7 +1360,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         Upload(ref _composites, MemoryMarshal.AsBytes(scene.LayerComposites), scene.LayerComposites.Length, CompositeStride);
         Upload(ref _clips, MemoryMarshal.AsBytes(scene.Clips), scene.Clips.Length, ClipStride);
         int most = Math.Max(Math.Max(scene.Quads.Length, scene.MonoSprites.Length), Math.Max(scene.Shadows.Length, scene.Underlines.Length));
-        most = Math.Max(most, Math.Max(scene.PolySprites.Length, scene.LayerComposites.Length));
+        most = Math.Max(most, Math.Max(scene.PolySprites.Length, Math.Max(scene.LayerComposites.Length, scene.PathFills.Length)));
         _context.EnsureInstanceIndices(most);
     }
 
@@ -1394,6 +1409,9 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         views[SlotMask] = null;
         context->PSSetShaderResources(SlotQuads, 3, views);
         context->PSSetShaderResources(SlotShadows, 4, views + SlotShadows);
+        void* paths = _paths.View;
+        context->VSSetShaderResources(SlotPaths, 1, &paths);
+        context->PSSetShaderResources(SlotPaths, 1, &paths);
         void* sampler = _context.LinearSampler;
         context->PSSetSamplers(0, 1, &sampler);
         context->OMSetBlendState(_context.BlendState, null, 0xFFFFFFFF);
@@ -1415,6 +1433,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         PrimitiveKind? kind = null;
         void* boundMask = null;
         void* boundImage = null;
+        void* boundCoverage = null;
         for (int i = batchStart; i < batchStart + batchCount; i++)
         {
             Batch batch = batches[i];
@@ -1475,6 +1494,20 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
                     break;
                 }
 
+                case PrimitiveKind.Path:
+                {
+                    CheckRange(batch, scene.PathFills.Length);
+                    void* coverage = _pathCoverageView;
+                    if (coverage != boundCoverage)
+                    {
+                        context->PSSetShaderResources(SlotPathCoverage, 1, &coverage);
+                        boundCoverage = coverage;
+                    }
+                    vertexShader = _context.PathVertexShader;
+                    pixelShader = _context.PathPixelShader;
+                    break;
+                }
+
                 case PrimitiveKind.Layer:
                     CheckRange(batch, scene.LayerComposites.Length);
                     for (int c = 0; c < batch.Count; c++)
@@ -1498,6 +1531,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
 
         void** none = stackalloc void*[1] { null };
         context->PSSetShaderResources(SlotMask, 1, none);
+        context->PSSetShaderResources(SlotPathCoverage, 1, none);
     }
 
     /// <summary>
@@ -1979,6 +2013,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         ReleaseBuffer(ref _underlines);
         ReleaseBuffer(ref _polySprites);
         ReleaseBuffer(ref _composites);
+        ReleasePaths(); // The coverage texture is created again, empty, by the next frame with a path.
         ReleaseTargetPool();
         Com.Release(ref _offscreenShaderView);
         Com.Release(ref _offscreenView);

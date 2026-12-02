@@ -8,7 +8,7 @@ namespace Fuju.Graphics;
 /// <remarks>
 /// Within one draw order, kinds are drawn in the order they are declared here: <see cref="ShadowPrimitive"/>,
 /// <see cref="Quad"/>, <see cref="Underline"/>, <see cref="MonoSprite"/>, <see cref="PolySprite"/>,
-/// <see cref="Layer"/>. The numeric values identify the kinds and never change; they are not that order.
+/// <see cref="Layer"/>, <see cref="Path"/>. The numeric values identify the kinds and never change; they are not that order.
 /// </remarks>
 public enum PrimitiveKind : byte
 {
@@ -29,6 +29,9 @@ public enum PrimitiveKind : byte
 
     /// <summary>An offscreen layer composited back into its parent. See <see cref="LayerComposite"/>.</summary>
     Layer = 5,
+
+    /// <summary>A filled path: triangles the GPU covers with four samples per pixel. See <see cref="PathFill"/>.</summary>
+    Path = 6,
 }
 
 /// <summary>Identifies a texture owned by a renderer. Zero is never a valid texture.</summary>
@@ -404,6 +407,142 @@ public struct PolySprite : IScenePrimitive
     private uint _reserved0;
     private uint _reserved1;
     private uint _reserved2;
+}
+
+/// <summary>
+/// A path filled with one colour: triangles drawn with four samples per pixel. All coordinates are in device pixels.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The path is <see cref="PieceCount"/> pieces of <see cref="Scene.PathPieces"/> from <see cref="PieceStart"/>, each a
+/// run of triangles filled under its own rule at its own alpha over the pieces before it (see <see cref="PathPiece"/>).
+/// Their points are consecutive in <see cref="Scene.PathVertices"/> from <see cref="VertexStart"/>, three to a triangle,
+/// relative to the top-left corner of <see cref="Bounds"/>, which holds them all.
+/// </para>
+/// <para>
+/// A renderer decides coverage at the four standard sample positions of 4x multisampling, (0.375, 0.125), (0.875, 0.375),
+/// (0.125, 0.625) and (0.625, 0.875) of each pixel, after mapping the points through the clip entry's transform: at each
+/// sample, every piece in turn makes the coverage <c>alpha + coverage · (1 − alpha)</c> where its triangles fill the
+/// sample, and the path's colour is drawn at the mean of the four. GPU renderers rasterise every path of a frame into a
+/// coverage texture of their own first (a multisampled stencil pass per piece, then a resolve) and then draw it in the
+/// scene's order like a <see cref="MonoSprite"/>.
+/// </para>
+/// <para>
+/// A renderer's copy holds, in place of <see cref="VertexStart"/> (which only the scene needs), the layer of its coverage
+/// texture that holds the path's coverage, and in the last two words, which the scene leaves zero, the offset from a pixel
+/// of the target to the texel that holds that pixel's coverage (see <see cref="PathCoverageLayout"/>). 64 bytes; see
+/// <see cref="Quad"/> for the layout rules.
+/// </para>
+/// </remarks>
+[StructLayout(LayoutKind.Sequential, Size = 64)]
+public struct PathFill : IScenePrimitive
+{
+    /// <summary>The draw order. Assigned by the scene; callers leave it zero.</summary>
+    public uint Order;
+
+    /// <summary>Index into the scene's clip table. Zero means not clipped.</summary>
+    public uint Clip;
+
+    /// <summary>The number of pieces. Assigned by the scene.</summary>
+    public uint PieceCount;
+
+    /// <summary>The layer the path belongs to. Assigned by the scene; shaders ignore it.</summary>
+    internal uint Layer;
+
+    readonly uint IScenePrimitive.SortOrder => Order;
+
+    readonly uint IScenePrimitive.SortLayer => Layer;
+
+    readonly Rect IScenePrimitive.DrawnBounds => Bounds;
+
+    readonly Rect IScenePrimitive.Anchor => Bounds;
+
+    readonly uint IScenePrimitive.ClipIndex => Clip;
+
+    readonly TextureId IScenePrimitive.SampledTexture => default;
+
+    readonly Rect IScenePrimitive.SampledSource => default;
+
+    void IScenePrimitive.Place(uint order, uint layer, uint clip)
+    {
+        Order = order;
+        Layer = layer;
+        Clip = clip;
+    }
+
+    /// <summary>A rectangle that holds every triangle; their points are relative to its top-left corner.</summary>
+    public Rect Bounds;
+
+    /// <summary>The colour, straight alpha. The path's coverage multiplies its alpha.</summary>
+    public Color Color;
+
+    /// <summary>The index of the first piece in <see cref="Scene.PathPieces"/>. Assigned by the scene.</summary>
+    public uint PieceStart;
+
+    /// <summary>The index of the first point in <see cref="Scene.PathVertices"/>. Assigned by the scene.</summary>
+    public uint VertexStart;
+
+    private float _rendererX;
+    private float _rendererY;
+
+    /// <summary>Writes a renderer's coverage layer and offset into its copy (see <see cref="PathCoverageLayout"/>).</summary>
+    internal void SetCoverage(int layer, Point offset)
+    {
+        VertexStart = (uint)layer;
+        _rendererX = offset.X;
+        _rendererY = offset.Y;
+    }
+}
+
+/// <summary>
+/// One piece of a <see cref="PathFill"/>: a run of triangles filled under one rule and drawn at one alpha over the
+/// pieces before it, as an SVG renderer paints separate paths of one colour.
+/// </summary>
+/// <remarks>16 bytes.</remarks>
+[StructLayout(LayoutKind.Sequential, Size = 16)]
+public struct PathPiece : IEquatable<PathPiece>
+{
+    /// <summary>The bit of <see cref="Flags"/> that fills by the even-odd rule instead of the non-zero rule.</summary>
+    public const uint EvenOddFlag = 1;
+
+    /// <summary>The number of points of its triangles, three per triangle.</summary>
+    public uint VertexCount;
+
+    /// <summary>How its triangles are filled: <see cref="EvenOddFlag"/> or zero.</summary>
+    public uint Flags;
+
+    /// <summary>The coverage it adds where it fills, from 0 to 1, drawn over the pieces before it.</summary>
+    public float Alpha;
+
+    private uint _reserved;
+
+    /// <summary>Creates a piece.</summary>
+    /// <param name="vertexCount">The number of points of its triangles.</param>
+    /// <param name="evenOdd">Whether it fills by the even-odd rule.</param>
+    /// <param name="alpha">The coverage it adds where it fills.</param>
+    public PathPiece(uint vertexCount, bool evenOdd, float alpha)
+    {
+        VertexCount = vertexCount;
+        Flags = evenOdd ? EvenOddFlag : 0;
+        Alpha = alpha;
+        _reserved = 0;
+    }
+
+    /// <inheritdoc/>
+    public readonly bool Equals(PathPiece other) =>
+        VertexCount == other.VertexCount && Flags == other.Flags && Alpha.Equals(other.Alpha);
+
+    /// <inheritdoc/>
+    public override readonly bool Equals(object? obj) => obj is PathPiece other && Equals(other);
+
+    /// <inheritdoc/>
+    public override readonly int GetHashCode() => HashCode.Combine(VertexCount, Flags, Alpha);
+
+    /// <summary>Whether two pieces are equal.</summary>
+    public static bool operator ==(PathPiece left, PathPiece right) => left.Equals(right);
+
+    /// <summary>Whether two pieces differ.</summary>
+    public static bool operator !=(PathPiece left, PathPiece right) => !left.Equals(right);
 }
 
 /// <summary>

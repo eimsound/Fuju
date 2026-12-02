@@ -219,6 +219,45 @@ internal sealed unsafe class D3D11Context
     /// <summary>The colour of a fill pass (<c>FillUniforms</c> in the shaders), dynamic.</summary>
     internal void* FillUniformBuffer { get; private set; }
 
+    /// <summary>The stages of <see cref="Fuju.Graphics.PrimitiveKind.Path"/> batches.</summary>
+    internal void* PathVertexShader { get; private set; }
+
+    internal void* PathPixelShader { get; private set; }
+
+    /// <summary>The coverage pass's fill of a piece's triangles into the stencil (<c>path_coverage_vertex</c>).</summary>
+    internal void* PathCoverageVertexShader { get; private set; }
+
+    /// <summary>The input layout of the coverage pass's triangles: one <c>float2</c> per vertex, <c>POSITION</c>.</summary>
+    internal void* PathInputLayout { get; private set; }
+
+    internal void* PathStencilPixelShader { get; private set; }
+
+    /// <summary>The coverage pass's quad that writes a piece's alpha where the stencil is not zero.</summary>
+    internal void* PathCoverVertexShader { get; private set; }
+
+    internal void* PathCoverPixelShader { get; private set; }
+
+    /// <summary>The per-draw constant buffer of the coverage pass (<c>PathUniforms</c> in the shaders), dynamic.</summary>
+    internal void* PathUniformBuffer { get; private set; }
+
+    /// <summary>Increments the stencil under front-facing triangles and decrements it under back-facing ones: the non-zero rule.</summary>
+    internal void* PathNonZeroState { get; private set; }
+
+    /// <summary>Inverts the stencil under every triangle: the even-odd rule (only its lowest bit counts).</summary>
+    internal void* PathEvenOddState { get; private set; }
+
+    /// <summary>Passes where the stencil is not zero (reference 0) and zeroes it there.</summary>
+    internal void* PathCoverState { get; private set; }
+
+    /// <summary>Writes no colour: the stencil fill.</summary>
+    internal void* PathStencilBlendState { get; private set; }
+
+    /// <summary>(One, InvSrcColor): a piece's alpha over what the pieces before it wrote.</summary>
+    internal void* PathCoverBlendState { get; private set; }
+
+    /// <summary>Solid fill, no culling (both facings count), the scissor rectangle on, multisampled.</summary>
+    internal void* PathRasterizerState { get; private set; }
+
     /// <summary>As <see cref="RasterizerState"/>, with the scissor rectangle on: a pass confined to a damaged rectangle.</summary>
     internal void* ScissorRasterizerState { get; private set; }
 
@@ -323,6 +362,20 @@ internal sealed unsafe class D3D11Context
         p = DownsamplePixelShader; Com.Release(ref p); DownsamplePixelShader = null;
         p = FillPixelShader; Com.Release(ref p); FillPixelShader = null;
         p = FillUniformBuffer; Com.Release(ref p); FillUniformBuffer = null;
+        p = PathVertexShader; Com.Release(ref p); PathVertexShader = null;
+        p = PathPixelShader; Com.Release(ref p); PathPixelShader = null;
+        p = PathCoverageVertexShader; Com.Release(ref p); PathCoverageVertexShader = null;
+        p = PathInputLayout; Com.Release(ref p); PathInputLayout = null;
+        p = PathStencilPixelShader; Com.Release(ref p); PathStencilPixelShader = null;
+        p = PathCoverVertexShader; Com.Release(ref p); PathCoverVertexShader = null;
+        p = PathCoverPixelShader; Com.Release(ref p); PathCoverPixelShader = null;
+        p = PathUniformBuffer; Com.Release(ref p); PathUniformBuffer = null;
+        p = PathNonZeroState; Com.Release(ref p); PathNonZeroState = null;
+        p = PathEvenOddState; Com.Release(ref p); PathEvenOddState = null;
+        p = PathCoverState; Com.Release(ref p); PathCoverState = null;
+        p = PathStencilBlendState; Com.Release(ref p); PathStencilBlendState = null;
+        p = PathCoverBlendState; Com.Release(ref p); PathCoverBlendState = null;
+        p = PathRasterizerState; Com.Release(ref p); PathRasterizerState = null;
         p = ScissorRasterizerState; Com.Release(ref p); ScissorRasterizerState = null;
         p = LinearSampler; Com.Release(ref p); LinearSampler = null;
         p = CompositeUniformBuffer; Com.Release(ref p); CompositeUniformBuffer = null;
@@ -400,6 +453,30 @@ internal sealed unsafe class D3D11Context
         BlurPixelShader = CreatePixelShader(ShaderBytecode.BlurPixel, "CreatePixelShader(blur_fragment)");
         DownsamplePixelShader = CreatePixelShader(ShaderBytecode.DownsamplePixel, "CreatePixelShader(downsample_fragment)");
         FillPixelShader = CreatePixelShader(ShaderBytecode.FillPixel, "CreatePixelShader(fill_fragment)");
+        PathVertexShader = CreateVertexShader(ShaderBytecode.PathVertex, "CreateVertexShader(path_vertex)");
+        PathPixelShader = CreatePixelShader(ShaderBytecode.PathPixel, "CreatePixelShader(path_fragment)");
+        PathStencilPixelShader = CreatePixelShader(ShaderBytecode.PathStencilPixel, "CreatePixelShader(path_stencil_fragment)");
+        PathCoverVertexShader = CreateVertexShader(ShaderBytecode.PathCoverVertex, "CreateVertexShader(path_cover_vertex)");
+        PathCoverPixelShader = CreatePixelShader(ShaderBytecode.PathCoverPixel, "CreatePixelShader(path_cover_fragment)");
+
+        ReadOnlySpan<byte> coverageVertex = ShaderBytecode.PathCoverageVertex;
+        fixed (byte* code = coverageVertex)
+        fixed (byte* semantic = "POSITION\0"u8)
+        {
+            Com.Check(Device->CreateVertexShader(code, (nuint)coverageVertex.Length, null, &shader), "CreateVertexShader(path_coverage_vertex)");
+            PathCoverageVertexShader = shader;
+
+            // Per-vertex data: a point of a triangle, two floats in texels of the coverage target.
+            D3D11_INPUT_ELEMENT_DESC element = new()
+            {
+                SemanticName = semantic,
+                Format = D3D.DXGI_FORMAT_R32G32_FLOAT,
+                InputSlotClass = D3D.D3D11_INPUT_PER_VERTEX_DATA,
+            };
+            void* layout;
+            Com.Check(Device->CreateInputLayout(&element, 1, code, (nuint)coverageVertex.Length, &layout), "CreateInputLayout(path_coverage_vertex)");
+            PathInputLayout = layout;
+        }
     }
 
     private void* CreateVertexShader(ReadOnlySpan<byte> bytecode, string what)
@@ -481,5 +558,90 @@ internal sealed unsafe class D3D11Context
         };
         Com.Check(Device->CreateSamplerState(&sampler, &state), "CreateSamplerState");
         LinearSampler = state;
+
+        CreatePathStates();
+    }
+
+    /// <summary>The fixed states of the coverage pass of paths (see the "Paths" section of <c>Fuju.hlsl</c>).</summary>
+    private void CreatePathStates()
+    {
+        void* state;
+        PathUniformBuffer = CreateDynamicConstantBuffer(sizeof(D3D11Renderer.PathUniforms), "CreateBuffer(path uniforms)");
+
+        PathNonZeroState = CreateStencilState(D3D.D3D11_COMPARISON_ALWAYS, D3D.D3D11_STENCIL_OP_INCR, D3D.D3D11_STENCIL_OP_DECR, "CreateDepthStencilState(non-zero)");
+        PathEvenOddState = CreateStencilState(D3D.D3D11_COMPARISON_ALWAYS, D3D.D3D11_STENCIL_OP_INVERT, D3D.D3D11_STENCIL_OP_INVERT, "CreateDepthStencilState(even-odd)");
+        PathCoverState = CreateStencilState(D3D.D3D11_COMPARISON_NOT_EQUAL, D3D.D3D11_STENCIL_OP_ZERO, D3D.D3D11_STENCIL_OP_ZERO, "CreateDepthStencilState(cover)");
+
+        // No colour written; the factors are the defaults, which Direct3D checks even with blending off.
+        D3D11_BLEND_DESC blend = default;
+        blend.RenderTarget[0] = new D3D11_RENDER_TARGET_BLEND_DESC
+        {
+            SrcBlend = D3D.D3D11_BLEND_ONE,
+            DestBlend = D3D.D3D11_BLEND_ZERO,
+            BlendOp = D3D.D3D11_BLEND_OP_ADD,
+            SrcBlendAlpha = D3D.D3D11_BLEND_ONE,
+            DestBlendAlpha = D3D.D3D11_BLEND_ZERO,
+            BlendOpAlpha = D3D.D3D11_BLEND_OP_ADD,
+            RenderTargetWriteMask = 0,
+        };
+        Com.Check(Device->CreateBlendState(&blend, &state), "CreateBlendState(path stencil)");
+        PathStencilBlendState = state;
+
+        // coverage = alpha + coverage · (1 − alpha): the piece over what the pieces before it wrote. The target has only
+        // red; alpha blend factors cannot be colour factors, so alpha takes the equal (One, InvSrcAlpha).
+        blend.RenderTarget[0] = new D3D11_RENDER_TARGET_BLEND_DESC
+        {
+            BlendEnable = 1,
+            SrcBlend = D3D.D3D11_BLEND_ONE,
+            DestBlend = D3D.D3D11_BLEND_INV_SRC_COLOR,
+            BlendOp = D3D.D3D11_BLEND_OP_ADD,
+            SrcBlendAlpha = D3D.D3D11_BLEND_ONE,
+            DestBlendAlpha = D3D.D3D11_BLEND_INV_SRC_ALPHA,
+            BlendOpAlpha = D3D.D3D11_BLEND_OP_ADD,
+            RenderTargetWriteMask = D3D.D3D11_COLOR_WRITE_ENABLE_ALL,
+        };
+        Com.Check(Device->CreateBlendState(&blend, &state), "CreateBlendState(path cover)");
+        PathCoverBlendState = state;
+
+        D3D11_RASTERIZER_DESC raster = new()
+        {
+            FillMode = D3D.D3D11_FILL_SOLID,
+            CullMode = D3D.D3D11_CULL_NONE,
+            ScissorEnable = 1,
+            MultisampleEnable = 1,
+        };
+        Com.Check(Device->CreateRasterizerState(&raster, &state), "CreateRasterizerState(paths)");
+        PathRasterizerState = state;
+    }
+
+    /// <summary>A stencil-only state: no depth test, the stencil compared with <paramref name="compare"/> and updated by facing.</summary>
+    private void* CreateStencilState(uint compare, uint frontPass, uint backPass, string what)
+    {
+        D3D11_DEPTH_STENCIL_DESC desc = new()
+        {
+            DepthEnable = 0,
+            DepthWriteMask = D3D.D3D11_DEPTH_WRITE_MASK_ZERO,
+            DepthFunc = D3D.D3D11_COMPARISON_ALWAYS,
+            StencilEnable = 1,
+            StencilReadMask = 0xFF,
+            StencilWriteMask = 0xFF,
+            FrontFace = new D3D11_DEPTH_STENCILOP_DESC
+            {
+                StencilFailOp = D3D.D3D11_STENCIL_OP_KEEP,
+                StencilDepthFailOp = D3D.D3D11_STENCIL_OP_KEEP,
+                StencilPassOp = frontPass,
+                StencilFunc = compare,
+            },
+            BackFace = new D3D11_DEPTH_STENCILOP_DESC
+            {
+                StencilFailOp = D3D.D3D11_STENCIL_OP_KEEP,
+                StencilDepthFailOp = D3D.D3D11_STENCIL_OP_KEEP,
+                StencilPassOp = backPass,
+                StencilFunc = compare,
+            },
+        };
+        void* state;
+        Com.Check(Device->CreateDepthStencilState(&desc, &state), what);
+        return state;
     }
 }

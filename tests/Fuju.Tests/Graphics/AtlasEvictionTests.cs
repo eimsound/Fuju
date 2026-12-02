@@ -1,19 +1,20 @@
 using Fuju.Graphics;
 using Fuju.Tests.Fakes;
+using Fuju.Typography;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Graphics;
 
 /// <summary>
 /// The memory budget of the atlases (<see cref="AtlasAllocator"/>): a long-running application's atlas stays
-/// bounded however many masks it cycles through, no drawn or replayable sprite ever samples an evicted entry, and
+/// bounded however many glyph masks it cycles through, no drawn or replayable sprite ever samples an evicted entry, and
 /// eviction is cheap.
 /// </summary>
 [TestClass]
 public sealed class AtlasEvictionTests
 {
-    /// <summary>A dot half as wide as the default 16-unit view box, centred: the sizes below are worked out for it.</summary>
-    private static readonly VectorPath HalfDot = new PathBuilder().AddCircle(new Point(8, 8), 4).ToPath();
+    /// <summary>One glyph of the test text system's font, drawn by a canvas at a size that changes: a new mask each time.</summary>
+    private static readonly ShapedGlyph[] Glyph = [new ShapedGlyph { Font = new FontId(1), Glyph = 'A' }];
 
     public TestContext TestContext { get; set; } = null!;
 
@@ -36,15 +37,15 @@ public sealed class AtlasEvictionTests
     }
 
     [TestMethod]
-    public void AnAnimatedPathCyclingThroughSizesStaysWithinTheBudget()
+    public void AGlyphAnimatedThroughSizesStaysWithinTheBudget()
     {
-        // Pages of 64 x 64 texels (4 KB) and a budget of four. Every frame draws a path at a new size, as an
-        // animated scale does, next to text and an icon that are only replayed; the default age of 120 frames
-        // means aged eviction alone could never keep up, so whole pages are recycled.
+        // Pages of 64 x 64 texels (4 KB) and a budget of four. Every frame draws a glyph at a new size next to text that
+        // is only replayed; the default age of 120 frames means aged eviction alone could never keep up, so whole pages
+        // are recycled.
         int frame = 0;
-        var animated = new Canvas(64, 64, c => c.FillPath(HalfDot, new Point(0, 0), 1 + frame % 50 / 25f, Color.Black));
-        using var ui = Harness.Open(() => Column(Row(Icon(Glyphs.Checkmark), Text("Still")), animated), maxTextureSize: 64);
-        ui.Text.GlyphSizeOverride = (6, 10);
+        var animated = new Canvas(64, 64, c => c.DrawGlyphs(Glyph, new Point(0, 20), 10 + frame % 50, Color.Black));
+        using var ui = Harness.Open(() => Column(Row(Text("Still")), animated), maxTextureSize: 64);
+        ui.Text.GlyphSizeOverride = (20, 20); // Nine to a page: 36 within the budget, of 50 sizes.
         GlyphAtlas atlas = ui.Host.Atlas!;
         long budget = 4 * 64 * 64;
         atlas.BudgetBytes = budget;
@@ -58,7 +59,7 @@ public sealed class AtlasEvictionTests
             Assert.IsTrue(atlas.Allocator.Bytes <= budget, "frame " + frame + ": " + atlas.Allocator.Bytes + " bytes");
         }
 
-        Assert.AreEqual(still, ui.Scene.MonoSprites[0], "the replayed icon kept its entry throughout");
+        Assert.AreEqual(still, ui.Scene.MonoSprites[0], "the replayed text kept its entry throughout");
         Assert.IsTrue(atlas.Allocator.PagesRecycled > 0, "pages were recycled");
         Assert.IsTrue(atlas.EvictedCount > 0);
         Assert.IsTrue(atlas.Allocator.PeakBytes <= budget, "peak " + atlas.Allocator.PeakBytes);
@@ -72,14 +73,13 @@ public sealed class AtlasEvictionTests
         var churn = new Canvas(200, 40, c =>
         {
             for (int i = 0; i < 4; i++)
-                c.FillPath(Glyphs.Search, new Point(i * 40, 0), 1 + (frame * 4 + i) % 37 / 20f, Color.Black);
+                c.DrawGlyphs(Glyph, new Point(i * 40, 20), 10 + (frame * 4 + i) % 97, Color.Black);
         });
-        using var ui = Harness.Open(() => Column(
-            Row(Icon(Glyphs.ChevronDown), Icon(Glyphs.Close), Text("Replayed")).Gap(2),
-            churn), maxTextureSize: 128);
-        ui.Text.GlyphSizeOverride = (8, 12);
+        using var ui = Harness.Open(() => Column(Row(Text("Replayed")).Gap(2), churn), maxTextureSize: 128);
+        ui.Text.GlyphSizeOverride = (24, 24); // 25 to a page: 75 within the budget, of 97 sizes.
         GlyphAtlas atlas = ui.Host.Atlas!;
         atlas.BudgetBytes = 3 * 128 * 128;
+        int patched = ui.Host.PatchedFrames;
         for (frame = 1; frame <= 200; frame++)
         {
             churn.Repaint();
@@ -87,7 +87,7 @@ public sealed class AtlasEvictionTests
             AssertEverySpriteIsHeld(ui, "frame " + frame);
             if (frame % 20 == 0)
             {
-                Assert.IsTrue(ui.Host.PaintContext!.ReplayedNodes > 0);
+                Assert.IsTrue(ui.Host.PaintContext!.ReplayedNodes > 0 || ui.Host.PatchedFrames > patched, "the text was replayed or kept");
                 MonoSprite[] retained = ui.Scene.MonoSprites.ToArray();
                 ui.Host.InvalidatePaint();
                 ui.Settle();
@@ -102,16 +102,19 @@ public sealed class AtlasEvictionTests
     public void MasksTooLargeForAPageGetTexturesOfTheirOwnWithinTheBudget()
     {
         int size = 0;
-        // Pages are 1024 texels; a dot 8 units across at 130 pixels per unit is 1040 wide.
-        var big = new Canvas(1200, 1200, c => c.FillPath(HalfDot, new Point(0, 0), 130 + size, Color.Black));
+        // Pages are 1024 texels; the glyph's mask is 1040 wide.
+        var big = new Canvas(1200, 1200, c => c.DrawGlyphs(Glyph, new Point(0, 1100), 130 + size, Color.Black));
         using var ui = Harness.Open(() => big, width: 1200, height: 1200);
+        ui.Text.GlyphSizeOverride = (1040, 1040);
+        size = 100; // A size not drawn yet.
+        big.Repaint();
+        ui.Settle();
         GlyphAtlas atlas = ui.Host.Atlas!;
         atlas.BudgetBytes = 2 * 1024 * 1024;
         Assert.AreEqual(1, atlas.Allocator.OwnTextureCount);
-        Assert.AreEqual(0, atlas.PageCount);
         Assert.AreEqual(new Rect(0, 0, 1040, 1040), ui.Scene.MonoSprites[0].Source, "in a texture of its own");
 
-        for (size = 1; size <= 20; size++)
+        for (size = 101; size <= 120; size++)
         {
             big.Repaint();
             ui.Settle();

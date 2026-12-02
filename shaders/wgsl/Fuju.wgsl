@@ -7,11 +7,12 @@
 // One instanced pipeline per primitive kind. There is no vertex buffer: each instance is a quad drawn as a
 // four-vertex triangle strip whose corners come from the vertex index, and the instance data is read from the scene's
 // arrays, which the renderer uploads unchanged. WGSL's instance_index includes the draw's first instance, as Metal's
-// [[instance_id]] does with a base instance, so it indexes the scene's array directly.
+// [[instance_id]] does with a base instance, so it indexes the scene's array directly. The one vertex buffer is that
+// of the paths' coverage pass (path_coverage_vertex): their triangles' points.
 //
 // This file is not a complete module. The renderer appends one of two data access files, which declare the bindings
-// of the seven arrays and the functions load_quad, load_sprite, load_clip, load_shadow, load_underline,
-// load_poly_sprite and load_composite:
+// of the eight arrays and the functions load_quad, load_sprite, load_clip, load_shadow, load_underline,
+// load_poly_sprite, load_composite and load_path:
 //   Fuju.storage.wgsl  read-only storage buffers, as on Metal and Direct3D (Vulkan, desktop GL);
 //   Fuju.texels.wgsl   RGBA32Uint data textures, for GL ES 3.0 devices whose vertex stage has no storage buffers
 //                      (the WebGL 2 renderer uses the same texel layout, with rows of a different width).
@@ -122,6 +123,21 @@ struct LayerComposite {
     reserved0: u32,
 }
 
+// The renderer's copy of Scene.PathFills: where the scene has the path's first point, the renderer writes the layer of
+// its coverage texture that holds the path, and the offset from a target pixel to its coverage texel
+// (PathCoverageLayout.WriteOffsets).
+struct PathFill {
+    order: u32,
+    clip: u32,
+    piece_count: u32,
+    layer: u32,
+    bounds: vec4<f32>,        // x, y, width, height: holds every triangle
+    color: vec4<f32>,         // straight alpha
+    piece_start: u32,
+    coverage_layer: u32,
+    coverage_offset: vec2<f32>,
+}
+
 // Per-pass values, mirrored by WgpuRenderer.Uniforms. A pass draws into a target that covers the rectangle (origin,
 // viewport) of window device pixels: the whole surface, or a layer's texture.
 struct Uniforms {
@@ -158,18 +174,20 @@ struct BlurUniforms {
 }
 
 // Bind group 0 holds the per-pass values and, per primitive kind, that kind's array and the clip table (declared by
-// the data access file: quads 1, mono sprites 2, clips 3, shadows 4, underlines 5, colour sprites 6, composites 7);
-// a composite's group also holds its CompositeUniforms (8), and the group of the blur and downsampling passes only
-// their BlurUniforms (9). The uniforms are bound with dynamic offsets into one buffer per frame, one slot per pass or
-// composite. Bind group 1 is the texture a batch reads (a mask, an image, a layer's content, a pass's source) with the
-// linear sampler; group 2 the blurred backdrop of a composite. Mirrored by WgpuContext. Metal passes these as buffer
-// and texture arguments and declares its samplers in the shader.
+// the data access file: quads 1, mono sprites 2, clips 3, shadows 4, underlines 5, colour sprites 6, composites 7,
+// paths 10); a composite's group also holds its CompositeUniforms (8), the group of the blur and downsampling passes
+// only their BlurUniforms (9), and the group of the paths' coverage pass only the per-pass values. The uniforms are
+// bound with dynamic offsets into one buffer per frame, one slot per pass or composite. Bind group 1 is the texture a
+// batch reads (a mask, an image, a layer's content, a pass's source) with the linear sampler, or for a path batch the
+// coverage texture (3); group 2 the blurred backdrop of a composite. Mirrored by WgpuContext. Metal passes these as
+// buffer and texture arguments and declares its samplers in the shader.
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
 @group(0) @binding(8) var<uniform> layer: CompositeUniforms;
 @group(0) @binding(9) var<uniform> blur: BlurUniforms;
 @group(1) @binding(0) var bound_texture: texture_2d<f32>;
 @group(1) @binding(1) var linear_sampler: sampler;
 @group(1) @binding(2) var chroma_texture: texture_2d<f32>; // The video conversion pass only (yuv_fragment).
+@group(1) @binding(3) var path_coverage: texture_2d_array<f32>; // The path batches only (path_fragment).
 @group(2) @binding(0) var backdrop: texture_2d<f32>;
 
 // A pixel whose centre lies this far inside an edge is fully covered; one this far outside is not covered at all.
@@ -520,6 +538,89 @@ fn mono_sprite_fragment(input: SpriteVaryings) -> @location(0) vec4<f32> {
         alpha *= clip_coverage(window_point(input.position), load_clip(input.rounded_clip));
     }
     return vec4<f32>(sprite.color.rgb * alpha, alpha);
+}
+
+// ---- Paths ----------------------------------------------------------------------------------------------------------
+//
+// A path is drawn in two passes. First the renderer gives each path of the frame a rectangle of its coverage texture
+// (where the path can be seen, whole pixels) in a layer of the texture and maps its triangles there on the CPU; a pass
+// per layer over a 4x multisampled R8 target with an 8-bit stencil then fills each piece of each path inside its
+// rectangle (the scissor): its triangles into the stencil, incrementing and decrementing by facing for the non-zero
+// rule or inverting for the even-odd rule, with no colour written (path_coverage_vertex, path_stencil_fragment); then a
+// quad over the rectangle where the stencil is not zero writes the piece's alpha blended over what the pieces before it
+// wrote, and zeroes the stencil for the next piece (path_cover_vertex, path_cover_fragment). The pass resolves into its
+// layer of the coverage texture: the mean of each pixel's four samples. Then, in the scene's order, each path is drawn
+// like a monochrome sprite over every pixel its bounds touch, its coverage fetched texel for texel from coverage_layer
+// at the pixel plus coverage_offset (path_vertex, path_fragment).
+//
+// Unlike Metal's, the coverage pass has no PathUniforms: its per-pass values are a Uniforms whose viewport is the
+// coverage target's size and whose origin is zero, so to_clip_space maps a point in texels, and the piece's alpha is
+// the pass's blend constant. The cover pipeline blends (Constant, OneMinusConstant) and path_cover_fragment returns
+// one, which is Metal's alpha + coverage (1 - alpha) without a uniform slot per piece.
+
+// The point of a triangle, in texels of the coverage texture: a vertex attribute (vertex buffer 0, two floats).
+@vertex
+fn path_coverage_vertex(@location(0) position: vec2<f32>) -> @builtin(position) vec4<f32> {
+    return to_clip_space(position);
+}
+
+// Writes nothing: the pipeline's colour write mask is empty, and only the stencil changes.
+@fragment
+fn path_stencil_fragment() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0);
+}
+
+// The whole target; the scissor rectangle keeps the quad to one path's rectangle.
+@vertex
+fn path_cover_vertex(@builtin(vertex_index) vertex_id: u32) -> @builtin(position) vec4<f32> {
+    return vec4<f32>(unit_corner(vertex_id) * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
+}
+
+// One, which the blend constant (the piece's alpha) scales.
+@fragment
+fn path_cover_fragment() -> @location(0) vec4<f32> {
+    return vec4<f32>(1.0);
+}
+
+struct PathVaryings {
+    @builtin(position) position: vec4<f32>,
+    // The coverage texel of this position.
+    @location(0) texel: vec2<f32>,
+    @location(1) @interpolate(flat, either) path: u32,
+    @location(2) @interpolate(flat, either) rounded_clip: u32,
+}
+
+@vertex
+fn path_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> PathVaryings {
+    let path = load_path(instance_id);
+    let clip_index = checked_clip(path.clip);
+    let clip = load_clip(clip_index);
+    let bounds = map_rect(path.bounds, clip.transform);
+
+    // Every pixel the bounds touch: a sample of a pixel whose centre lies outside them may still be inside a triangle.
+    let lo = floor(bounds.xy);
+    let hi = ceil(bounds.xy + bounds.zw);
+    let position = clamp_corner(vertex_id, lo, hi, clip.bounds);
+
+    var output: PathVaryings;
+    output.position = to_clip_space(position);
+    output.texel = position + path.coverage_offset;
+    output.path = instance_id;
+    output.rounded_clip = select(0u, clip_index, any(clip.corner_radii != vec4<f32>(0.0)));
+    return output;
+}
+
+@fragment
+fn path_fragment(input: PathVaryings) -> @location(0) vec4<f32> {
+    let path = load_path(input.path);
+    let last = vec2<f32>(textureDimensions(path_coverage) - vec2<u32>(1u));
+    let coverage_layer = min(path.coverage_layer, textureNumLayers(path_coverage) - 1u);
+    let texel = vec2<i32>(clamp(floor(input.texel), vec2<f32>(0.0), last));
+    var alpha = path.color.a * textureLoad(path_coverage, texel, i32(coverage_layer), 0).r;
+    if (input.rounded_clip != 0u) {
+        alpha *= clip_coverage(window_point(input.position), load_clip(input.rounded_clip));
+    }
+    return vec4<f32>(path.color.rgb * alpha, alpha);
 }
 
 // ---- Shadows --------------------------------------------------------------------------------------------------------

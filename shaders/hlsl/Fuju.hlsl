@@ -3,7 +3,7 @@
 // A line-for-line port of shaders/metal/Fuju.metal: the same structs, the same coverage and border
 // math, the same clipping strategy. Where the two must differ because of the API, a comment says so.
 //
-// The primitives and passes added for shadows, underlines, colour sprites and layers follow
+// The primitives and passes added for shadows, underlines, colour sprites, layers and paths follow
 // shaders/metal/PORTING.md; the blur, downsampling and copy passes draw a fullscreen strip without
 // instance data.
 //
@@ -118,6 +118,23 @@ struct PolySprite
     uint reserved2;
 };
 
+// A filled path (src/Fuju/Graphics/Primitives.cs). Its triangles never reach a shader: the renderer maps them to its
+// coverage texture on the CPU (see "Paths" below). In the renderer's copy, coverage_layer (the scene's vertex_start) is
+// the layer of the coverage texture that holds the path's coverage, and coverage_offset is from a target pixel to the
+// texel of that layer that holds that pixel's coverage.
+struct PathFill
+{
+    uint order;
+    uint clip;
+    uint piece_count;
+    uint layer;
+    float4 bounds;          // x, y, width, height: holds every triangle
+    float4 color;           // straight alpha
+    uint piece_start;
+    uint coverage_layer;
+    float2 coverage_offset;
+};
+
 struct LayerComposite
 {
     uint order;
@@ -185,6 +202,10 @@ StructuredBuffer<LayerComposite> composites : register(t7);
 Texture2D<float4> image : register(t8);
 // The blurred backdrop of a composite.
 Texture2D<float4> backdrop : register(t9);
+StructuredBuffer<PathFill> paths : register(t10);
+// The coverage of the frame's paths, a layer per coverage pass ("coverage" in Fuju.metal, a name the pixel stages
+// above use for locals).
+Texture2DArray<float> path_coverage : register(t11);
 
 // Bilinear, trilinear where the texture has mipmaps; coordinates clamped to the edge. Metal declares
 // its samplers in the shader; Direct3D 11 binds a sampler state (D3D11Context.LinearSampler).
@@ -563,6 +584,104 @@ float4 mono_sprite_fragment(SpriteVaryings input) : SV_Target
     if (input.rounded_clip != 0u)
         alpha *= clip_coverage(window_point(input.position), clips[input.rounded_clip]);
     return float4(sprite.color.rgb * alpha, alpha);
+}
+
+// ---- Paths -------------------------------------------------------------------------------------
+//
+// A path is drawn in two passes. First the renderer gives each path of the frame a rectangle of its coverage texture
+// (where the path can be seen, whole pixels) in a layer of the texture and maps its triangles there on the CPU; a pass
+// per layer over a 4x multisampled R8 target with an 8-bit stencil (D24S8) then fills each piece of each path inside
+// its rectangle (the scissor): its triangles into the stencil, incrementing and decrementing by facing for the
+// non-zero rule or inverting for the even-odd rule, with no colour written (path_coverage_vertex,
+// path_stencil_fragment); then a quad over the rectangle where the stencil is not zero writes the piece's alpha blended
+// over what the pieces before it wrote, (One, InvSrcColor), and zeroes the stencil for the next piece
+// (path_cover_vertex, path_cover_fragment). The pass is resolved into its layer of the coverage texture: the mean of
+// each pixel's four samples. Then, in the scene's order, each path is drawn like a monochrome sprite over every pixel
+// its bounds touch, its coverage fetched texel for texel from coverage_layer at the pixel plus coverage_offset
+// (path_vertex, path_fragment).
+//
+// The triangles' points come from a vertex buffer of float2 ("POSITION"), where Metal reads them from a buffer by the
+// vertex id: the input assembler applies a draw's start vertex to it.
+
+// Per-pass values of the coverage pass, mirrored by D3D11Renderer.PathUniforms. The names differ from Fuju.metal's
+// (target_size, alpha): constant buffer members are global names here.
+cbuffer PathUniforms : register(b4)
+{
+    float2 coverage_size;  // the coverage target's size, in texels
+    float piece_alpha;     // the piece's alpha (the cover quad)
+    float path_reserved;
+};
+
+float4 coverage_clip_space(float2 position, float2 size)
+{
+    return float4(position / size * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+}
+
+float4 path_coverage_vertex(float2 position : POSITION) : SV_Position
+{
+    return coverage_clip_space(position, coverage_size);
+}
+
+// Writes nothing: the blend state's write mask is empty, and only the stencil changes.
+float4 path_stencil_fragment() : SV_Target
+{
+    return (float4)0.0;
+}
+
+// The whole target; the scissor rectangle keeps the quad to one path's rectangle.
+float4 path_cover_vertex(uint vertex_id : SV_VertexID) : SV_Position
+{
+    return float4(unit_corner(vertex_id) * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+}
+
+float4 path_cover_fragment() : SV_Target
+{
+    return (float4)piece_alpha;
+}
+
+struct PathVaryings
+{
+    float4 position : SV_Position;
+    // The coverage texel of this position.
+    float2 texel : TEXEL;
+    nointerpolation uint path : PATH;
+    nointerpolation uint rounded_clip : ROUNDED_CLIP;
+};
+
+PathVaryings path_vertex(uint vertex_id : SV_VertexID, uint instance : INSTANCE)
+{
+    PathFill path = paths[instance];
+    uint clip_index = checked_clip(path.clip);
+    ClipRect clip = clips[clip_index];
+    float4 bounds = map_rect(path.bounds, clip.transform);
+
+    // Every pixel the bounds touch: a sample of a pixel whose centre lies outside them may still be inside a triangle.
+    float2 lo = floor(bounds.xy);
+    float2 hi = ceil(bounds.xy + bounds.zw);
+    float2 position = clamp_corner(vertex_id, lo, hi, clip.bounds);
+
+    PathVaryings output;
+    output.position = to_clip_space(position);
+    output.texel = position + path.coverage_offset;
+    output.path = instance;
+    output.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    return output;
+}
+
+float4 path_fragment(PathVaryings input) : SV_Target
+{
+    PathFill path = paths[input.path];
+    uint width;
+    uint height;
+    uint layers;
+    path_coverage.GetDimensions(width, height, layers);
+    float2 last = float2(width, height) - 1.0;
+    uint layer = min(path.coverage_layer, layers - 1u);
+    int2 texel = int2(clamp(floor(input.texel), (float2)0.0, last));
+    float alpha = path.color.a * path_coverage.Load(int4(texel, (int)layer, 0));
+    if (input.rounded_clip != 0u)
+        alpha *= clip_coverage(window_point(input.position), clips[input.rounded_clip]);
+    return float4(path.color.rgb * alpha, alpha);
 }
 
 // ---- Shadows -----------------------------------------------------------------------------------

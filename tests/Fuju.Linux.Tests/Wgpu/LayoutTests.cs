@@ -137,6 +137,14 @@ public sealed unsafe partial class LayoutTests
             ("bounds", At(&composite, &composite.Bounds)), ("corner_radii", At(&composite, &composite.CornerRadii)), ("content_bounds", At(&composite, &composite.ContentBounds)),
             ("opacity", At(&composite, &composite.Opacity)), ("backdrop_sigma", At(&composite, &composite.BackdropSigma)), ("flags", At(&composite, &composite.Flags)), ("reserved0", 76));
 
+        PathFill path = default;
+        uint* pf = (uint*)&path;
+        AssertLayout(source, "PathFill", sizeof(PathFill),
+            ("order", At(&path, &path.Order)), ("clip", At(&path, &path.Clip)), ("piece_count", At(&path, &path.PieceCount)), ("layer", At(&path, pf + 3)),
+            ("bounds", At(&path, &path.Bounds)), ("color", At(&path, &path.Color)), ("piece_start", At(&path, &path.PieceStart)),
+            // A renderer's copy holds its coverage layer in place of VertexStart, and its offset in the two words after.
+            ("coverage_layer", At(&path, &path.VertexStart)), ("coverage_offset", At(&path, &path.VertexStart) + 4));
+
         WgpuRenderer.CompositeUniforms layer = default;
         AssertLayout(source, "CompositeUniforms", sizeof(WgpuRenderer.CompositeUniforms),
             ("content_rect", At(&layer, &layer.ContentX)), ("backdrop_rect", At(&layer, &layer.BackdropX)), ("backdrop_size", At(&layer, &layer.BackdropWidth)),
@@ -156,6 +164,7 @@ public sealed unsafe partial class LayoutTests
         Assert.AreEqual(WgpuRenderer.UnderlineStride, sizeof(Underline));
         Assert.AreEqual(WgpuRenderer.PolySpriteStride, sizeof(PolySprite));
         Assert.AreEqual(WgpuRenderer.CompositeStride, sizeof(LayerComposite));
+        Assert.AreEqual(WgpuRenderer.PathStride, sizeof(PathFill));
     }
 
     [TestMethod]
@@ -169,7 +178,7 @@ public sealed unsafe partial class LayoutTests
         StringAssert.Contains(texels, "let base = index * " + sizeof(Quad) / 16 + "u;", "load_quad's stride");
         StringAssert.Contains(texels, "let base = index * " + sizeof(MonoSprite) / 16 + "u;", "load_sprite's stride");
         StringAssert.Contains(texels, "let base = index * " + sizeof(ClipRect) / 16 + "u;", "load_clip's stride");
-        foreach ((string function, int size) in new[] { ("load_shadow", sizeof(ShadowPrimitive)), ("load_underline", sizeof(Underline)), ("load_poly_sprite", sizeof(PolySprite)), ("load_composite", sizeof(LayerComposite)) })
+        foreach ((string function, int size) in new[] { ("load_shadow", sizeof(ShadowPrimitive)), ("load_underline", sizeof(Underline)), ("load_poly_sprite", sizeof(PolySprite)), ("load_composite", sizeof(LayerComposite)), ("load_path", sizeof(PathFill)) })
         {
             Match body = Regex.Match(texels, "fn " + function + @"\(index: u32\) -> \w+ \{\s*let base = index \* (\d+)u;");
             Assert.IsTrue(body.Success, function + " is declared");
