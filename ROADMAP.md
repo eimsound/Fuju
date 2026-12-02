@@ -10,10 +10,9 @@ application references only the ones it uses. A component gets a repository of i
 builds a native engine.
 
 - **`Fuju.Editor`**: a code editor.
-- **Rich text editor**: a package of its own for editing rich text. Today the text field and the text area edit plain
-  text.
-- **Charts**: a chart library.
-- More components are added there as they are needed.
+- **`Fuju.RichText`**: a rich text editor. Today the text field and the text area edit plain text.
+- **`Fuju.Charts`**: a chart library.
+- More components are added there as they are needed, each named `Fuju.<what it is>`, in one word where one will do.
 
 ## Localisation
 
