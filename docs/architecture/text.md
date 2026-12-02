@@ -1,7 +1,7 @@
 # Text
 
 This file covers how Fuju turns a string into glyphs on the screen and how text is edited: the contract each
-platform's text system implements, paragraph layout and wrapping in the core, rich text and links, selection, the
+platform's text system implements, paragraph layout and wrapping in the core, rich text and links, selection, text effects, the
 text editor and its document, the Unicode algorithms, the glyph rasteriser and the text stack of each system. It is part of the architecture document; the principles, the coding rules and the map of
 sections are in [`../architecture.md`](../architecture.md). The user's view is in
 [`../guide/text.md`](../guide/text.md) and [`../guide/controls/text-input.md`](../guide/controls/text-input.md).
@@ -143,6 +143,63 @@ with the arrows, select-all and copy, in `AccentFillColorSelectedTextBackground`
   moving selection repaints only its layer (`MovingTheSelectionAllocatesNothing`,
   `ASelectableTextSelectionAndAHoveredLink` in `TextRetainedPaintTests`).
 - It has an accessible "Copy" action.
+
+## Text effects
+
+`TextNode.Reveal(start, end, effect, delay)` (`src/Fuju/Nodes/TextNode.Effects.cs`) draws a range of a text node's
+text through a `TextEffect` (`src/Fuju/Typography/TextEffect.cs`) until the effect's time is up. The effect is a pure
+function: for a cluster's time since the reveal, its position in the range and the range's count, its size and
+colour, it sets the cluster's opacity, translation, scale and colour. It is a transition into the text's own look,
+so nothing outlives it.
+
+- **Pay for use.** The node reaches its ranges through the abstract `TextEffectRanges`, created by the first
+  `Reveal`; an application that reveals nothing links neither `RevealedRanges` nor its animator. The built-in effects
+  (`TextEffects.Fade`, `FadeAndRise`) are one private class, linked only through their factory methods.
+- **What is kept.** The ranges, sorted by start and never overlapping, in an array that grows and is reused: bounds,
+  effect, reveal moment and delay, the cluster count and the duration it gives (`GetDuration`), and a numbering
+  cursor. Times are ticks, not `TimeSpan` fields (the range array is a struct array). Nothing is kept per character.
+  A range added while another frame has not yet started it joins an adjacent one with the same effect and delay; a
+  range over part of an older one cuts that part out of it, and the older range's remainders keep its reveal moment
+  and count their clusters afresh.
+- **Clusters** are counted from the layout (`ParagraphLayout.CountClusters`): grapheme clusters when the paragraph
+  has a breaker, else the shaper's clusters, never half a surrogate pair. The first `Reveal` on an unwrapped node
+  without a behaviour shapes it again with the Unicode breaker, as wrapping does, so that an emoji sequence or a letter
+  with its accents is one cluster. Separators between paragraphs count for nothing. A range's count is taken when it is
+  first drawn or at the first frame after its text is laid out, and again after an edit or an overlap changes its
+  bounds.
+- **Drawing.** `TextNode.PaintGlyphs` asks, per visual run, whether a range touches it (a binary search); a run no
+  range touches is drawn as before, with one `DrawGlyphs` call. A run a range touches is walked in logical order
+  (a right-to-left run from its end of the glyph array), a cluster at a time: the cluster's characters run to the next
+  cluster's, its range is found by binary search, and its index comes from the range's cursor, which counts forward
+  and restarts only when the walk goes back (each frame, each pass). Clusters outside every range are gathered and drawn
+  in one call. A cluster in a range is drawn with `PaintContext.DrawGlyphs` at the effect's opacity, which multiplies
+  the mask colour's alpha and is a colour sprite's tint alpha (so emoji fade though the text colour's alpha does not
+  reach them); its translation moves the baseline origin; a scale other than 1 goes through `PushTransform` about the
+  centre of the cluster's advance on the baseline, so that colour glyphs take the scale ladder. The decorations of an
+  affected run are drawn per cluster under it, at its opacity and moved with it. A caller that passes a colour of its
+  own (a link's state, the selected-text pass) keeps it; the rest of the effect applies. Hit testing, carets, link and
+  selection rectangles read the layout and never see the effect.
+- **Frames.** `RevealedRanges` is an `ISlottedAnimator` on the window's clock while a range exists and the node is
+  mounted. Each `Tick` sets the reveal moment of ranges added since the last frame (that frame's time plus the delay),
+  drops the ranges whose duration has passed and repaints what draws the node's glyphs: the node or its glyph layer and
+  its links (`InvalidateTextPaint`), or with a behaviour the node's whole subtree, which holds the selection layer. It
+  never lays out. A tick in which every range is still in its delay repaints nothing. With no range left it returns
+  false and the window asks for no more frames. A range added while the node is out of a window starts at its first
+  frame in one; unmounting removes the animator and mounting adds it again, and the first tick then drops the ranges
+  whose time has passed. A hidden node (`IsEffectivelyVisible` false) drops its ranges.
+- **Reduced motion.** With `AnimationClock.ReducesMotion`, `Tick` drops every range, `Reveal` adds none, and painting
+  ignores the ranges, so a range never shows a state between its start and its end.
+- **Edits.** `TextNode.OnTextEdited` passes every edit on. An edit reported as a whole replacement (setting `Content`,
+  a span's text) is narrowed first to the characters that changed, against the text the ranges last saw, so appending
+  by replacing the whole text leaves every range alone. Then a range after the edit moves with the text, text inserted
+  inside a range joins it, and the part of a range the edit removed is dropped (the range with it when nothing is left).
+- **The bound.** A caller that reveals at most one range per frame has at most ⌈the longest duration ÷ the frame
+  interval⌉ + 1 ranges alive, whatever the text's speed (`OneRangePerFrameKeepsTheLiveRangesBoundedByTheDuration`). A
+  frame costs a binary search per run and per cluster of an affected run, and one pass over each range's text for
+  numbering. Frames of a running fade or rise, and steady frames afterwards, allocate nothing
+  (`FramesOfARunningEffectAllocateNothing`, `SteadyFramesOfTextThatWasRevealedAllocateNothingAndAskForNoFrame` in
+  `tests/Fuju.Tests/Typography/TextEffectTests.cs`); an effect that scales rasterises glyphs at the sizes it passes
+  through, as any scale animation does.
 
 ## Text editing
 
@@ -360,7 +417,7 @@ Emoji are drawn in colour on all three systems, each by its own emoji font. The 
   because Core Text and Direct2D draw them so and Fluent's translucent text colours would
   otherwise wash every emoji out. Only the alpha is dropped: the colour still reaches the parts of a COLR glyph in the
   foreground colour, and a fully transparent colour draws nothing. The node's opacity, which goes through a layer,
-  fades emoji with the text. Reversing the decision is one line (`Tint` in `PaintContext.ColorGlyphs.cs`).
+  fades emoji with the text, and so does a [text effect](#text-effects)'s, which reaches the sprite as its tint's alpha. Reversing the decision is one line (`Tint` in `PaintContext.ColorGlyphs.cs`).
 - **The cache** (`ColorGlyphAtlas.cs`, owned by `GlyphAtlas.Colors` and created on the first colour glyph, so a
   window without emoji has none): an `Rgba8Premultiplied` `AtlasAllocator` of its own, with pages of 1024 texels and
   a budget of 8 MiB (`DefaultBudgetBytes`); a glyph too large for a page gets a texture of its own. The key is face,
