@@ -352,10 +352,16 @@ a node as a user would. `AnswerFileDialog(paths...)` and `CancelFileDialog()` an
 
 ## The clipboard
 
-The clipboard holds plain text. `IClipboard` has `GetTextAsync()` and `SetTextAsync(text)`, both asynchronous,
-because some systems only offer the clipboard that way (a browser's clipboard API, Wayland's pipe from the owning
-application). On Windows and macOS the tasks are already complete when they are returned. Text fields copy, cut
-and paste by themselves; this is for the application's own commands.
+`IClipboard` has `GetTextAsync()` and `SetTextAsync(text)`, both asynchronous, because some systems only offer the
+clipboard that way (a browser's clipboard API, Wayland's pipe from the owning application). On Windows and macOS the
+tasks are already complete when they are returned. Text fields copy, cut and paste by themselves; this is for the
+application's own commands.
+
+`SetContentAsync(content)` writes plain text with other formats beside it, so that an application pasting it takes
+the richest one it understands: a `ClipboardContent` holds the text, and `content.Set("text/html", html)` adds a
+format by MIME type. Each system gets the formats under its own names (HTML is `public.html` on macOS and CF_HTML on
+Windows; Linux offers the MIME types themselves). A browser takes HTML beside the text and nothing else. Reading
+gives the plain text only.
 
 The clipboard is `AppWindow.Clipboard` (`null` on a platform without one), reached from any handler with
 `AppWindow.Current` or, in a key, scroll, context-menu or drop event, with the event's `Window`. A copy button:

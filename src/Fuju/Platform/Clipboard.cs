@@ -28,9 +28,23 @@ public interface IClipboard
     ValueTask<bool> SetTextAsync(string text);
 
     /// <summary>
-    /// Replaces the clipboard's contents with plain text and, where the clipboard can hold them, the content's other
-    /// formats (HTML, Markdown). The default writes only the plain text, through <see cref="SetTextAsync"/>.
+    /// Replaces the clipboard's contents with plain text and the content's other formats (HTML, Markdown), each under
+    /// the name the system's applications look for. The default writes only the plain text, through
+    /// <see cref="SetTextAsync"/>, as does a content without other formats.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// On macOS the formats are one pasteboard item: <c>text/html</c> as <c>public.html</c>, another MIME type under
+    /// the type identifier the system declares for it (<c>text/markdown</c> as <c>net.daringfireball.markdown</c>), or
+    /// under the MIME type itself where it declares none. On Windows <c>text/html</c> is <c>HTML Format</c> (CF_HTML)
+    /// and another MIME type a format registered under its name, holding UTF-8. On Linux, Wayland offers each format
+    /// under its MIME type and X11 answers for it as a selection target named by it, as UTF-8. In a browser only
+    /// <c>text/html</c> is written beside the text; browsers refuse most other types.
+    /// </para>
+    /// <para>
+    /// A format named <c>text/plain</c> is not written: the content's <see cref="ClipboardContent.Text"/> is the plain text.
+    /// </para>
+    /// </remarks>
     /// <param name="content">The content.</param>
     /// <returns>Whether the clipboard now holds the content; <see langword="false"/> when access was refused.</returns>
     ValueTask<bool> SetContentAsync(ClipboardContent content)

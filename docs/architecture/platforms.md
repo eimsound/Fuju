@@ -232,9 +232,12 @@ its own part, so one source states all three without conditional compilation.
   `WaylandSeat.FlushScroll`, without momentum; Windows and X11 report `ScrollPhase.None`).
 - **Cursors** (`src/Fuju/Platform/Cursor.cs`) take CSS names; a shape the system lacks shows the arrow. The platform
   reapplies the shape when the pointer re-enters.
-- **Clipboard** (`src/Fuju/Platform/Clipboard.cs`), plain text only, is asynchronous because browsers and Wayland are;
-  synchronous platforms complete before returning. It is called from input handlers, because the web needs a user
-  gesture and X11 and Wayland an input serial.
+- **Clipboard** (`src/Fuju/Platform/Clipboard.cs`) is asynchronous because browsers and Wayland are; synchronous
+  platforms complete before returning. It is called from input handlers, because the web needs a user gesture and X11
+  and Wayland an input serial. It reads plain text and writes plain text or a `ClipboardContent`: the text and other
+  formats by MIME type, all replacing what the clipboard held. Each platform writes the formats under its system's
+  names (below); a content with no other formats takes the plain-text path, and a format named `text/plain` is
+  skipped because the content's text is the plain text. The interface's default writes the text alone.
 - **Window focus.** `IPlatformWindow.IsFocused` and `OnFocusChanged` report whether the window has keyboard focus (on
   macOS: the key window of the active application). Shortcuts, focus styles and popup dismissal depend on it.
 
@@ -376,7 +379,9 @@ The mobile platforms remain deferred, and new web feature work (such as a bundle
 - **Drag and drop.** A browser decides when a drag starts and wants every format in `dragstart`, so a web platform
   would call `IPlatformDragSource.Provide` for every format at the start; drop data must be read inside the drop
   event, so it reads eagerly in `Drop`.
-- **Clipboard** is asynchronous and called from input handlers for the same reasons (see "Input").
+- **Clipboard** is asynchronous and called from input handlers for the same reasons (see "Input"). `Fuju.Web` writes
+  a content's `text/html` beside the text as one `ClipboardItem` (over plain HTTP, through the copy event); browsers
+  refuse most other types, so the other formats are not written.
 - **Accessibility** on the web would read `WindowHost.ReadAccessibility` and `AccessibilityTree.Acknowledge` into a
   parallel DOM.
 
@@ -397,7 +402,7 @@ when its feature is used.
   each text-system call pushes and pops its own pool, so memory never depends on whether the calling thread drains
   one.
 - **Frameworks whose classes are only looked up by name must be loaded explicitly** with `dlopen` before first use
-  (`Interop/UIFramework.cs`, `MacOS/AppKit.cs`, `UniformTypeIdentifiers` in `MacDesktop.cs`): on the JIT runtime nothing
+  (`Interop/UIFramework.cs`, `MacOS/AppKit.cs`, `UniformTypeIdentifiers` in `MacDesktop.cs` and `MacClipboard.cs`): on the JIT runtime nothing
   loads them, and the linker drops a library nothing binds to. AppKit must also be loaded before Core Text creates its
   first font, because they share one font cache and entries created without AppKit later abort the process in
   `+[NSFont systemFontOfSize:]`; `CoreTextSystem` therefore loads it first.
@@ -409,6 +414,10 @@ when its feature is used.
   `APopupIsANonActivatingChildPanelShownAfterItsFirstFrame`). A press on the owner's title bar that starts no drag does
   not dismiss them (it would need an event monitor), and presses on a custom title bar's drag area are not reported to
   the core.
+- **Clipboard** (`MacOS/MacClipboard.cs`): the general pasteboard. A content is one pasteboard item: the text as
+  `public.utf8-plain-text`, `text/html` as `public.html`, any other MIME type under the type identifier
+  `UTType` declares for it (`text/markdown` is `net.daringfireball.markdown`), or, where the system knows none (a
+  dynamic identifier), under the MIME type itself, as WebKit and Chromium write custom types.
 - **Unused load commands are dropped.** `Fuju.Apple.targets` links with `-Wl,-dead_strip_dylibs`, which removes the libraries the .NET link line names for runtime features Fuju does not
   use (the Swift runtime, ICU, CryptoKit, Network, Security, GSS) and AppKit's.
 
@@ -455,7 +464,13 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
   caret; clauses come from `GCS_COMPCLAUSE`; password fields get no input context. A wheel notch is 100 logical pixels
   for three lines; a partial notch or a precision touchpad (`GetCurrentInputMessageSource`) is reported as precise;
   there are no gesture phases. A handled press has its queued `WM_CHAR`s removed; losing focus releases every held
-  key. The clipboard is opened with a few short retries while another program holds it.
+  key.
+- **Clipboard** (`Win32/Win32Clipboard.cs`), opened with a few short retries while another program holds it. A
+  content is written in one opening: the text as `CF_UNICODETEXT`; `text/html` as the registered `HTML Format`
+  (CF_HTML: UTF-8 with the `Version`, `StartHTML`, `EndHTML`, `StartFragment` and `EndFragment` byte offsets, the
+  fragment wrapped in `<html><body>` between the fragment comments, as Chromium and Firefox write it); any other MIME
+  type as a format registered under the MIME type itself, UTF-8 with a terminating null, since Windows has no
+  convention for MIME types and that name is the one another program would ask for.
 - **Popups** are owned `WS_POPUP` windows with `WS_EX_NOACTIVATE` and `WS_EX_TOOLWINDOW` that answer `WM_MOUSEACTIVATE`
   with `MA_NOACTIVATE` and are shown with `SW_SHOWNA` after their first frame; placement uses the monitor that holds
   the anchor's centre, and a DPI change places them again from the request (`Win32Window.Popup.cs`).
@@ -540,8 +555,10 @@ members as macOS and Windows, within the limits of Wayland and X11 (the table un
   becomes active; one input context follows the focus; each unhandled press waits at most 500 ms for the input
   method's answer, so keys keep their order; a password field is treated as not taking text. Neither backend feeds
   composition clauses yet.
-- **Clipboard** (text only): Wayland's data device; X11's `CLIPBOARD` selection with INCR transfers in both directions
-  and a 3 s time-out; no hand-off to a clipboard manager. **Cursors**: Wayland's cursor-shape-v1 by name, else the
+- **Clipboard**: Wayland's data device; X11's `CLIPBOARD` selection with INCR transfers in both directions and a 3 s
+  time-out; no hand-off to a clipboard manager. Text is read; text is offered as `text/plain;charset=utf-8`,
+  `UTF8_STRING`, `text/plain`, `TEXT` and `STRING`, and a content's other formats beside it under their MIME types
+  (Wayland's offered types, X11 targets whose atoms are named by them), as UTF-8. **Cursors**: Wayland's cursor-shape-v1 by name, else the
   cursor theme through libwayland-cursor (`XCURSOR_THEME`, `XCURSOR_SIZE`); X11 through libXcursor, else the core
   cursor font.
 - **Windows and title bars.** Wayland: server-side decorations through xdg-decoration where offered; otherwise the
