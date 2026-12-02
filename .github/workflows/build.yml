@@ -1,7 +1,8 @@
-# Builds and tests Fuju on each system, in parallel parts: the system's solution and its tests under the JIT, the
-# core's tests as a Native AOT executable (the form that ships), and the delivery check (tools/delivery/e2e-*), which
-# packs the packages and builds, tests, publishes, packages and launches an application made from the template. Every
-# part starts from the native library (cached). Each part's steps are what a contributor runs on that system.
+# Builds and tests Fuju on each system, in parallel parts: the system's solution and its tests under the JIT (the
+# core's tests, the platform's tests and the rest, each part building what it runs), the core's tests as a Native AOT
+# executable (the form that ships), and the delivery check (tools/delivery/e2e-*), which packs the packages and builds,
+# tests, publishes, packages and launches an application made from the template. Every part starts from the native
+# library (cached). Each part's steps are what a contributor runs on that system.
 name: Build and test
 
 on:
@@ -26,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x64, arm64]
-        part: [tests, Native AOT tests, delivery check]
+        part: [core tests, platform tests, other tests, Native AOT tests, delivery check]
         include:
           - arch: x64
             runner: ubuntu-24.04
@@ -44,13 +45,15 @@ jobs:
       options: --cap-add=SYS_NICE
     timeout-minutes: 60
     steps:
+      # The image's own packages brought up to date first, so that what is installed matches them (zstd and libzstd).
       # The native library's build (clang, libclang for bindgen), the Native AOT link (clang, lld, zlib), the tests'
       # C probes (gcc, the -devel headers), what the tests run against (Mesa's software Vulkan and GL, the compositors
       # and X servers, their tools, D-Bus, AT-SPI, the input methods, the portal, fonts) and the delivery check's tools.
       - name: Install the system packages
         run: |
+          dnf -y -q upgrade
           dnf -y -q install --setopt=install_weak_deps=False \
-            git tar zstd gzip which procps-ng \
+            git tar zstd gzip which procps-ng diffutils \
             clang lld llvm clang-devel gcc glibc-devel zlib-devel libicu libicu-devel \
             wayland-devel wayland-protocols-devel libxcb-devel libX11-devel libxkbcommon-devel libxkbcommon-x11-devel \
             libXcursor-devel libXi-devel \
@@ -75,13 +78,21 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
-      - name: Build
-        if: matrix.part == 'tests'
-        run: dotnet build Fuju.Linux.slnx
+      - name: Test the core
+        if: matrix.part == 'core tests'
+        run: dotnet test --project tests/Fuju.Tests
 
-      - name: Test
-        if: matrix.part == 'tests'
-        run: dotnet test --solution Fuju.Linux.slnx --no-build
+      - name: Test the platform
+        if: matrix.part == 'platform tests'
+        run: dotnet test --project tests/Fuju.Linux.Tests
+
+      # The solution without the two test projects the parts above run.
+      - name: Build and test the rest
+        if: matrix.part == 'other tests'
+        run: |
+          dotnet sln Fuju.Linux.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Linux.Tests/Fuju.Linux.Tests.csproj
+          dotnet build Fuju.Linux.slnx
+          dotnet test --solution Fuju.Linux.slnx --no-build
 
       - name: Test as a Native AOT executable
         if: matrix.part == 'Native AOT tests'
@@ -98,7 +109,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [tests, Native AOT tests, delivery check]
+        part: [core tests, platform tests, other tests, Native AOT tests, delivery check]
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -115,13 +126,21 @@ jobs:
         with:
           target: x86_64-pc-windows-msvc
 
-      - name: Build
-        if: matrix.part == 'tests'
-        run: dotnet build Fuju.Windows.slnx
+      - name: Test the core
+        if: matrix.part == 'core tests'
+        run: dotnet test --project tests/Fuju.Tests
 
-      - name: Test
-        if: matrix.part == 'tests'
-        run: dotnet test --solution Fuju.Windows.slnx --no-build
+      - name: Test the platform
+        if: matrix.part == 'platform tests'
+        run: dotnet test --project tests/Fuju.Windows.Tests
+
+      # The solution without the two test projects the parts above run.
+      - name: Build and test the rest
+        if: matrix.part == 'other tests'
+        run: |
+          dotnet sln Fuju.Windows.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Windows.Tests/Fuju.Windows.Tests.csproj
+          dotnet build Fuju.Windows.slnx
+          dotnet test --solution Fuju.Windows.slnx --no-build
 
       - name: Test as a Native AOT executable
         if: matrix.part == 'Native AOT tests'
@@ -139,7 +158,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [tests, Native AOT tests, delivery check]
+        part: [core tests, platform tests, other tests, Native AOT tests, delivery check]
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -156,19 +175,33 @@ jobs:
         with:
           target: aarch64-apple-darwin
 
-      - name: Build
-        if: matrix.part == 'tests'
-        run: dotnet build Fuju.slnx
+      - name: Test the core
+        if: matrix.part == 'core tests'
+        run: dotnet test --project tests/Fuju.Tests
 
-      - name: Test
-        if: matrix.part == 'tests'
-        run: dotnet test --solution Fuju.slnx --no-build
+      - name: Test the platform
+        if: matrix.part == 'platform tests'
+        run: dotnet test --project tests/Fuju.Apple.Tests
+
+      # The solution without the two test projects the parts above run.
+      - name: Build and test the rest
+        if: matrix.part == 'other tests'
+        run: |
+          dotnet sln Fuju.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Apple.Tests/Fuju.Apple.Tests.csproj
+          dotnet build Fuju.slnx
+          dotnet test --solution Fuju.slnx --no-build
 
       - name: Test as a Native AOT executable
         if: matrix.part == 'Native AOT tests'
         run: |
           dotnet publish tests/Fuju.Tests -c Release -r osx-arm64
           artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
+
+      # The notices check of the delivery check reads the licences of the native library's crates from Cargo's
+      # registry, which a native library restored from the cache did not fill.
+      - name: Fetch the native library's crates
+        if: matrix.part == 'delivery check'
+        run: cd native && cargo fetch --locked
 
       - name: Delivery check
         if: matrix.part == 'delivery check'
