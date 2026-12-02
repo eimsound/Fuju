@@ -155,6 +155,8 @@ internal sealed partial class DamageTracker
                 continue;
             Rect drawn = p.DrawnBounds;
             uint clip = p.ClipIndex;
+            if (clip != 0 && clip < (uint)clips.Length && clips[(int)clip].Transform is { IsIdentity: false } transform)
+                drawn = transform.Map(drawn);
             MarkTiles(clip != 0 && clip < (uint)clips.Length ? drawn.Intersect(clips[(int)clip].Bounds) : drawn);
         }
     }

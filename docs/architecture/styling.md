@@ -91,11 +91,13 @@ sources" below, and FUJU0400, which enforces it in control code).
   the fill stops at the border, which then shows what is behind the node (`StylePainter.PaintDecoration`). A
   `StrokeToken` can give one edge (top or bottom) its own colour, as Fluent's elevation borders do.
 - **Paint-time transforms.** `.Translate` and `.Scale` act only when painting (`PaintContext.PushTransform`); they take
-  no part in layout or hit testing. There is no rotation. The scale lives only in the paint context, which applies it
-  to every primitive (the scene has no transforms), and nothing replays under a scale.
+  no part in layout or hit testing. There is no rotation. The node's subtree is painted at the transform's target (the
+  value a running transition ends at) and shown at its current value: while it animates, the renderer draws what the
+  subtree painted through a transform of the scene's, and the subtree replays instead of painting and rasterising
+  again (see [Graphics](graphics.md#scene), "Transforms").
 - **Retained paint.** A style change, a state layer, a transition frame, enter and exit and a theme override mark only
   their own node (`NodeStyle.Touch`); a styled node compares what it passes to its subtree (theme, foreground, disabled,
-  paint-time scale) with what it passed last time and repaints the whole subtree when it differs
+  painted scale) with what it passed last time and repaints the whole subtree when it differs
   (`NodeStyle.TakePaintChange`); followers repaint when their source's state changes; a picked style repaints its node.
   The full list of what stops a replay is at the top of `src/Fuju/Nodes/Node.Graphics.cs` and in
   [`graphics.md`](graphics.md). `tests/Fuju.Tests/Styling/RetainedStyleTests.cs` compares every frame of hovers, subtree

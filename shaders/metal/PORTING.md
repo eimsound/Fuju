@@ -129,6 +129,22 @@ What a WGSL or GLSL port must make sure of, all of which glyphs already need but
   allocate once warm.
 - **Device loss**: see "Renderer resets" below. The core rasterises the masks again; a renderer keeps no copy.
 
+# Transforms in clip entries
+
+`ClipRect` is 48 bytes: `bounds` @0, `corner_radii` @16, and `transform` @32 (scale, offset x, offset y, reserved).
+The clip's bounds and radii are in the target's pixels; the primitives that reference the entry are in their own
+coordinates, mapped to the target by `target = scale · p + offset` (the identity outside a transformed subtree; a
+composite always references an identity entry). Each stage maps a primitive as it loads it (`map_quad`, `map_shadow`,
+`map_underline`, `map_poly_sprite`, and the bounds of a mono sprite): bounds mapped, and every length scaled (radii,
+border widths, a shadow's sigma, an underline's thickness, amplitude and wavelength). For a uniform scale this shades
+exactly as the primitive would in its own coordinates with its anti-aliasing widths scaled, so nothing else in the
+shading changes. A fragment stage that reads the primitive again maps it again, through the entry whose index a flat
+varying carries when its transform is not the identity (`transform_clip`, 0 otherwise). A mono sprite whose transform
+is not a translation by whole pixels (`keeps_texels`) is filtered: four texel reads at the position clamped to the
+centres of the source's edge texels (`sample_mask`), so no atlas neighbour is read with any weight; otherwise it is read
+texel for texel as before. The software renderer does the same (`SoftwareRenderer.Mapped`, `TextureEntry.Sample1`).
+Tests: each renderer's `LayoutTests` (the struct), and the `transform` reference scene of `SoftwareVersusGpuTests`.
+
 # Transparent surfaces (popups, transparent windows, materials)
 
 No shader changes. A window or popup whose surface has alpha is cleared with the clear colour the

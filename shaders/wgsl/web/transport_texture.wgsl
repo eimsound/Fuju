@@ -4,7 +4,7 @@
 // Each texel of an RGBA32UI texture holds four 32-bit words of the scene's arrays, byte for byte as the C#
 // structs lay them out: records are back to back, in rows of instance_texture_width texels, left to right
 // and top to bottom. Floats travel as their bit patterns. A Quad is 96 bytes (6 texels), a MonoSprite 64
-// bytes (4 texels), a ClipRect 32 bytes (2 texels), a Shadow 112 (7), an Underline 64 (4), a PolySprite 96 (6),
+// bytes (4 texels), a ClipRect 48 bytes (3 texels), a Shadow 112 (7), an Underline 64 (4), a PolySprite 96 (6),
 // a LayerComposite 80 (5). The build copies instance_texture_width into the
 // generated C# so that the renderer packs rows of the same width.
 
@@ -53,10 +53,11 @@ fn read_sprite(index: u32) -> MonoSprite {
 }
 
 fn read_clip(index: u32) -> ClipRect {
-    let base = index * 2u;
+    let base = index * 3u;
     var c: ClipRect;
     c.bounds = bitcast<vec4<f32>>(textureLoad(clips, texel_position(base), 0));
     c.corner_radii = bitcast<vec4<f32>>(textureLoad(clips, texel_position(base + 1u), 0));
+    c.transform = bitcast<vec4<f32>>(textureLoad(clips, texel_position(base + 2u), 0));
     return c;
 }
 

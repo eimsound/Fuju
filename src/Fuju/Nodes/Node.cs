@@ -894,10 +894,15 @@ public abstract partial class Node : Observable
                 environment.HasForeground = true;
             }
 
-            if (r.HasTransform)
+            // Painted at the transform's target, which a running transition ends at, and shown at its current value: the
+            // renderer draws what the subtree painted moved and scaled, and the subtree replays while it animates.
+            ref readonly ResolvedStyle target = ref style.Target;
+            float rasterScale = target.Scale > 0 ? target.Scale : 1;
+            if (r.HasTransform || target.HasTransform)
             {
                 Point origin = context.Origin;
-                transform = context.PushTransform(r.Translation.X, r.Translation.Y, r.Scale, _size.Width / 2, _size.Height / 2, style.HasActiveTransformAnimation);
+                transform = context.PushTransform(target.Translation.X, target.Translation.Y, rasterScale, _size.Width / 2, _size.Height / 2,
+                    r.Translation.X, r.Translation.Y, MathF.Max(r.Scale, 1e-6f));
                 transformed = true;
                 Point moved = context.Origin;
                 position = new Point(position.X + moved.X - origin.X, position.Y + moved.Y - origin.Y);
@@ -907,7 +912,7 @@ public abstract partial class Node : Observable
                 semantics.OnTransformPainted(this, r.Translation, r.Scale);
 
             // Prepare found a change nothing marked (a safety net), or the subtree inherits something else now.
-            if (style.TakePaintChange(environment.Theme, environment.Foreground, environment.HasForeground, environment.DisabledDepth > 0, r.Scale, out bool subtree))
+            if (style.TakePaintChange(environment.Theme, environment.Foreground, environment.HasForeground, environment.DisabledDepth > 0, rasterScale, out bool subtree))
                 dirty = true;
             if (subtree)
                 MarkDescendantsPaintDirty();

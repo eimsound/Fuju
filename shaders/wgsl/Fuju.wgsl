@@ -24,6 +24,12 @@
 // Clipping: every primitive references an entry of the scene's clip table. The vertex stage clamps the quad's
 // geometry to the clip rectangle, which makes rectangular clips free in the fragment stage. Only when the entry has
 // non-zero radii does the fragment stage evaluate the clip's rounded-rectangle distance and multiply its coverage in.
+//
+// Transforms: the clip entry also carries the transform (a uniform scale, then an offset) from the primitive's
+// coordinates to the target's; the clip itself is in the target's. Every stage that reads a primitive's geometry maps
+// it first (map_quad and the like): a uniform scale scales every distance alike, so the mapped primitive shades exactly
+// as the original would with its anti-aliasing widths scaled. A monochrome sprite that is scaled or moved by a fraction
+// of a pixel is filtered instead of fetched texel for texel.
 
 // ---- Layouts shared with src/Fuju/Graphics/Primitives.cs ------------------------------------------------------------
 //
@@ -55,6 +61,7 @@ struct MonoSprite {
 struct ClipRect {
     bounds: vec4<f32>,        // x, y, width, height
     corner_radii: vec4<f32>,  // top-left, top-right, bottom-right, bottom-left
+    transform: vec4<f32>,     // scale, offset x, offset y, reserved: target = scale * p + offset
 }
 
 struct Shadow {
@@ -203,6 +210,26 @@ fn checked_clip(clip: u32) -> u32 {
     return select(0u, clip, clip < uniforms.clip_count);
 }
 
+// ---- Transforms (see the top of this file) --------------------------------------------------------------------------
+
+fn is_identity(t: vec4<f32>) -> bool {
+    return t.x == 1.0 && t.y == 0.0 && t.z == 0.0;
+}
+
+// Whether a transform moves by whole pixels only, so that a sprite still lands texel for texel.
+fn keeps_texels(t: vec4<f32>) -> bool {
+    return t.x == 1.0 && all(floor(t.yz) == t.yz);
+}
+
+fn map_rect(r: vec4<f32>, t: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(r.xy * t.x + t.yz, r.zw * t.x);
+}
+
+// The index of a clip entry whose transform a fragment stage must apply, or 0 for the identity.
+fn transform_clip(clip_index: u32, clip: ClipRect) -> u32 {
+    return select(clip_index, 0u, is_identity(clip.transform));
+}
+
 fn premultiply(color: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(color.rgb * color.a, color.a);
 }
@@ -248,6 +275,42 @@ fn quarter_ellipse_sdf(point: vec2<f32>, radii: vec2<f32>) -> f32 {
     return unit_circle_sdf * (radii.x + radii.y) * -0.5;
 }
 
+// Primitives mapped through a clip entry's transform. (WGSL parameters are immutable, hence the copies.)
+
+fn map_quad(q_in: Quad, t: vec4<f32>) -> Quad {
+    var q = q_in;
+    q.bounds = map_rect(q.bounds, t);
+    q.corner_radii *= t.x;
+    q.border_widths *= t.x;
+    return q;
+}
+
+fn map_shadow(s_in: Shadow, t: vec4<f32>) -> Shadow {
+    var s = s_in;
+    s.bounds = map_rect(s.bounds, t);
+    s.corner_radii *= t.x;
+    s.shape_bounds = map_rect(s.shape_bounds, t);
+    s.shape_radii *= t.x;
+    s.sigma *= t.x;
+    return s;
+}
+
+fn map_underline(u_in: Underline, t: vec4<f32>) -> Underline {
+    var u = u_in;
+    u.bounds = map_rect(u.bounds, t);
+    u.thickness *= t.x;
+    u.amplitude *= t.x;
+    u.wavelength *= t.x;
+    return u;
+}
+
+fn map_poly_sprite(p_in: PolySprite, t: vec4<f32>) -> PolySprite {
+    var p = p_in;
+    p.bounds = map_rect(p.bounds, t);
+    p.corner_radii *= t.x;
+    return p;
+}
+
 // ---- Quads ----------------------------------------------------------------------------------------------------------
 
 // Integer varyings must be flat in WGSL; "either" lets any vertex provide them (all four carry the same values),
@@ -260,13 +323,16 @@ struct QuadVaryings {
     // Non-zero for a pixel-aligned fill without radii, border or rounded clip: every rasterised pixel is fully
     // covered, so the fragment stage only returns the colour.
     @location(2) @interpolate(flat, either) simple: u32,
+    // Index of the clip entry whose transform maps the quad, or 0 for the identity.
+    @location(3) @interpolate(flat, either) transform_clip: u32,
 }
 
 @vertex
 fn quad_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> QuadVaryings {
-    let quad = load_quad(instance_id);
+    var quad = load_quad(instance_id);
     let clip_index = checked_clip(quad.clip);
     let clip = load_clip(clip_index);
+    quad = map_quad(quad, clip.transform);
 
     var lo = quad.bounds.xy;
     var hi = quad.bounds.xy + quad.bounds.zw;
@@ -286,6 +352,7 @@ fn quad_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) i
     output.quad = instance_id;
     output.rounded_clip = select(0u, clip_index, rounded_clip);
     output.simple = select(0u, 1u, !shaped && aligned && !rounded_clip);
+    output.transform_clip = transform_clip(clip_index, clip);
     return output;
 }
 
@@ -368,9 +435,12 @@ fn shade_quad(point: vec2<f32>, quad: Quad) -> vec4<f32> {
 
 @fragment
 fn quad_fragment(input: QuadVaryings) -> @location(0) vec4<f32> {
-    let quad = load_quad(input.quad);
+    var quad = load_quad(input.quad);
     if (input.simple != 0u) {
         return premultiply(quad.background);
+    }
+    if (input.transform_clip != 0u) {
+        quad = map_quad(quad, load_clip(input.transform_clip).transform);
     }
 
     let point = window_point(input.position);
@@ -389,13 +459,16 @@ struct SpriteVaryings {
     @location(0) texel: vec2<f32>,
     @location(1) @interpolate(flat, either) sprite: u32,
     @location(2) @interpolate(flat, either) rounded_clip: u32,
+    // Non-zero when a transform scales the sprite or moves it by a fraction of a pixel: the mask is filtered.
+    @location(3) @interpolate(flat, either) filtered: u32,
 }
 
 @vertex
 fn mono_sprite_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> SpriteVaryings {
-    let sprite = load_sprite(instance_id);
+    var sprite = load_sprite(instance_id);
     let clip_index = checked_clip(sprite.clip);
     let clip = load_clip(clip_index);
+    sprite.bounds = map_rect(sprite.bounds, clip.transform);
 
     let lo = sprite.bounds.xy;
     let hi = sprite.bounds.xy + sprite.bounds.zw;
@@ -406,7 +479,24 @@ fn mono_sprite_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_i
     output.texel = sprite.source.xy + (position - lo) * (sprite.source.zw / sprite.bounds.zw);
     output.sprite = instance_id;
     output.rounded_clip = select(0u, clip_index, any(clip.corner_radii != vec4<f32>(0.0)));
+    output.filtered = select(1u, 0u, keeps_texels(clip.transform));
     return output;
+}
+
+// A bilinear sample of a mask at a position in texels, clamped to the centres of the source's edge texels so that no
+// neighbour in the atlas is read with any weight. Four direct fetches, as Metal reads the mask without a sampler.
+fn sample_mask(mask: texture_2d<f32>, texel: vec2<f32>, source: vec4<f32>) -> f32 {
+    let lo = source.xy + 0.5;
+    let hi = max(lo, source.xy + source.zw - 0.5);
+    let f = clamp(texel, lo, hi) - 0.5;
+    let base = floor(f);
+    let t = f - base;
+    let limit = textureDimensions(mask) - vec2<u32>(1u);
+    let p0 = min(vec2<u32>(base), limit);
+    let p1 = min(vec2<u32>(base) + 1u, limit);
+    let top = mix(textureLoad(mask, vec2<u32>(p0.x, p0.y), 0).r, textureLoad(mask, vec2<u32>(p1.x, p0.y), 0).r, t.x);
+    let bottom = mix(textureLoad(mask, vec2<u32>(p0.x, p1.y), 0).r, textureLoad(mask, vec2<u32>(p1.x, p1.y), 0).r, t.x);
+    return mix(top, bottom, t.y);
 }
 
 // The mask is fetched without filtering: glyph sprites arrive pixel-aligned with a source the size of their bounds,
@@ -416,11 +506,16 @@ fn mono_sprite_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_i
 @fragment
 fn mono_sprite_fragment(input: SpriteVaryings) -> @location(0) vec4<f32> {
     let sprite = load_sprite(input.sprite);
-    let first = sprite.source.xy;
-    let last = sprite.source.xy + sprite.source.zw - 1.0;
-    let texel = vec2<i32>(clamp(floor(input.texel), first, last));
+    var coverage: f32;
+    if (input.filtered != 0u) {
+        coverage = sample_mask(bound_texture, input.texel, sprite.source);
+    } else {
+        let first = sprite.source.xy;
+        let last = sprite.source.xy + sprite.source.zw - 1.0;
+        coverage = textureLoad(bound_texture, vec2<i32>(clamp(floor(input.texel), first, last)), 0).r;
+    }
 
-    var alpha = sprite.color.a * textureLoad(bound_texture, texel, 0).r;
+    var alpha = sprite.color.a * coverage;
     if (input.rounded_clip != 0u) {
         alpha *= clip_coverage(window_point(input.position), load_clip(input.rounded_clip));
     }
@@ -513,13 +608,15 @@ struct ShadowVaryings {
     @builtin(position) position: vec4<f32>,
     @location(0) @interpolate(flat, either) shadow: u32,
     @location(1) @interpolate(flat, either) rounded_clip: u32,
+    @location(2) @interpolate(flat, either) transform_clip: u32,
 }
 
 @vertex
 fn shadow_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> ShadowVaryings {
-    let shadow = load_shadow(instance_id);
+    var shadow = load_shadow(instance_id);
     let clip_index = checked_clip(shadow.clip);
     let clip = load_clip(clip_index);
+    shadow = map_shadow(shadow, clip.transform);
 
     // A drop shadow reaches three standard deviations past its shape; an inset one stays in its box.
     var lo: vec2<f32>;
@@ -537,12 +634,16 @@ fn shadow_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index)
     output.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds));
     output.shadow = instance_id;
     output.rounded_clip = select(0u, clip_index, any(clip.corner_radii != vec4<f32>(0.0)));
+    output.transform_clip = transform_clip(clip_index, clip);
     return output;
 }
 
 @fragment
 fn shadow_fragment(input: ShadowVaryings) -> @location(0) vec4<f32> {
-    let shadow = load_shadow(input.shadow);
+    var shadow = load_shadow(input.shadow);
+    if (input.transform_clip != 0u) {
+        shadow = map_shadow(shadow, load_clip(input.transform_clip).transform);
+    }
     let point = window_point(input.position);
 
     let box = saturate(antialias_threshold - rounded_rect_sdf(point, shadow.bounds, shadow.corner_radii));
@@ -569,13 +670,15 @@ struct UnderlineVaryings {
     @builtin(position) position: vec4<f32>,
     @location(0) @interpolate(flat, either) underline: u32,
     @location(1) @interpolate(flat, either) rounded_clip: u32,
+    @location(2) @interpolate(flat, either) transform_clip: u32,
 }
 
 @vertex
 fn underline_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> UnderlineVaryings {
-    let underline = load_underline(instance_id);
+    var underline = load_underline(instance_id);
     let clip_index = checked_clip(underline.clip);
     let clip = load_clip(clip_index);
+    underline = map_underline(underline, clip.transform);
 
     let lo = underline.bounds.xy;
     let hi = underline.bounds.xy + underline.bounds.zw;
@@ -584,6 +687,7 @@ fn underline_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_ind
     output.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds));
     output.underline = instance_id;
     output.rounded_clip = select(0u, clip_index, any(clip.corner_radii != vec4<f32>(0.0)));
+    output.transform_clip = transform_clip(clip_index, clip);
     return output;
 }
 
@@ -593,7 +697,10 @@ fn underline_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_ind
 // axis and within a few percent between.
 @fragment
 fn underline_fragment(input: UnderlineVaryings) -> @location(0) vec4<f32> {
-    let underline = load_underline(input.underline);
+    var underline = load_underline(input.underline);
+    if (input.transform_clip != 0u) {
+        underline = map_underline(underline, load_clip(input.transform_clip).transform);
+    }
     let point = window_point(input.position);
     var alpha = underline.color.a;
     if (underline.wavy != 0u) {
@@ -619,13 +726,15 @@ struct PolySpriteVaryings {
     @location(0) texel: vec2<f32>,
     @location(1) @interpolate(flat, either) sprite: u32,
     @location(2) @interpolate(flat, either) rounded_clip: u32,
+    @location(3) @interpolate(flat, either) transform_clip: u32,
 }
 
 @vertex
 fn poly_sprite_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) instance_id: u32) -> PolySpriteVaryings {
-    let sprite = load_poly_sprite(instance_id);
+    var sprite = load_poly_sprite(instance_id);
     let clip_index = checked_clip(sprite.clip);
     let clip = load_clip(clip_index);
+    sprite = map_poly_sprite(sprite, clip.transform);
 
     let lo = sprite.bounds.xy;
     let hi = sprite.bounds.xy + sprite.bounds.zw;
@@ -636,6 +745,7 @@ fn poly_sprite_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_i
     output.texel = sprite.source.xy + (position - lo) * (sprite.source.zw / sprite.bounds.zw);
     output.sprite = instance_id;
     output.rounded_clip = select(0u, clip_index, any(clip.corner_radii != vec4<f32>(0.0)));
+    output.transform_clip = transform_clip(clip_index, clip);
     return output;
 }
 
@@ -645,7 +755,10 @@ fn poly_sprite_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_i
 // sample is always taken, before any branch, and the nearest fetch replaces it.
 @fragment
 fn poly_sprite_fragment(input: PolySpriteVaryings) -> @location(0) vec4<f32> {
-    let sprite = load_poly_sprite(input.sprite);
+    var sprite = load_poly_sprite(input.sprite);
+    if (input.transform_clip != 0u) {
+        sprite = map_poly_sprite(sprite, load_clip(input.transform_clip).transform);
+    }
     let size = vec2<f32>(textureDimensions(bound_texture));
     let lo = sprite.source.xy + 0.5;
     let hi = max(lo, sprite.source.xy + sprite.source.zw - 0.5);

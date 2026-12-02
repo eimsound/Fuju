@@ -228,28 +228,30 @@ public sealed class RadioButtonTests
         bool sawSubpixelSize = false;
         while (Step(ui, 1) == 1)
         {
-            Quad? dotFrame = null;
+            // Where the dot is shown: its bounds through its clip entry's transform, which a running scale animates.
+            Rect? dotFrame = null;
             foreach (Quad q in ui.Scene.Quads)
             {
-                if (q.Bounds.Width < 16f &&
-                    MathF.Abs((q.Bounds.X + (q.Bounds.Width / 2f)) - expectedCenterX) < 1f &&
-                    MathF.Abs((q.Bounds.Y + (q.Bounds.Height / 2f)) - expectedCenterY) < 1f)
+                Rect shown = ui.Scene.Clips[(int)q.Clip].Transform.Map(q.Bounds);
+                if (shown.Width < 16f &&
+                    MathF.Abs((shown.X + (shown.Width / 2f)) - expectedCenterX) < 1f &&
+                    MathF.Abs((shown.Y + (shown.Height / 2f)) - expectedCenterY) < 1f)
                 {
-                    dotFrame = q;
+                    dotFrame = shown;
                 }
             }
 
             Assert.IsTrue(dotFrame.HasValue, "dot quad should be rendered on every animation frame");
-            Quad mid = dotFrame.Value;
-            if (mid.Bounds.Width <= 12f + 1e-4f || mid.Bounds.Width >= 14f - 1e-4f)
+            Rect mid = dotFrame.Value;
+            if (mid.Width <= 12f + 1e-4f || mid.Width >= 14f - 1e-4f)
                 continue;
-            if (MathF.Abs(mid.Bounds.Width - MathF.Round(mid.Bounds.Width)) > 0.01f)
+            if (MathF.Abs(mid.Width - MathF.Round(mid.Width)) > 0.01f)
                 sawSubpixelSize = true;
-            Assert.AreEqual(mid.Bounds.Width, mid.Bounds.Height, 1e-3f, "scaled dot remains circular instead of snapping to unequal integers");
-            Assert.AreEqual(expectedCenterX, mid.Bounds.X + (mid.Bounds.Width / 2f), 1e-2f, "center X stays locked during scale animation");
-            Assert.AreEqual(expectedCenterY, mid.Bounds.Y + (mid.Bounds.Height / 2f), 1e-2f, "center Y stays locked during scale animation");
+            Assert.AreEqual(mid.Width, mid.Height, 1e-3f, "scaled dot remains circular instead of snapping to unequal integers");
+            Assert.AreEqual(expectedCenterX, mid.X + (mid.Width / 2f), 1e-2f, "center X stays locked during scale animation");
+            Assert.AreEqual(expectedCenterY, mid.Y + (mid.Height / 2f), 1e-2f, "center Y stays locked during scale animation");
         }
 
-        Assert.IsTrue(sawSubpixelSize, "intermediate scale frames should emit subpixel fractional bounds");
+        Assert.IsTrue(sawSubpixelSize, "intermediate scale frames should show the dot at fractional sizes");
     }
 }

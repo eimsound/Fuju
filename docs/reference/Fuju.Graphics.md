@@ -8,7 +8,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`Bitmap`](#bitmap) | Decoded pixels to draw, such as an image: premultiplied RGBA, rows top to bottom. |
 | [`BoxShadow`](#boxshadow) | A box shadow, as in CSS `box-shadow`. Lengths are in logical pixels. |
 | [`CanvasContext`](#canvascontext) | What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and images in the node's content box, and the theme in effect at the node to resolve tokens with. Valid only during the callback. |
-| [`ClipRect`](#cliprect) | An entry of a scene's clip table. Primitives are confined to the intersection of their own bounds and the clip they reference. |
+| [`ClipRect`](#cliprect) | An entry of a scene's clip table. Primitives are confined to the intersection of their own bounds and the clip they reference, and drawn through the entry's `ClipRect.Transform`. |
+| [`DrawTransform`](#drawtransform) | A uniform scale followed by an offset, from the device pixels a primitive was painted in to the pixels of the target it is drawn into: `target = Scale · p + (OffsetX, OffsetY)`. The transform of a subtree whose scale or translation animates, so that what it painted is drawn moved and scaled without being painted again. |
 | [`ExternalTexture`](#externaltexture) | A zero-copy GPU texture imported into an `Fuju.AppWindow`'s renderer from an external native surface. |
 | [`ExternalTextureDescriptor`](#externaltexturedescriptor) | Describes a native GPU surface to import zero-copy into a window's renderer. |
 | [`ExternalTextureKind`](#externaltexturekind) | Identifies the native handle kind carried by an `Graphics.ExternalTextureDescriptor`. |
@@ -158,12 +159,47 @@ What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and
 
 `struct ClipRect`
 
-An entry of a scene's clip table. Primitives are confined to the intersection of their own bounds and the clip they reference.
+An entry of a scene's clip table. Primitives are confined to the intersection of their own bounds and the clip they reference, and drawn through the entry's `ClipRect.Transform`.
 
 **Fields**
 
 - `CornerRadii CornerRadii`: The corner radii of the clip. Zero for a plain rectangle.
-- `Rect Bounds`: The clip rectangle, in device pixels.
+- `DrawTransform Transform`: How the coordinates of the primitives that reference this entry map to the target's pixels. A default value (a zero scale) is the identity: `Scene.AddClip` stores it as one.
+- `Rect Bounds`: The clip rectangle, in device pixels of the target.
+
+
+## DrawTransform
+
+`struct DrawTransform : IEquatable<DrawTransform>`
+
+A uniform scale followed by an offset, from the device pixels a primitive was painted in to the pixels of the target it is drawn into: `target = Scale · p + (OffsetX, OffsetY)`. The transform of a subtree whose scale or translation animates, so that what it painted is drawn moved and scaled without being painted again.
+
+**Fields**
+
+- `float OffsetX`: The horizontal offset, in target pixels.
+- `float OffsetY`: The vertical offset, in target pixels.
+- `float Scale`: The scale, greater than zero.
+
+**Properties**
+
+- `bool IsIdentity { get; }`: Whether this is the identity.
+- `static DrawTransform Identity { get; }`: The identity.
+
+**Methods**
+
+- `DrawTransform After(ref DrawTransform inner)`: This transform applied after `inner`.
+- `DrawTransform Inverse()`: The transform that undoes this one.
+- `Point Map(Point p)`: A point mapped to the target.
+- `Rect Map(ref Rect r)`: A rectangle mapped to the target.
+- `Rect Unmap(ref Rect r)`: A rectangle of the target mapped back to the primitives' coordinates.
+- `bool Equals(DrawTransform other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(DrawTransform left, DrawTransform right)`: Whether two transforms differ.
+- `static bool operator ==(DrawTransform left, DrawTransform right)`: Whether two transforms are equal.
 
 
 ## ExternalTexture
@@ -442,6 +478,7 @@ Turns a node tree into scene primitives. Nodes paint through it in logical pixel
 
 - `PaintContext.TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)`: Translates vertically so that `logicalHeight`'s logical centre aligns with the snapped vertical centre of a `PaintContext.SnapRect` of that height at the current origin, and optionally enables subpixel quad emission. Undo with `PaintContext.PopTransform`.
 - `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel)`: Applies a paint-time transform to what follows, for styling: a translation, then a uniform scale about a pivot, both in the current node's logical coordinates. Undo with `PaintContext.PopTransform`. Opacity is not part of it: it is a layer (`PaintContext.PushLayer`).
+- `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, float shownTranslateX, float shownTranslateY, float shownScale)`: Applies a transform that is painted at one value and shown at another, for a translation or scale that animates: what follows is painted (laid out, snapped, rasterised) with `translateX`, `translateY` and `scale`, as `PaintContext.PushTransform` does, and drawn by the renderer moved and scaled to the shown values. The scene records it as a transform of the next node's range, so that what that range painted replays under any shown value without being painted again. The pivot is in the current node's logical coordinates. Undo with `PaintContext.PopTransform`, after the node's range ends.
 - `bool PushClip(Rect bounds, CornerRadii cornerRadii)`: Confines what follows to a rectangle, intersected with the current clip.
 - `bool PushSubpixel(bool subpixel)`: Enables or disables subpixel quad emission without integer snapping, returning the previous flag.
 - `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii, float opacity, bool nearest)`: Draws an external zero-copy GPU texture scaled into a rectangle, optionally rounded and translucent.

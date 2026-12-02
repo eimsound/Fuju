@@ -39,6 +39,8 @@ public sealed partial class Scene
     internal const int OpLayerPop = 9;
     internal const int OpSpaceEnd = 10;
     internal const int OpDissolve = 11;
+    internal const int OpTransformPush = 12;
+    internal const int OpTransformPop = 13;
     internal const uint CulledBit = 1u << 27;
     internal const uint IndexMask = CulledBit - 1;
 
@@ -55,6 +57,7 @@ public sealed partial class Scene
     private static readonly ClipRect Unclipped = new()
     {
         Bounds = new Rect(-1e9f, -1e9f, 2e9f, 2e9f),
+        Transform = DrawTransform.Identity,
     };
 
     private struct LayerRecord
@@ -110,6 +113,10 @@ public sealed partial class Scene
 
         // Holds a replayed range: its orders are the previous frame's, shifted when the space ends.
         public bool Replayed;
+
+        // How the space's coordinates map to those of the space around it (PushTransform): what it places is ordered,
+        // culled and summed up in its own coordinates, and its summary is mapped when it ends.
+        public DrawTransform Rel;
 
 
         // A node space's summary for the space around it: its entries (at most SummarySize, kept in
@@ -255,6 +262,10 @@ public sealed partial class Scene
     private int _clipCount;
     private ClipRect[] _clipRecords = [];
     private int _clipRecordCount;
+    private DrawTransform[] _transformRecords = [];
+    private int _transformRecordCount;
+    private DrawTransform _pendingTransform = DrawTransform.Identity;
+    private SummaryEntry[] _mappedEntries = new SummaryEntry[SummarySize];
 
     private uint[] _ops = new uint[256];
     private int _opCount;
@@ -369,6 +380,8 @@ public sealed partial class Scene
         _batchCount = 0;
         _opCount = 0;
         _clipRecordCount = 0;
+        _transformRecordCount = 0;
+        _pendingTransform = DrawTransform.Identity;
         _clips[0] = Unclipped;
         _clipCount = 1;
         _layers[0] = new LayerRecord { Composite = -1 };
@@ -389,15 +402,27 @@ public sealed partial class Scene
     /// <summary>Adds a clip to the clip table and returns its index.</summary>
     /// <remarks>
     /// The caller is responsible for intersecting nested rectangular clips before adding them;
-    /// an entry stands on its own.
+    /// an entry stands on its own. A transform with a zero scale (the default) is stored as the identity.
     /// </remarks>
     public uint AddClip(in ClipRect clip)
     {
         EnsureOpen();
         if (_clipCount == _clips.Length)
             Array.Resize(ref _clips, _clips.Length * 2);
-        _clips[_clipCount] = clip;
+        ref ClipRect entry = ref _clips[_clipCount];
+        entry = clip;
+        if (entry.Transform.Scale == 0)
+            entry.Transform = DrawTransform.Identity;
         return (uint)_clipCount++;
+    }
+
+    /// <summary>A primitive's bounds in its target's pixels: mapped through its clip entry's transform.</summary>
+    private Rect OnTarget(in Rect bounds, uint clip)
+    {
+        if (clip == 0)
+            return bounds;
+        ref readonly DrawTransform t = ref _clips[clip].Transform;
+        return t.Scale == 1 && t.OffsetX == 0 && t.OffsetY == 0 ? bounds : t.Map(bounds);
     }
 
     /// <summary>Appends a quad. Quads that are entirely clipped away are dropped.</summary>
@@ -709,16 +734,30 @@ public sealed partial class Scene
             visible = new Rect(left, top, MathF.Ceiling(layer.MaxX) - left, MathF.Ceiling(layer.MaxY) - top);
         }
 
+        // The content was drawn into the layer through its clips' transforms, so the composite is in the target's
+        // pixels: under a transform its clip is an entry of its own without one, and its shape is mapped.
+        uint clip = options.Clip;
+        Rect shape = options.Shape.Bounds;
+        CornerRadii shapeRadii = options.Shape.CornerRadii;
+        float sigma = backdrop ? options.BackdropSigma : 0;
+        if (clip != 0 && _clips[clip].Transform is { IsIdentity: false } transform)
+        {
+            clip = AddClip(new ClipRect { Bounds = _clips[clip].Bounds, CornerRadii = _clips[clip].CornerRadii, Transform = DrawTransform.Identity });
+            shape = transform.Map(shape);
+            shapeRadii = shapeRadii.Scale(transform.Scale);
+            sigma *= transform.Scale;
+        }
+
         var composite = new LayerComposite
         {
-            Clip = options.Clip,
+            Clip = clip,
             Layer = _currentLayer,
             Source = (uint)id,
-            Bounds = options.HasShape ? options.Shape.Bounds : visible,
-            CornerRadii = options.HasShape ? options.Shape.CornerRadii : default,
+            Bounds = options.HasShape ? shape : visible,
+            CornerRadii = options.HasShape ? shapeRadii : default,
             ContentBounds = visible,
             Opacity = opacity,
-            BackdropSigma = backdrop ? options.BackdropSigma : 0,
+            BackdropSigma = sigma,
             Flags = (options.HasShape ? LayerComposite.ShapeFlag : 0) | (backdrop ? LayerComposite.BackdropFlag : 0),
         };
 
@@ -1003,7 +1042,7 @@ public sealed partial class Scene
         ref Space space = ref _spaces[_spaceDepth];
         if (space.Flat)
         {
-            Rect shown = clip == 0 ? bounds : bounds.Intersect(_clips[clip].Bounds);
+            Rect shown = clip == 0 ? bounds : OnTarget(bounds, clip).Intersect(_clips[clip].Bounds);
             if (shown.IsEmpty)
             {
                 order = 0;
@@ -1043,10 +1082,11 @@ public sealed partial class Scene
             if (clip == 0)
                 return !bounds.IsEmpty;
             ref readonly Rect c = ref _clips[clip].Bounds;
-            float right = bounds.Right, bottom = bounds.Bottom, clipRight = c.Right, clipBottom = c.Bottom;
+            Rect b = OnTarget(bounds, clip);
+            float right = b.Right, bottom = b.Bottom, clipRight = c.Right, clipBottom = c.Bottom;
             // Exactly when Rect.Intersect is not empty: the larger left is less than the smaller right, and so down.
-            return bounds.X < clipRight && c.X < right && bounds.X < right && c.X < clipRight &&
-                bounds.Y < clipBottom && c.Y < bottom && bounds.Y < bottom && c.Y < clipBottom;
+            return b.X < clipRight && c.X < right && b.X < right && c.X < clipRight &&
+                b.Y < clipBottom && c.Y < bottom && b.Y < bottom && c.Y < clipBottom;
         }
 
         if (!IsVisible(bounds, clip, out Rect visible))
@@ -1294,7 +1334,7 @@ public sealed partial class Scene
 
     private bool IsVisible(in Rect bounds, uint clip, out Rect visible)
     {
-        visible = clip == 0 ? bounds : bounds.Intersect(_clips[clip].Bounds);
+        visible = clip == 0 ? bounds : OnTarget(bounds, clip).Intersect(_clips[clip].Bounds);
         return !visible.IsEmpty;
     }
 
@@ -1318,6 +1358,7 @@ public sealed partial class Scene
         Id = id,
         Flat = flat,
         Replayed = replayed,
+        Rel = DrawTransform.Identity,
         LowRank = 7,
         DeferFrom = -1,
     };
@@ -1372,6 +1413,8 @@ public sealed partial class Scene
         _spaceParent[id] = parent;
         _spaceOffset[id] = 0;
         space = NewSpace(id, flat: false, replayed);
+        space.Rel = _pendingTransform;
+        _pendingTransform = DrawTransform.Identity;
         space.LayerPushes = _layerPushes;
         if (!replayed)
         {
@@ -1436,6 +1479,23 @@ public sealed partial class Scene
                 RecordSummary(entries, id, overlap, bounds, hasLayers: _layerPushes != child.LayerPushes, child.Vanished);
                 entries = _summaryEntries.AsSpan(_summaries[_summaryCount - 1].Start, entries.Length);
             }
+        }
+
+        if (!child.Rel.IsIdentity)
+        {
+            // What the space holds is in its own coordinates; the space around it orders it where it is drawn there.
+            DrawTransform rel = child.Rel;
+            if (_mappedEntries.Length < entries.Length)
+                _mappedEntries = new SummaryEntry[entries.Length];
+            for (int i = 0; i < entries.Length; i++)
+            {
+                _mappedEntries[i] = entries[i];
+                _mappedEntries[i].Box = rel.Map(entries[i].Box);
+            }
+
+            entries = _mappedEntries.AsSpan(0, entries.Length);
+            if (!bounds.IsEmpty)
+                bounds = OutwardsOf(rel.Map(bounds));
         }
 
         _spaceDepth--;
@@ -1717,6 +1777,31 @@ public sealed partial class Scene
     }
 
     internal void PopClip() => Record(OpClipPop, 0, 0);
+
+    /// <summary>
+    /// Maps what the next node space holds, by <paramref name="relative"/>, from its coordinates to those of the space
+    /// around it: that space orders and culls it where it is drawn. The clip entries of what the space holds carry the
+    /// transform to the target (the caller's); this only places the space. Ended by <see cref="PopTransform"/>, after the
+    /// space ends.
+    /// </summary>
+    internal void PushTransform(in DrawTransform relative)
+    {
+        _pendingTransform = relative;
+        Record(OpTransformPush, Append(ref _transformRecords, ref _transformRecordCount, relative), 0);
+    }
+
+    /// <summary>Ends what <see cref="PushTransform"/> started.</summary>
+    internal void PopTransform()
+    {
+        _pendingTransform = DrawTransform.Identity;
+        Record(OpTransformPop, 0, 0);
+    }
+
+    /// <summary>Whether the scene holds a shown transform (<see cref="PushTransform"/>).</summary>
+    internal bool HasTransforms => _transformRecordCount > 0;
+
+    /// <summary>The relative transform of a transform operation.</summary>
+    internal ref readonly DrawTransform RecordedTransform(uint op) => ref _transformRecords[op & IndexMask];
 
     // ---- Sorting ----
     //

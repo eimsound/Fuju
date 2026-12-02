@@ -39,7 +39,7 @@ namespace Fuju.Graphics;
 /// </remarks>
 public sealed partial class PaintContext
 {
-    private struct ClipState
+    internal struct ClipState
     {
         public Rect Bounds;
         public uint Index;
@@ -66,9 +66,21 @@ public sealed partial class PaintContext
 
         // The count of clips pushed when it started.
         public int ClipPushes;
+
+        // The count of shown transforms pushed when it started.
+        public int TransformPushes;
     }
 
     private int _clipPushes;
+
+    // The transform from the coordinates being painted in to the target's pixels: the identity but under a transform pushed
+    // with a shown scale or translation other than the painted one (PushTransform). _clip.Bounds is in the coordinates
+    // painted in, and the clip entry _clip.Index carries this transform. How many such transforms are open, and how many
+    // were pushed (a range that pushes one does not replay).
+    private DrawTransform _transform = DrawTransform.Identity;
+    private int _transformDepth;
+    private int _transformPushes;
+    private bool _patchTransform;
 
     private static readonly Rect Unbounded = new(-1e9f, -1e9f, 2e9f, 2e9f);
 
@@ -151,6 +163,8 @@ public sealed partial class PaintContext
         _subpixel = false;
         _clipDepth = 0;
         _layerDepth = 0;
+        _transform = DrawTransform.Identity;
+        _transformDepth = 0;
         _clip = new ClipState { Bounds = Unbounded, Index = 0 };
         _incomplete = 0;
         StateChanged();
@@ -987,7 +1001,53 @@ public sealed partial class PaintContext
         return saved;
     }
 
-    /// <summary>Restores the transform saved by <see cref="PushTransform"/>.</summary>
+    /// <summary>
+    /// Applies a transform that is painted at one value and shown at another, for a translation or scale that animates:
+    /// what follows is painted (laid out, snapped, rasterised) with <paramref name="translateX"/>,
+    /// <paramref name="translateY"/> and <paramref name="scale"/>, as <see cref="PushTransform(float, float, float, float, float, bool)"/>
+    /// does, and drawn by the renderer moved and scaled to the shown values. The scene records it as a transform of the next
+    /// node's range, so that what that range painted replays under any shown value without being painted again. The pivot
+    /// is in the current node's logical coordinates. Undo with <see cref="PopTransform"/>, after the node's range ends.
+    /// </summary>
+    /// <remarks>
+    /// A shown scale of zero shows nothing; the caller should not paint then. The painted scale must not be zero.
+    /// </remarks>
+    public TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY,
+        float shownTranslateX, float shownTranslateY, float shownScale)
+    {
+        // Where the node's origin is and how large a logical pixel is before the transform, in the coordinates painted in.
+        float ox = _ix + _fx, oy = _iy + _fy, s = Scale * _k;
+        var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel, _clip, _transform, pushed: false);
+        Translate(translateX + pivotX * (1 - scale), translateY + pivotY * (1 - scale));
+        _k *= scale;
+        _subpixel = _subpixel || MathF.Abs(scale - 1f) > 1e-5f;
+
+        // From what is painted to what is shown, in the coordinates around: x = O + s·(t + p + k·(q − p)) for a node point q,
+        // painted with (t, k) and shown with (t', k'); so shown = f·painted + (1 − f)·O + s·(t' + p) − f·s·(t + p), f = k'/k.
+        float f = shownScale / scale;
+        var relative = new DrawTransform(
+            f,
+            (1 - f) * ox + s * (shownTranslateX + pivotX) - f * s * (translateX + pivotX),
+            (1 - f) * oy + s * (shownTranslateY + pivotY) - f * s * (translateY + pivotY));
+        if (!relative.IsIdentity && f > 0 && float.IsFinite(f))
+        {
+            if (_patching)
+                _patchTransform = true; // A patched frame writes ranges in place; this one's transform lies outside them.
+            _transform = _transform.After(relative);
+            ref readonly ClipRect around = ref _scene.Clips[(int)_clip.Index];
+            uint index = _scene.AddClip(new ClipRect { Bounds = around.Bounds, CornerRadii = around.CornerRadii, Transform = _transform });
+            _clip = new ClipState { Bounds = _clip.Bounds == Unbounded ? Unbounded : relative.Unmap(_clip.Bounds), Index = index };
+            _scene.PushTransform(relative);
+            _transformDepth++;
+            _transformPushes++;
+            saved = new TransformState(saved.X, saved.Y, saved.K, saved.Ix, saved.Fx, saved.Iy, saved.Fy, saved.Subpixel, saved.Clip, saved.Transform, pushed: true);
+        }
+
+        StateChanged();
+        return saved;
+    }
+
+    /// <summary>Restores the transform saved by <see cref="PushTransform(float, float, float, float, float, bool)"/>.</summary>
     public void PopTransform(in TransformState saved)
     {
         _x = saved.X;
@@ -998,6 +1058,14 @@ public sealed partial class PaintContext
         _iy = saved.Iy;
         _fy = saved.Fy;
         _subpixel = saved.Subpixel;
+        if (saved.Pushed)
+        {
+            _clip = saved.Clip;
+            _transform = saved.Transform;
+            _transformDepth--;
+            _scene.PopTransform();
+        }
+
         StateChanged();
     }
 
@@ -1042,7 +1110,7 @@ public sealed partial class PaintContext
         return saved;
     }
 
-    /// <summary>The state <see cref="PushTransform"/> replaces, which <see cref="PopTransform"/> puts back.</summary>
+    /// <summary>The state <see cref="PushTransform(float, float, float, float, float, bool)"/> replaces, which <see cref="PopTransform"/> puts back.</summary>
     public readonly struct TransformState
     {
         internal readonly float X;
@@ -1053,6 +1121,9 @@ public sealed partial class PaintContext
         internal readonly float Iy;
         internal readonly float Fy;
         internal readonly bool Subpixel;
+        internal readonly ClipState Clip;
+        internal readonly DrawTransform Transform;
+        internal readonly bool Pushed;
 
         internal TransformState(float x, float y, float k, float ix, float fx, float iy, float fy, bool subpixel)
         {
@@ -1064,6 +1135,14 @@ public sealed partial class PaintContext
             Iy = iy;
             Fy = fy;
             Subpixel = subpixel;
+        }
+
+        internal TransformState(float x, float y, float k, float ix, float fx, float iy, float fy, bool subpixel, ClipState clip, DrawTransform transform, bool pushed)
+            : this(x, y, k, ix, fx, iy, fy, subpixel)
+        {
+            Clip = clip;
+            Transform = transform;
+            Pushed = pushed;
         }
     }
 
@@ -1101,13 +1180,24 @@ public sealed partial class PaintContext
         _scene.PopClip();
     }
 
+    /// <summary>
+    /// Pushes a clip given in the coordinates painted in: <paramref name="uncut"/> goes into the record, and
+    /// <paramref name="visible"/> (its intersection with the clip around it) into the clip table, in the target's pixels.
+    /// </summary>
     private void PushDeviceClip(in ClipRect uncut, Rect visible)
     {
         if (_clipDepth == _clips.Length)
             Array.Resize(ref _clips, _clips.Length * 2);
         _clips[_clipDepth++] = _clip;
         _clipPushes++;
-        uint index = _scene.PushClip(uncut, new ClipRect { Bounds = visible, CornerRadii = uncut.CornerRadii });
+        var entry = new ClipRect { Bounds = visible, CornerRadii = uncut.CornerRadii, Transform = _transform };
+        if (_transformDepth > 0)
+        {
+            entry.Bounds = _transform.Map(visible);
+            entry.CornerRadii = uncut.CornerRadii.Scale(_transform.Scale);
+        }
+
+        uint index = _scene.PushClip(uncut, entry);
         _clip = new ClipState { Bounds = visible, Index = index };
         StateChanged();
     }
@@ -1124,8 +1214,8 @@ public sealed partial class PaintContext
     internal bool TryReplay(ref PaintRecord record, Point position)
     {
         Scene? previous = _previous;
-        if (previous is null || record.Version == 0 || _k != 1)
-            return false; // Under a paint-time scale nothing replays: ranges are recorded at one scale.
+        if (previous is null || record.Version == 0 || record.K != _k || record.HasTransforms)
+            return false; // A range is recorded at one painted scale; one that pushes a shown transform paints again.
         ref Frame parent = ref _frames[_frameDepth - 1];
         if (parent.OldStart < 0 || record.ParentVersion != parent.OldVersion)
             return false;
@@ -1223,6 +1313,7 @@ public sealed partial class PaintContext
             NewIy = _iy,
             Incomplete = _incomplete,
             ClipPushes = _clipPushes,
+            TransformPushes = _transformPushes,
         };
 
         if (_previous is not null && record.Version != 0 && !record.Dropped && parent.OldStart >= 0 && record.ParentVersion == parent.OldVersion)
@@ -1241,6 +1332,7 @@ public sealed partial class PaintContext
         record.RelIy = _iy - parent.NewIy;
         record.Fx = _fx;
         record.Fy = _fy;
+        record.K = _k;
         record.Clip = _clip.Bounds;
 
         if (_frameDepth == _frames.Length)
@@ -1271,6 +1363,7 @@ public sealed partial class PaintContext
         record.Count = _scene.OpCount - frame.NewStart;
         record.Incomplete = _incomplete != frame.Incomplete;
         record.HasClips = _clipPushes != frame.ClipPushes;
+        record.HasTransforms = _transformPushes != frame.TransformPushes;
     }
 
     /// <summary>
@@ -1525,6 +1618,12 @@ internal struct PaintRecord
 
     /// <summary>Whether the range pushes clips, which may leave nothing visible once it moves.</summary>
     public bool HasClips;
+
+    /// <summary>Whether the range pushes a shown transform (a descendant's scale or translation animating).</summary>
+    public bool HasTransforms;
+
+    /// <summary>The painted scale the range was recorded at.</summary>
+    public float K;
 
     /// <summary>
     /// Whether the range was left out of the scene because nothing of it could be seen (<see cref="Count"/> is zero); the

@@ -421,8 +421,10 @@ internal sealed partial class DamageTracker
             // Not a readonly reference: members of a generic struct called through one copy the whole struct each time.
             ref T p = ref Unsafe.AsRef(in items[i]);
             Rect drawn = p.DrawnBounds;
-            float left = drawn.X, top = drawn.Y, right = drawn.X + drawn.Width, bottom = drawn.Y + drawn.Height;
             uint clip = p.ClipIndex;
+            if (clip != 0 && clip < (uint)clips.Length && clips[(int)clip].Transform is { IsIdentity: false } transform)
+                drawn = transform.Map(drawn); // Drawn where its clip entry's transform puts it.
+            float left = drawn.X, top = drawn.Y, right = drawn.X + drawn.Width, bottom = drawn.Y + drawn.Height;
             if (clip != 0 && clip < (uint)clips.Length)
             {
                 ref readonly Rect c = ref clips[(int)clip].Bounds;

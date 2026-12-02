@@ -72,7 +72,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
     /// <summary>Strides of the instance arrays; equal to the C# struct sizes and the shader struct sizes.</summary>
     internal const int QuadStride = 96;
     internal const int MonoSpriteStride = 64;
-    internal const int ClipStride = 32;
+    internal const int ClipStride = 48;
     internal const int ShadowStride = 112;
     internal const int UnderlineStride = 64;
     internal const int PolySpriteStride = 96;

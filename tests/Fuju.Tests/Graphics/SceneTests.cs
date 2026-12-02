@@ -217,7 +217,8 @@ public sealed class SceneTests
         {
             Assert.AreEqual(96, sizeof(Quad));
             Assert.AreEqual(64, sizeof(MonoSprite));
-            Assert.AreEqual(32, sizeof(ClipRect));
+            Assert.AreEqual(48, sizeof(ClipRect));
+            Assert.AreEqual(16, sizeof(DrawTransform));
         }
     }
 }

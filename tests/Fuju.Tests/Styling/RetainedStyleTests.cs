@@ -24,20 +24,22 @@ public sealed partial class RetainedStyleTests
     public void Cleanup() => AppTheme.Reset();
 
     /// <summary>Everything a renderer reads from a scene, copied.</summary>
-    private sealed class Snapshot(Quad[] quads, MonoSprite[] sprites, PolySprite[] colorSprites, ShadowPrimitive[] shadows, Underline[] underlines, LayerComposite[] composites, Rect[] clips, CornerRadii[] clipRadii, Batch[] batches, LayerInfo[] layers)
+    private sealed class Snapshot(Quad[] quads, MonoSprite[] sprites, PolySprite[] colorSprites, ShadowPrimitive[] shadows, Underline[] underlines, LayerComposite[] composites, Rect[] clips, CornerRadii[] clipRadii, DrawTransform[] clipTransforms, Batch[] batches, LayerInfo[] layers)
     {
         public static Snapshot Of(Scene scene)
         {
             Rect[] clips = new Rect[scene.Clips.Length];
             CornerRadii[] radii = new CornerRadii[clips.Length];
+            DrawTransform[] transforms = new DrawTransform[clips.Length];
             for (int i = 0; i < clips.Length; i++)
             {
                 clips[i] = scene.Clips[i].Bounds;
                 radii[i] = scene.Clips[i].CornerRadii;
+                transforms[i] = scene.Clips[i].Transform;
             }
 
             return new(scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.PolySprites.ToArray(), scene.Shadows.ToArray(),
-                scene.Underlines.ToArray(), scene.LayerComposites.ToArray(), clips, radii, scene.Batches.ToArray(), scene.Layers.ToArray());
+                scene.Underlines.ToArray(), scene.LayerComposites.ToArray(), clips, radii, transforms, scene.Batches.ToArray(), scene.Layers.ToArray());
         }
 
         public void AssertSameAs(Snapshot other, string what)
@@ -50,6 +52,7 @@ public sealed partial class RetainedStyleTests
             CollectionAssert.AreEqual(other.Composites(), composites, what + ": composites");
             CollectionAssert.AreEqual(other.Clips(), clips, what + ": clips");
             CollectionAssert.AreEqual(other.ClipRadii(), clipRadii, what + ": clip radii");
+            CollectionAssert.AreEqual(other.ClipTransforms(), clipTransforms, what + ": clip transforms");
             CollectionAssert.AreEqual(other.Batches(), batches, what + ": batches");
             CollectionAssert.AreEqual(other.Layers(), layers, what + ": layers");
         }
@@ -69,6 +72,8 @@ public sealed partial class RetainedStyleTests
         private Rect[] Clips() => clips;
 
         private CornerRadii[] ClipRadii() => clipRadii;
+
+        private DrawTransform[] ClipTransforms() => clipTransforms;
 
         private Batch[] Batches() => batches;
 
@@ -266,6 +271,46 @@ public sealed partial class RetainedStyleTests
         _ = scale.AnimateTo(1f, Motion.Milliseconds(16));
         SettleComparing(ui, "unscaled");
         Assert.AreEqual(new Rect(20, 20, 100, 40), FindQuad(ui, White).Bounds);
+    }
+
+    [TestMethod]
+    public void AScaleTransitionPaintsItsSubtreeAtItsEndOnceAndReplaysItShownThroughItsTransform()
+    {
+        StackLayout card = null!;
+        StackLayout child = null!;
+        using var ui = Harness.Open(() =>
+        {
+            card = Stack(child = Stack(Text("Hi")).Width(20).Height(10).Background(Red))
+                .Width(100).Height(40).Background(White).Border(2, Black).CornerRadius(8)
+                .Hover(s => s.Scale(1.5f))
+                .Transition(StyleProperties.Scale, Motion.Milliseconds(64));
+            return Column(card).Padding(20);
+        });
+
+        Point center = UITest.CenterOf(card);
+        ui.Window.Move(center.X, center.Y);
+        int shownFrames = 0;
+        SettleComparing(ui, "scale transition", (frame, painted, replayed) =>
+        {
+            // The first frame paints the subtree at the end scale; the others replay it and only move the transform.
+            if (frame > 1)
+            {
+                Assert.IsGreaterThanOrEqualTo(1, replayed, "frame " + frame + ": the child replays under the transform");
+                Assert.AreEqual(2, painted, "frame " + frame + ": only the transformed card paints, and the column holding it");
+            }
+
+            Quad white = FindQuad(ui, White);
+            if (!ui.Scene.Clips[(int)white.Clip].Transform.IsIdentity)
+                shownFrames++;
+        });
+
+        Assert.IsGreaterThan(0, shownFrames, "frames in between show the card through a transform");
+
+        // Settled: painted at its scale, about the centre (70, 40), with no transform left.
+        Quad quad = FindQuad(ui, White);
+        Assert.IsTrue(ui.Scene.Clips[(int)quad.Clip].Transform.IsIdentity);
+        Assert.AreEqual(new Rect(-5, 10, 150, 60), quad.Bounds);
+        Assert.AreEqual(new CornerRadii(12), quad.CornerRadii);
     }
 
     private static Quad FindQuad(Harness ui, Color background)

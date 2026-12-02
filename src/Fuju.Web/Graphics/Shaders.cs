@@ -12,7 +12,7 @@ internal static partial class Shaders
     /// <summary>Strides of the instance arrays: the C# struct sizes and the WGSL struct sizes.</summary>
     public const int QuadStride = 96;
     public const int MonoSpriteStride = 64;
-    public const int ClipStride = 32;
+    public const int ClipStride = 48;
     public const int ShadowStride = 112;
     public const int UnderlineStride = 64;
     public const int PolySpriteStride = 96;

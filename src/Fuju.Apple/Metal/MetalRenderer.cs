@@ -115,7 +115,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
     internal const int UnderlineStride = 64;
     internal const int PolySpriteStride = 96;
     internal const int CompositeStride = 80;
-    internal const int ClipStride = 32;
+    internal const int ClipStride = 48;
 
     // Argument table indices; see shaders/metal/Fuju.metal.
     private const nuint BufferIndexPrimitives = 0;

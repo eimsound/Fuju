@@ -360,7 +360,8 @@ translation, scale and colour. It is a transition into the text's own look, so n
   running fade or rise, by cluster, word or line, and steady frames afterwards, allocate nothing
   (`FramesOfARunningEffectAllocateNothing`, `SteadyFramesOfTextThatWasRevealedAllocateNothingAndAskForNoFrame` in
   `tests/Fuju.Tests/Typography/TextEffectTests.cs`); an effect that scales rasterises glyphs at the sizes it passes
-  through, as any scale animation does.
+  through (a `.Scale` transition does not: it paints its subtree once at its end value and shows the current one
+  through a transform).
 
 ## Text editing
 
@@ -588,9 +589,10 @@ Emoji are drawn in colour on all three systems, each by its own emoji font. The 
   palette 0 in light and dark themes alike (see below).
 - **The scale ladder.** At the window's own scale a glyph is rasterised at exactly the drawn size, so Metal shows
   Core Text's pixels exactly and Direct3D and wgpu within one step per channel. Under a paint-time scale
-  (`.Scale(...)`, an animated transform) the rasterisation scale is rounded up to a quarter octave
-  (`ColorGlyphAtlas.RasterScale`, `LadderStepsPerOctave` = 4) and the sprite is drawn filtered, at most 16 % below its
-  raster, which bilinear filtering handles without mipmaps; a 40-frame scale animation rasterises each emoji twice.
+  (the painted scale of `.Scale(...)`, a zoom, a text effect that scales) the rasterisation scale is rounded up to a
+  quarter octave (`ColorGlyphAtlas.RasterScale`, `LadderStepsPerOctave` = 4) and the sprite is drawn filtered, at most
+  16 % below its raster, which bilinear filtering handles without mipmaps; a scale that changes every frame, as a text
+  effect's does, rasterises each emoji once per quarter octave it passes through.
 - **Eviction and replay.** The allocator's rules are the glyph atlas's (see [graphics.md](graphics.md#textures-atlases-and-images)).
   Because every colour sprite samples exactly one whole slot, the colour allocator runs in `exactSources` mode: the
   previous scene's `PolySprite`s protect their slots by texel origin, as glyph masks do, so a replayed node never

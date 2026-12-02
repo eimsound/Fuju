@@ -554,10 +554,58 @@ public sealed class SoftwareRenderer : IRenderer
 
     private static uint CheckedClip(uint clip, int clipCount) => clip < (uint)clipCount ? clip : 0u;
 
-    private static void DrawQuad(in Pass pass, in Quad quad, ReadOnlySpan<ClipRect> clips)
+    // ---- Transforms: a primitive's geometry mapped to the target through its clip entry's transform. A uniform scale and an
+    // offset map every distance by the scale, so a primitive mapped so is shaded exactly as it would be in its own coordinates
+    // with its antialiasing widths scaled. The GPU renderers do the same as they load an instance.
+
+    private static Rect Map(in DrawTransform t, in Rect r) => new(t.Scale * r.X + t.OffsetX, t.Scale * r.Y + t.OffsetY, t.Scale * r.Width, t.Scale * r.Height);
+
+    private static Edges Scaled(in Edges e, float s) => new(e.Left * s, e.Top * s, e.Right * s, e.Bottom * s);
+
+    /// <summary>Whether a transform moves a sprite by whole pixels only, so that it still samples texel for texel.</summary>
+    private static bool KeepsTexels(in DrawTransform t) => t.Scale == 1 && MathF.Floor(t.OffsetX) == t.OffsetX && MathF.Floor(t.OffsetY) == t.OffsetY;
+
+    private static Quad Mapped(in Quad q, in DrawTransform t)
     {
-        uint clipIndex = CheckedClip(quad.Clip, clips.Length);
+        if (t.IsIdentity)
+            return q;
+        Quad m = q;
+        m.Bounds = Map(t, q.Bounds);
+        m.CornerRadii = q.CornerRadii.Scale(t.Scale);
+        m.BorderWidths = Scaled(q.BorderWidths, t.Scale);
+        return m;
+    }
+
+    private static ShadowPrimitive Mapped(in ShadowPrimitive s, in DrawTransform t)
+    {
+        if (t.IsIdentity)
+            return s;
+        ShadowPrimitive m = s;
+        m.Bounds = Map(t, s.Bounds);
+        m.CornerRadii = s.CornerRadii.Scale(t.Scale);
+        m.ShapeBounds = Map(t, s.ShapeBounds);
+        m.ShapeRadii = s.ShapeRadii.Scale(t.Scale);
+        m.Sigma = s.Sigma * t.Scale;
+        return m;
+    }
+
+    private static Underline Mapped(in Underline u, in DrawTransform t)
+    {
+        if (t.IsIdentity)
+            return u;
+        Underline m = u;
+        m.Bounds = Map(t, u.Bounds);
+        m.Thickness = u.Thickness * t.Scale;
+        m.Amplitude = u.Amplitude * t.Scale;
+        m.Wavelength = u.Wavelength * t.Scale;
+        return m;
+    }
+
+    private static void DrawQuad(in Pass pass, in Quad source, ReadOnlySpan<ClipRect> clips)
+    {
+        uint clipIndex = CheckedClip(source.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
+        Quad quad = Mapped(source, clip.Transform);
 
         float loX = quad.Bounds.X, loY = quad.Bounds.Y;
         float hiX = quad.Bounds.X + quad.Bounds.Width, hiY = quad.Bounds.Y + quad.Bounds.Height;
@@ -602,13 +650,17 @@ public sealed class SoftwareRenderer : IRenderer
     {
         uint clipIndex = CheckedClip(sprite.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
-        Rect b = sprite.Bounds;
+        Rect b = Map(clip.Transform, sprite.Bounds);
         if (!Cover(pass, b.X, b.Y, b.X + b.Width, b.Y + b.Height, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
             return;
         bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
+        bool filtered = !KeepsTexels(clip.Transform); // Moved by a fraction or scaled: the mask is filtered, as an image is.
         float scaleX = sprite.Source.Width / b.Width, scaleY = sprite.Source.Height / b.Height;
         float firstX = sprite.Source.X, firstY = sprite.Source.Y;
         float lastX = sprite.Source.X + sprite.Source.Width - 1, lastY = sprite.Source.Y + sprite.Source.Height - 1;
+        float loX = sprite.Source.X + 0.5f, loY = sprite.Source.Y + 0.5f;
+        float hiX = MathF.Max(loX, sprite.Source.X + sprite.Source.Width - 0.5f);
+        float hiY = MathF.Max(loY, sprite.Source.Y + sprite.Source.Height - 0.5f);
         for (int y = y0; y < y1; y++)
         {
             float py = pass.OriginY + y + 0.5f;
@@ -619,7 +671,8 @@ public sealed class SoftwareRenderer : IRenderer
                 float px = pass.OriginX + x + 0.5f;
                 float tx = sprite.Source.X + (px - b.X) * scaleX;
                 int texelX = (int)Math.Clamp(MathF.Floor(tx), firstX, lastX);
-                float alpha = sprite.Color.A * texture.Read1(texelX, texelY);
+                float coverage = filtered ? texture.Sample1(Math.Clamp(tx, loX, hiX), Math.Clamp(ty, loY, hiY)) : texture.Read1(texelX, texelY);
+                float alpha = sprite.Color.A * coverage;
                 if (rounded)
                     alpha *= Shading.ClipCoverage(px, py, clip);
                 pass.Target.Blend(x, y, new Rgba(sprite.Color.R * alpha, sprite.Color.G * alpha, sprite.Color.B * alpha, alpha));
@@ -627,10 +680,11 @@ public sealed class SoftwareRenderer : IRenderer
         }
     }
 
-    private static void DrawShadow(in Pass pass, in ShadowPrimitive shadow, ReadOnlySpan<ClipRect> clips)
+    private static void DrawShadow(in Pass pass, in ShadowPrimitive source, ReadOnlySpan<ClipRect> clips)
     {
-        uint clipIndex = CheckedClip(shadow.Clip, clips.Length);
+        uint clipIndex = CheckedClip(source.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
+        ShadowPrimitive shadow = Mapped(source, clip.Transform);
         float loX, loY, hiX, hiY;
         if (shadow.Inset != 0)
         {
@@ -665,10 +719,11 @@ public sealed class SoftwareRenderer : IRenderer
         }
     }
 
-    private static void DrawUnderline(in Pass pass, in Underline underline, ReadOnlySpan<ClipRect> clips)
+    private static void DrawUnderline(in Pass pass, in Underline source, ReadOnlySpan<ClipRect> clips)
     {
-        uint clipIndex = CheckedClip(underline.Clip, clips.Length);
+        uint clipIndex = CheckedClip(source.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
+        Underline underline = Mapped(source, clip.Transform);
         Rect b = underline.Bounds;
         if (!Cover(pass, b.X, b.Y, b.X + b.Width, b.Y + b.Height, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
             return;
@@ -687,10 +742,17 @@ public sealed class SoftwareRenderer : IRenderer
         }
     }
 
-    private static void DrawPolySprite(in Pass pass, in PolySprite sprite, ReadOnlySpan<ClipRect> clips, in TextureEntry texture)
+    private static void DrawPolySprite(in Pass pass, in PolySprite source, ReadOnlySpan<ClipRect> clips, in TextureEntry texture)
     {
-        uint clipIndex = CheckedClip(sprite.Clip, clips.Length);
+        uint clipIndex = CheckedClip(source.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
+        PolySprite sprite = source;
+        if (!clip.Transform.IsIdentity)
+        {
+            sprite.Bounds = Map(clip.Transform, source.Bounds);
+            sprite.CornerRadii = source.CornerRadii.Scale(clip.Transform.Scale);
+        }
+
         Rect b = sprite.Bounds;
         if (!Cover(pass, b.X, b.Y, b.X + b.Width, b.Y + b.Height, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
             return;
@@ -1021,6 +1083,19 @@ public sealed class SoftwareRenderer : IRenderer
             int i = (y * Width + x) * 4;
             const float s = 1f / 255;
             return new Rgba(Data[i] * s, Data[i + 1] * s, Data[i + 2] * s, Data[i + 3] * s);
+        }
+
+        /// <summary>A bilinear sample of the first channel at a position in texels, clamped to the edge.</summary>
+        public readonly float Sample1(float u, float v)
+        {
+            float fx = u - 0.5f, fy = v - 0.5f;
+            float x0f = MathF.Floor(fx), y0f = MathF.Floor(fy);
+            float tx = fx - x0f, ty = fy - y0f;
+            int x0 = Math.Clamp((int)x0f, 0, Width - 1), x1 = Math.Clamp((int)x0f + 1, 0, Width - 1);
+            int y0 = Math.Clamp((int)y0f, 0, Height - 1), y1 = Math.Clamp((int)y0f + 1, 0, Height - 1);
+            float top = Read1(x0, y0) + (Read1(x1, y0) - Read1(x0, y0)) * tx;
+            float bottom = Read1(x0, y1) + (Read1(x1, y1) - Read1(x0, y1)) * tx;
+            return top + (bottom - top) * ty;
         }
 
         /// <summary>A bilinear sample at a position in texels, clamped to the edge.</summary>

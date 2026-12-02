@@ -14,10 +14,10 @@ without their comments; the renderer joins `Fuju.wgsl` with one data access file
 | `constant Uniforms &uniforms` passed to `checked_clip` and `to_clip_space` | `uniforms` is a module-scope uniform; `checked_clip(clip)` reads it, `to_clip_space` still takes the viewport | WGSL entry points cannot pass a uniform by reference; the call sites are otherwise the same. |
 | `[[flat]]` | `@interpolate(flat, either)` | Integer varyings must be flat in WGSL. `either` lets any vertex provide the value (all four vertices of an instance carry the same one), which is what Metal's `[[flat]]` means in practice and what GL ES needs (`flat` alone asks for the first vertex, which GL ES cannot select). |
 | `a ? b : c` | `select(c, b, a)` | WGSL has no conditional operator. Both operands are evaluated; each one here is a plain value. |
-| Function parameters assigned in place (`lo = max(lo, ...)` in `clamp_corner`) | Copies into `let`/`var` locals (`lo_in` → `lo`) | WGSL parameters are immutable. |
+| Function parameters assigned in place (`lo = max(lo, ...)` in `clamp_corner`, `q.bounds = ...` in `map_quad` and the other `map_*`) | Copies into `let`/`var` locals (`lo_in` → `lo`, `q_in` → `q`) | WGSL parameters are immutable. |
 | `out` (the varyings being written) | `output` | As in `Fuju.hlsl`. |
 | `uint texture` in `MonoSprite` | `texture_id: u32` | As in `Fuju.hlsl`. |
-| `mask.read(uint2)` | `textureLoad(bound_texture, vec2<i32>, 0)` | WGSL's fetch without a sampler. The texture is bound as a filterable float texture, because colour sprites sample the same binding. |
+| `mask.read(uint2)`, also the four reads of `sample_mask` | `textureLoad(bound_texture, vec2<i32>, 0)` (`vec2<u32>` in `sample_mask`) | WGSL's fetch without a sampler. The texture is bound as a filterable float texture, because colour sprites sample the same binding. |
 | `static_assert` on every offset | None; `tests/Fuju.Linux.Tests/Wgpu/LayoutTests.cs` lays the declarations out by WGSL's rules and compares them with the C# structs | WGSL has no static assertions and wgpu's C interface no shader reflection. |
 | `[[instance_id]]` with the draw's base instance | `@builtin(instance_index)` | Both include the base instance, so each indexes the scene's array directly (Direct3D 11 needs an extra per-instance buffer for this). wgpu emulates it on GL. |
 
@@ -52,16 +52,27 @@ and reduced sigma of a backdrop blur, `BlurTaps`, resuming a pass with Load afte
 target plus copy when layer zero blurs a backdrop and the target is a surface (whose images are never assumed to be
 readable; `RenderToPixels` targets are).
 
-Apart from the section below, nothing else differs: the structs have the same members in the same order at the same offsets (storage-buffer layout
+Apart from the data access files (the last section), nothing else differs: the structs have the same members in the same order at the same offsets (storage-buffer layout
 in WGSL equals the C# layout because every `vec4<f32>` already starts at a multiple of 16), the blend state is
 (One, OneMinusSrcAlpha) on a non-sRGB 8-bit target, and coordinates are device pixels with the origin at the top left.
+
+## Transforms
+
+As in `Fuju.metal`, a `ClipRect` is 48 bytes: `bounds`, `corner_radii`, then `transform` (scale, offset x, offset y,
+reserved), the map `target = scale * p + offset` from the coordinates of the primitives that reference the entry to the
+target's pixels; the clip's own bounds and radii are already in the target's. Each vertex stage maps its instance
+after loading it (`map_quad`, `map_shadow`, `map_underline`, `map_poly_sprite`, the bounds alone for a monochrome
+sprite), and a fragment stage that loads the instance again maps it again through the entry its `transform_clip`
+varying names (0 for the identity). A monochrome sprite whose transform is not a whole-pixel translation sets
+`filtered` and reads its mask with `sample_mask`: four `textureLoad`s blended bilinearly, the position clamped to the
+centres of the source's edge texels, as on Metal.
 
 ## The two data access files
 
 - `Fuju.storage.wgsl`: the seven arrays as read-only storage buffers, holding the scene's arrays exactly as the C#
   structs lay them out (Metal, Direct3D and Vulkan read them the same way).
 - `Fuju.texels.wgsl`: the same bytes in RGBA32Uint textures of 2048 columns, one 16-byte texel per row of a struct
-  (a quad is 6 texels, a sprite 4, a clip 2, a shadow 7, an underline 4, a colour sprite 6, a composite 5), floats
+  (a quad is 6 texels, a sprite 4, a clip 3, a shadow 7, an underline 4, a colour sprite 6, a composite 5), floats
   recovered with `bitcast`, per component where a row mixes `u32` and `f32` members. For GL ES 3.0, whose vertex stage has
   no storage buffers; wgpu reports that as `maxStorageBuffersPerShaderStage` below 2 (each pipeline reads its own
   array and the clips). The WebGL 2 renderer of the web

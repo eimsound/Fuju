@@ -24,6 +24,13 @@
 // Only when the entry has non-zero radii does the pixel stage evaluate the clip's rounded-rectangle
 // distance and multiply its coverage in.
 //
+// Transforms: the clip entry also carries the transform (a uniform scale, then an offset) from the
+// primitive's coordinates to the target's; the clip itself is in the target's. Every stage that
+// reads a primitive's geometry maps it first (map_quad and the like): a uniform scale scales every
+// distance alike, so the mapped primitive shades exactly as the original would with its
+// anti-aliasing widths scaled. A monochrome sprite that is scaled or moved by a fraction of a pixel
+// is filtered instead of fetched texel for texel.
+//
 // Compiled by fxc for shader model 5.0 (vs_5_0 / ps_5_0); see src/Fuju.Windows/Direct3D/Shaders.targets.
 
 // ---- Layouts shared with src/Fuju/Graphics/Primitives.cs -------------------------------------
@@ -61,6 +68,7 @@ struct ClipRect
 {
     float4 bounds;        // x, y, width, height
     float4 corner_radii;  // top-left, top-right, bottom-right, bottom-left
+    float4 transform;     // scale, offset x, offset y, reserved: target = scale * p + offset
 };
 
 struct Shadow
@@ -225,6 +233,30 @@ uint checked_clip(uint clip)
     return clip < clip_count ? clip : 0u;
 }
 
+// ---- Transforms (see the top of this file) ---------------------------------------------------
+
+bool is_identity(float4 t)
+{
+    return t.x == 1.0 && t.y == 0.0 && t.z == 0.0;
+}
+
+// Whether a transform moves by whole pixels only, so that a sprite still lands texel for texel.
+bool keeps_texels(float4 t)
+{
+    return t.x == 1.0 && all(floor(t.yz) == t.yz);
+}
+
+float4 map_rect(float4 r, float4 t)
+{
+    return float4(r.xy * t.x + t.yz, r.zw * t.x);
+}
+
+// The index of a clip entry whose transform a pixel stage must apply, or 0 for the identity.
+uint transform_clip(uint clip_index, ClipRect clip)
+{
+    return is_identity(clip.transform) ? 0u : clip_index;
+}
+
 float4 premultiply(float4 color)
 {
     return float4(color.rgb * color.a, color.a);
@@ -274,6 +306,42 @@ float quarter_ellipse_sdf(float2 p, float2 radii)
     return unit_circle_sdf * (radii.x + radii.y) * -0.5;
 }
 
+// Primitives mapped through a clip entry's transform.
+
+Quad map_quad(Quad q, float4 t)
+{
+    q.bounds = map_rect(q.bounds, t);
+    q.corner_radii *= t.x;
+    q.border_widths *= t.x;
+    return q;
+}
+
+Shadow map_shadow(Shadow s, float4 t)
+{
+    s.bounds = map_rect(s.bounds, t);
+    s.corner_radii *= t.x;
+    s.shape_bounds = map_rect(s.shape_bounds, t);
+    s.shape_radii *= t.x;
+    s.sigma *= t.x;
+    return s;
+}
+
+Underline map_underline(Underline u, float4 t)
+{
+    u.bounds = map_rect(u.bounds, t);
+    u.thickness *= t.x;
+    u.amplitude *= t.x;
+    u.wavelength *= t.x;
+    return u;
+}
+
+PolySprite map_poly_sprite(PolySprite p, float4 t)
+{
+    p.bounds = map_rect(p.bounds, t);
+    p.corner_radii *= t.x;
+    return p;
+}
+
 // ---- Quads -------------------------------------------------------------------------------------
 
 struct QuadVaryings
@@ -285,6 +353,8 @@ struct QuadVaryings
     // Non-zero for a pixel-aligned fill without radii, border or rounded clip: every rasterised
     // pixel is fully covered, so the pixel stage only returns the colour.
     nointerpolation uint simple : SIMPLE;
+    // Index of the clip entry whose transform maps the quad, or 0 for the identity.
+    nointerpolation uint transform_clip : TRANSFORM_CLIP;
 };
 
 QuadVaryings quad_vertex(uint vertex_id : SV_VertexID, uint instance : INSTANCE)
@@ -292,6 +362,7 @@ QuadVaryings quad_vertex(uint vertex_id : SV_VertexID, uint instance : INSTANCE)
     Quad quad = quads[instance];
     uint clip_index = checked_clip(quad.clip);
     ClipRect clip = clips[clip_index];
+    quad = map_quad(quad, clip.transform);
 
     float2 lo = quad.bounds.xy;
     float2 hi = quad.bounds.xy + quad.bounds.zw;
@@ -312,6 +383,7 @@ QuadVaryings quad_vertex(uint vertex_id : SV_VertexID, uint instance : INSTANCE)
     output.quad = instance;
     output.rounded_clip = rounded_clip ? clip_index : 0u;
     output.simple = (!shaped && aligned && !rounded_clip) ? 1u : 0u;
+    output.transform_clip = transform_clip(clip_index, clip);
     return output;
 }
 
@@ -404,6 +476,8 @@ float4 quad_fragment(QuadVaryings input) : SV_Target
     Quad quad = quads[input.quad];
     if (input.simple != 0u)
         return premultiply(quad.background);
+    if (input.transform_clip != 0u)
+        quad = map_quad(quad, clips[input.transform_clip].transform);
 
     float2 p = window_point(input.position);
     float4 color = shade_quad(p, quad);
@@ -421,6 +495,8 @@ struct SpriteVaryings
     float2 texel : TEXEL;
     nointerpolation uint sprite : SPRITE;
     nointerpolation uint rounded_clip : ROUNDED_CLIP;
+    // Non-zero when a transform scales the sprite or moves it by a fraction of a pixel: the mask is filtered.
+    nointerpolation uint filtered : FILTERED;
 };
 
 SpriteVaryings mono_sprite_vertex(uint vertex_id : SV_VertexID, uint instance : INSTANCE)
@@ -428,6 +504,7 @@ SpriteVaryings mono_sprite_vertex(uint vertex_id : SV_VertexID, uint instance : 
     MonoSprite sprite = sprites[instance];
     uint clip_index = checked_clip(sprite.clip);
     ClipRect clip = clips[clip_index];
+    sprite.bounds = map_rect(sprite.bounds, clip.transform);
 
     float2 lo = sprite.bounds.xy;
     float2 hi = sprite.bounds.xy + sprite.bounds.zw;
@@ -438,7 +515,28 @@ SpriteVaryings mono_sprite_vertex(uint vertex_id : SV_VertexID, uint instance : 
     output.texel = sprite.source.xy + (position - lo) * (sprite.source.zw / sprite.bounds.zw);
     output.sprite = instance;
     output.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    output.filtered = keeps_texels(clip.transform) ? 0u : 1u;
     return output;
+}
+
+// A bilinear sample of a mask at a position in texels, clamped to the centres of the source's edge
+// texels so that no neighbour in the atlas is read with any weight.
+float sample_mask(float2 texel, float4 source)
+{
+    float2 lo = source.xy + 0.5;
+    float2 hi = max(lo, source.xy + source.zw - 0.5);
+    float2 f = clamp(texel, lo, hi) - 0.5;
+    float2 base = floor(f);
+    float2 t = f - base;
+    uint width;
+    uint height;
+    mask.GetDimensions(width, height);
+    int2 limit = int2(width, height) - 1;
+    int2 p0 = min(int2(base), limit);
+    int2 p1 = min(int2(base) + 1, limit);
+    float top = lerp(mask.Load(int3(p0.x, p0.y, 0)), mask.Load(int3(p1.x, p0.y, 0)), t.x);
+    float bottom = lerp(mask.Load(int3(p0.x, p1.y, 0)), mask.Load(int3(p1.x, p1.y, 0)), t.x);
+    return lerp(top, bottom, t.y);
 }
 
 // The mask is fetched without filtering: glyph sprites arrive pixel-aligned with a source the size
@@ -449,11 +547,19 @@ SpriteVaryings mono_sprite_vertex(uint vertex_id : SV_VertexID, uint instance : 
 float4 mono_sprite_fragment(SpriteVaryings input) : SV_Target
 {
     MonoSprite sprite = sprites[input.sprite];
-    float2 first = sprite.source.xy;
-    float2 last = sprite.source.xy + sprite.source.zw - 1.0;
-    int2 texel = int2(clamp(floor(input.texel), first, last));
+    float coverage;
+    if (input.filtered != 0u)
+    {
+        coverage = sample_mask(input.texel, sprite.source);
+    }
+    else
+    {
+        float2 first = sprite.source.xy;
+        float2 last = sprite.source.xy + sprite.source.zw - 1.0;
+        coverage = mask.Load(int3(int2(clamp(floor(input.texel), first, last)), 0));
+    }
 
-    float alpha = sprite.color.a * mask.Load(int3(texel, 0));
+    float alpha = sprite.color.a * coverage;
     if (input.rounded_clip != 0u)
         alpha *= clip_coverage(window_point(input.position), clips[input.rounded_clip]);
     return float4(sprite.color.rgb * alpha, alpha);
@@ -551,6 +657,7 @@ struct ShadowVaryings
     float4 position : SV_Position;
     nointerpolation uint shadow : SHADOW;
     nointerpolation uint rounded_clip : ROUNDED_CLIP;
+    nointerpolation uint transform_clip : TRANSFORM_CLIP;
 };
 
 ShadowVaryings shadow_vertex(uint vertex_id : SV_VertexID, uint instance : INSTANCE)
@@ -558,6 +665,7 @@ ShadowVaryings shadow_vertex(uint vertex_id : SV_VertexID, uint instance : INSTA
     Shadow shadow = shadows[instance];
     uint clip_index = checked_clip(shadow.clip);
     ClipRect clip = clips[clip_index];
+    shadow = map_shadow(shadow, clip.transform);
 
     // A drop shadow reaches three standard deviations past its shape; an inset one stays in its box.
     float2 lo;
@@ -578,12 +686,15 @@ ShadowVaryings shadow_vertex(uint vertex_id : SV_VertexID, uint instance : INSTA
     output.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds));
     output.shadow = instance;
     output.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    output.transform_clip = transform_clip(clip_index, clip);
     return output;
 }
 
 float4 shadow_fragment(ShadowVaryings input) : SV_Target
 {
     Shadow shadow = shadows[input.shadow];
+    if (input.transform_clip != 0u)
+        shadow = map_shadow(shadow, clips[input.transform_clip].transform);
     float2 p = window_point(input.position);
 
     float box = saturate(antialias_threshold - rounded_rect_sdf(p, shadow.bounds, shadow.corner_radii));
@@ -608,6 +719,7 @@ struct UnderlineVaryings
     float4 position : SV_Position;
     nointerpolation uint underline : UNDERLINE;
     nointerpolation uint rounded_clip : ROUNDED_CLIP;
+    nointerpolation uint transform_clip : TRANSFORM_CLIP;
 };
 
 UnderlineVaryings underline_vertex(uint vertex_id : SV_VertexID, uint instance : INSTANCE)
@@ -615,6 +727,7 @@ UnderlineVaryings underline_vertex(uint vertex_id : SV_VertexID, uint instance :
     Underline underline = underlines[instance];
     uint clip_index = checked_clip(underline.clip);
     ClipRect clip = clips[clip_index];
+    underline = map_underline(underline, clip.transform);
 
     float2 lo = underline.bounds.xy;
     float2 hi = underline.bounds.xy + underline.bounds.zw;
@@ -623,6 +736,7 @@ UnderlineVaryings underline_vertex(uint vertex_id : SV_VertexID, uint instance :
     output.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds));
     output.underline = instance;
     output.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    output.transform_clip = transform_clip(clip_index, clip);
     return output;
 }
 
@@ -633,6 +747,8 @@ UnderlineVaryings underline_vertex(uint vertex_id : SV_VertexID, uint instance :
 float4 underline_fragment(UnderlineVaryings input) : SV_Target
 {
     Underline underline = underlines[input.underline];
+    if (input.transform_clip != 0u)
+        underline = map_underline(underline, clips[input.transform_clip].transform);
     float2 p = window_point(input.position);
     float alpha = underline.color.a;
     if (underline.wavy != 0u)
@@ -662,6 +778,7 @@ struct PolySpriteVaryings
     float2 texel : TEXEL;
     nointerpolation uint sprite : SPRITE;
     nointerpolation uint rounded_clip : ROUNDED_CLIP;
+    nointerpolation uint transform_clip : TRANSFORM_CLIP;
 };
 
 PolySpriteVaryings poly_sprite_vertex(uint vertex_id : SV_VertexID, uint instance : INSTANCE)
@@ -669,6 +786,7 @@ PolySpriteVaryings poly_sprite_vertex(uint vertex_id : SV_VertexID, uint instanc
     PolySprite sprite = poly_sprites[instance];
     uint clip_index = checked_clip(sprite.clip);
     ClipRect clip = clips[clip_index];
+    sprite = map_poly_sprite(sprite, clip.transform);
 
     float2 lo = sprite.bounds.xy;
     float2 hi = sprite.bounds.xy + sprite.bounds.zw;
@@ -679,6 +797,7 @@ PolySpriteVaryings poly_sprite_vertex(uint vertex_id : SV_VertexID, uint instanc
     output.texel = sprite.source.xy + (position - lo) * (sprite.source.zw / sprite.bounds.zw);
     output.sprite = instance;
     output.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    output.transform_clip = transform_clip(clip_index, clip);
     return output;
 }
 
@@ -690,6 +809,8 @@ PolySpriteVaryings poly_sprite_vertex(uint vertex_id : SV_VertexID, uint instanc
 float4 poly_sprite_fragment(PolySpriteVaryings input) : SV_Target
 {
     PolySprite sprite = poly_sprites[input.sprite];
+    if (input.transform_clip != 0u)
+        sprite = map_poly_sprite(sprite, clips[input.transform_clip].transform);
     float2 size;
     image.GetDimensions(size.x, size.y);
     float2 lo = sprite.source.xy + 0.5;

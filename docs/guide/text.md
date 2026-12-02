@@ -707,7 +707,7 @@ A node asks for frames only while one of its ranges runs, and those frames repai
 again. Lines that no range touches are drawn as usual. Revealing at most one range per frame keeps the number of live
 ranges at about the effect's duration divided by the frame interval, however fast the text comes. The fades and
 movements of the built-in effects allocate nothing per frame. An effect that scales draws its glyphs at each size it
-passes through, as a scale animation does.
+passes through.
 
 In a test, the test clock drives effects: `ui.AdvanceTime(...)` moves them on, and `ui.RunAnimations()` returns when
 they have ended (see [Testing animations](animation.md#testing-animations)).

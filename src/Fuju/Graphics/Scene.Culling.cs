@@ -13,7 +13,7 @@ public sealed partial class Scene
     internal readonly struct Mark
     {
         internal readonly int Ops, Quads, CulledQuads, Sprites, CulledSprites, Shadows, CulledShadows, Underlines, CulledUnderlines;
-        internal readonly int PolySprites, CulledPolySprites, Composites, Clips, ClipRecords, Layers, Spaces, Summaries, SummaryEntries, Dissolves;
+        internal readonly int PolySprites, CulledPolySprites, Composites, Clips, ClipRecords, TransformRecords, Layers, Spaces, Summaries, SummaryEntries, Dissolves;
         internal readonly bool LayerHasInner;
 
         internal Mark(Scene s)
@@ -32,6 +32,7 @@ public sealed partial class Scene
             Composites = s._compositeCount;
             Clips = s._clipCount;
             ClipRecords = s._clipRecordCount;
+            TransformRecords = s._transformRecordCount;
             Layers = s._layerCount;
             Spaces = s._spaceCount;
             Summaries = s._summaryCount;
@@ -134,6 +135,8 @@ public sealed partial class Scene
         return x < ExactMoveLimit && y < ExactMoveLimit;
     }
 
+    private static Rect OutwardsOf(in Rect r) => Outwards(r.X, r.Y, r.Right, r.Bottom);
+
     private static Rect Outwards(float minX, float minY, float maxX, float maxY)
     {
         float left = MathF.Floor(minX), top = MathF.Floor(minY);
@@ -162,6 +165,7 @@ public sealed partial class Scene
         _compositeCount = mark.Composites;
         _clipCount = mark.Clips;
         _clipRecordCount = mark.ClipRecords;
+        _transformRecordCount = mark.TransformRecords;
         _layerCount = mark.Layers;
         _spaceCount = mark.Spaces;
         _summaryCount = mark.Summaries;

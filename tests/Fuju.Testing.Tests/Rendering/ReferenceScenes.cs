@@ -84,6 +84,8 @@ internal static class ReferenceScenes
             yield return c;
         foreach (Case c in Backdrops())
             yield return c;
+        foreach (Case c in Transforms())
+            yield return c;
         yield return CounterLike(1);
         yield return CounterLike(2);
     }
@@ -259,6 +261,40 @@ internal static class ReferenceScenes
             s.Add(new Underline { Bounds = new Rect(4, 6, 100, 2), Color = Black, Thickness = 2 });
             s.Add(new Underline { Bounds = new Rect(4, 14, 110, 8), Color = Red, Thickness = 1.5f, Amplitude = 2, Wavelength = 8, Wavy = 1 });
             s.Add(new Underline { Bounds = new Rect(4, 26, 110, 12), Color = new Color(0, 0, 1, 0.7f), Thickness = 3, Amplitude = 3, Wavelength = 14, Wavy = 1 });
+            return s;
+        });
+    }
+
+    /// <summary>
+    /// Every kind drawn through a clip entry's transform, as a subtree whose scale animates is: scaled by 11/8 and moved by a
+    /// fraction of a pixel, inside a rounded clip given in the target's pixels.
+    /// </summary>
+    internal static IEnumerable<Case> Transforms()
+    {
+        yield return new("every kind scaled and moved by a clip entry's transform", "transform", 160, 120, White, r =>
+        {
+            TextureId mask = Mask(r, 16, 12);
+            TextureId picture = Picture(r, 8, 8);
+            var s = new Scene();
+            var transform = new DrawTransform(1.375f, 3.25f, 2.5f);
+            uint plain = s.AddClip(new ClipRect { Bounds = new Rect(-1e9f, -1e9f, 2e9f, 2e9f), Transform = transform });
+            uint rounded = s.AddClip(new ClipRect { Bounds = new Rect(4, 60, 150, 56), CornerRadii = new CornerRadii(14), Transform = transform });
+            s.Add(new ShadowPrimitive
+            {
+                Bounds = new Rect(8, 8, 40, 26),
+                CornerRadii = new CornerRadii(6),
+                ShapeBounds = new Rect(9, 11, 40, 26),
+                ShapeRadii = new CornerRadii(6),
+                Color = new Color(0, 0, 0, 0.5f),
+                Sigma = 3,
+                Clip = plain,
+            });
+            s.Add(Quad(8, 8, 40, 26, new Color(0.9f, 0.9f, 0.2f, 1), plain) with { BorderColor = Blue, BorderWidths = new Edges(1, 2, 1, 2), CornerRadii = new CornerRadii(6) });
+            s.Add(new MonoSprite { Texture = mask, Bounds = new Rect(60, 8, 16, 12), Source = new Rect(0, 0, 16, 12), Color = new Color(0.1f, 0.2f, 0.7f, 1), Clip = plain });
+            s.Add(new PolySprite { Texture = picture, Bounds = new Rect(82, 6, 24, 24), Source = new Rect(0, 0, 8, 8), Tint = White, CornerRadii = new CornerRadii(5), Clip = plain });
+            s.Add(new Underline { Bounds = new Rect(8, 38, 90, 6), Color = Red, Thickness = 1.5f, Amplitude = 2, Wavelength = 8, Wavy = 1, Clip = plain });
+            s.Add(Quad(0, 40, 120, 50, new Color(0.2f, 0.6f, 0.9f, 0.8f), rounded));
+            s.Add(new MonoSprite { Texture = mask, Bounds = new Rect(10, 46, 32, 24), Source = new Rect(0, 0, 16, 12), Color = Black, Clip = rounded });
             return s;
         });
     }

@@ -205,7 +205,7 @@ public sealed partial class PaintContext
             ParentIy = parent.NewIy,
             Foreground = environment.Foreground,
         };
-        entry.SetFlags(_subpixel, environment.HasForeground, _layerDepth, environment.DisabledDepth);
+        entry.SetFlags(_subpixel, environment.HasForeground, _layerDepth + _transformDepth, environment.DisabledDepth);
         return entry;
     }
 
@@ -215,7 +215,7 @@ public sealed partial class PaintContext
     internal bool AddPatchCandidate(Node node, int start, in PaintRecord record)
     {
         if (record.Entry.LayerDepth != 0)
-            return RefusePatch("inside a layer"); // What it paints is composited or faded with what is around it.
+            return RefusePatch("inside a layer"); // What it paints is composited or faded with what is around it, or transformed.
         if (_candidateCount == _candidates.Length)
             Array.Resize(ref _candidates, _candidates.Length * 2);
         _candidates[_candidateCount++] = new Candidate { Node = node, Start = start };
@@ -256,6 +256,8 @@ public sealed partial class PaintContext
     {
         if (Environment is null || !ReferenceEquals(scene, _lastScene) || scale != _lastScale || Surface != _lastSurface || _lastFrameVersion == 0)
             return RefusePatch("not the last scene, scale or surface");
+        if (scene.HasTransforms)
+            return RefusePatch("a shown transform"); // Its clip entries lie outside the ranges a patch writes.
 
         PatchRefusal = null;
         _candidateCount = _throughCount = _candidateOps = 0;
@@ -306,7 +308,8 @@ public sealed partial class PaintContext
             for (int escalations = 0; ; escalations++)
             {
                 int failed = -1;
-                patched = PaintCandidates(scratch) && Patch(scene, scratch, damage, out failed);
+                _patchTransform = false;
+                patched = PaintCandidates(scratch) && (!_patchTransform || RefusePatch("a shown transform")) && Patch(scene, scratch, damage, out failed);
                 if (patched || failed < 0 || escalations == MaxEscalations || !ReferenceEquals(PatchRefusal, Scene.AnotherSummary) ||
                     !Escalate(failed, scene))
                 {
@@ -354,6 +357,8 @@ public sealed partial class PaintContext
             _subpixel = e.Subpixel;
             _clipDepth = 0;
             _layerDepth = 0;
+            _transform = DrawTransform.Identity; // Entries under a shown transform are refused (AddPatchCandidate).
+            _transformDepth = 0;
             _incomplete = 0;
             if (e.Clip == Unbounded)
             {

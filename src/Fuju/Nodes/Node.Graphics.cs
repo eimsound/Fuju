@@ -21,9 +21,11 @@ namespace Fuju;
 // - a style property, state layer, transition frame or theme override of its own changes (NodeStyle
 //   marks the node); and a styled ancestor now passes something else to its subtree (theme, foreground,
 //   disabled, paint-time scale), which marks the whole subtree as the ancestor paints;
-// - it is under a paint-time scale (the Scale style property): nothing replays there, since ranges are
-//   recorded at one scale. A paint-time translation is part of the recorded position, so a node moved by
-//   it replays like a node moved by layout;
+// - the paint-time scale it is under differs from the one its range was recorded at (a range replays only
+//   at its own scale), or its range pushed a shown transform (a Scale or Translation transition in flight,
+//   PaintContext.PushTransform): the node paints, and its children replay on their own. A paint-time
+//   translation at rest is part of the recorded position, so a node moved by it replays like a node moved
+//   by layout;
 // - the scale changes, the previous frame's scene is not the one it was recorded in, or the window asks
 //   for a full repaint;
 // - it moved, with its parent or on its own (scrolling moves content), by anything other than a whole

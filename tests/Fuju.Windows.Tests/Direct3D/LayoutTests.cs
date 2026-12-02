@@ -60,6 +60,7 @@ public sealed unsafe class LayoutTests
         {
             ["bounds"] = Offset(ref c, ref c.Bounds),
             ["corner_radii"] = Offset(ref c, ref c.CornerRadii),
+            ["transform"] = Offset(ref c, ref c.Transform),
         };
     }
 
@@ -244,7 +245,7 @@ public sealed unsafe class LayoutTests
     {
         Assert.AreEqual(96, sizeof(Quad));
         Assert.AreEqual(64, sizeof(MonoSprite));
-        Assert.AreEqual(32, sizeof(ClipRect));
+        Assert.AreEqual(48, sizeof(ClipRect));
         Assert.AreEqual(32, sizeof(D3D11Renderer.Uniforms));
         Assert.AreEqual(D3D11Renderer.QuadStride, sizeof(Quad));
         Assert.AreEqual(D3D11Renderer.MonoSpriteStride, sizeof(MonoSprite));
@@ -256,7 +257,7 @@ public sealed unsafe class LayoutTests
         CollectionAssert.AreEquivalent(
             new Dictionary<string, int> { ["order"] = 0, ["clip"] = 4, ["texture_id"] = 8, ["bounds"] = 16, ["color"] = 32, ["source"] = 48 },
             MonoSpriteOffsets());
-        CollectionAssert.AreEquivalent(new Dictionary<string, int> { ["bounds"] = 0, ["corner_radii"] = 16 }, ClipOffsets());
+        CollectionAssert.AreEquivalent(new Dictionary<string, int> { ["bounds"] = 0, ["corner_radii"] = 16, ["transform"] = 32 }, ClipOffsets());
 
         // Every four-float member starts at a multiple of 16 bytes.
         foreach (Dictionary<string, int> offsets in new[] { QuadOffsets(), MonoSpriteOffsets(), ClipOffsets() })

@@ -604,21 +604,108 @@ public readonly struct LayerInfo : IEquatable<LayerInfo>
 
 /// <summary>
 /// An entry of a scene's clip table. Primitives are confined to the intersection of their own bounds
-/// and the clip they reference.
+/// and the clip they reference, and drawn through the entry's <see cref="Transform"/>.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Clips live in a table rather than inline in each primitive, so that what a clip can describe may
 /// grow without changing the primitive layout.
-/// 32 bytes; see <see cref="Quad"/> for the layout rules.
+/// </para>
+/// <para>
+/// The clip is in the pixels of the target the primitives are drawn into; the primitives' own coordinates are mapped
+/// there by <see cref="Transform"/> (the identity outside a transformed subtree). A renderer maps a primitive's corners
+/// through the transform, confines the result to the clip, and shades the primitive in its own coordinates.
+/// </para>
+/// <para>48 bytes; see <see cref="Quad"/> for the layout rules.</para>
 /// </remarks>
-[StructLayout(LayoutKind.Sequential, Size = 32)]
+[StructLayout(LayoutKind.Sequential, Size = 48)]
 public struct ClipRect
 {
-    /// <summary>The clip rectangle, in device pixels.</summary>
+    /// <summary>The clip rectangle, in device pixels of the target.</summary>
     public Rect Bounds;
 
     /// <summary>The corner radii of the clip. Zero for a plain rectangle.</summary>
     public CornerRadii CornerRadii;
+
+    /// <summary>
+    /// How the coordinates of the primitives that reference this entry map to the target's pixels. A default
+    /// value (a zero scale) is the identity: <see cref="Scene.AddClip"/> stores it as one.
+    /// </summary>
+    public DrawTransform Transform;
+}
+
+/// <summary>
+/// A uniform scale followed by an offset, from the device pixels a primitive was painted in to the pixels of the target
+/// it is drawn into: <c>target = Scale · p + (OffsetX, OffsetY)</c>. The transform of a subtree whose scale or
+/// translation animates, so that what it painted is drawn moved and scaled without being painted again.
+/// </summary>
+/// <remarks>16 bytes; see <see cref="Quad"/> for the layout rules.</remarks>
+[StructLayout(LayoutKind.Sequential, Size = 16)]
+public struct DrawTransform : IEquatable<DrawTransform>
+{
+    /// <summary>The identity.</summary>
+    public static DrawTransform Identity => new(1, 0, 0);
+
+    /// <summary>Creates a transform.</summary>
+    public DrawTransform(float scale, float offsetX, float offsetY)
+    {
+        Scale = scale;
+        OffsetX = offsetX;
+        OffsetY = offsetY;
+    }
+
+    /// <summary>The scale, greater than zero.</summary>
+    public float Scale;
+
+    /// <summary>The horizontal offset, in target pixels.</summary>
+    public float OffsetX;
+
+    /// <summary>The vertical offset, in target pixels.</summary>
+    public float OffsetY;
+
+    private float _reserved;
+
+    /// <summary>Whether this is the identity.</summary>
+    public readonly bool IsIdentity => Scale == 1 && OffsetX == 0 && OffsetY == 0;
+
+    /// <summary>A point mapped to the target.</summary>
+    public readonly Point Map(Point p) => new(Scale * p.X + OffsetX, Scale * p.Y + OffsetY);
+
+    /// <summary>A rectangle mapped to the target.</summary>
+    public readonly Rect Map(in Rect r) => new(Scale * r.X + OffsetX, Scale * r.Y + OffsetY, Scale * r.Width, Scale * r.Height);
+
+    /// <summary>A rectangle of the target mapped back to the primitives' coordinates.</summary>
+    public readonly Rect Unmap(in Rect r)
+    {
+        float inv = 1 / Scale;
+        return new Rect((r.X - OffsetX) * inv, (r.Y - OffsetY) * inv, r.Width * inv, r.Height * inv);
+    }
+
+    /// <summary>This transform applied after <paramref name="inner"/>.</summary>
+    public readonly DrawTransform After(in DrawTransform inner) =>
+        new(Scale * inner.Scale, Scale * inner.OffsetX + OffsetX, Scale * inner.OffsetY + OffsetY);
+
+    /// <summary>The transform that undoes this one.</summary>
+    public readonly DrawTransform Inverse()
+    {
+        float inv = 1 / Scale;
+        return new DrawTransform(inv, -OffsetX * inv, -OffsetY * inv);
+    }
+
+    /// <inheritdoc/>
+    public readonly bool Equals(DrawTransform other) => Scale == other.Scale && OffsetX == other.OffsetX && OffsetY == other.OffsetY;
+
+    /// <inheritdoc/>
+    public override readonly bool Equals(object? obj) => obj is DrawTransform other && Equals(other);
+
+    /// <inheritdoc/>
+    public override readonly int GetHashCode() => HashCode.Combine(Scale, OffsetX, OffsetY);
+
+    /// <summary>Whether two transforms are equal.</summary>
+    public static bool operator ==(DrawTransform left, DrawTransform right) => left.Equals(right);
+
+    /// <summary>Whether two transforms differ.</summary>
+    public static bool operator !=(DrawTransform left, DrawTransform right) => !left.Equals(right);
 }
 
 /// <summary>
