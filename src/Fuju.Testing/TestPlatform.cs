@@ -211,11 +211,28 @@ public sealed partial class TestPlatform : IPlatform, IDisposable
     }
 }
 
-/// <summary>A clipboard that holds a string in memory.</summary>
+/// <summary>A clipboard that holds a string, and the other formats of the content last put on it, in memory.</summary>
 public sealed class TestClipboard : IClipboard
 {
-    /// <summary>The text on the clipboard, or <see langword="null"/>.</summary>
-    public string? Text { get; set; }
+    private string? _text;
+
+    /// <summary>The text on the clipboard, or <see langword="null"/>. Setting it drops the other formats.</summary>
+    public string? Text
+    {
+        get => _text;
+        set
+        {
+            _text = value;
+            Content = null;
+        }
+    }
+
+    /// <summary>The content last put on the clipboard with <see cref="SetContentAsync"/>, or <see langword="null"/> after text alone was.</summary>
+    public ClipboardContent? Content { get; private set; }
+
+    /// <summary>The clipboard's data in a format other than plain text, or <see langword="null"/> if it has none in it.</summary>
+    /// <param name="mimeType">The MIME type, such as <c>text/html</c>.</param>
+    public string? GetFormat(string mimeType) => Content?.Get(mimeType);
 
     /// <inheritdoc/>
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default) => new(Text);
@@ -224,6 +241,15 @@ public sealed class TestClipboard : IClipboard
     public ValueTask<bool> SetTextAsync(string text)
     {
         Text = text;
+        return new ValueTask<bool>(true);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<bool> SetContentAsync(ClipboardContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        _text = content.Text;
+        Content = content;
         return new ValueTask<bool>(true);
     }
 }

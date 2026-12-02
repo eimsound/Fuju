@@ -26,4 +26,93 @@ public interface IClipboard
     /// <param name="text">The text.</param>
     /// <returns>Whether the clipboard now holds the text; <see langword="false"/> when access was refused.</returns>
     ValueTask<bool> SetTextAsync(string text);
+
+    /// <summary>
+    /// Replaces the clipboard's contents with plain text and, where the clipboard can hold them, the content's other
+    /// formats (HTML, Markdown). The default writes only the plain text, through <see cref="SetTextAsync"/>.
+    /// </summary>
+    /// <param name="content">The content.</param>
+    /// <returns>Whether the clipboard now holds the content; <see langword="false"/> when access was refused.</returns>
+    ValueTask<bool> SetContentAsync(ClipboardContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return SetTextAsync(content.Text);
+    }
+}
+
+/// <summary>What is put on the clipboard: plain text, which every clipboard takes, and other formats by MIME type.</summary>
+public sealed class ClipboardContent
+{
+    private string[] _types = [];
+    private string[] _data = [];
+    private int _count;
+
+    /// <summary>Creates content of plain text.</summary>
+    /// <param name="text">The plain text.</param>
+    public ClipboardContent(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        Text = text;
+    }
+
+    /// <summary>The plain text.</summary>
+    public string Text { get; }
+
+    /// <summary>The number of formats besides the plain text.</summary>
+    public int FormatCount => _count;
+
+    /// <summary>Sets a format besides the plain text, replacing what it held.</summary>
+    /// <param name="mimeType">Its MIME type, such as <c>text/html</c> or <c>text/markdown</c>.</param>
+    /// <param name="data">Its data.</param>
+    public void Set(string mimeType, string data)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mimeType);
+        ArgumentNullException.ThrowIfNull(data);
+        for (int i = 0; i < _count; i++)
+        {
+            if (string.Equals(_types[i], mimeType, StringComparison.OrdinalIgnoreCase))
+            {
+                _data[i] = data;
+                return;
+            }
+        }
+
+        if (_count == _types.Length)
+        {
+            Array.Resize(ref _types, Math.Max(2, _count * 2));
+            Array.Resize(ref _data, _types.Length);
+        }
+
+        _types[_count] = mimeType;
+        _data[_count++] = data;
+    }
+
+    /// <summary>The data of a format, or <see langword="null"/> if the content does not have it.</summary>
+    /// <param name="mimeType">The MIME type, compared without regard to case.</param>
+    public string? Get(string mimeType)
+    {
+        for (int i = 0; i < _count; i++)
+        {
+            if (string.Equals(_types[i], mimeType, StringComparison.OrdinalIgnoreCase))
+                return _data[i];
+        }
+
+        return null;
+    }
+
+    /// <summary>The MIME type of a format, in the order they were first set.</summary>
+    /// <param name="index">From 0 to <see cref="FormatCount"/> − 1.</param>
+    public string GetMimeType(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_count, nameof(index));
+        return _types[index];
+    }
+
+    /// <summary>The data of a format, in the order they were first set.</summary>
+    /// <param name="index">From 0 to <see cref="FormatCount"/> − 1.</param>
+    public string GetData(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_count, nameof(index));
+        return _data[index];
+    }
 }
