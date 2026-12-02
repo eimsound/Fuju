@@ -78,15 +78,11 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
                 sb.Append("    }\n}\n");
                 break;
 
-            case EntryKind.JniOnLoad:
-                sb.Append("internal static class EntryPoint\n{\n");
-                sb.Append("    // The Native AOT runtime of a shared library starts inside the first export called, and starting it\n");
-                sb.Append("    // changes the stack-protector cookie: an export that saved the cookie before then fails its check on\n");
-                sb.Append("    // return and aborts the process. This export therefore only forwards to a method that is not inlined.\n");
-                sb.Append("    [global::System.Runtime.InteropServices.UnmanagedCallersOnly(EntryPoint = \"JNI_OnLoad\")]\n");
-                sb.Append("    private static int JniOnLoad(nint vm, nint reserved) => OnLoad(vm);\n\n");
-                sb.Append("    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]\n");
-                sb.Append("    private static int OnLoad(nint vm) => ").Append(platform).Append(".OnLoad(vm, static () => new ").Append(app.TypeName).Append("());\n");
+            case EntryKind.AndroidActivity:
+                sb.Append("[global::Android.App.Activity(MainLauncher = true, Exported = true, ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.SmallestScreenSize | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.Keyboard | global::Android.Content.PM.ConfigChanges.KeyboardHidden | global::Android.Content.PM.ConfigChanges.FontScale)]\n");
+                sb.Append("public sealed class MainActivity : global::Fuju.Android.FujuActivity\n{\n");
+                sb.Append("    /// <inheritdoc/>\n");
+                sb.Append("    protected override global::Fuju.App CreateApp() => new ").Append(app.TypeName).Append("();\n");
                 sb.Append("}\n");
                 break;
 

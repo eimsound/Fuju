@@ -1,0 +1,18 @@
+<Project>
+
+  <!--
+    Imported by executables and test projects targeting Android (in the repository via src/Fuju.Platform.targets;
+    outside the repository via buildTransitive/Fuju.Android.targets). Lists every native library bound by this
+    assembly for direct binding under Native AOT and links Fuju's native library.
+  -->
+
+  <ItemGroup>
+    <DirectPInvoke Include="fuju_native" />
+    <DirectPInvoke Include="libc" />
+    <DirectPInvoke Include="dl" />
+    <DirectPInvoke Include="log" />
+  </ItemGroup>
+
+  <Import Project="$(MSBuildThisFileDirectory)../../../native/build/Fuju.Native.targets" Condition="'$(_FujuRepositoryBuild)' == 'true' and '$(_FujuNativeTargetsImported)' != 'true'" />
+
+</Project>

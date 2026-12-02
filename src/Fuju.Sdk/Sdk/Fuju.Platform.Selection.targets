@@ -17,7 +17,7 @@
     <_FujuAppPlatform>$(FujuPlatform)</_FujuAppPlatform>
     <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('win'))">windows</_FujuAppPlatform>
     <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('osx'))">macos</_FujuAppPlatform>
-    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('linux-bionic'))">android</_FujuAppPlatform>
+    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and ($(_FujuPlatformRid.StartsWith('linux-bionic')) or $(_FujuPlatformRid.StartsWith('android')) or '$(TargetPlatformIdentifier)' == 'android')">android</_FujuAppPlatform>
     <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('linux'))">linux</_FujuAppPlatform>
     <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('browser'))">browser</_FujuAppPlatform>
     <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and '$(_FujuPlatformRid)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">windows</_FujuAppPlatform>

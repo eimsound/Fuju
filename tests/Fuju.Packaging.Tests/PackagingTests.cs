@@ -22,6 +22,8 @@ public sealed class PackagingTests
     [DataRow("osx-arm64", "", "macos")]
     [DataRow("linux-x64", "", "linux")]
     [DataRow("linux-bionic-arm64", "", "android")]
+    [DataRow("android-arm64", "", "android")]
+    [DataRow("android-x64", "", "android")]
     [DataRow("browser-wasm", "", "browser")]
     [DataRow("osx-arm64", "windows", "windows")]
     public void ThePlatformFollowsTheEntryPointGeneratorsRule(string rid, string fujuPlatform, string expected)
@@ -285,6 +287,17 @@ public sealed class PackagingTests
         Evaluation tests = MSBuild.Evaluate(Path.Combine(MSBuild.Root, "tests/Fuju.Linux.Tests/Fuju.Linux.Tests.csproj"), new Dictionary<string, string> { ["RuntimeIdentifier"] = "linux-arm64" },
             ["_FujuNativeTargetsImported", "FujuPackageDependsOn"]);
         Assert.AreEqual("true", tests.Property("_FujuNativeTargetsImported"));
+    }
+
+    [TestMethod]
+    public void TheAndroidBuildFilesTakeTheNativeLibraryFromItsPackageOutsideTheRepository()
+    {
+        string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0-android</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>"
+            + "<Import Project=\"" + Src("Fuju.Android/build/Fuju.Android.targets") + "\" /></Project>";
+        Evaluation app = MSBuild.Evaluate(WriteScratchProject("AndroidApp", body), new Dictionary<string, string> { ["RuntimeIdentifier"] = "android-arm64", ["PublishAot"] = "true" },
+            ["_FujuNativeTargetsImported"], ["DirectPInvoke"]);
+        Assert.AreEqual("", app.Property("_FujuNativeTargetsImported"));
+        CollectionAssert.IsSubsetOf(new[] { "fuju_native", "libc", "dl", "log" }, app.Items("DirectPInvoke"));
     }
 
     [TestMethod]

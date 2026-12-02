@@ -55,7 +55,7 @@ internal sealed record EntryPointPlan(
 
         bool executable = compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication
             && settings.IsExecutable;
-        bool outputMismatch = target.Kind != EntryKind.JniOnLoad && !executable;
+        bool outputMismatch = target.Kind != EntryKind.AndroidActivity && !executable;
 
         INamedTypeSymbol? platform = compilation.GetTypeByMetadataName(target.PlatformType);
         PlatformStatus status;

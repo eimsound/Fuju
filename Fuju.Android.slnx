@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Fuju/Fuju.csproj" />
+    <Project Path="src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <Project Path="src/Fuju.Generators/Fuju.Generators.csproj" />
+    <Project Path="src/Fuju.Android/Fuju.Android.csproj" />
+    <Project Path="src/Fuju.Native/Fuju.Native.csproj" />
+  </Folder>
+</Solution>

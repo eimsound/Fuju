@@ -15,7 +15,7 @@ internal enum EntryKind
     /// the published assembly because Native AOT exports functions from that assembly alone; it hands over at
     /// once to the platform, which registers its native methods with <c>RegisterNatives</c>.
     /// </summary>
-    JniOnLoad,
+    AndroidActivity,
 
     /// <summary>
     /// The browser runtime's <c>Main</c>, which must return to the browser's event loop: it starts the
@@ -45,7 +45,7 @@ internal sealed record PlatformTarget(string Id, string DisplayName, string Plat
         "ios", "iOS", "Fuju.Apple.ApplePlatform", "Fuju.Apple", EntryKind.Main,
         "Fuju.Apple implements only macOS so far: on iOS, ApplePlatform.Run must enter UIApplicationMain and open the main window from its UIScene delegate, and the application bundle needs an Info.plist naming that delegate and a Metal library compiled for the iOS SDK");
 
-    public static readonly PlatformTarget Android = new("android", "Android", "Fuju.Android.AndroidPlatform", "Fuju.Android", EntryKind.JniOnLoad, null);
+    public static readonly PlatformTarget Android = new("android", "Android", "Fuju.Android.AndroidPlatform", "Fuju.Android", EntryKind.AndroidActivity, null);
 
     public static readonly PlatformTarget Browser = new("browser", "the web", "Fuju.Web.WebPlatform", "Fuju.Web", EntryKind.Browser, null);
 

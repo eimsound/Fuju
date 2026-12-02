@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>30.0</SupportedOSPlatformVersion>
+    <RootNamespace>Fuju.Android</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <Description>Fuju on Android: Activity and SurfaceView hosting, the wgpu renderer (Vulkan or GLES), HarfRust typography on Android system fonts, Android ImageDecoder, touch and IME input, safe-area and keyboard insets, clipboard, accessibility and system appearance.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuju/Fuju.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="build/**" />
+    <Compile Include="../Shared/Wgpu/**/*.cs" Link="Wgpu/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Typography/**/*.cs" Link="Typography/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Import Project="../Shared/Wgpu/Shaders.targets" />
+
+</Project>

@@ -1,0 +1,193 @@
+using Android.Content;
+using Android.Content.Res;
+using Android.OS;
+using Android.Views;
+using Fuju.Android.Imaging;
+using Fuju.Android.Typography;
+using Fuju.Imaging;
+using Fuju.Platform;
+using Fuju.Typography;
+
+namespace Fuju.Android;
+
+/// <summary>
+/// The <see cref="IPlatform"/> for Android, hosted inside a <see cref="FujuActivity"/>.
+/// </summary>
+public sealed class AndroidPlatform : IPlatform, IDisposable
+{
+    private readonly ITextSystem? _givenTextSystem;
+    private readonly Handler _handler;
+    private AndroidTextSystem? _ownTextSystem;
+    private AndroidClipboard? _clipboard;
+    private FujuActivity? _activity;
+    private FujuSurfaceView? _surfaceView;
+    private AndroidWindow? _window;
+    private Action? _appearanceChanged;
+    private ISurfaceHolder? _initialHolder;
+    private int _initialWidth;
+    private int _initialHeight;
+    private bool _disposed;
+
+    /// <summary>Creates the Android platform.</summary>
+    /// <param name="textSystem">
+    /// The text system to expose as <see cref="TextSystem"/>, or <see langword="null"/> for an
+    /// <see cref="AndroidTextSystem"/> created on first use and disposed with the platform.
+    /// </param>
+    public AndroidPlatform(ITextSystem? textSystem = null)
+    {
+        _givenTextSystem = textSystem;
+        _handler = new Handler(Looper.MainLooper!);
+    }
+
+    internal AndroidPlatform(FujuActivity activity, FujuSurfaceView surfaceView, ITextSystem? textSystem = null)
+        : this(textSystem)
+    {
+        _activity = activity;
+        _surfaceView = surfaceView;
+    }
+
+    internal FujuActivity? Activity => _activity;
+
+    internal AndroidWindow? Window => _window;
+
+    /// <inheritdoc/>
+    public ITextSystem TextSystem
+    {
+        get
+        {
+            if (_givenTextSystem is not null)
+                return _givenTextSystem;
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _ownTextSystem ??= new AndroidTextSystem();
+        }
+    }
+
+    /// <inheritdoc/>
+    public IImageDecoder? ImageDecoder => SharedImageDecoder.Instance;
+
+    private static class SharedImageDecoder
+    {
+        public static readonly AndroidImageDecoder Instance = new();
+    }
+
+    /// <inheritdoc/>
+    public IClipboard? Clipboard => _clipboard ??= new AndroidClipboard(CurrentContext);
+
+    /// <inheritdoc/>
+    public KeyModifiers PrimaryModifier => KeyModifiers.Control;
+
+    /// <inheritdoc/>
+    public ScrollProfile WheelScrollProfile => ScrollProfile.Windows;
+
+    /// <inheritdoc/>
+    public SystemAppearance Appearance => ReadAppearance();
+
+    /// <inheritdoc/>
+    public void ObserveAppearance(Action? changed) => _appearanceChanged = changed;
+
+    internal void SetInitialSurface(ISurfaceHolder holder, int width, int height)
+    {
+        _initialHolder = holder;
+        _initialWidth = width;
+        _initialHeight = height;
+    }
+
+    internal void NotifyAppearanceChanged() => _appearanceChanged?.Invoke();
+
+    internal void OnWindowClosed(AndroidWindow window)
+    {
+        if (ReferenceEquals(_window, window))
+            _window = null;
+    }
+
+    /// <inheritdoc/>
+    public IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_window is not null)
+            throw new InvalidOperationException("Android hosts a single main window per activity.");
+        if (_surfaceView is null || _initialHolder is null || _initialWidth <= 0 || _initialHeight <= 0)
+            throw new InvalidOperationException("Cannot create an Android window before the hosting surface is ready.");
+
+        _window = new AndroidWindow(this, _surfaceView, _initialHolder, _initialWidth, _initialHeight, events);
+        return _window;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Android's main loop is driven by the operating system (<see cref="Looper.MainLooper"/>), so this method
+    /// invokes <paramref name="onReady"/> immediately and returns.
+    /// </remarks>
+    public void Run(Action onReady)
+    {
+        ArgumentNullException.ThrowIfNull(onReady);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        onReady();
+    }
+
+    /// <inheritdoc/>
+    public void Quit() => _activity?.Finish();
+
+    /// <inheritdoc/>
+    public void Post(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (_disposed)
+            return;
+        _handler.Post(action);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _appearanceChanged = null;
+        _window?.Dispose();
+        _window = null;
+        _ownTextSystem?.Dispose();
+        _ownTextSystem = null;
+        _initialHolder = null;
+        _surfaceView = null;
+        _activity = null;
+    }
+
+    private Context CurrentContext =>
+        (Context?)_activity ?? global::Android.App.Application.Context;
+
+    private SystemAppearance ReadAppearance()
+    {
+        Context context = CurrentContext;
+        Configuration? config = context.Resources?.Configuration;
+        bool isDark = config is not null && (config.UiMode & UiMode.NightMask) == UiMode.NightYes;
+
+        Color? accent = null;
+        if (OperatingSystem.IsAndroidVersionAtLeast(31))
+        {
+            int argb = context.GetColor(global::Android.Resource.Color.SystemAccent1500);
+            accent = Color.Argb((uint)argb | 0xFF000000u);
+        }
+
+        bool reducesMotion = false;
+        if (context.ContentResolver is { } resolver)
+        {
+            float durationScale = global::Android.Provider.Settings.Global.GetFloat(
+                resolver,
+                global::Android.Provider.Settings.Global.AnimatorDurationScale,
+                1f);
+            reducesMotion = durationScale == 0f;
+        }
+
+        float fontScale = config?.FontScale ?? 1f;
+        float textScale = fontScale > 0 && float.IsFinite(fontScale) && fontScale != 1f
+            ? Math.Clamp(fontScale, 0.5f, 4f)
+            : 0f;
+
+        return new SystemAppearance(isDark, IsHighContrast: false, ReducesMotion: reducesMotion, AccentColor: accent)
+        {
+            TextScale = textScale,
+        };
+    }
+}
