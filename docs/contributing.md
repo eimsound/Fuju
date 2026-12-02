@@ -41,9 +41,17 @@ A Windows 11 machine with:
   and Native AOT links with it);
 - the Windows SDK 10.0.26100 (`fxc` compiles the HLSL at build time).
 
+### iOS and Android
+
+- **iOS** (on macOS): the `ios` workload (`dotnet workload install ios`), Xcode with an iOS Simulator runtime, and the
+  Rust targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`.
+- **Android** (on macOS or Linux): the `android` workload (`dotnet workload install android`), the Android SDK with
+  the NDK and an emulator or a device (`ANDROID_HOME`), and the Rust targets `aarch64-linux-android` (and
+  `x86_64-linux-android` for an x64 emulator).
+
 ## Building
 
-### The three solutions
+### The solutions
 
 Each solution contains only what can be built on its system:
 
@@ -52,6 +60,8 @@ Each solution contains only what can be built on its system:
 | `Fuju.slnx` | macOS | The core, `Fuju.Apple`, the generators, `Fuju.Testing`, `Fuju.Icons.Fluent`, `Fuju.Sdk`, `Fuju.Templates`, `Fuju.Native`, the Gallery, and every test project that runs on macOS |
 | `Fuju.Windows.slnx` | Windows | The core, `Fuju.Windows`, the same shared projects and tests, `Fuju.Windows.Tests`. Nothing in it needs macOS |
 | `Fuju.Linux.slnx` | Linux | The core, `Fuju.Linux`, the same shared projects, the Gallery, `Fuju.Linux.Tests`, `Fuju.Native.Tests`, and `Fuju.Web` with its tests (`Fuju.Web.Tests`, which need no browser) |
+| `Fuju.iOS.slnx` | macOS | The core, `Fuju.Fluent`, the generators, `Fuju.iOS` and `Fuju.Native` |
+| `Fuju.Android.slnx` | macOS or Linux | The core, `Fuju.Fluent`, the generators, `Fuju.Android` and `Fuju.Native` |
 
 All build output goes to `artifacts/` (`UseArtifactsOutput`). Published executables land in
 `artifacts/publish/<project>/release_<rid>/`.
@@ -72,6 +82,8 @@ sh native/build.sh aarch64-apple-darwin          # macOS; result in native/out/a
 sh native/build.sh aarch64-unknown-linux-gnu     # Linux arm64
 sh native/build.sh x86_64-unknown-linux-gnu      # Linux x64
 sh native/build.sh x86_64-pc-windows-msvc        # Windows
+sh native/build.sh aarch64-apple-ios-sim         # the iOS Simulator (aarch64-apple-ios for a device)
+sh native/build.sh aarch64-linux-android         # Android arm64 (x86_64-linux-android for an x64 emulator)
 sh native/tests/run.sh aarch64-apple-darwin      # link a C program against it and call every component
 ```
 
@@ -79,6 +91,19 @@ sh native/tests/run.sh aarch64-apple-darwin      # link a C program against it a
   `sh native/build.sh <target> notext`, into `native/out/variants/<target>-notext/`. The build error names the command for the target that is missing.
 - **The x64 baseline.** Both x64 targets are compiled for x86-64-v3 (AVX2). Packing `Fuju.Native.win-x64` or
   `Fuju.Native.linux-x64` refuses a library whose manifest does not say so; rebuild an older copy.
+
+### The Gallery on a phone
+
+The Gallery builds for iOS and Android with a property; `-t:Run` installs and starts it:
+
+```sh
+dotnet build samples/Gallery/Gallery -t:Run -p:GalleryIos=true        # the booted iOS Simulator
+dotnet build samples/Gallery/Gallery -t:Run -p:GalleryAndroid=true    # the connected device or emulator
+dotnet build samples/Gallery/Gallery -c Release -p:GalleryIos=true -p:_IsPublishing=true   # Native AOT, for the Simulator
+```
+
+A Release build for Android is Native AOT already. The touch, keyboard and popup behaviour that unit tests cannot see
+(the on-screen keyboard, the input method, the system's back gesture) is checked there by hand.
 
 ### The Metal toolchain
 
@@ -172,6 +197,7 @@ packages, the template or packaging:
 sh tools/delivery/e2e-macos.sh [--keep]
 powershell -NoProfile -File tools\delivery\e2e-windows.ps1 [-Keep]
 sh tools/delivery/e2e-linux.sh [--keep]
+sh tools/delivery/e2e-android.sh [--keep]      # macOS or Linux, with ANDROID_HOME; needs the -notext variant
 ```
 
 [delivery.md](architecture/delivery.md#the-end-to-end-scripts) says what each one checks.
