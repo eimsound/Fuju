@@ -11,6 +11,11 @@ namespace Fuju.Android.Input;
 /// Connects Android's soft keyboard and IME (<see cref="BaseInputConnection"/>) to <see cref="AndroidWindow"/>'s
 /// composition and text input callbacks.
 /// </summary>
+/// <remarks>
+/// As on iOS and macOS, the input method sees its composition but not the text around the caret, which is the core's.
+/// What would act on that text is turned off: suggestions and autocorrection (a keyboard that cannot see the word
+/// before the caret suggests and commits the wrong one) and automatic capitals.
+/// </remarks>
 internal sealed class FujuInputConnection : BaseInputConnection
 {
     private readonly AndroidWindow _window;
@@ -100,6 +105,9 @@ internal sealed class FujuInputConnection : BaseInputConnection
     public override bool DeleteSurroundingTextInCodePoints(int beforeLength, int afterLength) =>
         DeleteSurroundingText(beforeLength, afterLength);
 
+    /// <summary>No automatic capitals: the text before the caret, which decides them, is not known here.</summary>
+    public override CapitalizationMode GetCursorCapsMode(CapitalizationMode reqModes) => 0;
+
     public override bool PerformEditorAction(ImeAction actionCode)
     {
         int action = (int)actionCode;
@@ -128,13 +136,13 @@ internal sealed class FujuInputConnection : BaseInputConnection
 
     internal static InputTypes InputTypeFor(TextInputPurpose purpose) => purpose switch
     {
-        TextInputPurpose.MultilineText => InputTypes.ClassText | InputTypes.TextFlagMultiLine | InputTypes.TextFlagCapSentences,
+        TextInputPurpose.MultilineText => InputTypes.ClassText | InputTypes.TextFlagMultiLine | InputTypes.TextFlagNoSuggestions,
         TextInputPurpose.Password => InputTypes.ClassText | InputTypes.TextVariationPassword,
         TextInputPurpose.Number => InputTypes.ClassNumber | InputTypes.NumberFlagDecimal | InputTypes.NumberFlagSigned,
         TextInputPurpose.Phone => InputTypes.ClassPhone,
-        TextInputPurpose.Email => InputTypes.ClassText | InputTypes.TextVariationEmailAddress,
-        TextInputPurpose.Url => InputTypes.ClassText | InputTypes.TextVariationUri,
-        _ => InputTypes.ClassText | InputTypes.TextFlagCapSentences,
+        TextInputPurpose.Email => InputTypes.ClassText | InputTypes.TextVariationEmailAddress | InputTypes.TextFlagNoSuggestions,
+        TextInputPurpose.Url => InputTypes.ClassText | InputTypes.TextVariationUri | InputTypes.TextFlagNoSuggestions,
+        _ => InputTypes.ClassText | InputTypes.TextFlagNoSuggestions,
     };
 
     internal static ImeFlags ImeOptionsFor(TextInputPurpose purpose) => purpose switch

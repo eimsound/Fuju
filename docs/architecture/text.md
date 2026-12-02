@@ -461,7 +461,9 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
   attributes (`MacWindow.Clauses.cs`), Windows from `GCS_COMPCLAUSE` and `GCS_COMPATTR` (`InputMethodContext.cs`).
   Without clauses (Wayland's text-input-v3, IBus on X11, whose preedit attributes are not read) the underline is
   derived from the composition's selection.
-- Neither surrounding text nor reconversion is offered to any input method.
+- Neither surrounding text nor reconversion is offered to any input method. On iOS and Android the keyboard's
+  suggestions, autocorrection and automatic capitals are therefore turned off: they would act on text the keyboard
+  cannot see.
 
 ## Unicode algorithms
 
