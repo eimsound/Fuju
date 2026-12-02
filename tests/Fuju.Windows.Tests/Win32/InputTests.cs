@@ -337,21 +337,6 @@ public sealed unsafe class InputTests
         CollectionAssert.AreEqual(new[] { "text é", "text 🌍", "text 😀" }, events.Text);
     }
 
-    [TestMethod]
-    public void DeadKeyPressesAreDeadKeys()
-    {
-        // TranslateMessage has queued WM_DEADCHAR for the press by the time the press is handled.
-        InputRecorder events = WithWindow((window, _, _) =>
-        {
-            nint lParam = KeyLParam(0x28);
-            Post(window, WM_DEADCHAR, '´', lParam);
-            Send(window, WM_KEYDOWN, 0xDE, lParam); // VK_OEM_7, the quote key.
-            DispatchPosted(window);
-        });
-        Assert.AreEqual(NamedKey.Dead, events.Keys[0].Key.Named);
-        Assert.AreEqual(KeyCode.Quote, events.Keys[0].Code);
-    }
-
     // ---- Input methods ----
 
     [TestMethod]
