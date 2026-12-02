@@ -163,9 +163,9 @@ references, what is packable, the versions, the publish defaults and the testing
 Windows manifest, the template, the licence and notices, and who may see the core's internals. It runs on every
 system.
 
-The scripts in `tools/delivery/` pack everything, create an application from the template outside the repository and
-build, test, publish, package and launch it. Run them when you change build files, packages, the template or
-packaging:
+The scripts in `tools/delivery/` pack the packages an application on the system uses, create an application from the
+template outside the repository and build, test, publish, package and launch it. Run them when you change build files,
+packages, the template or packaging:
 
 ```sh
 sh tools/delivery/e2e-macos.sh [--keep]

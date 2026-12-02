@@ -1,10 +1,16 @@
-# The delivery end to end on Windows, outside the repository: packs every package of Fuju.Windows.slnx, creates an
-# application from the template in a temporary directory that restores only from those packages (and nuget.org for
-# the SDK's own packages), builds it, runs its tests under the JIT and as a Native AOT test executable, publishes it,
+# The delivery end to end on Windows, outside the repository: packs the packages an application on Windows uses (Fuju,
+# Fuju.Fluent, Fuju.Windows, Fuju.Native.win-x64, Fuju.Sdk, Fuju.Templates, Fuju.Testing), creates an application
+# from the template in a temporary directory that restores only from those packages (and nuget.org for the SDK's own
+# packages), builds it, runs its tests under the JIT and as a Native AOT test executable, publishes it,
 # packages it and checks the executable's manifest, icon and version resource, and, in the logged-on user's desktop
 # session, launches the packaged executable and checks its first frame (first-frame.ps1; elsewhere the launch is skipped and said so).
 #
 #   powershell -NoProfile -File tools\delivery\e2e-windows.ps1 [-Keep]
+#
+# The packages carry a fixed revision (FujuSourceRevisionId of zeros) instead of the commit, so that their assemblies
+# do not change from one commit to the next and an unchanged project is not built again; the commit in the packages and
+# their source link are checked by the release workflow. The Native AOT tests run in a copy of the application beside
+# the other steps and are reported last.
 #
 # Runs on Windows with the .NET SDK of global.json, the MSVC build tools and the Windows SDK, and the native library
 # built for win-x64 (native/build.sh). Nothing is installed into the user's profile: the template, the NuGet cache and
@@ -13,12 +19,13 @@ param([switch]$Keep)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
-$Commit = (git -C $root rev-parse HEAD)
+$Revision = '0000000000000000000000000000000000000000'
 $Work = Join-Path ([System.IO.Path]::GetTempPath()) ("fuju-e2e-" + [System.IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Force $Work | Out-Null
 $log = Join-Path $Work 'log.txt'
 function Finish($code) {
     Set-Location $root
+    Get-Job | Remove-Job -Force
     if ($Keep -or $code) { Write-Host "kept $Work" } else { Remove-Item -Recurse -Force $Work -ErrorAction SilentlyContinue }
     exit $code
 }
@@ -33,15 +40,23 @@ function Run {
 function Check($condition) { if (-not $condition) { Write-Host 'FAIL'; Get-Content $log -Tail 40; Write-Host 'E2E FAIL'; Finish 1 } }
 
 $feed = Join-Path $root 'artifacts\package\release'
-Step 'pack (dotnet pack Fuju.Windows.slnx)'
+Step 'pack (the packages an application on Windows uses)'
 Remove-Item -Recurse -Force $feed -ErrorAction SilentlyContinue
-Run dotnet pack Fuju.Windows.slnx -c Release "-p:FujuSourceRevisionId=$Commit"
+$filter = Join-Path $Work 'packages.slnf'
+@"
+{"solution": {"path": "$($root.Replace('\', '/'))/Fuju.Windows.slnx", "projects": ["src/Fuju/Fuju.csproj", "src/Fuju.Fluent/Fuju.Fluent.csproj",
+  "src/Fuju.Windows/Fuju.Windows.csproj", "src/Fuju.Native/Fuju.Native.csproj", "src/Fuju.Sdk/Fuju.Sdk.csproj",
+  "src/Fuju.Templates/Fuju.Templates.csproj", "src/Fuju.Testing/Fuju.Testing.csproj"]}}
+"@ | Set-Content -Encoding ASCII $filter
+Run dotnet pack $filter -c Release "-p:FujuSourceRevisionId=$Revision"
 $version = (Get-ChildItem $feed -Filter 'Fuju.Sdk.*.nupkg').Name -replace '^Fuju\.Sdk\.(.*)\.nupkg$', '$1'
+foreach ($package in 'Fuju', 'Fuju.Fluent', 'Fuju.Windows', 'Fuju.Native.win-x64', 'Fuju.Sdk', 'Fuju.Templates', 'Fuju.Testing') {
+    Check (Test-Path (Join-Path $feed "$package.$version.nupkg"))
+}
 Ok "$version, $((Get-ChildItem $feed -Filter *.nupkg).Count) packages"
 
 Step 'every package: Apache-2.0, LICENSE, NOTICE, notices, readme'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-Check (Test-Path (Join-Path $feed "Fuju.Native.win-x64.$version.nupkg"))
 $count = 0
 foreach ($package in Get-ChildItem $feed -Filter *.nupkg) {
     $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
@@ -95,6 +110,20 @@ Set-Location (Join-Path $Work 'Hello')
 Check ((Get-Content global.json -Raw) -match [regex]::Escape("`"Fuju.Sdk`": `"$version`""))
 Ok
 
+# The Native AOT tests, in a copy of the application, beside the steps below; the job ends with "exit <code>".
+$aotDir = Join-Path $Work 'aot'
+New-Item -ItemType Directory $aotDir | Out-Null
+Copy-Item -Recurse (Join-Path $Work 'Hello') $aotDir
+$aot = Start-Job -ArgumentList (Join-Path $aotDir 'Hello') -ScriptBlock {
+    param($dir)
+    Set-Location $dir
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    dotnet publish Hello.Tests -c Release 2>&1 | Out-String
+    if (-not $LASTEXITCODE) { .\Hello.Tests\bin\Release\net11.0\win-x64\publish\Hello.Tests.exe 2>&1 | Out-String }
+    "$([int]$t.Elapsed.TotalSeconds) s"
+    "exit $LASTEXITCODE"
+}
+
 Step 'the application carries no licence of Fuju''s'
 Check ($null -eq (Get-ChildItem -Recurse -File | Where-Object { $_.Name -match '^(LICENSE|NOTICE|THIRD-PARTY)' }))
 Check ($null -eq (Get-ChildItem -Recurse -File -Exclude *.png | Select-String -SimpleMatch 'Apache'))
@@ -116,11 +145,6 @@ Ok
 
 Step 'dotnet test (JIT)'
 Run dotnet test
-Ok
-
-Step 'tests as a Native AOT executable'
-Run dotnet publish Hello.Tests -c Release
-Run .\Hello.Tests\bin\Release\net11.0\win-x64\publish\Hello.Tests.exe
 Ok
 
 Step 'dotnet publish Hello -c Release (Native AOT)'
@@ -160,6 +184,12 @@ if ($session -eq 0) {
     if ($LASTEXITCODE) { Write-Host 'FAIL'; Get-Content $log -Tail 40; Write-Host 'E2E FAIL'; Finish 1 }
     Ok
 }
+
+Step 'tests as a Native AOT executable'
+$out = @(Receive-Job $aot -Wait)
+$out *>> $log
+Check ($out.Count -ge 2 -and $out[-1] -eq 'exit 0')
+Ok $out[-2]
 
 Write-Host 'E2E PASS'
 Finish 0

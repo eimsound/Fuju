@@ -1,6 +1,6 @@
 #!/bin/sh
-# The delivery end to end on Linux, outside the repository: packs the packages of Fuju.Linux.slnx into a local feed,
-# creates an application from the template in a temporary directory that restores only from that feed (and nuget.org
+# The delivery end to end on Linux, outside the repository: packs the packages an application on Linux uses (Fuju,
+# Fuju.Fluent, Fuju.Linux, Fuju.Native.<rid>, Fuju.Sdk, Fuju.Templates, Fuju.Testing) into a local feed, creates an application from the template in a temporary directory that restores only from that feed (and nuget.org
 # for the SDK's own packages), builds it, runs its tests under the JIT and as a Native AOT test executable, runs it
 # under the JIT (dotnet run, which links libfuju_native.so from the Fuju.Native package), publishes it, packages it (a
 # tarball with the desktop entry, AppStream metainfo and icons, and a Flatpak manifest), checks those with
@@ -9,6 +9,11 @@
 # checking that it reports the application id the desktop entry is named after, and checking its first frame.
 #
 #   sh tools/delivery/e2e-linux.sh [--keep]
+#
+# The packages carry a fixed revision (FujuSourceRevisionId of zeros) instead of the commit, so that their assemblies
+# do not change from one commit to the next and an unchanged project is not built again; the commit in the packages and
+# their source link are checked by the release workflow. The Native AOT tests run in a copy of the application beside
+# the other steps and are reported last.
 #
 # Runs on a Linux machine with the .NET SDK of global.json, the native library built for it (native/build.sh), and
 # sway, swaymsg, grim, Xvfb, xdpyinfo, xdotool, xprop, xwd, desktop-file-validate, appstreamcli, flatpak-builder and
@@ -22,7 +27,7 @@ work=$(mktemp -d /tmp/fuju-e2e.XXXXXX)
 log="$work/log.txt"
 servers=""
 cleanup() {
-    for pid in $servers; do kill "$pid" 2>/dev/null || true; done
+    for pid in $servers $(jobs -p); do kill "$pid" 2>/dev/null || true; done
     [ "$keep" = "--keep" ] && echo "kept $work" || rm -rf "$work"
 }
 trap cleanup EXIT
@@ -30,19 +35,34 @@ step() { printf '%-64s' "$1"; }
 ok() { echo "ok${1:+  ($1)}"; }
 fail() { echo "FAIL${1:+ ($1)}"; echo "--- last lines of $log"; tail -40 "$log"; echo "E2E FAIL"; exit 1; }
 run() { "$@" >>"$log" 2>&1 || fail; }
+# A step started in the background with a log of its own (begin NAME COMMAND...), and waited for (end NAME): its log
+# is added to the log, and the step fails if it failed. took NAME then says how long it ran.
+begin() {
+    name=$1; shift
+    (from=$(date +%s); status=0; "$@" || status=$?; echo "$(( $(date +%s) - from )) s" >"$work/$name.took"; exit $status) \
+        >"$work/$name.log" 2>&1 &
+    eval "pid_$name=\$!"
+}
+end() { eval "pid=\$pid_$1"; status=0; wait "$pid" || status=$?; cat "$work/$1.log" >>"$log"; [ "$status" = 0 ] || fail; }
+took() { cat "$work/$1.took"; }
 # A package's file names, and one file's contents, without unzip.
 zip_list() { python3 -I -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$1"; }
 zip_read() { python3 -I -c 'import sys, zipfile; sys.stdout.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]).decode())' "$1" "$2"; }
 
 case "$(uname -m)" in aarch64) rid=linux-arm64 ;; x86_64) rid=linux-x64 ;; *) echo "unknown machine $(uname -m)"; exit 2 ;; esac
 feed="$root/artifacts/package/release"
-commit=$(git -C "$root" rev-parse HEAD)
+revision=0000000000000000000000000000000000000000
 
-step "pack (dotnet pack Fuju.Linux.slnx)"
+step "pack (the packages an application on Linux uses)"
 rm -rf "$feed"
-run dotnet pack "$root/Fuju.Linux.slnx" -c Release "-p:FujuSourceRevisionId=$commit"
+cat > "$work/packages.slnf" <<EOF
+{"solution": {"path": "$root/Fuju.Linux.slnx", "projects": ["src/Fuju/Fuju.csproj", "src/Fuju.Fluent/Fuju.Fluent.csproj",
+  "src/Fuju.Linux/Fuju.Linux.csproj", "src/Fuju.Native/Fuju.Native.csproj", "src/Fuju.Sdk/Fuju.Sdk.csproj",
+  "src/Fuju.Templates/Fuju.Templates.csproj", "src/Fuju.Testing/Fuju.Testing.csproj"]}}
+EOF
+run dotnet pack "$work/packages.slnf" -c Release "-p:FujuSourceRevisionId=$revision"
 version=$(ls "$feed" | sed -n 's/^Fuju\.Sdk\.\(.*\)\.nupkg$/\1/p')
-for package in Fuju Fuju.Linux Fuju.Native.$rid Fuju.Sdk Fuju.Templates Fuju.Testing; do
+for package in Fuju Fuju.Fluent Fuju.Linux Fuju.Native.$rid Fuju.Sdk Fuju.Templates Fuju.Testing; do
     [ -f "$feed/$package.$version.nupkg" ] || fail "no $package.$version.nupkg"
 done
 ok "$version: $(ls "$feed" | grep -c '\.nupkg$') packages"
@@ -87,6 +107,15 @@ cd Hello
 grep -q "\"Fuju.Sdk\": \"$version\"" global.json || fail
 ok
 
+# The Native AOT tests, in a copy of the application, beside the steps below.
+mkdir "$work/aot"
+cp -R "$work/Hello" "$work/aot/"
+aot() {
+    cd "$work/aot/Hello" && dotnet publish Hello.Tests -c Release &&
+    timeout 300 "./Hello.Tests/bin/Release/net11.0/$rid/publish/Hello.Tests"
+}
+begin aot aot
+
 step "dotnet build"
 start=$(date +%s)
 run dotnet build Hello.slnx
@@ -102,11 +131,6 @@ step "dotnet test (JIT)"
 run timeout 600 dotnet test
 tests=$(grep -Eo 'total: *[0-9]+' "$log" | tail -1 | grep -Eo '[0-9]+')
 ok "$tests tests"
-
-step "tests as a Native AOT executable"
-run dotnet publish Hello.Tests -c Release
-run timeout 300 "./Hello.Tests/bin/Release/net11.0/$rid/publish/Hello.Tests"
-ok
 
 step "dotnet publish Hello -c Release (Native AOT)"
 run dotnet publish Hello -c Release
@@ -248,5 +272,9 @@ frame=$(python3 -I "$root/tools/delivery/first-frame-linux.py" xwd "$work/x11.xw
 kill $app 2>/dev/null || true
 wait $app 2>/dev/null || true
 ok "WM_CLASS $id, $frame"
+
+step "tests as a Native AOT executable"
+end aot
+ok "$(took aot)"
 
 echo "E2E PASS"

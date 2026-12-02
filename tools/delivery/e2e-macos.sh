@@ -1,12 +1,19 @@
 #!/bin/sh
-# The delivery end to end on macOS, outside the repository: packs every package, creates an application from the
-# template in a temporary directory that restores only from those packages (and nuget.org for the SDK's own
+# The delivery end to end on macOS, outside the repository: packs the packages an application on macOS uses (Fuju,
+# Fuju.Fluent, Fuju.Apple, Fuju.Native.osx-arm64, Fuju.Sdk, Fuju.Templates, Fuju.Testing), creates an application from
+# the template in a temporary directory that restores only from those packages (and nuget.org for the SDK's own
 # packages), builds it, runs its tests under the JIT and as a Native AOT test executable, publishes it, packages it
 # as a .app bundle and checks the bundle, and launches the bundle and checks that its window is on screen. It also
 # checks the licence in every package (Apache-2.0, LICENSE, NOTICE, THIRD-PARTY-NOTICES and the generated readme) and that the application
 # made from the template carries none of it.
 #
 #   sh tools/delivery/e2e-macos.sh [--keep]
+#
+# The packages carry a fixed revision (FujuSourceRevisionId of zeros) instead of the commit, so that their assemblies
+# do not change from one commit to the next and an unchanged project is not built again; the commit in the packages and
+# their source link are checked by the release workflow. Steps that do not depend on each other run at once: the
+# notices check, the second pack from another path, the Native AOT tests (in a copy of the application) and the disk
+# image (while a copy of the bundle is launched) run beside the others and are reported last.
 #
 # Nothing is installed into the user's profile: the template, the NuGet cache and the CLI's home are inside the
 # temporary directory (DOTNET_CLI_HOME, NUGET_PACKAGES), which is removed at the end unless --keep is given.
@@ -16,29 +23,57 @@ set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 keep=${1:-}
 work=$(cd "$(mktemp -d /tmp/fuju-e2e.XXXXXX)" && pwd -P) # the real path: /tmp is a symbolic link, which PathMap does not see through
-cleanup() { [ "$keep" = "--keep" ] && echo "kept $work" || rm -rf "$work"; }
+cleanup() {
+    for pid in $(jobs -p); do kill "$pid" 2>/dev/null || true; done
+    git -C "$root" worktree remove --force "$work/second" 2>/dev/null || true
+    [ "$keep" = "--keep" ] && echo "kept $work" || rm -rf "$work"
+}
 trap cleanup EXIT
 log="$work/log.txt"
 step() { printf '%-60s' "$1"; }
 ok() { echo "ok${1:+  ($1)}"; }
 fail() { echo "FAIL"; echo "--- last lines of $log"; tail -40 "$log"; echo "E2E FAIL"; keep=--keep; exit 1; }
 run() { "$@" >>"$log" 2>&1 || fail; }
+# A step started in the background with a log of its own (begin NAME COMMAND...), and waited for (end NAME): its log
+# is added to the log, and the step fails if it failed.
+# took NAME then says how long it ran.
+begin() {
+    name=$1; shift
+    (from=$(date +%s); status=0; "$@" || status=$?; echo "$(( $(date +%s) - from )) s" >"$work/$name.took"; exit $status) \
+        >"$work/$name.log" 2>&1 &
+    eval "pid_$name=\$!"
+}
+end() { eval "pid=\$pid_$1"; status=0; wait "$pid" || status=$?; cat "$work/$1.log" >>"$log"; [ "$status" = 0 ] || fail; }
+took() { cat "$work/$1.took"; }
 
 feed="$root/artifacts/package/release"
 commit=$(git -C "$root" rev-parse HEAD)
+revision=0000000000000000000000000000000000000000
 
-step "pack (dotnet pack Fuju.slnx)"
+notices() { cd "$root" && dotnet run --file tools/licenses/ThirdPartyNotices.cs -- --check; }
+begin notices notices
+begin window swiftc -O -o "$work/window-of" "$root/tools/delivery/window-of.swift"
+second() {
+    git -C "$root" worktree add -q --detach "$work/second" "$commit" &&
+    dotnet pack "$work/second/src/Fuju" -c Release "-p:FujuSourceRevisionId=$revision"
+}
+begin second second
+
+step "pack (the packages an application on macOS uses)"
 rm -rf "$feed"
-run dotnet pack "$root/Fuju.slnx" -c Release "-p:FujuSourceRevisionId=$commit"
+cat > "$work/packages.slnf" <<EOF
+{"solution": {"path": "$root/Fuju.slnx", "projects": ["src/Fuju/Fuju.csproj", "src/Fuju.Fluent/Fuju.Fluent.csproj",
+  "src/Fuju.Apple/Fuju.Apple.csproj", "src/Fuju.Native/Fuju.Native.csproj", "src/Fuju.Sdk/Fuju.Sdk.csproj",
+  "src/Fuju.Templates/Fuju.Templates.csproj", "src/Fuju.Testing/Fuju.Testing.csproj"]}}
+EOF
+run dotnet pack "$work/packages.slnf" -c Release "-p:FujuSourceRevisionId=$revision"
 version=$(ls "$feed" | sed -n 's/^Fuju\.Sdk\.\(.*\)\.nupkg$/\1/p')
+for package in Fuju Fuju.Fluent Fuju.Apple Fuju.Native.osx-arm64 Fuju.Sdk Fuju.Templates Fuju.Testing; do
+    [ -f "$feed/$package.$version.nupkg" ] || fail
+done
 ok "$version: $(ls "$feed" | grep -c nupkg) files"
 
-step "THIRD-PARTY-NOTICES is what the generator writes"
-(cd "$root" && dotnet run --file tools/licenses/ThirdPartyNotices.cs -- --check) >>"$log" 2>&1 || fail
-ok
-
 step "every package: Apache-2.0, LICENSE, NOTICE, notices, readme"
-[ -f "$feed/Fuju.Native.osx-arm64.$version.nupkg" ] || fail
 count=0
 for package in "$feed"/*.nupkg; do
     files=$(unzip -Z1 "$package")
@@ -57,24 +92,12 @@ for package in "$feed"/*.nupkg; do
 done
 ok "$count packages"
 
-step "symbols carry source link to the commit"
+step "symbols carry source link to the revision"
 mkdir -p "$work/symbols"
 (cd "$work/symbols" && unzip -qo "$feed/Fuju.$version.snupkg")
-grep -aq "raw.githubusercontent.com/eimsound/Fuju/$commit/\*" "$work/symbols/lib/net11.0/Fuju.pdb" || fail
+grep -aq "raw.githubusercontent.com/eimsound/Fuju/$revision/\*" "$work/symbols/lib/net11.0/Fuju.pdb" || fail
 grep -aq "/Users/" "$work/symbols/lib/net11.0/Fuju.pdb" && fail
 ok
-
-step "the same commit packed from another path gives the same Fuju.dll"
-git -C "$root" worktree add -q --detach "$work/second" "$commit" >>"$log" 2>&1 || fail
-run dotnet pack "$work/second/src/Fuju" -c Release "-p:FujuSourceRevisionId=$commit"
-mkdir -p "$work/first-dll" "$work/second-dll"
-(cd "$work/first-dll" && unzip -qo "$feed/Fuju.$version.nupkg" lib/net11.0/Fuju.dll)
-(cd "$work/second-dll" && unzip -qo "$work/second/artifacts/package/release/Fuju.$version.nupkg" lib/net11.0/Fuju.dll)
-a=$(shasum -a 256 "$work/first-dll/lib/net11.0/Fuju.dll" | cut -c1-16)
-b=$(shasum -a 256 "$work/second-dll/lib/net11.0/Fuju.dll" | cut -c1-16)
-git -C "$root" worktree remove --force "$work/second" >>"$log" 2>&1 || true
-[ "$a" = "$b" ] || fail
-ok "$a"
 
 export DOTNET_CLI_HOME="$work/home"
 export NUGET_PACKAGES="$work/nuget"
@@ -107,6 +130,15 @@ cd Hello
 grep -q "\"Fuju.Sdk\": \"$version\"" global.json || fail
 ok
 
+# The Native AOT tests, in a copy of the application, beside the steps below.
+mkdir "$work/aot"
+cp -R "$work/Hello" "$work/aot/"
+aot() {
+    cd "$work/aot/Hello" && dotnet publish Hello.Tests -c Release &&
+    ./Hello.Tests/bin/Release/net11.0/osx-arm64/publish/Hello.Tests
+}
+begin aot aot
+
 step "the application carries no licence of Fuju's"
 [ -z "$(find . -iname 'LICENSE*' -o -iname 'NOTICE*' -o -iname 'THIRD-PARTY*')" ] || fail
 grep -rqi apache . && fail
@@ -123,11 +155,6 @@ step "dotnet test (JIT)"
 run dotnet test
 tests=$(grep -Eo '(total|总计): *[0-9]+' "$log" | tail -1 | grep -Eo '[0-9]+')
 ok "$tests tests"
-
-step "tests as a Native AOT executable"
-run dotnet publish Hello.Tests -c Release
-run ./Hello.Tests/bin/Release/net11.0/osx-arm64/publish/Hello.Tests
-ok
 
 step "publish defaults see the inferred runtime identifier"
 rid=$(dotnet msbuild Hello -getProperty:_FujuPublishRuntimeIdentifier -p:_IsPublishing=true -p:Configuration=Release 2>>"$log")
@@ -152,9 +179,15 @@ run plutil -lint "$app/Contents/Info.plist"
 [ -f "$app/Contents/Resources/icon.icns" ] || fail
 ok "$(du -sk "$app" | cut -f1) KB bundle, $(stat -f %z "$zip") bytes zipped"
 
+# The disk image is made from the bundle again, beside the launches, which therefore open a copy of it.
+mkdir "$work/launch"
+ditto "$app" "$work/launch/Hello.app"
+dmg() { dotnet publish Hello -c Release --no-restore -p:FujuPackage=true -p:FujuMacArchive=dmg; }
+begin dmg dmg
+
 step "launch the bundle and find its window"
-run swiftc -O -o "$work/window-of" "$root/tools/delivery/window-of.swift"
-open -g -n "$app"
+end window
+open -g -n "$work/launch/Hello.app"
 found=""
 for i in 1 2 3 4 5 6 7 8 9 10; do
     sleep 0.5
@@ -180,10 +213,28 @@ wait $runner 2>/dev/null || true
 ok "$found"
 
 step "a disk image (FujuMacArchive=dmg)"
-run dotnet publish Hello -c Release -p:FujuPackage=true -p:FujuMacArchive=dmg
+end dmg
 dmg=Hello/bin/Release/net11.0/osx-arm64/package/Hello-1.0.0-osx-arm64.dmg
 [ -f "$dmg" ] || fail
 run hdiutil verify "$dmg"
-ok "$(stat -f %z "$dmg") bytes"
+ok "$(stat -f %z "$dmg") bytes, $(took dmg)"
+
+step "THIRD-PARTY-NOTICES is what the generator writes"
+end notices
+ok "$(took notices)"
+
+step "the same commit packed from another path gives the same Fuju.dll"
+end second
+mkdir -p "$work/first-dll" "$work/second-dll"
+(cd "$work/first-dll" && unzip -qo "$feed/Fuju.$version.nupkg" lib/net11.0/Fuju.dll)
+(cd "$work/second-dll" && unzip -qo "$work/second/artifacts/package/release/Fuju.$version.nupkg" lib/net11.0/Fuju.dll)
+a=$(shasum -a 256 "$work/first-dll/lib/net11.0/Fuju.dll" | cut -c1-16)
+b=$(shasum -a 256 "$work/second-dll/lib/net11.0/Fuju.dll" | cut -c1-16)
+[ "$a" = "$b" ] || fail
+ok "$a, $(took second)"
+
+step "tests as a Native AOT executable"
+end aot
+ok "$(took aot)"
 
 echo "E2E PASS"
