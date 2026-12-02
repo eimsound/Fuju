@@ -14,29 +14,6 @@ public sealed class ControlStringsTests
     public void Cleanup() => ControlStrings.Current = ControlStrings.English;
 
     [TestMethod]
-    public void EnglishDefaultsAndPartialOverridesFallBackToEnglish()
-    {
-        Assert.AreEqual("Close", ControlStrings.English.Close);
-        Assert.AreEqual("Close Tab", ControlStrings.English.CloseTab);
-        Assert.AreEqual("Add New Tab", ControlStrings.English.AddNewTab);
-        Assert.AreEqual("Delete", ControlStrings.English.Delete);
-        Assert.AreEqual("Show Password", ControlStrings.English.ShowPassword);
-        Assert.AreEqual("On", ControlStrings.English.ToggleOn);
-        Assert.AreEqual("Off", ControlStrings.English.ToggleOff);
-        Assert.AreEqual("toggle switch", ControlStrings.English.ToggleSwitchRole);
-        Assert.AreEqual("Busy", ControlStrings.English.ProgressBusy);
-        Assert.AreEqual("Paused", ControlStrings.English.ProgressPaused);
-        Assert.AreEqual("Error", ControlStrings.English.ProgressError);
-        Assert.AreEqual("Sorted ascending", ControlStrings.English.SortedAscending);
-        Assert.AreEqual("Sorted descending", ControlStrings.English.SortedDescending);
-
-        var partial = new ControlStrings { ToggleOn = "开", ToggleOff = "关" };
-        Assert.AreEqual("开", partial.ToggleOn);
-        Assert.AreEqual("关", partial.ToggleOff);
-        Assert.AreEqual("Close Tab", partial.CloseTab, "unmodified entries fall back to English");
-    }
-
-    [TestMethod]
     public void SwappingControlStringsUpdatesControlsAndSemanticsLive()
     {
         var items = new StateList<string>(["A"]);

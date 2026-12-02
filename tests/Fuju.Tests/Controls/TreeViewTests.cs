@@ -47,17 +47,6 @@ public sealed class TreeViewTests
     private static TreeRowNode RowOf(TreeViewNode<Folder, string> tree, string name) =>
         tree.Rows.Materialized.Select(m => m.Node).OfType<TreeRowNode>().Single(r => ((Folder)r.Item).Name == name);
 
-    private static Point Window(Node node, float x, float y)
-    {
-        for (Node? n = node; n is not null; n = n.Parent)
-        {
-            x += n.Position.X;
-            y += n.Position.Y;
-        }
-
-        return new Point(x, y);
-    }
-
     private static void Press(Harness ui, NamedKey key, KeyModifiers modifiers = KeyModifiers.None) => PressKey(ui, key, modifiers);
 
     private static void Type(Harness ui, char c)

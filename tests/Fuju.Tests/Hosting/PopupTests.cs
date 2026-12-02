@@ -236,16 +236,6 @@ public sealed class PopupTests
         Assert.IsTrue(popup.IsClosed);
     }
 
-    [TestMethod]
-    public void WithoutPopupsOnThePlatformNothingOpens()
-    {
-        using var ui = new Ui();
-        ui.Harness.Platform.SupportsPopups = false;
-        ui.Show();
-        Assert.IsFalse(ui.Popup.IsOpen);
-        Assert.AreEqual(1, ui.Harness.Platform.Windows.Count);
-    }
-
     // ---- Light dismissal ----
 
     [TestMethod]

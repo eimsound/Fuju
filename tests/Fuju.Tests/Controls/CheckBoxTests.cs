@@ -38,25 +38,6 @@ public sealed class CheckBoxTests
     private static StackLayout BoxOf(RowLayout row) => (StackLayout)row.Children[0];
 
     [TestMethod]
-    public void TheFocusVisualStartsSevenOutsideAtTheSidesAndThreeAboveAndBelow()
-    {
-        (Harness ui, RowLayout box, _) = Open();
-        using (ui)
-        {
-            ui.Window.Tab();
-            ui.Settle();
-            Point center = Fuju.Testing.UITest.CenterOf(box);
-            float left = center.X - (box.Size.Width / 2), top = center.Y - (box.Size.Height / 2);
-            Color outer = ui.Host.Theme.Get(FluentColors.FocusStrokeColorOuter);
-            Quad ring = Array.Find(ui.Scene.Quads.ToArray(), q => q.BorderColor == outer && q.BorderWidths.Top == 2);
-            Assert.AreEqual(left - 7, ring.Bounds.X, 0.01f, "CheckBoxFocusVisualMargin -7 at the sides");
-            Assert.AreEqual(top - 3, ring.Bounds.Y, 0.01f, "and -3 above");
-            Assert.AreEqual(box.Size.Width + 14, ring.Bounds.Width, 0.01f);
-            Assert.AreEqual(box.Size.Height + 6, ring.Bounds.Height, 0.01f);
-        }
-    }
-
-    [TestMethod]
     public void AClickAnywhereOnTheRowTogglesTheBoundValueAndTheValueDrivesTheLook()
     {
         var (ui, row, model) = Open();

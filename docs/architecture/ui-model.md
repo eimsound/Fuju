@@ -200,8 +200,7 @@ change its properties; they never rebuild it.
     `AKeyThatReturnsWhileItsItemExitsTakesOverItsPlace`).
   - Every frame of these equals a full repaint (`ExitCancelTests`).
 - **`List` items** enter when a source change added them, and not when scrolling creates their node again
-  (`ListAnimationTests.AnInsertedItemEntersAndItemsScrolledIntoViewDoNot`,
-  `ListEnterTests.AnItemScrolledBackIntoViewDoesNotEnterAgain`). A removed item with an exit style leaves the list's
+  (`ListAnimationTests.AnInsertedItemEntersAndItemsScrolledIntoViewDoNot`). A removed item with an exit style leaves the list's
   items at once (its scope is disposed) and its node stays where it was, out of reach of input, until the exit ends
   (`ARemovedItemExitsWhereItWasThenGoes`).
 - **Behaviours** are modifiers that attach input handling, and with it the accessibility semantics, to any node:

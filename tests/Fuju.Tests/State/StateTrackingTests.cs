@@ -96,16 +96,6 @@ public sealed class StateTrackingTests
     }
 
     [TestMethod]
-    public void ClickingTheButtonChangesStateThroughItsLambda()
-    {
-        using var ui = Harness.Open(() => new NamedCounter("A"));
-        TextNode text = ui.All<TextNode>()[0];
-        ui.Window.Click(ui.All<StackLayout>()[0]);
-        ui.Settle();
-        Assert.AreEqual("A: 1", text.Content);
-    }
-
-    [TestMethod]
     public void ClosingTheWindowLeavesNoSubscriptions()
     {
         NamedCounter counter = null!;

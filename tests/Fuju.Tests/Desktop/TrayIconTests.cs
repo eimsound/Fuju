@@ -305,28 +305,6 @@ public sealed class TrayIconTests
         App.Run(app, second);
     }
 
-    [TestMethod]
-    public void AMenuWithANullEntryIsRejected()
-    {
-        using var platform = new TrayPlatform();
-        Exception? error = null;
-        var app = new TrayApp(() =>
-        {
-            using var icon = new TrayIcon();
-            try
-            {
-                icon.Menu = [MenuFlyoutItem("Open", () => { }), null!];
-            }
-            catch (ArgumentNullException e)
-            {
-                error = e;
-            }
-        });
-        platform.Inner.Script = p => p.Windows[0].Events.OnCloseRequested();
-        App.Run(app, platform);
-        Assert.IsInstanceOfType<ArgumentNullException>(error);
-    }
-
     /// <summary>Runs what is posted (the decoded image's continuation) until the condition holds.</summary>
     private static void WaitFor(TestPlatform platform, Func<bool> condition)
     {

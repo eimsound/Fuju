@@ -294,41 +294,6 @@ static int Generate(string cache, string? checkNames)
     // The catalogue: every icon by name, for an application that lists or looks icons up at run time.
     WriteCatalogue(packageDir, icons);
 
-    // The tests' catalogue: every icon with its official name, size and whether it mirrors.
-    string testsDir = Path.Combine("tests", "Fuju.Icons.Fluent.Tests", "Generated");
-    Directory.CreateDirectory(testsDir);
-    var catalogue = new StringBuilder();
-    catalogue.Append(Header("the tests of the Fuju.Icons.Fluent package"));
-    catalogue.Append("namespace Fuju.Icons.Fluent.Tests;\n\ninternal static partial class Catalogue\n{\n");
-    catalogue.Append($"    public const int Count = {icons.Count};\n\n    public const string Version = \"{Version}\";\n\n");
-    // Arrays and bucketed switch statements rather than an iterator of lambdas or one huge switch expression
-    // (which drives Roslyn's pattern-matching DecisionDagBuilder into OOM at 20k+ arms).
-    catalogue.Append("    private static readonly string[] Names =\n    [\n");
-    foreach (Icon icon in icons) catalogue.Append($"        \"{icon.Name}\",\n");
-    catalogue.Append("    ];\n\n    private static readonly string[] Officials =\n    [\n");
-    foreach (Icon icon in icons) catalogue.Append($"        \"{icon.Official}\",\n");
-    catalogue.Append("    ];\n\n    private static readonly int[] Sizes =\n    [\n");
-    foreach (Icon icon in icons) catalogue.Append($"        {icon.Size},\n");
-    catalogue.Append("    ];\n\n    private static readonly bool[] Mirrored =\n    [\n");
-    foreach (Icon icon in icons) catalogue.Append($"        {(icon.Mirrored ? "true" : "false")},\n");
-    const int bucketSize = 512;
-    int bucketCount = (icons.Count + bucketSize - 1) / bucketSize;
-    catalogue.Append("    ];\n\n    private static global::Fuju.VectorPath Get(int index)\n    {\n        switch (index >> 9)\n        {\n");
-    for (int b = 0; b < bucketCount; b++) catalogue.Append($"            case {b}: return Get{b}(index);\n");
-    catalogue.Append("            default: throw new ArgumentOutOfRangeException(nameof(index));\n        }\n    }\n\n");
-    for (int b = 0; b < bucketCount; b++)
-    {
-        int start = b * bucketSize;
-        int end = Math.Min(start + bucketSize, icons.Count);
-        catalogue.Append($"    private static global::Fuju.VectorPath Get{b}(int index)\n    {{\n        switch (index)\n        {{\n");
-        for (int i = start; i < end; i++) catalogue.Append($"            case {i}: return FluentIcons.{icons[i].Name};\n");
-        catalogue.Append("            default: throw new ArgumentOutOfRangeException(nameof(index));\n        }\n    }\n\n");
-    }
-    catalogue.Append("    public static IEnumerable<(string Name, string Official, int Size, bool Mirrored, Func<global::Fuju.VectorPath> Get)> All()\n    {\n");
-    catalogue.Append("        for (int i = 0; i < Count; i++)\n        {\n            int index = i;\n");
-    catalogue.Append("            yield return (Names[i], Officials[i], Sizes[i], Mirrored[i], () => Get(index));\n        }\n    }\n}\n");
-    File.WriteAllText(Path.Combine(testsDir, "Catalogue.g.cs"), catalogue.ToString());
-
     // The core's glyphs.
     var glyphs = new StringBuilder();
     glyphs.Append(Header("the core (the built-in controls' glyphs)"));

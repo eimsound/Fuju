@@ -294,7 +294,7 @@ public sealed class SoftwareRendererTests
     public void ASteadyFrameAllocatesNothing()
     {
         var renderer = new SoftwareRenderer();
-        foreach (Case c in new[] { Layers().First(), Backdrops().First(), CounterLike(1) })
+        foreach (Case c in new[] { Layers().First(), Backdrops().First(), CounterLike(1), CounterLike(2) })
         {
             Scene scene = c.Build(renderer);
             scene.Finish();

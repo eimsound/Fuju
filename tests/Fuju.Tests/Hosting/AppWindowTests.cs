@@ -469,15 +469,6 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
-    public void TheTitleHasOneSource()
-    {
-        using var ui = UITest.Mount(new Window("First", new Size(100, 100), () => Stack()));
-        ui.Host.AppWindow.Title = "Second";
-        Assert.AreEqual("Second", ui.Host.Title);
-        Assert.AreEqual("Second", ui.Window.Title);
-    }
-
-    [TestMethod]
     public void SafeAreaAndKeyboardInsetsAreTrackedAndMirrorInRightToLeftLayout()
     {
         Insets safeArea = default;

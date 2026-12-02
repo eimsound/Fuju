@@ -110,25 +110,6 @@ public sealed class AllocationTests
         Assert.IsLessThan(1024, bytes);
     }
 
-    [TestMethod]
-    public void ReportBuildingTheCounterTree()
-    {
-        // Once to warm up type loading and static caches, then measured.
-        using (Harness.Open(() => new Counter()))
-        {
-        }
-
-        var platform = new TestPlatform();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        WindowHost host = WindowHost.Open(platform, new Window("Counter", () => new Counter()));
-        long built = GC.GetAllocatedBytesForCurrentThread() - before;
-        platform.Windows[0].Settle();
-        long firstFrame = GC.GetAllocatedBytesForCurrentThread() - before - built;
-        Report("opening a window and building the counter tree", built);
-        Report("its first frame (layout, shaping, rasterisation, atlas page)", firstFrame);
-        host.Close();
-    }
-
     private static void WarmUp(Harness ui)
     {
         // Paint once at each hover state so that every glyph is in the atlas and every buffer has grown.

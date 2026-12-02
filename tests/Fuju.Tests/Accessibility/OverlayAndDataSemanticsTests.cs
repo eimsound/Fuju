@@ -71,6 +71,20 @@ public sealed class OverlayAndDataSemanticsTests
     }
 
     [TestMethod]
+    public void AClosableToastExposesACloseButtonThatDismissesIt()
+    {
+        Node? button = null;
+        using var ui = UITest.Mount(() => Column(button = Button("Ask", () => { })), new Size(600, 500));
+        Toast.Show(button!, "Saved", closable: true);
+        ui.RunUntilIdle();
+        AccessibleElement closeBtn = ui.FindAccessible(SemanticRole.Button, ControlStrings.Current.Close);
+        Assert.AreNotEqual(SemanticActions.None, closeBtn.Actions & SemanticActions.Click);
+        Assert.IsTrue(ui.PerformAccessibilityAction(closeBtn, SemanticAction.Click));
+        ui.RunAnimations();
+        Assert.IsFalse(ui.Accessibility.DescendantsAndSelf().Any(e => e.Role == SemanticRole.Status && e.Name == "Saved"));
+    }
+
+    [TestMethod]
     public void AddingRowsAboveTheViewportUpdatesCountsAndIndicesOfTheRowsShown()
     {
         var rows = new StateList<int>();

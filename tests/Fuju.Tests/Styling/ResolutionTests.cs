@@ -193,6 +193,38 @@ public sealed class ResolutionTests
     }
 
     [TestMethod]
+    public void MatchingBorderAndFillCollapseAndTransparentBorderDoesNotInset()
+    {
+        StackLayout matched = Box().Background(Base).Border(1, Base).CornerRadius(4).Style(new Style().BackgroundInsideBorder());
+        StackLayout reactive = Box().Background(Base).Border(1, Color.Transparent).Style(new Style().BackgroundInsideBorder());
+        using var ui = Harness.Open(() => Column(matched, reactive));
+
+        Quad matchedQuad = QuadAt(ui, matched);
+        int matchedQuads = 0;
+        var matchedBounds = new Rect(0, 0, 50, 50);
+        foreach (Quad q in ui.Scene.Quads)
+        {
+            if (q.Bounds.Intersects(matchedBounds))
+                matchedQuads++;
+        }
+
+        Assert.AreEqual(1, matchedQuads, "matching fill and uniform border collapse into a single seamless quad");
+        Assert.AreEqual(Base, matchedQuad.Background);
+        Assert.AreEqual(default(Edges), matchedQuad.BorderWidths);
+
+        Assert.AreEqual(2, ui.Scene.Quads.Length, "transparent border emits only the fill quad");
+        Assert.AreEqual(new Rect(0, 50, 50, 50), ui.Scene.Quads[1].Bounds, "transparent border does not inset inside-border fill");
+
+        reactive.BorderColor = Edge;
+        ui.Settle();
+        Assert.AreEqual(3, ui.Scene.Quads.Length, "opaque inside-border paints separate fill and border quads");
+        Assert.AreEqual(new Rect(1, 51, 48, 48), ui.Scene.Quads[1].Bounds, "switching to a visible border insets inside-border fill");
+        Assert.AreEqual(Base, ui.Scene.Quads[1].Background);
+        Assert.AreEqual(new Rect(0, 50, 50, 50), ui.Scene.Quads[2].Bounds);
+        Assert.AreEqual(Edge, ui.Scene.Quads[2].BorderColor);
+    }
+
+    [TestMethod]
     public void NodesWithoutStylingHaveNoStyleData()
     {
         StackLayout plain = Box();

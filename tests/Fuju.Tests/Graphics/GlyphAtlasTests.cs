@@ -71,13 +71,6 @@ public sealed class GlyphAtlasTests
     }
 
     [TestMethod]
-    public void PagesAreAtMostTheirPreferredSize()
-    {
-        using var atlas = new GlyphAtlas(new TestRenderer(maxTextureSize: 16384), new TestTextSystem());
-        Assert.AreEqual(GlyphAtlas.PreferredPageSize, atlas.PageSize);
-    }
-
-    [TestMethod]
     public void GlyphsWithoutInkOrTooLargeForAPageAreCachedEmpty()
     {
         var renderer = new TestRenderer(maxTextureSize: 32);

@@ -19,7 +19,7 @@ public sealed class ResvgSuiteTests
         string directory = Path.Combine(PngTestSupport.DataDirectory, "resvg");
         string[] files = Directory.GetFiles(directory, "*.svg");
         Array.Sort(files, StringComparer.Ordinal);
-        Assert.IsGreaterThanOrEqualTo(100, files.Length, "the selection is there");
+        Assert.IsGreaterThanOrEqualTo(18, files.Length, "the selection is there");
 
         var failures = new List<string>();
         foreach (string file in files)

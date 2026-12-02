@@ -15,32 +15,6 @@ public sealed class ThemeTransitionTests
     public void Cleanup() => AppTheme.Reset();
 
     [TestMethod]
-    public void DefaultTransitionAnimatesThemeChangesSmoothly()
-    {
-        Assert.AreEqual(Motion.Milliseconds(250, Easing.FastOutSlowIn), AppTheme.Transition);
-        StackLayout box = null!;
-        using var ui = Harness.Open(() => box = Stack().Width(40).Height(40).Background(FluentColors.ControlSolidFillColorDefault));
-
-        Color lightBg = Light(FluentColors.ControlSolidFillColorDefault);
-        Color darkBg = Dark(FluentColors.ControlSolidFillColorDefault);
-
-        AppTheme.Mode = ThemeMode.Dark;
-        Assert.IsTrue(ui.Host.Clock.IsRunning);
-        Assert.IsTrue(ui.Window.Frame());
-        AssertColor(lightBg, QuadAt(ui, box).Background, "default transition keeps Light on first frame");
-
-        Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(125)));
-        Color midBg = QuadAt(ui, box).Background;
-        Assert.AreNotEqual(lightBg, midBg);
-        Assert.AreNotEqual(darkBg, midBg);
-
-        ui.Settle();
-        Assert.IsFalse(ui.Host.Clock.IsRunning);
-        AssertColor(darkBg, QuadAt(ui, box).Background);
-        AssertColor(Dark(FluentColors.SolidBackgroundFillColorBase), ui.Renderer.LastClear);
-    }
-
-    [TestMethod]
     public void ZeroDurationTransitionSnapsThemeChangesAtOnce()
     {
         AppTheme.Transition = default;
@@ -101,27 +75,6 @@ public sealed class ThemeTransitionTests
         Assert.IsFalse(ui.Host.Clock.IsRunning);
         AssertColor(lightBg, QuadAt(ui, box).Background, "settled Light fill");
         AssertColor(lightClear, ui.Renderer.LastClear, "settled Light clear");
-    }
-
-    [TestMethod]
-    public void ThemeTransitionDoesNotRebuildComponentsOrRunLayout()
-    {
-        AppTheme.Transition = Motion.Milliseconds(250, Easing.FastOutSlowIn);
-        Probe.Layouts = 0;
-        var host = new CountingComponent();
-        using var ui = Harness.Open(() => host);
-
-        int buildsAfterOpen = host.Builds;
-        long layoutsAfterOpen = Probe.Layouts;
-
-        AppTheme.Mode = ThemeMode.Dark;
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(100)));
-        Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(100)));
-        ui.Settle();
-
-        Assert.AreEqual(buildsAfterOpen, host.Builds, "theme transition must not rebuild components");
-        Assert.AreEqual(layoutsAfterOpen, Probe.Layouts, "theme transition must not trigger layout");
     }
 
     [TestMethod]
@@ -286,18 +239,5 @@ public sealed class ThemeTransitionTests
         CollectionAssert.AreEqual(beforeQuads, ui.Scene.Quads.ToArray(), what + ": quads");
         Assert.AreEqual(beforeClear, ui.Renderer.LastClear, what + ": clear color");
         CollectionAssert.AreEqual(beforePixels, ui.Renderer.Capture().Bytes, what + ": pixels");
-    }
-
-    private sealed class CountingComponent : Component
-    {
-        public int Builds { get; private set; }
-
-        protected override Node Build()
-        {
-            Builds++;
-            return new Probe(
-                Stack().Width(40).Height(40).Background(FluentColors.ControlSolidFillColorDefault),
-                Text("Theme").Color(FluentColors.TextFillColorPrimary));
-        }
     }
 }

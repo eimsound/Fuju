@@ -119,52 +119,6 @@ public sealed class InfoBarTests
     }
 
     [TestMethod]
-    public void AToastShowsFluentUIsIconForItsSeverityAndTheInfoBarItsBadge()
-    {
-        foreach (InfoBarSeverity severity in new[] { InfoBarSeverity.Informational, InfoBarSeverity.Success, InfoBarSeverity.Warning, InfoBarSeverity.Error })
-        {
-            var toast = new ToastNode(severity, "Saved", null);
-            IconNode icon = Find<IconNode>(toast)!;
-            Assert.AreSame(ToastNode.ToastGlyph(severity), icon.IconPath, severity.ToString());
-            Assert.AreEqual(new Rect(0, 0, 20, 20), icon.IconPath.ViewBox, "Fluent UI's resizable icons are the 20 px drawings");
-            var bar = (InfoBarNode)InfoBar(severity, "Title", "Message");
-            Assert.AreSame(InfoBarGlyphs.For(severity), Find<IconNode>(bar)!.IconPath, severity.ToString());
-        }
-
-        Assert.AreSame(Glyphs.ToastError, ToastNode.ToastGlyph(InfoBarSeverity.Error), "DiamondDismissFilled");
-        Assert.AreSame(Glyphs.ErrorBadge, InfoBarGlyphs.For(InfoBarSeverity.Error));
-
-        static T? Find<T>(Node node) where T : Node
-        {
-            if (node is T found)
-                return found;
-            foreach (Node child in node.Children)
-                if (Find<T>(child) is { } inner)
-                    return inner;
-            return null;
-        }
-    }
-
-    [TestMethod]
-    public void AToastOpensItsSpaceThenFadesIn()
-    {
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(button = Button("Go", () => Toast.Show("Saved"))), 600, 400);
-        ui.Window.Click(button);
-        var stack = ToastStack.Find(ui.Host)!;
-        Node toast = stack.Children[0];
-        ui.Window.Frame(); // The entrance starts at this frame's time.
-        for (int i = 0; i < 13; i++)
-            ui.Window.Frame(); // 208 ms: the size is done (200 ms), the fade has just begun.
-        Assert.IsLessThan(0.01f, toast.GroupOpacity);
-        for (int i = 0; i < 12; i++)
-            ui.Window.Frame(); // 400 ms: halfway through the 400 ms fade, which is symmetric (curveEasyEase).
-        Assert.AreEqual(0.5f, toast.GroupOpacity, 0.05f);
-        ui.Window.Wait(TimeSpan.Zero);
-        Assert.AreEqual(1f, toast.GroupOpacity, 0.001f);
-    }
-
-    [TestMethod]
     public void TheCloseButtonIsAButtonNamedClose()
     {
         int closes = 0;

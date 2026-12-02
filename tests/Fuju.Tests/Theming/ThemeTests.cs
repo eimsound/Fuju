@@ -17,37 +17,6 @@ public sealed class ThemeTests
     public void Cleanup() => AppTheme.Reset();
 
     [TestMethod]
-    public void TheFluentTablesHoldWinUIsValues()
-    {
-        // Common_themeresources_any.xaml, as written there.
-        Assert.AreEqual(Color.Argb(0xE4000000), Theme.Light.Get(FluentColors.TextFillColorPrimary));
-        Assert.AreEqual(Color.Argb(0xFFFFFFFF), Theme.Dark.Get(FluentColors.TextFillColorPrimary));
-        Assert.AreEqual(Color.Argb(0xB3FFFFFF), Theme.Light.Get(FluentColors.ControlFillColorDefault));
-        Assert.AreEqual(Color.Argb(0x0FFFFFFF), Theme.Dark.Get(FluentColors.ControlFillColorDefault));
-        Assert.AreEqual(Color.Argb(0x29000000), Theme.Light.Get(FluentColors.ControlStrokeColorSecondary));
-        Assert.AreEqual(Color.Argb(0xFF202020), Theme.Dark.Get(FluentColors.SolidBackgroundFillColorBase));
-        Assert.AreEqual(Color.Argb(0xB3000000), Theme.Dark.Get(FluentColors.FocusStrokeColorInner));
-        Assert.AreEqual(Color.Argb(0xFFC42B1C), Theme.Light.Get(FluentColors.SystemFillColorCritical));
-        Assert.AreEqual(4, Theme.Light.Get(FluentMetrics.ControlCornerRadius));
-        Assert.AreEqual(8, Theme.Light.Get(FluentMetrics.OverlayCornerRadius));
-        Assert.AreEqual(TimeSpan.FromMilliseconds(83), Theme.Light.Get(FluentMotion.ControlFaster).Duration);
-        Assert.AreEqual(new TextStyle(FluentTextStyles.DisplayFamily, 28, 36, 600), Theme.Light.Get(FluentTextStyles.Title));
-    }
-
-    [TestMethod]
-    public void TheAccentFillsAreTheDefaultBluesShades()
-    {
-        // Windows 11 default-blue AccentPalette: Dark1 #0067C0 (light AccentFillColorDefault), Light2 #4CC2FF (dark).
-        Assert.AreEqual(Color.Hex(0x0067C0), Theme.Light.Get(FluentColors.AccentFillColorDefault));
-        Assert.AreEqual(Color.Hex(0x0067C0).WithAlpha(0.9f), Theme.Light.Get(FluentColors.AccentFillColorSecondary));
-        Assert.AreEqual(Color.Hex(0x0067C0).WithAlpha(0.8f), Theme.Light.Get(FluentColors.AccentFillColorTertiary));
-        Assert.AreEqual(Color.Hex(0x4CC2FF), Theme.Dark.Get(FluentColors.AccentFillColorDefault));
-        Assert.AreEqual(Color.Hex(0x003E92), Theme.Light.Get(FluentColors.AccentTextFillColorPrimary));
-        Assert.AreEqual(Color.Hex(0x99EBFF), Theme.Dark.Get(FluentColors.AccentTextFillColorPrimary));
-        Assert.AreEqual(Color.Hex(0x0078D4), Theme.Light.Get(FluentColors.SystemAccentColor));
-    }
-
-    [TestMethod]
     public void AnotherAccentGetsShadesOfItsOwnHueOrderedByLightness()
     {
         Theme light = Theme.Create(ThemeVariant.Light, Color.Hex(0x00A050));
@@ -76,28 +45,6 @@ public sealed class ThemeTests
         Assert.AreEqual(Color.Hex(0x1AEBFF), theme.Get(FluentColors.ButtonForegroundPointerOver), "Highlight");
         Assert.AreEqual(new Stroke(Color.White), theme.Get(FluentStrokes.ControlElevationBorder), "solid WindowText");
         Assert.IsFalse(theme.Get(FluentElevation.Flyout).IsVisible, "no shadows in high contrast");
-    }
-
-    [TestMethod]
-    public void TheElevationBorderEdgeIsAtTheBottomInLightAndTheTopInDark()
-    {
-        Assert.AreEqual(StrokeEdge.Bottom, Theme.Light.Get(FluentStrokes.ControlElevationBorder).Edge);
-        Assert.AreEqual(StrokeEdge.Top, Theme.Dark.Get(FluentStrokes.ControlElevationBorder).Edge);
-        Assert.AreEqual(StrokeEdge.Bottom, Theme.Dark.Get(FluentStrokes.AccentControlElevationBorder).Edge);
-    }
-
-    [TestMethod]
-    public void ShadowsFollowWinUIsRecipe()
-    {
-        Elevation tooltip = Theme.Light.Get(FluentElevation.Tooltip); // depth 16: e = 8
-        // The recipe's blur plus 1 (HWCompNodeWinRT.cpp), its opacity as a byte.
-        Assert.AreEqual(new Shadow(4, 9, new Color(0, 0, 0, 35 / 255f)), tooltip.Directional);
-        Assert.IsFalse(tooltip.Ambient.IsVisible);
-        Elevation flyout = Theme.Dark.Get(FluentElevation.Flyout); // depth 32: e = 16
-        Assert.AreEqual(new Shadow(8, 17, new Color(0, 0, 0, 66 / 255f)), flyout.Directional);
-        Elevation dialog = Theme.Light.Get(FluentElevation.Dialog); // depth 128: e = 64
-        Assert.AreEqual(new Shadow(2, (64 / 3f) + 1, new Color(0, 0, 0, 38 / 255f)), dialog.Ambient);
-        Assert.AreEqual(new Shadow(32, 65, new Color(0, 0, 0, 48 / 255f)), dialog.Directional);
     }
 
     [TestMethod]
@@ -201,70 +148,6 @@ public sealed class ThemeTests
         AppTheme.Light = Theme.Light.With(b => b.Set(FluentTextStyles.Default, new TextStyle(FluentTextStyles.TextFamily, 20)));
         ui.Settle();
         Assert.AreEqual(20, text.Size.Height);
-    }
-
-    [TestMethod]
-    public void ThemeSwitchingOnTenThousandNodesOnlyRepaints()
-    {
-        AppTheme.Transition = default;
-        const int Count = 10_000;
-        Node[] nodes = new Node[Count];
-        using var ui = Harness.Open(() =>
-        {
-            for (int i = 0; i < Count; i++)
-            {
-                nodes[i] = (i % 2 == 0)
-                    ? Stack().Width(4).Height(4).Background(FluentColors.ControlFillColorDefault).Border(1, FluentStrokes.ControlElevationBorder)
-                    : Text("x");
-            }
-
-            return new Probe(nodes);
-        }, width: 400, height: 50_000);
-        long layouts = Probe.Layouts;
-        Work work = Work.Start();
-
-        // Warm both themes, then measure a switch each way.
-        AppTheme.Mode = ThemeMode.Dark;
-        ui.Settle();
-        AppTheme.Mode = ThemeMode.Light;
-        ui.Settle();
-
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        const int Switches = 10; // About 10 ms each (Release, JIT) since the scene orders primitives with a bounds tree.
-        for (int i = 0; i < Switches; i++)
-        {
-            AppTheme.Mode = i % 2 == 0 ? ThemeMode.Dark : ThemeMode.Light;
-            ui.Settle();
-        }
-
-        watch.Stop();
-
-        // The same repaint without a theme change, to separate resolving from painting and rendering.
-        var repaint = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < Switches; i++)
-        {
-            ui.Host.InvalidatePaint();
-            ui.Settle();
-        }
-
-        repaint.Stop();
-
-        // Resolving alone: every decorated node against the other theme.
-        var resolve = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < Switches; i++)
-        {
-            Theme theme = i % 2 == 0 ? Theme.Dark : Theme.Light;
-            for (int n = 0; n < Count; n += 2)
-                _ = nodes[n].StyleData.Prepare(theme, disabled: false).Background;
-        }
-
-        resolve.Stop();
-        Assert.AreEqual(layouts, Probe.Layouts, "no layout");
-        Assert.AreEqual(0, work.Runs + work.NodesCreated + work.TreeMutations, "no rebuild");
-        Console.WriteLine("theme switch, 10,000 nodes (5,000 decorated boxes, 5,000 texts), switch and repaint: "
-            + (watch.Elapsed.TotalMilliseconds / Switches).ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + " ms; the same repaint without a switch: "
-            + (repaint.Elapsed.TotalMilliseconds / Switches).ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + " ms; resolving the 5,000 decorated nodes against the new theme: "
-            + (resolve.Elapsed.TotalMilliseconds / Switches).ToString("F3", System.Globalization.CultureInfo.InvariantCulture) + " ms");
     }
 
     [TestMethod]

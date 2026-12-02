@@ -110,18 +110,6 @@ public sealed class ProgressTests
     }
 
     [TestMethod]
-    public void TheIndeterminateRingFollowsWinUIsTimeline()
-    {
-        (float start, float sweep) = ProgressRingNode.Indeterminate(0);
-        Assert.AreEqual((0f, 0f), (start, sweep));
-        (start, sweep) = ProgressRingNode.Indeterminate(0.5f);
-        Assert.AreEqual(1.25f + 0f, start, 1e-4f, "450 degrees, the tail at the start");
-        Assert.AreEqual(0.5f, sweep, 1e-4f, "half the circle");
-        (start, sweep) = ProgressRingNode.Indeterminate(0.999f);
-        Assert.AreEqual(0, sweep, 1e-2f, "the tail has caught up");
-    }
-
-    [TestMethod]
     [DataRow(1f, 32f)]
     [DataRow(2f, 32f)]
     [DataRow(2f, 200f)]

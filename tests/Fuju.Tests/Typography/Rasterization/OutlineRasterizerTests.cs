@@ -568,49 +568,6 @@ public sealed class OutlineRasterizerTests
     }
 
     [TestMethod]
-    public void CoveragePassTimingsAreReported()
-    {
-        // Not a pass/fail measurement: prints the cost per cell of the scalar and vector coverage passes
-        // (run the Native AOT test executable for shipping numbers).
-        const int Stride = 64, Rows = 64;
-        var cells = new int[Stride * Rows];
-        var mask = new byte[Stride * Rows];
-        var random = new Random(1);
-        double scalar = 0, vector = 0;
-        for (int round = 0; round < 2; round++)
-        {
-            foreach (bool useVectors in (bool[])[false, true])
-            {
-                var watch = System.Diagnostics.Stopwatch.StartNew();
-                int passes = 0;
-                while (watch.ElapsedMilliseconds < 40)
-                {
-                    for (int i = 0; i < cells.Length; i += 7)
-                    {
-                        cells[i] = random.Next(-CoverageAccumulator.One, CoverageAccumulator.One);
-                    }
-
-                    CoverageAccumulator.Resolve(cells, mask, Stride, Rows, useVectors);
-                    passes++;
-                }
-
-                double perCell = watch.Elapsed.TotalNanoseconds / passes / cells.Length;
-                if (useVectors)
-                {
-                    vector = perCell;
-                }
-                else
-                {
-                    scalar = perCell;
-                }
-            }
-        }
-
-        TestContext.WriteLine($"coverage pass: scalar {scalar:F3} ns per cell, vector {vector:F3} ns per cell (including refilling a seventh of the cells)");
-        Assert.IsGreaterThan(0.0, scalar);
-    }
-
-    [TestMethod]
     public void OnlyTheMaskIsAllocatedOnceWarm()
     {
         var rasterizer = new OutlineRasterizer();

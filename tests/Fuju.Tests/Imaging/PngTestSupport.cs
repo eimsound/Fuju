@@ -37,7 +37,7 @@ internal static class PngTestSupport
         public byte[] Pixels { get; } = pixels;
     }
 
-    /// <summary>Reads a references file written by tools/images/pngsuite_references.py.</summary>
+    /// <summary>Reads a gzipped reference-pixels file from tests/data/pngsuite.</summary>
     public static List<Reference> ReadReferences(string file)
     {
         using var gzip = new GZipStream(File.OpenRead(System.IO.Path.Combine(DataDirectory, "pngsuite", file)), CompressionMode.Decompress);

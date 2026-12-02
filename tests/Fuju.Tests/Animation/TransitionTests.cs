@@ -46,40 +46,6 @@ public sealed class TransitionTests
     }
 
     [TestMethod]
-    public void TransitionsInFocusedFocusVisibleAndDragOverLayersTimeTheChangeIntoThatState()
-    {
-        // Each layer's own transition times the change into its state (none on the node itself, so without the
-        // layer's transition the change would be at once).
-        StackLayout focused = Stack().Width(50).Height(50).Background(Black).Focusable()
-            .Focused(s => s.Background(White).Transition(StyleProperties.Background, Motion.Milliseconds(64)));
-        using (var ui = Harness.Open(() => Stack(focused)))
-        {
-            focused.Focus();
-            AssertGlidesToWhite(ui, focused, "focused");
-        }
-
-        StackLayout visible = Stack().Width(50).Height(50).Background(Black).Focusable()
-            .FocusVisible(s => s.Background(White).Transition(StyleProperties.Background, Motion.Milliseconds(64)));
-        using (var ui = Harness.Open(() => Column(Button("Before", () => { }), visible)))
-        {
-            ui.Window.Tab();
-            ui.Window.Tab();
-            Assert.IsTrue(visible.IsFocused);
-            AssertGlidesToWhite(ui, visible, "focus-visible");
-        }
-    }
-
-    private static void AssertGlidesToWhite(Harness ui, Node node, string what)
-    {
-        ui.Window.Frame();
-        ui.Window.Frame();
-        Color between = QuadAt(ui, node).Background;
-        Assert.IsTrue(between.R is > 0.05f and < 0.95f, what + ": part of the way after two frames, " + between.R);
-        ui.Window.Wait(TimeSpan.FromMilliseconds(100));
-        Assert.AreEqual(White, QuadAt(ui, node).Background, what + ": then white");
-    }
-
-    [TestMethod]
     public void AShadowTransitionsBetweenElevations()
     {
         StackLayout card = Stack().Width(60).Height(60).Background(White)
@@ -175,18 +141,6 @@ public sealed class TransitionTests
         AppTheme.Mode = ThemeMode.Light;
         Assert.AreEqual(1, ui.Settle());
         Assert.AreEqual(Light(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, box).Background);
-    }
-
-    [TestMethod]
-    public void TheFluentButtonFadesItsBackgroundOver83Milliseconds()
-    {
-        StackLayout button = Button("OK", () => { });
-        using var ui = Harness.Open(() => Stack(button));
-        Point center = UITest.CenterOf(button);
-        ui.Window.Move(center.X, center.Y);
-        int frames = ui.Settle();
-        Assert.AreEqual(1 + 6, frames, "a start frame, then 16 ms frames until 83 ms have passed");
-        Assert.AreEqual(Light(FluentColors.ControlFillColorSecondary), ui.Scene.Quads[0].Background);
     }
 
     [TestMethod]

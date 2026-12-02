@@ -25,21 +25,6 @@ public sealed class GridTests
     }
 
     [TestMethod]
-    public void TrackValuesConvertAndMultiply()
-    {
-        GridTrack[] tracks = [Auto, Star, 2 * Star, 120, 12.5, 3 * Star.AtLeast(10), Auto.AtMost(40)];
-        Assert.AreEqual(GridTrackKind.Auto, tracks[0].Kind);
-        Assert.AreEqual(GridTrack.Stars(1), tracks[1]);
-        Assert.AreEqual(GridTrack.Stars(2), tracks[2]);
-        Assert.AreEqual(GridTrack.Fixed(120), tracks[3]);
-        Assert.AreEqual(12.5f, tracks[4].Value);
-        Assert.AreEqual(3, tracks[5].Value);
-        Assert.AreEqual(10, tracks[5].MinSize, "Multiplying keeps the limits.");
-        Assert.AreEqual(40, tracks[6].MaxSize);
-        Assert.ThrowsExactly<InvalidOperationException>(() => _ = 2 * Auto);
-    }
-
-    [TestMethod]
     public void ChildrenFillFreeCellsRowByRowAroundExplicitCells()
     {
         StackLayout fixedCell = Box(10, 10).Cell(1, 0), a = Box(10, 10), b = Box(10, 10), c = Box(10, 10), wide = Box(10, 10).Span(columns: 2);

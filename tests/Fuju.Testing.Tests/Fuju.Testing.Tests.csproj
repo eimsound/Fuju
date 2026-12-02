@@ -3,6 +3,7 @@
   <PropertyGroup>
     <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
     <PublishAot>true</PublishAot>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 

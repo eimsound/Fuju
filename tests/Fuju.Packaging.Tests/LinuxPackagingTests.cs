@@ -77,7 +77,10 @@ public sealed class LinuxPackagingTests
 
     [TestMethod]
     [DataRow("", "", "My App.Core-2", "com.example.My_App.Core-2")]
+    [DataRow("", "", "Tool.3d", "com.example.Tool._3d")]
     [DataRow("", "com.example.notes", "Notes", "com.example.notes")]
+    [DataRow("", "com.my-company.note-app", "Notes", "com.my_company.note-app")]
+    [DataRow("", "com.example.2048", "Notes", "com.example._2048")]
     [DataRow("org.example.Notes", "com.example.other", "Notes", "org.example.Notes")]
     public void TheApplicationIdDefaultsFromTheBundleIdentifierOrTheAssemblyName(string own, string bundle, string assembly, string expected)
     {
@@ -87,27 +90,6 @@ public sealed class LinuxPackagingTests
         Evaluation app = MSBuild.Evaluate(LinuxApp("IdDefault", properties), null, ["FujuApplicationId"], ["RuntimeHostConfigurationOption"], target: "FujuCheckApplicationId");
         Assert.AreEqual(expected, app.Property("FujuApplicationId"));
         CollectionAssert.Contains(app.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.Linux.ApplicationId|" + expected);
-    }
-
-    [TestMethod]
-    [DataRow("", "", "Notes", "com.example.Notes")]
-    [DataRow("", "", "My App.Core-2", "com.example.My_App.Core-2")]
-    [DataRow("", "", "Tool.3d", "com.example.Tool._3d")]
-    [DataRow("", "com.example.notes", "Notes", "com.example.notes")]
-    [DataRow("", "com.my-company.note-app", "Notes", "com.my_company.note-app")]
-    [DataRow("", "com.example.2048", "Notes", "com.example._2048")]
-    [DataRow("org.example.Notes", "com.example.other", "Notes", "org.example.Notes")]
-    public void DerivedApplicationIdMatchesTheTargetsRules(string own, string bundle, string assembly, string expected)
-    {
-        string value = own.Length != 0 ? own : bundle.Length != 0 ? bundle : "com.example." + assembly;
-        if (own.Length == 0)
-        {
-            value = Regex.Replace(value, "[^A-Za-z0-9_.-]", "_");
-            value = Regex.Replace(value, @"-(?=.*\.)", "_");
-            value = Regex.Replace(value, @"(^|\.)([0-9])", "$1_$2");
-        }
-
-        Assert.AreEqual(expected, value);
     }
 
     [TestMethod]

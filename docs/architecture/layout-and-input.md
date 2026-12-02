@@ -206,7 +206,7 @@ Nodes are not recycled: state belongs in the data, not in the item nodes.
 - **Allocation and layout cost.** Scrolling within the created range allocates nothing, along or across the axis
   (`ScrollingWithinTheMaterialisedRangeAllocatesNothing`, `HorizontalScrollingWithinTheMaterialisedRangeAllocatesNothing`),
   and does not lay out the list's ancestors when the cross axis is bounded (`ScrollingDoesNotLayOutTheListsAncestors`).
-- Tests: `tests/Fuju.Tests/Layout/ListTests.cs`, `ListCapabilityTests.cs`, `ListEnterTests.cs`,
+- Tests: `tests/Fuju.Tests/Layout/ListTests.cs`, `ListCapabilityTests.cs`,
   `tests/Fuju.Tests/Controls/ListAnimationTests.cs`.
 
 ### The hierarchy list

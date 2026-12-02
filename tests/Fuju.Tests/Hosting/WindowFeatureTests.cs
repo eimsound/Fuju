@@ -251,18 +251,6 @@ public sealed class WindowFeatureTests
         clear.Close();
     }
 
-    [TestMethod]
-    public void ABackdropStatedForNoSystemIsSolidAndOneStatedForAnyIsNot()
-    {
-        Assert.IsTrue(Backdrop.Solid.IsSolid);
-        Assert.IsTrue(new Backdrop().IsSolid);
-        Assert.IsFalse(Backdrop.Transparent.IsSolid);
-        Assert.IsFalse(new Backdrop { Linux = LinuxBackdrop.Blur }.IsSolid);
-        Assert.IsFalse(new Backdrop { MacOS = MacBackdrop.Glass() }.IsSolid);
-        Assert.AreNotEqual(new Backdrop { MacOS = MacBackdrop.Glass() }, new Backdrop { MacOS = MacBackdrop.Glass(MacGlassStyle.Clear) });
-        Assert.AreEqual(MacVisualEffectMaterial.Popover, MacBackdrop.VisualEffect(MacVisualEffectMaterial.Popover).Material);
-    }
-
     // ---- Custom title bar ----
 
     [TestMethod]

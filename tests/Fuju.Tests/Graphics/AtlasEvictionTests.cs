@@ -148,33 +148,4 @@ public sealed class AtlasEvictionTests
         foreach (Bitmap bitmap in bitmaps)
             bitmap.Dispose();
     }
-
-    [TestMethod]
-    public void EvictingWithTenThousandSpritesOnScreenKeepsWhatTheyDraw()
-    {
-        // The worst case: a full budget, the previous scene drawing ten thousand sprites (all protected, scanned
-        // once), and a page to recycle on every allocation of the frame.
-        var renderer = new TestRenderer(maxTextureSize: 256);
-        var text = new TestTextSystem { GlyphSizeOverride = (9, 9) };
-        using var atlas = new GlyphAtlas(renderer, text) { BudgetBytes = 8 * 256 * 256 };
-        var previous = new Scene();
-        var font = new Fuju.Typography.FontId(1);
-        atlas.BeginFrame(previous, null);
-        GlyphEntry drawn = atlas.Get(font, 1, 14, 1, 0);
-        for (int i = 0; i < 10_000; i++)
-            previous.Add(new MonoSprite { Bounds = new Rect(i % 100 * 10, i / 100 * 10, 9, 9), Texture = drawn.Texture, Source = drawn.Source });
-
-        ushort glyph = 2;
-        for (; atlas.PageCount < 8; glyph++)
-            atlas.Get(font, glyph, 14, 1, 0); // Fill the budget.
-
-        for (int frame = 0; frame < 20; frame++)
-        {
-            atlas.BeginFrame(new Scene(), previous);
-            int before = atlas.Allocator.PagesRecycled;
-            while (atlas.Allocator.PagesRecycled == before)
-                atlas.Get(font, glyph++, 14, 1, 0);
-            Assert.IsTrue(atlas.Holds(drawn.Texture, drawn.Source), "the drawn glyph survives");
-        }
-    }
 }

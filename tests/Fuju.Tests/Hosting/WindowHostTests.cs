@@ -141,21 +141,6 @@ public sealed class WindowHostTests
     }
 
     [TestMethod]
-    public void TheCounterIsLaidOutAsDescribed()
-    {
-        using var ui = Harness.Open(() => new Counter());
-        List<TextNode> texts = ui.All<TextNode>();
-        List<StackLayout> buttons = ui.All<StackLayout>();
-
-        // Padding 16; "Clicked 0 times" at 24 px is 15 glyphs of 12 by 24.
-        Assert.AreEqual(new Rect(16, 16, 180, 24), Absolute(texts[0]));
-
-        // Buttons: Fluent's 12, 6, 12, 7 padding around 7 by 14 glyphs; the row sits a gap of 12 below the text.
-        Assert.AreEqual(new Rect(16, 52, 31, 27), Absolute(buttons[0]));
-        Assert.AreEqual(new Rect(55, 52, 31, 27), Absolute(buttons[1]));
-    }
-
-    [TestMethod]
     public void UnownedComputationsWakeTheApplication()
     {
         var platform = new TestPlatform();
@@ -180,18 +165,6 @@ public sealed class WindowHostTests
         App.Run(new CounterApp(), platform);
         Assert.AreEqual(5, seen);
         Assert.IsNull(Reactive.WakeRequested, "The hook is removed when the application ends.");
-    }
-
-    private static Rect Absolute(Node node)
-    {
-        float x = 0, y = 0;
-        for (Node? n = node; n is not null; n = n.Parent)
-        {
-            x += n.Position.X;
-            y += n.Position.Y;
-        }
-
-        return new Rect(x, y, node.Size.Width, node.Size.Height);
     }
 
     private static List<T> Find<T>(Node root)

@@ -91,41 +91,6 @@ public sealed class AsyncAllocationTests
         Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
-    [TestMethod]
-    public void ReportTheCostOfAComputationRunWithAndWithoutScopeContexts()
-    {
-        double without = MeasureEffectRuns();
-        using var ui = Harness.Open(() => Stack()); // Installs a dispatcher: runs now switch contexts.
-        double with = MeasureEffectRuns();
-        Report("state cost: effect re-run in a scope, no dispatcher " + without.ToString("F1", CultureInfo.InvariantCulture)
-            + " ns, with a dispatcher (context switched in and out) " + with.ToString("F1", CultureInfo.InvariantCulture) + " ns", 0);
-
-        static double MeasureEffectRuns()
-        {
-            const int N = 200_000;
-            var signal = new Signal<int>(0);
-            var scope = new Scope(parent: null);
-            int sink = 0;
-            scope.Run(() => Effect.Start(() => sink += signal.Value));
-            double best = double.MaxValue;
-            for (int round = 0; round < 5; round++)
-            {
-                long start = Stopwatch.GetTimestamp();
-                for (int i = 0; i < N; i++)
-                {
-                    signal.Value = i + round * N + 1;
-                    Reactive.Flush();
-                }
-
-                best = Math.Min(best, Stopwatch.GetElapsedTime(start).TotalNanoseconds / N);
-            }
-
-            scope.Dispose();
-            GC.KeepAlive(sink);
-            return best;
-        }
-    }
-
     private void Report(string what, long bytes)
     {
         string line = bytes == 0 && what.StartsWith("state cost", StringComparison.Ordinal)

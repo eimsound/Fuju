@@ -68,17 +68,6 @@ public sealed class WindowAppearanceTests
     }
 
     [TestMethod]
-    public void UITestSeesTheAppearanceOfItsWindow()
-    {
-        AppTheme.Mode = ThemeMode.Dark;
-        using UITest ui = UITest.Mount(() => Text("x"), new Size(200, 100));
-        Assert.IsTrue(ui.Window.IsDarkAppearance);
-        AppTheme.Mode = ThemeMode.Light;
-        ui.RunUntilIdle();
-        Assert.IsFalse(ui.Window.IsDarkAppearance);
-    }
-
-    [TestMethod]
     public void ABareBlurBehindAWindowGetsTheTintOfItsTheme()
     {
         // A compositor's blur has no appearance of its own: the core clears to the acrylic tint of the window's theme.

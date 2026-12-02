@@ -84,8 +84,7 @@ uses Windows 11's own default-blue palette (`#99EBFF #4CC2FF #0091F8 #0078D4 #00
 Dark3, published in many Windows 11 registry exports) as both the built-in theme palette and the OKLab derivation
 reference.
 
-**The derivation against Windows' own palettes** (`AccentPaletteTests.TheDerivationAgainstWindowsOwnPalettes` prints the
-table). Using Windows 11's default blue as the reference keeps the Windows 11 mean around 5.7 ΔE × 100 (Dark1 within
+**The derivation against Windows' own palettes.** Using Windows 11's default blue as the reference keeps the Windows 11 mean around 5.7 ΔE × 100 (Dark1 within
 0.4 to 4.4) and the Windows 10 mean around 6.4 (where 1 is just noticeable and 2 to 3 is visible side by side).
 
 Sources of the published palettes (registry exports whose `AccentColorMenu`/`StartColorMenu` agree with their entries 4
@@ -191,8 +190,8 @@ uses 14 px at the font's natural line height, as a WinUI `TextBlock` does.
   and casts them from a shape 1 px smaller on every side than the element (`roundedRectSizeSmaller`, 1644-1649, with
   the element's own corner radii); Fuju does the same. How composition's `DropShadow.BlurRadius` maps to a Gaussian's
   standard deviation is not in the sources (`winrt-api` `dropshadow_blurradius.md` says only "the radius of the Gaussian
-  blur"); the edge profiles of black squares with a `DropShadow` that Windows renders (`tests/data/shadows`) give it:
-  the standard deviation is a third of the radius, not the half of the CSS convention. Composition draws its shadows
+  blur"); Composition's Gaussian drop shadow sigma is a third of the blur radius (measured against Windows' rendered
+  output rather than half, the CSS convention). Composition draws its shadows
   slightly lighter than a full-opacity Gaussian; Fuju does not reproduce that (see "Values that are our own").
 
 ## Controls

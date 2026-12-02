@@ -119,15 +119,6 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
-    public void TheFieldHasFluentsSize()
-    {
-        TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField("x")).AlignItems(Align.Start));
-        Assert.AreEqual(TextFieldStyles.MinHeight, field.Size.Height);
-        Assert.AreEqual(TextFieldStyles.MinWidth, field.Size.Width);
-    }
-
-    [TestMethod]
     public void EditingKeysWorkThroughTheWindow()
     {
         TextEditorNode field = null!;

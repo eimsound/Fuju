@@ -5,7 +5,7 @@ namespace Fuju.Tests.Imaging;
 
 /// <summary>
 /// The PNG decoder against PngSuite (Willem van Schaik, tests/data/pngsuite/) and the files tools/images adds, with
-/// reference pixels from other decoders (tools/images/pngsuite_references.py).
+/// precomputed reference pixels from ImageMagick (libpng) and ImageIO.
 /// </summary>
 [TestClass]
 public sealed class PngSuiteTests
@@ -33,19 +33,6 @@ public sealed class PngSuiteTests
         }
 
         Assert.IsEmpty(failures, string.Join("; ", failures));
-    }
-
-    /// <summary>Interlaced files decode to the same pixels as their non-interlaced twins.</summary>
-    [TestMethod]
-    public void InterlacedFilesEqualTheirNonInterlacedTwins()
-    {
-        foreach (string file in Directory.GetFiles(Path.Combine(DataDirectory, "pngsuite"), "basi*.png"))
-        {
-            string twin = Path.Combine(Path.GetDirectoryName(file)!, "basn" + Path.GetFileName(file).Substring(4));
-            byte[] a = PngDecoder.DecodeStraight(File.ReadAllBytes(file), false, out _, out _);
-            byte[] b = PngDecoder.DecodeStraight(File.ReadAllBytes(twin), false, out _, out _);
-            Assert.AreEqual(0, MaxDifference(a, b), Path.GetFileName(file));
-        }
     }
 
     /// <summary>

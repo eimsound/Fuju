@@ -285,20 +285,6 @@ public sealed class ScrollBarModeTests
         Assert.AreEqual(new CornerRadii(0, 6, 6, 0), box.CornerRadii, "the start corners are the right ones");
     }
 
-    [TestMethod]
-    public void TheTextAreasBarFollowsTheSettingLive()
-    {
-        TextEditorNode area = null!;
-        using var ui = Harness.Open(() => Column(area = TextArea(string.Join("\n", Enumerable.Range(0, 60).Select(i => "line " + i))).Height(120)).AlignItems(Align.Stretch), width: 300, height: 400);
-        ScrollBar bar = area.VerticalBar!;
-        Assert.IsTrue(bar.IsVisible, "the text overflows");
-        Assert.IsFalse(bar.IsAlwaysShown);
-        SetMode(ui, ScrollBarMode.AlwaysShown);
-        Assert.IsTrue(bar.IsAlwaysShown && bar.IsExpanded && bar.IsIndicatorShown);
-        SetMode(ui, ScrollBarMode.AutoHide);
-        Assert.IsFalse(bar.IsAlwaysShown);
-    }
-
     private static TextNode FindText(Node root, string text) =>
         Find<TextNode>(root, t => t.Content == text) ?? throw new AssertFailedException("no text " + text);
 

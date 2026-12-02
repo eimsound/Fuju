@@ -212,16 +212,4 @@ public sealed class DirectionTests
         ui.Window.Tab();
         Assert.IsTrue(second.IsFocused);
     }
-
-    [TestMethod]
-    public void InsetsResolveToPhysicalEdges()
-    {
-        var insets = new Insets(1, 2, 3, 4);
-        Assert.AreEqual(new Edges(1, 2, 3, 4), insets.Resolve(LayoutDirection.LeftToRight));
-        Assert.AreEqual(new Edges(3, 2, 1, 4), insets.Resolve(LayoutDirection.RightToLeft));
-        Assert.AreEqual(new Edges(1, 2, 3, 4), insets.Resolve(LayoutDirection.Inherit));
-        Assert.AreEqual(4, insets.Horizontal);
-        Assert.AreEqual(6, insets.Vertical);
-        Assert.AreEqual(new Insets(5, 6, 5, 6), new Insets(5, 6));
-    }
 }

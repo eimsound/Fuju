@@ -23,7 +23,6 @@
     <Compile Include="../Shared/TestFonts/TestFontBuilder.cs" Link="TestFonts/TestFontBuilder.cs" />
     <Compile Include="../Shared/PathCoverage/ExactCoverage.cs" Link="PathCoverage/ExactCoverage.cs" />
     <Compile Include="../../src/Fuju.Android/Typography/AndroidFontsXml.cs" Link="Typography/AndroidFontsXml.cs" />
-    <Compile Include="../../src/Fuju.iOS/iOSDynamicType.cs" Link="Platform/iOSDynamicType.cs" />
     <EmbeddedResource Include="Imaging/Resources/*.png" LogicalName="Fuju.Tests.Images.%(Filename)%(Extension)" />
   </ItemGroup>
 
@@ -36,7 +35,6 @@
     <None Update="Typography/Unicode/Data/*.br" Link="data/unicode/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../data/pngsuite/**" Link="data/pngsuite/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../data/images/**" Link="data/images/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../data/shadows/composition-dropshadow-profiles.txt" Link="data/shadows/composition-dropshadow-profiles.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Published for linux-x64: the message for a processor without the instruction-set baseline, as applications have. -->

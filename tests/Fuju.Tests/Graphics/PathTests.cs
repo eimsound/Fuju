@@ -31,16 +31,6 @@ public sealed class PathTests
     }
 
     [TestMethod]
-    public void TheBriefsExampleParsesAsAMoveAndTwoRelativeLines()
-    {
-        VectorPath path = VectorPath.Parse("M4 8l3 3 5-6");
-        Assert.AreEqual("M4,8 L7,11 L12,5", Describe(path));
-        Assert.AreEqual(new Rect(4, 5, 8, 6), path.Bounds);
-        Assert.AreEqual(FillRule.NonZero, path.FillRule);
-        Assert.AreEqual(VectorPath.DefaultViewBox, path.ViewBox);
-    }
-
-    [TestMethod]
     public void EveryCommandParsesInAbsoluteAndRelativeForm()
     {
         Assert.AreEqual("M10,10 L20,10 L20,30 L5,30 Z", Describe(VectorPath.Parse("M10 10 H20 V30 L5 30 Z")));

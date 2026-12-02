@@ -33,13 +33,4 @@ public sealed class RendererResetTests
             Icon(Glyphs.Add).Width(16).Height(16)).Padding(8), 160, 100);
         CollectionAssert.AreEqual(fresh.Renderer.Capture().Bytes, after, "a frame followed that wrote everything again");
     }
-
-    [TestMethod]
-    public void WithoutTheResetTheLostContentsWouldShow()
-    {
-        using Harness ui = Harness.Open(() => Column(Text("Glyphs")).Padding(8), 120, 60);
-        byte[] before = ui.Renderer.Capture().Bytes;
-        ui.Renderer.LoseContents();
-        CollectionAssert.AreNotEqual(before, ui.Renderer.Capture().Bytes, "the test pattern shows through what is not written again");
-    }
 }

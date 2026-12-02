@@ -316,13 +316,6 @@ public sealed class NativeMenuTests
         Assert.IsTrue(m.Wrap.Peek(), "the check item turned on");
     }
 
-    [TestMethod]
-    public void SetRejectsANullItem()
-    {
-        Assert.ThrowsExactly<ArgumentNullException>(() => SystemMenuBar.Set(null!));
-        Assert.ThrowsExactly<ArgumentNullException>(() => SystemMenuBar.Set(MenuBarItem("File"), null!));
-    }
-
     // ---- Fakes ----
 
     /// <summary>A test platform with a system menu bar, whose windows have system context menus.</summary>

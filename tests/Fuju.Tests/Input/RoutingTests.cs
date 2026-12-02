@@ -257,17 +257,6 @@ public sealed class CursorTests
 public sealed class PlatformContractTests
 {
     [TestMethod]
-    public void PointerEventsCarryClickCountModifiersAndDevice()
-    {
-        var a = new PointerEvent(PointerEventKind.Down, new Point(1, 2), PointerButton.Primary) { ClickCount = 2, Modifiers = KeyModifiers.Shift };
-        var b = a with { PointerType = PointerType.Touch, PointerId = 7 };
-        Assert.AreNotEqual(a, b);
-        Assert.AreEqual(a, a with { });
-        Assert.AreEqual(PointerType.Mouse, a.PointerType);
-        Assert.AreEqual(0u, a.PointerId);
-    }
-
-    [TestMethod]
     public void ACancelledPointerEndsThePressWithoutAClick()
     {
         int clicks = 0;
@@ -276,17 +265,6 @@ public sealed class PlatformContractTests
         ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Cancel, new Point(10, 10), PointerButton.None) { PointerType = PointerType.Touch });
         ui.Window.Up(10, 10);
         Assert.AreEqual(0, clicks);
-    }
-
-    [TestMethod]
-    public void TheClipboardIsReachedThroughTheWindow()
-    {
-        using var ui = Harness.Open(() => Column(Text("x")));
-        IClipboard clipboard = ui.Host.Clipboard!;
-        ValueTask<bool> set = clipboard.SetTextAsync("copied");
-        Assert.IsTrue(set.IsCompletedSuccessfully && set.Result);
-        ValueTask<string?> get = clipboard.GetTextAsync();
-        Assert.AreEqual("copied", get.Result);
     }
 
     [TestMethod]

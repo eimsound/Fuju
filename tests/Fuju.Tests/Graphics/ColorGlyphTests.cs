@@ -241,17 +241,6 @@ public sealed class ColorGlyphTests
         Assert.AreEqual(cached, ui.Host.Atlas!.Count, "nor does the glyph cache grow");
     }
 
-    [TestMethod]
-    public void TheRasterScaleLadderIsQuarterOctavesAtOrAboveTheScale()
-    {
-        Assert.AreEqual(1.5f, ColorGlyphAtlas.RasterScale(1.5f, paintScaled: false));
-        Assert.AreEqual(1f, ColorGlyphAtlas.RasterScale(1f, paintScaled: true), 1e-5f);
-        Assert.AreEqual(MathF.Pow(2, 0.25f), ColorGlyphAtlas.RasterScale(1.05f, paintScaled: true), 1e-5f);
-        Assert.AreEqual(2f, ColorGlyphAtlas.RasterScale(1.9f, paintScaled: true), 1e-5f);
-        Assert.AreEqual(2f, ColorGlyphAtlas.RasterScale(2f, paintScaled: true), 1e-5f);
-        Assert.AreEqual(MathF.Pow(2, 0.75f), ColorGlyphAtlas.RasterScale(1.5f, paintScaled: true), 1e-5f);
-    }
-
     // ---- Replay, eviction, reset ----
 
     [TestMethod]

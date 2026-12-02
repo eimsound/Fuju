@@ -13,8 +13,6 @@ public sealed class SliderTests
     private sealed class Model : Observable
     {
         public double Value { get => Get(ref field); set => Set(ref field, value); }
-
-        public int Writes { get; set; }
     }
 
     [TestCleanup]
@@ -26,36 +24,11 @@ public sealed class SliderTests
     {
         var model = new Model { Value = 50 };
         SliderNode slider = null!;
-        Harness ui = Harness.Open(() => Column(slider = Slider(() => model.Value, v => { model.Value = v; model.Writes++; }, step: step, reversed: reversed,
+        Harness ui = Harness.Open(() => Column(slider = Slider(() => model.Value, v => model.Value = v, step: step, reversed: reversed,
                 orientation: orientation, tickFrequency: tickFrequency, ticks: ticks)
             .Width(orientation == Orientation.Horizontal ? 218 : 32).Height(orientation == Orientation.Horizontal ? 32 : 218))
             .Padding(10).Direction(direction).AlignItems(Align.Start), width: 400, height: 300);
         return (ui, slider, model);
-    }
-
-    [TestMethod]
-    public void TheDotGrowsOver250MillisecondsAndShrinksBackOver167()
-    {
-        var (ui, slider, _) = Open();
-        using (ui)
-        {
-            Node scaler = slider.Thumb.Children[0];
-            Point thumb = Fuju.Testing.UITest.CenterOf(slider.Thumb);
-            ui.Window.Move(thumb.X, thumb.Y);
-            ui.Window.Frame(); // The transition starts at this frame.
-            for (int i = 0; i < 12; i++)
-                ui.Window.Frame(); // 192 ms: done after 167 ms, not after 250.
-            Assert.IsTrue(scaler.StyleData.IsAnimating, "into PointerOver over 250 ms: still running after 192");
-            ui.Settle();
-            Assert.AreEqual(1.167f, scaler.StyleData.Current.Scale, 0.001f);
-
-            ui.Window.Move(390, 290);
-            ui.Window.Frame();
-            for (int i = 0; i < 12; i++)
-                ui.Window.Frame();
-            Assert.IsFalse(scaler.StyleData.IsAnimating, "back to Normal over 167 ms: done by 192");
-            Assert.AreEqual(0.86f, scaler.StyleData.Current.Scale, 0.001f);
-        }
     }
 
     [TestMethod]

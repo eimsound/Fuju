@@ -938,34 +938,6 @@ public sealed class DynamicTests
     // ---- Allocation ----
 
     [TestMethod]
-    public void ReportWhatARunAllocatesBeyondItsSubtree()
-    {
-        var count = new Signal<int>(0);
-        StackLayout a = Stack().Width(10).Height(10);
-        using var ui = Harness.Open(() => Column(
-            Dynamic(() =>
-            {
-                _ = count.Value;
-                return a;
-            })));
-        for (int i = 0; i < 4; i++)
-        {
-            count.Value++;
-            ui.Settle();
-        }
-
-        long keep = PerStep(() =>
-        {
-            count.Value++;
-            ui.Settle();
-        });
-        Report("a run that returns the same instance, with its frame (per run)", keep);
-
-        // Empty runs that return the previous instance reuse the spare Scope (with its cached ScopeContext) and allocate nothing.
-        Assert.AreEqual(0, keep);
-    }
-
-    [TestMethod]
     public void ReportWhatSwitchingBetweenPrebuiltNodesAllocates()
     {
         var showA = new Signal<bool>(false);

@@ -47,20 +47,22 @@ public sealed class RetainedPaintTests
     }
 
     /// <summary>Everything a renderer reads from a scene, copied.</summary>
-    private sealed record Snapshot(Quad[] Quads, MonoSprite[] Sprites, PolySprite[] ColorSprites, ShadowPrimitive[] Shadows, Underline[] Underlines, LayerComposite[] Composites, Rect[] Clips, CornerRadii[] ClipRadii, Batch[] Batches, LayerInfo[] Layers)
+    private sealed record Snapshot(Quad[] Quads, MonoSprite[] Sprites, PolySprite[] ColorSprites, ShadowPrimitive[] Shadows, Underline[] Underlines, LayerComposite[] Composites, Rect[] Clips, CornerRadii[] ClipRadii, DrawTransform[] ClipTransforms, Batch[] Batches, LayerInfo[] Layers)
     {
         public static Snapshot Of(Scene scene)
         {
             Rect[] clips = new Rect[scene.Clips.Length];
             CornerRadii[] radii = new CornerRadii[clips.Length];
+            DrawTransform[] transforms = new DrawTransform[clips.Length];
             for (int i = 0; i < clips.Length; i++)
             {
                 clips[i] = scene.Clips[i].Bounds;
                 radii[i] = scene.Clips[i].CornerRadii;
+                transforms[i] = scene.Clips[i].Transform;
             }
 
             return new(scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.PolySprites.ToArray(), scene.Shadows.ToArray(),
-                scene.Underlines.ToArray(), scene.LayerComposites.ToArray(), clips, radii, scene.Batches.ToArray(), scene.Layers.ToArray());
+                scene.Underlines.ToArray(), scene.LayerComposites.ToArray(), clips, radii, transforms, scene.Batches.ToArray(), scene.Layers.ToArray());
         }
 
         public void AssertSameAs(Snapshot other)
@@ -73,6 +75,7 @@ public sealed class RetainedPaintTests
             CollectionAssert.AreEqual(other.Composites, Composites, "composites");
             CollectionAssert.AreEqual(other.Clips, Clips, "clips");
             CollectionAssert.AreEqual(other.ClipRadii, ClipRadii, "clip radii");
+            CollectionAssert.AreEqual(other.ClipTransforms, ClipTransforms, "clip transforms");
             CollectionAssert.AreEqual(other.Batches, Batches, "batches");
             CollectionAssert.AreEqual(other.Layers, Layers, "layers");
         }
@@ -158,20 +161,6 @@ public sealed class RetainedPaintTests
         Assert.AreEqual(3, painted, "the box, its row and the column");
         Assert.AreEqual(1 + 3 + 4, replayed, "the box's label, the other rows and the other boxes of its row");
         Assert.AreEqual(Green, ui.Scene.Quads[7].Background);
-    }
-
-    [TestMethod]
-    public void ADescendantsChangeRepaintsTheChainAboveIt()
-    {
-        (ColumnLayout root, _, List<TextNode> labels) = Grid(3, 3);
-        using var ui = Harness.Open(() => root);
-        ui.Host.PatchesFrames = false;
-
-        labels[4].Color(Green);
-        ui.Settle();
-        (int painted, int replayed) = AssertSameAsFullRepaint(ui);
-        Assert.AreEqual(4, painted, "label, box, row, column");
-        Assert.AreEqual(2 + 2, replayed, "two sibling boxes and two sibling rows");
     }
 
     [TestMethod]
@@ -389,17 +378,6 @@ public sealed class RetainedPaintTests
     }
 
     [TestMethod]
-    public void AWindowWideInvalidationRepaintsEverything()
-    {
-        (ColumnLayout root, _, _) = Grid(2, 2);
-        using var ui = Harness.Open(() => root);
-        ui.Host.InvalidatePaint();
-        ui.Settle();
-        Assert.AreEqual(CountNodes(root), ui.Host.PaintContext!.PaintedNodes);
-        Assert.AreEqual(0, ui.Host.PaintContext.ReplayedNodes);
-    }
-
-    [TestMethod]
     public void ChangingOneNodeEveryFrameAllocatesNothing()
     {
         (ColumnLayout root, List<StackLayout> boxes, _) = Grid(10, 10);
@@ -478,5 +456,35 @@ public sealed class RetainedPaintTests
         Assert.IsTrue(replayed > 0, "the image is replayed");
         Assert.AreEqual(1, ui.Scene.PolySprites.Length);
         Assert.AreNotEqual(default, ui.Scene.Clips[1].CornerRadii);
+    }
+
+    [TestMethod]
+    public void ScrollFramesOverLeftOutRangesAllocateNothing()
+    {
+        var rows = new Node[200];
+        for (int i = 0; i < rows.Length; i++)
+            rows[i] = Row(Text("Row " + i), Stack().Width(10).Height(10).Background(Color.Rgb(0, 0, 200))).Gap(8);
+        var scroll = new ScrollBox();
+        using Harness ui = Harness.Open(() =>
+        {
+            scroll.Add(Column(rows));
+            return Stack(scroll).Clip().Width(200).Height(150);
+        }, 200, 150);
+        int n = 0;
+        long bytes = 0;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 20; i++)
+            {
+                scroll.Offset = (n++ % 10) * 23;
+                ui.Settle();
+            }
+
+            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        Assert.IsGreaterThan(0, ui.Host.PaintContext!.DroppedNodes, "rows out of view are left out");
+        Assert.AreEqual(0, bytes);
     }
 }

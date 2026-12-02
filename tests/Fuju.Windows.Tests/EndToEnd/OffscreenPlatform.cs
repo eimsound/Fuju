@@ -149,9 +149,8 @@ internal sealed partial class OffscreenWindow : IPlatformWindow
 
     public void RequestFrame() => _framePending = true;
 
-    /// <summary>Opens a popup with a surface of its own (the overlay controls' pixel tests).</summary>
-    public IPlatformPopup? CreatePopup(in PopupRequest request, IWindowEvents events) =>
-        Fuju.Tests.ControlPixels.OffscreenPopup.Create(this, request, events);
+    /// <summary>Offscreen end-to-end windows do not open native popup surfaces.</summary>
+    public IPlatformPopup? CreatePopup(in PopupRequest request, IWindowEvents events) => null;
 
     /// <summary>Delivers frames until the window stops asking for them; returns how many were delivered.</summary>
     public int Settle(int limit = 40)

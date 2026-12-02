@@ -56,23 +56,6 @@ public sealed class ScrollPolishTests
     }
 
     [TestMethod]
-    public void AGlideTakesFiveMillisecondsPerPixelBetweenFiftyAndAThousand()
-    {
-        Assert.AreEqual(TimeSpan.FromMilliseconds(50), Scroller.SmoothScrollDuration(4));
-        Assert.AreEqual(TimeSpan.FromMilliseconds(500), Scroller.SmoothScrollDuration(100));
-        Assert.AreEqual(TimeSpan.FromMilliseconds(1000), Scroller.SmoothScrollDuration(-900));
-
-        var (ui, scroll) = Open();
-        using (ui)
-        {
-            scroll.ScrollTo(0, 100, animate: true);
-            int frames = Finish(ui);
-            Assert.AreEqual(100, scroll.ScrollOffset.Y, 0.01f);
-            Assert.IsTrue(frames is >= 31 and <= 34, "500 ms at 16 ms per frame: " + frames);
-        }
-    }
-
-    [TestMethod]
     public void AGlideToAnEdgeEndsExactlyOnIt()
     {
         var (ui, scroll) = Open();

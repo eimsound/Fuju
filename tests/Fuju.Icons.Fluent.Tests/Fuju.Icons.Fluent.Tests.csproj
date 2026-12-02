@@ -1,8 +1,8 @@
 <Project Sdk="MSTest.Sdk">
 
   <!--
-    Every icon of Fuju.Icons.Fluent, walked through the catalogue tools/icons/fluent-icons.cs generates
-    (Generated/Catalogue.g.cs): each decodes, has sane bounds in its view box, and rasterises non-empty at its size.
+    FluentIconCatalog and representative Fuju.Icons.Fluent icons across styles, sizes, view boxes, RTL mirroring,
+    colour gradients and locales: catalogue ordinal lookup, decoding, bounds in view box, and rasterisation.
   -->
 
   <PropertyGroup>

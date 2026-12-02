@@ -394,7 +394,7 @@ public sealed partial class RetainedStyleTests
         Assert.AreEqual(2, ui.Scene.Shadows.Length, "a dialog casts an ambient and a directional shadow");
         ShadowPrimitive directional = ui.Scene.Shadows[1];
         Assert.AreEqual(e.Directional.Color, directional.Color, "inside the layer, at full alpha");
-        Assert.AreEqual(e.Directional.Blur / 3, directional.Sigma, 1e-4f); // A third of the blur radius (measured; see ShadowConventionTests).
+        Assert.AreEqual(e.Directional.Blur / 3, directional.Sigma, 1e-4f); // A third of the blur radius.
         Assert.AreEqual(40 + 1 + e.Directional.OffsetY, directional.ShapeBounds.Y, 1e-4f, "cast by a shape 1 px smaller on every side");
         Assert.AreEqual(1, ui.Scene.LayerComposites.Length);
 

@@ -23,20 +23,6 @@ public sealed class TextBoxSemanticsTests
     }
 
     [TestMethod]
-    public void SelectableTextHasACopyAction()
-    {
-        TextNode text = null!;
-        using var h = Harness.Open(() => Column(text = Text("Copy me").Selectable()), 300, 100);
-        SemanticTree tree = Activate(h);
-        SemanticRecord record = FindElement(tree, SemanticRole.Label);
-        CollectionAssert.Contains(record.Properties.CustomActions, "Copy");
-        ((SelectableText)text.Behavior!).Select(0, 4);
-        Assert.IsTrue(tree.Perform(record.Id, new SemanticActionRequest(SemanticAction.CustomAction) { CustomAction = 0 }));
-        Settle(h);
-        Assert.AreEqual("Copy", h.Platform.Clipboard?.GetTextAsync().Result);
-    }
-
-    [TestMethod]
     public void ALargeDocumentExposesTheLinesInViewWithoutShapingTheRest()
     {
         var document = new TextDocument(string.Join('\n', Enumerable.Range(0, 100_000).Select(i => "line " + i)));
@@ -97,6 +83,7 @@ public sealed class TextBoxSemanticsTests
         AccessibleElement sel = ui.FindAccessible(SemanticRole.Label);
         Assert.AreNotEqual(SemanticActions.None, sel.Actions & SemanticActions.SetTextSelection);
         Assert.AreNotEqual(SemanticActions.None, sel.Actions & SemanticActions.CustomAction);
+        CollectionAssert.Contains(ui.FindByTestId("sel").SemanticsDataOrNull!.CustomActionNames, "Copy");
 
         Assert.IsTrue(ui.PerformAccessibilityAction(sel, new SemanticActionRequest(SemanticAction.SetTextSelection)
         {

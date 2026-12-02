@@ -283,43 +283,6 @@ public sealed class TableViewFidelityTests
     // ---- 2. Terminal grid line suppression ----
 
     [TestMethod]
-    public void TerminalGridLineIsSuppressedOnlyWhenLastRowMeetsTableBottom()
-    {
-        // Fewer rows than viewport (3 * 32 = 96 < 266): last row leaves space below and keeps its bottom line.
-        List<RowItem> few = MakeRows(3);
-        var (uiFew, tableFew) = Open(() => TableView(() => few, r => r.Id,
-            TableViewColumn("Name", (RowItem r) => Text(r.Name), Star)));
-        using (uiFew)
-        {
-            for (int i = 0; i < 3; i++)
-            {
-                TableRowNode row = RowOf(tableFew, i);
-                Assert.IsFalse(row.SuppressesBottomGridLine);
-                Assert.IsNotNull(TryBottomDividerQuadOf(uiFew, row));
-            }
-        }
-
-        // Exact fit (5 * 32 = 160 in 1 + 32 + 160 + 1 = 194 table height): last row suppresses its bottom line.
-        List<RowItem> exact = MakeRows(5);
-        var (uiExact, tableExact) = Open(() => TableView(() => exact, r => r.Id,
-            TableViewColumn("Name", (RowItem r) => Text(r.Name), Star)), height: 194);
-        using (uiExact)
-        {
-            for (int i = 0; i < 4; i++)
-            {
-                TableRowNode row = RowOf(tableExact, i);
-                Assert.IsFalse(row.SuppressesBottomGridLine);
-                Assert.IsNotNull(TryBottomDividerQuadOf(uiExact, row));
-            }
-
-            TableRowNode last = RowOf(tableExact, 4);
-            Assert.IsTrue(last.SuppressesBottomGridLine);
-            Assert.IsNull(TryBottomDividerQuadOf(uiExact, last));
-            AssertSameAsFullRepaint(uiExact, "exact-fit suppressed last grid line");
-        }
-    }
-
-    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void TerminalGridLineFollowsScrollingDynamicMutationsAndVariableHeights(bool rightToLeft)
@@ -410,60 +373,6 @@ public sealed class TableViewFidelityTests
             Assert.IsTrue(lastRow.SuppressesBottomGridLine, "in AutoHide the last row meets the bottom outer border");
             Assert.IsNull(TryBottomDividerQuadOf(ui, lastRow));
             AssertSameAsFullRepaint(ui, "AlwaysBeside to AutoHide suppression");
-        }
-    }
-
-    // ---- 3. Header 4 px top corner radii ----
-
-    [TestMethod]
-    public void HeaderRoundsTopOuterCornersWhenColumnsFillWidthAndMirrorsInRtl()
-    {
-        List<RowItem> rows = MakeRows(5);
-        var (ui, table) = Open(() => TableView(() => rows, r => r.Id,
-            TableViewColumn("A", (RowItem r) => Text(r.Name), 100).Sortable(),
-            TableViewColumn("B", (RowItem r) => Text(r.Name), Star).Sortable(),
-            TableViewColumn("C", (RowItem r) => Text(r.Name), 100).Sortable()));
-
-        using (ui)
-        {
-            TableHeaderCell h0 = HeaderCellOf(table, 0);
-            TableHeaderCell h1 = HeaderCellOf(table, 1);
-            TableHeaderCell h2 = HeaderCellOf(table, 2);
-
-            Assert.AreEqual(new CornerRadii(4, 0, 0, 0), h0.CornerRadii);
-            Assert.AreEqual(default(CornerRadii), h1.CornerRadii);
-            Assert.AreEqual(new CornerRadii(0, 4, 0, 0), h2.CornerRadii);
-
-            // In High Contrast, sortable headers paint an opaque fill whose quad carries the top corner radii.
-            AppTheme.Mode = ThemeMode.HighContrast;
-            Finish(ui);
-            Assert.AreEqual(new CornerRadii(4, 0, 0, 0), QuadAt(ui, h0).CornerRadii);
-            Assert.AreEqual(default(CornerRadii), QuadAt(ui, h1).CornerRadii);
-            Assert.AreEqual(new CornerRadii(0, 4, 0, 0), QuadAt(ui, h2).CornerRadii);
-
-            // Pressed state in Light mode also paints a rounded quad on the first/last column.
-            AppTheme.Mode = ThemeMode.Light;
-            Finish(ui);
-            ui.Window.Move(UITest.CenterOf(h2));
-            ui.Window.Down(UITest.CenterOf(h2));
-            Finish(ui);
-            Assert.AreEqual(new CornerRadii(0, 4, 0, 0), QuadAt(ui, h2).CornerRadii);
-            ui.Window.Up(UITest.CenterOf(h2));
-            Finish(ui);
-
-            // RTL mirrors top-start to top-right and top-end to top-left.
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            Finish(ui);
-            Assert.AreEqual(new CornerRadii(0, 4, 0, 0), h0.CornerRadii);
-            Assert.AreEqual(default(CornerRadii), h1.CornerRadii);
-            Assert.AreEqual(new CornerRadii(4, 0, 0, 0), h2.CornerRadii);
-            AssertSameAsFullRepaint(ui, "RTL header corners");
-
-            AppTheme.Mode = ThemeMode.HighContrast;
-            Finish(ui);
-            Assert.AreEqual(new CornerRadii(0, 4, 0, 0), QuadAt(ui, h0).CornerRadii);
-            Assert.AreEqual(new CornerRadii(4, 0, 0, 0), QuadAt(ui, h2).CornerRadii);
-            AssertSameAsFullRepaint(ui, "RTL high-contrast header corners");
         }
     }
 

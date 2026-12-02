@@ -12,8 +12,6 @@ namespace Fuju.Tests.Graphics;
 [TestClass]
 public sealed class DamageTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     private static readonly PixelSize Surface = new(640, 480);
 
     private static Scene Finished(Action<Scene> build)

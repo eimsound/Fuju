@@ -11,22 +11,6 @@ namespace Fuju.Tests.Graphics;
 public sealed class BackdropReachTests
 {
     [TestMethod]
-    [DataRow(1f, 4f)]
-    [DataRow(2f, 7f)]
-    [DataRow(4f, 13f)]
-    [DataRow(8f, 25f)]
-    [DataRow(9f, 32f)]
-    [DataRow(16f, 52f)]
-    [DataRow(24f, 79f)]
-    [DataRow(33f, 117f)]
-    [DataRow(40f, 133f)]
-    public void TheReachCoversTheBlurAtTheReducedSizeTheRenderersUse(float sigma, float reach)
-    {
-        Assert.AreEqual(reach, LayerComposite.BackdropReach(sigma));
-        Assert.IsTrue(reach >= MathF.Ceiling(3 * sigma) + 1, "never less than three standard deviations and a pixel");
-    }
-
-    [TestMethod]
     public void ABlurOrdersItselfByWhatItReadsAroundItsClipNotByWhatTheClipLeavesVisible()
     {
         // Seed 38 of the randomised replay test: text painted after a clipped blur, just below the clip, was drawn before

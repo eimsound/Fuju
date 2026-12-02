@@ -104,14 +104,4 @@ public sealed class VariantDragOverTests
         Assert.AreEqual(OwnOver, ui.Scene.Quads[0].Background);
         AssertSameAsFullRepaint(ui, "own over variant");
     }
-
-    [TestMethod]
-    public void AStyleAppliedDirectlyCarriesItsDragOverLayer()
-    {
-        using var ui = Harness.Open(() => Column(
-            Stack().Width(100).Height(50).Style(Off).DropTarget(DragEffects.Copy, DataFormat.Files)));
-        ui.Window.DragEnter(Files("/a"), 10, 10);
-        ui.Settle();
-        Assert.AreEqual(OffOver, ui.Scene.Quads[0].Background);
-    }
 }

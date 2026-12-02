@@ -421,4 +421,51 @@ public sealed class PathClippedRasterizationTests
         });
         Assert.AreEqual(0, bytes);
     }
+
+    [TestMethod]
+    public void ALimitBelowTheRasterisersAppliesToo()
+    {
+        // A 3,000 px path is within the rasteriser's 4,096 but not within a renderer whose largest texture is 2,048.
+        VectorPath path = VectorPath.Parse("M0 0H3000V3000H0Z M1450 1450V1550H1550V1450Z", FillRule.EvenOdd);
+        using Harness ui = Harness.Open(
+            () => Stack(new PaintCanvas(200, 150, c => c.FillPath(path, new Point(-1400, -1400), 1, Ink))).Clip(),
+            200, 150, maxTextureSize: 2048);
+        Assert.IsGreaterThan(0, ui.Scene.MonoSprites.Length, "something is drawn");
+        Assert.IsLessThanOrEqualTo(2048f, ui.Scene.MonoSprites[0].Bounds.Width, "sprite width stays within maxTextureSize");
+        Assert.IsLessThanOrEqualTo(2048f, ui.Scene.MonoSprites[0].Bounds.Height, "sprite height stays within maxTextureSize");
+        Image image = ui.Renderer.Capture();
+        Assert.AreEqual(Pixel.Of(Ink), image[10, 10]);
+        Assert.IsGreaterThan(150, image[100, 100].R, "the hole is background");
+    }
+
+    [TestMethod]
+    public void AHugePathScrolledIntoViewWithoutRepaintingIsDrawnAsAFullRepaintDrawsIt()
+    {
+        // Out of view at first (below the viewport): nothing of it is drawn, and its range must not replay empty when it
+        // scrolls in by whole pixels, nor be left out on a small neighbour's bounds.
+        VectorPath huge = VectorPath.Parse("M0 0H6000V6000H0Z M2950 2950V3050H3050V2950Z", FillRule.EvenOdd);
+        var content = new PaintCanvas(200, 7000, c =>
+        {
+            c.FillRect(new Rect(0, 0, 10, 10), Ink);
+            c.FillPath(huge, new Point(-2900, 400), 1, Ink);
+        });
+        var scroll = new RetainedPaintTests.ScrollBox();
+        using Harness ui = Harness.Open(() =>
+        {
+            scroll.Add(content);
+            return Stack(scroll).Clip().Width(200).Height(150);
+        }, 200, 150);
+        foreach (float offset in (ReadOnlySpan<float>)[0, 300, 2950, 3300])
+        {
+            scroll.Offset = offset;
+            ui.Settle();
+            byte[] retained = ui.Renderer.Capture().Bytes;
+            ui.Host.InvalidatePaint();
+            ui.Window.FrameAtSameTime();
+            CollectionAssert.AreEqual(ui.Renderer.Capture().Bytes, retained, "scrolled to " + offset);
+        }
+
+        Image image = ui.Renderer.Capture();
+        Assert.AreEqual(Pixel.Of(Ink), image[10, 140], "the path, scrolled in");
+    }
 }

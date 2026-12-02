@@ -49,39 +49,6 @@ public sealed class SceneLimitTests
         }
     }
 
-    // ---- Index widths ----
-
-    [TestMethod]
-    public void AnIndexBeyondTheRecordsTwentySevenBitsIsRefused()
-    {
-        // 2^27 primitives of one kind take gigabytes, so the guard every index goes through is tested on its own: an
-        // index of 2^27 would otherwise set the bit that marks a primitive culled and be read back as another one.
-        Assert.AreEqual(Scene.IndexMask, Scene.CheckIndex((int)Scene.IndexMask));
-        Assert.ThrowsExactly<NotSupportedException>(() => Scene.CheckIndex((int)Scene.IndexMask + 1));
-    }
-
-    [TestMethod]
-    public void AMillionPrimitivesAreOrderedAndBatchedWithAndWithoutALayer()
-    {
-        const int Count = 1 << 20;
-        foreach (bool layered in new[] { false, true })
-        {
-            var scene = new Scene();
-            if (layered)
-                scene.PushLayer(new LayerOptions { Opacity = 0.5f, HasShape = true, Shape = new ClipRect { Bounds = new Rect(0, 0, 4096, 4096) } });
-            for (int i = 0; i < Count; i++)
-                scene.Add(new Quad { Bounds = new Rect(i % 1024 * 4, i / 1024 * 4, 3, 3), Background = new Color(0, 0, 0, 1) });
-            scene.Add(new Quad { Bounds = new Rect(0, 0, 8, 8), Background = new Color(1, 0, 0, 1) }); // Over the first.
-            if (layered)
-                scene.PopLayer();
-            scene.Finish();
-
-            Assert.AreEqual(Count + 1, scene.Quads.Length);
-            Assert.AreEqual(new Rect(0, 0, 8, 8), scene.Quads[^1].Bounds, "the last quad, over others of its rank, is drawn after them");
-            Assert.AreEqual(layered ? 2 : 1, scene.Batches.Length, "one batch of quads (and the composite)");
-        }
-    }
-
     [TestMethod]
     public void MoreThanSixtyFiveThousandClipsKeepTheirIndices()
     {

@@ -189,4 +189,25 @@ public sealed class PaintTests
         Assert.AreEqual(shapes, ui.Text.ShapeCalls, "Shaping is in logical pixels and survives a scale change.");
         Assert.AreEqual((int)MathF.Ceiling(11.2f * 2), (int)ui.Scene.MonoSprites[0].Bounds.Height);
     }
+
+    [TestMethod]
+    public void CornerRadiiClampCapsOversizedAndNonUniformRadiiAtPaintTime()
+    {
+        CornerRadii circle = new CornerRadii(7).Clamp(12, 12);
+        Assert.AreEqual(6f, circle.TopLeft, 1e-4f);
+        Assert.AreEqual(6f, circle.TopRight, 1e-4f);
+        Assert.AreEqual(6f, circle.BottomRight, 1e-4f);
+        Assert.AreEqual(6f, circle.BottomLeft, 1e-4f);
+
+        CornerRadii narrow = new CornerRadii(1.5f).Clamp(2, 3);
+        Assert.AreEqual(1f, narrow.TopLeft, 1e-4f);
+        Assert.AreEqual(1f, narrow.BottomRight, 1e-4f);
+
+        CornerRadii scaled = new CornerRadii(10, 4, 2, 2).Clamp(7, 10);
+        Assert.AreEqual(new CornerRadii(5, 2, 1, 1), scaled);
+
+        using var ui = Harness.Open(() => Stack(Box(12, 12).Background(Red).CornerRadius(7)));
+        Assert.AreEqual(new CornerRadii(6), ui.Scene.Quads[0].CornerRadii,
+            "PaintContext.FillQuad clamps oversized corner radii to half the shorter edge");
+    }
 }

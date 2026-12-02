@@ -518,8 +518,7 @@ system uses it for every glyph; macOS and Windows use their system rasterisers.
 - **Limits.** Masks larger than `MaxDimension` (4096) and non-finite or far-off coordinates give an empty result.
 - **Reuse.** One instance per thread; once warm it allocates only the returned mask (`OutlineRasterizerTests`).
 - **Accuracy** is tested against an exact reference rasteriser, within 1 level of 255 for polygons and 2.75 for
-  curves, including real glyphs from system fonts (`RealGlyphTests`, inconclusive where the fonts are missing). CFF
-  outlines are tested only with synthetic cubics.
+  curves. CFF outlines are tested only with synthetic cubics.
 
 ## The text stack of each system
 

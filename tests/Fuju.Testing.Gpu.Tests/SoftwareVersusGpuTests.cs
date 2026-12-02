@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using Fuju.Graphics;
 using Fuju.Testing.Tests.Rendering;
@@ -122,33 +121,5 @@ public sealed class SoftwareVersusGpuTests
         }
 
         Assert.IsEmpty(failures, string.Join("\n", failures));
-    }
-
-    [TestMethod]
-    public void MeasuresTheSoftwareFrameTime()
-    {
-        using var software = new SoftwareRenderer();
-        foreach (int scale in new[] { 1, 2 })
-        {
-            ReferenceScenes.Case c = ReferenceScenes.CounterLike(scale);
-            Scene scene = c.Build(software);
-            scene.Finish();
-            software.Resize(new PixelSize(c.Width, c.Height));
-            for (int i = 0; i < 3; i++)
-                software.Render(scene, c.Clear);
-            var watch = new Stopwatch();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            watch.Start();
-            const int frames = 20;
-            for (int i = 0; i < frames; i++)
-                software.Render(scene, c.Clear);
-            watch.Stop();
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            string line = "software frame " + c.Width.ToString(CultureInfo.InvariantCulture) + "x" + c.Height.ToString(CultureInfo.InvariantCulture) + ": "
-                + (watch.Elapsed.TotalMilliseconds / frames).ToString("F2", CultureInfo.InvariantCulture) + " ms, " + allocated.ToString(CultureInfo.InvariantCulture) + " bytes allocated over " + frames.ToString(CultureInfo.InvariantCulture) + " frames";
-            TestContext.WriteLine(line);
-            Console.WriteLine(line);
-            Assert.AreEqual(0, allocated, "steady frames allocate nothing");
-        }
     }
 }

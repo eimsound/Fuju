@@ -48,6 +48,7 @@ public sealed class OpacityFastPathTests
         LayerComposite[] Composites,
         Rect[] Clips,
         CornerRadii[] ClipRadii,
+        DrawTransform[] ClipTransforms,
         Batch[] Batches,
         LayerInfo[] Layers,
         string Paths)
@@ -56,10 +57,12 @@ public sealed class OpacityFastPathTests
         {
             var clips = new Rect[scene.Clips.Length];
             var radii = new CornerRadii[clips.Length];
+            var transforms = new DrawTransform[clips.Length];
             for (int i = 0; i < clips.Length; i++)
             {
                 clips[i] = scene.Clips[i].Bounds;
                 radii[i] = scene.Clips[i].CornerRadii;
+                transforms[i] = scene.Clips[i].Transform;
             }
 
             return new(
@@ -71,6 +74,7 @@ public sealed class OpacityFastPathTests
                 scene.LayerComposites.ToArray(),
                 clips,
                 radii,
+                transforms,
                 scene.Batches.ToArray(),
                 scene.Layers.ToArray(),
                 ScenePaths.Describe(scene));
@@ -87,6 +91,7 @@ public sealed class OpacityFastPathTests
             CollectionAssert.AreEqual(expected.Composites, Composites, what + ": layer composites");
             CollectionAssert.AreEqual(expected.Clips, Clips, what + ": clip bounds");
             CollectionAssert.AreEqual(expected.ClipRadii, ClipRadii, what + ": clip radii");
+            CollectionAssert.AreEqual(expected.ClipTransforms, ClipTransforms, what + ": clip transforms");
             CollectionAssert.AreEqual(expected.Batches, Batches, what + ": batches");
             CollectionAssert.AreEqual(expected.Layers, Layers, what + ": layers");
         }
@@ -822,5 +827,19 @@ public sealed class OpacityFastPathTests
 
         TestContext.WriteLine($"steady fast/slow path alternating frames: {bytes} bytes");
         Assert.AreEqual(0, bytes);
+    }
+
+    [TestMethod]
+    public void ManyFadingListItemsNeedNoLayers()
+    {
+        var items = new StateList<int>([]);
+        using Harness ui = Harness.Open(() => Column(For(() => items, i => i, i => Row(Stack().Width(8).Height(8).Background(Red), Text("Item " + i))
+            .Gap(6).Enter(s => s.Opacity(0), Fuju.Fluent.FluentMotion.ControlNormal))), 200, 600);
+        for (int i = 0; i < 30; i++)
+            items.Add(i);
+        ui.Window.Frame();
+        ui.Window.Frame();
+        AssertNoOffscreenLayer(ui, "30 items fading, no layer");
+        AssertMatchesOffscreenLayer(ui, "fading items");
     }
 }
