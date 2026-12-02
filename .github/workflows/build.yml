@@ -144,9 +144,11 @@ jobs:
         with:
           executable: artifacts/publish/Fuju.Tests/release_${{ matrix.rid }}/Fuju.Tests
 
+      # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
+      # come only from the packed feed), instead of downloading them all again.
       - name: Delivery check
         if: matrix.part == 'delivery check'
-        run: sh tools/delivery/e2e-linux.sh
+        run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-linux.sh
 
       - uses: ./.github/actions/build-cache
         if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
@@ -220,10 +222,14 @@ jobs:
         with:
           executable: artifacts/publish/Fuju.Tests/release_win-x64/Fuju.Tests.exe
 
+      # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
+      # come only from the packed feed), instead of downloading them all again.
       - name: Delivery check
         if: matrix.part == 'delivery check'
         shell: pwsh
-        run: powershell -NoProfile -File tools\delivery\e2e-windows.ps1
+        run: |
+          $env:NUGET_FALLBACK_PACKAGES = Join-Path $HOME '.nuget\packages'
+          powershell -NoProfile -File tools\delivery\e2e-windows.ps1
 
       - uses: ./.github/actions/build-cache
         if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
@@ -306,9 +312,11 @@ jobs:
           sh native/fetch.sh
           cd native && cargo fetch --locked
 
+      # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
+      # come only from the packed feed), instead of downloading them all again.
       - name: Delivery check
         if: matrix.part == 'delivery check'
-        run: sh tools/delivery/e2e-macos.sh
+        run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
 
       - uses: ./.github/actions/build-cache
         if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
