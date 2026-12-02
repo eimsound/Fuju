@@ -67,6 +67,7 @@ jobs:
     name: Pack on ${{ matrix.system }}
     needs: version
     strategy:
+      fail-fast: false
       matrix:
         include:
           - system: Linux x64
