@@ -50,6 +50,8 @@ button "Save"; pressing the button through the screen reader runs the same click
   virtualised list that has made only the items on screen.
 - Text fields expose their text, the caret and the selection, with the line, character and word positions screen
   readers use to move through text.
+- Text in a selection area (or `.Selectable()` text) exposes its lines and its own part of the selection, and a
+  selection area has a "Copy" action.
 - The content of menus, flyouts and other popups is part of the window's tree, at the control that opened them.
 
 The tree is built only when an assistive technology first asks for it (or a test reads it); until then it costs a null

@@ -58,9 +58,6 @@ public sealed partial class TextNode
 
     /// <summary>The number of revealed ranges kept, for tests.</summary>
     internal int EffectRangeCount => _effects?.Count ?? 0;
-
-    /// <inheritdoc/>
-    protected override void OnMount() => _effects?.Mounted();
 }
 
 /// <summary>Which decorations a run has and where they may be drawn on its line, for drawing them cluster by cluster.</summary>

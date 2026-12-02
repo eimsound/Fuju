@@ -245,8 +245,9 @@ Rich text is for display only. Text boxes edit plain text; there is no rich text
 ## Selectable text
 
 `.Selectable()` lets the user select a text node's text and copy it. The user can drag, double-click a word,
-triple-click a paragraph, shift-click to extend, use `Shift` with the arrow keys, select all and copy with the
-system's keys. The selection uses the theme's selected-text colours.
+triple-click a paragraph (and drag on by words or paragraphs after either), shift-click to extend, use `Shift` with
+the arrow keys and the word, line and document movements, select all and copy with the system's keys. The selection
+uses the theme's selected-text colours (`ThemeColors.SelectionBackground` and `SelectionForeground`).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#selectable -->
 ```csharp
@@ -271,6 +272,111 @@ Screen readers reach every selectable text, and it has an accessible "Copy" acti
 different behaviour that makes any node an item of a group that a click selects (see
 [Basic controls](controls/basic.md#building-your-own)). They share a name because they are related, not because
 they do the same thing.
+
+### Selecting across texts
+
+`.SelectionArea()` on a container makes one selection across all the text inside it, as a web page's text is: a
+drag from one paragraph to another selects the text between them, in the order of the tree, and copies it with a
+line break between two texts. Every text node inside the container takes part, however deep and whenever it is
+added; the keys and clicks are those of selectable text, and `Shift` with the arrow keys crosses from one text to
+the next.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Selection.cs#area -->
+```csharp
+public sealed class ReleaseNotes : Component
+{
+    protected override Node Build() =>
+        ScrollView(
+            Column(
+                Text("Version 2").FontSize(20),
+                Text(Span("Text can now be selected across paragraphs: see "), Hyperlink("the guide", () => { }), Span(".")).Wrap(),
+                Text("Copy any part of these notes as one piece of text.").Wrap(),
+                Button("Download", () => { }),
+                Column(Text("Sponsored")).SelectionArea(false)
+            ).Gap(8).SelectionArea()
+        );
+}
+```
+<!-- endsnippet -->
+
+Some text inside an area stays out of it:
+
+- the text of controls that take a press (buttons, check boxes, anything with a click) and of text boxes, with
+  their headers and help text. A press on such a control is its click, and a press on a link is the link's;
+- a subtree marked `.SelectionArea(false)`;
+- a `.SelectionArea()` inside another, which has a selection of its own that the outer one passes over.
+
+`.Selectable()` text inside an area is simply part of it. A drag held beyond the edge of a scroll view inside the
+area scrolls it, faster the further the pointer is, and the selection follows. The area takes focus when it is
+pressed but is not a `Tab` stop unless it has `.TabStop(true)`, and it shows the text cursor over its text only.
+Screen readers see each text's own part of the selection, and the area has an accessible "Copy" action.
+
+`SelectionArea.Of(node)` returns the area a node is in, for a program to read or change the selection:
+`HasSelection`, `GetText()`, `SelectAll()`, `Clear()` and `Copy()`.
+
+A node that is not text takes part with `.SelectionParticipant(...)`: it says how many positions it has, which
+one a point is nearest, where its selected part is drawn and what it copies as. A custom participant draws its
+own highlight when it is told its part.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Selection.cs#participant -->
+```csharp
+public sealed class Swatch(string name) : ISelectionParticipant
+{
+    public int Length => 1;                                         // one position: before it (0) or after it (1)
+
+    public int HitTest(Point point) => point.X < 12 ? 0 : 1;
+
+    public int GetRects(int start, int end, Span<Rect> rects)
+    {
+        if (end <= start)
+            return 0;
+        rects[0] = new Rect(0, 0, 24, 24);
+        return 1;
+    }
+
+    public void SetSelection(int start, int end) { }               // where it would draw its own highlight
+
+    public void GetContent(int start, int end, SelectionContent content) => content.Append(name);
+}
+
+public sealed class Palette : Component
+{
+    protected override Node Build() =>
+        Column(
+            Text("Accent"),
+            Stack().Width(24).Height(24).Background(Color.Rgb(0, 120, 212)).SelectionParticipant(new Swatch("#0078D4")),
+            Text("Used for links and the focus ring.")
+        ).SelectionArea();
+}
+```
+<!-- endsnippet -->
+
+A container can supply what its part of a selection copies as with `.SelectionContent(...)`, in place of its
+texts one by one: a list as Markdown, a table as rows. It is told the part (whether all of it is selected, and
+where the selection starts and ends inside it) and returns false to leave the plain text as it is. It can add
+other formats with `content.Set(mimeType, data)`, which the clipboard is given beside the text. The outermost
+container that answers wins.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Selection.cs#content -->
+```csharp
+public sealed class Recipe : Component
+{
+    protected override Node Build() =>
+        Column(
+            Text("Ingredients").FontSize(20),
+            Column(Text("2 eggs"), Text("100 g flour"))
+                .SelectionContent((part, content) =>
+                {
+                    if (!part.IsWhole)
+                        return false;                               // a part copies as plain text
+                    content.Append("- 2 eggs\n- 100 g flour");
+                    content.Set("text/markdown", "- 2 eggs\n- 100 g flour");
+                    return true;
+                })
+        ).SelectionArea();
+}
+```
+<!-- endsnippet -->
 
 ## Revealing text
 
@@ -568,7 +674,7 @@ In tests, `Fuju.Testing` uses a text system with fixed metrics, the same on ever
 same face. Tests therefore check layout, not fonts.
 
 Every application that shows text carries the bidirectional algorithm. Line breaking, rich text, links and selection are only in an
-application that calls `.Wrap()`, spans, links or `.Selectable()`.
+application that calls `.Wrap()`, spans, links, `.Selectable()` or `.SelectionArea()`.
 
 ## What text does not do
 

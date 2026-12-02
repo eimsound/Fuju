@@ -163,6 +163,45 @@ public sealed class TextTests
     }
 
     [TestMethod]
+    public void ASelectionAreaSelectsAcrossItsTextsAndLeavesOutControlsAndExcludedText()
+    {
+        using var ui = UITest.Mount(() => new ReleaseNotes(), new Size(400, 400));
+        TextNode title = ui.FindByText("Version 2");
+        ui.Drag(title, ui.FindByText("Copy any part of these notes as one piece of text."));
+        ui.PressShortcut(Key.FromCodePoint('c'));
+        StringAssert.Contains(ui.Platform.TestClipboard.Text, "2\nText can now be selected across paragraphs: see the guide.\nCopy any");
+
+        ui.PressShortcut(Key.FromCodePoint('a'));
+        ui.PressShortcut(Key.FromCodePoint('c'));
+        Assert.AreEqual(
+            "Version 2\nText can now be selected across paragraphs: see the guide.\nCopy any part of these notes as one piece of text.",
+            ui.Platform.TestClipboard.Text);
+        Assert.IsNull(SelectionArea.Of(ui.FindByText("Sponsored")));
+        Assert.IsNull(SelectionArea.Of(ui.FindByText("Download")));
+    }
+
+    [TestMethod]
+    public void ACustomParticipantAndAContainerSupplyTheirContent()
+    {
+        using (var ui = UITest.Mount(() => new Palette()))
+        {
+            SelectionArea area = SelectionArea.Of(ui.FindByText("Accent"))!;
+            area.SelectAll();
+            Assert.AreEqual("Accent\n#0078D4\nUsed for links and the focus ring.", area.GetText());
+        }
+
+        using (var ui = UITest.Mount(() => new Recipe()))
+        {
+            SelectionArea area = SelectionArea.Of(ui.FindByText("Ingredients"))!;
+            area.SelectAll();
+            Assert.IsTrue(area.Copy());
+            ui.RunUntilIdle();
+            Assert.AreEqual("Ingredients\n- 2 eggs\n- 100 g flour", ui.Platform.TestClipboard.Text);
+            Assert.AreEqual("- 2 eggs\n- 100 g flour", ui.Platform.TestClipboard.GetFormat("text/markdown"));
+        }
+    }
+
+    [TestMethod]
     public void EachParagraphTakesItsDirectionFromItsFirstStrongCharacter()
     {
         var text = new TestTextSystem { Runs = [] };

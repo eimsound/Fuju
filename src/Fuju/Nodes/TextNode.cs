@@ -499,6 +499,7 @@ public sealed partial class TextNode : Node
             behavior.OnMount();
         else
             TextMembership.Installed?.Mounted(this); // Text inside a selection that is already there takes its part of it.
+        _effects?.Mounted();
     }
 
     /// <inheritdoc/>
