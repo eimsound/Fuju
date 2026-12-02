@@ -12,6 +12,16 @@ builds a native engine.
 - **`Fuju.Editor`**: a code editor.
 - **`Fuju.RichText`**: a rich text editor. Today the text field and the text area edit plain text.
 - **`Fuju.Charts`**: a chart library.
+- **`Fuju.Markdown`**: renders Markdown in the GitHub Flavored Markdown dialect (tables, task lists, strikethrough,
+  autolinks, fenced code), its text selectable and copyable across the whole document.
+- **`Fuju.Rating`**: a row of stars to read or set a rating (WinUI's `RatingControl`).
+- **`Fuju.FlipView`**: one item of a collection at a time, flipped through with buttons, the keyboard or a swipe
+  (WinUI's `FlipView`).
+- **`Fuju.PullToRefresh`**: pulling a scrolled list past its start to refresh it (WinUI's `RefreshContainer`).
+- **`Fuju.Swipe`**: commands revealed by swiping an item sideways (WinUI's `SwipeControl`).
+- **`Fuju.Lottie`**: plays Lottie animations (WinUI's `AnimatedVisualPlayer`).
+- **`Fuju.Maps`**: an interactive map (WinUI's `MapControl`).
+- **`Fuju.Camera`**: a live camera preview (WinUI's `CaptureElement`).
 - More components are added there as they are needed, each named `Fuju.<what it is>`, in one word where one will do.
 
 ## Localisation
@@ -24,7 +34,26 @@ builds a native engine.
 
 ## Controls
 
-- **Tabs torn out into windows.** Dragging a tab out of a tab strip to open it in a new window.
+WinUI 3 controls not yet in the core or `Fuju.Fluent`:
+
+- **`ListView`.** A list of items in Fluent's item look that selects one or several, invokes and reorders them, built
+  on the lazy `List`.
+- **`SelectorBar`.** A row of text items with an indicator under the selected one, switching between a few views.
+- **`SplitView`.** A pane beside the content, shown inline, over it or reduced to icons, opened and closed by the
+  application.
+- **`RelativePanel`.** A container that places each child relative to the panel or to its siblings: beside, above,
+  below, aligned with their edges or centres.
+- **`Viewbox`.** Scales its one child uniformly to the space it is given.
+- **Absolute positioning.** A container that places each child at given coordinates, as WinUI's `Canvas` panel does.
+- **`SemanticZoom`.** Two views of one grouped collection, the items and an index of their groups, switched by a
+  pinch, `Control` and the wheel, or a group header.
+- **`CommandBarFlyout`.** A command bar in a flyout: the primary commands as a row of icons, the secondary as a menu
+  below them, as text editing's context menus are.
+- **`AnnotatedScrollBar`.** A vertical scroll bar labelled along its length (letters, dates) that jumps through a long
+  collection.
+- **`PagerControl`.** Numbered page navigation: first, previous, next and last buttons around the page number, chosen
+  from a combo box, a number box or a row of buttons.
+- **Tabs torn out into windows.** Dragging a tab out of a `TabView` to open it in a new window.
 
 ## The web
 
