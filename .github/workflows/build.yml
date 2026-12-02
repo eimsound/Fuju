@@ -1,6 +1,7 @@
 # Builds and tests Fuju on each system: the native library (cached), the system's solution, its tests under the JIT,
-# and its delivery check (tools/delivery/e2e-*), which packs the packages and builds, tests, publishes, packages and
-# launches an application made from the template. Each job's steps are what a contributor runs on that system.
+# the core's tests as a Native AOT executable (the form that ships), and its delivery check (tools/delivery/e2e-*),
+# which packs the packages and builds, tests, publishes, packages and launches an application made from the template.
+# Each job's steps are what a contributor runs on that system.
 name: Build and test
 
 on:
@@ -28,9 +29,11 @@ jobs:
           - arch: x64
             runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
+            rid: linux-x64
           - arch: arm64
             runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+            rid: linux-arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -71,6 +74,11 @@ jobs:
       - name: Test
         run: dotnet test --solution Fuju.Linux.slnx --no-build
 
+      - name: Test as a Native AOT executable
+        run: |
+          dotnet publish tests/Fuju.Tests -c Release -r ${{ matrix.rid }}
+          artifacts/publish/Fuju.Tests/release_${{ matrix.rid }}/Fuju.Tests
+
       - name: Delivery check
         run: sh tools/delivery/e2e-linux.sh
 
@@ -97,6 +105,11 @@ jobs:
 
       - name: Test
         run: dotnet test --solution Fuju.Windows.slnx --no-build
+
+      - name: Test as a Native AOT executable
+        run: |
+          dotnet publish tests/Fuju.Tests -c Release -r win-x64
+          artifacts/publish/Fuju.Tests/release_win-x64/Fuju.Tests.exe
 
       - name: Delivery check
         shell: pwsh
@@ -125,6 +138,11 @@ jobs:
 
       - name: Test
         run: dotnet test --solution Fuju.slnx --no-build
+
+      - name: Test as a Native AOT executable
+        run: |
+          dotnet publish tests/Fuju.Tests -c Release -r osx-arm64
+          artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
 
       - name: Delivery check
         run: sh tools/delivery/e2e-macos.sh
