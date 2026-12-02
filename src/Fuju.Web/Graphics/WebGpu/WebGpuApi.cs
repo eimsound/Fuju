@@ -8,8 +8,7 @@
 // implementation has (the surface sources; wgpu-native's wgpu.h extensions; wgpuSurfacePresent, which
 // emdawnwebgpu defines as an abort).
 //
-// Only what the renderers call is declared. Struct layouts follow the header; Fuju.Web.Tests compares
-// sizes and offsets with the C compiler's on the target (tests/Fuju.Web.TestApp/Native/abi_probe.c).
+// Only what the renderers call is declared. Struct layouts follow the header.
 //
 // ABI facts (from the header):
 //   - WGPUFlags (texture, buffer, shader-stage, colour-write and map flags) are uint64_t; WGPUBool is uint32_t.

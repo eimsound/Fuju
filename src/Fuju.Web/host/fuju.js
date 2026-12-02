@@ -32,8 +32,8 @@ host.addEventListener('fuju:error', (e) => fail(e.detail.message));
 // LAN address the runtime would not start at all. Nothing in the runtime needs it afterwards (its one use, a cache key
 // with interpreterPgo, checks for it first), so an empty object stands in only while dotnet.js is evaluated and is
 // removed again: the runtime and the page then see the browser's own environment. Remove the shim when a runtime
-// upgrade, without it, starts from a plain-HTTP LAN address and passes the WebGL 2 tests (PlatformTests'
-// PlainHttpOnTheLanStartsWithWebGl, CounterTests), or when plain-HTTP LAN access stops being a requirement.
+// upgrade, without it, starts from a plain-HTTP LAN address, or when plain-HTTP LAN access stops being a
+// requirement.
 async function importDotnet() {
   const shim = globalThis.crypto && typeof globalThis.crypto.subtle !== 'object';
   if (shim) Object.defineProperty(globalThis.crypto, 'subtle', { value: {}, configurable: true });

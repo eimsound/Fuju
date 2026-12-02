@@ -126,7 +126,7 @@ internal static unsafe class Gl
 
 /// <summary>
 /// <c>EmscriptenWebGLContextAttributes</c> of Emscripten 6.0.x (<c>html5_webgl.h</c>): <c>bool</c> is one byte, the enums
-/// and ints four. Fuju.Web.Tests checks the size and offsets against the header on the target.
+/// and ints four.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct EmscriptenWebGLContextAttributes

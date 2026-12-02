@@ -36,8 +36,7 @@
 // ---- Layouts shared with src/Fuju/Graphics/Primitives.cs -------------------------------------------
 //
 // WGSL lays out storage-buffer structs by its own alignment rules; with every vec4 at a multiple of 16
-// bytes these match the C# structs byte for byte. Fuju.Web.Tests checks the sizes and offsets that naga
-// reports against the C# layouts.
+// bytes these match the C# structs byte for byte.
 
 struct Quad {
     order: u32,

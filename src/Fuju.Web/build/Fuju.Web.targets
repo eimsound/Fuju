@@ -93,11 +93,11 @@
   <!--
     A browser application is published by the WebAssembly SDK (runtime pack, boot manifest, _framework, static web
     assets, compression). A project's SDK is chosen before its body is read, so a project that names
-    Microsoft.NET.Sdk cannot switch to it from here: it imports the two SDKs with conditions on the runtime
-    identifier instead (tests/Fuju.Web.Counter/Fuju.Web.Counter.csproj).
+    Microsoft.NET.Sdk cannot switch to it from here: it imports Sdk.props and Sdk.targets explicitly instead, those of
+    Microsoft.NET.Sdk.WebAssembly when the runtime identifier is browser-wasm and those of Microsoft.NET.Sdk otherwise.
   -->
   <Target Name="_FujuWebCheckSdk" BeforeTargets="ResolveProjectReferences;Restore;_CheckForInvalidConfigurationAndPlatform" Condition="'$(UsingMicrosoftNETSdkWebAssembly)' != 'true'">
-    <Error Text="$(MSBuildProjectName) is built for the browser ($(RuntimeIdentifier)) with an SDK other than Microsoft.NET.Sdk.WebAssembly, which a browser application needs. Import Microsoft.NET.Sdk.WebAssembly's Sdk.props and Sdk.targets when the runtime identifier is browser-wasm, as tests/Fuju.Web.Counter/Fuju.Web.Counter.csproj does." />
+    <Error Text="$(MSBuildProjectName) is built for the browser ($(RuntimeIdentifier)) with an SDK other than Microsoft.NET.Sdk.WebAssembly, which a browser application needs. Import Microsoft.NET.Sdk.WebAssembly's Sdk.props and Sdk.targets when the runtime identifier is browser-wasm." />
   </Target>
 
   <Target Name="_FujuWebFetchEmdawnwebgpu" Condition="!Exists('$(_FujuEmdawnwebgpuPackage)webgpu/src/webgpu.cpp')">
