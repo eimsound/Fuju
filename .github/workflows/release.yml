@@ -93,6 +93,10 @@ jobs:
             runner: ubuntu-24.04
             target: aarch64-linux-android
             projects: src/Fuju.Android
+          - system: iOS
+            runner: xcode-27
+            target: aarch64-apple-ios
+            projects: src/Fuju.iOS
           - system: Web
             runner: ubuntu-24.04
             target: wasm32-unknown-emscripten
@@ -128,6 +132,10 @@ jobs:
         if: matrix.system == 'Android'
         run: dotnet workload install android
 
+      - name: Install the .NET iOS workload
+        if: matrix.system == 'iOS'
+        run: dotnet workload install ios
+
       - uses: ./.github/actions/native
         with:
           target: ${{ matrix.target }}
@@ -137,6 +145,11 @@ jobs:
         with:
           target: x86_64-linux-android
 
+      - uses: ./.github/actions/native
+        if: matrix.system == 'iOS'
+        with:
+          target: aarch64-apple-ios-sim
+
       - name: Pack
         shell: bash
         run: |
@@ -144,6 +157,10 @@ jobs:
             dotnet pack src/Fuju.Android -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" "-p:AndroidSdkDirectory=$ANDROID_HOME"
             dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=android-arm64
             dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=android-x64
+          elif [ "${{ matrix.system }}" = "iOS" ]; then
+            dotnet pack src/Fuju.iOS -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA"
+            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=ios-arm64
+            dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=iossimulator-arm64
           elif [ "${{ matrix.system }}" = "Web" ]; then
             dotnet pack src/Fuju.Web -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA"
             dotnet pack src/Fuju.Native -c Release ${{ needs.version.outputs.properties }} "-p:FujuSourceRevisionId=$GITHUB_SHA" -p:FujuNativeRid=browser-wasm
@@ -185,10 +202,10 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          # Fuju.iOS, Fuju.Native.ios-arm64 and Fuju.Native.iossimulator-arm64 will be enabled on macOS after Mac validation.
-          expected="Fuju Fuju.Fluent Fuju.Apple Fuju.Windows Fuju.Linux Fuju.Android Fuju.Web Fuju.Testing Fuju.Icons.Fluent Fuju.Sdk
-            Fuju.Templates Fuju.Native.osx-arm64 Fuju.Native.win-x64 Fuju.Native.linux-x64 Fuju.Native.linux-arm64
-            Fuju.Native.android-arm64 Fuju.Native.android-x64 Fuju.Native.browser-wasm"
+          expected="Fuju Fuju.Fluent Fuju.Apple Fuju.Windows Fuju.Linux Fuju.Android Fuju.iOS Fuju.Web Fuju.Testing Fuju.Icons.Fluent
+            Fuju.Sdk Fuju.Templates Fuju.Native.osx-arm64 Fuju.Native.win-x64 Fuju.Native.linux-x64 Fuju.Native.linux-arm64
+            Fuju.Native.android-arm64 Fuju.Native.android-x64 Fuju.Native.ios-arm64 Fuju.Native.iossimulator-arm64
+            Fuju.Native.browser-wasm"
           cd packages
           ls -l
           for id in $expected; do echo "$id.$VERSION.nupkg"; done | sort > expected.txt
