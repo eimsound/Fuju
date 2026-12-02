@@ -47,8 +47,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             clang lld llvm libclang-dev zlib1g-dev libicu-dev \
-            libwayland-dev wayland-protocols libxcb1-dev libx11-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libxcursor-dev libxi-dev \
+            libwayland-dev wayland-protocols libxcb1-dev libx11-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb-xinput-dev libxcb-present-dev libxcb-sync-dev libxcb-xkb-dev libxcursor-dev libxi-dev \
             mesa-vulkan-drivers libvulkan1 libegl1 libegl-mesa0 libgles2 libgbm1 libgl1-mesa-dri \
             libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libxkbcommon-x11-0 xkb-data \
             adwaita-icon-theme dmz-cursor-theme \
