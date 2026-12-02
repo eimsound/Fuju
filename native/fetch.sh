@@ -27,6 +27,10 @@ HARFRUST_CAPI="harfrust_capi 0.16.2 539e2386261d977b85c8e11c2fb5b847964c3ed07ecd
 
 die() { echo "fetch.sh: $*" >&2; exit 1; }
 
+# The sources byte for byte as published, wherever git is set to convert line endings (Git for Windows'
+# core.autocrlf): the patches are made against them.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=false
+
 # git_source <name> <url> <tag> <commit>: a shallow clone of the tag, checked against the commit.
 git_source() {
     name=$1 url=$2 tag=$3 commit=$4
