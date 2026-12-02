@@ -14,7 +14,8 @@ public sealed partial class SelectionAreaPage : Component
             Example<Article>("selection-article", "An article", "Drag across the paragraphs; hold the pointer below the box to scroll it while selecting. The link and the button keep their clicks; the sponsored block is left out."),
             Example<Nested>("selection-nested", "A nested area", "The quotation is an area of its own: a selection made in it is separate from the one around it, which passes over it."),
             Example<Swatches>("selection-participant", "Something other than text", "Each colour chip takes part with .SelectionParticipant(...) and copies as its colour's code."),
-            Example<Steps>("selection-content", "A container's own content", "Select the whole list and copy: it is copied as a Markdown list (with text/markdown for applications that take it); part of it copies as plain text."))
+            Example<Steps>("selection-content", "A container's own content", "Select the whole list and copy: it is copied as a Markdown list (with text/markdown for applications that take it); part of it copies as plain text."),
+            Example<Conversation>("selection-list", "Through a long list", "Five hundred messages in a lazy list, which builds only those in view. Drag below the list to select while it scrolls, or select all: the copy has every message selected, including those not built."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -129,5 +130,69 @@ public sealed partial class SelectionAreaPage : Component
                 Text("After the list."))
             .Gap(8)
             .SelectionArea();
+    }
+
+    [Example]
+    public sealed partial class Conversation : Component
+    {
+        private sealed record Message(int Id, string Author, string[] Paragraphs);
+
+        private static readonly string[] Authors = ["Ada", "Grace", "Linus", "Margaret"];
+
+        private static readonly string[] Sentences =
+        [
+            "The build is green again.",
+            "I moved the list's estimate into the data, so the scroll bar stops jumping.",
+            "Could you look at the copy from a selection that runs off the screen?",
+            "Every message between the ends is in it, even the ones the list has not built.",
+            "Let's keep the template as it is and add the text for whole messages.",
+            "Done, and the test covers a selection that starts halfway through a message.",
+        ];
+
+        private static readonly Message[] Messages = CreateMessages(500);
+
+        private static Message[] CreateMessages(int count)
+        {
+            var messages = new Message[count];
+            for (int i = 0; i < count; i++)
+            {
+                var paragraphs = new string[1 + i % 3];
+                for (int p = 0; p < paragraphs.Length; p++)
+                    paragraphs[p] = $"{Sentences[(i + p) % Sentences.Length]} ({i + 1}.{p + 1})";
+                messages[i] = new Message(i, Authors[i % Authors.Length], paragraphs);
+            }
+            return messages;
+        }
+
+        private static Node Bubble(Message message)
+        {
+            var children = new Node[message.Paragraphs.Length + 1];
+            children[0] = Text(message.Author).TextStyle(FluentTextStyles.BodyStrong);
+            for (int p = 0; p < message.Paragraphs.Length; p++)
+                children[p + 1] = Text(message.Paragraphs[p]).Wrap();
+            return Column(children)
+                .Gap(4)
+                .Padding(12, 8, 12, 8)
+                .CornerRadius(8)
+                .Background(FluentColors.CardBackgroundFillColorDefault)
+                .Border(1, FluentColors.CardStrokeColorDefault);
+        }
+
+        protected override Node Build()
+        {
+            Node area = List(() => Messages, m => m.Id, Bubble)
+                .SelectionText(m => m.Author + "\n" + string.Join("\n", m.Paragraphs))
+                .Gap(8)
+                .Height(320)
+                .SelectionArea();
+            return Column(
+                    area,
+                    Row(
+                        Button("Select all", () => SelectionArea.Of(area)?.SelectAll()),
+                        Button("Copy", () => SelectionArea.Of(area)?.Copy()))
+                    .Gap(8))
+                .Gap(12)
+                .AlignItems(Align.Stretch);
+        }
     }
 }
