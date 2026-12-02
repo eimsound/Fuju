@@ -52,3 +52,10 @@ runs:
           native/out/${{ inputs.target }}
           native/out/variants/${{ inputs.target }}-*
         key: ${{ steps.cache.outputs.cache-primary-key }}
+
+    - name: Delete the earlier native library
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: ./.github/actions/prune-caches
+      with:
+        prefix: native-${{ inputs.target }}-
+        keep: ${{ steps.cache.outputs.cache-primary-key }}

@@ -5,7 +5,7 @@ description: >
   what that build compiled is dated before the restored output, as is an SDK installed after it; a changed file keeps
   the checkout's date. The output of another SDK version is discarded. A package missing from the restored set is
   downloaded, which rebuilds nothing. With save, records what was built and saves it for the next run, and with
-  save-packages also the packages.
+  save-packages also the packages; the earlier saves of each are deleted.
 inputs:
   name:
     description: The job's name for its build output, such as linux-x64-core; none for the packages only.
@@ -75,6 +75,13 @@ runs:
           artifacts/obj
         key: build-${{ inputs.name }}-${{ github.sha }}
 
+    - name: Delete the earlier build output
+      if: inputs.save == 'true' && inputs.name != ''
+      uses: ./.github/actions/prune-caches
+      with:
+        prefix: build-${{ inputs.name }}-
+        keep: build-${{ inputs.name }}-${{ github.sha }}
+
     # Saved under the key of the project files: once for each change to them.
     - name: Save the NuGet packages
       if: inputs.save == 'true' && inputs.save-packages == 'true'
@@ -82,3 +89,10 @@ runs:
       with:
         path: ~/.nuget/packages
         key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', '!artifacts/**', '!native/third_party/**') }}
+
+    - name: Delete the earlier NuGet packages
+      if: inputs.save == 'true' && inputs.save-packages == 'true'
+      uses: ./.github/actions/prune-caches
+      with:
+        prefix: nuget-${{ runner.os }}-${{ runner.arch }}-
+        keep: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', '!artifacts/**', '!native/third_party/**') }}

@@ -2,9 +2,10 @@
 # Windows split into the core's tests, the platform's tests and the rest; on macOS the core's tests run only as Native
 # AOT, since they do not depend on the system and run under the JIT on the others), each job building what it runs; the
 # core's tests as a Native AOT executable (the form that ships); and the delivery check (tools/delivery/e2e-*), which
-# packs the packages and builds, tests, publishes, packages and launches an application made from the template. Every
-# job starts from the native library and from its own build output of the last run on main (both cached), and rebuilds
-# what changed since. Each job's steps are what a contributor runs on that system.
+# packs the packages an application on the system uses and builds, tests, publishes, packages and launches an
+# application made from the template. Every job starts from the native library and from its own build output of the
+# last run on main (both cached), and rebuilds what changed since; each kind of cache is kept once (prune-caches). Each
+# job's steps are what a contributor runs on that system.
 name: Build and test
 
 on:
@@ -16,6 +17,11 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
+
+# actions: write lets a push's run delete the caches it has replaced.
+permissions:
+  contents: read
+  actions: write
 
 env:
   DOTNET_NOLOGO: 1
@@ -54,8 +60,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # The downloaded packages, kept by the install below (after a change to this file, those of the last run); a package
-      # the mirrors have since updated is downloaded anew.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      # the mirrors have since updated is downloaded anew. Saved by the other tests' job, which installs them all.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: dnf
         with:
           path: /var/cache/libdnf5/*/packages
           key: dnf-${{ matrix.arch }}-${{ hashFiles('.github/workflows/build.yml') }}
@@ -89,7 +96,7 @@ jobs:
             $desktop
 
       # The container runs as root over a checkout the runner's user owns, which Git refuses to read without this; the
-      # delivery check reads the repository's commit.
+      # build output's cache lists the checkout's files.
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
@@ -103,7 +110,7 @@ jobs:
 
       - uses: ./.github/actions/build-cache
         with:
-          name: ${{ matrix.part != 'delivery check' && format('linux-{0}-{1}', matrix.arch, matrix.part) || '' }}
+          name: linux-${{ matrix.arch }}-${{ matrix.part }}
 
       # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
       # project is not rebuilt.
@@ -147,15 +154,28 @@ jobs:
       # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
       # come only from the packed feed), instead of downloading them all again.
       - name: Delivery check
+        id: delivery
         if: matrix.part == 'delivery check'
         run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-linux.sh
 
       - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && (steps.build.outcome == 'success' || steps.delivery.outcome == 'success') }}
         with:
           name: linux-${{ matrix.arch }}-${{ matrix.part }}
           save: true
           save-packages: ${{ matrix.part == 'other tests' }}
+
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: github.event_name == 'push' && matrix.part == 'other tests' && steps.dnf.outputs.cache-hit != 'true'
+        with:
+          path: /var/cache/libdnf5/*/packages
+          key: ${{ steps.dnf.outputs.cache-primary-key }}
+
+      - uses: ./.github/actions/prune-caches
+        if: github.event_name == 'push' && matrix.part == 'other tests' && steps.dnf.outputs.cache-hit != 'true'
+        with:
+          prefix: dnf-${{ matrix.arch }}-
+          keep: ${{ steps.dnf.outputs.cache-primary-key }}
 
   windows:
     name: Windows x64, ${{ matrix.part }}
@@ -181,7 +201,7 @@ jobs:
 
       - uses: ./.github/actions/build-cache
         with:
-          name: ${{ matrix.part != 'delivery check' && format('windows-x64-{0}', matrix.part) || '' }}
+          name: windows-x64-${{ matrix.part }}
 
       # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
       # project is not rebuilt.
@@ -225,6 +245,7 @@ jobs:
       # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
       # come only from the packed feed), instead of downloading them all again.
       - name: Delivery check
+        id: delivery
         if: matrix.part == 'delivery check'
         shell: pwsh
         run: |
@@ -232,7 +253,7 @@ jobs:
           powershell -NoProfile -File tools\delivery\e2e-windows.ps1
 
       - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && (steps.build.outcome == 'success' || steps.delivery.outcome == 'success') }}
         with:
           name: windows-x64-${{ matrix.part }}
           save: true
@@ -263,7 +284,7 @@ jobs:
 
       - uses: ./.github/actions/build-cache
         with:
-          name: ${{ matrix.part != 'delivery check' && format('macos-arm64-{0}', matrix.part) || '' }}
+          name: macos-arm64-${{ matrix.part }}
 
       # The commit stays out of the assemblies (their informational version, the SDK's source link), so that an unchanged
       # project is not rebuilt.
@@ -315,11 +336,15 @@ jobs:
       # The template's application also finds the third-party packages the job restored (none of Fuju's own, which
       # come only from the packed feed), instead of downloading them all again.
       - name: Delivery check
+        id: delivery
         if: matrix.part == 'delivery check'
-        run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
+        run: |
+          NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
+          # The compiler and MSBuild servers it leaves running, which the runner takes about ten seconds to find and end.
+          pkill -f 'VBCSCompiler|MSBuild\.dll' || true
 
       - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && (steps.build.outcome == 'success' || steps.delivery.outcome == 'success') }}
         with:
           name: macos-arm64-${{ matrix.part }}
           save: true

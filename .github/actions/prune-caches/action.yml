@@ -1,0 +1,31 @@
+name: Prune caches
+description: >
+  Deletes this branch's caches whose key starts with the prefix, except the one just saved, so that each kind of cache
+  is kept once and the repository stays within GitHub's 10 GB of caches (beyond it, GitHub evicts the least recently
+  used, which can be one still needed). Needs the workflow's token to have actions: write; without it nothing is
+  deleted and the job carries on.
+inputs:
+  prefix:
+    description: The key's prefix, such as build-linux-x64-core tests-.
+    required: true
+  keep:
+    description: The key to keep.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      continue-on-error: true
+      env:
+        PREFIX: ${{ inputs.prefix }}
+        KEEP: ${{ inputs.keep }}
+      with:
+        script: |
+          const { PREFIX: prefix, KEEP: keep } = process.env;
+          const caches = await github.paginate(github.rest.actions.getActionsCacheList,
+            { ...context.repo, key: prefix, ref: context.ref, per_page: 100 });
+          for (const cache of caches) {
+            if (!cache.key.startsWith(prefix) || cache.key === keep) continue;
+            await github.rest.actions.deleteActionsCacheById({ ...context.repo, cache_id: cache.id });
+            core.info(`Deleted ${cache.key} (${Math.round(cache.size_in_bytes / 1e6)} MB)`);
+          }
