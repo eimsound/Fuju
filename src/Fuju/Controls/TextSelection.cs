@@ -106,8 +106,6 @@ internal sealed class SelectableText : TextBehavior
             area.OnTextEdited(Owner, start, removed, inserted);
         else
             Reset();
-        if (_end > _start)
-            _selection?.InvalidateOwnPaint(); // The selected glyphs moved with the layout.
     }
 
     /// <summary>Where an index goes when <paramref name="removed"/> characters at <paramref name="start"/> give way to <paramref name="inserted"/>.</summary>
