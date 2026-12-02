@@ -93,7 +93,6 @@ public sealed class ShapingTests
         Assert.AreNotEqual(font, cjk);
         Assert.AreEqual(font, line.Glyphs[0].Font);
         Assert.IsTrue(line.Width > line.Glyphs[^1].X + 10);
-        TextTestSupport.AppendMeasurement($"fallback for 次 after Segoe UI: {text.GetPostScriptName(cjk)} (em scale {text.GetEmScale(cjk)})");
 
         // The line is as tall as the tallest font on it.
         Assert.IsTrue(line.Ascent >= text.ShapeLine("Clicked", font, 16).Ascent);

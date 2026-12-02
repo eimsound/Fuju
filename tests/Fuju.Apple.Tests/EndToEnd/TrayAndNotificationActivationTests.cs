@@ -89,6 +89,8 @@ public sealed class TrayAndNotificationActivationTests
 
         public TrayIcon? WithMenu { get; private set; }
 
+        public Action? Started { get; set; }
+
         protected override Window MainWindow() => new("Tray", new Size(160, 90), () => Stack())
         {
             ShowInactive = true,
@@ -100,6 +102,7 @@ public sealed class TrayAndNotificationActivationTests
         {
             Plain = new TrayIcon { Activated = Main.Activate, KeepsApplicationRunning = true };
             WithMenu = new TrayIcon { Menu = [MenuFlyoutItem("Show", Main.Activate), MenuFlyoutItem("Quit", () => Current.Quit())] };
+            Started?.Invoke();
         }
     }
 
@@ -117,46 +120,36 @@ public sealed class TrayAndNotificationActivationTests
         void Record(string step) => steps.Add(step + ": " + (Visible() ? "shown" : "hidden") + (app.Main.IsVisible ? "" : " (tracked hidden)") +
             (app.Main.IsOpen ? "" : " closed"));
 
+        app.Started = () =>
+        {
+            Msg.Void(Native(), Sel.PerformClose, 0); // The close button.
+            Record("closed by the user");
+            platform.Icons[0].OnClicked(); // A click on the icon without a menu.
+            Record("icon clicked");
+
+            Msg.Void(Native(), Sel.PerformClose, 0);
+            Msg.Void(platform.Icons[1].NativeMenu, Sel.PerformActionForItemAtIndex, 0L); // "Show".
+            Record("Show chosen");
+
+            Msg.Void(Native(), Sel.PerformClose, 0);
+            Record("closed again");
+            SystemNotification.Show("Done", null, app.Main.Activate);
+            NotificationTests.Click(platform.Notifications[0].Identifier); // Reported through the main queue.
+            platform.Post(() =>
+            {
+                Record("notification clicked");
+                platform.Quit();
+            });
+        };
+
         MainThread.Invoke(() =>
         {
-            var timers = new List<IDisposable>
+            using IDisposable watchdog = RunLoopTimer.After(10, () =>
             {
-                RunLoopTimer.After(10, () =>
-                {
-                    timedOut = true;
-                    platform.Quit();
-                }),
-                RunLoopTimer.After(0.3, () =>
-                {
-                    Msg.Void(Native(), Sel.PerformClose, 0); // The close button.
-                    Record("closed by the user");
-                    platform.Icons[0].OnClicked(); // A click on the icon without a menu.
-                    Record("icon clicked");
-
-                    Msg.Void(Native(), Sel.PerformClose, 0);
-                    Msg.Void(platform.Icons[1].NativeMenu, Sel.PerformActionForItemAtIndex, 0L); // "Show".
-                    Record("Show chosen");
-
-                    Msg.Void(Native(), Sel.PerformClose, 0);
-                    Record("closed again");
-                    SystemNotification.Show("Done", null, app.Main.Activate);
-                    NotificationTests.Click(platform.Notifications[0].Identifier); // Reported through the main queue.
-                }),
-                RunLoopTimer.After(0.6, () =>
-                {
-                    Record("notification clicked");
-                    platform.Quit();
-                }),
-            };
-            try
-            {
-                App.Run(app, platform);
-            }
-            finally
-            {
-                foreach (IDisposable timer in timers)
-                    timer.Dispose();
-            }
+                timedOut = true;
+                platform.Quit();
+            });
+            App.Run(app, platform);
         }, TimeSpan.FromSeconds(30));
 
         Assert.IsFalse(timedOut);
@@ -175,9 +168,15 @@ public sealed class TrayAndNotificationActivationTests
     {
         public readonly List<string> Steps = [];
 
+        public Action? Started { get; set; }
+
         protected override Window MainWindow() => new("Menu bar", new Size(160, 90), () => Stack()) { ShowInactive = true };
 
-        protected override void OnStarted() => _ = new TrayIcon { Activated = ShowMainWindow };
+        protected override void OnStarted()
+        {
+            _ = new TrayIcon { Activated = ShowMainWindow };
+            Started?.Invoke();
+        }
 
         protected override void OnLastWindowClosed() => ShowsInDock = false;
 
@@ -199,34 +198,29 @@ public sealed class TrayAndNotificationActivationTests
         MainThread.Invoke(() =>
         {
             nint nsApp = MacApplication.Instance.NativeApplication;
-            var timers = new List<IDisposable>
+            app.Started = () =>
             {
-                RunLoopTimer.After(10, () =>
-                {
-                    timedOut = true;
-                    platform.Quit();
-                }),
-                RunLoopTimer.After(0.3, () =>
-                {
-                    Msg.Void(MacApplication.Instance.Windows[0].NativeWindow, Sel.PerformClose, 0); // The close button.
-                    app.Steps.Add("closed: " + State());
-                    platform.Icons[0].OnClicked();
-                    app.Steps.Add("icon clicked: " + State());
-                    Msg.Void(MacApplication.Instance.Windows[0].NativeWindow, Sel.PerformClose, 0);
-                    app.ShowsInDock = true; // The Dock's click needs the Dock icon.
-                    bool handled = MacApplication.Instance.OnReopenRequested();
-                    app.Steps.Add("Dock icon clicked, handled " + handled + ": " + State());
-                }),
-                RunLoopTimer.After(0.6, () => Msg.Void(nsApp, AppKit.Sel.Terminate, 0)), // Cmd+Q.
+                Msg.Void(MacApplication.Instance.Windows[0].NativeWindow, Sel.PerformClose, 0); // The close button.
+                app.Steps.Add("closed: " + State());
+                platform.Icons[0].OnClicked();
+                app.Steps.Add("icon clicked: " + State());
+                Msg.Void(MacApplication.Instance.Windows[0].NativeWindow, Sel.PerformClose, 0);
+                app.ShowsInDock = true; // The Dock's click needs the Dock icon.
+                bool handled = MacApplication.Instance.OnReopenRequested();
+                app.Steps.Add("Dock icon clicked, handled " + handled + ": " + State());
+                platform.Post(() => Msg.Void(nsApp, AppKit.Sel.Terminate, 0)); // Cmd+Q.
             };
+            using IDisposable watchdog = RunLoopTimer.After(10, () =>
+            {
+                timedOut = true;
+                platform.Quit();
+            });
             try
             {
                 exit = App.Run(app, platform);
             }
             finally
             {
-                foreach (IDisposable timer in timers)
-                    timer.Dispose();
                 MacApplication.Instance.ShowsInDock = true;
             }
         }, TimeSpan.FromSeconds(30));

@@ -13,7 +13,7 @@ namespace Fuju.Apple.Tests.EndToEnd;
 [TestClass]
 public sealed class QuitRequestTests
 {
-    private sealed class AskingApp(Func<bool> mayClose) : App
+    private sealed class AskingApp(Func<bool> mayClose, Action onStarted) : App
     {
         public int Asked;
 
@@ -26,6 +26,8 @@ public sealed class QuitRequestTests
                 return mayClose();
             },
         };
+
+        protected override void OnStarted() => onStarted();
     }
 
     [TestMethod]
@@ -33,35 +35,27 @@ public sealed class QuitRequestTests
     {
         using var platform = new ApplePlatform();
         bool mayClose = false, timedOut = false, openAfterRefusal = false;
-        var app = new AskingApp(() => mayClose);
+        AskingApp app = null!;
         int exit = -1;
         MainThread.Invoke(() =>
         {
             nint nsApp = MacApplication.Instance.NativeApplication;
-            var timers = new List<IDisposable>
+            app = new AskingApp(() => mayClose, () =>
             {
-                RunLoopTimer.After(10, () =>
-                {
-                    timedOut = true;
-                    platform.Quit();
-                }),
-                RunLoopTimer.After(0.3, () => Msg.Void(nsApp, AppKit.Sel.Terminate, 0)),
-                RunLoopTimer.After(0.6, () =>
+                Msg.Void(nsApp, AppKit.Sel.Terminate, 0);
+                platform.Post(() =>
                 {
                     openAfterRefusal = MacApplication.Instance.Windows.Count == 1;
                     mayClose = true;
                     Msg.Void(nsApp, AppKit.Sel.Terminate, 0);
-                }),
-            };
-            try
+                });
+            });
+            using IDisposable watchdog = RunLoopTimer.After(10, () =>
             {
-                exit = App.Run(app, platform);
-            }
-            finally
-            {
-                foreach (IDisposable timer in timers)
-                    timer.Dispose();
-            }
+                timedOut = true;
+                platform.Quit();
+            });
+            exit = App.Run(app, platform);
         }, TimeSpan.FromSeconds(30));
 
         Assert.IsFalse(timedOut, "the second terminate: ended the application");

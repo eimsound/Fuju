@@ -23,7 +23,6 @@ public sealed unsafe class FontResolutionTests
         Assert.AreNotEqual(0, User32.SystemParametersInfoW(DW.SPI_GETNONCLIENTMETRICS, metrics.Size, &metrics, 0));
         string messageFont = new(metrics.MessageFont.FaceName);
         Assert.AreEqual(messageFont, text.SystemFamilyName);
-        TextTestSupport.AppendMeasurement($"system interface font: lfMessageFont \"{messageFont}\", face {text.GetPostScriptName(id)}");
     }
 
     [TestMethod]

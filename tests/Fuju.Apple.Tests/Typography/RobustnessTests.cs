@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Fuju.Apple.Typography;
 using Fuju.Typography;
 
@@ -78,13 +77,23 @@ public sealed partial class RobustnessTests
 
         // The warm-up is a full pass of the same calls: Core Text's font cache and Core Graphics' glyph cache
         // are bounded but fill while 300 sizes x 3 scales x 4 offsets are first seen (about 7 MB here).
+        var runBuffer = new GlyphBuffer();
+        const string runText = "Clicked 3 次 — Hello";
+        void RunShapeRun(int iterations)
+        {
+            for (int i = 0; i < iterations; i++)
+            {
+                runBuffer.Clear();
+                text.ShapeRun(runText, new ShapingRun(0, runText.Length, fonts[i % fonts.Length], 16, 0, i % 2 == 0 ? "ja" : "en"), runBuffer);
+            }
+        }
+
         Settle();
-        (ulong mallocStart, _) = ProcessMemory.MallocInUse();
         Run(10_000);
+        RunShapeRun(500);
         Settle();
         (ulong mallocBefore, uint blocksBefore) = ProcessMemory.MallocInUse();
         ulong footprintBefore = ProcessMemory.PhysicalFootprint();
-        long warmUp = (long)mallocBefore - (long)mallocStart;
 
         // malloc statistics are process-wide, so the test host's own threads add noise of up to a few
         // thousand blocks, and the bounded caches free and refill megabytes as they cycle. A leak raises the
@@ -95,16 +104,13 @@ public sealed partial class RobustnessTests
         for (int round = 1; round <= 3; round++)
         {
             Run(10_000);
+            RunShapeRun(2_000);
             Settle();
             (ulong mallocAfter, uint blocksAfter) = ProcessMemory.MallocInUse();
             ulong footprintAfter = ProcessMemory.PhysicalFootprint();
             long totalMalloc = (long)mallocAfter - (long)mallocBefore;
             long totalBlocks = (long)blocksAfter - blocksBefore;
             long totalFootprint = (long)footprintAfter - (long)footprintBefore;
-            TextTestSupport.AppendMeasurement(
-                $"footprint after {round} x (10,000 shape + 10,000 rasterise calls): malloc {totalMalloc:+#;-#;0} bytes in {totalBlocks:+#;-#;0} blocks, " +
-                $"phys_footprint {totalFootprint / 1024:+#;-#;0} KiB (before {footprintBefore / 1024} KiB), fonts registered {text.FontCount}; " +
-                $"warm-up pass grew malloc by {warmUp / 1024} KiB");
             mallocGrowth = Math.Min(mallocGrowth, totalMalloc);
             blockGrowth = Math.Min(blockGrowth, totalBlocks);
             footprintGrowth = Math.Min(footprintGrowth, totalFootprint);
@@ -197,68 +203,28 @@ public sealed partial class RobustnessTests
         long shapeExpected = 40 + 24 + (5 * 20);
         long fallbackExpected = 40 + 24 + (11 * 20);
         long rasterExpected = 24 + (warm.Width * warm.Height);
-        TextTestSupport.AppendMeasurement(
-            $"managed allocation per call: ShapeLine(\"Hello\") {shapeBytes} B (results ~{shapeExpected}), " +
-            $"ShapeLine(\"Clicked 3 次\") {fallbackBytes} B (results ~{fallbackExpected}), " +
-            $"RasterizeGlyph('H' 24px x2, {warm.Width}x{warm.Height}) {rasterBytes} B (results ~{rasterExpected}), ResolveFont (cached) {resolveBytes} B");
 
         Assert.IsTrue(shapeBytes <= shapeExpected + 16, $"ShapeLine allocated {shapeBytes} bytes");
         Assert.IsTrue(fallbackBytes <= fallbackExpected + 16, $"ShapeLine with fallback allocated {fallbackBytes} bytes");
         Assert.IsTrue(rasterBytes <= rasterExpected + 16, $"RasterizeGlyph allocated {rasterBytes} bytes");
         Assert.AreEqual(0, resolveBytes);
-    }
 
-    /// <summary>Reports time per call. Not an assertion of speed: the machine is shared.</summary>
-    [TestMethod]
-    public void MeasureCostPerCall()
-    {
-        using var text = new CoreTextSystem();
-        FontId font = text.ResolveFont(new FontDescriptor());
-        string[] lines = ["Hello, World!", "Clicked 3 次", "The quick brown fox jumps over the lazy dog. 0123456789", "abc שלום مرحبا def"];
-        foreach (string line in lines)
+        // Production hot path: ShapeRun into a reused GlyphBuffer allocates zero managed bytes.
+        var buffer = new GlyphBuffer();
+        const string cjk = "Clicked 3 次";
+        text.ShapeRun("Hello", new ShapingRun(0, 5, font, 24, 0), buffer);
+        text.ShapeRun(cjk, new ShapingRun(0, cjk.Length, font, 24, 0, "ja"), buffer);
+        buffer.Clear();
+
+        before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < n; i++)
         {
-            text.ShapeLine(line, font, 16);
-            const int n = 5000;
-            long start = Stopwatch.GetTimestamp();
-            for (int i = 0; i < n; i++)
-            {
-                text.ShapeLine(line, font, 16);
-            }
-
-            double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds / n;
-            TextTestSupport.AppendMeasurement($"ShapeLine \"{line}\" ({line.Length} chars) at 16 px: {us:F2} us/call");
+            buffer.Clear();
+            text.ShapeRun("Hello", new ShapingRun(0, 5, font, 24, 0), buffer);
+            text.ShapeRun(cjk, new ShapingRun(0, cjk.Length, font, 24, 0, "ja"), buffer);
         }
 
-        ShapedLine shaped = text.ShapeLine("The quick brown fox jumps over the lazy dog", font, 16);
-        foreach (float scale in (float[])[1, 2])
-        {
-            int count = 0;
-            long start = Stopwatch.GetTimestamp();
-            for (int repeat = 0; repeat < 100; repeat++)
-            {
-                foreach (ShapedGlyph g in shaped.Glyphs)
-                {
-                    text.RasterizeGlyph(g.Font, g.Glyph, 16, scale, (repeat % 4) * 0.25f);
-                    count++;
-                }
-            }
-
-            double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds / count;
-            TextTestSupport.AppendMeasurement($"RasterizeGlyph 16 px at scale {scale}: {us:F2} us/glyph over {count} glyphs");
-        }
-
-        ShapedGlyph cjk = text.ShapeLine("次", font, 16).Glyphs[0];
-        {
-            const int n = 2000;
-            long start = Stopwatch.GetTimestamp();
-            for (int i = 0; i < n; i++)
-            {
-                text.RasterizeGlyph(cjk.Font, cjk.Glyph, 16, 2, (i % 4) * 0.25f);
-            }
-
-            double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds / n;
-            TextTestSupport.AppendMeasurement($"RasterizeGlyph CJK 16 px at scale 2: {us:F2} us/glyph");
-        }
+        Assert.AreEqual(0L, GC.GetAllocatedBytesForCurrentThread() - before, "ShapeRun allocates nothing");
     }
 
     private static void AssertSameLine(ShapedLine expected, ShapedLine actual)

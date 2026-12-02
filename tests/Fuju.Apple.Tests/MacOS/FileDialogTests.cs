@@ -61,7 +61,7 @@ public sealed unsafe class FileDialogTests
     [TestMethod]
     public void ASheetEndedByItsTokenCompletesThroughItsBlockAsCancelled()
     {
-        var platform = new ApplePlatform();
+        using var platform = new ApplePlatform();
         Task<FileItem[]?>? shown = null;
         MacWindow? window = null;
         bool wasUp = false, activeDuringSheet = false, activeBefore = false;
@@ -74,13 +74,15 @@ public sealed unsafe class FileDialogTests
                 MacWindow opened = (MacWindow)platform.CreateWindow(new WindowOptions("Fuju test", new Size(320, 240)) { ShowInactive = true }, new SilentEvents());
                 window = opened;
                 shown = opened.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions { Title = "Fuju test" }, cancel.Token);
-                IDisposable cancelling = RunLoopTimer.After(0.5, () =>
-                {
-                    wasUp = !shown.IsCompleted;
-                    activeDuringSheet = Msg.Bool(Msg.Id(ObjC.Class("NSApplication"u8), AppKit.Sel.SharedApplication), AppKit.Sel.IsActive) != 0;
-                    cancel.Cancel();
-                });
                 IDisposable watchdog = RunLoopTimer.After(10, opened.Close);
+                IDisposable cancelling = RunLoopTimer.When(
+                    () => Msg.Id(opened.NativeWindow, ObjC.Sel("attachedSheet"u8)) != 0,
+                    () =>
+                    {
+                        wasUp = !shown.IsCompleted;
+                        activeDuringSheet = Msg.Bool(Msg.Id(ObjC.Class("NSApplication"u8), AppKit.Sel.SharedApplication), AppKit.Sel.IsActive) != 0;
+                        cancel.Cancel();
+                    });
                 shown.ContinueWith(_ => platform.Post(() =>
                 {
                     cancelling.Dispose();

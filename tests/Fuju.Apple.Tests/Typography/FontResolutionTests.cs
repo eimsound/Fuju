@@ -111,16 +111,6 @@ public sealed unsafe class FontResolutionTests
         Assert.AreEqual(before, text.FontCount);
     }
 
-    [TestMethod]
-    public void WeightTraitMapsNamedWeights()
-    {
-        Assert.AreEqual(0.0, FontTable.WeightTrait(400));
-        Assert.AreEqual(0.4, FontTable.WeightTrait(700));
-        Assert.AreEqual(-0.8, FontTable.WeightTrait(1));
-        Assert.AreEqual(0.62, FontTable.WeightTrait(5000));
-        Assert.AreEqual(0.35, FontTable.WeightTrait(650), 1e-12);
-    }
-
     /// <summary>
     /// The system font is stored at one size and recreated at others. This checks that the recreated font
     /// shapes exactly like the interface font Core Text creates directly at that size (optical size, tracking).

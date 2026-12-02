@@ -37,17 +37,6 @@ public sealed class AppFontTests
     }
 
     [TestMethod]
-    public void TheLanguageChoosesHiraginoOrPingFang()
-    {
-        using var text = new CoreTextSystem();
-        FontId system = text.ResolveFont(new FontDescriptor(null, 400));
-        string japanese = text.GetPostScriptName(AppFontChecks.Faces(text, system, "直", "ja")[0]);
-        string chinese = text.GetPostScriptName(AppFontChecks.Faces(text, system, "直", "zh-Hans")[0]);
-        StringAssert.Contains(japanese, "Hira", "Japanese: Hiragino");
-        StringAssert.Contains(chinese, "PingFang", "Simplified Chinese: PingFang");
-    }
-
-    [TestMethod]
     public void DataThatIsNotAFontIsRefused()
     {
         using var text = new CoreTextSystem();

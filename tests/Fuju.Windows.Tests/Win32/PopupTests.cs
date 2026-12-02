@@ -24,9 +24,6 @@ public sealed unsafe partial class PopupTests
     [LibraryImport("user32")]
     private static partial nint GetWindowLongPtrW(nint window, int index);
 
-    [LibraryImport("user32")]
-    private static partial nint GetActiveWindow();
-
     private const uint GW_OWNER = 4;
 
     private static readonly PopupRequest Request = new(new Rect(10, 20, 60, 24), new Size(120, 50)) { Gap = 4, Margin = 6 };
@@ -73,7 +70,7 @@ public sealed unsafe partial class PopupTests
     public void APopupIsAnOwnedNonActivatingWindowShownAfterItsFirstFrame()
     {
         bool hiddenBeforeFrame = false, visible = false, noActivate = false, transparent = false, focused = true;
-        nint ownerOf = 0, ownerHandle = 0, active = -1, foregroundBefore = 0, foregroundAfter = 1;
+        nint ownerOf = 0, ownerHandle = 0, foregroundBefore = 0, foregroundAfter = 1;
         nint mouseActivate = 0;
         InteractiveSession.Require();
         UiThread.Run(() =>
@@ -101,7 +98,6 @@ public sealed unsafe partial class PopupTests
                         transparent = ((D3D11Renderer)popup.Renderer).IsTransparent;
                         mouseActivate = SendMessageW(popup.NativeWindow, User32.WM_MOUSEACTIVATE, owner.NativeWindow, 1);
                         focused = popup.IsFocused;
-                        active = GetActiveWindow();
                         foregroundAfter = GetForegroundWindow();
                         owner.Close();
                         Assert.IsTrue(popupEvents.Closed == 1, "the popup closed with its owner");
@@ -224,7 +220,7 @@ public sealed unsafe partial class PopupTests
         {
             using WindowsPlatform platform = new() { OpensWindowsInactive = true };
             Signal<bool> second = new(true);
-            Timer? first = null, later = null;
+            IDisposable? first = null, later = null;
             Loop.Run(platform, () =>
             {
                 WindowHost host = WindowHost.Open(platform, new Window("Nested", new Size(240, 160), () => Column(
@@ -233,31 +229,46 @@ public sealed unsafe partial class PopupTests
                         Column(Text("More")).Width(100).Height(30),
                         ShowPopup(() => true, () => Column(Text("Sub")).Width(100).Height(30), new PopupOptions { Direction = PopupDirection.End }))),
                     ShowWindow(() => second.Value, new Window("Second", new Size(160, 100), () => Text("second")) { ShowInactive = true }))));
-                first = Loop.After(platform, 400, () =>
+                Win32Window? FindSubmenu(Win32Window? menu)
                 {
-                    windows = platform.Windows.Count;
-                    Win32Window? menu = null, submenu = null;
+                    if (menu is null)
+                        return null;
+                    foreach (Win32Window w in platform.Windows)
+                    {
+                        if (w.IsPopup && GetWindow(w.NativeWindow, GW_OWNER) == menu.NativeWindow)
+                            return w;
+                    }
+
+                    return null;
+                }
+
+                Win32Window? FindMenu()
+                {
                     foreach (Win32Window w in platform.Windows)
                     {
                         if (w.IsPopup && GetWindow(w.NativeWindow, GW_OWNER) == ((Win32Window)host.Window).NativeWindow)
-                            menu = w;
+                            return w;
                     }
 
-                    foreach (Win32Window w in platform.Windows)
-                    {
-                        if (menu is not null && w.IsPopup && GetWindow(w.NativeWindow, GW_OWNER) == menu.NativeWindow)
-                            submenu = w;
-                    }
+                    return null;
+                }
 
-                    nested = menu is not null && submenu is not null && submenu.PopupShown;
-                    secondOpen = ((WindowNode)host.Root!.Children[2]).IsOpen;
-                    second.Value = false;
-                    later = Loop.After(platform, 200, () =>
+                first = Loop.When(platform,
+                    () => FindSubmenu(FindMenu()) is { PopupShown: true } && host.Root is not null && ((WindowNode)host.Root.Children[2]).IsOpen,
+                    () =>
                     {
-                        secondClosed = !((WindowNode)host.Root!.Children[2]).IsOpen;
-                        host.Close();
+                        windows = platform.Windows.Count;
+                        Win32Window? menu = FindMenu();
+                        Win32Window? submenu = FindSubmenu(menu);
+                        nested = menu is not null && submenu is not null && submenu.PopupShown;
+                        secondOpen = ((WindowNode)host.Root!.Children[2]).IsOpen;
+                        second.Value = false;
+                        later = Loop.When(platform, () => !((WindowNode)host.Root!.Children[2]).IsOpen, () =>
+                        {
+                            secondClosed = !((WindowNode)host.Root!.Children[2]).IsOpen;
+                            host.Close();
+                        });
                     });
-                });
             });
             first?.Dispose();
             later?.Dispose();
@@ -278,25 +289,27 @@ public sealed unsafe partial class PopupTests
         {
             using WindowsPlatform platform = new() { OpensWindowsInactive = true };
             Signal<bool> open = new(true);
-            Timer? first = null, second = null;
+            IDisposable? first = null, second = null;
             Loop.Run(platform, () =>
             {
                 WindowHost host = WindowHost.Open(platform, new Window("Popup", new Size(240, 160), () => Column(
                     Column().Width(40).Height(20),
                     ShowPopup(() => open.Value, () => Column(Text("Item")).Width(100).Height(40).Background(Color.White).CornerRadius(8),
                         new PopupOptions { Margin = 8, Dismissed = () => { dismissed++; open.Value = false; } }))));
-                first = Loop.After(platform, 300, () =>
-                {
-                    Win32Window window = (Win32Window)host.Window;
-                    openedOnPlatform = platform.Windows.Count == 2 && platform.Windows[1].IsPopup && platform.Windows[1].PopupShown;
-                    PostMessageW(window.NativeWindow, WM_LBUTTONDOWN, MK_LBUTTON, Position(200, 140));
-                    PostMessageW(window.NativeWindow, WM_LBUTTONUP, 0, Position(200, 140));
-                    second = Loop.After(platform, 200, () =>
+                first = Loop.When(platform,
+                    () => platform.Windows.Count == 2 && platform.Windows[1].IsPopup && platform.Windows[1].PopupShown,
+                    () =>
                     {
-                        closedAfterPress = platform.Windows.Count == 1;
-                        host.Close();
+                        Win32Window window = (Win32Window)host.Window;
+                        openedOnPlatform = platform.Windows.Count == 2 && platform.Windows[1].IsPopup && platform.Windows[1].PopupShown;
+                        PostMessageW(window.NativeWindow, WM_LBUTTONDOWN, MK_LBUTTON, Position(200, 140));
+                        PostMessageW(window.NativeWindow, WM_LBUTTONUP, 0, Position(200, 140));
+                        second = Loop.When(platform, () => platform.Windows.Count == 1, () =>
+                        {
+                            closedAfterPress = platform.Windows.Count == 1;
+                            host.Close();
+                        });
                     });
-                });
             });
             first?.Dispose();
             second?.Dispose();

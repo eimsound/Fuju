@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Fuju.Apple.Tests.EndToEnd;
 using Fuju.Apple.Tests.Support;
 using Fuju.Apple.Typography;
@@ -249,7 +248,7 @@ public sealed class ColorGlyphTests
     };
 
     [TestMethod]
-    public void WarmRasterisationAllocatesOnlyTheResultAndItsCostIsMeasured()
+    public void WarmRasterisationAllocatesOnlyTheResult()
     {
         ShapedGlyph glyph = Only(Family, 20);
         s_text.RasterizeColorGlyph(glyph.Font, glyph.Glyph, 20, 2, 0, Color.Black);
@@ -257,22 +256,5 @@ public sealed class ColorGlyphTests
         ColorGlyphBitmap bitmap = s_text.RasterizeColorGlyph(glyph.Font, glyph.Glyph, 20, 2, 0, Color.Black);
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.IsLessThanOrEqualTo(bitmap.Pixels!.Length + 64L, bytes, "only the pixel array");
-
-        // Every distinct sequence once at a new size (a cache miss each), then the same again.
-        var watch = Stopwatch.StartNew();
-        int n = 0;
-        foreach (string sequence in Sequences)
-        {
-            ShapedGlyph g = Only(sequence, 17);
-            s_text.RasterizeColorGlyph(g.Font, g.Glyph, 17, 2, 0, Color.Black);
-            n++;
-        }
-
-        double first = watch.Elapsed.TotalMilliseconds / n;
-        watch.Restart();
-        for (int i = 0; i < 20; i++)
-            s_text.RasterizeColorGlyph(glyph.Font, glyph.Glyph, 20, 2, 0, Color.Black);
-        double warm = watch.Elapsed.TotalMilliseconds / 20;
-        TextTestSupport.AppendMeasurement($"Core Text colour glyph at 17 pt x 2: {first:0.000} ms each for {n} sequences (shaping included), {warm:0.000} ms again at 20 pt");
     }
 }

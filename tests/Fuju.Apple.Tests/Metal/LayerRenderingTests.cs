@@ -265,8 +265,12 @@ public sealed class LayerRenderingTests
         Assert.AreEqual(targets, renderer.PooledTargetCount, "the same offscreen targets are reused every frame");
     }
 
+    /// <summary>
+    /// A backdrop blur on a layer surface draws through an intermediate target with zero managed allocations once
+    /// warm (<see cref="MetalRenderer.ForLayer"/> sets <c>framebufferOnly = false</c> so the drawable is readable).
+    /// </summary>
     [TestMethod]
-    public void ABackdropBlurOnTheSurfaceGoesThroughAnIntermediateTarget()
+    public void ABackdropBlurOnALayerSurfaceAllocatesNothingAndRenders()
     {
         LibSystem.LoadFramework(Libraries.QuartzCore);
         nint layer = Msg.Id(ObjC.Class("CAMetalLayer"u8), ObjC.Sel("layer"u8));

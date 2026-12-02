@@ -1,5 +1,4 @@
 using Fuju.Apple.Interop;
-using Fuju.Apple.MacOS;
 
 namespace Fuju.Apple.Tests.Support;
 
@@ -12,10 +11,7 @@ internal static unsafe class NativeEvents
     // NSEventType values.
     public const nuint LeftMouseDown = 1;
     public const nuint LeftMouseUp = 2;
-    public const nuint RightMouseDown = 3;
-    public const nuint RightMouseUp = 4;
     public const nuint MouseMoved = 5;
-    public const nuint LeftMouseDragged = 6;
     public const nuint MouseExited = 9;
 
     /// <summary><c>+[NSEvent mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:]</c>.</summary>
@@ -59,21 +55,5 @@ internal static unsafe class NativeEvents
         ObjC.Release(chars);
         ObjC.Release(ignoring);
         return ev;
-    }
-
-    /// <summary>Calls the view's handler for a mouse event at a point in top-left logical window coordinates.</summary>
-    public static void Deliver(MacWindow window, ReadOnlySpan<byte> selector, nuint type, Point point)
-    {
-        nint number = (nint)Msg.Int(window.NativeWindow, ObjC.Sel("windowNumber"u8));
-        double y = window.Size.Height - point.Y;
-        Msg.Void(window.NativeView, ObjC.Sel(selector), Mouse(type, point.X, y, number));
-    }
-
-    /// <summary>A primary-button click at a point in top-left logical window coordinates: move, press, release.</summary>
-    public static void Click(MacWindow window, Point point)
-    {
-        Deliver(window, "mouseMoved:"u8, MouseMoved, point);
-        Deliver(window, "mouseDown:"u8, LeftMouseDown, point);
-        Deliver(window, "mouseUp:"u8, LeftMouseUp, point);
     }
 }

@@ -483,7 +483,7 @@ internal sealed unsafe class FontTable : IDisposable
     /// Maps a 100 to 900 weight to Core Text's normalised weight trait, interpolating between the
     /// values AppKit uses for its named weights (<c>NSFontWeightUltraLight</c> to <c>NSFontWeightBlack</c>).
     /// </summary>
-    internal static double WeightTrait(int weight)
+    private static double WeightTrait(int weight)
     {
         ReadOnlySpan<double> named = [-0.8, -0.6, -0.4, 0.0, 0.23, 0.3, 0.4, 0.56, 0.62];
         int w = Math.Clamp(weight, 100, 900);

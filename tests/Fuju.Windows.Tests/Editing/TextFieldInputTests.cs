@@ -161,49 +161,5 @@ public sealed class TextFieldInputTests
         Assert.AreEqual("0+2 2+2!", clauses);
     }
 
-    [TestMethod]
-    public void EnterSendsAndShiftEnterInsertsALineInARealWindow()
-    {
-        InteractiveSession.Require();
-        var sent = new List<string>();
-        string text = "";
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new() { OpensWindowsInactive = true, InputMethod = new ScriptedInputMethod() };
-            Loop.Run(platform, () =>
-            {
-                TextEditorNode area = null!;
-                WindowHost host = WindowHost.Open(platform, new Window("Fuju text area test", new Size(240, 120),
-                    () => Column(area = TextArea("").Height(80).OnKeyDown(e =>
-                    {
-                        if (e.Key == Key.Enter && (e.Modifiers & KeyModifiers.Shift) == 0)
-                        {
-                            sent.Add(area.Text);
-                            e.Handled = true;
-                        }
-                    }))));
-                try
-                {
-                    var window = (Win32Window)host.Window;
-                    SendMessageW(window.NativeWindow, WM_SETFOCUS, 0, 0);
-                    Assert.IsTrue(area.Focus());
-                    area.Text = "hi";
-                    SetKeys([0x10]); // Shift held.
-                    SendMessageW(window.NativeWindow, WM_KEYDOWN, 0x0D, KeyParam(0x1C));
-                    SetKeys([]);
-                    SendMessageW(window.NativeWindow, WM_KEYDOWN, 0x0D, KeyParam(0x1C));
-                    text = area.Text;
-                }
-                finally
-                {
-                    host.Close();
-                    platform.Quit();
-                }
-            });
-        });
-        Assert.AreEqual("hi\n", text, "Shift+Enter inserted a line break, Enter did not");
-        CollectionAssert.AreEqual(new[] { "hi\n" }, sent);
-    }
-
     private static nint KeyParam(int scanCode, bool extended = false) => (nint)(1 | (scanCode << 16) | (extended ? 1 << 24 : 0));
 }

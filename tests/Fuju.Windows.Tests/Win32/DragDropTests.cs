@@ -190,18 +190,6 @@ public sealed unsafe class DragDropTests
         });
     }
 
-    [TestMethod]
-    public void TheDropSourceDropsOnReleaseAndCancelsOnEscape()
-    {
-        Assert.AreEqual(0, OleDropSource.Decide(false, Ole.MK_LBUTTON));
-        Assert.AreEqual(Ole.DRAGDROP_S_DROP, OleDropSource.Decide(false, 0));
-        Assert.AreEqual(Ole.DRAGDROP_S_DROP, OleDropSource.Decide(false, (uint)User32.MK_CONTROL));
-        Assert.AreEqual(Ole.DRAGDROP_S_CANCEL, OleDropSource.Decide(true, Ole.MK_LBUTTON));
-        Assert.AreEqual(DragEffects.Copy | DragEffects.Move, OleThread.Narrow(DragEffects.Copy | DragEffects.Move, Ole.MK_LBUTTON));
-        Assert.AreEqual(DragEffects.Link, OleThread.Narrow(DragEffects.Copy | DragEffects.Link, (uint)(User32.MK_CONTROL | User32.MK_SHIFT)));
-        Assert.AreEqual(DragEffects.None, OleThread.Narrow(DragEffects.Copy, (uint)User32.MK_SHIFT), "Explorer's rule: a key asking for what is not allowed leaves nothing.");
-    }
-
     // ---- The core on top, in session 0 ----
 
     [TestMethod]

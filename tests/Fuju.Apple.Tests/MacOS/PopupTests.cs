@@ -264,39 +264,60 @@ public sealed unsafe class PopupTests
     [TestMethod]
     public void ANestedPopupIsAChildOfItsPopupAndAWindowFromStateIsAWindowOfItsOwn()
     {
-        ApplePlatform platform = new();
+        using ApplePlatform platform = new();
         Signal<bool> second = new(true);
         bool nested = false, secondOpen = false, secondClosed = false;
         int windowsWithSecond = 0;
-        Run(platform, () =>
+        IDisposable? waitOpen = null, waitClosed = null;
+        try
         {
-            WindowHost host = WindowHost.Open(platform, new Window("Nested", new Size(240, 160), () => Column(
-                Column().Width(40).Height(20),
-                ShowPopup(() => true, () => Column(
-                    Column(Text("More")).Width(100).Height(30),
-                    ShowPopup(() => true, () => Column(Text("Sub")).Width(100).Height(30), new PopupOptions { Direction = PopupDirection.End }))),
-                ShowWindow(() => second.Value, new Window("Second", new Size(160, 100), () => Text("second")) { ShowInactive = true }))));
-            RunLoopTimer.After(0.4, () =>
+            Run(platform, () =>
             {
-                MacWindow window = (MacWindow)host.Window;
-                MacWindow? menu = null;
-                foreach (MacWindow w in MacApplication.Instance.Windows)
-                {
-                    if (w.IsPopup && w.OpenPopupCount == 1)
-                        menu = w;
-                }
+                WindowHost host = WindowHost.Open(platform, new Window("Nested", new Size(240, 160), () => Column(
+                    Column().Width(40).Height(20),
+                    ShowPopup(() => true, () => Column(
+                        Column(Text("More")).Width(100).Height(30),
+                        ShowPopup(() => true, () => Column(Text("Sub")).Width(100).Height(30), new PopupOptions { Direction = PopupDirection.End }))),
+                    ShowWindow(() => second.Value, new Window("Second", new Size(160, 100), () => Text("second")) { ShowInactive = true }))));
+                waitOpen = RunLoopTimer.When(
+                    () => host.OpenPopupHosts.Count == 1
+                        && ((MacWindow)host.OpenPopupHosts[0].Window).PopupShown
+                        && host.OpenPopupHosts[0].OpenPopupHosts.Count == 1
+                        && ((MacWindow)host.OpenPopupHosts[0].OpenPopupHosts[0].Window).PopupShown
+                        && host.Root is not null
+                        && ((WindowNode)host.Root.Children[2]).IsOpen,
+                    () =>
+                    {
+                        MacWindow window = (MacWindow)host.Window;
+                        MacWindow? menu = null;
+                        foreach (MacWindow w in MacApplication.Instance.Windows)
+                        {
+                            if (w.IsPopup && w.OpenPopupCount == 1)
+                                menu = w;
+                        }
 
-                nested = window.OpenPopupCount == 1 && menu is not null && host.OpenPopupHosts.Count == 1 && host.OpenPopupHosts[0].OpenPopupHosts.Count == 1;
-                windowsWithSecond = MacApplication.Instance.Windows.Count;
-                secondOpen = ((WindowNode)host.Root!.Children[2]).IsOpen;
-                second.Value = false;
-                RunLoopTimer.After(0.2, () =>
-                {
-                    secondClosed = !((WindowNode)host.Root!.Children[2]).IsOpen;
-                    host.Close();
-                });
+                        nested = window.OpenPopupCount == 1 && menu is not null && host.OpenPopupHosts.Count == 1 && host.OpenPopupHosts[0].OpenPopupHosts.Count == 1;
+                        windowsWithSecond = MacApplication.Instance.Windows.Count;
+                        secondOpen = ((WindowNode)host.Root!.Children[2]).IsOpen;
+                        second.Value = false;
+                        waitClosed = RunLoopTimer.When(
+                            () => !((WindowNode)host.Root!.Children[2]).IsOpen,
+                            () =>
+                            {
+                                secondClosed = !((WindowNode)host.Root!.Children[2]).IsOpen;
+                                host.Close();
+                            });
+                    });
             });
-        });
+        }
+        finally
+        {
+            MainThread.Invoke(() =>
+            {
+                waitClosed?.Dispose();
+                waitOpen?.Dispose();
+            }, TimeSpan.FromSeconds(10));
+        }
         Assert.IsTrue(nested, "the submenu is a popup of the menu");
         Assert.IsTrue(secondOpen);
         Assert.AreEqual(4, windowsWithSecond, "the window, two popups and the second window");
@@ -307,29 +328,45 @@ public sealed unsafe class PopupTests
     [TestMethod]
     public void TheCoresPopupOpensOnTheWindowAndAPressInTheWindowDismissesIt()
     {
-        ApplePlatform platform = new();
+        using ApplePlatform platform = new();
         Signal<bool> open = new(true);
         int dismissed = 0;
         bool opened = false, closed = false;
-        Run(platform, () =>
+        IDisposable? waitOpen = null, waitClosed = null;
+        try
         {
-            WindowHost host = WindowHost.Open(platform, new Window("Popup", new Size(240, 160), () => Column(
-                Column().Width(40).Height(20),
-                ShowPopup(() => open.Value, () => Column(Text("Item")).Width(100).Height(40).Background(Color.White).CornerRadius(8),
-                    new PopupOptions { Margin = 8, Dismissed = () => { dismissed++; open.Value = false; } }))));
-            RunLoopTimer.After(0.4, () =>
+            Run(platform, () =>
             {
-                MacWindow window = (MacWindow)host.Window;
-                opened = window.OpenPopupCount == 1 && host.OpenPopupHosts.Count == 1;
-                window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, new Point(200, 140), PointerButton.Primary));
-                window.Events.OnPointer(new PointerEvent(PointerEventKind.Up, new Point(200, 140), PointerButton.Primary));
-                RunLoopTimer.After(0.2, () =>
-                {
-                    closed = window.OpenPopupCount == 0;
-                    host.Close();
-                });
+                WindowHost host = WindowHost.Open(platform, new Window("Popup", new Size(240, 160), () => Column(
+                    Column().Width(40).Height(20),
+                    ShowPopup(() => open.Value, () => Column(Text("Item")).Width(100).Height(40).Background(Color.White).CornerRadius(8),
+                        new PopupOptions { Margin = 8, Dismissed = () => { dismissed++; open.Value = false; } }))));
+                waitOpen = RunLoopTimer.When(
+                    () => host.OpenPopupHosts.Count == 1 && ((MacWindow)host.OpenPopupHosts[0].Window).PopupShown,
+                    () =>
+                    {
+                        MacWindow window = (MacWindow)host.Window;
+                        opened = window.OpenPopupCount == 1 && host.OpenPopupHosts.Count == 1;
+                        window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, new Point(200, 140), PointerButton.Primary));
+                        window.Events.OnPointer(new PointerEvent(PointerEventKind.Up, new Point(200, 140), PointerButton.Primary));
+                        waitClosed = RunLoopTimer.When(
+                            () => window.OpenPopupCount == 0,
+                            () =>
+                            {
+                                closed = window.OpenPopupCount == 0;
+                                host.Close();
+                            });
+                    });
             });
-        });
+        }
+        finally
+        {
+            MainThread.Invoke(() =>
+            {
+                waitClosed?.Dispose();
+                waitOpen?.Dispose();
+            }, TimeSpan.FromSeconds(10));
+        }
         Assert.IsTrue(opened);
         Assert.IsTrue(closed);
         Assert.AreEqual(1, dismissed);

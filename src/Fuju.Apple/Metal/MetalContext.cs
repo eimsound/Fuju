@@ -15,7 +15,6 @@ internal sealed unsafe class MetalContext
     {
         internal static readonly nint NewCommandQueue = ObjC.Sel("newCommandQueue"u8);
         internal static readonly nint NewLibraryWithDataError = ObjC.Sel("newLibraryWithData:error:"u8);
-        internal static readonly nint NewLibraryWithSourceOptionsError = ObjC.Sel("newLibraryWithSource:options:error:"u8);
         internal static readonly nint NewFunctionWithName = ObjC.Sel("newFunctionWithName:"u8);
         internal static readonly nint SetVertexFunction = ObjC.Sel("setVertexFunction:"u8);
         internal static readonly nint SetFragmentFunction = ObjC.Sel("setFragmentFunction:"u8);
@@ -157,25 +156,6 @@ internal sealed unsafe class MetalContext
         if (device == 0)
             throw new NotSupportedException("No Metal device is available.");
         return new MetalContext(device, LoadEmbeddedLibrary(device));
-    }
-
-    /// <summary>
-    /// Creates a context from Metal Shading Language source compiled at run time. Not used by the
-    /// renderer; kept so that tests can compare the two ways of delivering shaders.
-    /// </summary>
-    internal static MetalContext CreateFromSource(string source)
-    {
-        nint device = MetalFunctions.MTLCreateSystemDefaultDevice();
-        if (device == 0)
-            throw new NotSupportedException("No Metal device is available.");
-
-        nint text = Foundation.NewString(source);
-        nint error = 0;
-        nint library = Msg.Id(device, Sel.NewLibraryWithSourceOptionsError, text, 0, (nint)(&error));
-        ObjC.Release(text);
-        if (library == 0)
-            throw new InvalidOperationException("Metal could not compile the shader source: " + Foundation.Describe(error));
-        return new MetalContext(device, library);
     }
 
     private static nint LoadEmbeddedLibrary(nint device)

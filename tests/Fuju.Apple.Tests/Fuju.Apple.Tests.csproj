@@ -36,16 +36,14 @@
   <Import Project="../../src/Fuju.Apple/build/Fuju.Apple.targets" />
 
 
-  <!-- The repository's shader directory, for the test that compiles the shaders from source at run time, and the
-       decoder tests' image corpus (tests/data/images). -->
+  <!-- The decoder tests' image corpus (tests/data/images). -->
   <Target Name="FujuWriteTestPaths" BeforeTargets="CoreCompile">
     <PropertyGroup>
       <FujuTestPathsFile>$(IntermediateOutputPath)TestPaths.g.cs</FujuTestPathsFile>
-      <FujuShaderDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../shaders/metal/'))</FujuShaderDirectory>
       <FujuImageDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../data/images/'))</FujuImageDirectory>
     </PropertyGroup>
     <WriteLinesToFile File="$(FujuTestPathsFile)"
-                      Lines="namespace Fuju.Apple.Tests%3B;internal static class TestPaths { public const string ShaderDirectory = @&quot;$(FujuShaderDirectory)&quot;%3B public const string ImageDirectory = @&quot;$(FujuImageDirectory)&quot;%3B }"
+                      Lines="namespace Fuju.Apple.Tests%3B;internal static class TestPaths { public const string ImageDirectory = @&quot;$(FujuImageDirectory)&quot;%3B }"
                       Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <Compile Include="$(FujuTestPathsFile)" />

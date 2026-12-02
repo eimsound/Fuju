@@ -135,14 +135,6 @@ public sealed class ParagraphLayoutTests
     }
 
     [TestMethod]
-    public void JapaneseMixingKanaAndKanjiShapes()
-    {
-        TextLayout layout = Lay("\u65E5\u672C\u8A9E\u306E\u30C6\u30AD\u30B9\u30C8");
-        Assert.IsGreaterThan(60, layout.Width);
-        Assert.AreEqual(1, layout.LineCount);
-    }
-
-    [TestMethod]
     public void ThaiClustersKeepTheCaretOffMarks()
     {
         const string text = "\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35";

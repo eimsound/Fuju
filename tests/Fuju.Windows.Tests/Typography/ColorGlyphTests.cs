@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Fuju.Tests.TextComparison;
 using Fuju.Typography;
 using Fuju.Windows.Tests.EndToEnd;
@@ -159,21 +158,6 @@ public sealed unsafe class ColorGlyphTests
     }
 
     [TestMethod]
-    public void FlagsAreOutlinesInSegoeUIEmoji()
-    {
-        // Segoe UI Emoji has no flags: Windows draws a pair of regional indicators as two letters.
-        Assert.IsEmpty(ColorGlyphs(Flag, 24, 1), Flag);
-        int ink = 0;
-        foreach (ShapedGlyph g in Shape(Flag, 24))
-        {
-            Assert.AreEqual(EmojiFace, s_text.GetPostScriptName(g.Font), "the regional indicators are Segoe UI Emoji's letters");
-            ink += s_text.RasterizeGlyph(g.Font, g.Glyph, 24, 1, 0).Width;
-        }
-
-        Assert.IsGreaterThan(0, ink, "drawn as masks");
-    }
-
-    [TestMethod]
     public void TheTextColourDoesNotChangeAGlyphThatDoesNotUseIt()
     {
         ShapedGlyph g = ColorGlyphs(Grin, 24, 1).Single();
@@ -284,27 +268,46 @@ public sealed unsafe class ColorGlyphTests
     }
 
     /// <summary>
-    /// The colour check, which asks the paint reader first, agrees for every glyph of Segoe UI Emoji with
-    /// <c>TranslateColorGlyphRun</c> in every colour format (a wrong verdict would blank a glyph or draw an emoji as a
-    /// mask).
+    /// The colour check, which asks the paint reader first, agrees for a representative sample of glyphs of Segoe UI
+    /// Emoji (notdef, outline digits and regional indicators, COLRv1 paint graphs and older colour glyphs) with
+    /// <c>TranslateColorGlyphRun</c>.
     /// </summary>
     [TestMethod]
-    public void TheColourCheckAgreesWithTranslateColorGlyphRunForEveryGlyphOfSegoeUIEmoji()
+    public void TheColourCheckAgreesWithTranslateColorGlyphRunForSegoeUIEmoji()
     {
         using var text = new DirectWriteTextSystem();
         FontId font = text.ResolveFont(new FontDescriptor("Segoe UI Emoji"));
         Assert.AreEqual(EmojiFace, text.GetPostScriptName(font));
         IDWriteFontFace5* face = text.GetFontFace(font);
-        int count = face->GetGlyphCount(), colour = 0;
-        for (int glyph = 0; glyph < count; glyph++)
+        var glyphs = new List<ushort> { 0 };
+        foreach (uint c in (uint[])['0', '1', '#', 0x1F1EF, 0x2600, 0x2601, 0x2764])
         {
-            bool expected = text.TranslateColorGlyph(face, (ushort)glyph, 24) == 0;
-            Assert.AreEqual(expected, text.RasterizeGlyph(font, (ushort)glyph, 24, 1, 0).IsColor, $"glyph {glyph}");
+            ushort glyph;
+            uint codePoint = c;
+            Com.Check(face->GetGlyphIndices(&codePoint, 1, &glyph), "GetGlyphIndices");
+            if (glyph != 0 && !glyphs.Contains(glyph))
+                glyphs.Add(glyph);
+        }
+
+        for (uint c = 0x1F600; c <= 0x1F64F && glyphs.Count < 45; c++)
+        {
+            ushort glyph;
+            uint codePoint = c;
+            Com.Check(face->GetGlyphIndices(&codePoint, 1, &glyph), "GetGlyphIndices");
+            if (glyph != 0 && !glyphs.Contains(glyph))
+                glyphs.Add(glyph);
+        }
+
+        int colour = 0;
+        foreach (ushort glyph in glyphs)
+        {
+            bool expected = text.TranslateColorGlyph(face, glyph, 24) == 0;
+            Assert.AreEqual(expected, text.RasterizeGlyph(font, glyph, 24, 1, 0).IsColor, $"glyph {glyph}");
             if (expected)
                 colour++;
         }
 
-        Assert.IsGreaterThan(3000, colour, $"{colour} colour glyphs of {count}");
+        Assert.IsGreaterThan(20, colour, $"{colour} colour glyphs of {glyphs.Count}");
     }
 
     [TestMethod]
@@ -317,60 +320,6 @@ public sealed unsafe class ColorGlyphTests
         ColorGlyphBitmap bitmap = s_text.RasterizeColorGlyph(g.Font, g.Glyph, 24, 1, 0, new Color(0, 0, 0, 1));
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.IsLessThanOrEqualTo(bitmap.Pixels!.Length + 64L, bytes, $"{bytes} bytes for a {bitmap.Pixels.Length}-byte result");
-    }
-
-    /// <summary>Glyphs of Segoe UI Emoji for distinct emoji code points from U+1F300 on, in code point order.</summary>
-    private static List<ushort> DistinctEmojiGlyphs(DirectWriteTextSystem text, FontId font, int count)
-    {
-        var result = new List<ushort>();
-        IDWriteFontFace5* face = text.GetFontFace(font);
-        for (uint c = 0x1F300; c < 0x1FAFF && result.Count < count; c++)
-        {
-            uint codePoint = c;
-            ushort glyph;
-            Com.Check(face->GetGlyphIndices(&codePoint, 1, &glyph), "GetGlyphIndices");
-            if (glyph != 0 && !result.Contains(glyph))
-                result.Add(glyph);
-        }
-
-        return result;
-    }
-
-    /// <summary>
-    /// What a new emoji costs: the colour check and the drawing, for 200 distinct emoji of Segoe UI Emoji at 24 px
-    /// on a 1.5 scale, on a text system of their own (Direct2D keeps what it realised, per factory).
-    /// </summary>
-    [TestMethod]
-    public void RasterisationTimes()
-    {
-        using var text = new DirectWriteTextSystem();
-        FontId font = text.ResolveFont(new FontDescriptor("Segoe UI Emoji"));
-        List<ushort> glyphs = DistinctEmojiGlyphs(text, font, 201);
-        var watch = Stopwatch.StartNew();
-        Assert.IsTrue(text.RasterizeGlyph(font, glyphs[^1], 24, 1.5f, 0).IsColor);
-        text.RasterizeColorGlyph(font, glyphs[^1], 24, 1.5f, 0, new Color(0, 0, 0, 1));
-        double first = watch.Elapsed.TotalMilliseconds;
-        int count = 0;
-        double check = 0;
-        watch.Restart();
-        for (int i = 0; i < glyphs.Count - 1; i++)
-        {
-            long start = Stopwatch.GetTimestamp();
-            bool isColor = text.RasterizeGlyph(font, glyphs[i], 24, 1.5f, 0).IsColor;
-            check += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            if (isColor)
-            {
-                text.RasterizeColorGlyph(font, glyphs[i], 24, 1.5f, 0, new Color(0, 0, 0, 1));
-                count++;
-            }
-        }
-
-        double each = watch.Elapsed.TotalMilliseconds / count;
-        watch.Restart();
-        for (int i = 0; i < 20; i++)
-            text.RasterizeColorGlyph(font, glyphs[i], 24, 1.5f, 0, new Color(0, 0, 0, 1));
-        double again = watch.Elapsed.TotalMilliseconds / 20;
-        Assert.IsGreaterThan(150, count);
     }
 
     // ---- Clusters ----

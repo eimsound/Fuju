@@ -91,15 +91,6 @@ public sealed unsafe partial class SignatureTests
     }
 
     [TestMethod]
-    public void NormalizationIgnoresOffsetsQualifiersAndTags()
-    {
-        Assert.AreEqual("v@:{{dd}{dd}}Q", Normalize("v48@0:8{CGRect={CGPoint=dd}{CGSize=dd}}16Q48"));
-        Assert.AreEqual("v@:^vQQ", Normalize("v40@0:8r^v16Q24Q32"));
-        Assert.AreEqual("v@:", Normalize("Vv16@0:8"));
-        Assert.AreEqual("v@:{QQQ}", Normalize("v40@0:8{?=QQQ}16"));
-    }
-
-    [TestMethod]
     public void FoundationAndAppKitSelectorsMatchTheHeaders()
     {
         List<string> f = [];
@@ -388,7 +379,6 @@ public sealed unsafe partial class SignatureTests
 
         Check(f, "MTLDevice", deviceClass, "newCommandQueue", "@@:");
         Check(f, "MTLDevice", deviceClass, "newLibraryWithData:error:", "@@:@^@");
-        Check(f, "MTLDevice", deviceClass, "newLibraryWithSource:options:error:", "@@:@@^@");
         Check(f, "MTLDevice", deviceClass, "newRenderPipelineStateWithDescriptor:error:", "@@:@^@");
         Check(f, "MTLDevice", deviceClass, "newRenderPipelineStateWithDescriptor:options:reflection:error:", "@@:@Q^@^@");
         Check(f, "MTLDevice", deviceClass, "newBufferWithLength:options:", "@@:QQ");

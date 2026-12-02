@@ -148,25 +148,37 @@ public sealed unsafe class DragDropTests
     public void TheContentViewTakesADropFromAnotherApplicationThroughTheCore()
     {
         FileItem[]? dropped = null;
-        nuint entered = 99, outside = 99, performedMask = 0;
+        nuint entered = 99, outside = 99;
         bool performed = false;
         DragEffects allowedSeen = default;
-        var platform = new ApplePlatform();
-        MainThread.Invoke(() =>
+        using var platform = new ApplePlatform();
+        IDisposable? watchdog = null, poll = null;
+        try
         {
-            platform.Run(() =>
+            MainThread.Invoke(() =>
             {
-                WindowHost host = WindowHost.Open(platform, new Window("Drop", new Size(200, 100), () => Row(
-                    Stack().Width(100).Height(100),
-                    Stack().Width(100).Height(100).DropTarget(DragEffects.Copy | DragEffects.Move, DataFormat.Files)
-                        .OnDragEnter(e => allowedSeen = e.AllowedEffects)
-                        .OnDrop(DropHandlers.ReadFiles(f => dropped = f)))));
-                var window = (MacWindow)host.Window;
-                Assert.IsTrue(window.AcceptsDrops);
-                // After the first frames, which lay the tree out.
-                RunLoopTimer.After(0.3, () => SimulateDrop(window, host));
-            });
-        }, TimeSpan.FromSeconds(30));
+                platform.Run(() =>
+                {
+                    WindowHost host = WindowHost.Open(platform, new Window("Drop", new Size(200, 100), () => Row(
+                        Stack().Width(100).Height(100),
+                        Stack().Width(100).Height(100).DropTarget(DragEffects.Copy | DragEffects.Move, DataFormat.Files)
+                            .OnDragEnter(e => allowedSeen = e.AllowedEffects)
+                            .OnDrop(DropHandlers.ReadFiles(f => dropped = f)))));
+                    var window = (MacWindow)host.Window;
+                    Assert.IsTrue(window.AcceptsDrops);
+                    watchdog = RunLoopTimer.After(10, host.Close);
+                    poll = RunLoopTimer.When(() => host.Root?.Size.Width > 0, () => SimulateDrop(window, host));
+                });
+            }, TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            MainThread.Invoke(() =>
+            {
+                poll?.Dispose();
+                watchdog?.Dispose();
+            }, TimeSpan.FromSeconds(10));
+        }
 
         void SimulateDrop(MacWindow window, WindowHost host)
         {
@@ -189,7 +201,6 @@ public sealed unsafe class DragDropTests
                     outside = Send(window.NativeView, MacDesktop.DragSel.DraggingEntered, info);
                     s_infoLocation = new CGPoint(150, 50);
                     entered = Send(window.NativeView, MacDesktop.DragSel.DraggingUpdated, info);
-                    performedMask = s_infoMask;
                     performed = Send(window.NativeView, MacDesktop.DragSel.PerformDragOperation, info) != 0;
                 }
                 finally
@@ -205,7 +216,6 @@ public sealed unsafe class DragDropTests
         Assert.AreEqual(DragEffects.Copy | DragEffects.Move, allowedSeen, "Generic counts as move.");
         Assert.IsTrue(performed);
         Assert.AreEqual("/System/Library/CoreServices/SystemVersion.plist", dropped!.Single().Path);
-        _ = performedMask;
     }
 
     [TestMethod]

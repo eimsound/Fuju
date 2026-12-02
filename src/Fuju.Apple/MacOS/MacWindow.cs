@@ -145,6 +145,9 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
     /// <summary>How many times the display link has called back, for tests of idle behaviour.</summary>
     internal int DisplayLinkCallbacks { get; private set; }
 
+    /// <summary>Whether the display link is currently paused, for tests of idle behaviour.</summary>
+    internal bool IsDisplayLinkPaused => _linkPaused;
+
     /// <summary>The receiver of this window's events, for tests.</summary>
     internal IWindowEvents Events => _events;
 

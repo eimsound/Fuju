@@ -213,6 +213,18 @@ public sealed unsafe class ShapingTests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeLine("a", default, 0));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeLine("a", default, float.NaN));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeLine("a", default, float.PositiveInfinity));
+
+        var buffer = new GlyphBuffer();
+        Assert.ThrowsExactly<ArgumentNullException>(() => text.ShapeRun("a", new ShapingRun(0, 1, default, 12, 0), null!));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeRun("a", new ShapingRun(0, 1, new FontId(9999), 12, 0), buffer));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeRun("a", new ShapingRun(0, 1, default, 0, 0), buffer));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeRun("a", new ShapingRun(2, 1, default, 12, 0), buffer));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeRun("a", new ShapingRun(0, 2, default, 12, 0), buffer));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.GetFontMetrics(new FontId(9999), 12));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.GetFontMetrics(default, float.NaN));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.RasterizeColorGlyph(new FontId(9999), 0, 12, 1, 0, Color.Black));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.RasterizeColorGlyph(default, 0, 12, 0, 0, Color.Black));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.RasterizeColorGlyph(default, 0, 12, 1, float.NaN, Color.Black));
     }
 
     [TestMethod]
@@ -221,7 +233,13 @@ public sealed unsafe class ShapingTests
         var text = new CoreTextSystem();
         text.Dispose();
         text.Dispose();
+        var buffer = new GlyphBuffer();
         Assert.ThrowsExactly<ObjectDisposedException>(() => text.ShapeLine("a", default, 12));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => text.ShapeRun("a", new ShapingRun(0, 1, default, 12, 0), buffer));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => text.GetFontMetrics(default, 12));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => text.RasterizeGlyph(default, 0, 12, 1, 0));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => text.RasterizeColorGlyph(default, 0, 12, 1, 0, Color.Black));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => text.AddFont([]));
         Assert.ThrowsExactly<ObjectDisposedException>(() => text.ResolveFont(new FontDescriptor()));
     }
 

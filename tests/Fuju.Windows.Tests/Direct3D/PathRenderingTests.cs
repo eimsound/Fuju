@@ -1,9 +1,7 @@
-using System.Diagnostics;
 using Fuju.Graphics;
 using Fuju.Windows.Direct3D;
 using Fuju.Windows.Tests.EndToEnd;
 using Fuju.Windows.Tests.Support;
-using Fuju.Windows.Tests.Typography;
 using static Fuju.UI;
 
 namespace Fuju.Windows.Tests.Direct3D;
@@ -22,8 +20,6 @@ namespace Fuju.Windows.Tests.Direct3D;
 [TestClass]
 public sealed class PathRenderingTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     private static readonly Color Ink = Color.Rgb(0, 0, 0);
     private static readonly Color Red = Color.Rgb(255, 0, 0);
     private static readonly Color Blue = Color.Rgb(0, 0, 255);
@@ -100,9 +96,7 @@ public sealed class PathRenderingTests
     {
         var size = new Size(AllGlyphs.Length * 36 + 8, 4 + 16 + 20 + 24 + 36 + 4);
         Image image = RenderWindow(GlyphSheet, scale, size, adapter == OffscreenRenderer.Warp ? OffscreenRenderer.WarpContext : null);
-        SaveSample(image, "glyphs-x" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-" + adapter);
-        int worst = AssertMatchesSoftware(image, GlyphSheet, scale, size, $"scale {scale}, {adapter}");
-        TestContext.WriteLine($"Scale {scale}, {adapter}: {AllGlyphs.Length * Sizes.Length} icons within {worst} of the software renderer");
+        AssertMatchesSoftware(image, GlyphSheet, scale, size, $"scale {scale}, {adapter}");
     }
 
     [TestMethod]
@@ -195,10 +189,10 @@ public sealed class PathRenderingTests
     [DataRow(64)]
     [DataRow(256)]
     [DataRow(1024)]
-    public void APathDrawnAtANewSizeEveryFrameAllocatesNothingAndIsTimed(int size)
+    public void APathDrawnAtANewSizeEveryFrameAllocatesNothing(int size)
     {
         // A path drawn at a new size every frame, as an animated one is: its triangles are mapped into the coverage
-        // texture, filled there and drawn. Frames are read back, so the time includes the GPU's.
+        // texture, filled there and drawn.
         using D3D11Renderer renderer = OffscreenRenderer.Create(OffscreenRenderer.Hardware);
         var points = new Point[3 * 62];
         for (int i = 0; i < 62; i++)
@@ -228,25 +222,12 @@ public sealed class PathRenderingTests
 
         for (int i = 0; i < 5; i++)
             Frame(i);
-        const int frames = 40;
+        const int frames = 10;
         long before = GC.GetAllocatedBytesForCurrentThread();
-        long start = Stopwatch.GetTimestamp();
         for (int i = 0; i < frames; i++)
             Frame(i);
-        double frame = (Stopwatch.GetTimestamp() - start) * 1e6 / Stopwatch.Frequency / frames;
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        TextTestSupport.AppendMeasurement($"direct3d: a {size} px path drawn at a new size every frame: {frame:F1} us per frame, read back");
         Assert.AreEqual(0L, allocated);
         Assert.IsTrue(pixels.AsSpan().IndexOfAnyExcept((byte)255) >= 0, "the path was drawn");
-    }
-
-    private static void SaveSample(Image image, string name)
-    {
-        // A binary PPM: the window is opaque, so the read-back values are the colours.
-        using var file = File.Create(Path.Combine(TextTestSupport.SamplesDirectory, "paths-" + name + ".ppm"));
-        byte[] header = System.Text.Encoding.ASCII.GetBytes("P6\n" + image.Width + " " + image.Height + "\n255\n");
-        file.Write(header);
-        for (int i = 0; i < image.Width * image.Height; i++)
-            file.Write(image.Bytes, i * 4, 3);
     }
 }

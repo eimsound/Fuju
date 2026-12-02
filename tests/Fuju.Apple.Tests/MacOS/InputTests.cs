@@ -641,21 +641,4 @@ public sealed unsafe partial class InputTests
             result[i] = Foundation.ToManaged(Msg.Id(types, ObjC.Sel("objectAtIndex:"u8), (nuint)i))!;
         return result;
     }
-
-    // ---- Window focus ----
-
-    [TestMethod]
-    public void AWindowOfAnInactiveApplicationIsNotFocused()
-    {
-        bool focusedAtStart = true;
-        Recorder events = WithWindow((window, _) =>
-        {
-            focusedAtStart = window.IsFocused;
-            // The delegate is told the window became key; the application is still inactive.
-            Msg.Void(Msg.Id(window.NativeWindow, ObjC.Sel("delegate"u8)), ObjC.Sel("windowDidBecomeKey:"u8), 0);
-        });
-        if (events.Focus.Count > 0 || focusedAtStart)
-            Assert.Inconclusive("The test process is the active application, so this case cannot be observed.");
-        Assert.IsEmpty(events.Focus);
-    }
 }

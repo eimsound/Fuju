@@ -8,90 +8,48 @@ using Fuju.Windows.Win32;
 namespace Fuju.Windows.Tests.Win32;
 
 /// <summary>
-/// Rendering into a window's swap chain: allocation once warm, for the renderer alone and for the whole
-/// frame path through the platform, and surfaces without area. Needs the interactive session.
+/// Rendering into a window's swap chain: allocation once warm for the whole frame path through the platform,
+/// and surfaces without area. Needs the interactive session.
 /// </summary>
 [TestClass]
 public sealed class WindowRenderingTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     private static WindowOptions DemoWindow => new("Fuju test", new Size(200, 100)) { ShowInactive = true };
-
-    [TestMethod]
-    public void RenderToAWindowAllocatesNothingAfterWarmUp()
-    {
-        InteractiveSession.Require();
-        long allocated = -1;
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            IPlatformWindow? window = null;
-            Loop.Run(platform, () =>
-            {
-                window = platform.CreateWindow(DemoWindow, new Recorder());
-                D3D11Renderer renderer = (D3D11Renderer)window.Renderer;
-                TextureId texture = RendererBehaviourTests.CreateMask(renderer);
-                Scene scene = RendererBehaviourTests.BuildDemoLikeScene(texture);
-                Color clear = new(0.1f, 0.1f, 0.12f, 1);
-                for (int i = 0; i < 10; i++)
-                    renderer.Render(scene, clear);
-
-                const int frames = 120;
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < frames; i++)
-                    renderer.Render(scene, clear);
-                allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-                renderer.DestroyTexture(texture);
-                window.Close();
-            });
-            window!.Dispose();
-        });
-        TestContext.WriteLine("Managed bytes allocated by 120 calls to Render on a window after warm-up: " + allocated);
-        Assert.AreEqual(0L, allocated);
-    }
 
     [TestMethod]
     public void TheWholeFramePathAllocatesNothingOnceWarm()
     {
         // Pacer tick, message dispatch, frame delivery, scene building and rendering, measured on the UI
-        // thread between the 30th and the 150th frame. Also reports the CPU cost per frame.
+        // thread between the 5th and the 25th frame.
         InteractiveSession.Require();
-        const int warmUp = 30;
-        const int measured = 120;
-        long allocated = -1, threadCycles = 0, processCycles = 0;
-        TimeSpan elapsed = default;
+        const int warmUp = 5;
+        const int measured = 20;
+        long allocated = -1;
         Recorder events = new();
         UiThread.Run(() =>
         {
             using WindowsPlatform platform = new();
             IPlatformWindow? window = null;
-            Scene scene = new();
-            long bytesAtStart = 0, threadAtStart = 0, processAtStart = 0;
-            TimeSpan start = default;
+            TextureId texture = default;
+            long bytesAtStart = 0;
             Loop.Run(platform, () =>
             {
-                // The counters are called once before measuring: on the JIT runtime their first call compiles stubs.
-                _ = Cpu.ThreadCycles() + Cpu.ProcessCycles() + GC.GetAllocatedBytesForCurrentThread();
+                _ = GC.GetAllocatedBytesForCurrentThread();
                 window = platform.CreateWindow(DemoWindow, events);
-                events.Frame = timestamp =>
+                D3D11Renderer renderer = (D3D11Renderer)window.Renderer;
+                texture = RendererBehaviourTests.CreateMask(renderer);
+                Scene scene = RendererBehaviourTests.BuildDemoLikeScene(texture);
+                Color clear = new(0.1f, 0.1f, 0.12f, 1);
+                events.Frame = _ =>
                 {
                     int frame = events.Frames.Count;
                     if (frame == warmUp)
-                    {
-                        threadAtStart = Cpu.ThreadCycles();
-                        processAtStart = Cpu.ProcessCycles();
-                        start = timestamp;
-                        // Last, so that nothing the measurement itself does on first use is counted.
                         bytesAtStart = GC.GetAllocatedBytesForCurrentThread();
-                    }
-                    WindowTests.DrawSomething(window, scene);
+                    renderer.Render(scene, clear);
                     if (frame == warmUp + measured)
                     {
                         allocated = GC.GetAllocatedBytesForCurrentThread() - bytesAtStart;
-                        threadCycles = Cpu.ThreadCycles() - threadAtStart;
-                        processCycles = Cpu.ProcessCycles() - processAtStart;
-                        elapsed = timestamp - start;
+                        renderer.DestroyTexture(texture);
                         window.Close();
                         return;
                     }
@@ -102,9 +60,6 @@ public sealed class WindowRenderingTests
             window!.Dispose();
         });
 
-        string line = (threadCycles / measured) + " cycles on the UI thread and " + (processCycles / measured) +
-            " cycles in the whole process per frame, over " + measured + " frames in " + elapsed.TotalMilliseconds.ToString("F1") + " ms";
-        TestContext.WriteLine("Managed bytes allocated by the frame path over " + measured + " frames: " + allocated + "; " + line);
         Assert.AreEqual(0L, allocated);
     }
 

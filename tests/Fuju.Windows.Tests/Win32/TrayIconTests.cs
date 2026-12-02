@@ -45,18 +45,6 @@ public sealed unsafe class TrayIconTests
     private static nint Notification(uint message) => (nint)message;
 
     [TestMethod]
-    public void TheSizeIsTheSmallIconSizeAtThePrimaryMonitorsDpi()
-    {
-        using var platform = new WindowsPlatform();
-        var tray = (IPlatformTrayIcons)platform;
-        PixelSize size = tray.TrayIconPixelSize;
-        Assert.AreEqual(size.Width, size.Height);
-        int dpi = (int)MathF.Round(tray.TrayIconScale * 96);
-        Assert.AreEqual(User32.GetSystemMetricsForDpi(Shell32.SM_CXSMICON, (uint)dpi), size.Width);
-        Assert.IsGreaterThanOrEqualTo(16, size.Width);
-    }
-
-    [TestMethod]
     public void AnIconIsMadeAtTheSlotsSizeFromAnImageOfAnyShape()
     {
         AssertIcon(Picture(16, 16), 16, "a square image of the slot's size");

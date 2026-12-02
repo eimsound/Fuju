@@ -1,7 +1,5 @@
-using System.Diagnostics;
 using Fuju.Graphics;
 using Fuju.Imaging;
-using Fuju.Windows.Direct3D;
 using Fuju.Windows.Imaging;
 using Fuju.Windows.Tests.Support;
 
@@ -286,64 +284,5 @@ public sealed class WicDecoderTests
             Assert.IsInstanceOfType<WicDecoder>(first);
             Assert.AreSame(first, second);
         });
-    }
-
-    private static double Median(List<double> values)
-    {
-        values.Sort();
-        return values[values.Count / 2];
-    }
-
-    private static double Time(Action action, int runs)
-    {
-        action();
-        var times = new List<double>();
-        for (int i = 0; i < runs; i++)
-        {
-            long start = Stopwatch.GetTimestamp();
-            action();
-            times.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-        }
-
-        return Median(times);
-    }
-
-    [TestMethod]
-    public void DecodeAndUploadTimings()
-    {
-        string runtime = System.Runtime.JitInfo.GetCompiledMethodCount() > 0 ? "JIT" : "Native AOT";
-        byte[] jpeg = WicEncoder.Encode(true, 4000, 3000, WicEncoder.Photo(4000, 3000, 3));
-        byte[] png = WicEncoder.Encode(false, 512, 512, WicEncoder.Photo(512, 512, 4));
-        TestContext.WriteLine("12 MP JPEG: " + jpeg.Length + " bytes; 512 px PNG: " + png.Length + " bytes");
-
-        DecodedImage? full = null, image512 = null;
-        double jpegFull = Time(() => full = Decoder.Decode(jpeg, default, CancellationToken.None), 5);
-        double jpeg1600 = Time(() => Decoder.Decode(jpeg, new PixelSize(1600, 1200), CancellationToken.None), 5);
-        double jpeg400 = Time(() => Decoder.Decode(jpeg, new PixelSize(400, 300), CancellationToken.None), 5);
-        double pngFull = Time(() => image512 = Decoder.Decode(png, default, CancellationToken.None), 9);
-        double jpegInfo = Time(() => Decoder.ReadInfo(jpeg), 9);
-        Assert.AreEqual(4000, full!.Width);
-        Assert.AreEqual(512, image512!.Width);
-
-        D3D11Renderer renderer = OffscreenRenderer.For(OffscreenRenderer.Hardware);
-        double upload12 = Time(() => Upload(renderer, full), 5);
-        double upload512 = Time(() => Upload(renderer, image512), 9);
-
-        string line = runtime + ": 12 MP JPEG decode full " + jpegFull.ToString("F1") + " ms, covering 1600x1200 " + jpeg1600.ToString("F1") +
-            " ms, covering 400x300 " + jpeg400.ToString("F1") + " ms, header " + jpegInfo.ToString("F2") + " ms; 512 px PNG decode " +
-            pngFull.ToString("F2") + " ms; upload (Bitmap + mipmapped texture + update) 12 MP " + upload12.ToString("F1") + " ms, 512 px " +
-            upload512.ToString("F2") + " ms";
-        TestContext.WriteLine(line);
-    }
-
-    private static void Upload(D3D11Renderer renderer, DecodedImage image)
-    {
-        using var bitmap = new Bitmap(image.Width, image.Height, image.Frames[0].Pixels);
-        TextureId texture = renderer.CreateTexture(new PixelSize(image.Width, image.Height), TextureFormat.Rgba8Premultiplied, renderer.SupportsMipmaps);
-        renderer.UpdateTexture(texture, 0, 0, image.Width, image.Height, image.Frames[0].Pixels);
-        var scene = new Scene();
-        scene.Finish();
-        renderer.RenderToPixels(scene, new PixelSize(1, 1), default, new byte[4]); // Generates the mipmaps and waits for the GPU.
-        renderer.DestroyTexture(texture);
     }
 }

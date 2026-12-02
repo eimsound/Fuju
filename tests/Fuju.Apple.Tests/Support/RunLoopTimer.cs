@@ -43,6 +43,54 @@ internal static unsafe partial class RunLoopTimer
         return scheduled;
     }
 
+    /// <summary>
+    /// Polls <paramref name="condition"/> on the main thread every <paramref name="pollSeconds"/> until it holds,
+    /// then invokes <paramref name="action"/> once. Disposing the result cancels polling.
+    /// </summary>
+    public static IDisposable When(Func<bool> condition, Action action, double pollSeconds = 0.01) =>
+        new Poll(condition, action, pollSeconds);
+
+    private sealed class Poll : IDisposable
+    {
+        private readonly Func<bool> _condition;
+        private readonly Action _action;
+        private readonly double _pollSeconds;
+        private IDisposable? _timer;
+        private bool _disposed;
+
+        public Poll(Func<bool> condition, Action action, double pollSeconds)
+        {
+            _condition = condition;
+            _action = action;
+            _pollSeconds = pollSeconds;
+            _timer = After(0, Tick);
+        }
+
+        private void Tick()
+        {
+            if (_disposed)
+                return;
+            _timer = null;
+            if (_condition())
+            {
+                _disposed = true;
+                _action();
+                return;
+            }
+
+            _timer = After(_pollSeconds, Tick);
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            _timer?.Dispose();
+            _timer = null;
+        }
+    }
+
     [UnmanagedCallersOnly]
     private static void Fire(nint timer, void* info)
     {

@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using Fuju.Apple.Interop;
 using Fuju.Apple.Typography;
 using Fuju.Apple.Typography.Interop;
@@ -85,27 +84,10 @@ internal sealed class CoverageImage(int width, int height)
             }
         }
     }
-
-    /// <summary>Writes a binary PGM, inverted so that ink is dark on a white background.</summary>
-    public void WritePgm(string path)
-    {
-        using var stream = File.Create(path);
-        stream.Write(Encoding.ASCII.GetBytes($"P5\n{Width} {Height}\n255\n"));
-        var inverted = new byte[Pixels.Length];
-        for (int i = 0; i < Pixels.Length; i++)
-        {
-            inverted[i] = (byte)(255 - Pixels[i]);
-        }
-
-        stream.Write(inverted);
-    }
 }
 
 internal static unsafe class TextTestSupport
 {
-    /// <summary>The directory for rendered samples: <c>artifacts/text-samples</c> in the repository.</summary>
-    public static string SamplesDirectory { get; } = FindSamplesDirectory();
-
     /// <summary>
     /// Rasterises every glyph of a shaped line and composites them following the documented placement
     /// convention: mask left at <c>floor(X) + Left</c> with <c>subpixelX = X - floor(X)</c>, mask top at the
@@ -153,25 +135,6 @@ internal static unsafe class TextTestSupport
         CF.Release(cfString);
         CF.Release(attributes);
         return image;
-    }
-
-    public static void AppendMeasurement(string line)
-    {
-        Console.WriteLine(line);
-    }
-
-    private static string FindSamplesDirectory()
-    {
-        string? dir = AppContext.BaseDirectory;
-        while (dir != null && !File.Exists(Path.Combine(dir, "Fuju.slnx")))
-        {
-            dir = Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar));
-        }
-
-        string root = dir == null ? Path.Combine(Path.GetTempPath(), "fuju") : Path.Combine(dir, "artifacts");
-        string samples = Path.Combine(root, "text-samples");
-        Directory.CreateDirectory(samples);
-        return samples;
     }
 }
 

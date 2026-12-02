@@ -156,11 +156,6 @@ public sealed class RasterizationTests
     }
 
     /// <summary>
-    /// DirectWrite produces no texture beyond about 2^19 pixels; such glyphs are rasterised smaller and scaled up.
-    /// The result must sit where a direct rendering would: compared with the largest size DirectWrite still renders
-    /// directly, scaled by the size ratio.
-    /// </summary>
-    /// <summary>
     /// The colour check is per glyph: a glyph of Segoe UI Emoji that is a plain outline (the digits, which emoji
     /// keycap sequences start with, and the regional indicator letters, which Windows draws in place of flags) is
     /// rasterised. This also shows that the check does not simply fail for every
@@ -237,9 +232,6 @@ public sealed class RasterizationTests
         {
             Assert.AreEqual(i, table[i]);
         }
-
-        using var text = new DirectWriteTextSystem();
-        TextTestSupport.AppendMeasurement($"system rendering parameters: gamma {text.Rendering.Gamma}, grayscale enhanced contrast {text.Rendering.GrayscaleEnhancedContrast}; coverage 128 -> {text.Rendering.Correct[128]}");
     }
 
     /// <summary>
@@ -293,8 +285,6 @@ public sealed class RasterizationTests
 
             CoverageImage composed = TextTestSupport.ComposeLine(text, line, c.Size, c.Scale, c.OriginX, baseline, width, height);
             CoverageImage reference = TextTestSupport.DrawReference(text, c.Text, font, c.Size, c.Scale, c.OriginX, baseline, width, height);
-            composed.WritePgm(Path.Combine(TextTestSupport.SamplesDirectory, $"line-{c.Name}.pgm"));
-            reference.WritePgm(Path.Combine(TextTestSupport.SamplesDirectory, $"line-{c.Name}-directwrite.pgm"));
 
             int singleMaxError = 0, overlapPixels = 0, overlapMaxError = 0, roundedPixels = 0, roundedMaxError = 0;
             long roundedInk = 0, roundedReferenceInk = 0;
@@ -327,33 +317,10 @@ public sealed class RasterizationTests
                 Assert.IsTrue(ours >= (directWrite * 0.6) - 2 && ours <= unionBound + 2, $"{c.Name}: overlap pixel {i % width},{i / width}: {ours} vs DirectWrite {directWrite} with {layers} layers");
             }
 
-            TextTestSupport.AppendMeasurement(
-                $"composite {c.Name}: {width}x{height}, {line.Glyphs.Length} glyphs, max error {singleMaxError} where one glyph has ink, " +
-                $"{overlapPixels} pixels where glyph inks overlap (max difference {overlapMaxError}), " +
-                $"{roundedPixels} pixels near vertically rounded glyphs (max difference {roundedMaxError}, ink {roundedInk} vs {roundedReferenceInk}), " +
-                $"ink {composed.Ink} vs {reference.Ink}");
             Assert.IsTrue(reference.Ink > 1000, $"{c.Name}: the reference has no ink.");
             Assert.AreEqual(roundedReferenceInk, roundedInk, (roundedReferenceInk * 0.02) + 255, $"{c.Name}: a rounded glyph lost or gained ink");
             Assert.IsTrue(singleMaxError <= 1, $"{c.Name}: max error {singleMaxError} where one glyph has ink");
             Assert.IsTrue(overlapPixels * 100 < composed.Pixels.Length, $"{c.Name}: {overlapPixels} overlap pixels is implausibly many");
-        }
-    }
-
-    /// <summary>A few glyph masks and lines written as PGM samples, for inspection.</summary>
-    [TestMethod]
-    public void WriteSampleImages()
-    {
-        using var text = new DirectWriteTextSystem();
-        const string str = "Fuju 浮具 — Hello, World! שלום مرحبا";
-        foreach (float scale in (float[])[1, 2])
-        {
-            ShapedLine line = text.ShapeLine(str, default, 18);
-            int width = (int)Math.Ceiling((line.Width + 8) * scale);
-            int height = (int)Math.Ceiling((line.Ascent + line.Descent + 8) * scale);
-            CoverageImage image = TextTestSupport.ComposeLine(text, line, 18, scale, 4 * scale, (int)Math.Round((line.Ascent + 4) * scale), width, height);
-            string path = Path.Combine(TextTestSupport.SamplesDirectory, $"sample-system-18px-x{scale}.pgm");
-            image.WritePgm(path);
-            Assert.IsTrue(File.Exists(path) && image.Ink > 1000);
         }
     }
 

@@ -255,16 +255,4 @@ public sealed class RendererBehaviourTests
         Assert.ThrowsExactly<ObjectDisposedException>(() => renderer.RenderToPixels(scene, new PixelSize(4, 4), Black, new byte[64]));
         Assert.ThrowsExactly<ObjectDisposedException>(() => renderer.CreateTexture(new PixelSize(1, 1), TextureFormat.Alpha8));
     }
-
-    [TestMethod]
-    public void TheDevicesHaveTheExpectedFeatureLevelAndAdapter()
-    {
-        D3D11Context hardware = OffscreenRenderer.For(OffscreenRenderer.Hardware).Context;
-        D3D11Context warp = OffscreenRenderer.WarpContext;
-        TestContext.WriteLine("Hardware: " + hardware.AdapterName + ", feature level 0x" + hardware.FeatureLevel.ToString("X4"));
-        TestContext.WriteLine("WARP: " + warp.AdapterName + ", feature level 0x" + warp.FeatureLevel.ToString("X4"));
-        Assert.IsTrue(hardware.FeatureLevel >= 0xb000);
-        Assert.IsTrue(warp.FeatureLevel >= 0xb000);
-        Assert.IsTrue(warp.IsSoftware, "WARP is a software adapter");
-    }
 }

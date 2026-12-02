@@ -9,8 +9,7 @@ namespace Fuju.Windows.Tests.Support;
 /// <remarks>
 /// A process started over SSH runs in session 0, on a non-interactive window station: a Direct3D device
 /// works there, but no swap chain can be created and nothing is visible. Tests that need a real window
-/// call <see cref="Require"/> and are reported as inconclusive there; they need the test application to run in the
-/// logged-on user's desktop session.
+/// call <see cref="Require"/> and fail unless run in the logged-on user's desktop session.
 /// </remarks>
 internal static unsafe partial class InteractiveSession
 {
@@ -37,12 +36,12 @@ internal static unsafe partial class InteractiveSession
     /// <summary>Whether windows can be shown and presented to.</summary>
     public static bool IsInteractive => SessionId != 0 && string.Equals(WindowStation, "WinSta0", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Reports the test as inconclusive unless it runs in the interactive session.</summary>
+    /// <summary>Fails loudly unless the test runs in the interactive session.</summary>
     public static void Require()
     {
         if (!IsInteractive)
         {
-            Assert.Inconclusive("Needs the interactive desktop session (this process runs in session " + SessionId +
+            Assert.Fail("Needs the interactive desktop session (this process runs in session " + SessionId +
                 ", window station " + WindowStation + ", where no swap chain can be created); run the tests in the logged-on user's desktop session.");
         }
     }

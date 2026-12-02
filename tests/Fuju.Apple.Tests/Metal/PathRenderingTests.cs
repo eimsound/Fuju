@@ -1,11 +1,7 @@
-using System.Diagnostics;
 using Fuju.Apple.Metal;
 using Fuju.Apple.Tests.EndToEnd;
 using Fuju.Apple.Tests.Support;
-using Fuju.Apple.Tests.Typography;
 using Fuju.Graphics;
-using Fuju.Typography;
-using Fuju.Typography.Rasterization;
 using static Fuju.UI;
 
 namespace Fuju.Apple.Tests.Metal;
@@ -19,8 +15,6 @@ namespace Fuju.Apple.Tests.Metal;
 [TestClass]
 public sealed class PathRenderingTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     private static readonly Color Ink = Color.Rgb(0, 0, 0);
     private static readonly Color Red = Color.Rgb(255, 0, 0);
     private static readonly Color Blue = Color.Rgb(0, 0, 255);
@@ -94,9 +88,7 @@ public sealed class PathRenderingTests
     public void EveryGlyphIsDrawnAsTheSoftwareRendererDrawsItAtEverySize(float scale)
     {
         var size = new Size(AllGlyphs.Length * 36 + 8, 4 + 16 + 20 + 24 + 36 + 4);
-        SaveSample(RenderWindow(GlyphSheet, scale, size), "glyphs-x" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        int worst = AssertMatchesSoftware(GlyphSheet, scale, size, "scale " + scale);
-        TestContext.WriteLine($"Scale {scale}: {AllGlyphs.Length * Sizes.Length} icons within {worst} of the software renderer");
+        AssertMatchesSoftware(GlyphSheet, scale, size, "scale " + scale);
     }
 
     [TestMethod]
@@ -183,10 +175,10 @@ public sealed class PathRenderingTests
     [DataRow(64)]
     [DataRow(256)]
     [DataRow(1024)]
-    public void APathDrawnAtANewSizeEveryFrameAllocatesNothingAndIsTimed(int size)
+    public void APathDrawnAtANewSizeEveryFrameAllocatesNothing(int size)
     {
         // A path drawn at a new size every frame, as an animated one is: its triangles are mapped into the coverage
-        // texture, filled there and drawn. Frames are read back, so the time includes the GPU's.
+        // texture, filled there and drawn.
         using MetalRenderer renderer = MetalRenderer.CreateOffscreen();
         var points = new Point[3 * 62];
         for (int i = 0; i < 62; i++)
@@ -216,22 +208,12 @@ public sealed class PathRenderingTests
 
         for (int i = 0; i < 5; i++)
             Frame(i);
-        const int frames = 40;
+        const int frames = 10;
         long before = GC.GetAllocatedBytesForCurrentThread();
-        long start = Stopwatch.GetTimestamp();
         for (int i = 0; i < frames; i++)
             Frame(i);
-        double frame = (Stopwatch.GetTimestamp() - start) * 1e6 / Stopwatch.Frequency / frames;
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        TextTestSupport.AppendMeasurement($"metal: a {size} px path drawn at a new size every frame: {frame:F1} us per frame, read back");
         Assert.AreEqual(0L, allocated);
         Assert.IsTrue(pixels.AsSpan().IndexOfAnyExcept((byte)255) >= 0, "the path was drawn");
-    }
-
-    private static void SaveSample(Image image, string name)
-    {
-        // Straight alpha for the file: the window is opaque, so the read-back values are the colours.
-        System.IO.File.WriteAllBytes(Path.Combine(TextTestSupport.SamplesDirectory, "paths-" + name + ".png"),
-            Png.Encode(image.Width, image.Height, image.Bytes));
     }
 }

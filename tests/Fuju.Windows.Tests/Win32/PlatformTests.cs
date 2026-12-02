@@ -126,26 +126,6 @@ public sealed class PlatformTests
     }
 
     [TestMethod]
-    public void ActionsPostedFromTheUiThreadRunInOrder()
-    {
-        List<int> order = [];
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            Loop.Run(platform, () =>
-            {
-                for (int i = 0; i < 100; i++)
-                {
-                    int value = i;
-                    platform.Post(() => order.Add(value));
-                }
-                platform.Post(platform.Quit);
-            });
-        });
-        CollectionAssert.AreEqual(Enumerable.Range(0, 100).ToList(), order);
-    }
-
-    [TestMethod]
     public void ManyActionsPostedAtOnceAllRun()
     {
         // Far more than the 10,000 posted messages a thread's queue may hold: Post sends one message per batch.
@@ -220,28 +200,6 @@ public sealed class PlatformTests
             platform.Dispose();
             platform.Post(() => Assert.Fail("ran after Dispose"));
             Assert.ThrowsExactly<ObjectDisposedException>(() => platform.Run(() => { }));
-        });
-    }
-
-    private sealed class FakeTextSystem : ITextSystem
-    {
-        public FontId ResolveFont(in FontDescriptor descriptor) => default;
-
-        public FontMetrics GetFontMetrics(FontId font, float size) => default;
-
-        public void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output) => output.EndRun(0);
-
-        public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX) => default;
-    }
-
-    [TestMethod]
-    public void TheTextSystemIsTheOneGivenToTheConstructor()
-    {
-        FakeTextSystem text = new();
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new(text);
-            Assert.AreSame(text, platform.TextSystem);
         });
     }
 

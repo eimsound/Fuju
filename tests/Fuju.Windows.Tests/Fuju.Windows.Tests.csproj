@@ -24,9 +24,10 @@
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- The decoder tests' shared image corpus (tools/images/make-corpus.sh). -->
+  <!-- The decoder tests' shared image corpus (tools/images/make-corpus.sh) and UI Automation helper script. -->
   <ItemGroup>
     <None Include="../data/images/**" Link="data/images/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="Accessibility/uia-check.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Import Project="../../src/Fuju.Windows/build/Fuju.Windows.targets" />

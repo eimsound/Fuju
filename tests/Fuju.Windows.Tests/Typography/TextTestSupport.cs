@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using Fuju.Typography;
 using Fuju.Windows.Interop;
 using Fuju.Windows.Typography;
@@ -88,30 +87,10 @@ internal sealed class CoverageImage(int width, int height)
 
     public void Composite(in GlyphBitmap bitmap, int left, int top, bool rounded = false) =>
         Composite(bitmap.Coverage, bitmap.Width, bitmap.Height, left, top, rounded);
-
-    /// <summary>Writes a binary PGM, inverted so that ink is dark on a white background.</summary>
-    public void WritePgm(string path)
-    {
-        using var stream = File.Create(path);
-        stream.Write(Encoding.ASCII.GetBytes($"P5\n{Width} {Height}\n255\n"));
-        var inverted = new byte[Pixels.Length];
-        for (int i = 0; i < Pixels.Length; i++)
-        {
-            inverted[i] = (byte)(255 - Pixels[i]);
-        }
-
-        stream.Write(inverted);
-    }
 }
 
 internal static unsafe class TextTestSupport
 {
-    /// <summary>The repository root on the machine running the tests (the directory holding <c>Fuju.Windows.slnx</c>).</summary>
-    public static string? RepositoryRoot { get; } = FindRepositoryRoot();
-
-    /// <summary>The directory for rendered samples: <c>artifacts/text-samples</c> in the repository.</summary>
-    public static string SamplesDirectory { get; } = CreateSamplesDirectory();
-
     /// <summary>
     /// Rasterises every glyph of a shaped line and composites them following the documented placement
     /// convention: mask left at <c>floor(X) + Left</c> with <c>subpixelX = X - floor(X)</c>, mask top at the
@@ -245,11 +224,6 @@ internal static unsafe class TextTestSupport
         return metrics;
     }
 
-    public static void AppendMeasurement(string line)
-    {
-        Console.WriteLine(line);
-    }
-
     public static int[] Clusters(ShapedLine line)
     {
         var clusters = new int[line.Glyphs.Length];
@@ -259,25 +233,6 @@ internal static unsafe class TextTestSupport
         }
 
         return clusters;
-    }
-
-    private static string? FindRepositoryRoot()
-    {
-        string? dir = AppContext.BaseDirectory;
-        while (dir != null && !File.Exists(Path.Combine(dir, "Fuju.Windows.slnx")))
-        {
-            dir = Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar));
-        }
-
-        return dir;
-    }
-
-    private static string CreateSamplesDirectory()
-    {
-        string root = RepositoryRoot == null ? Path.Combine(Path.GetTempPath(), "fuju") : Path.Combine(RepositoryRoot, "artifacts");
-        string samples = Path.Combine(root, "text-samples");
-        Directory.CreateDirectory(samples);
-        return samples;
     }
 
     /// <summary>A glyph run as DirectWrite reported it, copied out of the callback, with a reference on its face.</summary>

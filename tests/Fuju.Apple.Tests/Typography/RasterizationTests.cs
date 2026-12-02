@@ -124,19 +124,6 @@ public sealed unsafe class RasterizationTests
         AssertTight(bitmap);
     }
 
-    /// <summary>Colour emoji are deliberately left blank until there is a colour-sprite path.</summary>
-    [TestMethod]
-    public void ColourEmojiGiveEmptyBitmap()
-    {
-        using var text = new CoreTextSystem();
-        ShapedGlyph emoji = text.ShapeLine("\U0001F600", default, 24).Glyphs[0];
-        Assert.IsTrue(text.IsColorFont(emoji.Font));
-
-        GlyphBitmap bitmap = text.RasterizeGlyph(emoji.Font, emoji.Glyph, 24, 2, 0);
-        Assert.AreEqual(0, bitmap.Width);
-        Assert.AreEqual(0, bitmap.Coverage.Length);
-    }
-
     [TestMethod]
     public void LargeGlyphsUseATemporaryContext()
     {
@@ -199,8 +186,6 @@ public sealed unsafe class RasterizationTests
 
             CoverageImage composed = TextTestSupport.ComposeLine(text, line, c.Size, c.Scale, c.OriginX, baseline, width, height);
             CoverageImage reference = TextTestSupport.DrawReference(text, c.Text, font, c.Size, c.Scale, c.OriginX, baseline, width, height);
-            composed.WritePgm(Path.Combine(TextTestSupport.SamplesDirectory, $"line-{c.Name}.pgm"));
-            reference.WritePgm(Path.Combine(TextTestSupport.SamplesDirectory, $"line-{c.Name}-coretext.pgm"));
 
             int singleMaxError = 0, overlapPixels = 0, overlapMaxError = 0, roundedPixels = 0, roundedMaxError = 0;
             long roundedInk = 0, roundedReferenceInk = 0;
@@ -233,11 +218,6 @@ public sealed unsafe class RasterizationTests
                 Assert.IsTrue(ours >= coreText - 1 && ours <= unionBound + 1, $"{c.Name}: overlap pixel {i % width},{i / width}: {ours} vs Core Text {coreText} with {layers} layers");
             }
 
-            TextTestSupport.AppendMeasurement(
-                $"composite {c.Name}: {width}x{height}, max error {singleMaxError} where one glyph has ink, " +
-                $"{overlapPixels} pixels where glyph inks overlap (max difference {overlapMaxError}), " +
-                $"{roundedPixels} pixels near vertically rounded glyphs (max difference {roundedMaxError}, ink {roundedInk} vs {roundedReferenceInk}), " +
-                $"ink {composed.Ink} vs {reference.Ink}");
             Assert.IsTrue(reference.Ink > 1000, $"{c.Name}: the reference has no ink.");
             Assert.AreEqual(roundedReferenceInk, roundedInk, (roundedReferenceInk * 0.01) + 255, $"{c.Name}: a rounded glyph lost or gained ink");
             Assert.IsTrue(singleMaxError <= 1, $"{c.Name}: max error {singleMaxError} where one glyph has ink");

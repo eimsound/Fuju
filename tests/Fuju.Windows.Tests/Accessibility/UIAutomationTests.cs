@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using CounterFixture;
 using Fuju.Testing;
@@ -27,8 +26,8 @@ public sealed unsafe class UIAutomationTests
         return User32.DefWindowProcW(window, message, wParam, lParam);
     }
 
-    private static string Script([CallerFilePath] string path = "") =>
-        System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, "uia-check.ps1"));
+    private static string Script() =>
+        Path.Combine(AppContext.BaseDirectory, "Accessibility", "uia-check.ps1");
 
     [TestMethod]
     public void UIAutomationReadsMenusTablesAndTreesAndFollowsUpdates()
@@ -78,8 +77,7 @@ public sealed unsafe class UIAutomationTests
     private static string RunClient(UITest ui, string actions, bool deliver)
     {
         string script = Script();
-        if (!File.Exists(script))
-            Assert.Inconclusive("The UI Automation script is not where the source says: " + script);
+        Assert.IsTrue(File.Exists(script), "The UI Automation script is missing: " + script);
         Fuju.Platform.AccessibilityTree tree = ui.Window.Accessibility!.Tree;
         fixed (char* name = "FujuUIAutomationTest")
         fixed (char* title = "Test")

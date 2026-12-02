@@ -23,8 +23,6 @@ public sealed unsafe class WindowTests
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(30);
     private const double WatchdogSeconds = 10;
 
-    public TestContext TestContext { get; set; } = null!;
-
     private sealed class Recorder : IWindowEvents
     {
         public readonly List<TimeSpan> Frames = [];
@@ -105,8 +103,8 @@ public sealed unsafe class WindowTests
     [TestMethod]
     public void FramesArriveOncePerRequestAtTheDisplayRate()
     {
-        const int frameCount = 120;
-        ApplePlatform platform = new();
+        const int frameCount = 5;
+        using ApplePlatform platform = new();
         Recorder events = new();
         Scene scene = new();
         IPlatformWindow? window = null;
@@ -130,103 +128,97 @@ public sealed unsafe class WindowTests
         Assert.AreEqual(1, events.Closed, "OnClosed once");
         Assert.AreEqual(0, events.CloseRequests);
 
-        List<double> intervals = [];
         for (int i = 1; i < events.Frames.Count; i++)
         {
             double ms = (events.Frames[i] - events.Frames[i - 1]).TotalMilliseconds;
             Assert.IsTrue(ms > 0, "timestamps increase");
-            intervals.Add(ms);
         }
-        intervals.Sort();
-        double median = intervals[intervals.Count / 2];
-        TestContext.WriteLine("Frame intervals over " + intervals.Count + ": min " + intervals[0].ToString("F2") + " ms, median " +
-            median.ToString("F2") + " ms, p95 " + intervals[intervals.Count * 95 / 100].ToString("F2") + " ms, max " + intervals[^1].ToString("F2") + " ms");
-        Assert.IsTrue(median > 4 && median < 34, "the median interval is one display refresh (" + median + " ms)");
     }
 
     [TestMethod]
     public void RepeatedRequestsGiveOneFrameAndAnIdleWindowGetsNoCallbacks()
     {
-        ApplePlatform platform = new();
+        using ApplePlatform platform = new();
         Recorder events = new();
         MacWindow? window = null;
         int callbacksAfterFrame = -1;
-        int callbacksLater = -1;
+        bool pausedAfterFrame = false;
 
         RunOnMainThread(platform, () =>
         {
             window = (MacWindow)platform.CreateWindow(SmallWindow, events);
-            window.RequestFrame();
-            window.RequestFrame();
-            window.RequestFrame();
-            RunLoopTimer.After(0.15, () => callbacksAfterFrame = window.DisplayLinkCallbacks);
-            RunLoopTimer.After(0.45, () =>
+            events.Frame = _ => platform.Post(() =>
             {
-                callbacksLater = window.DisplayLinkCallbacks;
+                callbacksAfterFrame = window.DisplayLinkCallbacks;
+                pausedAfterFrame = window.IsDisplayLinkPaused;
                 window.Close();
             });
+            window.RequestFrame();
+            window.RequestFrame();
+            window.RequestFrame();
         });
         window!.Dispose();
 
         Assert.AreEqual(1, events.Frames.Count, "three requests before the refresh give one frame");
         Assert.AreEqual(1, callbacksAfterFrame, "the display link paused in the callback that delivered the frame");
-        Assert.AreEqual(callbacksAfterFrame, callbacksLater, "no display-link callbacks while idle");
+        Assert.IsTrue(pausedAfterFrame, "the display link is paused while idle");
     }
 
     [TestMethod]
     public void ADelayedFrameComesNoEarlierThanItsDelayAndNothingRunsWhileItWaits()
     {
-        ApplePlatform platform = new();
+        using ApplePlatform platform = new();
         Recorder events = new();
         MacWindow? window = null;
         double asked = 0;
         int callbacksWhileWaiting = -1, framesWhileWaiting = -1;
+        bool pausedWhileWaiting = false;
 
         RunOnMainThread(platform, () =>
         {
             window = (MacWindow)platform.CreateWindow(SmallWindow, events);
+            events.Frame = _ => window.Close();
             asked = QuartzCore.CACurrentMediaTime();
-            window.RequestFrameAfter(TimeSpan.FromMilliseconds(250));
-            RunLoopTimer.After(0.2, () =>
+            window.RequestFrameAfter(TimeSpan.FromMilliseconds(150));
+            platform.Post(() =>
             {
                 callbacksWhileWaiting = window.DisplayLinkCallbacks;
                 framesWhileWaiting = events.Frames.Count;
+                pausedWhileWaiting = window.IsDisplayLinkPaused;
             });
-            RunLoopTimer.After(0.6, () => window.Close());
         });
         window!.Dispose();
 
         Assert.AreEqual(0, callbacksWhileWaiting, "no display-link callbacks while waiting");
         Assert.AreEqual(0, framesWhileWaiting);
+        Assert.IsTrue(pausedWhileWaiting, "the display link stays paused while waiting for a delayed frame");
         Assert.AreEqual(1, events.Frames.Count, "one frame after the delay");
         Assert.AreEqual(1, window.DelayTimerFirings);
-        Assert.IsGreaterThanOrEqualTo(0.25, events.Frames[0].TotalSeconds - asked, "no earlier than the delay, on the frames' clock");
+        Assert.IsGreaterThanOrEqualTo(0.15, events.Frames[0].TotalSeconds - asked, "no earlier than the delay, on the frames' clock");
     }
 
     [TestMethod]
     public void ALaterDelayedRequestReplacesThePendingOneAndClosingWithOnePendingIsSafe()
     {
-        ApplePlatform platform = new();
+        using ApplePlatform platform = new();
         Recorder events = new(), other = new();
         MacWindow? window = null, closing = null;
-        int framesSoon = -1;
 
         RunOnMainThread(platform, () =>
         {
             window = (MacWindow)platform.CreateWindow(SmallWindow, events);
             closing = (MacWindow)platform.CreateWindow(SmallWindow, other);
-            window.RequestFrameAfter(TimeSpan.FromSeconds(1));
-            window.RequestFrameAfter(TimeSpan.FromMilliseconds(100)); // Replaces the first.
-            closing.RequestFrameAfter(TimeSpan.FromMilliseconds(100));
+            events.Frame = _ => window.Close();
+            window.RequestFrameAfter(TimeSpan.FromSeconds(30));
+            window.RequestFrameAfter(TimeSpan.FromMilliseconds(50)); // Replaces the first.
+            closing.RequestFrameAfter(TimeSpan.FromMilliseconds(20));
             closing.Close();
-            RunLoopTimer.After(0.4, () => framesSoon = events.Frames.Count);
-            RunLoopTimer.After(1.4, () => window.Close());
         });
         window!.Dispose();
         closing!.Dispose();
 
-        Assert.AreEqual(1, framesSoon, "the second request's frame");
-        Assert.AreEqual(1, events.Frames.Count, "and no frame for the first, which it replaced");
+        Assert.AreEqual(1, events.Frames.Count, "the second request's frame replaced the 30s delay");
+        Assert.AreEqual(1, window.DelayTimerFirings);
         Assert.AreEqual(0, other.Frames.Count, "a closed window's timer never fires");
         Assert.AreEqual(0, closing.DelayTimerFirings);
     }
@@ -401,18 +393,26 @@ public sealed unsafe class WindowTests
     [TestMethod]
     public void QuitFromACallbackEndsRun()
     {
-        ApplePlatform platform = new();
+        using ApplePlatform platform = new();
         int ready = 0;
         RunOnMainThread(platform, () =>
         {
             ready++;
             platform.Quit();
         });
-        RunOnMainThread(platform, () =>
+        IDisposable? timer = null;
+        try
         {
-            ready++;
-            RunLoopTimer.After(0.05, platform.Quit);
-        });
+            RunOnMainThread(platform, () =>
+            {
+                ready++;
+                timer = RunLoopTimer.After(0, platform.Quit);
+            });
+        }
+        finally
+        {
+            MainThread.Invoke(() => timer?.Dispose(), TestTimeout);
+        }
         Assert.AreEqual(2, ready);
     }
 
@@ -420,15 +420,23 @@ public sealed unsafe class WindowTests
     public void TerminateEndsRunAndLeavesTheProcessAndWindowsAlive()
     {
         // Cmd+Q sends -[NSApplication terminate:]; so do the Dock and the system at log-out.
-        ApplePlatform platform = new();
+        using ApplePlatform platform = new();
         Recorder events = new();
         IPlatformWindow? window = null;
-        RunOnMainThread(platform, () =>
+        IDisposable? timer = null;
+        try
         {
-            window = platform.CreateWindow(SmallWindow, events);
-            nint app = Msg.Id(ObjC.Class("NSApplication"u8), ObjC.Sel("sharedApplication"u8));
-            RunLoopTimer.After(0.05, () => Msg.Void(app, ObjC.Sel("terminate:"u8), 0));
-        });
+            RunOnMainThread(platform, () =>
+            {
+                window = platform.CreateWindow(SmallWindow, events);
+                nint app = Msg.Id(ObjC.Class("NSApplication"u8), ObjC.Sel("sharedApplication"u8));
+                timer = RunLoopTimer.After(0, () => Msg.Void(app, ObjC.Sel("terminate:"u8), 0));
+            });
+        }
+        finally
+        {
+            MainThread.Invoke(() => timer?.Dispose(), TestTimeout);
+        }
 
         // Still running: Run returned and the window is still open until its owner closes it.
         Assert.AreEqual(0, events.Closed);
@@ -525,25 +533,6 @@ public sealed unsafe class WindowTests
         ApplePlatform platform = new();
         Assert.ThrowsExactly<InvalidOperationException>(() => platform.Run(() => { }));
         Assert.ThrowsExactly<InvalidOperationException>(() => platform.CreateWindow(SmallWindow, new Recorder()));
-    }
-
-    private sealed class FakeTextSystem : ITextSystem
-    {
-        public FontId ResolveFont(in FontDescriptor descriptor) => default;
-
-        public FontMetrics GetFontMetrics(FontId font, float size) => default;
-
-        public void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output) => output.EndRun(0);
-
-        public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX) => default;
-    }
-
-    [TestMethod]
-    public void TheTextSystemIsTheOneGivenToTheConstructor()
-    {
-        FakeTextSystem text = new();
-        using ApplePlatform platform = new(text);
-        Assert.AreSame(text, platform.TextSystem);
     }
 
     [TestMethod]

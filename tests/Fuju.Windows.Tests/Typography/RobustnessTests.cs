@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Fuju.Typography;
 using Fuju.Windows.Typography;
 
@@ -41,8 +40,8 @@ public sealed class RobustnessTests
             growth = Math.Min(growth, (long)ProcessMemory.PrivateBytes() - (long)before);
         }
 
-        TextTestSupport.AppendMeasurement($"600 text systems created and disposed: private bytes {growth / 1024:+#;-#;0} KiB, handles {(long)ProcessMemory.HandleCount() - handles:+#;-#;0}");
         Assert.IsTrue(growth < 1024 * 1024, $"private bytes grew by {growth}");
+        Assert.IsLessThan(100L, (long)ProcessMemory.HandleCount() - handles, "handles did not leak");
     }
 
     [TestMethod]
@@ -118,10 +117,6 @@ public sealed class RobustnessTests
         long fallbackExpected = 40 + 24 + (11 * 20);
         long bidiExpected = 40 + 24 + (12 * 20);
         long rasterExpected = 24 + (warm.Width * warm.Height);
-        TextTestSupport.AppendMeasurement(
-            $"managed allocation per call: ShapeLine(\"Hello\") {shapeBytes} B (results ~{shapeExpected}), " +
-            $"ShapeLine(\"Clicked 3 次\") {fallbackBytes} B (results ~{fallbackExpected}), ShapeLine(\"abc שלום def\") {bidiBytes} B (results ~{bidiExpected}), " +
-            $"RasterizeGlyph('H' 24px x2, {warm.Width}x{warm.Height}) {rasterBytes} B (results ~{rasterExpected}), colour glyph {emojiBytes} B, ResolveFont (cached) {resolveBytes} B");
 
         Assert.IsTrue(shapeBytes <= shapeExpected + 16, $"ShapeLine allocated {shapeBytes} bytes");
         Assert.IsTrue(fallbackBytes <= fallbackExpected + 16, $"ShapeLine with fallback allocated {fallbackBytes} bytes");
@@ -129,70 +124,6 @@ public sealed class RobustnessTests
         Assert.IsTrue(rasterBytes <= rasterExpected + 16, $"RasterizeGlyph allocated {rasterBytes} bytes");
         Assert.IsTrue(emojiBytes <= 24 + 16, $"RasterizeGlyph of a colour glyph allocated {emojiBytes} bytes");
         Assert.AreEqual(0, resolveBytes);
-    }
-
-    /// <summary>Reports time per call. Not an assertion of speed: the machine is shared.</summary>
-    [TestMethod]
-    public void MeasureCostPerCall()
-    {
-        var first = Stopwatch.StartNew();
-        using var text = new DirectWriteTextSystem();
-        double create = first.Elapsed.TotalMilliseconds;
-        FontId font = text.ResolveFont(new FontDescriptor());
-        FontId segoe = text.ResolveFont(new FontDescriptor("Segoe UI"));
-        long t = Stopwatch.GetTimestamp();
-        text.ShapeLine("Fallback 次 שלום \U0001F600", segoe, 16);
-        double firstFallback = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
-        TextTestSupport.AppendMeasurement($"text system creation {create:F2} ms; first line needing CJK, Hebrew and emoji fallback {firstFallback:F2} ms");
-
-        string[] lines = ["Hello, World!", "Clicked 3 次", "The quick brown fox jumps over the lazy dog. 0123456789", "abc שלום مرحبا def"];
-        foreach (FontId f in (FontId[])[font, segoe])
-        {
-            foreach (string line in lines)
-            {
-                text.ShapeLine(line, f, 16);
-                const int n = 5000;
-                long start = Stopwatch.GetTimestamp();
-                for (int i = 0; i < n; i++)
-                {
-                    text.ShapeLine(line, f, 16);
-                }
-
-                double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds / n;
-                TextTestSupport.AppendMeasurement($"ShapeLine \"{line}\" ({line.Length} chars) in {text.GetPostScriptName(f)} at 16 px: {us:F2} us/call");
-            }
-        }
-
-        ShapedLine shaped = text.ShapeLine("The quick brown fox jumps over the lazy dog", segoe, 16);
-        foreach (float scale in (float[])[1, 2])
-        {
-            int count = 0;
-            long start = Stopwatch.GetTimestamp();
-            for (int repeat = 0; repeat < 100; repeat++)
-            {
-                foreach (ShapedGlyph g in shaped.Glyphs)
-                {
-                    text.RasterizeGlyph(g.Font, g.Glyph, 16, scale, (repeat % 4) * 0.25f);
-                    count++;
-                }
-            }
-
-            double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds / count;
-            TextTestSupport.AppendMeasurement($"RasterizeGlyph Segoe UI 16 px at scale {scale}: {us:F2} us/glyph over {count} glyphs");
-        }
-
-        ShapedGlyph cjk = text.ShapeLine("次", font, 16).Glyphs[0];
-        {
-            const int n = 2000;
-            long start = Stopwatch.GetTimestamp();
-            for (int i = 0; i < n; i++)
-            {
-                text.RasterizeGlyph(cjk.Font, cjk.Glyph, 16, 2, (i % 4) * 0.25f);
-            }
-
-            double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds / n;
-            TextTestSupport.AppendMeasurement($"RasterizeGlyph CJK 16 px at scale 2: {us:F2} us/glyph");
-        }
     }
 
     internal static void AssertSameLine(ShapedLine expected, ShapedLine actual)

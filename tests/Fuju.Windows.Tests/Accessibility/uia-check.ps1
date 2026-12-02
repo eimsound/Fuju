@@ -1,16 +1,8 @@
 # Reads a Fuju application's window back through UI Automation, Microsoft's own managed client (Windows
-# PowerShell 5.1's UIAutomationClient), as an assistive technology does: starts the executable, waits for its
-# window, prints the control view of the UI Automation tree (control type, name, value, toggle and range state,
-# bounding rectangle), optionally invokes elements by name, prints the tree again and closes the program.
-# UIAutomationTests runs it with -Handle, which reads an existing window (a test's hidden window) and closes nothing;
-# with -Exe it starts a program, in the interactive desktop session, where its window can be shown:
-#
-#   powershell -NoProfile -File uia-check.ps1 -Exe Counter.exe -Invoke "+","+"
+# PowerShell 5.1's UIAutomationClient), as an assistive technology does.
 param(
-    [string]$Exe,
-    [long]$Handle = 0,
+    [long]$Handle,
     [string[]]$Invoke = @(),
-    [string[]]$Toggle = @(),
     [string[]]$Expand = @(),
     [int]$Depth = 12
 )
@@ -55,47 +47,41 @@ function Find($root, $name) {
     return $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
 }
 
-$process = $null
-if ($Handle -ne 0) { $window = $A::FromHandle([IntPtr]$Handle) } else { $process = Start-Process -FilePath $Exe -PassThru; $window = $null }
-try {
-    for ($i = 0; $i -lt 100 -and $window -eq $null; $i++) {
-        Start-Sleep -Milliseconds 100
-        $process.Refresh()
-        if ($process.MainWindowHandle -ne [IntPtr]::Zero) { $window = $A::FromHandle($process.MainWindowHandle) }
+function Wait-Condition([scriptblock]$condition, [int]$timeoutMs = 5000) {
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    while (-not (& $condition)) {
+        if ($watch.ElapsedMilliseconds -ge $timeoutMs) { return $false }
+        Start-Sleep -Milliseconds 25
     }
-    if ($window -eq $null) { throw "no window" }
-    Start-Sleep -Milliseconds 300
-    Write-Output '== tree'
-    Dump $window 0 $Depth
-    foreach ($name in $Invoke) {
-        $e = Find $window $name
-        if ($e -eq $null) { Write-Output "no element named '$name'"; continue }
-        $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-        Write-Output "invoked '$name'"
-        Start-Sleep -Milliseconds 150
-    }
-    foreach ($name in $Toggle) {
-        $e = Find $window $name
-        if ($e -eq $null) { Write-Output "no element named '$name'"; continue }
-        $e.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-        Write-Output "toggled '$name'"
-        Start-Sleep -Milliseconds 150
-    }
-    foreach ($name in $Expand) {
-        $e = Find $window $name
-        if ($e -eq $null) { Write-Output "no element named '$name'"; continue }
-        $e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
-        Write-Output "expanded '$name'"
-        Start-Sleep -Milliseconds 150
-    }
-    if ($Invoke.Count -gt 0 -or $Toggle.Count -gt 0 -or $Expand.Count -gt 0) {
-        Start-Sleep -Milliseconds 300
-        Write-Output '== tree after'
-        Dump $window 0 $Depth
-    }
+    return $true
 }
-finally {
-    if ($process -eq $null) { }
-    elseif (-not $process.HasExited) { $process.CloseMainWindow() | Out-Null; Start-Sleep -Milliseconds 500 }
-    if ($process -ne $null -and -not $process.HasExited) { $process.Kill() }
+
+$window = $A::FromHandle([IntPtr]$Handle)
+if ($window -eq $null) { throw "no window" }
+$walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+if (-not (Wait-Condition { $walker.GetFirstChild($window) -ne $null })) { throw "empty accessibility tree" }
+
+Write-Output '== tree'
+$beforeTree = (Dump $window 0 $Depth)
+$beforeTree
+$beforeSnapshot = ($beforeTree | Out-String)
+
+foreach ($name in $Invoke) {
+    $e = $null
+    $null = Wait-Condition { $e = Find $window $name; $e -ne $null }
+    if ($e -eq $null) { Write-Output "no element named '$name'"; continue }
+    $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Write-Output "invoked '$name'"
+}
+foreach ($name in $Expand) {
+    $e = $null
+    $null = Wait-Condition { $e = Find $window $name; $e -ne $null }
+    if ($e -eq $null) { Write-Output "no element named '$name'"; continue }
+    $e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Write-Output "expanded '$name'"
+}
+if ($Invoke.Count -gt 0 -or $Expand.Count -gt 0) {
+    $null = Wait-Condition { ((Dump $window 0 $Depth) | Out-String) -ne $beforeSnapshot }
+    Write-Output '== tree after'
+    Dump $window 0 $Depth
 }

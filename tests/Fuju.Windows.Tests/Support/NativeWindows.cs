@@ -88,11 +88,19 @@ internal static unsafe partial class NativeWindows
     [LibraryImport("user32")]
     public static partial int GetKeyboardLayoutList(int count, nint* layouts);
 
-    [LibraryImport("kernel32")]
-    public static partial uint GetTickCount();
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint LoadKeyboardLayoutW(string pwszKLID, uint flags);
+
+    [LibraryImport("user32")]
+    public static partial nint ActivateKeyboardLayout(nint hkl, uint flags);
+
+    [LibraryImport("user32")]
+    public static partial int UnloadKeyboardLayout(nint hkl);
 
     [LibraryImport("user32")]
     public static partial int GetWindowRect(nint window, RECT* rect);
+
+    public const uint KLF_NOTELLSHELL = 0x00000080;
 
     public const uint WM_SYSCOMMAND = 0x0112;
     public const uint WM_ENTERSIZEMOVE = 0x0231;
@@ -131,7 +139,6 @@ internal static unsafe partial class NativeWindows
     public const uint WM_UNICHAR = 0x0109;
     public const uint WM_MOUSEWHEEL = 0x020A;
     public const uint WM_MOUSEHWHEEL = 0x020E;
-    public const nint SC_KEYMENU = 0xF100;
     public const nint MK_SHIFT = 0x0004;
     public const nint MK_CONTROL = 0x0008;
     public const int SW_SHOWNOACTIVATE = 4;
@@ -253,4 +260,109 @@ internal static class Loop
     /// <summary>Runs <paramref name="action"/> on the UI thread after a delay, through <see cref="WindowsPlatform.Post"/>.</summary>
     public static Timer After(WindowsPlatform platform, int milliseconds, Action action) =>
         new(_ => platform.Post(action), null, milliseconds, Timeout.Infinite);
+
+    /// <summary>
+    /// Polls <paramref name="condition"/> on the UI thread until it holds, then runs <paramref name="action"/> once.
+    /// </summary>
+    public static IDisposable When(WindowsPlatform platform, Func<bool> condition, Action action, int pollMilliseconds = 10) =>
+        new Poll(platform, condition, action, pollMilliseconds);
+
+    private sealed class Poll : IDisposable
+    {
+        private readonly WindowsPlatform _platform;
+        private readonly Func<bool> _condition;
+        private readonly Action _action;
+        private readonly Timer _timer;
+        private int _inFlight;
+        private int _disposed;
+
+        public Poll(WindowsPlatform platform, Func<bool> condition, Action action, int pollMilliseconds)
+        {
+            _platform = platform;
+            _condition = condition;
+            _action = action;
+            _timer = new Timer(_ =>
+            {
+                if (Volatile.Read(ref _disposed) != 0 || Interlocked.CompareExchange(ref _inFlight, 1, 0) != 0)
+                    return;
+                try
+                {
+                    _platform.Post(Tick);
+                }
+                catch
+                {
+                    Volatile.Write(ref _inFlight, 0);
+                }
+            }, null, 0, pollMilliseconds);
+        }
+
+        private void Tick()
+        {
+            try
+            {
+                if (Volatile.Read(ref _disposed) != 0)
+                    return;
+                if (_condition())
+                {
+                    Dispose();
+                    _action();
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref _inFlight, 0);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                _timer.Dispose();
+        }
+    }
+}
+
+/// <summary>Temporarily activates a US English keyboard layout on the current thread and restores it on disposal.</summary>
+internal sealed unsafe class UsKeyboardScope : IDisposable
+{
+    private readonly nint _previous;
+    private readonly nint _loaded;
+
+    public UsKeyboardScope()
+    {
+        _previous = NativeWindows.GetKeyboardLayout(0);
+        nint us = 0;
+        int count = NativeWindows.GetKeyboardLayoutList(0, null);
+        if (count > 0)
+        {
+            var layouts = new nint[count];
+            fixed (nint* p = layouts)
+                count = NativeWindows.GetKeyboardLayoutList(count, p);
+            for (int i = 0; i < count; i++)
+            {
+                if (((long)layouts[i] & 0xFFFF) == 0x0409)
+                {
+                    us = layouts[i];
+                    break;
+                }
+            }
+        }
+
+        if (us == 0)
+        {
+            _loaded = NativeWindows.LoadKeyboardLayoutW("00000409", NativeWindows.KLF_NOTELLSHELL);
+            us = _loaded;
+        }
+
+        if (us != 0 && us != _previous)
+            NativeWindows.ActivateKeyboardLayout(us, 0);
+    }
+
+    public void Dispose()
+    {
+        if (_previous != 0 && NativeWindows.GetKeyboardLayout(0) != _previous)
+            NativeWindows.ActivateKeyboardLayout(_previous, 0);
+        if (_loaded != 0)
+            NativeWindows.UnloadKeyboardLayout(_loaded);
+    }
 }

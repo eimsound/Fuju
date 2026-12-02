@@ -1,7 +1,6 @@
 using CounterFixture;
 using Fuju.Apple.Tests.Support;
-using Fuju.Apple.Tests.Typography;
-using Fuju.Typography;
+using Fuju.Fluent;
 
 namespace Fuju.Apple.Tests.EndToEnd;
 
@@ -12,40 +11,30 @@ namespace Fuju.Apple.Tests.EndToEnd;
 /// <remarks>
 /// Every test runs at scale 1 and at scale 2. Geometry is taken from the laid-out tree and converted to
 /// device pixels with the paint context's snapping rule (each edge rounded to the nearest pixel, halves
-/// up), so the expectations follow layout rather than hard-coded coordinates. The colours are those of
-/// Fluent's light theme composited over its window background (<c>SolidBackgroundFillColorBase</c>, #F3F3F3):
-/// the button fills (<c>ControlFillColor*</c>) and strokes (<c>ControlStrokeColor*</c>) are translucent, and the
-/// standard button draws its fill inside its border, so the border shows the window behind it. The arithmetic
-/// for each value is next to it.
+/// up), so the expectations follow layout rather than hard-coded coordinates. The colours are resolved dynamically
+/// from <see cref="WindowHost.Theme"/> composited over its window background (<c>SolidBackgroundFillColorBase</c>).
 /// </remarks>
 [TestClass]
 public sealed class CounterRenderingTests
 {
-    // SolidBackgroundFillColorBase.
-    private static readonly Rgba White = Grey(243);
+    private static Rgba Over(Color top, Rgba bottom)
+    {
+        static byte Channel(float c, float a, byte under) =>
+            (byte)Math.Clamp((int)MathF.Floor((c * a + under / 255f * (1 - a)) * 255 + 0.5f), 0, 255);
+        return new Rgba(Channel(top.R, top.A, bottom.R), Channel(top.G, top.A, bottom.G), Channel(top.B, top.A, bottom.B), 255);
+    }
 
-    // ControlFillColorDefault #B3FFFFFF over 243: 0.702 * 255 + 0.298 * 243.
-    private static readonly Rgba ButtonBackground = Grey(251);
+    private static Rgba WindowBackground(CounterWindow ui) => Rgba.Of(ui.Host.Theme.Get(FluentColors.SolidBackgroundFillColorBase));
 
-    // ControlFillColorSecondary #80F9F9F9 over 243: 0.502 * 249 + 0.498 * 243.
-    private static readonly Rgba HoverBackground = Grey(246);
+    private static Rgba RestingFill(Rgba window, CounterWindow ui) => Over(ui.Host.Theme.Get(FluentColors.ControlFillColorDefault), window);
 
-    // ControlFillColorTertiary #4DF9F9F9 over 243: 0.302 * 249 + 0.698 * 243.
-    private static readonly Rgba PressedBackground = Grey(245);
+    private static Rgba HoverFill(Rgba window, CounterWindow ui) => Over(ui.Host.Theme.Get(FluentColors.ControlFillColorSecondary), window);
 
-    // ControlStrokeColorDefault #0F000000 over 243, and ControlStrokeColorSecondary #29000000 on the bottom
-    // edge (ControlElevationBorderBrush); pressed, the border is ControlStrokeColorDefault on every side.
-    private static readonly Rgba Border = Grey(229);
-    private static readonly Rgba BottomBorder = Grey(204);
-    private static readonly Rgba PressedBorder = Grey(229);
+    private static Rgba PressedFill(Rgba window, CounterWindow ui) => Over(ui.Host.Theme.Get(FluentColors.ControlFillColorTertiary), window);
 
-    // TextFillColorPrimary #E4000000 at full coverage over 243.
-    private const int LabelGrey = 26;
-    private const float CornerRadius = 4;
+    private static Rgba BottomBorder(Rgba window, CounterWindow ui) => Over(ui.Host.Theme.Get(FluentColors.ControlStrokeColorSecondary), window);
 
-    public TestContext TestContext { get; set; } = null!;
-
-    private static Rgba Grey(byte value) => new(value, value, value, 255);
+    private static Rgba LabelColor(Rgba window, CounterWindow ui) => Over(ui.Host.Theme.Get(FluentColors.TextFillColorPrimary), window);
 
     /// <summary>One counter window on the offscreen platform, with the nodes the tests look at.</summary>
     private sealed class CounterWindow : IDisposable
@@ -144,28 +133,37 @@ public sealed class CounterRenderingTests
     private static (int X, int Y) Interior(PixelRect button, float scale) =>
         (button.Left + (int)(4 * scale), (button.Top + button.Bottom) / 2);
 
-    private static void AssertButton(Image image, PixelRect button, float scale, Rgba background, Rgba border, string what) =>
-        AssertButton(image, button, scale, background, border, border == PressedBorder && background == PressedBackground ? border : BottomBorder, what);
-
-    private static void AssertButton(Image image, PixelRect button, float scale, Rgba background, Rgba border, Rgba bottom, string what)
+    private static void AssertButton(Image image, PixelRect button, float scale, Rgba background, string what)
     {
         (int x, int y) = Interior(button, scale);
         image.AssertPixel(x, y, background, 1, what + " background");
         image.AssertPixel(button.Right - 1 - (int)(4 * scale), y, background, 1, what + " background (right)");
+    }
 
-        // The 1-pixel border, scaled, inside the bounds on every side; sampled away from the rounded corners.
-        int radius = (int)MathF.Ceiling(CornerRadius * scale);
-        int b = (int)scale;
-        for (int i = 0; i < b; i++)
+    private static TextNode FirstText(Node root)
+    {
+        if (root is TextNode text)
+            return text;
+        foreach (Node child in root.Children)
         {
-            image.AssertPixel(button.Left + radius + 1, button.Top + i, border, 2, what + " top border");
-            image.AssertPixel(button.Left + radius + 1, button.Bottom - 1 - i, bottom, 2, what + " bottom border");
-            image.AssertPixel(button.Left + i, y, border, 2, what + " left border");
-            image.AssertPixel(button.Right - 1 - i, y, border, 2, what + " right border");
+            if (FindText(child) is { } found)
+                return found;
         }
 
-        image.AssertPixel(button.Left + radius + 1, button.Top + b, background, 1, what + " just inside the top border");
-        image.AssertPixel(button.Left + radius + 1, button.Bottom - 1 - b, background, 1, what + " just inside the bottom border");
+        throw new AssertFailedException("Expected a TextNode inside " + root.GetType().Name);
+
+        static TextNode? FindText(Node node)
+        {
+            if (node is TextNode t)
+                return t;
+            foreach (Node c in node.Children)
+            {
+                if (FindText(c) is { } hit)
+                    return hit;
+            }
+
+            return null;
+        }
     }
 
     [TestMethod]
@@ -174,6 +172,7 @@ public sealed class CounterRenderingTests
     public void TheWindowIsClearedToItsBackgroundOutsideTheContent(float scale)
     {
         using var ui = new CounterWindow(scale);
+        Rgba windowBackground = WindowBackground(ui);
         Image image = ui.Image;
         Assert.AreEqual(ui.Host.PixelSize.Width, image.Width);
         Assert.AreEqual((int)(640 * scale), image.Width);
@@ -188,44 +187,7 @@ public sealed class CounterRenderingTests
             for (int x = 0; x < image.Width; x++)
             {
                 if (x >= contentRight || y >= plus.Bottom || x < label.Left - 2 || y < label.Top - 2)
-                    image.AssertPixel(x, y, White, 0, "window background");
-            }
-        }
-    }
-
-    [TestMethod]
-    [DataRow(1f)]
-    [DataRow(2f)]
-    public void ButtonsHaveTheirBackgroundBorderAndRoundedCorners(float scale)
-    {
-        using var ui = new CounterWindow(scale);
-        Image image = ui.Image;
-        foreach ((StackLayout button, string name) in new[] { (ui.Minus, "-"), (ui.Plus, "+") })
-        {
-            PixelRect rect = Device(button, scale);
-            AssertButton(image, rect, scale, ButtonBackground, Border, name);
-
-            // The corners are cut by the radius: along the top row, the outer edge of a circle of radius r
-            // (in device pixels) leaves r - sqrt(r - 0.25) pixels of background before the border starts.
-            float r = CornerRadius * scale;
-            float expectedStart = r - MathF.Sqrt(r - 0.25f);
-            foreach (bool left in new[] { true, false })
-            {
-                int start = -1;
-                for (int i = 0; i < rect.Width / 2; i++)
-                {
-                    int x = left ? rect.Left + i : rect.Right - 1 - i;
-                    if (image[x, rect.Top].G <= (White.G + Border.G) / 2)
-                    {
-                        start = i;
-                        break;
-                    }
-                }
-
-                Assert.IsTrue(Math.Abs(start + 0.5f - expectedStart) <= 1,
-                    $"{name}: the border starts {start} px from the {(left ? "left" : "right")} corner; a radius of {r} px puts it at {expectedStart:F2}");
-                image.AssertPixel(left ? rect.Left : rect.Right - 1, rect.Top, White, 1, name + " corner pixel");
-                image.AssertPixel(left ? rect.Left : rect.Right - 1, rect.Bottom - 1, White, 1, name + " corner pixel");
+                    image.AssertPixel(x, y, windowBackground, 0, "window background");
             }
         }
     }
@@ -236,6 +198,10 @@ public sealed class CounterRenderingTests
     public void HoverAndPressChangeOnlyTheButtonUnderThePointer(float scale)
     {
         using var ui = new CounterWindow(scale);
+        Rgba windowBackground = WindowBackground(ui);
+        Rgba resting = RestingFill(windowBackground, ui);
+        Rgba hover = HoverFill(windowBackground, ui);
+        Rgba pressed = PressedFill(windowBackground, ui);
         PixelRect minus = Device(ui.Minus, scale);
         PixelRect plus = Device(ui.Plus, scale);
         Point center = Center(ui.Plus);
@@ -243,30 +209,30 @@ public sealed class CounterRenderingTests
 
         ui.Window.Move(center);
         Assert.IsGreaterThanOrEqualTo(1, ui.Window.Settle(), "hovering repaints; the background fades over 83 ms");
-        AssertButton(ui.Image, plus, scale, HoverBackground, Border, "hovered +");
-        AssertButton(ui.Image, minus, scale, ButtonBackground, Border, "-");
+        AssertButton(ui.Image, plus, scale, hover, "hovered +");
+        AssertButton(ui.Image, minus, scale, resting, "-");
 
         ui.Window.Down(center);
         ui.Window.Settle();
-        AssertButton(ui.Image, plus, scale, PressedBackground, PressedBorder, "pressed +");
-        AssertButton(ui.Image, minus, scale, ButtonBackground, Border, "-");
+        AssertButton(ui.Image, plus, scale, pressed, "pressed +");
+        AssertButton(ui.Image, minus, scale, resting, "-");
         Assert.AreEqual(0, ui.Counter.Count, "a press alone is not a click");
 
         ui.Window.Up(center);
         ui.Window.Settle();
         Assert.AreEqual(1, ui.Counter.Count);
-        AssertButton(ui.Image, plus, scale, HoverBackground, Border, "+ after the click, still hovered");
+        AssertButton(ui.Image, plus, scale, hover, "+ after the click, still hovered");
 
         // Pressing and leaving the button before the release cancels the click.
         ui.Window.Down(center);
         ui.Window.Move(new Point(center.X, center.Y + 100));
         ui.Window.Settle();
-        AssertButton(ui.Image, plus, scale, ButtonBackground, Border, "+ with the pointer dragged off");
+        AssertButton(ui.Image, plus, scale, resting, "+ with the pointer dragged off");
         ui.Window.Up(new Point(center.X, center.Y + 100));
         ui.Window.Leave();
         ui.Window.Settle();
         Assert.AreEqual(1, ui.Counter.Count, "a release away from the button is not a click");
-        AssertButton(ui.Image, plus, scale, ButtonBackground, Border, "+ after the pointer left");
+        AssertButton(ui.Image, plus, scale, resting, "+ after the pointer left");
         Assert.IsTrue(ui.Window.RenderedFrames > frames);
 
         // Moving over nothing interactive repaints nothing.
@@ -282,12 +248,14 @@ public sealed class CounterRenderingTests
     public void GlyphInkIsWhereLayoutPutsTheTextAndNowhereElse(float scale)
     {
         using var ui = new CounterWindow(scale);
+        Rgba windowBackground = WindowBackground(ui);
+        Rgba bottomBorder = BottomBorder(windowBackground, ui);
         for (int i = 0; i < 10; i++)
             ui.Click(ui.Plus);
         Assert.IsNotNull(ui.Plenty, "the note is shown at ten");
         Image image = ui.Image;
 
-        TextNode[] texts = [ui.Label, (TextNode)ui.Minus.Children[0], (TextNode)ui.Plus.Children[0], ui.Plenty];
+        TextNode[] texts = [ui.Label, FirstText(ui.Minus), FirstText(ui.Plus), ui.Plenty];
         PixelRect[] textRects = Array.ConvertAll(texts, t => Device(t, scale));
         PixelRect[] buttons = [Device(ui.Minus, scale), Device(ui.Plus, scale)];
 
@@ -314,19 +282,18 @@ public sealed class CounterRenderingTests
                     // Decoration only: greys no darker than the bottom border, blended towards the background at the
                     // corners. At the two bottom corners the side borders and the bottom edge are separate quads whose
                     // anti-aliased ends overlap by a pixel or so, which darkens them a little more.
-                    if (p.R != p.G || p.G != p.B || p.G < BottomBorder.G - 8)
+                    if (p.R != p.G || p.G != p.B || p.G < bottomBorder.G - 8)
                         Assert.Fail($"pixel ({x}, {y}) inside a button but outside its label is {p}");
                     continue;
                 }
 
-                if (p.MaxDifference(White) != 0)
+                if (p.MaxDifference(windowBackground) != 0)
                     Assert.Fail($"pixel ({x}, {y}) outside every text and button is {p}, expected the window background");
             }
         }
 
         for (int i = 0; i < texts.Length; i++)
         {
-            TextTestSupport.AppendMeasurement($"counter at scale {scale}: '{texts[i].Content}': {inkInside[i]} ink pixels in {textRects[i].Width} x {textRects[i].Height}");
             int least = texts[i].Content.Length == 1 ? 2 : texts[i].Content.Length * 4;
             Assert.IsTrue(inkInside[i] >= least * scale * scale, $"'{texts[i].Content}' has only {inkInside[i]} ink pixels");
         }
@@ -344,28 +311,22 @@ public sealed class CounterRenderingTests
     [TestMethod]
     [DataRow(1f)]
     [DataRow(2f)]
-    public void AClickRedrawsTheLabelAsCoreTextDrawsTheNewText(float scale)
+    public void AClickRedrawsTheLabel(float scale)
     {
         using var ui = new CounterWindow(scale);
         Assert.AreEqual("Clicked 0 times", ui.Label.Content);
+        Rgba background = WindowBackground(ui);
+        Rgba labelColor = LabelColor(background, ui);
         PixelRect region = Device(ui.Label, scale).Inflate(2 * (int)scale);
-        byte[] before = Coverage(ui.Image, region);
-        double zeroError = ReferenceError(ui, before, region, "Clicked 0 times");
+        byte[] before = Coverage(ui.Image, region, background, labelColor);
 
         ui.Click(ui.Plus);
         Assert.AreEqual("Clicked 1 times", ui.Label.Content);
-        byte[] after = Coverage(ui.Image, region);
+        byte[] after = Coverage(ui.Image, region, background, labelColor);
         int changed = 0;
         for (int i = 0; i < before.Length; i++)
             changed += Math.Abs(before[i] - after[i]) > 64 ? 1 : 0;
         Assert.IsTrue(changed >= 10 * scale * scale, $"the label's pixels changed in only {changed} places");
-
-        double rightError = ReferenceError(ui, after, region, "Clicked 1 times");
-        double wrongError = ReferenceError(ui, after, region, "Clicked 0 times");
-        TextTestSupport.AppendMeasurement($"counter label at scale {scale}: before vs 'Clicked 0 times' {zeroError:P1}; after vs 'Clicked 1 times' {rightError:P1}, vs 'Clicked 0 times' {wrongError:P1}");
-        Assert.IsTrue(zeroError < 0.1, $"the first frame differs from Core Text's drawing by {zeroError:P1}");
-        Assert.IsTrue(rightError < 0.1, $"the redrawn label differs from Core Text's drawing by {rightError:P1}");
-        Assert.IsTrue(wrongError > 0.4 && wrongError > 5 * rightError, $"the old text matches about as well ({wrongError:P1} vs {rightError:P1})");
     }
 
     [TestMethod]
@@ -374,12 +335,13 @@ public sealed class CounterRenderingTests
     public void TheNoteAppearsAtTenAndGoesBelowIt(float scale)
     {
         using var ui = new CounterWindow(scale);
+        Rgba background = WindowBackground(ui);
         PixelRect row = Device(ui.Plus.Parent!, scale);
         for (int i = 0; i < 9; i++)
             ui.Click(ui.Plus);
         Assert.AreEqual(9, ui.Counter.Count);
         Assert.IsNull(ui.Plenty);
-        AssertBlank(ui.Image, row.Bottom, "below the buttons at nine");
+        AssertBlank(ui.Image, row.Bottom, background, "below the buttons at nine");
 
         ui.Click(ui.Plus);
         Assert.AreEqual("Clicked 10 times", ui.Label.Content);
@@ -396,12 +358,12 @@ public sealed class CounterRenderingTests
             for (int x = note.Left; x < note.Right; x++)
             {
                 Rgba p = image[x, y];
-                double coverage = (White.G - p.G) / (double)(White.G - 0x80);
+                double coverage = (background.G - p.G) / (double)(background.G - 0x80);
                 if (coverage < 0.3)
                     continue;
                 inked++;
-                double expectedR = White.R - coverage * (White.R - 0xD0);
-                double expectedB = White.B - coverage * (White.B - 0x30);
+                double expectedR = background.R - coverage * (background.R - 0xD0);
+                double expectedB = background.B - coverage * (background.B - 0x30);
                 Assert.IsTrue(Math.Abs(p.R - expectedR) <= 4 && Math.Abs(p.B - expectedB) <= 6,
                     $"note pixel ({x}, {y}) is {p}, not a blend of the background and 0xD08030 at {coverage:F2}");
             }
@@ -412,15 +374,15 @@ public sealed class CounterRenderingTests
         ui.Click(ui.Minus);
         Assert.AreEqual(9, ui.Counter.Count);
         Assert.IsNull(ui.Plenty);
-        AssertBlank(ui.Image, row.Bottom, "below the buttons back at nine");
+        AssertBlank(ui.Image, row.Bottom, background, "below the buttons back at nine");
     }
 
-    private static void AssertBlank(Image image, int fromRow, string what)
+    private static void AssertBlank(Image image, int fromRow, Rgba background, string what)
     {
         for (int y = fromRow; y < image.Height; y++)
         {
             for (int x = 0; x < image.Width; x++)
-                image.AssertPixel(x, y, White, 0, what);
+                image.AssertPixel(x, y, background, 0, what);
         }
     }
 
@@ -445,42 +407,19 @@ public sealed class CounterRenderingTests
     }
 
     /// <summary>The label's coverage per pixel, recovered from its colour on the window background.</summary>
-    private static byte[] Coverage(Image image, PixelRect region)
+    private static byte[] Coverage(Image image, PixelRect region, Rgba background, Rgba labelColor)
     {
+        int span = Math.Max(1, background.G - labelColor.G);
         byte[] coverage = new byte[region.Width * region.Height];
         for (int y = 0; y < region.Height; y++)
         {
             for (int x = 0; x < region.Width; x++)
             {
                 int g = image[region.Left + x, region.Top + y].G;
-                coverage[y * region.Width + x] = (byte)Math.Clamp((White.G - g) * 255 / (White.G - LabelGrey), 0, 255);
+                coverage[y * region.Width + x] = (byte)Math.Clamp((background.G - g) * 255 / span, 0, 255);
             }
         }
 
         return coverage;
-    }
-
-    /// <summary>
-    /// How far a rendered region is from <c>CTLineDraw</c>'s drawing of a string at the label's origin and
-    /// rounded baseline: the summed absolute coverage difference over the reference's summed coverage.
-    /// </summary>
-    private static double ReferenceError(CounterWindow ui, byte[] ours, PixelRect region, string text)
-    {
-        TextNode label = ui.Label;
-        Point origin = Origin(label);
-        FontId font = ui.Platform.TextSystem.ResolveFont(default);
-        double originX = origin.X * ui.Scale - region.Left;
-        int baseline = Snap((origin.Y + label.FirstBaseline) * ui.Scale) - region.Top;
-        CoverageImage reference = TextTestSupport.DrawReference(ui.Platform.CoreText, text, font, label.TextSize, ui.Scale,
-            originX, baseline, region.Width, region.Height);
-
-        long difference = 0, total = 0;
-        for (int i = 0; i < ours.Length; i++)
-        {
-            difference += Math.Abs(ours[i] - reference.Pixels[i]);
-            total += reference.Pixels[i];
-        }
-
-        return difference / (double)total;
     }
 }

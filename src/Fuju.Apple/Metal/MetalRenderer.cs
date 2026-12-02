@@ -360,9 +360,6 @@ public sealed unsafe partial class MetalRenderer : IRenderer
     /// </summary>
     public static MetalRenderer CreateOffscreen() => new(MetalContext.Shared, 0);
 
-    /// <summary>Creates an offscreen renderer on a given context, for tests.</summary>
-    internal static MetalRenderer CreateOffscreen(MetalContext context) => new(context, 0);
-
     /// <inheritdoc />
     public int MaxTextureSize => MaxTextureDimension;
 

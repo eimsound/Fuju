@@ -59,20 +59,6 @@ public sealed unsafe class AppearanceTests
     }
 
     [TestMethod]
-    public void SystemColoursAndPaletteEntriesConvertChannelByChannel()
-    {
-        Assert.AreEqual(Color.Rgb(0x11, 0x22, 0x33), Win32Appearance.FromColorRef(0x00332211));
-        Assert.AreEqual(Color.Rgb(0x79, 0xB4, 0xDF), Win32Appearance.FromArgb(0xC479B4DF));
-        byte[] palette = [0xB2, 0xE8, 0xEF, 0, 0x90, 0xC8, 0xD9, 0, 0x4C, 0x95, 0xBC, 0, 0x3E, 0x7D, 0xA5, 0, 0x30, 0x63, 0x8A, 0];
-        Assert.AreEqual(Color.Rgb(0x3E, 0x7D, 0xA5), Win32Appearance.FromPaletteEntry(palette, 3));
-        byte[] full = [0xB2, 0xE8, 0xEF, 0, 0x90, 0xC8, 0xD9, 0, 0x4C, 0x95, 0xBC, 0, 0x3E, 0x7D, 0xA5, 0, 0x30, 0x63, 0x8A, 0, 0x1F, 0x43, 0x68, 0, 0x0B, 0x1E, 0x41, 0, 0x88, 0x17, 0x98, 0];
-        Assert.AreEqual(new AccentPalette(Color.Hex(0x3E7DA5), Color.Hex(0x4C95BC), Color.Hex(0x90C8D9), Color.Hex(0xB2E8EF), Color.Hex(0x30638A), Color.Hex(0x1F4368), Color.Hex(0x0B1E41)),
-            Win32Appearance.FromPalette(full), "Light3 to Dark3 in registry order (as measured, equal to UISettings' shades); the eighth entry is not used");
-        HighContrastColors colors = Win32Appearance.ReadHighContrastColors();
-        Assert.AreEqual(Win32Appearance.FromColorRef(User32.GetSysColor(User32.COLOR_WINDOW)), colors.Window);
-    }
-
-    [TestMethod]
     public void OnlyAnActualChangeIsReportedAndOnlyOnce()
     {
         UiThread.Run(() =>

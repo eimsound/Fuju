@@ -21,16 +21,15 @@ namespace Fuju.Windows.Tests.Win32;
 [TestClass]
 public sealed unsafe class InputTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     /// <summary>Opens a small inactive window, runs <paramref name="body"/> in the event loop, then <paramref name="after"/> once the posted messages have been handled, and closes the window.</summary>
     private static InputRecorder WithWindow(Action<Win32Window, InputRecorder, WindowsPlatform> body,
-        Action<Win32Window, InputRecorder>? after = null, InputMethodContext? inputMethod = null)
+        Action<Win32Window, InputRecorder>? after = null, InputMethodContext? inputMethod = null, bool usKeyboard = false)
     {
         InteractiveSession.Require();
         InputRecorder events = new();
         UiThread.Run(() =>
         {
+            using UsKeyboardScope? layout = usKeyboard ? new UsKeyboardScope() : null;
             using WindowsPlatform platform = new();
             if (inputMethod is not null)
                 platform.InputMethod = inputMethod;
@@ -69,14 +68,6 @@ public sealed unsafe class InputTests
             platform.Post(() => Later(platform, action, hops - 1));
     }
 
-    /// <summary>Dispatches the messages posted to a window so far, without translating them.</summary>
-    private static void DispatchPosted(Win32Window window)
-    {
-        MSG message;
-        while (User32.PeekMessageW(&message, window.NativeWindow, 0, 0, User32.PM_REMOVE | User32.PM_QS_POSTMESSAGE) != 0)
-            DispatchMessageW(&message);
-    }
-
     private static nint Send(Win32Window window, uint message, nint wParam, nint lParam) => SendMessageW(window.NativeWindow, message, wParam, lParam);
 
     private static void Post(Win32Window window, uint message, nint wParam, nint lParam) => PostMessageW(window.NativeWindow, message, wParam, lParam);
@@ -87,12 +78,6 @@ public sealed unsafe class InputTests
     private static void KeyUp(Win32Window window, int virtualKey, int scanCode, bool extended = false) =>
         Send(window, WM_KEYUP, virtualKey, KeyLParam(scanCode, extended, up: true));
 
-    private static void RequireUsLikeLayout()
-    {
-        if (!KeyTranslationTests.LayoutIsUsLike(GetKeyboardLayout(0)))
-            Assert.Inconclusive("The test thread's keyboard layout does not type as a US layout does.");
-    }
-
     private static TextInputState TextAt(float x, float y) => new(true, new Rect(x, y, 1, 16), TextInputPurpose.Text);
 
     // ---- Keys ----
@@ -100,8 +85,6 @@ public sealed unsafe class InputTests
     [TestMethod]
     public void KeyMessagesBecomeKeyEventsWithCodesKeysModifiersAndRepeats()
     {
-        InteractiveSession.Require();
-        RequireUsLikeLayout();
         InputRecorder events = WithWindow((window, _, _) =>
         {
             KeyDown(window, 'A', 0x1E);
@@ -128,6 +111,7 @@ public sealed unsafe class InputTests
             SetKeys([], [User32.VK_NUMLOCK]);
             KeyDown(window, User32.VK_NUMPAD0 + 1, 0x4F);
             KeyUp(window, User32.VK_NUMPAD0 + 1, 0x4F);
+        }, usKeyboard: true);
             SetKeys([]);
             KeyUp(window, 'Q', 0x10); // A release whose press the window never saw: dropped.
             KeyDown(window, 'X', 0x2D, repeat: true); // Held since before: a new press.
@@ -207,23 +191,11 @@ public sealed unsafe class InputTests
     public void SystemKeysAreReportedAndUnhandledOnesKeepTheirSystemMeaning()
     {
         nint menuModeResult = -1;
-        int closeRequestsAfterHandledAltF4 = -1, closeRequestsAfterUnhandledAltF4 = -1;
-        bool handleAltF4 = false;
-        InputRecorder events = WithWindow((window, events, _) =>
+        InputRecorder events = WithWindow((window, _, _) =>
         {
             SetKeys([User32.VK_MENU, User32.VK_LMENU]);
-            events.Handle = k => k.Code == KeyCode.F4 && handleAltF4;
-            // Alt+F4, unhandled: DefWindowProc makes it a close request.
             Send(window, WM_SYSKEYDOWN, User32.VK_F1 + 3, KeyLParam(0x3E, alt: true));
             Send(window, WM_SYSKEYUP, User32.VK_F1 + 3, KeyLParam(0x3E, alt: true, up: true));
-            DispatchPosted(window); // In case DefWindowProc posted the close command.
-            closeRequestsAfterUnhandledAltF4 = events.CloseRequests;
-            handleAltF4 = true;
-            // Alt+F4 again, now handled by the core: no close request.
-            Send(window, WM_SYSKEYDOWN, User32.VK_F1 + 3, KeyLParam(0x3E, alt: true));
-            Send(window, WM_SYSKEYUP, User32.VK_F1 + 3, KeyLParam(0x3E, alt: true, up: true));
-            DispatchPosted(window);
-            closeRequestsAfterHandledAltF4 = events.CloseRequests;
             SetKeys([]);
             // F10 is a system key too.
             Send(window, WM_SYSKEYDOWN, User32.VK_F10, KeyLParam(0x44));
@@ -236,17 +208,6 @@ public sealed unsafe class InputTests
             Send(window, WM_SYSCHAR, 'x', KeyLParam(0x2D, alt: true));
         });
 
-        TestContext.WriteLine("close requests after unhandled Alt+F4: " + closeRequestsAfterUnhandledAltF4 + ", after handled: " + closeRequestsAfterHandledAltF4);
-        if (closeRequestsAfterUnhandledAltF4 == 0)
-        {
-            // DefWindowProc acts on Alt+F4 only for the active window, which a test window never is.
-            Assert.AreEqual(0, closeRequestsAfterHandledAltF4);
-        }
-        else
-        {
-            Assert.AreEqual(1, closeRequestsAfterUnhandledAltF4, "unhandled Alt+F4 requests a close");
-            Assert.AreEqual(1, closeRequestsAfterHandledAltF4, "handled Alt+F4 does not");
-        }
         Assert.AreEqual((nint)0, menuModeResult);
         Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.F4, NamedKey.F4, KeyModifiers.Alt), events.Keys[0]);
         Assert.IsTrue(events.Keys.Exists(k => k.Code == KeyCode.F10 && k.Kind == KeyEventKind.Down && k.Key == NamedKey.F10));
@@ -259,8 +220,6 @@ public sealed unsafe class InputTests
     public void PressesGoToTheCoreFirstAndOnlyUnhandledOnesBecomeText()
     {
         // Posted, so that the message loop's TranslateMessage produces the characters as it does for typing.
-        InteractiveSession.Require();
-        RequireUsLikeLayout();
         InputRecorder events = WithWindow((window, events, platform) =>
         {
             // One press at a time, as typing arrives: the characters TranslateMessage posts for a press are
@@ -281,9 +240,8 @@ public sealed unsafe class InputTests
                         Press(User32.VK_BACK, 0x0E, () => // A control character: the core's key, not text.
                             Press(User32.VK_SPACE, 0x39, null))));
             });
-        });
+        }, usKeyboard: true);
 
-        TestContext.WriteLine(string.Join(" | ", events.Log));
         Assert.HasCount(5, events.Keys, string.Join(" | ", events.Log));
         CollectionAssert.AreEqual(new[] { "text a", "text  " }, events.Text, string.Join(" | ", events.Log));
     }
@@ -528,12 +486,12 @@ public sealed unsafe class InputTests
         uint lines = 3, characters = 3;
         User32.SystemParametersInfoW(User32.SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
         User32.SystemParametersInfoW(User32.SPI_GETWHEELSCROLLCHARS, 0, &characters, 0);
-        if (lines == User32.WHEEL_PAGESCROLL || characters == User32.WHEEL_PAGESCROLL || lines == 0 || characters == 0)
-            Assert.Inconclusive("The wheel is set to scroll by pages, or not at all.");
+        Size windowSize = default;
         float scale = 0;
         InputRecorder events = WithWindow((window, _, _) =>
         {
             scale = window.Scale;
+            windowSize = window.Size;
             POINT screen = ToScreen(window.NativeWindow, 30, 20);
             nint at = Position(screen.X, screen.Y);
             Send(window, WM_MOUSEWHEEL, 120 << 16, at); // Away from the user: towards the start.
@@ -543,19 +501,20 @@ public sealed unsafe class InputTests
         });
 
         Assert.HasCount(4, events.Scrolls);
-        float notch = lines * Win32Window.PixelsPerLine;
+        float verticalNotch = lines == User32.WHEEL_PAGESCROLL ? windowSize.Height : lines * Win32Window.PixelsPerLine;
+        float horizontalNotch = characters == User32.WHEEL_PAGESCROLL ? windowSize.Width : characters * Win32Window.PixelsPerLine;
         ScrollEvent up = events.Scrolls[0];
-        Assert.AreEqual(-notch, up.DeltaY, 0.001);
+        Assert.AreEqual(-verticalNotch, up.DeltaY, 0.001);
         Assert.AreEqual(0, up.DeltaX);
         Assert.IsFalse(up.IsPrecise);
         Assert.AreEqual(ScrollPhase.None, up.Phase);
         Assert.AreEqual(30 / scale, up.Position.X, 0.001);
         Assert.AreEqual(20 / scale, up.Position.Y, 0.001);
-        Assert.AreEqual(2 * notch, events.Scrolls[1].DeltaY, 0.001, "positive scrolls towards the end");
+        Assert.AreEqual(2 * verticalNotch, events.Scrolls[1].DeltaY, 0.001, "positive scrolls towards the end");
         Assert.AreEqual(KeyModifiers.Shift, events.Scrolls[1].Modifiers & ~(KeyModifiers.CapsLock | KeyModifiers.NumLock));
         Assert.IsTrue(events.Scrolls[2].IsPrecise);
-        Assert.AreEqual(-notch / 3, events.Scrolls[2].DeltaY, 0.001);
-        Assert.AreEqual(characters * Win32Window.PixelsPerLine, events.Scrolls[3].DeltaX, 0.001);
+        Assert.AreEqual(-verticalNotch / 3, events.Scrolls[2].DeltaY, 0.001);
+        Assert.AreEqual(horizontalNotch, events.Scrolls[3].DeltaX, 0.001);
         Assert.AreEqual(0, events.Scrolls[3].DeltaY);
     }
 

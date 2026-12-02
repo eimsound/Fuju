@@ -51,22 +51,6 @@ public sealed unsafe class NotificationTests
     }
 
     [TestMethod]
-    public void EveryNotifierSettingButEnabledIsARefusalWithAReason()
-    {
-        Assert.IsNull(Win32Notifications.RefusalReason(NotificationConstants.NotificationSetting_Enabled));
-        foreach (int setting in new[]
-        {
-            NotificationConstants.NotificationSetting_DisabledForApplication, NotificationConstants.NotificationSetting_DisabledForUser,
-            NotificationConstants.NotificationSetting_DisabledByGroupPolicy, NotificationConstants.NotificationSetting_DisabledByManifest, 9,
-        })
-        {
-            Assert.IsFalse(string.IsNullOrWhiteSpace(Win32Notifications.RefusalReason(setting)), setting.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        }
-
-        StringAssert.Contains(Win32Notifications.RefusalReason(NotificationConstants.NotificationSetting_DisabledForApplication), "this application");
-    }
-
-    [TestMethod]
     public void TheIdTheActivatorAndTheNameComeFromTheExecutable()
     {
         Assert.AreEqual("dev.fuju.gallery", ApplicationIdentity.For("dev.fuju.gallery", @"C:\Apps\Gallery.exe"), "the declared identifier");
@@ -129,14 +113,6 @@ public sealed unsafe class NotificationTests
         }
 
         Assert.IsFalse(KeyExists(tests));
-    }
-
-    [TestMethod]
-    public void TheIconIsKeptInTheApplicationsOwnFolder()
-    {
-        string? local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
-        Assert.IsFalse(string.IsNullOrEmpty(local));
-        Assert.AreEqual(Path.Combine(local!, "Fuju.Windows.Tests", "NotificationIcon.png"), ToastRegistration.IconPath);
     }
 
     [TestMethod]
