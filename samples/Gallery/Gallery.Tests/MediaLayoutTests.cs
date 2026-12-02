@@ -153,19 +153,30 @@ public sealed class MediaLayoutTests
             Node canvas = ui.FindByTestId("paths-chart-canvas");
             Scroller.BringIntoView(canvas);
             ui.RunUntilIdle();
-            Fuju.Graphics.MonoSprite[] before = ui.Scene.MonoSprites.ToArray();
+            string before = PathsOf(ui.Scene);
             chart.Phase = 3;
             ui.RunUntilIdle();
-            CollectionAssert.AreNotEqual(before, ui.Scene.MonoSprites.ToArray(), "the series is drawn again from the new state");
+            Assert.AreNotEqual(before, PathsOf(ui.Scene), "the series is drawn again from the new state");
 
             // The colours are tokens resolved when the canvas paints: a theme switch recolours it without a rebuild.
-            Fuju.Graphics.MonoSprite[] light = ui.Scene.MonoSprites.ToArray();
+            string light = PathsOf(ui.Scene);
             ui.SetThemeMode(Fuju.Theming.ThemeMode.Dark);
             ui.RunAnimations();
             ui.RunUntilIdle();
             Assert.AreSame(chart, ui.Find<PathsPage.Chart>());
-            CollectionAssert.AreNotEqual(light, ui.Scene.MonoSprites.ToArray());
+            Assert.AreNotEqual(light, PathsOf(ui.Scene));
         }
+    }
+
+    /// <summary>The scene's paths: where each is, its colour and its triangles.</summary>
+    private static string PathsOf(Fuju.Graphics.Scene scene)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (Fuju.Graphics.PathFill path in scene.PathFills)
+            text.Append(CultureInfo.InvariantCulture, $"{path.Bounds.X},{path.Bounds.Y},{path.Bounds.Width},{path.Bounds.Height} {path.Color.R},{path.Color.G},{path.Color.B},{path.Color.A};");
+        foreach (Fuju.Point point in scene.PathVertices)
+            text.Append(CultureInfo.InvariantCulture, $"{point.X},{point.Y};");
+        return text.ToString();
     }
 
     [TestMethod]
