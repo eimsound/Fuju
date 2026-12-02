@@ -3,11 +3,13 @@ namespace Fuju.Generators.Tests;
 [TestClass]
 public sealed class EntryPointGeneratorTests
 {
-    private static Dictionary<string, string> Build(string? rid = null, string? sdkRid = "osx-arm64", string outputType = "Exe", string? platform = null, string? generate = null)
+    private static Dictionary<string, string> Build(string? rid = null, string? sdkRid = "osx-arm64", string outputType = "Exe", string? platform = null, string? generate = null, string? targetPlatform = null)
     {
         var properties = new Dictionary<string, string> { ["build_property.OutputType"] = outputType };
         if (rid is not null)
             properties["build_property.RuntimeIdentifier"] = rid;
+        if (targetPlatform is not null)
+            properties["build_property.TargetPlatformIdentifier"] = targetPlatform;
         if (sdkRid is not null)
             properties["build_property.NETCoreSdkRuntimeIdentifier"] = sdkRid;
         if (platform is not null)
@@ -241,5 +243,24 @@ public sealed class EntryPointGeneratorTests
         Assert.AreEqual(
             "The project is built for Windows (win-x64), whose entry point needs 'Fuju.Windows.WindowsPlatform' from Fuju.Windows, which the project does not reference",
             missing.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [TestMethod]
+    public void TargetPlatformIdentifierSelectsMobileTargetsWithoutRuntimeIdentifier()
+    {
+        string androidPlatform = Fakes.Platform("Fuju.Android.AndroidPlatform");
+        string iosPlatform = Fakes.Platform(
+            "Fuju.iOS.iOSPlatform",
+            extra: "public static void RunApplication(string[] args, System.Func<Fuju.App> createApp) { }");
+
+        Assert.AreEqual("FUJU0012", string.Join(",", Harness.Ids(Harness.Analyze([Fakes.App], Build(rid: "android-arm64", outputType: "Library"), kind: OutputKind.DynamicallyLinkedLibrary))));
+        Assert.AreEqual("FUJU0012", string.Join(",", Harness.Ids(Harness.Analyze([Fakes.App], Build(targetPlatform: "android", outputType: "Library"), kind: OutputKind.DynamicallyLinkedLibrary))));
+        Assert.AreEqual("", string.Join(",", Harness.Ids(Harness.Analyze([Fakes.App, androidPlatform], Build(targetPlatform: "android", outputType: "Library"), kind: OutputKind.DynamicallyLinkedLibrary))),
+            "Library output on Android never reports FUJU0015.");
+
+        Assert.AreEqual("FUJU0012", string.Join(",", Harness.Ids(Harness.Analyze([Fakes.App], Build(targetPlatform: "ios", outputType: "Exe"), kind: OutputKind.ConsoleApplication))));
+        var (output, sources) = Generate(Build(targetPlatform: "ios", sdkRid: "osx-arm64"), Fakes.App, iosPlatform);
+        StringAssert.Contains(sources[EntryPointGenerator.HintName], "Fuju.iOS.iOSPlatform.RunApplication");
+        Assert.AreEqual(0, Harness.CompilerProblems(output).Length, string.Join("\n", Harness.CompilerProblems(output)));
     }
 }

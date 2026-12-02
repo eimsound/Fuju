@@ -553,4 +553,69 @@ public sealed class PackagingTests
         StringAssert.Contains(app.ToString(), "Sdk=\"Fuju.Sdk\"");
         StringAssert.Contains(app.ToString(), "browser-wasm");
     }
+
+    [TestMethod]
+    [DataRow("osx-arm64", "aarch64-apple-darwin")]
+    [DataRow("ios-arm64", "aarch64-apple-ios")]
+    [DataRow("iossimulator-arm64", "aarch64-apple-ios-sim")]
+    [DataRow("linux-arm64", "aarch64-unknown-linux-gnu")]
+    [DataRow("linux-x64", "x86_64-unknown-linux-gnu")]
+    [DataRow("linux-bionic-arm64", "aarch64-linux-android")]
+    [DataRow("android-arm64", "aarch64-linux-android")]
+    [DataRow("android-x64", "x86_64-linux-android")]
+    [DataRow("win-x64", "x86_64-pc-windows-msvc")]
+    [DataRow("browser-wasm", "wasm32-unknown-emscripten")]
+    public void NativePackageMapsEveryRuntimeIdentifierToItsRustTarget(string rid, string expectedTarget)
+    {
+        Evaluation pkg = MSBuild.Evaluate(Src("Fuju.Native/Fuju.Native.csproj"),
+            new Dictionary<string, string> { ["FujuNativeRid"] = rid },
+            ["PackageId", "_FujuNativeTarget"]);
+        Assert.AreEqual("Fuju.Native." + rid, pkg.Property("PackageId"));
+        Assert.AreEqual(expectedTarget, pkg.Property("_FujuNativeTarget"));
+    }
+
+    [TestMethod]
+    public void NativeTargetsRespectSvgTextVariantAndOptOut()
+    {
+        string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>"
+            + "<Import Project=\"" + Path.Combine(MSBuild.Root, "native/build/Fuju.Native.targets") + "\" /></Project>";
+        string proj = WriteScratchProject("NativeOpts", body);
+
+        Evaluation notext = MSBuild.Evaluate(proj,
+            new Dictionary<string, string> { ["RuntimeIdentifier"] = "linux-x64", ["FujuSvgText"] = "false" },
+            ["FujuNativeVariant", "_FujuNativeOut", "_FujuNativeBuildCommand"]);
+        Assert.AreEqual("notext", notext.Property("FujuNativeVariant"));
+        StringAssert.EndsWith(notext.Property("_FujuNativeOut").Replace('\\', '/'), "variants/x86_64-unknown-linux-gnu-notext/");
+        StringAssert.Contains(notext.Property("_FujuNativeBuildCommand"), "notext");
+
+        Evaluation disabled = MSBuild.Evaluate(proj,
+            new Dictionary<string, string> { ["RuntimeIdentifier"] = "linux-x64", ["FujuNativeEnabled"] = "false", ["PublishAot"] = "true" },
+            ["_FujuNativeActive"], ["DirectPInvoke", "NativeLibrary"]);
+        Assert.AreEqual("", disabled.Property("_FujuNativeActive"));
+        CollectionAssert.DoesNotContain(disabled.Items("DirectPInvoke"), "fuju_native");
+        Assert.IsEmpty(disabled.Items("NativeLibrary"));
+    }
+
+    [TestMethod]
+    [DataRow("net11.0-ios", "Fuju.iOS/build/Fuju.iOS.targets", "iossimulator-arm64")]
+    [DataRow("net11.0-android", "Fuju.Android/build/Fuju.Android.targets", "android-arm64")]
+    public void MobileTargetsForwardAppNameAndBundleIdentifierUnlessOverridden(string tfm, string targets, string rid)
+    {
+        string template = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>" + tfm + "</TargetFramework><OutputType>Exe</OutputType>{0}</PropertyGroup>"
+            + "<Import Project=\"" + Src(targets) + "\" /></Project>";
+
+        Evaluation derived = MSBuild.Evaluate(
+            WriteScratchProject("MobileIdDerived", template.Replace("{0}", "<FujuBundleIdentifier>com.example.App</FujuBundleIdentifier><FujuAppName>My App</FujuAppName>", StringComparison.Ordinal)),
+            new Dictionary<string, string> { ["RuntimeIdentifier"] = rid },
+            ["ApplicationId", "ApplicationTitle"]);
+        Assert.AreEqual("com.example.App", derived.Property("ApplicationId"));
+        Assert.AreEqual("My App", derived.Property("ApplicationTitle"));
+
+        Evaluation overridden = MSBuild.Evaluate(
+            WriteScratchProject("MobileIdOwn", template.Replace("{0}", "<FujuBundleIdentifier>com.example.App</FujuBundleIdentifier><FujuAppName>My App</FujuAppName><ApplicationId>own.id</ApplicationId><ApplicationTitle>Own Title</ApplicationTitle>", StringComparison.Ordinal)),
+            new Dictionary<string, string> { ["RuntimeIdentifier"] = rid },
+            ["ApplicationId", "ApplicationTitle"]);
+        Assert.AreEqual("own.id", overridden.Property("ApplicationId"));
+        Assert.AreEqual("Own Title", overridden.Property("ApplicationTitle"));
+    }
 }

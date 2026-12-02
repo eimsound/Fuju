@@ -198,4 +198,84 @@ public sealed class SvgTests
 
         Assert.IsTrue(hasGreenPixel, "Expected resvg to render glyphs from the in-memory font registered via AddFontData.");
     }
+
+    [TestMethod]
+    public void GzippedSvgWithTextRasterisesWhenTheLibraryHasSvgText()
+    {
+        string? previous = SvgFontFamilies.SansSerif;
+        try
+        {
+            SvgFontFamilies.AddFontData(TestFontBuilder.Face("FujuSvgzTextTestFont"));
+            SvgFontFamilies.SansSerif = "FujuSvgzTextTestFont";
+            byte[] plain = """<svg xmlns="http://www.w3.org/2000/svg" width="80" height="32"><text x="4" y="24" font-family="sans-serif" font-size="22" fill="#ffffff">Hi</text></svg>"""u8.ToArray();
+            using var compressed = new MemoryStream();
+            using (var gzip = new System.IO.Compression.GZipStream(compressed, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
+                gzip.Write(plain);
+            byte[] svgz = compressed.ToArray();
+            Assert.IsGreaterThan(2, svgz.Length);
+            Assert.AreEqual((byte)0x1F, svgz[0]);
+            Assert.AreEqual((byte)0x8B, svgz[1]);
+
+            Assert.AreEqual(new Size(80, 32), SvgRasterizer.ReadSize(svgz));
+            byte[] pixels = SvgRasterizer.Render(svgz, 80, 32, monochrome: false, out _);
+            int covered = 0;
+            for (int i = 3; i < pixels.Length; i += 4)
+            {
+                if (pixels[i] > 0)
+                    covered++;
+            }
+
+            Assert.IsGreaterThan(30, covered, "gzipped SVG with <text> rendered glyphs");
+        }
+        finally
+        {
+            SvgFontFamilies.SansSerif = previous;
+        }
+    }
+
+    [TestMethod]
+    public void AnEmbeddedRasterImageInsideSvgRasterises()
+    {
+        byte[] rgba = new byte[4 * 4 * 4];
+        for (int i = 0; i < rgba.Length; i += 4)
+        {
+            rgba[i + 1] = 255;
+            rgba[i + 3] = 255;
+        }
+        byte[] png = PngTestSupport.Writer.Rgba(rgba, 4, 4);
+        string b64 = Convert.ToBase64String(png);
+        byte[] svg = System.Text.Encoding.UTF8.GetBytes(
+            $"""<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><image x="0" y="0" width="16" height="16" href="data:image/png;base64,{b64}"/></svg>""");
+
+        byte[] pixels = SvgRasterizer.Render(svg, 16, 16, monochrome: false, out Size size);
+        Assert.AreEqual(new Size(16, 16), size);
+        Assert.AreEqual(((byte)0, (byte)255, (byte)0, (byte)255), At(pixels, 16, 8, 8));
+    }
+
+    [TestMethod]
+    public void LoadedFontsInvalidatesTheCachedSvgTextOptions()
+    {
+        const string Family = "FujuLoadedFontInvalidationTest";
+        byte[] svg = System.Text.Encoding.UTF8.GetBytes(
+            $"""<svg xmlns="http://www.w3.org/2000/svg" width="64" height="24"><text x="2" y="18" font-family="{Family}" font-size="16" fill="#ffffff">AB</text></svg>""");
+
+        byte[] before = SvgRasterizer.Render(svg, 64, 24, monochrome: false, out _);
+        int beforeCovered = 0;
+        for (int i = 3; i < before.Length; i += 4)
+        {
+            if (before[i] > 0)
+                beforeCovered++;
+        }
+        Assert.AreEqual(0, beforeCovered, "unloaded synthetic family renders no glyphs before LoadedFonts.Add");
+
+        Assert.IsTrue(Fuju.Typography.LoadedFonts.Add(TestFontBuilder.Face(Family)));
+        byte[] after = SvgRasterizer.Render(svg, 64, 24, monochrome: false, out _);
+        int afterCovered = 0;
+        for (int i = 3; i < after.Length; i += 4)
+        {
+            if (after[i] > 0)
+                afterCovered++;
+        }
+        Assert.IsGreaterThan(30, afterCovered, "LoadedFonts.Add invalidates the cached FontOptionsEntry so resvg picks up the new font");
+    }
 }
