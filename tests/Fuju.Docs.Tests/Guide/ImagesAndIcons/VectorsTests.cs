@@ -24,23 +24,12 @@ public sealed class VectorsTests
         return image;
     }
 
-    /// <summary>
-    /// SVG is drawn by resvg in Fuju's native library; a JIT test run loads it from libfuju_native next to the tests,
-    /// which exists only when the library has been built (sh native/build.sh). Native AOT links it statically.
-    /// </summary>
-    private static void RequireNativeLibrary(ImageNode image)
-    {
-        if (image.LoadError is DllNotFoundException or EntryPointNotFoundException)
-            Assert.Inconclusive("This test project does not link Fuju's native library, which draws SVG (" + image.LoadError.GetType().Name + ").");
-    }
-
     [TestMethod]
     public void AnSvgDocumentIsDrawnAtItsSizeAndScaledToTheWidth()
     {
         WriteSvg("logo.svg");
         using var ui = UITest.Mount(() => Column(Vectors.Logo()).AlignItems(Align.Start), new Size(200, 100), new TestOptions());
         ImageNode image = Settled(ui);
-        RequireNativeLibrary(image);
         Assert.AreEqual(ImageLoadState.Loaded, image.LoadState, image.LoadError?.ToString());
         Assert.AreEqual(new Size(24, 12), image.NaturalSize);
         Assert.AreEqual(new Size(120, 60), image.Bounds.Size);
@@ -57,7 +46,6 @@ public sealed class VectorsTests
         Color green = Color.Rgb(0, 128, 0);
         using var ui = UITest.Mount(() => Column(Vectors.Glyph()).AlignItems(Align.Start).Foreground(green), new TestOptions());
         ImageNode image = Settled(ui);
-        RequireNativeLibrary(image);
         Assert.AreEqual(ImageLoadState.Loaded, image.LoadState, image.LoadError?.ToString());
         Assert.AreEqual(Pixel.Of(green), ui.Capture()[4, 8]);
     }

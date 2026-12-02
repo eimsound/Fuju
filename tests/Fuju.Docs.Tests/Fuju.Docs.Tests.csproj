@@ -19,6 +19,8 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- The examples declare an App with [Main] as an application would; this project has its own entry point. -->
     <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
+    <!-- Fuju's native library, which draws the SVG examples. -->
+    <FujuNativeRequired>true</FujuNativeRequired>
   </PropertyGroup>
 
   <ItemGroup>
@@ -41,5 +43,8 @@
 
   <!-- What the Fuju.Testing package's buildTransitive/Fuju.Testing.props does for its users. -->
   <Import Project="../../src/Fuju.Testing/build/Fuju.Testing.props" />
+
+  <!-- The core's build file, which links the native library into the test process (as the application's does). -->
+  <Import Project="../../src/Fuju/build/Fuju.targets" />
 
 </Project>
