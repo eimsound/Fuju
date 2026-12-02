@@ -44,7 +44,7 @@ jobs:
     container:
       image: fedora:45
       options: --cap-add=SYS_NICE
-    timeout-minutes: 60
+    timeout-minutes: 10
     steps:
       # The image's own packages brought up to date first, so that what is installed matches them (zstd and libzstd);
       # Git, so that the checkout is a repository.
@@ -162,7 +162,7 @@ jobs:
       matrix:
         part: [core tests, platform tests, other tests, Native AOT tests, delivery check]
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 10
     defaults:
       run:
         shell: bash
@@ -240,7 +240,7 @@ jobs:
       matrix:
         part: [other tests, Native AOT tests, delivery check]
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
