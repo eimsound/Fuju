@@ -1,12 +1,12 @@
 using System.Diagnostics;
-using CounterSample;
+using CounterFixture;
 using Fuju.Linux.DBus;
 using Fuju.Linux.Platform;
 
 namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>
-/// The counter sample read through AT-SPI's real registry: at-spi2-core's bus launcher (which starts the
+/// The shared test counter read through AT-SPI's real registry: at-spi2-core's bus launcher (which starts the
 /// accessibility bus and, through it, at-spi2-registryd) on a private session bus, and the application in a process of
 /// its own on Xvfb, so that AccessKit's thread, which reads the session bus from the process's environment once, binds
 /// to that bus. The test is an out-of-process AT-SPI client over the platform's D-Bus client: it turns

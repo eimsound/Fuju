@@ -6,7 +6,7 @@
 // more of the required instruction sets" to stderr and aborts before any managed code runs. Launched from a desktop
 // entry, the user sees nothing. This runs earlier, as an initialiser of the executable (.init_array, at priority 101,
 // the first an application may use, so before every initialiser without a priority; only those with a reserved one
-// run before it: in the counter, a Rust standard-library entry at 99 that is a bare return), and on such a processor
+// run before it: in a small application, a Rust standard-library entry at 99 that is a bare return), and on such a processor
 // writes a message to stderr and tells the user through what the desktop offers. It then returns, and the runtime fails
 // exactly as before. On a processor that has the baseline it costs five CPUID instructions and one XGETBV.
 //

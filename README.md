@@ -8,38 +8,26 @@ A component's `Build()` runs once, when it is shown. When state changes, only th
 run again, and they write the new value into the node that shows it: there is no virtual tree and nothing is
 compared.
 
-<!-- snippet: samples/Counter/Counter.cs -->
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/GettingStarted/Counter.cs#component -->
 ```csharp
-using Fuju;
-using static Fuju.UI;
-
-namespace CounterSample;
-
-sealed partial class Counter : Component
+public sealed partial class Counter : Component
 {
     [State] public partial int Count { get; set; }
 
     protected override Node Build() =>
         Column(
-            Text(() => $"Clicked {Count} times").FontSize(24),
+            Text(() => $"Clicked {Count} times").FontSize(24).TestId("count"),
             Row(
                 Button("-", () => Count--),
-                Button("+", () => Count++)
-            ).Gap(8),
-            Show(() => Count >= 10, () => Text("That is plenty").Color(Color.Hex(0xD08030)))
+                Button("+", () => Count++).TestId("increment")
+            ).Gap(8)
         ).Padding(16).Gap(12);
-}
-
-// The entry point (Main, which creates the platform the build targets and calls App.Run) is generated.
-[Main]
-sealed class CounterApp : App
-{
-    protected override Window MainWindow() => Window("Counter", () => new Counter());
 }
 ```
 <!-- endsnippet -->
 
-`[Main]` generates the program's entry point; this is the whole of `samples/Counter`.
+The [Gallery](samples/Gallery) shows every control and capability beside the code that produces it; run it from a clone
+with `dotnet run --project samples/Gallery/Gallery`.
 
 ## Where it runs
 

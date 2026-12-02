@@ -1,4 +1,4 @@
-using CounterSample;
+using CounterFixture;
 using Fuju.Apple.Tests.Support;
 using Fuju.Apple.Tests.Typography;
 

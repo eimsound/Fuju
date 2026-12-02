@@ -1,9 +1,9 @@
 <Project>
 
   <!--
-    samples/Counter for every system from one project file: the WebAssembly SDK when the build targets
-    browser-wasm, the plain SDK otherwise. A project's SDK is fixed before its body is read, so a browser build
-    of a project that names Microsoft.NET.Sdk (as samples/Counter does) cannot get the browser's publishing
+    The counter the platforms' test suites share (tests/Shared/Counter), for every system from one project file: the
+    WebAssembly SDK when the build targets browser-wasm, the plain SDK otherwise. A project's SDK is fixed before its
+    body is read, so a browser build of a project that names Microsoft.NET.Sdk cannot get the browser's publishing
     pipeline from an imported file; explicit SDK imports with a condition on the runtime identifier can.
 
       dotnet run (project tests/Fuju.Web.Counter, runtime browser-wasm)
@@ -17,7 +17,7 @@
     <OutputType>WinExe</OutputType>
     <PublishAot>true</PublishAot>
     <AssemblyName>Counter</AssemblyName>
-    <RootNamespace>CounterSample</RootNamespace>
+    <RootNamespace>CounterFixture</RootNamespace>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <EventSourceSupport>false</EventSourceSupport>
     <MetricsSupport>false</MetricsSupport>
@@ -25,7 +25,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="../../samples/Counter/Counter.cs" />
+    <Compile Include="../Shared/Counter/Counter.cs" />
     <ProjectReference Include="../../src/Fuju/Fuju.csproj" />
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
   </ItemGroup>

@@ -40,7 +40,7 @@ internal sealed class BoxTextSystem : ITextSystem
     }
 }
 
-/// <summary>The counter sample's component (samples/Counter/Counter.cs).</summary>
+/// <summary>The shared test counter's component (tests/Shared/Counter/Counter.cs).</summary>
 internal sealed partial class Counter : Component
 {
     [State] public partial int Count { get; set; }

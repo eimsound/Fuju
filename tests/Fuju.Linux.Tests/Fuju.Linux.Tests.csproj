@@ -15,16 +15,15 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Fuju.Linux/Fuju.Linux.csproj" />
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
-    <!-- The end-to-end tests run the samples' own components (EndToEnd/). -->
-    <Compile Include="../../samples/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
+    <!-- The end-to-end tests run the counter shared with the other platforms' suites, and the tour (EndToEnd/Tour/). -->
+    <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
     <!-- The controls' pixel tests, shared with the other renderers' test projects. -->
     <Compile Include="../Shared/ControlPixels/*.cs" Link="ControlPixels/%(Filename)%(Extension)" />
     <Compile Include="../Shared/DamagePixels/*.cs" Link="DamagePixels/%(Filename)%(Extension)" />
     <Compile Include="../Shared/TextComparison/*.cs" Link="TextComparison/%(Filename)%(Extension)" />
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
-    <Compile Include="../../samples/Tour/Tour.cs" Link="EndToEnd/Tour.cs" />
-    <EmbeddedResource Include="../../samples/Tour/quadrants.png" LogicalName="TourSample.quadrants.png" />
-    <EmbeddedResource Include="../../samples/Tour/quadrants.jpg" LogicalName="TourSample.quadrants.jpg" />
+    <EmbeddedResource Include="EndToEnd/Tour/quadrants.png" LogicalName="TourFixture.quadrants.png" />
+    <EmbeddedResource Include="EndToEnd/Tour/quadrants.jpg" LogicalName="TourFixture.quadrants.jpg" />
     <!-- COLR version 1 and sbix test fonts for the colour glyph painter (Typography/ColorFonts/README.md). -->
     <EmbeddedResource Include="Typography/ColorFonts/*.ttf" LogicalName="ColorFonts.%(Filename)%(Extension)" />
   </ItemGroup>

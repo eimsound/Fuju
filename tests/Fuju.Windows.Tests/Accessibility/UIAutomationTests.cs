@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using CounterSample;
+using CounterFixture;
 using Fuju.Testing;
 using Fuju.Windows.Interop;
 using Fuju.Windows.Win32;

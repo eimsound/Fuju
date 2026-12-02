@@ -2,9 +2,8 @@
 # The delivery end to end on macOS, outside the repository: packs every package, creates an application from the
 # template in a temporary directory that restores only from those packages (and nuget.org for the SDK's own
 # packages), builds it, runs its tests under the JIT and as a Native AOT test executable, publishes it, packages it
-# as a .app bundle and checks the bundle, launches the bundle and checks that its window is on screen, and builds the
-# counter sample from the feed. It also checks the licence in
-# every package (Apache-2.0, LICENSE, NOTICE, THIRD-PARTY-NOTICES and the generated readme) and that the application
+# as a .app bundle and checks the bundle, and launches the bundle and checks that its window is on screen. It also
+# checks the licence in every package (Apache-2.0, LICENSE, NOTICE, THIRD-PARTY-NOTICES and the generated readme) and that the application
 # made from the template carries none of it.
 #
 #   sh tools/delivery/e2e-macos.sh [--keep]
@@ -185,20 +184,5 @@ dmg=Hello/bin/Release/net11.0/osx-arm64/package/Hello-1.0.0-osx-arm64.dmg
 [ -f "$dmg" ] || fail
 run hdiutil verify "$dmg"
 ok "$(stat -f %z "$dmg") bytes"
-
-step "the counter sample built from the feed"
-mkdir -p "$work/counter"
-cp "$root/samples/Counter/Counter.cs" "$work/counter/"
-cp "$work/nuget.config" "$work/Hello/global.json" "$work/counter/"
-cat > "$work/counter/Counter.csproj" <<EOF2
-<Project Sdk="Fuju.Sdk">
-  <PropertyGroup>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
-</Project>
-EOF2
-run dotnet publish "$work/counter" -c Release
-ok "$(stat -f %z "$work/counter/bin/Release/net11.0/osx-arm64/publish/Counter") bytes"
 
 echo "E2E PASS"

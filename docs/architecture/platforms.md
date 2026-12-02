@@ -612,8 +612,8 @@ members as macOS and Windows, within the limits of Wayland and X11 (the table un
   `Windowing/Injector`), with xdotool and xclip on X11. Stand-ins replace IBus, the FileChooser portal and the
   accessibility bus on private buses (`IBusStandIn.cs`, `FileChooserStandIn.cs`, `AccessibilityStandIn.cs`); the
   `Real*Tests` classes run against the real services where the system has them. `Interop/AbiProbe.targets` checks
-  hand-written struct layouts against the C headers, including HarfRust's (`AbiTests.HarfRust.cs`). `EndToEnd` runs the
-  counter and `samples/Tour` (text in seven scripts, text fields, a list, PNG and JPEG images, a popup and a second
+  hand-written struct layouts against the C headers, including HarfRust's (`AbiTests.HarfRust.cs`). `EndToEnd` runs a
+  counter and a tour (`EndToEnd/Tour`: text in seven scripts, text fields, a list, PNG and JPEG images, a popup and a second
   window) on both backends, checked by pixels and real input.
 
 ## The native library

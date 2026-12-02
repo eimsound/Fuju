@@ -3,7 +3,7 @@ using Fuju.Web.Tests.Support;
 namespace Fuju.Web.Tests.Browser;
 
 /// <summary>
-/// samples/Counter published for the browser (tests/Fuju.Web.Counter) with Fuju.Web's own host page and loader:
+/// The shared test counter published for the browser (tests/Fuju.Web.Counter) with Fuju.Web's own host page and loader:
 /// the generated entry point starts the platform and the application, which runs until it first needs text. Served on
 /// the loopback address and, over plain HTTP, on the LAN address, where the loader's crypto.subtle shim is needed.
 /// </summary>

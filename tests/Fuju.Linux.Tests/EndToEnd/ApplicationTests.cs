@@ -1,8 +1,8 @@
-using CounterSample;
+using CounterFixture;
 
 using Fuju.Linux.Tests.Windowing;
 using Fuju.Platform;
-using TourSample;
+using TourFixture;
 
 namespace Fuju.Linux.Tests.EndToEnd;
 

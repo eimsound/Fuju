@@ -1,4 +1,4 @@
-using CounterSample;
+using CounterFixture;
 using Fuju.Apple.Tests.Support;
 using Fuju.Apple.Tests.Typography;
 using Fuju.Typography;
@@ -6,7 +6,7 @@ using Fuju.Typography;
 namespace Fuju.Apple.Tests.EndToEnd;
 
 /// <summary>
-/// The counter sample's own component, hosted by the real <see cref="WindowHost"/> with Core Text and the
+/// The shared test counter's component, hosted by the real <see cref="WindowHost"/> with Core Text and the
 /// Metal renderer, checked against the pixels each frame actually renders.
 /// </summary>
 /// <remarks>

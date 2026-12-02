@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using CounterSample;
+using CounterFixture;
 using Fuju.Apple.Interop;
 using Fuju.Apple.MacOS;
 using Fuju.Apple.Tests.Support;

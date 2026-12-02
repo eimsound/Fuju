@@ -107,7 +107,7 @@ public sealed class PackagingTests
     {
         Parallel.Invoke(
             () => Assert.AreEqual("false", MSBuild.Evaluate(Path.Combine(MSBuild.Root, "tests/Fuju.Tests/Fuju.Tests.csproj"), null, ["IsPackable"]).Property("IsPackable")),
-            () => Assert.AreEqual("false", MSBuild.Evaluate(Path.Combine(MSBuild.Root, "samples/Counter/Counter.csproj"), null, ["IsPackable"]).Property("IsPackable")));
+            () => Assert.AreEqual("false", MSBuild.Evaluate(MSBuild.RepositoryApp, null, ["IsPackable"]).Property("IsPackable")));
     }
 
     [TestMethod]
@@ -116,7 +116,7 @@ public sealed class PackagingTests
         Evaluation core = MSBuild.Evaluate(Src("Fuju/Fuju.csproj"), null, ["Version", "PackageVersion"]);
         StringAssert.StartsWith(core.Property("Version"), "0.1.0");
         Assert.AreEqual(core.Property("Version"), MSBuild.Evaluate(Src("Fuju.Testing/Fuju.Testing.csproj"), null, ["Version"]).Property("Version"));
-        Assert.AreEqual("1.0.0", MSBuild.Evaluate(Path.Combine(MSBuild.Root, "samples/Counter/Counter.csproj"), null, ["Version"]).Property("Version"));
+        Assert.AreEqual("1.0.0", MSBuild.Evaluate(MSBuild.RepositoryApp, null, ["Version"]).Property("Version"));
         Assert.AreEqual("0.2.0", MSBuild.Evaluate(Src("Fuju/Fuju.csproj"), new Dictionary<string, string> { ["FujuRelease"] = "true", ["FujuVersionPrefix"] = "0.2.0" }, ["Version"]).Property("Version"));
     }
 
@@ -134,7 +134,7 @@ public sealed class PackagingTests
             + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n"
             + (rid == "browser-wasm" ? "  <Import Project=\"" + Src("Fuju.Web/build/Fuju.Web.targets") + "\" />\n" : "")
             + "</Project>");
-        string[] projects = [sdkApp, Path.Combine(MSBuild.Root, "samples/Counter/Counter.csproj"), Path.Combine(MSBuild.Root, "samples/Gallery/Gallery/Gallery.csproj")];
+        string[] projects = [sdkApp, MSBuild.RepositoryApp, Path.Combine(MSBuild.Root, "samples/Gallery/Gallery/Gallery.csproj")];
         foreach (string project in rid == "browser-wasm" ? [sdkApp] : projects)
         {
             Evaluation app = MSBuild.Evaluate(project, properties, ["InvariantTimezone", "MSBuildProjectName"], ["RuntimeHostConfigurationOption"]);
@@ -151,7 +151,7 @@ public sealed class PackagingTests
     {
         var windows = new Dictionary<string, string> { ["RuntimeIdentifier"] = "win-x64" };
         string gallery = Path.Combine(MSBuild.Root, "samples/Gallery/Gallery/Gallery.csproj");
-        string counter = Path.Combine(MSBuild.Root, "samples/Counter/Counter.csproj");
+        string plain = MSBuild.RepositoryApp;
 
         // The Gallery imports the platform's build files before Microsoft.NET.Sdk's targets.
         Evaluation app = MSBuild.Evaluate(gallery, windows, ["AssemblyTitle", "Product"]);
@@ -170,12 +170,12 @@ public sealed class PackagingTests
         Assert.AreEqual("Own title", app.Property("AssemblyTitle"), "the project's own title stays");
 
         // Without FujuAppName: the assembly name, as before.
-        Assert.AreEqual("Counter", MSBuild.Evaluate(counter, windows, ["AssemblyTitle", "Product"]).Property("AssemblyTitle"));
+        Assert.AreEqual("App", MSBuild.Evaluate(plain, windows, ["AssemblyTitle", "Product"]).Property("AssemblyTitle"));
 
         var mac = new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64" };
         CollectionAssert.Contains(MSBuild.Evaluate(gallery, mac, ["FujuAppName", "MSBuildProjectName"], ["RuntimeHostConfigurationOption"]).Items("RuntimeHostConfigurationOption", "Value"),
             "Fuju.Apple.AppName|Fuju Gallery");
-        Assert.IsFalse(MSBuild.Evaluate(counter, mac, ["FujuAppName", "MSBuildProjectName"], ["RuntimeHostConfigurationOption"]).Items("RuntimeHostConfigurationOption")
+        Assert.IsFalse(MSBuild.Evaluate(plain, mac, ["FujuAppName", "MSBuildProjectName"], ["RuntimeHostConfigurationOption"]).Items("RuntimeHostConfigurationOption")
             .Exists(item => item.StartsWith("Fuju.Apple.AppName", StringComparison.Ordinal)));
     }
 
@@ -184,7 +184,7 @@ public sealed class PackagingTests
     {
         var windows = new Dictionary<string, string> { ["RuntimeIdentifier"] = "win-x64" };
         string gallery = Path.Combine(MSBuild.Root, "samples/Gallery/Gallery/Gallery.csproj");
-        string counter = Path.Combine(MSBuild.Root, "samples/Counter/Counter.csproj");
+        string plain = MSBuild.RepositoryApp;
         string[] names = ["FujuBundleIdentifier", "MSBuildProjectName"];
 
         CollectionAssert.Contains(MSBuild.Evaluate(gallery, windows, names, ["RuntimeHostConfigurationOption"]).Items("RuntimeHostConfigurationOption", "Value"),
@@ -192,26 +192,26 @@ public sealed class PackagingTests
         var linuxId = new Dictionary<string, string>(windows) { ["FujuApplicationId"] = "org.example.Gallery" };
         CollectionAssert.Contains(MSBuild.Evaluate(gallery, linuxId, names, ["RuntimeHostConfigurationOption"]).Items("RuntimeHostConfigurationOption", "Value"),
             "Fuju.Windows.ApplicationId|org.example.Gallery", "FujuApplicationId first, as on Linux");
-        Assert.IsFalse(MSBuild.Evaluate(counter, windows, names, ["RuntimeHostConfigurationOption"]).Items("RuntimeHostConfigurationOption")
+        Assert.IsFalse(MSBuild.Evaluate(plain, windows, names, ["RuntimeHostConfigurationOption"]).Items("RuntimeHostConfigurationOption")
             .Exists(item => item.StartsWith("Fuju.Windows.ApplicationId", StringComparison.Ordinal)), "none declared: the program uses its own name");
     }
 
     [TestMethod]
     public void PublishDefaultsAndTheTestingSwitchComeFromTheFrameworksBuildFiles()
     {
-        Evaluation counter = MSBuild.Evaluate(Path.Combine(MSBuild.Root, "samples/Counter/Counter.csproj"), new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64" },
+        Evaluation app = MSBuild.Evaluate(MSBuild.RepositoryApp, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64" },
             ["OptimizationPreference", "FujuTesting"], ["RuntimeHostConfigurationOption"]);
-        Assert.AreEqual("Speed", counter.Property("OptimizationPreference"));
-        CollectionAssert.Contains(counter.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.Background.TrackPending|false");
+        Assert.AreEqual("Speed", app.Property("OptimizationPreference"));
+        CollectionAssert.Contains(app.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.Background.TrackPending|false");
 
         // LINQ for speed in Release only: a Debug build's runtimeconfig.json stays as it was.
-        Assert.AreEqual("false", MSBuild.Evaluate(Path.Combine(MSBuild.Root, "samples/Counter/Counter.csproj"), new Dictionary<string, string> { ["Configuration"] = "Release" },
+        Assert.AreEqual("false", MSBuild.Evaluate(MSBuild.RepositoryApp, new Dictionary<string, string> { ["Configuration"] = "Release" },
             ["UseSizeOptimizedLinq"]).Property("UseSizeOptimizedLinq"));
-        Assert.AreNotEqual("false", MSBuild.Evaluate(Path.Combine(MSBuild.Root, "samples/Counter/Counter.csproj"), null,
+        Assert.AreNotEqual("false", MSBuild.Evaluate(MSBuild.RepositoryApp, null,
             ["UseSizeOptimizedLinq"]).Property("UseSizeOptimizedLinq"));
 
         // A publish without -r: the defaults are read after the SDK has inferred the target, so per-target settings apply.
-        Evaluation publish = MSBuild.Evaluate(Path.Combine(MSBuild.Root, "samples/Counter/Counter.csproj"), new Dictionary<string, string> { ["_IsPublishing"] = "true" },
+        Evaluation publish = MSBuild.Evaluate(MSBuild.RepositoryApp, new Dictionary<string, string> { ["_IsPublishing"] = "true" },
             ["_FujuPublishRuntimeIdentifier", "RuntimeIdentifier"]);
         Assert.AreNotEqual("", publish.Property("_FujuPublishRuntimeIdentifier"));
         Assert.AreEqual(publish.Property("RuntimeIdentifier"), publish.Property("_FujuPublishRuntimeIdentifier"));
@@ -235,8 +235,8 @@ public sealed class PackagingTests
         var properties = new Dictionary<string, string> { ["RuntimeIdentifier"] = rid, ["Configuration"] = configuration };
         if (own.Length > 0)
             properties["IlcInstructionSet"] = own;
-        Evaluation counter = MSBuild.Evaluate(Path.Combine(MSBuild.Root, "samples/Counter/Counter.csproj"), properties, ["IlcInstructionSet"], target: "_FujuReleaseInstructionSet");
-        Assert.AreEqual(expected, counter.Property("IlcInstructionSet"));
+        Evaluation app = MSBuild.Evaluate(MSBuild.RepositoryApp, properties, ["IlcInstructionSet"], target: "_FujuReleaseInstructionSet");
+        Assert.AreEqual(expected, app.Property("IlcInstructionSet"));
     }
 
     [TestMethod]

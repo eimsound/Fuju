@@ -15,15 +15,15 @@
     <GenerateTestingPlatformEntryPoint>false</GenerateTestingPlatformEntryPoint>
     <GenerateTestingPlatformApplicationHelper>true</GenerateTestingPlatformApplicationHelper>
 
-    <!-- The counter sample's [Main] would generate a second entry point. -->
+    <!-- The shared test counter's [Main] would generate a second entry point. -->
     <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/Fuju.Apple/Fuju.Apple.csproj" />
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
-    <!-- The end-to-end tests run the counter sample's own component and application. -->
-    <Compile Include="../../samples/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
+    <!-- The end-to-end tests run the shared test counter's component and application. -->
+    <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
     <!-- The controls' pixel tests, shared with the other renderer's test project. -->
     <Compile Include="../Shared/ControlPixels/*.cs" Link="ControlPixels/%(Filename)%(Extension)" />
     <Compile Include="../Shared/DamagePixels/*.cs" Link="DamagePixels/%(Filename)%(Extension)" />

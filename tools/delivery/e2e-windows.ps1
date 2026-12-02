@@ -1,9 +1,8 @@
 # The delivery end to end on Windows, outside the repository: packs every package of Fuju.Windows.slnx, creates an
 # application from the template in a temporary directory that restores only from those packages (and nuget.org for
 # the SDK's own packages), builds it, runs its tests under the JIT and as a Native AOT test executable, publishes it,
-# packages it and checks the executable's manifest, icon and version resource, builds the counter sample from the
-# feed, and, in the logged-on user's desktop session, launches the packaged executable and checks its first frame
-# (first-frame.ps1; elsewhere the launch is skipped and said so).
+# packages it and checks the executable's manifest, icon and version resource, and, in the logged-on user's desktop
+# session, launches the packaged executable and checks its first frame (first-frame.ps1; elsewhere the launch is skipped and said so).
 #
 #   powershell -NoProfile -File tools\delivery\e2e-windows.ps1 [-Keep]
 #
@@ -151,23 +150,6 @@ Add-Type -Namespace FujuE2E -Name Shell -MemberDefinition '[DllImport("shell32.d
 $icons = [FujuE2E.Shell]::ExtractIconExW($packaged, -1, $null, $null, 0)
 Check ($icons -ge 1)
 Ok "$((Get-Item $packaged).Length) bytes, manifest, $icons icon, version $($info.FileVersion)"
-
-Step 'the counter sample built from the feed'
-$counter = Join-Path $Work 'counter'
-New-Item -ItemType Directory -Force $counter | Out-Null
-Copy-Item (Join-Path $root 'samples\Counter\Counter.cs') $counter
-Copy-Item (Join-Path $Work 'nuget.config') $counter
-Copy-Item (Join-Path $Work 'Hello\global.json') $counter
-@"
-<Project Sdk="Fuju.Sdk">
-  <PropertyGroup>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
-</Project>
-"@ | Set-Content -Encoding UTF8 (Join-Path $counter 'Counter.csproj')
-Run dotnet publish $counter -c Release
-Ok "$((Get-Item (Join-Path $counter 'bin\Release\net11.0\win-x64\publish\Counter.exe')).Length) bytes"
 
 Step 'launch the packaged executable and check its first frame'
 $session = (Get-Process -Id $PID).SessionId

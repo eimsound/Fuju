@@ -1,4 +1,4 @@
-using CounterSample;
+using CounterFixture;
 using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Platform;
@@ -12,7 +12,7 @@ using static Fuju.Windows.Tests.Support.NativeWindows;
 namespace Fuju.Windows.Tests.EndToEnd;
 
 /// <summary>
-/// The counter sample's own component through the whole Windows stack: <see cref="App.Run"/> on
+/// The shared test counter's component through the whole Windows stack: <see cref="App.Run"/> on
 /// <see cref="WindowsPlatform"/>, a real window with its Direct3D 11 swap chain, DirectWrite, and window messages
 /// posted to that window, checked through the component's state and the pixels of the frames it presented.
 /// </summary>

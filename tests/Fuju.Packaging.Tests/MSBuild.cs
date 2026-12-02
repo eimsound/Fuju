@@ -15,6 +15,30 @@ internal static class MSBuild
 
     private static int s_scratchId;
 
+    /// <summary>
+    /// An application of this repository that declares nothing of its own (no name, identifier or version): the core,
+    /// Fluent and the platform the build targets, as the Gallery references them. Written under artifacts/, inside the
+    /// repository, so that the repository's build files apply to it.
+    /// </summary>
+    public static string RepositoryApp { get; } = WriteRepositoryApp();
+
+    private static string WriteRepositoryApp()
+    {
+        string src = Path.Combine(Root, "src");
+        string directory = Path.Combine(Root, "artifacts", "packaging-tests", "App");
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "App.csproj");
+        File.WriteAllText(path, "<Project Sdk=\"Microsoft.NET.Sdk\">\n"
+            + "  <PropertyGroup><OutputType>WinExe</OutputType><PublishAot>true</PublishAot></PropertyGroup>\n"
+            + "  <ItemGroup>\n"
+            + "    <ProjectReference Include=\"" + Path.Combine(src, "Fuju", "Fuju.csproj") + "\" />\n"
+            + "    <ProjectReference Include=\"" + Path.Combine(src, "Fuju.Fluent", "Fuju.Fluent.csproj") + "\" />\n"
+            + "  </ItemGroup>\n"
+            + "  <Import Project=\"" + Path.Combine(src, "Fuju.Platform.targets") + "\" />\n"
+            + "</Project>\n");
+        return path;
+    }
+
     /// <summary>Creates a fresh per-call subdirectory inside <see cref="Scratch"/> for parallel tests.</summary>
     public static string UniqueDirectory(string name)
     {

@@ -1,4 +1,4 @@
-using CounterSample;
+using CounterFixture;
 using Fuju.Linux.Platform;
 
 namespace Fuju.Linux.Tests.Windowing;
@@ -6,7 +6,7 @@ namespace Fuju.Linux.Tests.Windowing;
 /// <summary>
 /// When windows create AccessKit's adapter: only once AT-SPI's <c>org.a11y.Status.IsEnabled</c> is true, read and
 /// followed by the platform's own D-Bus client (<see cref="AccessibilityStatus"/>), against a stand-in launcher on a
-/// private session bus and the counter sample on headless sway. AccessKit itself stays off here
+/// private session bus and the shared test counter on headless sway. AccessKit itself stays off here
 /// (<see cref="LinuxPlatform.CreatesAccessKitAdapters"/>): its thread belongs to the process and binds once to the
 /// session bus of the environment; <see cref="RealAccessibilityTests"/> runs it against the real registry.
 /// </summary>

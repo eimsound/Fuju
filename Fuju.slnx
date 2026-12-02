@@ -14,8 +14,6 @@
     <Project Path="samples/Gallery/Gallery/Gallery.csproj" />
     <Project Path="samples/Gallery/Gallery.Generators/Gallery.Generators.csproj" />
     <Project Path="samples/Gallery/Gallery.Tests/Gallery.Tests.csproj" />
-    <Project Path="samples/Counter/Counter.csproj" />
-    <Project Path="samples/Tour/Tour.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Fuju.Tests/Fuju.Tests.csproj" />

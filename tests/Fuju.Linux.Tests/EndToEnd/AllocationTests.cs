@@ -1,4 +1,4 @@
-using CounterSample;
+using CounterFixture;
 using Fuju.Linux.Tests.Support;
 using Fuju.Linux.Typography;
 

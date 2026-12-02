@@ -2,11 +2,11 @@ using Fuju;
 using Fuju.Imaging;
 using static Fuju.UI;
 
-namespace TourSample;
+namespace TourFixture;
 
 /// <summary>
 /// A small application that uses what a real one does: text in several scripts, text fields, a scrolling list, raster
-/// images, a popup and a second window. The end-to-end tests of each platform drive it.
+/// images, a popup and a second window. The Linux end-to-end tests drive it.
 /// </summary>
 sealed partial class Tour : Component
 {
@@ -35,14 +35,14 @@ sealed partial class Tour : Component
         NameField = TextField(() => Name, v => Name = v).Placeholder("Your name").Width(220);
         Greeting = Text(() => Name.Length == 0 ? "Hello" : $"Hello, {Name}");
         Rows = List(() => s_rows, static i => i, static i => Text($"Row {i}").Padding(2)).Height(120).Width(160);
-        Picture = Image(ImageSource.FromResource(typeof(Tour).Assembly, "TourSample.quadrants.png")).Width(48).Height(48);
+        Picture = Image(ImageSource.FromResource(typeof(Tour).Assembly, "TourFixture.quadrants.png")).Width(48).Height(48);
         MenuButton = Button("Menu", () => { MenuOpen = !MenuOpen; });
         SettingsButton = Button("Settings", () => { SettingsOpen = true; });
         return Column(
             Text(Scripts).FontSize(18),
             Row(CountLabel, Plus).Gap(8),
             Row(NameField, Greeting).Gap(8),
-            Row(Rows, Column(Picture, Image(ImageSource.FromResource(typeof(Tour).Assembly, "TourSample.quadrants.jpg")).Width(48).Height(48)).Gap(8)).Gap(12),
+            Row(Rows, Column(Picture, Image(ImageSource.FromResource(typeof(Tour).Assembly, "TourFixture.quadrants.jpg")).Width(48).Height(48)).Gap(8)).Gap(12),
             Row(MenuButton, SettingsButton, ChosenLabel = Text(() => $"Chose {Chosen}")).Gap(8),
             ShowPopup(() => MenuOpen, () => Column(
                     Button("Open", () => Choose("open")),

@@ -363,7 +363,7 @@ public sealed class LinuxPackagingTests
         CollectionAssert.Contains(disabled.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.Accessibility.IsSupported|false");
         CollectionAssert.Contains(disabled.Items("RuntimeHostConfigurationOption", "Trim"), "Fuju.Accessibility.IsSupported|true");
 
-        Evaluation inRepo = MSBuild.Evaluate(Path.Combine(MSBuild.Root, "samples/Counter/Counter.csproj"),
+        Evaluation inRepo = MSBuild.Evaluate(MSBuild.RepositoryApp,
             new Dictionary<string, string> { ["RuntimeIdentifier"] = "linux-arm64", ["FujuAccessibility"] = "false" },
             ["FujuAccessibility", "FujuNativeRequired"], ["RuntimeHostConfigurationOption"]);
         Assert.AreEqual("true", inRepo.Property("FujuNativeRequired"), "Linux still requires fuju_native for wgpu and text");

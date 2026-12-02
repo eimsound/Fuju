@@ -8,7 +8,7 @@ namespace Fuju.Web.TestApp;
 
 /// <summary>
 /// Starts the platform and opens one window: a raw window whose events are recorded (<c>?app=events</c>, the
-/// default) or the counter sample's component on the core with a box-drawing text system (<c>?app=counter</c>).
+/// default) or the shared test counter's component on the core with a box-drawing text system (<c>?app=counter</c>).
 /// </summary>
 internal static partial class Program
 {

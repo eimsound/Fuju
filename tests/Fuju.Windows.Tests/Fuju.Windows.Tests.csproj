@@ -6,7 +6,7 @@
     <!-- No background GC: it makes GC.GetAllocatedBytesForCurrentThread count the rest of a retired allocation buffer (see tests/Fuju.Tests/Fuju.Tests.csproj). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <!-- The counter sample's [Main] would generate a second entry point. -->
+    <!-- The shared test counter's [Main] would generate a second entry point. -->
     <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
   </PropertyGroup>
 
@@ -15,8 +15,8 @@
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
     <!-- The UI Automation read-back drives a semantic tree from Fuju.Testing's platform. -->
     <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
-    <!-- The end-to-end tests run the counter sample's own component. -->
-    <Compile Include="../../samples/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
+    <!-- The end-to-end tests run the shared test counter's component. -->
+    <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
     <!-- The controls' pixel tests, shared with the other renderer's test project. -->
     <Compile Include="../Shared/ControlPixels/*.cs" Link="ControlPixels/%(Filename)%(Extension)" />
     <Compile Include="../Shared/DamagePixels/*.cs" Link="DamagePixels/%(Filename)%(Extension)" />

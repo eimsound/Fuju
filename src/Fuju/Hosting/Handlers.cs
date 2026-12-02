@@ -22,7 +22,7 @@ namespace Fuju;
 internal static class Handlers
 {
     /// <summary>Runs <paramref name="handler"/> for <paramref name="node"/>.</summary>
-    /// <remarks>Not inlined: one copy of the entering and leaving serves every call site (about 1.3 KB in the counter).</remarks>
+    /// <remarks>Not inlined: one copy of the entering and leaving serves every call site (about 1.3 KB in a small application).</remarks>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     internal static void Invoke(Node node, Action handler)
     {

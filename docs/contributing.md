@@ -41,9 +41,9 @@ Each solution contains only what can be built on its system:
 
 | Solution | Where | Contents |
 |---|---|---|
-| `Fuju.slnx` | macOS | The core, `Fuju.Apple`, the generators, `Fuju.Testing`, `Fuju.Icons.Fluent`, `Fuju.Sdk`, `Fuju.Templates`, `Fuju.Native`, the samples (`Counter`, `Tour`), and every test project that runs on macOS |
+| `Fuju.slnx` | macOS | The core, `Fuju.Apple`, the generators, `Fuju.Testing`, `Fuju.Icons.Fluent`, `Fuju.Sdk`, `Fuju.Templates`, `Fuju.Native`, the Gallery, and every test project that runs on macOS |
 | `Fuju.Windows.slnx` | Windows | The core, `Fuju.Windows`, the same shared projects and tests, `Fuju.Windows.Tests`. Nothing in it needs macOS |
-| `Fuju.Linux.slnx` | Linux | The core, `Fuju.Linux`, the same shared projects, the samples `Counter` and `Tour`, `Fuju.Linux.Tests`, `Fuju.Native.Tests` |
+| `Fuju.Linux.slnx` | Linux | The core, `Fuju.Linux`, the same shared projects, the Gallery, `Fuju.Linux.Tests`, `Fuju.Native.Tests` |
 
 All build output goes to `artifacts/` (`UseArtifactsOutput`). Published executables land in
 `artifacts/publish/<project>/release_<rid>/`.
@@ -93,8 +93,8 @@ touches.
 ```sh
 dotnet test --solution Fuju.slnx                      # every test project, several at once: under a minute
 dotnet test --project tests/Fuju.Apple.Tests          # one project (this one opens small windows that do not take the focus)
-dotnet run --project samples/Counter
-dotnet publish samples/Counter -c Release -r osx-arm64
+dotnet run --project samples/Gallery/Gallery
+dotnet publish samples/Gallery/Gallery -c Release -r osx-arm64
 ```
 
 `tests/Fuju.Native.Tests` needs `native/out/aarch64-apple-darwin`; `tests/Fuju.Docs.Tests` is described under "The
@@ -120,7 +120,7 @@ On Windows, with the prerequisites above, the solution is `Fuju.Windows.slnx`:
 
 ```sh
 dotnet test --solution Fuju.Windows.slnx
-dotnet publish samples/Counter -c Release -r win-x64
+dotnet publish samples/Gallery/Gallery -c Release -r win-x64
 ```
 
 `tests/Fuju.Windows.Tests` compiles a probe with MSVC that checks the hand-written bindings against the SDK headers.

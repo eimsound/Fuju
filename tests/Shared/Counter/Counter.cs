@@ -1,7 +1,10 @@
 using Fuju;
 using static Fuju.UI;
 
-namespace CounterSample;
+namespace CounterFixture;
+
+// The small application the platforms' end-to-end tests (Apple, Windows, Linux, and the browser through
+// tests/Fuju.Web.Counter) open, drive and read back.
 
 sealed partial class Counter : Component
 {
