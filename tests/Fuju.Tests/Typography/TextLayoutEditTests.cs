@@ -1,0 +1,455 @@
+using Fuju.Typography;
+
+namespace Fuju.Tests.Typography;
+
+/// <summary>
+/// Incremental layout: a text edited in place (<see cref="StringTextSource.BeginReplace"/>,
+/// <see cref="TextLayout.EditParagraphs"/>) lays out to exactly what a fresh layout of the final text gives (lines,
+/// runs, glyphs, advances), under many random and targeted edits, and an append to a long wrapped paragraph shapes
+/// only its tail and rebuilds only its last lines.
+/// </summary>
+[TestClass]
+public sealed class TextLayoutEditTests
+{
+    private const float Size = 14;
+
+    /// <summary>
+    /// A shaper with the features that make incremental layout hard: Arabic letters take narrower forms where they
+    /// join a neighbour (looking past the run when <see cref="UsesContext"/>, as HarfBuzz does, or only inside it, as
+    /// Core Text does, so that a piece cut at a line break differs from the whole run), "fi" is one ligature glyph,
+    /// "V" kerns after "A", and font 3 is wide and tall. Every other code unit is one glyph of half the size.
+    /// </summary>
+    private sealed class ShapingTextSystem : ITextSystem
+    {
+        public bool UsesContext { get; init; }
+
+        public List<ShapingRun> Runs { get; } = [];
+
+        public FontId ResolveFont(in FontDescriptor descriptor) => new(descriptor.Weight >= 600 ? 3 : 1);
+
+        public FontMetrics GetFontMetrics(FontId font, float size)
+        {
+            float ascent = font.Value == 3 ? size : size * 0.8f;
+            return new FontMetrics(ascent, size * 0.2f, 0, size * 0.1f, size / 14, size * 0.3f, size / 14);
+        }
+
+        public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX) => default;
+
+        private static bool Joins(char c) => c is >= 'ؠ' and <= 'ي';
+
+        public void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output)
+        {
+            Runs.Add(run);
+            float advance = run.Font.Value == 3 ? run.Size : run.Size / 2;
+            int start = run.Start;
+            int end = run.Start + run.Length;
+            int lo = UsesContext ? 0 : start;
+            int hi = UsesContext ? text.Length : end;
+
+            // Clusters in logical order: (first character, length, glyph, advance, kern).
+            Span<(int At, int Length, ushort Glyph, float Advance, float Kern)> clusters = stackalloc (int, int, ushort, float, float)[run.Length];
+            int n = 0;
+            for (int i = start; i < end;)
+            {
+                char c = text[i];
+                if (c == 'f' && i + 1 < end && text[i + 1] == 'i' && !run.IsRightToLeft)
+                {
+                    clusters[n++] = (i, 2, 0xFB01, advance * 1.5f, 0);
+                    i += 2;
+                    continue;
+                }
+
+                float a = advance;
+                ushort glyph = c;
+                if (Joins(c))
+                {
+                    int forms = (i > lo && Joins(text[i - 1]) ? 1 : 0) + (i + 1 < hi && Joins(text[i + 1]) ? 1 : 0);
+                    a = forms == 2 ? advance * 0.75f : forms == 1 ? advance * 0.875f : advance;
+                    glyph = (ushort)(c + (forms * 0x1000));
+                }
+
+                float kern = c == 'V' && i > start && text[i - 1] == 'A' ? -1 : 0;
+                clusters[n++] = (i, 1, glyph, a, kern);
+                i++;
+            }
+
+            float x = 0;
+            for (int k = 0; k < n; k++)
+            {
+                var cluster = clusters[run.IsRightToLeft ? n - 1 - k : k];
+                output.Add(new ShapedGlyph { Font = run.Font, Glyph = cluster.Glyph, X = x + cluster.Kern, Y = 0, Cluster = cluster.At });
+                x += cluster.Advance;
+            }
+
+            output.EndRun(x);
+        }
+    }
+
+    private static TextLayoutParams Parameters(float width, TextWrapping wrapping, int maxLines = 0, bool rightToLeft = false,
+        TextDirection direction = TextDirection.Auto, bool justify = false, TextBreaker? breaker = null) => new()
+        {
+            Direction = direction,
+            RightToLeft = rightToLeft,
+            DefaultFont = new FontId(1),
+            DefaultSize = Size,
+            DefaultStyle = 0,
+            Lines = new LineOptions
+            {
+                MaxWidth = width,
+                Wrapping = wrapping,
+                Breaker = breaker ?? (wrapping == TextWrapping.NoWrap ? null : UnicodeTextBreaker.Instance),
+                MaxLines = maxLines,
+                Ellipsis = maxLines > 0,
+                LineHeight = float.NaN,
+                TabWidth = float.NaN,
+                Justifier = justify ? ParagraphLayout.Justifier : null,
+            },
+        };
+
+    /// <summary>
+    /// Style spans that follow the text: each '*' toggles a wide, bold-looking style (style 2) on and off, and a
+    /// paragraph break turns it off; the rest is style 1. A paragraph's styles depend on its own text only.
+    /// </summary>
+    private static StyleSpan[] StylesOf(ReadOnlySpan<char> text)
+    {
+        var spans = new List<StyleSpan>();
+        bool wide = false;
+        int start = 0;
+        for (int i = 0; i <= text.Length; i++)
+        {
+            bool separator = i < text.Length && TextSource.IsSeparator(text[i]);
+            if (i < text.Length && text[i] != '*' && !separator)
+                continue;
+            int end = i < text.Length ? i + 1 : i;
+            if (end > start || i == text.Length)
+                spans.Add(new StyleSpan(start, end - start, new FontId(wide ? 3 : 1), Size, wide ? 2 : 1));
+            wide = !wide && !separator;
+            start = end;
+        }
+
+        return spans.ToArray();
+    }
+
+    /// <summary>An edited source and its layout, next to the text as a string.</summary>
+    private sealed class Edited
+    {
+        public readonly StringTextSource Source = new();
+        public readonly TextLayout Layout;
+        public string Text;
+        private readonly bool _styled;
+
+        public Edited(string text, bool styled)
+        {
+            Text = text;
+            _styled = styled;
+            Source.SetText(text);
+            if (styled)
+                Source.SetStyles(StylesOf(text));
+            Layout = new TextLayout(Source);
+        }
+
+        public void Replace(int start, int removed, string inserted, bool asString = false)
+        {
+            Text = string.Concat(Text.AsSpan(0, start), inserted, Text.AsSpan(start + removed));
+            ParagraphEdit edit;
+            if (asString)
+            {
+                edit = Source.SetText(Text, start, removed, inserted.Length);
+            }
+            else
+            {
+                inserted.AsSpan().CopyTo(Source.BeginReplace(start, removed, inserted.Length));
+                edit = Source.EndReplace();
+            }
+
+            Assert.AreEqual(Text, Source.Chars.ToString());
+            if (_styled)
+                Source.SetStyles(StylesOf(Text));
+            Layout.EditParagraphs(edit.First, edit.Removed, edit.Inserted, edit.LocalStart);
+        }
+
+        public TextLayout Fresh(ITextSystem system, in TextLayoutParams parameters)
+        {
+            var source = new StringTextSource();
+            source.SetText(Text);
+            if (_styled)
+                source.SetStyles(StylesOf(Text));
+            var layout = new TextLayout(source);
+            layout.Layout(system, parameters);
+            return layout;
+        }
+    }
+
+    /// <summary>
+    /// Asserts that two layouts are the same, paragraph by paragraph, down to each glyph and advance; the actual
+    /// layout's style indices pass through <paramref name="actualStyle"/> first, when given.
+    /// </summary>
+    internal static void AssertSameLayout(TextLayout expected, TextLayout actual, string what, Func<int, int>? actualStyle = null)
+    {
+        actualStyle ??= static s => s;
+        Assert.AreEqual(expected.ParagraphCount, actual.ParagraphCount, what + ": paragraphs");
+        Assert.AreEqual(expected.LineCount, actual.LineCount, what + ": lines");
+        Assert.AreEqual(expected.Width, actual.Width, what + ": width");
+        Assert.AreEqual(expected.Height, actual.Height, what + ": height");
+        Assert.AreEqual(expected.IsTruncated, actual.IsTruncated, what + ": truncated");
+        for (int p = 0; p < expected.ParagraphCount; p++)
+        {
+            ParagraphLayout e = expected.Paragraph(p);
+            ParagraphLayout a = actual.Paragraph(p);
+            string at = what + ", paragraph " + p;
+            Assert.AreEqual(expected.ParagraphStart(p), actual.ParagraphStart(p), at + ": start");
+            Assert.AreEqual(expected.ParagraphTop(p), actual.ParagraphTop(p), at + ": top");
+            Assert.AreEqual(e.Length, a.Length, at + ": length");
+            Assert.AreEqual(e.Level, a.Level, at + ": level");
+            Assert.AreEqual(e.Width, a.Width, at + ": width");
+            Assert.AreEqual(e.LineCount, a.LineCount, at + ": lines");
+            Assert.AreEqual(e.IsTruncated, a.IsTruncated, at + ": truncated");
+            for (int i = 0; i < e.Length; i++)
+                Assert.AreEqual(e.AdvanceAt(i), a.AdvanceAt(i), at + ": advance of character " + i);
+            for (int l = 0; l < e.LineCount; l++)
+            {
+                LayoutLine el = e.LineAt(l);
+                LayoutLine al = a.LineAt(l);
+                string line = at + ", line " + l;
+                Assert.AreEqual((el.Start, el.End, el.ContentEnd, el.RunCount, el.Reach), (al.Start, al.End, al.ContentEnd, al.RunCount, al.Reach), line);
+                Assert.AreEqual((el.FullWidth, el.TrailingWidth, el.Top, el.Height, el.Baseline), (al.FullWidth, al.TrailingWidth, al.Top, al.Height, al.Baseline), line + ": metrics");
+                ReadOnlySpan<VisualRun> er = e.RunsOf(el);
+                ReadOnlySpan<VisualRun> ar = a.RunsOf(al);
+                for (int r = 0; r < er.Length; r++)
+                {
+                    VisualRun x = er[r];
+                    VisualRun y = ar[r];
+                    string run = line + ", run " + r;
+                    Assert.AreEqual((x.Start, x.Length, x.Level, x.Style, x.Font, x.Size, x.IsTab, x.IsEllipsis, x.GlyphCount),
+                        (y.Start, y.Length, y.Level, actualStyle(y.Style), y.Font, y.Size, y.IsTab, y.IsEllipsis, y.GlyphCount), run);
+                    Assert.AreEqual((x.X, x.Width), (y.X, y.Width), run + ": position");
+                    ReadOnlySpan<ShapedGlyph> eg = e.GlyphsOf(x);
+                    ReadOnlySpan<ShapedGlyph> ag = a.GlyphsOf(y);
+                    for (int g = 0; g < eg.Length; g++)
+                        Assert.AreEqual((eg[g].Glyph, eg[g].Font, eg[g].X, eg[g].Y, eg[g].Cluster), (ag[g].Glyph, ag[g].Font, ag[g].X, ag[g].Y, ag[g].Cluster), run + ", glyph " + g);
+                }
+            }
+        }
+    }
+
+    private const string Alphabet = "abcdefghij  klmnfiAVx*\t.,-\nאבגمرحبا 12 中文́😀\r";
+
+    private static string RandomText(Random random, int length)
+    {
+        var chars = new char[length];
+        for (int i = 0; i < length; i++)
+            chars[i] = Alphabet[random.Next(Alphabet.Length)];
+        return new string(chars);
+    }
+
+    /// <summary>Random edits, mostly appends, each laid out and compared with a fresh layout of the same text.</summary>
+    private static void RunRandomEdits(int seed, TextLayoutParams parameters, bool styled, bool usesContext, int steps = 120, string initial = "")
+    {
+        var random = new Random(seed);
+        var system = new ShapingTextSystem { UsesContext = usesContext };
+        var edited = new Edited(initial, styled);
+        edited.Layout.Layout(system, parameters);
+        for (int step = 0; step < steps; step++)
+        {
+            int edits = random.Next(3) == 0 ? 2 : 1;
+            for (int e = 0; e < edits; e++)
+            {
+                int length = edited.Text.Length;
+                int kind = random.Next(10);
+                if (kind < 5 || length == 0)
+                {
+                    edited.Replace(length, 0, RandomText(random, 1 + random.Next(random.Next(4) == 0 ? 40 : 6)), asString: random.Next(4) == 0);
+                }
+                else if (kind < 7)
+                {
+                    int at = random.Next(length + 1);
+                    edited.Replace(at, 0, RandomText(random, 1 + random.Next(8)));
+                }
+                else if (kind < 9)
+                {
+                    int at = random.Next(length);
+                    edited.Replace(at, Math.Min(length - at, 1 + random.Next(10)), "");
+                }
+                else
+                {
+                    int at = random.Next(length);
+                    edited.Replace(at, Math.Min(length - at, 1 + random.Next(6)), RandomText(random, random.Next(6)), asString: random.Next(2) == 0);
+                }
+            }
+
+            edited.Layout.Layout(system, parameters);
+            AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, $"seed {seed}, step {step}, text \"{edited.Text}\"");
+        }
+    }
+
+    [TestMethod]
+    public void RandomEditsOfUnwrappedTextLayOutAsAFreshLayout()
+    {
+        for (int seed = 0; seed < 6; seed++)
+            RunRandomEdits(seed, Parameters(float.PositiveInfinity, TextWrapping.NoWrap), styled: seed % 2 == 0, usesContext: seed % 3 == 0);
+    }
+
+    [TestMethod]
+    public void RandomEditsOfWrappedTextLayOutAsAFreshLayout()
+    {
+        for (int seed = 0; seed < 8; seed++)
+            RunRandomEdits(100 + seed, Parameters(60 + (seed * 13), TextWrapping.Wrap), styled: seed % 2 == 0, usesContext: seed % 3 == 0);
+    }
+
+    [TestMethod]
+    public void RandomEditsWrappingAnywhereLayOutAsAFreshLayout()
+    {
+        for (int seed = 0; seed < 4; seed++)
+            RunRandomEdits(200 + seed, Parameters(50 + (seed * 17), TextWrapping.WrapAnywhere), styled: true, usesContext: seed % 2 == 0);
+    }
+
+    [TestMethod]
+    public void RandomEditsWithALineLimitLayOutAsAFreshLayout()
+    {
+        for (int seed = 0; seed < 4; seed++)
+            RunRandomEdits(300 + seed, Parameters(70, TextWrapping.Wrap, maxLines: 2 + seed), styled: seed % 2 == 0, usesContext: false);
+        RunRandomEdits(310, Parameters(80, TextWrapping.NoWrap, maxLines: 1), styled: true, usesContext: true);
+    }
+
+    [TestMethod]
+    public void RandomEditsOfJustifiedTextLayOutAsAFreshLayout()
+    {
+        for (int seed = 0; seed < 4; seed++)
+            RunRandomEdits(400 + seed, Parameters(90, TextWrapping.Wrap, justify: true), styled: seed % 2 == 0, usesContext: seed % 2 == 0);
+    }
+
+    [TestMethod]
+    public void RandomEditsOfRightToLeftTextLayOutAsAFreshLayout()
+    {
+        for (int seed = 0; seed < 4; seed++)
+        {
+            RunRandomEdits(500 + seed, Parameters(75, TextWrapping.Wrap, rightToLeft: true, direction: seed % 2 == 0 ? TextDirection.RightToLeft : TextDirection.Auto),
+                styled: seed % 2 == 0, usesContext: seed < 2, initial: "אב مرحبا ");
+        }
+    }
+
+    [TestMethod]
+    public void AppendingArabicWordByWordLaysOutAsAFreshLayout()
+    {
+        // Every line break cuts an Arabic run, so every line's pieces are shaped again with other forms.
+        foreach (bool context in new[] { false, true })
+        {
+            var system = new ShapingTextSystem { UsesContext = context };
+            TextLayoutParams parameters = Parameters(80, TextWrapping.Wrap);
+            var edited = new Edited("", styled: false);
+            for (int i = 0; i < 60; i++)
+            {
+                edited.Replace(edited.Text.Length, 0, i % 7 == 6 ? "مر " : "مرحبا ");
+                edited.Layout.Layout(system, parameters);
+                AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, $"context {context}, word {i}");
+            }
+
+            // Text inserted near the start moves every line after it.
+            edited.Replace(3, 0, "با ");
+            edited.Layout.Layout(system, parameters);
+            AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, $"context {context}, inserted at the start");
+        }
+    }
+
+    [TestMethod]
+    public void EditsThatMakeAndRemoveParagraphBreaksLayOutAsAFreshLayout()
+    {
+        var system = new ShapingTextSystem();
+        TextLayoutParams parameters = Parameters(70, TextWrapping.Wrap);
+        var edited = new Edited("first paragraph here\nsecond one\rthird\r\nfourth", styled: true);
+        edited.Layout.Layout(system, parameters);
+        (int Start, int Removed, string Inserted)[] edits =
+        [
+            (5, 0, "\n"), // splits the first
+            (5, 1, ""), // joins it again
+            (32, 0, "\n"), // a lone CR followed by an inserted LF becomes CR LF
+            (32, 1, ""),
+            (0, 0, "\r\n\r\n"),
+            (0, 4, "x"),
+            (10, 20, (char)0x2029 + "*wide* "),
+            (21, 0, "\u0085"),
+        ];
+        foreach ((int start, int removed, string inserted) in edits)
+        {
+            edited.Replace(Math.Min(start, edited.Text.Length), Math.Min(removed, edited.Text.Length - Math.Min(start, edited.Text.Length)), inserted);
+            edited.Layout.Layout(system, parameters);
+            AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, $"after ({start}, {removed}, \"{inserted}\")");
+        }
+
+        // Appending a paragraph keeps the others' layouts.
+        ParagraphLayout first = edited.Layout.Paragraph(0);
+        edited.Replace(edited.Text.Length, 0, "\nmore");
+        edited.Layout.Layout(system, parameters);
+        Assert.AreSame(first, edited.Layout.Paragraph(0));
+        AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, "a paragraph appended");
+    }
+
+    [TestMethod]
+    public void TabsAndAWidthChangeAfterEditsLayOutAsAFreshLayout()
+    {
+        var system = new ShapingTextSystem();
+        var edited = new Edited("a\tbb\tccc\tdddd ", styled: false);
+        TextLayoutParams narrow = Parameters(100, TextWrapping.Wrap);
+        TextLayoutParams wide = Parameters(170, TextWrapping.Wrap);
+        edited.Layout.Layout(system, narrow);
+        for (int i = 0; i < 20; i++)
+        {
+            edited.Replace(edited.Text.Length, 0, i % 3 == 0 ? "\tx" : "ab cd ");
+            TextLayoutParams parameters = i % 4 == 3 ? wide : narrow;
+            edited.Layout.Layout(system, parameters);
+            AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, "step " + i);
+        }
+    }
+
+    [TestMethod]
+    public void AppendingToALongWrappedParagraphShapesOnlyItsTailAndRebuildsOnlyItsLastLines()
+    {
+        var system = new ShapingTextSystem();
+        TextLayoutParams parameters = Parameters(200, TextWrapping.Wrap);
+        var edited = new Edited("", styled: false);
+        while (edited.Text.Length < 3000)
+            edited.Replace(edited.Text.Length, 0, "word " + edited.Text.Length + " ");
+        edited.Layout.Layout(system, parameters);
+        ParagraphLayout paragraph = edited.Layout.Paragraph(0);
+        int lines = paragraph.LineCount;
+        Assert.IsGreaterThan(50, lines);
+
+        // The top of every line but the last few, to see which lines were built again.
+        var before = new List<LayoutLine>();
+        for (int l = 0; l < lines; l++)
+            before.Add(paragraph.LineAt(l));
+
+        system.Runs.Clear();
+        edited.Replace(edited.Text.Length, 0, "tail");
+        edited.Layout.Layout(system, parameters);
+        AssertSameLayout(edited.Fresh(new ShapingTextSystem(), parameters), edited.Layout, "after the append");
+
+        // Shaped: the item holding the end (an item is at most 1,024 characters), nothing before it.
+        Assert.HasCount(1, system.Runs, "one item shaped again");
+        Assert.IsGreaterThan(edited.Text.Length - ParagraphLayout.MaxItemLength - 1, system.Runs[0].Start, "the last item");
+
+        // The lines before the last two are the ones laid out before: the same runs at the same places in the run list.
+        int kept = 0;
+        for (int l = 0; l < lines - 2; l++)
+        {
+            LayoutLine line = paragraph.LineAt(l);
+            Assert.AreEqual((before[l].Start, before[l].End, before[l].RunStart, before[l].Top), (line.Start, line.End, line.RunStart, line.Top));
+            kept++;
+        }
+
+        Assert.AreEqual(lines - 2, kept);
+    }
+
+    [TestMethod]
+    public void AppendingAfterAJoiningWordShapesItsContextAgain()
+    {
+        // With a shaper that looks past the run, the word before the edit takes another form once an Arabic letter follows.
+        var system = new ShapingTextSystem { UsesContext = true };
+        TextLayoutParams parameters = Parameters(float.PositiveInfinity, TextWrapping.NoWrap);
+        var edited = new Edited("مر*", styled: true);
+        edited.Layout.Layout(system, parameters);
+        edited.Replace(edited.Text.Length, 0, "حب");
+        edited.Layout.Layout(system, parameters);
+        AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, "after the append");
+    }
+}

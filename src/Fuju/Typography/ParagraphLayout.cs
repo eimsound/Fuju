@@ -101,6 +101,13 @@ internal struct LayoutLine
 
     public float Descent;
 
+    /// <summary>
+    /// One past the last character the line depends on: the characters whose advances, break opportunities and
+    /// shaping decided where it ends and how it is drawn. While nothing before it changes, the line comes out the same.
+    /// <see cref="int.MaxValue"/> for a paragraph's last line, which depends on where the text ends.
+    /// </summary>
+    public int Reach;
+
     /// <summary>The width that counts for alignment and measuring: without the trailing white space.</summary>
     public readonly float Width => FullWidth - TrailingWidth;
 }
@@ -154,6 +161,13 @@ internal struct VisualRun
 /// meets the cut, since its letters change form there. Every array grows and is reused, so neither shaping nor
 /// breaking allocates once the arrays are large enough.
 /// </para>
+/// <para>
+/// An edit (<see cref="Edit"/>) keeps what it cannot have changed. The levels are resolved again and compared; the
+/// items before the edit whose boundaries and shaping context lie before it keep their glyphs; the items from there on
+/// are shaped again, and while the new glyphs of a left-to-right item equal the old ones the earlier text counts as
+/// unchanged too. The lines before the first one whose <see cref="LayoutLine.Reach"/> passes the unchanged text are
+/// kept, and breaking resumes there. With a justifier, every line is broken again.
+/// </para>
 /// <para>Not thread-safe; the shared scratch state belongs to the UI thread.</para>
 /// </remarks>
 internal sealed partial class ParagraphLayout
@@ -174,7 +188,21 @@ internal sealed partial class ParagraphLayout
     /// </summary>
     internal const int MaxItemLength = 1024;
 
+    /// <summary>
+    /// How far past a run a shaper may look (HarfBuzz and HarfRust take five code points of context on each side): a
+    /// run that ends this close before an edit is shaped again.
+    /// </summary>
+    private const int ShapingContext = 16;
+
     private static BidiResolver? s_bidi;
+    private static byte[] s_levelScratch = [];
+    private static byte[] s_flagScratch = [];
+    private static byte[] s_breakScratch = [];
+    private static float[] s_advanceScratch = [];
+    private static byte[] s_clusterScratch = [];
+    private static float[] s_keptAdvances = [];
+    private static byte[] s_keptFlags = [];
+    private static Item[] s_oldItems = new Item[4];
     private static readonly GlyphBuffer s_buffer = new(256);
     private static byte[] s_lineLevels = new byte[256];
     private static BidiRun[] s_bidiRuns = new BidiRun[16];
@@ -197,8 +225,19 @@ internal sealed partial class ParagraphLayout
     private float _defaultSize;
     private int _defaultStyle;
     private string? _language;
+    private TextDirection _direction;
+    private bool _rightToLeft;
+    private bool _bidiFree;
     private ITextSystem? _shapedWith;
     private TextBreaker? _shapedBreaker;
+
+    // Incremental layout: where the text changed since it was shaped, the line breaking resumes at, and the range of
+    // characters whose advances a reshaped line piece replaced (outside it they are the shaped values).
+    private int _editFrom = int.MaxValue;
+    private int _restartLine;
+    private int _dirtyFrom = int.MaxValue;
+    private int _dirtyTo;
+    private bool _lineReshaped;
 
     private LayoutLine[] _lines = new LayoutLine[1];
     private int _lineCount;
@@ -219,7 +258,7 @@ internal sealed partial class ParagraphLayout
     public bool IsRightToLeft => (_level & 1) != 0;
 
     /// <summary>Whether the text has been shaped since it last changed.</summary>
-    public bool IsShaped => _shapedWith is not null;
+    public bool IsShaped => _shapedWith is not null && _editFrom == int.MaxValue;
 
     /// <summary>Whether lines are laid out for the current shaping.</summary>
     public bool IsBroken => _broken;
@@ -236,6 +275,12 @@ internal sealed partial class ParagraphLayout
     public float Width { get; private set; }
 
     public ReadOnlySpan<LayoutLine> Lines => new(_lines, 0, _lineCount);
+
+    /// <summary>
+    /// The top of the first line the last <see cref="Break"/> built, relative to the paragraph; the lines above it were
+    /// kept as they were. Infinity when it kept every line.
+    /// </summary>
+    public float ChangedTop { get; private set; } = float.PositiveInfinity;
 
     public ref readonly LayoutLine LineAt(int index) => ref _lines[index];
 
@@ -273,10 +318,26 @@ internal sealed partial class ParagraphLayout
     }
 
     /// <summary>Drops the lines, so that the next <see cref="Break"/> breaks again.</summary>
-    public void InvalidateLines() => _broken = false;
+    public void InvalidateLines()
+    {
+        _broken = false;
+        _restartLine = 0;
+    }
 
     /// <summary>
-    /// Resolves the paragraph's levels and shapes it, unless it is already shaped with this text system.
+    /// The text or its styles changed from <paramref name="start"/> on: the next <see cref="Shape"/> is given the new
+    /// text, the same before <paramref name="start"/>, and lays out again only what the change can have reached. Edits
+    /// accumulate until then.
+    /// </summary>
+    public void Edit(int start)
+    {
+        if (_shapedWith is not null)
+            _editFrom = Math.Min(_editFrom, Math.Max(0, start));
+    }
+
+    /// <summary>
+    /// Resolves the paragraph's levels and shapes it, unless it is already shaped with this text system. After an
+    /// <see cref="Edit"/>, keeps what the edit cannot have changed.
     /// </summary>
     /// <param name="textSystem">The text system.</param>
     /// <param name="text">The paragraph, without its separator.</param>
@@ -295,7 +356,15 @@ internal sealed partial class ParagraphLayout
         FontId defaultFont, float defaultSize, int defaultStyle, TextBreaker? breaker = null, string? language = null)
     {
         if (ReferenceEquals(_shapedWith, textSystem) && ReferenceEquals(_shapedBreaker, breaker))
-            return;
+        {
+            if (_editFrom == int.MaxValue)
+                return;
+            if (direction == _direction && rightToLeft == _rightToLeft && defaultFont == _defaultFont && defaultSize.Equals(_defaultSize) &&
+                defaultStyle == _defaultStyle && TextLanguage.Same(language, _language) &&
+                ShapeEdited(textSystem, text, styles, direction, rightToLeft, breaker))
+                return;
+        }
+
         _shapedBreaker = breaker;
         _brokenWith.Justifier = null; // The advances are measured again: no justified line's widening is left to undo.
         _widenedCount = 0;
@@ -304,29 +373,152 @@ internal sealed partial class ParagraphLayout
         _defaultSize = defaultSize;
         _defaultStyle = defaultStyle;
         _language = language;
+        _direction = direction;
+        _rightToLeft = rightToLeft;
         _broken = false;
         _breaksValid = false;
+        _editFrom = int.MaxValue;
+        _restartLine = 0;
+        _dirtyFrom = int.MaxValue;
+        _dirtyTo = 0;
         EnsureCharCapacity(text.Length);
-        ResolveLevels(text, direction, rightToLeft);
-        BuildItems(text, styles);
-        ShapeItems(textSystem, text, breaker);
+        bool rtl = BaseIsRightToLeft(text, direction, rightToLeft);
+        _level = rtl ? (byte)1 : (byte)0;
+        ResolveLevels(text, rtl, _levels.AsSpan(0, text.Length));
+        MarkGraphemes(text, breaker, 0);
+        BuildItems(text, styles, 0, 0);
+        ShapeItems(textSystem, text, 0, 0);
+        ComputeItemAdvances(0, 0);
         _shapedWith = textSystem;
+    }
+
+    /// <summary>
+    /// Lays out again what an edit since the last shaping can have changed, keeping the rest; false, having changed
+    /// nothing, when the paragraph's base direction changed and everything is shaped again.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The steps and their cost: the levels are resolved again for the whole paragraph and compared (linear; skipped
+    /// for left-to-right text whose new part needs no bidi); the grapheme interiors are marked again from a boundary
+    /// before the change; the items whose boundaries (<see cref="Item.Reach"/>) and shaping context end before the
+    /// change keep their glyphs, and the others are built and shaped again. While a new item matches the old one
+    /// (same start, level and style) its glyphs are compared with the old ones: the clusters of a left-to-right item
+    /// whose glyphs agree, or a right-to-left item that is the same whole, count as unchanged. With wrapping, the break
+    /// opportunities are found again (linear) and compared.
+    /// </para>
+    /// <para>
+    /// The lines before the first one whose <see cref="LayoutLine.Reach"/> passes the unchanged text are kept, and
+    /// <see cref="Break"/> resumes there when it is given the options they were broken with. The kept lines'
+    /// characters keep the advances their pieces left them; from the restart on the advances are the shaped ones.
+    /// </para>
+    /// </remarks>
+    private bool ShapeEdited(ITextSystem textSystem, ReadOnlySpan<char> text, ReadOnlySpan<StyleSpan> styles, TextDirection direction,
+        bool rightToLeft, TextBreaker? breaker)
+    {
+        bool rtl = BaseIsRightToLeft(text, direction, rightToLeft);
+        if (rtl != IsRightToLeft)
+            return false;
+        int length = text.Length;
+        int changed = Math.Min(_editFrom, Math.Min(_length, length));
+        _editFrom = int.MaxValue;
+        bool linesValid = _broken;
+        if (_brokenWith.Justifier is { } justifier)
+        {
+            // Justified lines are all broken again: undo the widening so that the kept advances are the lines' own.
+            justifier.Restore(this);
+            _brokenWith.Justifier = null;
+            linesValid = false;
+        }
+
+        _broken = false;
+        _restartLine = 0;
+        _length = length;
+        EnsureCharCapacity(length);
+
+        // Levels: a neutral before the change can take the direction of a strong character after it.
+        if (!rtl && _bidiFree && !NeedsBidi(text[changed..]))
+        {
+            _levels.AsSpan(changed, length - changed).Clear();
+        }
+        else
+        {
+            Span<byte> levels = Scratch(ref s_levelScratch, length);
+            ResolveLevels(text, rtl, levels);
+            changed = Math.Min(changed, levels[..changed].CommonPrefixLength(_levels.AsSpan(0, changed)));
+            levels.CopyTo(_levels);
+        }
+
+        changed = Math.Min(changed, MarkGraphemes(text, breaker, changed));
+
+        // Items: those whose boundaries and shaping context lie before the change keep their glyphs.
+        int first = FirstItemReaching(changed);
+        int saved = 0;
+        for (int k = first; k < _itemCount && _items[k].Start < changed; k++)
+        {
+            if (saved == s_oldItems.Length)
+                Array.Resize(ref s_oldItems, saved * 2);
+            s_oldItems[saved++] = _items[k];
+        }
+
+        int from = first < _itemCount ? _items[first].Start : first > 0 ? _items[first - 1].End : 0;
+        BuildItems(text, styles, first, from);
+        int stable = Math.Min(changed, ShapeItems(textSystem, text, first, saved));
+
+        // Break opportunities, found again and compared, for lines broken by wrapping.
+        LineOptions old = _brokenWith;
+        if (linesValid && old.Wrapping != TextWrapping.NoWrap && old.Breaker is not null && float.IsFinite(old.MaxWidth))
+        {
+            Span<byte> breaks = Scratch(ref s_breakScratch, length);
+            FindBreaks(old.Breaker, old.Wrapping, text, breaks);
+            stable = Math.Min(stable, breaks[..stable].CommonPrefixLength(_breaks.AsSpan(0, stable)));
+            breaks.CopyTo(_breaks);
+            _breaksValid = old.Wrapping == TextWrapping.Wrap;
+        }
+        else
+        {
+            _breaksValid = false;
+        }
+
+
+        // The lines that depend only on unchanged text are kept; breaking resumes at the first other.
+        int restart = 0;
+        if (linesValid)
+        {
+            while (restart < _lineCount - 1 && _lines[restart].Reach <= stable)
+                restart++;
+        }
+
+        _restartLine = restart;
+        int restartAt = restart > 0 ? _lines[restart].Start : 0;
+        ComputeItemAdvances(first, restartAt);
+
+        // From the restart on the advances are the shaped ones: those of kept items that a line piece replaced go back.
+        if (_dirtyFrom < _dirtyTo)
+        {
+            int lo = Math.Max(restartAt, _dirtyFrom);
+            int hi = Math.Min(_dirtyTo, from);
+            if (lo < hi)
+                RestoreShapedAdvances(lo, hi);
+            ClipDirty(restartAt);
+        }
+
+        return true;
     }
 
     // ---- Levels and items ----
 
-    private void ResolveLevels(ReadOnlySpan<char> text, TextDirection direction, bool rightToLeft)
+    private static bool BaseIsRightToLeft(ReadOnlySpan<char> text, TextDirection direction, bool rightToLeft) => direction switch
     {
-        bool rtl = direction switch
-        {
-            TextDirection.LeftToRight => false,
-            TextDirection.RightToLeft => true,
-            TextDirection.Inherit => rightToLeft,
-            _ => FirstStrongIsRightToLeft(text) ?? rightToLeft,
-        };
-        _level = rtl ? (byte)1 : (byte)0;
-        Span<byte> levels = _levels.AsSpan(0, text.Length);
-        if (!rtl && !NeedsBidi(text))
+        TextDirection.LeftToRight => false,
+        TextDirection.RightToLeft => true,
+        TextDirection.Inherit => rightToLeft,
+        _ => FirstStrongIsRightToLeft(text) ?? rightToLeft,
+    };
+
+    private void ResolveLevels(ReadOnlySpan<char> text, bool rtl, Span<byte> levels)
+    {
+        _bidiFree = !rtl && !NeedsBidi(text);
+        if (_bidiFree)
         {
             levels.Clear();
             return;
@@ -339,9 +531,9 @@ internal sealed partial class ParagraphLayout
     /// <summary>Whether left-to-right text holds anything that can have another level: right-to-left letters, Arabic digits or bidi controls.</summary>
     private static bool NeedsBidi(ReadOnlySpan<char> text)
     {
-        for (int i = 0; i < text.Length; i++)
+        foreach (char c in text)
         {
-            if (text[i] >= '\u0590')
+            if (c >= '\u0590')
                 return true;
         }
 
@@ -381,11 +573,76 @@ internal sealed partial class ParagraphLayout
         return null;
     }
 
-    private void BuildItems(ReadOnlySpan<char> text, ReadOnlySpan<StyleSpan> styles)
+    /// <summary>
+    /// Marks the characters inside a grapheme (or, without a breaker, the low halves of surrogate pairs) from
+    /// <paramref name="from"/> on, keeping the marks before it, which the text after cannot change: a grapheme boundary
+    /// depends only on the text before it and the character at it. Returns the first character whose mark changed.
+    /// </summary>
+    private int MarkGraphemes(ReadOnlySpan<char> text, TextBreaker? breaker, int from)
     {
-        _itemCount = 0;
+        int length = text.Length;
+        if (breaker is null)
+        {
+            for (int i = from; i < length; i++)
+            {
+                bool inside = i > 0 && char.IsLowSurrogate(text[i]) && char.IsHighSurrogate(text[i - 1]);
+                _flags[i] = (byte)((_flags[i] & ~InsideGraphemeFlag) | (inside ? InsideGraphemeFlag : 0));
+            }
+
+            return from;
+        }
+
+        // From a boundary two characters back: the second half of a surrogate pair decides the class of its first.
+        int start = Math.Max(0, from - 2);
+        while (start > 0 && (_flags[start] & InsideGraphemeFlag) != 0)
+            start--;
+        Span<byte> marks = Scratch(ref s_flagScratch, length - start);
+        marks.Clear();
+        breaker.MarkGraphemeInteriors(text[start..], marks, InsideGraphemeFlag);
+        int changed = from;
+        for (int i = start; i < length; i++)
+        {
+            byte value = (byte)((_flags[i] & ~InsideGraphemeFlag) | marks[i - start]);
+            if (i < changed && value != _flags[i])
+                changed = i;
+            _flags[i] = value;
+        }
+
+        return changed;
+    }
+
+    /// <summary>The first item an edit at <paramref name="changed"/> can reach: by its boundaries, or by a shaper's context past its end.</summary>
+    private int FirstItemReaching(int changed)
+    {
+        if (_itemCount == 0)
+            return 0;
+        int k = ItemAt(changed);
+        while (k > 0 && (_items[k - 1].Reach > changed || (!_items[k - 1].IsTab && _items[k - 1].End + ShapingContext > changed)))
+            k--;
+        return k;
+    }
+
+    /// <summary>
+    /// Cuts the text from <paramref name="from"/> on into items (runs of one style and one level without a tab, at
+    /// most <see cref="MaxItemLength"/> long), after the first <paramref name="fromItem"/> items, which end there.
+    /// </summary>
+    private void BuildItems(ReadOnlySpan<char> text, ReadOnlySpan<StyleSpan> styles, int fromItem, int from)
+    {
+        _itemCount = fromItem;
+
+        // The first span that ends after the start: the spans are in order.
         int spanIndex = 0;
-        int i = 0;
+        int high = styles.Length;
+        while (spanIndex < high)
+        {
+            int mid = (spanIndex + high) >> 1;
+            if (styles[mid].Start + styles[mid].Length <= from)
+                spanIndex = mid + 1;
+            else
+                high = mid;
+        }
+
+        int i = from;
         while (i < text.Length)
         {
             while (spanIndex < styles.Length && styles[spanIndex].Start + styles[spanIndex].Length <= i)
@@ -400,12 +657,19 @@ internal sealed partial class ParagraphLayout
             byte level = _levels[i];
             bool tab = text[i] == Tab;
             int end = i + 1;
+            int reach = i + 1;
             if (!tab)
             {
-                while (end < spanEnd && _levels[end] == level && text[end] != Tab)
+                // Scan to one past the longest item, so that whether it is cut depends on nothing beyond that.
+                int scanEnd = Math.Min(spanEnd, i + MaxItemLength + 1);
+                while (end < scanEnd && _levels[end] == level && text[end] != Tab)
                     end++;
+                reach = end + 1;
                 if (end - i > MaxItemLength)
+                {
                     end = SplitPoint(text, i, i + MaxItemLength);
+                    reach = i + MaxItemLength + 2;
+                }
             }
 
             if (_itemCount == _items.Length)
@@ -414,6 +678,7 @@ internal sealed partial class ParagraphLayout
             {
                 Start = i,
                 Length = end - i,
+                Reach = reach,
                 Level = level,
                 Style = span.Style,
                 Font = span.Font,
@@ -448,34 +713,35 @@ internal sealed partial class ParagraphLayout
         return limit;
     }
 
-    private void ShapeItems(ITextSystem textSystem, ReadOnlySpan<char> text, TextBreaker? breaker)
+    /// <summary>
+    /// Shapes the items from <paramref name="fromItem"/> on, keeping the glyphs of those before. The first
+    /// <paramref name="saved"/> of them are compared with the old items saved in <see cref="s_oldItems"/>, whose glyphs
+    /// stay in place while the new ones equal them. Returns the index before which the shaping is provably the old one.
+    /// </summary>
+    private int ShapeItems(ITextSystem textSystem, ReadOnlySpan<char> text, int fromItem, int saved)
     {
-        _glyphCount = 0;
+        _glyphCount = fromItem > 0 ? _items[fromItem - 1].GlyphStart + _items[fromItem - 1].GlyphCount : 0;
+        int stable = fromItem < _itemCount ? _items[fromItem].Start : _length;
+        bool matching = saved > 0;
         GlyphBuffer buffer = s_buffer;
-        Span<byte> flags = _flags.AsSpan(0, _length);
-        flags.Clear();
-        if (breaker is not null)
-        {
-            breaker.MarkGraphemeInteriors(text[.._length], flags, InsideGraphemeFlag);
-        }
-        else
-        {
-            for (int i = 1; i < flags.Length; i++)
-            {
-                if (char.IsLowSurrogate(text[i]) && char.IsHighSurrogate(text[i - 1]))
-                    flags[i] = InsideGraphemeFlag;
-            }
-        }
-        for (int k = 0; k < _itemCount; k++)
+        for (int k = fromItem; k < _itemCount; k++)
         {
             ref Item item = ref _items[k];
             item.GlyphStart = _glyphCount;
+            Item old = default;
+            if (matching)
+            {
+                matching = k - fromItem < saved && (old = s_oldItems[k - fromItem]).SameRun(item);
+                if (!matching)
+                    stable = item.Start;
+            }
+
             if (item.IsTab)
             {
                 item.GlyphCount = 0;
                 item.Width = 0;
-                _advances[item.Start] = 0;
-                _flags[item.Start] |= ClusterStartFlag;
+                if (matching)
+                    stable = item.End;
                 continue;
             }
 
@@ -484,11 +750,158 @@ internal sealed partial class ParagraphLayout
             ReadOnlySpan<ShapedGlyph> glyphs = buffer.Glyphs;
             item.Width = buffer.RunCount > 0 ? buffer.RunWidths[0] : 0;
             item.GlyphCount = glyphs.Length;
+            if (matching)
+            {
+                ReadOnlySpan<ShapedGlyph> before = new(_glyphs, old.GlyphStart, old.GlyphCount);
+                if (old.Length == item.Length && item.Width.Equals(old.Width) && before.Length == glyphs.Length &&
+                    SamePrefix(before, glyphs, int.MaxValue) == glyphs.Length)
+                {
+                    stable = item.End;
+                }
+                else
+                {
+                    stable = (item.Level & 1) == 0 ? UnchangedClusters(before, glyphs, item.Start, old.End) : item.Start;
+                    matching = false;
+                }
+            }
+
             EnsureGlyphCapacity(ref _glyphs, _glyphCount + glyphs.Length);
             glyphs.CopyTo(_glyphs.AsSpan(_glyphCount));
             _glyphCount += glyphs.Length;
-            ComputeAdvances(text, glyphs, item.Start, item.Length, item.Width);
         }
+
+        return stable;
+    }
+
+    private static bool SameGlyph(in ShapedGlyph a, in ShapedGlyph b) =>
+        a.Glyph == b.Glyph && a.Font == b.Font && a.Cluster == b.Cluster && a.X.Equals(b.X) && a.Y.Equals(b.Y);
+
+    /// <summary>The number of leading glyphs that are equal and whose clusters are before <paramref name="limit"/>.</summary>
+    private static int SamePrefix(ReadOnlySpan<ShapedGlyph> a, ReadOnlySpan<ShapedGlyph> b, int limit)
+    {
+        int n = Math.Min(a.Length, b.Length);
+        int g = 0;
+        while (g < n && a[g].Cluster < limit && SameGlyph(a[g], b[g]))
+            g++;
+        return g;
+    }
+
+    /// <summary>
+    /// For a left-to-right item shaped again, the index before which its characters' advances and clusters are
+    /// provably the old ones: the glyphs agree up to some point, and a cluster's advance is known once the whole of
+    /// the next cluster agrees too. The clusters must be in logical order; otherwise nothing is kept.
+    /// </summary>
+    private static int UnchangedClusters(ReadOnlySpan<ShapedGlyph> old, ReadOnlySpan<ShapedGlyph> now, int start, int limit)
+    {
+        int g = SamePrefix(old, now, limit);
+        int current = int.MinValue;
+        int previousValue = start;
+        int currentValue = start;
+        int runs = 0;
+        for (int i = 0; i < g; i++)
+        {
+            int c = now[i].Cluster;
+            if (c == current)
+                continue;
+            if (runs > 0 && c < current)
+                return start;
+            previousValue = currentValue;
+            currentValue = c;
+            current = c;
+            runs++;
+        }
+
+        // The last cluster among the agreeing glyphs may go on past them; the one before it ends where it starts.
+        int unchanged = runs >= 2 ? previousValue : start;
+        if (HasClusterBefore(old[g..], unchanged) || HasClusterBefore(now[g..], unchanged))
+            return start;
+        return unchanged;
+
+        static bool HasClusterBefore(ReadOnlySpan<ShapedGlyph> glyphs, int index)
+        {
+            for (int i = 0; i < glyphs.Length; i++)
+            {
+                if (glyphs[i].Cluster < index)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Shares the advances of the items from <paramref name="fromItem"/> on among their characters; those before
+    /// <paramref name="keepBefore"/> keep the advances and cluster marks their kept lines left them.
+    /// </summary>
+    private void ComputeItemAdvances(int fromItem, int keepBefore)
+    {
+        int from = fromItem < _itemCount ? _items[fromItem].Start : _length;
+        int kept = Math.Max(0, keepBefore - from);
+        if (kept > 0)
+        {
+            _advances.AsSpan(from, kept).CopyTo(Scratch(ref s_keptAdvances, kept));
+            _flags.AsSpan(from, kept).CopyTo(Scratch(ref s_keptFlags, kept));
+        }
+
+        for (int k = fromItem; k < _itemCount; k++)
+            ShapedAdvances(k, _advances.AsSpan(_items[k].Start, _items[k].Length), _flags.AsSpan(_items[k].Start, _items[k].Length));
+
+        if (kept > 0)
+        {
+            s_keptAdvances.AsSpan(0, kept).CopyTo(_advances.AsSpan(from));
+            s_keptFlags.AsSpan(0, kept).CopyTo(_flags.AsSpan(from));
+        }
+    }
+
+    /// <summary>An item's advances and cluster marks as shaped, written to spans the length of the item.</summary>
+    private void ShapedAdvances(int k, Span<float> advances, Span<byte> flags)
+    {
+        ref Item item = ref _items[k];
+        if (item.IsTab)
+        {
+            advances[0] = 0; // A tab's advance is its stop, found when lines are broken.
+            flags[0] = (byte)((flags[0] & InsideGraphemeFlag) | ClusterStartFlag);
+            return;
+        }
+
+        ComputeAdvances(new ReadOnlySpan<ShapedGlyph>(_glyphs, item.GlyphStart, item.GlyphCount), item.Start, item.Width, advances, flags);
+    }
+
+    /// <summary>Puts back the shaped advances and cluster marks of the characters from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    private void RestoreShapedAdvances(int from, int to)
+    {
+        for (int k = ItemAt(from); k < _itemCount && _items[k].Start < to; k++)
+        {
+            ref Item item = ref _items[k];
+            int s = Math.Max(from, item.Start);
+            int e = Math.Min(to, item.End);
+            if (e <= s)
+                continue;
+            Span<float> advances = Scratch(ref s_advanceScratch, item.Length);
+            Span<byte> flags = Scratch(ref s_clusterScratch, item.Length);
+            _flags.AsSpan(item.Start, item.Length).CopyTo(flags);
+            ShapedAdvances(k, advances, flags);
+            advances[(s - item.Start)..(e - item.Start)].CopyTo(_advances.AsSpan(s));
+            flags[(s - item.Start)..(e - item.Start)].CopyTo(_flags.AsSpan(s));
+        }
+    }
+
+    /// <summary>Forgets the replaced advances from <paramref name="index"/> on, where they are the shaped ones again.</summary>
+    private void ClipDirty(int index)
+    {
+        _dirtyTo = Math.Min(_dirtyTo, index);
+        if (_dirtyFrom >= _dirtyTo)
+        {
+            _dirtyFrom = int.MaxValue;
+            _dirtyTo = 0;
+        }
+    }
+
+    private static Span<T> Scratch<T>(ref T[] array, int length)
+    {
+        if (array.Length < length)
+            array = new T[Math.Max(length, Math.Max(64, array.Length * 2))];
+        return array.AsSpan(0, length);
     }
 
     /// <summary>
@@ -497,10 +910,14 @@ internal sealed partial class ParagraphLayout
     /// the graphemes it covers (the characters of a ligature, but not the parts of one emoji sequence), each share on
     /// the grapheme's first character. Records which characters start a cluster, and which are inside a grapheme.
     /// </summary>
-    private void ComputeAdvances(ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> glyphs, int start, int length, float width)
+    /// <param name="glyphs">The run's glyphs.</param>
+    /// <param name="start">The run's first character in the paragraph, which the glyphs' clusters index.</param>
+    /// <param name="width">The run's advance.</param>
+    /// <param name="advances">The advances of the run's characters, written.</param>
+    /// <param name="flags">The flags of the run's characters: the grapheme marks are read, the cluster marks written.</param>
+    private static void ComputeAdvances(ReadOnlySpan<ShapedGlyph> glyphs, int start, float width, Span<float> advances, Span<byte> flags)
     {
-        Span<float> advances = _advances.AsSpan(start, length);
-        Span<byte> flags = _flags.AsSpan(start, length);
+        int length = advances.Length;
         advances.Clear();
         for (int i = 0; i < flags.Length; i++)
             flags[i] &= InsideGraphemeFlag; // The grapheme boundaries stay; the clusters are found again.
@@ -576,7 +993,10 @@ internal sealed partial class ParagraphLayout
 
     // ---- Lines ----
 
-    /// <summary>Breaks the shaped paragraph into lines, unless it is already broken with the same options.</summary>
+    /// <summary>
+    /// Breaks the shaped paragraph into lines, unless it is already broken with the same options. After an edit, the
+    /// lines <see cref="Shape"/> found unaffected are kept when the options are those they were broken with.
+    /// </summary>
     /// <param name="textSystem">The text system it was shaped with.</param>
     /// <param name="text">The same text as was shaped.</param>
     /// <param name="options">The options.</param>
@@ -584,33 +1004,59 @@ internal sealed partial class ParagraphLayout
     public int Break(ITextSystem textSystem, ReadOnlySpan<char> text, in LineOptions options)
     {
         if (_broken && _brokenWith.Equals(options))
+        {
+            ChangedTop = float.PositiveInfinity;
             return _lineCount;
+        }
+
         _brokenWith.Justifier?.Restore(this); // Undoes the last justification's widening of the advances.
+        int restart = _restartLine > 0 && options.Justifier is null && _brokenWith.Equals(options) ? _restartLine : 0;
+        _restartLine = 0;
         _brokenWith = options;
         _broken = true;
-        _lineCount = 0;
-        _runCount = 0;
-        _lineGlyphCount = 0;
         _truncated = false;
+        float top = 0;
+        int start = 0;
         Width = 0;
+        if (restart > 0)
+        {
+            ref LayoutLine resume = ref _lines[restart];
+            start = resume.Start;
+            top = resume.Top;
+            _runCount = resume.RunStart;
+            _lineGlyphCount = GlyphEnd(restart);
+            _lineCount = restart;
+            for (int l = 0; l < restart; l++)
+                Width = Math.Max(Width, _lines[l].Width);
+        }
+        else
+        {
+            _lineCount = 0;
+            _runCount = 0;
+            _lineGlyphCount = 0;
+        }
+
+        ChangedTop = top;
+
+        // Lines are broken with the shaped advances: put back those a reshaped line piece replaced.
+        if (_dirtyTo > start)
+        {
+            RestoreShapedAdvances(Math.Max(start, _dirtyFrom), _dirtyTo);
+            ClipDirty(start);
+        }
 
         bool wrap = options.Wrapping != TextWrapping.NoWrap && options.Breaker is not null && float.IsFinite(options.MaxWidth);
         if (wrap && !_breaksValid)
         {
-            if (options.Wrapping == TextWrapping.Wrap)
-                options.Breaker!.GetLineBreaks(text, _breaks.AsSpan(0, _length));
-            else
-                FillGraphemeBreaks(options.Breaker!, text);
+            FindBreaks(options.Breaker!, options.Wrapping, text, _breaks.AsSpan(0, _length));
             _breaksValid = options.Wrapping == TextWrapping.Wrap;
         }
 
         float tabWidth = options.TabWidth > 0 ? options.TabWidth : 4 * (_itemCount > 0 ? _items[0].Size : _defaultSize);
-        float top = 0;
-        int start = 0;
         do
         {
             bool lastAllowed = options.MaxLines > 0 && _lineCount == options.MaxLines - 1;
-            int end = FindLineEnd(text, start, options, wrap, tabWidth);
+            int end = FindLineEnd(text, start, options, wrap, tabWidth, out int reach);
             bool more = end < _length;
             bool cut = lastAllowed && (more || options.MoreFollows);
             bool overflows = options.Ellipsis && float.IsFinite(options.MaxWidth) && LogicalWidth(text, start, end, tabWidth, out _) > options.MaxWidth;
@@ -621,7 +1067,7 @@ internal sealed partial class ParagraphLayout
                 break;
             }
 
-            BuildLine(textSystem, text, start, end, end, options, tabWidth, ref top, ellipsis: false);
+            BuildLine(textSystem, text, start, end, end, options, tabWidth, ref top, ellipsis: false, reach);
             if (cut)
             {
                 _truncated = true;
@@ -632,19 +1078,44 @@ internal sealed partial class ParagraphLayout
         }
         while (start < _length);
 
+        // The last line depends on where the text ends.
+        _lines[_lineCount - 1].Reach = int.MaxValue;
+
         // After every line is built: slicing a run measures the advances before the cut with the shaped values.
         if (wrap)
             options.Justifier?.Justify(this, text, options.MaxWidth);
         return _lineCount;
     }
 
-    /// <summary>For anywhere-wrapping: a break is allowed at every grapheme boundary.</summary>
-    private void FillGraphemeBreaks(TextBreaker breaker, ReadOnlySpan<char> text)
+    /// <summary>Where the glyphs of the lines before <paramref name="line"/> end in the line glyph list.</summary>
+    private int GlyphEnd(int line)
     {
-        Span<byte> breaks = _breaks.AsSpan(0, _length);
+        int end = 0;
+        for (int r = _lines[line].RunStart - 1; r >= 0; r--)
+        {
+            end = Math.Max(end, _runs[r].GlyphStart + _runs[r].GlyphCount);
+            if (r == _lines[line - 1].RunStart)
+                break;
+        }
+
+        return end;
+    }
+
+    /// <summary>
+    /// The break opportunities after each character: those of the line breaking rules, or for anywhere-wrapping every
+    /// grapheme boundary.
+    /// </summary>
+    private static void FindBreaks(TextBreaker breaker, TextWrapping wrapping, ReadOnlySpan<char> text, Span<byte> breaks)
+    {
+        if (wrapping == TextWrapping.Wrap)
+        {
+            breaker.GetLineBreaks(text, breaks);
+            return;
+        }
+
         breaks.Clear();
         int i = 0;
-        while (i < _length)
+        while (i < text.Length)
         {
             int next = breaker.NextGrapheme(text, i);
             if (next <= i)
@@ -654,9 +1125,13 @@ internal sealed partial class ParagraphLayout
         }
     }
 
-    /// <summary>The greedy choice: as much as fits, ending at the last break opportunity; trailing white space hangs.</summary>
-    private int FindLineEnd(ReadOnlySpan<char> text, int start, in LineOptions options, bool wrap, float tabWidth)
+    /// <summary>
+    /// The greedy choice: as much as fits, ending at the last break opportunity; trailing white space hangs.
+    /// <paramref name="reach"/> is one past the last character the choice looked at.
+    /// </summary>
+    private int FindLineEnd(ReadOnlySpan<char> text, int start, in LineOptions options, bool wrap, float tabWidth, out int reach)
     {
+        reach = int.MaxValue;
         if (!wrap)
             return _length;
         float max = options.MaxWidth;
@@ -667,14 +1142,18 @@ internal sealed partial class ParagraphLayout
             char c = text[i];
             float advance = c == Tab ? TabAdvance(x, tabWidth) : _advances[i];
             if (c == Tab)
-                _advances[i] = advance;
+                SetTabAdvance(i, advance);
             bool space = IsHangingSpace(c);
             if (!space && x + advance > max && i > start)
             {
                 // Overflow at i: break at the last opportunity, or, for a word wider than the line, before i.
+                // Deciding read the character at i (and the next, for a surrogate pair).
+                reach = i + 2;
                 if (lastBreak > start)
                     return lastBreak;
-                return EmergencyBreak(options.Breaker!, text, start, i);
+                int at = EmergencyBreak(options.Breaker!, text, start, i);
+                reach = Math.Max(reach, at + 2);
+                return at;
             }
 
             // Spaces hang: they never make the line overflow.
@@ -697,6 +1176,14 @@ internal sealed partial class ParagraphLayout
         return Math.Clamp(at, start + 1, _length);
     }
 
+    /// <summary>Gives a tab the advance to its stop on the line being broken; breaking again starts from the shaped zero.</summary>
+    private void SetTabAdvance(int i, float advance)
+    {
+        _advances[i] = advance;
+        _dirtyFrom = Math.Min(_dirtyFrom, i);
+        _dirtyTo = Math.Max(_dirtyTo, i + 1);
+    }
+
     private static float TabAdvance(float x, float tabWidth)
     {
         float next = (MathF.Floor(x / tabWidth) + 1) * tabWidth;
@@ -716,7 +1203,7 @@ internal sealed partial class ParagraphLayout
             char c = text[i];
             float advance = c == Tab ? TabAdvance(x, tabWidth) : _advances[i];
             if (c == Tab)
-                _advances[i] = advance;
+                SetTabAdvance(i, advance);
             x += advance;
             trailing = IsHangingSpace(c) ? trailing + advance : 0;
         }
@@ -815,8 +1302,12 @@ internal sealed partial class ParagraphLayout
         return next;
     }
 
-    /// <summary>Lays out one line from <paramref name="start"/> to <paramref name="end"/>: levels, visual runs, glyphs, metrics.</summary>
-    private void BuildLine(ITextSystem textSystem, ReadOnlySpan<char> text, int start, int end, int contentEnd, in LineOptions options, float tabWidth, ref float top, bool ellipsis)
+    /// <summary>
+    /// Lays out one line from <paramref name="start"/> to <paramref name="end"/>: levels, visual runs, glyphs, metrics.
+    /// <paramref name="reach"/> is how far choosing its end looked (<see cref="LayoutLine.Reach"/>).
+    /// </summary>
+    private void BuildLine(ITextSystem textSystem, ReadOnlySpan<char> text, int start, int end, int contentEnd, in LineOptions options, float tabWidth, ref float top,
+        bool ellipsis, int reach = int.MaxValue)
     {
         if (_lineCount == _lines.Length)
             Array.Resize(ref _lines, _lines.Length * 2);
@@ -826,6 +1317,7 @@ internal sealed partial class ParagraphLayout
         line.End = end;
         line.ContentEnd = contentEnd;
         line.RunStart = _runCount;
+        _lineReshaped = false;
 
         int length = end - start;
         float x = 0;
@@ -836,7 +1328,7 @@ internal sealed partial class ParagraphLayout
             for (int i = start; i < end; i++)
             {
                 if (text[i] == Tab)
-                    _advances[i] = TabAdvance(logical, tabWidth);
+                    SetTabAdvance(i, TabAdvance(logical, tabWidth));
                 logical += _advances[i];
             }
 
@@ -897,6 +1389,10 @@ internal sealed partial class ParagraphLayout
         FontId font = styleIndex >= 0 ? _items[styleIndex].Font : _defaultFont;
         float size = styleIndex >= 0 ? _items[styleIndex].Size : _defaultSize;
         UpdateLineMetrics(textSystem, ref line, font, size, options, ref top, refit: false);
+
+        // The line reads its own characters and the one after it (whether a piece is cut inside a joining script);
+        // a piece shaped again reads the shaper's context past it.
+        line.Reach = Math.Max(reach, _lineReshaped ? end + ShapingContext : end + 1);
     }
 
     private static bool AllZero(ReadOnlySpan<byte> levels) => levels.IndexOfAnyExcept((byte)0) < 0;
@@ -994,7 +1490,12 @@ internal sealed partial class ParagraphLayout
             _lineGlyphCount += glyphs.Length;
             run.GlyphCount = glyphs.Length;
             run.Width = buffer.RunCount > 0 ? buffer.RunWidths[0] : 0;
-            ComputeAdvances(text, glyphs, ps, pe - ps, run.Width);
+            ComputeAdvances(glyphs, ps, run.Width, _advances.AsSpan(ps, pe - ps), _flags.AsSpan(ps, pe - ps));
+
+            // The piece's advances are no longer the item's shaped ones: breaking again puts those back first.
+            _lineReshaped = true;
+            _dirtyFrom = Math.Min(_dirtyFrom, ps);
+            _dirtyTo = Math.Max(_dirtyTo, pe);
         }
         else
         {
@@ -1238,15 +1739,16 @@ internal sealed partial class ParagraphLayout
     /// <summary>Forgets cached font metrics, for a text system whose fonts changed.</summary>
     internal static void ClearMetrics() => s_metricsCount = 0;
 
+    /// <summary>Grows the per-character arrays, keeping their contents (an edit keeps what lies before it), by doubling once they hold text.</summary>
     private void EnsureCharCapacity(int length)
     {
         if (_levels.Length >= length)
             return;
-        int capacity = Math.Max(length, 8);
-        _levels = new byte[capacity];
-        _advances = new float[capacity];
-        _flags = new byte[capacity];
-        _breaks = new byte[capacity];
+        int capacity = _levels.Length == 0 ? Math.Max(length, 8) : Math.Max(length, _levels.Length * 2);
+        Array.Resize(ref _levels, capacity);
+        Array.Resize(ref _advances, capacity);
+        Array.Resize(ref _flags, capacity);
+        Array.Resize(ref _breaks, capacity);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1256,10 +1758,15 @@ internal sealed partial class ParagraphLayout
             Array.Resize(ref glyphs, Math.Max(needed, Math.Max(16, glyphs.Length * 2)));
     }
 
+    /// <summary>A run of one style and one level, shaped in one call (or a tab, which is not shaped).</summary>
     private struct Item
     {
         public int Start;
         public int Length;
+
+        /// <summary>One past the last character that decided where the item ends.</summary>
+        public int Reach;
+
         public byte Level;
         public int Style;
         public FontId Font;
@@ -1268,6 +1775,12 @@ internal sealed partial class ParagraphLayout
         public int GlyphCount;
         public float Width;
         public bool IsTab;
+
+        public readonly int End => Start + Length;
+
+        /// <summary>Whether another item starts at the same character with the same level and style, so that the shaper is asked the same of both up to where their texts differ.</summary>
+        public readonly bool SameRun(in Item other) =>
+            Start == other.Start && Level == other.Level && Style == other.Style && Font == other.Font && Size.Equals(other.Size) && IsTab == other.IsTab;
     }
 
     private struct MetricsEntry

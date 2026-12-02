@@ -128,6 +128,12 @@ internal sealed partial class TextLayout
     public float Height => (float)TotalHeight;
 
     /// <summary>
+    /// How far down the last <see cref="Layout"/> left the lines as they were: everything drawn above this y is
+    /// unchanged; infinity when it changed nothing. A layer drawn over part of the text repaints only when this reaches it.
+    /// </summary>
+    public double ChangedTop { get; private set; } = double.PositiveInfinity;
+
+    /// <summary>
     /// The height of every line laid out, in double precision: a lazily shaped document of a million lines is taller
     /// than a float can place to the pixel. Its paragraphs not yet shaped count at an estimate.
     /// </summary>
@@ -236,6 +242,26 @@ internal sealed partial class TextLayout
         MarkDirty(index);
     }
 
+    /// <summary>
+    /// An edit (<see cref="ParagraphEdit"/>) replaced paragraphs <paramref name="index"/> to <paramref name="index"/> +
+    /// <paramref name="removed"/> with <paramref name="inserted"/> new ones, the first of which starts where the old
+    /// first did and has the same text and styles before <paramref name="localStart"/>. That paragraph keeps its layout
+    /// and lays out again only what the edit can have changed (<see cref="ParagraphLayout.Edit"/>); the others are
+    /// laid out anew, and the paragraphs outside the edit keep theirs.
+    /// </summary>
+    public void EditParagraphs(int index, int removed, int inserted, int localStart)
+    {
+        if (_lazy is not null || removed < 1 || inserted < 1 || index >= _count)
+        {
+            ReplaceParagraphs(index, removed, inserted);
+            return;
+        }
+
+        ReplaceParagraphs(index + 1, removed - 1, inserted - 1);
+        _paragraphs[index].Edit(localStart);
+        MarkDirty(index);
+    }
+
     private void MarkDirty(int index)
     {
         if (!_anyDirty || index < _firstDirty)
@@ -246,6 +272,7 @@ internal sealed partial class TextLayout
     /// <summary>Shapes and breaks what changed; returns whether anything was laid out again.</summary>
     public bool Layout(ITextSystem textSystem, in TextLayoutParams parameters)
     {
+        ChangedTop = double.PositiveInfinity;
         if (!ReferenceEquals(textSystem, _textSystem) || !_hasParams || !parameters.ShapingEquals(_params))
         {
             _textSystem = textSystem;
@@ -268,7 +295,12 @@ internal sealed partial class TextLayout
         _params = parameters;
         _hasParams = true;
         if (_lazy is not null)
-            return _lazy.Layout(textSystem, parameters);
+        {
+            bool changed = _lazy.Layout(textSystem, parameters);
+            ChangedTop = changed ? 0 : double.PositiveInfinity;
+            return changed;
+        }
+
         if (!_anyDirty)
             return false;
 
@@ -290,8 +322,13 @@ internal sealed partial class TextLayout
 
         _truncated = false;
         int laidOut = count;
+        int previous = _laidOut;
+        bool moved = false;
         for (int p = first; p < count; p++)
         {
+            if (moved)
+                ChangedTop = Math.Min(ChangedTop, _tops[p]); // Moved, by a change above.
+            double next = _tops[p + 1];
             ParagraphLayout paragraph = _paragraphs[p];
             ReadOnlySpan<char> text = _source.ParagraphText(p);
             paragraph.Shape(textSystem, text, _source.ParagraphStyles(p), parameters.Direction, parameters.RightToLeft,
@@ -304,7 +341,9 @@ internal sealed partial class TextLayout
             }
 
             paragraph.Break(textSystem, text, own);
+            ChangedTop = Math.Min(ChangedTop, _tops[p] + paragraph.ChangedTop);
             _tops[p + 1] = _tops[p] + paragraph.Height;
+            moved = _tops[p + 1] != next || p + 1 > previous;
             lines += paragraph.LineCount;
             width = Math.Max(width, paragraph.Width);
             if (paragraph.IsTruncated)
@@ -317,6 +356,8 @@ internal sealed partial class TextLayout
             }
         }
 
+        if (laidOut < previous || moved)
+            ChangedTop = Math.Min(ChangedTop, _tops[laidOut]); // Paragraphs left at the end.
         _laidOut = laidOut;
         _lineCount = lines;
         _width = width;
