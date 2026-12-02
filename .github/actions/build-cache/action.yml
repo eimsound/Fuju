@@ -53,9 +53,12 @@ runs:
         tail -n +2 "$manifest" | sort | comm -12 - "$RUNNER_TEMP/sources.txt" | cut -f2- | tr '\n' '\0' \
           | xargs -0 touch -t 200001010000
         echo "$(tail -n +2 "$manifest" | sort | comm -13 - "$RUNNER_TEMP/sources.txt" | wc -l) files changed since the restored build."
-        # An SDK copied in by setup-dotnet in this run (in a container) carries this run's dates.
-        root=$(dirname "$(command -v dotnet)")
-        find "$root/" -type f -newer "$manifest" -print0 | xargs -0 -r touch -t 200001010000
+        # An SDK copied in by setup-dotnet in this run (in a container) carries this run's dates; a preinstalled one
+        # is older than the build and left alone.
+        dotnet=$(command -v dotnet)
+        if [ "$dotnet" -nt "$manifest" ]; then
+          find "$(dirname "$dotnet")/" -type f -newer "$manifest" -print0 | xargs -0 -r touch -t 200001010000
+        fi
 
     - name: Record what was built
       if: inputs.save == 'true' && inputs.name != ''
