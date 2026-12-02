@@ -100,7 +100,8 @@ public sealed unsafe class NotificationTests
         string key = root + @"\Example.NotificationTest";
         try
         {
-            Assert.IsTrue(ToastRegistration.SaveIcon(Environment.ProcessPath!, icon), "the host has an icon");
+            // shell32.dll: a file with an icon on every Windows (the test executable has none of its own).
+            Assert.IsTrue(ToastRegistration.SaveIcon(Path.Combine(Environment.SystemDirectory, "shell32.dll"), icon), "the file has an icon");
             byte[] png = File.ReadAllBytes(icon);
             CollectionAssert.AreEqual(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, png[..4]);
 
