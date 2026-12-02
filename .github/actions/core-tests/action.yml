@@ -18,7 +18,11 @@ runs:
         damage2='FullyQualifiedName~Fuju.Tests.Graphics.DamageTests.&Name!~,1\)'
         drawing='FullyQualifiedName~Fuju.Tests.Graphics.&FullyQualifiedName!~Fuju.Tests.Graphics.DamageTests.'
         rest='FullyQualifiedName!~Fuju.Tests.Graphics.'
-        part() { "${{ inputs.executable }}" --filter "$2" > "$RUNNER_TEMP/$1.log" 2>&1; echo $? > "$RUNNER_TEMP/$1.exit"; }
+        part() {
+          status=0
+          "${{ inputs.executable }}" --filter "$2" > "$RUNNER_TEMP/$1.log" 2>&1 || status=$?
+          echo "$status" > "$RUNNER_TEMP/$1.exit"
+        }
         part damage "$damage" & part damage2 "$damage2" & part drawing "$drawing" & part rest "$rest" & wait
         failed=0
         for name in damage damage2 drawing rest; do
