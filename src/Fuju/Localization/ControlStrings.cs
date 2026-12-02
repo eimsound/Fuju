@@ -87,11 +87,23 @@ public sealed class ControlStrings
     /// <summary>The accessible name of a number box's decrement button (<c>"Decrease"</c>).</summary>
     public string Decrease { get; init; } = "Decrease";
 
+    /// <summary>The accessible name of a pager's first-page button (<c>"First"</c>).</summary>
+    public string First { get; init; } = "First";
+
     /// <summary>The accessible name of a pager's previous button (<c>"Previous"</c>).</summary>
     public string Previous { get; init; } = "Previous";
 
     /// <summary>The accessible name of a pager's next button (<c>"Next"</c>).</summary>
     public string Next { get; init; } = "Next";
+
+    /// <summary>The accessible name of a pager's last-page button (<c>"Last"</c>).</summary>
+    public string Last { get; init; } = "Last";
+
+    /// <summary>The label shown before the page selector in <c>PagerControl</c> (<c>"Page"</c>).</summary>
+    public string Page { get; init; } = "Page";
+
+    /// <summary>The word joining the page selector and total page count in <c>PagerControl</c> (<c>"of"</c>).</summary>
+    public string Of { get; init; } = "of";
 
     /// <summary>The accessible label for a clear action (<c>"Clear"</c>).</summary>
     public string Clear { get; init; } = "Clear";
