@@ -534,6 +534,8 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `Backdrop Backdrop { get; }`: The backdrop: as the window opened (`WindowOptions.Backdrop`), then as the core last asked for it.
 - `CursorShape Cursor { get; }`: The cursor the core last set.
 - `DragImage LastDragImage { get; }`: The picture of the last drag the core started.
+- `Edges KeyboardInsets { get; }`: (Inherited documentation.)
+- `Edges SafeAreaInsets { get; }`: (Inherited documentation.)
 - `IDropEvents DropEvents { get; }`: The core's drop events, once a drop target has mounted in the window; `null` before.
 - `IPlatformDragSource ActiveDrag { get; }`: The drag the core started last, until `TestWindow.EndDrag` ends it.
 - `IReadOnlyList<TestFileDialog> FileDialogs { get; }`: The file dialogs the window was asked to show, oldest first, open or not.
@@ -626,8 +628,10 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `void SetContentSize(Size size)`: (Inherited documentation.)
 - `void SetCursor(CursorShape cursor)`: (Inherited documentation.)
 - `void SetFocused(bool focused)`: The window gains or loses keyboard focus.
+- `void SetKeyboardInsets(Edges insets)`: Updates `TestWindow.KeyboardInsets` and raises `IWindowEvents.OnSafeAreaChanged` when changed.
 - `void SetMaterial(ref MaterialRequest request)`: (Inherited documentation.)
 - `void SetPosition(Point position)`: (Inherited documentation.)
+- `void SetSafeAreaInsets(Edges insets)`: Updates `TestWindow.SafeAreaInsets` and raises `IWindowEvents.OnSafeAreaChanged` when changed.
 - `void SetSizeLimits(Size minimum, Size maximum)`: (Inherited documentation.)
 - `void SetState(WindowState state)`: (Inherited documentation.)
 - `void SetTextInput(ref TextInputState state)`: (Inherited documentation.)

@@ -488,6 +488,8 @@ A native window and the surface inside it.
 
 **Properties**
 
+- `Edges KeyboardInsets { get; }`: The area along each physical edge of the window currently covered by an on-screen keyboard, in logical pixels. Changes are reported through `IWindowEvents.OnSafeAreaChanged`.
+- `Edges SafeAreaInsets { get; }`: The area along each physical edge of the window obscured by system bars, display cutouts or rounded corners, in logical pixels. Changes are reported through `IWindowEvents.OnSafeAreaChanged`.
 - `IRenderer Renderer { get; }`: The renderer that draws to this window's surface.
 - `PixelSize PixelSize { get; }`: The size of the renderer's surface, in device pixels. It is the platform's exact figure, which need not equal `IPlatformWindow.Size` times `IPlatformWindow.Scale` rounded.
 - `Point Position { get; }`: Where the content's top-left corner is, in logical pixels from the top-left corner of the primary screen's work area (see `WindowOptions.Position`); moves are reported through `IWindowEvents.OnMoved`.
@@ -562,6 +564,7 @@ The callbacks through which a platform drives a window. The core implements this
 - `void OnPointer(ref PointerEvent pointerEvent)`: A pointer event occurred.
 - `void OnRendererReset()`: The window's renderer started again: it lost its device (a driver update or reset, a GPU removed or switched) and moved to a new one, or the system discarded its textures' contents. Every `Graphics.TextureId` the renderer handed out still exists, with its size and format, but its contents are undefined; the core uploads again what it draws (the glyph atlas rasterises its glyphs and path masks again as they are drawn, the image atlas writes its bitmaps again from their pixels) and paints the next frame afresh. The frame being rendered when the loss was found may be dropped. Called on the UI thread, possibly from inside `IRenderer.Render`.
 - `void OnResize(Size size, float scale)`: The window's content size or scale changed.
+- `void OnSafeAreaChanged()`: The window's safe-area or on-screen keyboard insets (`IPlatformWindow.SafeAreaInsets`, `IPlatformWindow.KeyboardInsets`) changed.
 - `void OnScroll(ref ScrollEvent scrollEvent)`: A wheel or trackpad scrolled over the window.
 - `void OnStateChanged(WindowState state)`: The window's state changed (the user maximised or restored it, say). The value it starts with is `IPlatformWindow.State`.
 - `void OnTextInput(ReadOnlySpan<char> text)`: Text was entered: typed characters, a dead-key sequence's result, or an input method's accepted text.

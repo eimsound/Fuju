@@ -6,6 +6,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 |---|---|
 | [`Align`](#align) | How children are placed across a container's axis, on both axes of a `Fuju.StackLayout` or within a grid cell. Horizontally, start and end follow the layout direction. |
 | [`App`](#app) | An application. Derive from it, describe the main window in `App.MainWindow`, and start it with `App.Run`. |
+| [`AppSession`](#appsession) | A running application session started by `App.Start`, for platforms whose event loop is owned by the host rather than entered through `App.Run`. Disposing it tears down any open windows and restores process-wide state. |
 | [`AppSettings`](#appsettings) | The application's settings: small typed values kept across runs in the place each system keeps them (see `Platform.IPlatformSettingsStore`), read and written as tracked state. |
 | [`AppWindow`](#appwindow) | An open window as application code sees it: its title, size, position and state as tracked state, and what the window offers the code inside it (closing it, the clipboard, announcements, its backdrop, its title bar, its layout direction and theme, focus). Reach it with `AppWindow.Current` from any code the framework runs for a window (a `Build`, a binding, any event handler, an `await` continuation), or with `AppWindow.Of`. |
 | [`AsyncModifiers`](#asyncmodifiers) | Behaviours that start asynchronous work: `.Clickable(async () => ...)` and `.Clickable(command)`. |
@@ -241,8 +242,25 @@ An application. Derive from it, describe the main window in `App.MainWindow`, an
 - `protected virtual void OnStarted()`: Called once, on the UI thread, when the application has started: the platform is ready and the main window is open (its content built, its first frame not yet shown). Code here runs in the main window's scope, as its `Build` does: `AppWindow.Current` is the main window, and an `await` resumes on the UI thread for as long as the main window is open. The default does nothing.
 - `protected virtual void OnUnhandledException(Exception exception)`: Called on the UI thread with an exception that escaped asynchronous work: an asynchronous event handler, an asynchronous stream consumed through `Inbox.Consume`, a callback registered on a scope's cancellation token. Cancellation of the work's own scope is not reported.
 - `protected virtual void OnWindowReopened()`: Called on the UI thread when a window opens while the application had none: the main window opened again by `App.ShowMainWindow` or by a click on the Dock icon on macOS. It runs in the new main window's scope, before the window is brought to the front. The default does nothing.
+- `static AppSession Start(App app, IPlatform platform)`: Starts an application session on a platform without entering a blocking event loop, for hosts whose lifecycle is driven by the operating system (Android `Activity`, iOS `UIScene`, the browser). Call `AppSession.OpenMainWindow` once the platform is ready to create surfaces, and dispose the returned session when the host ends.
 - `static int Run(App app, IPlatform platform)`: Runs an application on a platform: opens its main window once the platform is ready and returns when the event loop ends, which happens when the last window closes (unless a shown `Fuju.TrayIcon` has `TrayIcon.KeepsApplicationRunning`) or when the platform is told to quit (`IPlatform.Quit`, or Cmd+Q on macOS). Windows still open at that point are closed and their trees torn down, and tray icons removed, before this method returns.
 - `void ShowMainWindow()`: Brings the main window to the user: activates it (`AppWindow.Activate`) if it is open, shown or hidden, and otherwise opens it again from `App.MainWindow`, with the state the application keeps (its `Window.Control` and its components' own state are whatever the description gives), and brings it to the front. What a tray icon's "Show" and a click on the Dock icon do.
+
+
+## AppSession
+
+`sealed class AppSession : IDisposable`
+
+A running application session started by `App.Start`, for platforms whose event loop is owned by the host rather than entered through `App.Run`. Disposing it tears down any open windows and restores process-wide state.
+
+**Properties**
+
+- `int ExitCode { get; }`: The exit code passed to `App.Quit`, or zero.
+
+**Methods**
+
+- `void Dispose()`: Ends the session, tears down any open windows and restores process-wide state.
+- `void OpenMainWindow()`: Opens the application's main window from `App.MainWindow` and calls `App.OnStarted` once the platform is ready. Calling it again after the main window has opened does nothing.
 
 
 ## AppSettings
@@ -269,6 +287,8 @@ An open window as application code sees it: its title, size, position and state 
 
 - `Backdrop Backdrop { get; set; }`: What shows behind the content (see `Fuju.Backdrop`); tracked. Starts as `Window.Backdrop`; setting it changes the material while the window is open.
 - `IClipboard Clipboard { get; }`: The system clipboard, or `null` where the platform has none or the window is not open.
+- `Insets KeyboardInsets { get; }`: The area along each edge of the window currently covered by an on-screen keyboard, in logical pixels, resolved for the window's `AppWindow.Direction`; tracked.
+- `Insets SafeAreaInsets { get; }`: The area along each edge of the window obscured by system bars, display cutouts or rounded corners, in logical pixels, resolved for the window's `AppWindow.Direction`; tracked.
 - `Insets TitleBarInsets { get; }`: With a custom title bar, how much of the title bar's start and end the system's own window buttons cover, which the application's title bar keeps clear of (macOS's traffic lights: start in left-to-right layout, end when mirrored); tracked, as it changes with full screen and the direction. Only `Insets.Start` and `Insets.End` are used. Zero where the application draws every button or the system draws the title bar.
 - `LayoutDirection Direction { get; set; }`: The layout direction of the whole window: what its root inherits; tracked. Starts as `Window.Direction`; setting it lays the window out again, mirrored.
 - `NativeGraphicsDevice GraphicsDevice { get; }`: The native graphics device backing this window while it is open, or `default` when unavailable.
@@ -4537,6 +4557,7 @@ What a feature keeps per window, attached through a `Fuju.WindowExtensionSlot`, 
 - `virtual void OnFrameStart(TimeSpan timestamp)`: Called at the start of a frame before the animation clock advances.
 - `virtual void OnMoved()`: Called when the window moves.
 - `virtual void OnResized(Size size)`: Called when the window's size changes.
+- `virtual void OnSafeAreaChanged()`: Called when the window's safe-area or on-screen keyboard insets change.
 - `virtual void OnStateChanged(WindowState state)`: Called when the window state changes.
 - `virtual void OnThemeChanged()`: Called when the window's theme changes.
 
@@ -4614,6 +4635,7 @@ The window's semantic tree: connecting it to the platform, flushing it after fra
 - `void OnPointer(ref PointerEvent pointerEvent)`: (Inherited documentation.)
 - `void OnRendererReset()`: (Inherited documentation.)
 - `void OnResize(Size size, float scale)`: (Inherited documentation.)
+- `void OnSafeAreaChanged()`: (Inherited documentation.)
 - `void OnScroll(ref ScrollEvent scrollEvent)`: (Inherited documentation.)
 - `void OnStateChanged(WindowState state)`: (Inherited documentation.)
 - `void OnTextInput(ReadOnlySpan<char> text)`: (Inherited documentation.)
