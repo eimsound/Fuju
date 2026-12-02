@@ -124,8 +124,10 @@ case "$target" in
         extra_flags="-Ctarget-feature=+crt-static -Ctarget-cpu=x86-64-v3" ;;
     wasm32-unknown-emscripten)
         # The .NET browser runtime is built with SIMD (WasmEnableSIMD defaults to true), so browsers that run
-        # it support simd128; resvg/tiny-skia and HarfRust use it when the feature is on.
-        extra_flags="-Ctarget-feature=+simd128" ;;
+        # it support simd128; resvg/tiny-skia and HarfRust use it when the feature is on. .NET 11 also links
+        # with -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 (new exnref EH), so Rust code must match instead of
+        # emitting legacy try/catch_all instructions.
+        extra_flags="-Ctarget-feature=+simd128 -Cllvm-args=-wasm-use-legacy-eh=false" ;;
 esac
 
 # ------------------------------------------------------------------------------------- path remapping
@@ -177,6 +179,28 @@ mkdir -p "$out"
 built_name=$libname; case "$target" in wasm32-*) built_name=libfuju_native.a ;; esac
 cp "$target_dir/$target/release/$built_name" "$out/$libname"
 lib=$out/$libname
+
+if [ "$target" = wasm32-unknown-emscripten ]; then
+    # Prebuilt compiler_builtins objects in rust-std contain legacy-EH opcodes and duplicate symbols
+    # (fmod, memcmp, strlen, __multi3, ...) already provided by Emscripten's libc and libcompiler_rt.
+    # Strip them with llvm-ar (which preserves the wasm archive symbol table).
+    llvm_ar=""
+    for candidate in "$(command -v llvm-ar 2>/dev/null || true)" \
+        "$sysroot"/lib/rustlib/*/bin/llvm-ar \
+        "$(dirname "$(command -v dotnet 2>/dev/null || echo /missing)")"/packs/Microsoft.NET.Runtime.Emscripten.*.Sdk.*/*/tools/bin/llvm-ar \
+        "${DOTNET_ROOT:-/missing}"/packs/Microsoft.NET.Runtime.Emscripten.*.Sdk.*/*/tools/bin/llvm-ar; do
+        if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+            llvm_ar=$candidate
+            break
+        fi
+    done
+    [ -n "$llvm_ar" ] || die "llvm-ar not found to strip legacy-EH compiler_builtins members from $libname"
+    cb_members=$("$llvm_ar" t "$lib" | grep '^compiler_builtins-' || true)
+    if [ -n "$cb_members" ]; then
+        # shellcheck disable=SC2086
+        "$llvm_ar" d "$lib" $cb_members
+    fi
+fi
 
 # ------------------------------------------------------------------------------------- checks
 failed=0

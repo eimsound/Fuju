@@ -167,10 +167,14 @@ wasm32-unknown-emscripten)
     echo "emscripten: package $em_version, $("$em/emscripten/emcc" --version | head -1)"
     exe=$out/smoke.js
     libargs="$lib_dir/fuju_native.a"
-    # -msimd128 as the .NET runtime. Exception handling: the library is panic=abort and contains no
-    # unwinding, so it links with and without -fwasm-exceptions (.NET's WasmEnableExceptionHandling);
-    # WASM_EH="" tests the latter.
-    WASM_EH=${WASM_EH--fwasm-exceptions}
+    # Check that fuju_native.a contains no legacy wasm EH instructions that would fail validation when linked with .NET 11.
+    if "$em/bin/llvm-objdump" -d "$lib_dir/fuju_native.a" | grep -qE '[[:space:]](try|catch_all|catch|rethrow|delegate)([[:space:]]|$)'; then
+        echo "smoke: $lib_dir/fuju_native.a still contains legacy wasm EH instructions" >&2
+        exit 1
+    fi
+    # -msimd128 and new wasm EH (-fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0) as .NET 11's BrowserWasmApp.targets;
+    # WASM_EH="" tests without wasm EH.
+    WASM_EH=${WASM_EH-"-fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0"}
     # shellcheck disable=SC2086
     "$em/emscripten/emcc" -O3 -msimd128 $WASM_EH $defs $incs "$here/tests/smoke.c" $libargs \
         -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -o "$exe" 2> "$log" || { cat "$log"; die "link failed"; }
