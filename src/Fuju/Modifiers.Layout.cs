@@ -487,4 +487,197 @@ public static partial class Modifiers
         node.VerticalContentAlignment = vertical;
         return node;
     }
+
+    // ---- RelativePanel ----
+
+    /// <summary>Sets the same space between siblings placed by relative adjacency horizontally and vertically.</summary>
+    [Modifier]
+    public static RelativePanelLayout Gap(this RelativePanelLayout node, float gap)
+    {
+        node.ColumnSpacing = gap;
+        node.RowSpacing = gap;
+        return node;
+    }
+
+    /// <summary>Sets the horizontal and vertical space between siblings placed by relative adjacency.</summary>
+    public static RelativePanelLayout Gap(this RelativePanelLayout node, float columns, float rows)
+    {
+        node.ColumnSpacing = columns;
+        node.RowSpacing = rows;
+        return node;
+    }
+
+    /// <summary>Sets the horizontal space between siblings placed by <c>StartOf</c> or <c>EndOf</c>.</summary>
+    [Modifier]
+    public static RelativePanelLayout ColumnGap(this RelativePanelLayout node, float gap)
+    {
+        node.ColumnSpacing = gap;
+        return node;
+    }
+
+    /// <summary>Sets the vertical space between siblings placed by <c>Above</c> or <c>Below</c>.</summary>
+    [Modifier]
+    public static RelativePanelLayout RowGap(this RelativePanelLayout node, float gap)
+    {
+        node.RowSpacing = gap;
+        return node;
+    }
+
+    /// <summary>Places this node to the start of <paramref name="sibling"/> in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T StartOf<T>(this T node, Node? sibling)
+        where T : Node
+    {
+        node.RelativeStartOf = sibling;
+        return node;
+    }
+
+    /// <summary>Places this node to the end of <paramref name="sibling"/> in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T EndOf<T>(this T node, Node? sibling)
+        where T : Node
+    {
+        node.RelativeEndOf = sibling;
+        return node;
+    }
+
+    /// <summary>Places this node above <paramref name="sibling"/> in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T Above<T>(this T node, Node? sibling)
+        where T : Node
+    {
+        node.RelativeAbove = sibling;
+        return node;
+    }
+
+    /// <summary>Places this node below <paramref name="sibling"/> in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T Below<T>(this T node, Node? sibling)
+        where T : Node
+    {
+        node.RelativeBelow = sibling;
+        return node;
+    }
+
+    /// <summary>Aligns this node's start edge with <paramref name="sibling"/>'s start edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignStartWith<T>(this T node, Node? sibling)
+        where T : Node
+    {
+        node.RelativeAlignStartWith = sibling;
+        return node;
+    }
+
+    /// <summary>Aligns this node's end edge with <paramref name="sibling"/>'s end edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignEndWith<T>(this T node, Node? sibling)
+        where T : Node
+    {
+        node.RelativeAlignEndWith = sibling;
+        return node;
+    }
+
+    /// <summary>Aligns this node's top edge with <paramref name="sibling"/>'s top edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignTopWith<T>(this T node, Node? sibling)
+        where T : Node
+    {
+        node.RelativeAlignTopWith = sibling;
+        return node;
+    }
+
+    /// <summary>Aligns this node's bottom edge with <paramref name="sibling"/>'s bottom edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignBottomWith<T>(this T node, Node? sibling)
+        where T : Node
+    {
+        node.RelativeAlignBottomWith = sibling;
+        return node;
+    }
+
+    /// <summary>Aligns this node's horizontal centre with <paramref name="sibling"/>'s horizontal centre in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignHorizontalCenterWith<T>(this T node, Node? sibling)
+        where T : Node
+    {
+        node.RelativeAlignHorizontalCenterWith = sibling;
+        return node;
+    }
+
+    /// <summary>Aligns this node's vertical centre with <paramref name="sibling"/>'s vertical centre in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignVerticalCenterWith<T>(this T node, Node? sibling)
+        where T : Node
+    {
+        node.RelativeAlignVerticalCenterWith = sibling;
+        return node;
+    }
+
+    /// <summary>Aligns this node's start edge with the panel's content start edge in a <see cref="RelativePanelLayout"/>.</summary>
+    [Modifier]
+    public static T AlignStartWithPanel<T>(this T node, bool align)
+        where T : Node
+    {
+        node.RelativeAlignStartWithPanel = align;
+        return node;
+    }
+
+    /// <summary>Aligns this node's start edge with the panel's content start edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignStartWithPanel<T>(this T node)
+        where T : Node => node.AlignStartWithPanel(true);
+
+    /// <summary>Aligns this node's end edge with the panel's content end edge in a <see cref="RelativePanelLayout"/>.</summary>
+    [Modifier]
+    public static T AlignEndWithPanel<T>(this T node, bool align)
+        where T : Node
+    {
+        node.RelativeAlignEndWithPanel = align;
+        return node;
+    }
+
+    /// <summary>Aligns this node's end edge with the panel's content end edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignEndWithPanel<T>(this T node)
+        where T : Node => node.AlignEndWithPanel(true);
+
+    /// <summary>Aligns this node's top edge with the panel's content top edge in a <see cref="RelativePanelLayout"/>.</summary>
+    [Modifier]
+    public static T AlignTopWithPanel<T>(this T node, bool align)
+        where T : Node
+    {
+        node.RelativeAlignTopWithPanel = align;
+        return node;
+    }
+
+    /// <summary>Aligns this node's top edge with the panel's content top edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignTopWithPanel<T>(this T node)
+        where T : Node => node.AlignTopWithPanel(true);
+
+    /// <summary>Aligns this node's bottom edge with the panel's content bottom edge in a <see cref="RelativePanelLayout"/>.</summary>
+    [Modifier]
+    public static T AlignBottomWithPanel<T>(this T node, bool align)
+        where T : Node
+    {
+        node.RelativeAlignBottomWithPanel = align;
+        return node;
+    }
+
+    /// <summary>Aligns this node's bottom edge with the panel's content bottom edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignBottomWithPanel<T>(this T node)
+        where T : Node => node.AlignBottomWithPanel(true);
+
+    /// <summary>Centres this node horizontally inside the panel's content box in a <see cref="RelativePanelLayout"/>.</summary>
+    [Modifier]
+    public static T AlignHorizontalCenterWithPanel<T>(this T node, bool align)
+        where T : Node
+    {
+        node.RelativeAlignHorizontalCenterWithPanel = align;
+        return node;
+    }
+
+    /// <summary>Centres this node horizontally inside the panel's content box in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignHorizontalCenterWithPanel<T>(this T node)
+        where T : Node => node.AlignHorizontalCenterWithPanel(true);
+
+    /// <summary>Centres this node vertically inside the panel's content box in a <see cref="RelativePanelLayout"/>.</summary>
+    [Modifier]
+    public static T AlignVerticalCenterWithPanel<T>(this T node, bool align)
+        where T : Node
+    {
+        node.RelativeAlignVerticalCenterWithPanel = align;
+        return node;
+    }
+
+    /// <summary>Centres this node vertically inside the panel's content box in a <see cref="RelativePanelLayout"/>.</summary>
+    public static T AlignVerticalCenterWithPanel<T>(this T node)
+        where T : Node => node.AlignVerticalCenterWithPanel(true);
 }

@@ -19,6 +19,7 @@ internal sealed class LayoutExtras
     public int Row = -1;
     public int ColumnSpan = 1;
     public int RowSpan = 1;
+    public RelativePlacement? Relative;
 
     /// <summary>
     /// Narrows a parent's constraints to the node's own limits. The parent's constraints win: the
@@ -78,4 +79,30 @@ internal sealed class LayoutExtras
     }
 
     private static float Clamp(float value, float min, float max) => MathF.Min(MathF.Max(value, min), max);
+}
+
+/// <summary>
+/// Sibling and panel placement rules read by <see cref="RelativePanelLayout"/>, allocated on a child
+/// only when a relative modifier or property is set.
+/// </summary>
+internal sealed class RelativePlacement
+{
+    public const byte AlignStart = 1 << 0;
+    public const byte AlignEnd = 1 << 1;
+    public const byte AlignTop = 1 << 2;
+    public const byte AlignBottom = 1 << 3;
+    public const byte AlignHCenter = 1 << 4;
+    public const byte AlignVCenter = 1 << 5;
+
+    public byte PanelFlags;
+    public Node? StartOf;
+    public Node? EndOf;
+    public Node? Above;
+    public Node? Below;
+    public Node? AlignStartWith;
+    public Node? AlignEndWith;
+    public Node? AlignTopWith;
+    public Node? AlignBottomWith;
+    public Node? AlignHorizontalCenterWith;
+    public Node? AlignVerticalCenterWith;
 }

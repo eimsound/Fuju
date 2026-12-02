@@ -191,10 +191,206 @@ public abstract partial class Node
     /// <summary>Whether the last layout ran right to left.</summary>
     public bool IsRightToLeft => (_flags & NodeFlags.RightToLeft) != 0;
 
+    /// <summary>
+    /// Places this node to the start of the given sibling in a <see cref="RelativePanelLayout"/> (to the left in
+    /// left-to-right layout, to the right in right-to-left layout), separated by the panel's column spacing.
+    /// </summary>
+    public Node? RelativeStartOf
+    {
+        get => _extras?.Layout?.Relative?.StartOf;
+        set
+        {
+            if (ReferenceEquals(value, RelativeStartOf))
+                return;
+            RelativeData.StartOf = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>
+    /// Places this node to the end of the given sibling in a <see cref="RelativePanelLayout"/> (to the right in
+    /// left-to-right layout, to the left in right-to-left layout), separated by the panel's column spacing.
+    /// </summary>
+    public Node? RelativeEndOf
+    {
+        get => _extras?.Layout?.Relative?.EndOf;
+        set
+        {
+            if (ReferenceEquals(value, RelativeEndOf))
+                return;
+            RelativeData.EndOf = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Places this node above the given sibling in a <see cref="RelativePanelLayout"/>, separated by row spacing.</summary>
+    public Node? RelativeAbove
+    {
+        get => _extras?.Layout?.Relative?.Above;
+        set
+        {
+            if (ReferenceEquals(value, RelativeAbove))
+                return;
+            RelativeData.Above = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Places this node below the given sibling in a <see cref="RelativePanelLayout"/>, separated by row spacing.</summary>
+    public Node? RelativeBelow
+    {
+        get => _extras?.Layout?.Relative?.Below;
+        set
+        {
+            if (ReferenceEquals(value, RelativeBelow))
+                return;
+            RelativeData.Below = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Aligns this node's start edge with the given sibling's start edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public Node? RelativeAlignStartWith
+    {
+        get => _extras?.Layout?.Relative?.AlignStartWith;
+        set
+        {
+            if (ReferenceEquals(value, RelativeAlignStartWith))
+                return;
+            RelativeData.AlignStartWith = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Aligns this node's end edge with the given sibling's end edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public Node? RelativeAlignEndWith
+    {
+        get => _extras?.Layout?.Relative?.AlignEndWith;
+        set
+        {
+            if (ReferenceEquals(value, RelativeAlignEndWith))
+                return;
+            RelativeData.AlignEndWith = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Aligns this node's top edge with the given sibling's top edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public Node? RelativeAlignTopWith
+    {
+        get => _extras?.Layout?.Relative?.AlignTopWith;
+        set
+        {
+            if (ReferenceEquals(value, RelativeAlignTopWith))
+                return;
+            RelativeData.AlignTopWith = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Aligns this node's bottom edge with the given sibling's bottom edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public Node? RelativeAlignBottomWith
+    {
+        get => _extras?.Layout?.Relative?.AlignBottomWith;
+        set
+        {
+            if (ReferenceEquals(value, RelativeAlignBottomWith))
+                return;
+            RelativeData.AlignBottomWith = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Aligns this node's horizontal centre with the given sibling's horizontal centre in a <see cref="RelativePanelLayout"/>.</summary>
+    public Node? RelativeAlignHorizontalCenterWith
+    {
+        get => _extras?.Layout?.Relative?.AlignHorizontalCenterWith;
+        set
+        {
+            if (ReferenceEquals(value, RelativeAlignHorizontalCenterWith))
+                return;
+            RelativeData.AlignHorizontalCenterWith = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Aligns this node's vertical centre with the given sibling's vertical centre in a <see cref="RelativePanelLayout"/>.</summary>
+    public Node? RelativeAlignVerticalCenterWith
+    {
+        get => _extras?.Layout?.Relative?.AlignVerticalCenterWith;
+        set
+        {
+            if (ReferenceEquals(value, RelativeAlignVerticalCenterWith))
+                return;
+            RelativeData.AlignVerticalCenterWith = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Aligns this node's start edge with the panel's content start edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public bool RelativeAlignStartWithPanel
+    {
+        get => GetRelativeFlag(RelativePlacement.AlignStart);
+        set => SetRelativeFlag(RelativePlacement.AlignStart, value);
+    }
+
+    /// <summary>Aligns this node's end edge with the panel's content end edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public bool RelativeAlignEndWithPanel
+    {
+        get => GetRelativeFlag(RelativePlacement.AlignEnd);
+        set => SetRelativeFlag(RelativePlacement.AlignEnd, value);
+    }
+
+    /// <summary>Aligns this node's top edge with the panel's content top edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public bool RelativeAlignTopWithPanel
+    {
+        get => GetRelativeFlag(RelativePlacement.AlignTop);
+        set => SetRelativeFlag(RelativePlacement.AlignTop, value);
+    }
+
+    /// <summary>Aligns this node's bottom edge with the panel's content bottom edge in a <see cref="RelativePanelLayout"/>.</summary>
+    public bool RelativeAlignBottomWithPanel
+    {
+        get => GetRelativeFlag(RelativePlacement.AlignBottom);
+        set => SetRelativeFlag(RelativePlacement.AlignBottom, value);
+    }
+
+    /// <summary>Centres this node horizontally inside the panel's content box in a <see cref="RelativePanelLayout"/>.</summary>
+    public bool RelativeAlignHorizontalCenterWithPanel
+    {
+        get => GetRelativeFlag(RelativePlacement.AlignHCenter);
+        set => SetRelativeFlag(RelativePlacement.AlignHCenter, value);
+    }
+
+    /// <summary>Centres this node vertically inside the panel's content box in a <see cref="RelativePanelLayout"/>.</summary>
+    public bool RelativeAlignVerticalCenterWithPanel
+    {
+        get => GetRelativeFlag(RelativePlacement.AlignVCenter);
+        set => SetRelativeFlag(RelativePlacement.AlignVCenter, value);
+    }
+
     /// <summary>The padding as physical edges, in the direction of the last layout.</summary>
     protected internal Edges ResolvedPadding => (_extras?.Padding ?? default).Resolve(IsRightToLeft);
 
+    internal RelativePlacement? RelativePlacementOrNull => _extras?.Layout?.Relative;
+
     private LayoutExtras LayoutData => Extras.Layout ??= new LayoutExtras();
+
+    private RelativePlacement RelativeData => LayoutData.Relative ??= new RelativePlacement();
+
+    private bool GetRelativeFlag(byte bit) => ((_extras?.Layout?.Relative?.PanelFlags ?? 0) & bit) != 0;
+
+    private void SetRelativeFlag(byte bit, bool value)
+    {
+        if (value == GetRelativeFlag(bit))
+            return;
+        RelativePlacement rel = RelativeData;
+        if (value)
+            rel.PanelFlags |= bit;
+        else
+            rel.PanelFlags &= (byte)~bit;
+        InvalidatePlacement();
+    }
 
     /// <summary>
     /// The direction a subtree laid out on its own inherits: that of the nearest ancestor that is not a

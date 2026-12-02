@@ -136,4 +136,16 @@ public static partial class UI
         ArgumentNullException.ThrowIfNull(child);
         return new(child);
     }
+
+    /// <summary>
+    /// A container that places and sizes its children relative to its own edges and to sibling nodes.
+    /// </summary>
+    /// <param name="children">The children, placed with <c>.EndOf</c>, <c>.Below</c>, <c>.AlignEndWithPanel</c>, and related modifiers.</param>
+    public static RelativePanelLayout RelativePanel(params ReadOnlySpan<Node> children)
+    {
+        var panel = new RelativePanelLayout();
+        foreach (Node child in children)
+            panel.Add(child);
+        return panel;
+    }
 }
