@@ -13,7 +13,7 @@ namespace Fuju.Testing;
 /// contracts by hand. Everything happens on the thread the test runs on, except <see cref="Post"/>, which may be
 /// called from any thread, as the contract requires.
 /// </remarks>
-public sealed partial class TestPlatform : IPlatform, IDisposable
+public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable
 {
     private readonly Queue<Action> _posted = new();
     private readonly TestOptions _options;
@@ -50,6 +50,30 @@ public sealed partial class TestPlatform : IPlatform, IDisposable
 
     /// <inheritdoc/>
     public IClipboard? Clipboard => TestClipboard;
+
+    /// <summary>
+    /// The URIs the application opened with <see cref="UriLauncher"/>, in order: nothing is started, they are recorded.
+    /// A URI that <see cref="UriLauncher"/> refused (a relative one, a scheme not allowed) is not among them.
+    /// </summary>
+    public List<Uri> OpenedUris { get; } = [];
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <see langword="true"/> by default. Set it to <see langword="false"/> to act as a system that cannot open URIs:
+    /// <see cref="UriLauncher.IsSupported"/> is then <see langword="false"/> and opening returns <see langword="false"/>
+    /// and records nothing.
+    /// </remarks>
+    public bool CanOpenUris { get; set; } = true;
+
+    /// <inheritdoc/>
+    public Task<bool> OpenUriAsync(Uri uri, IPlatformWindow? owner)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        if (!CanOpenUris)
+            return Task.FromResult(false);
+        OpenedUris.Add(uri);
+        return Task.FromResult(true);
+    }
 
     /// <inheritdoc/>
     public KeyModifiers PrimaryModifier { get; set; }

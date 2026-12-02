@@ -164,7 +164,7 @@ public static class FileDialog
     /// window that opened it (through nested popups). A popup is a transient surface that a dialog taking the focus
     /// would light-dismiss, and on the systems a dialog must hang off a real window.
     /// </summary>
-    private static WindowHost TopLevel(WindowHost host)
+    internal static WindowHost TopLevel(WindowHost host)
     {
         while (host.IsPopup && host.Owner is { } owner)
             host = owner;
