@@ -13,8 +13,9 @@ the licence covers the whole repository.
 Two GitHub Actions workflows build, verify and release Fuju, and they are how it is built: what runs there is what
 counts. `.github/workflows/build.yml` runs on every push to `main` and every pull request, on GitHub-hosted runners
 (Linux x64 and arm64, Windows x64, macOS on Apple silicon): it builds the native library (cached by what it is built
-from, `.github/actions/native`), builds the system's solution, runs its tests under the JIT and as a Native AOT
-executable, and runs the system's delivery check. `.github/workflows/release.yml`, started by hand or by a version tag,
+from, `.github/actions/native`), builds the system's solution from the build output of the last run on `main` (only what
+changed is compiled again, `.github/actions/build-cache`), runs its tests under the JIT and the core's tests as a Native
+AOT executable, and runs the system's delivery check. `.github/workflows/release.yml`, started by hand or by a version tag,
 packs every package on the system that can build it, checks the set, and publishes it to nuget.org through trusted
 publishing only when asked. To run the same steps on your own machine, read the job for your system and run its steps;
 the sections below describe them. There are no git hooks.
@@ -273,7 +274,7 @@ that part.
 | Layout works mirrored | Mirrored tests for the existing containers (`tests/Fuju.Tests/Layout/DirectionTests.cs` and the right-to-left tests of each container). That a new one has one: reviewers check it |
 | Pixel tolerance of 1 per channel between renderers | The renderer suites' pixel tests compare with that tolerance; `ImageComparison` and `UITest.AssertMatchesReference` default to it; `SoftwareVersusGpuTests` bounds the software renderer against Metal and Direct3D 11. Rendering is checked from read-back pixels, never by eye: reviewers check new tests for it |
 | Hand-written native signatures and tables match what they call | macOS: `SignatureTests` (Objective-C type encodings, against the runtime). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). Shader structs: each renderer's `LayoutTests` |
-| Tests pass under the JIT and inside a Native AOT executable | CI runs both on every system for every push (`.github/workflows/build.yml`) |
+| Tests pass under the JIT and inside a Native AOT executable | CI runs the core's tests as a Native AOT executable on every system and under the JIT on Linux and Windows, and every other test project under the JIT on its systems, for every push (`.github/workflows/build.yml`) |
 | The core's internals are seen only by the framework's own tests | `InternalsAccessTests` (`Fuju.Testing` and every package an application uses get no `InternalsVisibleTo`) |
 | Third-party licences are on the allow-list and the notices are current | `LicenceTests.TheThirdPartyNoticesAreCurrent`, `TheGeneratorRejectsLicencesOutsideTheAllowList`; `ThirdPartyNotices.cs -- --check` in `e2e-macos.sh` |
 | Documentation examples match their sources and run | `SnippetTests.EveryPageMatchesItsSources` (`sh tools/docs/snippets.sh --check`); the other tests of `tests/Fuju.Docs.Tests` run the examples |
