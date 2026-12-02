@@ -98,20 +98,30 @@ public sealed unsafe partial class CounterAccessibilityTests
                         failure = e;
                     }
                 }),
-                RunLoopTimer.After(0.7, () =>
-                {
-                    try
-                    {
-                        Describe(window!.NativeView, 0, after, []);
-                    }
-                    catch (Exception e)
-                    {
-                        failure = e;
-                    }
-
-                    Msg.Void(window!.NativeWindow, ObjC.Sel("performClose:"u8), 0);
-                }),
             };
+            // The press reaches the counter through the click path on a later turn of the run loop: wait for it, up to
+            // five seconds, then read the tree again and close.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            void AfterThePress()
+            {
+                if (counter is null || (counter.Count == 0 && clock.Elapsed.TotalSeconds < 5))
+                {
+                    timers.Add(RunLoopTimer.After(0.05, AfterThePress));
+                    return;
+                }
+
+                try
+                {
+                    Describe(window!.NativeView, 0, after, []);
+                }
+                catch (Exception e)
+                {
+                    failure = e;
+                }
+
+                Msg.Void(window!.NativeWindow, ObjC.Sel("performClose:"u8), 0);
+            }
+            timers.Add(RunLoopTimer.After(0.4, AfterThePress));
             try
             {
                 App.Run(new SmallCounterApp(), platform);
