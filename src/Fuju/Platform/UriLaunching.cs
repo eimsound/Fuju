@@ -9,8 +9,9 @@ namespace Fuju.Platform;
 /// <remarks>
 /// <para>
 /// macOS implements it with <c>NSWorkspace</c>, Windows with <c>ShellExecuteEx</c>, Linux with the desktop portal's
-/// <c>org.freedesktop.portal.OpenURI</c> and, where no portal answers, <c>xdg-open</c>, the web with
-/// <c>window.open</c> for a web address and the browser's handler for any other scheme.
+/// <c>org.freedesktop.portal.OpenURI</c> and, where no portal answers, <c>xdg-open</c>, iOS with <c>UIApplication</c>'s
+/// <c>openURL:</c>, Android with an <c>ACTION_VIEW</c> intent, the web with <c>window.open</c> for a web address and
+/// the browser's handler for any other scheme.
 /// </para>
 /// <para>
 /// The core has already checked the URI: it is absolute and its scheme is one the caller allows. The platform gives

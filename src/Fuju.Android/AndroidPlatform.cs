@@ -13,7 +13,7 @@ namespace Fuju.Android;
 /// <summary>
 /// The <see cref="IPlatform"/> for Android, hosted inside a <see cref="FujuActivity"/>.
 /// </summary>
-public sealed class AndroidPlatform : IPlatform, IDisposable
+public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private readonly Handler _handler;
@@ -72,6 +72,28 @@ public sealed class AndroidPlatform : IPlatform, IDisposable
 
     /// <inheritdoc/>
     public IClipboard? Clipboard => _clipboard ??= new AndroidClipboard(CurrentContext);
+
+    /// <inheritdoc/>
+    public bool CanOpenUris => true;
+
+    /// <inheritdoc/>
+    public Task<bool> OpenUriAsync(Uri uri, IPlatformWindow? owner)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        var intent = new Intent(Intent.ActionView, global::Android.Net.Uri.Parse(uri.AbsoluteUri));
+        Context context = CurrentContext;
+        if (context is not global::Android.App.Activity)
+            intent.AddFlags(ActivityFlags.NewTask); // Started from outside an activity: it needs a task of its own.
+        try
+        {
+            context.StartActivity(intent);
+            return Task.FromResult(true);
+        }
+        catch (ActivityNotFoundException)
+        {
+            return Task.FromResult(false); // No application takes the URI's scheme.
+        }
+    }
 
     /// <inheritdoc/>
     public KeyModifiers PrimaryModifier => KeyModifiers.Control;

@@ -31,6 +31,10 @@ namespace Fuju;
 /// the shell shows nothing of its own.</item>
 /// <item>On Linux the desktop portal (<c>org.freedesktop.portal.OpenURI</c>) opens it, and where no portal answers,
 /// <c>xdg-open</c>. With neither, <see cref="IsSupported"/> is <see langword="false"/>.</item>
+/// <item>On iOS <c>UIApplication</c>'s <c>openURL:</c> opens it in the application that handles the scheme, and the
+/// task completes when the system has answered.</item>
+/// <item>On Android an <c>ACTION_VIEW</c> intent opens it, in the user's chosen application for the address or in a
+/// chooser; with no application for the scheme the result is <see langword="false"/>.</item>
 /// <item>On the web the browser opens an <c>http</c> or <c>https</c> address in a new tab, which cannot reach the
 /// application's page, and gives any other scheme to its handler for it while the page stays as it is. A browser
 /// only opens a tab while the application handles user input (a click, a key), and does not tell the page when it
