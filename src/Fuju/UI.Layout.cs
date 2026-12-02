@@ -148,4 +148,16 @@ public static partial class UI
             panel.Add(child);
         return panel;
     }
+
+    /// <summary>
+    /// A container that places each child at explicit coordinates or edge offsets, as WinUI's <c>Canvas</c> panel does.
+    /// </summary>
+    /// <param name="children">The children, positioned with <c>.Start</c>, <c>.Top</c>, <c>.End</c>, <c>.Bottom</c>, <c>.At</c>, and <c>.ZIndex</c>.</param>
+    public static AbsoluteLayout Absolute(params ReadOnlySpan<Node> children)
+    {
+        var layout = new AbsoluteLayout();
+        foreach (Node child in children)
+            layout.Add(child);
+        return layout;
+    }
 }

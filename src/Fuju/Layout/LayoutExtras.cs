@@ -20,6 +20,7 @@ internal sealed class LayoutExtras
     public int ColumnSpan = 1;
     public int RowSpan = 1;
     public RelativePlacement? Relative;
+    public AbsolutePlacement? Absolute;
 
     /// <summary>
     /// Narrows a parent's constraints to the node's own limits. The parent's constraints win: the
@@ -105,4 +106,17 @@ internal sealed class RelativePlacement
     public Node? AlignBottomWith;
     public Node? AlignHorizontalCenterWith;
     public Node? AlignVerticalCenterWith;
+}
+
+/// <summary>
+/// Coordinate, edge-offset and z-order placement rules read by <see cref="AbsoluteLayout"/>, allocated on a
+/// child only when an absolute placement modifier or property is set.
+/// </summary>
+internal sealed class AbsolutePlacement
+{
+    public float Start = float.NaN;
+    public float End = float.NaN;
+    public float Top = float.NaN;
+    public float Bottom = float.NaN;
+    public int ZIndex;
 }

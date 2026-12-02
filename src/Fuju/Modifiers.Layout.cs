@@ -680,4 +680,70 @@ public static partial class Modifiers
     /// <summary>Centres this node vertically inside the panel's content box in a <see cref="RelativePanelLayout"/>.</summary>
     public static T AlignVerticalCenterWithPanel<T>(this T node)
         where T : Node => node.AlignVerticalCenterWithPanel(true);
+
+    // ---- Absolute ----
+
+    /// <summary>Sets the distance from the start edge of an <see cref="AbsoluteLayout"/> (left in LTR, right in RTL).</summary>
+    [Modifier]
+    public static T Start<T>(this T node, float start)
+        where T : Node
+    {
+        node.AbsoluteStart = start;
+        return node;
+    }
+
+    /// <summary>Sets the distance from the end edge of an <see cref="AbsoluteLayout"/> (right in LTR, left in RTL).</summary>
+    [Modifier]
+    public static T End<T>(this T node, float end)
+        where T : Node
+    {
+        node.AbsoluteEnd = end;
+        return node;
+    }
+
+    /// <summary>Sets the distance from the top edge of an <see cref="AbsoluteLayout"/>.</summary>
+    [Modifier]
+    public static T Top<T>(this T node, float top)
+        where T : Node
+    {
+        node.AbsoluteTop = top;
+        return node;
+    }
+
+    /// <summary>Sets the distance from the bottom edge of an <see cref="AbsoluteLayout"/>.</summary>
+    [Modifier]
+    public static T Bottom<T>(this T node, float bottom)
+        where T : Node
+    {
+        node.AbsoluteBottom = bottom;
+        return node;
+    }
+
+    /// <summary>Sets the stacking order within an <see cref="AbsoluteLayout"/>; higher values sit in front.</summary>
+    [Modifier]
+    public static T ZIndex<T>(this T node, int zIndex)
+        where T : Node
+    {
+        node.AbsoluteZIndex = zIndex;
+        return node;
+    }
+
+    /// <summary>Sets the start and top coordinates within an <see cref="AbsoluteLayout"/> from a point.</summary>
+    [Modifier]
+    public static T At<T>(this T node, Point position)
+        where T : Node
+    {
+        node.AbsoluteStart = position.X;
+        node.AbsoluteTop = position.Y;
+        return node;
+    }
+
+    /// <summary>Sets the start and top coordinates within an <see cref="AbsoluteLayout"/>.</summary>
+    public static T At<T>(this T node, float start, float top)
+        where T : Node
+    {
+        node.AbsoluteStart = start;
+        node.AbsoluteTop = top;
+        return node;
+    }
 }

@@ -369,14 +369,83 @@ public abstract partial class Node
         set => SetRelativeFlag(RelativePlacement.AlignVCenter, value);
     }
 
+    /// <summary>Distance from the start edge of an <see cref="AbsoluteLayout"/> (left in LTR, right in RTL), or <see cref="float.NaN"/> if unset.</summary>
+    public float AbsoluteStart
+    {
+        get => _extras?.Layout?.Absolute?.Start ?? float.NaN;
+        set
+        {
+            if (value.Equals(AbsoluteStart))
+                return;
+            AbsoluteData.Start = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Distance from the end edge of an <see cref="AbsoluteLayout"/> (right in LTR, left in RTL), or <see cref="float.NaN"/> if unset.</summary>
+    public float AbsoluteEnd
+    {
+        get => _extras?.Layout?.Absolute?.End ?? float.NaN;
+        set
+        {
+            if (value.Equals(AbsoluteEnd))
+                return;
+            AbsoluteData.End = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Distance from the top edge of an <see cref="AbsoluteLayout"/>, or <see cref="float.NaN"/> if unset.</summary>
+    public float AbsoluteTop
+    {
+        get => _extras?.Layout?.Absolute?.Top ?? float.NaN;
+        set
+        {
+            if (value.Equals(AbsoluteTop))
+                return;
+            AbsoluteData.Top = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Distance from the bottom edge of an <see cref="AbsoluteLayout"/>, or <see cref="float.NaN"/> if unset.</summary>
+    public float AbsoluteBottom
+    {
+        get => _extras?.Layout?.Absolute?.Bottom ?? float.NaN;
+        set
+        {
+            if (value.Equals(AbsoluteBottom))
+                return;
+            AbsoluteData.Bottom = value;
+            InvalidatePlacement();
+        }
+    }
+
+    /// <summary>Stacking order for painting and hit-testing within an <see cref="AbsoluteLayout"/>; higher values sit in front.</summary>
+    public int AbsoluteZIndex
+    {
+        get => _extras?.Layout?.Absolute?.ZIndex ?? 0;
+        set
+        {
+            if (value == AbsoluteZIndex)
+                return;
+            AbsoluteData.ZIndex = value;
+            Parent?.InvalidatePaint();
+        }
+    }
+
     /// <summary>The padding as physical edges, in the direction of the last layout.</summary>
     protected internal Edges ResolvedPadding => (_extras?.Padding ?? default).Resolve(IsRightToLeft);
 
     internal RelativePlacement? RelativePlacementOrNull => _extras?.Layout?.Relative;
 
+    internal AbsolutePlacement? AbsolutePlacementOrNull => _extras?.Layout?.Absolute;
+
     private LayoutExtras LayoutData => Extras.Layout ??= new LayoutExtras();
 
     private RelativePlacement RelativeData => LayoutData.Relative ??= new RelativePlacement();
+
+    private AbsolutePlacement AbsoluteData => LayoutData.Absolute ??= new AbsolutePlacement();
 
     private bool GetRelativeFlag(byte bit) => ((_extras?.Layout?.Relative?.PanelFlags ?? 0) & bit) != 0;
 
