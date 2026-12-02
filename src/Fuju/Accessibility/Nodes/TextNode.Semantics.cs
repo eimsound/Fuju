@@ -36,7 +36,7 @@ public sealed partial class TextNode
     {
         if (request.Action != SemanticAction.SetTextSelection || SelectionBehavior is not { } selectable)
             return false;
-        int length = Content.Length;
+        int length = TextLength;
         selectable.Select(Math.Clamp(request.SelectionAnchor, 0, length), Math.Clamp(request.SelectionFocus, 0, length));
         return true;
     }

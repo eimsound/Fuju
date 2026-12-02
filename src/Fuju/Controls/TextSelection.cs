@@ -45,7 +45,7 @@ internal sealed class SelectableText : TextBehavior
     /// <summary>The layer that draws the selection, created the first time part of the text is selected.</summary>
     internal SelectionLayerNode SelectionLayer => _selection!;
 
-    private int Length => Owner.Content.Length;
+    private int Length => Owner.TextLength;
 
     /// <summary>Selects from <paramref name="anchor"/> to <paramref name="caret"/> in this text, through the area it is in.</summary>
     public void Select(int anchor, int caret)
@@ -129,6 +129,8 @@ internal sealed class SelectableText : TextBehavior
         if (_glyphs is null)
             return;
         var size = new Size(content.Width + padding.Horizontal, content.Height + padding.Vertical);
+        if (Owner.Layout!.ChangedTop <= _selection!.PaintedBottom)
+            _selection.InvalidateOwnPaint(); // The lines it covers, or the next one whose glyphs may reach into it, changed.
         _glyphs.Measure(pass, Constraints.Tight(size));
         _glyphs.SetPosition(default);
         _selection!.Measure(pass, Constraints.Tight(size));
@@ -144,7 +146,7 @@ internal sealed class SelectableText : TextBehavior
             return 0;
         Edges padding = text.ResolvedPadding;
         int index = layout.HitTest(new Point(local.X - padding.Left, local.Y - padding.Top), out _);
-        return TextBoundaries.SnapToGrapheme(layout.Source, UnicodeTextBreaker.Instance, Math.Clamp(index, 0, text.Content.Length));
+        return TextBoundaries.SnapToGrapheme(layout.Source, UnicodeTextBreaker.Instance, Math.Clamp(index, 0, text.TextLength));
     }
 
     /// <summary>The rectangle of the caret at a position, in the text node's coordinates.</summary>
@@ -157,16 +159,16 @@ internal sealed class SelectableText : TextBehavior
     }
 
     internal static (int Start, int End) WordAt(TextNode text, int position) =>
-        text.Layout is { } layout ? TextBoundaries.WordAt(layout.Source, position) : (0, text.Content.Length);
+        text.Layout is { } layout ? TextBoundaries.WordAt(layout.Source, position) : (0, text.TextLength);
 
     internal static (int Start, int End) ParagraphAt(TextNode text, int position) =>
-        text.Layout is { } layout ? TextBoundaries.ParagraphAt(layout.Source, position) : (0, text.Content.Length);
+        text.Layout is { } layout ? TextBoundaries.ParagraphAt(layout.Source, position) : (0, text.TextLength);
 
     /// <summary>Where a keyboard movement from a position ends in the text; the position itself at its edge.</summary>
     internal static int Move(TextNode text, int position, SelectionMovement movement, bool forward)
     {
         if (text.Layout is not { } layout)
-            return forward ? text.Content.Length : 0;
+            return forward ? text.TextLength : 0;
         TextSource source = layout.Source;
         position = Math.Clamp(position, 0, source.TotalLength);
         switch (movement)
@@ -205,6 +207,9 @@ internal sealed class SelectableText : TextBehavior
     {
         internal int PaintCount { get; private set; }
 
+        /// <summary>The bottom of the selection as last painted, in layout coordinates; negative infinity when none was.</summary>
+        internal float PaintedBottom { get; private set; } = float.NegativeInfinity;
+
         /// <inheritdoc/>
         protected internal override bool HitsContent(float x, float y) => false;
 
@@ -215,6 +220,7 @@ internal sealed class SelectableText : TextBehavior
         protected override void PaintContent(PaintContext context)
         {
             PaintCount++;
+            PaintedBottom = float.NegativeInfinity;
             TextNode text = owner.Owner;
             if (text.Layout is not { } layout || owner._end <= owner._start)
                 return;
@@ -225,6 +231,8 @@ internal sealed class SelectableText : TextBehavior
             Span<Rect> rects = stackalloc Rect[256];
             int end = Math.Min(owner._end, layout.Source.TotalLength);
             int n = layout.GetRangeRects(Math.Min(owner._start, end), end, rects);
+            for (int i = 0; i < n; i++)
+                PaintedBottom = MathF.Max(PaintedBottom, rects[i].Bottom);
             for (int i = 0; i < n; i++)
                 context.FillRect(rects[i].Offset(padding.Left, padding.Top), background);
             for (int i = 0; i < n; i++)

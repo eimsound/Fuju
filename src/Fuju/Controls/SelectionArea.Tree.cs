@@ -66,7 +66,7 @@ public sealed partial class SelectionArea
 
     /// <summary>The number of positions after the first in a participant.</summary>
     internal static int LengthOf(Node participant) =>
-        participant is TextNode text ? text.Content.Length : Math.Max(0, ParticipantOf(participant)?.Length ?? 0);
+        participant is TextNode text ? text.TextLength : Math.Max(0, ParticipantOf(participant)?.Length ?? 0);
 
     /// <summary>The first participant at or inside a node, going forward or back; null if there is none.</summary>
     internal static Node? FirstParticipant(Node node, bool forward)

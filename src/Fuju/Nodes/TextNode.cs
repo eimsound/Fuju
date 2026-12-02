@@ -34,7 +34,8 @@ public sealed partial class TextNode : Node
     /// <summary>The size used when none is set or inherited, in logical pixels (WinUI's <c>ControlContentThemeFontSize</c>).</summary>
     public const float DefaultFontSize = 14;
 
-    private string _content = "";
+    // The text of a plain node; for a node of spans, their text joined, made when read and kept until they change.
+    private string? _content = "";
     private float _fontSize = float.NaN;
     private float _lineHeight = float.NaN;
     private int _textStyle;
@@ -43,7 +44,8 @@ public sealed partial class TextNode : Node
     private FontDescriptor _font;
     private bool _hasFont;
 
-    private TextSpan[]? _spans;
+    // Each style index's span (_spans[id - 1]), for painting; see TextNode.Spans.cs.
+    private TextSpan?[]? _spans;
     private TextWrapping _wrapping;
     private TextAlignment _alignment;
     private LineJustifier? _justifier;
@@ -60,6 +62,10 @@ public sealed partial class TextNode : Node
     private string? _resolvedLanguage;
     private ResolvedRunStyle[] _styles = new ResolvedRunStyle[1];
     private StyleSpan[] _spanScratch = [];
+    private int _sourceSpans;
+    private TextInheritance _inherited;
+    private FontId _baseFont;
+    private float _textScale = 1;
     private TextBehavior? _behavior;
 
     /// <summary>Creates an empty text node.</summary>
@@ -68,37 +74,37 @@ public sealed partial class TextNode : Node
     }
 
     /// <summary>The text. For a node made of spans, their texts joined.</summary>
-    /// <remarks>Setting it on a node made of spans replaces the spans with plain text.</remarks>
+    /// <remarks>
+    /// Setting it compares the new text with the old: the node lays out again from the first character that differs,
+    /// and a selection before it, or after a common end, stays where it is, so text that grows keeps its selection.
+    /// Setting it on a node made of spans replaces the spans with plain text.
+    /// </remarks>
     public string Content
     {
-        get => _content;
+        get => _content ??= JoinSpans();
         set
         {
             value ??= "";
-            if (_spans is null && string.Equals(value, _content, StringComparison.Ordinal))
-                return;
-            if (_spans is not null)
+            string old = Content;
+            if (_spanList is not null)
                 DetachSpans();
-            string old = _content;
-            _content = value;
-            if (_behavior is null)
-            {
-                OnTextEdited(0, old.Length, value.Length);
+            else if (string.Equals(value, old, StringComparison.Ordinal))
                 return;
-            }
-
-            // Text with a part in a selection reports only what changed, so that the selection keeps to the text around it.
             int prefix = old.AsSpan().CommonPrefixLength(value);
-            int most = Math.Min(old.Length, value.Length) - prefix;
-            int suffix = 0;
-            while (suffix < most && old[old.Length - 1 - suffix] == value[value.Length - 1 - suffix])
-                suffix++;
+            int suffix = TextSpan.CommonSuffixLength(old.AsSpan(prefix), value.AsSpan(prefix));
+            _content = value;
+            if (prefix == old.Length && prefix == value.Length)
+                return;
+            MarkEdited(prefix, old.Length - prefix - suffix, value.Length - prefix - suffix);
             OnTextEdited(prefix, old.Length - prefix - suffix, value.Length - prefix - suffix);
         }
     }
 
-    /// <summary>The spans, for a node made of them; otherwise empty.</summary>
-    public ReadOnlySpan<TextSpan> Spans => _spans;
+    /// <summary>The spans, for a node made of them; otherwise empty. Change them with <see cref="SetSpans"/> and the methods beside it.</summary>
+    public ReadOnlySpan<TextSpan> Spans => new(_spanList, 0, _spanCount);
+
+    /// <summary>The text's length, without joining the spans' text.</summary>
+    internal int TextLength => _spanList is null ? _content!.Length : _spanStarts[_spanCount];
 
     /// <summary>
     /// The font size, in logical pixels: the node's own if set, else the size it resolved at its last layout (the
@@ -239,9 +245,9 @@ public sealed partial class TextNode : Node
     }
 
     /// <summary>The text from <paramref name="start"/> to <paramref name="end"/> as it is copied.</summary>
-    internal string TextIn(int start, int end) => end > start ? _content.Substring(start, end - start) : "";
+    internal string TextIn(int start, int end) => end > start ? Content.Substring(start, end - start) : "";
 
-    /// <summary>The resolved style of each style index: 0 is the node's own, <c>i + 1</c> span <c>i</c>'s.</summary>
+    /// <summary>The resolved style of each style index: 0 is the node's own, the others a span's (see <see cref="SpanOfStyle"/>).</summary>
     internal ReadOnlySpan<ResolvedRunStyle> RunStyles => _styles;
 
     /// <summary>Sets the node's own colour, as a value or a token.</summary>
@@ -275,9 +281,15 @@ public sealed partial class TextNode : Node
     internal void AddLayer(Node layer, bool front)
     {
         if (front)
+        {
             AddChild(layer);
+        }
         else
+        {
             InsertChild(0, layer);
+            _backLayers++;
+        }
+
         InvalidateLayout();
     }
 
@@ -374,22 +386,34 @@ public sealed partial class TextNode : Node
             _fontResolved = false;
         }
 
+        // From scratch when the fonts are resolved anew; otherwise only what changed since: the new spans' styles,
+        // the style spans from the first changed span on, and the paragraphs the window of text edits reaches.
         _layout ??= new TextLayout(_source);
         if (!_fontResolved)
         {
             ResolveFonts(textSystem);
             _fontResolved = true;
-            _contentDirty = true;
-        }
-
-        if (_contentDirty)
-        {
-            _source.SetText(_content);
-            _source.SetStyles(BuildSpans());
+            FillSource();
+            _sourceSpans = 0;
+            UpdateStyles(0);
             _layout.InvalidateAll();
-            _contentDirty = false;
+        }
+        else if (_contentDirty)
+        {
+            if (_resolveFrom != int.MaxValue)
+                ResolveSpanStyles(textSystem, _resolveFrom);
+            if (_stylesFrom != int.MaxValue)
+                UpdateStyles(_stylesFrom);
+            if (_hasWindow)
+            {
+                ParagraphEdit edit = ApplyEdits();
+                _layout.EditParagraphs(edit.First, edit.Removed, edit.Inserted, edit.LocalStart);
+            }
         }
 
+        _contentDirty = false;
+        _resolveFrom = int.MaxValue;
+        _stylesFrom = int.MaxValue;
         return _layout;
     }
 
@@ -430,28 +454,41 @@ public sealed partial class TextNode : Node
         _resolvedSize = (text.Size > 0 ? text.Size : DefaultFontSize) * textScale;
         _resolvedLineHeight = text.LineHeight * textScale;
         _resolvedLanguage = TextLanguage.Resolver?.Invoke(this);
-        int count = (_spans?.Length ?? 0) + 1;
-        if (_styles.Length < count)
-            _styles = new ResolvedRunStyle[count];
+        _inherited = text;
+        _textScale = textScale;
+        _baseFont = _hasFont ? textSystem.ResolveFont(_font) : FontFallback.Resolve(textSystem, text.Family, text.Weight, text.Italic);
+        _styles[0] = ResolvedRunStyle.Create(textSystem, _baseFont, _resolvedSize, default);
+        for (int i = 0; i < _spanCount; i++)
+            ResolveSpanStyle(textSystem, _spanList![i]);
+    }
 
-        FontId baseFont = _hasFont ? textSystem.ResolveFont(_font) : FontFallback.Resolve(textSystem, text.Family, text.Weight, text.Italic);
-        _styles[0] = ResolvedRunStyle.Create(textSystem, baseFont, _resolvedSize, default);
-        for (int i = 1; i < count; i++)
+    /// <summary>Resolves the styles of the spans that need it, from span <paramref name="from"/> on, with what the node resolved last.</summary>
+    private void ResolveSpanStyles(ITextSystem textSystem, int from)
+    {
+        for (int i = from; i < _spanCount; i++)
         {
-            TextSpan span = _spans![i - 1];
-            float size = span.TextSize > 0 ? span.TextSize * textScale : _resolvedSize;
-            FontId font = baseFont;
-            if (span.AffectsFont)
-            {
-                int weight = span.Weight > 0 ? span.Weight : (_hasFont ? _font.Weight : text.Weight);
-                bool italic = span.IsItalic ?? (_hasFont ? _font.Italic : text.Italic);
-                font = _hasFont && span.Family is null
-                    ? textSystem.ResolveFont(new FontDescriptor(_font.Family, weight, italic))
-                    : FontFallback.Resolve(textSystem, span.Family ?? (_hasFont ? null : text.Family), weight, italic);
-            }
-
-            _styles[i] = ResolvedRunStyle.Create(textSystem, font, size, span);
+            TextSpan span = _spanList![i];
+            if (span.NeedsStyle)
+                ResolveSpanStyle(textSystem, span);
         }
+    }
+
+    private void ResolveSpanStyle(ITextSystem textSystem, TextSpan span)
+    {
+        ref readonly TextInheritance text = ref _inherited;
+        float size = span.TextSize > 0 ? span.TextSize * _textScale : _resolvedSize;
+        FontId font = _baseFont;
+        if (span.AffectsFont)
+        {
+            int weight = span.Weight > 0 ? span.Weight : (_hasFont ? _font.Weight : text.Weight);
+            bool italic = span.IsItalic ?? (_hasFont ? _font.Italic : text.Italic);
+            font = _hasFont && span.Family is null
+                ? textSystem.ResolveFont(new FontDescriptor(_font.Family, weight, italic))
+                : FontFallback.Resolve(textSystem, span.Family ?? (_hasFont ? null : text.Family), weight, italic);
+        }
+
+        _styles[span.StyleId] = ResolvedRunStyle.Create(textSystem, font, size, span);
+        span.NeedsStyle = false;
     }
 
     /// <summary>Places the link nodes over their text and lets a behaviour place its layers.</summary>
@@ -462,18 +499,12 @@ public sealed partial class TextNode : Node
         if (children.IsEmpty)
             return;
         Span<Rect> rects = stackalloc Rect[16];
-        int at = 0;
-        int spanIndex = 0;
         for (int c = 0; c < children.Length; c++)
         {
             if (children[c] is not HyperlinkNode link)
                 continue;
-
-            // The link's range: the spans before it give its start.
-            while (spanIndex < link.StyleIndex - 1)
-                at += _spans![spanIndex++].Text.Length;
-            int length = link.HyperlinkSpan.Text.Length;
-            int n = layout.GetRangeRects(at, at + length, rects);
+            int at = _spanStarts[link.HyperlinkSpan.Index];
+            int n = layout.GetRangeRects(at, at + link.HyperlinkSpan.Length, rects);
             Rect bounds = n == 0 ? default : rects[0];
             for (int i = 1; i < n; i++)
             {

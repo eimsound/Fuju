@@ -35,7 +35,7 @@ public sealed partial class TextNode
     public void Reveal(int start, int end, TextEffect effect, TimeSpan delay = default)
     {
         ArgumentNullException.ThrowIfNull(effect);
-        int length = _content.Length;
+        int length = TextLength;
         start = Math.Clamp(start, 0, length);
         end = Math.Clamp(end, start, length);
         if (end == start)
@@ -131,7 +131,6 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
 
     private Range[] _ranges = new Range[4];
     private int _count;
-    private string _text = node.Content;
     private AnimationClock? _clock;
 
     public override int Count => _count;
@@ -146,7 +145,6 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
     {
         if (node.Host is { } host && host.Clock.ReducesMotion)
             return; // Shown at its final look at once.
-        _text = node.Content;
         int at = Cut(start, end);
         Insert(at, new Range(start, end, effect, delayTicks));
 
@@ -236,31 +234,8 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
 
     public override void OnTextEdited(int start, int removed, int inserted)
     {
-        string text = node.Content;
-        string old = _text;
-        _text = text;
         if (_count == 0)
             return;
-
-        // A whole replacement (setting Content, a span's text) is narrowed to the characters that changed, so that
-        // text appended by replacing the whole leaves every range alone.
-        if (old.Length - removed + inserted == text.Length && start + removed <= old.Length)
-        {
-            int common = 0;
-            int most = Math.Min(removed, inserted);
-            while (common < most && old[start + common] == text[start + common])
-                common++;
-            start += common;
-            removed -= common;
-            inserted -= common;
-            common = 0;
-            most = Math.Min(removed, inserted);
-            while (common < most && old[start + removed - 1 - common] == text[start + inserted - 1 - common])
-                common++;
-            removed -= common;
-            inserted -= common;
-        }
-
         if (removed == 0 && inserted == 0)
             return;
         int editEnd = start + removed;

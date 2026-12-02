@@ -21,19 +21,21 @@ internal sealed partial class HyperlinkNode : Node
     private Rect[] _rects = [];
     private int _rectCount;
 
-    public HyperlinkNode(TextNode owner, HyperlinkSpan span, int styleIndex)
+    public HyperlinkNode(TextNode owner, HyperlinkSpan span)
     {
         _owner = owner;
         HyperlinkSpan = span;
-        StyleIndex = styleIndex;
         this.Style(HyperlinkStyle);
         this.Clickable(span.OnClick);
     }
 
     public HyperlinkSpan HyperlinkSpan { get; }
 
-    /// <summary>The span's style index in the owner's layout.</summary>
-    public int StyleIndex { get; }
+    /// <summary>
+    /// The span's style index in the owner's layout: it stays the span's while the span is in the node, wherever spans
+    /// are added or removed around it, so the node keeps its focus and hover state across edits.
+    /// </summary>
+    public int StyleIndex => HyperlinkSpan.StyleId;
 
     /// <summary>The link's line rectangles, relative to this node.</summary>
     public ReadOnlySpan<Rect> Rects => new(_rects, 0, _rectCount);
