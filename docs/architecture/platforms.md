@@ -129,7 +129,8 @@ and closes with it.
   part of the surface but not of the content), the allowed `Adjustments` (flip, slide, shrink) and `Opaque`. That is
   what lets Wayland hand it to `xdg_positioner` and the web place an element in the page.
 - **One placement rule.** Every platform with screen coordinates places popups with `PopupPositioner.Place` (macOS in
-  points, Windows in device pixels, X11 in root-window pixels, the testing library's fake platform). Wayland gives the
+  points, Windows in device pixels, X11 in root-window pixels, iOS and Android in the main window's logical pixels, the
+  testing library's fake platform). Wayland gives the
   request to the compositor, whose own rules may put the popup slightly elsewhere. Tests:
   `APopupGoesBelowItsAnchorAlignedAsAsked`, `APopupFlipsWhenTheOtherSideHasMoreRoom`,
   `APopupSlidesIntoTheWorkAreaAndShrinksToIt` (core); `APopupGoesWhereTheSharedRuleSaysAndPlacingAgainResizesIt` (macOS);
@@ -149,6 +150,13 @@ and closes with it.
 - **Asynchronous answers.** `IPlatformPopup.Placement` says where the content went. `OnPlacementChanged` reports a
   placement the platform changed by itself (Wayland's `configure`, which arrives after a round trip; a DPI change on
   Windows), and a change of size comes through `OnResize`.
+- **On iOS and Android** the application has one window, and a popup is a view of its own over that window's view, in
+  the same activity or view controller: a `FujuMetalView` with its own layer and display link (`iOSWindow.Popup.cs`), a
+  `FujuSurfaceView` whose surface lies over the main one and draws with the main window's device
+  (`AndroidWindow.Popup.cs`). The work area is the main view inside its safe area and above the on-screen keyboard;
+  when the keyboard comes or goes, the platform places its popups again and reports it with `OnPlacementChanged`, so a
+  flyout whose field brought up the keyboard moves above it. A popup's view never takes focus: keys and the input
+  method stay with the main view. On Android the back gesture closes the last popup opened.
 - **Without popups.** The default `CreatePopup` returns null; the core then keeps the popup closed and sets
   `PopupNode.IsUnavailable` (`src/Fuju/Hosting/Popup.cs`, test `WithoutPopupsOnThePlatformNothingOpens`).
 - **Popup-only code is reached through roles.** The core reaches what only popups do through an abstract role whose one
