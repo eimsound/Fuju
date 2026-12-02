@@ -178,6 +178,13 @@ public sealed partial class SegmentedNode : Layout
             AddChild(button);
         }
 
+        // Which segment is the tab stop depends on every segment, so it is bound once all of them exist.
+        for (int i = 0; i < _buttons.Length; i++)
+        {
+            int index = i;
+            _buttons[i].TabStop(() => !_focusInside.Value && IsEntry(index));
+        }
+
         this.Style(SegmentedStyles.Track).Role(SemanticRole.RadioGroup);
         this.OnControlKeyDown(OnKey);
         Binding<int>.Start(this, () => Selected, static (n, _) => ((SegmentedNode)n).InvalidatePaint());
@@ -208,7 +215,6 @@ public sealed partial class SegmentedNode : Layout
         button.Style(() => Selected == index ? SegmentedStyles.SelectedSegment : SegmentedStyles.UnselectedSegment)
             .Selectable(() => Selected == index, () => _select(index), enterSelects: true)
             .Role(SemanticRole.RadioButton)
-            .TabStop(() => !_focusInside.Value && IsEntry(index))
             .OnFocusChanged(focused => _focusInside.Value = focused || IsFocusInside());
         return button;
     }
