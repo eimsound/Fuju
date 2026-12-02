@@ -342,12 +342,22 @@ jobs:
       # rebuilt.
       - name: Start the delivery check and the Native AOT build of the core's tests
         run: |
+          # start PART DIRECTORY COMMAND...: runs the command in the background; finish PART waits for it, prints its
+          # output and ends with its exit code.
+          cat > "$RUNNER_TEMP/parts.sh" <<'EOF'
           start() {
             part=$1 directory=$2; shift 2
             (from=$(date +%s); status=0; cd "$directory" && "$@" || status=$?
               echo "($(( $(date +%s) - from )) s)"; echo $status > "$RUNNER_TEMP/$part.exit") \
               > "$RUNNER_TEMP/$part.log" 2>&1 < /dev/null &
           }
+          finish() {
+            while [ ! -f "$RUNNER_TEMP/$1.exit" ]; do sleep 1; done
+            cat "$RUNNER_TEMP/$1.log"
+            exit "$(cat "$RUNNER_TEMP/$1.exit")"
+          }
+          EOF
+          . "$RUNNER_TEMP/parts.sh"
           start delivery "${{ runner.workspace }}/delivery" \
             env NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
           # Without analyzers: the rest's build runs them on the same libraries (and Linux and Windows on the core's
@@ -366,39 +376,16 @@ jobs:
           dotnet sln Fuju.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj
           dotnet build Fuju.slnx
 
+      - name: Start the rest's tests
+        if: steps.build.outcome == 'success'
+        run: |
+          . "$RUNNER_TEMP/parts.sh"
+          start rest . dotnet test --solution Fuju.slnx --no-build
+
       - name: Build the core's tests as Native AOT
         id: aot
-        run: |
-          while [ ! -f "$RUNNER_TEMP/aot.exit" ]; do sleep 1; done
-          cat "$RUNNER_TEMP/aot.log"
-          exit "$(cat "$RUNNER_TEMP/aot.exit")"
-
-      - name: Test as a Native AOT executable
-        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
-        uses: ./.github/actions/core-tests
-        with:
-          executable: ${{ runner.workspace }}/aot/artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
-
-      - name: Test the rest
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: dotnet test --solution Fuju.slnx --no-build
-
-      - name: Delivery check
-        id: delivery
         if: ${{ !cancelled() }}
-        run: |
-          while [ ! -f "$RUNNER_TEMP/delivery.exit" ]; do sleep 1; done
-          cat "$RUNNER_TEMP/delivery.log"
-          # The compiler and MSBuild servers left running, which the runner takes about ten seconds to find and end.
-          pkill -f 'VBCSCompiler|MSBuild\.dll' || true
-          exit "$(cat "$RUNNER_TEMP/delivery.exit")"
-
-      - uses: ./.github/actions/build-cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
-        with:
-          name: macos-arm64-other tests
-          save: true
-          save-packages: true
+        run: . "$RUNNER_TEMP/parts.sh" && finish aot
 
       - uses: ./.github/actions/build-cache
         if: ${{ !cancelled() && github.event_name == 'push' && steps.aot.outcome == 'success' }}
@@ -407,9 +394,36 @@ jobs:
           directory: ${{ runner.workspace }}/aot
           save: true
 
+      - name: Test as a Native AOT executable
+        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
+        uses: ./.github/actions/core-tests
+        with:
+          executable: ${{ runner.workspace }}/aot/artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
+
+      - name: Delivery check
+        id: delivery
+        if: ${{ !cancelled() }}
+        run: . "$RUNNER_TEMP/parts.sh" && finish delivery
+
       - uses: ./.github/actions/build-cache
         if: ${{ !cancelled() && github.event_name == 'push' && steps.delivery.outcome == 'success' }}
         with:
           name: macos-arm64-delivery check
           directory: ${{ runner.workspace }}/delivery
           save: true
+
+      - name: Test the rest
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          . "$RUNNER_TEMP/parts.sh"
+          status=0; (finish rest) || status=$?
+          # The compiler and MSBuild servers left running, which the runner takes about ten seconds to find and end.
+          pkill -f 'VBCSCompiler|MSBuild\.dll' || true
+          exit $status
+
+      - uses: ./.github/actions/build-cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.build.outcome == 'success' }}
+        with:
+          name: macos-arm64-other tests
+          save: true
+          save-packages: true
