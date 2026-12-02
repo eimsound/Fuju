@@ -235,4 +235,74 @@ right-to-left layout.
 The tree's `Left` and `Right` are WinUI's; `*` and type-ahead come from the WAI-ARIA tree pattern, since WinUI's tree
 has neither. Screen readers see a grid with row and column counts and a tree with each item's level and position.
 
+## SemanticZoom
+
+`SemanticZoom(zoomedInView, zoomedOutView)` keeps both views of a grouped collection mounted so scroll state is
+preserved, and switches between the item list and group index via two-finger touch pinch, `Control`/`Command` + wheel,
+keyboard (`Control`/`Command` + `-`/`+`, `Escape` when zoomed out), clickable group headers (`ZoomOut`/`ZoomIn`), or the
+bottom-end toggle button.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Orders.cs#semantic-zoom -->
+```csharp
+public sealed class GroupedContacts : Component
+{
+    private static readonly (string Letter, string[] Members)[] Groups =
+    [
+        ("A", ["Aaron", "Alice", "Amber"]),
+        ("B", ["Bella", "Ben", "Brian"]),
+        ("C", ["Caleb", "Clara", "Colin"]),
+    ];
+
+    protected override Node Build()
+    {
+        ScrollViewNode scroller = null!;
+        var anchors = new Dictionary<string, Node>();
+
+        return SemanticZoom(
+                zoom =>
+                {
+                    var rows = Column().Gap(4).Padding(12).AlignItems(Align.Stretch);
+                    foreach ((string letter, string[] members) in Groups)
+                    {
+                        string key = letter;
+                        Node header = Row(Text($"Group {key}"))
+                            .Style(SemanticZoomStyles.GroupHeader)
+                            .Clickable(() => zoom.ZoomOut(key));
+                        anchors[key] = header;
+                        rows.Add(header);
+                        foreach (string member in members)
+                            rows.Add(Text(member).Padding(new Insets(12, 6)));
+                    }
+
+                    return scroller = ScrollView(rows).Grow();
+                },
+                zoom =>
+                {
+                    var tiles = Wrap().Gap(8).Padding(12);
+                    foreach ((string letter, _) in Groups)
+                    {
+                        string key = letter;
+                        tiles.Add(
+                            Row(Text(key))
+                                .Width(56)
+                                .Height(48)
+                                .AlignItems(Align.Center)
+                                .Justify(Justify.Center)
+                                .Style(SemanticZoomStyles.GroupTile)
+                                .Clickable(() => zoom.ZoomIn(key)));
+                    }
+
+                    return tiles;
+                })
+            .OnViewChanged(e =>
+            {
+                if (!e.IsSourceZoomedInView && e.Group is string key && anchors.TryGetValue(key, out Node? header))
+                    scroller.ScrollIntoView(header, ScrollAlignment.Start);
+            })
+            .Grow();
+    }
+}
+```
+<!-- endsnippet -->
+
 Next: [containers](containers.md), [popups, menus and dialogs](overlays.md).

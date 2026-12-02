@@ -694,3 +694,10 @@ optional `SmokeFillColorDefault` light-dismiss scrim. `PagerControlStyles` pairs
 hover, pressed and disabled states across light, dark and high contrast themes, pairing `ThemeColors.HoverFill` /
 `PressedFill` (`HighContrastRole.Highlight` in high contrast) with `ThemeColors.Accent` for the selection pill and
 2 px drag-reorder insertion indicator.
+
+**`AnnotatedScrollBar` and `SemanticZoom`.** `AnnotatedScrollBarStyles` pairs a 12 px vertical track (`SubtleFillColorSecondary`,
+4 px resting / 6 px active thumb pill with `ControlStrongFillColorDefault` and `AccentFillColorDefault`) beside a 48 px
+interactive section label rail (`TextFillColorSecondary` and `AccentTextFillColorPrimary`) and a `FluentElevation.Tooltip`
+floating detail callout on `ControlSolidFillColorDefault`. `SemanticZoomStyles` provides the 32×32 px `ControlFillColorDefault`
+toggle button inset 12 px from the bottom-end corner, subtle clickable `GroupHeader` labels and bordered `CardBackgroundFillColorDefault`
+`GroupTile` cards across light, dark and high contrast.

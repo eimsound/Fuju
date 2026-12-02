@@ -183,7 +183,28 @@ public sealed partial class Documents : Component
   at the index it had when it was selected. Once a tab before it has been added, removed or moved, or it has been
   dragged itself, closing it leaves the selection on the closed tab's key and no content is shown. Select the replacement yourself before removing the tab, as `Close` does above.
 
-Not built: tearing a tab out into a window of its own, and the fixed form's scroll buttons in the keyed form.
+- **Tearing out.** Chain `.TearOutToWindow(removeFromSource, ...)` or `.OnTabTearOut(...)` to detach a tab dragged
+  vertically outside the strip into a new top-level window opened via `WindowHost.OpenWindow`.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Documents.cs#keyed-tabs-tear-out -->
+```csharp
+public sealed partial class DetachableDocuments : Component
+{
+    public StateList<Document> Open { get; } = [new(1, "Notes"), new(2, "Plans"), new(3, "Budget")];
+
+    [State] public partial int SelectedId { get; set; }
+
+    public DetachableDocuments() => SelectedId = 1;
+
+    protected override Node Build() =>
+        TabView(() => Open, d => d.Id,
+                d => TabViewItem(d.Name, () => Text($"Editing {d.Name}").Padding(12)),
+                () => SelectedId, id => SelectedId = id,
+                move: (d, index) => Open.Move(Open.IndexOf(d), index))
+            .TearOutToWindow(d => Open.Remove(d), defaultWindowSize: new Size(420, 280));
+}
+```
+<!-- endsnippet -->
 
 ## Split panel
 
@@ -305,6 +326,43 @@ public sealed partial class SearchResults : Component
                 displayMode: PagerControlDisplayMode.ButtonPanel),
             Text(() => $"Page {PageIndex + 1} of 12"))
             .Gap(12);
+}
+```
+<!-- endsnippet -->
+
+## AnnotatedScrollBar
+
+`AnnotatedScrollBar(scroller, labels)` (or `AnnotatedScrollBar(listView, labels)`) pairs a scrubbable vertical track with
+clickable section labels (`AnnotatedScrollBarLabel`) and a floating detail callout popup while dragging the thumb or
+track (`.DetailLabel(...)` customizes or suppresses the callout text). Dense labels collapse automatically without
+overlap, and the layout mirrors in right-to-left containers.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#annotated-scroll-bar -->
+```csharp
+public sealed class AnnotatedDirectory : Component
+{
+    private static readonly AnnotatedScrollBarLabel[] Labels =
+    [
+        new("A", 0f),
+        new("M", 400f),
+        new("Z", 800f),
+    ];
+
+    protected override Node Build()
+    {
+        ScrollViewNode scroller = ScrollView(
+                Column(
+                        Text("Section A").Height(400),
+                        Text("Section M").Height(400),
+                        Text("Section Z").Height(400))
+                    .Width(240))
+            .ScrollBars(false)
+            .Grow();
+
+        return Row(scroller, AnnotatedScrollBar(scroller, () => Labels))
+            .AlignItems(Align.Stretch)
+            .Height(200);
+    }
 }
 ```
 <!-- endsnippet -->

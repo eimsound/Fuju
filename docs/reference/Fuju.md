@@ -708,6 +708,8 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string ToggleOn { get; init; }`: The toggle switch's default label while on (`"On"`).
 - `string ToggleSwitchRole { get; init; }`: The role description announced for a toggle switch (`"toggle switch"`).
 - `string Undo { get; init; }`: The edit menu's item that undoes the last edit (`"Undo"`).
+- `string ZoomIn { get; init; }`: The accessible name of a semantic zoom toggle button when zooming in (`"Zoom in"`).
+- `string ZoomOut { get; init; }`: The accessible name of a semantic zoom toggle button when zooming out (`"Zoom out"`).
 
 
 ## CornerRadii
@@ -1472,6 +1474,7 @@ Chained modifiers for focus, the keyboard, scrolling and the cursor: each change
 - `static T OnPointerMoved<T>(this T node, Action<PointerEventArgs> handler)`: Calls a handler when the pointer moves over the node or a descendant, with or without a button held, routed as `InputModifiers.OnPointerPressed` routes presses. Moves are reported as the system reports them, at most once per event, and only where the pointer is: a move outside the node during a press that began on it is not reported here (`.Draggable(...)` follows a press).
 - `static T OnPointerPressed<T>(this T node, Action<PointerEventArgs> handler)`: Calls a handler when a pointer button (any of them) goes down over the node or a descendant. The press goes to the deepest node under the pointer and bubbles to its ancestors until a handler sets `PointerEventArgs.Handled`; disabled nodes are skipped. `PointerEventArgs.ClickCount` counts presses in quick succession by the system's rules.
 - `static T OnPointerReleased<T>(this T node, Action<PointerEventArgs> handler)`: Calls a handler when a pointer button goes up over the node or a descendant, routed as `InputModifiers.OnPointerPressed` routes presses (to the node under the pointer at the release, which need not be where the press began).
+- `static T OnPreviewScroll<T>(this T node, Action<ScrollEventArgs> handler)`: Calls a handler for wheel and trackpad scrolling on the way down from the root to the node under the pointer before normal bubbling (`InputModifiers.OnScroll`) runs. Set `ScrollEventArgs.Handled` to consume the event before descendants scroll (for example `Control` + wheel zoom over an inner scrollable container). Disabled nodes are skipped.
 - `static T OnScroll<T>(this T node, Action<ScrollEventArgs> handler, bool first)`: Calls a handler for wheel and trackpad scrolling over the node or its descendants. Scrolling goes to the deepest node under the pointer and bubbles to its ancestors until a handler sets `ScrollEventArgs.Handled`. Disabled nodes are skipped.
 - `static T RemoveFocusChanged<T>(this T node, Action<bool> handler)`: Stops calling a handler that `InputModifiers.OnFocusChanged` added.
 - `static T Shortcut<T>(this T node, KeyChord chord, Action action)`: Calls an action when a key chord is pressed anywhere in the node's window while the window has keyboard focus and the node is mounted, visible and enabled. The registration lives as long as the node: it ends when the node leaves the tree.
@@ -4483,6 +4486,7 @@ The window's semantic tree: connecting it to the platform, flushing it after fra
 - `T GetExtension<T>(WindowExtensionSlot<T> slot)`: Returns what is kept in `slot` for this window, or `null` if nothing is yet.
 - `T GetOrCreateExtension<T>(WindowExtensionSlot<T> slot, Func<T> factory)`: Returns what is kept in `slot` for this window, making it with `factory` on first use.
 - `T GetOrCreateExtension<T>(WindowExtensionSlot<T> slot, Func<WindowHost, T> factory)`: Returns what is kept in `slot` for this window, making it with `factory` on first use.
+- `WindowHost OpenWindow(Window description)`: Opens a new top-level window on the same platform as this window. Unlike a window declared with `UI.ShowWindow`, it is independent of this window's lifetime and stays open if this window closes; when an `Fuju.App` session is running, it is tracked alongside the application's other windows.
 - `bool MoveFocus(bool backward)`: Moves focus to the next (or previous) focusable node in traversal order, as `Tab` does.
 - `bool OnKey(ref KeyEvent keyEvent)`: (Inherited documentation.)
 - `bool OnTextCommand(TextCommand command, bool extendSelection)`: (Inherited documentation.)

@@ -32,16 +32,6 @@ builds a native engine.
 - **Dates and times in the user's language.** The calendar, date and time pickers show English month names and
   AM/PM; they are to take the names and formats from the culture, with the rest of the localisation work.
 
-## Controls
-
-WinUI 3 controls not yet in the core or `Fuju.Fluent`:
-
-- **`SemanticZoom`.** Two views of one grouped collection, the items and an index of their groups, switched by a
-  pinch, `Control` and the wheel, or a group header.
-- **`AnnotatedScrollBar`.** A vertical scroll bar labelled along its length (letters, dates) that jumps through a long
-  collection.
-- **Tabs torn out into windows.** Dragging a tab out of a `TabView` to open it in a new window.
-
 ## The web
 
 `Fuju.Web` runs an application in a browser (WebGPU, or WebGL 2 where WebGPU is not available), with a bundled

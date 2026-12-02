@@ -4,6 +4,10 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 
 | Type | Summary |
 |---|---|
+| [`AnnotatedScrollBarDetailEventArgs`](#annotatedscrollbardetaileventargs) | Provides the scroll offset and customizable text for the floating detail callout shown while scrubbing an `Fluent.AnnotatedScrollBarNode`. |
+| [`AnnotatedScrollBarLabel`](#annotatedscrollbarlabel) | One section label displayed along an `Fluent.AnnotatedScrollBarNode`. |
+| [`AnnotatedScrollBarNode`](#annotatedscrollbarnode) | A Fluent 2 vertical annotated scroll bar made by `FluentUI.AnnotatedScrollBar`: interactive section labels beside a scrubbable vertical track with a floating detail callout. |
+| [`AnnotatedScrollBarStyles`](#annotatedscrollbarstyles) | The Fluent 2 looks, tokens, and geometry of `Fluent.AnnotatedScrollBarNode`. |
 | [`AppBarButtonEntry`](#appbarbuttonentry) | A primary or secondary command button in a `Fluent.CommandBarNode`: WinUI's `AppBarButton`. |
 | [`AppBarSeparatorEntry`](#appbarseparatorentry) | A vertical separator between groups of commands in a `Fluent.CommandBarNode`: WinUI's `AppBarSeparator`. |
 | [`AppBarToggleButtonEntry`](#appbartogglebuttonentry) | A checkable toggle button in a `Fluent.CommandBarNode`: WinUI's `AppBarToggleButton`. |
@@ -95,6 +99,9 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`SelectorBarItem`](#selectorbaritem) | One item in a `Fluent.SelectorBarNode`: its label, optional icon, and enabled condition. |
 | [`SelectorBarNode`](#selectorbarnode) | A Fluent 2 selector bar made by `FluentUI.SelectorBar`: a horizontal row of selectable items with an animated bottom selection indicator and single-tab-stop roving keyboard focus (WinUI's `SelectorBar`). |
 | [`SelectorBarStyles`](#selectorbarstyles) | The Fluent 2 looks and geometry of `Fluent.SelectorBarNode`, from WinUI's `SelectorBar_themeresources.xaml` and `SelectorBarItem_themeresources.xaml`. |
+| [`SemanticZoomNode`](#semanticzoomnode) | A Fluent 2 semantic zoom control made by `FluentUI.SemanticZoom`: switches between a zoomed-in collection view and a zoomed-out group index view via two-finger touch pinch, `Control`/`Command` + scroll wheel, keyboard shortcuts, group header or tile invocation, and an optional toggle button. |
+| [`SemanticZoomStyles`](#semanticzoomstyles) | The Fluent 2 looks, glyphs, tokens, and geometry of `Fluent.SemanticZoomNode`. |
+| [`SemanticZoomViewChangedEventArgs`](#semanticzoomviewchangedeventargs) | Provides data for view transition events on a `Fluent.SemanticZoomNode`. |
 | [`SeparatorNode`](#separatornode) | A separator; see `FluentUI.Separator`. |
 | [`SettingsCardNode`](#settingscardnode) | A Fluent 2 settings row card with an optional leading icon, header, wrapping description, trailing control slot and optional click action with an action icon: WinUI Community Toolkit's `SettingsCard`. Made by `FluentUI.SettingsCard`. |
 | [`SettingsCardStyles`](#settingscardstyles) | The Fluent 2 looks of `FluentUI.SettingsCard` and `FluentUI.SettingsExpander`, matching WinUI Community Toolkit's `SettingsCard` and `SettingsExpander`. |
@@ -108,6 +115,7 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`SplitViewNode`](#splitviewnode) | A Fluent 2 split view made by `FluentUI.SplitView`: a collapsible pane beside or over main content with inline, overlay, and compact modes (WinUI's `SplitView`). |
 | [`SplitViewPanePlacement`](#splitviewpaneplacement) | Which edge of a `Fluent.SplitViewNode` the pane sits against, in flow-relative terms. |
 | [`SplitViewStyles`](#splitviewstyles) | The Fluent 2 looks and default geometry of `Fluent.SplitViewNode`, matching WinUI's `SplitView_themeresources.xaml` and `Fluent.NavigationViewStyles`. |
+| [`TabTearOutEventArgs<T>`](#tabtearouteventargst) | Provides data when a tab is dragged outside a `Fluent.KeyedTabViewNode` strip to tear out into a window. |
 | [`TabViewItem`](#tabviewitem) | One tab of `FluentUI.TabView`: its header, how to create its content, and whether it can be closed. |
 | [`TabViewNode`](#tabviewnode) | The tabs made by `FluentUI.TabView`: the strip and the selected tab's content. |
 | [`TabViewStyles`](#tabviewstyles) | The looks of `FluentUI.TabView` and of the keyed tabs (`FluentUI.TabView`), from WinUI's `TabView_themeresources.xaml`. |
@@ -129,6 +137,94 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`ToggleSwitchStyles`](#toggleswitchstyles) | The looks of `FluentUI.ToggleSwitch`, from WinUI's `ToggleSwitch_themeresources.xaml`: the track off and on and the knob off and on, each with its pointer-over, pressed and disabled layers. The off track's colours fade over 83 ms, as WinUI's colour animations do; the on track and the knobs switch at once. |
 | [`ToggleSwitchTokens`](#toggleswitchtokens) | The toggle switch's colour tokens. |
 | [`ToolTipStyles`](#tooltipstyles) | The looks of tooltips, from WinUI's `ToolTip_themeresources.xaml`. |
+
+## AnnotatedScrollBarDetailEventArgs
+
+`sealed class AnnotatedScrollBarDetailEventArgs`
+
+Provides the scroll offset and customizable text for the floating detail callout shown while scrubbing an `Fluent.AnnotatedScrollBarNode`.
+
+**Properties**
+
+- `float ScrollOffset { get; }`: The vertical scroll offset currently scrubbed to, in logical pixels.
+- `string Text { get; set; }`: The text shown inside the floating detail callout beside the thumb, initialized to the active section label. Set to `null` or empty to suppress the callout for this offset.
+
+
+## AnnotatedScrollBarLabel
+
+`sealed class AnnotatedScrollBarLabel`
+
+One section label displayed along an `Fluent.AnnotatedScrollBarNode`.
+
+**Properties**
+
+- `float ScrollOffset { get; }`: The vertical scroll offset associated with this label, in logical pixels.
+- `string Content { get; }`: The label text shown along the bar.
+
+
+## AnnotatedScrollBarNode
+
+`sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour`
+
+A Fluent 2 vertical annotated scroll bar made by `FluentUI.AnnotatedScrollBar`: interactive section labels beside a scrubbable vertical track with a floating detail callout.
+
+**Properties**
+
+- `AnnotatedScrollBarLabel ActiveLabel { get; }`: The active label corresponding to the current scroll offset, or `null` when no labels exist.
+- `IReadOnlyList<AnnotatedScrollBarLabel> VisibleLabels { get; }`: The subset of labels currently visible after collision culling, ordered by scroll offset.
+- `Node Thumb { get; }`: The draggable thumb node.
+- `Node Track { get; }`: The vertical track rail node.
+- `bool IsDetailVisible { get; }`: Whether the floating detail callout is currently open.
+- `float LabelAreaWidth { get; set; }`: The width reserved for the section label rail, in logical pixels.
+- `string DetailText { get; }`: The current detail callout text, if any.
+
+**Events**
+
+- `event Action<AnnotatedScrollBarDetailEventArgs> DetailLabelRequested`: Raised when computing the floating detail callout text for a scrubbed scroll offset.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+- `protected override void OnUnmount()`: (Inherited documentation.)
+
+
+## AnnotatedScrollBarStyles
+
+`static class AnnotatedScrollBarStyles`
+
+The Fluent 2 looks, tokens, and geometry of `Fluent.AnnotatedScrollBarNode`.
+
+**Fields**
+
+- `const float DetailTooltipGap`: Horizontal gap between the bar and the floating detail callout popup, in logical pixels.
+- `const float LabelAreaWidth`: The default width reserved for section labels beside the track rail, in logical pixels.
+- `const float LabelHeight`: The height allocated to each placed section label, in logical pixels.
+- `const float MinThumbLength`: The minimum length of the scroll thumb, in logical pixels (matching WinUI's `ScrollBar`).
+- `const float ThumbActiveWidth`: The active thumb width while dragging, in logical pixels.
+- `const float ThumbRestWidth`: The resting thumb width inside the track rail, in logical pixels.
+- `const float TrackPadding`: Vertical padding at the top and bottom ends of the track rail, in logical pixels.
+- `const float TrackWidth`: The width of the vertical scroll track rail, in logical pixels (matching `ScrollBarSize`).
+- `static readonly ColorToken ActiveLabelBackground`: Active section label background: `SubtleFillColorSecondary`, Highlight in high contrast.
+- `static readonly ColorToken ActiveLabelForeground`: Active section label foreground: `AccentTextFillColorPrimary`, HighlightText in high contrast.
+- `static readonly ColorToken DetailBorder`: Floating detail callout border stroke: `SurfaceStrokeColorFlyout`, WindowText in high contrast.
+- `static readonly ColorToken DetailForeground`: Floating detail callout text foreground: `TextFillColorPrimary`, WindowText in high contrast.
+- `static readonly ColorToken DetailSurface`: Floating detail callout surface fill: `ControlSolidFillColorDefault`, Window in high contrast.
+- `static readonly ColorToken ThumbActiveFill`: Active thumb fill while scrubbing: `AccentFillColorDefault`, Highlight in high contrast.
+- `static readonly ColorToken ThumbFill`: Resting thumb fill: `ControlStrongFillColorDefault`, ButtonText in high contrast.
+- `static readonly ColorToken TrackFill`: Track rail background fill: `SubtleFillColorSecondary`, Window in high contrast.
+- `static readonly StateTokens LabelBackground`: Section label backgrounds across rest, hover, pressed, and disabled states.
+- `static readonly StateTokens LabelForeground`: Section label foregrounds across rest, hover, pressed, and disabled states.
+
+**Properties**
+
+- `static Style ActiveLabel { get; }`: Active section label style.
+- `static Style DetailCallout { get; }`: Floating detail callout tooltip style.
+- `static Style Label { get; }`: Inactive section label button style.
+- `static Style Root { get; }`: Root container style with focus visual.
+- `static Style Thumb { get; }`: Resting thumb pill style.
+- `static Style ThumbActive { get; }`: Active thumb pill style while dragging.
+- `static Style Track { get; }`: Vertical track rail style.
+
 
 ## AppBarButtonEntry
 
@@ -1113,6 +1209,9 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 
 **Methods**
 
+- `static AnnotatedScrollBarNode DetailLabel(this AnnotatedScrollBarNode bar, Action<AnnotatedScrollBarDetailEventArgs> handler)`: Registers a handler to customize or suppress the floating detail callout shown while scrubbing an `Fluent.AnnotatedScrollBarNode`.
+- `static KeyedTabViewNode<T, TKey> OnTabTearOut<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<TabTearOutEventArgs<T>> onTearOut, Func<T, bool> canTearOut, float threshold)`: Enables tearing tabs vertically outside the strip of a `Fluent.KeyedTabViewNode` and calls `onTearOut` on drop when the pointer is at least `threshold` logical pixels outside the strip bounds.
+- `static KeyedTabViewNode<T, TKey> TearOutToWindow<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<T> removeFromSource, Func<TabTearOutEventArgs<T>, Window> createWindow, Size? defaultWindowSize, Func<T, bool> canTearOut, Action<T, WindowHost> onWindowOpened, float threshold)`: Configures a `Fluent.KeyedTabViewNode` so dragging a tab outside the strip removes it from the source collection via `removeFromSource` and opens it in a new top-level window via `WindowHost.OpenWindow`.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, Func<PagerControlDisplayMode> mode)`: Sets how the pager control's page selector is displayed.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, Func<bool> when, PagerControlDisplayMode mode, PagerControlDisplayMode otherwise)`: Sets how the pager control's page selector is displayed.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, PagerControlDisplayMode mode)`: Sets how the pager control's page selector is displayed.
@@ -1140,6 +1239,11 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static PagerControlNode SuffixText(this PagerControlNode node, Signal<string> text)`: Sets custom label text shown after the pager selector (`""` hides it).
 - `static PagerControlNode SuffixText(this PagerControlNode node, string text)`: Sets custom label text shown after the pager selector (`""` hides it).
 - `static RowLayout RadioButton(this RadioGroup group, string label, Func<bool> isSelected, Action select, Func<bool> isEnabled)`: A radio button in a group: `FluentUI.RadioButton`'s look and accessibility, with the group's keyboard behaviour.
+- `static SemanticZoomNode CanChangeViews(this SemanticZoomNode node, Func<bool> canChangeViews)`: Binds whether a `Fluent.SemanticZoomNode` can switch views to a tracked condition.
+- `static SemanticZoomNode CanChangeViews(this SemanticZoomNode node, bool canChangeViews)`: Sets whether the user can switch views interactively or programmatically on a `Fluent.SemanticZoomNode`.
+- `static SemanticZoomNode OnViewChangeStarted(this SemanticZoomNode node, Action<SemanticZoomViewChangedEventArgs> handler)`: Registers a handler invoked just before the active view of a `Fluent.SemanticZoomNode` changes.
+- `static SemanticZoomNode OnViewChanged(this SemanticZoomNode node, Action<SemanticZoomViewChangedEventArgs> handler)`: Registers a handler invoked once the active view of a `Fluent.SemanticZoomNode` has changed.
+- `static SemanticZoomNode ShowsZoomToggle(this SemanticZoomNode node, bool show)`: Sets whether the floating bottom-end zoom toggle button is shown while zoomed in.
 - `static SplitViewNode CompactPaneLength(this SplitViewNode node, Func<float> length)`: Sets the width of the split view's compact strip when closed in a compact mode, in logical pixels.
 - `static SplitViewNode CompactPaneLength(this SplitViewNode node, Signal<float> length)`: Sets the width of the split view's compact strip when closed in a compact mode, in logical pixels.
 - `static SplitViewNode CompactPaneLength(this SplitViewNode node, float length)`: Sets the width of the split view's compact strip when closed in a compact mode, in logical pixels.
@@ -1291,6 +1395,9 @@ The buttons with asynchronous handlers.
 
 **Methods**
 
+- `static AnnotatedScrollBarNode AnnotatedScrollBar(Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, Func<float> scrollOffset, Func<float> maximumOffset, Func<float> viewportHeight, Action<float> scrollTo, float smallChange, float labelAreaWidth)`: Creates an annotated vertical scroll bar that displays clickable section labels beside the thumb track and shows a floating detail callout while scrubbing (WinUI's `AnnotatedScrollBar`).
+- `static AnnotatedScrollBarNode AnnotatedScrollBar(Scroller scroller, Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, float smallChange, float labelAreaWidth)`: Creates an `Fluent.AnnotatedScrollBarNode` synchronized to a scrolling container or lazy list.
+- `static AnnotatedScrollBarNode AnnotatedScrollBar<T, TKey>(ListViewNode<T, TKey> listView, Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, float smallChange, float labelAreaWidth)`: Creates an `Fluent.AnnotatedScrollBarNode` synchronized to a `Fuju.ListViewNode`.
 - `static AppBarButtonEntry AppBarButton(string label, Action onClick, VectorPath icon, Func<bool> isEnabled)`: Creates a command button entry for `FluentUI.CommandBar`: WinUI's `AppBarButton`.
 - `static AppBarSeparatorEntry AppBarSeparator()`: Creates a vertical separator entry for `FluentUI.CommandBar`: WinUI's `AppBarSeparator`.
 - `static AppBarToggleButtonEntry AppBarToggleButton(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath icon, Func<bool> isEnabled)`: Creates a toggle command button entry for `FluentUI.CommandBar`: WinUI's `AppBarToggleButton`.
@@ -1353,6 +1460,10 @@ The buttons with asynchronous handlers.
 - `static SelectorBarItem SelectorBarItem(string text, VectorPath icon, Func<bool> isEnabled)`: Creates an item for `FluentUI.SelectorBar`.
 - `static SelectorBarNode SelectorBar(Func<int> selectedIndex, Action<int> select, params SelectorBarItem[] items)`: A selector bar bound to `selectedIndex` and `select`: a horizontal strip of items with a sliding bottom selection indicator and single-`Tab`-stop roving arrow navigation.
 - `static SelectorBarNode SelectorBar(params SelectorBarItem[] items)`: An uncontrolled selector bar that keeps its own selection, starting at the first item.
+- `static SemanticZoomNode SemanticZoom(Func<Node> zoomedInView, Func<Node> zoomedOutView, bool isZoomedInView)`: Creates an uncontrolled `Fluent.SemanticZoomNode` from parameterless view builders.
+- `static SemanticZoomNode SemanticZoom(Func<SemanticZoomNode, Node> zoomedInView, Func<SemanticZoomNode, Node> zoomedOutView, bool isZoomedInView)`: Creates a Fluent 2 semantic zoom container (WinUI's `SemanticZoom`) switching between a detailed `zoomedInView` and a group index `zoomedOutView`. Both builders receive the `Fluent.SemanticZoomNode` so group headers and overview tiles can call `SemanticZoomNode.ZoomOut` and `SemanticZoomNode.ZoomIn` directly.
+- `static SemanticZoomNode SemanticZoom(Func<bool> isZoomedInView, Action<bool> setIsZoomedInView, Func<Node> zoomedInView, Func<Node> zoomedOutView)`: Creates a controlled `Fluent.SemanticZoomNode` from parameterless view builders.
+- `static SemanticZoomNode SemanticZoom(Func<bool> isZoomedInView, Action<bool> setIsZoomedInView, Func<SemanticZoomNode, Node> zoomedInView, Func<SemanticZoomNode, Node> zoomedOutView)`: Creates a controlled `Fluent.SemanticZoomNode` whose active view state is synchronized with caller state.
 - `static SeparatorNode Separator(Orientation orientation)`: A 1 px divider in `DividerStrokeColorDefault` (WindowText in high contrast), as WinUI's app-bar and menu separators draw: horizontal by default, filling the width it is given; vertical, the height. It is not focusable and takes no input.
 - `static SettingsCardNode SettingsCard(string header, string description, VectorPath icon, Node content, Action onClick, VectorPath actionIcon)`: A Fluent 2 settings card: WinUI Community Toolkit's `SettingsCard`, presenting a header, optional description, optional 20 px leading icon, optional trailing content control and optional click action.
 - `static SettingsExpanderNode SettingsExpander(string header, Func<Node[]> items, string description, VectorPath icon, Node headerContent, Func<bool> isExpanded, Action<bool> setExpanded)`: A Fluent 2 expandable settings card: WinUI Community Toolkit's `SettingsExpander`, whose header expands and collapses a vertical stack of child item rows separated by 1 px dividers.
@@ -1570,11 +1681,16 @@ The looks of info bars, from WinUI's `InfoBar_themeresources.xaml`.
 
 The tabs made by `FluentUI.TabView`.
 
+**Fields**
+
+- `const float DefaultTearOutThreshold`: The default vertical distance outside the tab strip that begins tearing a tab out, in logical pixels.
+
 **Properties**
 
 - `Node AddButton { get; }`: The add button, if there is one.
 - `Node[] Headers { get; }`: The tab headers in order, for tests and styling.
 - `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
+- `bool IsTearingOut { get; }`: Whether a tab is currently being dragged past the tear-out threshold outside the strip.
 - `int SelectedIndex { get; }`: The index of the selected tab, or -1.
 
 **Methods**
@@ -2238,6 +2354,77 @@ The Fluent 2 looks and geometry of `Fluent.SelectorBarNode`, from WinUI's `Selec
 - `static Style SelectedItem { get; }`: The selected item style, with semibold text.
 
 
+## SemanticZoomNode
+
+`sealed class SemanticZoomNode : Layout, ISemanticBehaviour`
+
+A Fluent 2 semantic zoom control made by `FluentUI.SemanticZoom`: switches between a zoomed-in collection view and a zoomed-out group index view via two-finger touch pinch, `Control`/`Command` + scroll wheel, keyboard shortcuts, group header or tile invocation, and an optional toggle button.
+
+**Properties**
+
+- `Node ToggleButton { get; }`: The floating zoom toggle button node.
+- `Node ZoomedInView { get; }`: The detailed zoomed-in view node.
+- `Node ZoomedOutView { get; }`: The overview zoomed-out group index node.
+- `bool CanChangeViews { get; set; }`: Whether view switching via gestures, keyboard, or code is enabled; tracked.
+- `bool IsZoomedInView { get; set; }`: Whether the zoomed-in detail view is currently active; tracked. Setting writes back if `SemanticZoomNode.CanChangeViews` is `true`.
+- `bool ShowsZoomToggle { get; set; }`: Whether the bottom-end toggle button is shown while zoomed in; tracked.
+- `object ActiveGroup { get; }`: The most recent group value supplied to a zoom transition, if any.
+
+**Events**
+
+- `event Action<SemanticZoomViewChangedEventArgs> ViewChangeStarted`: Raised before the active view changes.
+- `event Action<SemanticZoomViewChangedEventArgs> ViewChanged`: Raised after the active view has changed.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+- `protected override void OnUnmount()`: (Inherited documentation.)
+- `void ToggleView(object group)`: Toggles between the zoomed-in and zoomed-out views.
+- `void ZoomIn(object group)`: Switches to the zoomed-in detail view, optionally passing a selected `group` for callers to scroll into view.
+- `void ZoomOut(object group)`: Switches to the zoomed-out group index view, optionally recording the source `group`.
+
+
+## SemanticZoomStyles
+
+`static class SemanticZoomStyles`
+
+The Fluent 2 looks, glyphs, tokens, and geometry of `Fluent.SemanticZoomNode`.
+
+**Fields**
+
+- `const float PinchRatioThreshold`: Proportional two-finger touch distance change required to trigger a pinch zoom switch.
+- `const float ToggleButtonInset`: Inset from the bottom-end corner to the floating toggle button, in logical pixels.
+- `const float ToggleButtonSize`: Square side length of the floating zoom-out toggle button, in logical pixels.
+- `const float ZoomedInScale`: Initial entrance scale factor for the zoomed-in detail view.
+- `const float ZoomedOutScale`: Initial entrance scale factor for the zoomed-out index view.
+- `static readonly ColorToken GroupTileBorder`: Zoomed-out index tile border stroke: `CardStrokeColorDefault`, WindowText in high contrast.
+- `static readonly ColorToken ToggleButtonBorder`: Floating zoom toggle button border stroke: `ControlStrokeColorDefault`, ButtonText in high contrast.
+- `static readonly StateTokens GroupHeaderBackground`: Subtle clickable group header backgrounds across states.
+- `static readonly StateTokens GroupTileBackground`: Zoomed-out index tile backgrounds across states.
+- `static readonly StateTokens ToggleButtonBackground`: Floating zoom toggle button backgrounds across states.
+- `static readonly StateTokens ToggleButtonForeground`: Floating zoom toggle button icon foregrounds across states.
+
+**Properties**
+
+- `static Style GroupHeader { get; }`: Style helper for interactive group headers inside a zoomed-in list or grid.
+- `static Style GroupTile { get; }`: Style helper for group index tiles in the zoomed-out overview.
+- `static Style ToggleButton { get; }`: Style for the floating zoom toggle button.
+- `static VectorPath ZoomInGlyph { get; }`: 16 px magnifying glass glyph with a plus sign for zooming in.
+- `static VectorPath ZoomOutGlyph { get; }`: 16 px magnifying glass glyph with a minus sign for zooming out.
+
+
+## SemanticZoomViewChangedEventArgs
+
+`sealed class SemanticZoomViewChangedEventArgs`
+
+Provides data for view transition events on a `Fluent.SemanticZoomNode`.
+
+**Properties**
+
+- `bool IsSourceZoomedInView { get; }`: `true` when transitioning out from the zoomed-in items view to the zoomed-out index view; `false` when zooming back in to the items view.
+- `object Group { get; }`: The optional group value passed to `SemanticZoomNode.ZoomOut`, `SemanticZoomNode.ZoomIn`, or `SemanticZoomNode.ToggleView`.
+
+
 ## SeparatorNode
 
 `sealed class SeparatorNode : Node`
@@ -2495,6 +2682,22 @@ The Fluent 2 looks and default geometry of `Fluent.SplitViewNode`, matching WinU
 - `static Style InlinePane { get; }`: The pane style when docked inline or collapsed in a compact mode.
 - `static Style OverlayPane { get; }`: The pane style when floating over content in `SplitViewDisplayMode.Overlay` or `SplitViewDisplayMode.CompactOverlay`.
 - `static Style TransparentScrimStyle { get; }`: The undimmed hit-testable light-dismiss scrim style.
+
+
+## TabTearOutEventArgs<T>
+
+`sealed class TabTearOutEventArgs<T>`
+
+Provides data when a tab is dragged outside a `Fluent.KeyedTabViewNode` strip to tear out into a window.
+
+**Properties**
+
+- `Point ScreenPosition { get; }`: The suggested top-left screen position for the torn-out window, accounting for the drag grab offset.
+- `Point WindowPosition { get; }`: The release position relative to the source window's content, in logical pixels.
+- `T Item { get; }`: The item whose tab was torn out.
+- `TabViewItem Tab { get; }`: The tab descriptor generated for `TabTearOutEventArgs`.
+- `WindowHost SourceWindow { get; }`: The window from which the tab was torn out.
+- `bool Handled { get; set; }`: Whether the tear-out request was handled by the callback.
 
 
 ## TabViewItem

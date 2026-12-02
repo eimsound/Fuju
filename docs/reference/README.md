@@ -13,7 +13,7 @@ It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.
 | [`Fuju`](Fuju.md) | Fuju, Fuju.Icons.Fluent | 210 |
 | [`Fuju.Accessibility`](Fuju.Accessibility.md) | Fuju | 9 |
 | [`Fuju.Animation`](Fuju.Animation.md) | Fuju | 11 |
-| [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 125 |
+| [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 133 |
 | [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 39 |
 | [`Fuju.Imaging`](Fuju.Imaging.md) | Fuju | 15 |
 | [`Fuju.Input`](Fuju.Input.md) | Fuju | 11 |

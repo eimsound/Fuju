@@ -149,4 +149,28 @@ public sealed class DataTests
         ui.Press(Key.FromCodePoint('a'));
         Assert.AreEqual("Amber", ui.Find<ListViewNode<string, string>>().CurrentItem.Key);
     }
+
+    [TestMethod]
+    public void SemanticZoomSwitchesViewsBetweenHeadersTilesAndWheel()
+    {
+        using var ui = UITest.Mount(() => new GroupedContacts(), new Size(400, 240));
+        SemanticZoomNode zoom = ui.Find<SemanticZoomNode>();
+
+        ui.Click(ui.FindByText("Group A"));
+        ui.RunAnimations();
+        Assert.IsFalse(zoom.IsZoomedInView);
+
+        ui.Click(ui.FindByText("C"));
+        ui.RunAnimations();
+        Assert.IsTrue(zoom.IsZoomedInView);
+        Assert.AreEqual("C", zoom.ActiveGroup);
+
+        ui.Window.Scroll(new ScrollEvent(new Point(120, 100), 0f, 120f)
+        {
+            Modifiers = KeyModifiers.Control,
+            IsPrecise = true,
+        });
+        ui.RunAnimations();
+        Assert.IsFalse(zoom.IsZoomedInView);
+    }
 }

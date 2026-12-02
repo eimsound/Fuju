@@ -187,4 +187,43 @@ public sealed class ContainersTests
         Assert.AreEqual(11, ui.Find<SearchResults>().PageIndex);
         Assert.IsNotNull(ui.FindByText("Page 12 of 12"));
     }
+
+    [TestMethod]
+    public void AnnotatedScrollBarJumpsScrollerToSectionLabel()
+    {
+        using var ui = UITest.Mount(() => new AnnotatedDirectory(), new Size(340, 220));
+        ScrollViewNode scroller = ui.Find<ScrollViewNode>();
+
+        ui.Click(ui.FindByText("M"));
+        Assert.AreEqual(400f, scroller.ScrollOffset.Y, 0.5f);
+    }
+
+    [TestMethod]
+    public void DraggingAKeyedTabOutOpensANewWindow()
+    {
+        using var ui = UITest.Mount(() => new DetachableDocuments(), new Size(600, 300));
+        try
+        {
+            Node plans = ui.FindByText("Plans");
+            Point start = UITest.CenterOf(plans);
+            Point outside = new(start.X, plans.BoundsInWindow.Bottom + 80f);
+
+            ui.Window.Move(start);
+            ui.Window.Down(start);
+            ui.Window.Move(outside);
+            ui.Window.Up(outside);
+            ui.RunUntilIdle();
+
+            Assert.HasCount(2, ui.Platform.Windows);
+            Assert.AreEqual("Plans", ui.Platform.Windows[1].Title);
+        }
+        finally
+        {
+            for (int i = ui.Platform.Windows.Count - 1; i >= 1; i--)
+            {
+                if (!ui.Platform.Windows[i].IsClosed)
+                    ui.Platform.Windows[i].Close();
+            }
+        }
+    }
 }

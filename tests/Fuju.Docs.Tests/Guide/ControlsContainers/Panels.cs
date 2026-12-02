@@ -74,3 +74,31 @@ public sealed partial class SearchResults : Component
             .Gap(12);
 }
 // endsnippet: pager-control
+
+// snippet: annotated-scroll-bar
+public sealed class AnnotatedDirectory : Component
+{
+    private static readonly AnnotatedScrollBarLabel[] Labels =
+    [
+        new("A", 0f),
+        new("M", 400f),
+        new("Z", 800f),
+    ];
+
+    protected override Node Build()
+    {
+        ScrollViewNode scroller = ScrollView(
+                Column(
+                        Text("Section A").Height(400),
+                        Text("Section M").Height(400),
+                        Text("Section Z").Height(400))
+                    .Width(240))
+            .ScrollBars(false)
+            .Grow();
+
+        return Row(scroller, AnnotatedScrollBar(scroller, () => Labels))
+            .AlignItems(Align.Stretch)
+            .Height(200);
+    }
+}
+// endsnippet: annotated-scroll-bar
