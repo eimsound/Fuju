@@ -1615,6 +1615,7 @@ A lazily materialising, keyed, scrolling list: like `For`, it maps a tracked seq
 - `protected override Node HitTestChildren(float lx, float ly)`: (Inherited documentation.)
 - `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
+- `protected override void OnUnmount()`: (Inherited documentation.)
 - `protected override void PaintChildren(PaintContext context)`: (Inherited documentation.)
 - `void ScrollToIndex(int index, ScrollAlignment alignment)`: Scrolls so that an item is visible, aligned as asked, at the next layout.
 
@@ -1967,6 +1968,7 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static ListNode<T, TKey> Overscan<T, TKey>(this ListNode<T, TKey> node, Func<float> extent)`: Sets how far beyond each end of a list's viewport items are created, in logical pixels.
 - `static ListNode<T, TKey> Overscan<T, TKey>(this ListNode<T, TKey> node, Signal<float> extent)`: Sets how far beyond each end of a list's viewport items are created, in logical pixels.
 - `static ListNode<T, TKey> Overscan<T, TKey>(this ListNode<T, TKey> node, float extent)`: Sets how far beyond each end of a list's viewport items are created, in logical pixels.
+- `static ListNode<T, TKey> SelectionText<T, TKey>(this ListNode<T, TKey> list, Func<T, string> text)`: Gives the text an item of the list copies as when all of it is selected, straight from the item's data, so that copying a selection through items that are not on screen does not build them.
 - `static ListNode<T, TKey> StickyHeaders<T, TKey>(this ListNode<T, TKey> node, Func<T, bool> isHeader)`: Pins the active section header (an item for which `isHeader` returns `true`) at the start edge of the list's viewport while scrolling through its section, clipping scrolled items below it and pushing it out smoothly as the next header arrives. Pass `null` to turn sticky headers off.
 - `static ScrollViewNode ZoomFactor(this ScrollViewNode node, Func<float> factor, Action<float> onChanged)`: Binds the scroll node's zoom factor two ways to reactive state.
 - `static ScrollViewNode ZoomFactor(this ScrollViewNode node, float factor)`: Sets a fixed zoom factor on the scroll node, clamped to its allowed zoom range.
@@ -3946,7 +3948,7 @@ Text: one or more paragraphs, plain or with styled spans and links. Created with
 
 - `Color TextColor { get; set; }`: The node's own text colour, or transparent when it inherits its colour (or uses a token).
 - `FontDescriptor FontDescriptor { get; set; }`: The node's own font, as a description the text system resolves; overrides the inherited family, weight and slant.
-- `ReadOnlySpan<TextSpan> Spans { get; }`: The spans, for a node made of them; otherwise empty.
+- `ReadOnlySpan<TextSpan> Spans { get; }`: The spans, for a node made of them; otherwise empty. Change them with `TextNode.SetSpans` and the methods beside it.
 - `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `TextAlignment TextAlignment { get; set; }`: How lines are placed across the node's width. Set with `.TextAlign(...)`.
 - `TextDirection ReadingDirection { get; set; }`: How each paragraph's base direction is chosen. Set with `.TextDirection(...)`.
@@ -3968,8 +3970,13 @@ Text: one or more paragraphs, plain or with styled spans and links. Created with
 - `protected override void OnMount()`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `protected override void PaintContent(PaintContext context)`: (Inherited documentation.)
+- `void AppendSpan(TextSpan span)`: Adds a span at the end. See `TextNode.ReplaceSpans`.
 - `void ClearEffects()`: Drops every revealed range at once: the text shows its final look.
+- `void InsertSpans(int index, params ReadOnlySpan<TextSpan> spans)`: Inserts spans before the span at `index`. See `TextNode.ReplaceSpans`.
+- `void RemoveSpans(int index, int count)`: Removes `count` spans from `index` on, and the nodes of their links. See `TextNode.ReplaceSpans`.
+- `void ReplaceSpans(int index, int count, params ReadOnlySpan<TextSpan> spans)`: Replaces `count` spans from `index` on with `spans`; the other ways of changing the spans are this one.
 - `void Reveal(int start, int end, TextEffect effect, TimeSpan delay)`: Reveals the text from `start` to `end` (indices into `TextNode.Content`) with an effect, which starts at the first frame after the call plus `delay`.
+- `void SetSpans(params ReadOnlySpan<TextSpan> spans)`: Makes the node's content these spans. Spans that are already the node's (the same objects) stay, with their links' focus and hover; the others are added, and the node's spans not among them are removed. The node lays out only the text the change reaches, and a selection outside it stays. On a node made from plain text, the spans take the text's place.
 
 
 ## TextSpan
@@ -3988,6 +3995,7 @@ A stretch of a rich text paragraph with its own weight, slant, size, colour or d
 
 **Methods**
 
+- `TextSpan Append(ReadOnlySpan<char> text)`: Appends to the text without building it whole: the characters are copied to the span's buffer, and the node lays out only what the new text can change. Returns the span.
 - `TextSpan Bold()`: Bold, 700.
 - `TextSpan Color(Color color)`: Sets the colour.
 - `TextSpan Color(ColorToken color)`: Sets the colour to a theme token, resolved when painting.
