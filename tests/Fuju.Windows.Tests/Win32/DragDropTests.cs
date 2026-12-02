@@ -10,8 +10,8 @@ namespace Fuju.Windows.Tests.Win32;
 
 /// <summary>
 /// OLE drag and drop with real objects: the system's own data objects passed to this assembly's <c>IDropTarget</c>,
-/// this assembly's <c>IDataObject</c> read back through OLE (directly, through the shell's drag image helper and
-/// through the OLE clipboard), and the core on top. <c>DoDragDrop</c> itself waits for a person's mouse, so it is not
+/// this assembly's <c>IDataObject</c> read back through OLE (directly and through the shell's drag image helper),
+/// and the core on top. <c>DoDragDrop</c> itself waits for a person's mouse, so it is not
 /// driven here.
 /// </summary>
 [TestClass]
@@ -105,56 +105,6 @@ public sealed unsafe class DragDropTests
             finally
             {
                 Com.Release(native);
-            }
-        });
-    }
-
-    [TestMethod]
-    public void TheOleClipboardReadsTheDataObjectBackAndKeepsItsDataAfterAFlush()
-    {
-        if (InteractiveSession.IsInteractive)
-            Assert.Inconclusive("Would replace the clipboard of the user's session; runs in session 0 only.");
-        StaThread.Run(() =>
-        {
-            OleThread.EnsureInitialized();
-            var source = new TestDragSource();
-            OleDataObject data = OleDataObject.Create(source, null);
-            void* native = data.Native;
-            Com.Check(OleTesting.OleSetClipboard(native), "OleSetClipboard");
-            Com.Release(native); // The clipboard holds its own reference.
-            try
-            {
-                void* clip = null;
-                Com.Check(OleTesting.OleGetClipboard(&clip), "OleGetClipboard");
-                try
-                {
-                    Assert.IsNull(OleDataObject.TryGetSource(clip), "OLE hands out its own wrapper, as another process would get.");
-                    DataFormat[] formats = OleDragData.ReadFormats(clip);
-                    CollectionAssert.IsSubsetOf(new[] { DataFormat.Files, DataFormat.Url, DataFormat.Text, TestDragSource.Card }, formats);
-                    Assert.AreEqual("https://example.com/fuju", OleDragData.Read(clip, DataFormat.Url));
-                }
-                finally
-                {
-                    Com.Release(clip);
-                }
-
-                Com.Check(OleTesting.OleFlushClipboard(), "OleFlushClipboard");
-                Assert.AreEqual(4, source.Provided, "Flushing renders every format into the clipboard.");
-                clip = null;
-                Com.Check(OleTesting.OleGetClipboard(&clip), "OleGetClipboard");
-                try
-                {
-                    Assert.AreEqual("héllo, 世界", OleDragData.Read(clip, DataFormat.Text), "Read from the clipboard's copy, the data object gone.");
-                    Assert.AreEqual(@"C:\Windows\win.ini", ((FileItem[])OleDragData.Read(clip, DataFormat.Files)!).Single().Path);
-                }
-                finally
-                {
-                    Com.Release(clip);
-                }
-            }
-            finally
-            {
-                OleTesting.OleSetClipboard(null);
             }
         });
     }

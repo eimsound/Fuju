@@ -49,18 +49,6 @@ internal static unsafe partial class OleTesting
 
     public const int DRAGDROP_E_ALREADYREGISTERED = unchecked((int)0x80040101);
 
-    [LibraryImport("ole32")]
-    public static partial int OleSetClipboard(void* dataObject);
-
-    [LibraryImport("ole32")]
-    public static partial int OleGetClipboard(void** dataObject);
-
-    [LibraryImport("ole32")]
-    public static partial int OleFlushClipboard();
-
-    [LibraryImport("ole32")]
-    public static partial int OleIsCurrentClipboard(void* dataObject);
-
     /// <summary>The data object the shell gives for a file, as Explorer drags it; the caller releases it.</summary>
     public static void* ShellDataObject(string path)
     {

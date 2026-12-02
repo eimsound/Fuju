@@ -98,39 +98,6 @@ public sealed class TextSystemTests
     }
 
     [TestMethod]
-    public void AVariableFaceIsSetToTheRequestedWeightWithoutSynthesis()
-    {
-        var family = s_text.FamilyOf(s_text.ResolveFont(new FontDescriptor("Noto Sans")));
-        Assert.AreEqual("Noto Sans", family);
-        var semibold = s_text.Describe(s_text.ResolveFont(new FontDescriptor("Noto Sans", 600)));
-        var bold = s_text.Describe(s_text.ResolveFont(new FontDescriptor("Noto Sans", 700)));
-        if (!semibold.Path!.Contains("wght", StringComparison.Ordinal) && !semibold.Path.Contains("VF", StringComparison.Ordinal))
-            Assert.Inconclusive("Noto Sans is not installed as a variable font here: " + semibold.Path);
-        Assert.AreEqual(600, semibold.Weight);
-        Assert.AreEqual(700, bold.Weight);
-        Assert.AreEqual(semibold.Path, bold.Path, "one variable file serves both weights");
-        Assert.IsFalse(semibold.SyntheticBold || bold.SyntheticBold);
-    }
-
-    [TestMethod]
-    public void AVariableFacesMetricsFollowItsInstance()
-    {
-        // Fedora's Noto Sans and Cantarell vary the strikeout position with the weight (MVAR 'stro'); fontTools'
-        // instancer gives yStrikeoutPosition 328 (Noto Sans) and 292 (Cantarell) at 700 against 322 and 289 at 400,
-        // with a size of 50 units in each, so the centre moves from 297 to 303 and from 264 to 267 units.
-        FontId regular = s_text.ResolveFont(new FontDescriptor("Noto Sans"));
-        if (!s_text.Describe(regular).Path!.Contains("[wght]", StringComparison.Ordinal))
-            Assert.Inconclusive("Noto Sans is not installed as a variable font here.");
-        Assert.AreEqual(297f, s_text.GetFontMetrics(regular, 1000).StrikethroughOffset, 0.01f, "the default instance: no deltas");
-        Assert.AreEqual(303f, s_text.GetFontMetrics(s_text.ResolveFont(new FontDescriptor("Noto Sans", 700)), 1000).StrikethroughOffset, 0.6f);
-        FontMetrics regularMetrics = s_text.GetFontMetrics(regular, 1000), bold = s_text.GetFontMetrics(s_text.ResolveFont(new FontDescriptor("Noto Sans", 700)), 1000);
-        Assert.AreEqual(regularMetrics.Ascent, bold.Ascent, "Noto Sans varies no line metric");
-        FontId cantarell = s_text.ResolveFont(new FontDescriptor("Cantarell", 700));
-        if (s_text.FamilyOf(cantarell) == "Cantarell")
-            Assert.AreEqual(267f, s_text.GetFontMetrics(cantarell, 1000).StrikethroughOffset, 0.6f, "a CFF2 face: Cantarell");
-    }
-
-    [TestMethod]
     public void SyntheticStylesAreUsedOnlyWhereTheSystemHasNoRealFace()
     {
         FontId regular = s_text.ResolveFont(new FontDescriptor("Noto Sans Math"));

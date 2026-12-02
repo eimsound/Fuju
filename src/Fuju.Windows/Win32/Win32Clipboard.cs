@@ -35,15 +35,11 @@ internal sealed unsafe class Win32Clipboard : IClipboard
         _owner = owner;
     }
 
-    /// <summary>How many attempts the last operation needed to open the clipboard, for tests; 0 if it gave up or never tried.</summary>
-    internal int LastAttempts { get; private set; }
-
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
     {
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<string?>(cancellationToken);
-        LastAttempts = 0;
         if (User32.IsClipboardFormatAvailable(User32.CF_UNICODETEXT) == 0)
             return new ValueTask<string?>((string?)null);
         if (!Open(cancellationToken))
@@ -83,7 +79,6 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     public ValueTask<bool> SetTextAsync(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        LastAttempts = 0;
         nuint bytes = (nuint)(text.Length + 1) * sizeof(char);
         nint memory = Kernel32.GlobalAlloc(Kernel32.GMEM_MOVEABLE, bytes);
         if (memory == 0)
@@ -135,10 +130,7 @@ internal sealed unsafe class Win32Clipboard : IClipboard
             }
 
             if (User32.OpenClipboard(_owner) != 0)
-            {
-                LastAttempts = attempt + 1;
                 return true;
-            }
         }
 
         return false;

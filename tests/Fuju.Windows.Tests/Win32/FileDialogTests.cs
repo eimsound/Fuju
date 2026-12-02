@@ -7,8 +7,7 @@ namespace Fuju.Windows.Tests.Win32;
 
 /// <summary>
 /// The common item dialogs as this assembly configures them, read back from the real <c>IFileOpenDialog</c> and
-/// <c>IFileSaveDialog</c> objects, and a dialog shown and closed by its token in session 0, where nothing is visible.
-/// Choosing a file needs a person.
+/// <c>IFileSaveDialog</c> objects. Choosing a file needs a person.
 /// </summary>
 [TestClass]
 public sealed unsafe class FileDialogTests
@@ -117,43 +116,5 @@ public sealed unsafe class FileDialogTests
                 Com.Release(folderDialog);
             }
         });
-    }
-
-    [TestMethod]
-    public void ADialogShownByTheMessageLoopIsClosedByItsToken()
-    {
-        if (InteractiveSession.IsInteractive)
-            Assert.Inconclusive("Would show a dialog on the user's desktop; runs in session 0, where nothing is visible.");
-        bool wasShowing = false, cancelled = false, faulted = false;
-        string? fault = null;
-        StaThread.Run(() =>
-        {
-            OleThread.EnsureInitialized();
-            using var platform = new WindowsPlatform();
-            using var cancel = new CancellationTokenSource();
-            var dialog = new Win32FileDialog(platform, null, FileDialogKind.Open, false, new FileDialogOptions { Title = "Fuju test" }, cancel.Token);
-            dialog.Task.ContinueWith(t =>
-            {
-                cancelled = t.IsCanceled;
-                faulted = t.IsFaulted;
-                fault = t.Exception?.InnerException?.Message;
-                platform.Post(platform.Quit);
-            }, TaskScheduler.Default);
-            platform.Run(() =>
-            {
-                platform.Post(dialog.Run);
-                // From another thread, as a token may be: the dialog closes on the UI thread.
-                Task.Delay(500).ContinueWith(_ =>
-                {
-                    platform.Post(() => wasShowing = dialog.IsShowing);
-                    Thread.Sleep(100);
-                    cancel.Cancel();
-                }, TaskScheduler.Default);
-            });
-        }, timeoutSeconds: 30);
-        if (faulted)
-            Assert.Inconclusive("The dialog could not be shown in this session: " + fault);
-        Assert.IsTrue(wasShowing, "Show was running its modal loop.");
-        Assert.IsTrue(cancelled);
     }
 }

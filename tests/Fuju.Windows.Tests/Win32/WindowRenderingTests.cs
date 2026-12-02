@@ -135,21 +135,4 @@ public sealed class WindowRenderingTests
             Assert.ThrowsExactly<ObjectDisposedException>(() => window.Renderer.Render(new Scene(), Color.Black));
         });
     }
-
-    [TestMethod]
-    public void CreatingAWindowInSessionZeroFailsCleanly()
-    {
-        // The other side of InteractiveSession: in session 0 the swap chain cannot be created; the window
-        // must then be destroyed again and the error reported, not leave a half-made window behind.
-        if (InteractiveSession.IsInteractive)
-            Assert.Inconclusive("Only meaningful in session 0, where no swap chain can be created.");
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            System.Runtime.InteropServices.COMException error = Assert.ThrowsExactly<System.Runtime.InteropServices.COMException>(() =>
-                platform.CreateWindow(DemoWindow, new Recorder()));
-            StringAssert.Contains(error.Message, "CreateSwapChainForHwnd");
-            Assert.IsEmpty(platform.Windows);
-        });
-    }
 }

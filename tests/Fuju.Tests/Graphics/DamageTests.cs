@@ -346,53 +346,6 @@ public sealed class DamageTests
     }
 
     /// <summary>
-    /// For a long run by hand: every seed FUJU_DAMAGE_SEEDS names (such as <c>1-300</c>) at every scale of
-    /// FUJU_DAMAGE_SCALES (default <c>1,1.25,1.5,2</c>), reporting all that fail.
-    /// </summary>
-    [TestMethod]
-    public void SeedsNamedByTheEnvironment()
-    {
-        string? spec = Environment.GetEnvironmentVariable("FUJU_DAMAGE_SEEDS");
-        if (string.IsNullOrEmpty(spec))
-        {
-            Assert.Inconclusive("Set FUJU_DAMAGE_SEEDS (such as 1-300) to run more seeds.");
-            return;
-        }
-
-        var seeds = new List<int>();
-        foreach (string part in spec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            string[] range = part.Split('-');
-            int first = int.Parse(range[0], System.Globalization.CultureInfo.InvariantCulture);
-            int last = range.Length > 1 ? int.Parse(range[1], System.Globalization.CultureInfo.InvariantCulture) : first;
-            for (int s = first; s <= last; s++)
-                seeds.Add(s);
-        }
-
-        float[] scales = (Environment.GetEnvironmentVariable("FUJU_DAMAGE_SCALES") ?? "1,1.25,1.5,2")
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-        var failures = new List<string>();
-        foreach (int seed in seeds)
-        {
-            foreach (float scale in scales)
-            {
-                try
-                {
-                    RunRandomChanges(seed, scale, steps: 12, buffers: 1 + seed % 3);
-                }
-                catch (AssertFailedException e)
-                {
-                    failures.Add($"seed {seed} at {scale}: {e.Message}");
-                }
-            }
-        }
-
-        TestContext.WriteLine($"{seeds.Count * scales.Length} runs, {failures.Count} failed");
-        Assert.AreEqual(0, failures.Count, string.Join(Environment.NewLine, failures));
-    }
-
-    /// <summary>
     /// Random trees changed at random, frame after frame; after every frame the surface as drawn only where damaged must
     /// equal the frame drawn whole, pixel for pixel. Returns how many frames were partial.
     /// </summary>

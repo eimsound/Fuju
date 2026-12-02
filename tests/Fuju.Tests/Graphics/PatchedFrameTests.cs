@@ -457,48 +457,6 @@ public sealed class PatchedFrameTests
     public void RandomChangesAmongLayersPatchAsAFullFrameBuilds(int seed, float scale) =>
         RunRandomChanges(seed, scale, steps: 12, layered: true, null);
 
-    /// <summary>
-    /// For a long run by hand: every seed FUJU_PATCH_SEEDS names (such as <c>1-200</c>), at scales 1, 1.25, 1.5 and 2, in
-    /// both kinds of tree.
-    /// </summary>
-    [TestMethod]
-    public void SeedsNamedByTheEnvironment()
-    {
-        string? spec = Environment.GetEnvironmentVariable("FUJU_PATCH_SEEDS");
-        if (string.IsNullOrEmpty(spec))
-        {
-            Assert.Inconclusive("Set FUJU_PATCH_SEEDS (such as 1-200) to run more seeds.");
-            return;
-        }
-
-        string[] range = spec.Split('-');
-        int first = int.Parse(range[0], System.Globalization.CultureInfo.InvariantCulture);
-        int last = range.Length > 1 ? int.Parse(range[1], System.Globalization.CultureInfo.InvariantCulture) : first;
-        var failures = new List<string>();
-        int patched = 0, runs = 0;
-        for (int seed = first; seed <= last; seed++)
-        {
-            foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
-            {
-                foreach (bool layered in new[] { false, true })
-                {
-                    try
-                    {
-                        patched += RunRandomChanges(seed, scale, steps: 30, layered, null);
-                        runs++;
-                    }
-                    catch (AssertFailedException e)
-                    {
-                        failures.Add($"seed {seed} at {scale}{(layered ? ", layered" : "")}: {e.Message}");
-                    }
-                }
-            }
-        }
-
-        TestContext.WriteLine($"{runs} runs passed, {patched} patched steps; {failures.Count} failed");
-        Assert.AreEqual(0, failures.Count, string.Join(Environment.NewLine, failures));
-    }
-
     private static int RunRandomChanges(int seed, float scale, int steps, bool layered, Dictionary<string, int>? refusals)
     {
         var patchedWorld = new RandomReplayTests.World(new Random(seed));

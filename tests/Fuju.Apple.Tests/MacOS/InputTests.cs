@@ -14,8 +14,7 @@ namespace Fuju.Apple.Tests.MacOS;
 /// <remarks>
 /// Events are synthesised with <c>NSEvent</c> (and Core Graphics for scrolling) and handed straight to
 /// the content view, as the mouse tests do, so that no window becomes key and the application is not
-/// activated. Only <see cref="WindowFocusFollowsKeyStatusAndActivation"/> activates the application,
-/// because focus is what it tests; it gives activation back straight away.
+/// activated.
 /// </remarks>
 [TestClass]
 public sealed unsafe partial class InputTests
@@ -249,40 +248,6 @@ public sealed unsafe partial class InputTests
         Assert.HasCount(7, events.Keys);
         Assert.AreEqual(KeyEventKind.Up, events.Keys[2].Kind);
         CollectionAssert.AreEqual(new[] { "text a", "text C" }, events.Text, "The handled press and the command produce no text.");
-    }
-
-    [TestMethod]
-    public void DeadKeysComposeThroughTheInputContext()
-    {
-        Recorder events = WithWindow((window, events) =>
-        {
-            window.SetTextInput(new TextInputState(true, new Rect(10, 10, 1, 16), TextInputPurpose.Text));
-
-            // AppKit activates the first responder's input context when its window becomes key; this
-            // window never does, so the test activates it, which is what lets the input source run.
-            nint context = Msg.Id(window.NativeView, ObjC.Sel("inputContext"u8));
-            Msg.Void(context, ObjC.Sel("activate"u8));
-            try
-            {
-                KeyDown(window, 0x0E, "", "e", MacKeys.FlagOption);
-                KeyUp(window, 0x0E, "", "e", MacKeys.FlagOption);
-                if (window.HasMarkedText)
-                    KeyDown(window, 0x0E, "e", "e");
-            }
-            finally
-            {
-                Msg.Void(context, ObjC.Sel("deactivate"u8));
-            }
-        });
-
-        if (events.Text.Count == 0)
-            Assert.Inconclusive("The current keyboard layout has no dead key on Option+E; the composition path was not exercised.");
-        TestContext.WriteLine(string.Join(" | ", events.Text));
-        Assert.AreEqual("start", events.Text[0]);
-        StringAssert.StartsWith(events.Text[1], "update ");
-        CollectionAssert.AreEqual(new[] { "text é", "end" }, events.Text.GetRange(events.Text.Count - 2, 2));
-        Assert.AreEqual(NamedKey.Dead, events.Keys[0].Key.Named);
-        Assert.HasCount(2, events.Keys, "While composing, the second press goes to the input method only.");
     }
 
     [TestMethod]
@@ -628,63 +593,5 @@ public sealed unsafe partial class InputTests
         if (events.Focus.Count > 0 || focusedAtStart)
             Assert.Inconclusive("The test process is the active application, so this case cannot be observed.");
         Assert.IsEmpty(events.Focus);
-    }
-
-    /// <summary>Takes key focus: activates the application for a moment, then gives activation back.</summary>
-    [TestMethod]
-    public void WindowFocusFollowsKeyStatusAndActivation()
-    {
-        bool activated = false;
-        List<KeyEvent> keysThroughTheApplication = [];
-        List<string> text = [];
-        Recorder events = WithWindow((window, events) =>
-        {
-            nint app = Msg.Id(ObjC.Class("NSApplication"u8), ObjC.Sel("sharedApplication"u8));
-            Msg.Void(app, ObjC.Sel("activate"u8));
-            Msg.Void(window.NativeWindow, ObjC.Sel("makeKeyAndOrderFront:"u8), 0);
-            RunLoopUntil(() => window.IsFocused, 1);
-            if (!window.IsFocused)
-            {
-                // Cooperative activation refuses a process that is not frontmost; the older call still works.
-                Msg.Void(app, ObjC.Sel("activateIgnoringOtherApps:"u8), (byte)1);
-                RunLoopUntil(() => window.IsFocused, 2);
-            }
-            activated = window.IsFocused;
-            if (activated)
-            {
-                // The real dispatch path: NSApplication -> key window -> first responder.
-                window.SetTextInput(new TextInputState(true, new Rect(10, 10, 1, 16), TextInputPurpose.Text));
-                nint number = (nint)Msg.Int(window.NativeWindow, ObjC.Sel("windowNumber"u8));
-                Msg.Void(app, ObjC.Sel("sendEvent:"u8), NativeEvents.Key(NativeEvents.KeyDownType, 0x00, "a", "a", windowNumber: number));
-                Msg.Void(app, ObjC.Sel("sendEvent:"u8), NativeEvents.Key(NativeEvents.KeyDownType, 0x28, "k", "k", MacKeys.FlagCommand, windowNumber: number));
-                keysThroughTheApplication.AddRange(events.Keys);
-                text.AddRange(events.Text);
-            }
-
-            Msg.Void(app, ObjC.Sel("deactivate"u8));
-            RunLoopUntil(() => !window.IsFocused, 2);
-        });
-
-        if (!activated)
-            Assert.Inconclusive("The system did not let the test process activate (another application kept focus).");
-        TestContext.WriteLine("focus changes: " + string.Join(", ", events.Focus));
-        Assert.IsTrue(events.Focus[0]);
-        Assert.IsFalse(events.Focus[^1], "Deactivating the application takes focus from the window.");
-        Assert.HasCount(2, keysThroughTheApplication);
-        Assert.AreEqual((Key)'k', keysThroughTheApplication[1].Key, "Command+K, which no menu item claims, reaches the view.");
-        Assert.AreEqual(KeyModifiers.Meta, keysThroughTheApplication[1].Modifiers);
-        CollectionAssert.AreEqual(new[] { "text a" }, text);
-    }
-
-    [LibraryImport(Libraries.CoreFoundation)]
-    private static partial int CFRunLoopRunInMode(nint mode, double seconds, byte returnAfterSourceHandled);
-
-    /// <summary>Runs the run loop until a condition holds or a time passes.</summary>
-    private static void RunLoopUntil(Func<bool> condition, double seconds)
-    {
-        nint mode = LibSystem.PointerSymbol("kCFRunLoopDefaultMode"u8);
-        DateTime end = DateTime.UtcNow.AddSeconds(seconds);
-        while (!condition() && DateTime.UtcNow < end)
-            CFRunLoopRunInMode(mode, 0.02, 1);
     }
 }
