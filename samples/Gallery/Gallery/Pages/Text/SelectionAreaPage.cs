@@ -1,0 +1,133 @@
+using Fuju.Theming;
+using static Fuju.UI;
+using static Gallery.Examples;
+
+namespace Gallery.Pages;
+
+[GalleryPage("selection-area", "Selection area", PageGroup.Text, Icon = nameof(FluentIcons.SelectAllOn20Regular), Order = 4,
+    Description = "One selection across many texts, as on a web page: drag from one paragraph to another, double- or triple-click and drag on, Shift with the arrow keys, select all and copy; links and buttons inside keep their clicks, text boxes and excluded blocks stay out, a nested area selects on its own, a picture takes part, and a list copies as Markdown.",
+    Keywords = "selection area select text copy clipboard drag paragraph word shift click select all selectable participant markdown scroll nested exclude")]
+public sealed partial class SelectionAreaPage : Component
+{
+    protected override Node Build() => Column(
+            Note("Text inside .SelectionArea() is one selection, in the order of the tree, copied with a line break between texts. Text in controls that take a press (buttons, links, check boxes) and in text boxes is not part of it, nor a block marked .SelectionArea(false)."),
+            Example<Article>("selection-article", "An article", "Drag across the paragraphs; hold the pointer below the box to scroll it while selecting. The link and the button keep their clicks; the sponsored block is left out."),
+            Example<Nested>("selection-nested", "A nested area", "The quotation is an area of its own: a selection made in it is separate from the one around it, which passes over it."),
+            Example<Swatches>("selection-participant", "Something other than text", "Each colour chip takes part with .SelectionParticipant(...) and copies as its colour's code."),
+            Example<Steps>("selection-content", "A container's own content", "Select the whole list and copy: it is copied as a Markdown list (with text/markdown for applications that take it); part of it copies as plain text."))
+        .Gap(24)
+        .AlignItems(Align.Stretch);
+
+    [Example]
+    public sealed partial class Article : Component
+    {
+        [State] public partial int Downloads { get; set; }
+
+        protected override Node Build()
+        {
+            Node area = Column(
+                    Text("Release notes").TextStyle(FluentTextStyles.Subtitle),
+                    Text(Span("Version 2 lets the reader select across paragraphs. See "), Hyperlink("the guide", () => { }), Span(" for the details.")).Wrap(),
+                    Text("A double click selects a word and a triple click a paragraph; dragging after either goes on by words or paragraphs.").Wrap(),
+                    Row(Button("Download", () => Downloads++), Text(() => $"Downloaded {Downloads} times")).Gap(12).AlignItems(Align.Center),
+                    TextField("Search the notes"),
+                    Column(Text("Sponsored: this block is not part of the selection.").Wrap())
+                        .Padding(8).Background(FluentColors.SubtleFillColorSecondary).SelectionArea(false),
+                    Text("Shift with the arrow keys moves the selection's end from one paragraph into the next.").Wrap(),
+                    Text("Ctrl+A (Cmd+A on macOS) selects everything in the area, and Ctrl+C copies it.").Wrap(),
+                    Text("The end of the notes.").Wrap())
+                .Gap(12)
+                .AlignItems(Align.Stretch)
+                .SelectionArea();
+            return Column(
+                    ScrollView(area.Padding(0, 0, 12, 0)).Height(220),
+                    Row(
+                        Button("Select all", () => SelectionArea.Of(area)?.SelectAll()),
+                        Button("Clear", () => SelectionArea.Of(area)?.Clear()),
+                        Button("Copy", () => SelectionArea.Of(area)?.Copy()))
+                    .Gap(8))
+                .Gap(12)
+                .AlignItems(Align.Stretch);
+        }
+    }
+
+    [Example]
+    public sealed partial class Nested : Component
+    {
+        protected override Node Build() => Column(
+                Text("The outer text before the quotation.").Wrap(),
+                Column(
+                        Text("“A quotation with a selection of its own.”").Wrap(),
+                        Text("— Its author").Color(FluentColors.TextFillColorSecondary))
+                    .Padding(12)
+                    .Border(1, FluentColors.CardStrokeColorDefault)
+                    .SelectionArea(),
+                Text("The outer text after it.").Wrap())
+            .Gap(12)
+            .AlignItems(Align.Stretch)
+            .SelectionArea();
+    }
+
+    [Example]
+    public sealed partial class Swatches : Component
+    {
+        private sealed class Swatch(string code) : ISelectionParticipant
+        {
+            public int Length => 1;
+
+            public int HitTest(Point point) => point.X < 12 ? 0 : 1;
+
+            public int GetRects(int start, int end, Span<Rect> rects)
+            {
+                if (end <= start)
+                    return 0;
+                rects[0] = new Rect(0, 0, 24, 24);
+                return 1;
+            }
+
+            public void SetSelection(int start, int end) { }
+
+            public void GetContent(int start, int end, SelectionContent content) => content.Append(code);
+        }
+
+        private static Node Chip(string name, byte r, byte g, byte b, string code) => Row(
+                Stack().Width(24).Height(24).CornerRadius(4).Background(Color.Rgb(r, g, b)).SelectionParticipant(new Swatch(code)),
+                Text(name))
+            .Gap(8)
+            .AlignItems(Align.Center);
+
+        protected override Node Build() => Column(
+                Text("The accent colours"),
+                Chip("Blue", 0, 120, 212, "#0078D4"),
+                Chip("Green", 16, 124, 16, "#107C10"),
+                Chip("Red", 196, 43, 28, "#C42B1C"))
+            .Gap(8)
+            .SelectionArea();
+    }
+
+    [Example]
+    public sealed partial class Steps : Component
+    {
+        private static readonly string[] Items = ["Open the file", "Select the paragraphs", "Copy them"];
+
+        protected override Node Build() => Column(
+                Text("Steps"),
+                Column(
+                        Text("1. " + Items[0]),
+                        Text("2. " + Items[1]),
+                        Text("3. " + Items[2]))
+                    .Gap(4)
+                    .SelectionContent((part, content) =>
+                    {
+                        if (!part.IsWhole)
+                            return false;
+                        string markdown = "1. " + Items[0] + "\n2. " + Items[1] + "\n3. " + Items[2];
+                        content.Append(markdown);
+                        content.Set("text/markdown", markdown);
+                        return true;
+                    }),
+                Text("After the list."))
+            .Gap(8)
+            .SelectionArea();
+    }
+}
