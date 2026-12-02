@@ -415,6 +415,9 @@ public sealed partial class SelectionArea : IPointerTracker
                 break;
             }
 
+            case TextCommand.MoveUp or TextCommand.MoveDown when binding.Extends:
+                ExtendByLine(binding.Command == TextCommand.MoveDown);
+                break;
             case TextCommand.MoveLineStart or TextCommand.MoveParagraphStart when binding.Extends:
                 ExtendInParagraph(forward: false);
                 break;
@@ -464,6 +467,53 @@ public sealed partial class SelectionArea : IPointerTracker
         SetEndpoints(anchor, next);
         Reveal(next);
     }
+
+    /// <summary>
+    /// Moves the selection's focus a line down or up, staying below (or above) where it is: to the next line of its
+    /// text, else to the nearest line of the participant after (or before) it, else to the end (or the start) of the
+    /// one it is in.
+    /// </summary>
+    private void ExtendByLine(bool down)
+    {
+        SelectionEndpoint focus = _focus.Node is not null ? _focus : AreaStart();
+        if (focus.Node is null)
+            return;
+        SelectionEndpoint anchor = _focus.Node is not null ? _anchor : focus;
+        if (!ResolveLive(focus, out Node node, out int offset))
+        {
+            Reveal(focus);
+            return;
+        }
+
+        SelectionEndpoint next;
+        Rect caret = CaretOf(node, offset);
+        float y = down ? caret.Bottom + (caret.Height / 2) : caret.Y - (caret.Height / 2);
+        if (node is TextNode && y > 0 && y < node.Size.Height)
+        {
+            if (!PositionOf(node, HitTestIn(node, new Point(caret.X, y)), out next))
+                return;
+        }
+        else if (NextPosition(node, down, out next))
+        {
+            // The line of the next participant nearest this one, at the place across the caret is at.
+            if (ResolveLive(next, out Node other, out _))
+            {
+                float x = node.BoundsInWindow.X + caret.X - other.BoundsInWindow.X;
+                if (!PositionOf(other, HitTestIn(other, new Point(x, down ? 0 : other.Size.Height)), out next))
+                    return;
+            }
+        }
+        else if (!PositionOf(node, down ? LengthOf(node) : 0, out next))
+        {
+            return;
+        }
+
+        SetEndpoints(anchor, next);
+        Reveal(next);
+    }
+
+    private static Rect CaretOf(Node node, int offset) =>
+        node is TextNode text ? SelectableText.CaretRect(text, offset) : new Rect(0, 0, node.Size.Width, node.Size.Height);
 
     private void ExtendInParagraph(bool forward)
     {
@@ -537,7 +587,7 @@ public sealed partial class SelectionArea : IPointerTracker
 
     private static void RevealLive(Node node, int offset)
     {
-        Rect local = node is TextNode text ? SelectableText.CaretRect(text, offset) : new Rect(0, 0, node.Size.Width, node.Size.Height);
+        Rect local = CaretOf(node, offset);
         Point origin = node.BoundsInWindow.Origin;
         float top = origin.Y + local.Y, bottom = top + local.Height;
         for (Node? n = node.Parent; n is not null; n = n.Parent)

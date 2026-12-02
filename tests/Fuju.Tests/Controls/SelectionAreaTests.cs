@@ -138,6 +138,28 @@ public sealed class SelectionAreaTests
     }
 
     [TestMethod]
+    public void ShiftWithUpAndDownMovesByLinesWithinATextAndFromTextToText()
+    {
+        TextNode a = null!, b = null!;
+        using Harness ui = Harness.Open(() => Column(a = Text("one two three four").Wrap().Width(9 * Advance), b = Text("five six")).SelectionArea());
+        SelectionArea area = SelectionArea.Of(a)!;
+        Click(ui, At(a, 2));
+        ui.Window.KeyDown(NamedKey.ArrowDown, KeyModifiers.Shift);
+        Assert.AreEqual("e two th", area.GetText(), "to the same place across on the text's next line");
+        ui.Window.KeyDown(NamedKey.ArrowDown, KeyModifiers.Shift);
+        Assert.AreEqual("e two three fo", area.GetText());
+        ui.Window.KeyDown(NamedKey.ArrowDown, KeyModifiers.Shift);
+        Assert.AreEqual("e two three four\nfi", area.GetText(), "from a text's last line into the next text");
+        ui.Window.KeyDown(NamedKey.ArrowDown, KeyModifiers.Shift);
+        Assert.AreEqual("e two three four\nfive six", area.GetText(), "on the area's last line, to its end");
+        ui.Window.KeyDown(NamedKey.ArrowUp, KeyModifiers.Shift);
+        Assert.AreEqual("e two three four", area.GetText(), "up from a text into the last line of the one before");
+        for (int i = 0; i < 3; i++)
+            ui.Window.KeyDown(NamedKey.ArrowUp, KeyModifiers.Shift);
+        Assert.AreEqual("on", area.GetText(), "and back up, to the area's start from its first line");
+    }
+
+    [TestMethod]
     public void SelectAllAndCopyPutALineBreakBetweenTexts()
     {
         TextNode a = null!;

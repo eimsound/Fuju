@@ -318,7 +318,8 @@ they do the same thing.
 drag from one paragraph to another selects the text between them, in the order of the tree, and copies it with a
 line break between two texts. Every text node inside the container takes part, however deep and whenever it is
 added; the keys and clicks are those of selectable text, and `Shift` with the arrow keys crosses from one text to
-the next.
+the next: left and right at a text's end, up and down from its first or last line to the nearest line of the text
+before or after it.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Selection.cs#area -->
 ```csharp
