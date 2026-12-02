@@ -159,6 +159,10 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TextDirection`](#textdirection) | How the base direction of each paragraph of a text is chosen: see `.TextDirection(...)`. |
 | [`TextDocument`](#textdocument) | A plain-text document that text areas edit in place, for documents too large to rebuild as a string on every keystroke: `TextArea(document)`. It is tracked state, like a `Fuju.StateList`: a computation that reads it (`TextDocument.Text`, `TextDocument.Length`, `TextDocument.LineCount`, `TextDocument.GetText`...) runs again after every change; and it reports each change precisely through `TextDocument.TextChanged`, with the range and the lines replaced. |
 | [`TextEditorNode`](#texteditornode) | An editable plain-text area: the node behind `UI.TextField`, `UI.TextArea` and `UI.PasswordBox`. It takes focus, typed text and input-method compositions, draws its text, selection, composition and a blinking caret, scrolls to keep the caret in view, and handles the platform's editing keys, the pointer and the clipboard. |
+| [`TextEffect`](#texteffect) | How each grapheme cluster of a range revealed with `TextNode.Reveal` looks, as a function of the time since the reveal: its opacity, translation, scale and colour. Built-in effects are in `Fuju.TextEffects`. |
+| [`TextEffectContext`](#texteffectcontext) | What a `Fuju.TextEffect` knows of one grapheme cluster at one moment. |
+| [`TextEffectState`](#texteffectstate) | How a `Fuju.TextEffect` draws one grapheme cluster: its opacity, translation, scale and colour. |
+| [`TextEffects`](#texteffects) | The built-in `Fuju.TextEffect`s, made from a motion and the distances you choose. |
 | [`TextFieldPresenter`](#textfieldpresenter) | How the core's text fields look (`TextField`, `TextArea`, `PasswordBox`): the frame around the text, the header above it and the description below, a validation message, and the buttons inside the frame's end (clear, reveal, `EndButton`). The core keeps the editing: the caret and selection, input methods, the keyboard and the clipboard, undo, scrolling, what assistive technology is told. |
 | [`TextModifiers`](#textmodifiers) | The modifiers of text nodes and text fields. |
 | [`TextNode`](#textnode) | Text: one or more paragraphs, plain or with styled spans and links. Created with `UI.Text`. |
@@ -3657,6 +3661,82 @@ An editable plain-text area: the node behind `UI.TextField`, `UI.TextArea` and `
 - `void SelectAll()`: Selects all the text.
 
 
+## TextEffect
+
+`abstract class TextEffect`
+
+How each grapheme cluster of a range revealed with `TextNode.Reveal` looks, as a function of the time since the reveal: its opacity, translation, scale and colour. Built-in effects are in `Fuju.TextEffects`.
+
+**Methods**
+
+- `abstract TimeSpan GetDuration(int count)`: How long after the reveal every cluster of a range of `count` clusters has reached its final look: opacity 1, no translation, scale 1 and its own colour. The range is dropped then.
+- `abstract void Apply(ref TextEffectContext context, ref TextEffectState state)`: The look of one cluster at a moment of its range's effect.
+
+
+## TextEffectContext
+
+`readonly struct TextEffectContext : IEquatable<TextEffectContext>`
+
+What a `Fuju.TextEffect` knows of one grapheme cluster at one moment.
+
+**Properties**
+
+- `Color Color { get; }`: The cluster's text colour, resolved: the colour its final look has.
+- `TimeSpan Elapsed { get; }`: The time since the range was revealed; zero before the reveal (during a delay).
+- `bool IsRightToLeft { get; }`: Whether the cluster is in a right-to-left run.
+- `float FontSize { get; }`: The cluster's font size, in logical pixels.
+- `int Count { get; }`: The number of clusters in the range.
+- `int Index { get; }`: The cluster's position in its range, from 0, in logical (reading) order whatever the direction.
+
+**Methods**
+
+- `bool Equals(TextEffectContext other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(TextEffectContext left, TextEffectContext right)`: Whether two contexts differ.
+- `static bool operator ==(TextEffectContext left, TextEffectContext right)`: Whether two contexts are equal.
+
+
+## TextEffectState
+
+`struct TextEffectState : IEquatable<TextEffectState>`
+
+How a `Fuju.TextEffect` draws one grapheme cluster: its opacity, translation, scale and colour.
+
+**Properties**
+
+- `Color Color { get; set; }`: The colour of the cluster's glyphs; arrives as its own (`TextEffectContext.Color`).
+- `Point Translation { get; set; }`: How far the cluster is moved from its place, in logical pixels, y downwards.
+- `float Opacity { get; set; }`: The opacity, from 0 (not drawn) to 1; values outside are clamped.
+- `float Scale { get; set; }`: The scale, about the centre of the cluster's advance on its baseline; 1 is its size.
+
+**Methods**
+
+- `bool Equals(TextEffectState other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(TextEffectState left, TextEffectState right)`: Whether two states differ.
+- `static bool operator ==(TextEffectState left, TextEffectState right)`: Whether two states are equal.
+
+
+## TextEffects
+
+`static class TextEffects`
+
+The built-in `Fuju.TextEffect`s, made from a motion and the distances you choose.
+
+**Methods**
+
+- `static TextEffect Fade(Motion motion, TimeSpan stagger)`: Each cluster fades in from transparent over `motion`, the next one `stagger` after it in reading order.
+- `static TextEffect FadeAndRise(Motion motion, float distance, TimeSpan stagger)`: Each cluster fades in from transparent and rises into place from `distance` below it over `motion`, the next one `stagger` after it in reading order.
+
+
 ## TextFieldPresenter
 
 `class TextFieldPresenter`
@@ -3761,6 +3841,7 @@ Text: one or more paragraphs, plain or with styled spans and links. Created with
 - `TextAlignment TextAlignment { get; set; }`: How lines are placed across the node's width. Set with `.TextAlign(...)`.
 - `TextDirection ReadingDirection { get; set; }`: How each paragraph's base direction is chosen. Set with `.TextDirection(...)`.
 - `TextWrapping Wrapping { get; set; }`: How lines wider than the space continue; `TextWrapping.NoWrap` by default. Set with `.Wrap(...)`.
+- `bool HasActiveEffects { get; }`: Whether a range revealed with `TextNode.Reveal` is still running.
 - `bool IsTrimmed { get; }`: Whether the last layout left text out (a line limit or an ellipsis).
 - `float TextLineHeight { get; set; }`: The node's own line height in logical pixels, or `Single.NaN` to inherit it.
 - `float TextSize { get; set; }`: The font size, in logical pixels: the node's own if set, else the size it resolved at its last layout (the inherited one), else `TextNode.DefaultFontSize`. Setting it overrides what is inherited.
@@ -3774,8 +3855,11 @@ Text: one or more paragraphs, plain or with styled spans and links. Created with
 - `protected override bool PerformSemanticAction(ref SemanticActionRequest request)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnInheritedTextChanged()`: (Inherited documentation.)
+- `protected override void OnMount()`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `protected override void PaintContent(PaintContext context)`: (Inherited documentation.)
+- `void ClearEffects()`: Drops every revealed range at once: the text shows its final look.
+- `void Reveal(int start, int end, TextEffect effect, TimeSpan delay)`: Reveals the text from `start` to `end` (indices into `TextNode.Content`) with an effect, which starts at the first frame after the call plus `delay`.
 
 
 ## TextSpan
