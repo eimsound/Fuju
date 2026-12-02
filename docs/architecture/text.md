@@ -132,17 +132,46 @@ not public.
 
 ## Selection
 
-`.Selectable()` (`src/Fuju/Controls/TextControls.cs`, implemented by `SelectableText` in `TextSelection.cs`) makes a
-`TextNode`'s text selectable: drag, double-click for a word, triple-click for a paragraph, shift-click, `Shift`
-with the arrows, select-all and copy, in `AccentFillColorSelectedTextBackground` behind
-`TextOnAccentFillColorSelectedText`.
+One engine selects text: `SelectionArea` (`src/Fuju/Controls/SelectionArea*.cs`). `.SelectionArea()` on a
+container (`Modifiers.Selection.cs`) makes one; `.Selectable()` (`TextControls.cs`) makes an area of one around a
+single text. Drag, double-click for a word, triple-click for a paragraph (a drag after either extends by that unit),
+shift-click, `Shift` with the movements of `EditingKeyBindings` (character, word, line or paragraph, document),
+select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeground`.
 
-- **Not a Tab stop**, as WinUI's `TextBlock` with `IsTextSelectionEnabled` is not: the node takes focus
-  by a press only; `.TabStop(true)` makes it reachable by keyboard, before or after `.Selectable()`.
-- **Layers.** The glyphs move to a layer node of their own and the selection is drawn by another above them, so a
-  moving selection repaints only its layer (`MovingTheSelectionAllocatesNothing`,
-  `ASelectableTextSelectionAndAHoveredLink` in `TextRetainedPaintTests`).
-- It has an accessible "Copy" action.
+- **Membership.** A node's area is the nearest one above it (`SelectionArea.Of`, `FindArea` in
+  `SelectionArea.Tree.cs`); the walk stops at a subtree marked `.SelectionArea(false)` and at a node that takes
+  presses (an `ITextInputTarget`, a following pointer tracker, a click), so the text of buttons, links and text boxes
+  (with their header and help text) is not an area's. An area of one makes way for an area around it: selectable
+  text inside an area is a member and delegates its presses and keys to that area. A nested `.SelectionArea()` is an
+  area of its own that the outer one passes over. There is no registry: the selection is two endpoints (a node and
+  an offset) held by the area, and its order is the tree's.
+- **Participants.** A `TextNode` takes part by being in an area; any node takes part with
+  `.SelectionParticipant(ISelectionParticipant)`. A participant mounted inside an area asks it for its part
+  (`TextMembership` for text, `NodeSelection.Mounted` for others), so text added between the ends is selected and a
+  text leaving the tree is forgotten; an end in a participant that leaves clears the selection. A text's part
+  (`SelectableText` in `TextSelection.cs`, a `TextBehavior`) is created the first time it is selected: text never
+  selected carries nothing. An edit to a member text moves the ends in it as `TextBehavior.OnTextChanged` reports.
+- **Moving the selection** changes only the participants between an end's old and new place
+  (`SelectionArea.SetEndpoints`); the others are not visited.
+- **Layers.** A selected text's glyphs move to a layer node of their own and the selection is drawn by another above
+  them, both created on the first selection, so a moving selection repaints only the layers whose part changed
+  (`AMovingSelectionRepaintsOnlyTheLayersWhosePartChanged`; replay against a full repaint in
+  `ASelectionAcrossTextsAndALinkReplaysAsAFullRepaint`, `AMirroredAreaSelectsRightToLeftTextInVisualOrder`,
+  `ASelectableTextSelectionAndAHoveredLink`). A drag allocates nothing (`DraggingAcrossTextsAllocatesNothing`).
+- **Copy** is a walk from the start to the end (`SelectionArea.Content.cs`): each participant's part, a line break
+  between two participants, empty text skipped. A container with `.SelectionContent(...)` is asked first for its
+  whole part; the outermost that answers writes it, and its formats go with the text to
+  `IClipboard.SetContentAsync`.
+- **Scrolling at an edge.** A drag held beyond the edge of a scroller around where it started scrolls that scroller
+  on the window's animation clock (`EdgeScroller`, an `ISlottedAnimator`), and the selection follows the content
+  arriving at the edge; the clock stops when the pointer comes back or is released.
+- **Focus and keys.** An area takes focus on a press (`WindowInput.FocusFromPointer`, which neither scrolls nor
+  shows keyboard focus) and is not a Tab stop, as WinUI's `TextBlock` with `IsTextSelectionEnabled` is not;
+  `.TabStop(true)` makes it one. Its keys are a behaviour key handler, so a focused control inside it keeps its own.
+- **Cursor.** The text cursor shows over member text only (a `CursorCondition` on the area's input), not over
+  controls or gaps.
+- **Accessibility.** Each member text exposes its own part of the selection and takes `SetTextSelection` within
+  itself; the area has a "Copy" action. Tests: `SelectionAreaTests` in `tests/Fuju.Tests/Controls/`.
 
 ## Text effects
 

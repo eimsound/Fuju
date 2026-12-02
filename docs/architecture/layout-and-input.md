@@ -238,7 +238,7 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
   click (`OtherButtonsDoNotClick`). `Leave` clears hover and keeps the capture; `Cancel` drops the capture without a
   click (`ACancelledPointerEndsThePressWithoutAClick`).
 - **Pointer trackers.** During a primary press, the nearest node at or above the pressed one that follows the pointer
-  (a scroll bar's thumb, `.Draggable`, `.DragSource`, a text node selecting) receives the press, the moves and the
+  (a scroll bar's thumb, `.Draggable`, `.DragSource`, a selection area) receives the press, the moves and the
   release through `IPointerTracker`, after the window's own press, hover and focus handling; a tracker that turned the
   press into a drag suppresses the click. One node has one tracker: of `.Draggable` and `.DragSource` on the same
   node, the one added last wins.
@@ -265,7 +265,8 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
 - **Traversal order** is tree order, stably sorted by `.FocusOrder` within each `.FocusScope`; a nested scope is one
   stop whose contents follow as a block; Tab wraps, and inside a containing scope (`.FocusScope(contain: true)`, a
   modal dialog) within the scope. `.TabStop(false)` keeps a focusable node out of Tab order while letting it take
-  focus otherwise: a radio group's unselected buttons and selectable text use it. Exiting nodes are skipped
+  focus otherwise: a radio group's unselected buttons and selection areas use it. A selection area takes focus from
+  a press inside it even where a focusable node (a scroller) lies between (`WindowInput.FocusFromPointer`). Exiting nodes are skipped
   (`TabSkipsAnExitingNode`). Mirrored layout does not change the order (`TabOrderIsTreeOrderInMirroredLayout`).
 - **Keys** go to the focused node and bubble to the root. At each node: the application's key handlers, in the order
   added; then the node's own behaviour as a control (a text box's editing keys, a slider's arrows, a list's or a
@@ -285,7 +286,8 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
   has focus, only chords with Control or Meta match.
 - **Scroll events** go to the deepest node under the pointer and bubble until handled, skipping disabled subtrees.
   **The cursor** is that of the nearest enabled node that sets one, starting from the captured node or else the
-  hovered one; otherwise the arrow.
+  hovered one; otherwise the arrow. A node can set one under a condition on where the pointer is (a selection area
+  shows the text cursor over its text only); where the condition fails, the search goes on up the tree.
 - **Text and compositions** go only to a focused node that implements `ITextInputTarget`
   (`src/Fuju/Input/ITextInputTarget.cs`); moving focus ends a composition; the caret is reported to the platform when
   focus changes and after each frame, only when it changed.
@@ -374,8 +376,8 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   arrive on another thread are copied and posted to the UI thread.
 - **Popups, text, announcements.** A popup's content is the child of its `PopupNode`, placed where its surface is,
   because popups never take the system's focus and this is how focus inside a menu reaches a screen reader
-  (`APopupsContentIsPartOfItsWindowsTreeWhereItsSurfaceIs`). Text fields and selectable text expose their lines as
-  text runs with the selection and caret, and take selection and editing requests (`SemanticTextRuns.cs`;
+  (`APopupsContentIsPartOfItsWindowsTreeWhereItsSurfaceIs`). Text fields and the text of selection areas expose their lines
+  as text runs with the selection and caret (each text its own part of an area's selection), and take selection and editing requests (`SemanticTextRuns.cs`;
   `ATextFieldExposesItsTextLinesAndSelectionAndTakesEdits`); a password box exposes no text. `WindowHost.Announce`
   adds a live region to the window (`AnAnnouncementIsALiveRegionOfTheWindow`).
 - **Consistency.** AccessKit aborts the process on an inconsistent update. `ChurnKeepsTheTreeConsistent` adds,
