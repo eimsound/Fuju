@@ -166,15 +166,17 @@ public sealed class AtlasEvictionTests
         for (; atlas.PageCount < 8; glyph++)
             atlas.Get(font, glyph, 14, 1, 0); // Fill the budget.
 
+        // The first frame is not counted: under the JIT it includes compiling what it runs.
         double worst = 0;
-        for (int frame = 0; frame < 20; frame++)
+        for (int frame = 0; frame <= 20; frame++)
         {
             atlas.BeginFrame(new Scene(), previous);
             var watch = Stopwatch.StartNew();
             int before = atlas.Allocator.PagesRecycled;
             while (atlas.Allocator.PagesRecycled == before)
                 atlas.Get(font, glyph++, 14, 1, 0);
-            worst = Math.Max(worst, watch.Elapsed.TotalMilliseconds);
+            if (frame > 0)
+                worst = Math.Max(worst, watch.Elapsed.TotalMilliseconds);
             Assert.IsTrue(atlas.Holds(drawn.Texture, drawn.Source), "the drawn glyph survives");
         }
 
