@@ -1,3 +1,5 @@
+using Fuju.Typography;
+
 namespace Fuju.HarfRust;
 
 /// <summary>A face the platform's font catalog chose: where it is and what it is.</summary>
