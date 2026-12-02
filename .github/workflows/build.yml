@@ -350,9 +350,11 @@ jobs:
           }
           start delivery "${{ runner.workspace }}/delivery" \
             env NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-macos.sh
+          # Without analyzers: the rest's build runs them on the same libraries (and Linux and Windows on the core's
+          # tests), and the job is bound by its three cores.
           start aot "${{ runner.workspace }}/aot" \
             env IncludeSourceRevisionInInformationalVersion=false EnableSourceLink=false \
-            dotnet publish tests/Fuju.Tests -c Release -r osx-arm64
+            dotnet publish tests/Fuju.Tests -c Release -r osx-arm64 -p:RunAnalyzersDuringBuild=false
 
       # The solution without the core's tests, which run as Native AOT.
       - name: Build
