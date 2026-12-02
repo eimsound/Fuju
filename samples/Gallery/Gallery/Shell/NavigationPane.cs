@@ -473,7 +473,7 @@ public sealed class PageView(PageInfo page, string? anchor) : Component
         Content = page.Create();
         return ScrollView(
                 Column(
-                    Text(page.Title).TextStyle(FluentTextStyles.TitleLarge).Heading(1).TestId("page-title"),
+                    Text(page.Title).TextStyle(FluentTextStyles.TitleLarge).Wrap().Heading(1).TestId("page-title"),
                     page.Description is { } description ? Text(description).Wrap().Color(FluentColors.TextFillColorSecondary) : Spacer().Height(0),
                     Content.AlignSelf(Align.Stretch))
                 .Gap(12)

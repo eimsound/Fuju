@@ -27,6 +27,25 @@ public sealed class ShellTests
     }
 
     [TestMethod]
+    public void OnAPhoneASearchShowsItsResultsAndALongTitleWraps()
+    {
+        (UITest ui, AppState state) = GalleryHarness.Mount(size: new Size(400, 860));
+        using (ui)
+        {
+            ui.Type(ui.FindByTestId("search"), "menus");
+            ui.RunUntilIdle();
+            ui.AdvanceTime(TimeSpan.FromSeconds(1)); // The pane slides in.
+            ui.Click(ui.FindByTestId("nav:menus")); // Throws unless the pane with the results has opened over the page.
+            ui.RunUntilIdle();
+            Assert.AreEqual("menus", state.CurrentPage);
+
+            Rect title = ui.FindByTestId("page-title").BoundsInWindow;
+            Assert.IsLessThanOrEqualTo(400f, title.Right, "the title stays inside the window: " + title);
+            Assert.IsGreaterThan(60f, title.Height, "on two lines: " + title);
+        }
+    }
+
+    [TestMethod]
     public void EscapeClearsTheSearchAndTheShortcutFocusesIt()
     {
         (UITest ui, AppState state) = GalleryHarness.Mount();
