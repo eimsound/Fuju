@@ -13,6 +13,7 @@ public sealed partial class TextNode
     {
         if (_behavior?.GlyphLayer is not null)
             return;
+        PaintBackgrounds(context, default);
         PaintGlyphs(context, default, linkStyles: false);
     }
 
@@ -65,7 +66,7 @@ public sealed partial class TextNode
                 for (int r = 0; r < runs.Length; r++)
                 {
                     ref readonly VisualRun run = ref runs[r];
-                    if (run.IsTab)
+                    if (run.IsTab || run.IsObject)
                         continue;
                     ref readonly ResolvedRunStyle style = ref _styles[run.Style];
                     if (only >= 0 ? run.Style != only : (style.IsLink && !linkStyles))

@@ -197,7 +197,11 @@ internal sealed class SelectableText : TextBehavior
         protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => constraints.Constrain(default);
 
         /// <inheritdoc/>
-        protected override void PaintContent(PaintContext context) => owner.Owner.PaintGlyphs(context, default, linkStyles: false);
+        protected override void PaintContent(PaintContext context)
+        {
+            owner.Owner.PaintBackgrounds(context, default);
+            owner.Owner.PaintGlyphs(context, default, linkStyles: false);
+        }
     }
 
     /// <summary>Draws the selection highlight and the selected glyphs in the selected-text colour.</summary>
@@ -225,10 +229,37 @@ internal sealed class SelectableText : TextBehavior
             Theme theme = Host!.PaintEnvironment.Theme;
             Color background = theme.Get(ThemeColors.SelectionBackground);
             Color foreground = theme.Get(ThemeColors.SelectionForeground);
-            Edges padding = text.ResolvedPadding;
             Span<Rect> rects = stackalloc Rect[256];
             int end = Math.Min(owner._end, layout.Source.TotalLength);
-            int n = layout.GetRangeRects(Math.Min(owner._start, end), end, rects);
+            int start = Math.Min(owner._start, end);
+            if (!text.HasObjects)
+            {
+                PaintText(context, text, layout, start, end, background, foreground, rects);
+                return;
+            }
+
+            // An inline object's node cannot be drawn again in the selected colours: its box is tinted over it instead,
+            // and the text on either side is highlighted as usual.
+            InlineObjects objects = InlineObjects.Instance!;
+            int at = start;
+            while (true)
+            {
+                int index = objects.NextObject(text, at, end);
+                int textEnd = index < 0 ? end : index;
+                if (textEnd > at)
+                    PaintText(context, text, layout, at, textEnd, background, foreground, rects);
+                if (index < 0)
+                    break;
+                PaintObject(context, text, layout, index, background, rects);
+                at = index + 1;
+            }
+        }
+
+        /// <summary>The highlight of a range of text, and its glyphs over it in the selected-text colour.</summary>
+        private void PaintText(PaintContext context, TextNode text, TextLayout layout, int start, int end, Color background, Color foreground, Span<Rect> rects)
+        {
+            Edges padding = text.ResolvedPadding;
+            int n = layout.GetRangeRects(start, end, rects);
             for (int i = 0; i < n; i++)
                 PaintedBottom = MathF.Max(PaintedBottom, rects[i].Bottom);
             for (int i = 0; i < n; i++)
@@ -239,6 +270,22 @@ internal sealed class SelectableText : TextBehavior
                     continue;
                 text.PaintGlyphs(context, default, linkStyles: true, color: foreground);
                 context.PopClip();
+            }
+        }
+
+        /// <summary>The highlight of an inline object: its box on the line, tinted over its node.</summary>
+        private void PaintObject(PaintContext context, TextNode text, TextLayout layout, int index, Color background, Span<Rect> rects)
+        {
+            Edges padding = text.ResolvedPadding;
+            int n = layout.GetRangeRects(index, index + 1, rects);
+
+            // Ours: the text's opaque highlight would hide the node, so its box is tinted at 40 % of the selection
+            // colour's opacity, as browsers tint a selected image.
+            Color tint = background.WithAlpha(background.A * 0.4f);
+            for (int i = 0; i < n; i++)
+            {
+                PaintedBottom = MathF.Max(PaintedBottom, rects[i].Bottom);
+                context.FillRect(rects[i].Offset(padding.Left, padding.Top), tint);
             }
         }
     }

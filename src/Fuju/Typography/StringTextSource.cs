@@ -315,7 +315,13 @@ internal sealed class StringTextSource : TextSource
                 continue;
             if (n == _scratch.Length)
                 Array.Resize(ref _scratch, n * 2);
-            _scratch[n++] = new StyleSpan(s - start, e - s, span.Font, span.Size, span.Style);
+            // A span cut by the paragraph keeps its padding only at the ends it really has here.
+            StyleSpan piece = span;
+            piece.Start = s - start;
+            piece.Length = e - s;
+            piece.PaddingStart = s == span.Start ? span.PaddingStart : 0;
+            piece.PaddingEnd = e == span.Start + span.Length ? span.PaddingEnd : 0;
+            _scratch[n++] = piece;
         }
 
         return new ReadOnlySpan<StyleSpan>(_scratch, 0, n);

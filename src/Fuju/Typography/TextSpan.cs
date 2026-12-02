@@ -46,6 +46,11 @@ public class TextSpan
     private ColorValue _color;
     private bool _hasColor;
     private TextDecorations _decorations;
+    private ColorValue _background;
+    private bool _hasBackground;
+    private float _cornerRadius;
+    private float _padding;
+    private readonly bool _fixedText;
 
     /// <summary>Creates a span.</summary>
     /// <param name="text">Its text.</param>
@@ -53,6 +58,13 @@ public class TextSpan
     {
         _text = text ?? "";
         _length = _text.Length;
+    }
+
+    /// <summary>Creates a span whose text never changes (an inline object's single character).</summary>
+    private protected TextSpan(string text, bool fixedText)
+        : this(text)
+    {
+        _fixedText = fixedText;
     }
 
     /// <summary>The text.</summary>
@@ -67,6 +79,7 @@ public class TextSpan
         set
         {
             value ??= "";
+            ThrowIfFixed();
             ReadOnlySpan<char> old = Chars;
             int prefix = old.CommonPrefixLength(value);
             if (prefix == old.Length && prefix == value.Length)
@@ -90,6 +103,7 @@ public class TextSpan
     {
         if (text.IsEmpty)
             return this;
+        ThrowIfFixed();
         int at = _length;
         int length = at + text.Length;
         if (_chars is null || _chars.Length < length)
@@ -162,9 +176,13 @@ public class TextSpan
 
     internal bool AffectsFont => _weight > 0 || _italic >= 0 || _family is not null;
 
-    /// <summary>Whether another span asks for the same font and size, so that its text lays out as this one's would.</summary>
+    /// <summary>
+    /// Whether another span asks for the same font, size and padding, so that its text lays out as this one's would;
+    /// never for an inline object, whose box is its node's.
+    /// </summary>
     internal bool SameFont(TextSpan other) =>
-        _weight == other._weight && _italic == other._italic && _size.Equals(other._size) && ReferenceEquals(_family, other._family);
+        _weight == other._weight && _italic == other._italic && _size.Equals(other._size) && ReferenceEquals(_family, other._family) &&
+        _padding.Equals(other._padding) && !_fixedText && !other._fixedText;
 
     /// <summary>Sets the weight on the usual 100 to 900 scale.</summary>
     public TextSpan FontWeight(int weight)
@@ -242,6 +260,201 @@ public class TextSpan
         _color = value;
         _hasColor = true;
         Owner?.OnSpanPaintChanged();
+        return this;
+    }
+
+    /// <summary>Fills the box of the span's text with a colour, under its glyphs: inline code, a highlighted word.</summary>
+    /// <remarks>
+    /// <para>
+    /// The box is drawn on each line the span reaches, one rectangle per line and per piece that bidirectional text
+    /// puts apart, each with the corner radius (<see cref="CornerRadius"/>) at all four corners. It runs across the
+    /// span's characters on that line, with its <see cref="Padding"/> at the span's first and last characters only,
+    /// not where a line breaks it; white space hanging at a line's end is left out, as decorations leave it. It reaches
+    /// from the ascent to the descent of the span's own font at its size, kept within the line, so the boxes of two
+    /// lines never overlap.
+    /// </para>
+    /// <para>
+    /// It is drawn under every glyph of the text, links' included, and under the selection's highlight. A text effect
+    /// (<see cref="TextNode.Reveal"/>) draws each box at the opacity the effect gives the first character of the span on
+    /// that line, and does not move or scale it. Changing the colour only repaints.
+    /// </para>
+    /// </remarks>
+    public TextSpan Background(Color color) => SetBackground(ColorValue.Of(color));
+
+    /// <summary>Fills the box of the span's text with a theme token, resolved when painting, so that it follows the theme. See <see cref="Background(Color)"/>.</summary>
+    /// <example><c>Span("ToString()").Font(mono).Background(FluentColors.InlineCodeBackground)</c></example>
+    public TextSpan Background(ColorToken color) => SetBackground(ColorValue.Of(color));
+
+    /// <summary>Fills the box of the span's text with a colour from a tracked function: the text repaints when its value changes. See <see cref="Background(Color)"/>.</summary>
+    public TextSpan Background(Func<Color> color)
+    {
+        Binding<Color>.Start(this, color, static (s, v) => ((TextSpan)s).SetBackground(ColorValue.Of(v)));
+        return this;
+    }
+
+    /// <summary>Sets the radius of the corners of the background's boxes, in logical pixels. Only repaints.</summary>
+    public TextSpan CornerRadius(float radius)
+    {
+        radius = Math.Max(0, radius);
+        if (radius.Equals(_cornerRadius))
+            return this;
+        _cornerRadius = radius;
+        if (_hasBackground)
+            Owner?.OnSpanBackgroundChanged();
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the space before the span's first character and after its last, inside its background, in logical pixels.
+    /// It takes part in layout as part of those characters' advances: line widths, wrapping, hit testing, the caret,
+    /// selection and links' rectangles all count it. Changing it lays the text out again.
+    /// </summary>
+    /// <param name="horizontal">The space at each end; negative values count as zero.</param>
+    /// <remarks>
+    /// Padding is at the span's true ends: a span that wraps, or crosses a paragraph break, has none where it is
+    /// broken. In bidirectional text it stays with the span's first and last characters, wherever they are placed. A
+    /// tab at a span's end takes none, since its advance is its tab stop.
+    /// </remarks>
+    public TextSpan Padding(float horizontal)
+    {
+        horizontal = Math.Max(0, horizontal);
+        if (horizontal.Equals(_padding))
+            return this;
+        _padding = horizontal;
+        Owner?.OnSpanFontChanged(this);
+        return this;
+    }
+
+    /// <summary>The padding at each end of the span, in logical pixels.</summary>
+    public float HorizontalPadding => _padding;
+
+    /// <summary>The radius of the background's corners, in logical pixels.</summary>
+    public float BackgroundCornerRadius => _cornerRadius;
+
+    internal bool HasBackground => _hasBackground;
+
+    internal ColorValue BackgroundValue => _background;
+
+    private TextSpan SetBackground(ColorValue value)
+    {
+        if (_hasBackground && _background.Equals(value))
+            return this;
+        SpanBackgrounds.Ensure(); // Text that never sets a background carries none of the code that draws them.
+        bool had = _hasBackground;
+        _background = value;
+        _hasBackground = true;
+        if (!had)
+            Owner?.OnSpanBackgroundAdded();
+        Owner?.OnSpanBackgroundChanged();
+        return this;
+    }
+
+    private void ThrowIfFixed()
+    {
+        if (_fixedText)
+            throw new InvalidOperationException("An inline object's text is its one object character and cannot change.");
+    }
+}
+
+/// <summary>Where an inline object (<see cref="InlineObjectSpan"/>) is placed on its line, vertically.</summary>
+public enum InlineAlignment : byte
+{
+    /// <summary>
+    /// The node's bottom on the text's baseline, as an image in a sentence sits, or for a text node its first line's
+    /// baseline on the text's. <see cref="InlineObjectSpan.BaselineOffset"/> raises it.
+    /// </summary>
+    Baseline,
+
+    /// <summary>The node's middle at the middle of the font box (ascent to descent) of the span's font.</summary>
+    Center,
+
+    /// <summary>The node's top at the line's top.</summary>
+    Top,
+
+    /// <summary>The node's bottom at the line's bottom.</summary>
+    Bottom,
+}
+
+/// <summary>
+/// A node placed in the middle of a text: an image in a sentence, a formula, a small control. Created with
+/// <c>UI.InlineObject</c>. In the text it is one character, U+FFFC (OBJECT REPLACEMENT CHARACTER).
+/// </summary>
+/// <remarks>
+/// <para>
+/// The node becomes a child of the text node while the span is in it. It is measured with the width the text is given
+/// and no limit on its height, and takes part in line breaking as one unbreakable piece of its width, which a line may
+/// break before and after (Unicode line breaking class CB). A line holding it grows to fit it, by its
+/// <see cref="Alignment"/>. It moves when the text wraps again, and the text lays out again when the node's size changes
+/// (an image that finishes loading). It is placed in visual order, mirrored with the text in right-to-left lines.
+/// </para>
+/// <para>
+/// To selection it is one character: a caret stop before and after it, selected whole, its highlight its box on the
+/// line (drawn over it, translucent); copied, it gives <see cref="AlternativeText"/>. A press on a node that takes
+/// presses (a button) is that node's. A screen reader finds the node at its place among the text's children, and the
+/// alternative text in place of the object in the text's value. Text effects do not reach it. On a line cut short by a
+/// line limit, an object that does not fit is not shown.
+/// </para>
+/// </remarks>
+public sealed class InlineObjectSpan : TextSpan
+{
+    private InlineAlignment _alignment;
+    private float _baselineOffset;
+
+    /// <summary>Creates an inline object.</summary>
+    /// <param name="node">The node shown; it must have no parent.</param>
+    /// <param name="alternativeText">What the object is copied as and what a screen reader reads in the text.</param>
+    public InlineObjectSpan(Node node, string alternativeText = "")
+        : base(ObjectText, fixedText: true)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ObjectNode = node;
+        AlternativeText = alternativeText ?? "";
+        InlineObjects.Ensure(); // Text without objects carries none of the code that places them.
+    }
+
+    /// <summary>The node shown.</summary>
+    public Node ObjectNode { get; }
+
+    /// <summary>What the object is copied as, and what a screen reader reads in the text's value.</summary>
+    public string AlternativeText { get; }
+
+    /// <summary>Where the node is placed on its line, vertically; <see cref="InlineAlignment.Baseline"/> by default.</summary>
+    public InlineAlignment VerticalAlignment => _alignment;
+
+    /// <summary>How far above where <see cref="InlineAlignment.Baseline"/> puts it the node is raised, in logical pixels.</summary>
+    public float BaselineShift => _baselineOffset;
+
+    /// <summary>The holder node the text places, created when the span first joins a text.</summary>
+    internal InlineObjectNode? Holder { get; set; }
+
+    /// <summary>The size the layout last took for the node, and the baseline it found in it.</summary>
+    internal Size MeasuredSize { get; set; } = new(float.NaN, float.NaN);
+
+    internal float MeasuredBaseline { get; set; }
+
+    /// <summary>The text of every inline object: one U+FFFC.</summary>
+    internal const string ObjectText = "\uFFFC";
+
+    /// <summary>Sets where the node is placed on its line, vertically.</summary>
+    public InlineObjectSpan Alignment(InlineAlignment alignment)
+    {
+        if (alignment == _alignment)
+            return this;
+        _alignment = alignment;
+        Owner?.OnSpanFontChanged(this);
+        return this;
+    }
+
+    /// <summary>
+    /// Raises the node above where <see cref="InlineAlignment.Baseline"/> puts it, in logical pixels (negative lowers
+    /// it): for a formula whose own baseline is not at its bottom. Other alignments ignore it.
+    /// </summary>
+    public InlineObjectSpan BaselineOffset(float offset)
+    {
+        if (offset.Equals(_baselineOffset))
+            return this;
+        _baselineOffset = offset;
+        Owner?.OnSpanFontChanged(this);
         return this;
     }
 }

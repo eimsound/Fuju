@@ -98,6 +98,12 @@ internal abstract class TextEffectRanges
     public abstract void PaintRun(PaintContext context, ParagraphLayout paragraph, in VisualRun run, int paragraphStart, Point origin, Color color,
         bool ownColor, in ResolvedRunStyle style, in DecorationSpan decorations);
 
+    /// <summary>
+    /// The opacity the effects give the cluster at a whole-text index now, 1 outside every range: what a span's
+    /// background under it is drawn at.
+    /// </summary>
+    public abstract float OpacityAt(int index, float size, Color color, bool rightToLeft);
+
     /// <summary>The text changed: <paramref name="removed"/> characters at <paramref name="start"/> gave way to <paramref name="inserted"/>.</summary>
     public abstract void OnTextEdited(int start, int removed, int inserted);
 
@@ -407,6 +413,24 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
 
         if (plainHi > plainLo)
             PaintPlain(context, glyphs, plainLo, plainHi, run, origin, color, style, decorations);
+    }
+
+    public override float OpacityAt(int index, float size, Color color, bool rightToLeft)
+    {
+        if (_count == 0 || node.Host is not { } host || host.Clock.ReducesMotion)
+            return 1;
+        int at = Find(index, index + 1);
+        if (at < 0)
+            return 1;
+        ref Range range = ref _ranges[at];
+        if (range.Count < 0)
+            CountRange(ref range);
+        int position = IndexOf(ref range, index);
+        long elapsed = range.Reveal == Pending ? 0 : Math.Max(0, host.Clock.Now.Ticks - range.Reveal);
+        var state = new TextEffectState(color);
+        range.Effect.Apply(new TextEffectContext(new TimeSpan(elapsed), position, range.Count, size, color, rightToLeft), ref state);
+        float opacity = state.Opacity;
+        return opacity > 0 ? Math.Min(opacity, 1) : 0; // NaN too: nothing to draw.
     }
 
     /// <summary>The left edge of the cluster that starts at glyph <paramref name="index"/>, from the run's left; the run's width past its last.</summary>

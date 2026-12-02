@@ -45,6 +45,15 @@ public static partial class UI
         return link;
     }
 
+    /// <summary>
+    /// A node placed in the middle of a text, as one character: an image in a sentence, a formula. See
+    /// <see cref="InlineObjectSpan"/>.
+    /// </summary>
+    /// <param name="node">The node; it must have no parent.</param>
+    /// <param name="alternativeText">What the object is copied as and what a screen reader reads in the text.</param>
+    /// <example><c>Text(Span("Press "), InlineObject(Image("save.png").Width(16).Height(16), "Save"), Span(" to keep it."))</c></example>
+    public static InlineObjectSpan InlineObject(Node node, string alternativeText = "") => new(node, alternativeText);
+
     /// <summary>A single-line text box in Fluent's look, bound two ways to a value.</summary>
     /// <param name="text">The tracked value shown; the field shows it again whenever it changes.</param>
     /// <param name="onChanged">

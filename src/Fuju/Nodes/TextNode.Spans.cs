@@ -170,6 +170,12 @@ public sealed partial class TextNode
                 link.Node = null;
                 links = true;
             }
+            else if (was is InlineObjectSpan { Holder: { } holder })
+            {
+                Detach(holder);
+                _objectCount--;
+                links = true;
+            }
         }
 
         // In with the new list.
@@ -188,7 +194,7 @@ public sealed partial class TextNode
             list[index + j] = now;
             if (now.Owner == this)
             {
-                links |= now is HyperlinkSpan && now.Index != index + j;
+                links |= now is HyperlinkSpan or InlineObjectSpan && now.Index != index + j;
                 continue;
             }
 
@@ -200,6 +206,12 @@ public sealed partial class TextNode
             if (now is HyperlinkSpan link)
             {
                 link.Node = new HyperlinkNode(this, link);
+                links = true;
+            }
+            else if (now is InlineObjectSpan inline)
+            {
+                inline.Holder ??= new InlineObjectNode(inline);
+                _objectCount++;
                 links = true;
             }
         }
@@ -217,6 +229,7 @@ public sealed partial class TextNode
 
         if (links)
             PlaceLinks();
+        _backgrounds = 0;
         _content = null;
         _stylesFrom = Math.Min(_stylesFrom, index);
         _resolveFrom = Math.Min(_resolveFrom, index);
@@ -350,16 +363,19 @@ public sealed partial class TextNode
         _freeSlots[_freeCount++] = id;
     }
 
-    /// <summary>Puts the links' nodes among the children in reading order, between the behaviour's back and front layers.</summary>
+    /// <summary>
+    /// Puts the links' nodes and the inline objects' holders among the children in reading order, between the
+    /// behaviour's back and front layers.
+    /// </summary>
     private void PlaceLinks()
     {
         ReadOnlySpan<Node> children = Children;
         int links = 0;
         for (int i = 0; i < _spanCount; i++)
-            links += _spanList![i] is HyperlinkSpan ? 1 : 0;
+            links += _spanList![i] is HyperlinkSpan or InlineObjectSpan ? 1 : 0;
         int layers = 0;
         for (int i = 0; i < children.Length; i++)
-            layers += children[i] is HyperlinkNode ? 0 : 1;
+            layers += IsSpanNode(children[i]) ? 0 : 1;
         int total = layers + links;
         if (_childScratch.Length < total)
             _childScratch = new Node[Math.Max(total, _childScratch.Length * 2)];
@@ -367,7 +383,7 @@ public sealed partial class TextNode
         int back = 0;
         for (int i = 0; i < children.Length && back < _backLayers; i++)
         {
-            if (children[i] is not HyperlinkNode)
+            if (!IsSpanNode(children[i]))
             {
                 _childScratch[n++] = children[i];
                 back++;
@@ -378,12 +394,14 @@ public sealed partial class TextNode
         {
             if (_spanList![i] is HyperlinkSpan { Node: { } node })
                 _childScratch[n++] = node;
+            else if (_spanList[i] is InlineObjectSpan { Holder: { } holder })
+                _childScratch[n++] = holder;
         }
 
         int skipped = 0;
         for (int i = 0; i < children.Length; i++)
         {
-            if (children[i] is HyperlinkNode)
+            if (IsSpanNode(children[i]))
                 continue;
             if (skipped++ < back)
                 continue;
@@ -393,6 +411,9 @@ public sealed partial class TextNode
         ReplaceChildren(_childScratch.AsSpan(0, n));
         Array.Clear(_childScratch, 0, n);
     }
+
+    /// <summary>Whether a child stands for a span: a link's node or an inline object's holder.</summary>
+    private static bool IsSpanNode(Node child) => child is HyperlinkNode or InlineObjectNode;
 
     /// <summary>Removes the spans, for plain text in their place.</summary>
     private void DetachSpans()
@@ -412,8 +433,15 @@ public sealed partial class TextNode
                 link.Node = null;
                 links = true;
             }
+            else if (span is InlineObjectSpan { Holder: { } holder })
+            {
+                Detach(holder);
+                links = true;
+            }
         }
 
+        _objectCount = 0;
+        _backgrounds = 0;
         _spanList = null;
         _spanCount = 0;
         _spanStarts[0] = 0;
@@ -560,7 +588,14 @@ public sealed partial class TextNode
         {
             TextSpan span = _spanList[i];
             ref ResolvedRunStyle style = ref _styles[span.StyleId];
-            _spanScratch[i] = new StyleSpan(_spanStarts[i], span.Length, style.Font, style.Size, span.StyleId);
+            var styleSpan = new StyleSpan(_spanStarts[i], span.Length, style.Font, style.Size, span.StyleId)
+            {
+                PaddingStart = span.HorizontalPadding,
+                PaddingEnd = span.HorizontalPadding,
+            };
+            if (span is InlineObjectSpan inline)
+                DescribeObject(inline, ref styleSpan);
+            _spanScratch[i] = styleSpan;
         }
 
         _source.SetStyles(new ReadOnlySpan<StyleSpan>(_spanScratch, 0, _spanCount), from);

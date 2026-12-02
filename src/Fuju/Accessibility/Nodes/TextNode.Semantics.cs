@@ -12,7 +12,9 @@ public sealed partial class TextNode
     /// <inheritdoc/>
     protected internal override SemanticRole SemanticRoleHint => SemanticRole.Label;
 
-    internal override string? SemanticText => Content;
+    // An inline object reads as its alternative text; the line-by-line text of a selectable text keeps its U+FFFC, one
+    // character in the layout's indices, and the object's node is an element of its own at its place among the children.
+    internal override string? SemanticText => _objectCount > 0 ? TextIn(0, TextLength) : Content;
 
     internal override SemanticTextSource? SemanticTextLayout =>
         SelectionBehavior is not null ? _semanticSource ??= new SelectableTextSource(this) : null;
@@ -23,7 +25,7 @@ public sealed partial class TextNode
     /// <inheritdoc/>
     protected internal override void DescribeSemantics(SemanticsBuilder semantics)
     {
-        semantics.Value(Content);
+        semantics.Value(SemanticText);
         if (SelectionBehavior is { } selectable)
         {
             semantics.TextSelection(selectable.Anchor, selectable.Caret).Actions(SemanticActions.SetTextSelection);

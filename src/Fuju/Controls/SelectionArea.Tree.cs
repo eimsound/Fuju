@@ -40,10 +40,11 @@ public sealed partial class SelectionArea
 
     /// <summary>
     /// Whether an area does not look into a node: hidden or leaving, excluded (<c>.SelectionArea(false)</c>), an area of
-    /// its own, a control that takes presses, or a list whose rows are such controls (a table's, a tree's).
+    /// its own, a control that takes presses, a list whose rows are such controls (a table's, a tree's), or an inline
+    /// object, which is one character of its text.
     /// </summary>
     internal static bool IsBlocked(Node node) =>
-        !node.IsVisible || node.IsExiting ||
+        !node.IsVisible || node.IsExiting || node is InlineObjectNode ||
         node.SelectionMarker is NodeSelection { Excluded: true } or NodeSelection { Area.IsOfOne: false } ||
         node is ListNode { ItemsTakePresses: true } ||
         TakesPresses(node);
@@ -69,7 +70,7 @@ public sealed partial class SelectionArea
                 }
             }
 
-            if (n != node && (TakesPresses(n) || n is ListNode { ItemsTakePresses: true }))
+            if (n != node && (TakesPresses(n) || n is ListNode { ItemsTakePresses: true } || n is InlineObjectNode))
                 return ofOne;
         }
 

@@ -14,6 +14,30 @@ internal struct StyleSpan
     /// <summary>The caller's index for colour and decorations; the layout only carries it through.</summary>
     public int Style;
 
+    /// <summary>
+    /// Space before the span's first character, in logical pixels, laid out as part of that character's advance; zero
+    /// on a stretch cut from a span that starts earlier (a span across a paragraph break).
+    /// </summary>
+    public float PaddingStart;
+
+    /// <summary>Space after the span's last character, as <see cref="PaddingStart"/>; zero where the span goes on.</summary>
+    public float PaddingEnd;
+
+    /// <summary>
+    /// For an inline object (a stretch of one U+FFFC laid out as a box, not shaped): its alignment plus one
+    /// (<see cref="InlineAlignment"/>); zero for text.
+    /// </summary>
+    public byte Object;
+
+    /// <summary>An inline object's width.</summary>
+    public float ObjectWidth;
+
+    /// <summary>An inline object's height.</summary>
+    public float ObjectHeight;
+
+    /// <summary>For <see cref="InlineAlignment.Baseline"/>: how far below the object's top the text's baseline goes.</summary>
+    public float ObjectBaseline;
+
     public StyleSpan(int start, int length, FontId font, float size, int style)
     {
         Start = start;
@@ -141,6 +165,9 @@ internal struct VisualRun
 
     public bool IsTab;
 
+    /// <summary>Whether the run is an inline object's box: no glyphs, its advance the object's width and padding.</summary>
+    public bool IsObject;
+
     public bool IsEllipsis;
 
     public readonly bool IsRightToLeft => (Level & 1) != 0;
@@ -174,6 +201,9 @@ internal sealed partial class ParagraphLayout
 {
     private const char Tab = '\t';
     private const char EllipsisChar = '\u2026';
+
+    /// <summary>OBJECT REPLACEMENT CHARACTER, which stands for an inline object in the text.</summary>
+    internal const char ObjectChar = '\ufffc';
     private const byte ClusterStartFlag = 1;
 
     /// <summary>
@@ -528,12 +558,15 @@ internal sealed partial class ParagraphLayout
         s_bidi.ResolveParagraph(text, rtl ? BidiParagraphDirection.RightToLeft : BidiParagraphDirection.LeftToRight, levels);
     }
 
-    /// <summary>Whether left-to-right text holds anything that can have another level: right-to-left letters, Arabic digits or bidi controls.</summary>
+    /// <summary>
+    /// Whether left-to-right text holds anything that can have another level: right-to-left letters, Arabic digits or
+    /// bidi controls. U+FFFC (an inline object), a neutral, takes level 0 in such text.
+    /// </summary>
     private static bool NeedsBidi(ReadOnlySpan<char> text)
     {
         foreach (char c in text)
         {
-            if (c >= '\u0590')
+            if (c >= '\u0590' && c != ObjectChar)
                 return true;
         }
 
@@ -617,7 +650,7 @@ internal sealed partial class ParagraphLayout
         if (_itemCount == 0)
             return 0;
         int k = ItemAt(changed);
-        while (k > 0 && (_items[k - 1].Reach > changed || (!_items[k - 1].IsTab && _items[k - 1].End + ShapingContext > changed)))
+        while (k > 0 && (_items[k - 1].Reach > changed || (_items[k - 1].IsShaped && _items[k - 1].End + ShapingContext > changed)))
             k--;
         return k;
     }
@@ -656,9 +689,10 @@ internal sealed partial class ParagraphLayout
 
             byte level = _levels[i];
             bool tab = text[i] == Tab;
+            byte inline = span.Object != 0 && text[i] == ObjectChar ? span.Object : (byte)0;
             int end = i + 1;
             int reach = i + 1;
-            if (!tab)
+            if (!tab && inline == 0)
             {
                 // Scan to one past the longest item, so that whether it is cut depends on nothing beyond that.
                 int scanEnd = Math.Min(spanEnd, i + MaxItemLength + 1);
@@ -674,6 +708,10 @@ internal sealed partial class ParagraphLayout
 
             if (_itemCount == _items.Length)
                 Array.Resize(ref _items, _items.Length * 2);
+
+            // Padding at the span's true ends only, and never on a tab, whose advance is its stop.
+            float padStart = !tab && i == span.Start ? span.PaddingStart : 0;
+            float padEnd = !tab && end == span.Start + span.Length ? span.PaddingEnd : 0;
             _items[_itemCount++] = new Item
             {
                 Start = i,
@@ -684,6 +722,12 @@ internal sealed partial class ParagraphLayout
                 Font = span.Font,
                 Size = span.Size,
                 IsTab = tab,
+                PadStart = padStart,
+                PadEnd = padEnd,
+                Object = inline,
+                Width = inline != 0 ? span.ObjectWidth + padStart + padEnd : 0,
+                ObjectHeight = inline != 0 ? span.ObjectHeight : 0,
+                ObjectBaseline = inline != 0 ? span.ObjectBaseline : 0,
             };
             i = end;
         }
@@ -745,10 +789,33 @@ internal sealed partial class ParagraphLayout
                 continue;
             }
 
+            if (item.Object != 0)
+            {
+                // A box of the width it was given: nothing is shaped, and the shaper never sees its character.
+                item.GlyphCount = 0;
+                if (matching)
+                {
+                    if (item.Width.Equals(old.Width) && item.ObjectHeight.Equals(old.ObjectHeight) && item.ObjectBaseline.Equals(old.ObjectBaseline))
+                    {
+                        stable = item.End;
+                    }
+                    else
+                    {
+                        stable = item.Start;
+                        matching = false;
+                    }
+                }
+
+                continue;
+            }
+
             buffer.Clear();
             textSystem.ShapeRun(text, new ShapingRun(item.Start, item.Length, item.Font, item.Size, item.Level, _language), buffer);
+            float shift = PaddingShift(item.Level, item.PadStart, item.PadEnd);
+            if (shift != 0)
+                ShiftGlyphs(buffer.GlyphsForWriting, shift);
             ReadOnlySpan<ShapedGlyph> glyphs = buffer.Glyphs;
-            item.Width = buffer.RunCount > 0 ? buffer.RunWidths[0] : 0;
+            item.Width = (buffer.RunCount > 0 ? buffer.RunWidths[0] : 0) + item.PadStart + item.PadEnd;
             item.GlyphCount = glyphs.Length;
             if (matching)
             {
@@ -864,7 +931,37 @@ internal sealed partial class ParagraphLayout
             return;
         }
 
-        ComputeAdvances(new ReadOnlySpan<ShapedGlyph>(_glyphs, item.GlyphStart, item.GlyphCount), item.Start, item.Width, advances, flags);
+        if (item.Object != 0)
+        {
+            advances[0] = item.Width;
+            flags[0] = (byte)((flags[0] & InsideGraphemeFlag) | ClusterStartFlag);
+            return;
+        }
+
+        ReadOnlySpan<ShapedGlyph> glyphs = new(_glyphs, item.GlyphStart, item.GlyphCount);
+        ComputeAdvances(glyphs, item.Start, item.Width - item.PadStart - item.PadEnd, advances, flags, PaddingShift(item.Level, item.PadStart, item.PadEnd));
+        AddPadding(advances, item.PadStart, item.PadEnd);
+    }
+
+    /// <summary>
+    /// How far a piece's glyphs are moved right for its padding: the padding on its visual left, which is the padding
+    /// at its start in left-to-right text and at its end in right-to-left text.
+    /// </summary>
+    private static float PaddingShift(byte level, float padStart, float padEnd) => (level & 1) == 0 ? padStart : padEnd;
+
+    private static void ShiftGlyphs(Span<ShapedGlyph> glyphs, float shift)
+    {
+        for (int g = 0; g < glyphs.Length; g++)
+            glyphs[g].X += shift;
+    }
+
+    /// <summary>Lays a piece's padding out as part of its first and last characters' advances.</summary>
+    private static void AddPadding(Span<float> advances, float padStart, float padEnd)
+    {
+        if (advances.IsEmpty)
+            return;
+        advances[0] += padStart;
+        advances[^1] += padEnd;
     }
 
     /// <summary>Puts back the shaped advances and cluster marks of the characters from <paramref name="from"/> to <paramref name="to"/>.</summary>
@@ -915,7 +1012,8 @@ internal sealed partial class ParagraphLayout
     /// <param name="width">The run's advance.</param>
     /// <param name="advances">The advances of the run's characters, written.</param>
     /// <param name="flags">The flags of the run's characters: the grapheme marks are read, the cluster marks written.</param>
-    private static void ComputeAdvances(ReadOnlySpan<ShapedGlyph> glyphs, int start, float width, Span<float> advances, Span<byte> flags)
+    /// <param name="shift">How far the glyphs were moved right for padding, which is taken off their positions here.</param>
+    private static void ComputeAdvances(ReadOnlySpan<ShapedGlyph> glyphs, int start, float width, Span<float> advances, Span<byte> flags, float shift = 0)
     {
         int length = advances.Length;
         advances.Clear();
@@ -944,9 +1042,9 @@ internal sealed partial class ParagraphLayout
             int next = g;
             if (g < glyphs.Length)
             {
-                left = glyphs[g].X;
+                left = glyphs[g].X - shift;
                 while (next < glyphs.Length && glyphs[next].Cluster == cluster)
-                    left = Math.Min(left, glyphs[next++].X);
+                    left = Math.Min(left, glyphs[next++].X - shift);
                 left = Math.Max(left, previous >= 0 ? previousLeft : 0);
             }
 
@@ -1435,9 +1533,108 @@ internal sealed partial class ParagraphLayout
         line.Ascent = ascent;
         line.Descent = descent;
         line.Top = top;
+
+        // The text's part of the line above and below the baseline; inline objects may make either larger.
+        float above = (height - natural) / 2 + ascent;
+        float below = height - above;
+        float boxTop = 0, boxBottom = 0;
+        bool objects = false;
+        for (int r = 0; r < runs.Length; r++)
+        {
+            if (!runs[r].IsObject)
+                continue;
+            objects = true;
+            FitObject(textSystem, _items[ItemAt(runs[r].Start)], ref above, ref below, ref boxTop, ref boxBottom);
+        }
+
+        if (objects)
+        {
+            if (above + below < boxTop)
+                below = boxTop - above;
+            if (above + below < boxBottom)
+                above = boxBottom - below;
+            height = Math.Max(height, above + below);
+        }
+
         line.Height = height;
-        line.Baseline = top + (height - natural) / 2 + ascent;
+        line.Baseline = top + above;
         top += height;
+    }
+
+    /// <summary>
+    /// Makes room on a line for an inline object: one on the baseline or centred extends the space above and below the
+    /// baseline as far as it reaches; one at the line's top or bottom needs the line at least as tall as itself.
+    /// </summary>
+    private static void FitObject(ITextSystem textSystem, in Item item, ref float above, ref float below, ref float boxTop, ref float boxBottom)
+    {
+        float height = item.ObjectHeight;
+        switch ((InlineAlignment)(item.Object - 1))
+        {
+            case InlineAlignment.Center:
+            {
+                float middle = MiddleAboveBaseline(textSystem, item.Font, item.Size);
+                above = Math.Max(above, middle + (height / 2));
+                below = Math.Max(below, (height / 2) - middle);
+                break;
+            }
+
+            case InlineAlignment.Top:
+                boxTop = Math.Max(boxTop, height);
+                break;
+            case InlineAlignment.Bottom:
+                boxBottom = Math.Max(boxBottom, height);
+                break;
+            default:
+                above = Math.Max(above, item.ObjectBaseline);
+                below = Math.Max(below, height - item.ObjectBaseline);
+                break;
+        }
+    }
+
+    /// <summary>The middle of a font's box (ascent and descent) above the baseline, where a centred object's middle goes.</summary>
+    private static float MiddleAboveBaseline(ITextSystem textSystem, FontId font, float size)
+    {
+        FontMetrics metrics = Metrics(textSystem, font, size);
+        return (metrics.Ascent - metrics.Descent) / 2;
+    }
+
+    /// <summary>
+    /// Where an inline object at a character index is drawn: its line, the left edge of its box relative to the line's
+    /// left end (inside its padding), and its top relative to the paragraph's top. False when the object is not shown
+    /// (a line limit or an ellipsis left it out).
+    /// </summary>
+    public bool TryGetObjectBox(ITextSystem textSystem, int index, out int lineIndex, out float x, out float y)
+    {
+        x = y = 0;
+        lineIndex = -1;
+        if (index < 0 || index >= _length || _lineCount == 0)
+            return false;
+        int l = LineOf(index);
+        ref LayoutLine line = ref _lines[l];
+        if (index < line.Start || index >= line.End)
+            return false;
+        ReadOnlySpan<VisualRun> runs = RunsOf(line);
+        for (int r = 0; r < runs.Length; r++)
+        {
+            ref readonly VisualRun run = ref runs[r];
+            if (!run.IsObject || run.Start != index)
+                continue;
+            ref Item item = ref _items[ItemAt(index)];
+            x = run.X + PaddingShift(run.Level, item.PadStart, item.PadEnd);
+            float height = item.ObjectHeight;
+            float baseline = line.Baseline;
+            y = (InlineAlignment)(item.Object - 1) switch
+            {
+                InlineAlignment.Center => baseline - MiddleAboveBaseline(textSystem, item.Font, item.Size) - (height / 2),
+                InlineAlignment.Top => line.Top,
+                InlineAlignment.Bottom => line.Top + line.Height - height,
+                _ => baseline - item.ObjectBaseline,
+            };
+            lineIndex = l;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Adds the part of item <paramref name="k"/> inside a level run as a visual run, at <paramref name="x"/>.</summary>
@@ -1460,9 +1657,10 @@ internal sealed partial class ParagraphLayout
             X = x,
             GlyphStart = _lineGlyphCount,
             IsTab = item.IsTab,
+            IsObject = item.Object != 0,
         };
 
-        if (item.IsTab)
+        if (item.IsTab || item.Object != 0)
         {
             run.Width = _advances[ps];
             AddRun(run);
@@ -1484,13 +1682,22 @@ internal sealed partial class ParagraphLayout
             GlyphBuffer buffer = s_buffer;
             buffer.Clear();
             textSystem.ShapeRun(text, new ShapingRun(ps, pe - ps, item.Font, item.Size, level, _language), buffer);
+
+            // The span's padding where the piece holds its ends, as for the whole item.
+            float padStart = ps == item.Start ? item.PadStart : 0;
+            float padEnd = pe == item.End ? item.PadEnd : 0;
+            float shift = PaddingShift(level, padStart, padEnd);
+            if (shift != 0)
+                ShiftGlyphs(buffer.GlyphsForWriting, shift);
             ReadOnlySpan<ShapedGlyph> glyphs = buffer.Glyphs;
             EnsureGlyphCapacity(ref _lineGlyphs, _lineGlyphCount + glyphs.Length);
             glyphs.CopyTo(_lineGlyphs.AsSpan(_lineGlyphCount));
             _lineGlyphCount += glyphs.Length;
             run.GlyphCount = glyphs.Length;
-            run.Width = buffer.RunCount > 0 ? buffer.RunWidths[0] : 0;
-            ComputeAdvances(glyphs, ps, run.Width, _advances.AsSpan(ps, pe - ps), _flags.AsSpan(ps, pe - ps));
+            float shaped = buffer.RunCount > 0 ? buffer.RunWidths[0] : 0;
+            run.Width = shaped + padStart + padEnd;
+            ComputeAdvances(glyphs, ps, shaped, _advances.AsSpan(ps, pe - ps), _flags.AsSpan(ps, pe - ps), shift);
+            AddPadding(_advances.AsSpan(ps, pe - ps), padStart, padEnd);
 
             // The piece's advances are no longer the item's shaped ones: breaking again puts those back first.
             _lineReshaped = true;
@@ -1773,14 +1980,28 @@ internal sealed partial class ParagraphLayout
         public float Size;
         public int GlyphStart;
         public int GlyphCount;
+        /// <summary>The advance: the shaped glyphs' with the padding, or an inline object's box with its padding.</summary>
         public float Width;
         public bool IsTab;
 
+        /// <summary>The padding before the item's first character and after its last (the span's, where the item holds its ends).</summary>
+        public float PadStart;
+        public float PadEnd;
+
+        /// <summary>For an inline object, its alignment plus one; zero for text (see <see cref="StyleSpan.Object"/>).</summary>
+        public byte Object;
+        public float ObjectHeight;
+        public float ObjectBaseline;
+
         public readonly int End => Start + Length;
+
+        /// <summary>Whether the item is shaped text (not a tab or an inline object), which a shaper reads context around.</summary>
+        public readonly bool IsShaped => !IsTab && Object == 0;
 
         /// <summary>Whether another item starts at the same character with the same level and style, so that the shaper is asked the same of both up to where their texts differ.</summary>
         public readonly bool SameRun(in Item other) =>
-            Start == other.Start && Level == other.Level && Style == other.Style && Font == other.Font && Size.Equals(other.Size) && IsTab == other.IsTab;
+            Start == other.Start && Level == other.Level && Style == other.Style && Font == other.Font && Size.Equals(other.Size) && IsTab == other.IsTab &&
+            PadStart.Equals(other.PadStart) && Object == other.Object;
     }
 
     private struct MetricsEntry

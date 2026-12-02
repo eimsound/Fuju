@@ -244,8 +244,9 @@ public sealed partial class TextNode : Node
         }
     }
 
-    /// <summary>The text from <paramref name="start"/> to <paramref name="end"/> as it is copied.</summary>
-    internal string TextIn(int start, int end) => end > start ? Content.Substring(start, end - start) : "";
+    /// <summary>The text from <paramref name="start"/> to <paramref name="end"/> as it is copied: an inline object as its alternative text.</summary>
+    internal string TextIn(int start, int end) =>
+        end <= start ? "" : _objectCount > 0 ? InlineObjects.Instance!.TextIn(this, start, end) : Content.Substring(start, end - start);
 
     /// <summary>The resolved style of each style index: 0 is the node's own, the others a span's (see <see cref="SpanOfStyle"/>).</summary>
     internal ReadOnlySpan<ResolvedRunStyle> RunStyles => _styles;
@@ -344,6 +345,8 @@ public sealed partial class TextNode : Node
     /// <inheritdoc/>
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
+        if (_objectCount > 0)
+            InlineObjects.Instance!.Measure(this, pass, constraints); // Their sizes first: the text lays them out as boxes.
         TextLayout layout = EnsureLayout(pass.TextSystem);
         bool widthMatters = _wrapping != TextWrapping.NoWrap || _maxLines > 0;
         var parameters = new TextLayoutParams
@@ -518,6 +521,8 @@ public sealed partial class TextNode : Node
             link.SetPosition(new Point(padding.Left + bounds.X, padding.Top + bounds.Y));
         }
 
+        if (_objectCount > 0)
+            InlineObjects.Instance!.Arrange(this, pass, padding);
         _behavior?.Arrange(pass, padding, content);
     }
 
@@ -550,6 +555,10 @@ internal struct ResolvedRunStyle
     public float UnderlineThickness;
     public float StrikethroughOffset;
     public float StrikethroughThickness;
+
+    /// <summary>The font's ascent and descent at the size: the box a span's background fills.</summary>
+    public float Ascent;
+    public float Descent;
     public bool IsLink;
 
     /// <summary>Resolves a style; a span's colour and decorations are read from the span when painting.</summary>
@@ -560,6 +569,8 @@ internal struct ResolvedRunStyle
             return style;
         style.IsLink = span is HyperlinkSpan;
         FontMetrics metrics = textSystem.GetFontMetrics(font, size);
+        style.Ascent = metrics.Ascent;
+        style.Descent = metrics.Descent;
         style.UnderlineOffset = metrics.UnderlineOffset;
         style.UnderlineThickness = metrics.UnderlineThickness;
         style.StrikethroughOffset = metrics.StrikethroughOffset;
