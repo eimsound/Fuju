@@ -133,6 +133,18 @@ not public.
   its characters as dirty. A new kind of piece follows those two rules: an item whose width depends on its line
   sets its advances through a method that marks them dirty, and a line that builds content of its own extends its
   reach as far as that content looks.
+
+  Two kinds of piece need neither, because their widths do not depend on the line. A span's padding
+  (`StyleSpan.PaddingStart`, `PaddingEnd`) is item data: it is added to the advance of the item's first or last
+  character, its glyphs are shifted past the start padding (`PaddingShift`), and `Item.SameRun` compares it, so a
+  changed padding reshapes that item. `StringTextSource.ParagraphStyles` keeps padding only at the span's true ends
+  when a span crosses a paragraph. A tab takes no padding. An inline object (`StyleSpan.Object`) is an item of one
+  U+FFFC with no glyphs and the object's width; it is never shaped, U+FFFC does not make a paragraph need bidi, and
+  `SameRun` compares its size, baseline and alignment. Line breaking treats it as class CB, with a break allowed on
+  both sides. A line with object runs takes its height from the objects as well as its fonts (`FitObject`): one on
+  the baseline or centred extends the space above and below the baseline, one at the top or bottom makes the line at
+  least as tall as itself, and a fixed line height still grows to fit. `TryGetObjectBox` gives where an object is
+  drawn. `TextLayoutEditTests.RandomEditsOfPaddedSpansAndInlineObjectsLayOutAsAFreshLayout` covers both.
 - **What changed.** `TextLayout.ChangedTop` is the top of the first line the last layout built or moved; a layer
   drawn over part of the text, such as the selection, repaints only when this reaches it.
 - **Geometry.** `ParagraphLayout` answers caret positions, hit tests and selection rectangles in visual order with
@@ -173,6 +185,26 @@ not public.
   Tab stops inside selectable text. A link node lives as long as its span is in the node: a kept link keeps its
   focus and hover across span changes, and a removed one leaves the tree. The link nodes are kept among the
   children in reading order, between the selection's glyph layer and its selection layer.
+- **Backgrounds** (`TextSpan.Background`, `CornerRadius`, `Padding`; `src/Fuju/Nodes/TextNode.Backgrounds.cs`). The
+  painter, `SpanBackgrounds`, is created by the first `Background(...)`, so text without backgrounds carries none of
+  it. For each line it takes the first run of each span with a background, asks `GetRangeExtents` for the span's
+  range on that line (one extent per bidi fragment), clips it to the line's content without hanging white space,
+  and fills a rounded quad from the span font's ascent to its descent, within the line. The boxes are drawn before
+  the glyphs, by the node or by its glyph layer when it is selectable, so links and the selection are drawn above
+  them. A colour or radius change repaints only that layer (`OnSpanBackgroundChanged`). During a reveal a box takes
+  the opacity of its span's first character on the line (`TextEffectRanges.OpacityAt`). The Fluent pair for inline
+  code is `FluentColors.InlineCodeBackground` and `InlineCodeForeground` (`FluentTokens.md`, "Inline code").
+- **Inline objects** (`InlineObjectSpan`, `UI.InlineObject`; `src/Fuju/Nodes/TextNode.Objects.cs`). The span's text
+  is one U+FFFC and cannot be changed. Its node is held by an `InlineObjectNode`, a child of the text node kept among
+  the link nodes in reading order. The text measures each holder before it lays out (the text's width, no height
+  limit) and passes the size and baseline (the bottom, or a text node's first baseline) to the layout through its
+  style span; a size change marks that one character edited, so only its paragraph is laid out again from there.
+  Arrange places each holder at `TryGetObjectBox` and hides one whose character a line limit left out
+  (`InlineObjectNode.IsCut`: not drawn, not hit). The holder is never hit itself, and `SelectionArea` treats it as a
+  boundary, as it treats a nested area, so presses inside reach the node. `TextIn`, and with it copying and the
+  semantic value, gives each object's alternative text. The glyph painter skips object runs, and reveal effects do
+  not reach the node. `InlineObjects`, which does the measuring, placing and copying, is created by the first
+  `InlineObjectSpan`.
 
 ## Selection
 

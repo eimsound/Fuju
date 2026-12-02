@@ -39,6 +39,45 @@ public sealed class Answer : Component
 }
 // endsnippet: streaming
 
+// snippet: inline-code
+public sealed class InstallHint : Component
+{
+    private static readonly FontFamily Mono = new("Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono");
+
+    protected override Node Build() =>
+        Text(
+            Span("Run "),
+            Code("dotnet add package Fuju"),
+            Span(" in the project's folder.")
+        ).Wrap();
+
+    // Inline code: a monospaced span on a rounded box, with room on its two ends.
+    private static TextSpan Code(string text) =>
+        Span(text).Font(Mono)
+            .Color(FluentColors.InlineCodeForeground)
+            .Background(FluentColors.InlineCodeBackground)
+            .CornerRadius(4)
+            .Padding(4);
+}
+// endsnippet: inline-code
+
+// snippet: inline-object
+public sealed partial class SaveHint : Component
+{
+    [State] public partial int Undone { get; set; }
+
+    protected override Node Build() =>
+        Text(
+            Span("Press "),
+            InlineObject(Icon(FluentIcons.Save20Regular).Width(16).Height(16), "the Save button")
+                .Alignment(InlineAlignment.Center),
+            Span(" to keep your changes, or "),
+            InlineObject(Button("Undo", () => Undone++), "Undo"),
+            Span(" them.")
+        ).Wrap().Selectable();
+}
+// endsnippet: inline-object
+
 // snippet: selectable
 public sealed class ErrorDetails : Component
 {

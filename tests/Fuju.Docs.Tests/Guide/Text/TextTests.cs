@@ -1,6 +1,8 @@
 using Fuju;
+using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Testing;
+using Fuju.Theming;
 using Fuju.Typography;
 using static Fuju.UI;
 
@@ -159,6 +161,33 @@ public sealed class TextTests
         ui.Tab();          // the new link is a Tab stop
         ui.Press(Key.Enter);
         Assert.AreEqual(1, opened);
+    }
+
+    [TestMethod]
+    public void InlineCodeIsDrawnOnItsOwnRoundedBox()
+    {
+        using var ui = UITest.Mount(() => new InstallHint());
+        TextNode text = ui.Find<TextNode>();
+        TextSpan code = text.Spans[1];
+        Assert.AreEqual(4, code.HorizontalPadding);
+        Assert.AreEqual("Run dotnet add package Fuju in the project's folder.", text.Content);
+
+        Color box = ui.Host.Theme.Get(FluentColors.InlineCodeBackground);
+        Assert.IsTrue(ui.Scene.Quads.ToArray().Any(q => q.Background == box && q.CornerRadii == new CornerRadii(4)), "the code's box is drawn");
+    }
+
+    [TestMethod]
+    public void InlineObjectsSitInTheTextAndCopyAsTheirAlternativeText()
+    {
+        using var ui = UITest.Mount(() => new SaveHint());
+        TextNode text = ui.FindByText("Press ￼ to keep your changes, or ￼ them.");
+        Assert.AreEqual("Press the Save button to keep your changes, or Undo them.", ui.AccessibleElementOf(text)!.Value);
+
+        ui.Click(ui.FindByText("Undo"));
+        Assert.AreEqual(1, ui.Find<SaveHint>().Undone, "a button in the text takes its own clicks");
+        ui.Tab();
+        ui.Press(Key.Space);
+        Assert.AreEqual(2, ui.Find<SaveHint>().Undone, "and is a Tab stop");
     }
 
     [TestMethod]

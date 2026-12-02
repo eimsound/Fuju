@@ -228,6 +228,9 @@ A span can set:
 | `.FontSize(size)` | the size |
 | `.Color(Color)`, `.Color(token)`, `.Color(() => ...)` | the colour; the lambda is tracked |
 | `.Underline()`, `.Strikethrough()` | lines at the font's own underline and strikethrough positions |
+| `.Background(Color)`, `.Background(token)`, `.Background(() => ...)` | a box drawn under the span's text; the lambda is tracked |
+| `.CornerRadius(radius)` | the rounding of the background's corners |
+| `.Padding(horizontal)` | room before the span's first character and after its last, taken in layout |
 
 What a span does not set it takes from the text node, which takes it from its ancestors. `Span(() => ...)` and
 `Hyperlink(() => ..., onClick)` take tracked text. A span belongs to one text node. To show the same words in two
@@ -239,6 +242,88 @@ It is a `Tab` stop, and a click, `Enter` or `Space` runs `onClick`. Fuju does no
 handler does whatever the link means.
 
 The text node's `Content` is the spans' texts joined.
+
+### Backgrounds and inline code
+
+A span's background is a box under its text, with the span's padding inside it. Inline code is the usual use, with
+the Fluent tokens made for it:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#inline-code -->
+```csharp
+public sealed class InstallHint : Component
+{
+    private static readonly FontFamily Mono = new("Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono");
+
+    protected override Node Build() =>
+        Text(
+            Span("Run "),
+            Code("dotnet add package Fuju"),
+            Span(" in the project's folder.")
+        ).Wrap();
+
+    // Inline code: a monospaced span on a rounded box, with room on its two ends.
+    private static TextSpan Code(string text) =>
+        Span(text).Font(Mono)
+            .Color(FluentColors.InlineCodeForeground)
+            .Background(FluentColors.InlineCodeBackground)
+            .CornerRadius(4)
+            .Padding(4);
+}
+```
+<!-- endsnippet -->
+
+The box reaches from the span font's ascent above the baseline to its descent below, within the line. A span that
+wraps draws one box per line, and one per stretch where right-to-left text splits it; each box is rounded on all its
+corners. The padding is only at the span's own two ends: at its first and last character in reading order, so not
+at the ends of the lines it wraps across. Hit testing, the caret and selection count the padding as part of the
+character it is next to. White space hanging at a line's end has no box, a tab takes no padding, and a span cut by
+an ellipsis loses its end padding with the text the ellipsis replaced.
+
+The background is drawn under every glyph and link, and the selection is drawn over it. Changing its colour repaints
+the text's glyphs alone. While a reveal effect runs, a box takes the opacity of the first character of its span on
+that line; it does not move with a rise. `FluentColors.InlineCodeBackground` is a subtle fill in light and dark and
+the window colour in high contrast, where `FluentColors.InlineCodeForeground` is the window text colour.
+
+### Inline objects
+
+`InlineObject(node, alternativeText)` places a node in the text, such as an icon, a small image or a button:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#inline-object -->
+```csharp
+public sealed partial class SaveHint : Component
+{
+    [State] public partial int Undone { get; set; }
+
+    protected override Node Build() =>
+        Text(
+            Span("Press "),
+            InlineObject(Icon(FluentIcons.Save20Regular).Width(16).Height(16), "the Save button")
+                .Alignment(InlineAlignment.Center),
+            Span(" to keep your changes, or "),
+            InlineObject(Button("Undo", () => Undone++), "Undo"),
+            Span(" them.")
+        ).Wrap().Selectable();
+}
+```
+<!-- endsnippet -->
+
+The node is one character of the text (U+FFFC in `Content`). It is measured with the text's width and no limit on
+its height, and the line breaks around it as around a word; a line grows to fit it. `.Alignment(...)` places it:
+
+| Value | Where the node goes |
+|---|---|
+| `Baseline` (the default) | its bottom on the baseline; a text node's first baseline on the line's. `.BaselineOffset(pixels)` raises it |
+| `Center` | its middle on the middle of the span font's ascent and descent |
+| `Top`, `Bottom` | at the top or bottom of the line |
+
+In right-to-left text the object takes its place in the reversed order like any character, and `.Padding(...)` works
+on it as on text. The text lays itself out again when the node's size changes, and moves the node when the text
+re-wraps. A line limit or an ellipsis that leaves its character out hides the node, which then takes no input.
+
+A selection takes the object as one character: arrow keys step over it, a double click on it selects it alone, and
+its box is tinted with the selection colour over the node. Copying gives its alternative text, and so does the text's
+value for screen readers. The node itself handles its own input and is a `Tab` stop if it is one; the text's reveal
+effects do not apply to it.
 
 ### Changing the spans
 
@@ -266,7 +351,7 @@ public sealed class Answer : Component
 | Call | What it does |
 |---|---|
 | `span.Append(text)` | adds to the span's text, without building the whole string |
-| `span.Text = text` | replaces the span's text; the change is found by comparing the old text with the new |
+| `span.Text = text` | replaces the span's text; the change is found by comparing the old text with the new. An inline object's text cannot change |
 | `node.AppendSpan(span)` | adds a span at the end |
 | `node.InsertSpans(index, spans...)`, `node.RemoveSpans(index, count)` | add spans before `index`, or remove `count` from `index` on |
 | `node.ReplaceSpans(index, count, spans...)` | replaces `count` spans from `index` on; the other calls are this one |
@@ -767,7 +852,8 @@ In tests, `Fuju.Testing` uses a text system with fixed metrics, the same on ever
 same face. Tests therefore check layout, not fonts.
 
 Every application that shows text carries the bidirectional algorithm. Line breaking, rich text, links and selection are only in an
-application that calls `.Wrap()`, spans, links, `.Selectable()` or `.SelectionArea()`.
+application that calls `.Wrap()`, spans, links, `.Selectable()` or `.SelectionArea()`. Span backgrounds and inline
+objects are only in an application that sets a background or makes an inline object.
 
 ## What text does not do
 
