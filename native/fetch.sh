@@ -44,7 +44,8 @@ crate_source() {
     [ -d "$dir" ] && return 0
     file=$tp/$name-$version.crate
     [ -f "$file" ] || curl -sSfL -A "fuju-native-fetch" -o "$file" "https://static.crates.io/crates/$name/$name-$version.crate"
-    actual=$(shasum -a 256 "$file" | cut -d' ' -f1)
+    if command -v shasum >/dev/null; then actual=$(shasum -a 256 "$file"); else actual=$(sha256sum "$file"); fi
+    actual=${actual%% *}
     [ "$actual" = "$sum" ] || { rm -f "$file"; die "$name $version: sha256 $actual, expected $sum"; }
     tar -xzf "$file" -C "$tp"
     rm -f "$file"
