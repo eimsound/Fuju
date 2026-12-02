@@ -79,9 +79,21 @@ public sealed partial class TextNode : Node
                 return;
             if (_spans is not null)
                 DetachSpans();
-            int removed = _content.Length;
+            string old = _content;
             _content = value;
-            OnTextEdited(0, removed, value.Length);
+            if (_behavior is null)
+            {
+                OnTextEdited(0, old.Length, value.Length);
+                return;
+            }
+
+            // Text with a part in a selection reports only what changed, so that the selection keeps to the text around it.
+            int prefix = old.AsSpan().CommonPrefixLength(value);
+            int most = Math.Min(old.Length, value.Length) - prefix;
+            int suffix = 0;
+            while (suffix < most && old[old.Length - 1 - suffix] == value[value.Length - 1 - suffix])
+                suffix++;
+            OnTextEdited(prefix, old.Length - prefix - suffix, value.Length - prefix - suffix);
         }
     }
 
