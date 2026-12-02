@@ -272,6 +272,127 @@ different behaviour that makes any node an item of a group that a click selects 
 [Basic controls](controls/basic.md#building-your-own)). They share a name because they are related, not because
 they do the same thing.
 
+## Revealing text
+
+`Reveal(start, end, effect)` on a text node plays an effect on a range of its text: new words fade in, rise into
+place, or do whatever an effect of your own says. This is how an answer streamed piece by piece can appear as it
+arrives. The indices are into `Content`, as for a selection.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Reveal.cs#reveal -->
+```csharp
+public sealed class StreamedAnswer : Component
+{
+    private static readonly TextEffect Appear =
+        TextEffects.FadeAndRise(Motion.Milliseconds(250, Easing.FastOutSlowIn), distance: 6, stagger: TimeSpan.FromMilliseconds(10));
+
+    private TextNode _answer = null!;
+
+    protected override Node Build() => _answer = Text("").Wrap().Selectable().TestId("answer");
+
+    // Called with each piece of the answer as it arrives.
+    public void Append(string piece)
+    {
+        int start = _answer.Content.Length;
+        _answer.Content += piece;
+        _answer.Reveal(start, _answer.Content.Length, Appear);
+    }
+}
+```
+<!-- endsnippet -->
+
+The effect starts at the first frame after the call, or later with a `delay`, and each grapheme cluster (a letter,
+an emoji, a letter with its accents) is drawn as the effect says until the effect's time is up. Then the range is
+dropped and the text is drawn as it always is. Only the drawing moves: clicks, the caret, the selection's highlight and
+links stay where the text is laid out. A link or selected text keeps its own colour and takes the effect's opacity,
+movement and scale; an underline or a strikethrough follows its letters.
+
+Two effects are built in, each made from a `Motion` and the distances you choose:
+
+| Effect | What each cluster does |
+|---|---|
+| `TextEffects.Fade(motion, stagger)` | fades in from transparent |
+| `TextEffects.FadeAndRise(motion, distance, stagger)` | fades in and rises into place from `distance` pixels below |
+
+With a `stagger`, each cluster starts that long after the one before it in reading order: from the right in
+right-to-left text, and on from line to line in text that wraps.
+
+Ranges follow the text. Text inserted before a range moves it, text inserted inside it joins it, and text removed
+from it is dropped with it; text appended after it, as a stream appends, leaves it alone. A range revealed over part
+of an older one takes that part over. Ranges revealed together, side by side with the same effect, are numbered as
+one. `ClearEffects()` shows the final look at once, and `HasActiveEffects` says whether an effect is still running.
+
+### Writing an effect
+
+An effect is a class derived from `TextEffect` with two methods. `GetDuration(count)` says how long a range of
+`count` clusters takes to reach its final look. `Apply` sets one cluster's look from the time since the reveal, the
+cluster's `Index` in its range and the range's `Count`, its font size and its colour. The state arrives as the final
+look (opacity 1, no movement, scale 1, the text's colour), and the effect changes what it animates: `Opacity`,
+`Translation` in pixels, `Scale` about the middle of the cluster on its baseline, and `Color`.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Reveal.cs#custom-effect -->
+```csharp
+// Each cluster drops into place from half its size above, shrinking from 1.4 times its size, one after another.
+public sealed class DropIn : TextEffect
+{
+    private static readonly TimeSpan Each = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan Stagger = TimeSpan.FromMilliseconds(20);
+
+    public override TimeSpan GetDuration(int count) => Each + (Stagger * Math.Max(0, count - 1));
+
+    public override void Apply(in TextEffectContext context, ref TextEffectState state)
+    {
+        TimeSpan mine = context.Elapsed - (Stagger * context.Index);
+        float t = Easing.FastOutSlowIn.Evaluate((float)(mine / Each));
+        state.Opacity = t;
+        state.Scale = 1.4f - (0.4f * t);
+        state.Translation = new Point(0, -0.5f * context.FontSize * (1 - t));
+    }
+}
+```
+<!-- endsnippet -->
+
+`Apply` runs for every cluster of a running range in every frame, so it must depend only on what it is given, and it
+should not allocate. One effect object can serve any number of ranges and text nodes.
+
+The opacity of an effect reaches emoji as it reaches letters, unlike the alpha of the text colour (see
+[Emoji and colour fonts](#emoji-and-colour-fonts)).
+
+### Reduced motion and cost
+
+When the user asks for reduced motion (see [Animation](animation.md#reduced-motion)), revealed text shows its final
+look at once: a running range ends at the next frame, and a range revealed meanwhile never shows its start.
+
+A node asks for frames only while one of its ranges runs, and those frames repaint its text without laying it out
+again. Lines that no range touches are drawn as usual. Revealing at most one range per frame keeps the number of live
+ranges at about the effect's duration divided by the frame interval, however fast the text comes. The fades and
+movements of the built-in effects allocate nothing per frame. An effect that scales draws its glyphs at each size it
+passes through, as a scale animation does.
+
+In a test, the test clock drives effects: `ui.AdvanceTime(...)` moves them on, and `ui.RunAnimations()` returns when
+they have ended (see [Testing animations](animation.md#testing-animations)).
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RevealTests.cs#test-reveal -->
+```csharp
+[TestMethod]
+public void NewTextFadesInAndTheEffectEnds()
+{
+    using var ui = UITest.Mount(() => new StreamedAnswer());
+    Pixel blank = FirstLetter(ui);
+    var answer = ui.FindByTestId<TextNode>("answer");
+
+    ui.Find<StreamedAnswer>().Append("Hello");
+    ui.AdvanceTime(TimeSpan.FromMilliseconds(64));
+    Pixel fading = FirstLetter(ui);
+    Assert.IsTrue(answer.HasActiveEffects);
+
+    ui.RunAnimations(); // Returns when the effect has ended.
+    Pixel shown = FirstLetter(ui);
+    Assert.IsFalse(answer.HasActiveEffects);
+    Assert.IsTrue(fading.R < blank.R && fading.R > shown.R, "part of the way in");
+}
+```
+<!-- endsnippet -->
+
 ## Right-to-left and mixed-direction text
 
 Each paragraph's base direction comes from its first strong character, by the Unicode bidirectional algorithm
@@ -341,7 +462,8 @@ public sealed partial class Reactions : Component
   emoji, in colour; followed by U+FE0E (VARIATION SELECTOR-15) it is drawn as text, an outline in the text colour.
 - **Opacity.** Emoji are drawn at full opacity whatever the alpha of the text colour, as WinUI and Core Text draw
   them. Fluent's text colours are translucent (the primary one is 89 % black, the secondary about 62 %), and following
-  their alpha would wash every emoji out. To fade text and emoji together, use the node's `.Opacity(...)`.
+  their alpha would wash every emoji out. To fade text and emoji together, use the node's `.Opacity(...)`, or a
+  [text effect](#revealing-text), whose opacity reaches emoji as it reaches letters.
 - **Differences between systems** are the fonts'. Segoe UI Emoji has no flags, so on Windows a flag shows as its two
   letters, as it does in Windows' own applications. Colour fonts with several palettes are drawn with their first
   (CPAL palette 0) in light and dark themes alike, which is what Core Text, DirectWrite and the Linux font stack do.

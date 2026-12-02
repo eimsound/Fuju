@@ -234,11 +234,15 @@ public sealed partial class Downloads : Component
 A fade is drawn through an offscreen layer, which has a cost per fading node while it runs; see
 [Opacity](styling.md#opacity). Many list rows fading at once is the case where it shows.
 
+To animate the letters of a text as they appear, one after another, rather than the whole node, reveal a range of it
+with a text effect (see [Revealing text](text.md#revealing-text)).
+
 ## Reduced motion
 
 When the user asks the system for less motion ("Animation effects" off on Windows, "Reduce motion" on macOS, the
 desktop's animation setting on Linux), every animation in Fuju jumps to its end at the next frame: transitions,
-`Animated<T>` values, springs, keyframes, and enter and exit animations, which then appear and disappear at once.
+`Animated<T>` values, springs, keyframes, enter and exit animations, which then appear and disappear at once, and
+text effects, which show the text's final look.
 Code that awaits an animation still continues. `AppTheme.ReducesMotion = true` (or `false`) overrides the system's
 setting for the application; `null`, the default, follows it.
 
