@@ -134,6 +134,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Scroller`](#scroller) | The base of scrolling containers: `Fuju.ScrollViewNode` and the lazy list (`Fuju.ListNode`). It owns the scroll offset and extents, reacts to the wheel, the trackpad and the keyboard, and shows scroll bars. |
 | [`SelectableBehaviour`](#selectablebehaviour) | What a selectable node is, for accessibility and tests: whether it is selected and how to select it. Attached by `.Selectable(...)`, kept in the node's interaction data (`Interaction.Semantics`). |
 | [`SelectionArea`](#selectionarea) | A part of the tree with one text selection across all the text in it (`.SelectionArea()`), or a text node that is a selection of its own (`.Selectable()`): what code and tests use to read, change and copy the selection. |
+| [`SelectionAreaMode`](#selectionareamode) | How a selection area (`.SelectionArea(mode)`) stands to an area around it. |
 | [`SelectionContent`](#selectioncontent) | The content of a selection as it is copied: plain text, built by appending, and other formats by MIME type (`text/html`, `text/markdown`). `SelectionArea.GetContent` fills one; a participant (`ISelectionParticipant.GetContent`) and a container that supplies its own content (`.SelectionContent(...)`) write into it. It can be cleared and filled again. |
 | [`SelectionMode`](#selectionmode) | How many items of a table or a tree can be selected. |
 | [`SelectionMovement`](#selectionmovement) | How far a keyboard movement goes inside a `Fuju.ISelectionParticipant`. |
@@ -2003,6 +2004,7 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static ListNode<T, TKey> Overscan<T, TKey>(this ListNode<T, TKey> node, Func<float> extent)`: Sets how far beyond each end of a list's viewport items are created, in logical pixels.
 - `static ListNode<T, TKey> Overscan<T, TKey>(this ListNode<T, TKey> node, Signal<float> extent)`: Sets how far beyond each end of a list's viewport items are created, in logical pixels.
 - `static ListNode<T, TKey> Overscan<T, TKey>(this ListNode<T, TKey> node, float extent)`: Sets how far beyond each end of a list's viewport items are created, in logical pixels.
+- `static ListNode<T, TKey> SelectionItemContent<T, TKey>(this ListNode<T, TKey> list, Action<T, SelectionContent> content)`: Gives what an item of the list copies as when all of it is selected, its text and other formats, straight from the item's data: `.SelectionText(...)` for an item whose built form supplies formats besides plain text (a `.SelectionContent(...)` provider in its template), so that the copy has them for items out of view too.
 - `static ListNode<T, TKey> SelectionText<T, TKey>(this ListNode<T, TKey> list, Func<T, string> text)`: Gives the text an item of the list copies as when all of it is selected, straight from the item's data, so that copying a selection through items that are not on screen does not build them.
 - `static ListNode<T, TKey> StickyHeaders<T, TKey>(this ListNode<T, TKey> node, Func<T, bool> isHeader)`: Pins the active section header (an item for which `isHeader` returns `true`) at the start edge of the list's viewport while scrolling through its section, clipping scrolled items below it and pushing it out smoothly as the next header arrives. Pass `null` to turn sticky headers off.
 - `static ScrollViewNode ZoomFactor(this ScrollViewNode node, Func<float> factor, Action<float> onChanged)`: Binds the scroll node's zoom factor two ways to reactive state.
@@ -2197,6 +2199,7 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static T ScrollsAcross<T>(this T node, Signal<float> extent)`: Makes a list scroll across its axis too, over content `extent` logical pixels wide (high, for a horizontal list); `Single.NaN` stops it. See `ListNode.ContentCrossExtent`.
 - `static T ScrollsAcross<T>(this T node, float extent)`: Makes a list scroll across its axis too, over content `extent` logical pixels wide (high, for a horizontal list); `Single.NaN` stops it. See `ListNode.ContentCrossExtent`.
 - `static T Selectable<T>(this T node, Func<bool> isSelected, Action select, bool enterSelects)`: Makes the node an item that a click selects and never deselects, as a radio button or a tab: a primary press released over it, or `Space` released while it has focus, calls `select` unless the node is selected already. The node becomes focusable. Ignored while the node or an ancestor is disabled.
+- `static T SelectionArea<T>(this T node, SelectionAreaMode mode)`: Makes the node's subtree a selection area in a given mode: `SelectionAreaMode.Independent` as `.SelectionArea()` does, or `SelectionAreaMode.Joined` for content that is selectable wherever it is put, as a component's is: an area of its own where no area is around it, and part of the area around it where there is one.
 - `static T SelectionArea<T>(this T node, bool enabled)`: Makes the node's subtree a selection area: one selection across all the text in it. The user drags across texts, double-clicks a word, triple-clicks a paragraph (dragging on by words or paragraphs), extends with `Shift` and a click or the movement keys, selects all and copies with the system's keys. With `false`, the subtree is left out of every area around it instead.
 - `static T SelectionContent<T>(this T node, Func<SelectionPart, SelectionContent, bool> provider)`: Supplies the copied content of the part of a selection that lies inside the node, in place of its participants' text joined by line breaks: a Markdown block gives its source, a table its rows as tab-separated lines.
 - `static T SelectionParticipant<T>(this T node, ISelectionParticipant participant)`: Makes the node take part in the selection of the area around it with content of its own: an image, a formula, a chart. The participant answers where a point falls, where a range is, what a range copies as, and draws its own highlight when told its part.
@@ -3197,6 +3200,18 @@ A part of the tree with one text selection across all the text in it (`.Selectio
 - `void Clear()`: Selects nothing.
 - `void GetContent(SelectionContent content)`: Appends the selection's content: the selected part of each participant in order (a text's characters, a custom participant's `ISelectionParticipant.GetContent`), with a line break (`\n`) between two participants. A participant with nothing in it (empty text) adds neither. A container with `.SelectionContent(...)` that answers writes the content of its whole part instead.
 - `void SelectAll()`: Selects everything in the area.
+
+
+## SelectionAreaMode
+
+`enum SelectionAreaMode`
+
+How a selection area (`.SelectionArea(mode)`) stands to an area around it.
+
+**Fields**
+
+- `Independent`: An area of its own wherever it is: the selection of an area around it passes over it.
+- `Joined`: An area of its own where none is around it; inside another area, part of that area.
 
 
 ## SelectionContent
