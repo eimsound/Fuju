@@ -29,9 +29,8 @@ namespace Fuju.Platform;
 /// </para>
 /// <para>
 /// <b>Coordinates</b> are logical pixels from the top-left corner of the window's content, multiplied by
-/// <see cref="CoordinateScale"/>: 1 on macOS, whose accessibility works in points; the window's scale on Windows,
-/// whose UI Automation works in physical pixels of the client area, and on Linux, whose AT-SPI adapter takes physical
-/// pixels too.
+/// <see cref="CoordinateScale"/>, the window's scale: UI Automation on Windows works in physical pixels of the client
+/// area, and AccessKit's adapters on macOS and Linux take physical pixels too.
 /// </para>
 /// </remarks>
 public abstract unsafe class AccessibilityTree

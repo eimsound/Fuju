@@ -41,6 +41,7 @@ internal sealed unsafe partial class MacAccessibility : IPlatformAccessibility
     {
         _window = window;
         _tree = tree;
+        tree.CoordinateScale = window.Scale;
         AddViewMethods();
     }
 
@@ -59,6 +60,9 @@ internal sealed unsafe partial class MacAccessibility : IPlatformAccessibility
         if (events != 0)
             accesskit_macos_queued_events_raise(events);
     }
+
+    /// <summary>The window's scale changed: AccessKit's adapter takes coordinates in pixels of the backing store.</summary>
+    internal void OnScaleChanged(float scale) => _tree.CoordinateScale = scale;
 
     /// <summary>The window became or stopped being the key window of the active application.</summary>
     internal void OnFocusChanged(bool focused)

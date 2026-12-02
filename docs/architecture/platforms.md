@@ -316,7 +316,8 @@ input. A platform without AccessKit (the web, later) reads the same tree through
 
 - **macOS** (`MacAccessibility.cs`): the content view class gets `accessibilityChildren`,
   `accessibilityFocusedUIElement` and `accessibilityHitTest:` when the first window connects; the adapter is created on
-  the first question. Coordinates are points.
+  the first question. Coordinates are pixels of the backing store (`CoordinateScale` is the window's scale), which
+  the adapter turns into points.
 - **Windows** (`Win32Accessibility.cs`): AccessKit's UI Automation adapter must exist before the first
   `WM_GETOBJECT`, so it is created when the window connects; it builds no tree until UI Automation asks for the root.
   Coordinates are physical pixels (`CoordinateScale` is the window's scale).

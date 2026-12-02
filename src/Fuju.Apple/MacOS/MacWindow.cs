@@ -241,6 +241,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         _size = size;
         _scale = scale;
         _pixelSize = pixelSize;
+        _accessibility?.OnScaleChanged(scale);
         _renderer.Resize(pixelSize);
         _events.OnResize(size, scale);
 

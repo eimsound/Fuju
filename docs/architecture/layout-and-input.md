@@ -371,7 +371,7 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   update factory, which turn the tree into AccessKit tree updates (`AccessKit/AccessKitWriter.cs`; only that file knows
   AccessKit's numbering). Without AccessKit (the web's parallel DOM, later): `WindowHost.ReadAccessibility()` returns
   an `AccessibleElement` snapshot, and `Acknowledge()` marks the reported changes delivered. Coordinates are logical
-  pixels from the window's content multiplied by `CoordinateScale` (1 on macOS, the window's scale on Windows); bounds
+  pixels from the window's content multiplied by `CoordinateScale` (the window's scale); bounds
   are relative to the parent element, so a scroll re-sends only the scroll container's direct children. Every member is
   for the UI thread except `RequestActivation`, `Deactivate` and the AccessKit callbacks marked as callable from any
   thread, which post to it.
