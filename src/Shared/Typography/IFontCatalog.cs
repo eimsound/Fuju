@@ -54,4 +54,16 @@ internal interface IFontCatalog : IDisposable
 
     /// <summary>The ordered fallback list for a family, weight, slant and language.</summary>
     IFallbackList Sort(string family, int weight, bool italic, string? language, bool colour);
+
+    /// <summary>Opens the font face identified by <paramref name="path"/> and <paramref name="index"/>.</summary>
+    FontFace? OpenFace(string path, int index) => FontFace.Open(path, index);
+}
+
+/// <summary>
+/// A font catalog that indexes application-provided fonts added through <see cref="Fuju.Typography.ITextSystem.AddFont"/>.
+/// </summary>
+internal interface IMutableFontCatalog : IFontCatalog
+{
+    /// <summary>Notifies the catalog that an in-memory face was opened by <see cref="HarfRustTextSystem.AddFont"/>.</summary>
+    void OnFontAdded(FontFaceInfo info, string path, FontFace face);
 }

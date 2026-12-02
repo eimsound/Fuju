@@ -66,6 +66,18 @@ public abstract unsafe class AccessibilityTree
     /// </summary>
     public abstract int Acknowledge();
 
+    /// <summary>
+    /// Reads a snapshot of the window's semantic tree, activating it if it is not active yet. Returns <see langword="null"/>
+    /// if the window has no root node yet or the tree has been disposed. UI thread.
+    /// </summary>
+    public abstract AccessibleElement? ReadRoot();
+
+    /// <summary>
+    /// The identifier (<see cref="AccessibleElement.Id"/>) of the element that currently has keyboard focus, or
+    /// <c>0</c> if there is none. UI thread.
+    /// </summary>
+    public abstract ulong FocusedElementId { get; }
+
     // ---- AccessKit ----
 
     /// <summary>The user data to pass with the callbacks below: a handle to this tree, valid until the window closes.</summary>

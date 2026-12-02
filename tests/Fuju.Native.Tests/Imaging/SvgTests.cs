@@ -2,6 +2,7 @@ using Fuju.Graphics;
 using Fuju.Imaging;
 using Fuju.Imaging.Svg;
 using Fuju.Tests.Fakes;
+using Fuju.Tests.TestFonts;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Imaging;
@@ -167,5 +168,32 @@ public sealed class SvgTests
             Assert.IsTrue(ui.Window.FrameAtSameTime());
             CollectionAssert.AreEqual(retained, ui.Scene.PolySprites.ToArray(), "step " + step);
         }
+    }
+
+    [TestMethod]
+    public void AddFontDataLoadsInMemoryFontForSvgTextRendering()
+    {
+        Assert.ThrowsExactly<ArgumentException>(() => SvgFontFamilies.AddFontData([]));
+
+        byte[] customFont = TestFontBuilder.Face("FujuCustomSvgTestFont");
+        SvgFontFamilies.AddFontData(customFont);
+        SvgFontFamilies.AddFontData(customFont); // Duplicate payload is ignored safely.
+
+        byte[] svg = System.Text.Encoding.UTF8.GetBytes(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="24" viewBox="0 0 64 24"><text x="2" y="18" font-family="FujuCustomSvgTestFont" font-size="16" fill="#00ff00">AB</text></svg>""");
+        byte[] pixels = SvgRasterizer.Render(svg, 64, 24, monochrome: false, out Size size);
+        Assert.AreEqual(new Size(64, 24), size);
+
+        bool hasGreenPixel = false;
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            if (pixels[i + 1] > 0 && pixels[i + 3] > 0)
+            {
+                hasGreenPixel = true;
+                break;
+            }
+        }
+
+        Assert.IsTrue(hasGreenPixel, "Expected resvg to render glyphs from the in-memory font registered via AddFontData.");
     }
 }

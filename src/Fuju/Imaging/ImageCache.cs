@@ -407,12 +407,14 @@ internal sealed class ImageEntry(ImageSource source, int scale)
         var work = new SharedWork<ImageEntry>();
         _info = work;
         CancellationToken token = work.Token;
-        Task<(SourceInfo Info, EncodedImage Encoded)> task = Task.Run(async () =>
-        {
-            EncodedImage encoded = await source.Data.ReadAsync(scale, token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            return (source.ReadInfo(encoded.Data.Span, platform), encoded);
-        }, token);
+        Task<(SourceInfo Info, EncodedImage Encoded)> task = source.UsesAsyncDecoder(platform)
+            ? ReadInfoCoreAsync(source, scale, platform, token)
+            : Task.Run(async () =>
+            {
+                EncodedImage encoded = await source.Data.ReadAsync(scale, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                return (source.ReadInfo(encoded.Data.Span, platform), encoded);
+            }, token);
         work.Complete(task, t =>
         {
             if (_info == work)
@@ -498,14 +500,16 @@ internal sealed class ImageEntry(ImageSource source, int scale)
         CancellationToken token = work.Token;
         ReadOnlyMemory<byte> encoded = _encoded;
         PixelSize desired = size == PixelSize && !IsVector ? default : size;
-        Task<DecodedImage> task = Task.Run(async () =>
-        {
-            ReadOnlyMemory<byte> data = encoded;
-            if (data.IsEmpty)
-                data = (await source.Data.ReadAsync(scale, token).ConfigureAwait(false)).Data;
-            token.ThrowIfCancellationRequested();
-            return source.Decode(data.Span, desired, monochrome, platform, token);
-        }, token);
+        Task<DecodedImage> task = source.UsesAsyncDecoder(platform)
+            ? LoadRenditionCoreAsync(source, scale, encoded, desired, monochrome, platform, token)
+            : Task.Run(async () =>
+            {
+                ReadOnlyMemory<byte> data = encoded;
+                if (data.IsEmpty)
+                    data = (await source.Data.ReadAsync(scale, token).ConfigureAwait(false)).Data;
+                token.ThrowIfCancellationRequested();
+                return source.Decode(data.Span, desired, monochrome, platform, token);
+            }, token);
         work.Complete(task, t =>
         {
             _pending.Remove(work);
@@ -533,6 +537,25 @@ internal sealed class ImageEntry(ImageSource source, int scale)
     }
 
     public void Remove(ImageRendition rendition) => _renditions.Remove(rendition);
+
+    private static async Task<(SourceInfo Info, EncodedImage Encoded)> ReadInfoCoreAsync(
+        ImageSource source, int scale, IPlatform? platform, CancellationToken token)
+    {
+        EncodedImage encoded = await source.Data.ReadAsync(scale, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        SourceInfo info = await source.ReadInfoAsync(encoded.Data, platform, token).ConfigureAwait(false);
+        return (info, encoded);
+    }
+
+    private static async Task<DecodedImage> LoadRenditionCoreAsync(
+        ImageSource source, int scale, ReadOnlyMemory<byte> encoded, PixelSize desired, bool monochrome, IPlatform? platform, CancellationToken token)
+    {
+        ReadOnlyMemory<byte> data = encoded;
+        if (data.IsEmpty)
+            data = (await source.Data.ReadAsync(scale, token).ConfigureAwait(false)).Data;
+        token.ThrowIfCancellationRequested();
+        return await source.DecodeAsync(data, desired, monochrome, platform, token).ConfigureAwait(false);
+    }
 }
 
 /// <summary>One decoded size of a source: a bitmap per frame.</summary>
@@ -609,16 +632,18 @@ internal sealed class SharedWork<T>
         }
 
         Interlocked.Increment(ref _waiters);
-        using CancellationTokenRegistration registration = token.UnsafeRegister(static (state, _) => ((SharedWork<T>)state!).Leave(), this);
+        CancellationTokenRegistration registration = token.UnsafeRegister(static (state, _) => ((SharedWork<T>)state!).Leave(), this);
         try
         {
             return await _result.Task.WaitAsync(token);
         }
         finally
         {
-            // A cancelled request has left already, through the registration.
-            if (!token.IsCancellationRequested)
-                Interlocked.Decrement(ref _waiters);
+            // If the callback has not run yet (normal completion, or WaitAsync inlined synchronously in the same
+            // ScopeContext before LIFO cancellation reached registration), Unregister claims it so Leave runs once.
+            if (registration.Unregister())
+                Leave();
+            registration.Dispose();
         }
     }
 

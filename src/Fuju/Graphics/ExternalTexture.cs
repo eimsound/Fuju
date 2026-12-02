@@ -104,6 +104,12 @@ public enum ExternalTextureKind : byte
 
     /// <summary>Synthetic external texture handle accepted by headless software/test renderers.</summary>
     SoftwarePixels = 4,
+
+    /// <summary>
+    /// Browser external visual source (such as <c>HTMLVideoElement</c>, <c>VideoFrame</c>, or <c>HTMLCanvasElement</c>)
+    /// identified by an integer handle registered with the web host's external image table.
+    /// </summary>
+    BrowserExternalImage = 5,
 }
 
 /// <summary>Pixel layout of an imported external GPU texture.</summary>

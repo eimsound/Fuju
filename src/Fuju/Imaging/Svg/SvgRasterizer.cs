@@ -15,7 +15,36 @@ internal static unsafe class SvgRasterizer
 {
     private static readonly Lock s_lock = new();
     private static nint s_plain;
-    private static nint s_fonts;
+    private static FontOptionsEntry? s_fonts;
+
+    private sealed class FontOptionsEntry(nint handle, int svgFontVersion, int loadedFontCount)
+    {
+        public readonly nint Handle = handle;
+        public readonly int SvgFontVersion = svgFontVersion;
+        public readonly int LoadedFontCount = loadedFontCount;
+        private int _refs = 1; // Cache owns one reference; retired entries drop it after replacement.
+
+        public bool Matches(int svgFontVersion, int loadedFontCount) =>
+            SvgFontVersion == svgFontVersion && LoadedFontCount == loadedFontCount;
+
+        public bool TryAcquire()
+        {
+            while (true)
+            {
+                int current = Volatile.Read(ref _refs);
+                if (current <= 0)
+                    return false;
+                if (Interlocked.CompareExchange(ref _refs, current + 1, current) == current)
+                    return true;
+            }
+        }
+
+        public void Release()
+        {
+            if (Interlocked.Decrement(ref _refs) == 0)
+                Resvg.OptionsDestroy(Handle);
+        }
+    }
 
     /// <summary>The document's size in its own units (CSS pixels): its width and height, or its view box.</summary>
     /// <exception cref="ImageDecodeException">The data is not an SVG document resvg reads.</exception>
@@ -75,11 +104,19 @@ internal static unsafe class SvgRasterizer
     {
         if (svg.IsEmpty)
             throw new ImageDecodeException("The SVG document is empty.");
-        nint options = Options(HasText(svg));
+        nint options = AcquireOptions(HasText(svg), out FontOptionsEntry? lease);
         nint tree;
         int status;
-        fixed (byte* data = svg)
-            status = Resvg.ParseTreeFromData(data, (nuint)svg.Length, options, &tree);
+        try
+        {
+            fixed (byte* data = svg)
+                status = Resvg.ParseTreeFromData(data, (nuint)svg.Length, options, &tree);
+        }
+        finally
+        {
+            lease?.Release();
+        }
+
         if (status != Resvg.Ok || tree == 0)
             throw new ImageDecodeException(StatusMessage(status));
         return tree;
@@ -109,29 +146,74 @@ internal static unsafe class SvgRasterizer
             set(options, p);
     }
 
-    private static nint Options(bool fonts)
+    private static void LoadFontDataList(nint options, byte[][] fonts)
     {
-        nint options = fonts ? Volatile.Read(ref s_fonts) : Volatile.Read(ref s_plain);
-        if (options != 0)
-            return options;
+        foreach (byte[] font in fonts)
+        {
+            if (font.Length == 0)
+                continue;
+            fixed (byte* p = font)
+                Resvg.OptionsLoadFontData(options, p, (nuint)font.Length);
+        }
+    }
+
+    private static nint AcquireOptions(bool fonts, out FontOptionsEntry? lease)
+    {
+        if (!fonts)
+        {
+            lease = null;
+            nint plain = Volatile.Read(ref s_plain);
+            if (plain != 0)
+                return plain;
+            lock (s_lock)
+            {
+                if (s_plain == 0)
+                    Volatile.Write(ref s_plain, Resvg.OptionsCreate());
+                return s_plain;
+            }
+        }
+
+        (byte[][] svgFonts, int svgVersion) = SvgFontFamilies.Snapshot();
+        (byte[][] loadedFonts, int loadedCount) = Typography.LoadedFonts.Snapshot();
+        FontOptionsEntry? current = Volatile.Read(ref s_fonts);
+        if (current is not null && current.Matches(svgVersion, loadedCount) && current.TryAcquire())
+        {
+            lease = current;
+            return current.Handle;
+        }
+
+        FontOptionsEntry? retired = null;
+        FontOptionsEntry active;
         lock (s_lock)
         {
-            ref nint slot = ref fonts ? ref s_fonts : ref s_plain;
-            if (slot == 0)
+            (svgFonts, svgVersion) = SvgFontFamilies.Snapshot();
+            (loadedFonts, loadedCount) = Typography.LoadedFonts.Snapshot();
+            current = s_fonts;
+            if (current is not null && current.Matches(svgVersion, loadedCount) && current.TryAcquire())
             {
-                nint created = Resvg.OptionsCreate();
-                if (fonts)
-                {
-                    Resvg.OptionsLoadSystemFonts(created);
-                    SetFamily(created, SvgFontFamilies.SansSerif, &Resvg.OptionsSetSansSerifFamily);
-                    SetFamily(created, SvgFontFamilies.SansSerif, &Resvg.OptionsSetFontFamily);
-                    SetFamily(created, SvgFontFamilies.Serif, &Resvg.OptionsSetSerifFamily);
-                    SetFamily(created, SvgFontFamilies.Monospace, &Resvg.OptionsSetMonospaceFamily);
-                }
-                Volatile.Write(ref slot, created);
+                lease = current;
+                return current.Handle;
             }
 
-            return slot;
+            nint created = Resvg.OptionsCreate();
+            if (!OperatingSystem.IsBrowser())
+                Resvg.OptionsLoadSystemFonts(created);
+            LoadFontDataList(created, svgFonts);
+            LoadFontDataList(created, loadedFonts);
+            SetFamily(created, SvgFontFamilies.SansSerif, &Resvg.OptionsSetSansSerifFamily);
+            SetFamily(created, SvgFontFamilies.SansSerif, &Resvg.OptionsSetFontFamily);
+            SetFamily(created, SvgFontFamilies.Serif, &Resvg.OptionsSetSerifFamily);
+            SetFamily(created, SvgFontFamilies.Monospace, &Resvg.OptionsSetMonospaceFamily);
+
+            active = new FontOptionsEntry(created, svgVersion, loadedCount);
+            if (!active.TryAcquire())
+                throw new InvalidOperationException("Newly created SVG options entry could not be acquired.");
+            retired = current;
+            Volatile.Write(ref s_fonts, active);
         }
+
+        retired?.Release();
+        lease = active;
+        return active.Handle;
     }
 }

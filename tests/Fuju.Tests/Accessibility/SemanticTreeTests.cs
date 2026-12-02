@@ -547,4 +547,22 @@ public sealed class SemanticTreeTests
     /// <summary>Consumes the pending changes as the platform would, without AccessKit (the native tests write real updates).</summary>
     private static int AccessKitUpdate(SemanticTree tree) => tree.TakeUpdate(false, []).Length;
 
+    [TestMethod]
+    public void ReadRootAndFocusedElementIdReflectActiveTreeAndFocusChanges()
+    {
+        using var h = Harness.Open(() => Column(Button("First"), Button("Second")));
+        Fuju.Platform.AccessibilityTree tree = h.Host.Semantics!;
+        Assert.IsFalse(tree.IsActive);
+
+        AccessibleElement? root = tree.ReadRoot();
+        Assert.IsTrue(tree.IsActive);
+        Assert.IsNotNull(root);
+        Assert.AreEqual(SemanticRole.Window, root.Role);
+        Assert.AreEqual(root.Id, tree.FocusedElementId);
+
+        AccessibleElement second = root.DescendantsAndSelf().Single(e => e.Role == SemanticRole.Button && e.Name == "Second");
+        Assert.IsTrue(tree.Perform(second.Id, new SemanticActionRequest(SemanticAction.Focus)));
+        Settle(h);
+        Assert.AreEqual(second.Id, tree.FocusedElementId);
+    }
 }

@@ -33,6 +33,7 @@
     <Compile Include="../Fuju.Tests/Fakes/*.cs" Link="Fakes/%(Filename)%(Extension)" />
     <Compile Include="../Fuju.Tests/Async/TestFixture.cs" Link="Fakes/TestFixture.cs" />
     <Compile Include="../Fuju.Tests/Imaging/PngTestSupport.cs" Link="Fakes/PngTestSupport.cs" />
+    <Compile Include="../Shared/TestFonts/TestFontBuilder.cs" Link="Fakes/TestFontBuilder.cs" />
   </ItemGroup>
 
   <!-- The decoder corpus and resvg's tests, copied next to the tests (data/), where PngTestSupport finds them. -->

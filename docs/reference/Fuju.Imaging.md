@@ -86,10 +86,16 @@ What happens to a frame's rectangle after the frame has shown, before the next i
 
 Turns encoded raster images (PNG, JPEG and whatever else the platform reads) into pixels the framework can draw. Each platform supplies one as `IPlatform.ImageDecoder`: the system's own decoder where there is one (ImageIO on macOS, WIC on Windows), `Imaging.NativeImageDecoder` on Linux, the browser's on the web. Every platform must decode PNG and JPEG.
 
+**Properties**
+
+- `bool IsAsynchronous { get; }`: Whether this decoder executes asynchronously via `IImageDecoder.ReadInfoAsync` and `IImageDecoder.DecodeAsync` rather than blocking on a background worker thread.
+
 **Methods**
 
 - `DecodedImage Decode(ReadOnlySpan<byte> data, PixelSize desiredSize, CancellationToken cancellationToken)`: Decodes an image at a requested size. Called on a thread-pool thread.
 - `ImageInfo ReadInfo(ReadOnlySpan<byte> data)`: Reads an image's header: its upright size and whether it is animated. Called on a thread-pool thread.
+- `ValueTask<DecodedImage> DecodeAsync(ReadOnlyMemory<byte> data, PixelSize desiredSize, CancellationToken cancellationToken)`: Decodes an image asynchronously at a requested size.
+- `ValueTask<ImageInfo> ReadInfoAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)`: Reads an image's header asynchronously: its upright size and whether it is animated.
 
 
 ## ImageCache
@@ -229,6 +235,10 @@ The families SVG text uses for CSS's generic names (`sans-serif`, `serif`, `mono
 - `static string Monospace { get; set; }`: The family for `monospace`.
 - `static string SansSerif { get; set; }`: The family for `sans-serif`, and for text that names no family.
 - `static string Serif { get; set; }`: The family for `serif`.
+
+**Methods**
+
+- `static void AddFontData(ReadOnlySpan<byte> data)`: Registers an in-memory font file (TrueType, OpenType, or collection) so SVG text rendering can resolve families from it.
 
 
 ## SvgSource

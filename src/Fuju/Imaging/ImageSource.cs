@@ -72,11 +72,32 @@ public abstract class ImageSource : IEquatable<ImageSource>
     /// <summary>Reads the header: the upright size in pixels and whether the image is animated. Off the UI thread.</summary>
     internal abstract SourceInfo ReadInfo(ReadOnlySpan<byte> data, IPlatform? platform);
 
+    /// <summary>Whether this source decodes asynchronously via <see cref="ReadInfoAsync"/> and <see cref="DecodeAsync"/>.</summary>
+    internal virtual bool UsesAsyncDecoder(IPlatform? platform) => false;
+
+    /// <summary>Reads the header asynchronously: the upright size in pixels and whether the image is animated.</summary>
+    internal virtual ValueTask<SourceInfo> ReadInfoAsync(ReadOnlyMemory<byte> data, IPlatform? platform, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return new ValueTask<SourceInfo>(ReadInfo(data.Span, platform));
+    }
+
     /// <summary>
     /// Decodes or rasterises at <paramref name="desired"/> pixels (a raster image at the size covering it, an SVG document
     /// at exactly that size). Off the UI thread.
     /// </summary>
     internal abstract DecodedImage Decode(ReadOnlySpan<byte> data, PixelSize desired, bool monochrome, IPlatform? platform, CancellationToken token);
+
+    /// <summary>
+    /// Decodes or rasterises asynchronously at <paramref name="desired"/> pixels (a raster image at the size covering it,
+    /// an SVG document at exactly that size).
+    /// </summary>
+    internal virtual ValueTask<DecodedImage> DecodeAsync(
+        ReadOnlyMemory<byte> data, PixelSize desired, bool monochrome, IPlatform? platform, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return new ValueTask<DecodedImage>(Decode(data.Span, desired, monochrome, platform, token));
+    }
 
     /// <summary>Whether the image is drawn from a vector source and rasterised at exactly the size shown.</summary>
     internal abstract bool IsVector { get; }
@@ -115,17 +136,31 @@ internal sealed class RasterSource(ImageData data) : ImageSource(data)
 {
     internal override bool IsVector => false;
 
-    internal override SourceInfo ReadInfo(ReadOnlySpan<byte> data, IPlatform? platform)
+    internal override bool UsesAsyncDecoder(IPlatform? platform) =>
+        platform?.ImageDecoder is { IsAsynchronous: true };
+
+    internal override SourceInfo ReadInfo(ReadOnlySpan<byte> data, IPlatform? platform) =>
+        ValidateInfo(DecoderOf(platform).ReadInfo(data));
+
+    internal override async ValueTask<SourceInfo> ReadInfoAsync(ReadOnlyMemory<byte> data, IPlatform? platform, CancellationToken token) =>
+        ValidateInfo(await DecoderOf(platform).ReadInfoAsync(data, token).ConfigureAwait(false));
+
+    internal override DecodedImage Decode(ReadOnlySpan<byte> data, PixelSize desired, bool monochrome, IPlatform? platform, CancellationToken token) =>
+        ApplyMonochrome(DecoderOf(platform).Decode(data, desired, token), monochrome);
+
+    internal override async ValueTask<DecodedImage> DecodeAsync(
+        ReadOnlyMemory<byte> data, PixelSize desired, bool monochrome, IPlatform? platform, CancellationToken token) =>
+        ApplyMonochrome(await DecoderOf(platform).DecodeAsync(data, desired, token).ConfigureAwait(false), monochrome);
+
+    private static SourceInfo ValidateInfo(ImageInfo info)
     {
-        ImageInfo info = DecoderOf(platform).ReadInfo(data);
         if (info.Width <= 0 || info.Height <= 0)
             throw new ImageDecodeException("The image has no size.");
         return new SourceInfo(info.Width, info.Height, info.IsAnimated);
     }
 
-    internal override DecodedImage Decode(ReadOnlySpan<byte> data, PixelSize desired, bool monochrome, IPlatform? platform, CancellationToken token)
+    private static DecodedImage ApplyMonochrome(DecodedImage image, bool monochrome)
     {
-        DecodedImage image = DecoderOf(platform).Decode(data, desired, token);
         if (monochrome)
         {
             foreach (ImageFrame frame in image.Frames)

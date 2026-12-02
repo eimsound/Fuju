@@ -500,6 +500,17 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         return count;
     }
 
+    /// <inheritdoc/>
+    public override AccessibleElement? ReadRoot()
+    {
+        if (!_active)
+            Activate();
+        return _root is { } root ? AccessibleElement.ReadTree(root) : null;
+    }
+
+    /// <inheritdoc/>
+    public override ulong FocusedElementId => FocusId;
+
     /// <summary>The element that has focus: the focused node's in the window or the popup that takes the keyboard, else the window.</summary>
     private SemanticRecord? FocusTarget()
     {

@@ -300,4 +300,86 @@ public sealed class ImageLoadingTests
             platform.Windows[0].Close();
         }
     }
+
+    [TestMethod]
+    public void AnAsynchronousDecoderLoadsAndSupportsMonochromeAndCancellation()
+    {
+        var decoder = new AsyncFakeDecoder { InfoGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var color = new Color(1, 0, 0, 0.5f);
+        ImageSource source = Fake("async-cancel-one", 32, 16, color);
+        var which = new Signal<ImageSource?>(source);
+        ImageNode? node = null;
+        using var ui = Harness.Open(() => Column(node = Image(() => which.Value).Monochrome()), configure: p => p.ImageDecoder = decoder);
+        ui.PumpUntil(() => Volatile.Read(ref decoder.ReadInfoAsyncCalls) == 1);
+        Assert.AreEqual(ImageLoadState.Loading, node!.LoadState);
+
+        // Cancel while ReadInfoAsync is pending and confirm recovery when requested again.
+        which.Value = null;
+        ui.Pump();
+        SpinWait.SpinUntil(() => Volatile.Read(ref decoder.Cancelled) == 1, TimeSpan.FromSeconds(10));
+        Assert.AreEqual(1, Volatile.Read(ref decoder.Cancelled));
+        ui.PumpUntil(() => node.LoadState == ImageLoadState.Empty);
+
+        decoder.InfoGate = null;
+        which.Value = source;
+        ui.PumpUntil(() => node.LoadState == ImageLoadState.Loaded);
+
+        Assert.AreEqual(new Size(32, 16), node.NaturalSize);
+        Assert.IsNotNull(node.ShownRendition);
+        Assert.IsGreaterThanOrEqualTo(2, Volatile.Read(ref decoder.ReadInfoAsyncCalls));
+        Assert.IsGreaterThanOrEqualTo(1, Volatile.Read(ref decoder.DecodeAsyncCalls));
+
+        ReadOnlySpan<byte> pixels = node.ShownRendition!.Frames[0].Pixels;
+        // Monochrome ToCoverage converts pixels to premultiplied white (a, a, a, a).
+        byte a = pixels[3];
+        Assert.IsGreaterThan((byte)0, a);
+        Assert.AreEqual(a, pixels[0]);
+        Assert.AreEqual(a, pixels[1]);
+        Assert.AreEqual(a, pixels[2]);
+    }
+
+    private sealed class AsyncFakeDecoder : IImageDecoder
+    {
+        private readonly FakeImageDecoder _inner = new();
+        public int ReadInfoAsyncCalls;
+        public int DecodeAsyncCalls;
+        public int Cancelled;
+        public TaskCompletionSource? InfoGate;
+
+        public bool IsAsynchronous => true;
+
+        public ImageInfo ReadInfo(ReadOnlySpan<byte> data) =>
+            throw new InvalidOperationException("Sync ReadInfo must not be called when IsAsynchronous is true.");
+
+        public DecodedImage Decode(ReadOnlySpan<byte> data, PixelSize desiredSize, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Sync Decode must not be called when IsAsynchronous is true.");
+
+        public async ValueTask<ImageInfo> ReadInfoAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref ReadInfoAsyncCalls);
+            if (InfoGate is { } gate)
+            {
+                using CancellationTokenRegistration _ = cancellationToken.Register(() =>
+                {
+                    Interlocked.Increment(ref Cancelled);
+                    gate.TrySetCanceled(cancellationToken);
+                });
+                await gate.Task.ConfigureAwait(false);
+            }
+            else
+            {
+                await Task.Yield();
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return _inner.ReadInfo(data.Span);
+        }
+
+        public async ValueTask<DecodedImage> DecodeAsync(ReadOnlyMemory<byte> data, PixelSize desiredSize, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref DecodeAsyncCalls);
+            await Task.Yield();
+            return _inner.Decode(data.Span, desiredSize, cancellationToken);
+        }
+    }
 }

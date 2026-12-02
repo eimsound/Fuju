@@ -30,6 +30,9 @@ internal static unsafe partial class Resvg
     [LibraryImport(Library, EntryPoint = "resvg_options_destroy")]
     public static partial void OptionsDestroy(nint options);
 
+    [LibraryImport(Library, EntryPoint = "resvg_options_load_font_data")]
+    public static partial void OptionsLoadFontData(nint options, byte* data, nuint length);
+
     [LibraryImport(Library, EntryPoint = "resvg_options_load_system_fonts")]
     public static partial void OptionsLoadSystemFonts(nint options);
 

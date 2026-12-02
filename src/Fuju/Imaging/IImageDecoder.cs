@@ -57,6 +57,35 @@ public interface IImageDecoder
     /// <exception cref="ImageDecodeException">The data is not an image this decoder reads, or is damaged.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     DecodedImage Decode(ReadOnlySpan<byte> data, PixelSize desiredSize, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether this decoder executes asynchronously via <see cref="ReadInfoAsync"/> and <see cref="DecodeAsync"/>
+    /// rather than blocking on a background worker thread.
+    /// </summary>
+    bool IsAsynchronous => false;
+
+    /// <summary>Reads an image's header asynchronously: its upright size and whether it is animated.</summary>
+    /// <param name="data">The whole encoded file.</param>
+    /// <param name="cancellationToken">Token monitored for cancellation.</param>
+    /// <exception cref="ImageDecodeException">The data is not an image this decoder reads, or is damaged.</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    ValueTask<ImageInfo> ReadInfoAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ValueTask<ImageInfo>(ReadInfo(data.Span));
+    }
+
+    /// <summary>Decodes an image asynchronously at a requested size.</summary>
+    /// <param name="data">The whole encoded file.</param>
+    /// <param name="desiredSize">
+    /// The size, in pixels of the upright image, the result must cover in both dimensions (see the remarks); a
+    /// zero or negative dimension places no demand on that dimension, and <c>default</c> asks for the full size.
+    /// </param>
+    /// <param name="cancellationToken">Checked between frames and, where the decoder allows, during one.</param>
+    /// <exception cref="ImageDecodeException">The data is not an image this decoder reads, or is damaged.</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    ValueTask<DecodedImage> DecodeAsync(ReadOnlyMemory<byte> data, PixelSize desiredSize, CancellationToken cancellationToken)
+        => new ValueTask<DecodedImage>(Decode(data.Span, desiredSize, cancellationToken));
 }
 
 /// <summary>What an image's header says: its upright size and whether it is animated.</summary>

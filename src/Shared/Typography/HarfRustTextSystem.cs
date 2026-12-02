@@ -102,10 +102,15 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         {
             _faces[FaceKey(path, infos[i].Index)] = opened[i];
             _appFaces[_appFaceCount++] = new AppFace(infos[i], path);
+            (_catalog as IMutableFontCatalog)?.OnFontAdded(infos[i], path, opened[i]);
         }
 
+        if (OperatingSystem.IsBrowser() && infos.Length > 0 && !string.IsNullOrEmpty(infos[0].Family))
+            Fuju.Imaging.SvgFontFamilies.SansSerif ??= infos[0].Family;
         _matchApp ??= MatchApp;
         _byDescriptor.Clear();
+        _chains.Clear();
+        _fallbackByCodePoint.Clear();
     }
 
     /// <inheritdoc/>
@@ -329,7 +334,7 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         string key = FaceKey(path, index);
         if (!_faces.TryGetValue(key, out FontFace? face))
         {
-            face = FontFace.Open(path, index);
+            face = _catalog is not null ? _catalog.OpenFace(path, index) : FontFace.Open(path, index);
             _faces[key] = face;
         }
 

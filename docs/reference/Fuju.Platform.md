@@ -76,9 +76,11 @@ A window's semantic tree as a platform sees it: what the core gives `IPlatformWi
 - `static delegate*<nint, nint> AccessKitActivationHandlerFromAnyThread { get; }`: AccessKit's activation handler for adapters that call it on another thread (Linux): returns null, so that AccessKit waits, and posts the activation; the full tree then comes through `IPlatformAccessibility.TreeChanged`.
 - `static delegate*<nint, nint> AccessKitUpdateFactory { get; }`: The tree-update factory to pass to an adapter's `update_if_active` from `IPlatformAccessibility.TreeChanged`: returns the changes since the last update (the full tree after an activation through `AccessibilityTree.AccessKitActivationHandlerFromAnyThread`). UI thread.
 - `static delegate*<nint, void> AccessKitDeactivationHandler { get; }`: AccessKit's deactivation handler, callable from any thread.
+- `ulong FocusedElementId { get; }`: The identifier (`AccessibleElement.Id`) of the element that currently has keyboard focus, or `0` if there is none. UI thread.
 
 **Methods**
 
+- `abstract AccessibleElement ReadRoot()`: Reads a snapshot of the window's semantic tree, activating it if it is not active yet. Returns `null` if the window has no root node yet or the tree has been disposed. UI thread.
 - `abstract bool Perform(ulong id, ref SemanticActionRequest request)`: Carries out an assistive technology's request for the element `id`; on the UI thread.
 - `abstract int Acknowledge()`: For a platform that reads the tree without AccessKit (through `WindowHost.ReadAccessibility`): marks the changes reported by `IPlatformAccessibility.TreeChanged` as delivered, and returns how many elements changed. A platform that neither takes AccessKit's updates nor calls this loses nothing: the core drops the changes nobody took after each report.
 - `abstract void Activate()`: Builds the tree now, on the UI thread, if it is not active yet.
