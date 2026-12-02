@@ -659,12 +659,16 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string CloseTab { get; init; }`: The accessible name of a tab's close button (`"Close Tab"`).
 - `string Decrease { get; init; }`: The accessible name of a number box's decrement button (`"Decrease"`).
 - `string Delete { get; init; }`: The accessible name of a text box's clear button (`"Delete"`).
+- `string First { get; init; }`: The accessible name of a pager's first-page button (`"First"`).
 - `string Increase { get; init; }`: The accessible name of a number box's increment button (`"Increase"`).
+- `string Last { get; init; }`: The accessible name of a pager's last-page button (`"Last"`).
 - `string Maximize { get; init; }`: The accessible name of a window's maximise button (`"Maximize"`).
 - `string Minimize { get; init; }`: The accessible name of a window's minimise button (`"Minimize"`).
 - `string More { get; init; }`: The accessible name of a command bar overflow button (`"More"`).
 - `string NavigationToggle { get; init; }`: The accessible name of a navigation view's toggle button (`"Toggle navigation"`).
 - `string Next { get; init; }`: The accessible name of a pager's next button (`"Next"`).
+- `string Of { get; init; }`: The word joining the page selector and total page count in `PagerControl` (`"of"`).
+- `string Page { get; init; }`: The label shown before the page selector in `PagerControl` (`"Page"`).
 - `string Previous { get; init; }`: The accessible name of a pager's previous button (`"Previous"`).
 - `string ProgressBusy { get; init; }`: The accessible status description of an indeterminate progress bar or ring (`"Busy"`).
 - `string ProgressError { get; init; }`: The accessible status description of an errored progress bar (`"Error"`).

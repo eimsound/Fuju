@@ -217,7 +217,7 @@ values from the same commit of `microsoft/microsoft-ui-xaml` (`104537a2`):
 
 **Control-family tokens.** Each control defines its own colour tokens (`CheckBoxTokens`, `RadioButtonTokens`,
 `ToggleSwitchTokens`, `SliderTokens`, `ProgressTokens`, `ScrollBarColors`, `HyperlinkButtonStyles`, `ExpanderStyles`,
-`TabViewStyles`) in a static class of its own, so that an application carries only the tokens of the controls it uses.
+`TabViewStyles`, `SelectorBarStyles`, `SplitViewStyles`, `PagerControlStyles`) in a static class of its own, so that an application carries only the tokens of the controls it uses.
 In light and dark a token aliases the global token WinUI's key references (it follows the accent and theme overrides
 of that token); in high contrast it takes the system colour WinUI's high-contrast dictionary gives that key, which
 often differs from the global token's own high-contrast role (`ColorToken.DefineAlias`).
@@ -678,3 +678,12 @@ button yet; its tabs (top corners), expander (top/bottom), dialog (top), drop-do
 (`TextBox`' `DeleteButton` takes the box's whole `CornerRadius`), slider, scroll bars, table and tree (uniform radii, with
 their start-anchored selection pill and focus visual already placed from the direction) need no change.
 `RelativeCornerRadii` is there for the split button and for applications' segmented shapes.
+
+**`SelectorBar`, `SplitView` and `PagerControl`.** `SelectorBarStyles` draws transparent, secondary and tertiary subtle
+item fills (`SubtleFillColor*`) with an `AccentFillColorDefault` bottom selection indicator pill that slides over
+`FluentMotion.ControlNormal`. `SplitViewStyles` styles docked/compact panes with `LayerFillColorDefault` and a 1 px
+`SurfaceStrokeColorDefault` divider border on the content-facing edge (`Insets` Start/End so RTL mirrors it), floating
+overlay panes with `SolidBackgroundFillColorBase`, `SurfaceStrokeColorFlyout` and `FluentElevation.Flyout`, and an
+optional `SmokeFillColorDefault` light-dismiss scrim. `PagerControlStyles` pairs subtle icon navigation buttons with an
+`Auto` threshold (`10` pages) between `ComboBox` and `NumberBox`, or `ButtonPanel` buttons highlighted with
+`AccentFillColorDefault` and `TextOnAccentFillColorPrimary`.

@@ -237,4 +237,76 @@ otherwise the expander keeps it, collapsed at first. Opening slides the content 
 333 ms; closing slides it back over 167 ms and then takes it out of the layout (WinUI's `Expander_themeresources.xaml`).
 It does not open upwards.
 
+## SelectorBar
+
+`SelectorBar(selectedIndex, select, items...)` renders a compact horizontal strip of items with a sliding bottom accent
+indicator pill (`SelectorBarItem(text, icon, isEnabled)`). Unlike `TabView`, it exposes a single `Tab` stop and moves
+between items with the arrow keys, `Home` and `End` (or `Control` + arrow to move focus before selecting).
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#selector-bar -->
+```csharp
+public sealed partial class MediaLibrary : Component
+{
+    [State] public partial int View { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            SelectorBar(() => View, i => View = i,
+                SelectorBarItem("All"),
+                SelectorBarItem("Recent"),
+                SelectorBarItem("Shared")),
+            Text(() => View switch { 0 => "Showing all files", 1 => "Showing recent files", _ => "Showing shared files" }))
+            .Gap(12);
+}
+```
+<!-- endsnippet -->
+
+## SplitView
+
+`SplitView(isPaneOpen, setPaneOpen, pane, content)` places a collapsible pane beside or over its main content.
+`DisplayMode` selects `Overlay`, `Inline`, `CompactOverlay` or `CompactInline`, and `PanePlacement` anchors the pane at
+the `Start` or `End` edge (mirrored automatically in right-to-left layouts). Overlay modes close on `Escape` and on a
+click outside the pane (`DimContentInOverlay` adds a smoke scrim).
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#split-view -->
+```csharp
+public sealed partial class DrawerLayout : Component
+{
+    [State] public partial bool PaneOpen { get; set; }
+
+    protected override Node Build() =>
+        SplitView(
+            () => PaneOpen,
+            v => PaneOpen = v,
+            Column(Text("Navigation pane"), Button("Close", () => PaneOpen = false)).Gap(8).Padding(12),
+            Column(Button("Menu", () => PaneOpen = !PaneOpen), Text("Main workspace")).Gap(8).Padding(12),
+            displayMode: SplitViewDisplayMode.Inline,
+            openPaneLength: 220);
+}
+```
+<!-- endsnippet -->
+
+## PagerControl
+
+`PagerControl(numberOfPages, selectedPageIndex, selectPage)` displays first, previous, next and last navigation buttons
+around a page selector. `DisplayMode` defaults to `Auto` (`ComboBox` up to 10 pages, `NumberBox` above that) and also
+supports a sliding `ButtonPanel` of numbered buttons. Button visibilities can be set to `Visible`, `HiddenOnEdge` or
+`Hidden`.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#pager-control -->
+```csharp
+public sealed partial class SearchResults : Component
+{
+    [State] public partial int PageIndex { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            PagerControl(12, () => PageIndex, i => PageIndex = i,
+                displayMode: PagerControlDisplayMode.ButtonPanel),
+            Text(() => $"Page {PageIndex + 1} of 12"))
+            .Gap(12);
+}
+```
+<!-- endsnippet -->
+
 Next: [popups, menus and dialogs](overlays.md), [tables and trees](data.md).

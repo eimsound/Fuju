@@ -28,3 +28,49 @@ public sealed partial class Options : Component
         Expander("Advanced options", () => CheckBox("Verbose logging", () => Verbose, v => Verbose = v));
 }
 // endsnippet: expander
+
+// snippet: selector-bar
+public sealed partial class MediaLibrary : Component
+{
+    [State] public partial int View { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            SelectorBar(() => View, i => View = i,
+                SelectorBarItem("All"),
+                SelectorBarItem("Recent"),
+                SelectorBarItem("Shared")),
+            Text(() => View switch { 0 => "Showing all files", 1 => "Showing recent files", _ => "Showing shared files" }))
+            .Gap(12);
+}
+// endsnippet: selector-bar
+
+// snippet: split-view
+public sealed partial class DrawerLayout : Component
+{
+    [State] public partial bool PaneOpen { get; set; }
+
+    protected override Node Build() =>
+        SplitView(
+            () => PaneOpen,
+            v => PaneOpen = v,
+            Column(Text("Navigation pane"), Button("Close", () => PaneOpen = false)).Gap(8).Padding(12),
+            Column(Button("Menu", () => PaneOpen = !PaneOpen), Text("Main workspace")).Gap(8).Padding(12),
+            displayMode: SplitViewDisplayMode.Inline,
+            openPaneLength: 220);
+}
+// endsnippet: split-view
+
+// snippet: pager-control
+public sealed partial class SearchResults : Component
+{
+    [State] public partial int PageIndex { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            PagerControl(12, () => PageIndex, i => PageIndex = i,
+                displayMode: PagerControlDisplayMode.ButtonPanel),
+            Text(() => $"Page {PageIndex + 1} of 12"))
+            .Gap(12);
+}
+// endsnippet: pager-control

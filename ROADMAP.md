@@ -38,9 +38,6 @@ WinUI 3 controls not yet in the core or `Fuju.Fluent`:
 
 - **`ListView`.** A list of items in Fluent's item look that selects one or several, invokes and reorders them, built
   on the lazy `List`.
-- **`SelectorBar`.** A row of text items with an indicator under the selected one, switching between a few views.
-- **`SplitView`.** A pane beside the content, shown inline, over it or reduced to icons, opened and closed by the
-  application.
 - **Absolute positioning.** A container that places each child at given coordinates, as WinUI's `Canvas` panel does.
 - **`SemanticZoom`.** Two views of one grouped collection, the items and an index of their groups, switched by a
   pinch, `Control` and the wheel, or a group header.
@@ -48,8 +45,6 @@ WinUI 3 controls not yet in the core or `Fuju.Fluent`:
   below them, as text editing's context menus are.
 - **`AnnotatedScrollBar`.** A vertical scroll bar labelled along its length (letters, dates) that jumps through a long
   collection.
-- **`PagerControl`.** Numbered page navigation: first, previous, next and last buttons around the page number, chosen
-  from a combo box, a number box or a row of buttons.
 - **Tabs torn out into windows.** Dragging a tab out of a `TabView` to open it in a new window.
 
 ## The web

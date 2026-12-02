@@ -71,6 +71,10 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`NumberBoxNode`](#numberboxnode) | A numeric input box: WinUI's `NumberBox`, supporting formatted display, clamping, optional arithmetic expressions, keyboard stepping, mouse-wheel stepping, and inline or compact spin buttons. Made by `FluentUI.NumberBox`. |
 | [`NumberBoxSpinButtonPlacement`](#numberboxspinbuttonplacement) | Where a `Fluent.NumberBoxNode` places its increment and decrement spin buttons. |
 | [`NumberBoxStyles`](#numberboxstyles) | The looks and geometry of a `Fluent.NumberBoxNode`'s spin buttons, from WinUI's `NumberBox_themeresources.xaml`. |
+| [`PagerControlButtonVisibility`](#pagercontrolbuttonvisibility) | When one of a `Fluent.PagerControlNode`'s first, previous, next, or last buttons is shown. |
+| [`PagerControlDisplayMode`](#pagercontroldisplaymode) | How a `Fluent.PagerControlNode` lets the user pick a page number. |
+| [`PagerControlNode`](#pagercontrolnode) | A Fluent 2 pager control made by `FluentUI.PagerControl`: first/previous/next/last navigation buttons paired with a combo box, number box, or numbered button panel (WinUI's `PagerControl`). |
+| [`PagerControlStyles`](#pagercontrolstyles) | The Fluent 2 looks, glyphs, and geometry of `Fluent.PagerControlNode`, from WinUI's `PagerControl_themeresources.xaml`. |
 | [`PersonPictureNode`](#personpicturenode) | A circular user avatar showing a profile picture, fallback initials, or a person silhouette glyph, with an optional `Fluent.InfoBadgeNode` overlaid at the bottom-end corner. Made by `FluentUI.PersonPicture` and its tracked overload. |
 | [`PersonPictureStyles`](#personpicturestyles) | The looks and metrics of `FluentUI.PersonPicture`, following Fluent 2 / WinUI's `PersonPicture_themeresources.xaml`. |
 | [`PipsPagerButtonVisibility`](#pipspagerbuttonvisibility) | When the previous and next navigation buttons of a `Fluent.PipsPagerNode` are shown. |
@@ -85,6 +89,9 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`SegmentedItem`](#segmenteditem) | One segment of `FluentUI.Segmented`: its label, optional icon and enabled condition. |
 | [`SegmentedNode`](#segmentednode) | A Fluent 2 segmented control made by `FluentUI.Segmented`: a pill track of mutually exclusive segments with single-tab-stop roving focus and arrow-key navigation. |
 | [`SegmentedStyles`](#segmentedstyles) | The Fluent 2 looks of `FluentUI.Segmented`. |
+| [`SelectorBarItem`](#selectorbaritem) | One item in a `Fluent.SelectorBarNode`: its label, optional icon, and enabled condition. |
+| [`SelectorBarNode`](#selectorbarnode) | A Fluent 2 selector bar made by `FluentUI.SelectorBar`: a horizontal row of selectable items with an animated bottom selection indicator and single-tab-stop roving keyboard focus (WinUI's `SelectorBar`). |
+| [`SelectorBarStyles`](#selectorbarstyles) | The Fluent 2 looks and geometry of `Fluent.SelectorBarNode`, from WinUI's `SelectorBar_themeresources.xaml` and `SelectorBarItem_themeresources.xaml`. |
 | [`SeparatorNode`](#separatornode) | A separator; see `FluentUI.Separator`. |
 | [`SettingsCardNode`](#settingscardnode) | A Fluent 2 settings row card with an optional leading icon, header, wrapping description, trailing control slot and optional click action with an action icon: WinUI Community Toolkit's `SettingsCard`. Made by `FluentUI.SettingsCard`. |
 | [`SettingsCardStyles`](#settingscardstyles) | The Fluent 2 looks of `FluentUI.SettingsCard` and `FluentUI.SettingsExpander`, matching WinUI Community Toolkit's `SettingsCard` and `SettingsExpander`. |
@@ -94,6 +101,10 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`SliderTokens`](#slidertokens) | The slider's colour tokens. In high contrast each takes the system colour of the `SystemControl*Brush` that WinUI's high-contrast dictionary names, resolved through `generic.xaml` (for example `SystemControlForegroundAccentBrush`, the thumb at rest, is ButtonText). |
 | [`SplitButtonNode`](#splitbuttonnode) | A button split into a primary action (or toggle) half and a secondary drop-down half, separated by a 1 px divider: WinUI's `SplitButton` and `ToggleSplitButton`. Made by `FluentUI.SplitButton` and `FluentUI.ToggleSplitButton`. |
 | [`SplitButtonStyles`](#splitbuttonstyles) | The looks of `FluentUI.SplitButton`, `FluentUI.ToggleSplitButton` and `FluentUI.DropDownButton`, from WinUI's `SplitButton_themeresources.xaml` and `ToggleSplitButton_themeresources.xaml`. |
+| [`SplitViewDisplayMode`](#splitviewdisplaymode) | How a `Fluent.SplitViewNode` shows its pane alongside or over its content. |
+| [`SplitViewNode`](#splitviewnode) | A Fluent 2 split view made by `FluentUI.SplitView`: a collapsible pane beside or over main content with inline, overlay, and compact modes (WinUI's `SplitView`). |
+| [`SplitViewPanePlacement`](#splitviewpaneplacement) | Which edge of a `Fluent.SplitViewNode` the pane sits against, in flow-relative terms. |
+| [`SplitViewStyles`](#splitviewstyles) | The Fluent 2 looks and default geometry of `Fluent.SplitViewNode`, matching WinUI's `SplitView_themeresources.xaml` and `Fluent.NavigationViewStyles`. |
 | [`TabViewItem`](#tabviewitem) | One tab of `FluentUI.TabView`: its header, how to create its content, and whether it can be closed. |
 | [`TabViewNode`](#tabviewnode) | The tabs made by `FluentUI.TabView`: the strip and the selected tab's content. |
 | [`TabViewStyles`](#tabviewstyles) | The looks of `FluentUI.TabView` and of the keyed tabs (`FluentUI.TabView`), from WinUI's `TabView_themeresources.xaml`. |
@@ -1036,7 +1047,50 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 
 **Methods**
 
+- `static PagerControlNode DisplayMode(this PagerControlNode node, Func<PagerControlDisplayMode> mode)`: Sets how the pager control's page selector is displayed.
+- `static PagerControlNode DisplayMode(this PagerControlNode node, Func<bool> when, PagerControlDisplayMode mode, PagerControlDisplayMode otherwise)`: Sets how the pager control's page selector is displayed.
+- `static PagerControlNode DisplayMode(this PagerControlNode node, PagerControlDisplayMode mode)`: Sets how the pager control's page selector is displayed.
+- `static PagerControlNode DisplayMode(this PagerControlNode node, Signal<PagerControlDisplayMode> mode)`: Sets how the pager control's page selector is displayed.
+- `static PagerControlNode FirstButtonVisibility(this PagerControlNode node, Func<PagerControlButtonVisibility> visibility)`: Sets the visibility rule for the First button.
+- `static PagerControlNode FirstButtonVisibility(this PagerControlNode node, Func<bool> when, PagerControlButtonVisibility visibility, PagerControlButtonVisibility otherwise)`: Sets the visibility rule for the First button.
+- `static PagerControlNode FirstButtonVisibility(this PagerControlNode node, PagerControlButtonVisibility visibility)`: Sets the visibility rule for the First button.
+- `static PagerControlNode FirstButtonVisibility(this PagerControlNode node, Signal<PagerControlButtonVisibility> visibility)`: Sets the visibility rule for the First button.
+- `static PagerControlNode LastButtonVisibility(this PagerControlNode node, Func<PagerControlButtonVisibility> visibility)`: Sets the visibility rule for the Last button.
+- `static PagerControlNode LastButtonVisibility(this PagerControlNode node, Func<bool> when, PagerControlButtonVisibility visibility, PagerControlButtonVisibility otherwise)`: Sets the visibility rule for the Last button.
+- `static PagerControlNode LastButtonVisibility(this PagerControlNode node, PagerControlButtonVisibility visibility)`: Sets the visibility rule for the Last button.
+- `static PagerControlNode LastButtonVisibility(this PagerControlNode node, Signal<PagerControlButtonVisibility> visibility)`: Sets the visibility rule for the Last button.
+- `static PagerControlNode NextButtonVisibility(this PagerControlNode node, Func<PagerControlButtonVisibility> visibility)`: Sets the visibility rule for the Next button.
+- `static PagerControlNode NextButtonVisibility(this PagerControlNode node, Func<bool> when, PagerControlButtonVisibility visibility, PagerControlButtonVisibility otherwise)`: Sets the visibility rule for the Next button.
+- `static PagerControlNode NextButtonVisibility(this PagerControlNode node, PagerControlButtonVisibility visibility)`: Sets the visibility rule for the Next button.
+- `static PagerControlNode NextButtonVisibility(this PagerControlNode node, Signal<PagerControlButtonVisibility> visibility)`: Sets the visibility rule for the Next button.
+- `static PagerControlNode PrefixText(this PagerControlNode node, Func<string> text)`: Sets custom label text shown before the pager selector (`""` hides it).
+- `static PagerControlNode PrefixText(this PagerControlNode node, Signal<string> text)`: Sets custom label text shown before the pager selector (`""` hides it).
+- `static PagerControlNode PrefixText(this PagerControlNode node, string text)`: Sets custom label text shown before the pager selector (`""` hides it).
+- `static PagerControlNode PreviousButtonVisibility(this PagerControlNode node, Func<PagerControlButtonVisibility> visibility)`: Sets the visibility rule for the Previous button.
+- `static PagerControlNode PreviousButtonVisibility(this PagerControlNode node, Func<bool> when, PagerControlButtonVisibility visibility, PagerControlButtonVisibility otherwise)`: Sets the visibility rule for the Previous button.
+- `static PagerControlNode PreviousButtonVisibility(this PagerControlNode node, PagerControlButtonVisibility visibility)`: Sets the visibility rule for the Previous button.
+- `static PagerControlNode PreviousButtonVisibility(this PagerControlNode node, Signal<PagerControlButtonVisibility> visibility)`: Sets the visibility rule for the Previous button.
+- `static PagerControlNode SuffixText(this PagerControlNode node, Func<string> text)`: Sets custom label text shown after the pager selector (`""` hides it).
+- `static PagerControlNode SuffixText(this PagerControlNode node, Signal<string> text)`: Sets custom label text shown after the pager selector (`""` hides it).
+- `static PagerControlNode SuffixText(this PagerControlNode node, string text)`: Sets custom label text shown after the pager selector (`""` hides it).
 - `static RowLayout RadioButton(this RadioGroup group, string label, Func<bool> isSelected, Action select, Func<bool> isEnabled)`: A radio button in a group: `FluentUI.RadioButton`'s look and accessibility, with the group's keyboard behaviour.
+- `static SplitViewNode CompactPaneLength(this SplitViewNode node, Func<float> length)`: Sets the width of the split view's compact strip when closed in a compact mode, in logical pixels.
+- `static SplitViewNode CompactPaneLength(this SplitViewNode node, Signal<float> length)`: Sets the width of the split view's compact strip when closed in a compact mode, in logical pixels.
+- `static SplitViewNode CompactPaneLength(this SplitViewNode node, float length)`: Sets the width of the split view's compact strip when closed in a compact mode, in logical pixels.
+- `static SplitViewNode DimContentInOverlay(this SplitViewNode node, Func<bool> dim)`: Sets whether an open overlay pane dims the content area.
+- `static SplitViewNode DimContentInOverlay(this SplitViewNode node, Signal<bool> dim)`: Sets whether an open overlay pane dims the content area.
+- `static SplitViewNode DimContentInOverlay(this SplitViewNode node, bool dim)`: Sets whether an open overlay pane dims the content area.
+- `static SplitViewNode DisplayMode(this SplitViewNode node, Func<SplitViewDisplayMode> mode)`: Sets how the split view's pane interacts with its content.
+- `static SplitViewNode DisplayMode(this SplitViewNode node, Func<bool> when, SplitViewDisplayMode mode, SplitViewDisplayMode otherwise)`: Sets how the split view's pane interacts with its content.
+- `static SplitViewNode DisplayMode(this SplitViewNode node, Signal<SplitViewDisplayMode> mode)`: Sets how the split view's pane interacts with its content.
+- `static SplitViewNode DisplayMode(this SplitViewNode node, SplitViewDisplayMode mode)`: Sets how the split view's pane interacts with its content.
+- `static SplitViewNode OpenPaneLength(this SplitViewNode node, Func<float> length)`: Sets the width of the split view's open pane, in logical pixels.
+- `static SplitViewNode OpenPaneLength(this SplitViewNode node, Signal<float> length)`: Sets the width of the split view's open pane, in logical pixels.
+- `static SplitViewNode OpenPaneLength(this SplitViewNode node, float length)`: Sets the width of the split view's open pane, in logical pixels.
+- `static SplitViewNode PanePlacement(this SplitViewNode node, Func<SplitViewPanePlacement> placement)`: Sets which edge holds the split view's pane.
+- `static SplitViewNode PanePlacement(this SplitViewNode node, Func<bool> when, SplitViewPanePlacement placement, SplitViewPanePlacement otherwise)`: Sets which edge holds the split view's pane.
+- `static SplitViewNode PanePlacement(this SplitViewNode node, Signal<SplitViewPanePlacement> placement)`: Sets which edge holds the split view's pane.
+- `static SplitViewNode PanePlacement(this SplitViewNode node, SplitViewPanePlacement placement)`: Sets which edge holds the split view's pane.
 - `static T TeachingTip<T>(this T target, string title, string subtitle, Node heroContent, VectorPath icon, string actionButtonContent, Action onActionClick, string closeButtonContent, Action onCloseClick, TeachingTipPlacement placement, TeachingTipTailVisibility tailVisibility, bool isLightDismissEnabled, Func<bool> isOpen, Action onClosed)`: Attaches a `Fluent.TeachingTipNode` to `target`, mounted and unmounted with it without taking layout space. Retrieve it later with `TeachingTipNode.Of`.
 
 
@@ -1205,6 +1259,9 @@ The buttons with asynchronous handlers.
 - `static Node InfoBar(InfoBarSeverity severity, string title, string message, Func<bool> isOpen, Action closed, Node action)`: An info bar: WinUI's `InfoBar`. Shown while `isOpen` holds (always, if it is `null`); its close button, if `closed` is given, calls it so that the application closes it (WinUI sets `IsOpen` to false; here the application's state does).
 - `static NumberBoxNode NumberBox(Func<double> value, Action<double> onChanged, double minimum, double maximum, double smallChange, double largeChange, string numberFormat, NumberBoxSpinButtonPlacement spinButtonPlacement, bool acceptsExpression, string placeholder)`: A numeric input box: WinUI's `NumberBox`, bound two ways to a `System.Double` value.
 - `static NumberBoxNode NumberBox(double initialValue, double minimum, double maximum, double smallChange, double largeChange, string numberFormat, NumberBoxSpinButtonPlacement spinButtonPlacement, bool acceptsExpression, string placeholder)`: A numeric input box holding its own value, starting at `initialValue` clamped to [`minimum`, `maximum`].
+- `static PagerControlNode PagerControl(Func<int> numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string prefixText, string suffixText)`: A pager control bound to a reactive page count and selection (WinUI's `PagerControl`): first/previous/next/last buttons around a combo box, number box, or numbered button panel.
+- `static PagerControlNode PagerControl(int numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string prefixText, string suffixText)`: A pager control with a fixed page count bound to `selectedPageIndex` and `selectPage`.
+- `static PagerControlNode PagerControl(int numberOfPages, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string prefixText, string suffixText)`: An uncontrolled pager control that keeps its own zero-based current page index starting at zero.
 - `static PersonPictureNode PersonPicture(Func<ImageSource> profilePicture, string displayName, string initials, float size, InfoBadgeNode badge)`: A Fluent 2 / WinUI `PersonPicture` avatar whose image follows a tracked function `profilePicture`, falling back smoothly to initials or a person glyph while the source is `null`, loading, or failed.
 - `static PersonPictureNode PersonPicture(string displayName, ImageSource profilePicture, string initials, float size, InfoBadgeNode badge)`: A Fluent 2 / WinUI `PersonPicture` avatar displaying `profilePicture` when available, otherwise `initials` or initials extracted from `displayName`, otherwise a person silhouette glyph, with an optional status `badge` overlaid at the bottom-end corner.
 - `static PipsPagerNode PipsPager(Func<int> numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, int maxVisiblePips, Orientation orientation, PipsPagerButtonVisibility previousButtonVisibility, PipsPagerButtonVisibility nextButtonVisibility)`: A Fluent 2 / WinUI `PipsPager` displaying a sliding window of selectable page indicator pips with previous/next navigation buttons.
@@ -1225,6 +1282,9 @@ The buttons with asynchronous handlers.
 - `static SegmentedItem SegmentedItem(string label, VectorPath icon, Func<bool> isEnabled)`: Creates an item for `FluentUI.Segmented`.
 - `static SegmentedNode Segmented(Func<int> selectedIndex, Action<int> select, params SegmentedItem[] items)`: A segmented control bound to `selectedIndex` and `select`: a single `Tab` stop with Left/Right and Home/End navigation (mirrored in right-to-left layout, `Control`+arrow moving focus without changing selection, disabled items skipped).
 - `static SegmentedNode Segmented(params SegmentedItem[] items)`: An uncontrolled segmented control that keeps its own selection, starting at the first item.
+- `static SelectorBarItem SelectorBarItem(string text, VectorPath icon, Func<bool> isEnabled)`: Creates an item for `FluentUI.SelectorBar`.
+- `static SelectorBarNode SelectorBar(Func<int> selectedIndex, Action<int> select, params SelectorBarItem[] items)`: A selector bar bound to `selectedIndex` and `select`: a horizontal strip of items with a sliding bottom selection indicator and single-`Tab`-stop roving arrow navigation.
+- `static SelectorBarNode SelectorBar(params SelectorBarItem[] items)`: An uncontrolled selector bar that keeps its own selection, starting at the first item.
 - `static SeparatorNode Separator(Orientation orientation)`: A 1 px divider in `DividerStrokeColorDefault` (WindowText in high contrast), as WinUI's app-bar and menu separators draw: horizontal by default, filling the width it is given; vertical, the height. It is not focusable and takes no input.
 - `static SettingsCardNode SettingsCard(string header, string description, VectorPath icon, Node content, Action onClick, VectorPath actionIcon)`: A Fluent 2 settings card: WinUI Community Toolkit's `SettingsCard`, presenting a header, optional description, optional 20 px leading icon, optional trailing content control and optional click action.
 - `static SettingsExpanderNode SettingsExpander(string header, Func<Node[]> items, string description, VectorPath icon, Node headerContent, Func<bool> isExpanded, Action<bool> setExpanded)`: A Fluent 2 expandable settings card: WinUI Community Toolkit's `SettingsExpander`, whose header expands and collapses a vertical stack of child item rows separated by 1 px dividers.
@@ -1234,6 +1294,8 @@ The buttons with asynchronous handlers.
 - `static SplitButtonNode SplitButton(string label, Action onClick, params MenuEntry[] items)`: A split button whose primary half runs `onClick` and whose secondary chevron half opens a menu: WinUI's `SplitButton`.
 - `static SplitButtonNode ToggleSplitButton(string label, Func<bool> isChecked, Action<bool> setChecked, Func<Node> flyoutContent, FlyoutPlacement placement)`: A toggle split button whose primary half toggles a Boolean value and whose secondary chevron half opens a flyout: WinUI's `ToggleSplitButton`.
 - `static SplitButtonNode ToggleSplitButton(string label, Func<bool> isChecked, Action<bool> setChecked, params MenuEntry[] items)`: A toggle split button whose primary half toggles a Boolean value and whose secondary chevron half opens a menu: WinUI's `ToggleSplitButton`.
+- `static SplitViewNode SplitView(Func<bool> isPaneOpen, Action<bool> setPaneOpen, Node pane, Node content, SplitViewDisplayMode displayMode, SplitViewPanePlacement panePlacement, float openPaneLength, float compactPaneLength, bool dimContentInOverlay)`: A split view bound to `isPaneOpen` and `setPaneOpen`: a pane beside or over main content in overlay, inline, compact overlay, or compact inline mode (WinUI's `SplitView`).
+- `static SplitViewNode SplitView(Node pane, Node content, bool initiallyOpen, SplitViewDisplayMode displayMode, SplitViewPanePlacement panePlacement, float openPaneLength, float compactPaneLength, bool dimContentInOverlay)`: An uncontrolled split view that keeps its own open state.
 - `static StackLayout AccentButton(string label)`: An accent button with no action of its own, for one that opens a flyout or a menu.
 - `static StackLayout AccentButton(string label, Action onClick)`: A push button in Fluent's accent look: filled with the accent colour, for the primary action.
 - `static StackLayout AccentButton(string label, Command command)`: An accent push button that executes a command and is enabled exactly while the command can execute.
@@ -1673,6 +1735,95 @@ The looks and geometry of a `Fluent.NumberBoxNode`'s spin buttons, from WinUI's 
 - `static Style SpinButton { get; }`: The subtle button style used by inline and compact spin buttons.
 
 
+## PagerControlButtonVisibility
+
+`enum PagerControlButtonVisibility`
+
+When one of a `Fluent.PagerControlNode`'s first, previous, next, or last buttons is shown.
+
+**Fields**
+
+- `Hidden`: Never shown and takes no layout space.
+- `HiddenOnEdge`: Hidden when at the edge where navigation in that direction is unavailable.
+- `Visible`: Always shown, disabled when at the edge.
+
+
+## PagerControlDisplayMode
+
+`enum PagerControlDisplayMode`
+
+How a `Fluent.PagerControlNode` lets the user pick a page number.
+
+**Fields**
+
+- `Auto`: Uses a combo box up to `PagerControlStyles.AutoComboBoxThreshold` pages and a number box beyond that.
+- `ButtonPanel`: Shows numbered page buttons between the previous and next navigation buttons.
+- `ComboBox`: Shows a drop-down combo box listing all page numbers.
+- `NumberBox`: Shows a numeric spin box for typing or stepping to a page number.
+
+
+## PagerControlNode
+
+`sealed class PagerControlNode : Layout`
+
+A Fluent 2 pager control made by `FluentUI.PagerControl`: first/previous/next/last navigation buttons paired with a combo box, number box, or numbered button panel (WinUI's `PagerControl`).
+
+**Properties**
+
+- `ComboBoxNode<string, string> ComboBoxSelector { get; }`: The combo box page selector, for tests and styling.
+- `Layout ButtonPanel { get; }`: The horizontal row of numeric buttons when `PagerControlDisplayMode.ButtonPanel` is active, for tests.
+- `Node FirstButton { get; }`: The First page button, for tests and styling.
+- `Node LastButton { get; }`: The Last page button, for tests and styling.
+- `Node NextButton { get; }`: The Next page button, for tests and styling.
+- `Node NumberBoxSlot { get; }`: The container holding the number box selector when active, for tests.
+- `Node PreviousButton { get; }`: The Previous page button, for tests and styling.
+- `PagerControlButtonVisibility FirstButtonVisibility { get; set; }`: Visibility rule for the First button; tracked.
+- `PagerControlButtonVisibility LastButtonVisibility { get; set; }`: Visibility rule for the Last button; tracked.
+- `PagerControlButtonVisibility NextButtonVisibility { get; set; }`: Visibility rule for the Next button; tracked.
+- `PagerControlButtonVisibility PreviousButtonVisibility { get; set; }`: Visibility rule for the Previous button; tracked.
+- `PagerControlDisplayMode DisplayMode { get; set; }`: How the page selector is presented; tracked.
+- `PagerControlDisplayMode EffectiveDisplayMode { get; }`: The selector mode actually active after resolving `PagerControlDisplayMode.Auto`; tracked.
+- `int NumberOfPages { get; }`: Total number of pages, clamped at zero; tracked.
+- `int SelectedPageIndex { get; }`: Zero-based index of the current page, clamped to `[0, NumberOfPages - 1]`, or `-1` when empty; tracked.
+- `string PrefixText { get; set; }`: Custom label shown before the selector; `null` uses the localized "Page" string, `""` hides it; tracked.
+- `string SuffixText { get; set; }`: Custom label shown after the selector; `null` uses the localized "of N" string, `""` hides it; tracked.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+
+
+## PagerControlStyles
+
+`static class PagerControlStyles`
+
+The Fluent 2 looks, glyphs, and geometry of `Fluent.PagerControlNode`, from WinUI's `PagerControl_themeresources.xaml`.
+
+**Fields**
+
+- `const float ButtonSize`: The minimum square side length of navigation and numeric page buttons, in logical pixels.
+- `const float ComboBoxMinWidth`: The minimum width of the page combo box, in logical pixels.
+- `const float GlyphSize`: The glyph size inside navigation buttons, in logical pixels.
+- `const float ItemSpacing`: The horizontal gap between controls in the pager strip, in logical pixels.
+- `const float NumberBoxMinWidth`: The minimum width of the page number box, in logical pixels.
+- `const int AutoComboBoxThreshold`: The maximum page count that `PagerControlDisplayMode.Auto` displays as a combo box before switching to a number box.
+- `const int MaxVisibleButtons`: The maximum number of numeric page buttons shown at once in `PagerControlDisplayMode.ButtonPanel`.
+- `static readonly ColorToken LabelForeground`: Muted foreground on prefix, suffix, and ellipsis labels.
+- `static readonly ColorToken SelectedPageBackground`: Accent fill on the selected page button in `PagerControlDisplayMode.ButtonPanel`.
+- `static readonly ColorToken SelectedPageForeground`: Foreground on the selected page button in `PagerControlDisplayMode.ButtonPanel`.
+- `static readonly StateTokens NavigationButtonBackground`: Subtle button backgrounds across states.
+- `static readonly StateTokens NavigationButtonForeground`: Navigation and page button foregrounds across states.
+
+**Properties**
+
+- `static Style Label { get; }`: Style for prefix, suffix, and ellipsis text.
+- `static Style NavigationButton { get; }`: Icon navigation button style.
+- `static Style PageButton { get; }`: Unselected numeric button style inside `PagerControlDisplayMode.ButtonPanel`.
+- `static Style SelectedPageButton { get; }`: Selected numeric button style inside `PagerControlDisplayMode.ButtonPanel`.
+- `static VectorPath FirstGlyph { get; }`: Filled 12 px chevron-to-bar glyph for the First button, mirrored automatically in right-to-left layout.
+- `static VectorPath LastGlyph { get; }`: Filled 12 px chevron-to-bar glyph for the Last button, mirrored automatically in right-to-left layout.
+
+
 ## PersonPictureNode
 
 `sealed class PersonPictureNode : Layout`
@@ -1961,6 +2112,64 @@ The Fluent 2 looks of `FluentUI.Segmented`.
 - `static Style UnselectedSegment { get; }`: The unselected segment button style.
 
 
+## SelectorBarItem
+
+`sealed class SelectorBarItem`
+
+One item in a `Fluent.SelectorBarNode`: its label, optional icon, and enabled condition.
+
+**Properties**
+
+- `Func<bool> IsEnabled { get; }`: Whether the item can be selected; tracked. `null` for always enabled.
+- `VectorPath Icon { get; }`: The optional 16 px icon shown before the text.
+- `string Text { get; }`: The item's display text.
+
+
+## SelectorBarNode
+
+`sealed class SelectorBarNode : Layout`
+
+A Fluent 2 selector bar made by `FluentUI.SelectorBar`: a horizontal row of selectable items with an animated bottom selection indicator and single-tab-stop roving keyboard focus (WinUI's `SelectorBar`).
+
+**Properties**
+
+- `ReadOnlySpan<Node> ItemButtons { get; }`: The item buttons in order, for styling and tests.
+- `int SelectedIndex { get; }`: The selected item index, clamped to the items (or -1 when empty); tracked.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+- `protected override void PaintChildren(PaintContext context)`: (Inherited documentation.)
+
+
+## SelectorBarStyles
+
+`static class SelectorBarStyles`
+
+The Fluent 2 looks and geometry of `Fluent.SelectorBarNode`, from WinUI's `SelectorBar_themeresources.xaml` and `SelectorBarItem_themeresources.xaml`.
+
+**Fields**
+
+- `const float IconSize`: The side length of an item's icon, in logical pixels.
+- `const float IconSpacing`: The gap between an item's icon and its text, in logical pixels.
+- `const float IndicatorHeight`: The height of the bottom selection indicator pill, in logical pixels.
+- `const float IndicatorInset`: The horizontal inset from each edge of the selected item to the selection indicator pill, in logical pixels.
+- `const float IndicatorMinWidth`: The minimum width of the bottom selection indicator pill, in logical pixels.
+- `const float ItemMinHeight`: The minimum height of a selector bar item, in logical pixels.
+- `const float ItemSpacing`: The horizontal gap between adjacent selector bar items, in logical pixels.
+- `static readonly ColorToken SelectionIndicator`: Bottom selection indicator pill fill: `AccentFillColorDefault`, Highlight in high contrast.
+- `static readonly ColorToken SelectionIndicatorDisabled`: Bottom selection indicator pill fill when disabled.
+- `static readonly StateTokens ItemBackground`: Item backgrounds across rest, hover, pressed and disabled states.
+- `static readonly StateTokens ItemForeground`: Unselected item text and icon foregrounds across states.
+- `static readonly StateTokens SelectedForeground`: Selected item text and icon foregrounds across states.
+
+**Properties**
+
+- `static Insets ItemPadding { get; }`: The padding inside each selector bar item: 12 horizontal, 6 vertical.
+- `static Style Item { get; }`: The unselected item style.
+- `static Style SelectedItem { get; }`: The selected item style, with semibold text.
+
+
 ## SeparatorNode
 
 `sealed class SeparatorNode : Node`
@@ -2145,6 +2354,79 @@ The looks of `FluentUI.SplitButton`, `FluentUI.ToggleSplitButton` and `FluentUI.
 - `static Style PrimaryButtonChecked { get; }`: The primary button when checked on a toggle split button: accent button colours, start corners rounded, no end border.
 - `static Style SecondaryButton { get; }`: The secondary drop-down button when unchecked: standard button colours, end corners rounded, no start border.
 - `static Style SecondaryButtonChecked { get; }`: The secondary drop-down button when checked on a toggle split button: accent button colours, end corners rounded, no start border.
+
+
+## SplitViewDisplayMode
+
+`enum SplitViewDisplayMode`
+
+How a `Fluent.SplitViewNode` shows its pane alongside or over its content.
+
+**Fields**
+
+- `CompactInline`: A compact strip of the pane stays beside the content when closed, and pushes the content aside as it opens.
+- `CompactOverlay`: A compact strip of the pane stays beside the content when closed, and the full pane overlays the content when open.
+- `Inline`: The pane is hidden when closed and pushes the content aside when open.
+- `Overlay`: The pane is hidden when closed and overlays the content when open.
+
+
+## SplitViewNode
+
+`sealed class SplitViewNode : Layout`
+
+A Fluent 2 split view made by `FluentUI.SplitView`: a collapsible pane beside or over main content with inline, overlay, and compact modes (WinUI's `SplitView`).
+
+**Properties**
+
+- `Node ContentHost { get; }`: The host container around the content node, for styling and tests.
+- `Node PaneHost { get; }`: The host container around the pane node, for styling and tests.
+- `SplitViewDisplayMode DisplayMode { get; set; }`: How the pane interacts with the content area; tracked.
+- `SplitViewPanePlacement PanePlacement { get; set; }`: Which edge holds the pane; tracked.
+- `bool DimContentInOverlay { get; set; }`: Whether an open overlay pane dims the content area with a smoke scrim; tracked. Light-dismiss still closes when `false`.
+- `bool IsPaneOpen { get; set; }`: Whether the pane is expanded; tracked. Assigning writes back through the callback.
+- `float CompactPaneLength { get; set; }`: The pane's width when closed in a compact mode, in logical pixels; tracked.
+- `float OpenPaneLength { get; set; }`: The pane's width when fully open, in logical pixels; tracked.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+
+
+## SplitViewPanePlacement
+
+`enum SplitViewPanePlacement`
+
+Which edge of a `Fluent.SplitViewNode` the pane sits against, in flow-relative terms.
+
+**Fields**
+
+- `End`: The end edge (right in left-to-right layout, left in right-to-left layout).
+- `Start`: The start edge (left in left-to-right layout, right in right-to-left layout).
+
+
+## SplitViewStyles
+
+`static class SplitViewStyles`
+
+The Fluent 2 looks and default geometry of `Fluent.SplitViewNode`, matching WinUI's `SplitView_themeresources.xaml` and `Fluent.NavigationViewStyles`.
+
+**Fields**
+
+- `const float DefaultCompactPaneLength`: The default width of a collapsed compact pane, in logical pixels.
+- `const float DefaultOpenPaneLength`: The default width of an open pane, in logical pixels (WinUI's `SplitViewOpenPaneThemeLength`).
+- `static readonly ColorToken OverlayPaneBackground`: The floating overlay pane background fill: `SolidBackgroundFillColorBase`, Window in high contrast.
+- `static readonly ColorToken OverlayPaneBorder`: The floating overlay pane border stroke: `SurfaceStrokeColorFlyout`.
+- `static readonly ColorToken PaneBackground`: The inline and compact pane background fill: `LayerFillColorDefault`, Window in high contrast.
+- `static readonly ColorToken PaneBorder`: The inline and compact pane divider stroke: `SurfaceStrokeColorDefault`.
+- `static readonly ColorToken Scrim`: The overlay light-dismiss backdrop tint when dimming is enabled: `SmokeFillColorDefault`.
+- `static readonly ColorToken TransparentScrim`: The transparent backdrop fill used for hit-testing light-dismiss when dimming is disabled.
+
+**Properties**
+
+- `static Style DimScrim { get; }`: The dimmed light-dismiss scrim style.
+- `static Style InlinePane { get; }`: The pane style when docked inline or collapsed in a compact mode.
+- `static Style OverlayPane { get; }`: The pane style when floating over content in `SplitViewDisplayMode.Overlay` or `SplitViewDisplayMode.CompactOverlay`.
+- `static Style TransparentScrimStyle { get; }`: The undimmed hit-testable light-dismiss scrim style.
 
 
 ## TabViewItem

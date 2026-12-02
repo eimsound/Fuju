@@ -149,4 +149,42 @@ public sealed class ContainersTests
         ui.Click(ui.FindByText("Verbose logging"));
         Assert.IsTrue(ui.Find<Options>().Verbose);
     }
+
+    [TestMethod]
+    public void SelectorBarSwitchesViews()
+    {
+        using var ui = UITest.Mount(() => new MediaLibrary());
+        Assert.IsNotNull(ui.FindByText("Showing all files"));
+
+        ui.Click(ui.FindByText("Shared"));
+        ui.RunAnimations();
+        Assert.AreEqual(2, ui.Find<MediaLibrary>().View);
+        Assert.IsNotNull(ui.FindByText("Showing shared files"));
+    }
+
+    [TestMethod]
+    public void SplitViewTogglesPaneAndUpdatesContent()
+    {
+        using var ui = UITest.Mount(() => new DrawerLayout());
+        Assert.IsFalse(ui.Find<DrawerLayout>().PaneOpen);
+
+        ui.Click(ui.FindByText("Menu"));
+        ui.RunAnimations();
+        Assert.IsTrue(ui.Find<DrawerLayout>().PaneOpen);
+
+        ui.Click(ui.FindByText("Close"));
+        ui.RunAnimations();
+        Assert.IsFalse(ui.Find<DrawerLayout>().PaneOpen);
+    }
+
+    [TestMethod]
+    public void PagerControlNavigatesPages()
+    {
+        using var ui = UITest.Mount(() => new SearchResults());
+        Assert.IsNotNull(ui.FindByText("Page 1 of 12"));
+
+        ui.Click(ui.FindByText("12"));
+        Assert.AreEqual(11, ui.Find<SearchResults>().PageIndex);
+        Assert.IsNotNull(ui.FindByText("Page 12 of 12"));
+    }
 }
