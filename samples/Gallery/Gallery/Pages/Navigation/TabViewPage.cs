@@ -6,8 +6,8 @@ using static Gallery.Examples;
 namespace Gallery.Pages;
 
 [GalleryPage("tab-view", "Tab view", PageGroup.Navigation, Icon = nameof(FluentIcons.TabDesktop20Regular),
-    Description = "WinUI's TabView: a strip of tabs over the selected tab's content. A fixed set of tabs, closable tabs, tabs made from the application's own list that can be added, closed and dragged into another order, and a strip with more tabs than fit.",
-    Keywords = "tabs tabview tab strip keyed close add reorder drag overflow scroll chevrons")]
+    Description = "WinUI's TabView: a strip of tabs over the selected tab's content. A fixed set of tabs, closable tabs, tabs made from the application's own list that can be added, closed, dragged into another order, or torn out into new windows, and a strip with more tabs than fit.",
+    Keywords = "tabs tabview tab strip keyed close add reorder drag tearout window overflow scroll chevrons")]
 public sealed partial class TabViewPage : Component
 {
     protected override Node Build() => Column(
@@ -15,6 +15,8 @@ public sealed partial class TabViewPage : Component
                 "The arrows move between tabs, Enter or Space selects; Ctrl+Tab and Ctrl+Shift+Tab anywhere in the tabs select the next and previous one."),
             Example<DocumentTabs>("tabs-keyed", "Tabs from the application's list",
                 "The add button and the close buttons change the list, and dragging a tab along the strip moves it; Ctrl+F4 closes the selected tab."),
+            Example<TearOutTabs>("tabs-tear-out", "Tearing tabs out into windows",
+                "Drag an unpinned tab vertically outside the strip and drop it to open it in a new window."),
             Example<ManyTabs>("tabs-overflow", "More tabs than fit",
                 "The strip scrolls, with a scroll button at each end."))
         .Gap(24)
@@ -61,6 +63,38 @@ public sealed partial class TabViewPage : Component
                     })
                 .Height(180)
                 .TestId("tabs-keyed-strip");
+    }
+
+    [Example]
+    public sealed partial class TearOutTabs : Component
+    {
+        public sealed record Sheet(int Id, string Title, bool Pinned = false);
+
+        private StateList<Sheet> Sheets { get; } =
+        [
+            new(1, "Home (Pinned)", Pinned: true),
+            new(2, "Report.md"),
+            new(3, "Metrics.csv"),
+        ];
+
+        [State] public partial int Selected { get; set; } = 1;
+        [State] public partial int TornCount { get; set; }
+
+        protected override Node Build() => Column(
+                TabView(() => Sheets, s => s.Id,
+                        s => TabViewItem(s.Title, () => Text("Content of " + s.Title).Padding(16),
+                            s.Pinned ? null : () => Sheets.Remove(s)),
+                        () => Selected, id => Selected = id,
+                        move: (s, index) => Sheets.Move(Sheets.IndexOf(s), index))
+                    .TearOutToWindow(
+                        s => Sheets.Remove(s),
+                        defaultWindowSize: new Size(420, 280),
+                        canTearOut: s => !s.Pinned,
+                        onWindowOpened: (_, _) => TornCount++)
+                    .Height(160),
+                Text(() => $"Torn out windows opened: {TornCount}").TextStyle(FluentTextStyles.Caption))
+            .Gap(12)
+            .AlignItems(Align.Stretch);
     }
 
     [Example]

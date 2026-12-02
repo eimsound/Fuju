@@ -41,7 +41,11 @@ public static partial class FluentUI
     /// When the selected tab goes away, the tab at its index (or the new last one) is selected, as WinUI does. A tab's
     /// content is created when it is selected and destroyed when another is.
     /// </para>
-    /// <para>Not reproduced: tearing tabs out, a keyboard shortcut to move a tab (none in WinUI's sources).</para>
+    /// <para>
+    /// Tabs can also be torn out vertically into new top-level windows with
+    /// <see cref="FluentModifiers.OnTabTearOut{T, TKey}"/> or <see cref="FluentModifiers.TearOutToWindow{T, TKey}"/>.
+    /// </para>
+    /// <para>Not reproduced: a keyboard shortcut to move a tab (none in WinUI's sources).</para>
     /// </remarks>
     public static KeyedTabViewNode<T, TKey> TabView<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabViewItem> tab, Func<TKey> selected,
         Action<TKey> select, Action<T, int>? move = null, Action? add = null)
@@ -84,6 +88,16 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
     private Entry? _dragging;
     private int _dragFromIndex = -1;
     private int _dropIndex = -1;
+    private Action<TabTearOutEventArgs<T>>? _tearOut;
+    private Func<T, bool>? _canTearOut;
+    private float _tearOutThreshold = DefaultTearOutThreshold;
+    private bool _tearingOut;
+
+    /// <summary>The default vertical distance outside the tab strip that begins tearing a tab out, in logical pixels.</summary>
+    public const float DefaultTearOutThreshold = 40f;
+
+    /// <summary>Whether a tab is currently being dragged past the tear-out threshold outside the strip.</summary>
+    public bool IsTearingOut => _tearingOut;
 
     internal KeyedTabViewNode(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabViewItem> tab, Func<TKey> selected, Action<TKey> select,
         Action<T, int>? move, Action? add)
@@ -203,6 +217,7 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
                 if (gone == dragging)
                     draggedGone = true;
                 gone.Dragged.Value = false;
+                gone.TearingOut.Value = false;
                 gone.Shift = 0;
                 gone.Header.Translate(0, 0);
                 _row.Detach(gone.Header);
@@ -221,14 +236,8 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
             _dragging = null;
             _dragFromIndex = -1;
             _dropIndex = -1;
-            for (int i = 0; i < _entries.Count; i++)
-            {
-                if (_entries[i].Shift != 0)
-                {
-                    _entries[i].Shift = 0;
-                    _entries[i].Header.Translate(0, 0);
-                }
-            }
+            _tearingOut = false;
+            ResetSiblingShifts();
         }
         else if (_dragging is not null)
         {
@@ -238,6 +247,11 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
                 _dragging = null;
                 _dragFromIndex = -1;
                 _dropIndex = -1;
+                _tearingOut = false;
+            }
+            else if (_tearingOut)
+            {
+                ResetSiblingShifts();
             }
             else
             {
@@ -296,7 +310,7 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
             .Role(SemanticRole.Tab)
             .TabStop(() => EqualityComparer<TKey>.Default.Equals(_selected(), k));
         header.BorderWidths = new Insets(1, 1, 1, 0);
-        header.Opacity(() => entry.Dragged.Value ? 0.8f : 1);
+        header.Opacity(() => entry.TearingOut.Value ? 0.55f : (_move is not null && entry.Dragged.Value ? 0.8f : 1f));
         if (tab.OnClose is { } close)
         {
             StackLayout button = UI.Stack(UI.Icon(Glyphs.Clear).Width(12).Height(12)).AlignItems(Align.Center).Width(32).Height(24)
@@ -305,11 +319,33 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
             header.Add(UI.Stack(button).Padding(start: 4));
         }
 
-        if (_move is not null)
+        if (_move is not null || _tearOut is not null)
+        {
+            entry.HasDrag = true;
             header.Draggable(e => OnDrag(entry, e), DragThreshold, systemMultiple: 2);
+        }
+
         header.AddInteractionFollower(this);
         entry.Header = header;
         return entry;
+    }
+
+    internal void ConfigureTearOut(Action<TabTearOutEventArgs<T>> handler, Func<T, bool>? canTearOut, float threshold)
+    {
+        if (float.IsNaN(threshold) || threshold < 0f)
+            throw new ArgumentOutOfRangeException(nameof(threshold), "Tear-out threshold must be non-negative.");
+        _tearOut = handler;
+        _canTearOut = canTearOut;
+        _tearOutThreshold = threshold;
+        for (int i = 0; i < _entries.Count; i++)
+        {
+            Entry entry = _entries[i];
+            if (!entry.HasDrag)
+            {
+                entry.HasDrag = true;
+                entry.Header.Draggable(e => OnDrag(entry, e), DragThreshold, systemMultiple: 2);
+            }
+        }
     }
 
     private StackLayout ScrollButton(int direction)
@@ -357,12 +393,30 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
                     UpdateDrag(entry, e);
                 break;
             case DragPhase.Ended:
+            {
+                bool wasTearingOut = _tearingOut;
+                T? item = entry.Item.Value;
+                TabViewItem tab = entry.Tab;
                 int from = _entries.IndexOf(entry);
                 int to = DropIndex(e.WindowPosition.X);
+                Point startLocal = e.StartPosition;
+                Point windowPos = e.WindowPosition;
+                WindowHost? host = WindowHost;
                 EndDrag();
-                if (from >= 0 && to >= 0 && to != from && entry.Item.Value is { } item)
-                    _move!(item, to);
+
+                if (wasTearingOut && _tearOut is not null && item is not null && host is not null)
+                {
+                    Point origin = host.Window.Position;
+                    Point screenPos = new(origin.X + windowPos.X - startLocal.X, origin.Y + windowPos.Y - startLocal.Y);
+                    _tearOut(new TabTearOutEventArgs<T>(item, tab, windowPos, screenPos, host));
+                }
+                else if (!wasTearingOut && _move is not null && from >= 0 && to >= 0 && to != from && item is not null)
+                {
+                    _move(item, to);
+                }
+
                 break;
+            }
             case DragPhase.Cancelled:
                 EndDrag();
                 break;
@@ -371,15 +425,65 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
 
     private void UpdateDrag(Entry entry, DragEventArgs e)
     {
-        entry.Header.Translate(e.Total.X, 0);
+        Rect strip = _scroll.BoundsInWindow;
+        float outsideY = e.WindowPosition.Y < strip.Y
+            ? strip.Y - e.WindowPosition.Y
+            : (e.WindowPosition.Y > strip.Bottom ? e.WindowPosition.Y - strip.Bottom : 0f);
+        bool canTear = _tearOut is not null && entry.Item.Value is { } item && (_canTearOut is null || _canTearOut(item));
+        bool tearingOut = canTear && outsideY >= _tearOutThreshold;
+
         int from = _entries.IndexOf(entry);
         _dragFromIndex = from;
+
+        if (tearingOut)
+        {
+            bool changed = !_tearingOut;
+            _tearingOut = true;
+            entry.TearingOut.Value = true;
+            entry.Header.Translate(e.Total.X, e.Total.Y);
+            if (changed)
+            {
+                ResetSiblingShifts();
+                _dropIndex = from;
+                InvalidatePaint();
+            }
+
+            return;
+        }
+
+        if (_tearingOut)
+        {
+            _tearingOut = false;
+            entry.TearingOut.Value = false;
+            InvalidatePaint();
+        }
+
+        if (_move is null)
+        {
+            entry.Header.Translate(0, 0);
+            _dropIndex = from;
+            return;
+        }
+
+        entry.Header.Translate(e.Total.X, 0);
         int to = DropIndex(e.WindowPosition.X);
         bool slotChanged = to != _dropIndex;
         _dropIndex = to;
         UpdateSiblingShifts(from, to);
         if (slotChanged || (_selectedIndex >= 0 && _selectedIndex < _entries.Count && _entries[_selectedIndex] == entry))
             InvalidatePaint();
+    }
+
+    private void ResetSiblingShifts()
+    {
+        for (int i = 0; i < _entries.Count; i++)
+        {
+            if (_entries[i] is { } entry && entry.Shift != 0)
+            {
+                entry.Shift = 0;
+                entry.Header.Translate(0, 0);
+            }
+        }
     }
 
     private void UpdateSiblingShifts(int from, int to)
@@ -413,21 +517,15 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
         {
             dragged.Header.Translate(0, 0);
             dragged.Dragged.Value = false;
+            dragged.TearingOut.Value = false;
             dragged.Shift = 0;
         }
 
         _dragging = null;
         _dragFromIndex = -1;
         _dropIndex = -1;
-        for (int i = 0; i < _entries.Count; i++)
-        {
-            if (_entries[i] is { } entry && entry.Shift != 0)
-            {
-                entry.Shift = 0;
-                entry.Header.Translate(0, 0);
-            }
-        }
-
+        _tearingOut = false;
+        ResetSiblingShifts();
         InvalidatePaint();
     }
 
@@ -674,9 +772,100 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
 
         public Signal<bool> Dragged { get; } = new(false);
 
+        public Signal<bool> TearingOut { get; } = new(false);
+
+        public bool HasDrag { get; set; }
+
         public float Shift { get; set; }
 
         public Scope? Scope { get; set; }
+    }
+}
+
+/// <summary>Provides data when a tab is dragged outside a <see cref="KeyedTabViewNode{T, TKey}"/> strip to tear out into a window.</summary>
+/// <typeparam name="T">The tab item type.</typeparam>
+public sealed class TabTearOutEventArgs<T>
+{
+    internal TabTearOutEventArgs(T item, TabViewItem tab, Point windowPosition, Point screenPosition, WindowHost sourceWindow)
+    {
+        Item = item;
+        Tab = tab;
+        WindowPosition = windowPosition;
+        ScreenPosition = screenPosition;
+        SourceWindow = sourceWindow;
+    }
+
+    /// <summary>The item whose tab was torn out.</summary>
+    public T Item { get; }
+
+    /// <summary>The tab descriptor generated for <see cref="Item"/>.</summary>
+    public TabViewItem Tab { get; }
+
+    /// <summary>The release position relative to the source window's content, in logical pixels.</summary>
+    public Point WindowPosition { get; }
+
+    /// <summary>The suggested top-left screen position for the torn-out window, accounting for the drag grab offset.</summary>
+    public Point ScreenPosition { get; }
+
+    /// <summary>The window from which the tab was torn out.</summary>
+    public WindowHost SourceWindow { get; }
+
+    /// <summary>Whether the tear-out request was handled by the callback.</summary>
+    public bool Handled { get; set; }
+}
+
+public static partial class FluentModifiers
+{
+    /// <summary>
+    /// Enables tearing tabs vertically outside the strip of a <see cref="KeyedTabViewNode{T, TKey}"/> and calls
+    /// <paramref name="onTearOut"/> on drop when the pointer is at least <paramref name="threshold"/> logical pixels
+    /// outside the strip bounds.
+    /// </summary>
+    public static KeyedTabViewNode<T, TKey> OnTabTearOut<T, TKey>(
+        this KeyedTabViewNode<T, TKey> tabs,
+        Action<TabTearOutEventArgs<T>> onTearOut,
+        Func<T, bool>? canTearOut = null,
+        float threshold = KeyedTabViewNode<T, TKey>.DefaultTearOutThreshold)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(tabs);
+        ArgumentNullException.ThrowIfNull(onTearOut);
+        tabs.ConfigureTearOut(onTearOut, canTearOut, threshold);
+        return tabs;
+    }
+
+    /// <summary>
+    /// Configures a <see cref="KeyedTabViewNode{T, TKey}"/> so dragging a tab outside the strip removes it from the
+    /// source collection via <paramref name="removeFromSource"/> and opens it in a new top-level window via
+    /// <see cref="WindowHost.OpenWindow"/>.
+    /// </summary>
+    public static KeyedTabViewNode<T, TKey> TearOutToWindow<T, TKey>(
+        this KeyedTabViewNode<T, TKey> tabs,
+        Action<T> removeFromSource,
+        Func<TabTearOutEventArgs<T>, Window>? createWindow = null,
+        Size? defaultWindowSize = null,
+        Func<T, bool>? canTearOut = null,
+        Action<T, WindowHost>? onWindowOpened = null,
+        float threshold = KeyedTabViewNode<T, TKey>.DefaultTearOutThreshold)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(tabs);
+        ArgumentNullException.ThrowIfNull(removeFromSource);
+
+        return tabs.OnTabTearOut(e =>
+        {
+            removeFromSource(e.Item);
+            Window window = createWindow is not null
+                ? createWindow(e)
+                : new Window(e.Tab.Header, defaultWindowSize ?? e.SourceWindow.Size, e.Tab.Content)
+                {
+                    Position = e.ScreenPosition,
+                    Direction = e.SourceWindow.Direction,
+                };
+            WindowHost opened = e.SourceWindow.OpenWindow(window);
+            onWindowOpened?.Invoke(e.Item, opened);
+            e.Handled = true;
+        }, canTearOut, threshold);
     }
 }
 
