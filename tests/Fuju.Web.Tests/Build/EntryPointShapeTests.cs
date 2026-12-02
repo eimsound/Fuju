@@ -38,5 +38,8 @@ public sealed class EntryPointShapeTests
         string prefix = WebPlatform.ResolveSettingsPrefix();
         Assert.IsFalse(string.IsNullOrWhiteSpace(prefix));
         Assert.AreNotEqual("Fuju", prefix);
+        string settingsKey = platform.SettingsKey("theme");
+        Assert.AreEqual(prefix + ".settings.theme", settingsKey);
+        Assert.IsFalse(settingsKey.StartsWith("fuju.settings.", StringComparison.OrdinalIgnoreCase));
     }
 }

@@ -571,7 +571,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
 
     void IPlatformSettingsStore.WriteSetting(string key, string? value) => WriteSetting(key, value);
 
-    private string SettingsKey(string key) => "fuju.settings." + (_settingsPrefix ??= ResolveSettingsPrefix()) + "." + key;
+    internal string SettingsKey(string key) => (_settingsPrefix ??= ResolveSettingsPrefix()) + ".settings." + key;
 
     internal static string ResolveSettingsPrefix()
     {
