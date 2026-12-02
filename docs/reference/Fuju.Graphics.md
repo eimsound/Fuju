@@ -24,11 +24,19 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`NativeGraphicsDevice`](#nativegraphicsdevice) | Identifies the native GPU device associated with a window's renderer. |
 | [`PaintContext`](#paintcontext) | Turns a node tree into scene primitives. Nodes paint through it in logical pixels relative to their own top-left corner; it applies the accumulated translation, the logical-to-device scale and the current clip, snaps to device pixels and appends to the `Graphics.Scene` in back-to-front order. |
 | [`PaintContext.TransformState`](#paintcontexttransformstate) | The state `PaintContext.PushTransform` replaces, which `PaintContext.PopTransform` puts back. |
+| [`PathBlurDraw`](#pathblurdraw) | One draw of the blur pass (see `Graphics.PathCoverageLayout`): covers `PathBlurDraw.Scissor` of layer `PathBlurDraw.Layer` of the blur texture, single-sampled and unblended, with the blur fragment of its uniforms. |
+| [`PathColorDraw`](#pathcolordraw) | One draw of the colour pass (see `Graphics.PathCoverageLayout`), inside `PathColorDraw.Scissor` of layer `PathColorDraw.Layer` of the colour texture. |
+| [`PathColorDrawKind`](#pathcolordrawkind) | What a draw of the colour pass does (see `Graphics.PathColorDraw`). |
 | [`PathCoverageDraw`](#pathcoveragedraw) | One draw of a coverage pass (see `Graphics.PathCoverageLayout`): a piece of a path, its triangles filled into the stencil inside `PathCoverageDraw.Scissor` of layer `PathCoverageDraw.Layer` and then covered with `PathCoverageDraw.Alpha` where the stencil is not zero. |
-| [`PathCoverageLayout`](#pathcoveragelayout) | What a renderer needs for the coverage pass of a scene's paths (see `Graphics.PathFill`): a rectangle of its coverage texture for every path that can be seen, the path's triangles mapped there, and the draws that fill them piece by piece. Shared by every renderer, so that they all place and map paths alike. |
-| [`PathFill`](#pathfill) | A path filled with one colour: triangles drawn with four samples per pixel. All coordinates are in device pixels. |
+| [`PathCoverageLayout`](#pathcoveragelayout) | What a renderer needs to draw a scene's paths (see `Graphics.PathFill`) into textures of its own before the scene: a rectangle of those textures for every path that can be seen, the path's triangles mapped there, and the draws that fill them. Shared by every renderer, so that they all place, map and paint paths alike. |
+| [`PathFill`](#pathfill) | A path: triangles drawn with four samples per pixel, filled with one colour or painted shape by shape. All coordinates are in device pixels. |
 | [`PathOutlines`](#pathoutlines) | Strokes with round ends built as filled outlines, for shapes that must not need the stroker (`Graphics.PathStroker`, about 10 KB): the glyphs, and the controls that animate them or draw arcs. Every contour runs clockwise (with y down), as a circle from `PathBuilder.AddCircle` does, so that pieces that overlap add up under the non-zero rule. |
-| [`PathPiece`](#pathpiece) | One piece of a `Graphics.PathFill`: a run of triangles filled under one rule and drawn at one alpha over the pieces before it, as an SVG renderer paints separate paths of one colour. |
+| [`PathPaint`](#pathpaint) | One paint of a piece of a colour path (see `Graphics.PathFill`): drawn where the piece fills a sample, blended over what the paints and pieces before it drew there, except a shadow, which is drawn wherever it falls. |
+| [`PathPaintKind`](#pathpaintkind) | What a paint of a `Graphics.PathPiece` draws where the piece fills (see `Graphics.PathPaint`). |
+| [`PathPaintUniforms`](#pathpaintuniforms) | What a fragment of the blur and colour passes reads (see `Graphics.PathCoverageLayout`), laid out for a uniform buffer: `PathPaintUniforms` in the shaders. 432 bytes. |
+| [`PathPaintUniforms.StopColorArray`](#pathpaintuniformsstopcolorarray) | Sixteen colours. |
+| [`PathPaintUniforms.StopOffsetArray`](#pathpaintuniformsstopoffsetarray) | Sixteen offsets, four to a vector. |
+| [`PathPiece`](#pathpiece) | One piece of a `Graphics.PathFill`: a run of triangles filled under one rule, either drawn at one alpha over the pieces before it, as an SVG renderer paints separate paths of one colour, or painted with its paints, as one shape of a colour path. |
 | [`PolySprite`](#polysprite) | A rectangle textured from a colour texture (an image or a colour glyph), with an optional tint, rounded corners and nearest-texel sampling. All coordinates are in device pixels. |
 | [`PrimitiveKind`](#primitivekind) | The kinds of primitive a scene can hold. |
 | [`Quad`](#quad) | A filled rectangle. All coordinates are in device pixels with the origin at the top-left of the surface. |
@@ -519,6 +527,73 @@ Turns a node tree into scene primitives. Nodes paint through it in logical pixel
 The state `PaintContext.PushTransform` replaces, which `PaintContext.PopTransform` puts back.
 
 
+## PathBlurDraw
+
+`readonly struct PathBlurDraw : IEquatable<PathBlurDraw>`
+
+One draw of the blur pass (see `Graphics.PathCoverageLayout`): covers `PathBlurDraw.Scissor` of layer `PathBlurDraw.Layer` of the blur texture, single-sampled and unblended, with the blur fragment of its uniforms.
+
+**Properties**
+
+- `PixelRect Scissor { get; }`: The silhouette's rectangle.
+- `int Layer { get; }`: The layer the rectangle is in, of the blur texture and of the coverage texture it reads.
+- `int Uniforms { get; }`: The index of what its fragment reads in `PathCoverageLayout.Uniforms`.
+
+**Methods**
+
+- `bool Equals(PathBlurDraw other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(PathBlurDraw left, PathBlurDraw right)`: Whether two draws differ.
+- `static bool operator ==(PathBlurDraw left, PathBlurDraw right)`: Whether two draws are equal.
+
+
+## PathColorDraw
+
+`readonly struct PathColorDraw : IEquatable<PathColorDraw>`
+
+One draw of the colour pass (see `Graphics.PathCoverageLayout`), inside `PathColorDraw.Scissor` of layer `PathColorDraw.Layer` of the colour texture.
+
+**Properties**
+
+- `PathColorDrawKind Kind { get; }`: What it does.
+- `PixelRect Scissor { get; }`: The colour path's rectangle of the colour texture.
+- `bool EvenOdd { get; }`: For a stencil fill, whether it fills by the even-odd rule rather than the non-zero rule.
+- `bool ZeroStencil { get; }`: For a paint, whether it zeroes the stencil where it draws; for a reset, true.
+- `int Layer { get; }`: The layer of the colour texture the rectangle is in.
+- `int Uniforms { get; }`: For a paint or a shadow, the index of what its fragment reads in `PathCoverageLayout.Uniforms`; otherwise -1.
+- `int VertexCount { get; }`: For a stencil fill, the number of points, three per triangle.
+- `int VertexStart { get; }`: For a stencil fill, the index of its first point in `PathCoverageLayout.Vertices`.
+
+**Methods**
+
+- `bool Equals(PathColorDraw other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(PathColorDraw left, PathColorDraw right)`: Whether two draws differ.
+- `static bool operator ==(PathColorDraw left, PathColorDraw right)`: Whether two draws are equal.
+
+
+## PathColorDrawKind
+
+`enum PathColorDrawKind`
+
+What a draw of the colour pass does (see `Graphics.PathColorDraw`).
+
+**Fields**
+
+- `Paint`: Covers the rectangle where the stencil is not zero with the fragment of its uniforms, blended (One, OneMinusSourceAlpha), and zeroes the stencil there if `PathColorDraw.ZeroStencil`.
+- `ResetStencil`: Zeroes the stencil where it is not zero, writing no colour.
+- `Shadow`: Covers the rectangle with the shadow fragment of its uniforms, blended (One, OneMinusSourceAlpha), without the stencil.
+- `Stencil`: Fills the piece's triangles into the stencil, as a draw of the coverage pass does, writing no colour: incremented with wrap by front faces and decremented by back faces for the non-zero rule, inverted for the even-odd rule.
+
+
 ## PathCoverageDraw
 
 `readonly struct PathCoverageDraw : IEquatable<PathCoverageDraw>`
@@ -550,7 +625,7 @@ One draw of a coverage pass (see `Graphics.PathCoverageLayout`): a piece of a pa
 
 `sealed class PathCoverageLayout`
 
-What a renderer needs for the coverage pass of a scene's paths (see `Graphics.PathFill`): a rectangle of its coverage texture for every path that can be seen, the path's triangles mapped there, and the draws that fill them piece by piece. Shared by every renderer, so that they all place and map paths alike.
+What a renderer needs to draw a scene's paths (see `Graphics.PathFill`) into textures of its own before the scene: a rectangle of those textures for every path that can be seen, the path's triangles mapped there, and the draws that fill them. Shared by every renderer, so that they all place, map and paint paths alike.
 
 **Fields**
 
@@ -559,10 +634,16 @@ What a renderer needs for the coverage pass of a scene's paths (see `Graphics.Pa
 
 **Properties**
 
-- `ReadOnlySpan<PathCoverageDraw> Draws { get; }`: The draws of the coverage pass, one per piece of every path laid out, in order, layer by layer.
+- `ReadOnlySpan<PathBlurDraw> BlurDraws { get; }`: The draws of the blur pass, one per shadow, layer by layer.
+- `ReadOnlySpan<PathColorDraw> ColorDraws { get; }`: The draws of the colour pass, those of each colour path in order, layer by layer.
+- `ReadOnlySpan<PathCoverageDraw> Draws { get; }`: The draws of the coverage pass, one per piece of every path filled with one colour and per silhouette of a shadow, layer by layer.
+- `ReadOnlySpan<PathPaintUniforms> Uniforms { get; }`: What the fragments of `PathCoverageLayout.BlurDraws` and `PathCoverageLayout.ColorDraws` read (their `Uniforms`).
 - `ReadOnlySpan<Point> Offsets { get; }`: The offset of each path of `Scene.PathFills`, in its order; zero for one left out.
 - `ReadOnlySpan<Point> Vertices { get; }`: The points of every draw's triangles, in texels of the coverage texture.
+- `ReadOnlySpan<bool> Colors { get; }`: Whether a path of `Scene.PathFills` is a colour path, held by the colour texture.
 - `ReadOnlySpan<int> Layers { get; }`: The layer of the coverage texture each path of `Scene.PathFills` is in, in its order.
+- `int BlurLayerCount { get; }`: The number of layers the blur texture must have, at least; zero when no shadow is drawn.
+- `int ColorLayerCount { get; }`: The number of layers the colour texture must have, at least; zero when no colour path is drawn.
 - `int Height { get; }`: The height the coverage texture must have, at least: what the rectangles of its fullest layer take.
 - `int LayerCount { get; }`: The number of layers the coverage texture must have, at least; zero when no path is drawn.
 - `int PathCount { get; }`: The number of paths laid out: every path of the scene.
@@ -578,14 +659,15 @@ What a renderer needs for the coverage pass of a scene's paths (see `Graphics.Pa
 
 `struct PathFill`
 
-A path filled with one colour: triangles drawn with four samples per pixel. All coordinates are in device pixels.
+A path: triangles drawn with four samples per pixel, filled with one colour or painted shape by shape. All coordinates are in device pixels.
 
 **Fields**
 
-- `Color Color`: The colour, straight alpha. The path's coverage multiplies its alpha.
+- `Color Color`: The colour, straight alpha, which the path's coverage multiplies the alpha of; of a colour path, only the alpha counts, multiplying its picture.
 - `Rect Bounds`: A rectangle that holds every triangle; their points are relative to its top-left corner.
 - `uint Clip`: Index into the scene's clip table. Zero means not clipped.
 - `uint Order`: The draw order. Assigned by the scene; callers leave it zero.
+- `uint PaintStart`: The index of the first paint in `Scene.PathPaints`. Assigned by the scene.
 - `uint PieceCount`: The number of pieces. Assigned by the scene.
 - `uint PieceStart`: The index of the first piece in `Scene.PathPieces`. Assigned by the scene.
 - `uint VertexStart`: The index of the first point in `Scene.PathVertices`. Assigned by the scene.
@@ -603,17 +685,104 @@ Strokes with round ends built as filled outlines, for shapes that must not need 
 - `static void AddCapsule(PathBuilder builder, float x0, float y0, float x1, float y1, float half)`: The stroke of one line with round ends: a contour of two straight sides and two half circles of radius `half`.
 
 
+## PathPaint
+
+`struct PathPaint : IEquatable<PathPaint>`
+
+One paint of a piece of a colour path (see `Graphics.PathFill`): drawn where the piece fills a sample, blended over what the paints and pieces before it drew there, except a shadow, which is drawn wherever it falls.
+
+**Fields**
+
+- `Color Color`: The colour, straight alpha: of a solid paint or a shadow, and the alpha that multiplies a gradient's.
+- `PathPaintKind Kind`: What it draws.
+- `float A`: A coefficient of the gradient's map (see `Graphics.PathPaintKind`), or the shadow's x offset.
+- `float B`: A coefficient of the gradient's map, or the shadow's y offset.
+- `float C`: A coefficient of the gradient's map, or the shadow's standard deviation.
+- `float D`: A coefficient of a radial gradient's map.
+- `float E`: A coefficient of a radial gradient's map.
+- `float F`: A coefficient of a radial gradient's map.
+- `uint StopCount`: The number of the gradient's stops, at least one.
+- `uint StopStart`: The index of the gradient's first stop in `Scene.PathStops`. Assigned by the scene.
+
+**Methods**
+
+- `bool Equals(PathPaint other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(PathPaint left, PathPaint right)`: Whether two paints differ.
+- `static bool operator ==(PathPaint left, PathPaint right)`: Whether two paints are equal.
+
+
+## PathPaintKind
+
+`enum PathPaintKind`
+
+What a paint of a `Graphics.PathPiece` draws where the piece fills (see `Graphics.PathPaint`).
+
+**Fields**
+
+- `LinearGradient`: A linear gradient: the stops at `t = A·x + B·y + C`.
+- `RadialGradient`: A radial gradient: the stops at `t = |(A·x + C·y + E, B·x + D·y + F)|`.
+- `Shadow`: A drop shadow of the piece in `PathPaint.Color`: its silhouette moved by (`PathPaint.A`, `PathPaint.B`) pixels and blurred with a standard deviation of `PathPaint.C` pixels.
+- `Solid`: `PathPaint.Color`.
+
+
+## PathPaintUniforms
+
+`struct PathPaintUniforms`
+
+What a fragment of the blur and colour passes reads (see `Graphics.PathCoverageLayout`), laid out for a uniform buffer: `PathPaintUniforms` in the shaders. 432 bytes.
+
+**Fields**
+
+- `Color Color`: The colour, straight alpha.
+- `PathPaintUniforms.StopColorArray StopColors`: The stops' colours, straight alpha.
+- `PathPaintUniforms.StopOffsetArray StopOffsets`: The stops' offsets, four to a vector.
+- `Vector4 Blur`: The blur's standard deviation and the fraction of a texel its kernel is moved by.
+- `Vector4 Map0`: The coefficients of a gradient's map.
+- `Vector4 Map1`: The last coefficients of a radial gradient's map, and the range of `t` drawn.
+- `Vector4 Shift`: What a shadow adds to a texel to read the blur texture, in whole texels.
+- `const int MaximumStops`: The most stops one draw reads; a gradient with more is drawn in runs.
+- `const uint KindBlur`: The `PathPaintUniforms.Kind` of a draw of the blur pass.
+- `int Layer`: The layer a blur or a shadow reads.
+- `int Radius`: The radius of a blur's kernel, in texels.
+- `int RegionHeight`: The height of the region.
+- `int RegionWidth`: The width of the region.
+- `int RegionX`: The left edge of the region a blur or a shadow reads.
+- `int RegionY`: The top edge of the region.
+- `uint Kind`: A `Graphics.PathPaintKind`, or `PathPaintUniforms.KindBlur`.
+- `uint StopCount`: The number of stops.
+
+
+## PathPaintUniforms.StopColorArray
+
+`struct PathPaintUniforms.StopColorArray`
+
+Sixteen colours.
+
+
+## PathPaintUniforms.StopOffsetArray
+
+`struct PathPaintUniforms.StopOffsetArray`
+
+Sixteen offsets, four to a vector.
+
+
 ## PathPiece
 
 `struct PathPiece : IEquatable<PathPiece>`
 
-One piece of a `Graphics.PathFill`: a run of triangles filled under one rule and drawn at one alpha over the pieces before it, as an SVG renderer paints separate paths of one colour.
+One piece of a `Graphics.PathFill`: a run of triangles filled under one rule, either drawn at one alpha over the pieces before it, as an SVG renderer paints separate paths of one colour, or painted with its paints, as one shape of a colour path.
 
 **Fields**
 
 - `const uint EvenOddFlag`: The bit of `PathPiece.Flags` that fills by the even-odd rule instead of the non-zero rule.
-- `float Alpha`: The coverage it adds where it fills, from 0 to 1, drawn over the pieces before it.
+- `float Alpha`: The coverage it adds where it fills, from 0 to 1, drawn over the pieces before it; unused when it has paints.
 - `uint Flags`: How its triangles are filled: `PathPiece.EvenOddFlag` or zero.
+- `uint PaintCount`: The number of its paints, which follow those of the pieces before it in `Scene.PathPaints` from the path's `PathFill.PaintStart`; zero in a path filled with one colour.
 - `uint VertexCount`: The number of points of its triangles, three per triangle.
 
 **Methods**
@@ -690,10 +859,12 @@ One frame's worth of primitives, in the form a renderer consumes.
 
 - `ReadOnlySpan<Batch> Batches { get; }`: The batches to draw, grouped by layer and in order within each. Valid once `Scene.Finish` has run.
 - `ReadOnlySpan<ClipRect> Clips { get; }`: The clip table. Entry zero is the unbounded clip.
+- `ReadOnlySpan<GradientStop> PathStops { get; }`: The stops of the gradients of `Scene.PathPaints` (`PathPaint.StopStart`).
 - `ReadOnlySpan<LayerComposite> LayerComposites { get; }`: The layer composites, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<LayerInfo> Layers { get; }`: The layers, layer zero first. Valid once `Scene.Finish` has run; a scene without layers has exactly one, holding every batch.
 - `ReadOnlySpan<MonoSprite> MonoSprites { get; }`: The monochrome sprites, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<PathFill> PathFills { get; }`: The filled paths, sorted by draw order once `Scene.Finish` has run.
+- `ReadOnlySpan<PathPaint> PathPaints { get; }`: The paints of the pieces of colour paths (`PathFill.PaintStart`).
 - `ReadOnlySpan<PathPiece> PathPieces { get; }`: The pieces of `Scene.PathFills` (`PathFill.PieceStart`).
 - `ReadOnlySpan<Point> PathVertices { get; }`: The points of the triangles of `Scene.PathFills`, three to a triangle, each relative to the top-left corner of the bounds of the path that refers to it (`PathFill.VertexStart`).
 - `ReadOnlySpan<PolySprite> PolySprites { get; }`: The colour sprites, sorted by draw order once `Scene.Finish` has run.
@@ -705,7 +876,8 @@ One frame's worth of primitives, in the form a renderer consumes.
 
 - `uint AddClip(ref ClipRect clip)`: Adds a clip to the clip table and returns its index.
 - `void Add(MonoSprite sprite)`: Appends a monochrome sprite. Sprites that are entirely clipped away are dropped.
-- `void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles)`: Appends a filled path, its pieces and their triangles. Paths that are entirely clipped away are dropped.
+- `void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles)`: Appends a path filled with one colour, its pieces and their triangles. Paths that are entirely clipped away are dropped.
+- `void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles, ReadOnlySpan<PathPaint> paints, ReadOnlySpan<GradientStop> stops)`: Appends a path, its pieces, their triangles and, for a colour path, their paints and the stops of their gradients. Paths that are entirely clipped away are dropped.
 - `void Add(PolySprite sprite)`: Appends a colour sprite. Sprites that are entirely clipped away are dropped.
 - `void Add(Quad quad)`: Appends a quad. Quads that are entirely clipped away are dropped.
 - `void Add(ShadowPrimitive shadow)`: Appends a shadow. Shadows that are entirely clipped away are dropped.

@@ -179,9 +179,10 @@ public sealed partial class Scene
                     ulong nextId = source.RecordedPathId(n);
                     if (nextId == (drawn ? _pathIds[oi] : _culledPathIds[oi]) && next.PieceCount == old.PieceCount)
                     {
-                        // The same pieces and triangles: the old ones serve.
+                        // The same pieces, triangles and paints: the old ones serve.
                         next.PieceStart = old.PieceStart;
                         next.VertexStart = old.VertexStart;
+                        next.PaintStart = old.PaintStart;
                     }
                     else if (damage is null)
                     {

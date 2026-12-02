@@ -13,7 +13,7 @@ public sealed partial class Scene
     internal readonly struct Mark
     {
         internal readonly int Ops, Quads, CulledQuads, Sprites, CulledSprites, Shadows, CulledShadows, Underlines, CulledUnderlines;
-        internal readonly int PolySprites, CulledPolySprites, Paths, CulledPaths, PathVertices, PathPieces, Composites, Clips, ClipRecords, TransformRecords, Layers, Spaces, Summaries, SummaryEntries, Dissolves;
+        internal readonly int PolySprites, CulledPolySprites, Paths, CulledPaths, PathVertices, PathPieces, PathPaints, PathStops, Composites, Clips, ClipRecords, TransformRecords, Layers, Spaces, Summaries, SummaryEntries, Dissolves;
         internal readonly bool LayerHasInner;
 
         internal Mark(Scene s)
@@ -33,6 +33,8 @@ public sealed partial class Scene
             CulledPaths = s._culledPathCount;
             PathVertices = s._pathVertexCount;
             PathPieces = s._pathPieceCount;
+            PathPaints = s._pathPaintCount;
+            PathStops = s._pathStopCount;
             Composites = s._compositeCount;
             Clips = s._clipCount;
             ClipRecords = s._clipRecordCount;
@@ -170,6 +172,8 @@ public sealed partial class Scene
         _culledPathCount = mark.CulledPaths;
         _pathVertexCount = mark.PathVertices;
         _pathPieceCount = mark.PathPieces;
+        _pathPaintCount = mark.PathPaints;
+        _pathStopCount = mark.PathStops;
         _compositeCount = mark.Composites;
         _clipCount = mark.Clips;
         _clipRecordCount = mark.ClipRecords;

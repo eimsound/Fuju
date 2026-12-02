@@ -1,11 +1,12 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Fuju.Graphics;
 
 /// <summary>
-/// What a renderer needs for the coverage pass of a scene's paths (see <see cref="PathFill"/>): a rectangle of its
-/// coverage texture for every path that can be seen, the path's triangles mapped there, and the draws that fill them
-/// piece by piece. Shared by every renderer, so that they all place and map paths alike.
+/// What a renderer needs to draw a scene's paths (see <see cref="PathFill"/>) into textures of its own before the scene:
+/// a rectangle of those textures for every path that can be seen, the path's triangles mapped there, and the draws that
+/// fill them. Shared by every renderer, so that they all place, map and paint paths alike.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,6 +25,23 @@ namespace Fuju.Graphics;
 /// the software renderer of <c>Fuju.Testing</c> rasterises too.
 /// </para>
 /// <para>
+/// A renderer has three array textures of the same size: an R8 coverage texture, an R8 blur texture and an RGBA colour
+/// texture, and draws three passes per layer, the first two only for layers with draws of theirs:
+/// </para>
+/// <list type="number">
+/// <item><description>
+/// <see cref="Draws"/> into the coverage texture: a path filled with one colour, or the silhouette of a piece of a colour
+/// path that casts a shadow, each into its own rectangle (see <see cref="PathCoverageDraw"/>).
+/// </description></item>
+/// <item><description>
+/// <see cref="BlurDraws"/> into the blur texture: each blurs a silhouette along its rows, reading the coverage texture.
+/// </description></item>
+/// <item><description>
+/// <see cref="ColorDraws"/> into the colour texture, four samples per pixel with a stencil, resolved: the picture of every
+/// colour path, piece by piece, paint by paint (see <see cref="PathColorDraw"/>), shadows reading the blur texture.
+/// </description></item>
+/// </list>
+/// <para>
 /// Building a layout allocates nothing once its arrays have grown.
 /// </para>
 /// </remarks>
@@ -41,6 +59,15 @@ public sealed class PathCoverageLayout
     private int _vertexCount;
     private PathCoverageDraw[] _draws = [];
     private int _drawCount;
+    private bool[] _colors = [];
+    private PathColorDraw[] _colorDraws = [];
+    private int _colorDrawCount;
+    private PathBlurDraw[] _blurDraws = [];
+    private int _blurDrawCount;
+    private PathPaintUniforms[] _uniforms = [];
+    private int _uniformCount;
+    private int _x, _y, _rowHeight, _layer, _height, _width, _limit;
+    private bool _used;
 
     /// <summary>The width the coverage texture must have: a power of two.</summary>
     public int Width { get; private set; }
@@ -63,8 +90,29 @@ public sealed class PathCoverageLayout
     /// <summary>The points of every draw's triangles, in texels of the coverage texture.</summary>
     public ReadOnlySpan<Point> Vertices => _vertices.AsSpan(0, _vertexCount);
 
-    /// <summary>The draws of the coverage pass, one per piece of every path laid out, in order, layer by layer.</summary>
+    /// <summary>
+    /// The draws of the coverage pass, one per piece of every path filled with one colour and per silhouette of a shadow,
+    /// layer by layer.
+    /// </summary>
     public ReadOnlySpan<PathCoverageDraw> Draws => _draws.AsSpan(0, _drawCount);
+
+    /// <summary>The draws of the blur pass, one per shadow, layer by layer.</summary>
+    public ReadOnlySpan<PathBlurDraw> BlurDraws => _blurDraws.AsSpan(0, _blurDrawCount);
+
+    /// <summary>The draws of the colour pass, those of each colour path in order, layer by layer.</summary>
+    public ReadOnlySpan<PathColorDraw> ColorDraws => _colorDraws.AsSpan(0, _colorDrawCount);
+
+    /// <summary>What the fragments of <see cref="BlurDraws"/> and <see cref="ColorDraws"/> read (their <c>Uniforms</c>).</summary>
+    public ReadOnlySpan<PathPaintUniforms> Uniforms => _uniforms.AsSpan(0, _uniformCount);
+
+    /// <summary>The number of layers the colour texture must have, at least; zero when no colour path is drawn.</summary>
+    public int ColorLayerCount { get; private set; }
+
+    /// <summary>The number of layers the blur texture must have, at least; zero when no shadow is drawn.</summary>
+    public int BlurLayerCount { get; private set; }
+
+    /// <summary>Whether a path of <see cref="Scene.PathFills"/> is a colour path, held by the colour texture.</summary>
+    public ReadOnlySpan<bool> Colors => _colors.AsSpan(0, PathCount);
 
     /// <summary>Lays out the paths of a finished scene.</summary>
     /// <param name="scene">The scene.</param>
@@ -76,95 +124,310 @@ public sealed class PathCoverageLayout
         ArgumentNullException.ThrowIfNull(scene);
         ReadOnlySpan<PathFill> paths = scene.PathFills;
         ReadOnlySpan<ClipRect> clips = scene.Clips;
-        ReadOnlySpan<PathPiece> pieces = scene.PathPieces;
-        ReadOnlySpan<Point> points = scene.PathVertices;
         PathCount = paths.Length;
         if (_offsets.Length < paths.Length)
         {
             _offsets = new Point[Math.Max(paths.Length, _offsets.Length * 2)];
             _layers = new int[_offsets.Length];
+            _colors = new bool[_offsets.Length];
         }
 
         _vertexCount = 0;
         _drawCount = 0;
+        _colorDrawCount = 0;
+        _blurDrawCount = 0;
+        _uniformCount = 0;
+        ColorLayerCount = 0;
+        BlurLayerCount = 0;
 
-        int limit = Math.Max(1, maxTextureSize);
+        _limit = Math.Max(1, maxTextureSize);
         int width = MinimumWidth;
-        while (width < surface.Width && width < limit)
+        while (width < surface.Width && width < _limit)
             width *= 2;
-        width = Math.Min(width, limit);
-        Width = width;
+        _width = Math.Min(width, _limit);
+        Width = _width;
         bool onlyDamage = !damage.IsEmpty && scene.Layers.Length <= 1;
-        int x = 0, y = 0, rowHeight = 0, layer = 0, height = 0;
-        bool used = false;
+        _x = _y = _rowHeight = _layer = _height = 0;
+        _used = false;
         for (int i = 0; i < paths.Length; i++)
         {
             ref readonly PathFill path = ref paths[i];
             _offsets[i] = default;
             _layers[i] = 0;
+            ReadOnlySpan<PathPiece> pieces = scene.PiecesOf(path);
+            bool color = !pieces.IsEmpty && pieces[0].PaintCount > 0;
+            _colors[i] = color;
             ref readonly ClipRect clip = ref clips[path.Clip < (uint)clips.Length ? (int)path.Clip : 0];
             if (!TryCover(clip.Transform.Map(path.Bounds), clip.Bounds, surface, out PixelRect region) ||
-                (onlyDamage && !Touches(region, damage)) || region.Width > width || region.Height > limit)
+                (onlyDamage && !Touches(region, damage)) || !TryPlace(region.Width, region.Height, out PixelRect place, out int layer))
             {
                 continue;
             }
 
-            if (x + region.Width > width)
-            {
-                x = 0;
-                y += rowHeight + 1;
-                rowHeight = 0;
-            }
-
-            if (y + region.Height > limit)
-            {
-                if (layer + 1 == MaximumLayers)
-                    continue;
-                layer++;
-                x = y = rowHeight = 0;
-            }
-
-            var place = new PixelRect(x, y, region.Width, region.Height);
-            x += region.Width + 1;
-            rowHeight = Math.Max(rowHeight, region.Height);
-            height = Math.Max(height, y + rowHeight);
-            used = true;
-
             float dx = place.X - region.X, dy = place.Y - region.Y;
             _offsets[i] = new Point(dx, dy);
             _layers[i] = layer;
-            DrawTransform t = clip.Transform;
-            int at = (int)path.VertexStart;
-            int end = points.Length;
-            for (uint p = path.PieceStart; p < path.PieceStart + path.PieceCount && p < (uint)pieces.Length; p++)
-            {
-                PathPiece piece = pieces[(int)p];
-                int count = (int)Math.Min(piece.VertexCount, (uint)Math.Max(0, end - at));
-                count -= count % 3;
-                if (count > 0)
-                {
-                    EnsureVertices(count);
-                    Span<Point> mapped = _vertices.AsSpan(_vertexCount, count);
-                    for (int v = 0; v < count; v++)
-                    {
-                        Point point = points[at + v];
-                        mapped[v] = new Point(t.Scale * (path.Bounds.X + point.X) + t.OffsetX + dx,
-                            t.Scale * (path.Bounds.Y + point.Y) + t.OffsetY + dy);
-                    }
-
-                    if (_drawCount == _draws.Length)
-                        Array.Resize(ref _draws, Math.Max(16, _draws.Length * 2));
-                    _draws[_drawCount++] = new PathCoverageDraw(place, layer, _vertexCount, count,
-                        (piece.Flags & PathPiece.EvenOddFlag) != 0, Math.Clamp(piece.Alpha, 0f, 1f));
-                    _vertexCount += count;
-                }
-
-                at += (int)piece.VertexCount;
-            }
+            if (color)
+                AddColorPath(scene, path, pieces, clip.Transform, region, place, layer);
+            else
+                AddPath(scene, path, pieces, clip.Transform, place, layer, dx, dy);
         }
 
-        Height = height;
-        LayerCount = used ? layer + 1 : 0;
+        Height = _height;
+        LayerCount = _used ? _layer + 1 : 0;
+    }
+
+    /// <summary>Places a rectangle in the next row of the current layer, or in the next layer; false when none is left.</summary>
+    private bool TryPlace(int width, int height, out PixelRect place, out int layer)
+    {
+        place = default;
+        layer = 0;
+        if (width > _width || height > _limit)
+            return false;
+        if (_x + width > _width)
+        {
+            _x = 0;
+            _y += _rowHeight + 1;
+            _rowHeight = 0;
+        }
+
+        if (_y + height > _limit)
+        {
+            if (_layer + 1 == MaximumLayers)
+                return false;
+            _layer++;
+            _x = _y = _rowHeight = 0;
+        }
+
+        place = new PixelRect(_x, _y, width, height);
+        layer = _layer;
+        _x += width + 1;
+        _rowHeight = Math.Max(_rowHeight, height);
+        _height = Math.Max(_height, _y + _rowHeight);
+        _used = true;
+        return true;
+    }
+
+    /// <summary>The draws of a path filled with one colour: a piece each.</summary>
+    private void AddPath(Scene scene, in PathFill path, ReadOnlySpan<PathPiece> pieces, DrawTransform t, PixelRect place, int layer, float dx, float dy)
+    {
+        ReadOnlySpan<Point> points = scene.PathVertices;
+        int at = (int)path.VertexStart;
+        foreach (PathPiece piece in pieces)
+        {
+            int count = Map(points, at, (int)piece.VertexCount, path.Bounds, t, dx, dy, out int start);
+            if (count > 0)
+                AddDraw(new PathCoverageDraw(place, layer, start, count, (piece.Flags & PathPiece.EvenOddFlag) != 0, Math.Clamp(piece.Alpha, 0f, 1f)));
+            at += (int)piece.VertexCount;
+        }
+    }
+
+    /// <summary>
+    /// Maps a piece's points from the scene's arrays through the clip entry's transform and then by the offset of the
+    /// rectangle placed for them, into <see cref="Vertices"/>, and returns how many there are, three to a triangle.
+    /// </summary>
+    private int Map(ReadOnlySpan<Point> points, int at, int vertexCount, Rect bounds, DrawTransform t, float dx, float dy, out int start)
+    {
+        start = _vertexCount;
+        int count = Math.Min(vertexCount, Math.Max(0, points.Length - at));
+        count -= count % 3;
+        if (count <= 0)
+            return 0;
+        EnsureVertices(count);
+        Span<Point> mapped = _vertices.AsSpan(_vertexCount, count);
+        for (int v = 0; v < count; v++)
+        {
+            Point point = points[at + v];
+            mapped[v] = new Point(t.Scale * (bounds.X + point.X) + t.OffsetX + dx, t.Scale * (bounds.Y + point.Y) + t.OffsetY + dy);
+        }
+
+        _vertexCount += count;
+        return count;
+    }
+
+    private void AddDraw(PathCoverageDraw draw)
+    {
+        if (_drawCount == _draws.Length)
+            Array.Resize(ref _draws, Math.Max(16, _draws.Length * 2));
+        _draws[_drawCount++] = draw;
+    }
+
+    private void AddColorDraw(PathColorDraw draw)
+    {
+        if (_colorDrawCount == _colorDraws.Length)
+            Array.Resize(ref _colorDraws, Math.Max(16, _colorDraws.Length * 2));
+        _colorDraws[_colorDrawCount++] = draw;
+        ColorLayerCount = Math.Max(ColorLayerCount, draw.Layer + 1);
+    }
+
+    private int AddUniforms(in PathPaintUniforms uniforms)
+    {
+        if (_uniformCount == _uniforms.Length)
+            Array.Resize(ref _uniforms, Math.Max(16, _uniforms.Length * 2));
+        _uniforms[_uniformCount] = uniforms;
+        return _uniformCount++;
+    }
+
+    /// <summary>
+    /// The draws of a colour path: for each piece in turn, its paints in turn; the piece's triangles are filled into the
+    /// stencil before its first paint that is not a shadow, and the stencil is cleared after its last.
+    /// </summary>
+    private void AddColorPath(Scene scene, in PathFill path, ReadOnlySpan<PathPiece> pieces, DrawTransform t, PixelRect region, PixelRect place, int layer)
+    {
+        ReadOnlySpan<Point> points = scene.PathVertices;
+        ReadOnlySpan<PathPaint> paints = scene.PathPaints;
+        ReadOnlySpan<GradientStop> stops = scene.PathStops;
+        float s = t.Scale;
+        float colorDx = place.X - region.X, colorDy = place.Y - region.Y;
+        // A texel p of the colour texture is the pixel p − offset of the target, the point (p − offset − transform offset) / s
+        // of the path's pixels, and relative to its bounds that minus their corner: p / s − k.
+        float kx = (colorDx + t.OffsetX) / s + path.Bounds.X, ky = (colorDy + t.OffsetY) / s + path.Bounds.Y;
+        int at = (int)path.VertexStart;
+        int paint = (int)path.PaintStart;
+        foreach (PathPiece piece in pieces)
+        {
+            int count = Map(points, at, (int)piece.VertexCount, path.Bounds, t, colorDx, colorDy, out int start);
+            bool evenOdd = (piece.Flags & PathPiece.EvenOddFlag) != 0;
+            int lastFill = -1;
+            for (int p = 0; p < (int)piece.PaintCount; p++)
+            {
+                if (paint + p < paints.Length && paints[paint + p].Kind != PathPaintKind.Shadow)
+                    lastFill = p;
+            }
+
+            bool filled = false;
+            for (int p = 0; p < (int)piece.PaintCount && paint + p < paints.Length && count > 0; p++)
+            {
+                PathPaint pp = paints[paint + p];
+                if (pp.Kind == PathPaintKind.Shadow)
+                {
+                    AddShadow(points, at, (int)piece.VertexCount, path.Bounds, t, region, place, layer, evenOdd, pp);
+                    continue;
+                }
+
+                if (!filled)
+                {
+                    AddColorDraw(new PathColorDraw(PathColorDrawKind.Stencil, place, layer, start, count, evenOdd, false, -1));
+                    filled = true;
+                }
+
+                AddPaint(pp, stops, s, kx, ky, place, layer, p == lastFill);
+            }
+
+            at += (int)piece.VertexCount;
+            paint += (int)piece.PaintCount;
+        }
+    }
+
+    /// <summary>The draws of a paint that is not a shadow: one, or one per run of 16 stops of a longer gradient.</summary>
+    private void AddPaint(in PathPaint paint, ReadOnlySpan<GradientStop> stops, float s, float kx, float ky, PixelRect place, int layer, bool last)
+    {
+        var u = new PathPaintUniforms { Kind = (uint)paint.Kind, Color = paint.Color };
+        float a = paint.A, b = paint.B, c = paint.C, d = paint.D, e = paint.E, f = paint.F;
+        if (paint.Kind == PathPaintKind.LinearGradient)
+        {
+            u.Map0 = new Vector4(a / s, b / s, c - (a * kx) - (b * ky), 0);
+        }
+        else if (paint.Kind == PathPaintKind.RadialGradient)
+        {
+            u.Map0 = new Vector4(a / s, b / s, c / s, d / s);
+            u.Map1 = new Vector4(e - (a * kx) - (c * ky), f - (b * kx) - (d * ky), 0, 0);
+        }
+
+        bool gradient = paint.Kind is PathPaintKind.LinearGradient or PathPaintKind.RadialGradient;
+        int first = (int)paint.StopStart, n = gradient ? (int)paint.StopCount : 0;
+        if (gradient && (n <= 0 || first < 0 || first + n > stops.Length))
+            return;
+        if (n <= PathPaintUniforms.MaximumStops)
+        {
+            u.SetStops(stops.Slice(first, n), float.MinValue, float.MaxValue);
+            AddColorDraw(new PathColorDraw(PathColorDrawKind.Paint, place, layer, 0, 0, false, last, AddUniforms(u)));
+            return;
+        }
+
+        // Runs of 16 stops that share their ends, each drawn where t falls in its run: every sample is painted by one.
+        for (int run = 0; run + 1 < n; run += PathPaintUniforms.MaximumStops - 1)
+        {
+            int runCount = Math.Min(PathPaintUniforms.MaximumStops, n - run);
+            bool final = run + runCount >= n;
+            u.SetStops(stops.Slice(first + run, runCount), run == 0 ? float.MinValue : stops[first + run].Offset,
+                final ? float.MaxValue : stops[first + run + runCount - 1].Offset);
+            AddColorDraw(new PathColorDraw(PathColorDrawKind.Paint, place, layer, 0, 0, false, false, AddUniforms(u)));
+        }
+
+        if (last)
+            AddColorDraw(new PathColorDraw(PathColorDrawKind.ResetStencil, place, layer, 0, 0, false, true, -1));
+    }
+
+    /// <summary>
+    /// The draws of a shadow: the piece's silhouette into a rectangle of the coverage texture, blurred along its rows into
+    /// the same rectangle of the blur texture, then along its columns into the colour path's rectangle.
+    /// </summary>
+    private void AddShadow(ReadOnlySpan<Point> points, int at, int vertexCount, Rect bounds, DrawTransform t,
+        PixelRect region, PixelRect colorPlace, int colorLayer, bool evenOdd, in PathPaint paint)
+    {
+        float s = t.Scale;
+        float sx = paint.A * s, sy = paint.B * s, sigma = paint.C * s;
+        if (!(sigma > 0) || !(paint.Color.A > 0) || !float.IsFinite(sx) || !float.IsFinite(sy) || !float.IsFinite(sigma))
+            return;
+        int radius = Math.Min(64, (int)MathF.Ceiling(3f * sigma) + 1);
+        float fx = MathF.Floor(sx), fy = MathF.Floor(sy);
+        int ix = (int)fx, iy = (int)fy;
+
+        // The silhouette's whole pixels, where it can reach the visible rectangle once moved and blurred.
+        float minX = float.PositiveInfinity, minY = float.PositiveInfinity, maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+        int count = Math.Min(vertexCount, Math.Max(0, points.Length - at));
+        for (int v = 0; v < count; v++)
+        {
+            Point point = points[at + v];
+            float x = t.Scale * (bounds.X + point.X) + t.OffsetX, y = t.Scale * (bounds.Y + point.Y) + t.OffsetY;
+            minX = MathF.Min(minX, x);
+            minY = MathF.Min(minY, y);
+            maxX = MathF.Max(maxX, x);
+            maxY = MathF.Max(maxY, y);
+        }
+
+        if (!(maxX >= minX && maxY >= minY))
+            return;
+        int left = Math.Max((int)MathF.Floor(minX), region.X - ix - radius);
+        int top = Math.Max((int)MathF.Floor(minY), region.Y - iy - radius);
+        int right = Math.Min((int)MathF.Ceiling(maxX), region.X + region.Width - ix + radius);
+        int bottom = Math.Min((int)MathF.Ceiling(maxY), region.Y + region.Height - iy + radius);
+        if (right <= left || bottom <= top)
+            return;
+
+        // Its rectangle is wider by the kernel's radius on each side, which the blur along rows fills.
+        var mask = new PixelRect(left - radius, top, right - left + 2 * radius, bottom - top);
+        if (!TryPlace(mask.Width, mask.Height, out PixelRect place, out int layer))
+            return;
+        int mapped = Map(points, at, vertexCount, bounds, t, place.X - mask.X, place.Y - mask.Y, out int start);
+        if (mapped == 0)
+            return;
+        AddDraw(new PathCoverageDraw(place, layer, start, mapped, evenOdd, 1));
+
+        var u = new PathPaintUniforms
+        {
+            Kind = PathPaintUniforms.KindBlur,
+            Radius = radius,
+            Layer = layer,
+            RegionX = place.X,
+            RegionY = place.Y,
+            RegionWidth = place.Width,
+            RegionHeight = place.Height,
+            Blur = new Vector4(sigma, sx - fx, 0, 0),
+        };
+        if (_blurDrawCount == _blurDraws.Length)
+            Array.Resize(ref _blurDraws, Math.Max(16, _blurDraws.Length * 2));
+        _blurDraws[_blurDrawCount++] = new PathBlurDraw(place, layer, AddUniforms(u));
+        BlurLayerCount = Math.Max(BlurLayerCount, layer + 1);
+
+        // A colour texel p reads the blur texel p + shift: the target pixel p − colour offset, moved back by the whole
+        // pixels of the shadow's offset, at the silhouette's offset.
+        u.Kind = (uint)PathPaintKind.Shadow;
+        u.Color = paint.Color;
+        u.Shift = new Vector4(place.X - mask.X - (colorPlace.X - region.X) - ix, place.Y - mask.Y - (colorPlace.Y - region.Y) - iy, 0, 0);
+        u.Blur = new Vector4(sigma, sy - fy, 0, 0);
+        AddColorDraw(new PathColorDraw(PathColorDrawKind.Shadow, colorPlace, colorLayer, 0, 0, false, false, AddUniforms(u)));
     }
 
     /// <summary>
@@ -176,7 +439,7 @@ public sealed class PathCoverageLayout
     {
         Span<PathFill> copy = MemoryMarshal.Cast<byte, PathFill>(paths);
         for (int i = 0; i < PathCount && i < copy.Length; i++)
-            copy[i].SetCoverage(_layers[i], _offsets[i]);
+            copy[i].SetCoverage(_colors[i], _layers[i], _offsets[i]);
     }
 
     private void EnsureVertices(int count)
@@ -275,4 +538,257 @@ public readonly struct PathCoverageDraw : IEquatable<PathCoverageDraw>
 
     /// <summary>Whether two draws differ.</summary>
     public static bool operator !=(PathCoverageDraw left, PathCoverageDraw right) => !left.Equals(right);
+}
+
+/// <summary>What a draw of the colour pass does (see <see cref="PathColorDraw"/>).</summary>
+public enum PathColorDrawKind
+{
+    /// <summary>
+    /// Fills the piece's triangles into the stencil, as a draw of the coverage pass does, writing no colour: incremented
+    /// with wrap by front faces and decremented by back faces for the non-zero rule, inverted for the even-odd rule.
+    /// </summary>
+    Stencil,
+
+    /// <summary>
+    /// Covers the rectangle where the stencil is not zero with the fragment of its uniforms, blended (One,
+    /// OneMinusSourceAlpha), and zeroes the stencil there if <see cref="PathColorDraw.ZeroStencil"/>.
+    /// </summary>
+    Paint,
+
+    /// <summary>Zeroes the stencil where it is not zero, writing no colour.</summary>
+    ResetStencil,
+
+    /// <summary>Covers the rectangle with the shadow fragment of its uniforms, blended (One, OneMinusSourceAlpha), without the stencil.</summary>
+    Shadow,
+}
+
+/// <summary>
+/// One draw of the colour pass (see <see cref="PathCoverageLayout"/>), inside <see cref="Scissor"/> of layer
+/// <see cref="Layer"/> of the colour texture.
+/// </summary>
+public readonly struct PathColorDraw : IEquatable<PathColorDraw>
+{
+    /// <summary>Creates a draw.</summary>
+    /// <param name="kind">What it does.</param>
+    /// <param name="scissor">The colour path's rectangle of the colour texture.</param>
+    /// <param name="layer">The layer of the colour texture the rectangle is in.</param>
+    /// <param name="vertexStart">For a stencil fill, the index of its first point in <see cref="PathCoverageLayout.Vertices"/>.</param>
+    /// <param name="vertexCount">For a stencil fill, the number of points, three per triangle.</param>
+    /// <param name="evenOdd">For a stencil fill, whether it fills by the even-odd rule rather than the non-zero rule.</param>
+    /// <param name="zeroStencil">For a paint, whether it zeroes the stencil where it draws.</param>
+    /// <param name="uniforms">For a paint or a shadow, the index of what its fragment reads in <see cref="PathCoverageLayout.Uniforms"/>; otherwise -1.</param>
+    public PathColorDraw(PathColorDrawKind kind, PixelRect scissor, int layer, int vertexStart, int vertexCount, bool evenOdd, bool zeroStencil, int uniforms)
+    {
+        Kind = kind;
+        Scissor = scissor;
+        Layer = layer;
+        VertexStart = vertexStart;
+        VertexCount = vertexCount;
+        EvenOdd = evenOdd;
+        ZeroStencil = zeroStencil;
+        Uniforms = uniforms;
+    }
+
+    /// <summary>What it does.</summary>
+    public PathColorDrawKind Kind { get; }
+
+    /// <summary>The colour path's rectangle of the colour texture.</summary>
+    public PixelRect Scissor { get; }
+
+    /// <summary>The layer of the colour texture the rectangle is in.</summary>
+    public int Layer { get; }
+
+    /// <summary>For a stencil fill, the index of its first point in <see cref="PathCoverageLayout.Vertices"/>.</summary>
+    public int VertexStart { get; }
+
+    /// <summary>For a stencil fill, the number of points, three per triangle.</summary>
+    public int VertexCount { get; }
+
+    /// <summary>For a stencil fill, whether it fills by the even-odd rule rather than the non-zero rule.</summary>
+    public bool EvenOdd { get; }
+
+    /// <summary>For a paint, whether it zeroes the stencil where it draws; for a reset, true.</summary>
+    public bool ZeroStencil { get; }
+
+    /// <summary>For a paint or a shadow, the index of what its fragment reads in <see cref="PathCoverageLayout.Uniforms"/>; otherwise -1.</summary>
+    public int Uniforms { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(PathColorDraw other) =>
+        Kind == other.Kind && Scissor.Equals(other.Scissor) && Layer == other.Layer && VertexStart == other.VertexStart &&
+        VertexCount == other.VertexCount && EvenOdd == other.EvenOdd && ZeroStencil == other.ZeroStencil && Uniforms == other.Uniforms;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is PathColorDraw other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine((int)Kind, Scissor, Layer, VertexStart, VertexCount, EvenOdd, ZeroStencil, Uniforms);
+
+    /// <summary>Whether two draws are equal.</summary>
+    public static bool operator ==(PathColorDraw left, PathColorDraw right) => left.Equals(right);
+
+    /// <summary>Whether two draws differ.</summary>
+    public static bool operator !=(PathColorDraw left, PathColorDraw right) => !left.Equals(right);
+}
+
+/// <summary>
+/// One draw of the blur pass (see <see cref="PathCoverageLayout"/>): covers <see cref="Scissor"/> of layer
+/// <see cref="Layer"/> of the blur texture, single-sampled and unblended, with the blur fragment of its uniforms.
+/// </summary>
+public readonly struct PathBlurDraw : IEquatable<PathBlurDraw>
+{
+    /// <summary>Creates a draw.</summary>
+    /// <param name="scissor">The silhouette's rectangle.</param>
+    /// <param name="layer">The layer the rectangle is in, of the blur texture and of the coverage texture it reads.</param>
+    /// <param name="uniforms">The index of what its fragment reads in <see cref="PathCoverageLayout.Uniforms"/>.</param>
+    public PathBlurDraw(PixelRect scissor, int layer, int uniforms)
+    {
+        Scissor = scissor;
+        Layer = layer;
+        Uniforms = uniforms;
+    }
+
+    /// <summary>The silhouette's rectangle.</summary>
+    public PixelRect Scissor { get; }
+
+    /// <summary>The layer the rectangle is in, of the blur texture and of the coverage texture it reads.</summary>
+    public int Layer { get; }
+
+    /// <summary>The index of what its fragment reads in <see cref="PathCoverageLayout.Uniforms"/>.</summary>
+    public int Uniforms { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(PathBlurDraw other) => Scissor.Equals(other.Scissor) && Layer == other.Layer && Uniforms == other.Uniforms;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is PathBlurDraw other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Scissor, Layer, Uniforms);
+
+    /// <summary>Whether two draws are equal.</summary>
+    public static bool operator ==(PathBlurDraw left, PathBlurDraw right) => left.Equals(right);
+
+    /// <summary>Whether two draws differ.</summary>
+    public static bool operator !=(PathBlurDraw left, PathBlurDraw right) => !left.Equals(right);
+}
+
+/// <summary>
+/// What a fragment of the blur and colour passes reads (see <see cref="PathCoverageLayout"/>), laid out for a uniform
+/// buffer: <c>PathPaintUniforms</c> in the shaders. 432 bytes.
+/// </summary>
+/// <remarks>
+/// <para>
+/// By <see cref="Kind"/>, at the centre <c>p</c> of a texel of the target, in texels:
+/// </para>
+/// <list type="bullet">
+/// <item><description>
+/// <see cref="PathPaintKind.Solid"/>: <see cref="Color"/>, premultiplied.
+/// </description></item>
+/// <item><description>
+/// <see cref="PathPaintKind.LinearGradient"/>: <c>t = Map0.x · p.x + Map0.y · p.y + Map0.z</c>;
+/// <see cref="PathPaintKind.RadialGradient"/>: <c>t = |(Map0.x · p.x + Map0.z · p.y + Map1.x, Map0.y · p.x + Map0.w · p.y + Map1.y)|</c>.
+/// A fragment whose <c>t</c> is below <c>Map1.z</c> or not below <c>Map1.w</c> is discarded; otherwise the colour of the
+/// <see cref="StopCount"/> stops at <c>t</c> (see <see cref="PathPaint"/>), its alpha times <see cref="Color"/>'s, premultiplied.
+/// </description></item>
+/// <item><description>
+/// <see cref="KindBlur"/>, into the blur texture: <c>Σ w(k − Blur.y) · v(c(x − k, y))</c> for <c>k</c> from
+/// −<see cref="Radius"/> to <see cref="Radius"/>, where <c>(x, y)</c> is the texel, <c>c</c> the texel of layer
+/// <see cref="Layer"/> of the coverage texture (zero outside the region), <c>v(c)</c> 1 where <c>c</c> is above zero and
+/// 0 elsewhere, and <c>w(d) = exp(−d² / 2σ²)</c> divided by the sum of the kernel's weights, σ being <c>Blur.x</c>.
+/// </description></item>
+/// <item><description>
+/// <see cref="PathPaintKind.Shadow"/>: <c>a = Σ w(k − Blur.y) · b(x + Shift.x, y + Shift.y − k)</c>, <c>b</c> being the
+/// texel of layer <see cref="Layer"/> of the blur texture (zero outside the region); discarded where <c>a</c> is at most
+/// 0.0001, otherwise <see cref="Color"/> premultiplied, times <c>min(a, 1)</c>.
+/// </description></item>
+/// </list>
+/// <para>
+/// The region is <see cref="RegionX"/>, <see cref="RegionY"/>, <see cref="RegionWidth"/> and <see cref="RegionHeight"/>,
+/// in texels.
+/// </para>
+/// </remarks>
+[StructLayout(LayoutKind.Sequential, Size = 432)]
+public struct PathPaintUniforms
+{
+    /// <summary>The most stops one draw reads; a gradient with more is drawn in runs.</summary>
+    public const int MaximumStops = 16;
+
+    /// <summary>The <see cref="Kind"/> of a draw of the blur pass.</summary>
+    public const uint KindBlur = 4;
+
+    /// <summary>A <see cref="PathPaintKind"/>, or <see cref="KindBlur"/>.</summary>
+    public uint Kind;
+
+    /// <summary>The number of stops.</summary>
+    public uint StopCount;
+
+    /// <summary>The radius of a blur's kernel, in texels.</summary>
+    public int Radius;
+
+    /// <summary>The layer a blur or a shadow reads.</summary>
+    public int Layer;
+
+    /// <summary>The colour, straight alpha.</summary>
+    public Color Color;
+
+    /// <summary>The coefficients of a gradient's map.</summary>
+    public Vector4 Map0;
+
+    /// <summary>The last coefficients of a radial gradient's map, and the range of <c>t</c> drawn.</summary>
+    public Vector4 Map1;
+
+    /// <summary>The left edge of the region a blur or a shadow reads.</summary>
+    public int RegionX;
+
+    /// <summary>The top edge of the region.</summary>
+    public int RegionY;
+
+    /// <summary>The width of the region.</summary>
+    public int RegionWidth;
+
+    /// <summary>The height of the region.</summary>
+    public int RegionHeight;
+
+    /// <summary>What a shadow adds to a texel to read the blur texture, in whole texels.</summary>
+    public Vector4 Shift;
+
+    /// <summary>The blur's standard deviation and the fraction of a texel its kernel is moved by.</summary>
+    public Vector4 Blur;
+
+    /// <summary>The stops' offsets, four to a vector.</summary>
+    public StopOffsetArray StopOffsets;
+
+    /// <summary>The stops' colours, straight alpha.</summary>
+    public StopColorArray StopColors;
+
+    /// <summary>Sets the stops and the range of <c>t</c> drawn.</summary>
+    internal void SetStops(ReadOnlySpan<GradientStop> stops, float low, float high)
+    {
+        StopCount = (uint)Math.Min(stops.Length, MaximumStops);
+        Map1 = new Vector4(Map1.X, Map1.Y, low, high);
+        Span<float> offsets = MemoryMarshal.Cast<Vector4, float>((Span<Vector4>)StopOffsets);
+        Span<Color> colors = StopColors;
+        offsets.Clear();
+        colors.Clear();
+        for (int i = 0; i < (int)StopCount; i++)
+        {
+            offsets[i] = stops[i].Offset;
+            colors[i] = stops[i].Color;
+        }
+    }
+
+    /// <summary>Sixteen offsets, four to a vector.</summary>
+    [System.Runtime.CompilerServices.InlineArray(MaximumStops / 4)]
+    public struct StopOffsetArray
+    {
+        private Vector4 _element;
+    }
+
+    /// <summary>Sixteen colours.</summary>
+    [System.Runtime.CompilerServices.InlineArray(MaximumStops)]
+    public struct StopColorArray
+    {
+        private Color _element;
+    }
 }

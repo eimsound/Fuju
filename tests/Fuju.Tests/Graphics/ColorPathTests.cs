@@ -1,46 +1,39 @@
-using System.Text;
 using Fuju.Graphics;
 using Fuju.Tests.Fakes;
-using Fuju.Typography.Rasterization;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Graphics;
 
 /// <summary>
 /// Multi-colour and gradient vector paths (<see cref="ColorPathBuilder"/>, <see cref="VectorPaint"/>,
-/// <see cref="VectorPath.FromEncodedColor(ReadOnlySpan{byte}, float, bool)"/>), CPU rasterisation with exact
-/// coverage, SVG drop-shadow filters, <see cref="ColorPathAtlas"/> caching, RTL mirroring, and <see cref="IconNode"/>
+/// <see cref="VectorPath.FromEncodedColor(ReadOnlySpan{byte}, float, bool)"/>) drawn by the renderer's colour pass:
+/// stacked paints, even-odd holes, gradients, SVG drop-shadow filters, RTL mirroring, and <see cref="IconNode"/>
 /// integration.
 /// </summary>
 [TestClass]
 public sealed class ColorPathTests
 {
-    private static (byte R, byte G, byte B, byte A) PixelAt(in ColorPathBitmap bmp, int x, int y)
+    /// <summary>Draws a path at the corner of a transparent window, at scale 1, and captures the window.</summary>
+    private static Fuju.Testing.Image Render(VectorPath path, float mirrorAxis = float.NaN)
     {
-        int mx = x - bmp.Left, my = y - bmp.Top;
-        if (mx < 0 || my < 0 || mx >= bmp.Width || my >= bmp.Height)
-            return (0, 0, 0, 0);
-        int i = (my * bmp.Width + mx) * 4;
-        return (bmp.Pixels[i], bmp.Pixels[i + 1], bmp.Pixels[i + 2], bmp.Pixels[i + 3]);
+        var window = new Window("Test", new Size(24, 24), () => new Canvas(path, mirrorAxis)) { Background = Color.Transparent };
+        using Harness ui = Harness.Open(window);
+        return ui.Renderer.Capture();
     }
 
-    private static (byte R, byte G, byte B, byte A) TexelAt(Harness ui, in PolySprite sprite, int x, int y)
+    private static (byte R, byte G, byte B, byte A) PixelAt(Fuju.Testing.Image image, int x, int y)
     {
-        TextureContents tex = ui.Renderer.GetTexture(sprite.Texture);
-        int tx = (int)sprite.Source.X + x - (int)sprite.Bounds.X;
-        int ty = (int)sprite.Source.Y + y - (int)sprite.Bounds.Y;
-        if (tx < 0 || ty < 0 || tx >= tex.Size.Width || ty >= tex.Size.Height)
-            return (0, 0, 0, 0);
-        int i = (ty * tex.Size.Width + tx) * 4;
-        return (tex.Pixels[i], tex.Pixels[i + 1], tex.Pixels[i + 2], tex.Pixels[i + 3]);
+        Fuju.Testing.Pixel p = image[x, y];
+        return (p.R, p.G, p.B, p.A);
     }
 
-    private static ColorPathBitmap Rasterize(VectorPath path, float scale = 1, bool mirrored = false) =>
-        ColorPathRasterizer.Rasterize(
-            new OutlineRasterizer(),
-            path,
-            (ColorPath)path.ColorData!,
-            new OutlineTransform(mirrored ? -scale : scale, 0, 0, scale, 0, 0));
+    private sealed class Canvas(VectorPath path, float mirrorAxis) : Fuju.Layout
+    {
+        protected override Size Arrange(LayoutChildren children, Constraints constraints) => constraints.Max;
+
+        protected override void PaintContent(PaintContext context) =>
+            context.DrawPath(path, default, 1, Color.White, default, mirrorAxis, snap: false);
+    }
 
     [TestMethod]
     public void PaintsAndStopsValidateAndCompareByValue()
@@ -77,7 +70,7 @@ public sealed class ColorPathTests
         Assert.IsTrue(built.IsColor);
         Assert.IsTrue(built.MirroredWhenRightToLeft);
 
-        ColorPathBitmap bmp = Rasterize(built);
+        Fuju.Testing.Image bmp = Render(built);
         // Right side (x=12, y=8): only hole ring -> red
         Assert.AreEqual(((byte)200, (byte)40, (byte)20, (byte)255), PixelAt(bmp, 12, 8));
         // Centre of hole outside stacked rect (x=9, y=8): hole cut out -> transparent
@@ -107,7 +100,7 @@ public sealed class ColorPathTests
                 new GradientStop(1, Color.Rgb(0, 0, 255))))
             .ToPath();
 
-        ColorPathBitmap bmp = Rasterize(linear);
+        Fuju.Testing.Image bmp = Render(linear);
         var left = PixelAt(bmp, 0, 8);
         var mid = PixelAt(bmp, 8, 8);
         var right = PixelAt(bmp, 15, 8);
@@ -121,16 +114,16 @@ public sealed class ColorPathTests
                 new GradientStop(0, Color.Rgb(255, 255, 255)),
                 new GradientStop(1, Color.Rgb(0, 0, 0))))
             .ToPath();
-        ColorPathBitmap rBmp = Rasterize(radial);
+        Fuju.Testing.Image rBmp = Render(radial);
         // Pixel (11, 8) center is (11.5, 8.5): dx=3.5/6, dy=0.5/2 -> t≈0.635 -> R≈93; pixel (8, 11) has t>1 -> black.
         var pxX = PixelAt(rBmp, 11, 8);
         var pxY = PixelAt(rBmp, 8, 11);
         Assert.IsTrue(pxX.R is >= 88 and <= 98 && pxY.R < 5, $"anisotropic ellipse radial expected pxX.R in 88..98 & pxY<5, got {pxX} vs {pxY}");
 
         // RTL mirroring mirrors linear gradient horizontally as well as geometry.
-        ColorPathBitmap rtl = Rasterize(linear.WithMirroredWhenRightToLeft(true), mirrored: true);
-        var rtlLeft = PixelAt(rtl, -16, 8);
-        var rtlRight = PixelAt(rtl, -1, 8);
+        Fuju.Testing.Image rtl = Render(linear.WithMirroredWhenRightToLeft(true), mirrorAxis: 8);
+        var rtlLeft = PixelAt(rtl, 0, 8);
+        var rtlRight = PixelAt(rtl, 15, 8);
         Assert.IsTrue(rtlLeft.B > 240 && rtlRight.R > 240, $"mirrored linear gradient should flip red/blue, got left={rtlLeft}, right={rtlRight}");
     }
 
@@ -169,7 +162,7 @@ public sealed class ColorPathTests
         Assert.IsTrue(encoded.All(b => b is >= 63 and <= 126));
         VectorPath decoded = VectorPath.FromEncodedColor(encoded, 16);
         Assert.IsTrue(decoded.IsColor);
-        ColorPathBitmap bmp = Rasterize(decoded);
+        Fuju.Testing.Image bmp = Render(decoded);
         var belowSquare = PixelAt(bmp, 8, 12);
         Assert.IsTrue(belowSquare.A > 20 && belowSquare.B > belowSquare.R, $"blue drop shadow should spill below square at y=12, got {belowSquare}");
 
@@ -190,22 +183,20 @@ public sealed class ColorPathTests
             Icon(path).Width(16).Height(16).Color(Color.Rgb(0, 0, 0)),
             Icon(path).Width(16).Height(16).Opacity(0.5f)).Padding(4));
 
-        Assert.AreEqual(0, ui.Scene.MonoSprites.Length, "colour icons draw as PolySprites, not MonoSprites");
-        Assert.AreEqual(2, ui.Scene.PolySprites.Length);
-        PolySprite full = ui.Scene.PolySprites[0];
-        PolySprite faded = ui.Scene.PolySprites[1];
-        Assert.AreEqual(new Color(1, 1, 1, 1), full.Tint, "colour icons keep full opacity in Light theme rather than 0xE4 text alpha");
-        Assert.IsTrue(MathF.Abs(faded.Tint.A - 0.5f) < 1e-3f, $"Opacity(0.5f) multiplies PolySprite tint, got {faded.Tint.A}");
-        Assert.AreEqual(((byte)240, (byte)80, (byte)30, (byte)255), TexelAt(ui, full, (int)full.Bounds.X + 4, (int)full.Bounds.Y + 4));
-
-        int cacheRasters = ui.Host.PaintContext!.GetColorPaths().RasterizeCount;
-        Assert.AreEqual(1, cacheRasters, "same colour icon reused by two nodes rasterised once");
+        Assert.AreEqual(0, ui.Scene.MonoSprites.Length, "colour icons draw as paths, not MonoSprites");
+        Assert.AreEqual(2, ui.Scene.PathFills.Length);
+        Assert.AreEqual(2, ui.Scene.PathPaints.Length, "each icon's one shape carries its one paint");
+        PathFill full = ui.Scene.PathFills[0];
+        PathFill faded = ui.Scene.PathFills[1];
+        Assert.AreEqual(1f, full.Color.A, "colour icons keep full opacity in Light theme rather than 0xE4 text alpha");
+        Assert.IsTrue(MathF.Abs(faded.Color.A - 0.5f) < 1e-3f, $"Opacity(0.5f) multiplies the path's alpha, got {faded.Color.A}");
+        int x = (int)full.Bounds.X + 4, y = (int)full.Bounds.Y + 4;
+        Assert.AreEqual(((byte)240, (byte)80, (byte)30, (byte)255), PixelAt(ui.Renderer.Capture(), x, y));
 
         ui.Window.SimulateRendererReset();
         ui.Window.RequestFrame();
         ui.Window.Settle();
-        Assert.AreEqual(2, ui.Scene.PolySprites.Length);
-        PolySprite afterReset = ui.Scene.PolySprites[0];
-        Assert.AreEqual(((byte)240, (byte)80, (byte)30, (byte)255), TexelAt(ui, afterReset, (int)afterReset.Bounds.X + 4, (int)afterReset.Bounds.Y + 4));
+        Assert.AreEqual(2, ui.Scene.PathFills.Length);
+        Assert.AreEqual(((byte)240, (byte)80, (byte)30, (byte)255), PixelAt(ui.Renderer.Capture(), x, y));
     }
 }

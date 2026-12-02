@@ -6,8 +6,8 @@ namespace Fuju.Icons.Fluent.Tests;
 
 /// <summary>
 /// Representative icons across styles (Regular, Filled, Light, Color), sizes (12–48), non-square view boxes,
-/// RTL mirroring and localised variants: each decodes to a path on its view box, lies inside it, and rasterises
-/// non-empty inside its pixels at its size on the CPU rasteriser.
+/// RTL mirroring and localised variants: each decodes to a path on its view box, lies inside it, and draws non-empty
+/// inside its pixels at its size: a monochrome icon by the exact-area rasteriser, a colour icon by the software renderer.
 /// </summary>
 [TestClass]
 public sealed class EveryIconTests
@@ -49,6 +49,14 @@ public sealed class EveryIconTests
 
     private static string Text(Rect r) => $"({r.X}, {r.Y}, {r.Width} by {r.Height})";
 
+    /// <summary>Paints an icon at its size at the corner.</summary>
+    private sealed class IconCanvas(VectorPath path) : Fuju.Layout
+    {
+        protected override Size Arrange(LayoutChildren children, Constraints constraints) => constraints.Max;
+
+        protected override void PaintContent(PaintContext context) => context.FillPath(path, default, 1, Color.White);
+    }
+
     [TestMethod]
     public void SampleIconsDecodeOnTheirViewBoxWithExpectedMirroring()
     {
@@ -89,16 +97,25 @@ public sealed class EveryIconTests
         foreach (var icon in Samples)
         {
             VectorPath path = icon.Get();
-            if (path.ColorData is ColorPath colorPath)
+            if (path.IsColor)
             {
-                ColorPathBitmap bmp = ColorPathRasterizer.Rasterize(rasterizer, path, colorPath, new OutlineTransform(1, 0, 0, 1, 0, 0));
-                Assert.IsTrue(bmp.Width > 0 && bmp.Height > 0, $"{icon.Name}: empty colour bitmap");
-                Assert.IsTrue(bmp.Left >= 0 && bmp.Top >= 0 && bmp.Left + bmp.Width <= Math.Ceiling(path.ViewBox.Width) &&
-                              bmp.Top + bmp.Height <= Math.Ceiling(path.ViewBox.Height),
-                    $"{icon.Name}: colour bitmap {bmp.Left}, {bmp.Top}, {bmp.Width} by {bmp.Height} leaves the {Text(path.ViewBox)} box");
+                // Drawn at the window's corner on a transparent window, which is 8 pixels larger: nothing may reach past the box.
+                int box = (int)Math.Ceiling(Math.Max(path.ViewBox.Width, path.ViewBox.Height));
+                var window = new Window("Icon", new Size(box + 8, box + 8), () => new IconCanvas(path)) { Background = Color.Transparent };
+                using Fuju.Testing.UITest ui = Fuju.Testing.UITest.Mount(window);
+                Fuju.Testing.Image image = ui.Renderer.Capture();
                 long alphaSum = 0;
-                for (int i = 3; i < bmp.Width * bmp.Height * 4; i += 4)
-                    alphaSum += bmp.Pixels[i];
+                for (int y = 0; y < image.Height; y++)
+                {
+                    for (int x = 0; x < image.Width; x++)
+                    {
+                        byte a = image[x, y].A;
+                        Assert.IsTrue(a == 0 || (x < Math.Ceiling(path.ViewBox.Width) && y < Math.Ceiling(path.ViewBox.Height)),
+                            $"{icon.Name}: pixel ({x}, {y}) is drawn outside the {Text(path.ViewBox)} box");
+                        alphaSum += a;
+                    }
+                }
+
                 Assert.IsGreaterThanOrEqualTo(255L, alphaSum, $"{icon.Name}: covers less than one pixel");
                 colorCount++;
             }

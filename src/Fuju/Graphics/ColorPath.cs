@@ -43,32 +43,7 @@ internal sealed class ColorPath : VectorPath.IColorPath
     {
         if (color.A <= 0 || path.IsEmpty || Shapes.Length == 0 || !(scale > 0) || !float.IsFinite(scale))
             return;
-
-        context.ComputePathPlacement(origin, scale, mirrorAxis, snap, out float s, out float pixelX, out float pixelY, out int subX, out int subY);
-        bool mirrored = !float.IsNaN(mirrorAxis);
-        ColorPathAtlas cache = context.GetColorPaths();
-        float originX = pixelX + subX / (float)ColorPathAtlas.SubpixelSteps;
-        float originY = pixelY + subY / (float)ColorPathAtlas.SubpixelSteps;
-        float reach = MaxShadowReach * s;
-        if (!context.TryGetOversizedBounds(path.Bounds, s, default, originX, originY, mirrored,
-            int.MaxValue, out bool skipDraw, out int visLeft, out int visTop, out int visRight, out int visBottom, out int maxTile, reach))
-        {
-            if (skipDraw)
-                return;
-            context.EmitPolySprite(cache.Get(path, this, s, subX, subY, mirrored), pixelX, pixelY, color.A);
-            return;
-        }
-
-        for (int ty = visTop; ty < visBottom; ty += maxTile)
-        {
-            int th = Math.Min(maxTile, visBottom - ty);
-            for (int tx = visLeft; tx < visRight; tx += maxTile)
-            {
-                int tw = Math.Min(maxTile, visRight - tx);
-                var window = new Rect(tx - pixelX, ty - pixelY, tw, th);
-                context.EmitPolySprite(cache.Get(path, this, s, subX, subY, mirrored, window), pixelX, pixelY, color.A);
-            }
-        }
+        context.DrawColorPath(path, this, origin, scale, color.A, mirrorAxis, snap);
     }
 
     internal void GetShape(VectorPath path, int index, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates)

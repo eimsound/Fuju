@@ -32,6 +32,7 @@ internal sealed class PathTriangulator : IOutlineSink
     private Point[] _points = new Point[256];
     private int _count;
     private PathPiece[] _pieces = new PathPiece[4];
+    private int[] _tags = new int[4];
     private int _pieceCount;
     private int _pieceStart;
     private float _startX, _startY;   // the current contour's first point, the centre of its fan
@@ -44,6 +45,9 @@ internal sealed class PathTriangulator : IOutlineSink
 
     /// <summary>The pieces the points belong to, in order.</summary>
     public ReadOnlySpan<PathPiece> Pieces => _pieces.AsSpan(0, _pieceCount);
+
+    /// <summary>What each piece was ended with as its tag, in the same order.</summary>
+    public ReadOnlySpan<int> Tags => _tags.AsSpan(0, _pieceCount);
 
     /// <summary>What the triangles cover, in the coordinates they were made in; empty if there are none.</summary>
     public Rect Bounds { get; private set; }
@@ -62,15 +66,27 @@ internal sealed class PathTriangulator : IOutlineSink
     }
 
     /// <summary>Ends the piece made since the last one, at an alpha; a piece without a triangle is left out.</summary>
-    public void EndPiece(bool evenOdd, float alpha)
+    public void EndPiece(bool evenOdd, float alpha) => EndPiece(new PathPiece(0, evenOdd, alpha), 0);
+
+    /// <summary>
+    /// Ends the piece made since the last one, as <paramref name="piece"/> with its number of points, and a tag that says
+    /// which it is; a piece without a triangle is left out.
+    /// </summary>
+    public void EndPiece(PathPiece piece, int tag)
     {
         _contourPoints = 0;
         int count = _count - _pieceStart;
         if (count == 0)
             return;
         if (_pieceCount == _pieces.Length)
+        {
             Array.Resize(ref _pieces, _pieces.Length * 2);
-        _pieces[_pieceCount++] = new PathPiece((uint)count, evenOdd, alpha);
+            Array.Resize(ref _tags, _pieces.Length);
+        }
+
+        piece.VertexCount = (uint)count;
+        _tags[_pieceCount] = tag;
+        _pieces[_pieceCount++] = piece;
         _pieceStart = _count;
     }
 
@@ -205,9 +221,10 @@ internal sealed class PathTriangulator : IOutlineSink
 
     /// <summary>
     /// Ends the last piece if it is open and makes every point relative to the top-left of <see cref="Bounds"/>, which it
-    /// sets to what the triangles cover, grown to hold <paramref name="extent"/> if that is not empty.
+    /// sets to what the triangles cover grown by <paramref name="margin"/> on every side, grown to hold
+    /// <paramref name="extent"/> if that is not empty.
     /// </summary>
-    public void Finish(Rect extent = default)
+    public void Finish(Rect extent = default, float margin = 0)
     {
         if (_count == 0)
         {
@@ -215,7 +232,7 @@ internal sealed class PathTriangulator : IOutlineSink
             return;
         }
 
-        float minX = _minX, minY = _minY, maxX = _maxX, maxY = _maxY;
+        float minX = _minX - margin, minY = _minY - margin, maxX = _maxX + margin, maxY = _maxY + margin;
         if (!extent.IsEmpty)
         {
             minX = MathF.Min(minX, extent.X);
@@ -238,6 +255,7 @@ internal sealed class PathTriangulator : IOutlineSink
 /// </summary>
 internal sealed class PathMesh
 {
+    private int[] _tags = [];
     private PathPiece[] _pieces = [];
     private Point[] _points = [];
     private int _pieceCount;
@@ -261,6 +279,9 @@ internal sealed class PathMesh
     /// <summary>The triangles' points, relative to the top-left corner of <see cref="Bounds"/>.</summary>
     public ReadOnlySpan<Point> Points => _points.AsSpan(0, _pointCount);
 
+    /// <summary>The pieces' tags (see <see cref="PathTriangulator.Tags"/>).</summary>
+    public ReadOnlySpan<int> Tags => _tags.AsSpan(0, _pieceCount);
+
     /// <summary>Whether the mesh was made for a scale, mirroring and stroke.</summary>
     public bool Matches(float scale, bool mirrored, in StrokeStyle stroke) =>
         Scale == scale && Mirrored == mirrored && Stroke.Equals(stroke);
@@ -275,7 +296,12 @@ internal sealed class PathMesh
         ReadOnlySpan<PathPiece> pieces = triangles.Pieces;
         ReadOnlySpan<Point> points = triangles.Points;
         if (_pieces.Length < pieces.Length)
+        {
             _pieces = new PathPiece[pieces.Length];
+            _tags = new int[pieces.Length];
+        }
+
+        triangles.Tags.CopyTo(_tags);
         if (_points.Length < points.Length)
             _points = new Point[points.Length];
         pieces.CopyTo(_pieces);

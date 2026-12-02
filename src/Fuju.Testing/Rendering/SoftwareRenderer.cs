@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Fuju.Graphics;
 
 namespace Fuju.Testing;
@@ -696,6 +697,12 @@ public sealed class SoftwareRenderer : IRenderer
     // piece then blends its alpha over the coverage of the samples it fills, stored in 8 bits as the multisampled target
     // stores it, and the resolve averages the four and stores the mean in 8 bits. A path is then drawn like a monochrome
     // sprite over every pixel its bounds touch, fetching the coverage texel of its layer at the pixel plus its offset.
+    //
+    // Colour paths take two more passes, as the GPU renderers draw them: the blur pass blurs each shadow's silhouette along
+    // its rows into the blur texture, stored in 8 bits, and the colour pass draws each colour path's pieces and paints into
+    // four RGBA samples per pixel with a stencil of 8 bits per sample, every blend stored in 8 bits per channel as the
+    // multisampled target stores it, then resolves the mean of the four in 8 bits. A fragment is computed once per pixel,
+    // at its centre, and written to the samples the stencil lets through. A colour path is then drawn like a colour sprite.
 
     private static ReadOnlySpan<int> SampleX => [96, 224, 32, 160];
 
@@ -705,6 +712,10 @@ public sealed class SoftwareRenderer : IRenderer
     private int[] _winding = [];
     private byte[] _sampleCoverage = [];
     private byte[] _pathCoverage = [];
+    private byte[] _pathBlur = [];
+    private byte[] _pathColor = [];
+    private byte[] _sampleColor = [];
+    private int[] _stencil = [];
     private int _pathCoverageWidth;
     private int _pathCoverageHeight;
 
@@ -768,6 +779,233 @@ public sealed class SoftwareRenderer : IRenderer
                 }
             }
         }
+
+        if (!layout.BlurDraws.IsEmpty)
+            BlurPaths(layout, width, height);
+        if (!layout.ColorDraws.IsEmpty)
+            PaintColorPaths(layout, width, height);
+    }
+
+    /// <summary>The blur pass: each silhouette blurred along its rows into the blur texture.</summary>
+    private void BlurPaths(PathCoverageLayout layout, int width, int height)
+    {
+        int layers = Math.Max(1, layout.BlurLayerCount);
+        if (_pathBlur.Length < width * height * layers)
+            _pathBlur = new byte[width * height * layers];
+        _pathBlur.AsSpan(0, width * height * layers).Clear();
+        ReadOnlySpan<PathPaintUniforms> uniforms = layout.Uniforms;
+        foreach (PathBlurDraw draw in layout.BlurDraws)
+        {
+            PathPaintUniforms u = uniforms[draw.Uniforms];
+            PixelRect r = draw.Scissor;
+            for (int y = r.Y; y < r.Y + r.Height; y++)
+            {
+                for (int x = r.X; x < r.X + r.Width; x++)
+                {
+                    float sum = 0, total = 0;
+                    for (int k = -u.Radius; k <= u.Radius; k++)
+                    {
+                        float w = Weight(k, u.Blur.Y, u.Blur.X);
+                        total += w;
+                        int sx = x - k;
+                        if (Inside(u, sx, y) && _pathCoverage[(u.Layer * height + y) * width + sx] > 0)
+                            sum += w;
+                    }
+
+                    _pathBlur[(draw.Layer * height + y) * width + x] = Unorm8(total > 0 ? sum / total : 0);
+                }
+            }
+        }
+    }
+
+    /// <summary>The colour pass: each colour path's draws into four samples per pixel with a stencil, then resolved.</summary>
+    private void PaintColorPaths(PathCoverageLayout layout, int width, int height)
+    {
+        int layers = Math.Max(1, layout.ColorLayerCount);
+        if (_pathColor.Length < width * height * layers * 4)
+            _pathColor = new byte[width * height * layers * 4];
+        _pathColor.AsSpan(0, width * height * layers * 4).Clear();
+        ReadOnlySpan<Point> vertices = layout.Vertices;
+        ReadOnlySpan<PathColorDraw> draws = layout.ColorDraws;
+        ReadOnlySpan<PathPaintUniforms> uniforms = layout.Uniforms;
+        int d = 0;
+        while (d < draws.Length)
+        {
+            PixelRect region = draws[d].Scissor;
+            int layer = draws[d].Layer;
+            int samples = region.Width * region.Height * 4;
+            if (_winding.Length < samples)
+            {
+                _winding = new int[samples];
+                _sampleCoverage = new byte[samples];
+            }
+
+            if (_stencil.Length < samples)
+                _stencil = new int[samples];
+            if (_sampleColor.Length < samples * 4)
+                _sampleColor = new byte[samples * 4];
+            Span<int> winding = _winding.AsSpan(0, samples);
+            Span<int> stencil = _stencil.AsSpan(0, samples);
+            Span<byte> color = _sampleColor.AsSpan(0, samples * 4);
+            stencil.Clear();
+            color.Clear();
+            for (; d < draws.Length && draws[d].Scissor == region && draws[d].Layer == layer; d++)
+            {
+                PathColorDraw draw = draws[d];
+                switch (draw.Kind)
+                {
+                    case PathColorDrawKind.Stencil:
+                    {
+                        winding.Clear();
+                        long originX = (long)region.X << 8, originY = (long)region.Y << 8;
+                        for (int v = draw.VertexStart; v + 2 < draw.VertexStart + draw.VertexCount; v += 3)
+                        {
+                            Snap(vertices[v], out long ax, out long ay);
+                            Snap(vertices[v + 1], out long bx, out long by);
+                            Snap(vertices[v + 2], out long cx, out long cy);
+                            AddTriangle(winding, region.Width, region.Height, ax - originX, ay - originY, bx - originX, by - originY, cx - originX, cy - originY);
+                        }
+
+                        for (int i = 0; i < samples; i++)
+                            stencil[i] = draw.EvenOdd ? ((winding[i] & 1) != 0 ? stencil[i] ^ 0xFF : stencil[i]) : (stencil[i] + winding[i]) & 0xFF;
+                        break;
+                    }
+
+                    case PathColorDrawKind.ResetStencil:
+                        stencil.Clear();
+                        break;
+
+                    default:
+                    {
+                        PathPaintUniforms u = uniforms[draw.Uniforms];
+                        bool shadow = draw.Kind == PathColorDrawKind.Shadow;
+                        for (int y = 0; y < region.Height; y++)
+                        {
+                            for (int x = 0; x < region.Width; x++)
+                            {
+                                float px = region.X + x + 0.5f, py = region.Y + y + 0.5f;
+                                if (!(shadow ? ShadowFragment(u, px, py, width, height, out Rgba src) : PaintFragment(u, px, py, out src)))
+                                    continue;
+                                for (int sample = 0; sample < 4; sample++)
+                                {
+                                    int i = (y * region.Width + x) * 4 + sample;
+                                    if (!shadow && stencil[i] == 0)
+                                        continue;
+                                    int c = i * 4;
+                                    float keep = 1 - src.A;
+                                    color[c] = Unorm8(src.R + color[c] / 255f * keep);
+                                    color[c + 1] = Unorm8(src.G + color[c + 1] / 255f * keep);
+                                    color[c + 2] = Unorm8(src.B + color[c + 2] / 255f * keep);
+                                    color[c + 3] = Unorm8(src.A + color[c + 3] / 255f * keep);
+                                    if (!shadow && draw.ZeroStencil)
+                                        stencil[i] = 0;
+                                }
+                            }
+                        }
+
+                        break;
+                    }
+                }
+            }
+
+            for (int y = 0; y < region.Height; y++)
+            {
+                for (int x = 0; x < region.Width; x++)
+                {
+                    int c = (y * region.Width + x) * 16;
+                    int t = ((layer * height + region.Y + y) * width + region.X + x) * 4;
+                    for (int channel = 0; channel < 4; channel++)
+                        _pathColor[t + channel] = Unorm8((color[c + channel] + color[c + 4 + channel] + color[c + 8 + channel] + color[c + 12 + channel]) / (4 * 255f));
+                }
+            }
+        }
+    }
+
+    /// <summary>A weight of a blur's kernel before it is divided by their sum.</summary>
+    private static float Weight(int k, float fraction, float sigma)
+    {
+        float d = k - fraction;
+        return MathF.Exp(d * d * (-0.5f / (sigma * sigma)));
+    }
+
+    private static bool Inside(in PathPaintUniforms u, int x, int y) =>
+        x >= u.RegionX && x < u.RegionX + u.RegionWidth && y >= u.RegionY && y < u.RegionY + u.RegionHeight;
+
+    /// <summary>A shadow's fragment at a texel's centre, premultiplied; false where it is discarded.</summary>
+    private bool ShadowFragment(in PathPaintUniforms u, float px, float py, int width, int height, out Rgba color)
+    {
+        color = default;
+        int x = (int)MathF.Floor(px) + (int)u.Shift.X, y0 = (int)MathF.Floor(py) + (int)u.Shift.Y;
+        float sum = 0, total = 0;
+        for (int k = -u.Radius; k <= u.Radius; k++)
+        {
+            float w = Weight(k, u.Blur.Y, u.Blur.X);
+            total += w;
+            int y = y0 - k;
+            if (Inside(u, x, y))
+                sum += w * (_pathBlur[(u.Layer * height + y) * width + x] / 255f);
+        }
+
+        float alpha = total > 0 ? sum / total : 0;
+        if (alpha <= 1e-4f)
+            return false;
+        alpha = MathF.Min(alpha, 1) * u.Color.A;
+        color = new Rgba(u.Color.R * alpha, u.Color.G * alpha, u.Color.B * alpha, alpha);
+        return true;
+    }
+
+    /// <summary>A paint's fragment at a texel's centre, premultiplied; false where it is discarded.</summary>
+    private static bool PaintFragment(in PathPaintUniforms u, float px, float py, out Rgba color)
+    {
+        color = default;
+        Color c = u.Color;
+        if (u.Kind != (uint)PathPaintKind.Solid)
+        {
+            float t;
+            if (u.Kind == (uint)PathPaintKind.LinearGradient)
+            {
+                t = u.Map0.X * px + u.Map0.Y * py + u.Map0.Z;
+            }
+            else
+            {
+                float gu = u.Map0.X * px + u.Map0.Z * py + u.Map1.X;
+                float gv = u.Map0.Y * px + u.Map0.W * py + u.Map1.Y;
+                t = MathF.Sqrt(gu * gu + gv * gv);
+            }
+
+            if (t < u.Map1.Z || t >= u.Map1.W)
+                return false;
+            Color stop = StopsAt(u, t);
+            c = new Color(stop.R, stop.G, stop.B, stop.A * c.A);
+        }
+
+        color = new Rgba(c.R * c.A, c.G * c.A, c.B * c.A, c.A);
+        return true;
+    }
+
+    /// <summary>The colour of a gradient's stops at <paramref name="t"/>.</summary>
+    private static Color StopsAt(in PathPaintUniforms u, float t)
+    {
+        ReadOnlySpan<float> offsets = MemoryMarshal.Cast<System.Numerics.Vector4, float>((ReadOnlySpan<System.Numerics.Vector4>)u.StopOffsets);
+        ReadOnlySpan<Color> colors = u.StopColors;
+        int last = (int)u.StopCount - 1;
+        if (last < 0)
+            return default;
+        if (t <= offsets[0])
+            return colors[0];
+        if (t >= offsets[last])
+            return colors[last];
+        int i = 0;
+        while (i + 1 <= last && offsets[i + 1] <= t)
+            i++;
+        if (i >= last)
+            return colors[last];
+        float span = offsets[i + 1] - offsets[i];
+        if (span <= 1e-6f)
+            return colors[i + 1];
+        float k = (t - offsets[i]) / span;
+        Color a = colors[i], b = colors[i + 1];
+        return new Color(a.R + (b.R - a.R) * k, a.G + (b.G - a.G) * k, a.B + (b.B - a.B) * k, a.A + (b.A - a.A) * k);
     }
 
     private void DrawPath(in Pass pass, in PathFill path, int index, Scene scene)
@@ -783,6 +1021,7 @@ public sealed class SoftwareRenderer : IRenderer
 
         Point offset = index < _pathLayout.PathCount ? _pathLayout.Offsets[index] : default;
         int layer = index < _pathLayout.PathCount ? _pathLayout.Layers[index] : 0;
+        bool color = index < _pathLayout.PathCount && _pathLayout.Colors[index];
         bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
         int lastX = _pathCoverageWidth - 1, lastY = _pathCoverageHeight - 1;
         for (int y = y0; y < y1; y++)
@@ -793,6 +1032,18 @@ public sealed class SoftwareRenderer : IRenderer
             {
                 float px = pass.OriginX + x + 0.5f;
                 int texelX = (int)Math.Clamp(MathF.Floor(px + offset.X), 0, lastX);
+                if (color)
+                {
+                    int t = (texelY * _pathCoverageWidth + texelX) * 4;
+                    float k = path.Color.A / 255f;
+                    if (rounded)
+                        k *= Shading.ClipCoverage(px, py, clip);
+                    if (_pathColor[t + 3] == 0 || k == 0)
+                        continue;
+                    pass.Target.Blend(x, y, new Rgba(_pathColor[t] * k, _pathColor[t + 1] * k, _pathColor[t + 2] * k, _pathColor[t + 3] * k));
+                    continue;
+                }
+
                 float alpha = path.Color.A * (_pathCoverage[texelY * _pathCoverageWidth + texelX] / 255f);
                 if (alpha == 0)
                     continue;

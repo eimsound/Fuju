@@ -41,13 +41,6 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     /// <summary>The number of horizontal subpixel positions a glyph is rasterised at.</summary>
     public const int SubpixelSteps = 4;
 
-    /// <summary>Contract for the lazy multi-colour path cache so monochrome-only applications link none of it.</summary>
-    internal interface IColorPathCache : IDisposable
-    {
-        void BeginFrame(Scene? previous);
-        void ResetContents();
-    }
-
     private readonly ITextSystem _textSystem;
     private readonly Dictionary<GlyphKey, GlyphEntry> _entries = [];
     private GlyphKey[] _keyOfSlot = new GlyphKey[64];
@@ -65,9 +58,6 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
 
     /// <summary>The textures and their eviction policy.</summary>
     public AtlasAllocator Allocator { get; }
-
-    /// <summary>The cache of rasterised multi-colour paths, created when the first colour path is painted.</summary>
-    public IColorPathCache? ColorPaths { get; set; }
 
     /// <summary>The cache of colour glyphs, created when the first colour glyph is painted.</summary>
     public ColorGlyphAtlas? Colors { get; private set; }
@@ -106,7 +96,6 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     {
         _ = current;
         Allocator.BeginFrame(previous);
-        ColorPaths?.BeginFrame(previous);
         if (ColorGlyphSupport.IsSupported)
             Colors?.BeginFrame(previous);
     }
@@ -145,13 +134,12 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     }
 
     /// <summary>
-    /// The renderer lost its textures' contents: every glyph, colour path and colour glyph is forgotten, and rasterised
+    /// The renderer lost its textures' contents: every glyph and colour glyph is forgotten, and rasterised
     /// again when next drawn.
     /// </summary>
     public void ResetContents()
     {
         Allocator.ResetContents();
-        ColorPaths?.ResetContents();
         if (ColorGlyphSupport.IsSupported)
             Colors?.ResetContents();
     }
@@ -162,7 +150,6 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     public void Dispose()
     {
         Allocator.Dispose();
-        ColorPaths?.Dispose();
         if (ColorGlyphSupport.IsSupported)
             Colors?.Dispose();
         _entries.Clear();

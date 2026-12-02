@@ -274,6 +274,10 @@ public sealed partial class Scene
     private int _pathVertexCount;
     private PathPiece[] _pathPieces = [];
     private int _pathPieceCount;
+    private PathPaint[] _pathPaints = [];
+    private int _pathPaintCount;
+    private GradientStop[] _pathStops = [];
+    private int _pathStopCount;
 
     private LayerComposite[] _composites = [];
     private LayerComposite[] _compositesSorted = [];
@@ -365,6 +369,12 @@ public sealed partial class Scene
     /// <summary>The pieces of <see cref="PathFills"/> (<see cref="PathFill.PieceStart"/>).</summary>
     public ReadOnlySpan<PathPiece> PathPieces => _pathPieces.AsSpan(0, _pathPieceCount);
 
+    /// <summary>The paints of the pieces of colour paths (<see cref="PathFill.PaintStart"/>).</summary>
+    public ReadOnlySpan<PathPaint> PathPaints => _pathPaints.AsSpan(0, _pathPaintCount);
+
+    /// <summary>The stops of the gradients of <see cref="PathPaints"/> (<see cref="PathPaint.StopStart"/>).</summary>
+    public ReadOnlySpan<GradientStop> PathStops => _pathStops.AsSpan(0, _pathStopCount);
+
     /// <summary>The layer composites, sorted by draw order once <see cref="Finish"/> has run.</summary>
     public ReadOnlySpan<LayerComposite> LayerComposites => (_compositesPermuted ? _compositesSorted : _composites).AsSpan(0, _compositeCount);
 
@@ -415,6 +425,8 @@ public sealed partial class Scene
         _pathCount = _culledPathCount = 0;
         _pathVertexCount = 0;
         _pathPieceCount = 0;
+        _pathPaintCount = 0;
+        _pathStopCount = 0;
         _compositeCount = 0;
         _quadsPermuted = _spritesPermuted = _shadowsPermuted = _underlinesPermuted = _polySpritesPermuted = _pathsPermuted = _compositesPermuted = false;
         _batchCount = 0;
@@ -544,32 +556,66 @@ public sealed partial class Scene
         Record(4, Append(ref _polySprites, ref _polySpriteIds, ref _polySpriteCount, sprite, id), CurrentSpaceId);
     }
 
-    /// <summary>Appends a filled path, its pieces and their triangles. Paths that are entirely clipped away are dropped.</summary>
-    /// <param name="path">The path; its <see cref="PathFill.PieceStart"/>, <see cref="PathFill.PieceCount"/> and <see cref="PathFill.VertexStart"/> are set here.</param>
-    /// <param name="pieces">Its pieces, in the order they are drawn.</param>
+    /// <summary>Appends a path filled with one colour, its pieces and their triangles. Paths that are entirely clipped away are dropped.</summary>
+    /// <param name="path">The path; its <see cref="PathFill.PieceStart"/>, <see cref="PathFill.PieceCount"/>, <see cref="PathFill.VertexStart"/> and <see cref="PathFill.PaintStart"/> are set here.</param>
+    /// <param name="pieces">Its pieces, in the order they are drawn, without paints.</param>
     /// <param name="triangles">
     /// The points of the pieces' triangles, piece after piece, three to a triangle, relative to the top-left corner of the
     /// path's bounds, which must hold them all.
     /// </param>
-    /// <exception cref="ArgumentException">The pieces do not take the points three to a triangle.</exception>
-    public void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles)
+    /// <exception cref="ArgumentException">The pieces do not take the points three to a triangle, or have paints.</exception>
+    public void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles) => Add(path, pieces, triangles, [], []);
+
+    /// <summary>
+    /// Appends a path, its pieces, their triangles and, for a colour path, their paints and the stops of their gradients.
+    /// Paths that are entirely clipped away are dropped.
+    /// </summary>
+    /// <param name="path">The path; its <see cref="PathFill.PieceStart"/>, <see cref="PathFill.PieceCount"/>, <see cref="PathFill.VertexStart"/> and <see cref="PathFill.PaintStart"/> are set here.</param>
+    /// <param name="pieces">Its pieces, in the order they are drawn: all with paints, or all without.</param>
+    /// <param name="triangles">
+    /// The points of the pieces' triangles, piece after piece, three to a triangle, relative to the top-left corner of the
+    /// path's bounds, which must hold them all.
+    /// </param>
+    /// <param name="paints">The pieces' paints, piece after piece; <see cref="PathPaint.StopStart"/> counts from the start of <paramref name="stops"/> and is moved here.</param>
+    /// <param name="stops">The stops of the paints' gradients.</param>
+    /// <exception cref="ArgumentException">
+    /// The pieces do not take the points three to a triangle or the paints one by one, only some pieces have paints, or a
+    /// gradient's stops are not in <paramref name="stops"/>.
+    /// </exception>
+    public void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles, ReadOnlySpan<PathPaint> paints, ReadOnlySpan<GradientStop> stops)
     {
         EnsureOpen();
-        long total = 0;
+        long total = 0, paintTotal = 0;
+        int painted = 0;
         foreach (PathPiece piece in pieces)
         {
             if (piece.VertexCount % 3 != 0)
                 throw new ArgumentException("Triangles take three points each.", nameof(pieces));
             total += piece.VertexCount;
+            paintTotal += piece.PaintCount;
+            if (piece.PaintCount > 0)
+                painted++;
         }
 
         if (total != triangles.Length)
             throw new ArgumentException("The pieces must take every point.", nameof(triangles));
+        if (paintTotal != paints.Length)
+            throw new ArgumentException("The pieces must take every paint.", nameof(paints));
+        if (painted != 0 && painted != pieces.Length)
+            throw new ArgumentException("Either every piece has paints or none has.", nameof(pieces));
+        foreach (PathPaint paint in paints)
+        {
+            bool gradient = paint.Kind is PathPaintKind.LinearGradient or PathPaintKind.RadialGradient;
+            if (gradient && (paint.StopCount == 0 || (ulong)paint.StopStart + paint.StopCount > (ulong)stops.Length))
+                throw new ArgumentException("A gradient's stops must be in the stops given.", nameof(paints));
+        }
+
         path.Layer = _currentLayer;
         path.PieceStart = AppendPieces(pieces);
         path.PieceCount = (uint)pieces.Length;
         path.VertexStart = AppendVertices(triangles);
-        ulong id = PrimitiveIds.Of(path, pieces, triangles);
+        path.PaintStart = AppendPaints(paints, stops);
+        ulong id = PrimitiveIds.Of(path, pieces, triangles, paints, stops);
         if (!TryPlace(PathRank, path.Bounds, path.Clip, out path.Order))
         {
             Record((int)PrimitiveKind.Path, Append(ref _culledPaths, ref _culledPathIds, ref _culledPathCount, path, id) | CulledBit, CurrentSpaceId);
@@ -601,6 +647,29 @@ public sealed partial class Scene
         return (uint)start;
     }
 
+    /// <summary>
+    /// Appends paints to <see cref="PathPaints"/>, and the stops of their gradients to <see cref="PathStops"/> with their
+    /// <see cref="PathPaint.StopStart"/> moved there, and returns the index of the first paint.
+    /// </summary>
+    private uint AppendPaints(ReadOnlySpan<PathPaint> paints, ReadOnlySpan<GradientStop> stops)
+    {
+        int start = _pathPaintCount;
+        if (paints.IsEmpty)
+            return (uint)start;
+        int stopStart = _pathStopCount;
+        if (_pathStops.Length - stopStart < stops.Length)
+            Array.Resize(ref _pathStops, Math.Max(Math.Max(16, stopStart + stops.Length), _pathStops.Length * 2));
+        stops.CopyTo(_pathStops.AsSpan(stopStart));
+        _pathStopCount = stopStart + stops.Length;
+        if (_pathPaints.Length - start < paints.Length)
+            Array.Resize(ref _pathPaints, Math.Max(Math.Max(16, start + paints.Length), _pathPaints.Length * 2));
+        paints.CopyTo(_pathPaints.AsSpan(start));
+        for (int i = start; i < start + paints.Length; i++)
+            _pathPaints[i].StopStart += (uint)stopStart;
+        _pathPaintCount = start + paints.Length;
+        return (uint)start;
+    }
+
     /// <summary>The pieces of a path of this scene.</summary>
     internal ReadOnlySpan<PathPiece> PiecesOf(in PathFill path) => _pathPieces.AsSpan((int)path.PieceStart, (int)path.PieceCount);
 
@@ -613,13 +682,59 @@ public sealed partial class Scene
         return _pathVertices.AsSpan((int)path.VertexStart, count);
     }
 
-    /// <summary>Copies a path's pieces and points from the scene it was recorded in, pointing it at the copies.</summary>
+    /// <summary>The paints of a path of this scene.</summary>
+    internal ReadOnlySpan<PathPaint> PaintsOf(in PathFill path)
+    {
+        int count = 0;
+        foreach (PathPiece piece in PiecesOf(path))
+            count += (int)piece.PaintCount;
+        return _pathPaints.AsSpan((int)path.PaintStart, count);
+    }
+
+    /// <summary>The stops of a path's paints, from the first stop of the first gradient: what its paints' stops count from.</summary>
+    internal ReadOnlySpan<GradientStop> StopsOf(ReadOnlySpan<PathPaint> paints, out uint first)
+    {
+        first = uint.MaxValue;
+        uint end = 0;
+        foreach (PathPaint paint in paints)
+        {
+            if (paint.Kind is not (PathPaintKind.LinearGradient or PathPaintKind.RadialGradient))
+                continue;
+            first = Math.Min(first, paint.StopStart);
+            end = Math.Max(end, paint.StopStart + paint.StopCount);
+        }
+
+        if (first == uint.MaxValue)
+        {
+            first = 0;
+            return [];
+        }
+
+        return _pathStops.AsSpan((int)first, (int)(end - first));
+    }
+
+    /// <summary>Copies a path's pieces, points, paints and stops from the scene it was recorded in, pointing it at the copies.</summary>
     private void CopyPathData(ref PathFill path, Scene source)
     {
         ReadOnlySpan<PathPiece> pieces = source.PiecesOf(path);
         ReadOnlySpan<Point> points = source.VerticesOf(path);
+        ReadOnlySpan<PathPaint> paints = source.PaintsOf(path);
         path.PieceStart = AppendPieces(pieces);
         path.VertexStart = AppendVertices(points);
+        if (paints.IsEmpty)
+        {
+            path.PaintStart = (uint)_pathPaintCount;
+            return;
+        }
+
+        ReadOnlySpan<GradientStop> stops = source.StopsOf(paints, out uint first);
+        int start = _pathPaintCount;
+        path.PaintStart = AppendPaints(paints, stops);
+        for (int i = start; i < _pathPaintCount; i++)
+        {
+            if (_pathPaints[i].Kind is PathPaintKind.LinearGradient or PathPaintKind.RadialGradient)
+                _pathPaints[i].StopStart -= first;
+        }
     }
 
     /// <summary>

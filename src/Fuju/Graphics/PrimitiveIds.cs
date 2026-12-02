@@ -38,16 +38,33 @@ internal static class PrimitiveIds
     internal static ulong Of(in PolySprite sprite) => OfWords(5, MemoryMarshal.Cast<PolySprite, ulong>(new ReadOnlySpan<PolySprite>(in sprite)), 0xFFFF_FFFFUL);
 
     /// <summary>
-    /// A path's id: its size, colour, pieces and points (relative to its bounds, so that they move with it), but not where
-    /// in the scene's arrays its pieces and points are.
+    /// A path's id: its size, colour, pieces, points (relative to its bounds, so that they move with it), paints and their
+    /// stops, but not where in the scene's arrays they are.
     /// </summary>
-    internal static ulong Of(in PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles)
+    internal static ulong Of(in PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles,
+        ReadOnlySpan<PathPaint> paints, ReadOnlySpan<GradientStop> stops)
     {
         PathFill content = path;
         content.PieceStart = 0;
         content.VertexStart = 0;
+        content.PaintStart = 0;
         ulong h = OfWords(7, MemoryMarshal.Cast<PathFill, ulong>(new ReadOnlySpan<PathFill>(in content)), 0xFFFF_FFFFUL);
         h = OfAll(h, MemoryMarshal.Cast<PathPiece, ulong>(pieces));
+        foreach (PathPaint paint in paints)
+        {
+            h ^= Fold((ulong)paint.Kind ^ ((ulong)BitConverter.SingleToUInt32Bits(paint.A) << 32) ^ Secret1,
+                ((ulong)BitConverter.SingleToUInt32Bits(paint.B) | ((ulong)BitConverter.SingleToUInt32Bits(paint.C) << 32)) ^ Secret2);
+            h ^= Fold(((ulong)BitConverter.SingleToUInt32Bits(paint.D) | ((ulong)BitConverter.SingleToUInt32Bits(paint.E) << 32)) ^ Secret3,
+                ((ulong)BitConverter.SingleToUInt32Bits(paint.F) | ((ulong)paint.StopCount << 32)) ^ (ulong)paint.Color.GetHashCode());
+            if (paint.Kind is PathPaintKind.LinearGradient or PathPaintKind.RadialGradient)
+            {
+                foreach (GradientStop stop in stops.Slice((int)paint.StopStart, (int)paint.StopCount))
+                    h ^= Fold(BitConverter.SingleToUInt32Bits(stop.Offset) ^ Secret0, (ulong)stop.Color.GetHashCode() ^ Secret3);
+            }
+
+            h = Fold(h, Secret1);
+        }
+
         ReadOnlySpan<ulong> points = MemoryMarshal.Cast<Point, ulong>(triangles);
         int i = 0;
         for (; i + 1 < points.Length; i += 2)

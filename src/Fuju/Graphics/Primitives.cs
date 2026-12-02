@@ -410,28 +410,35 @@ public struct PolySprite : IScenePrimitive
 }
 
 /// <summary>
-/// A path filled with one colour: triangles drawn with four samples per pixel. All coordinates are in device pixels.
+/// A path: triangles drawn with four samples per pixel, filled with one colour or painted shape by shape. All coordinates
+/// are in device pixels.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The path is <see cref="PieceCount"/> pieces of <see cref="Scene.PathPieces"/> from <see cref="PieceStart"/>, each a
-/// run of triangles filled under its own rule at its own alpha over the pieces before it (see <see cref="PathPiece"/>).
-/// Their points are consecutive in <see cref="Scene.PathVertices"/> from <see cref="VertexStart"/>, three to a triangle,
-/// relative to the top-left corner of <see cref="Bounds"/>, which holds them all.
+/// run of triangles filled under its own rule (see <see cref="PathPiece"/>). Their points are consecutive in
+/// <see cref="Scene.PathVertices"/> from <see cref="VertexStart"/>, three to a triangle, relative to the top-left corner of
+/// <see cref="Bounds"/>, which holds them all.
 /// </para>
 /// <para>
 /// A renderer decides coverage at the four standard sample positions of 4x multisampling, (0.375, 0.125), (0.875, 0.375),
-/// (0.125, 0.625) and (0.625, 0.875) of each pixel, after mapping the points through the clip entry's transform: at each
-/// sample, every piece in turn makes the coverage <c>alpha + coverage · (1 − alpha)</c> where its triangles fill the
-/// sample, and the path's colour is drawn at the mean of the four. GPU renderers rasterise every path of a frame into a
-/// coverage texture of their own first (a multisampled stencil pass per piece, then a resolve) and then draw it in the
-/// scene's order like a <see cref="MonoSprite"/>.
+/// (0.125, 0.625) and (0.625, 0.875) of each pixel, after mapping the points through the clip entry's transform.
 /// </para>
 /// <para>
-/// A renderer's copy holds, in place of <see cref="VertexStart"/> (which only the scene needs), the layer of its coverage
-/// texture that holds the path's coverage, and in the last two words, which the scene leaves zero, the offset from a pixel
-/// of the target to the texel that holds that pixel's coverage (see <see cref="PathCoverageLayout"/>). 64 bytes; see
-/// <see cref="Quad"/> for the layout rules.
+/// When its pieces have no paints, the path is filled with <see cref="Color"/>: at each sample, every piece in turn makes
+/// the coverage <c>alpha + coverage · (1 − alpha)</c> where its triangles fill the sample, and the colour is drawn at the
+/// mean of the four. When they have paints (<see cref="PathPiece.PaintCount"/>, from <see cref="PaintStart"/> in
+/// <see cref="Scene.PathPaints"/>), the path is a colour path: every piece in turn draws its paints in order where its
+/// triangles fill a sample, each blended over what is there (see <see cref="PathPaint"/>), into a picture of the path
+/// of its own, which is drawn at the mean of the four samples with the alpha of <see cref="Color"/>.
+/// </para>
+/// <para>
+/// GPU renderers draw the coverage or the picture of every path of a frame into textures of their own first (multisampled
+/// passes with a stencil, then a resolve) and then draw each path in the scene's order like a sprite. A renderer's copy
+/// holds, in place of <see cref="PieceStart"/>, <see cref="VertexStart"/> and <see cref="PaintStart"/> (which only the
+/// scene needs), whether the path is a colour path, the layer of the texture that holds it, and the offset from a pixel of
+/// the target to the texel that holds that pixel, in the last two words (see <see cref="PathCoverageLayout"/>). 64 bytes;
+/// see <see cref="Quad"/> for the layout rules.
 /// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Sequential, Size = 64)]
@@ -473,7 +480,10 @@ public struct PathFill : IScenePrimitive
     /// <summary>A rectangle that holds every triangle; their points are relative to its top-left corner.</summary>
     public Rect Bounds;
 
-    /// <summary>The colour, straight alpha. The path's coverage multiplies its alpha.</summary>
+    /// <summary>
+    /// The colour, straight alpha, which the path's coverage multiplies the alpha of; of a colour path, only the alpha
+    /// counts, multiplying its picture.
+    /// </summary>
     public Color Color;
 
     /// <summary>The index of the first piece in <see cref="Scene.PathPieces"/>. Assigned by the scene.</summary>
@@ -482,21 +492,28 @@ public struct PathFill : IScenePrimitive
     /// <summary>The index of the first point in <see cref="Scene.PathVertices"/>. Assigned by the scene.</summary>
     public uint VertexStart;
 
-    private float _rendererX;
+    /// <summary>The index of the first paint in <see cref="Scene.PathPaints"/>. Assigned by the scene.</summary>
+    public uint PaintStart;
+
     private float _rendererY;
 
-    /// <summary>Writes a renderer's coverage layer and offset into its copy (see <see cref="PathCoverageLayout"/>).</summary>
-    internal void SetCoverage(int layer, Point offset)
+    /// <summary>
+    /// Writes into a renderer's copy whether the path is a colour path, the layer of the texture that holds it and its
+    /// offset (see <see cref="PathCoverageLayout"/>).
+    /// </summary>
+    internal void SetCoverage(bool color, int layer, Point offset)
     {
+        PieceStart = color ? 1u : 0u;
         VertexStart = (uint)layer;
-        _rendererX = offset.X;
+        PaintStart = BitConverter.SingleToUInt32Bits(offset.X);
         _rendererY = offset.Y;
     }
 }
 
 /// <summary>
-/// One piece of a <see cref="PathFill"/>: a run of triangles filled under one rule and drawn at one alpha over the
-/// pieces before it, as an SVG renderer paints separate paths of one colour.
+/// One piece of a <see cref="PathFill"/>: a run of triangles filled under one rule, either drawn at one alpha over the
+/// pieces before it, as an SVG renderer paints separate paths of one colour, or painted with its paints, as one shape of a
+/// colour path.
 /// </summary>
 /// <remarks>16 bytes.</remarks>
 [StructLayout(LayoutKind.Sequential, Size = 16)]
@@ -511,10 +528,14 @@ public struct PathPiece : IEquatable<PathPiece>
     /// <summary>How its triangles are filled: <see cref="EvenOddFlag"/> or zero.</summary>
     public uint Flags;
 
-    /// <summary>The coverage it adds where it fills, from 0 to 1, drawn over the pieces before it.</summary>
+    /// <summary>The coverage it adds where it fills, from 0 to 1, drawn over the pieces before it; unused when it has paints.</summary>
     public float Alpha;
 
-    private uint _reserved;
+    /// <summary>
+    /// The number of its paints, which follow those of the pieces before it in <see cref="Scene.PathPaints"/> from the
+    /// path's <see cref="PathFill.PaintStart"/>; zero in a path filled with one colour.
+    /// </summary>
+    public uint PaintCount;
 
     /// <summary>Creates a piece.</summary>
     /// <param name="vertexCount">The number of points of its triangles.</param>
@@ -525,24 +546,124 @@ public struct PathPiece : IEquatable<PathPiece>
         VertexCount = vertexCount;
         Flags = evenOdd ? EvenOddFlag : 0;
         Alpha = alpha;
-        _reserved = 0;
+        PaintCount = 0;
+    }
+
+    /// <summary>Creates a piece of a colour path.</summary>
+    /// <param name="vertexCount">The number of points of its triangles.</param>
+    /// <param name="evenOdd">Whether it fills by the even-odd rule.</param>
+    /// <param name="paintCount">The number of its paints.</param>
+    public PathPiece(uint vertexCount, bool evenOdd, uint paintCount)
+    {
+        VertexCount = vertexCount;
+        Flags = evenOdd ? EvenOddFlag : 0;
+        Alpha = 1;
+        PaintCount = paintCount;
     }
 
     /// <inheritdoc/>
     public readonly bool Equals(PathPiece other) =>
-        VertexCount == other.VertexCount && Flags == other.Flags && Alpha.Equals(other.Alpha);
+        VertexCount == other.VertexCount && Flags == other.Flags && Alpha.Equals(other.Alpha) && PaintCount == other.PaintCount;
 
     /// <inheritdoc/>
     public override readonly bool Equals(object? obj) => obj is PathPiece other && Equals(other);
 
     /// <inheritdoc/>
-    public override readonly int GetHashCode() => HashCode.Combine(VertexCount, Flags, Alpha);
+    public override readonly int GetHashCode() => HashCode.Combine(VertexCount, Flags, Alpha, PaintCount);
 
     /// <summary>Whether two pieces are equal.</summary>
     public static bool operator ==(PathPiece left, PathPiece right) => left.Equals(right);
 
     /// <summary>Whether two pieces differ.</summary>
     public static bool operator !=(PathPiece left, PathPiece right) => !left.Equals(right);
+}
+
+/// <summary>What a paint of a <see cref="PathPiece"/> draws where the piece fills (see <see cref="PathPaint"/>).</summary>
+public enum PathPaintKind : uint
+{
+    /// <summary><see cref="PathPaint.Color"/>.</summary>
+    Solid = 0,
+
+    /// <summary>A linear gradient: the stops at <c>t = A·x + B·y + C</c>.</summary>
+    LinearGradient = 1,
+
+    /// <summary>A radial gradient: the stops at <c>t = |(A·x + C·y + E, B·x + D·y + F)|</c>.</summary>
+    RadialGradient = 2,
+
+    /// <summary>
+    /// A drop shadow of the piece in <see cref="PathPaint.Color"/>: its silhouette moved by (<see cref="PathPaint.A"/>,
+    /// <see cref="PathPaint.B"/>) pixels and blurred with a standard deviation of <see cref="PathPaint.C"/> pixels.
+    /// </summary>
+    Shadow = 3,
+}
+
+/// <summary>
+/// One paint of a piece of a colour path (see <see cref="PathFill"/>): drawn where the piece fills a sample, blended over
+/// what the paints and pieces before it drew there, except a shadow, which is drawn wherever it falls.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A gradient's <c>t</c> is computed at the centre of each pixel, from its position <c>(x, y)</c> in device pixels
+/// relative to the top-left corner of the path's <see cref="PathFill.Bounds"/> before the clip entry's transform, and
+/// takes the colour of the stops (<see cref="StopCount"/> of <see cref="Scene.PathStops"/> from <see cref="StopStart"/>):
+/// the first stop's colour up to its offset, the last stop's from its offset on, and between two stops the straight-alpha
+/// mix of theirs; its alpha is then multiplied by <see cref="Color"/>'s. A shadow is the piece's silhouette (a pixel any
+/// sample of which the piece fills counts as filled, one none of whose samples it fills as empty), moved by its offset and
+/// blurred with a normalised Gaussian kernel of radius <c>min(64, ⌈3σ⌉ + 1)</c>, first along rows and then along columns,
+/// the offset's fractions moving the kernel; its pixels' alpha is at most 1 and multiplies <see cref="Color"/>.
+/// </para>
+/// <para>
+/// The clip entry's transform scales the shadow's offset and deviation with the path.
+/// </para>
+/// </remarks>
+public struct PathPaint : IEquatable<PathPaint>
+{
+    /// <summary>What it draws.</summary>
+    public PathPaintKind Kind;
+
+    /// <summary>The colour, straight alpha: of a solid paint or a shadow, and the alpha that multiplies a gradient's.</summary>
+    public Color Color;
+
+    /// <summary>The index of the gradient's first stop in <see cref="Scene.PathStops"/>. Assigned by the scene.</summary>
+    public uint StopStart;
+
+    /// <summary>The number of the gradient's stops, at least one.</summary>
+    public uint StopCount;
+
+    /// <summary>A coefficient of the gradient's map (see <see cref="PathPaintKind"/>), or the shadow's x offset.</summary>
+    public float A;
+
+    /// <summary>A coefficient of the gradient's map, or the shadow's y offset.</summary>
+    public float B;
+
+    /// <summary>A coefficient of the gradient's map, or the shadow's standard deviation.</summary>
+    public float C;
+
+    /// <summary>A coefficient of a radial gradient's map.</summary>
+    public float D;
+
+    /// <summary>A coefficient of a radial gradient's map.</summary>
+    public float E;
+
+    /// <summary>A coefficient of a radial gradient's map.</summary>
+    public float F;
+
+    /// <inheritdoc/>
+    public readonly bool Equals(PathPaint other) =>
+        Kind == other.Kind && Color == other.Color && StopStart == other.StopStart && StopCount == other.StopCount &&
+        A.Equals(other.A) && B.Equals(other.B) && C.Equals(other.C) && D.Equals(other.D) && E.Equals(other.E) && F.Equals(other.F);
+
+    /// <inheritdoc/>
+    public override readonly bool Equals(object? obj) => obj is PathPaint other && Equals(other);
+
+    /// <inheritdoc/>
+    public override readonly int GetHashCode() => HashCode.Combine((uint)Kind, Color, StopStart, StopCount, HashCode.Combine(A, B, C, D, E, F));
+
+    /// <summary>Whether two paints are equal.</summary>
+    public static bool operator ==(PathPaint left, PathPaint right) => left.Equals(right);
+
+    /// <summary>Whether two paints differ.</summary>
+    public static bool operator !=(PathPaint left, PathPaint right) => !left.Equals(right);
 }
 
 /// <summary>

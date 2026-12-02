@@ -795,124 +795,130 @@ public sealed partial class PaintContext
     /// <summary>The size of the surface painted, in device pixels; empty when unknown (a subtree painted on its own).</summary>
     internal PixelSize Surface { get; set; }
 
+    private PathPaint[] _paints = [];
+    private GradientStop[] _stops = [];
+
     /// <summary>
-    /// For a colour path whose mask would be too large to rasterise whole (wider or taller than the rasteriser's limit or
-    /// the renderer's largest texture), computes the visible integer device-pixel bounds
-    /// intersected with the active clip and surface and the maximum tile side to split them into. Returns <see langword="false"/>
-    /// with <paramref name="skipDraw"/> false when the path fits and can take the unclipped fast path, or with
-    /// <paramref name="skipDraw"/> true when nothing of an oversized path lies inside the clip.
+    /// Paints a colour path (see <see cref="PathFill"/>): one piece per shape of <paramref name="colors"/>, with the shape's
+    /// shadow and paints, mapped from path units to the path's pixels as its triangles are, at <paramref name="alpha"/>.
     /// </summary>
-    internal bool TryGetOversizedBounds(Rect bounds, float s, in StrokeStyle stroke, float originX, float originY, bool mirrored, int largest,
-        out bool skipDraw, out int visLeft, out int visTop, out int visRight, out int visBottom, out int maxTile, float extraDeviceReach = 0)
+    internal void DrawColorPath(VectorPath path, ColorPath colors, Point origin, float scale, float alpha, float mirrorAxis, bool snap)
     {
-        skipDraw = false;
-        visLeft = visTop = visRight = visBottom = maxTile = 0;
-        if (bounds.IsEmpty && bounds.Width <= 0 && bounds.Height <= 0)
-            return false;
-
-        float reach = (stroke.Width > 0 ? stroke.Width * s * MathF.Max(1, stroke.MiterLimit) : 0) + extraDeviceReach;
-        if (!float.IsFinite(reach) || reach > 1e7f)
-            reach = 1e7f;
-        float x0 = mirrored ? -(bounds.X + bounds.Width) : bounds.X;
-        var device = new Rect(originX + x0 * s - reach - 1, originY + bounds.Y * s - reach - 1, bounds.Width * s + 2 * reach + 2, bounds.Height * s + 2 * reach + 2);
-        int limit = Math.Min(Math.Min(Typography.Rasterization.OutlineRasterizer.MaxDimension, _atlas.Renderer.MaxTextureSize), largest);
-        if (device.Width <= limit && device.Height <= limit)
-            return false;
-
-        Rect visible = _clip.Bounds;
-        if (Surface.Width > 0 || Surface.Height > 0)
-            visible = visible.Intersect(new Rect(0, 0, Surface.Width, Surface.Height));
-        else if (visible.Width > 1e8f || visible.Height > 1e8f)
-            return false; // Nothing bounds what is visible: drawn as before, which is not at all.
-
-        // Whatever part is drawn, the range holds only what was visible here: it is incomplete (it replays only unmoved
-        // and under the same clip and surface), and its bounds do not hold the whole path, so it is never left out (Scene.Culling.cs).
-        _incomplete++;
-        _scene.NoteVanished();
-        if (!float.IsFinite(device.X) || !float.IsFinite(device.Y) || !float.IsFinite(device.Right) || !float.IsFinite(device.Bottom))
-        {
-            skipDraw = true;
-            return false;
-        }
-
-        visible = visible.Intersect(device);
-        if (visible.IsEmpty || !float.IsFinite(visible.X) || !float.IsFinite(visible.Y) ||
-            !float.IsFinite(visible.Right) || !float.IsFinite(visible.Bottom) ||
-            visible.Width > 1e7f || visible.Height > 1e7f)
-        {
-            skipDraw = true;
-            return false;
-        }
-
-        visLeft = (int)MathF.Floor(visible.X);
-        visTop = (int)MathF.Floor(visible.Y);
-        visRight = (int)MathF.Ceiling(visible.Right);
-        visBottom = (int)MathF.Ceiling(visible.Bottom);
-        // Reserve 4 pixels per tile (1px guard band on each side + 1px safety for clip-edge rounding).
-        maxTile = Math.Max(1, limit - 4);
-        if (visRight <= visLeft || visBottom <= visTop)
-        {
-            skipDraw = true;
-            return false;
-        }
-
-        return true;
-    }
-
-    internal void ComputePathPlacement(Point origin, float scale, float mirrorAxis, bool snap,
-        out float s, out float pixelX, out float pixelY, out int subX, out int subY)
-    {
-        s = Scale * _k * scale;
-        float ox = LocalX(origin.X * _k * Scale);
-        float oy = LocalY(origin.Y * _k * Scale);
-        if (!float.IsNaN(mirrorAxis))
-            ox += 2 * mirrorAxis * s;
-        if (snap)
-        {
-            ox = Snap(ox);
-            oy = Snap(oy);
-        }
-
-        SplitSubpixel(ox, out pixelX, out subX);
-        SplitSubpixel(oy, out pixelY, out subY);
-        pixelX += _ix;
-        pixelY += _iy;
-    }
-
-    /// <summary>Splits a device coordinate into its pixel and its quarter inside it, carrying a fourth quarter into the next pixel.</summary>
-    private static void SplitSubpixel(float value, out float pixel, out int step)
-    {
-        pixel = MathF.Floor(value);
-        step = (int)MathF.Floor((value - pixel) * ColorPathAtlas.SubpixelSteps + 0.5f);
-        if (step == ColorPathAtlas.SubpixelSteps)
-        {
-            pixel += 1;
-            step = 0;
-        }
-    }
-
-    internal ColorPathAtlas GetColorPaths()
-    {
-        if (_atlas.ColorPaths is ColorPathAtlas cache)
-            return cache;
-        cache = new ColorPathAtlas(_atlas.Renderer);
-        _atlas.ColorPaths = cache;
-        return cache;
-    }
-
-    internal void EmitPolySprite(in GlyphEntry entry, float pixelX, float pixelY, float opacity)
-    {
-        if (entry.Width == 0 || opacity <= 0)
+        PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
+        bool mirrored = !float.IsNaN(mirrorAxis);
+        PathMesh mesh = ColorMeshOf(path, colors, s, mirrored);
+        if (mesh.Points.IsEmpty)
             return;
-        _scene.Add(new PolySprite
+
+        var bounds = new Rect(MathF.Round((ox + mesh.Bounds.X) * 256) / 256, MathF.Round((oy + mesh.Bounds.Y) * 256) / 256, mesh.Bounds.Width, mesh.Bounds.Height);
+        float m = mirrored ? -s : s;
+        // A point (x, y) of the path's pixels relative to the corner of its bounds is the point ((x + cx) / m, (y + cy) / s)
+        // of the path.
+        float cx = bounds.X - ox, cy = bounds.Y - oy;
+        int paintCount = 0, stopCount = 0;
+        foreach (PathPiece piece in mesh.Pieces)
+            paintCount += (int)piece.PaintCount;
+        if (_paints.Length < paintCount)
+            _paints = new PathPaint[Math.Max(paintCount, _paints.Length * 2)];
+
+        int at = 0;
+        ReadOnlySpan<int> tags = mesh.Tags;
+        for (int i = 0; i < tags.Length; i++)
         {
-            Clip = _clip.Index,
-            Texture = entry.Texture,
-            Bounds = new Rect(pixelX + entry.Left, pixelY + entry.Top, entry.Width, entry.Height),
-            Source = entry.Source,
-            Tint = new Color(1, 1, 1, opacity),
-            Nearest = 0u,
-        });
+            ColorPath.ColorShape shape = colors.Shapes[tags[i]];
+            if (shape.HasShadow)
+            {
+                _paints[at++] = new PathPaint
+                {
+                    Kind = PathPaintKind.Shadow,
+                    Color = shape.ShadowColor,
+                    A = shape.ShadowDx * m,
+                    B = shape.ShadowDy * s,
+                    C = shape.ShadowSigma * s,
+                };
+            }
+
+            foreach (VectorPaint paint in shape.Paints)
+                _paints[at++] = Paint(paint, m, s, cx, cy, ref stopCount);
+        }
+
+        _scene.Add(new PathFill { Clip = _clip.Index, Bounds = bounds, Color = new Color(1, 1, 1, alpha) },
+            mesh.Pieces, mesh.Points, _paints.AsSpan(0, at), _stops.AsSpan(0, stopCount));
+    }
+
+    /// <summary>
+    /// A paint of a colour path's shape as the scene takes it: a gradient's map from path units composed with the map from
+    /// the path's pixels to path units, its stops appended to <see cref="_stops"/>; a gradient that cannot be mapped is its
+    /// last stop's colour.
+    /// </summary>
+    private PathPaint Paint(VectorPaint paint, float m, float s, float cx, float cy, ref int stopCount)
+    {
+        if (paint.Kind == VectorPaint.KindSolid)
+            return new PathPaint { Kind = PathPaintKind.Solid, Color = paint.SolidColor };
+
+        GradientStop[] stops = paint.Stops!;
+        Color last = stops[^1].Color;
+        var degenerate = new PathPaint { Kind = PathPaintKind.Solid, Color = last.WithAlpha(last.A * paint.Opacity) };
+        var result = new PathPaint { Color = new Color(1, 1, 1, paint.Opacity), StopStart = (uint)stopCount, StopCount = (uint)stops.Length };
+        if (paint.Kind == VectorPaint.KindLinearGradient)
+        {
+            float dx = paint.P2 - paint.P0, dy = paint.P3 - paint.P1;
+            float length2 = dx * dx + dy * dy;
+            if (length2 <= 1e-12f || !float.IsFinite(length2))
+                return degenerate;
+            float ux = dx / length2, uy = dy / length2, u0 = -(paint.P0 * ux + paint.P1 * uy);
+            result.Kind = PathPaintKind.LinearGradient;
+            result.A = ux / m;
+            result.B = uy / s;
+            result.C = ux * cx / m + uy * cy / s + u0;
+        }
+        else
+        {
+            float a = paint.P0, b = paint.P1, c = paint.P2, d = paint.P3, e = paint.P4, f = paint.P5;
+            float det = a * d - b * c;
+            if (MathF.Abs(det) <= 1e-12f || !float.IsFinite(det))
+                return degenerate;
+            float inv = 1f / det;
+            float ia = d * inv, ib = -b * inv, ic = -c * inv, id = a * inv;
+            float ie = -(ia * e + ic * f), iF = -(ib * e + id * f);
+            result.Kind = PathPaintKind.RadialGradient;
+            result.A = ia / m;
+            result.B = ib / m;
+            result.C = ic / s;
+            result.D = id / s;
+            result.E = ia * cx / m + ic * cy / s + ie;
+            result.F = ib * cx / m + id * cy / s + iF;
+        }
+
+        if (_stops.Length < stopCount + stops.Length)
+            Array.Resize(ref _stops, Math.Max(stopCount + stops.Length, Math.Max(16, _stops.Length * 2)));
+        stops.CopyTo(_stops.AsSpan(stopCount));
+        stopCount += stops.Length;
+        return result;
+    }
+
+    /// <summary>A colour path's triangles at a device scale: a piece per shape, tagged with the shape's index.</summary>
+    private PathMesh ColorMeshOf(VectorPath path, ColorPath colors, float s, bool mirrored)
+    {
+        PathMesh? kept = path.Mesh;
+        if (kept is not null && kept.Matches(s, mirrored, default))
+            return kept;
+
+        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
+        triangles.Reset();
+        for (int i = 0; i < colors.Shapes.Length; i++)
+        {
+            ColorPath.ColorShape shape = colors.Shapes[i];
+            colors.GetShape(path, i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates);
+            Outline(triangles, verbs, coordinates, s, mirrored, default);
+            triangles.EndPiece(new PathPiece(0, shape.FillRule == FillRule.EvenOdd, (uint)((shape.HasShadow ? 1 : 0) + shape.Paints.Length)), i);
+        }
+
+        // The bounds hold the shadows: a shape's moved and blurred silhouette reaches this far beyond it.
+        triangles.Finish(default, colors.MaxShadowReach * s);
+        kept ??= path.Mesh = new PathMesh();
+        kept.Set(s, mirrored, default, triangles);
+        return kept;
     }
 
     /// <summary>
@@ -1261,7 +1267,7 @@ public sealed partial class PaintContext
             return true;
         }
 
-        // A range that misses a clipped-away subtree, or rasterised a huge colour path to what was visible, is only valid under the very same clip and surface.
+        // A range that misses a clipped-away subtree is only valid under the very same clip and surface.
         if (record.Incomplete && (_surfaceChanged || rx != 0 || ry != 0 || record.Clip != _clip.Bounds))
             return false;
 
