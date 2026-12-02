@@ -66,21 +66,27 @@ jobs:
       # and X servers, their tools, D-Bus, AT-SPI, the input methods, the portal, fonts) and the delivery check's tools.
       - name: Install the system packages
         run: |
+          # The core's tests and their Native AOT form run on no system service: they need the tools only.
+          desktop=""
+          case "${{ matrix.part }}" in
+            'core tests'|'Native AOT tests') ;;
+            *) desktop="wayland-devel wayland-protocols-devel libxcb-devel libxkbcommon-devel
+              libX11-xcb libxkbcommon-x11 libXcursor
+              mesa-vulkan-drivers vulkan-loader mesa-libEGL mesa-libGLES mesa-libgbm mesa-dri-drivers xkeyboard-config
+              adwaita-cursor-theme
+              weston sway mutter xorg-x11-server-Xvfb openbox wtype wl-clipboard grim wayland-utils
+              xdotool xprop xwininfo xdpyinfo xclip xwd xrdb
+              dbus-daemon dbus-tools dbus-x11 at-spi2-core ibus ibus-m17n fcitx5
+              xdg-desktop-portal xdg-desktop-portal-gtk pango
+              fontconfig google-noto-sans-fonts google-noto-sans-hebrew-fonts google-noto-sans-arabic-fonts
+              google-noto-sans-cjk-fonts google-noto-sans-thai-fonts google-noto-color-emoji-fonts
+              google-noto-sans-math-fonts dejavu-sans-fonts liberation-sans-fonts
+              desktop-file-utils appstream flatpak-builder python3" ;;
+          esac
           dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
             tar zstd gzip which procps-ng diffutils \
             clang lld llvm clang-devel gcc glibc-devel zlib-devel libicu libicu-devel \
-            wayland-devel wayland-protocols-devel libxcb-devel libxkbcommon-devel \
-            libX11-xcb libxkbcommon-x11 libXcursor \
-            mesa-vulkan-drivers vulkan-loader mesa-libEGL mesa-libGLES mesa-libgbm mesa-dri-drivers xkeyboard-config \
-            adwaita-cursor-theme \
-            weston sway mutter xorg-x11-server-Xvfb openbox wtype wl-clipboard grim wayland-utils \
-            xdotool xprop xwininfo xdpyinfo xclip xwd xrdb \
-            dbus-daemon dbus-tools dbus-x11 at-spi2-core ibus ibus-m17n fcitx5 \
-            xdg-desktop-portal xdg-desktop-portal-gtk pango \
-            fontconfig google-noto-sans-fonts google-noto-sans-hebrew-fonts google-noto-sans-arabic-fonts \
-            google-noto-sans-cjk-fonts google-noto-sans-thai-fonts google-noto-color-emoji-fonts \
-            google-noto-sans-math-fonts dejavu-sans-fonts liberation-sans-fonts \
-            desktop-file-utils appstream flatpak-builder python3
+            $desktop
 
       # The container runs as root over a checkout the runner's user owns, which Git refuses to read without this; the
       # delivery check reads the repository's commit.
