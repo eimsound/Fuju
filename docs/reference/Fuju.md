@@ -55,6 +55,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`HierarchyEntry<T>`](#hierarchyentryt) | One row of a `Fuju.HierarchyListNode`: an item at a depth, or the placeholder shown under an item whose children are loading. |
 | [`HierarchyListNode<T, TKey>`](#hierarchylistnodet-tkey) | A lazy list over a hierarchy flattened to its visible rows: the roots, and under each expanded item its children, recursively. Only rows in or near the viewport get nodes, as with `List`. Created with `UI.HierarchyList`; the tree control is built on it. |
 | [`HyperlinkSpan`](#hyperlinkspan) | A span that is a hyperlink: Fluent's hyperlink colours in every state, underlined, the pointing-hand cursor, a `Tab` stop, activated with a click, `Enter` or `Space`. Created with `UI.Hyperlink`. |
+| [`ISelectionParticipant`](#iselectionparticipant) | Content of a node of one's own that takes part in the selection of the `Fuju.SelectionArea` around it, as text does: an image, a formula, a chart with a caption. Attach it with `.SelectionParticipant(participant)`. |
 | [`IconNode`](#iconnode) | A vector icon: a `Fuju.VectorPath` filled with one colour or its own embedded colours and gradients. Created with `UI.Icon`. |
 | [`ImageLoadState`](#imageloadstate) | Where an image node is in loading its source. |
 | [`ImageNode`](#imagenode) | An image: a raster or SVG `ImageNode.ImageSource`, loaded off the UI thread and drawn at the size shown. Created with `UI.Image`. |
@@ -130,7 +131,11 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ScrollZoomMode`](#scrollzoommode) | Whether a `Fuju.ScrollViewNode` lets the user zoom its content in and out. |
 | [`Scroller`](#scroller) | The base of scrolling containers: `Fuju.ScrollViewNode` and the lazy list (`Fuju.ListNode`). It owns the scroll offset and extents, reacts to the wheel, the trackpad and the keyboard, and shows scroll bars. |
 | [`SelectableBehaviour`](#selectablebehaviour) | What a selectable node is, for accessibility and tests: whether it is selected and how to select it. Attached by `.Selectable(...)`, kept in the node's interaction data (`Interaction.Semantics`). |
+| [`SelectionArea`](#selectionarea) | A part of the tree with one text selection across all the text in it (`.SelectionArea()`), or a text node that is a selection of its own (`.Selectable()`): what code and tests use to read, change and copy the selection. |
+| [`SelectionContent`](#selectioncontent) | The content of a selection as it is copied: plain text, built by appending, and other formats by MIME type (`text/html`, `text/markdown`). `SelectionArea.GetContent` fills one; a participant (`ISelectionParticipant.GetContent`) and a container that supplies its own content (`.SelectionContent(...)`) write into it. It can be cleared and filled again. |
 | [`SelectionMode`](#selectionmode) | How many items of a table or a tree can be selected. |
+| [`SelectionMovement`](#selectionmovement) | How far a keyboard movement goes inside a `Fuju.ISelectionParticipant`. |
+| [`SelectionPart`](#selectionpart) | The part of a selection that lies inside a container that supplies its own content (`.SelectionContent(...)`): whether its whole subtree is selected, and otherwise the first and the last selected participants with their positions. |
 | [`Setting<T>`](#settingt) | One of the application's settings (see `Fuju.AppSettings`): a typed value kept across runs, tracked. |
 | [`ShowNode`](#shownode) | Creates a subtree while a condition holds and destroys it when the condition stops holding. Created with `UI.Show`. |
 | [`Signal<T>`](#signalt) | A single tracked value as an object of its own, for the cases where one piece of state has to be passed around. State normally lives in properties of an `Fuju.Observable`. |
@@ -1240,6 +1245,27 @@ A span that is a hyperlink: Fluent's hyperlink colours in every state, underline
 - `Action OnClick { get; }`: What activating the link does.
 
 
+## ISelectionParticipant
+
+`interface ISelectionParticipant`
+
+Content of a node of one's own that takes part in the selection of the `Fuju.SelectionArea` around it, as text does: an image, a formula, a chart with a caption. Attach it with `.SelectionParticipant(participant)`.
+
+**Properties**
+
+- `int Length { get; }`: The number of positions after the first: 1 for content selected as one unit.
+
+**Methods**
+
+- `(int, int) ParagraphAt(int position)`: The paragraph around a position, which a triple click selects. By default the whole content.
+- `(int, int) WordAt(int position)`: The word around a position, which a double click selects. By default the whole content.
+- `int GetRects(int start, int end, Span<Rect> rects)`: The rectangles that cover the content from `start` to `end`, from the node's top-left corner.
+- `int HitTest(Point point)`: The position nearest a point, which may lie outside the node (a drag past its edge).
+- `int Move(int position, SelectionMovement movement, bool forward)`: Where a keyboard movement from a position ends inside the content; the position itself when it cannot move, and the selection then goes on to the next participant. By default to the end going forward and the start going back.
+- `void GetContent(int start, int end, SelectionContent content)`: Appends the content from `start` to `end` as it is copied: its plain text, and other formats if it has them.
+- `void SetSelection(int start, int end)`: Which part is selected now, from `start` to `end`; equal when none is.
+
+
 ## IconNode
 
 `sealed class IconNode : Node`
@@ -2134,6 +2160,9 @@ Accessibility modifiers: what a node is to assistive technologies (screen reader
 - `static T ScrollsAcross<T>(this T node, Signal<float> extent)`: Makes a list scroll across its axis too, over content `extent` logical pixels wide (high, for a horizontal list); `Single.NaN` stops it. See `ListNode.ContentCrossExtent`.
 - `static T ScrollsAcross<T>(this T node, float extent)`: Makes a list scroll across its axis too, over content `extent` logical pixels wide (high, for a horizontal list); `Single.NaN` stops it. See `ListNode.ContentCrossExtent`.
 - `static T Selectable<T>(this T node, Func<bool> isSelected, Action select, bool enterSelects)`: Makes the node an item that a click selects and never deselects, as a radio button or a tab: a primary press released over it, or `Space` released while it has focus, calls `select` unless the node is selected already. The node becomes focusable. Ignored while the node or an ancestor is disabled.
+- `static T SelectionArea<T>(this T node, bool enabled)`: Makes the node's subtree a selection area: one selection across all the text in it. The user drags across texts, double-clicks a word, triple-clicks a paragraph (dragging on by words or paragraphs), extends with `Shift` and a click or the movement keys, selects all and copies with the system's keys. With `false`, the subtree is left out of every area around it instead.
+- `static T SelectionContent<T>(this T node, Func<SelectionPart, SelectionContent, bool> provider)`: Supplies the copied content of the part of a selection that lies inside the node, in place of its participants' text joined by line breaks: a Markdown block gives its source, a table its rows as tab-separated lines.
+- `static T SelectionParticipant<T>(this T node, ISelectionParticipant participant)`: Makes the node take part in the selection of the area around it with content of its own: an image, a formula, a chart. The participant answers where a point falls, where a range is, what a range copies as, and draws its own highlight when told its part.
 - `static T Semantics<T>(this T node, Action<SemanticsBuilder> describe)`: Describes the node with a function, for what the other modifiers do not cover: a state, a value, a position in a set. It runs while an assistive technology is attached, after the node's behaviour has described it, and again whenever state it read changes; see `Accessibility.SemanticsBuilder`.
 - `static T Semantics<T>(this T node, ISemanticBehaviour behaviour)`: Attaches a behaviour object that describes the node to assistive technologies and carries out their requests (`SemanticAction.Increment` on a custom gauge, `SemanticAction.Expand` on a custom disclosure): for a control the application builds itself, which the other modifiers cannot fully describe.
 - `static T Span<T>(this T node, int columns, int rows)`: Makes the node span several grid columns or rows from its cell.
@@ -3112,6 +3141,46 @@ What a selectable node is, for accessibility and tests: whether it is selected a
 - `void Select()`: Selects the node, as a click does; selecting a selected node does nothing.
 
 
+## SelectionArea
+
+`sealed class SelectionArea`
+
+A part of the tree with one text selection across all the text in it (`.SelectionArea()`), or a text node that is a selection of its own (`.Selectable()`): what code and tests use to read, change and copy the selection.
+
+**Properties**
+
+- `Node Container { get; }`: The node the area is on.
+- `bool HasSelection { get; }`: Whether something is selected (not merely a caret).
+
+**Methods**
+
+- `bool Copy()`: Puts the selection on the clipboard, with the formats participants and containers supplied.
+- `static SelectionArea Of(Node node)`: The selection area a node is in (the one on the node itself, if it has one), or `null`.
+- `string GetText()`: The selected text as it is copied, with a line break between participants; empty when nothing is selected.
+- `void Clear()`: Selects nothing.
+- `void GetContent(SelectionContent content)`: Appends the selection's content: the selected part of each participant in order (a text's characters, a custom participant's `ISelectionParticipant.GetContent`), with a line break (`\n`) between two participants. A participant with nothing in it (empty text) adds neither. A container with `.SelectionContent(...)` that answers writes the content of its whole part instead.
+- `void SelectAll()`: Selects everything in the area.
+
+
+## SelectionContent
+
+`sealed class SelectionContent`
+
+The content of a selection as it is copied: plain text, built by appending, and other formats by MIME type (`text/html`, `text/markdown`). `SelectionArea.GetContent` fills one; a participant (`ISelectionParticipant.GetContent`) and a container that supplies its own content (`.SelectionContent(...)`) write into it. It can be cleared and filled again.
+
+**Properties**
+
+- `int Length { get; }`: The length of the plain text so far, in UTF-16 code units.
+
+**Methods**
+
+- `string Get(string mimeType)`: The data of a format other than plain text, or `null` if none was set.
+- `string GetText()`: The plain text so far.
+- `void Append(ReadOnlySpan<char> text)`: Appends plain text.
+- `void Clear()`: Empties it, plain text and formats.
+- `void Set(string mimeType, string data)`: Sets a format besides the plain text, replacing what it held.
+
+
 ## SelectionMode
 
 `enum SelectionMode`
@@ -3123,6 +3192,47 @@ How many items of a table or a tree can be selected.
 - `Multiple`: Any number, as WinUI's `ListViewSelectionMode.Extended`: a click or an arrow selects one item; `Control` (`Command` on macOS) with a click or `Space` adds or removes one, and with the arrows moves without selecting; `Shift` selects the range from the anchor (the last item selected without `Shift`), with `Control` as well adding it to the selection; `Control`+`A` selects everything.
 - `None`: None: clicks and keys move the current item only.
 - `Single`: One item at most: a click, `Space` or moving with the arrows selects the item; `Control` (`Command` on macOS) with a click or `Space` deselects it.
+
+
+## SelectionMovement
+
+`enum SelectionMovement`
+
+How far a keyboard movement goes inside a `Fuju.ISelectionParticipant`.
+
+**Fields**
+
+- `Character`: One character (a grapheme cluster).
+- `Paragraph`: To the end of the paragraph going forward, to its start going back.
+- `Word`: Forward to the start of the next word, as Windows' `Control`+`Right`; back to the start of a word.
+- `WordEnd`: Forward to the end of a word, as macOS's `Option`+`Right`; back to the start of a word.
+
+
+## SelectionPart
+
+`readonly struct SelectionPart : IEquatable<SelectionPart>`
+
+The part of a selection that lies inside a container that supplies its own content (`.SelectionContent(...)`): whether its whole subtree is selected, and otherwise the first and the last selected participants with their positions.
+
+**Properties**
+
+- `Node Container { get; }`: The container asked for its content.
+- `Node EndNode { get; }`: The last participant in the container that is selected.
+- `Node StartNode { get; }`: The first participant in the container that is selected: a text node, or a node with a participant attached.
+- `bool IsWhole { get; }`: Whether everything in the container is selected.
+- `int EndOffset { get; }`: Where the selection ends in `SelectionPart.EndNode`.
+- `int StartOffset { get; }`: Where the selection starts in `SelectionPart.StartNode`: an index of a text's `TextNode.Content`, or a participant's position.
+
+**Methods**
+
+- `bool Equals(SelectionPart other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(SelectionPart left, SelectionPart right)`: Whether two parts differ.
+- `static bool operator ==(SelectionPart left, SelectionPart right)`: Whether two parts are the same.
 
 
 ## Setting<T>
@@ -3806,7 +3916,7 @@ The modifiers of text nodes and text fields.
 - `static TextNode MaxLines(this TextNode node, Func<int> lines)`: Shows at most this many lines; text beyond them is left out and the last line ends with an ellipsis. With `MaxLines(1)` and no wrapping, a line wider than the node is cut short with an ellipsis.
 - `static TextNode MaxLines(this TextNode node, Signal<int> lines)`: Shows at most this many lines; text beyond them is left out and the last line ends with an ellipsis. With `MaxLines(1)` and no wrapping, a line wider than the node is cut short with an ellipsis.
 - `static TextNode MaxLines(this TextNode node, int lines)`: Shows at most this many lines; text beyond them is left out and the last line ends with an ellipsis. With `MaxLines(1)` and no wrapping, a line wider than the node is cut short with an ellipsis.
-- `static TextNode Selectable(this TextNode node)`: Lets the user select the text and copy it: drag, double-click for a word, triple-click for a paragraph, shift-click and `Shift` with the arrows to extend, the platform's select-all and copy keys. The node takes focus by a press and shows the text cursor. The selection uses the theme's selected-text colours.
+- `static TextNode Selectable(this TextNode node)`: Lets the user select the text and copy it: a selection area of its own text (`.SelectionArea()`). Drag, double-click for a word, triple-click for a paragraph, shift-click and `Shift` with the arrows to extend, the platform's select-all and copy keys. The node takes focus by a press and shows the text cursor. The selection uses the theme's selected-text colours.
 - `static TextNode TextAlign(this TextNode node, Func<TextAlignment> alignment)`: Sets how lines are placed across the node's width; start and end follow the node's direction.
 - `static TextNode TextAlign(this TextNode node, Func<bool> when, TextAlignment alignment, TextAlignment otherwise)`: Sets how lines are placed across the node's width; start and end follow the node's direction.
 - `static TextNode TextAlign(this TextNode node, Signal<TextAlignment> alignment)`: Sets how lines are placed across the node's width; start and end follow the node's direction.

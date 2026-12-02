@@ -14,7 +14,7 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`Png`](#png) | Reads and writes PNG files with the base class library's `Compression.ZLibStream`, for reference images. |
 | [`SoftwareRenderer`](#softwarerenderer) | A renderer that draws on the CPU: the reference port of the Metal renderer's shaders (`shaders/metal/Fuju.metal`) and pass structure, for tests that must run anywhere, without a GPU. |
 | [`TestAccessibility`](#testaccessibility) | The test platform's accessibility: what a platform adapter would be, without a system behind it. It remembers the window's semantic tree and counts the changes the core reports, so that tests can see that changes are sent. |
-| [`TestClipboard`](#testclipboard) | A clipboard that holds a string in memory. |
+| [`TestClipboard`](#testclipboard) | A clipboard that holds a string, and the other formats of the content last put on it, in memory. |
 | [`TestDragData`](#testdragdata) | Drag data for `TestWindow.DragEnter`: formats and values a test sets, as another application offers them, or a drag this process started (`TestDragData.LocalSource`), which the core reads directly. |
 | [`TestFileDialog`](#testfiledialog) | A file dialog of a `Testing.TestWindow`: "up" until the test chooses for the user, or its token closes it. |
 | [`TestOptions`](#testoptions) | How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and windows. |
@@ -249,16 +249,19 @@ The test platform's accessibility: what a platform adapter would be, without a s
 
 `sealed class TestClipboard : IClipboard`
 
-A clipboard that holds a string in memory.
+A clipboard that holds a string, and the other formats of the content last put on it, in memory.
 
 **Properties**
 
-- `string Text { get; set; }`: The text on the clipboard, or `null`.
+- `ClipboardContent Content { get; }`: The content last put on the clipboard with `TestClipboard.SetContentAsync`, or `null` after text alone was.
+- `string Text { get; set; }`: The text on the clipboard, or `null`. Setting it drops the other formats.
 
 **Methods**
 
+- `ValueTask<bool> SetContentAsync(ClipboardContent content)`: (Inherited documentation.)
 - `ValueTask<bool> SetTextAsync(string text)`: (Inherited documentation.)
 - `ValueTask<string> GetTextAsync(CancellationToken cancellationToken)`: (Inherited documentation.)
+- `string GetFormat(string mimeType)`: The clipboard's data in a format other than plain text, or `null` if it has none in it.
 
 
 ## TestDragData

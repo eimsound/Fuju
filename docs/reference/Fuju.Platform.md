@@ -5,6 +5,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | Type | Summary |
 |---|---|
 | [`AccessibilityTree`](#accessibilitytree) | A window's semantic tree as a platform sees it: what the core gives `IPlatformWindow.ConnectAccessibility`. The core implements it; the platform connects it to the system's accessibility interface and forwards what assistive technologies ask. |
+| [`ClipboardContent`](#clipboardcontent) | What is put on the clipboard: plain text, which every clipboard takes, and other formats by MIME type. |
 | [`CompositionClause`](#compositionclause) | One clause of an input method's composition, as the input method marks it: the parts it converts separately (the words of a Japanese phrase), one of which is the target the candidate window applies to. Text boxes underline each clause thinly and the target thickly, with a gap between clauses, as the system's own text views do. |
 | [`DataFormat`](#dataformat) | A kind of data that a drag can carry: text, a URL, files, or a format the application defines. |
 | [`DataFormatKind`](#dataformatkind) | Which kind of data a `Platform.DataFormat` names. |
@@ -82,6 +83,25 @@ A window's semantic tree as a platform sees it: what the core gives `IPlatformWi
 - `abstract void Activate()`: Builds the tree now, on the UI thread, if it is not active yet.
 - `abstract void Deactivate()`: The assistive technologies have gone (AT-SPI says so; macOS and Windows never do): drops the tree. Any thread.
 - `abstract void RequestActivation()`: Asks for the tree to be built on the UI thread, from any thread; the platform then gets a full tree through `IPlatformAccessibility.TreeChanged`.
+
+
+## ClipboardContent
+
+`sealed class ClipboardContent`
+
+What is put on the clipboard: plain text, which every clipboard takes, and other formats by MIME type.
+
+**Properties**
+
+- `int FormatCount { get; }`: The number of formats besides the plain text.
+- `string Text { get; }`: The plain text.
+
+**Methods**
+
+- `string Get(string mimeType)`: The data of a format, or `null` if the content does not have it.
+- `string GetData(int index)`: The data of a format, in the order they were first set.
+- `string GetMimeType(int index)`: The MIME type of a format, in the order they were first set.
+- `void Set(string mimeType, string data)`: Sets a format besides the plain text, replacing what it held.
 
 
 ## CompositionClause
@@ -188,6 +208,7 @@ The system clipboard, as a platform provides it through `IPlatform.Clipboard`.
 
 **Methods**
 
+- `ValueTask<bool> SetContentAsync(ClipboardContent content)`: Replaces the clipboard's contents with plain text and, where the clipboard can hold them, the content's other formats (HTML, Markdown). The default writes only the plain text, through `IClipboard.SetTextAsync`.
 - `ValueTask<bool> SetTextAsync(string text)`: Replaces the clipboard's contents with plain text.
 - `ValueTask<string> GetTextAsync(CancellationToken cancellationToken)`: Reads the clipboard as plain text.
 
