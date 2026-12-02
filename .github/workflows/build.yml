@@ -29,6 +29,7 @@ permissions:
 env:
   DOTNET_NOLOGO: 1
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_CLI_UI_LANGUAGE: en
 
 jobs:
   linux:
@@ -90,10 +91,10 @@ jobs:
               fontconfig google-noto-sans-fonts google-noto-sans-hebrew-fonts google-noto-sans-arabic-fonts
               google-noto-sans-cjk-fonts google-noto-sans-thai-fonts google-noto-color-emoji-fonts
               google-noto-sans-math-fonts dejavu-sans-fonts liberation-sans-fonts
-              desktop-file-utils appstream flatpak-builder python3" ;;
+              desktop-file-utils appstream flatpak-builder" ;;
           esac
           dnf -y -q install --setopt=install_weak_deps=False --setopt=keepcache=True \
-            tar zstd gzip which procps-ng diffutils \
+            tar zstd gzip which procps-ng diffutils python3 \
             clang lld llvm clang-devel gcc glibc-devel zlib-devel libicu libicu-devel \
             $desktop
 
@@ -141,11 +142,15 @@ jobs:
 
       - name: Test the platform
         if: matrix.part == 'platform tests'
-        run: dotnet test --project tests/Fuju.Linux.Tests --no-build
+        uses: ./.github/actions/run-tests
+        with:
+          command: dotnet test --project tests/Fuju.Linux.Tests --no-build
 
       - name: Test the rest
         if: matrix.part == 'other tests'
-        run: dotnet test --solution Fuju.Linux.slnx --no-build
+        uses: ./.github/actions/run-tests
+        with:
+          command: dotnet test --solution Fuju.Linux.slnx --no-build
 
       - name: Test as a Native AOT executable
         if: matrix.part == 'Native AOT tests'
@@ -232,11 +237,15 @@ jobs:
 
       - name: Test the platform
         if: matrix.part == 'platform tests'
-        run: dotnet test --project tests/Fuju.Windows.Tests --no-build
+        uses: ./.github/actions/run-tests
+        with:
+          command: dotnet test --project tests/Fuju.Windows.Tests --no-build
 
       - name: Test the rest
         if: matrix.part == 'other tests'
-        run: dotnet test --solution Fuju.Windows.slnx --no-build
+        uses: ./.github/actions/run-tests
+        with:
+          command: dotnet test --solution Fuju.Windows.slnx --no-build
 
       - name: Test as a Native AOT executable
         if: matrix.part == 'Native AOT tests'
@@ -417,6 +426,14 @@ jobs:
         run: |
           . "$RUNNER_TEMP/parts.sh"
           status=0; (finish rest) || status=$?
+          if [ "$status" = 0 ]; then
+            clean="$RUNNER_TEMP/rest.clean.log"
+            tr -d '\r' < "$RUNNER_TEMP/rest.log" > "$clean"
+            if grep -Eq '^[[:space:]]*skipped:[[:space:]]*[1-9]|\[\+[0-9]+/x[0-9]+/\?[1-9]' "$clean" || ! grep -Eq '^[[:space:]]*skipped:[[:space:]]*0$' "$clean"; then
+              echo "::error::Skipped tests are forbidden on CI"
+              status=1
+            fi
+          fi
           # The compiler and MSBuild servers left running, which the runner takes about ten seconds to find and end.
           pkill -f 'VBCSCompiler|MSBuild\.dll' || true
           exit $status
@@ -486,13 +503,16 @@ jobs:
         with:
           target: wasm32-unknown-emscripten
 
-      - name: Build and test Fuju.Web
+      - name: Build Fuju.Web
         env:
           IncludeSourceRevisionInInformationalVersion: false
           EnableSourceLink: false
-        run: |
-          dotnet build src/Fuju.Web/Fuju.Web.csproj
-          dotnet test --project tests/Fuju.Web.Tests/Fuju.Web.Tests.csproj
+        run: dotnet build src/Fuju.Web/Fuju.Web.csproj
+
+      - name: Test Fuju.Web
+        uses: ./.github/actions/run-tests
+        with:
+          command: dotnet test --project tests/Fuju.Web.Tests/Fuju.Web.Tests.csproj
 
       - name: Delivery check
         run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-web.sh

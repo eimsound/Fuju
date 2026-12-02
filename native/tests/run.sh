@@ -31,7 +31,11 @@ nsl=$(sed -n 's/^link with *//p' "$lib_dir/manifest.txt")
 # rustc's list repeats libraries (-lc twice, ...); Apple ld warns about that, so keep the first of each.
 nsl=$(printf '%s\n' $nsl | awk '/^-framework$/{getline f; k="-framework " f} !/^-framework$/{k=$0} !seen[k]++{print k}' | tr '\n' ' ')
 
-python3 -I "$here/tests/gen_data.py"
+python=$(command -v python3 2>/dev/null || true)
+if [ -z "$python" ] || ! "$python" -I -c "" >/dev/null 2>&1; then
+    python=python
+fi
+"$python" -I "$here/tests/gen_data.py"
 out=$here/tests/out/$target
 mkdir -p "$out"
 defs=""

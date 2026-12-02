@@ -1,0 +1,23 @@
+name: Run tests without skipping
+description: >
+  Runs a dotnet test command with output streamed to a temporary log, and fails if any test was skipped or no test
+  summary was produced.
+inputs:
+  command:
+    description: The test command to execute.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Run tests
+      shell: bash
+      run: |
+        set -o pipefail
+        log="$RUNNER_TEMP/run-tests-$$.log"
+        clean="$RUNNER_TEMP/run-tests-clean-$$.log"
+        ${{ inputs.command }} 2>&1 | tee "$log"
+        tr -d '\r' < "$log" > "$clean"
+        if grep -Eq '^[[:space:]]*skipped:[[:space:]]*[1-9]|\[\+[0-9]+/x[0-9]+/\?[1-9]' "$clean" || ! grep -Eq '^[[:space:]]*skipped:[[:space:]]*0$' "$clean"; then
+          echo "::error::Skipped tests are forbidden on CI"
+          exit 1
+        fi
