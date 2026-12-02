@@ -1,0 +1,259 @@
+using Fuju.Platform;
+
+namespace Fuju;
+
+/// <summary>
+/// An open window as application code sees it: its title, size, position and state as tracked state, and what the
+/// window offers the code inside it (closing it, the clipboard, announcements, its backdrop, its title bar, its layout
+/// direction and theme, focus). Reach it with <see cref="Current"/> from any code the framework runs for a window
+/// (a <c>Build</c>, a binding, any event handler, an <c>await</c> continuation), or with <see cref="Of(Node)"/>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// There is one per window, created the first time it is asked for. A popup's content reaches the window that opened
+/// it: a popup is part of its window, not a window of its own.
+/// </para>
+/// <para>
+/// The size, position and state are tracked: the user maximising the window changes <see cref="State"/>, and setting
+/// <see cref="State"/> maximises it. Give one to a window with <see cref="Window.Control"/> to create it in application
+/// state before the window opens; values written then are what the window opens with, instead of the description's.
+/// A value the platform cannot apply (a position on the web, say) is kept and has no effect.
+/// </para>
+/// </remarks>
+public sealed partial class AppWindow : Observable
+{
+    private WindowHost? _host;
+    private byte _state; // A WindowState; an enum given to Set keeps EnumEqualityComparer and Enum formatting (FUJU0204).
+    private bool _alwaysOnTop;
+    private Size _size;
+    private Point _position;
+    private Size _minSize;
+    private Size _maxSize;
+    private string _title = string.Empty;
+    private bool _hasState, _hasAlwaysOnTop, _hasSize, _hasPosition, _hasLimits, _hasTitle;
+
+    /// <summary>Normal, maximised, minimised or full screen.</summary>
+    public WindowState State
+    {
+        get => (WindowState)Get(ref _state);
+        set
+        {
+            _hasState = true;
+            MarkEarly();
+            if (!Set(ref _state, (byte)value))
+                return;
+            if (_visible)
+                _host?.PlatformWindow?.SetState(value);
+            else if (_host is { IsClosed: false })
+                _stateWaits = true; // Applied when the window shows again.
+        }
+    }
+
+    /// <summary>Whether the window stays above windows that are not.</summary>
+    public bool IsAlwaysOnTop
+    {
+        get => Get(ref _alwaysOnTop);
+        set
+        {
+            _hasAlwaysOnTop = true;
+            MarkEarly();
+            if (Set(ref _alwaysOnTop, value))
+                _host?.PlatformWindow?.SetAlwaysOnTop(value);
+        }
+    }
+
+    /// <summary>The content size, in logical pixels.</summary>
+    public Size Size
+    {
+        get => Get(ref _size);
+        set
+        {
+            _hasSize = true;
+            MarkEarly();
+            if (Set(ref _size, value))
+                _host?.PlatformWindow?.SetContentSize(value);
+        }
+    }
+
+    /// <summary>The content's top-left corner, in logical pixels from the top-left of the primary screen's work area.</summary>
+    public Point Position
+    {
+        get => Get(ref _position);
+        set
+        {
+            _hasPosition = true;
+            MarkEarly();
+            if (Set(ref _position, value))
+                _host?.PlatformWindow?.SetPosition(value);
+        }
+    }
+
+    /// <summary>The smallest content size the user may resize to; zero in a direction for no limit.</summary>
+    public Size MinSize
+    {
+        get => Get(ref _minSize);
+        set
+        {
+            _hasLimits = true;
+            MarkEarly();
+            if (Set(ref _minSize, value))
+                _host?.PlatformWindow?.SetSizeLimits(value, _maxSize);
+        }
+    }
+
+    /// <summary>The largest content size the user may resize to; zero in a direction for no limit.</summary>
+    public Size MaxSize
+    {
+        get => Get(ref _maxSize);
+        set
+        {
+            _hasLimits = true;
+            MarkEarly();
+            if (Set(ref _maxSize, value))
+                _host?.PlatformWindow?.SetSizeLimits(_minSize, value);
+        }
+    }
+
+    /// <summary>The title.</summary>
+    public string Title
+    {
+        get => Get(ref _title);
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _hasTitle = true;
+            MarkEarly();
+            if (Set(ref _title, value))
+            {
+                _host?.PlatformWindow?.SetTitle(value);
+                _host?.OnTitleChanged();
+            }
+        }
+    }
+
+    /// <summary>Whether the window is open: the control is attached to a window that has not closed.</summary>
+    public bool IsOpen => _host is { IsClosed: false };
+
+    /// <summary>Maximises the window.</summary>
+    public void Maximize() => State = WindowState.Maximized;
+
+    /// <summary>Minimises the window.</summary>
+    public void Minimize() => State = WindowState.Minimized;
+
+    /// <summary>Restores the window to its normal state.</summary>
+    public void Restore() => State = WindowState.Normal;
+
+    /// <summary>Makes the window full screen, or restores it.</summary>
+    public void ToggleFullScreen() => State = (WindowState)_state == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
+
+    /// <summary>Creates a control, to give to a window with <see cref="Window.Control"/>.</summary>
+    public AppWindow()
+    {
+        Binding = new Bound(this);
+    }
+
+    /// <summary>
+    /// What the window host calls. It is abstract, and only a control creates it, so that a window without a control
+    /// keeps none of this, nor the platform members it reaches.
+    /// </summary>
+    internal ControlBinding Binding { get; }
+
+    internal abstract class ControlBinding
+    {
+        public abstract AppWindow Window { get; }
+
+        public abstract string? OpenTitle { get; }
+
+        public abstract WindowOptions Apply(WindowOptions options);
+
+        public abstract void Attach(WindowHost host, IPlatformWindow window, in WindowOptions options);
+
+        public abstract void OnStateChanged(WindowState state);
+
+        public abstract void OnResized(Size size);
+
+        public abstract void OnMoved();
+
+        public abstract void OnThemeChanged();
+
+        public abstract void OnDirectionChanged();
+    }
+
+    private sealed class Bound(AppWindow control) : ControlBinding
+    {
+        public override AppWindow Window => control;
+
+        public override string? OpenTitle => control.IsOpen ? control.Title : null;
+
+        public override WindowOptions Apply(WindowOptions options) => control.Apply(options);
+
+        public override void Attach(WindowHost host, IPlatformWindow window, in WindowOptions options)
+        {
+            control.Attach(host, window, options);
+            host.AttachControl(this);
+        }
+
+        public override void OnStateChanged(WindowState state) => control.OnStateChanged(state);
+
+        public override void OnResized(Size size) => control.OnResized(size);
+
+        public override void OnMoved() => control.OnMoved();
+
+        public override void OnThemeChanged() => control.OnThemeChanged();
+
+        public override void OnDirectionChanged() => control.OnDirectionChanged();
+    }
+
+    /// <summary>Applies what was set before the window opened to the options it opens with.</summary>
+    private WindowOptions Apply(WindowOptions options)
+    {
+        WindowOptions applied = _early?.Apply(options) ?? options;
+        applied = _earlyButtonsOffset?.Apply(applied) ?? applied;
+        applied = _earlyVisibility?.Apply(applied) ?? applied;
+        return _earlyBackdrop?.Apply(applied) ?? applied;
+    }
+
+    /// <summary>The window opened: the control now reads from it and writes to it.</summary>
+    private void Attach(WindowHost host, IPlatformWindow window, in WindowOptions options)
+    {
+        if (_host is { IsClosed: false } other && other != host)
+            throw new InvalidOperationException("This AppWindow already belongs to an open window.");
+        _host = null; // No writes back while the values are taken from the window.
+        Set(ref _state, (byte)window.State);
+        Set(ref _size, window.Size);
+        Set(ref _position, window.Position);
+        Set(ref _alwaysOnTop, options.AlwaysOnTop);
+        Set(ref _minSize, options.MinSize);
+        Set(ref _maxSize, options.MaxSize);
+        Set(ref _title, options.Title ?? string.Empty);
+        Set(ref _backdrop, options.Backdrop);
+        Set(ref _windowButtonsOffset, options.WindowButtonsOffset);
+        Set(ref _visible, !host.IsHidden);
+        _stateWaits = false;
+        _host = host;
+        if (_hasDirection)
+            host.Direction = (LayoutDirection)_direction; // Set before the window opened.
+        OnThemeChanged();
+        OnDirectionChanged();
+        UpdateTitleBar(window); // A window given its control is attached before its host holds the platform window.
+    }
+
+    /// <summary>The platform reported a change: the value is taken without being applied back.</summary>
+    private void OnStateChanged(WindowState state)
+    {
+        Set(ref _state, (byte)state);
+        UpdateTitleBar(); // Full screen hides the system's buttons.
+    }
+
+    private void OnResized(Size size)
+    {
+        Set(ref _size, size);
+        UpdateTitleBar();
+    }
+
+    private void OnMoved()
+    {
+        if (_host?.PlatformWindow is { } window)
+            Set(ref _position, window.Position);
+    }
+}

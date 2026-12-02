@@ -1,0 +1,61 @@
+using Fuju.Accessibility;
+
+namespace Fuju;
+
+// A node's part in the semantic tree: the application's accessibility data, the element the tree made for the
+// node while an assistive technology is attached, and what built-in node types expose of themselves.
+public abstract partial class Node
+{
+    /// <summary>
+    /// Tells assistive technologies that something this node exposes changed in a way the semantic tree cannot see:
+    /// a value a describer reads that is not tracked state. Tracked state, text, visibility, the enabled state,
+    /// layout and focus are followed without it. Does nothing while no assistive technology is attached.
+    /// </summary>
+    public void InvalidateSemantics() => _host?.ActiveSemantics?.OnPropertiesChanged(this);
+
+    /// <summary>What the application set with the accessibility modifiers, if anything.</summary>
+    internal NodeSemantics? SemanticsDataOrNull => _extras?.Semantics;
+
+    /// <summary>What the application set with the accessibility modifiers, allocated on first use.</summary>
+    internal NodeSemantics SemanticsData => Extras.Semantics ??= new NodeSemantics();
+
+    /// <summary>The application changed the node's accessibility data.</summary>
+    internal void OnSemanticsDataChanged() => _host?.ActiveSemantics?.OnSemanticsDataChanged(this);
+
+    /// <summary>The element of the semantic tree made for this node, while an assistive technology is attached and the node is exposed.</summary>
+    internal SemanticRecord? SemanticRecord
+    {
+        get => _extras?.SemanticRecord;
+        set
+        {
+            if (value is not null)
+                Extras.SemanticRecord = value;
+            else if (_extras is not null)
+                _extras.SemanticRecord = null;
+        }
+    }
+
+    /// <summary>Whether the node is exposed on its own by what it is, without modifiers: text, images with names, scroll containers, text fields.</summary>
+    /// <remarks>Overridden by built-in node types (in their <c>*.Semantics.cs</c> files); the default is not.</remarks>
+    protected internal virtual SemanticRole SemanticRoleHint => SemanticRole.None;
+
+    /// <summary>Describes what the built-in node type exposes; the behaviour and the application's modifiers describe after it.</summary>
+    protected internal virtual void DescribeSemantics(SemanticsBuilder semantics)
+    {
+    }
+
+    /// <summary>Carries out an assistive technology's request that the built-in node type handles itself; whether it did.</summary>
+    protected internal virtual bool PerformSemanticAction(in SemanticActionRequest request) => false;
+
+    /// <summary>The text the node shows, for a node whose role hint is <see cref="SemanticRole.Label"/> (a text node's content).</summary>
+    internal virtual string? SemanticText => null;
+
+    /// <summary>A node outside the node's children whose content is exposed as the node's (a popup's root, for its popup node).</summary>
+    internal virtual Node? SemanticContentRoot => null;
+
+    /// <summary>The text whose lines are exposed as text runs (a text field's, a selectable text's), if the node has such text.</summary>
+    internal virtual SemanticTextSource? SemanticTextLayout => null;
+
+    /// <summary>Whether the node is marked exiting or hidden, so that the semantic tree leaves it out.</summary>
+    internal bool IsSemanticallyOut => (_flags & (NodeFlags.Hidden | NodeFlags.Exiting)) != 0 || _extras?.Semantics is { Hidden: true };
+}

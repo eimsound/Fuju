@@ -1,0 +1,143 @@
+using System.Collections.Immutable;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+namespace Fuju.Generators;
+
+/// <summary>
+/// Reports constructs that the architecture document lists as pulling large runtime components into a
+/// Native AOT binary (FUJU0200–FUJU0202), in the framework's own assemblies only: those built with the
+/// property <c>FujuFrameworkAssembly=true</c>.
+/// </summary>
+/// <remarks>
+/// A native import binds directly when its library is listed as a <c>DirectPInvoke</c> item in a
+/// <c>build/*.targets</c> file of the assembly, which applications import; the build passes those files to
+/// the analyzer as additional files. Imports are read from <c>[LibraryImport]</c> and <c>[DllImport]</c>
+/// written in source (the <c>[DllImport]</c> that <c>[LibraryImport]</c> generates is not inspected again).
+/// </remarks>
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class NativeAotConstructAnalyzer : DiagnosticAnalyzer
+{
+    private static readonly Regex DirectPInvokeItem = new(
+        "<DirectPInvoke\\s+Include\\s*=\\s*\"([^\"]+)\"", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <inheritdoc/>
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
+        [Descriptors.RecordStruct, Descriptors.ArrayRangeSlice, Descriptors.LazyNativeImport];
+
+    /// <inheritdoc/>
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+        context.RegisterCompilationStartAction(start =>
+        {
+            AnalyzerConfigOptions options = start.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
+            if (!options.TryGetValue(KnownNames.Properties.FrameworkAssembly, out string? flag)
+                || !string.Equals(flag, "true", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            DirectBinding binding = DirectBinding.Read(start.Options.AdditionalFiles, start.CancellationToken);
+            INamedTypeSymbol? libraryImport = start.Compilation.GetTypeByMetadataName("System.Runtime.InteropServices.LibraryImportAttribute");
+            INamedTypeSymbol? range = start.Compilation.GetTypeByMetadataName("System.Range");
+
+            start.RegisterSymbolAction(AnalyzeType, SymbolKind.NamedType);
+            start.RegisterSymbolAction(c => AnalyzeImport(c, binding, libraryImport), SymbolKind.Method);
+            if (range is not null)
+                start.RegisterSyntaxNodeAction(c => AnalyzeElementAccess(c, range), SyntaxKind.ElementAccessExpression);
+        });
+    }
+
+    private static void AnalyzeType(SymbolAnalysisContext context)
+    {
+        var type = (INamedTypeSymbol)context.Symbol;
+        if (type is { IsRecord: true, TypeKind: TypeKind.Struct })
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.RecordStruct, type.Locations[0], type.ToDisplayString()));
+    }
+
+    private static void AnalyzeElementAccess(SyntaxNodeAnalysisContext context, INamedTypeSymbol range)
+    {
+        var access = (ElementAccessExpressionSyntax)context.Node;
+        if (context.SemanticModel.GetTypeInfo(access.Expression, context.CancellationToken).Type is not IArrayTypeSymbol)
+            return;
+        foreach (ArgumentSyntax argument in access.ArgumentList.Arguments)
+        {
+            ITypeSymbol? type = context.SemanticModel.GetTypeInfo(argument.Expression, context.CancellationToken).Type;
+            if (argument.Expression is RangeExpressionSyntax || SymbolEqualityComparer.Default.Equals(type, range))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(Descriptors.ArrayRangeSlice, access.GetLocation()));
+                return;
+            }
+        }
+    }
+
+    private static void AnalyzeImport(SymbolAnalysisContext context, DirectBinding binding, INamedTypeSymbol? libraryImport)
+    {
+        var method = (IMethodSymbol)context.Symbol;
+        string? library = null;
+        if (libraryImport is not null)
+        {
+            foreach (AttributeData data in method.GetAttributes())
+            {
+                if (SymbolEqualityComparer.Default.Equals(data.AttributeClass, libraryImport)
+                    && data.ConstructorArguments.Length == 1
+                    && data.ConstructorArguments[0].Value is string name)
+                {
+                    library = name;
+                }
+            }
+        }
+
+        // A [DllImport] written in source; the ones [LibraryImport] generates are skipped as generated code.
+        library ??= method.GetDllImportData()?.ModuleName;
+        if (library is null || binding.Binds(library))
+            return;
+
+        string advice = binding.HasTargets
+            ? "list it as <DirectPInvoke Include=\"" + library + "\" /> in the assembly's build/*.targets, or resolve the function once and call it through a function pointer"
+            : "the assembly has no build/*.targets file listing libraries for direct binding; add one that applications import, or resolve the function once and call it through a function pointer";
+        context.ReportDiagnostic(Diagnostic.Create(Descriptors.LazyNativeImport, method.Locations[0], method.Name, library, advice));
+    }
+
+    /// <summary>The libraries listed for direct binding in the assembly's targets files.</summary>
+    private sealed class DirectBinding(HashSet<string> libraries, bool hasTargets)
+    {
+        public bool HasTargets { get; } = hasTargets;
+
+        public static DirectBinding Read(ImmutableArray<AdditionalText> files, CancellationToken token)
+        {
+            var libraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool any = false;
+            foreach (AdditionalText file in files)
+            {
+                if (!file.Path.EndsWith(".targets", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                any = true;
+                string text = file.GetText(token)?.ToString() ?? "";
+                foreach (Match match in DirectPInvokeItem.Matches(text))
+                {
+                    // An item may name one entry point of a library: "library!Function".
+                    string value = match.Groups[1].Value;
+                    int bang = value.IndexOf('!');
+                    libraries.Add(bang >= 0 ? value.Substring(0, bang) : value);
+                }
+            }
+
+            return new DirectBinding(libraries, any);
+        }
+
+        public bool Binds(string library)
+        {
+            if (libraries.Contains(library))
+                return true;
+            // Windows names are matched with or without their extension.
+            return library.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                && libraries.Contains(library.Substring(0, library.Length - 4));
+        }
+    }
+}

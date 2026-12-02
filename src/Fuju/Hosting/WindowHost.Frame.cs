@@ -1,0 +1,97 @@
+using Fuju.Input;
+using Fuju.Platform;
+
+namespace Fuju;
+
+/// <summary>A window's size, position and state, and its custom title bar.</summary>
+public sealed partial class WindowHost
+{
+    /// <summary>
+    /// The window as application code sees it (see <see cref="Fuju.AppWindow"/>), created the first time it is read; it
+    /// is <see cref="Window.Control"/> when the description has one. A popup's is the one of the window that opened it.
+    /// </summary>
+    public AppWindow AppWindow
+    {
+        get
+        {
+            if (Owner is not null)
+                return TopLevel.AppWindow;
+            WindowExtensions ext = EnsureExtensions();
+            if (ext.Control is { } existing)
+                return existing.Window;
+            var control = new AppWindow();
+            if (_window is { } window && !_closed)
+                control.Binding.Attach(this, window, _description.ToOptions());
+            else
+                ext.Control = control.Binding;
+            return control;
+        }
+    }
+
+    internal void AttachControl(AppWindow.ControlBinding binding) => EnsureExtensions().Control = binding;
+
+    /// <summary>Who draws the title bar, as the window opened with.</summary>
+    internal TitleBarStyle TitleBarStyle => _description.TitleBar;
+
+    /// <summary>The platform window while the window is open.</summary>
+    internal IPlatformWindow? PlatformWindow => _closed ? null : _window;
+
+    private bool _rendererReset;
+
+    /// <summary>The number of renderer resets reported, for tests.</summary>
+    internal int RendererResets { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Only noted here (it may come from inside a render): the next frame writes the atlases again and repaints.</remarks>
+    public void OnRendererReset()
+    {
+        if (_closed)
+            return;
+        RendererResets++;
+        _rendererReset = true;
+        _needsPaint = true;
+        RequestFrame();
+    }
+
+    /// <inheritdoc/>
+    public void OnStateChanged(WindowState state)
+    {
+        if (!_closed)
+            _extensions?.OnStateChanged(state);
+    }
+
+    /// <inheritdoc/>
+    public void OnPlacementChanged()
+    {
+        if (!_closed)
+            _extensions?.OnPlacementChanged();
+    }
+
+    /// <inheritdoc/>
+    public void OnMoved()
+    {
+        if (!_closed)
+            _extensions?.OnMoved();
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// From the node under the point upwards: the first node marked with <c>.WindowDrag()</c> or <c>.WindowButton(...)</c>
+    /// decides, unless a node below it reacts to the pointer or takes text, which keeps the point ordinary content.
+    /// </remarks>
+    public FrameHit HitTestFrame(Point position)
+    {
+        if (_closed || _description.TitleBar != TitleBarStyle.Custom || _root is null)
+            return FrameHit.Client;
+        for (Node? node = HitTest(position); node is not null; node = node.Parent)
+        {
+            FrameHit region = node.FrameRegion;
+            if (region != FrameHit.Client)
+                return region;
+            if (node.InteractionState is { Click: not null } || node is ITextInputTarget || node.InteractionState?.Input is { KeyDown: not null } or { BehaviorKeyDown: not null })
+                return FrameHit.Client;
+        }
+
+        return FrameHit.Client;
+    }
+}

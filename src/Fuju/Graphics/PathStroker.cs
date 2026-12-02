@@ -1,0 +1,537 @@
+using Fuju.Typography.Rasterization;
+
+namespace Fuju.Graphics;
+
+/// <summary>
+/// Turns the stroke of a path into a fill outline for <see cref="OutlineRasterizer"/>, in device pixels.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The outline is SVG's stroke shape (SVG 2, "Computing the shape of a stroke") built as a union rather than as one
+/// offset contour: the path is flattened in device space, and every line of it contributes the rectangle it sweeps,
+/// every vertex between two lines a join piece on the outer side of the turn (a pie slice for a round join, the
+/// miter or bevel triangle otherwise), and every open end its cap. Every piece is emitted as its own contour with
+/// the same orientation, so their union is exactly what the non-zero rule fills, and the rasteriser's exact pass
+/// resolves the pixels where pieces overlap. This sidesteps the hard parts of offsetting (inner loops at sharp
+/// turns, curves whose radius is smaller than half the width, cusps) at the cost of more contours.
+/// </para>
+/// <para>
+/// Vertices that come from flattening a curve never get the path's join: they belong to a smooth curve, whose stroke
+/// has no corners there. Where the curve bends gently the lines on both sides are merged into one strip; where it
+/// bends more tightly than half the width, each vertex gets a disc, which makes the stroke there exactly the set of
+/// points within half the width of the curve.
+/// </para>
+/// </remarks>
+internal sealed class PathStroker : IPathStroker
+{
+    /// <summary>How far, in device pixels, a flattened curve may deviate from the curve before it is stroked.</summary>
+    private const float Tolerance = 1f / 64;
+
+    private float[] _line = new float[256];   // x, y pairs of the current subpath, flattened, in device space
+    private bool[] _smooth = new bool[128];   // per point: it lies inside a curve
+    private int _count;
+    private bool _hadSegment;                 // the current subpath has a line or curve, perhaps of no length
+    private readonly float[] _polygon = new float[2 * 80];
+    private float[] _dirs = new float[64];     // per line: its unit direction
+    private float[] _lengths = new float[32];  // per line: its length
+    private bool[] _merges = new bool[32];     // per vertex: the strip runs on through it
+    private float[] _scratch = new float[64];
+
+    /// <summary>Feeds the stroke outline of a path, mapped by <paramref name="transform"/>, into <paramref name="sink"/>.</summary>
+    /// <param name="sink">A rasteriser between <c>Begin</c> (with the identity transform) and <c>Finish</c>.</param>
+    /// <param name="verbs">The path's commands (<see cref="VectorPath.Commands"/>).</param>
+    /// <param name="p">The path's coordinates (<see cref="VectorPath.Coordinates"/>).</param>
+    /// <param name="transform">The map from path units to device pixels; a uniform scale with an optional horizontal mirror.</param>
+    /// <param name="halfWidth">Half the stroke width, in device pixels.</param>
+    /// <param name="join">The join.</param>
+    /// <param name="cap">The cap.</param>
+    /// <param name="miterLimit">The miter limit, as SVG's <c>stroke-miterlimit</c>: the largest ratio of miter length to stroke width.</param>
+    public void Stroke(OutlineRasterizer sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> p, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit)
+    {
+        if (!(halfWidth > 0))
+            return;
+        int c = 0;
+        bool closed = false;
+        _count = 0;
+        _hadSegment = false;
+        float x = 0, y = 0;
+        foreach (byte verb in verbs)
+        {
+            switch ((OutlineVerb)verb)
+            {
+                case OutlineVerb.MoveTo:
+                    Flush(sink, closed, halfWidth, join, cap, miterLimit);
+                    closed = false;
+                    Map(transform, p[c], p[c + 1], out x, out y);
+                    Add(x, y, false);
+                    c += 2;
+                    break;
+                case OutlineVerb.LineTo:
+                    _hadSegment = true;
+                    Map(transform, p[c], p[c + 1], out x, out y);
+                    Add(x, y, false);
+                    c += 2;
+                    break;
+                case OutlineVerb.QuadTo:
+                {
+                    _hadSegment = true;
+                    Map(transform, p[c], p[c + 1], out float x1, out float y1);
+                    Map(transform, p[c + 2], p[c + 3], out float x2, out float y2);
+                    float ddx = x - 2 * x1 + x2, ddy = y - 2 * y1 + y2;
+                    int n = Segments(MathF.Sqrt(ddx * ddx + ddy * ddy) / (4 * Tolerance));
+                    for (int i = 1; i < n; i++)
+                    {
+                        float t = (float)i / n, mt = 1 - t;
+                        Add(mt * mt * x + 2 * mt * t * x1 + t * t * x2, mt * mt * y + 2 * mt * t * y1 + t * t * y2, true);
+                    }
+
+                    Add(x2, y2, false);
+                    x = x2;
+                    y = y2;
+                    c += 4;
+                    break;
+                }
+
+                case OutlineVerb.CubicTo:
+                {
+                    _hadSegment = true;
+                    Map(transform, p[c], p[c + 1], out float x1, out float y1);
+                    Map(transform, p[c + 2], p[c + 3], out float x2, out float y2);
+                    Map(transform, p[c + 4], p[c + 5], out float x3, out float y3);
+                    float ax = x - 2 * x1 + x2, ay = y - 2 * y1 + y2;
+                    float bx = x1 - 2 * x2 + x3, by = y1 - 2 * y2 + y3;
+                    float m = 6 * MathF.Sqrt(MathF.Max(ax * ax + ay * ay, bx * bx + by * by));
+                    int n = Segments(m / (8 * Tolerance));
+                    for (int i = 1; i < n; i++)
+                    {
+                        float t = (float)i / n, mt = 1 - t;
+                        float a = mt * mt * mt, b = 3 * mt * mt * t, cc = 3 * mt * t * t, d = t * t * t;
+                        Add(a * x + b * x1 + cc * x2 + d * x3, a * y + b * y1 + cc * y2 + d * y3, true);
+                    }
+
+                    Add(x3, y3, false);
+                    x = x3;
+                    y = y3;
+                    c += 6;
+                    break;
+                }
+
+                default:
+                    closed = true;
+                    Flush(sink, closed, halfWidth, join, cap, miterLimit);
+                    closed = false;
+                    break;
+            }
+        }
+
+        Flush(sink, closed, halfWidth, join, cap, miterLimit);
+    }
+
+    private static void Map(in OutlineTransform t, float x, float y, out float dx, out float dy)
+    {
+        dx = t.M11 * x + t.M21 * y + t.OffsetX;
+        dy = t.M12 * x + t.M22 * y + t.OffsetY;
+    }
+
+    private static int Segments(float squared)
+    {
+        float n = MathF.Ceiling(MathF.Sqrt(squared));
+        return !(n <= 1024) ? 1024 : n < 1 ? 1 : (int)n;
+    }
+
+    private void Add(float x, float y, bool smooth)
+    {
+        if (_count > 0 && _line[2 * _count - 2] == x && _line[2 * _count - 1] == y)
+        {
+            _smooth[_count - 1] &= smooth;
+            return;
+        }
+
+        if (2 * _count + 2 > _line.Length)
+        {
+            Array.Resize(ref _line, _line.Length * 2);
+            Array.Resize(ref _smooth, _smooth.Length * 2);
+        }
+
+        _line[2 * _count] = x;
+        _line[2 * _count + 1] = y;
+        _smooth[_count] = smooth;
+        _count++;
+    }
+
+    /// <summary>Strokes the subpath gathered so far and starts the next one where it ended.</summary>
+    private void Flush(OutlineRasterizer sink, bool closed, float h, StrokeJoin join, StrokeCap cap, float miterLimit)
+    {
+        int n = _count;
+        if (n == 0)
+            return;
+        ReadOnlySpan<float> pts = _line;
+        if (closed && n > 1 && pts[0] == pts[2 * n - 2] && pts[1] == pts[2 * n - 1])
+            n--; // The closing line has no length.
+
+        if (n == 1)
+        {
+            // A subpath of no length ("M x y Z", or a line to its own start): SVG draws its caps, facing along x.
+            // A move alone draws nothing.
+            float x = pts[0], y = pts[1];
+            if (closed || _hadSegment)
+            {
+                if (cap == StrokeCap.Round)
+                    Circle(sink, x, y, h);
+                else if (cap == StrokeCap.Square)
+                    Polygon(sink, [x - h, y - h, x + h, y - h, x + h, y + h, x - h, y + h]);
+            }
+
+            _count = 0;
+            _hadSegment = false;
+            return;
+        }
+
+        // Lines that meet at a vertex where the stroke has no corner (inside a curve, or turning by less than about
+        // two degrees) and bends gently enough (its radius there at least the half width) are merged into one strip:
+        // their offset lines on both sides, meeting at the miter points, which for such small turns are the offset
+        // curve itself. That keeps a stroked curve to a few contours whose neighbouring pieces do not overlap. Every
+        // other vertex ends a strip and gets its join piece.
+        int segments = closed ? n : n - 1;
+        EnsureSegments(segments);
+        for (int i = 0; i < segments; i++)
+        {
+            int j = (i + 1) % n;
+            float dx = pts[2 * j] - pts[2 * i], dy = pts[2 * j + 1] - pts[2 * i + 1];
+            float length = MathF.Sqrt(dx * dx + dy * dy);
+            _dirs[2 * i] = dx / length;
+            _dirs[2 * i + 1] = dy / length;
+            _lengths[i] = length;
+        }
+
+        // Vertex v joins line v - 1 and line v; for an open subpath only vertices 1 to n - 2 are between two lines.
+        int firstVertex = closed ? 0 : 1, lastVertex = closed ? n - 1 : n - 2;
+        int breaks = 0, firstBreak = -1;
+        for (int v = firstVertex; v <= lastVertex; v++)
+        {
+            _merges[v] = Merges(v, segments, h);
+            if (!_merges[v])
+            {
+                breaks++;
+                if (firstBreak < 0)
+                    firstBreak = v;
+            }
+        }
+
+        if (closed && breaks == 0)
+        {
+            Ring(sink, n, h);
+        }
+        else
+        {
+            // Strips run from one break (or the open start) to the next (or the open end).
+            int start = closed ? firstBreak : 0;
+            int total = closed ? n : segments;
+            int done = 0;
+            while (done < total)
+            {
+                int count = 1;
+                while (done + count < total)
+                {
+                    int vertex = (start + count) % n;
+                    if (!closed && vertex > lastVertex || !_merges[vertex])
+                        break;
+                    count++;
+                }
+
+                Strip(sink, start, count, n, h);
+                done += count;
+                start = (start + count) % n;
+            }
+
+            for (int v = firstVertex; v <= lastVertex; v++)
+            {
+                if (_merges[v])
+                    continue;
+                // Inside a curve that bends more tightly than the half width, a whole disc: there the lines are
+                // shorter than the stroke is wide, and the stroke is the set of points within h of the curve.
+                if (_smooth[v])
+                {
+                    Circle(sink, pts[2 * v], pts[2 * v + 1], h);
+                    continue;
+                }
+
+                int prev = (v - 1 + n) % n, next = (v + 1) % n;
+                Join(sink, pts[2 * prev], pts[2 * prev + 1], pts[2 * v], pts[2 * v + 1], pts[2 * next], pts[2 * next + 1], h, join, miterLimit);
+            }
+        }
+
+        if (!closed)
+        {
+            Cap(sink, pts[2], pts[3], pts[0], pts[1], h, cap);
+            Cap(sink, pts[2 * n - 4], pts[2 * n - 3], pts[2 * n - 2], pts[2 * n - 1], h, cap);
+        }
+
+        _count = 0;
+        _hadSegment = false;
+    }
+
+    /// <summary>Whether the strip may run on through vertex v (see <see cref="Flush"/>).</summary>
+    private bool Merges(int v, int segments, float h)
+    {
+        int a = (v - 1 + segments) % segments, b = v % segments;
+        float dot = _dirs[2 * a] * _dirs[2 * b] + _dirs[2 * a + 1] * _dirs[2 * b + 1];
+        if (!_smooth[v] && dot < 0.9994f)
+            return false;
+        // A turn of more than 20 degrees ends the strip whatever the lengths: its miter point would stand out by
+        // more than 1.5 % of the half width.
+        float turn = MathF.Acos(Math.Clamp(dot, -1, 1));
+        return turn < 1e-4f || turn < 0.35f && MathF.Min(_lengths[a], _lengths[b]) >= h * turn;
+    }
+
+    /// <summary>The point at distance h from vertex v on one side (+1 along the lines' normals, -1 against them), where the offsets of lines before and after meet.</summary>
+    private void Offset(int v, int before, int after, float h, int side, out float x, out float y)
+    {
+        float n1x = -_dirs[2 * before + 1], n1y = _dirs[2 * before];
+        float n2x = -_dirs[2 * after + 1], n2y = _dirs[2 * after];
+        float k = side * h / (1 + n1x * n2x + n1y * n2y);
+        x = _line[2 * v] + (n1x + n2x) * k;
+        y = _line[2 * v + 1] + (n1y + n2y) * k;
+    }
+
+    /// <summary>One strip over <paramref name="count"/> lines from vertex <paramref name="start"/>.</summary>
+    private void Strip(OutlineRasterizer sink, int start, int count, int n, float h)
+    {
+        Span<float> poly = Scratch(4 * (count + 1));
+        int last = 2 * (2 * (count + 1)) - 2;
+        for (int i = 0; i <= count; i++)
+        {
+            int v = (start + i) % n;
+            int before = i == 0 ? start : (start + i - 1) % n;
+            int after = i == count ? (start + count - 1) % n : v;
+            Offset(v, before, after, h, 1, out poly[2 * i], out poly[2 * i + 1]);
+            Offset(v, before, after, h, -1, out poly[last - 2 * i], out poly[last - 2 * i + 1]);
+        }
+
+        Polygon(sink, poly);
+    }
+
+    /// <summary>A closed subpath without corners: its two offset loops, the outer one wound positively and the inner one the other way.</summary>
+    private void Ring(OutlineRasterizer sink, int n, float h)
+    {
+        Span<float> both = Scratch(4 * n);
+        Span<float> left = both.Slice(0, 2 * n), right = both.Slice(2 * n, 2 * n);
+        for (int v = 0; v < n; v++)
+        {
+            int before = (v - 1 + n) % n;
+            Offset(v, before, v, h, 1, out left[2 * v], out left[2 * v + 1]);
+            Offset(v, before, v, h, -1, out right[2 * v], out right[2 * v + 1]);
+        }
+
+        float leftArea = SignedArea(left), rightArea = SignedArea(right);
+        bool leftOuter = MathF.Abs(leftArea) >= MathF.Abs(rightArea);
+        Contour(sink, leftOuter ? left : right, 1);
+        Contour(sink, leftOuter ? right : left, -1);
+    }
+
+    private void EnsureSegments(int count)
+    {
+        if (_lengths.Length < count + 1)
+        {
+            int size = Math.Max(count + 1, _lengths.Length * 2);
+            _lengths = new float[size];
+            _dirs = new float[2 * size];
+            _merges = new bool[size];
+        }
+    }
+
+    private Span<float> Scratch(int floats)
+    {
+        if (_scratch.Length < floats)
+            _scratch = new float[Math.Max(floats, _scratch.Length * 2)];
+        return _scratch.AsSpan(0, floats);
+    }
+
+    private static float SignedArea(ReadOnlySpan<float> xy)
+    {
+        int n = xy.Length / 2;
+        float area = 0;
+        for (int i = 0, j = n - 1; i < n; j = i++)
+            area += xy[2 * j] * xy[2 * i + 1] - xy[2 * i] * xy[2 * j + 1];
+        return area;
+    }
+
+    /// <summary>Emits a closed polygon wound positively (<paramref name="sign"/> 1) or negatively (-1).</summary>
+    private static void Contour(OutlineRasterizer sink, ReadOnlySpan<float> xy, int sign)
+    {
+        int n = xy.Length / 2;
+        float area = SignedArea(xy);
+        if (area == 0)
+            return;
+        if (area * sign > 0)
+        {
+            sink.MoveTo(xy[0], xy[1]);
+            for (int i = 1; i < n; i++)
+                sink.LineTo(xy[2 * i], xy[2 * i + 1]);
+        }
+        else
+        {
+            sink.MoveTo(xy[2 * n - 2], xy[2 * n - 1]);
+            for (int i = n - 2; i >= 0; i--)
+                sink.LineTo(xy[2 * i], xy[2 * i + 1]);
+        }
+
+        sink.Close();
+    }
+
+    /// <summary>The join piece at vertex b between lines a-b and b-c, on the outer side of the turn.</summary>
+    private void Join(OutlineRasterizer sink, float ax, float ay, float bx, float by, float cx, float cy, float h, StrokeJoin join, float miterLimit)
+    {
+        float ux = bx - ax, uy = by - ay, ul = MathF.Sqrt(ux * ux + uy * uy);
+        float vx = cx - bx, vy = cy - by, vl = MathF.Sqrt(vx * vx + vy * vy);
+        ux /= ul;
+        uy /= ul;
+        vx /= vl;
+        vy /= vl;
+        float cross = ux * vy - uy * vx, dot = ux * vx + uy * vy;
+        if (MathF.Abs(cross) < 1e-6f && dot > 0)
+            return; // Straight on: the rectangles meet exactly.
+
+        // Normals of the two lines on the outer side.
+        float s = cross > 0 ? -h : h;
+        float n1x = -uy * s, n1y = ux * s, n2x = -vy * s, n2y = vx * s;
+        switch (join)
+        {
+            case StrokeJoin.Round:
+                if (dot < -0.99f)
+                {
+                    Circle(sink, bx, by, h);
+                    return;
+                }
+
+                Wedge(sink, bx, by, n1x, n1y, n2x, n2y, h);
+                return;
+            case StrokeJoin.Miter:
+                // The tip is where the two outer edges meet; its distance from b over h is sqrt(2 / (1 + dot)),
+                // which is SVG's miter ratio (miter length over stroke width).
+                if (1 + dot > 1e-6f && 2 / (1 + dot) <= miterLimit * miterLimit)
+                {
+                    float k = 1 / (1 + dot);
+                    Polygon(sink, [bx, by, bx + n1x, by + n1y, bx + (n1x + n2x) * k, by + (n1y + n2y) * k, bx + n2x, by + n2y]);
+                    return;
+                }
+
+                goto default;
+            default:
+                Polygon(sink, [bx, by, bx + n1x, by + n1y, bx + n2x, by + n2y]);
+                return;
+        }
+    }
+
+    /// <summary>The cap at the end b of a line from a.</summary>
+    private void Cap(OutlineRasterizer sink, float ax, float ay, float bx, float by, float h, StrokeCap cap)
+    {
+        if (cap == StrokeCap.Butt)
+            return;
+        if (cap == StrokeCap.Round)
+        {
+            Circle(sink, bx, by, h);
+            return;
+        }
+
+        float dx = bx - ax, dy = by - ay, l = MathF.Sqrt(dx * dx + dy * dy);
+        dx = dx / l * h;
+        dy = dy / l * h;
+        float nx = -dy, ny = dx;
+        Polygon(sink, [bx + nx, by + ny, bx + nx + dx, by + ny + dy, bx - nx + dx, by - ny + dy, bx - nx, by - ny]);
+    }
+
+    /// <summary>A pie slice of radius h at (x, y) from the offset n1 to the offset n2, the short way round.</summary>
+    private void Wedge(OutlineRasterizer sink, float x, float y, float n1x, float n1y, float n2x, float n2y, float h)
+    {
+        float a1 = MathF.Atan2(n1y, n1x), a2 = MathF.Atan2(n2y, n2x);
+        float sweep = a2 - a1;
+        if (sweep > MathF.PI)
+            sweep -= 2 * MathF.PI;
+        else if (sweep < -MathF.PI)
+            sweep += 2 * MathF.PI;
+        int steps = ArcSteps(h, MathF.Abs(sweep));
+        Span<float> poly = _polygon.AsSpan(0, 2 * (steps + 2));
+        poly[0] = x;
+        poly[1] = y;
+        for (int i = 0; i <= steps; i++)
+        {
+            float a = a1 + sweep * i / steps;
+            // The points lie on the arc's chords; pushed out so the polygon's area matches the arc's (see Circle).
+            float r = i == 0 || i == steps ? h : h * ChordScale(sweep / steps);
+            poly[2 + 2 * i] = x + r * MathF.Cos(a);
+            poly[3 + 2 * i] = y + r * MathF.Sin(a);
+        }
+
+        Polygon(sink, poly);
+    }
+
+    /// <summary>A circle of radius r, as a polygon.</summary>
+    private void Circle(OutlineRasterizer sink, float x, float y, float r)
+    {
+        int steps = Math.Max(8, ArcSteps(r, 2 * MathF.PI));
+        Span<float> poly = _polygon.AsSpan(0, 2 * steps);
+        float scale = r * ChordScale(2 * MathF.PI / steps);
+        for (int i = 0; i < steps; i++)
+        {
+            float a = 2 * MathF.PI * i / steps;
+            poly[2 * i] = x + scale * MathF.Cos(a);
+            poly[2 * i + 1] = y + scale * MathF.Sin(a);
+        }
+
+        Polygon(sink, poly);
+    }
+
+    /// <summary>
+    /// The number of chords for an arc of radius r turning by angle that keeps each within the tolerance, at
+    /// most 78 (the polygon buffer); a chord of angle θ deviates from its arc by r (1 − cos(θ/2)).
+    /// </summary>
+    private static int ArcSteps(float r, float angle)
+    {
+        float step = 2 * MathF.Acos(MathF.Max(-1, 1 - Tolerance / MathF.Max(r, Tolerance)));
+        int steps = (int)MathF.Ceiling(angle / MathF.Max(step, 1e-3f));
+        return Math.Clamp(steps, 1, 78);
+    }
+
+    /// <summary>
+    /// How far out to put the vertices of a regular polygon so that its edges deviate from the circle evenly
+    /// inside and outside (at most half the tolerance each way): the mean of the vertex and edge-midpoint radii is r.
+    /// </summary>
+    private static float ChordScale(float step) => 2 / (1 + MathF.Cos(step / 2));
+
+    /// <summary>Emits a closed polygon with positive orientation, so that every piece adds to the winding number.</summary>
+    private static void Polygon(OutlineRasterizer sink, ReadOnlySpan<float> xy) => Contour(sink, xy, 1);
+}
+
+/// <summary>Turns the stroke of a path into a fill outline; see <see cref="PathStroker"/>.</summary>
+internal interface IPathStroker
+{
+    /// <summary>See <see cref="PathStroker.Stroke"/>.</summary>
+    void Stroke(OutlineRasterizer sink, ReadOnlySpan<byte> verbs, ReadOnlySpan<float> coordinates, in OutlineTransform transform, float halfWidth, StrokeJoin join, StrokeCap cap, float miterLimit);
+}
+
+/// <summary>The shape of a stroke where two of its lines or curves meet at an angle (SVG <c>stroke-linejoin</c>).</summary>
+public enum StrokeJoin : byte
+{
+    /// <summary>The outer edges are extended until they meet, unless that is farther than the miter limit allows; then as <see cref="Bevel"/>.</summary>
+    Miter,
+
+    /// <summary>A circular arc around the corner.</summary>
+    Round,
+
+    /// <summary>The corner is cut off by a straight line between the outer edges.</summary>
+    Bevel,
+}
+
+/// <summary>The shape of the ends of an open stroke (SVG <c>stroke-linecap</c>).</summary>
+public enum StrokeCap : byte
+{
+    /// <summary>The stroke ends square at the end point.</summary>
+    Butt,
+
+    /// <summary>A half circle around the end point.</summary>
+    Round,
+
+    /// <summary>A half square beyond the end point, as far as half the stroke width.</summary>
+    Square,
+}

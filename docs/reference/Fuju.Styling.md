@@ -1,0 +1,173 @@
+# `Fuju.Styling`
+
+Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespaces](README.md)
+
+| Type | Summary |
+|---|---|
+| [`StateTokens`](#statetokens) | A colour token for each of the four interaction states of one part of a control. |
+| [`Style`](#style) | A set of visual properties, each a value or a theme token, with optional state layers and transitions. Used in two ways: as the overrides of a state style, written in place (`.Hover(s => s.Background(...))`), and as a shared, named style built once and applied to many nodes with `.Style(...)`, which is how controls get their look (see `ButtonStyles`). |
+| [`StyleProperties`](#styleproperties) | The properties a `Styling.Style` can set, as flags: for transitions and for state styles. |
+| [`TableStyles`](#tablestyles) | The looks of `UI.Table`'s rows, cells and header: WinUI's `TableView` (`controls/dev/TableView/TableView.xaml`) and its `TabularSurface*` brushes (`controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml`), whose light and dark values are the WinUI tokens named in that file's comments; see `FluentTokens.md`, "Data controls". |
+| [`TreeStyles`](#treestyles) | The looks of `UI.Tree`'s items, from WinUI's `TreeView_themeresources.xaml`. |
+
+## StateTokens
+
+`sealed class StateTokens`
+
+A colour token for each of the four interaction states of one part of a control.
+
+**Properties**
+
+- `ColorToken Disabled { get; }`: Disabled.
+- `ColorToken Hover { get; }`: Under the pointer.
+- `ColorToken Pressed { get; }`: Pressed.
+- `ColorToken Rest { get; }`: At rest.
+
+
+## Style
+
+`sealed class Style`
+
+A set of visual properties, each a value or a theme token, with optional state layers and transitions. Used in two ways: as the overrides of a state style, written in place (`.Hover(s => s.Background(...))`), and as a shared, named style built once and applied to many nodes with `.Style(...)`, which is how controls get their look (see `ButtonStyles`).
+
+**Properties**
+
+- `StyleProperties Properties { get; }`: The properties this style sets, not counting its state layers.
+- `bool IsFrozen { get; }`: Whether the style can no longer change: a node uses it.
+
+**Methods**
+
+- `Style Background(Color color)`: Sets the background colour.
+- `Style Background(ColorToken token)`: Sets the background colour to a theme token.
+- `Style BackgroundInsideBorder(bool inside)`: Draws the background inside the border (WinUI's `BackgroundSizing="InnerBorderEdge"`) rather than under it, so that a translucent border shows what is behind the node rather than the background.
+- `Style Border(float width, Color color)`: Sets a border of one width and colour.
+- `Style Border(float width, ColorToken token)`: Sets a border of one width and a colour token.
+- `Style Border(float width, StrokeToken token)`: Sets a border of one width and a theme stroke.
+- `Style BorderColor(Color color)`: Sets the border colour.
+- `Style BorderColor(ColorToken token)`: Sets the border colour to a theme token.
+- `Style BorderColor(StrokeToken token)`: Sets the border to a theme stroke, such as Fluent's elevation borders.
+- `Style BorderWidth(Insets widths)`: Sets a border width per side, in direction-relative terms (start and end follow the layout direction).
+- `Style BorderWidth(float width)`: Sets the same border width on every side. Borders are drawn inside the bounds and take no layout space.
+- `Style Color(Color color)`: Sets the text colour; the same as `Style.Foreground`.
+- `Style Color(ColorToken token)`: Sets the text colour to a theme token; the same as `Style.Foreground`.
+- `Style CornerRadius(CornerRadii radii)`: Rounds each physical corner by its own radius; the corners stay where they are in right-to-left layout.
+- `Style CornerRadius(MetricToken token)`: Rounds every corner by a theme metric, such as `ThemeMetrics.CornerRadius`.
+- `Style CornerRadius(RelativeCornerRadii radii)`: Rounds each corner by its own radius in start/end terms, which mirror in right-to-left layout: `.CornerRadius(RelativeCornerRadii.Start(4))` for the first part of a segmented control.
+- `Style CornerRadius(float radius)`: Rounds every corner by the same radius.
+- `Style Cursor(CursorShape cursor)`: Sets the cursor the node gets when the style is applied to it.
+- `Style Disabled(Action<Style> layer)`: Overrides paint properties while the node or an ancestor is disabled; the other states then do not apply.
+- `Style DragOver(Action<Style> layer)`: Overrides paint properties while a compatible drag is over the node and the node is its drop target (see `.DropTarget(...)`). Takes precedence over every other state but disabled, as the node modifier `.DragOver(...)` does; in a style picked by a function it is that style's drag-over look.
+- `Style Elevation(ElevationToken token)`: Casts the shadow of a depth, drawn with the scene's shadow primitive under the node's rounded bounds and cut out where the node is, so a translucent background does not show it.
+- `Style FocusVisible(Action<Style> layer)`: Overrides paint properties while the node has keyboard focus. Takes precedence over `Style.Focused`.
+- `Style FocusVisual()`: Draws Fluent's focus visual: an outer band of `ThemeColors.FocusOuter` around an inner one of `ThemeColors.FocusInner`, with the widths and margin of `Theming.ThemeMetrics` (2, 1 and 3).
+- `Style FocusVisual(ColorToken outer, ColorToken inner)`: Draws a two-band focus visual in theme colours, with Fluent's widths and margin.
+- `Style FocusVisual(float horizontal, float vertical)`: Draws Fluent's focus visual with a control's own `FocusVisualMargin`: it starts `horizontal` outside the bounds at the sides and `vertical` above and below (WinUI's `FocusVisualMargin="-7,-3,-7,-3"` is 7 and 3).
+- `Style Focused(Action<Style> layer)`: Overrides paint properties while the node has focus. Takes precedence over hover and pressed.
+- `Style Font(FontFamily family)`: Sets the font family list, inherited by text in the subtree.
+- `Style FontSize(float size)`: Sets the font size in logical pixels, inherited by text in the subtree.
+- `Style FontWeight(int weight)`: Sets the font weight (100 to 900), inherited by text in the subtree.
+- `Style Foreground(Color color)`: Sets the foreground colour: the colour of text in this node and its descendants that set none.
+- `Style Foreground(ColorToken token)`: Sets the foreground colour to a theme token.
+- `Style Hover(Action<Style> layer)`: Overrides paint properties while the pointer is over the node.
+- `Style Italic(bool italic)`: Sets whether text in the subtree is italic.
+- `Style Language(string language)`: Sets the language of the text in the subtree, as a BCP 47 tag (`"ja"`, `"zh-Hans"`, `"en-GB"`); `null` means the language of the window (`Window.Language`). See `Modifiers.Language`.
+- `Style LineHeight(float height)`: Sets the line height in logical pixels, inherited; `Single.NaN` for the font's own.
+- `Style Opacity(float opacity)`: Sets the opacity of the node and its subtree as one group, from 0 to 1: below one, the subtree is composited through an offscreen layer (see `Node.GroupOpacity`).
+- `Style Padding(Insets padding)`: Sets the padding the node gets when the style is applied to it, in direction-relative terms (start and end follow the layout direction). A fixed value: padding belongs to layout.
+- `Style Pressed(Action<Style> layer)`: Overrides paint properties while the node is pressed. Takes precedence over hover.
+- `Style Ring(Color color, float width, float offset)`: Draws a ring around the outside of the node, above its content, such as a focus ring. It takes no layout space and follows the node's corner radii.
+- `Style Scale(float scale)`: Scales the node and its subtree about its centre when painting, without layout; hit testing ignores it.
+- `Style Shadow(Elevation elevation)`: Casts explicit shadows.
+- `Style TextStyle(TextStyleToken token)`: Sets an entry of the theme's type ramp, inherited, such as `FluentTextStyles.Body`.
+- `Style Transition(StyleProperties properties, Motion motion)`: Animates changes of some properties over a duration and curve, including those caused by state changes.
+- `Style Transition(StyleProperties properties, MotionToken motion)`: Animates changes of some properties with a theme motion, such as `ThemeMotion.StateChange`.
+- `Style Transition(StyleProperties properties, Spring spring)`: Animates changes of some properties on a spring.
+- `Style Translate(float x, float y)`: Moves the node and its subtree when painting, without layout; hit testing ignores it. The offset is physical: a positive x moves right in right-to-left layout too.
+- `void Freeze()`: Freezes the style, as its first use by a node does: from then on it can be shared and not changed. A style built once in a static property is frozen there, so that a mistake shows at once.
+
+
+## StyleProperties
+
+`enum StyleProperties`
+
+The properties a `Styling.Style` can set, as flags: for transitions and for state styles.
+
+**Fields**
+
+- `Background`: The background colour.
+- `BackgroundSizing`: Whether the background is drawn inside the border rather than under it.
+- `BorderColor`: The border colour or brush.
+- `BorderWidths`: The border widths.
+- `Colors`: The colours: background, border and foreground.
+- `CornerRadii`: The corner radii.
+- `FontFamily`: The font family, inherited. Changes layout.
+- `FontSize`: The font size, inherited. Changes layout.
+- `FontWeight`: The font weight, inherited. Changes layout.
+- `Foreground`: The foreground (text) colour, inherited by descendants.
+- `Italic`: Italic or not, inherited. Changes layout.
+- `Language`: The language of the text (a BCP 47 tag), inherited. Changes layout: it steers font fallback and shaping.
+- `LineHeight`: The line height, inherited. Changes layout.
+- `None`: None.
+- `Opacity`: The opacity of the node and its subtree.
+- `Paint`: Every property that only changes how a node is painted; these are the ones state styles may set.
+- `Ring`: The ring drawn around the node, such as the focus visual.
+- `Scale`: The scale of the node and its subtree about its centre, applied when painting.
+- `Shadow`: The shadow.
+- `Text`: The inherited text properties that change layout.
+- `TextStyle`: A text style token (family, size, line height and weight at once), inherited. Changes layout.
+- `Transform`: Translation and scale.
+- `Translation`: The translation of the node and its subtree, applied when painting.
+
+
+## TableStyles
+
+`static class TableStyles`
+
+The looks of `UI.Table`'s rows, cells and header: WinUI's `TableView` (`controls/dev/TableView/TableView.xaml`) and its `TabularSurface*` brushes (`controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml`), whose light and dark values are the WinUI tokens named in that file's comments; see `FluentTokens.md`, "Data controls".
+
+**Fields**
+
+- `static readonly ColorToken Divider`: The 1 px grid lines: under each row, at each cell's end edge, under the header and around the table (`TabularSurfaceGridLineBrush`, `…HeaderSeparatorBrush`, `…OuterBorderBrush`: `DividerStrokeColorDefault`, GrayText in high contrast).
+- `static readonly ColorToken HeaderForegroundStatic`: The text of a header that does not sort: `TabularSurfaceHeaderForegroundBrush` (WindowText in high contrast).
+- `static readonly ColorToken HeaderGlyph`: The sort indicator and the sort priority: `SortIndicatorForeground` (`TextFillColorPrimary`, WindowText in high contrast).
+- `static readonly ColorToken ResizeLine`: The resize gripper's 1 px line, shown while it is dragged: `ResizeGripperSeparatorBrush` (`ControlStrongStrokeColorDefault`, Highlight in high contrast).
+- `static readonly ColorToken RowForegroundSelected`: A selected row's text: `TabularSurfaceRowForegroundSelected` (`TextFillColorPrimary`; the high-contrast outline states leave the text WindowText).
+- `static readonly StateTokens HeaderBackground`: A sortable header's fill: transparent at rest and under the pointer (WinUI's `PointerOver` state sets nothing), `TabularSurfaceHeaderBackgroundPressed` (`SubtleFillColorTertiary`) pressed; in high contrast ButtonFace (`…BackgroundSortable`), Highlight under the pointer and pressed.
+- `static readonly StateTokens HeaderForeground`: A sortable header cell's text: `TabularSurfaceHeaderForeground`, `…PointerOver`, `…Pressed` (`TextFillColorSecondary`; in high contrast ButtonText, HighlightText under the pointer and pressed); disabled `TabularSurfaceRowForegroundDisabledBrush`.
+- `static readonly StateTokens RowBackground`: A row's backplate, inset 3,2,3,2 (`TableViewSelectionIndicatorMargin`) and rounded 4: `TabularSurfaceRowBackground`, `…PointerOver`, `…Pressed`, `…Disabled`. In high contrast the row keeps its resting Window fill in every state (the `HighContrast*` states change only the outline).
+- `static readonly StateTokens RowBackgroundSelected`: A selected row's backplate: `TabularSurfaceRowBackgroundSelected`, `…SelectedPointerOver`, `…SelectedPressed`, `…SelectedDisabled`; Window in high contrast.
+- `static readonly StateTokens RowForeground`: A row's text: `TabularSurfaceRowForeground` (`TextFillColorPrimary`, WindowText in high contrast) in every state; `…Disabled` (`TextFillColorDisabled`, GrayText).
+- `static readonly StateTokens RowOutline`: The 1 px outline of a row's backplate (`PART_SelectionIndicator`) when the row is not selected: none in light and dark; in high contrast Highlight under the pointer and pressed (`HighContrastPointerOver`, `HighContrastPressed`).
+- `static readonly StateTokens SelectionOutline`: The selection indicator, a 1 px outline of the selected row's backplate: `TabularSurfaceSelectionIndicatorBrush` (`AccentFillColorDefault`); in high contrast Highlight (`HighContrastSelected`), ButtonText under the pointer and pressed; disabled `TabularSurfaceSelectionIndicatorDisabledBrush` (`AccentFillColorDisabled`, GrayText).
+
+**Properties**
+
+- `static ColorToken SelectionIndicator { get; }`: The selection indicator at rest: `TableStyles.SelectionOutline`'s resting colour.
+- `static Style Header { get; }`: A header cell of a column that does not sort: WinUI keeps it in its `Normal` state.
+- `static Style HeaderSortable { get; }`: A header cell of a sortable column.
+- `static Style Row { get; }`: A row: the text colours per state; the row draws its backplate and outline itself (`TableStyles.RowBackground`).
+- `static Style RowSelected { get; }`: A selected row.
+
+
+## TreeStyles
+
+`static class TreeStyles`
+
+The looks of `UI.Tree`'s items, from WinUI's `TreeView_themeresources.xaml`.
+
+**Fields**
+
+- `static readonly ColorToken DropIndicator`: The line or outline shown where a dragged item would drop (`SystemControlHighlightAccentBrush` / Highlight).
+- `static readonly ColorToken SelectionIndicator`: `TreeViewItemSelectionIndicatorForeground`; disabled: `…ForegroundDisabled`.
+- `static readonly ColorToken SelectionIndicatorDisabled`: `TreeViewItemSelectionIndicatorForegroundDisabled`.
+- `static readonly StateTokens ItemBackground`: `TreeViewItemBackground`, `…PointerOver`, `…Pressed`, `…Disabled`.
+- `static readonly StateTokens ItemBackgroundSelected`: `TreeViewItemBackgroundSelected`, `…SelectedPointerOver`, `…SelectedPressed`, `…SelectedDisabled`.
+- `static readonly StateTokens ItemBorder`: `TreeViewItemBorderBrush` in high contrast (the border is 0 px elsewhere): Highlight under the pointer and selected.
+- `static readonly StateTokens ItemBorderSelected`: A selected item's border in high contrast: `TreeViewItemBorderBrushSelected` (Highlight), ButtonText under the pointer.
+- `static readonly StateTokens ItemForeground`: `TreeViewItemForeground`, `…PointerOver`, `…Pressed` (secondary), `…Disabled`; also the chevron's colour.
+- `static readonly StateTokens ItemForegroundSelected`: `TreeViewItemForegroundSelected`, `…SelectedPointerOver`, `…SelectedPressed`, `…SelectedDisabled`.
+
+**Properties**
+
+- `static Style Item { get; }`: An item's backplate: `ControlCornerRadius`, the background and text of each state.
+- `static Style ItemSelected { get; }`: A selected item's backplate.

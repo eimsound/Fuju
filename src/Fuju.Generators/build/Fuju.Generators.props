@@ -1,0 +1,23 @@
+<Project>
+
+  <!--
+    The build properties Fuju's generators and analyzers read. Imported by every project that uses them: in
+    this repository through the root Directory.Build.targets, from the Fuju package as buildTransitive/Fuju.props.
+
+    RuntimeIdentifier, TargetPlatformIdentifier and NETCoreSdkRuntimeIdentifier decide which platform's entry
+    point [Main] generates; FujuPlatform overrides them (macos, windows, linux, ios, android, browser).
+    FujuGenerateEntryPoint=false turns [Main] generation off for a project that has its own entry point.
+    FujuFrameworkAssembly=true enables the Native AOT construct checks (FUJU0200-FUJU0206), the public API checks
+    (FUJU0300-FUJU0301) and the design value check (FUJU0400); docs/diagnostics.md lists every id.
+  -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="RuntimeIdentifier" />
+    <CompilerVisibleProperty Include="NETCoreSdkRuntimeIdentifier" />
+    <CompilerVisibleProperty Include="TargetPlatformIdentifier" />
+    <CompilerVisibleProperty Include="OutputType" />
+    <CompilerVisibleProperty Include="FujuPlatform" />
+    <CompilerVisibleProperty Include="FujuGenerateEntryPoint" />
+    <CompilerVisibleProperty Include="FujuFrameworkAssembly" />
+  </ItemGroup>
+
+</Project>

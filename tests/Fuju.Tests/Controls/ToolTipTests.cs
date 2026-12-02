@@ -1,0 +1,133 @@
+using Fuju.Testing;
+using Fuju.Platform;
+using Fuju.Tests.Fakes;
+using Fuju.Theming;
+using static Fuju.UI;
+
+namespace Fuju.Tests.Controls;
+
+/// <summary>Tooltips: WinUI's delays, placement, keyboard tooltips, dismissal and one at a time per window.</summary>
+[TestClass]
+public sealed class ToolTipTests
+{
+    [TestCleanup]
+    public void Cleanup() => AppTheme.Reset();
+
+    private static Harness Open(out StackLayout a, out StackLayout b)
+    {
+        StackLayout first = null!, second = null!;
+        Harness ui = Harness.Open(() => Column(Spacer().Height(100),
+            first = Button("A", () => { }).ToolTip("Tip A"),
+            second = Button("B", () => { }).ToolTip("Tip B")), 400, 300);
+        a = first;
+        b = second;
+        return ui;
+    }
+
+    private static void Hover(Harness ui, Node node)
+    {
+        Point p = UITest.CenterOf(node);
+        ui.Window.Move(p.X, p.Y);
+    }
+
+    [TestMethod]
+    public void ThePointerOpensItAfterTwiceTheHoverTimeAboveThePointer()
+    {
+        using Harness ui = Open(out StackLayout a, out _);
+        Hover(ui, a);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(600));
+        ui.Pump();
+        Assert.IsEmpty(ui.Window.Popups, "not before 800 ms");
+        ui.Window.Wait(TimeSpan.FromMilliseconds(250));
+        ui.Pump();
+        TestPopup tip = ui.Window.Popups[0];
+        Point p = UITest.CenterOf(a);
+        Assert.AreEqual(new Rect(p.X - 20, p.Y - 20, 40, 40), tip.Request.Anchor);
+        Assert.AreEqual(PopupSide.Above, tip.Request.Side);
+        Assert.AreEqual(PopupAlignment.Center, tip.Request.Alignment);
+        Assert.IsFalse(ui.Host.OpenPopupHosts[0].PopupNode!.Options.TakesKeyboard);
+        Assert.IsTrue(ToolTipBehaviour.Of(a)!.IsOpen);
+
+        // Leaving the owner closes it.
+        ui.Window.Move(390, 290);
+        ui.Pump();
+        Assert.IsEmpty(ui.Window.Popups);
+    }
+
+    [TestMethod]
+    public void TheDelayFollowsTheSystemsHoverTime()
+    {
+        using Harness ui = Open(out StackLayout a, out _);
+        ui.Platform.Appearance = new SystemAppearance(IsDark: false) { HoverTimeMilliseconds = 1000 };
+        ui.Pump();
+        Hover(ui, a);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(1800));
+        ui.Pump();
+        Assert.IsEmpty(ui.Window.Popups, "not before 2 x 1000 ms");
+        ui.Window.Wait(TimeSpan.FromMilliseconds(300));
+        ui.Pump();
+        Assert.HasCount(1, ui.Window.Popups);
+    }
+
+    [TestMethod]
+    public void MovingToAnotherOwnerSoonAfterReopensSoonerAndOnlyOneIsOpen()
+    {
+        using Harness ui = Open(out StackLayout a, out StackLayout b);
+        Hover(ui, a);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(900));
+        ui.Pump();
+        Assert.HasCount(1, ui.Window.Popups);
+        Hover(ui, b);
+        ui.Pump();
+        Assert.IsEmpty(ui.Window.Popups, "leaving A closed its tooltip");
+        ui.Window.Wait(TimeSpan.FromMilliseconds(450));
+        ui.Pump();
+        Assert.HasCount(1, ui.Window.Popups, "reshow: once the hover time");
+        Assert.IsTrue(ToolTipBehaviour.Of(b)!.IsOpen);
+        Assert.IsFalse(ToolTipBehaviour.Of(a)!.IsOpen);
+    }
+
+    [TestMethod]
+    public void KeyboardFocusOpensItAboveTheOwnerAndLosingFocusClosesIt()
+    {
+        using Harness ui = Open(out StackLayout a, out _);
+        ui.Window.Tab();
+        ui.Window.Wait(TimeSpan.FromMilliseconds(850));
+        ui.Pump();
+        TestPopup tip = ui.Window.Popups[0];
+        Rect owner = new(a.Position.X, a.Position.Y, a.Size.Width, a.Size.Height);
+        Assert.AreEqual(new Rect(owner.X - 12, owner.Y + 100 - 100 - 12, owner.Width + 24, owner.Height + 24).Width, tip.Request.Anchor.Width);
+        Assert.AreEqual(owner.Width + 24, tip.Request.Anchor.Width);
+        ui.Window.Tab();
+        ui.Pump();
+        Assert.IsFalse(ToolTipBehaviour.Of(a)!.IsOpen);
+    }
+
+    [TestMethod]
+    public void APressClosesItAndItStaysClosedUntilThePointerLeaves()
+    {
+        using Harness ui = Open(out StackLayout a, out _);
+        Hover(ui, a);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(900));
+        ui.Pump();
+        Assert.HasCount(1, ui.Window.Popups);
+        ui.Window.Click(a);
+        ui.Pump();
+        Assert.IsEmpty(ui.Window.Popups);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(1000));
+        ui.Pump();
+        Assert.IsEmpty(ui.Window.Popups, "not again while the pointer stays");
+    }
+
+    [TestMethod]
+    public void LeavingBeforeTheDelayOpensNothing()
+    {
+        using Harness ui = Open(out StackLayout a, out _);
+        Hover(ui, a);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(300));
+        ui.Window.Move(390, 290);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(900));
+        ui.Pump();
+        Assert.IsEmpty(ui.Window.Popups);
+    }
+}

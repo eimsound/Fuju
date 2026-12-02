@@ -1,0 +1,145 @@
+<Project>
+
+  <!--
+    Packages a published macOS application (dotnet publish -c Release -p:FujuPackage=true; see Fuju/build/Fuju.targets):
+
+      <FujuPackageDir>/<FujuAppName>.app          the bundle: Contents/MacOS/<executable>, Contents/Info.plist,
+                                                  Contents/Resources/<icon>.icns, Contents/PkgInfo; signed
+      <FujuPackageDir>/<FujuAppName>-<version>-<rid>.zip   the bundle archived with ditto (FujuMacArchive=zip, the default)
+      <FujuPackageDir>/<FujuAppName>-<version>-<rid>.dmg   a compressed disk image of it (FujuMacArchive=dmg; zip;dmg for both)
+
+    Properties (besides the common ones):
+      FujuBundleIdentifier     CFBundleIdentifier; default: com.example.<AssemblyName> with characters other than
+                               letters, digits, '-' and '.' replaced by '-'. Set it: it identifies the application
+                               to the system (preferences, permissions, notarisation)
+      FujuAppCategory          LSApplicationCategoryType, such as public.app-category.productivity; default: none
+      FujuCodesignIdentity     the signing identity for codesign; default: "-", an ad-hoc signature, which Apple
+                               silicon requires to run anything and which identifies nothing
+      FujuCodesignEntitlements an entitlements file for codesign; default: none
+      FujuInfoPlist            extra Info.plist entries: a file whose contents (key/value elements) are inserted
+                               into the generated dictionary
+      FujuMacArchive           zip, dmg, "zip;dmg" or none
+
+    What a release additionally needs: a Developer ID Application identity (FujuCodesignIdentity) and
+    notarisation (xcrun notarytool submit with the zip or dmg, then xcrun stapler staple on the app or dmg), which
+    need the author's Apple developer account; neither is done here. The signature uses the hardened runtime, which
+    notarisation requires; a Native AOT executable needs no JIT entitlement.
+
+    Everything here runs only on macOS (codesign, ditto, hdiutil, sips, iconutil ship with the system).
+  -->
+
+  <PropertyGroup>
+    <FujuPackageDependsOn>$(FujuPackageDependsOn);FujuPackageMacApp</FujuPackageDependsOn>
+  </PropertyGroup>
+
+  <Target Name="FujuPackageMacApp">
+    <Error Condition="!$([MSBuild]::IsOSPlatform('OSX'))" Text="A macOS application bundle can only be made on macOS (codesign)." />
+
+    <PropertyGroup>
+      <FujuMacArchive Condition="'$(FujuMacArchive)' == ''">zip</FujuMacArchive>
+      <FujuCodesignIdentity Condition="'$(FujuCodesignIdentity)' == ''">-</FujuCodesignIdentity>
+      <FujuBundleIdentifier Condition="'$(FujuBundleIdentifier)' == ''">com.example.$([System.Text.RegularExpressions.Regex]::Replace('$(AssemblyName)', '[^A-Za-z0-9.-]', '-'))</FujuBundleIdentifier>
+      <_FujuApp>$(FujuPackageDir)$(FujuAppName).app/</_FujuApp>
+      <_FujuAppContents>$(_FujuApp)Contents/</_FujuAppContents>
+      <_FujuAppExecutable>$(PublishDir)$(TargetName)</_FujuAppExecutable>
+      <_FujuArchiveBase>$(FujuPackageDir)$(FujuAppName)-$(FujuAppVersion)-$(RuntimeIdentifier)</_FujuArchiveBase>
+      <_FujuIconName Condition="'$(FujuIcon)' != ''">$([System.IO.Path]::GetFileNameWithoutExtension('$(FujuIcon)'))</_FujuIconName>
+      <_FujuIconExtension Condition="'$(FujuIcon)' != ''">$([System.IO.Path]::GetExtension('$(FujuIcon)').ToLowerInvariant())</_FujuIconExtension>
+      <_FujuIconWork>$(IntermediateOutputPath)fuju-icon/</_FujuIconWork>
+      <_FujuPlistExtra Condition="'$(FujuInfoPlist)' != '' and Exists('$(FujuInfoPlist)')">$([System.IO.File]::ReadAllText('$(FujuInfoPlist)'))</_FujuPlistExtra>
+      <_FujuPlistIcon Condition="'$(FujuIcon)' != ''">
+	&lt;key&gt;CFBundleIconFile&lt;/key&gt;
+	&lt;string&gt;$(_FujuIconName).icns&lt;/string&gt;</_FujuPlistIcon>
+      <_FujuPlistCategory Condition="'$(FujuAppCategory)' != ''">
+	&lt;key&gt;LSApplicationCategoryType&lt;/key&gt;
+	&lt;string&gt;$(FujuAppCategory)&lt;/string&gt;</_FujuPlistCategory>
+      <_FujuPlistCopyright Condition="'$(Copyright)' != ''">
+	&lt;key&gt;NSHumanReadableCopyright&lt;/key&gt;
+	&lt;string&gt;$(Copyright.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;'))&lt;/string&gt;</_FujuPlistCopyright>
+      <_FujuMinimumSystemVersion Condition="'$(AppleMinOSVersion)' != ''">$(AppleMinOSVersion)</_FujuMinimumSystemVersion>
+      <_FujuMinimumSystemVersion Condition="'$(_FujuMinimumSystemVersion)' == ''">27.0</_FujuMinimumSystemVersion>
+      <_FujuCodesignOptions>--force --options runtime --sign &quot;$(FujuCodesignIdentity)&quot;</_FujuCodesignOptions>
+      <_FujuCodesignOptions Condition="'$(FujuCodesignIdentity)' != '-'">$(_FujuCodesignOptions) --timestamp</_FujuCodesignOptions>
+      <_FujuCodesignOptions Condition="'$(FujuCodesignEntitlements)' != ''">$(_FujuCodesignOptions) --entitlements &quot;$(FujuCodesignEntitlements)&quot;</_FujuCodesignOptions>
+    </PropertyGroup>
+
+    <Error Condition="!Exists('$(_FujuAppExecutable)')" Text="FujuPackage: the published executable $(_FujuAppExecutable) is missing." />
+    <Error Condition="'$(FujuIcon)' != '' and !Exists('$(FujuIcon)')" Text="FujuPackage: the icon $(FujuIcon) does not exist." />
+    <Error Condition="'$(FujuIcon)' != '' and '$(_FujuIconExtension)' != '.png' and '$(_FujuIconExtension)' != '.icns'" Text="FujuPackage: the icon must be a .png or an .icns file." />
+
+    <RemoveDir Directories="$(_FujuApp)" />
+    <MakeDir Directories="$(_FujuAppContents)MacOS;$(_FujuAppContents)Resources" />
+    <Copy SourceFiles="$(_FujuAppExecutable)" DestinationFolder="$(_FujuAppContents)MacOS" />
+
+    <!-- The icon: an .icns as given; a PNG resized to every size of an icon set and converted. -->
+    <Copy Condition="'$(_FujuIconExtension)' == '.icns'" SourceFiles="$(FujuIcon)" DestinationFiles="$(_FujuAppContents)Resources/$(_FujuIconName).icns" />
+    <ItemGroup Condition="'$(_FujuIconExtension)' == '.png'">
+      <_FujuIconSize Include="16" Double="32" />
+      <_FujuIconSize Include="32" Double="64" />
+      <_FujuIconSize Include="128" Double="256" />
+      <_FujuIconSize Include="256" Double="512" />
+      <_FujuIconSize Include="512" Double="1024" />
+    </ItemGroup>
+    <RemoveDir Condition="'$(_FujuIconExtension)' == '.png'" Directories="$(_FujuIconWork)" />
+    <MakeDir Condition="'$(_FujuIconExtension)' == '.png'" Directories="$(_FujuIconWork)$(_FujuIconName).iconset" />
+    <Exec Condition="'$(_FujuIconExtension)' == '.png'" StandardOutputImportance="low"
+          Command="sips -z %(_FujuIconSize.Identity) %(_FujuIconSize.Identity) &quot;$(FujuIcon)&quot; --out &quot;$(_FujuIconWork)$(_FujuIconName).iconset/icon_%(_FujuIconSize.Identity)x%(_FujuIconSize.Identity).png&quot; &amp;&amp; sips -z %(_FujuIconSize.Double) %(_FujuIconSize.Double) &quot;$(FujuIcon)&quot; --out &quot;$(_FujuIconWork)$(_FujuIconName).iconset/icon_%(_FujuIconSize.Identity)x%(_FujuIconSize.Identity)@2x.png&quot;" />
+    <Exec Condition="'$(_FujuIconExtension)' == '.png'"
+          Command="iconutil -c icns &quot;$(_FujuIconWork)$(_FujuIconName).iconset&quot; -o &quot;$(_FujuAppContents)Resources/$(_FujuIconName).icns&quot;" />
+
+    <WriteLinesToFile File="$(_FujuAppContents)PkgInfo" Lines="APPL????" Overwrite="true" />
+    <PropertyGroup>
+      <_FujuInfoPlistText>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"&gt;
+&lt;plist version="1.0"&gt;
+&lt;dict&gt;
+	&lt;key&gt;CFBundleDevelopmentRegion&lt;/key&gt;
+	&lt;string&gt;en&lt;/string&gt;
+	&lt;key&gt;CFBundleDisplayName&lt;/key&gt;
+	&lt;string&gt;$(FujuAppName.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;'))&lt;/string&gt;
+	&lt;key&gt;CFBundleExecutable&lt;/key&gt;
+	&lt;string&gt;$(TargetName)&lt;/string&gt;
+	&lt;key&gt;CFBundleIdentifier&lt;/key&gt;
+	&lt;string&gt;$(FujuBundleIdentifier)&lt;/string&gt;
+	&lt;key&gt;CFBundleInfoDictionaryVersion&lt;/key&gt;
+	&lt;string&gt;6.0&lt;/string&gt;
+	&lt;key&gt;CFBundleName&lt;/key&gt;
+	&lt;string&gt;$(FujuAppName.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;'))&lt;/string&gt;
+	&lt;key&gt;CFBundlePackageType&lt;/key&gt;
+	&lt;string&gt;APPL&lt;/string&gt;
+	&lt;key&gt;CFBundleShortVersionString&lt;/key&gt;
+	&lt;string&gt;$(FujuAppVersion)&lt;/string&gt;
+	&lt;key&gt;CFBundleVersion&lt;/key&gt;
+	&lt;string&gt;$(FujuAppVersion)&lt;/string&gt;
+	&lt;key&gt;LSMinimumSystemVersion&lt;/key&gt;
+	&lt;string&gt;$(_FujuMinimumSystemVersion)&lt;/string&gt;
+	&lt;key&gt;NSHighResolutionCapable&lt;/key&gt;
+	&lt;true/&gt;
+	&lt;key&gt;NSSupportsAutomaticGraphicsSwitching&lt;/key&gt;
+	&lt;true/&gt;
+	&lt;key&gt;NSPrincipalClass&lt;/key&gt;
+	&lt;string&gt;NSApplication&lt;/string&gt;$(_FujuPlistIcon)$(_FujuPlistCategory)$(_FujuPlistCopyright)
+$(_FujuPlistExtra)
+&lt;/dict&gt;
+&lt;/plist&gt;</_FujuInfoPlistText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_FujuAppContents)Info.plist" Overwrite="true" Lines="$(_FujuInfoPlistText)" />
+    <Exec Command="plutil -lint -s &quot;$(_FujuAppContents)Info.plist&quot;" />
+
+    <Exec Command="codesign $(_FujuCodesignOptions) &quot;$(_FujuApp.TrimEnd('/'))&quot;" StandardOutputImportance="low" />
+    <Exec Command="codesign --verify --strict &quot;$(_FujuApp.TrimEnd('/'))&quot;" />
+
+    <Delete Files="$(_FujuArchiveBase).zip;$(_FujuArchiveBase).dmg" />
+    <Exec Condition="$(FujuMacArchive.Contains('zip'))"
+          Command="ditto -c -k --sequesterRsrc --keepParent &quot;$(_FujuApp.TrimEnd('/'))&quot; &quot;$(_FujuArchiveBase).zip&quot;" />
+    <Exec Condition="$(FujuMacArchive.Contains('dmg'))" StandardOutputImportance="low"
+          Command="hdiutil create -quiet -fs APFS -format UDZO -volname &quot;$(FujuAppName)&quot; -srcfolder &quot;$(_FujuApp.TrimEnd('/'))&quot; &quot;$(_FujuArchiveBase).dmg&quot;" />
+
+    <ItemGroup>
+      <FujuPackageOutput Include="$(_FujuApp.TrimEnd('/'))" />
+      <FujuPackageOutput Include="$(_FujuArchiveBase).zip" Condition="$(FujuMacArchive.Contains('zip'))" />
+      <FujuPackageOutput Include="$(_FujuArchiveBase).dmg" Condition="$(FujuMacArchive.Contains('dmg'))" />
+    </ItemGroup>
+  </Target>
+
+</Project>

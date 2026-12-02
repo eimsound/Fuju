@@ -1,0 +1,147 @@
+using System.Runtime.InteropServices;
+
+namespace Fuju.Web.Interop;
+
+/// <summary>
+/// The functions of <c>js/fuju_web.lib.js</c>, Fuju's JavaScript side of the page.
+/// </summary>
+/// <remarks>
+/// Every function takes and returns numbers only. Strings go out as a pointer to UTF-16 and a length in
+/// UTF-16 code units, valid during the call; strings come back through the scratch buffer registered with
+/// <see cref="fuju_web_init"/>. Calls are direct WebAssembly imports (see <see cref="Libraries"/>).
+/// </remarks>
+internal static unsafe class Browser
+{
+    /// <summary>Flags returned by <see cref="fuju_web_init"/>.</summary>
+    [Flags]
+    public enum PageFlags
+    {
+        None = 0,
+
+        /// <summary>The page is a secure context (HTTPS or localhost).</summary>
+        SecureContext = 1,
+
+        /// <summary><c>navigator.gpu</c> exists.</summary>
+        NavigatorGpu = 2,
+
+        /// <summary>The user agent runs on an Apple system: shortcuts use Command.</summary>
+        ApplePlatform = 4,
+    }
+
+    /// <summary>
+    /// Registers the callbacks (an array of <see cref="Callbacks.Count"/> function pointers in the order of
+    /// <see cref="Callbacks"/>) and the scratch buffer.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern PageFlags fuju_web_init(void** callbacks, int count, char* scratch, int scratchChars);
+
+    /// <summary>0: choose; 1: WebGPU only; 2: WebGL 2 only (the <c>fuju-backend</c> query parameter or the host element's <c>data-fuju-backend</c>).</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_backend_preference();
+
+    /// <summary>Tells the page which backend is active (1 WebGPU, 2 WebGL 2) and why.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_report_backend(int backend, char* reason, int reasonLength);
+
+    /// <summary>
+    /// Creates a window's elements. <paramref name="flags"/>: 1 main window, 2 open without focus.
+    /// <paramref name="metrics"/> receives CSS width and height, device-pixel width and height, devicePixelRatio
+    /// and whether the window has the keyboard focus.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_window_create(int id, char* canvasId, int canvasIdLength, char* title, int titleLength,
+        double width, double height, int flags, double* metrics);
+
+    /// <summary>Replaces a window's canvas with a new element.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_window_replace_canvas(int id, char* canvasId, int canvasIdLength);
+
+    /// <summary>Removes a window's elements. No further callbacks arrive for it.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_window_destroy(int id);
+
+    /// <summary>Asks for one frame callback at the next animation frame.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_window_request_frame(int id);
+
+    /// <summary>Sets the title: the document's for the main window, an accessible label otherwise.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_window_set_title(int id, char* title, int titleLength);
+
+    /// <summary>Sets the CSS cursor, by <see cref="CursorShape"/> value.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_window_set_cursor(int id, int shape);
+
+    /// <summary>Activates or deactivates text input and moves the text input element to the caret (CSS pixels).</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_window_set_text_input(int id, int active, int purpose, double x, double y, double width, double height);
+
+    /// <summary>Queues one <see cref="Callbacks.Posted"/> callback as a new task.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_post_wake();
+
+    /// <summary>Writes text to the clipboard: 1 done, 0 the result arrives through the clipboard callback, -1 failed.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_clipboard_write(int request, char* text, int length);
+
+    /// <summary>Reads the clipboard: 0 the result arrives through the clipboard callback, -1 not possible now.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_clipboard_read(int request);
+
+    /// <summary>Tells the page the application ended (kind 0, with a code) or failed (kind 1, with a message).</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_report_exit(int kind, int code, char* message, int messageLength);
+
+    /// <summary>Creates (or resizes) a hidden canvas for the WebGPU renderer's read-back.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_readback_canvas(char* canvasId, int canvasIdLength, int width, int height);
+
+    /// <summary>Reads a read-back canvas of <c>2 * width</c> by <c>height</c> into <c>width * height</c> RGBA pixels. Returns 0 if the canvas is missing.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_readback_read(char* canvasId, int canvasIdLength, int width, int height, byte* rgba);
+
+    /// <summary>
+    /// Reads the user's appearance settings into <paramref name="values"/> (<see cref="AppearanceValues"/> doubles):
+    /// flags (1 dark, 2 more contrast, 4 forced colours, 8 reduced motion, 16 an accent colour), then nine colours of
+    /// four components (0..1, straight alpha): the accent, then the forced-colours palette Canvas, CanvasText,
+    /// ButtonFace, ButtonText, Highlight, HighlightText, GrayText, LinkText.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_appearance(double* values);
+
+    /// <summary>The number of doubles <see cref="fuju_web_appearance"/> writes.</summary>
+    public const int AppearanceValues = 1 + 9 * 4;
+
+    /// <summary>Starts (1) or stops (0) the <see cref="Callbacks.Appearance"/> callback on changes of the appearance media queries.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_observe_appearance(int observe);
+
+    /// <summary>Writes to the browser console: 0 log, 1 warning, 2 error.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_log(int level, char* text, int length);
+
+    /// <summary>Writes a message to the browser console.</summary>
+    public static void Log(int level, string message)
+    {
+        fixed (char* text = message)
+            fuju_web_log(level, text, message.Length);
+    }
+
+    /// <summary>The order of the callbacks passed to <see cref="fuju_web_init"/>; mirrored in <c>fuju_web.lib.js</c>.</summary>
+    public static class Callbacks
+    {
+        public const int Frame = 0;
+        public const int Resize = 1;
+        public const int Pointer = 2;
+        public const int Wheel = 3;
+        public const int Key = 4;
+        public const int Text = 5;
+        public const int Focus = 6;
+        public const int Clipboard = 7;
+        public const int Posted = 8;
+        public const int Context = 9;
+        public const int Scratch = 10;
+        public const int Appearance = 11;
+        public const int Count = 12;
+    }
+}

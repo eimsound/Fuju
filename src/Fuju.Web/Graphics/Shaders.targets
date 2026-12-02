@@ -1,0 +1,48 @@
+<Project>
+
+  <!--
+    Keeps Graphics/Shaders.g.cs in step with shaders/wgsl/web.
+
+    The generated file is committed and records the SHA-256 of every input (the WGSL files and the generator,
+    tools/web/GenerateShaders.cs). Before compiling, this target hashes the inputs and compares:
+      - all hashes match: nothing runs, naga is not needed (the usual case, and every build on a machine
+        without the tool);
+      - an input changed and naga is installed: the generator runs and rewrites the file;
+      - an input changed and naga is missing: the build fails and says how to install it.
+    naga is a build-time tool only. tools/web/install-naga.sh installs the pinned version into
+    tools/web/.tools (git-ignored); FujuNaga overrides the path.
+  -->
+
+  <PropertyGroup>
+    <FujuNagaVersion>30.0.2</FujuNagaVersion>
+    <FujuNaga Condition="'$(FujuNaga)' == ''">$(MSBuildThisFileDirectory)../../../tools/web/.tools/naga-cli-$(FujuNagaVersion)/bin/naga</FujuNaga>
+    <_FujuShaderDirectory>$(MSBuildThisFileDirectory)../../../shaders/wgsl/web/</_FujuShaderDirectory>
+    <_FujuShaderGenerator>$(MSBuildThisFileDirectory)../../../tools/web/GenerateShaders.cs</_FujuShaderGenerator>
+    <_FujuGeneratedShaders>$(MSBuildThisFileDirectory)Shaders.g.cs</_FujuGeneratedShaders>
+  </PropertyGroup>
+
+  <Target Name="FujuWebGenerateShaders" BeforeTargets="CoreCompile;BeforeBuild">
+    <ItemGroup>
+      <_FujuShaderInput Include="$(_FujuShaderDirectory)fuju_common.wgsl;$(_FujuShaderDirectory)transport_storage.wgsl;$(_FujuShaderDirectory)transport_texture.wgsl;$(_FujuShaderDirectory)blur.wgsl;$(_FujuShaderDirectory)readback.wgsl;$(_FujuShaderGenerator)" />
+    </ItemGroup>
+    <GetFileHash Files="@(_FujuShaderInput)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_FujuShaderInputHashed" />
+    </GetFileHash>
+    <ReadLinesFromFile File="$(_FujuGeneratedShaders)" Condition="Exists('$(_FujuGeneratedShaders)')">
+      <Output TaskParameter="Lines" ItemName="_FujuGeneratedLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_FujuRecordedHash Include="@(_FujuGeneratedLine)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('// sha256 '))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_FujuRecordedHashes>@(_FujuRecordedHash->'%(Identity)', '|')</_FujuRecordedHashes>
+      <_FujuExpectedHashes>@(_FujuShaderInputHashed->'// sha256 %(FileHash) %(Filename)%(Extension)', '|')</_FujuExpectedHashes>
+      <_FujuShadersStale Condition="'$(_FujuRecordedHashes.ToLowerInvariant())' != '$(_FujuExpectedHashes.ToLowerInvariant())'">true</_FujuShadersStale>
+    </PropertyGroup>
+    <Error Condition="'$(_FujuShadersStale)' == 'true' and !Exists('$(FujuNaga)')"
+           Text="A file in shaders/wgsl/web (or tools/web/GenerateShaders.cs) changed and Graphics/Shaders.g.cs must be regenerated, which needs naga $(FujuNagaVersion), not found at $(FujuNaga). Install it with: sh tools/web/install-naga.sh (or pass -p:FujuNaga=path/to/naga)." />
+    <Exec Condition="'$(_FujuShadersStale)' == 'true'"
+          Command="dotnet run --file &quot;$(_FujuShaderGenerator)&quot; -- &quot;$(_FujuShaderDirectory)&quot; &quot;$(FujuNaga)&quot; &quot;$(_FujuGeneratedShaders)&quot; &quot;$(_FujuShaderGenerator)&quot;" />
+  </Target>
+
+</Project>

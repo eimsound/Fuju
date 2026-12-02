@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Fuju.Windows</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <Description>Fuju on Windows: Win32 windowing and input, the Direct3D 11 renderer and DirectWrite. Its build files bind every native import directly under Native AOT and package an application as one executable with its icon, version resource and manifest (dotnet publish -p:FujuPackage=true).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuju/Fuju.csproj" />
+    <InternalsVisibleTo Include="Fuju.Windows.Tests" />
+  </ItemGroup>
+
+  <!-- The HLSL shaders, compiled by fxc at build time and embedded (Direct3D/Shaders.targets). -->
+  <Import Project="Direct3D/Shaders.targets" />
+
+</Project>

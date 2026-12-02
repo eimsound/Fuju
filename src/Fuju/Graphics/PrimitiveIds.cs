@@ -1,0 +1,83 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace Fuju.Graphics;
+
+/// <summary>
+/// A primitive's content id: a 64-bit hash of everything a shader reads of it but its position, its clip and the draw
+/// order and layer number the scene assigns. The scene computes it when a primitive is painted and copies it with the
+/// primitive when a range is replayed, moved by whole pixels or not, so that working out a frame's damage
+/// (<see cref="DamageTracker"/>) hashes only what was painted afresh; the tracker adds the position and the clip.
+/// </summary>
+/// <remarks>
+/// Every primitive starts with the draw order and the clip index (the first word), then four bytes that a shader reads
+/// or not and the layer number (the second), then the top-left corner of its bounds (the third): the id hashes the
+/// second word masked to what shaders read, and the words after the third. A shadow's blurred shape is taken relative
+/// to its box, so that it moves with it. Pairs of words are folded through a 128-bit product (wyhash's construction).
+/// </remarks>
+internal static class PrimitiveIds
+{
+    private const ulong Secret0 = 0xA0761D6478BD642FUL;
+    private const ulong Secret1 = 0xE7037ED1A0B428DBUL;
+    private const ulong Secret2 = 0x8EBC6AF09C88C6E3UL;
+    private const ulong Secret3 = 0x589965CC75374CC3UL;
+
+    internal static ulong Of(in Quad quad) => OfWords(1, MemoryMarshal.Cast<Quad, ulong>(new ReadOnlySpan<Quad>(in quad)), 0);
+
+    internal static ulong Of(in MonoSprite sprite) => OfWords(2, MemoryMarshal.Cast<MonoSprite, ulong>(new ReadOnlySpan<MonoSprite>(in sprite)), 0xFFFF_FFFFUL);
+
+    internal static ulong Of(in ShadowPrimitive shadow)
+    {
+        ShadowPrimitive relative = shadow;
+        relative.ShapeBounds = shadow.ShapeBounds with { X = shadow.ShapeBounds.X - shadow.Bounds.X, Y = shadow.ShapeBounds.Y - shadow.Bounds.Y };
+        return OfWords(3, MemoryMarshal.Cast<ShadowPrimitive, ulong>(new ReadOnlySpan<ShadowPrimitive>(in relative)), 0xFFFF_FFFF_0000_0000UL);
+    }
+
+    internal static ulong Of(in Underline underline) => OfWords(4, MemoryMarshal.Cast<Underline, ulong>(new ReadOnlySpan<Underline>(in underline)), 0xFFFF_FFFFUL);
+
+    internal static ulong Of(in PolySprite sprite) => OfWords(5, MemoryMarshal.Cast<PolySprite, ulong>(new ReadOnlySpan<PolySprite>(in sprite)), 0xFFFF_FFFFUL);
+
+    /// <summary>A layer composite's id (composites are few: the tracker computes it each frame).</summary>
+    internal static ulong Of(in LayerComposite composite) =>
+        OfWords(6, MemoryMarshal.Cast<LayerComposite, ulong>(new ReadOnlySpan<LayerComposite>(in composite)), 0xFFFF_FFFF_0000_0000UL);
+
+    /// <summary>The id of a primitive whose alpha a dissolved layer multiplied by <paramref name="factor"/>.</summary>
+    internal static ulong Faded(ulong id, float factor) => Fold(id ^ Secret2, BitConverter.SingleToUInt32Bits(factor) ^ Secret3);
+
+    /// <summary>Hashes a whole value of whole words, such as a clip, for <see cref="DamageTracker"/>.</summary>
+    internal static ulong OfAll(ulong seed, ReadOnlySpan<ulong> words)
+    {
+        ulong h = seed;
+        for (int i = 0; i + 1 < words.Length; i += 2)
+            h ^= Fold(words[i] ^ Secret(i), words[i + 1] ^ (Secret(i) + (ulong)i));
+        return Fold(h ^ Secret1, (ulong)words.Length ^ Secret2);
+    }
+
+    /// <summary>
+    /// A primitive's position, clip and kind mixed into its id: what <see cref="DamageTracker"/> hashes into the tiles the
+    /// primitive touches.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static ulong Placed(ulong id, in Rect bounds, ulong clipHash) =>
+        Fold(id ^ (BitConverter.SingleToUInt32Bits(bounds.X) | ((ulong)BitConverter.SingleToUInt32Bits(bounds.Y) << 32)), clipHash ^ Secret3);
+
+    private static ulong OfWords(ulong kind, ReadOnlySpan<ulong> words, ulong keep)
+    {
+        // The second word (masked) with the fourth (the size), then the pairs from the fifth on: every primitive has an
+        // even number of words.
+        ulong h = Fold((words[1] & keep) ^ Secret0 ^ kind, words[3] ^ Secret1);
+        for (int i = 4; i + 1 < words.Length; i += 2)
+            h ^= Fold(words[i] ^ Secret(i), words[i + 1] ^ (Secret(i) + (ulong)i));
+        return Fold(h ^ Secret1, ((ulong)words.Length << 8 | kind) ^ Secret2);
+    }
+
+    private static ulong Secret(int i) => (i & 6) switch { 0 => Secret0, 2 => Secret1, 4 => Secret2, _ => Secret3 };
+
+    /// <summary>The high and low halves of the 128-bit product, combined.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong Fold(ulong a, ulong b)
+    {
+        ulong high = Math.BigMul(a, b, out ulong low);
+        return high ^ low;
+    }
+}

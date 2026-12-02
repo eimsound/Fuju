@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Fuju</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <Description>The platform-independent core of Fuju, a GPU-rendered UI framework for Native AOT: state tracking, nodes and components, layout, input, styling and themes, animation, the scene, and the platform, renderer and text contracts. Carries the source generators and analyzers. An application also needs the package of its platform, such as Fuju.Apple or Fuju.Windows; Fuju.Sdk chooses it.</Description>
+  </PropertyGroup>
+
+  <!--
+    The framework's own test projects see the core's internals. Nothing an application uses does: not Fuju.Testing or
+    the platform assemblies, and not the projects that stand in for an application (Fuju.Testing.Tests,
+    Fuju.Testing.Gpu.Tests and the browser projects), so that they build only against the public API.
+    Fuju.Packaging.Tests checks that every test project is on exactly one side.
+  -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fuju.Tests" />
+    <InternalsVisibleTo Include="Fuju.Apple.Tests" />
+    <InternalsVisibleTo Include="Fuju.Windows.Tests" />
+    <InternalsVisibleTo Include="Fuju.Linux.Tests" />
+    <InternalsVisibleTo Include="Fuju.Native.Tests" />
+    <InternalsVisibleTo Include="Fuju.Generators.Tests" />
+    <InternalsVisibleTo Include="Fuju.Icons.Fluent.Tests" />
+  </ItemGroup>
+
+  <!--
+    The package carries the source generators and analyzers (Fuju.Generators) where the compiler finds them,
+    and the build properties they read as buildTransitive/Fuju.Generators.props, which buildTransitive/Fuju.props
+    imports; the publish defaults are build/Fuju.Publish.targets. In this repository the root
+    Directory.Build.targets references them instead; nothing of them is a run-time dependency.
+  -->
+  <Target Name="FujuPackGenerators" BeforeTargets="_GetPackageFiles">
+    <MSBuild Projects="../Fuju.Generators/Fuju.Generators.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_FujuGeneratorAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(_FujuGeneratorAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+      <None Include="../Fuju.Generators/build/Fuju.Generators.props" Pack="true" PackagePath="buildTransitive/Fuju.Generators.props" Visible="false" />
+    </ItemGroup>
+  </Target>
+
+</Project>

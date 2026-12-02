@@ -1,0 +1,15 @@
+# The Rust release every native library is built with; change it only together with a rebuild of every target
+# (see README.md, "Updating").
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+targets = [
+    "aarch64-apple-darwin",
+    "aarch64-apple-ios",
+    "aarch64-apple-ios-sim",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-linux-android",
+    "x86_64-pc-windows-msvc",
+    "wasm32-unknown-emscripten",
+]

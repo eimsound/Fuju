@@ -1,0 +1,323 @@
+namespace Fuju;
+
+/// <summary>A container that places its children one after another along an axis.</summary>
+/// <remarks>
+/// <para>
+/// Children without a grow factor are measured first, unbounded along the axis. If the container's
+/// own size along the axis is bounded, whatever space they and the gaps leave is then divided between
+/// the growing children in proportion to their factors, and the container fills that axis. A growing
+/// child's minimum and maximum along the axis (<c>.MinWidth</c>, <c>.MaxWidth</c>, a fixed
+/// <c>.Width</c>, and the same for heights) are honoured: a child whose share would break a limit is
+/// held at it and the rest is divided between the others. With an unbounded axis, growing children
+/// are measured like the others.
+/// </para>
+/// <para>
+/// Across the axis each child gets the container's maximum, and is forced to it when its alignment
+/// (its own <c>.AlignSelf</c>, else the container's <c>.AlignItems</c>) is <see cref="Align.Stretch"/>
+/// and the maximum is bounded. The container is as thick as its thickest child, or fills the cross
+/// axis when its own alignment stretches.
+/// </para>
+/// <para>
+/// A row flows from the start edge: left to right, or right to left in mirrored layout. Placements
+/// are made from the start edge and mirrored by <see cref="Layout"/>.
+/// </para>
+/// <para>
+/// Invalidation: changing the gap, alignment or justification lays the container out again; a child's
+/// grow factor, size limits or self alignment lay out the child and the container.
+/// </para>
+/// </remarks>
+public abstract class LinearLayout : Layout
+{
+    private readonly bool _horizontal;
+    private float _gap;
+    private Align _alignItems;
+    private Justify _justify;
+
+    // Scratch for distributing free space between growing children; grows as needed and is reused.
+    private float[] _weights = [];
+    private float[] _mins = [];
+    private float[] _maxs = [];
+    private float[] _shares = [];
+    private bool[] _frozen = [];
+
+    private protected LinearLayout(bool horizontal)
+    {
+        _horizontal = horizontal;
+    }
+
+    /// <summary>The space between adjacent children, in logical pixels.</summary>
+    public float Spacing
+    {
+        get => _gap;
+        set
+        {
+            if (value == _gap)
+                return;
+            _gap = value;
+            InvalidateLayout();
+        }
+    }
+
+    /// <summary>How children are placed across the axis, unless they set their own alignment.</summary>
+    public Align ItemAlignment
+    {
+        get => _alignItems;
+        set
+        {
+            if (value == _alignItems)
+                return;
+            _alignItems = value;
+            InvalidateLayout();
+        }
+    }
+
+    /// <summary>How free space along the axis is distributed.</summary>
+    public Justify Justification
+    {
+        get => _justify;
+        set
+        {
+            if (value == _justify)
+                return;
+            _justify = value;
+            InvalidateLayout();
+        }
+    }
+
+    /// <inheritdoc/>
+    protected sealed override Size Arrange(LayoutChildren children, Constraints constraints)
+    {
+        bool row = _horizontal;
+        float minMain = row ? constraints.MinWidth : constraints.MinHeight;
+        float maxMain = row ? constraints.MaxWidth : constraints.MaxHeight;
+        float minCross = row ? constraints.MinHeight : constraints.MinWidth;
+        float maxCross = row ? constraints.MaxHeight : constraints.MaxWidth;
+        bool crossBounded = float.IsFinite(maxCross);
+        bool canGrow = float.IsFinite(maxMain);
+
+        int count = children.Count;
+        float used = count > 1 ? _gap * (count - 1) : 0;
+        int growing = 0;
+        float cross = 0;
+
+        for (int i = 0; i < count; i++)
+        {
+            LayoutChild child = children[i];
+            if (child.Grow > 0 && canGrow)
+            {
+                growing++;
+                continue;
+            }
+
+            float crossMin = crossBounded && CrossAlignment(child.Node) == Align.Stretch ? maxCross : 0;
+            Size size = child.Measure(Make(row, 0, float.PositiveInfinity, crossMin, maxCross));
+            used += row ? size.Width : size.Height;
+            cross = MathF.Max(cross, row ? size.Height : size.Width);
+        }
+
+        if (growing > 0)
+        {
+            EnsureScratch(growing);
+            int k = 0;
+            for (int i = 0; i < count; i++)
+            {
+                Node node = children[i].Node;
+                float grow = node.GrowFactor;
+                if (grow <= 0)
+                    continue;
+                _weights[k] = grow;
+                MainLimits(node, row, out _mins[k], out _maxs[k]);
+                k++;
+            }
+
+            float free = MathF.Max(0, maxMain - used);
+            Distribution.Share(_weights.AsSpan(0, growing), _mins.AsSpan(0, growing), _maxs.AsSpan(0, growing), free, _shares, _frozen);
+
+            k = 0;
+            for (int i = 0; i < count; i++)
+            {
+                LayoutChild child = children[i];
+                if (child.Grow <= 0)
+                    continue;
+                float share = _shares[k++];
+                float crossMin = crossBounded && CrossAlignment(child.Node) == Align.Stretch ? maxCross : 0;
+                Size size = child.Measure(Make(row, share, share, crossMin, maxCross));
+                used += row ? size.Width : size.Height;
+                cross = MathF.Max(cross, row ? size.Height : size.Width);
+            }
+        }
+
+        float main = growing > 0 ? maxMain : Clamp(used, minMain, maxMain);
+        float crossSize = _alignItems == Align.Stretch && crossBounded ? maxCross : Clamp(cross, minCross, maxCross);
+
+        float leftover = MathF.Max(0, main - used);
+        float position = 0;
+        float between = _gap;
+        switch (_justify)
+        {
+            case Justify.Center:
+                position = leftover / 2;
+                break;
+            case Justify.End:
+                position = leftover;
+                break;
+            case Justify.SpaceBetween when count > 1:
+                between += leftover / (count - 1);
+                break;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            LayoutChild child = children[i];
+            Size size = child.Size;
+            float childMain = row ? size.Width : size.Height;
+            float childCross = row ? size.Height : size.Width;
+            float offset = AlignOffset(CrossAlignment(child.Node), crossSize, childCross);
+
+            if (row)
+                child.Place(position, offset);
+            else
+                child.Place(offset, position);
+            position += childMain + between;
+        }
+
+        return row ? new Size(main, crossSize) : new Size(crossSize, main);
+    }
+
+    private Align CrossAlignment(Node node) =>
+        (_horizontal ? node.VerticalSelfAlignment : node.HorizontalSelfAlignment) ?? _alignItems;
+
+    /// <summary>A child's own limits along the axis: a fixed size, else its minimum and maximum.</summary>
+    private static void MainLimits(Node node, bool row, out float min, out float max)
+    {
+        min = row ? node.MinimumWidth : node.MinimumHeight;
+        max = MathF.Max(min, row ? node.MaximumWidth : node.MaximumHeight);
+        float fixedSize = row ? node.FixedWidth : node.FixedHeight;
+        if (!float.IsNaN(fixedSize))
+            min = max = MathF.Min(MathF.Max(fixedSize, min), max);
+    }
+
+    private void EnsureScratch(int count)
+    {
+        if (_weights.Length >= count)
+            return;
+        int size = Math.Max(count, _weights.Length * 2);
+        _weights = new float[size];
+        _mins = new float[size];
+        _maxs = new float[size];
+        _shares = new float[size];
+        _frozen = new bool[size];
+    }
+
+    internal static float AlignOffset(Align alignment, float available, float size) => alignment switch
+    {
+        Align.Center => (available - size) / 2,
+        Align.End => available - size,
+        _ => 0,
+    };
+
+    private static Constraints Make(bool row, float minMain, float maxMain, float minCross, float maxCross) =>
+        row ? new Constraints(minMain, maxMain, minCross, maxCross) : new Constraints(minCross, maxCross, minMain, maxMain);
+
+    private static float Clamp(float value, float min, float max) => MathF.Min(MathF.Max(value, min), max);
+}
+
+/// <summary>
+/// A container that places its children from the start edge to the end edge: left to right, or
+/// right to left in mirrored layout. Created with <c>UI.Row</c>.
+/// </summary>
+public sealed class RowLayout : LinearLayout
+{
+    /// <summary>Creates an empty row.</summary>
+    public RowLayout()
+        : base(horizontal: true)
+    {
+    }
+
+    /// <summary>Appends a child.</summary>
+    public void Add(Node child) => AddChild(child);
+}
+
+/// <summary>A container that places its children from top to bottom. Created with <c>UI.Column</c>.</summary>
+public sealed class ColumnLayout : LinearLayout
+{
+    /// <summary>Creates an empty column.</summary>
+    public ColumnLayout()
+        : base(horizontal: false)
+    {
+    }
+
+    /// <summary>Appends a child.</summary>
+    public void Add(Node child) => AddChild(child);
+}
+
+/// <summary>
+/// A container that places its children on top of each other, later ones in front. Created with
+/// <c>UI.Stack</c>.
+/// </summary>
+/// <remarks>
+/// Each child is measured with the container's maximum size, and forced to it on each bounded axis
+/// where its alignment is <see cref="Align.Stretch"/>. A child's alignment on each axis is its own
+/// (<c>.AlignSelf</c>), else <see cref="ItemAlignment"/>. The container is as large as its largest
+/// child. <see cref="Align.Start"/> is the start edge horizontally (left, or right in mirrored layout).
+/// </remarks>
+public sealed class StackLayout : Layout
+{
+    private Align _alignItems;
+
+    /// <summary>Creates an empty stack.</summary>
+    public StackLayout()
+    {
+    }
+
+    /// <summary>How children are placed, on both axes, unless they set their own alignment.</summary>
+    public Align ItemAlignment
+    {
+        get => _alignItems;
+        set
+        {
+            if (value == _alignItems)
+                return;
+            _alignItems = value;
+            InvalidateLayout();
+        }
+    }
+
+    /// <summary>Appends a child.</summary>
+    public void Add(Node child) => AddChild(child);
+
+    /// <inheritdoc/>
+    protected override Size Arrange(LayoutChildren children, Constraints constraints)
+    {
+        float width = 0;
+        float height = 0;
+        int count = children.Count;
+        for (int i = 0; i < count; i++)
+        {
+            LayoutChild child = children[i];
+            Node node = child.Node;
+            bool stretchX = (node.HorizontalSelfAlignment ?? _alignItems) == Align.Stretch;
+            bool stretchY = (node.VerticalSelfAlignment ?? _alignItems) == Align.Stretch;
+            Size size = child.Measure(new Constraints(
+                stretchX ? (constraints.HasBoundedWidth ? constraints.MaxWidth : constraints.MinWidth) : 0,
+                constraints.MaxWidth,
+                stretchY ? (constraints.HasBoundedHeight ? constraints.MaxHeight : constraints.MinHeight) : 0,
+                constraints.MaxHeight));
+            width = MathF.Max(width, size.Width);
+            height = MathF.Max(height, size.Height);
+        }
+
+        Size own = constraints.Constrain(new Size(width, height));
+        for (int i = 0; i < count; i++)
+        {
+            LayoutChild child = children[i];
+            Node node = child.Node;
+            Size size = child.Size;
+            child.Place(
+                LinearLayout.AlignOffset(node.HorizontalSelfAlignment ?? _alignItems, own.Width, size.Width),
+                LinearLayout.AlignOffset(node.VerticalSelfAlignment ?? _alignItems, own.Height, size.Height));
+        }
+
+        return own;
+    }
+}

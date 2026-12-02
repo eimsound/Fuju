@@ -1,0 +1,675 @@
+using System.Runtime.InteropServices;
+
+namespace Fuju.Graphics;
+
+/// <summary>
+/// The kinds of primitive a scene can hold.
+/// </summary>
+/// <remarks>
+/// Within one draw order, kinds are drawn in the order they are declared here: <see cref="ShadowPrimitive"/>,
+/// <see cref="Quad"/>, <see cref="Underline"/>, <see cref="MonoSprite"/>, <see cref="PolySprite"/>,
+/// <see cref="Layer"/>. The numeric values identify the kinds and never change; they are not that order.
+/// </remarks>
+public enum PrimitiveKind : byte
+{
+    /// <summary>A blurred rounded rectangle cast by a box, outside it or inside it. See <see cref="ShadowPrimitive"/>.</summary>
+    Shadow = 2,
+
+    /// <summary>A filled rectangle with optional rounded corners and border.</summary>
+    Quad = 0,
+
+    /// <summary>A straight or wavy line, such as a text decoration. See <see cref="Graphics.Underline"/>.</summary>
+    Underline = 3,
+
+    /// <summary>A single-channel coverage mask, such as a glyph, tinted with one colour.</summary>
+    MonoSprite = 1,
+
+    /// <summary>A rectangle textured from a colour texture, such as an image or a colour glyph. See <see cref="Graphics.PolySprite"/>.</summary>
+    PolySprite = 4,
+
+    /// <summary>An offscreen layer composited back into its parent. See <see cref="LayerComposite"/>.</summary>
+    Layer = 5,
+}
+
+/// <summary>Identifies a texture owned by a renderer. Zero is never a valid texture.</summary>
+public readonly struct TextureId : IEquatable<TextureId>
+{
+    /// <summary>Wraps a renderer's texture number.</summary>
+    /// <param name="Value">The renderer's number for the texture.</param>
+    public TextureId(uint Value) => this.Value = Value;
+
+    /// <summary>The renderer's number for the texture.</summary>
+    public uint Value { get; init; }
+
+    /// <inheritdoc/>
+    public bool Equals(TextureId other) => Value == other.Value;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is TextureId other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => (int)Value;
+
+    /// <summary>Whether two ids are equal.</summary>
+    public static bool operator ==(TextureId left, TextureId right) => left.Value == right.Value;
+
+    /// <summary>Whether two ids differ.</summary>
+    public static bool operator !=(TextureId left, TextureId right) => left.Value != right.Value;
+}
+
+/// <summary>The pixel layout of a renderer texture.</summary>
+public enum TextureFormat : byte
+{
+    /// <summary>One 8-bit coverage channel. Used for glyph masks.</summary>
+    Alpha8,
+
+    /// <summary>Four 8-bit channels in red, green, blue, alpha order, with straight alpha.</summary>
+    Rgba8,
+
+    /// <summary>
+    /// Four 8-bit channels in red, green, blue, alpha order, with premultiplied alpha. Stored exactly like
+    /// <see cref="Rgba8"/>; only the meaning of the values differs. <see cref="PolySprite"/> samples these.
+    /// </summary>
+    Rgba8Premultiplied,
+}
+
+/// <summary>
+/// A filled rectangle. All coordinates are in device pixels with the origin at the top-left of the surface.
+/// </summary>
+/// <remarks>
+/// The layout is shared with every shading language the renderers use: 96 bytes, with each
+/// four-float member starting at a multiple of 16 bytes. Renderers copy arrays of this struct
+/// straight into GPU buffers, so the layout must not change without changing every shader.
+/// </remarks>
+[StructLayout(LayoutKind.Sequential, Size = 96)]
+public struct Quad : IScenePrimitive
+{
+    /// <summary>The draw order. Assigned by the scene; callers leave it zero.</summary>
+    public uint Order;
+
+    /// <summary>Index into the scene's clip table. Zero means not clipped.</summary>
+    public uint Clip;
+
+    /// <summary>The layer the quad belongs to. Assigned by the scene; shaders ignore it.</summary>
+    internal uint Layer;
+
+    readonly uint IScenePrimitive.SortOrder => Order;
+
+    readonly uint IScenePrimitive.SortLayer => Layer;
+
+    readonly Rect IScenePrimitive.DrawnBounds => Bounds;
+
+    readonly Rect IScenePrimitive.Anchor => Bounds;
+
+    readonly uint IScenePrimitive.ClipIndex => Clip;
+
+    readonly TextureId IScenePrimitive.SampledTexture => default;
+
+    readonly Rect IScenePrimitive.SampledSource => default;
+
+    void IScenePrimitive.Place(uint order, uint layer, uint clip)
+    {
+        Order = order;
+        Layer = layer;
+        Clip = clip;
+    }
+
+    private uint _reserved1;
+
+    /// <summary>The rectangle to fill.</summary>
+    public Rect Bounds;
+
+    /// <summary>The fill colour.</summary>
+    public Color Background;
+
+    /// <summary>The border colour. Ignored where the border width is zero.</summary>
+    public Color BorderColor;
+
+    /// <summary>The corner radii.</summary>
+    public CornerRadii CornerRadii;
+
+    /// <summary>The border width on each side. The border is drawn inside <see cref="Bounds"/>.</summary>
+    public Edges BorderWidths;
+}
+
+/// <summary>
+/// A rectangle textured with a single-channel coverage mask and tinted with one colour.
+/// All coordinates are in device pixels.
+/// </summary>
+/// <remarks>64 bytes; see <see cref="Quad"/> for the layout rules.</remarks>
+[StructLayout(LayoutKind.Sequential, Size = 64)]
+public struct MonoSprite : IScenePrimitive
+{
+    /// <summary>The draw order. Assigned by the scene; callers leave it zero.</summary>
+    public uint Order;
+
+    /// <summary>Index into the scene's clip table. Zero means not clipped.</summary>
+    public uint Clip;
+
+    /// <summary>The texture holding the mask. Sprites are batched per texture.</summary>
+    public TextureId Texture;
+
+    /// <summary>The layer the sprite belongs to. Assigned by the scene; shaders ignore it.</summary>
+    internal uint Layer;
+
+    readonly uint IScenePrimitive.SortOrder => Order;
+
+    readonly uint IScenePrimitive.SortLayer => Layer;
+
+    readonly Rect IScenePrimitive.DrawnBounds => Bounds;
+
+    readonly Rect IScenePrimitive.Anchor => Bounds;
+
+    readonly uint IScenePrimitive.ClipIndex => Clip;
+
+    readonly TextureId IScenePrimitive.SampledTexture => Texture;
+
+    readonly Rect IScenePrimitive.SampledSource => Source;
+
+    void IScenePrimitive.Place(uint order, uint layer, uint clip)
+    {
+        Order = order;
+        Layer = layer;
+        Clip = clip;
+    }
+
+    /// <summary>Where the sprite is drawn.</summary>
+    public Rect Bounds;
+
+    /// <summary>The tint. The mask's coverage multiplies its alpha.</summary>
+    public Color Color;
+
+    /// <summary>The source rectangle inside the texture, in texels.</summary>
+    public Rect Source;
+}
+
+/// <summary>
+/// The shadow of a rounded box: a rounded rectangle blurred with a Gaussian, drawn outside the box
+/// (a drop shadow) or inside it (an inset shadow). All coordinates are in device pixels.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <see cref="Bounds"/> and <see cref="CornerRadii"/> describe the box that casts the shadow;
+/// <see cref="ShapeBounds"/> and <see cref="ShapeRadii"/> the shape that is blurred: the box moved by
+/// the shadow's offset and grown (or, for an inset shadow, shrunk) by its spread. A drop shadow is the
+/// blurred shape with the box cut out, as in CSS, so it never shows through a translucent box. An inset
+/// shadow is the box minus the blurred shape, confined to the box.
+/// </para>
+/// <para>
+/// The blur is computed analytically in the fragment stage, without an offscreen pass: exactly along x,
+/// and along y with exact Gaussian weights over narrow bands of the shape's corners.
+/// 112 bytes; see <see cref="Quad"/> for the layout rules.
+/// </para>
+/// </remarks>
+[StructLayout(LayoutKind.Sequential, Size = 112)]
+public struct ShadowPrimitive : IScenePrimitive
+{
+    /// <summary>The draw order. Assigned by the scene; callers leave it zero.</summary>
+    public uint Order;
+
+    /// <summary>Index into the scene's clip table. Zero means not clipped.</summary>
+    public uint Clip;
+
+    /// <summary>The layer the shadow belongs to. Assigned by the scene; shaders ignore it.</summary>
+    internal uint Layer;
+
+    readonly uint IScenePrimitive.SortOrder => Order;
+
+    readonly uint IScenePrimitive.SortLayer => Layer;
+
+    readonly Rect IScenePrimitive.DrawnBounds => PaintBounds;
+
+    readonly Rect IScenePrimitive.Anchor => Bounds;
+
+    readonly uint IScenePrimitive.ClipIndex => Clip;
+
+    readonly TextureId IScenePrimitive.SampledTexture => default;
+
+    readonly Rect IScenePrimitive.SampledSource => default;
+
+    void IScenePrimitive.Place(uint order, uint layer, uint clip)
+    {
+        Order = order;
+        Layer = layer;
+        Clip = clip;
+    }
+
+    /// <summary>Non-zero for an inset shadow.</summary>
+    public uint Inset;
+
+    /// <summary>The box that casts the shadow.</summary>
+    public Rect Bounds;
+
+    /// <summary>The box's corner radii.</summary>
+    public CornerRadii CornerRadii;
+
+    /// <summary>The shape that is blurred: the box offset and spread.</summary>
+    public Rect ShapeBounds;
+
+    /// <summary>The corner radii of <see cref="ShapeBounds"/>.</summary>
+    public CornerRadii ShapeRadii;
+
+    /// <summary>The shadow's colour, straight alpha.</summary>
+    public Color Color;
+
+    /// <summary>The standard deviation of the blur, in device pixels. Zero draws the shape sharp.</summary>
+    public float Sigma;
+
+    private float _reserved0;
+    private float _reserved1;
+    private float _reserved2;
+
+    /// <summary>The rectangle the shadow can colour, which is also the rectangle it is drawn over.</summary>
+    /// <remarks>The box for an inset shadow; the shape grown by three standard deviations and a pixel otherwise.</remarks>
+    public readonly Rect PaintBounds
+    {
+        get
+        {
+            if (Inset != 0)
+                return Bounds;
+            float margin = 3 * Sigma + 1;
+            return new Rect(ShapeBounds.X - margin, ShapeBounds.Y - margin, ShapeBounds.Width + 2 * margin, ShapeBounds.Height + 2 * margin);
+        }
+    }
+}
+
+/// <summary>
+/// A straight or wavy line, such as an underline, a strikethrough or a spelling squiggle.
+/// All coordinates are in device pixels.
+/// </summary>
+/// <remarks>
+/// A straight line fills <see cref="Bounds"/>. A wavy line is the curve
+/// <c>y = c + Amplitude · sin(2π (x − Bounds.X) / Wavelength)</c>, where <c>c</c> is the vertical middle
+/// of <see cref="Bounds"/>, stroked <see cref="Thickness"/> wide and confined to <see cref="Bounds"/>,
+/// which should be at least <c>2 · Amplitude + Thickness</c> tall.
+/// 64 bytes; see <see cref="Quad"/> for the layout rules.
+/// </remarks>
+[StructLayout(LayoutKind.Sequential, Size = 64)]
+public struct Underline : IScenePrimitive
+{
+    /// <summary>The draw order. Assigned by the scene; callers leave it zero.</summary>
+    public uint Order;
+
+    /// <summary>Index into the scene's clip table. Zero means not clipped.</summary>
+    public uint Clip;
+
+    /// <summary>Non-zero for a wavy line.</summary>
+    public uint Wavy;
+
+    /// <summary>The layer the line belongs to. Assigned by the scene; shaders ignore it.</summary>
+    internal uint Layer;
+
+    readonly uint IScenePrimitive.SortOrder => Order;
+
+    readonly uint IScenePrimitive.SortLayer => Layer;
+
+    readonly Rect IScenePrimitive.DrawnBounds => Bounds;
+
+    readonly Rect IScenePrimitive.Anchor => Bounds;
+
+    readonly uint IScenePrimitive.ClipIndex => Clip;
+
+    readonly TextureId IScenePrimitive.SampledTexture => default;
+
+    readonly Rect IScenePrimitive.SampledSource => default;
+
+    void IScenePrimitive.Place(uint order, uint layer, uint clip)
+    {
+        Order = order;
+        Layer = layer;
+        Clip = clip;
+    }
+
+    /// <summary>The rectangle the line occupies.</summary>
+    public Rect Bounds;
+
+    /// <summary>The line's colour, straight alpha.</summary>
+    public Color Color;
+
+    /// <summary>The stroke width of a wavy line, in device pixels. Unused for a straight line.</summary>
+    public float Thickness;
+
+    /// <summary>How far a wavy line swings from its centre, in device pixels.</summary>
+    public float Amplitude;
+
+    /// <summary>The length of one period of a wavy line, in device pixels.</summary>
+    public float Wavelength;
+
+    private float _reserved0;
+}
+
+/// <summary>
+/// A rectangle textured from a colour texture (an image or a colour glyph), with an optional tint,
+/// rounded corners and nearest-texel sampling. All coordinates are in device pixels.
+/// </summary>
+/// <remarks>
+/// The texture holds premultiplied RGBA (<see cref="TextureFormat.Rgba8Premultiplied"/>). Each texel is
+/// multiplied by <see cref="Tint"/>: its colour channels by the tint's colour and all four by the tint's
+/// alpha, so white with alpha <c>a</c> draws the texture at opacity <c>a</c>. Sampling is bilinear
+/// (trilinear on textures with mipmaps) and never reads outside <see cref="Source"/>, unless
+/// <see cref="Nearest"/> is set.
+/// 96 bytes; see <see cref="Quad"/> for the layout rules.
+/// </remarks>
+[StructLayout(LayoutKind.Sequential, Size = 96)]
+public struct PolySprite : IScenePrimitive
+{
+    /// <summary>The draw order. Assigned by the scene; callers leave it zero.</summary>
+    public uint Order;
+
+    /// <summary>Index into the scene's clip table. Zero means not clipped.</summary>
+    public uint Clip;
+
+    /// <summary>The texture. Sprites are batched per texture.</summary>
+    public TextureId Texture;
+
+    /// <summary>The layer the sprite belongs to. Assigned by the scene; shaders ignore it.</summary>
+    internal uint Layer;
+
+    readonly uint IScenePrimitive.SortOrder => Order;
+
+    readonly uint IScenePrimitive.SortLayer => Layer;
+
+    readonly Rect IScenePrimitive.DrawnBounds => Bounds;
+
+    readonly Rect IScenePrimitive.Anchor => Bounds;
+
+    readonly uint IScenePrimitive.ClipIndex => Clip;
+
+    readonly TextureId IScenePrimitive.SampledTexture => Texture;
+
+    readonly Rect IScenePrimitive.SampledSource => Source;
+
+    void IScenePrimitive.Place(uint order, uint layer, uint clip)
+    {
+        Order = order;
+        Layer = layer;
+        Clip = clip;
+    }
+
+    /// <summary>Where the sprite is drawn.</summary>
+    public Rect Bounds;
+
+    /// <summary>The source rectangle inside the texture, in texels.</summary>
+    public Rect Source;
+
+    /// <summary>The corner radii of <see cref="Bounds"/>.</summary>
+    public CornerRadii CornerRadii;
+
+    /// <summary>The tint, straight alpha. White draws the texture as it is.</summary>
+    public Color Tint;
+
+    /// <summary>Non-zero to sample the nearest texel instead of filtering, for pixel art or exact copies.</summary>
+    public uint Nearest;
+
+    private uint _reserved0;
+    private uint _reserved1;
+    private uint _reserved2;
+}
+
+/// <summary>
+/// Draws an offscreen layer's content back into the layer it was painted in: with one opacity for the
+/// whole group, optionally confined to a rounded shape, and optionally over a blurred copy of what is
+/// already behind it (backdrop blur). All coordinates are in device pixels. Created by
+/// <see cref="Scene.PopLayer"/>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// In premultiplied colour, the result at a pixel is <c>(content + backdrop · (1 − content.a)) · Opacity ·
+/// coverage</c>, blended over the target like every other primitive. <c>content</c> is the layer's
+/// texture; <c>backdrop</c> is the target's own contents, as drawn so far, blurred with a Gaussian of
+/// <see cref="BackdropSigma"/> (zero without <see cref="BackdropFlag"/>); <c>coverage</c> is the
+/// anti-aliased coverage of the shape (one without <see cref="ShapeFlag"/>) times that of the clip.
+/// </para>
+/// <para>80 bytes; see <see cref="Quad"/> for the layout rules.</para>
+/// </remarks>
+[StructLayout(LayoutKind.Sequential, Size = 80)]
+public struct LayerComposite : IScenePrimitive
+{
+    /// <summary>Flag: <see cref="Bounds"/> and <see cref="CornerRadii"/> are a shape the result is confined to.</summary>
+    public const uint ShapeFlag = 1;
+
+    /// <summary>Flag: the backdrop is blurred under the layer.</summary>
+    public const uint BackdropFlag = 2;
+
+    /// <summary>The draw order. Assigned by the scene.</summary>
+    public uint Order;
+
+    /// <summary>Index into the scene's clip table. Zero means not clipped.</summary>
+    public uint Clip;
+
+    /// <summary>The layer this composite is drawn into. Shaders ignore it.</summary>
+    internal uint Layer;
+
+    readonly uint IScenePrimitive.SortOrder => Order;
+
+    readonly uint IScenePrimitive.SortLayer => Layer;
+
+    readonly Rect IScenePrimitive.DrawnBounds => PaintBounds;
+
+    readonly Rect IScenePrimitive.Anchor => Bounds;
+
+    readonly uint IScenePrimitive.ClipIndex => Clip;
+
+    readonly TextureId IScenePrimitive.SampledTexture => default;
+
+    readonly Rect IScenePrimitive.SampledSource => default;
+
+    void IScenePrimitive.Place(uint order, uint layer, uint clip)
+    {
+        Order = order;
+        Layer = layer;
+        Clip = clip;
+    }
+
+    /// <summary>The index in <see cref="Scene.Layers"/> of the layer whose content this draws.</summary>
+    public uint Source;
+
+    /// <summary>The region drawn: the shape if there is one, otherwise the content's bounds.</summary>
+    public Rect Bounds;
+
+    /// <summary>The corner radii of the shape; zero without one.</summary>
+    public CornerRadii CornerRadii;
+
+    /// <summary>
+    /// The bounds of the layer's content, on whole device pixels. A renderer may make the layer's texture
+    /// smaller by intersecting this with the target it is composited into.
+    /// </summary>
+    public Rect ContentBounds;
+
+    /// <summary>The opacity applied to the whole group, from 0 to 1.</summary>
+    public float Opacity;
+
+    /// <summary>The standard deviation of the backdrop blur, in device pixels; zero without one.</summary>
+    public float BackdropSigma;
+
+    /// <summary><see cref="ShapeFlag"/> and <see cref="BackdropFlag"/>.</summary>
+    public uint Flags;
+
+    private uint _reserved0;
+
+    /// <summary>The rectangle the composite reads or writes: <see cref="Bounds"/>, grown by the blur's reach when it blurs its backdrop.</summary>
+    public readonly Rect PaintBounds
+    {
+        get
+        {
+            if ((Flags & BackdropFlag) == 0)
+                return Bounds;
+            float margin = BackdropReach(BackdropSigma);
+            return new Rect(Bounds.X - margin, Bounds.Y - margin, Bounds.Width + 2 * margin, Bounds.Height + 2 * margin);
+        }
+    }
+
+    /// <summary>
+    /// How far, in device pixels, outside the region it covers a backdrop blur of standard deviation
+    /// <paramref name="sigma"/> reads what is behind it, in every renderer: what the scene orders a blurring composite by.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The renderers (MetalRenderer.EncodeBackdrop and its ports, and the software renderer) blur at a reduced size
+    /// above 8 pixels: by a factor f of 2 up to 16, 4 up to 32 and 8 beyond, with the Gaussian of the reduced size's
+    /// sigma' = sqrt(sigma² − f²/4) / f cut at r' = min(ceil(3 sigma'), 62) texels, and sample the result bilinearly. A
+    /// pixel is then reached from (r' + 1) texels of the reduced grid, half a texel's offset, and the half pixel of a
+    /// shape's anti-aliased edge: (r' + 1.5) f + 1 pixels, which ceil(3 sigma) + 1 (enough without reduction) falls short of
+    /// by 2 pixels at sigma 16, 5 at 24 and 11 at 40. The region is the composite's bounds, a pixel wider, within its clip.
+    /// </para>
+    /// <para>A renderer must not read farther; one that blurs otherwise must make this match what it reads.</para>
+    /// </remarks>
+    internal static float BackdropReach(float sigma)
+    {
+        if (!(sigma > 0))
+            return 0;
+        int factor = sigma <= 8 ? 1 : sigma <= 16 ? 2 : sigma <= 32 ? 4 : 8;
+        if (factor == 1)
+            return MathF.Ceiling(3 * sigma) + 1;
+        float reduced = MathF.Sqrt(MathF.Max(sigma * sigma - factor * factor * 0.25f, 0.25f)) / factor;
+        int radius = Math.Min((int)MathF.Ceiling(3 * reduced), 62);
+        return MathF.Ceiling((radius + 1.5f) * factor + 1);
+    }
+}
+
+/// <summary>How a layer is composited back; the argument of <see cref="Scene.PushLayer"/>. Device pixels.</summary>
+public struct LayerOptions
+{
+    /// <summary>The clip the composite is drawn with: an index in the scene's clip table, zero for none.</summary>
+    public uint Clip;
+
+    /// <summary>The opacity applied to the whole group, from 0 to 1.</summary>
+    public float Opacity;
+
+    /// <summary>The standard deviation of a blur of the backdrop; zero for none. Without a shape, the region blurred is the content's bounds.</summary>
+    public float BackdropSigma;
+
+    /// <summary>Whether <see cref="Shape"/> confines the result.</summary>
+    public bool HasShape;
+
+    /// <summary>The rounded rectangle the result is confined to, and the region whose backdrop is blurred.</summary>
+    public ClipRect Shape;
+}
+
+/// <summary>A layer of a scene: content drawn into its own target and composited back by a <see cref="LayerComposite"/>.</summary>
+/// <remarks>
+/// Layer zero is the scene itself, drawn into the surface. Every other layer has a higher index than
+/// the layer it is composited into, so drawing layers from the last to the first draws every layer's
+/// content before it is composited.
+/// </remarks>
+public readonly struct LayerInfo : IEquatable<LayerInfo>
+{
+    /// <summary>Describes a layer.</summary>
+    /// <param name="Parent">The layer this one is composited into; zero for layer zero.</param>
+    /// <param name="Composite">The index of its composite in <see cref="Scene.LayerComposites"/>; -1 for layer zero and for a layer that is not drawn.</param>
+    /// <param name="BatchStart">The index of its first batch in <see cref="Scene.Batches"/>.</param>
+    /// <param name="BatchCount">The number of its batches.</param>
+    /// <param name="HasBackdrop">Whether a composite drawn into this layer blurs its backdrop, so that the layer's target must be readable.</param>
+    public LayerInfo(int Parent, int Composite, int BatchStart, int BatchCount, bool HasBackdrop)
+    {
+        this.Parent = Parent;
+        this.Composite = Composite;
+        this.BatchStart = BatchStart;
+        this.BatchCount = BatchCount;
+        this.HasBackdrop = HasBackdrop;
+    }
+
+    /// <summary>The layer this one is composited into; zero for layer zero.</summary>
+    public int Parent { get; init; }
+
+    /// <summary>The index of its composite in <see cref="Scene.LayerComposites"/>; -1 for layer zero and for a layer that is not drawn.</summary>
+    public int Composite { get; init; }
+
+    /// <summary>The index of its first batch in <see cref="Scene.Batches"/>.</summary>
+    public int BatchStart { get; init; }
+
+    /// <summary>The number of its batches.</summary>
+    public int BatchCount { get; init; }
+
+    /// <summary>Whether a composite drawn into this layer blurs its backdrop, so that the layer's target must be readable.</summary>
+    public bool HasBackdrop { get; init; }
+
+    /// <inheritdoc/>
+    public bool Equals(LayerInfo other) =>
+        Parent == other.Parent && Composite == other.Composite && BatchStart == other.BatchStart &&
+        BatchCount == other.BatchCount && HasBackdrop == other.HasBackdrop;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is LayerInfo other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Parent, Composite, BatchStart, BatchCount, HasBackdrop);
+
+    /// <summary>Whether two descriptions are equal.</summary>
+    public static bool operator ==(LayerInfo left, LayerInfo right) => left.Equals(right);
+
+    /// <summary>Whether two descriptions differ.</summary>
+    public static bool operator !=(LayerInfo left, LayerInfo right) => !left.Equals(right);
+}
+
+/// <summary>
+/// An entry of a scene's clip table. Primitives are confined to the intersection of their own bounds
+/// and the clip they reference.
+/// </summary>
+/// <remarks>
+/// Clips live in a table rather than inline in each primitive, so that what a clip can describe may
+/// grow without changing the primitive layout.
+/// 32 bytes; see <see cref="Quad"/> for the layout rules.
+/// </remarks>
+[StructLayout(LayoutKind.Sequential, Size = 32)]
+public struct ClipRect
+{
+    /// <summary>The clip rectangle, in device pixels.</summary>
+    public Rect Bounds;
+
+    /// <summary>The corner radii of the clip. Zero for a plain rectangle.</summary>
+    public CornerRadii CornerRadii;
+}
+
+/// <summary>
+/// A run of consecutive primitives of one kind that a renderer draws with a single instanced call.
+/// </summary>
+public readonly struct Batch : IEquatable<Batch>
+{
+    /// <summary>Creates a batch in layer zero.</summary>
+    /// <param name="Kind">The primitive kind.</param>
+    /// <param name="Start">
+    /// Index of the first primitive in the scene's list for that kind. For <see cref="PrimitiveKind.Layer"/>,
+    /// the index of the composite in <see cref="Scene.LayerComposites"/>; such a batch always has a count of one.
+    /// </param>
+    /// <param name="Count">The number of primitives.</param>
+    /// <param name="Texture">The texture to bind; default for kinds that do not sample one.</param>
+    public Batch(PrimitiveKind Kind, int Start, int Count, TextureId Texture)
+    {
+        this.Kind = Kind;
+        this.Start = Start;
+        this.Count = Count;
+        this.Texture = Texture;
+    }
+
+    /// <summary>The primitive kind.</summary>
+    public PrimitiveKind Kind { get; init; }
+
+    /// <summary>Index of the first primitive in the scene's list for that kind.</summary>
+    public int Start { get; init; }
+
+    /// <summary>The number of primitives.</summary>
+    public int Count { get; init; }
+
+    /// <summary>The texture to bind; default for kinds that do not sample one.</summary>
+    public TextureId Texture { get; init; }
+
+    /// <summary>The layer the batch is drawn into, an index in <see cref="Scene.Layers"/>. Zero without layers.</summary>
+    public int Layer { get; init; }
+
+    /// <inheritdoc/>
+    public bool Equals(Batch other) =>
+        Kind == other.Kind && Start == other.Start && Count == other.Count && Texture == other.Texture && Layer == other.Layer;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is Batch other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine((int)Kind, Start, Count, Texture.Value, Layer);
+
+    /// <summary>Whether two batches are equal.</summary>
+    public static bool operator ==(Batch left, Batch right) => left.Equals(right);
+
+    /// <summary>Whether two batches differ.</summary>
+    public static bool operator !=(Batch left, Batch right) => !left.Equals(right);
+}

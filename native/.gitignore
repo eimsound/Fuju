@@ -1,0 +1,6 @@
+# Build output and fetched sources; everything here is reproduced by fetch.sh and build.sh.
+/out/
+/target/
+/third_party/
+/.host-tools/
+/tests/out/

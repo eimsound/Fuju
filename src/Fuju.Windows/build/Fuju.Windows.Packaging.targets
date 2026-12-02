@@ -1,0 +1,124 @@
+<Project>
+
+  <!--
+    The Windows executable's resources, and packaging (dotnet publish -c Release -p:FujuPackage=true; see
+    Fuju/build/Fuju.targets).
+
+    Resources, in every build of an executable (so that what runs under dotnet run behaves as what ships). The C#
+    compiler puts them into the application assembly as Win32 resources and Native AOT copies them into the
+    executable:
+      - the manifest (unless the project sets ApplicationManifest): runs as the invoking user; declares
+        Windows 10 and 11 (supportedOS), per-monitor v2 DPI awareness (WindowsPlatform also sets it at run time,
+        which fails harmlessly once the manifest has), and long paths (longPathAware). Common controls version 6
+        is not declared: nothing in Fuju.Windows loads comctl32 (no MessageBox, no task dialog).
+      - the version resource, from the assembly's attributes: FileVersion, ProductVersion (InformationalVersion),
+        CompanyName (Company), ProductName (Product), FileDescription (AssemblyTitle), LegalCopyright (Copyright).
+        Where the project sets FujuAppName and leaves AssemblyTitle and Product as the SDK has them (the assembly
+        name), both are FujuAppName: Windows shows the file description as the running program's name (Task Manager,
+        the notification centre's toasts).
+      - the icon, from FujuIcon (unless the project sets ApplicationIcon): an .ico as given, or a PNG converted to
+        an .ico with 16, 24, 32, 48, 64 and 256 pixel images (Windows PowerShell's System.Drawing, part of Windows).
+
+    Packaging, after publish:
+      <FujuPackageDir>/<AssemblyName>.exe                       the executable: the artefact users run
+      <FujuPackageDir>/<FujuAppName>-<version>-<rid>.zip        it, zipped (FujuWindowsArchive=zip, the default; none for no archive)
+
+    Properties (besides the common ones):
+      FujuWindowsManifest      false to embed no Fuju manifest (the compiler's default asInvoker one then applies)
+      FujuSignCommand          a command run on the packaged executable before it is archived, with {0} replaced by
+                               its path; for example: signtool sign /fd SHA256 /a /tr http://timestamp.example /td SHA256 {0}
+      FujuWindowsArchive       zip or none
+
+    What a release additionally needs: an Authenticode code-signing certificate (FujuSignCommand), without which
+    SmartScreen warns on first launch. MSIX packaging (Store or sideloading, clean install and uninstall) needs a
+    signed package as well and is not built here; see the delivery report.
+  -->
+
+  <PropertyGroup>
+    <FujuPackageDependsOn>$(FujuPackageDependsOn);FujuPackageWindowsExe</FujuPackageDependsOn>
+    <_FujuWindowsManifestFile>$(MSBuildProjectExtensionsPath)fuju-windows.manifest</_FujuWindowsManifestFile>
+    <ApplicationManifest Condition="'$(ApplicationManifest)' == '' and '$(FujuWindowsManifest)' != 'false' and ('$(OutputType)' == 'WinExe' or '$(OutputType)' == 'Exe')">$(_FujuWindowsManifestFile)</ApplicationManifest>
+    <_FujuWindowsIconFile>$(MSBuildProjectExtensionsPath)fuju-windows.ico</_FujuWindowsIconFile>
+    <ApplicationIcon Condition="'$(ApplicationIcon)' == '' and '$(FujuIcon)' != '' and $(FujuIcon.ToLowerInvariant().EndsWith('.ico'))">$(FujuIcon)</ApplicationIcon>
+    <ApplicationIcon Condition="'$(ApplicationIcon)' == '' and '$(FujuIcon)' != '' and $(FujuIcon.ToLowerInvariant().EndsWith('.png'))">$(_FujuWindowsIconFile)</ApplicationIcon>
+  </PropertyGroup>
+
+  <!-- FujuAppName in the version resource. In a project that imports this file before Microsoft.NET.Sdk's targets the
+       two properties are still empty here; after them they hold the SDK's default, the assembly name. -->
+  <PropertyGroup Condition="'$(FujuAppName)' != ''">
+    <AssemblyTitle Condition="'$(AssemblyTitle)' == '' or '$(AssemblyTitle)' == '$(AssemblyName)'">$(FujuAppName)</AssemblyTitle>
+    <Product Condition="'$(Product)' == '' or '$(Product)' == '$(AssemblyName)'">$(FujuAppName)</Product>
+  </PropertyGroup>
+
+  <!-- Writes the manifest before the compiler embeds it. -->
+  <Target Name="FujuWriteWindowsManifest" BeforeTargets="SetWin32ManifestProperties;CoreCompile"
+          Condition="'$(ApplicationManifest)' == '$(_FujuWindowsManifestFile)'">
+    <PropertyGroup>
+      <_FujuManifestVersion>$([System.Text.RegularExpressions.Regex]::Match('$(FileVersion)', '^[0-9]+(\.[0-9]+){0,3}').Value)</_FujuManifestVersion>
+      <_FujuManifestVersion Condition="'$(_FujuManifestVersion)' == ''">1.0.0.0</_FujuManifestVersion>
+      <_FujuManifestVersion Condition="$(_FujuManifestVersion.Split('.').Length) == 1">$(_FujuManifestVersion).0.0.0</_FujuManifestVersion>
+      <_FujuManifestVersion Condition="$(_FujuManifestVersion.Split('.').Length) == 2">$(_FujuManifestVersion).0.0</_FujuManifestVersion>
+      <_FujuManifestVersion Condition="$(_FujuManifestVersion.Split('.').Length) == 3">$(_FujuManifestVersion).0</_FujuManifestVersion>
+      <_FujuManifestName>$([System.Text.RegularExpressions.Regex]::Replace('$(AssemblyName)', '[^A-Za-z0-9._-]', '-'))</_FujuManifestName>
+      <_FujuManifestText>&lt;?xml version="1.0" encoding="utf-8" standalone="yes"?&gt;
+&lt;assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1"&gt;
+  &lt;assemblyIdentity type="win32" name="$(_FujuManifestName)" version="$(_FujuManifestVersion)" /&gt;
+  &lt;trustInfo xmlns="urn:schemas-microsoft-com:asm.v2"&gt;
+    &lt;security&gt;
+      &lt;requestedPrivileges&gt;
+        &lt;requestedExecutionLevel level="asInvoker" uiAccess="false" /&gt;
+      &lt;/requestedPrivileges&gt;
+    &lt;/security&gt;
+  &lt;/trustInfo&gt;
+  &lt;compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1"&gt;
+    &lt;application&gt;
+      &lt;!-- Windows 10 and Windows 11 --&gt;
+      &lt;supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" /&gt;
+    &lt;/application&gt;
+  &lt;/compatibility&gt;
+  &lt;application xmlns="urn:schemas-microsoft-com:asm.v3"&gt;
+    &lt;windowsSettings&gt;
+      &lt;dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings"&gt;true/pm&lt;/dpiAware&gt;
+      &lt;dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings"&gt;PerMonitorV2&lt;/dpiAwareness&gt;
+      &lt;longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings"&gt;true&lt;/longPathAware&gt;
+    &lt;/windowsSettings&gt;
+  &lt;/application&gt;
+&lt;/assembly&gt;</_FujuManifestText>
+    </PropertyGroup>
+    <MakeDir Directories="$(MSBuildProjectExtensionsPath)" />
+    <WriteLinesToFile File="$(_FujuWindowsManifestFile)" Lines="$(_FujuManifestText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <!-- Converts a PNG icon to an .ico before the compiler embeds it. Runs on Windows only. -->
+  <Target Name="FujuWriteWindowsIcon" BeforeTargets="CoreCompile" Condition="'$(ApplicationIcon)' == '$(_FujuWindowsIconFile)'"
+          Inputs="$(FujuIcon)" Outputs="$(_FujuWindowsIconFile)">
+    <Error Condition="!$([MSBuild]::IsOSPlatform('Windows'))" Text="FujuIcon: converting a PNG to an .ico needs Windows; give an .ico instead." />
+    <Error Condition="!Exists('$(FujuIcon)')" Text="FujuIcon: $(FujuIcon) does not exist." />
+    <MakeDir Directories="$(MSBuildProjectExtensionsPath)" />
+    <Exec Command="powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)Fuju.Windows.Icon.ps1&quot; -Png &quot;$([System.IO.Path]::GetFullPath('$(FujuIcon)'))&quot; -Ico &quot;$(_FujuWindowsIconFile)&quot;" />
+  </Target>
+
+  <Target Name="FujuPackageWindowsExe">
+    <PropertyGroup>
+      <FujuWindowsArchive Condition="'$(FujuWindowsArchive)' == ''">zip</FujuWindowsArchive>
+      <_FujuExe>$(PublishDir)$(TargetName).exe</_FujuExe>
+      <_FujuPackagedExe>$(FujuPackageDir)$(TargetName).exe</_FujuPackagedExe>
+      <_FujuArchive>$(FujuPackageDir)$(FujuAppName)-$(FujuAppVersion)-$(RuntimeIdentifier).zip</_FujuArchive>
+      <_FujuArchiveStage>$(IntermediateOutputPath)fuju-package/</_FujuArchiveStage>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_FujuExe)')" Text="FujuPackage: the published executable $(_FujuExe) is missing." />
+    <MakeDir Directories="$(FujuPackageDir)" />
+    <Copy SourceFiles="$(_FujuExe)" DestinationFiles="$(_FujuPackagedExe)" />
+    <Exec Condition="'$(FujuSignCommand)' != ''" Command="$([System.String]::Format('$(FujuSignCommand)', '&quot;$(_FujuPackagedExe)&quot;'))" />
+
+    <RemoveDir Condition="'$(FujuWindowsArchive)' == 'zip'" Directories="$(_FujuArchiveStage)" />
+    <Copy Condition="'$(FujuWindowsArchive)' == 'zip'" SourceFiles="$(_FujuPackagedExe)" DestinationFolder="$(_FujuArchiveStage)" />
+    <ZipDirectory Condition="'$(FujuWindowsArchive)' == 'zip'" SourceDirectory="$(_FujuArchiveStage)" DestinationFile="$(_FujuArchive)" Overwrite="true" />
+
+    <ItemGroup>
+      <FujuPackageOutput Include="$(_FujuPackagedExe)" />
+      <FujuPackageOutput Include="$(_FujuArchive)" Condition="'$(FujuWindowsArchive)' == 'zip'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

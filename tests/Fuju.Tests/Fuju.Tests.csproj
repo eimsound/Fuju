@@ -1,0 +1,42 @@
+<Project Sdk="MSTest.Sdk">
+
+  <PropertyGroup>
+    <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
+    <PublishAot>true</PublishAot>
+    <!--
+      Workstation GC without background collection. A background GC retires the test thread's allocation buffer, and
+      GC.GetAllocatedBytesForCurrentThread then counts the unused rest of it (up to 8 KB) as allocated: the allocation
+      tests' one-off failures of a few kilobytes, never the same size twice, that depended on what ran before (any test
+      that leaves garbage for a background GC). Shown by a thread that allocates nothing between two readings: with
+      background GC it reads allocations of up to 8104 bytes, without it none. Settable only for the whole process.
+    -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fuju/Fuju.csproj" />
+    <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <!-- The platform, window, renderer, text system and clock the tests run on. -->
+    <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
+    <!-- Images in the fake decoder's format, for the embedded-resource source and its high-DPI variant. -->
+    <Compile Include="../Shared/TestFonts/TestFontBuilder.cs" Link="TestFonts/TestFontBuilder.cs" />
+    <EmbeddedResource Include="Imaging/Resources/*.png" LogicalName="Fuju.Tests.Images.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!--
+    The tests' data, copied next to the test assembly and into the published test executable, where the tests read it
+    (data/): the Unicode conformance files (Typography/Unicode/UnicodeTestData.cs) and the PNG corpora
+    (Imaging/PngTestSupport.cs). So the tests run wherever the output is, also outside the repository.
+  -->
+  <ItemGroup>
+    <None Update="Typography/Unicode/Data/*.br" Link="data/unicode/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../data/pngsuite/**" Link="data/pngsuite/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../data/images/**" Link="data/images/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../data/shadows/composition-dropshadow-profiles.txt" Link="data/shadows/composition-dropshadow-profiles.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Published for linux-x64: the message for a processor without the instruction-set baseline, as applications have. -->
+  <Import Project="../../src/Fuju.Linux/build/InstructionSetMessage.targets" />
+
+</Project>

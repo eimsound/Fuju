@@ -1,0 +1,53 @@
+<Project>
+
+  <!--
+    Release-publish defaults: the settings that make a Native AOT publish of a Fuju application faster. Imported as a
+    whole by Fuju.Publish.targets, beside it in build/ (buildTransitive/ in the Fuju package). They take effect in
+    Release only, matter only when Native AOT compiles, and each is set only when the application has not set it.
+  -->
+
+  <PropertyGroup>
+    <!-- LINQ's specialised iterators instead of the size-optimised ones: application code that uses LINQ runs faster. -->
+    <UseSizeOptimizedLinq Condition="'$(UseSizeOptimizedLinq)' == '' and '$(Configuration)' == 'Release'">false</UseSizeOptimizedLinq>
+  </PropertyGroup>
+
+  <!--
+    x64 instruction-set baseline x86-64-v3 (AVX2, BMI1/2, FMA, LZCNT, MOVBE, F16C) for win-x64 and linux-x64: Native
+    AOT's default, x86-64-v2, never dispatches AVX2 at run time, so the library's vectorised code runs slower. The
+    native library uses the same baseline (native/build.sh). On a processor without AVX2 the executable does not
+    start; the message below says why. An application's own IlcInstructionSet wins. It is a target because
+    RuntimeIdentifier may be set in the project file, after props are evaluated.
+  -->
+  <Target Name="_FujuReleaseInstructionSet" BeforeTargets="WriteIlcRspFileForCompilation">
+    <PropertyGroup Condition="'$(IlcInstructionSet)' == '' and '$(Configuration)' == 'Release' and ('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'linux-x64')">
+      <IlcInstructionSet>x86-64-v3</IlcInstructionSet>
+    </PropertyGroup>
+  </Target>
+
+  <!--
+    A message instead of nothing, for windowed win-x64 programs on a processor without the baseline:
+    release-instruction-set-message.c (next to this file) runs before the runtime's own check and shows a
+    message box, then lets the runtime fail fast as before. Compiled with the cl.exe that Native AOT links
+    with, once per baseline, into the intermediate directory. Applies to WinExe executables whose
+    IlcInstructionSet is x86-64-v3 or x86-64-v4 (whoever set it); FujuInstructionSetMessage=false leaves it
+    out. Console programs need nothing: the runtime prints its message to stderr. On linux-x64 every executable
+    with this baseline gets the same test and a dialog or notification of the desktop instead
+    (src/Fuju.Linux/build/instruction-set-message.c and InstructionSetMessage.targets).
+  -->
+  <Target Name="_FujuInstructionSetMessage" BeforeTargets="LinkNative"
+          Condition="'$(FujuInstructionSetMessage)' != 'false' and '$(OutputType)' == 'WinExe' and '$(NativeLib)' == '' and '$(_targetOS)' == 'win' and '$(_targetArchitecture)' == 'x64' and ('$(IlcInstructionSet)' == 'x86-64-v3' or '$(IlcInstructionSet)' == 'x86-64-v4')">
+    <PropertyGroup>
+      <_FujuInstructionSetMessageSource>$(MSBuildThisFileDirectory)release-instruction-set-message.c</_FujuInstructionSetMessageSource>
+      <_FujuInstructionSetMessageObject>$(NativeIntermediateOutputPath)fuju-instruction-set-$(IlcInstructionSet).obj</_FujuInstructionSetMessageObject>
+      <_FujuInstructionSetMessageDefine Condition="'$(IlcInstructionSet)' == 'x86-64-v4'">/DFUJU_X64_V4</_FujuInstructionSetMessageDefine>
+    </PropertyGroup>
+    <MakeDir Directories="$(NativeIntermediateOutputPath)" />
+    <Exec Condition="!Exists('$(_FujuInstructionSetMessageObject)') or $([System.IO.File]::GetLastWriteTimeUtc('$(_FujuInstructionSetMessageSource)').Ticks) &gt; $([System.IO.File]::GetLastWriteTimeUtc('$(_FujuInstructionSetMessageObject)').Ticks)"
+          Command="&quot;$(CppCompiler)&quot; /nologo /c /O1 /GS- /Zl $(_FujuInstructionSetMessageDefine) /Fo&quot;$(_FujuInstructionSetMessageObject)&quot; &quot;$(_FujuInstructionSetMessageSource)&quot;" />
+    <ItemGroup>
+      <NativeLibrary Include="$(_FujuInstructionSetMessageObject)" />
+      <LinkerArg Include="&quot;$(_FujuInstructionSetMessageObject)&quot;" />
+    </ItemGroup>
+  </Target>
+
+</Project>

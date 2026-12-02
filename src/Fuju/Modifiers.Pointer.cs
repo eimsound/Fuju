@@ -1,0 +1,83 @@
+using Fuju.Input;
+
+namespace Fuju;
+
+public static partial class InputModifiers
+{
+    // ---- Pointer ----
+    //
+    // Pointer events go to the deepest node under the pointer and bubble to its ancestors until a handler sets
+    // PointerEventArgs.Handled; disabled nodes (and everything inside them) are skipped, as for scrolling. They are
+    // delivered before the window's own handling of the event (focus, clicks, drags), and handling one does not cancel
+    // those. The first use of any of these modifiers installs the routing (PointerEvents); an application that never
+    // calls one carries none of its code.
+
+    /// <summary>
+    /// Calls a handler when a pointer button (any of them) goes down over the node or a descendant. The press goes to the
+    /// deepest node under the pointer and bubbles to its ancestors until a handler sets <see cref="PointerEventArgs.Handled"/>;
+    /// disabled nodes are skipped. <see cref="PointerEventArgs.ClickCount"/> counts presses in quick succession by the
+    /// system's rules.
+    /// </summary>
+    /// <remarks>
+    /// The handler runs before the window's own handling of the press (focus, a click, a drag), which handling it does not
+    /// cancel. To follow the pointer for the rest of a press wherever it goes, use <c>.Draggable(...)</c>.
+    /// </remarks>
+    public static T OnPointerPressed<T>(this T node, Action<PointerEventArgs> handler)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        PointerEvents.Install();
+        NodeInput.Of(node).PointerPressed += handler;
+        return node;
+    }
+
+    /// <summary>
+    /// Calls a handler when a pointer button goes up over the node or a descendant, routed as
+    /// <see cref="OnPointerPressed{T}"/> routes presses (to the node under the pointer at the release, which need not be
+    /// where the press began).
+    /// </summary>
+    public static T OnPointerReleased<T>(this T node, Action<PointerEventArgs> handler)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        PointerEvents.Install();
+        NodeInput.Of(node).PointerReleased += handler;
+        return node;
+    }
+
+    /// <summary>
+    /// Calls a handler when the pointer moves over the node or a descendant, with or without a button held, routed as
+    /// <see cref="OnPointerPressed{T}"/> routes presses. Moves are reported as the system reports them, at most once per
+    /// event, and only where the pointer is: a move outside the node during a press that began on it is not reported here
+    /// (<c>.Draggable(...)</c> follows a press).
+    /// </summary>
+    public static T OnPointerMoved<T>(this T node, Action<PointerEventArgs> handler)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        PointerEvents.Install();
+        NodeInput.Of(node).PointerMoved += handler;
+        return node;
+    }
+
+    /// <summary>
+    /// Calls an action when the node or a descendant is double-clicked with the primary button: on the second press of a
+    /// series the system counts as a double click (its double-click time and distance: <c>NSEvent.doubleClickInterval</c>
+    /// on macOS, <c>GetDoubleClickTime</c> and <c>SM_CXDOUBLECLK</c> on Windows; on Linux, GTK's default of 400 ms within 5 logical pixels, since neither Wayland nor X11 says). Only
+    /// the nearest node on the way up that takes double clicks gets it; disabled nodes are skipped.
+    /// </summary>
+    /// <remarks>
+    /// A double click is also two clicks: a clickable node's click action runs for each press as well, as WinUI raises
+    /// <c>Tapped</c> before <c>DoubleTapped</c>. There is no keyboard equivalent; give what a double click does another
+    /// way in as well (a button, <c>Enter</c>, a menu item).
+    /// </remarks>
+    /// <example><c>Row(Icon(FluentIcons.Document20Regular), Text(file.Name)).OnDoubleClick(() =&gt; Open(file))</c></example>
+    public static T OnDoubleClick<T>(this T node, Action action)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        PointerEvents.Install();
+        NodeInput.Of(node).DoubleClick += action;
+        return node;
+    }
+}

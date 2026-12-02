@@ -1,0 +1,36 @@
+<Project>
+
+  <!--
+    Fuju's publish defaults: the one place that says how a Fuju executable is optimised when it is published
+    (dotnet publish -c Release; Native AOT). The rule: a release publish is optimised to the maximum and
+    the time it takes does not count; wherever a setting trades build time for run-time speed, it is taken.
+
+    Every setting here acts only in the Native AOT compilation and link that publishing runs (and in the
+    compilation of shaders and native code that a platform does at publish), so dotnet build, dotnet run,
+    dotnet watch and Hot Reload are unaffected and stay fast.
+
+    Imported after the project (buildTransitive/Fuju.targets of the Fuju package; in the repository, the root
+    Directory.Build.targets), where the runtime identifier is known even for a dotnet publish without -r (the SDK
+    infers it before this file is read), so settings can depend on the target. Each is set only if the project
+    has not set it, so an application overrides any of them in its project file.
+
+    The release settings themselves are in Fuju.ReleaseOptimisation.props, beside this file, imported at the end of
+    it as a whole. This file adds what that one does not set.
+
+    Adding a setting: one property per line, with its reason in a comment, and a Condition on the runtime identifier if it applies to one target only,
+    for example:
+      <IlcInstructionSet Condition="'$(IlcInstructionSet)' == '' and '$(RuntimeIdentifier)' == 'win-x64'">...</IlcInstructionSet>
+  -->
+
+  <PropertyGroup>
+    <!-- For tests (tests/Fuju.Packaging.Tests): the target these defaults saw. -->
+    <_FujuPublishRuntimeIdentifier>$(RuntimeIdentifier)</_FujuPublishRuntimeIdentifier>
+
+    <!-- Native AOT code generation optimises for speed rather than size: speed is preferred wherever the two trade off. -->
+    <OptimizationPreference Condition="'$(OptimizationPreference)' == ''">Speed</OptimizationPreference>
+  </PropertyGroup>
+
+  <!-- The release settings (LINQ compiled for speed, the x64 instruction-set baseline and its message), as a whole. -->
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.ReleaseOptimisation.props" />
+
+</Project>

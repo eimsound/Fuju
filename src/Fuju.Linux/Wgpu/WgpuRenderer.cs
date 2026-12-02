@@ -1,0 +1,1912 @@
+using System.Runtime.InteropServices;
+using Fuju.Graphics;
+using Fuju.Wgpu.Interop;
+using static Fuju.Wgpu.Interop.WebGpu;
+
+namespace Fuju.Wgpu;
+
+/// <summary>
+/// The wgpu implementation of <see cref="IRenderer"/>: Vulkan, with wgpu's GL back end where Vulkan cannot present.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A renderer either draws into a window surface that the platform layer gives it, or, when created with
+/// <see cref="CreateOffscreen()"/>, only into offscreen targets through <see cref="RenderToPixels"/>. It produces the
+/// same pixels as the Metal and Direct3D renderers: <c>shaders/wgsl/Fuju.wgsl</c> is a port of the Metal shaders. It
+/// depends on wgpu only, not on the Linux window systems, so that it can serve Android as well.
+/// </para>
+/// <para>
+/// Each frame copies the scene's arrays (quads, sprites, shadows, underlines, colour sprites, layer composites and the
+/// clip table) into buffers (or data textures, on devices whose vertex stage has no storage buffers) with
+/// <c>wgpuQueueWriteBuffer</c>, which copies the bytes at once and applies them in queue order, so a frame never waits
+/// for the previous one to finish reading. The arrays grow to the next power of two when a scene needs more and are
+/// reused otherwise, and the bind groups that refer to them are created only when they grow. The values of each pass
+/// (and of each composite and blur pass) take one slot of a per-frame uniform buffer, reached with dynamic offsets and
+/// written once before the frame is submitted. After warm-up a frame allocates no managed memory. Each texture carries
+/// its own bind group, made when the texture is created.
+/// </para>
+/// <para>
+/// Texture updates go through <c>wgpuQueueWriteTexture</c>, which copies the pixels when called and applies them in
+/// queue order: frames submitted earlier still see the old contents, every later frame sees the new ones. The smaller
+/// levels of a mipmapped texture are regenerated at the start of the next frame, one render pass per level with the
+/// downsampling shader (wgpu has no built-in mipmap generation).
+/// </para>
+/// <para>
+/// A scene without layers is drawn in one render pass. With layers, each layer is drawn first, from the last to the
+/// first, into a pooled texture covering its content, and then composited into its parent by its
+/// <see cref="LayerComposite"/>. A composite that blurs its backdrop ends the pass it is drawn in, blurs the region it
+/// needs from that pass's target (downsampled first for large blurs), and resumes the pass. A surface's images are not
+/// assumed to be readable, so a scene whose top level blurs a backdrop is drawn into an intermediate texture and copied
+/// to the surface. Offscreen targets are sized in steps of 64 pixels and released after some frames without use.
+/// </para>
+/// <para>All members must be called on the UI thread.</para>
+/// </remarks>
+public sealed unsafe partial class WgpuRenderer : IRenderer
+{
+    /// <summary>Strides of the instance arrays; equal to the C# struct sizes and the WGSL struct sizes.</summary>
+    internal const int QuadStride = 96;
+    internal const int MonoSpriteStride = 64;
+    internal const int ShadowStride = 112;
+    internal const int UnderlineStride = 64;
+    internal const int PolySpriteStride = 96;
+    internal const int CompositeStride = 80;
+    internal const int ClipStride = 32;
+
+    /// <summary>The stride of a primitive kind's array.</summary>
+    private static int Stride(int kind) => kind switch
+    {
+        (int)PrimitiveKind.Quad => QuadStride,
+        (int)PrimitiveKind.MonoSprite => MonoSpriteStride,
+        (int)PrimitiveKind.Shadow => ShadowStride,
+        (int)PrimitiveKind.Underline => UnderlineStride,
+        (int)PrimitiveKind.PolySprite => PolySpriteStride,
+        _ => CompositeStride,
+    };
+
+    /// <summary>Columns of the data textures; mirrors <c>texels_per_row</c> in Fuju.texels.wgsl.</summary>
+    internal const int TexelsPerRow = 2048;
+
+    /// <summary>The most taps of one blur pass; <c>max_blur_taps</c> in the shaders.</summary>
+    internal const int MaxBlurTaps = 32;
+
+    /// <summary>Smallest number of elements allocated for an instance array.</summary>
+    private const int MinimumElements = 256;
+
+    /// <summary>Smallest size of the per-frame uniform buffer.</summary>
+    private const int MinimumUniformBytes = 16 << 10;
+
+    /// <summary>Offscreen targets are sized up to a multiple of this, so that targets of similar sizes are reused.</summary>
+    private const int TargetGranularity = 64;
+
+    /// <summary>Frames an offscreen target may go unused before it is released.</summary>
+    private const uint TargetIdleFrames = 120;
+
+    /// <summary>The format of offscreen targets: the read-back order (RGBA), non-sRGB like every target.</summary>
+    internal const WGPUTextureFormat OffscreenFormat = WGPUTextureFormat.RGBA8Unorm;
+
+    /// <summary>The format of the pooled layer, blur and intermediate targets, whatever the surface's format.</summary>
+    internal const WGPUTextureFormat LayerFormat = WGPUTextureFormat.RGBA8Unorm;
+
+    // The window's last frame, which a partial frame draws over (a surface's images do not keep theirs), and the one
+    // RenderKeptToPixels keeps for tests.
+    private KeptFrame _frame;
+    private KeptFrame _keptOffscreen;
+
+    /// <summary>A frame kept across frames: a readable target of a size, and whether it holds the last frame drawn at it.</summary>
+    private struct KeptFrame
+    {
+        public WGPUTexture Texture;
+        public WGPUTextureView View;
+        public WGPUBindGroup Group;
+        public PixelSize Size;
+        public bool Valid;
+        public long Frame; // The number of the frame it holds (see FrameDamage); zero when not known.
+    }
+
+    private readonly WgpuContext _context;
+    private readonly bool _ownsContext;
+    private readonly bool _isWindowRenderer;
+    private WGPUSurface _surface;
+    private WGPUTextureFormat _surfaceFormat;
+    private WGPUPresentMode _presentMode;
+    private WGPUCompositeAlphaMode _alphaMode;
+    private bool _wantsTransparent;
+    private uint _offeredAlphaModes; // A bit per WGPUCompositeAlphaMode the surface offers.
+    private bool _configured;
+    private PixelSize _size;
+
+    private readonly InstanceArray[] _arrays = new InstanceArray[WgpuContext.KindCount];
+    private InstanceArray _clips;
+    private readonly WGPUBindGroup[] _kindGroups = new WGPUBindGroup[WgpuContext.KindCount];
+    private WGPUBindGroup _blurGroup;
+
+    private WGPUBuffer _uniformBuffer;
+    private nuint _uniformCapacity;
+    private byte* _uniformStaging;
+    private nuint _uniformUsed;
+
+    private TextureEntry[] _textures = new TextureEntry[16];
+    private int _textureCount = 1; // Entry zero is never used: TextureId zero is invalid.
+    private int[] _freeTextureIds = new int[16];
+    private int _freeTextureIdCount;
+    private int[] _dirtyMips = new int[8];
+    private int _dirtyMipCount;
+
+    private WGPUTexture _offscreenTarget;
+    private WGPUTextureView _offscreenView;
+    private WGPUBindGroup _offscreenGroup;
+    private WGPUBuffer _readback;
+    private PixelSize _offscreenSize;
+    private uint _readbackRowBytes;
+    private bool _disposed;
+
+    // Offscreen targets of layers and blurs, and per-layer state of the frame being encoded.
+    private PooledTarget[] _targets = new PooledTarget[8];
+    private int _targetCount;
+    private uint _frameNumber;
+    private PxRect[] _layerRects = new PxRect[4];
+    private int[] _layerTargets = new int[4];
+    private WGPUTexture _dummyTexture;
+    private WGPUTextureView _dummyView;
+    private WGPUBindGroup _dummyGroup;
+
+    /// <summary>One of the scene's arrays on the GPU: a storage buffer, or a data texture and its view.</summary>
+    private struct InstanceArray
+    {
+        public WGPUBuffer Buffer;
+        public WGPUTexture Texture;
+        public WGPUTextureView View;
+        public int Capacity;
+    }
+
+    private struct TextureEntry
+    {
+        public WGPUTexture Texture;
+        public WGPUTextureView View;
+        public WGPUBindGroup Group;
+        public int Width;
+        public int Height;
+        public TextureFormat Format;
+        public WGPUTextureFormat WgpuFormat;
+
+        /// <summary>One view per level, the render targets of mipmap generation; null without mipmaps.</summary>
+        public WGPUTextureView[]? LevelViews;
+
+        /// <summary>One bind group per level, the sources of mipmap generation; null without mipmaps.</summary>
+        public WGPUBindGroup[]? LevelGroups;
+
+        public bool MipsDirty;
+
+        /// <summary>A video texture's planes and their bind group of the conversion pass; null for other textures.</summary>
+        public WGPUTexture LumaTexture;
+        public WGPUTextureView LumaView;
+        public WGPUTexture ChromaTexture;
+        public WGPUTextureView ChromaView;
+        public WGPUBindGroup VideoGroup;
+
+        /// <summary>A video texture's conversion matrix (VideoColorimetry.ToRgbMatrix); null for other textures.</summary>
+        public float[]? VideoMatrix;
+
+        public bool VideoDirty;
+    }
+
+    private struct PooledTarget
+    {
+        public WGPUTexture Texture;
+        public WGPUTextureView View;
+        public WGPUBindGroup Group;
+        public int Width;
+        public int Height;
+        public uint LastUsed;
+        public bool InUse;
+    }
+
+    /// <summary>A rectangle of whole device pixels.</summary>
+    private readonly struct PxRect(int x, int y, int width, int height)
+    {
+        public int X { get; } = x;
+
+        public int Y { get; } = y;
+
+        public int Width { get; } = width;
+
+        public int Height { get; } = height;
+
+        public bool IsEmpty => Width <= 0 || Height <= 0;
+
+        /// <summary>The smallest rectangle of whole pixels covering a rectangle, limited to a sane range.</summary>
+        public static PxRect Cover(Rect rect)
+        {
+            if (rect.IsEmpty)
+                return default;
+            float left = MathF.Max(MathF.Floor(rect.X), -1e7f), top = MathF.Max(MathF.Floor(rect.Y), -1e7f);
+            float right = MathF.Min(MathF.Ceiling(rect.Right), 1e7f), bottom = MathF.Min(MathF.Ceiling(rect.Bottom), 1e7f);
+            return new PxRect((int)left, (int)top, (int)(right - left), (int)(bottom - top));
+        }
+
+        public PxRect Intersect(PxRect other)
+        {
+            int left = Math.Max(X, other.X), top = Math.Max(Y, other.Y);
+            int right = Math.Min(X + Width, other.X + other.Width), bottom = Math.Min(Y + Height, other.Y + other.Height);
+            return right > left && bottom > top ? new PxRect(left, top, right - left, bottom - top) : default;
+        }
+
+        public PxRect Inflate(int amount) => new(X - amount, Y - amount, Width + 2 * amount, Height + 2 * amount);
+    }
+
+    /// <summary>Matches <c>struct Uniforms</c> in the shaders.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Uniforms
+    {
+        public float ViewportWidth;
+        public float ViewportHeight;
+        public uint ClipCount;
+        public uint Reserved;
+        public float OriginX;
+        public float OriginY;
+        public float Reserved1;
+        public float Reserved2;
+    }
+
+    /// <summary>Matches <c>struct CompositeUniforms</c> in the shaders.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct CompositeUniforms
+    {
+        public float ContentX;
+        public float ContentY;
+        public float ContentWidth;
+        public float ContentHeight;
+        public float BackdropX;
+        public float BackdropY;
+        public float BackdropScale;
+        public float Reserved0;
+        public float BackdropWidth;
+        public float BackdropHeight;
+        public float Reserved1;
+        public float Reserved2;
+    }
+
+    /// <summary>Matches <c>struct BlurUniforms</c> in the shaders.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct BlurUniforms
+    {
+        public float SourceOffsetX;
+        public float SourceOffsetY;
+        public float SourceScaleX;
+        public float SourceScaleY;
+        public float InverseSourceWidth;
+        public float InverseSourceHeight;
+        public float DirectionX;
+        public float DirectionY;
+        public uint TapCount;
+        public uint Reserved0;
+        public uint Reserved1;
+        public uint Reserved2;
+
+        /// <summary><see cref="MaxBlurTaps"/> four-float taps: offset, weight and two unused values.</summary>
+        public fixed float Taps[MaxBlurTaps * 4];
+    }
+
+    private WgpuRenderer(WgpuContext context, bool ownsContext, WGPUSurface surface, PixelSize size, WGPUPresentMode presentMode)
+    {
+        _context = context;
+        _ownsContext = ownsContext;
+        _isWindowRenderer = !surface.IsNull;
+        _surface = surface;
+        _size = size;
+        _presentMode = presentMode;
+        _generation = context.Generation;
+
+        for (int kind = 0; kind < WgpuContext.KindCount; kind++)
+            Grow(ref _arrays[kind], MinimumElements, Stride(kind));
+        Grow(ref _clips, MinimumElements, ClipStride);
+        EnsureUniformCapacity(MinimumUniformBytes);
+        CreateBindGroups(allKinds: true, grownKinds: 0);
+        context.ThrowIfFailed("creating the renderer's buffers");
+
+        if (!surface.IsNull)
+            ChooseSurfaceFormat();
+    }
+
+    /// <summary>
+    /// Creates a renderer that draws into <paramref name="surface"/>, which it then owns, with
+    /// <paramref name="size"/> device pixels. The platform layer resizes it with <see cref="Resize"/>.
+    /// </summary>
+    /// <param name="context">The device to draw with.</param>
+    /// <param name="surface">The window's surface.</param>
+    /// <param name="size">Its size in device pixels.</param>
+    /// <param name="presentMode">The present mode, if the surface supports it (FIFO otherwise).</param>
+    /// <param name="transparent">
+    /// Whether the window system composites the surface with its alpha (popups, transparent windows): the surface is
+    /// configured with premultiplied alpha where it offers it, else it stays opaque. See <see cref="SetTransparent"/>.
+    /// </param>
+    internal static WgpuRenderer ForSurface(WgpuContext context, WGPUSurface surface, PixelSize size, WGPUPresentMode presentMode, bool transparent = false)
+    {
+        if (surface.IsNull)
+            throw new ArgumentException("A surface is required.", nameof(surface));
+        WgpuRenderer renderer = new(context, false, surface, size, presentMode);
+        if (transparent)
+            renderer.SetTransparent(true);
+        return renderer;
+    }
+
+    /// <summary>
+    /// Makes the window system composite the surface with its alpha (premultiplied, as every Fuju target is), or
+    /// opaquely. A surface that offers no premultiplied composition stays opaque; <see cref="IsTransparent"/> says which.
+    /// </summary>
+    internal void SetTransparent(bool transparent)
+    {
+        ThrowIfDisposed();
+        if (_surface.IsNull)
+            return;
+        _wantsTransparent = transparent;
+        WGPUCompositeAlphaMode mode = ChooseAlphaMode();
+        if (mode == _alphaMode)
+            return;
+        _alphaMode = mode;
+        if (_configured)
+            Configure();
+    }
+
+    /// <summary>Whether the surface is composited with its alpha (premultiplied).</summary>
+    internal bool IsTransparent => _alphaMode == WGPUCompositeAlphaMode.Premultiplied;
+
+    private bool Offers(WGPUCompositeAlphaMode mode) => (_offeredAlphaModes & (1u << (int)mode)) != 0;
+
+    private WGPUCompositeAlphaMode ChooseAlphaMode() =>
+        _wantsTransparent && Offers(WGPUCompositeAlphaMode.Premultiplied) ? WGPUCompositeAlphaMode.Premultiplied
+        : Offers(WGPUCompositeAlphaMode.Opaque) ? WGPUCompositeAlphaMode.Opaque
+        : WGPUCompositeAlphaMode.Auto;
+
+    /// <summary>
+    /// Creates a renderer without a surface, on a device of its own process-wide headless context (Vulkan, else GL).
+    /// Only <see cref="RenderToPixels"/> draws anything; <see cref="Render(Scene, Color)"/> throws. Useful for tests and for
+    /// rendering images.
+    /// </summary>
+    public static WgpuRenderer CreateOffscreen() => new(WgpuContext.Headless, false, default, default, WGPUPresentMode.Fifo);
+
+    /// <summary>Creates an offscreen renderer on a given context, for tests.</summary>
+    internal static WgpuRenderer CreateOffscreen(WgpuContext context) => new(context, false, default, default, WGPUPresentMode.Fifo);
+
+    /// <inheritdoc />
+    /// <remarks>The device's <c>maxTextureDimension2D</c>.</remarks>
+    public int MaxTextureSize => _context.MaxTextureSize;
+
+    /// <inheritdoc />
+    public bool SupportsMipmaps => true;
+
+    /// <summary>The context this renderer draws with.</summary>
+    internal WgpuContext Context => _context;
+
+    /// <summary>The surface size last passed to <see cref="Resize"/>, in device pixels.</summary>
+    internal PixelSize Size => _size;
+
+    /// <summary>The format the surface is configured with; Undefined for an offscreen renderer.</summary>
+    internal WGPUTextureFormat SurfaceFormat => _surfaceFormat;
+
+    /// <summary>The present mode the surface is configured with.</summary>
+    internal WGPUPresentMode PresentMode => _presentMode;
+
+    /// <summary>The capacity, in elements, of the quad array, for tests of growth and reuse.</summary>
+    internal int QuadCapacity => _arrays[(int)PrimitiveKind.Quad].Capacity;
+
+    /// <summary>The quad buffer (or data texture) itself, for tests of reuse.</summary>
+    internal nint QuadArrayHandle
+    {
+        get
+        {
+            ref InstanceArray quads = ref _arrays[(int)PrimitiveKind.Quad];
+            return quads.Buffer.IsNull ? quads.Texture.Handle : quads.Buffer.Handle;
+        }
+    }
+
+    /// <summary>The number of pooled offscreen targets, for tests.</summary>
+    internal int PooledTargetCount => _targetCount;
+
+    /// <summary>
+    /// For tests: makes <see cref="RenderToPixels"/> treat its target as unreadable, as a surface's image is, so that a
+    /// scene whose top level blurs a backdrop takes the path of <see cref="Render(Scene, Color)"/>: an intermediate texture copied to
+    /// the target.
+    /// </summary>
+    internal bool TreatOffscreenTargetAsUnreadable { get; set; }
+
+    /// <summary>How many frames <see cref="Render(Scene, Color)"/> skipped because the surface had no image to give.</summary>
+    internal int SkippedFrames { get; private set; }
+
+    /// <summary>How many images <see cref="Render(Scene, Color)"/> has presented; the platform layer compares it around a frame.</summary>
+    internal long Presents { get; private set; }
+
+    /// <inheritdoc />
+    /// <remarks>Reconfigures the surface. A size with no area is remembered; nothing is drawn while it lasts.</remarks>
+    public void Resize(PixelSize size)
+    {
+        ThrowIfDisposed();
+        if (size.Width < 0 || size.Height < 0)
+            throw new ArgumentOutOfRangeException(nameof(size));
+        if (size == _size && (_configured || _surface.IsNull))
+            return;
+        _size = size;
+        if (!_surface.IsNull)
+            Configure();
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Does nothing while the surface has no area. Acquires the surface's next image (reconfiguring the surface once
+    /// when wgpu reports it outdated or lost), draws and presents. A frame for which the surface gives no image (a
+    /// timeout) is skipped.
+    /// </remarks>
+    public void Render(Scene scene, Color clear) => Present(scene, clear, default, 0);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Draws only inside the damage, in the frame the renderer keeps (each rectangle confined by a scissor rectangle, in
+    /// the coordinates of a whole frame, so that the pixels are exactly those of one), then copies the kept frame to the
+    /// surface's image. Draws everything if no frame is kept at the surface's size. An empty region does nothing.
+    /// </remarks>
+    public void Render(Scene scene, Color clear, FrameDamage damage)
+    {
+        if (damage.Frame != 0 && damage.Frame == _frame.Frame)
+            return; // The window shows this frame already.
+        if (_frame.Frame > 0 && damage.TryGetSince(_frame.Frame, out ReadOnlySpan<PixelRect> rects) && !rects.IsEmpty)
+            Present(scene, clear, rects, damage.Frame);
+        else
+            Present(scene, clear, default, damage.Frame);
+    }
+
+    /// <summary>The number of frames drawn only inside their damage, for tests.</summary>
+    internal int PartialFrames { get; private set; }
+
+    private void Present(Scene scene, Color clear, ReadOnlySpan<PixelRect> damage, long frame)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ThrowIfDisposed();
+        if (!_isWindowRenderer)
+            throw new InvalidOperationException("This renderer has no surface; use RenderToPixels.");
+        if (_surface.IsNull)
+            return; // The window is gone.
+        EnsureDevice();
+        if (TakeMoved())
+            return; // The textures came back empty: the reset asks the core for a frame that writes them again.
+        _context.ThrowIfFailed("drawing a frame");
+        if (_size.Width <= 0 || _size.Height <= 0)
+            return;
+        if (!_configured)
+            Configure();
+
+        WGPUSurfaceTexture surfaceTexture = default;
+        wgpuSurfaceGetCurrentTexture(_surface, &surfaceTexture);
+        if (surfaceTexture.Status is WGPUSurfaceGetCurrentTextureStatus.Outdated or WGPUSurfaceGetCurrentTextureStatus.Lost)
+        {
+            if (!surfaceTexture.Texture.IsNull)
+                wgpuTextureRelease(surfaceTexture.Texture);
+            Configure();
+            surfaceTexture = default;
+            wgpuSurfaceGetCurrentTexture(_surface, &surfaceTexture);
+        }
+        if (surfaceTexture.Status is not (WGPUSurfaceGetCurrentTextureStatus.SuccessOptimal or WGPUSurfaceGetCurrentTextureStatus.SuccessSuboptimal))
+        {
+            if (!surfaceTexture.Texture.IsNull)
+                wgpuTextureRelease(surfaceTexture.Texture);
+            if (_context.IsLost)
+            {
+                EnsureDevice(); // Lost while acquiring: the frame is dropped and the reset reported.
+                _movedSinceFrame = false;
+                return;
+            }
+
+            _context.ThrowIfFailed("acquiring the surface's image");
+            if (surfaceTexture.Status == WGPUSurfaceGetCurrentTextureStatus.Error)
+                throw new InvalidOperationException("The window's surface reported an error and gave no image to draw into.");
+            SkippedFrames++;
+            return; // The kept frame keeps the number of the frame it holds: the next draws all that changed since.
+        }
+
+        WGPUTextureView view = wgpuTextureCreateView(surfaceTexture.Texture, null);
+        try
+        {
+            // Drawn into the kept frame, which the shaders can read (a backdrop blur at the top level) and which keeps
+            // what a partial frame does not draw; then copied to the image.
+            DrawFrame(ref _frame, _size, scene, clear, damage, default, view);
+            _frame.Frame = _frame.Valid ? frame : 0;
+            wgpuSurfacePresent(_surface);
+            Presents++;
+        }
+        finally
+        {
+            wgpuTextureViewRelease(view);
+            wgpuTextureRelease(surfaceTexture.Texture);
+        }
+        if (surfaceTexture.Status == WGPUSurfaceGetCurrentTextureStatus.SuccessSuboptimal)
+            Configure();
+        if (_context.IsLost)
+        {
+            EnsureDevice(); // Lost while drawing: the frame is dropped and the reset reported.
+            _movedSinceFrame = false;
+            return;
+        }
+
+        _context.ThrowIfFailed("drawing a frame");
+    }
+
+    /// <summary>
+    /// Draws a frame into a kept frame (whole, or with <paramref name="damage"/> only those rectangles if it holds the
+    /// last frame at this size) and copies it to <paramref name="present"/> or to the read-back buffer. Creates the kept
+    /// frame at the size if needed.
+    /// </summary>
+    private void DrawFrame(ref KeptFrame kept, PixelSize size, Scene scene, Color clear, ReadOnlySpan<PixelRect> damage, ReadbackCopy copy, WGPUTextureView present)
+    {
+        EnsureKept(ref kept, size);
+        bool partial = kept.Valid && !damage.IsEmpty;
+        kept.Valid = false;
+        if (copy.Source != null)
+            copy.Source->Texture = kept.Texture;
+        DrawScene(kept.View, LayerFormat, kept.Group, size, scene, clear, copy, partial ? damage : default, present, kept.Group);
+        kept.Valid = !_context.IsLost;
+        if (partial)
+            PartialFrames++;
+    }
+
+    private void EnsureKept(ref KeptFrame kept, PixelSize size)
+    {
+        if (!kept.Texture.IsNull && kept.Size == size)
+            return;
+        ReleaseKept(ref kept);
+        WGPUTextureDescriptor descriptor = default;
+        descriptor.Usage = WGPUTextureUsage.RenderAttachment | WGPUTextureUsage.CopySrc | WGPUTextureUsage.TextureBinding;
+        descriptor.Dimension = WGPUTextureDimension.D2;
+        descriptor.Size = new WGPUExtent3D { Width = (uint)size.Width, Height = (uint)size.Height, DepthOrArrayLayers = 1 };
+        descriptor.Format = LayerFormat;
+        descriptor.MipLevelCount = 1;
+        descriptor.SampleCount = 1;
+        kept.Texture = wgpuDeviceCreateTexture(_context.Device, &descriptor);
+        kept.View = wgpuTextureCreateView(kept.Texture, null);
+        kept.Group = CreateTextureGroup(kept.View);
+        kept.Size = size;
+        kept.Valid = false;
+        _context.ThrowIfFailed("creating the kept frame");
+    }
+
+    private static void ReleaseKept(ref KeptFrame kept)
+    {
+        ReleaseGroup(ref kept.Group);
+        if (!kept.View.IsNull)
+            wgpuTextureViewRelease(kept.View);
+        if (!kept.Texture.IsNull)
+            wgpuTextureRelease(kept.Texture);
+        kept = default;
+    }
+
+    /// <summary>
+    /// Draws a frame into an offscreen texture kept across calls, as a window's frames are kept: whole, or only inside
+    /// <paramref name="damage"/> over the last frame drawn here at this size; then reads it back. For tests that hold a
+    /// partial frame to a full one.
+    /// </summary>
+    internal void RenderKeptToPixels(Scene scene, PixelSize size, Color clear, ReadOnlySpan<PixelRect> damage, Span<byte> rgba)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ThrowIfDisposed();
+        if (size.Width <= 0 || size.Height <= 0 || size.Width > MaxTextureSize || size.Height > MaxTextureSize)
+            throw new ArgumentOutOfRangeException(nameof(size));
+        if (rgba.Length < (long)size.Width * size.Height * 4)
+            throw new ArgumentException("The pixel buffer is smaller than width * height * 4 bytes.", nameof(rgba));
+        EnsureDevice();
+        _context.ThrowIfFailed("rendering offscreen");
+        EnsureOffscreenTarget(size); // For its read-back buffer.
+        WGPUTexelCopyTextureInfo source = default;
+        source.Aspect = WGPUTextureAspect.All;
+        WGPUTexelCopyBufferInfo destination = default;
+        destination.Buffer = _readback;
+        destination.Layout.BytesPerRow = _readbackRowBytes;
+        destination.Layout.RowsPerImage = (uint)size.Height;
+        WGPUExtent3D extent = new() { Width = (uint)size.Width, Height = (uint)size.Height, DepthOrArrayLayers = 1 };
+        ReadbackCopy copy = new() { Source = &source, Destination = &destination, Extent = &extent };
+        DrawFrame(ref _keptOffscreen, size, scene, clear, damage, copy, default);
+        ReadBack(size, rgba);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Uses the same pipelines as <see cref="Render(Scene, Color)"/> on an RGBA8Unorm target, copies it to a buffer and maps it. The
+    /// values are the target's contents, so alpha is premultiplied. The target is also readable by the shaders, so a
+    /// backdrop blur at the top level reads it directly. Waits for the GPU to finish.
+    /// </remarks>
+    public void RenderToPixels(Scene scene, PixelSize size, Color clear, Span<byte> rgba)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ThrowIfDisposed();
+        if (size.Width <= 0 || size.Height <= 0 || size.Width > MaxTextureSize || size.Height > MaxTextureSize)
+            throw new ArgumentOutOfRangeException(nameof(size));
+        long byteCount = (long)size.Width * size.Height * 4;
+        if (rgba.Length < byteCount)
+            throw new ArgumentException("The pixel buffer is smaller than width * height * 4 bytes.", nameof(rgba));
+        EnsureDevice();
+        _context.ThrowIfFailed("rendering offscreen");
+
+        EnsureOffscreenTarget(size);
+        WGPUTexelCopyTextureInfo source = default;
+        source.Texture = _offscreenTarget;
+        source.Aspect = WGPUTextureAspect.All;
+        WGPUTexelCopyBufferInfo destination = default;
+        destination.Buffer = _readback;
+        destination.Layout.BytesPerRow = _readbackRowBytes;
+        destination.Layout.RowsPerImage = (uint)size.Height;
+        WGPUExtent3D extent = new() { Width = (uint)size.Width, Height = (uint)size.Height, DepthOrArrayLayers = 1 };
+        ReadbackCopy copy = new() { Source = &source, Destination = &destination, Extent = &extent };
+        DrawScene(_offscreenView, OffscreenFormat, TreatOffscreenTargetAsUnreadable ? default : _offscreenGroup, size, scene, clear, copy);
+        ReadBack(size, rgba);
+    }
+
+    /// <summary>Maps the read-back buffer, once the copy into it has run, and copies its rows out.</summary>
+    private void ReadBack(PixelSize size, Span<byte> rgba)
+    {
+        MapResult result = default;
+        WGPUBufferMapCallbackInfo callback = default;
+        callback.Mode = WGPUCallbackMode.AllowProcessEvents;
+        callback.Callback = &OnMapped;
+        callback.Userdata1 = &result;
+        nuint mappedBytes = (nuint)_readbackRowBytes * (nuint)size.Height;
+        wgpuBufferMapAsync(_readback, WGPUMapMode.Read, 0, mappedBytes, callback);
+        while (Volatile.Read(ref result.Done) == 0)
+        {
+            wgpuDevicePoll(_context.Device, 1, null);
+            wgpuInstanceProcessEvents(_context.Instance);
+            if (_context.IsLost)
+                break;
+        }
+        _context.ThrowIfFailed("reading the offscreen target back");
+        if (result.Status != WGPUMapAsyncStatus.Success)
+            throw new InvalidOperationException("Mapping the read-back buffer failed (status " + ((uint)result.Status).ToString() + ").");
+
+        try
+        {
+            byte* mapped = (byte*)wgpuBufferGetConstMappedRange(_readback, 0, mappedBytes);
+            int rowBytes = size.Width * 4;
+            for (int y = 0; y < size.Height; y++)
+                new ReadOnlySpan<byte>(mapped + (nuint)y * _readbackRowBytes, rowBytes).CopyTo(rgba.Slice(y * rowBytes, rowBytes));
+        }
+        finally
+        {
+            wgpuBufferUnmap(_readback);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <see cref="TextureFormat.Alpha8"/> is <c>R8Unorm</c>; <see cref="TextureFormat.Rgba8"/> and
+    /// <see cref="TextureFormat.Rgba8Premultiplied"/> are <c>RGBA8Unorm</c>. Their contents are written only through
+    /// <see cref="UpdateTexture"/>.
+    /// </remarks>
+    public TextureId CreateTexture(PixelSize size, TextureFormat format) => CreateTexture(size, format, mipmapped: false);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// A mipmapped texture can also be a render target: its smaller levels are generated on the GPU with the
+    /// downsampling shader, a 2 x 2 box filter per level, at the start of the first frame after its updates.
+    /// </remarks>
+    public TextureId CreateTexture(PixelSize size, TextureFormat format, bool mipmapped)
+    {
+        ThrowIfDisposed();
+        EnsureDevice();
+        if (size.Width <= 0 || size.Height <= 0 || size.Width > MaxTextureSize || size.Height > MaxTextureSize)
+            throw new ArgumentOutOfRangeException(nameof(size), "Texture dimensions must be between 1 and MaxTextureSize.");
+        WGPUTextureFormat wgpuFormat = format switch
+        {
+            TextureFormat.Alpha8 => WGPUTextureFormat.R8Unorm,
+            TextureFormat.Rgba8 or TextureFormat.Rgba8Premultiplied => WGPUTextureFormat.RGBA8Unorm,
+            _ => throw new ArgumentOutOfRangeException(nameof(format)),
+        };
+
+        TextureEntry entry = new()
+        {
+            Width = size.Width,
+            Height = size.Height,
+            Format = format,
+            WgpuFormat = wgpuFormat,
+        };
+        CreateTextureObjects(ref entry, mipmapped);
+        _context.ThrowIfFailed("creating a texture");
+
+        int id;
+        if (_freeTextureIdCount > 0)
+        {
+            id = _freeTextureIds[--_freeTextureIdCount];
+        }
+        else
+        {
+            if (_textureCount == _textures.Length)
+                Array.Resize(ref _textures, _textures.Length * 2);
+            id = _textureCount++;
+        }
+
+        _textures[id] = entry;
+        return new TextureId((uint)id);
+    }
+
+    /// <summary>Makes a texture's objects on the current device: the texture, its view and bind group, and its levels'.</summary>
+    private void CreateTextureObjects(ref TextureEntry entry, bool mipmapped)
+    {
+        var size = new PixelSize(entry.Width, entry.Height);
+        WGPUTextureFormat wgpuFormat = entry.WgpuFormat;
+        int levels = mipmapped ? 32 - System.Numerics.BitOperations.LeadingZeroCount((uint)Math.Max(size.Width, size.Height)) : 1;
+        WGPUTextureDescriptor descriptor = default;
+        descriptor.Usage = WGPUTextureUsage.TextureBinding | WGPUTextureUsage.CopyDst | (mipmapped ? WGPUTextureUsage.RenderAttachment : 0);
+        descriptor.Dimension = WGPUTextureDimension.D2;
+        descriptor.Size = new WGPUExtent3D { Width = (uint)size.Width, Height = (uint)size.Height, DepthOrArrayLayers = 1 };
+        descriptor.Format = wgpuFormat;
+        descriptor.MipLevelCount = (uint)levels;
+        descriptor.SampleCount = 1;
+        WGPUTexture texture = wgpuDeviceCreateTexture(_context.Device, &descriptor);
+        WGPUTextureView view = wgpuTextureCreateView(texture, null);
+        entry.Texture = texture;
+        entry.View = view;
+        entry.Group = CreateTextureGroup(view);
+        entry.MipsDirty = false;
+
+        if (mipmapped)
+        {
+            entry.LevelViews = new WGPUTextureView[levels];
+            entry.LevelGroups = new WGPUBindGroup[levels];
+            for (int level = 0; level < levels; level++)
+            {
+                WGPUTextureViewDescriptor levelView = default;
+                levelView.Format = wgpuFormat;
+                levelView.Dimension = WGPUTextureViewDimension.D2;
+                levelView.BaseMipLevel = (uint)level;
+                levelView.MipLevelCount = 1;
+                levelView.BaseArrayLayer = 0;
+                levelView.ArrayLayerCount = 1;
+                levelView.Aspect = WGPUTextureAspect.All;
+                entry.LevelViews[level] = wgpuTextureCreateView(texture, &levelView);
+                entry.LevelGroups[level] = CreateTextureGroup(entry.LevelViews[level]);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The pixels are copied before this method returns. The GPU applies the update after every frame already
+    /// submitted and before every frame submitted later, so an update can never race with a frame in flight. The smaller
+    /// levels of a mipmapped texture follow at the start of the next frame.
+    /// </remarks>
+    public void UpdateTexture(TextureId texture, int x, int y, int width, int height, ReadOnlySpan<byte> pixels)
+    {
+        ThrowIfDisposed();
+        EnsureDevice();
+        ref TextureEntry entry = ref GetTexture(texture);
+        if (x < 0 || y < 0 || width < 0 || height < 0 || x + width > entry.Width || y + height > entry.Height)
+            throw new ArgumentOutOfRangeException(nameof(width), "The rectangle does not lie inside the texture.");
+        if (width == 0 || height == 0)
+            return;
+
+        int bytesPerPixel = entry.Format == TextureFormat.Alpha8 ? 1 : 4;
+        int rowBytes = width * bytesPerPixel;
+        if (pixels.Length < (long)rowBytes * height)
+            throw new ArgumentException("The pixel data is smaller than width * height texels.", nameof(pixels));
+
+        WGPUTexelCopyTextureInfo destination = default;
+        destination.Texture = entry.Texture;
+        destination.Origin = new WGPUOrigin3D { X = (uint)x, Y = (uint)y };
+        destination.Aspect = WGPUTextureAspect.All;
+        WGPUTexelCopyBufferLayout layout = new() { BytesPerRow = (uint)rowBytes, RowsPerImage = (uint)height };
+        WGPUExtent3D extent = new() { Width = (uint)width, Height = (uint)height, DepthOrArrayLayers = 1 };
+        fixed (byte* data = pixels)
+            wgpuQueueWriteTexture(_context.Queue, &destination, data, (nuint)rowBytes * (nuint)height, &layout, &extent);
+        _context.ThrowIfFailed("updating a texture");
+
+        if (entry.LevelViews is not null && !entry.MipsDirty)
+        {
+            entry.MipsDirty = true;
+            if (_dirtyMipCount == _dirtyMips.Length)
+                Array.Resize(ref _dirtyMips, _dirtyMips.Length * 2);
+            _dirtyMips[_dirtyMipCount++] = (int)texture.Value;
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>wgpu keeps the texture alive until the GPU no longer needs it.</remarks>
+    public void DestroyTexture(TextureId texture)
+    {
+        ThrowIfDisposed();
+        ref TextureEntry entry = ref GetTexture(texture);
+        ReleaseTexture(ref entry);
+
+        if (_freeTextureIdCount == _freeTextureIds.Length)
+            Array.Resize(ref _freeTextureIds, _freeTextureIds.Length * 2);
+        _freeTextureIds[_freeTextureIdCount++] = (int)texture.Value;
+    }
+
+    /// <summary>
+    /// Releases the surface ahead of the window it presents to. Called by the platform layer before it destroys the
+    /// window; afterwards <see cref="Render(Scene, Color)"/> does nothing, and textures stay usable.
+    /// </summary>
+    internal void ReleaseSurface()
+    {
+        if (_surface.IsNull)
+            return;
+        if (_configured)
+            wgpuSurfaceUnconfigure(_surface);
+        _configured = false;
+        wgpuSurfaceRelease(_surface);
+        _surface = default;
+    }
+
+    /// <summary>
+    /// Presents to a new surface for the same window, after <see cref="ReleaseSurface"/> (a Wayland window shown again
+    /// after it was unmapped). The surface is configured at the current size; what it shows is drawn by the next frame,
+    /// which the platform asks the core to paint in full.
+    /// </summary>
+    internal void AttachSurface(WGPUSurface surface)
+    {
+        ThrowIfDisposed();
+        ReleaseSurface();
+        _surface = surface;
+        Configure();
+    }
+
+    /// <summary>Releases every wgpu object this renderer owns, including its surface.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        ReleaseSurface();
+        for (int kind = 0; kind < WgpuContext.KindCount; kind++)
+        {
+            ReleaseGroup(ref _kindGroups[kind]);
+            ReleaseArray(ref _arrays[kind]);
+        }
+        ReleaseGroup(ref _blurGroup);
+        ReleaseArray(ref _clips);
+        if (!_uniformBuffer.IsNull)
+            wgpuBufferRelease(_uniformBuffer);
+        _uniformBuffer = default;
+        NativeMemory.Free(_uniformStaging);
+        _uniformStaging = null;
+        for (int i = 1; i < _textureCount; i++)
+            ReleaseTexture(ref _textures[i]);
+        _textures = [];
+        for (int i = 0; i < _targetCount; i++)
+            ReleaseTarget(ref _targets[i]);
+        _targetCount = 0;
+        ReleaseGroup(ref _dummyGroup);
+        if (!_dummyView.IsNull)
+            wgpuTextureViewRelease(_dummyView);
+        if (!_dummyTexture.IsNull)
+            wgpuTextureRelease(_dummyTexture);
+        _dummyView = default;
+        _dummyTexture = default;
+        ReleaseOffscreenTarget();
+        ReleaseKept(ref _frame);
+        ReleaseKept(ref _keptOffscreen);
+        if (_ownsContext)
+            _context.Dispose();
+    }
+
+    // ---- Drawing ----
+
+    /// <summary>A copy of the target into the read-back buffer, encoded after the passes.</summary>
+    private struct ReadbackCopy
+    {
+        public WGPUTexelCopyTextureInfo* Source;
+        public WGPUTexelCopyBufferInfo* Destination;
+        public WGPUExtent3D* Extent;
+    }
+
+    /// <summary>
+    /// Uploads the scene and submits one command buffer that regenerates pending mipmaps and draws the scene into
+    /// <paramref name="target"/>. <paramref name="targetGroup"/> is the target's bind group when the shaders can read
+    /// it, and null otherwise (a surface's image).
+    /// </summary>
+    private void DrawScene(WGPUTextureView target, WGPUTextureFormat format, WGPUBindGroup targetGroup, PixelSize size, Scene scene, Color clear, ReadbackCopy copy,
+        ReadOnlySpan<PixelRect> damage = default, WGPUTextureView present = default, WGPUBindGroup presentSource = default)
+    {
+        UploadScene(scene);
+        EnsureUniformCapacity(UniformBound(scene, damage.Length));
+        _uniformUsed = 0;
+
+        WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(_context.Device, null);
+        EncodeMipmaps(encoder);
+        EncodeVideoConversions(encoder);
+        EncodeScene(encoder, target, format, targetGroup, size, scene, clear, damage);
+        if (!present.IsNull)
+        {
+            // The frame drawn, copied to the surface's image: the downsampling shader with scale one and one tap.
+            BlurUniforms copyUniforms = default;
+            copyUniforms.SourceScaleX = copyUniforms.SourceScaleY = 1;
+            copyUniforms.InverseSourceWidth = 1f / size.Width;
+            copyUniforms.InverseSourceHeight = 1f / size.Height;
+            copyUniforms.TapCount = 1;
+            EncodeFullscreen(encoder, present, _surfaceFormat, WgpuPipeline.Downsample, ref copyUniforms, presentSource);
+        }
+
+        // Every slot of this frame lands before the frame runs; frames submitted earlier have read theirs already.
+        if (_uniformUsed > 0)
+            wgpuQueueWriteBuffer(_context.Queue, _uniformBuffer, 0, _uniformStaging, _uniformUsed);
+        if (copy.Source != null)
+            wgpuCommandEncoderCopyTextureToBuffer(encoder, copy.Source, copy.Destination, copy.Extent);
+        WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, null);
+        wgpuQueueSubmit(_context.Queue, 1, &commands);
+        wgpuCommandBufferRelease(commands);
+        wgpuCommandEncoderRelease(encoder);
+    }
+
+    /// <summary>
+    /// Encodes the scene: one pass over the target without layers; otherwise every layer into its own texture first,
+    /// from the last to the first, then layer zero into the target (through an intermediate texture when layer zero
+    /// blurs a backdrop and the target cannot be read).
+    /// </summary>
+    private void EncodeScene(WGPUCommandEncoder encoder, WGPUTextureView target, WGPUTextureFormat format, WGPUBindGroup targetGroup, PixelSize size, Scene scene, Color clear,
+        ReadOnlySpan<PixelRect> damage)
+    {
+        ReadOnlySpan<LayerInfo> layers = scene.Layers;
+        var surface = new PxRect(0, 0, size.Width, size.Height);
+        WGPUColor clearColor = new() { R = clear.R * clear.A, G = clear.G * clear.A, B = clear.B * clear.A, A = clear.A };
+        bool layered = layers.Length > 1;
+        if (!layered && damage.IsEmpty)
+        {
+            EncodePass(encoder, target, format, targetGroup, surface, size.Width, size.Height, 0, scene.Batches.Length, clearColor, scene, layered: false);
+            return;
+        }
+
+        _frameNumber++;
+        if (layered)
+            EncodeLayers(encoder, surface, scene);
+        int batchStart = layered ? layers[0].BatchStart : 0;
+        int batchCount = layered ? layers[0].BatchCount : scene.Batches.Length;
+
+        if (!damage.IsEmpty)
+        {
+            EncodeDamage(encoder, target, format, targetGroup, surface, batchStart, batchCount, clearColor, damage, scene, layered);
+        }
+        else if (layers[0].HasBackdrop && targetGroup.IsNull)
+        {
+            int index = AcquireTarget(size.Width, size.Height);
+            PooledTarget root = _targets[index];
+            EncodePass(encoder, root.View, LayerFormat, root.Group, surface, root.Width, root.Height,
+                batchStart, batchCount, clearColor, scene, layered: true);
+            BlurUniforms copy = default;
+            copy.SourceScaleX = copy.SourceScaleY = 1;
+            copy.InverseSourceWidth = 1f / root.Width;
+            copy.InverseSourceHeight = 1f / root.Height;
+            copy.TapCount = 1;
+            EncodeFullscreen(encoder, target, format, WgpuPipeline.Downsample, ref copy, root.Group);
+        }
+        else
+        {
+            EncodePass(encoder, target, format, targetGroup, surface, size.Width, size.Height,
+                batchStart, batchCount, clearColor, scene, layered: true);
+        }
+
+        ReleaseTargets();
+    }
+
+    /// <summary>
+    /// Encodes every layer but layer zero into a pooled texture of its own: each covers its content, within what its
+    /// composite can show of it and within the texture of the layer it is composited into; from the last to the first.
+    /// </summary>
+    private void EncodeLayers(WGPUCommandEncoder encoder, PxRect surface, Scene scene)
+    {
+        ReadOnlySpan<LayerInfo> layers = scene.Layers;
+        int count = layers.Length;
+        if (_layerRects.Length < count)
+        {
+            _layerRects = new PxRect[Math.Max(count, _layerRects.Length * 2)];
+            _layerTargets = new int[_layerRects.Length];
+        }
+
+        ReadOnlySpan<LayerComposite> composites = scene.LayerComposites;
+        ReadOnlySpan<ClipRect> clips = scene.Clips;
+        _layerRects[0] = surface;
+        _layerTargets[0] = -1;
+        for (int l = 1; l < count; l++)
+        {
+            LayerInfo info = layers[l];
+            PxRect rect = default;
+            if (info.Composite >= 0 && info.Composite < composites.Length && (uint)info.Parent < (uint)l && !_layerRects[info.Parent].IsEmpty)
+            {
+                ref readonly LayerComposite composite = ref composites[info.Composite];
+                Rect clipBounds = composite.Clip < (uint)clips.Length ? clips[(int)composite.Clip].Bounds : clips[0].Bounds;
+                rect = PxRect.Cover(composite.ContentBounds)
+                    .Intersect(PxRect.Cover(composite.Bounds))
+                    .Intersect(PxRect.Cover(clipBounds))
+                    .Intersect(_layerRects[info.Parent]);
+            }
+
+            _layerRects[l] = rect;
+            _layerTargets[l] = -1;
+        }
+
+        for (int l = count - 1; l >= 1; l--)
+        {
+            PxRect rect = _layerRects[l];
+            if (rect.IsEmpty)
+                continue;
+            int index = AcquireTarget(rect.Width, rect.Height);
+            _layerTargets[l] = index;
+            PooledTarget texture = _targets[index];
+            EncodePass(encoder, texture.View, LayerFormat, texture.Group, rect, texture.Width, texture.Height,
+                layers[l].BatchStart, layers[l].BatchCount, default, scene, layered: true);
+        }
+    }
+
+    /// <summary>
+    /// Encodes layer zero only inside the damage, in place, in one pass that keeps what the target holds: for each
+    /// rectangle, a scissor rectangle, the clear colour filled without blending (the fill pipeline, whose colour is the
+    /// first tap of its BlurUniforms), and every batch. A backdrop blur drawn in a rectangle reads only inside it (the core
+    /// puts all a blur reads in the rectangle that draws it).
+    /// </summary>
+    private void EncodeDamage(WGPUCommandEncoder encoder, WGPUTextureView target, WGPUTextureFormat format, WGPUBindGroup targetGroup,
+        PxRect surface, int batchStart, int batchCount, WGPUColor clear, ReadOnlySpan<PixelRect> damage, Scene scene, bool layered)
+    {
+        Uniforms uniforms = new()
+        {
+            ViewportWidth = surface.Width,
+            ViewportHeight = surface.Height,
+            ClipCount = (uint)scene.Clips.Length,
+        };
+        uint uniformOffset = PushUniforms(&uniforms, (uint)sizeof(Uniforms));
+        BlurUniforms fill = default;
+        fill.Taps[0] = (float)clear.R;
+        fill.Taps[1] = (float)clear.G;
+        fill.Taps[2] = (float)clear.B;
+        fill.Taps[3] = (float)clear.A;
+        uint fillOffset = PushUniforms(&fill, (uint)sizeof(BlurUniforms));
+        WGPURenderPassEncoder pass = BeginPass(encoder, target, WGPULoadOp.Load, default);
+        for (int i = 0; i < damage.Length; i++)
+        {
+            PxRect rect = new PxRect(damage[i].X, damage[i].Y, damage[i].Width, damage[i].Height).Intersect(surface);
+            if (rect.IsEmpty)
+                continue;
+            SetScissor(pass, rect);
+            wgpuRenderPassEncoderSetPipeline(pass, _context.GetPipeline(format, WgpuPipeline.Fill));
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, _blurGroup, 1, &fillOffset);
+            wgpuRenderPassEncoderSetBindGroup(pass, 1, DummyGroup(), 0, null);
+            wgpuRenderPassEncoderDraw(pass, 4, 1, 0, 0);
+            if (batchCount > 0)
+                pass = EncodeBatches(encoder, pass, target, format, targetGroup, surface, surface.Width, surface.Height, uniformOffset,
+                    batchStart, batchCount, scene, layered, rect);
+        }
+
+        EndPass(pass);
+    }
+
+    private static void SetScissor(WGPURenderPassEncoder pass, PxRect rect) =>
+        wgpuRenderPassEncoderSetScissorRect(pass, (uint)rect.X, (uint)rect.Y, (uint)rect.Width, (uint)rect.Height);
+
+    /// <summary>
+    /// Encodes the batches of one layer into a target that covers <paramref name="rect"/> of the window and is
+    /// <paramref name="width"/> by <paramref name="height"/> texels.
+    /// </summary>
+    private void EncodePass(WGPUCommandEncoder encoder, WGPUTextureView target, WGPUTextureFormat format, WGPUBindGroup targetGroup,
+        PxRect rect, int width, int height, int batchStart, int batchCount, WGPUColor clear, Scene scene, bool layered)
+    {
+        Uniforms uniforms = new()
+        {
+            ViewportWidth = width,
+            ViewportHeight = height,
+            ClipCount = (uint)scene.Clips.Length,
+            OriginX = rect.X,
+            OriginY = rect.Y,
+        };
+        uint uniformOffset = PushUniforms(&uniforms, (uint)sizeof(Uniforms));
+        WGPURenderPassEncoder pass = BeginPass(encoder, target, WGPULoadOp.Clear, clear);
+        pass = EncodeBatches(encoder, pass, target, format, targetGroup, rect, width, height, uniformOffset, batchStart, batchCount, scene, layered, default);
+        EndPass(pass);
+    }
+
+    /// <summary>
+    /// Encodes batches into an open pass, confined to <paramref name="scissor"/> if it is not empty. Returns the pass to
+    /// continue with: a backdrop blur ends the pass and starts it again.
+    /// </summary>
+    private WGPURenderPassEncoder EncodeBatches(WGPUCommandEncoder encoder, WGPURenderPassEncoder pass, WGPUTextureView target, WGPUTextureFormat format,
+        WGPUBindGroup targetGroup, PxRect rect, int width, int height, uint uniformOffset, int batchStart, int batchCount, Scene scene, bool layered, PxRect scissor)
+    {
+        ReadOnlySpan<Batch> batches = scene.Batches;
+        int boundKind = -1;
+        nint boundTexture = 0;
+        for (int i = batchStart; i < batchStart + batchCount; i++)
+        {
+            Batch batch = batches[i];
+            if (batch.Count <= 0)
+                continue;
+
+            WGPUBindGroup texture = default;
+            switch (batch.Kind)
+            {
+                case PrimitiveKind.Quad:
+                    CheckRange(batch, scene.Quads.Length);
+                    break;
+
+                case PrimitiveKind.MonoSprite:
+                    CheckRange(batch, scene.MonoSprites.Length);
+                    texture = LookUpTextureGroup(batch.Texture);
+                    if (texture.IsNull)
+                        continue; // The texture was destroyed; nothing sensible can be drawn.
+                    break;
+
+                case PrimitiveKind.Shadow:
+                    CheckRange(batch, scene.Shadows.Length);
+                    break;
+
+                case PrimitiveKind.Underline:
+                    CheckRange(batch, scene.Underlines.Length);
+                    break;
+
+                case PrimitiveKind.PolySprite:
+                    CheckRange(batch, scene.PolySprites.Length);
+                    texture = LookUpTextureGroup(batch.Texture);
+                    if (texture.IsNull)
+                        continue;
+                    break;
+
+                case PrimitiveKind.Layer:
+                    CheckRange(batch, scene.LayerComposites.Length);
+                    if (!layered)
+                        continue; // A scene with one layer has no layer textures to composite.
+                    for (int c = batch.Start; c < batch.Start + batch.Count; c++)
+                        pass = EncodeComposite(encoder, pass, target, format, targetGroup, rect, width, height, uniformOffset, c, scene, scissor);
+                    boundKind = -1; // The composite binds its own state, and may have started a new pass.
+                    boundTexture = 0;
+                    continue;
+
+                default:
+                    continue;
+            }
+
+            int kind = (int)batch.Kind;
+            if (kind != boundKind)
+            {
+                wgpuRenderPassEncoderSetPipeline(pass, _context.GetPipeline(format, (WgpuPipeline)kind));
+                wgpuRenderPassEncoderSetBindGroup(pass, 0, _kindGroups[kind], 1, &uniformOffset);
+                boundKind = kind;
+                boundTexture = 0;
+            }
+            if (!texture.IsNull && texture.Handle != boundTexture)
+            {
+                wgpuRenderPassEncoderSetBindGroup(pass, 1, texture, 0, null);
+                boundTexture = texture.Handle;
+            }
+            wgpuRenderPassEncoderDraw(pass, 4, (uint)batch.Count, 0, (uint)batch.Start);
+        }
+
+        return pass;
+    }
+
+    /// <summary>
+    /// Draws one layer composite into the pass's target. A backdrop blur ends the pass, blurs the region of the target
+    /// it reads into a texture, and starts the pass again over what was drawn; the pass to continue with is returned.
+    /// </summary>
+    private WGPURenderPassEncoder EncodeComposite(WGPUCommandEncoder encoder, WGPURenderPassEncoder pass, WGPUTextureView target, WGPUTextureFormat format,
+        WGPUBindGroup targetGroup, PxRect rect, int width, int height, uint uniformOffset, int index, Scene scene, PxRect scissor)
+    {
+        ref readonly LayerComposite composite = ref scene.LayerComposites[index];
+        int source = (int)composite.Source;
+        int layerTarget = source > 0 && source < scene.Layers.Length && source < _layerTargets.Length ? _layerTargets[source] : -1;
+        PxRect content = layerTarget >= 0 ? _layerRects[source] : default;
+        bool backdrop = (composite.Flags & LayerComposite.BackdropFlag) != 0 && composite.BackdropSigma > 0;
+        if (content.IsEmpty && !backdrop)
+            return pass;
+
+        CompositeUniforms values = new()
+        {
+            ContentX = content.X,
+            ContentY = content.Y,
+            ContentWidth = content.Width,
+            ContentHeight = content.Height,
+            BackdropScale = 1,
+            BackdropWidth = 1,
+            BackdropHeight = 1,
+        };
+
+        int blurred = -1;
+        if (backdrop)
+        {
+            EndPass(pass);
+            ReadOnlySpan<ClipRect> clips = scene.Clips;
+            Rect clipBounds = composite.Clip < (uint)clips.Length ? clips[(int)composite.Clip].Bounds : clips[0].Bounds;
+            if (!targetGroup.IsNull)
+                blurred = EncodeBackdrop(encoder, targetGroup, rect, width, height, composite, clipBounds, ref values);
+            pass = BeginPass(encoder, target, WGPULoadOp.Load, default);
+            if (!scissor.IsEmpty)
+                SetScissor(pass, scissor);
+            if (blurred < 0 && content.IsEmpty)
+                return pass;
+        }
+
+        uint* offsets = stackalloc uint[2];
+        offsets[0] = uniformOffset;
+        offsets[1] = PushUniforms(&values, (uint)sizeof(CompositeUniforms));
+        WGPUBindGroup dummy = DummyGroup();
+        wgpuRenderPassEncoderSetPipeline(pass, _context.GetPipeline(format, WgpuPipeline.Composite));
+        wgpuRenderPassEncoderSetBindGroup(pass, 0, _kindGroups[(int)PrimitiveKind.Layer], 2, offsets);
+        wgpuRenderPassEncoderSetBindGroup(pass, 1, layerTarget >= 0 ? _targets[layerTarget].Group : dummy, 0, null);
+        wgpuRenderPassEncoderSetBindGroup(pass, 2, blurred >= 0 ? _targets[blurred].Group : dummy, 0, null);
+        wgpuRenderPassEncoderDraw(pass, 4, 1, 0, (uint)index);
+        return pass;
+    }
+
+    /// <summary>
+    /// Blurs the part of a pass's target that a backdrop-blurring composite reads: its bounds (and a pixel of
+    /// anti-aliasing) grown by three standard deviations, as far as the target goes. A large blur is computed on a copy
+    /// reduced by a power of two, so that no pass needs more than <see cref="MaxBlurTaps"/> taps; the box filter of the
+    /// reduction and the bilinear enlargement when the composite samples it are taken out of the blur's variance.
+    /// Returns the pooled target holding the result, and fills in where it lies, or -1 if the composite shows nothing.
+    /// </summary>
+    private int EncodeBackdrop(WGPUCommandEncoder encoder, WGPUBindGroup source, PxRect sourceRect, int sourceWidth, int sourceHeight,
+        in LayerComposite composite, Rect clipBounds, ref CompositeUniforms values)
+    {
+        PxRect region = PxRect.Cover(composite.Bounds).Inflate(1)
+            .Intersect(sourceRect)
+            .Intersect(PxRect.Cover(clipBounds));
+        if (region.IsEmpty)
+            return -1;
+
+        float sigma = composite.BackdropSigma;
+        int factor = sigma <= 8 ? 1 : sigma <= 16 ? 2 : sigma <= 32 ? 4 : 8;
+        float reduced = factor == 1 ? sigma : MathF.Sqrt(MathF.Max(sigma * sigma - factor * factor * 0.25f, 0.25f)) / factor;
+        int margin = (int)MathF.Ceiling(3 * sigma) + factor;
+        PxRect extent = region.Inflate(margin);
+        int width = (extent.Width + factor - 1) / factor;
+        int height = (extent.Height + factor - 1) / factor;
+
+        BlurUniforms pass = default;
+        WGPUBindGroup input = source;
+        float offsetX = extent.X - sourceRect.X;
+        float offsetY = extent.Y - sourceRect.Y;
+        float inverseWidth = 1f / sourceWidth;
+        float inverseHeight = 1f / sourceHeight;
+        if (factor > 1)
+        {
+            int down = AcquireTarget(width, height);
+            pass.SourceOffsetX = offsetX;
+            pass.SourceOffsetY = offsetY;
+            pass.SourceScaleX = pass.SourceScaleY = factor;
+            pass.InverseSourceWidth = inverseWidth;
+            pass.InverseSourceHeight = inverseHeight;
+            pass.TapCount = (uint)(factor / 2);
+            EncodeFullscreen(encoder, _targets[down].View, LayerFormat, WgpuPipeline.Downsample, ref pass, source);
+            input = _targets[down].Group;
+            offsetX = offsetY = 0;
+            inverseWidth = 1f / _targets[down].Width;
+            inverseHeight = 1f / _targets[down].Height;
+        }
+
+        uint taps = BlurTaps(reduced, ref pass);
+        int horizontal = AcquireTarget(width, height);
+        pass.SourceOffsetX = offsetX;
+        pass.SourceOffsetY = offsetY;
+        pass.SourceScaleX = pass.SourceScaleY = 1;
+        pass.InverseSourceWidth = inverseWidth;
+        pass.InverseSourceHeight = inverseHeight;
+        pass.DirectionX = 1;
+        pass.DirectionY = 0;
+        pass.TapCount = taps;
+        EncodeFullscreen(encoder, _targets[horizontal].View, LayerFormat, WgpuPipeline.Blur, ref pass, input);
+
+        int vertical = AcquireTarget(width, height);
+        pass.SourceOffsetX = pass.SourceOffsetY = 0;
+        pass.InverseSourceWidth = 1f / _targets[horizontal].Width;
+        pass.InverseSourceHeight = 1f / _targets[horizontal].Height;
+        pass.DirectionX = 0;
+        pass.DirectionY = 1;
+        EncodeFullscreen(encoder, _targets[vertical].View, LayerFormat, WgpuPipeline.Blur, ref pass, _targets[horizontal].Group);
+
+        values.BackdropX = extent.X;
+        values.BackdropY = extent.Y;
+        values.BackdropScale = factor;
+        values.BackdropWidth = _targets[vertical].Width;
+        values.BackdropHeight = _targets[vertical].Height;
+        return vertical;
+    }
+
+    /// <summary>
+    /// Fills in the taps of a Gaussian of standard deviation <paramref name="sigma"/> (in texels), cut at three standard
+    /// deviations and normalised: the centre, then one tap per pair of neighbouring texels, placed between them so that
+    /// one bilinear fetch weighs both. Returns the number of taps. The formula of <c>MetalRenderer.BlurTaps</c>.
+    /// </summary>
+    internal static uint BlurTaps(float sigma, ref BlurUniforms uniforms)
+    {
+        int radius = Math.Min((int)MathF.Ceiling(3 * sigma), 2 * (MaxBlurTaps - 1));
+        float twoSigmaSquared = 2 * sigma * sigma;
+        float total = 1;
+        for (int i = 1; i <= radius; i++)
+            total += 2 * MathF.Exp(-i * i / twoSigmaSquared);
+
+        uniforms.Taps[0] = 0;
+        uniforms.Taps[1] = 1 / total;
+        uint count = 1;
+        for (int i = 1; i <= radius; i += 2)
+        {
+            float a = MathF.Exp(-i * i / twoSigmaSquared) / total;
+            float b = i + 1 <= radius ? MathF.Exp(-(i + 1) * (i + 1) / twoSigmaSquared) / total : 0;
+            uniforms.Taps[count * 4] = (i * a + (i + 1) * b) / (a + b);
+            uniforms.Taps[count * 4 + 1] = a + b;
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>Draws one triangle strip over the whole of a target, without blending.</summary>
+    private void EncodeFullscreen(WGPUCommandEncoder encoder, WGPUTextureView target, WGPUTextureFormat format, WgpuPipeline pipeline, ref BlurUniforms uniforms, WGPUBindGroup source)
+    {
+        uint offset;
+        fixed (BlurUniforms* values = &uniforms)
+            offset = PushUniforms(values, (uint)sizeof(BlurUniforms));
+        WGPURenderPassEncoder pass = BeginPass(encoder, target, WGPULoadOp.Clear, default);
+        wgpuRenderPassEncoderSetPipeline(pass, _context.GetPipeline(format, pipeline));
+        wgpuRenderPassEncoderSetBindGroup(pass, 0, _blurGroup, 1, &offset);
+        wgpuRenderPassEncoderSetBindGroup(pass, 1, source, 0, null);
+        wgpuRenderPassEncoderDraw(pass, 4, 1, 0, 0);
+        EndPass(pass);
+    }
+
+    /// <summary>
+    /// Regenerates the smaller levels of every mipmapped texture updated since the last frame: each level from the one
+    /// above it, a 2 x 2 box filter (the downsampling shader with scale 2 and one bilinear tap on the shared corner).
+    /// </summary>
+    private void EncodeMipmaps(WGPUCommandEncoder encoder)
+    {
+        for (int i = 0; i < _dirtyMipCount; i++)
+        {
+            ref TextureEntry entry = ref _textures[_dirtyMips[i]];
+            if (entry.Texture.IsNull || !entry.MipsDirty || entry.LevelViews is null || entry.LevelGroups is null)
+                continue;
+            entry.MipsDirty = false;
+            int width = entry.Width, height = entry.Height;
+            for (int level = 1; level < entry.LevelViews.Length; level++)
+            {
+                BlurUniforms down = default;
+                down.SourceScaleX = down.SourceScaleY = 2;
+                down.InverseSourceWidth = 1f / width;
+                down.InverseSourceHeight = 1f / height;
+                down.TapCount = 1;
+                EncodeFullscreen(encoder, entry.LevelViews[level], entry.WgpuFormat, WgpuPipeline.Downsample, ref down, entry.LevelGroups[level - 1]);
+                width = Math.Max(1, width / 2);
+                height = Math.Max(1, height / 2);
+            }
+        }
+        _dirtyMipCount = 0;
+    }
+
+    private static WGPURenderPassEncoder BeginPass(WGPUCommandEncoder encoder, WGPUTextureView target, WGPULoadOp load, WGPUColor clear)
+    {
+        WGPURenderPassColorAttachment attachment = default;
+        attachment.View = target;
+        attachment.DepthSlice = DepthSliceUndefined;
+        attachment.LoadOp = load;
+        attachment.StoreOp = WGPUStoreOp.Store;
+        attachment.ClearValue = clear;
+        WGPURenderPassDescriptor descriptor = default;
+        descriptor.ColorAttachmentCount = 1;
+        descriptor.ColorAttachments = &attachment;
+        return wgpuCommandEncoderBeginRenderPass(encoder, &descriptor);
+    }
+
+    private static void EndPass(WGPURenderPassEncoder pass)
+    {
+        wgpuRenderPassEncoderEnd(pass);
+        wgpuRenderPassEncoderRelease(pass);
+    }
+
+    // ---- Uniforms ----
+
+    /// <summary>The size of one slot of the uniform buffer for a struct of <paramref name="size"/> bytes.</summary>
+    private nuint Slot(int size) => Align((nuint)size, _context.UniformAlignment);
+
+    /// <summary>
+    /// The most uniform bytes a frame of this scene can use: a slot per layer pass and one for an intermediate target, a
+    /// composite's slot and up to three blur passes per composite, the copy, and a slot per mipmap level to regenerate.
+    /// </summary>
+    private nuint UniformBound(Scene scene, int damageRects = 0)
+    {
+        nuint passes = (nuint)Math.Max(1, scene.Layers.Length) + 1;
+        // A partial frame draws layer zero's composites once per rectangle; its fill colour takes a blur slot.
+        nuint composites = (nuint)scene.LayerComposites.Length * (nuint)Math.Max(1, damageRects);
+        nuint blurs = damageRects > 0 ? 2u : 1u;
+        for (int i = 0; i < _dirtyMipCount; i++)
+        {
+            ref TextureEntry entry = ref _textures[_dirtyMips[i]];
+            if (entry.MipsDirty && entry.LevelViews is not null)
+                blurs += (nuint)entry.LevelViews.Length;
+        }
+        blurs += (nuint)_dirtyVideoCount; // One conversion pass per video texture written since the last frame.
+        nuint blurSlot = Slot(sizeof(BlurUniforms));
+        return passes * Slot(sizeof(Uniforms)) + composites * (Slot(sizeof(CompositeUniforms)) + 3 * blurSlot) + blurs * blurSlot;
+    }
+
+    /// <summary>Appends one value to the frame's uniforms and returns its dynamic offset.</summary>
+    private uint PushUniforms(void* value, uint size)
+    {
+        nuint offset = _uniformUsed;
+        nuint slot = Slot((int)size);
+        if (offset + slot > _uniformCapacity)
+            throw new InvalidOperationException("The frame's uniforms exceed the bound computed for it.");
+        Buffer.MemoryCopy(value, _uniformStaging + offset, size, size);
+        _uniformUsed = offset + slot;
+        return (uint)offset;
+    }
+
+    /// <summary>Grows the uniform buffer and its staging copy to at least <paramref name="bytes"/>; the bind groups follow.</summary>
+    private void EnsureUniformCapacity(nuint bytes)
+    {
+        if (!_uniformBuffer.IsNull && _uniformCapacity >= bytes)
+            return;
+        nuint capacity = Math.Max((nuint)MinimumUniformBytes, (nuint)System.Numerics.BitOperations.RoundUpToPowerOf2((ulong)bytes));
+        if (!_uniformBuffer.IsNull)
+            wgpuBufferRelease(_uniformBuffer);
+        WGPUBufferDescriptor descriptor = default;
+        descriptor.Label = WGPUStringView.Literal("Fuju uniforms"u8);
+        descriptor.Usage = WGPUBufferUsage.Uniform | WGPUBufferUsage.CopyDst;
+        descriptor.Size = capacity;
+        _uniformBuffer = wgpuDeviceCreateBuffer(_context.Device, &descriptor);
+        _uniformStaging = (byte*)NativeMemory.Realloc(_uniformStaging, capacity);
+        bool existing = _uniformCapacity > 0;
+        _uniformCapacity = capacity;
+        if (existing)
+            CreateBindGroups(allKinds: true, grownKinds: 0);
+    }
+
+    // ---- Instance arrays ----
+
+    /// <summary>Copies the scene's arrays to the GPU, growing those that are too small and remaking their bind groups.</summary>
+    private void UploadScene(Scene scene)
+    {
+        int grown = 0;
+        for (int kind = 0; kind < WgpuContext.KindCount; kind++)
+        {
+            ReadOnlySpan<byte> bytes = KindBytes(scene, (PrimitiveKind)kind);
+            if (Upload(ref _arrays[kind], bytes, bytes.Length / Stride(kind), Stride(kind)))
+                grown |= 1 << kind;
+        }
+        bool clipsGrown = Upload(ref _clips, MemoryMarshal.AsBytes(scene.Clips), scene.Clips.Length, ClipStride);
+        if (clipsGrown || grown != 0)
+            CreateBindGroups(clipsGrown, grown);
+    }
+
+    private static ReadOnlySpan<byte> KindBytes(Scene scene, PrimitiveKind kind) => kind switch
+    {
+        PrimitiveKind.Quad => MemoryMarshal.AsBytes(scene.Quads),
+        PrimitiveKind.MonoSprite => MemoryMarshal.AsBytes(scene.MonoSprites),
+        PrimitiveKind.Shadow => MemoryMarshal.AsBytes(scene.Shadows),
+        PrimitiveKind.Underline => MemoryMarshal.AsBytes(scene.Underlines),
+        PrimitiveKind.PolySprite => MemoryMarshal.AsBytes(scene.PolySprites),
+        _ => MemoryMarshal.AsBytes(scene.LayerComposites),
+    };
+
+    /// <summary>Copies one of the scene's arrays to the GPU, growing it first if it is too small; returns whether it grew.</summary>
+    private bool Upload(ref InstanceArray array, ReadOnlySpan<byte> bytes, int count, int stride)
+    {
+        if (count == 0)
+            return false;
+        bool grown = false;
+        if (array.Capacity < count)
+        {
+            Grow(ref array, count, stride);
+            grown = true;
+        }
+
+        fixed (byte* data = bytes)
+        {
+            if (!array.Buffer.IsNull)
+            {
+                wgpuQueueWriteBuffer(_context.Queue, array.Buffer, 0, data, (nuint)bytes.Length);
+                return grown;
+            }
+
+            // Data texture: whole rows first, then what is left of the last row (every element is a whole number of
+            // 16-byte texels, so the remainder is too).
+            int texels = bytes.Length / 16;
+            int rows = texels / TexelsPerRow;
+            int rest = texels - rows * TexelsPerRow;
+            WGPUTexelCopyTextureInfo destination = default;
+            destination.Texture = array.Texture;
+            destination.Aspect = WGPUTextureAspect.All;
+            WGPUTexelCopyBufferLayout layout = new() { BytesPerRow = TexelsPerRow * 16, RowsPerImage = (uint)Math.Max(rows, 1) };
+            if (rows > 0)
+            {
+                WGPUExtent3D extent = new() { Width = TexelsPerRow, Height = (uint)rows, DepthOrArrayLayers = 1 };
+                wgpuQueueWriteTexture(_context.Queue, &destination, data, (nuint)rows * TexelsPerRow * 16, &layout, &extent);
+            }
+            if (rest > 0)
+            {
+                destination.Origin = new WGPUOrigin3D { X = 0, Y = (uint)rows };
+                layout.RowsPerImage = 1;
+                WGPUExtent3D extent = new() { Width = (uint)rest, Height = 1, DepthOrArrayLayers = 1 };
+                wgpuQueueWriteTexture(_context.Queue, &destination, data + (nuint)rows * TexelsPerRow * 16, (nuint)rest * 16, &layout, &extent);
+            }
+        }
+        return grown;
+    }
+
+    /// <summary>Replaces an array with one of at least <paramref name="count"/> elements, rounded up to a power of two.</summary>
+    private void Grow(ref InstanceArray array, int count, int stride)
+    {
+        int capacity = (int)Math.Max(MinimumElements, System.Numerics.BitOperations.RoundUpToPowerOf2((uint)count));
+        ReleaseArray(ref array);
+        if (_context.UsesTexelData)
+        {
+            int texels = capacity * (stride / 16);
+            WGPUTextureDescriptor descriptor = default;
+            descriptor.Usage = WGPUTextureUsage.TextureBinding | WGPUTextureUsage.CopyDst;
+            descriptor.Dimension = WGPUTextureDimension.D2;
+            descriptor.Size = new WGPUExtent3D { Width = TexelsPerRow, Height = (uint)((texels + TexelsPerRow - 1) / TexelsPerRow), DepthOrArrayLayers = 1 };
+            descriptor.Format = WGPUTextureFormat.RGBA32Uint;
+            descriptor.MipLevelCount = 1;
+            descriptor.SampleCount = 1;
+            array.Texture = wgpuDeviceCreateTexture(_context.Device, &descriptor);
+            array.View = wgpuTextureCreateView(array.Texture, null);
+        }
+        else
+        {
+            WGPUBufferDescriptor descriptor = default;
+            descriptor.Usage = WGPUBufferUsage.Storage | WGPUBufferUsage.CopyDst;
+            descriptor.Size = (ulong)capacity * (ulong)stride;
+            array.Buffer = wgpuDeviceCreateBuffer(_context.Device, &descriptor);
+        }
+        array.Capacity = capacity;
+    }
+
+    private static void ReleaseArray(ref InstanceArray array)
+    {
+        if (!array.Buffer.IsNull)
+            wgpuBufferRelease(array.Buffer);
+        if (!array.View.IsNull)
+            wgpuTextureViewRelease(array.View);
+        if (!array.Texture.IsNull)
+            wgpuTextureRelease(array.Texture);
+        array = default;
+    }
+
+    /// <summary>
+    /// Makes bind group 0 of every kind whose array grew (a bit per kind in <paramref name="grownKinds"/>), or of every
+    /// kind and the blur passes when <paramref name="allKinds"/> (the clips or the uniform buffer changed).
+    /// </summary>
+    private void CreateBindGroups(bool allKinds, int grownKinds)
+    {
+        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[4];
+        for (int kind = 0; kind < WgpuContext.KindCount; kind++)
+        {
+            if (!allKinds && (grownKinds & (1 << kind)) == 0)
+                continue;
+            new Span<WGPUBindGroupEntry>(entries, 4).Clear();
+            entries[0].Binding = 0;
+            entries[0].Buffer = _uniformBuffer;
+            entries[0].Size = (ulong)sizeof(Uniforms);
+            SetArrayEntry(ref entries[1], WgpuContext.ArrayBindings[kind], _arrays[kind]);
+            SetArrayEntry(ref entries[2], WgpuContext.ClipBinding, _clips);
+            nuint count = 3;
+            if (kind == (int)PrimitiveKind.Layer)
+            {
+                entries[3].Binding = WgpuContext.CompositeUniformsBinding;
+                entries[3].Buffer = _uniformBuffer;
+                entries[3].Size = (ulong)sizeof(CompositeUniforms);
+                count = 4;
+            }
+            WGPUBindGroupDescriptor descriptor = default;
+            descriptor.Layout = _context.KindLayout((PrimitiveKind)kind);
+            descriptor.EntryCount = count;
+            descriptor.Entries = entries;
+            ReleaseGroup(ref _kindGroups[kind]);
+            _kindGroups[kind] = wgpuDeviceCreateBindGroup(_context.Device, &descriptor);
+        }
+
+        if (allKinds)
+        {
+            new Span<WGPUBindGroupEntry>(entries, 1).Clear();
+            entries[0].Binding = WgpuContext.BlurUniformsBinding;
+            entries[0].Buffer = _uniformBuffer;
+            entries[0].Size = (ulong)sizeof(BlurUniforms);
+            WGPUBindGroupDescriptor descriptor = default;
+            descriptor.Layout = _context.BlurLayout;
+            descriptor.EntryCount = 1;
+            descriptor.Entries = entries;
+            ReleaseGroup(ref _blurGroup);
+            _blurGroup = wgpuDeviceCreateBindGroup(_context.Device, &descriptor);
+        }
+        _context.ThrowIfFailed("creating the scene's bind groups");
+    }
+
+    private static void SetArrayEntry(ref WGPUBindGroupEntry entry, uint binding, in InstanceArray array)
+    {
+        entry.Binding = binding;
+        if (array.Buffer.IsNull)
+        {
+            entry.TextureView = array.View;
+        }
+        else
+        {
+            entry.Buffer = array.Buffer;
+            entry.Size = WholeSize;
+        }
+    }
+
+    /// <summary>A bind group of the texture layout: <paramref name="view"/> and the linear sampler.</summary>
+    private WGPUBindGroup CreateTextureGroup(WGPUTextureView view)
+    {
+        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[2];
+        new Span<WGPUBindGroupEntry>(entries, 2).Clear();
+        entries[0].Binding = 0;
+        entries[0].TextureView = view;
+        entries[1].Binding = 1;
+        entries[1].Sampler = _context.LinearSampler;
+        WGPUBindGroupDescriptor descriptor = default;
+        descriptor.Layout = _context.TextureLayout;
+        descriptor.EntryCount = 2;
+        descriptor.Entries = entries;
+        return wgpuDeviceCreateBindGroup(_context.Device, &descriptor);
+    }
+
+    private static void ReleaseGroup(ref WGPUBindGroup group)
+    {
+        if (!group.IsNull)
+            wgpuBindGroupRelease(group);
+        group = default;
+    }
+
+    // ---- Pooled targets ----
+
+    /// <summary>A pooled offscreen target of at least the given size, not yet used in this frame.</summary>
+    private int AcquireTarget(int width, int height)
+    {
+        int limit = MaxTextureSize;
+        width = Math.Min(limit, (width + TargetGranularity - 1) / TargetGranularity * TargetGranularity);
+        height = Math.Min(limit, (height + TargetGranularity - 1) / TargetGranularity * TargetGranularity);
+        for (int i = 0; i < _targetCount; i++)
+        {
+            ref PooledTarget candidate = ref _targets[i];
+            if (!candidate.InUse && candidate.Width == width && candidate.Height == height)
+            {
+                candidate.InUse = true;
+                candidate.LastUsed = _frameNumber;
+                return i;
+            }
+        }
+
+        WGPUTextureDescriptor descriptor = default;
+        descriptor.Usage = WGPUTextureUsage.RenderAttachment | WGPUTextureUsage.TextureBinding;
+        descriptor.Dimension = WGPUTextureDimension.D2;
+        descriptor.Size = new WGPUExtent3D { Width = (uint)width, Height = (uint)height, DepthOrArrayLayers = 1 };
+        descriptor.Format = LayerFormat;
+        descriptor.MipLevelCount = 1;
+        descriptor.SampleCount = 1;
+        WGPUTexture texture = wgpuDeviceCreateTexture(_context.Device, &descriptor);
+        WGPUTextureView view = wgpuTextureCreateView(texture, null);
+        WGPUBindGroup group = CreateTextureGroup(view);
+        _context.ThrowIfFailed("creating an offscreen target");
+
+        if (_targetCount == _targets.Length)
+            Array.Resize(ref _targets, _targets.Length * 2);
+        _targets[_targetCount] = new PooledTarget { Texture = texture, View = view, Group = group, Width = width, Height = height, LastUsed = _frameNumber, InUse = true };
+        return _targetCount++;
+    }
+
+    /// <summary>
+    /// Makes every pooled target available to the next frame and releases those unused for a while. wgpu orders a
+    /// later frame's writes after an earlier one's reads, and keeps released textures alive while the GPU uses them, so
+    /// reuse never races with the GPU.
+    /// </summary>
+    private void ReleaseTargets()
+    {
+        int kept = 0;
+        for (int i = 0; i < _targetCount; i++)
+        {
+            PooledTarget target = _targets[i];
+            if (_frameNumber - target.LastUsed > TargetIdleFrames)
+            {
+                ReleaseTarget(ref target);
+                continue;
+            }
+
+            target.InUse = false;
+            _targets[kept++] = target;
+        }
+
+        for (int i = kept; i < _targetCount; i++)
+            _targets[i] = default;
+        _targetCount = kept;
+    }
+
+    private static void ReleaseTarget(ref PooledTarget target)
+    {
+        ReleaseGroup(ref target.Group);
+        if (!target.View.IsNull)
+            wgpuTextureViewRelease(target.View);
+        if (!target.Texture.IsNull)
+            wgpuTextureRelease(target.Texture);
+        target = default;
+    }
+
+    /// <summary>A texture bound where a pipeline layout declares one that a draw does not read.</summary>
+    private WGPUBindGroup DummyGroup()
+    {
+        if (!_dummyGroup.IsNull)
+            return _dummyGroup;
+        WGPUTextureDescriptor descriptor = default;
+        descriptor.Usage = WGPUTextureUsage.TextureBinding;
+        descriptor.Dimension = WGPUTextureDimension.D2;
+        descriptor.Size = new WGPUExtent3D { Width = 1, Height = 1, DepthOrArrayLayers = 1 };
+        descriptor.Format = LayerFormat;
+        descriptor.MipLevelCount = 1;
+        descriptor.SampleCount = 1;
+        _dummyTexture = wgpuDeviceCreateTexture(_context.Device, &descriptor);
+        _dummyView = wgpuTextureCreateView(_dummyTexture, null);
+        _dummyGroup = CreateTextureGroup(_dummyView);
+        return _dummyGroup;
+    }
+
+    // ---- Surface ----
+
+    /// <summary>
+    /// Picks the surface format: BGRA8Unorm or RGBA8Unorm, non-sRGB like every Fuju target (blending happens in gamma
+    /// space), and an opaque alpha mode where the surface offers one (premultiplied for a transparent surface).
+    /// </summary>
+    private void ChooseSurfaceFormat()
+    {
+        WGPUSurfaceCapabilities capabilities = default;
+        if (wgpuSurfaceGetCapabilities(_surface, _context.Adapter, &capabilities) != WGPUStatus.Success)
+            throw new InvalidOperationException("wgpu could not read the window surface's capabilities.");
+        try
+        {
+            WGPUTextureFormat chosen = WGPUTextureFormat.Undefined;
+            for (nuint i = 0; i < capabilities.FormatCount && chosen == WGPUTextureFormat.Undefined; i++)
+            {
+                if (capabilities.Formats[i] is WGPUTextureFormat.BGRA8Unorm)
+                    chosen = WGPUTextureFormat.BGRA8Unorm;
+            }
+            for (nuint i = 0; i < capabilities.FormatCount && chosen == WGPUTextureFormat.Undefined; i++)
+            {
+                if (capabilities.Formats[i] is WGPUTextureFormat.RGBA8Unorm)
+                    chosen = WGPUTextureFormat.RGBA8Unorm;
+            }
+            if (chosen == WGPUTextureFormat.Undefined)
+                throw new NotSupportedException("The window surface offers neither BGRA8Unorm nor RGBA8Unorm.");
+            _surfaceFormat = chosen;
+
+            _offeredAlphaModes = 0;
+            for (nuint i = 0; i < capabilities.AlphaModeCount; i++)
+            {
+                if ((uint)capabilities.AlphaModes[i] < 32)
+                    _offeredAlphaModes |= 1u << (int)capabilities.AlphaModes[i];
+            }
+            _alphaMode = ChooseAlphaMode();
+
+            bool supported = false;
+            for (nuint i = 0; i < capabilities.PresentModeCount; i++)
+                supported |= capabilities.PresentModes[i] == _presentMode;
+            if (!supported)
+                _presentMode = WGPUPresentMode.Fifo; // The one mode every surface supports.
+        }
+        finally
+        {
+            wgpuSurfaceCapabilitiesFreeMembers(capabilities);
+        }
+    }
+
+    private void Configure()
+    {
+        if (_size.Width <= 0 || _size.Height <= 0)
+        {
+            if (_configured)
+                wgpuSurfaceUnconfigure(_surface);
+            _configured = false;
+            return;
+        }
+        WGPUSurfaceConfiguration configuration = default;
+        configuration.Device = _context.Device;
+        configuration.Format = _surfaceFormat;
+        configuration.Usage = WGPUTextureUsage.RenderAttachment;
+        configuration.Width = (uint)_size.Width;
+        configuration.Height = (uint)_size.Height;
+        configuration.AlphaMode = _alphaMode;
+        configuration.PresentMode = _presentMode;
+        wgpuSurfaceConfigure(_surface, &configuration);
+        _configured = true;
+        _context.ThrowIfFailed("configuring the window surface");
+    }
+
+    // ---- Offscreen ----
+
+    private void EnsureOffscreenTarget(PixelSize size)
+    {
+        if (!_offscreenTarget.IsNull && _offscreenSize == size)
+            return;
+        ReleaseOffscreenTarget();
+
+        // Readable by the shaders too: a scene whose top level blurs its backdrop reads it.
+        WGPUTextureDescriptor descriptor = default;
+        descriptor.Usage = WGPUTextureUsage.RenderAttachment | WGPUTextureUsage.CopySrc | WGPUTextureUsage.TextureBinding;
+        descriptor.Dimension = WGPUTextureDimension.D2;
+        descriptor.Size = new WGPUExtent3D { Width = (uint)size.Width, Height = (uint)size.Height, DepthOrArrayLayers = 1 };
+        descriptor.Format = OffscreenFormat;
+        descriptor.MipLevelCount = 1;
+        descriptor.SampleCount = 1;
+        _offscreenTarget = wgpuDeviceCreateTexture(_context.Device, &descriptor);
+        _offscreenView = wgpuTextureCreateView(_offscreenTarget, null);
+        _offscreenGroup = CreateTextureGroup(_offscreenView);
+
+        _readbackRowBytes = ((uint)size.Width * 4 + CopyBytesPerRowAlignment - 1) / CopyBytesPerRowAlignment * CopyBytesPerRowAlignment;
+        WGPUBufferDescriptor readback = default;
+        readback.Usage = WGPUBufferUsage.MapRead | WGPUBufferUsage.CopyDst;
+        readback.Size = (ulong)_readbackRowBytes * (ulong)size.Height;
+        _readback = wgpuDeviceCreateBuffer(_context.Device, &readback);
+        _offscreenSize = size;
+        _context.ThrowIfFailed("creating the offscreen target");
+    }
+
+    private void ReleaseOffscreenTarget()
+    {
+        ReleaseGroup(ref _offscreenGroup);
+        if (!_offscreenView.IsNull)
+            wgpuTextureViewRelease(_offscreenView);
+        if (!_offscreenTarget.IsNull)
+            wgpuTextureRelease(_offscreenTarget);
+        if (!_readback.IsNull)
+            wgpuBufferRelease(_readback);
+        _offscreenView = default;
+        _offscreenTarget = default;
+        _readback = default;
+        _offscreenSize = default;
+    }
+
+    private struct MapResult
+    {
+        public int Done;
+        public WGPUMapAsyncStatus Status;
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnMapped(WGPUMapAsyncStatus status, WGPUStringView message, void* userdata1, void* userdata2)
+    {
+        MapResult* result = (MapResult*)userdata1;
+        result->Status = status;
+        Volatile.Write(ref result->Done, 1);
+    }
+
+    // ---- Textures ----
+
+    private static void ReleaseTexture(ref TextureEntry entry)
+    {
+        ReleaseVideoObjects(ref entry);
+        ReleaseGroup(ref entry.Group);
+        if (entry.LevelGroups is not null)
+        {
+            for (int i = 0; i < entry.LevelGroups.Length; i++)
+                ReleaseGroup(ref entry.LevelGroups[i]);
+        }
+        if (entry.LevelViews is not null)
+        {
+            foreach (WGPUTextureView view in entry.LevelViews)
+            {
+                if (!view.IsNull)
+                    wgpuTextureViewRelease(view);
+            }
+        }
+        if (!entry.View.IsNull)
+            wgpuTextureViewRelease(entry.View);
+        if (!entry.Texture.IsNull)
+            wgpuTextureRelease(entry.Texture);
+        entry = default;
+    }
+
+    private static void CheckRange(Batch batch, int count)
+    {
+        if (batch.Start < 0 || batch.Start > count - batch.Count)
+            throw new InvalidOperationException("A batch refers to primitives the scene does not have.");
+    }
+
+    private WGPUBindGroup LookUpTextureGroup(TextureId id) =>
+        id.Value != 0 && id.Value < (uint)_textureCount ? _textures[id.Value].Group : default;
+
+    private ref TextureEntry GetTexture(TextureId id)
+    {
+        if (id.Value == 0 || id.Value >= (uint)_textureCount || _textures[id.Value].Texture.IsNull)
+            throw new ArgumentException("Unknown texture.", nameof(id));
+        return ref _textures[id.Value];
+    }
+
+    private static nuint Align(nuint value, uint alignment) => (value + alignment - 1) / alignment * alignment;
+
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+}

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Fuju.Linux</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <Description>Fuju on Linux: Wayland and X11 windowing and input (one executable runs on either; their libraries are opened at run time), the wgpu renderer (Vulkan or GL), and the text system on fontconfig and HarfRust. Its build files bind glibc and Fuju's native library directly under Native AOT and package an application as a tarball with its desktop entry, AppStream metainfo and icons, and a Flatpak manifest (dotnet publish -p:FujuPackage=true).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuju/Fuju.csproj" />
+    <InternalsVisibleTo Include="Fuju.Linux.Tests" />
+  </ItemGroup>
+
+  <!-- build/ holds the package's build files; Fuju.Linux.Packaging.cs is the source of their MSBuild tasks, not of this assembly. -->
+  <ItemGroup>
+    <Compile Remove="build/**" />
+  </ItemGroup>
+
+  <!-- The WGSL shaders, embedded as UTF-8 constants (Wgpu/Shaders.targets). -->
+  <Import Project="Wgpu/Shaders.targets" />
+
+</Project>

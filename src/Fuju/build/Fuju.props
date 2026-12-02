@@ -1,0 +1,12 @@
+<Project>
+
+  <!--
+    The core's build properties: buildTransitive/Fuju.props of the Fuju package, imported before the project.
+    Fuju.Generators.props passes the build properties the source generators read (in the repository the root
+    Directory.Build.targets imports it instead). The publish defaults are in Fuju.Publish.targets, imported by
+    Fuju.targets.
+  -->
+
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Generators.props" />
+
+</Project>

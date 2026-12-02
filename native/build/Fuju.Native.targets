@@ -1,0 +1,144 @@
+<Project>
+
+  <!--
+    Links Fuju's native library (native/out/<target>/, made by native/build.sh) into an executable.
+    Import it from a project that publishes for a RID:
+
+      <Import Project="$(RepoRoot)native/build/Fuju.Native.targets" />
+
+    The C# side declares every native function with the module name "fuju_native", for example
+    [LibraryImport("fuju_native")] static partial IntPtr accesskit_node_new(byte role); the same name works on
+    every platform:
+
+      Native AOT (osx, ios, iossimulator, linux, linux-bionic, win)
+        DirectPInvoke fuju_native   calls bind at link time, no dlopen, no lazy-binding code
+        NativeLibrary <the .a/.lib> the linker keeps only what is called (dead_strip / gc-sections / OPT:REF)
+        LinkerArg     what the library needs from the system (out/<target>/linker-args.txt, from rustc's
+                      native-static-libs list)
+      browser-wasm (Mono, not Native AOT)
+        NativeFileReference fuju_native.a: the SDK takes the module name from the file name, which is why
+        build.sh names the web library fuju_native.a. Needs WasmBuildNative (implied by NativeFileReference).
+
+    Properties: FujuNativeDir (default: native/out/ next to this file); FujuNativeEnabled=false turns it off.
+    FujuNativeRequired=true (the default on Linux, where the platform itself needs the library) stops the build, with
+    the command that builds the library, when it has not been built for the RID. Otherwise a missing library is
+    linked as nothing: an application that calls none of it (the counter) builds and runs as before, and one that
+    calls it fails to link (Native AOT: undefined symbols resvg_..., fuju_...) or to load it (JIT: DllNotFoundException
+    for fuju_native) until the library is built.
+
+      FujuSvgText=false   links the library built without SVG <text> support (features without resvg-text, in
+                          out/variants/<target>-notext/, made by build.sh <target> notext); about 1.2 to 1.4 MB less for an application that uses SVG,
+                          nothing for one that does not. Default true: SVG text is rendered.
+      FujuNativeVariant   another variant directory, out/variants/<target>-<variant>/ (the tests link "images",
+                          the macOS set plus the Linux image decoders, to test those bindings on macOS).
+
+    JIT runs (dotnet run, dotnet test, dotnet watch) cannot link a static library, so for them the archive is
+    linked once into a shared library next to the program (libfuju_native.dylib with clang on macOS,
+    fuju_native.dll with the MSVC linker on Windows, libfuju_native.so with cc on Linux, exporting the C APIs'
+    functions), which is what [LibraryImport("fuju_native")] loads there. Published Native AOT programs never carry it.
+  -->
+
+  <PropertyGroup>
+    <_FujuNativeTargetsImported>true</_FujuNativeTargetsImported>
+    <FujuNativeDir Condition="'$(FujuNativeDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'out'))</FujuNativeDir>
+    <FujuSvgText Condition="'$(FujuSvgText)' == ''">true</FujuSvgText>
+    <FujuNativeVariant Condition="'$(FujuNativeVariant)' == '' and '$(FujuSvgText)' == 'false'">notext</FujuNativeVariant>
+    <!-- A JIT build has no runtime identifier; it runs on the SDK's own. -->
+    <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
+    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'osx-arm64'">aarch64-apple-darwin</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'ios-arm64'">aarch64-apple-ios</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'iossimulator-arm64'">aarch64-apple-ios-sim</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'linux-arm64'">aarch64-unknown-linux-gnu</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'linux-x64'">x86_64-unknown-linux-gnu</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'linux-bionic-arm64'">aarch64-linux-android</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'win-x64'">x86_64-pc-windows-msvc</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'browser-wasm'">wasm32-unknown-emscripten</_FujuNativeTarget>
+
+    <_FujuNativeLibName Condition="'$(_FujuNativeRid)' == 'win-x64'">fuju_native.lib</_FujuNativeLibName>
+    <_FujuNativeLibName Condition="'$(_FujuNativeRid)' == 'browser-wasm'">fuju_native.a</_FujuNativeLibName>
+    <_FujuNativeLibName Condition="'$(_FujuNativeLibName)' == ''">libfuju_native.a</_FujuNativeLibName>
+
+    <_FujuNativeOut>$(FujuNativeDir)$(_FujuNativeTarget)/</_FujuNativeOut>
+    <_FujuNativeOut Condition="'$(FujuNativeVariant)' != ''">$(FujuNativeDir)variants/$(_FujuNativeTarget)-$(FujuNativeVariant)/</_FujuNativeOut>
+    <_FujuNativeLib>$(_FujuNativeOut)$(_FujuNativeLibName)</_FujuNativeLib>
+    <_FujuNativeLinkerArgs>$(_FujuNativeOut)linker-args.txt</_FujuNativeLinkerArgs>
+    <FujuNativeRequired Condition="'$(FujuNativeRequired)' == '' and $(_FujuNativeTarget.Contains('linux'))">true</FujuNativeRequired>
+    <!--
+      The library is built for macOS 27 and iOS 27 (the only releases the project supports); an executable that links
+      any of it with .NET's default minimum (14.0 on macOS) makes ld warn that its objects are for a newer system.
+    -->
+    <AppleMinOSVersion Condition="'$(AppleMinOSVersion)' == '' and ($(_FujuNativeRid.StartsWith('osx')) or $(_FujuNativeRid.StartsWith('ios')))">27.0</AppleMinOSVersion>
+    <_FujuNativeActive Condition="'$(FujuNativeEnabled)' != 'false' and '$(_FujuNativeTarget)' != '' and ('$(FujuNativeRequired)' == 'true' or Exists('$(_FujuNativeLib)'))">true</_FujuNativeActive>
+  </PropertyGroup>
+
+  <!-- Native AOT -->
+  <ItemGroup Condition="'$(_FujuNativeActive)' == 'true' and '$(RuntimeIdentifier)' != 'browser-wasm' and '$(PublishAot)' == 'true'">
+    <DirectPInvoke Include="fuju_native" />
+    <NativeLibrary Include="$(_FujuNativeLib)" />
+  </ItemGroup>
+
+  <!-- Browser (Mono). -->
+  <ItemGroup Condition="'$(_FujuNativeActive)' == 'true' and '$(RuntimeIdentifier)' == 'browser-wasm'">
+    <NativeFileReference Include="$(_FujuNativeLib)" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <_FujuNativeBuildCommand>sh native/build.sh $(_FujuNativeTarget)</_FujuNativeBuildCommand>
+    <_FujuNativeBuildCommand Condition="'$(FujuNativeVariant)' == 'notext'">sh native/build.sh $(_FujuNativeTarget) notext</_FujuNativeBuildCommand>
+    <_FujuNativeBuildCommand Condition="'$(FujuNativeVariant)' != '' and '$(FujuNativeVariant)' != 'notext'">FEATURES=(the features of variant '$(FujuNativeVariant)', given where it is set) OUT=native/out/variants/$(_FujuNativeTarget)-$(FujuNativeVariant) sh native/build.sh $(_FujuNativeTarget)</_FujuNativeBuildCommand>
+  </PropertyGroup>
+
+  <Target Name="FujuNativeCheck" BeforeTargets="PrepareForBuild" Condition="'$(_FujuNativeActive)' == 'true'">
+    <Error Condition="!Exists('$(_FujuNativeLib)')"
+           Text="Fuju's native library for $(_FujuNativeRid) is missing: $(_FujuNativeLib). Build it with: $(_FujuNativeBuildCommand)" />
+    <!-- One linker argument per line ("-framework AppKit" stays one argument). -->
+    <ReadLinesFromFile File="$(_FujuNativeLinkerArgs)" Condition="'$(RuntimeIdentifier)' != 'browser-wasm' and '$(PublishAot)' == 'true' and Exists('$(_FujuNativeLinkerArgs)')">
+      <Output TaskParameter="Lines" ItemName="_FujuNativeLinkerArg" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <!-- Native AOT's Apple link line has -lobjc already; a second one only makes ld warn. -->
+      <_FujuNativeLinkerArg Remove="-lobjc" Condition="$(RuntimeIdentifier.StartsWith('osx')) or $(RuntimeIdentifier.StartsWith('ios'))" />
+      <LinkerArg Include="@(_FujuNativeLinkerArg)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    JIT: the archive linked into a shared library next to the program, once per archive (Inputs/Outputs).
+    Not for publishing, and only where a JIT runtime runs on the build machine (macOS, Windows, Linux): a build for
+    linux-* on another system links no shared object.
+  -->
+  <PropertyGroup>
+    <_FujuNativeShared Condition="'$(_FujuNativeRid)' == 'osx-arm64'">libfuju_native.dylib</_FujuNativeShared>
+    <_FujuNativeShared Condition="'$(_FujuNativeRid)' == 'win-x64'">fuju_native.dll</_FujuNativeShared>
+    <_FujuNativeShared Condition="$(_FujuNativeRid.StartsWith('linux-')) and !$(_FujuNativeRid.StartsWith('linux-bionic')) and $([MSBuild]::IsOSPlatform('Linux'))">libfuju_native.so</_FujuNativeShared>
+    <_FujuNativeSharedActive Condition="'$(_FujuNativeActive)' == 'true' and '$(_FujuNativeShared)' != '' and '$(_IsPublishing)' != 'true' and '$(FujuNativeShared)' != 'false'">true</_FujuNativeSharedActive>
+  </PropertyGroup>
+
+  <!-- IntermediateOutputPath is only known once the SDK's targets are in, after this file is imported. -->
+  <Target Name="_FujuNativeDefineShared">
+    <PropertyGroup>
+      <_FujuNativeSharedPath>$(IntermediateOutputPath)fuju-native/$(FujuNativeVariant)/$(_FujuNativeShared)</_FujuNativeSharedPath>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="FujuNativeLinkShared" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="_FujuNativeDefineShared"
+          Condition="'$(_FujuNativeSharedActive)' == 'true'"
+          Inputs="$(_FujuNativeLib);$(MSBuildThisFileFullPath)" Outputs="$(_FujuNativeSharedPath)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_FujuNativeSharedPath)'))" />
+    <ReadLinesFromFile File="$(_FujuNativeLinkerArgs)" Condition="Exists('$(_FujuNativeLinkerArgs)')">
+      <Output TaskParameter="Lines" ItemName="_FujuNativeSharedArg" />
+    </ReadLinesFromFile>
+    <Exec Condition="'$(_FujuNativeRid)' == 'osx-arm64'"
+          Command="clang -dynamiclib -arch arm64 -mmacosx-version-min=27.0 -install_name @rpath/libfuju_native.dylib -o &quot;$(_FujuNativeSharedPath)&quot; -Wl,-all_load &quot;$(_FujuNativeLib)&quot; @(_FujuNativeSharedArg, ' ')" />
+    <Exec Condition="'$(_FujuNativeShared)' == 'libfuju_native.so'"
+          Command="cc -shared -o &quot;$(_FujuNativeSharedPath)&quot; -Wl,--whole-archive &quot;$(_FujuNativeLib)&quot; -Wl,--no-whole-archive @(_FujuNativeSharedArg, ' ')" />
+    <Exec Condition="'$(_FujuNativeRid)' == 'win-x64'"
+          Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)link-shared.ps1&quot; &quot;$(_FujuNativeLib)&quot; &quot;$(_FujuNativeSharedPath)&quot; &quot;$(_FujuNativeLinkerArgs)&quot;" />
+  </Target>
+
+  <Target Name="FujuNativeCopyShared" AfterTargets="FujuNativeLinkShared" DependsOnTargets="_FujuNativeDefineShared" Condition="'$(_FujuNativeSharedActive)' == 'true'">
+    <Copy SourceFiles="$(_FujuNativeSharedPath)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

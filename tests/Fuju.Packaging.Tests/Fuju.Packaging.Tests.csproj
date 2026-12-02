@@ -1,0 +1,22 @@
+<Project Sdk="MSTest.Sdk">
+
+  <!--
+    Fast checks of the build files behind the packages, the template and the packaging command: each evaluates a
+    project with dotnet msbuild (well under a second) and reads properties and items. The slow end to end (pack,
+    create from the template, build, test, publish, package, launch) is tools/delivery/e2e-macos.sh,
+    e2e-windows.ps1 and e2e-linux.sh.
+  -->
+
+  <PropertyGroup>
+    <PublishAot>true</PublishAot>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <FujuGenerators>false</FujuGenerators>
+    <!-- Fuju.Linux.Packaging.cs without its MSBuild task classes: its writers and PNG code, tested directly. -->
+    <DefineConstants>$(DefineConstants);FUJU_PACKAGING_TESTS</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../src/Fuju.Linux/build/Fuju.Linux.Packaging.cs" Link="Linux/Fuju.Linux.Packaging.cs" />
+  </ItemGroup>
+
+</Project>

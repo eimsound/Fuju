@@ -1,0 +1,59 @@
+<Project>
+
+  <!--
+    Fuju Gallery: every control and capability of the framework, each beside the code that produces it.
+
+    It is made the way the template makes an application (src/Fuju.Templates/content/fuju/FujuApp): Fuju.Sdk with the
+    template's properties. In this repository there is no package feed, so the SDK is imported from its source by path
+    instead of <Project Sdk="Fuju.Sdk">, with FujuReferencePackages=false and project references in place of the
+    packages it would reference; src/Fuju.Platform.targets references the platform of the system the build targets
+    (as the SDK would) and also covers Linux, which has no package yet.
+
+      dotnet run                                    in this directory: run it (dotnet watch for Hot Reload)
+      dotnet test ../Gallery.Tests                  the end-to-end tests
+      dotnet publish -c Release                     one Native AOT executable
+      dotnet publish -c Release -p:FujuPackage=true the artefact to ship: a .app bundle and its zip on macOS,
+                                                    the executable and its zip on Windows
+  -->
+
+  <PropertyGroup>
+    <FujuReferencePackages>false</FujuReferencePackages>
+  </PropertyGroup>
+
+  <Import Project="../../../src/Fuju.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>Gallery</RootNamespace>
+
+    <!-- A windowed program, published as one Native AOT executable, trimmed, without culture data. -->
+    <OutputType>WinExe</OutputType>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <!-- What the packaged application shows. -->
+    <Version>1.0.0</Version>
+    <FujuAppName>Fuju Gallery</FujuAppName>
+    <FujuBundleIdentifier>dev.fuju.gallery</FujuBundleIdentifier>
+    <FujuIcon>Assets/icon.png</FujuIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Fuju/Fuju.csproj" />
+    <ProjectReference Include="../../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <ProjectReference Include="../../../src/Fuju.Icons.Fluent/Fuju.Icons.Fluent.csproj" />
+    <ProjectReference Include="../Gallery.Generators/Gallery.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <InternalsVisibleTo Include="Gallery.Tests" />
+    <Using Include="Fuju" />
+    <EmbeddedResource Include="Assets/Images/*" LogicalName="Gallery.Images.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets/Fonts/*" LogicalName="Gallery.Fonts.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Import Project="../../../src/Fuju.Platform.targets" />
+  <!-- Fuju.Sdk's Sdk.targets, less its platform selection and package references, which src/Fuju.Platform.targets does here. -->
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+</Project>

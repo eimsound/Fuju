@@ -1,0 +1,131 @@
+using Fuju.Input;
+using Fuju.Styling;
+
+namespace Fuju;
+
+/// <summary>
+/// Per-node data most nodes do not use, allocated on first use. Leaf text nodes usually have none.
+/// </summary>
+internal sealed class NodeExtras
+{
+    public Insets Padding;
+
+    /// <summary>Whether <see cref="Padding"/> was set by the node's own modifiers or shared style, not by a picked style.</summary>
+    public bool OwnPadding;
+
+    /// <summary>Whether <see cref="Padding"/> came from the style a tracked <c>.Style(() =&gt; ...)</c> picked.</summary>
+    public bool VariantPadding;
+    public float Width = float.NaN;
+    public float Height = float.NaN;
+    public float Grow;
+    public LayoutExtras? Layout;
+    public bool ClipsContent;
+
+    /// <summary>Visual properties, theme override and transitions; see <see cref="NodeStyle"/>.</summary>
+    public NodeStyle? Style;
+
+    public Interaction? Interaction;
+
+    /// <summary>See <see cref="Node.TestIdentifier"/>.</summary>
+    public string? TestIdentifier;
+
+    /// <summary>What the node is to the system in a custom title bar; see <c>.WindowDrag()</c> and <c>.WindowButton(...)</c>.</summary>
+    public FrameHit FrameRegion;
+
+    /// <summary>What the application said with the accessibility modifiers; see <see cref="Accessibility.NodeSemantics"/>.</summary>
+    public Accessibility.NodeSemantics? Semantics;
+
+    /// <summary>The node's element in the semantic tree, while an assistive technology is attached and the node is exposed.</summary>
+    public Accessibility.SemanticRecord? SemanticRecord;
+
+    /// <summary>A fragment attached to the node (a popup it declares); see <see cref="Node.AttachFragment"/>.</summary>
+    public Node? Attached;
+
+    /// <summary>The values the node provides to its subtree, newest first; see <see cref="ContextKey{T}"/>.</summary>
+    public Provision? Provisions;
+}
+
+/// <summary>A node's input behaviour, state styles and current interaction state.</summary>
+internal sealed class Interaction
+{
+    public Action? Click;
+
+    /// <summary>The scope the node's handlers run in (see <see cref="Handlers"/>): the one current when this was created.</summary>
+    public readonly Scope? HandlerScope = Scope.Current;
+
+    /// <summary>
+    /// Whether <c>Enter</c> clicks the node when it has focus; <c>Space</c> always does. WinUI's checkbox, radio
+    /// button and toggle switch take only <c>Space</c>.
+    /// </summary>
+    public bool EnterClicks = true;
+
+    // State layers (see NodeStyle for how they combine). The window and the input code repaint on a state change
+    // only when the layer for that state exists.
+    public Style? Hover;
+    public Style? Pressed;
+    public Style? Disabled;
+    public Style? Focused;
+    public Style? FocusVisible;
+    public Style? DragOver;
+    public bool IsHovered;
+    public bool IsPressed;
+
+    /// <summary>Pressed through the keyboard (<c>Space</c> or <c>Enter</c> held on a clickable node).</summary>
+    public bool IsKeyPressed;
+
+    /// <summary>The node has focus and its window has keyboard focus; drives the <c>Focused</c> style.</summary>
+    public bool IsFocused;
+
+    /// <summary><see cref="IsFocused"/>, and focus arrived by keyboard; drives the <c>FocusVisible</c> style.</summary>
+    public bool IsFocusVisible;
+
+    /// <summary>A compatible drag is over the node, which is its drop target; drives the <c>DragOver</c> style.</summary>
+    public bool IsDragOver;
+
+    /// <summary>Keyboard, scroll, focus and cursor behaviour, allocated on first use.</summary>
+    public NodeInput? Input;
+
+    /// <summary>A behaviour that follows the node into and out of its window (drag and drop), allocated on first use.</summary>
+    public NodeBehavior? Behavior;
+
+    /// <summary>
+    /// The node whose interaction state this node's state styles follow instead of its own (see
+    /// <c>.InteractionStateFrom(...)</c>): a part of a control, such as a checkbox's box, that shows the
+    /// control's hover and press.
+    /// </summary>
+    public Node? StateSource;
+
+    /// <summary>The nodes whose state styles follow this node's interaction state.</summary>
+    public Node[]? Followers;
+
+    public int FollowerCount;
+
+    /// <summary>A behaviour that follows the pointer during a press that started on the node, such as dragging.</summary>
+    public IPointerTracker? Tracker;
+
+    /// <summary>
+    /// What a control built on the node is, for accessibility and tests: the behaviour object a control's
+    /// modifier attached (a checkable, a value range, a selection item). Set by the behaviour modifiers.
+    /// </summary>
+    public object? Semantics;
+
+    /// <summary>
+    /// An interaction state of <paramref name="node"/> changed: repaints the node if it has a style layer for that
+    /// state, and every node that follows its state.
+    /// </summary>
+    public void OnStateChanged(Node node, Style? layer)
+    {
+        if (layer is not null || node.StyleDataOrNull?.Variant is { HasLayers: true })
+            node.InvalidateOwnPaint();
+        for (int i = 0; i < FollowerCount; i++)
+            Followers![i].OnStateSourceChanged();
+    }
+
+    public void AddFollower(Node follower)
+    {
+        Followers ??= new Node[2];
+        if (FollowerCount == Followers.Length)
+            Array.Resize(ref Followers, FollowerCount * 2);
+        Followers[FollowerCount++] = follower;
+    }
+}

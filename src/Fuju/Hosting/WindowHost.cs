@@ -1,0 +1,1256 @@
+using System.Numerics;
+using Fuju.Animation;
+using Fuju.Graphics;
+using Fuju.Input;
+using Fuju.Platform;
+using Fuju.Styling;
+using Fuju.Theming;
+
+namespace Fuju;
+
+/// <summary>
+/// Owns one window's node tree and drives it from the platform's callbacks.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A frame (<see cref="IWindowEvents.OnFrame"/>) flushes state changes, lays out what needs it,
+/// paints into the window's <see cref="Scene"/> if anything needs painting, finishes the scene and
+/// hands it to the renderer. Frames are requested only when something is dirty: a computation owned by
+/// this window, a node needing layout or paint, a resize or a scale change. An idle window requests
+/// nothing.
+/// </para>
+/// <para>
+/// Pointer input is hit-tested against the last layout in reverse paint order. The deepest node under
+/// the pointer and its ancestors are hovered. A primary press captures the pointer to the node under
+/// it until release; its ancestors are pressed while the pointer stays over them. A release over the
+/// same clickable node that received the press is a click, delivered to the innermost enabled
+/// clickable node containing both. If the pressed node or an ancestor follows the pointer (a scroll
+/// bar's thumb or track), it receives the press, every move until release, and the release.
+/// </para>
+/// <para>
+/// Focus, keyboard routing, shortcuts, scroll routing, text input and the cursor follow the rules
+/// described on <see cref="InputModifiers"/>.
+/// </para>
+/// <para>
+/// The window's <see cref="Theme"/> follows <see cref="AppTheme"/> and the platform's
+/// <see cref="IPlatform.Appearance"/>; a change repaints, and lays out only the text whose metrics differ. Its
+/// <see cref="Clock"/> advances animations at the start of each frame and keeps frames coming while any runs.
+/// </para>
+/// </remarks>
+public sealed partial class WindowHost : IWindowEvents
+{
+    private readonly IPlatform _platform;
+    private readonly Window _description;
+    private readonly Scope _rootScope;
+    private readonly List<Node> _layoutRoots = [];
+    private readonly AnimationClock _clock = new();
+    private readonly PaintEnvironment _paintEnvironment = new();
+    private AppearanceMonitor? _appearance;
+    private Theme _theme = Theme.Light;
+    private ThemeTransition? _themeTransition;
+
+    // The scene last rendered, and the one the next frame fills while replaying unchanged nodes from it.
+    private Scene _scene = new();
+    private Scene _nextScene = new();
+
+    // What a patched frame paints the nodes it changes into before writing them over their old selves in _scene, and what
+    // it changed (PaintContext.Patch.cs).
+    private readonly Scene _patchScene = new();
+    private readonly PatchDamage _patchDamage = new();
+
+    // What each frame changes on the surface, so that the renderer draws only that (and nothing, if nothing changed).
+    private readonly DamageTracker _damage = new();
+
+    private IPlatformWindow? _window;
+    private ExternalTextureRegistry? _externalTextures;
+    private VideoTextureRegistry? _videoTextures;
+    private UIDispatcher? _dispatcher; // Set when the window, not App.Run, provides the UI dispatcher.
+    private GlyphAtlas? _atlas;
+    private ImageAtlas? _images;
+    private PaintContext? _paint;
+    private LayoutPass? _layout;
+    private Node? _root;
+
+    private Size _size;
+    private float _scale = 1;
+    private LayoutDirection _direction;
+    private bool _attached;
+    private bool _closed;
+    private bool _frameRequested;
+    private bool _inFrame;
+    private bool _needsPaint = true;
+    private bool _repaintAll = true;
+    private bool _rootNeedsLayout = true;
+
+    private Node? _hovered;
+    private Node? _captured;
+    private IPointerTracker? _tracker; // What follows the pointer during the current press, if anything.
+    private Node? _trackerNode; // The node it belongs to.
+    private ScrollBar? _pointerBar; // The scroll bar the pointer rests on, if any.
+    private KeyModifiers _pressModifiers;
+    private int _pressClickCount;
+
+    internal KeyModifiers PressModifiers => _pressModifiers;
+
+    internal int PressClickCount => _pressClickCount;
+
+    private WindowHost(IPlatform platform, Window description, Scope? parentScope = null)
+    {
+        _platform = platform;
+        _description = description;
+        _direction = description.Direction;
+        _rootScope = new Scope(parentScope) { Host = this };
+        Input = new WindowInput(this);
+    }
+
+    /// <summary>Raised once the window is gone and the tree has been torn down.</summary>
+    public event Action<WindowHost>? Closed;
+
+    /// <summary>The root of the tree, or <see langword="null"/> once the window is closed.</summary>
+    public Node? Root => _root;
+
+    /// <summary>The platform window.</summary>
+    public IPlatformWindow Window => _window ?? throw new InvalidOperationException("The window is not open.");
+
+    /// <summary>Whether the window has closed.</summary>
+    public bool IsClosed => _closed;
+
+    /// <summary>The content size in logical pixels.</summary>
+    public Size Size => _size;
+
+    /// <summary>Device pixels per logical pixel.</summary>
+    public float Scale => _scale;
+
+    /// <summary>The size of the window's surface in device pixels, as the platform reports it.</summary>
+    public PixelSize PixelSize => _window?.PixelSize ?? default;
+
+    /// <summary>The node that has focus in this window, if any.</summary>
+    public Node? FocusedNode => Input.Focused;
+
+    /// <summary>Whether the window has keyboard focus: it is the window that receives key presses.</summary>
+    public bool IsFocused => Input.WindowFocused;
+
+    /// <summary>The system clipboard, or <see langword="null"/> where the platform has none.</summary>
+    public IClipboard? Clipboard => _platform.Clipboard;
+
+    /// <summary>
+    /// The theme of the window: <see cref="AppTheme"/>'s choice for the system's appearance. Subtrees can use
+    /// another with the <c>.Theme(...)</c> modifier.
+    /// </summary>
+    public Theme Theme => _theme;
+
+    /// <summary>The theme currently painted: a blend while a theme transition runs, else <see cref="Theme"/>.</summary>
+    internal Theme PaintTheme => _themeTransition is { IsActive: true } transition ? transition.Current : _theme;
+
+    /// <summary>The interpolated bare-blur tint while a theme transition runs.</summary>
+    internal bool TryGetTransitionBlurTint(out Color tint)
+    {
+        if (_themeTransition is { IsActive: true } transition)
+            return transition.TryGetBlurTint(out tint);
+        tint = default;
+        return false;
+    }
+
+    /// <summary>The language of the window's text: <see cref="Window.Language"/>, or for a popup the language where it is declared.</summary>
+    internal string? Language => _extensions?.PopupLanguage ?? _description.Language;
+
+    /// <summary>The clock that advances this window's animations and transitions.</summary>
+    public AnimationClock Clock => _clock;
+
+    internal NativeGraphicsDevice GraphicsDevice => _window is { Renderer: var renderer } ? renderer.NativeDevice : default;
+
+    internal nint NativeHandle => _window is { } window && !_closed ? window.NativeHandle : 0;
+
+    internal bool SupportsExternalTexture(ExternalTextureKind kind) =>
+        _window?.Renderer.SupportsExternalTexture(kind) ?? false;
+
+    internal ExternalTexture CreateExternalTexture(in ExternalTextureDescriptor descriptor) =>
+        (_externalTextures ?? throw new InvalidOperationException("The window is not open.")).Create(descriptor);
+
+    internal bool SupportsVideoTexture => _videoTextures?.IsSupported ?? false;
+
+    internal VideoTexture CreateVideoTexture(int width, int height) =>
+        (_videoTextures ?? throw new InvalidOperationException("The window is not open.")).Create(width, height);
+
+    internal IDisposable OnFrameTick(Func<long, bool> callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        var subscription = new FrameTickSubscription(_clock, callback);
+        _clock.Add(subscription);
+        return subscription;
+    }
+
+    private sealed class FrameTickSubscription : ISlottedAnimator, IDisposable
+    {
+        private readonly AnimationClock _clock;
+        private readonly Func<long, bool> _callback;
+        private bool _active = true;
+        private bool _inTick;
+
+        public FrameTickSubscription(AnimationClock clock, Func<long, bool> callback)
+        {
+            _clock = clock;
+            _callback = callback;
+        }
+
+        public int ClockSlot { get; set; } = -1;
+
+        public bool Tick(TimeSpan now, bool reduceMotion)
+        {
+            if (!_active)
+                return false;
+
+            _inTick = true;
+            bool keep;
+            try
+            {
+                keep = _callback(now.Ticks);
+            }
+            finally
+            {
+                _inTick = false;
+            }
+
+            if (!keep || !_active)
+            {
+                _active = false;
+                return false;
+            }
+
+            return true;
+        }
+
+        public void Dispose()
+        {
+            if (!_active)
+                return;
+
+            _active = false;
+            if (!_inTick)
+                _clock.Remove(this);
+        }
+    }
+
+    /// <summary>
+    /// The layout direction of the whole window: what the root inherits, and with it every node that
+    /// does not set its own. Starts as <see cref="Fuju.Window.Direction"/>; changing it lays the tree out
+    /// again. <see cref="LayoutDirection.Inherit"/> counts as left to right.
+    /// </summary>
+    public LayoutDirection Direction
+    {
+        get => _direction;
+        set
+        {
+            if (value == _direction)
+                return;
+            _direction = value;
+            _rootNeedsLayout = true;
+            _needsPaint = true;
+            RequestFrame();
+            _extensions?.OnDirectionChanged();
+        }
+    }
+
+    /// <summary>The scope of the window's tree: what is started in it lives as long as the window.</summary>
+    public Scope RootScope => _rootScope;
+
+    /// <summary>The platform the window belongs to (for the image loader's decoder).</summary>
+    internal IPlatform Platform => _platform;
+
+    /// <summary>What nodes inherit while the window paints.</summary>
+    internal PaintEnvironment PaintEnvironment => _paintEnvironment;
+
+    /// <summary>Whether the window's tree has been built and mounted: nodes mounted from now on enter.</summary>
+    public bool IsShowing => (_attached || (_extensions is { IsMountingPopupContent: true })) && !_closed;
+
+    internal WindowInput Input { get; }
+
+    /// <summary>The node whose cursor applies: the one that captured the pointer, else the hovered one.</summary>
+    internal Node? PointerTarget => _captured ?? _hovered;
+
+    /// <summary>The scene of the last frame that painted.</summary>
+    internal Scene Scene => _scene;
+
+    /// <summary>The platform's text system, for a node that lays text out outside a layout pass (an editor given a key before its first frame).</summary>
+    internal Typography.ITextSystem TextSystem => _platform.TextSystem;
+
+    internal GlyphAtlas? Atlas => _atlas;
+
+    internal ImageAtlas? Images => _images;
+
+    /// <summary>The number of frames that painted and rendered.</summary>
+    internal int RenderedFrames { get; private set; }
+
+    /// <summary>Opens a window and builds its content.</summary>
+    /// <param name="platform">The platform to open the window on.</param>
+    /// <param name="description">What to open.</param>
+    public static WindowHost Open(IPlatform platform, Window description) => Open(platform, description, null);
+
+    /// <summary>Opens a window whose tree is built in <paramref name="parentScope"/>.</summary>
+    internal static WindowHost Open(IPlatform platform, Window description, Scope? parentScope)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        ArgumentNullException.ThrowIfNull(description);
+
+        var host = new WindowHost(platform, description, parentScope);
+        return OpenCore(host, platform, description);
+    }
+
+    /// <summary>Opens a window declared with <c>ShowWindow</c>, whose <paramref name="opener"/> continues context lookups.</summary>
+    internal static WindowHost OpenDeclared(IPlatform platform, Window description, Scope? parentScope, Node opener)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        ArgumentNullException.ThrowIfNull(description);
+
+        var host = new WindowHost(platform, description, parentScope);
+        host.EnsureExtensions().Opener = opener;
+        return OpenCore(host, platform, description);
+    }
+
+    private static WindowHost OpenCore(WindowHost host, IPlatform platform, Window description)
+    {
+        host._dispatcher = UIDispatcher.AcquireForWindow(platform);
+        WindowOptions options = description.ToOptions();
+        host.OpenHidden(options.Hidden);
+        IPlatformWindow window = platform.CreateWindow(options, host);
+        description.Control?.Binding.Attach(host, window, options);
+        options.AttachExtensions(host);
+        host.Attach(window);
+        description.Closing?.Opened(host);
+        return host;
+    }
+
+    /// <summary>Closes the window. The tree is torn down when the platform reports it closed.</summary>
+    public void Close()
+    {
+        if (_closed)
+            return;
+        _extensions?.ClosePopups();
+        _window?.Close();
+    }
+
+    /// <summary>Moves focus to the next (or previous) focusable node in traversal order, as <c>Tab</c> does.</summary>
+    /// <returns>Whether any node could take focus.</returns>
+    public bool MoveFocus(bool backward = false) => Input.MoveFocus(backward);
+
+    /// <summary>The deepest visible node under a point in logical window coordinates, if any.</summary>
+    public Node? HitTest(Point point) =>
+        _extensions is { } ext && ext.TryHitTestOverlays(point, out Node? hit) ? hit : _root?.HitTest(point.X, point.Y);
+
+    private void Attach(IPlatformWindow window)
+    {
+        _window = window;
+        _size = window.Size;
+        _scale = window.Scale;
+        var textures = new TrackingRenderer(window.Renderer, _damage);
+        _atlas = new GlyphAtlas(new TrackingRenderer(window.Renderer, _damage, exclusive: true), _platform.TextSystem);
+        _images = new ImageAtlas(textures, InvalidatePaint, RequestPaint);
+        _externalTextures = new ExternalTextureRegistry(textures, _damage);
+        _videoTextures = new VideoTextureRegistry(textures);
+        _paint = new PaintContext(_atlas, _images) { Environment = _paintEnvironment };
+        _layout = new LayoutPass(_platform.TextSystem);
+        _clock.FrameNeeded = RequestFrame;
+        _appearance = AppearanceMonitor.Attach(_platform, this);
+        AppTheme.Changed += OnAppearanceChanged;
+        UpdateTheme();
+
+        Scope.Activation activation = _rootScope.Enter();
+        Node root;
+        try
+        {
+            root = _description.Content() ?? throw new InvalidOperationException("The window content was null.");
+        }
+        finally
+        {
+            Scope.Exit(activation);
+        }
+
+        _root = root;
+        Input.Attach(window, _platform);
+        root.Mount(this);
+        _attached = true;
+        ConnectSemantics(window);
+        RequestFrame();
+    }
+
+    // ---- Frame requests ----
+
+    /// <summary>A computation owned by this window became dirty.</summary>
+    internal void RequestFlush() => RequestFrame();
+
+    /// <summary>
+    /// Something that is not one node's property changed how the window paints: every node paints again
+    /// in the next frame. A change that belongs to a node goes through <see cref="Node.InvalidateOwnPaint"/>,
+    /// which repaints only that node and replays the rest.
+    /// </summary>
+    internal void InvalidatePaint()
+    {
+        _repaintAll = true;
+        _damage.InvalidateAll();
+        RequestPaint();
+    }
+
+    /// <summary>A node was marked as needing paint.</summary>
+    internal void RequestPaint()
+    {
+        _needsPaint = true;
+        RequestFrame();
+    }
+
+    /// <summary>The paint context, for tests that count painted and replayed nodes.</summary>
+    internal PaintContext? PaintContext => _paint;
+
+    /// <summary>A node whose layout cannot affect its parent's, or the root, needs layout.</summary>
+    internal void ScheduleLayout(Node node)
+    {
+        if (node == _root)
+            _rootNeedsLayout = true;
+        else
+            _layoutRoots.Add(node);
+        _needsPaint = true;
+        RequestFrame();
+    }
+
+    private void RequestFrame()
+    {
+        // Within a frame, before painting, whatever gets dirty is handled by the same frame.
+        if (_frameRequested || _inFrame || !_attached || _closed)
+            return;
+        _frameRequested = true;
+        _window!.RequestFrame();
+    }
+
+    // ---- IWindowEvents ----
+
+    /// <inheritdoc/>
+    public void OnFrame(TimeSpan timestamp)
+    {
+        _frameRequested = false;
+        if (_closed || _root is null)
+            return;
+
+        _inFrame = true;
+        using HandlingScope handling = Handle(); // Timers, animations' ends and effects are the window's code too.
+        try
+        {
+            _extensions?.OnFrameStart(timestamp);
+            _clock.Advance(timestamp);
+            if (HotReload.IsSupported)
+                HotReload.ApplyPending();
+
+            Reactive.Flush();
+            Layout();
+            _extensions?.OnAfterLayout();
+            if (_needsPaint)
+                Paint();
+            Input.AfterFrame();
+            ActiveSemantics?.AfterFrame();
+        }
+        finally
+        {
+            _inFrame = false;
+        }
+
+        // Anything made dirty after the point where this frame would have handled it.
+        if (Reactive.HasPendingWork || _needsPaint || _rootNeedsLayout || _layoutRoots.Count > 0 || _clock.IsRunning)
+            RequestFrame();
+    }
+
+    /// <inheritdoc/>
+    public void OnResize(Size size, float scale)
+    {
+        if (_closed)
+            return;
+        _extensions?.OnResized(size);
+        bool resized = size != _size;
+
+        // The platform has already resized the surface (see IPlatformWindow), so the last frame no
+        // longer fits it, even where only the size in device pixels changed.
+        _size = size;
+        _scale = scale;
+
+        // Layout is in logical pixels, so only a change of size needs it; anything else repaints. Whatever the surface
+        // shows is drawn again whole: a platform reports a resize also when the surface may have lost its last frame.
+        if (resized)
+            _rootNeedsLayout = true;
+        _damage.InvalidateAll();
+        _needsPaint = true;
+        RequestFrame();
+    }
+
+    /// <inheritdoc/>
+    public void OnPointer(in PointerEvent pointerEvent)
+    {
+        _extensions?.ClearPointerForwarded();
+        using HandlingScope handling = Handle();
+        HandlePointer(pointerEvent);
+    }
+
+    /// <summary>
+    /// The window whose event is being handled now, if any: whatever reached the window from the platform (pointer,
+    /// keys and shortcuts, scrolling, text input, a drop, an assistive technology's action, a close request, focus) and
+    /// its frames (timers, animations' ends, effects). See <see cref="Ambient"/>.
+    /// </summary>
+    internal static WindowHost? Handling => s_handling;
+
+    private static WindowHost? s_handling; // Windows live on the UI thread.
+
+    /// <summary>Makes this the window being handled until the result is disposed; see <see cref="Handling"/>.</summary>
+    internal HandlingScope Handle() => new(this);
+
+    /// <summary>Restores the window that was being handled before, when disposed.</summary>
+    internal readonly ref struct HandlingScope
+    {
+        private readonly WindowHost? _outer;
+
+        public HandlingScope(WindowHost host)
+        {
+            _outer = s_handling;
+            s_handling = host;
+        }
+
+        public void Dispose() => s_handling = _outer;
+    }
+
+    /// <summary>Makes <paramref name="host"/> the window being handled, if it is not null; returns the one to restore with <see cref="ExitHandling"/>.</summary>
+    internal static WindowHost? EnterHandling(WindowHost? host)
+    {
+        WindowHost? outer = s_handling;
+        if (host is not null)
+            s_handling = host;
+        return outer;
+    }
+
+    /// <summary>Restores what <see cref="EnterHandling"/> returned.</summary>
+    internal static void ExitHandling(WindowHost? outer) => s_handling = outer;
+
+    /// <summary>
+    /// The window of the code running now: the current scope's (a build, a binding, a handler, a continuation), else the
+    /// window whose event is being handled. A popup's own host, not normalised to its top-level window.
+    /// </summary>
+    internal static WindowHost? Ambient => Scope.Current?.Host ?? s_handling;
+
+    /// <summary>
+    /// The window of the code running now: the current scope's (a build, a binding, a handler, a continuation), else the
+    /// window whose event is being handled; a popup's own window, not its top-level one (<see cref="TopLevel"/>). Null
+    /// outside any window.
+    /// </summary>
+    public static WindowHost? Current => Ambient;
+
+    /// <summary>The node that last had focus and is still in the window: where focus goes back to when an overlay closes.</summary>
+    public Node? LastFocused => Input.LastFocused;
+
+    /// <summary>
+    /// Tells the window that a mounted subtree is about to be removed, so that nothing keeps pointing into it: focus leaves
+    /// it (for <paramref name="parent"/>, or where it was before), and so do a press and the pointer. Removing a child does
+    /// this itself; a control that takes nodes out in its own way calls it first.
+    /// </summary>
+    /// <param name="subtree">The subtree's root.</param>
+    /// <param name="parent">The node it is removed from, or null.</param>
+    public void ReleaseSubtree(Node subtree, Node? parent) => Input.OnSubtreeRemoving(subtree, parent);
+
+    /// <summary>Wakes <paramref name="animator"/> at a moment of the window's clock: it goes back on the clock in the first frame at or after it.</summary>
+    /// <param name="animator">What to wake; while it waits, the window asks for no frames for it.</param>
+    /// <param name="moment">The moment, in the clock's time (<see cref="AnimationClock.Now"/>).</param>
+    public void WakeAt(IAnimator animator, TimeSpan moment) => Delays.WakeAt(animator, moment.Ticks);
+
+    /// <summary>Forgets a wait that <see cref="WakeAt"/> started.</summary>
+    public void CancelWake(IAnimator animator) => Delays.Cancel(animator);
+    /// <summary>A pointer event from the platform, or passed on from the margin of one of this window's popups.</summary>
+    private void HandlePointer(in PointerEvent pointerEvent)
+    {
+        if (_closed || _root is null)
+            return;
+        if (_extensions is { } ext && ext.HandlePointer(pointerEvent))
+            return;
+        if (pointerEvent.Kind is PointerEventKind.Move or PointerEventKind.Down)
+            PointerPosition = pointerEvent.Position;
+        PointerRouting.Installed?.OnPointer(this, pointerEvent);
+        if (_closed)
+            return;
+        if (ContextRouting.Installed is { } context && context.OnPointer(this, pointerEvent))
+            return;
+
+        switch (pointerEvent.Kind)
+        {
+            case PointerEventKind.Move:
+            {
+                Node? hit = HitTest(pointerEvent.Position);
+                UpdateHover(hit);
+                if (_captured is not null)
+                    UpdatePressed(hit);
+                TrackerMoved(pointerEvent.Position);
+                UpdateScrollIndicators(hit);
+                break;
+            }
+
+            case PointerEventKind.Down when pointerEvent.Button == PointerButton.Primary:
+            {
+                Node? hit = HitTest(pointerEvent.Position);
+                UpdateHover(hit);
+                bool pressed = false;
+                if (_captured is null && hit is not null)
+                {
+                    _captured = hit;
+                    UpdatePressed(hit);
+                    pressed = true;
+                    _pressModifiers = pointerEvent.Modifiers;
+                    _pressClickCount = pointerEvent.ClickCount;
+                }
+
+                Input.OnPointerPressed(hit);
+                if (pressed && _captured == hit && PointerTracking.Find(hit, out Node? owner) is { } tracker)
+                {
+                    _tracker = tracker;
+                    _trackerNode = owner;
+                    TrackerPressed(tracker, owner!, pointerEvent);
+                }
+
+                break;
+            }
+
+            case PointerEventKind.Up when pointerEvent.Button == PointerButton.Primary:
+            {
+                Node? hit = HitTest(pointerEvent.Position);
+                Node? clicked = null;
+                if (_captured is not null)
+                {
+                    clicked = FindClick(_captured, hit);
+                    UpdatePressed(null);
+                    _captured = null;
+                }
+
+                IPointerTracker? released = _tracker;
+                Node? releasedNode = _trackerNode;
+                _tracker = null;
+                _trackerNode = null;
+                if (released is not null && TrackerReleased(released, releasedNode!, pointerEvent.Position))
+                    clicked = null; // The press became a drag.
+                UpdateHover(hit);
+                try
+                {
+                    if (clicked?.InteractionState?.Click is { } click)
+                        Handlers.Invoke(clicked, click);
+                }
+                finally
+                {
+                    _pressModifiers = KeyModifiers.None;
+                    _pressClickCount = 0;
+                }
+                break;
+            }
+
+            case PointerEventKind.Leave:
+                UpdateHover(null);
+                UpdateScrollIndicators(null);
+                if (_captured is not null)
+                    UpdatePressed(null);
+                break;
+
+            case PointerEventKind.Cancel:
+                UpdatePressed(null);
+                _captured = null;
+                _pressModifiers = KeyModifiers.None;
+                _pressClickCount = 0;
+                CancelTracker();
+                UpdateHover(null);
+                break;
+        }
+
+        if (!_closed)
+            Input.UpdateCursor(PointerTarget);
+    }
+
+    /// <inheritdoc/>
+    public bool OnKey(in KeyEvent keyEvent)
+    {
+        using HandlingScope handling = Handle();
+        return HandleKey(keyEvent);
+    }
+
+    private bool HandleKey(in KeyEvent keyEvent)
+    {
+        if (_closed)
+            return false;
+        WindowHost target = KeyboardTarget();
+        if (target != this)
+            return target._extensions!.OnPopupKey(keyEvent);
+        if (Input.OnKey(keyEvent))
+            return true;
+        // A light-dismissed popup that leaves the keyboard to the window still goes on an Escape the window leaves.
+        return keyEvent.Kind == KeyEventKind.Down && keyEvent.Key.Named == NamedKey.Escape && _extensions is { } ext && ext.DismissOnEscape();
+    }
+
+    /// <inheritdoc/>
+    public void OnTextInput(ReadOnlySpan<char> text)
+    {
+        using HandlingScope handling = Handle();
+        if (!_closed)
+            KeyboardTarget().Input.OnTextInput(text);
+    }
+
+    /// <inheritdoc/>
+    public void OnCompositionStart()
+    {
+        using HandlingScope handling = Handle();
+        if (!_closed)
+            KeyboardTarget().Input.OnCompositionStart();
+    }
+
+    /// <inheritdoc/>
+    public void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength)
+    {
+        using HandlingScope handling = Handle();
+        if (!_closed)
+            KeyboardTarget().Input.OnCompositionUpdate(text, selectionStart, selectionLength);
+    }
+
+    /// <inheritdoc/>
+    public void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses)
+    {
+        using HandlingScope handling = Handle();
+        if (!_closed)
+            KeyboardTarget().Input.OnCompositionUpdate(text, selectionStart, selectionLength, clauses);
+    }
+
+    /// <inheritdoc/>
+    public void OnCompositionEnd()
+    {
+        using HandlingScope handling = Handle();
+        if (!_closed)
+            KeyboardTarget().Input.OnCompositionEnd();
+    }
+
+    /// <inheritdoc/>
+    public bool OnTextCommand(TextCommand command, bool extendSelection)
+    {
+        using HandlingScope handling = Handle();
+        return !_closed && KeyboardTarget().Input.OnTextCommand(command, extendSelection);
+    }
+
+    /// <summary>
+    /// Has the platform window that delivered the key press being handled (this one, or the owner of this popup)
+    /// interpret it now; see <see cref="IPlatformWindow.InterpretKey"/>.
+    /// </summary>
+    internal bool InterpretKey() => (s_handling ?? this)._window?.InterpretKey() ?? false;
+
+    /// <inheritdoc/>
+    public void OnScroll(in ScrollEvent scrollEvent)
+    {
+        using HandlingScope handling = Handle();
+        if (!_closed && _root is not null)
+            Input.OnScroll(scrollEvent);
+    }
+
+    /// <inheritdoc/>
+    public void OnFocusChanged(bool focused)
+    {
+        using HandlingScope handling = Handle();
+        if (!_closed)
+        {
+            Input.OnFocusChanged(focused);
+            _extensions?.OnFocusChanged(focused);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void OnCloseRequested()
+    {
+        using HandlingScope handling = Handle();
+        if (!_closed)
+        {
+            if (_extensions is { } ext && ext.OnCloseRequested())
+                return; // The system dismissed the popup.
+            if (_description.Hiding is { } hiding)
+                hiding.Hide(this);
+            else if (_description.Closing is { } question)
+                question.OnCloseRequested(this);
+            else
+                _window?.Close();
+        }
+    }
+
+    /// <inheritdoc/>
+    public void OnClosed()
+    {
+        if (_closed)
+            return;
+        _extensions?.OnClosing(); // A popup closes before its owner, and overlays before teardown.
+        _closed = true;
+        CloseSemantics();
+
+        Node? root = _root;
+        _root = null;
+        _hovered = _captured = null;
+        _tracker = null;
+        _trackerNode = null;
+        _pointerBar = null;
+        _themeTransition?.Stop(_clock);
+        Input.Detach();
+        AppTheme.Changed -= OnAppearanceChanged;
+        _appearance?.Detach(this);
+        _appearance = null;
+        root?.Unmount();
+        _rootScope.Dispose();
+        _layoutRoots.Clear();
+        _atlas?.Dispose();
+        _images?.Dispose();
+        _externalTextures?.Dispose();
+        _externalTextures = null;
+        _videoTextures?.Dispose();
+        _videoTextures = null;
+
+        IPlatformWindow? window = _window;
+        _window = null;
+        window?.Dispose();
+        if (_dispatcher is { } dispatcher)
+        {
+            _dispatcher = null;
+            UIDispatcher.ReleaseForWindow(dispatcher);
+        }
+
+        if (_extensions is { } ext)
+        {
+            ext.OnClosed();
+            _extensions = null;
+        }
+
+        Closed?.Invoke(this);
+    }
+
+    // ---- Pipeline ----
+
+    private void Layout()
+    {
+        LayoutPass layout = _layout!;
+        Node root = _root!;
+        var constraints = Constraints.Tight(_size);
+        WindowExtensions? ext = _extensions;
+        if (ext is null || !ext.LayoutPopup())
+        {
+            if (_rootNeedsLayout || root.NeedsLayout || root.LastConstraints != constraints)
+            {
+                _rootNeedsLayout = false;
+                layout.Run(root, constraints);
+                root.SetPosition(default);
+            }
+        }
+
+        ext?.LayoutOverlays(layout, _size);
+
+        // Relayout boundaries: their size is fixed by their constraints, so they are laid out again
+        // in place. One that an earlier pass already reached is clean by now and is skipped.
+        for (int i = 0; i < _layoutRoots.Count; i++)
+        {
+            Node node = _layoutRoots[i];
+            if (node.NeedsLayout && node.Host == this)
+                layout.Run(node, node.LastConstraints);
+        }
+
+        _layoutRoots.Clear();
+    }
+
+    private void Paint()
+    {
+        _needsPaint = false;
+        if (_rendererReset)
+        {
+            // Every texture lost its contents: what the atlases hold is written again, and nothing replays (the last
+            // scene's sprites point at slots the atlases have just forgotten).
+            _rendererReset = false;
+            _atlas?.ResetContents();
+            _images?.ResetContents();
+            _externalTextures?.ResetContents();
+            _videoTextures?.ResetContents();
+            _repaintAll = true;
+            _damage.InvalidateAll();
+        }
+
+        bool reuse = !_repaintAll;
+        _repaintAll = false;
+        _paintEnvironment.Reset(PaintTheme);
+        WindowExtensions? ext = _extensions;
+        ext?.OnBeforePaint();
+        _paint!.Surface = _window!.PixelSize;
+
+        // A frame that changes a few nodes writes what they paint now over what they painted in the last scene, in place;
+        // anything else builds a new scene, replaying what did not change.
+        if (reuse && PatchesFrames && _paint.TryPatch(_root!, ext?.ActiveLayers, _scene, _patchScene, _scale, _patchDamage))
+        {
+            ext?.OnAfterPaint();
+            Color clearColor = ClearColor(ext);
+            _damage.ComputePatched(_scene, _window.PixelSize, clearColor, _patchDamage);
+            _window.Renderer.Render(_scene, clearColor, new FrameDamage(_damage));
+            PatchedFrames++;
+            RenderedFrames++;
+            return;
+        }
+
+        Scene scene = _nextScene;
+        scene.Clear();
+        _paintEnvironment.Reset(PaintTheme);
+        _paint.Paint(_root!, ext?.ActiveLayers, scene, _scene, _scale, reuse);
+        scene.Finish();
+        ext?.OnAfterPaint(); // Before the frame is presented, so that the material moves with it.
+        Present(scene, ClearColor(ext));
+        _nextScene = _scene;
+        _scene = scene;
+        RenderedFrames++;
+    }
+
+    /// <summary>
+    /// Whether frames that change a few nodes patch the last scene in place (the default), or are always built in full: for
+    /// tests of how a full frame replays and repaints.
+    /// </summary>
+    internal bool PatchesFrames { get; set; } = true;
+
+    /// <summary>The number of frames made by patching the last scene in place, for tests.</summary>
+    internal int PatchedFrames { get; private set; }
+
+    /// <summary>
+    /// Hands a finished frame to the renderer with what it changes (<see cref="FrameDamage"/>): some rectangles, the whole
+    /// surface, or nothing, which a renderer that keeps what it drew does not draw or present.
+    /// </summary>
+    private void Present(Scene scene, Color clear)
+    {
+        _damage.Compute(scene, _window!.PixelSize, clear);
+        _window.Renderer.Render(scene, clear, new FrameDamage(_damage));
+    }
+
+    /// <summary>What the window's frames change on its surface, for tests.</summary>
+    internal DamageTracker Damage => _damage;
+
+    // ---- Theme ----
+
+    /// <summary>The system's appearance or the application's theme settings may have changed.</summary>
+    internal void OnAppearanceChanged()
+    {
+        if (!_closed)
+            UpdateTheme();
+    }
+
+    private void UpdateTheme()
+    {
+        UpdateScrollBars();
+        bool textChanged = UpdateTextSettings();
+        bool motionBefore = _clock.ReducesMotion;
+        WindowExtensions? ext = _extensions;
+        Theme? popupTheme = ext?.ResolvePopupTheme();
+        Theme theme;
+        if (popupTheme is not null)
+        {
+            theme = popupTheme;
+        }
+        else
+        {
+            SystemAppearance appearance = _appearance?.Appearance ?? default;
+            _clock.ReducesMotion = AppTheme.ResolveReducesMotion(appearance);
+            theme = AppTheme.Resolve(appearance);
+            SendAppearance(theme.IsDark);
+        }
+
+        bool motionChanged = _clock.ReducesMotion != motionBefore;
+        if (motionChanged && _clock.ReducesMotion && _themeTransition is { IsActive: true })
+        {
+            _themeTransition.Stop(_clock);
+            InvalidatePaint();
+        }
+
+        if (ReferenceEquals(theme, _theme))
+        {
+            if (textChanged)
+            {
+                // The system's text scale or interface font: the same theme, but every text lays out again.
+                _root?.InvalidateInheritedText();
+                InvalidatePaint();
+            }
+
+            if (textChanged || motionChanged)
+                ext?.OnPopupsThemeChanged();
+            return;
+        }
+        Theme old = _theme;
+        _theme = theme;
+
+        Motion transition = AppTheme.Transition;
+        bool animate = _root is not null && !_closed && transition.Duration > TimeSpan.Zero && !_clock.ReducesMotion &&
+            old.Variant != ThemeVariant.HighContrast && theme.Variant != ThemeVariant.HighContrast;
+        if (animate)
+            (_themeTransition ??= new ThemeTransition(this)).Start(old, theme, transition, _clock);
+        else
+            _themeTransition?.Stop(_clock);
+
+        // Colours are resolved when painting, so a repaint is all most changes need; text is laid out again
+        // only if the type ramp or a length differs, or the system's text settings did.
+        if (textChanged || !old.HasSameMetrics(theme))
+            _root?.InvalidateInheritedText();
+        InvalidatePaint();
+        ext?.OnThemeChanged();
+    }
+
+    // ---- Interaction ----
+
+    internal void UpdateHover(Node? hit)
+    {
+        Node? old = _hovered;
+        if (old == hit)
+            return;
+        _hovered = hit;
+
+        for (Node? node = old; node is not null; node = node.Parent)
+        {
+            if (node.InteractionState is { IsHovered: true } interaction && !node.IsAncestorOrSelf(hit))
+            {
+                interaction.IsHovered = false;
+                interaction.OnStateChanged(node, interaction.Hover);
+            }
+        }
+
+        for (Node? node = hit; node is not null; node = node.Parent)
+        {
+            if (node.InteractionState is { IsHovered: false } interaction)
+            {
+                interaction.IsHovered = true;
+                interaction.OnStateChanged(node, interaction.Hover);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The pointer moved: every scrolling container under it shows its scroll indicators, and the scroll bar under it,
+    /// if any, knows the pointer rests on it (Windows 11's auto-hiding scroll bars).
+    /// </summary>
+    internal void UpdateScrollIndicators(Node? hit)
+    {
+        ScrollBar? bar = null;
+        for (Node? node = hit; node is not null; node = node.Parent)
+        {
+            if (node is ScrollBar b)
+                bar ??= b;
+            else if (node is IScrollBarSource source && node.IsEffectivelyEnabled)
+                source.ShowScrollIndicators();
+        }
+
+        if (bar != _pointerBar)
+        {
+            _pointerBar?.SetPointerOver(false);
+            _pointerBar = bar;
+            bar?.SetPointerOver(true);
+        }
+
+        bar?.UpdatePointerPosition(PointerPosition);
+    }
+
+    /// <summary>Marks the captured node's ancestors pressed while <paramref name="hit"/> is inside them.</summary>
+    private void UpdatePressed(Node? hit)
+    {
+        for (Node? node = _captured; node is not null; node = node.Parent)
+        {
+            if (node.InteractionState is not { } interaction)
+                continue;
+            bool pressed = hit is not null && node.IsAncestorOrSelf(hit);
+            if (pressed == interaction.IsPressed)
+                continue;
+            interaction.IsPressed = pressed;
+            interaction.OnStateChanged(node, interaction.Pressed);
+        }
+    }
+
+    /// <summary>The node whose click a release over <paramref name="hit"/> delivers, if any.</summary>
+    private static Node? FindClick(Node captured, Node? hit)
+    {
+        if (hit is null)
+            return null;
+        for (Node? node = captured; node is not null; node = node.Parent)
+        {
+            if (node.InteractionState?.Click is not null && node.IsAncestorOrSelf(hit))
+                return node.IsEffectivelyEnabled ? node : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Called before a mounted subtree is removed, so that hover and capture never point into a
+    /// detached subtree. Both move to the nearest ancestor that stays.
+    /// </summary>
+    internal void OnSubtreeRemoving(Node subtree, Node parent)
+    {
+        Input.OnSubtreeRemoving(subtree, parent);
+
+        if (subtree.IsAncestorOrSelf(_hovered))
+        {
+            for (Node? node = _hovered; node is not null && node != parent; node = node.Parent)
+            {
+                if (node.InteractionState is { } interaction)
+                    interaction.IsHovered = false;
+            }
+
+            _hovered = parent;
+        }
+
+        if (subtree.IsAncestorOrSelf(_captured))
+        {
+            for (Node? node = _captured; node is not null && node != parent; node = node.Parent)
+            {
+                if (node.InteractionState is { } interaction)
+                    interaction.IsPressed = false;
+            }
+
+            _captured = parent;
+        }
+
+        if (_trackerNode is { } tracking && subtree.IsAncestorOrSelf(tracking))
+            CancelTracker();
+        if (_pointerBar is { } bar && subtree.IsAncestorOrSelf(bar))
+            _pointerBar = null;
+    }
+
+    /// <summary>Ends the current press as if the platform had cancelled it: nothing is clicked when it is released.</summary>
+    public void CancelPress()
+    {
+        if (_captured is null && _tracker is null)
+            return;
+        UpdatePressed(null);
+        _captured = null;
+        _pressModifiers = KeyModifiers.None;
+        _pressClickCount = 0;
+        CancelTracker();
+    }
+
+    /// <summary>Where the pointer last moved or pressed in the window, in logical pixels of its content (a tooltip opens there).</summary>
+    internal Point PointerPosition { get; private set; }
+
+    private void CancelTracker()
+    {
+        IPointerTracker? tracker = _tracker;
+        _tracker = null;
+        _trackerNode = null;
+        tracker?.PointerCancelled();
+    }
+
+    /// <summary>
+    /// Drives a smooth colour/stroke/elevation blend between themes across frames without replacing
+    /// <see cref="Theme"/> or rebuilding/laying out the tree.
+    /// </summary>
+    private sealed class ThemeTransition(WindowHost host) : ISlottedAnimator
+    {
+        private Track _track;
+        private int _slot = -1;
+        private bool _active;
+        private Theme? _from;
+        private Theme? _to;
+        private Theme? _current;
+        private float _progress;
+        private Theme? _blendA;
+        private Theme? _blendB;
+        private bool _useBlendB;
+        private Theme? _snapA;
+        private Theme? _snapB;
+        private bool _useSnapB;
+        private Color _fromBlurTint;
+        private Color _toBlurTint;
+
+        public bool IsActive => _active;
+
+        public Theme Current => _current ?? host._theme;
+
+        int ISlottedAnimator.ClockSlot
+        {
+            get => _slot;
+            set => _slot = value;
+        }
+
+        public bool TryGetBlurTint(out Color tint)
+        {
+            if (!_active)
+            {
+                tint = default;
+                return false;
+            }
+
+            tint = Theme.LerpColor(_fromBlurTint, _toBlurTint, _progress);
+            return true;
+        }
+
+        public void Start(Theme oldTheme, Theme newTheme, Motion motion, AnimationClock clock)
+        {
+            Theme from;
+            if (_active && _current is { } activeCurrent)
+            {
+                Theme snap = _useSnapB
+                    ? (_snapB ??= Theme.CreateBlendBuffer(activeCurrent))
+                    : (_snapA ??= Theme.CreateBlendBuffer(activeCurrent));
+                _useSnapB = !_useSnapB;
+                snap.CopyFrom(activeCurrent);
+                from = snap;
+                _fromBlurTint = Theme.LerpColor(_fromBlurTint, _toBlurTint, _progress);
+            }
+            else
+            {
+                from = oldTheme;
+                _fromBlurTint = BlurTintColor(oldTheme.IsDark);
+            }
+
+            _from = from;
+            _to = newTheme;
+            _toBlurTint = BlurTintColor(newTheme.IsDark);
+            _progress = 0;
+            _active = true;
+            _track.StartTween(Vector4.Zero, Vector4.UnitX, motion);
+            WriteBlend(0);
+            clock.Add(this);
+        }
+
+        public void Stop(AnimationClock clock)
+        {
+            if (!_active && _slot < 0)
+                return;
+            _active = false;
+            _progress = 1;
+            _track.Stop();
+            clock.Remove(this);
+            _from = null;
+            _to = null;
+            _current = null;
+        }
+
+        bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
+        {
+            if (!_active || _from is null || _to is null)
+                return false;
+
+            if (_track.Advance(now, reduceMotion))
+            {
+                _progress = Math.Clamp(_track.Value.X, 0f, 1f);
+                WriteBlend(_progress);
+                host.InvalidatePaint();
+                return true;
+            }
+
+            _active = false;
+            _progress = 1;
+            _current = _to;
+            _from = null;
+            _to = null;
+            host.InvalidatePaint();
+            return false;
+        }
+
+        private void WriteBlend(float t)
+        {
+            Theme buffer = _useBlendB
+                ? (_blendB ??= Theme.CreateBlendBuffer(_to!))
+                : (_blendA ??= Theme.CreateBlendBuffer(_to!));
+            _useBlendB = !_useBlendB;
+            buffer.UpdateBlend(_from!, _to!, t);
+            _current = buffer;
+        }
+
+        private static Color BlurTintColor(bool isDark)
+        {
+            MaterialTint tint = FluentAcrylic.Tint(isDark);
+            return tint.TintColor.WithAlpha(tint.LuminosityOpacity);
+        }
+    }
+}

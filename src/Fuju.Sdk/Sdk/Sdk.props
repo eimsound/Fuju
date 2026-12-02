@@ -1,0 +1,39 @@
+<Project>
+
+  <!--
+    Fuju.Sdk, imported before the project: Microsoft.NET.Sdk's properties, then the defaults of a Fuju
+    application. The project can override each of them.
+  -->
+
+  <PropertyGroup>
+    <UsingFujuSdk>true</UsingFujuSdk>
+  </PropertyGroup>
+
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="Fuju.Sdk.Version.props" Condition="Exists('$(MSBuildThisFileDirectory)Fuju.Sdk.Version.props')" />
+
+  <PropertyGroup>
+    <TargetFramework Condition="'$(TargetFramework)' == '' and '$(TargetFrameworks)' == ''">net11.0</TargetFramework>
+
+    <!-- A windowed program: linked for the GUI subsystem on Windows, so it opens no console. Exe elsewhere. -->
+    <!-- Microsoft.NET.Sdk's props set Library; an application's project file can still set another. -->
+    <OutputType>WinExe</OutputType>
+
+    <!-- Published as one Native AOT executable, trimmed; Fuju is built for it and checks it. How it is optimised
+         comes from the Fuju package (buildTransitive/Fuju.Publish.targets). -->
+    <PublishAot Condition="'$(PublishAot)' == ''">true</PublishAot>
+
+    <!-- Runtime features a Fuju application does not use unless it says so. None of them trades speed for size.
+         InvariantTimezone stays off: it makes local time UTC (DateTime.Now, TimeZoneInfo.Local), which an
+         application that shows the time cannot know about. -->
+    <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
+    <UseSystemResourceKeys Condition="'$(UseSystemResourceKeys)' == ''">true</UseSystemResourceKeys>
+    <EventSourceSupport Condition="'$(EventSourceSupport)' == ''">false</EventSourceSupport>
+    <MetricsSupport Condition="'$(MetricsSupport)' == ''">false</MetricsSupport>
+    <DebuggerSupport Condition="'$(DebuggerSupport)' == ''">false</DebuggerSupport>
+
+    <!-- Fuju supports the current macOS only (27); its native library is built for it. -->
+    <AppleMinOSVersion Condition="'$(AppleMinOSVersion)' == ''">27.0</AppleMinOSVersion>
+  </PropertyGroup>
+
+</Project>

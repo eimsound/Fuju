@@ -1,0 +1,459 @@
+# Text
+
+This page covers text that an application shows: labels, fonts and sizes, wrapping, alignment, rich text with
+links, text the user can select, and right-to-left scripts. Text the user edits is on
+[Text input](controls/text-input.md). Read [State and structure](state.md) first: a label that changes is a
+tracked lambda, like every other changing value in Fuju.
+
+## Labels
+
+`Text(...)` creates a text node. Given a string, the text is fixed; given a lambda, the lambda is a tracked
+computation, and the node shows its new value whenever state it read changes.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#labels -->
+```csharp
+public sealed partial class Inbox : Component
+{
+    [State] public partial int Unread { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            Text("Inbox"),                                    // fixed
+            Text(() => $"{Unread} unread").TestId("unread")   // tracked: re-runs when Unread changes
+        );
+}
+```
+<!-- endsnippet -->
+
+The node is as wide as its widest line and as tall as its lines. It takes no focus and no input unless you make
+it [selectable](#selectable-text). The current text is `TextNode.Content`; tests read it.
+
+## Fonts, sizes and the type ramp
+
+Without settings, text is 14 px, regular, in `FluentTextStyles.TextFamily` (Segoe UI Variable Text, then Segoe UI,
+then the system's interface font), in the theme's primary text colour. On macOS the Segoe fonts are not
+installed, so the interface font, San Francisco, is used.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#fonts -->
+```csharp
+Text("Settings").TextStyle(FluentTextStyles.Title),
+Text("Bold body").FontWeight(700),
+Text("Larger").FontSize(20),
+Text("Code").Font(new FontFamily("Cascadia Code", "Menlo", "Consolas")),
+Text("Quote").Font(new FontFamily("Georgia")).Italic()
+```
+<!-- endsnippet -->
+
+- `.TextStyle(...)` picks an entry of the Fluent type ramp in `FluentTextStyles`. Each entry is a family, a size, a
+  line height and a weight, taken from WinUI:
+
+  | Entry | Size / line height | Weight |
+  |---|---|---|
+  | `Caption` | 12 / 16 | regular |
+  | `Body` | 14 / 20 | regular |
+  | `BodyStrong` | 14 / 20 | semibold |
+  | `BodyLarge` | 18 / 24 | regular |
+  | `BodyLargeStrong` | 18 / 24 | semibold |
+  | `Subtitle` | 20 / 28 | semibold |
+  | `Title` | 28 / 36 | semibold |
+  | `TitleLarge` | 40 / 52 | semibold |
+  | `Display` | 68 / 92 | semibold |
+  | `Default` | 14 / the font's own | regular |
+
+  Properties set directly, such as `.FontSize(...)`, win over the entry.
+- `.FontSize(size)` is in logical pixels. `.FontWeight(weight)` is on the usual 100 to 900 scale: 400 is regular,
+  600 semibold, 700 bold. `.LineHeight(height)` sets a fixed line height in logical pixels; the extra space is
+  shared above and below the text.
+- `.Font(new FontFamily(...))` takes a list of family names, most preferred first. The first name that the system
+  has (or that the application [loaded](#fonts-of-your-own)) is used; if it has none of them, the system's
+  interface font is used.
+- `.Italic()` makes the text italic, and `.Italic(false)` upright again; it also takes a tracked function
+  (`.Italic(() => IsQuote)`). A span can be italic on its own (see [Rich text](#rich-text)).
+- `.Font(new FontDescriptor(family, weight, italic))` names one face exactly: one family name (no list), a weight
+  and a slant, all three replacing what the text inherits. It is the text system's own description of a face; for
+  application text the three modifiers above say the same thing, take a list and inherit.
+
+Within the family, the system picks the face nearest the weight and slant asked for. On Windows and Linux, the text
+system synthesises bold or oblique where a family has no such face; Core Text uses the nearest face.
+
+### Fonts of your own
+
+An application loads a font of its own with `FontFamily.FromResource(assembly, name)` (a file embedded in the
+assembly: `<EmbeddedResource Include="Fonts/Brand.ttf" LogicalName="MyApp.Fonts.Brand.ttf" />`),
+`FontFamily.FromBytes(data)` or `FontFamily.FromFile(path)`. Each returns the font's family, ready for `.Font(...)`:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#own-font -->
+```csharp
+public static class AppFonts
+{
+    // Loaded once, before any text that uses it is laid out; the file is an EmbeddedResource of the project.
+    public static readonly FontFamily Brand = FontFamily.FromResource(typeof(AppFonts).Assembly, "TextGuide.Fonts.BrandSans.ttc");
+}
+
+public sealed class Welcome : Component
+{
+    protected override Node Build() =>
+        Column(
+            Text("Welcome").Font(AppFonts.Brand).FontWeight(700).FontSize(28),
+            Text("Set in the application's own typeface").Font(AppFonts.Brand)
+        );
+}
+```
+<!-- endsnippet -->
+
+- The file is an OpenType or TrueType font (`.otf`, `.ttf`) or a collection of them (`.ttc`, `.otc`). Load every
+  weight and style you use: a file of one face gives the family only that face. A variable font is set to the weight
+  asked for on macOS and Linux, and to its nearest named instance on Windows. Compressed web fonts (WOFF, WOFF2) are refused with an `ArgumentException` that says so, as is
+  anything that is not a font.
+- The font is the application's alone, on every system, for as long as it runs; nothing is installed. It works on
+  Core Text, DirectWrite and the Linux text system alike, and Fuju reads its names itself, so the family has the same
+  name everywhere.
+- Load a font before the text that uses it is laid out, which a static field does by itself. Text laid out with the
+  family before then keeps the face it had until it is laid out again.
+- After loading, the family's name also works in any list: `new FontFamily("Brand Sans", "Segoe UI Variable Text")`.
+  Characters the font lacks (other scripts, emoji) come from the system's fallback, as for an installed font.
+- Loading the same data twice loads it once. A font costs nothing in an application that loads none.
+
+In tests, `Fuju.Testing`'s text system records the faces it is given (`TestTextSystem.AddedFaces`) and draws every
+family with the same boxes.
+
+## Colour and inheritance
+
+A text node takes every text property it does not set from the nearest ancestor that sets it: family, size,
+weight, slant, line height and colour. So you can set them once on a container.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#inherited -->
+```csharp
+protected override Node Build() =>
+    Column(
+        Text("Caption one"),
+        Text("Caption two"),
+        Text("Warning").Color(FluentColors.SystemFillColorCaution)
+    ).FontSize(12).Foreground(FluentColors.TextFillColorSecondary);
+```
+<!-- endsnippet -->
+
+`.Foreground(...)` on any node sets the colour of the text inside it that sets none of its own. `.Color(...)` sets
+a text node's own colour. Both take a fixed `Color` or a theme token such as `FluentColors.TextFillColorSecondary`.
+A token follows the theme: light, dark and high contrast. Prefer tokens. Buttons and other controls set their
+foreground per state, so a label inside one follows the control's state. See [Styling and themes](styling.md).
+
+`.FontSize`, `.FontWeight`, `.Font(FontFamily)`, `.LineHeight` and `.TextStyle` also work on containers. They
+set what the text inside inherits.
+
+Like every modifier marked as changeable, these also take a lambda (`.Color(() => IsLate ? Red : Black)`), which is
+tracked. A change of colour only repaints the text. A change of size or font lays it out again.
+
+## Wrapping, line breaks and truncation
+
+By default a text node does not wrap. A line wider than the space it is given overflows that space, as a WinUI
+`TextBlock` does.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#wrapping -->
+```csharp
+Text("A long description that wraps between words at the width it is given.").Wrap().Width(120),
+Text("A long title cut short with an ellipsis").MaxLines(1).Width(120),
+Text("First line\nSecond line"),
+Text("Right-aligned in a left-to-right layout").TextAlign(TextAlignment.End).Width(400)
+```
+<!-- endsnippet -->
+
+- `.Wrap()` breaks lines between words where the Unicode line breaking rules (UAX #14) allow. A word wider than
+  the space is broken between characters. `.Wrap(TextWrapping.WrapAnywhere)` breaks between any two characters.
+  Wrapping needs a bounded width: give the node, or a container around it, a width.
+- `.MaxLines(n)` shows at most `n` lines and ends the last with an ellipsis (…). With `MaxLines(1)` and no
+  wrapping, a line too long for the space is cut short with an ellipsis. `TextNode.IsTrimmed` says whether text
+  was left out.
+- A line break in the text (`\n`, `\r\n`, `\r`, and the Unicode line and paragraph separators) always starts a
+  new line. Each line between breaks is a paragraph, with its own direction (see
+  [below](#right-to-left-and-mixed-direction-text)).
+- A tab advances to the next stop. Stops are four times the font size apart.
+
+## Alignment
+
+`.TextAlign(TextAlignment.Start | Center | End | Justify)` places each line across the node's width. Start and end are
+those of the layout's direction, not each paragraph's. In a left-to-right layout, `End` is the right edge. In a
+mirrored (right-to-left) layout, `Start` is the right edge, for an English label as well as an Arabic one. So a
+mirrored interface keeps all its labels at the same edge, whatever language each is in.
+
+Alignment only shows when the node is wider than its text: give it a width, or stretch it in its container.
+
+`TextAlignment.Justify` stretches every wrapped line from the start edge to the end edge, except the last line
+of each paragraph (and a line cut short with an ellipsis), which stays at the start:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#justified -->
+```csharp
+Text("A paragraph set flush with both edges, as in a book or a newspaper column: its last line stays at the start.")
+    .Wrap().TextAlign(TextAlignment.Justify).Width(200)
+```
+<!-- endsnippet -->
+
+The space goes between words, and between the characters of Chinese, Japanese and Korean text, shared equally;
+never inside an emoji or a ligature. A line with nowhere to put it, such as one long word, stays at the start.
+Arabic is justified at its spaces only: its letters are not lengthened (kashida). A justified text is as wide as
+the space it is given, and the caret, selection and links follow the stretched lines.
+
+## Rich text
+
+`Text(...)` given spans makes one paragraph (or several, at line breaks) whose parts have their own style.
+`Span(text)` is a stretch of text, and `Link(text, onClick)` is a link.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#rich -->
+```csharp
+public sealed partial class Notice : Component
+{
+    [State] public partial int Opened { get; set; }
+
+    protected override Node Build() =>
+        Text(
+            Span("Read "),
+            Span("the terms").SemiBold(),
+            Span(" before you "),
+            Span("continue").Underline().Color(FluentColors.AccentTextFillColorPrimary),
+            Span(". "),
+            Span(() => $"Opened {Opened} times. ").FontSize(12),
+            Link("Open them", () => Opened++)
+        ).Wrap();
+}
+```
+<!-- endsnippet -->
+
+A span can set:
+
+| Method | What it sets |
+|---|---|
+| `.FontWeight(w)`, `.SemiBold()`, `.Bold()` | the weight (600 and 700 for the two shortcuts) |
+| `.Italic()` | the slant |
+| `.Font(FontFamily)` | the family list |
+| `.FontSize(size)` | the size |
+| `.Color(Color)`, `.Color(token)`, `.Color(() => ...)` | the colour; the lambda is tracked |
+| `.Underline()`, `.Strikethrough()` | lines at the font's own underline and strikethrough positions |
+
+What a span does not set it takes from the text node, which takes it from its ancestors. `Span(() => ...)` and
+`Link(() => ..., onClick)` take tracked text. A span belongs to one text node. To show the same words in two
+places, create two spans.
+
+A link has Fluent's hyperlink colours for rest, pointer over, pressed and disabled, and the pointing-hand cursor.
+It is underlined except under the pointer and while pressed (outside high contrast), as WinUI's `Hyperlink` is.
+It is a `Tab` stop, and a click, `Enter` or `Space` runs `onClick`. Fuju does not open web addresses itself: the
+handler does whatever the link means.
+
+The text node's `Content` is the spans' texts joined.
+
+Rich text is for display only. Text boxes edit plain text; there is no rich text editing.
+
+## Selectable text
+
+`.Selectable()` lets the user select a text node's text and copy it. The user can drag, double-click a word,
+triple-click a paragraph, shift-click to extend, use `Shift` with the arrow keys, select all and copy with the
+system's keys. The selection uses the theme's selected-text colours.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#selectable -->
+```csharp
+public sealed class ErrorDetails : Component
+{
+    protected override Node Build() =>
+        Column(
+            Text("The request failed. Copy the code below for support.").Selectable(),
+            Text("ERR-4021").Selectable().TabStop(true),
+            Button("Retry", () => { })
+        ).Gap(8);
+}
+```
+<!-- endsnippet -->
+
+Selectable text takes focus when it is pressed, but it is not a `Tab` stop, as WinUI's selectable `TextBlock` is
+not. A page of selectable paragraphs would otherwise put a stop on each one. Where a keyboard user must reach a
+text to copy it (an error code, a key), add `.TabStop(true)`. Links inside selectable text stay `Tab` stops.
+Screen readers reach every selectable text, and it has an accessible "Copy" action.
+
+`.Selectable()` with no arguments is this text behaviour. `.Selectable(isSelected, select)` with two arguments is a
+different behaviour that makes any node an item of a group that a click selects (see
+[Basic controls](controls/basic.md#building-your-own)). They share a name because they are related, not because
+they do the same thing.
+
+## Right-to-left and mixed-direction text
+
+Each paragraph's base direction comes from its first strong character, by the Unicode bidirectional algorithm
+(UAX #9). A paragraph that starts with a Hebrew or Arabic letter is right to left; one that starts with a Latin
+letter is left to right. Within the paragraph, runs of the other direction are ordered as the algorithm says.
+Each paragraph of a multi-line text decides for itself.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#direction -->
+```csharp
+public sealed class Mixed : Component
+{
+    protected override Node Build() =>
+        Column(
+            Text("שלום, world"),                                 // a Hebrew paragraph: right to left
+            Text("Hello, עולם"),                                 // a Latin paragraph: left to right
+            Text("123").TextDirection(TextDirection.RightToLeft) // forced
+        ).Direction(LayoutDirection.RightToLeft);                // a mirrored layout
+}
+```
+<!-- endsnippet -->
+
+`.TextDirection(...)` changes how the base direction is chosen:
+
+| Value | Base direction |
+|---|---|
+| `Auto` (the default) | the first strong character; a paragraph without one (digits only, say) takes the layout's direction |
+| `Inherit` | the layout's direction, whatever the text |
+| `LeftToRight`, `RightToLeft` | as named |
+
+The layout's direction is set with `.Direction(LayoutDirection.RightToLeft)` on a node (it applies to its subtree) or as `AppWindow.Direction` for a whole window
+(see [Layout](layout.md)). It mirrors the layout and decides what start and end mean for
+[alignment](#alignment); it does not reorder the characters of a paragraph whose direction comes from its text.
+
+Translating the interface's text is the application's work; Fuju has no mechanism for it.
+
+## Emoji and colour fonts
+
+Emoji need nothing of their own: put them in any text and they are drawn in colour by the system's emoji font,
+Apple Color Emoji on macOS, Segoe UI Emoji on Windows and Noto Color Emoji on Linux, as the system's own
+applications draw them.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Emoji.cs#emoji -->
+```csharp
+public sealed partial class Reactions : Component
+{
+    [State] public partial string Message { get; set; }
+
+    public Reactions() => Message = "Ship it 🚀";
+
+    protected override Node Build() =>
+        Column(
+            Text("👍🏽 3   ❤️ 5   🎉 2").FontSize(20),             // in colour, from the system's emoji font
+            Text("Team 👩‍👩‍👧‍👦 in 🇯🇵").Wrap().Selectable(),          // a family or a flag is one caret stop
+            Text("Faded 😀").Opacity(0.5f),                        // the node's opacity fades emoji too
+            Text("Secondary 😀").Foreground(FluentColors.TextFillColorSecondary), // the colour's alpha does not
+            TextField(() => Message, v => Message = v).TestId("message")
+        );
+}
+```
+<!-- endsnippet -->
+
+- **Sequences are one character to the user.** A skin tone, a family or another sequence joined with U+200D, a flag
+  and a keycap are each one glyph. The caret, the arrow keys, Backspace, clicks, selection, wrapping and the ellipsis
+  treat each as a whole, never stopping inside one. This holds for text that wraps, is selectable or is edited;
+  a single-line label that does none of these has no caret to place.
+- **Presentation selectors are honoured.** A character followed by U+FE0F (VARIATION SELECTOR-16) is drawn as an
+  emoji, in colour; followed by U+FE0E (VARIATION SELECTOR-15) it is drawn as text, an outline in the text colour.
+- **Opacity.** Emoji are drawn at full opacity whatever the alpha of the text colour, as WinUI and Core Text draw
+  them. Fluent's text colours are translucent (the primary one is 89 % black, the secondary about 62 %), and following
+  their alpha would wash every emoji out. To fade text and emoji together, use the node's `.Opacity(...)`.
+- **Differences between systems** are the fonts'. Segoe UI Emoji has no flags, so on Windows a flag shows as its two
+  letters, as it does in Windows' own applications. Colour fonts with several palettes are drawn with their first
+  (CPAL palette 0) in light and dark themes alike, which is what Core Text, DirectWrite and the Linux font stack do.
+- **Cost.** The first time an emoji is drawn at a size it is rasterised by the system and cached; that takes about
+  0.1 ms on macOS and Linux and about 4 ms on Windows, where Direct2D draws Segoe UI Emoji's COLRv1 glyphs. A page of
+  a hundred emoji not yet seen therefore takes about 0.4 s on Windows the first time. Later frames reuse the cache.
+
+An application that shows no emoji can leave the colour glyph code out with `<FujuColorGlyphs>false</FujuColorGlyphs>`
+(see [Publishing](publishing.md#how-to-keep-an-application-small)); emoji then take their space but are blank.
+
+## Language
+
+Chinese, Japanese and Korean share most ideographs, but each draws them its own way: the same character `直` has a
+different form in a Japanese, a Simplified Chinese and a Traditional Chinese typeface. Which form appears depends
+on the font the text system picks, and without being told the language each system guesses differently (macOS from
+the user's preferred languages, Windows from the user's locale, Linux from `LANG`). State the language and every
+system picks the same way:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#language -->
+```csharp
+public sealed class Greetings : Component
+{
+    protected override Node Build() =>
+        Column(
+            Text("直す").Language("ja"),         // the Japanese forms of the ideographs
+            Text("直接").Language("zh-Hans"),    // the Simplified Chinese forms
+            Text("直接").Language("zh-Hant")     // the Traditional Chinese forms
+        );
+}
+```
+<!-- endsnippet -->
+
+- `.Language(tag)` takes a BCP 47 tag (`"ja"`, `"ko"`, `"zh-Hans"`, `"zh-Hant"`, `"zh-HK"`, `"en-GB"`; an
+  underscore, as in `zh_TW`, is read as a hyphen). It applies to the node's subtree, like the other text properties,
+  and also takes a tracked function for a language the user can change. `null` inherits again.
+- `new Window(...) { Language = "ja" }` sets it for a whole window; a popup takes the language where it is declared.
+  Without either, the user's language as the system reports it decides.
+- It decides the face for ideographs that come from fallback (under Segoe UI Variable, San Francisco or Noto Sans,
+  say): Yu Gothic UI, Microsoft YaHei UI, Microsoft JhengHei UI and Malgun Gothic on Windows, Hiragino, PingFang SC
+  and TC and Apple SD Gothic Neo on macOS, the matching Noto Sans CJK faces on Linux. A family that has ideographs of
+  its own (a CJK application font, or the interface font of a Chinese or Japanese Windows when it is the family asked
+  for) draws them its own way.
+- It is also passed to the shaper, for the language-specific forms a font has (OpenType `locl`). It changes neither
+  the direction, nor line breaking, nor the text; it translates nothing.
+
+## Numbers, dates and currency
+
+Applications are published with `InvariantGlobalization` set to `true` (the template and `Fuju.Sdk` set it), which
+leaves the culture data out: every culture is the invariant one. Formatting then ignores the user's settings:
+`ToString("C")` shows the generic currency sign (`¤12.50`), dates are written in English, and there is one way of
+sorting. Fuju itself does not depend on it: its own code formats, parses and compares without a culture, and its
+tests pass with culture data on under a German locale, whose decimal separator is a comma.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#culture -->
+```csharp
+public sealed class Price(decimal amount) : Component
+{
+    // "C" formats with the current culture: the user's currency once culture data is on (see the page).
+    protected override Node Build() => Text(amount.ToString("C"));
+}
+```
+<!-- endsnippet -->
+
+An application that shows prices, dates or numbers the way its users expect turns culture data on in its project:
+
+```xml
+<PropertyGroup>
+  <InvariantGlobalization>false</InvariantGlobalization>
+</PropertyGroup>
+```
+
+Then `ToString("C")` and the other culture-aware formats use the user's culture (`¥1,234.50` for Simplified Chinese,
+`1.234,50 €` for German), and `CultureInfo.GetCultureInfo("ja-JP")` works.
+
+| System | Culture data | The user's culture |
+|---|---|---|
+| macOS | The system's ICU (`libicucore`), always present | The user's region and language (System Settings), also for an application started from the Finder, without `LANG` |
+| Windows | The ICU that Windows 10 (1903) and later ship | The user's locale (Settings > Time and language) |
+| Linux | `libicu`, which the application loads when it starts; it fails to start without it (every desktop distribution installs it: `libicu74` on Ubuntu 24.04, `libicu` on Fedora) | `LC_ALL`, `LC_MESSAGES` or `LANG` |
+
+It costs size, and the ICU data itself is the system's.
+
+## The text system on each system
+
+Fuju lays text out itself: paragraphs, the bidirectional algorithm, line breaking, alignment, ellipses and tabs are
+the same code on every system. A text system per platform finds fonts, shapes runs of one font and direction
+(ligatures, kerning, marks, font fallback for characters the font lacks) and draws glyphs. On macOS and Windows it is
+the system's own text stack. On Linux, fonts and fallback come from the system's fontconfig, while shaping
+(HarfRust) and drawing (Fuju's own rasteriser) are in Fuju.
+
+| System | Text system | Notes |
+|---|---|---|
+| macOS | Core Text | Interface font San Francisco. Grayscale anti-aliasing, with the system's font smoothing (which the user can turn off with `defaults write -g AppleFontSmoothing -int 0`). |
+| Windows | DirectWrite | Interface font as Windows reports it for dialogs: Segoe UI on English Windows 11, Microsoft YaHei UI with a Simplified Chinese display language. Fallback follows the user's locale. |
+| Linux | fontconfig and HarfRust | Interface font fontconfig's `sans-serif`. Fallback through fontconfig's sorted lists, with the language taken from the script. Outlines are drawn by Fuju's own rasteriser, grayscale and with no hinting, so small text on a low-resolution screen is softer than in applications that use FreeType's hinting. |
+
+Because fonts, shaping and fallback differ per system, the same text can be a slightly different width on macOS,
+Windows and Linux. Do not size layouts to the pixel around text.
+
+In tests, `Fuju.Testing` uses a text system with fixed metrics, the same on every machine (see
+[Testing](testing.md)): each character is a box half the font size wide, and all family names resolve to the
+same face. Tests therefore check layout, not fonts.
+
+Every application that shows text carries the bidirectional algorithm. Line breaking, rich text, links and selection are only in an
+application that calls `.Wrap()`, spans, links or `.Selectable()`.
+
+## What text does not do
+
+- There is no rich text editing. Text boxes edit plain text.
+- SVG-in-OpenType colour glyphs are drawn as their plain outline on Linux (no common system emoji font uses them).
+- A colour font's palette cannot be chosen; palette 0 is used.
+- There is no vertical text and no hyphenation.
+- SVG images draw their text with resvg's own font matching, which does not see an application's fonts.
+
+Next: [Text input](controls/text-input.md), [Basic controls](controls/basic.md).

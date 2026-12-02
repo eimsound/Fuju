@@ -1,0 +1,65 @@
+<Project>
+
+  <!--
+    Imported by executables that use Fuju.Windows. Makes every native import of the assembly bind
+    directly at link time under Native AOT. Without this the imports bind lazily, which works but
+    pulls the runtime's library-loading and reflection code into the binary.
+    The Include values must match the constants in Interop/Libraries.cs exactly.
+  -->
+  <ItemGroup>
+    <DirectPInvoke Include="kernel32" />
+    <DirectPInvoke Include="advapi32" />
+    <DirectPInvoke Include="user32" />
+    <DirectPInvoke Include="gdi32" />
+    <DirectPInvoke Include="ole32" />
+    <DirectPInvoke Include="dwmapi" />
+    <DirectPInvoke Include="shcore" />
+    <DirectPInvoke Include="imm32" />
+    <DirectPInvoke Include="d3d11" />
+    <DirectPInvoke Include="dxgi" />
+    <DirectPInvoke Include="dwrite" />
+    <DirectPInvoke Include="d2d1" />
+    <DirectPInvoke Include="dcomp" />
+    <!-- AccessKit's Windows adapter, in Fuju's native library (Fuju.Native.targets links it); only with accessibility. -->
+    <DirectPInvoke Include="fuju_native" />
+    <DirectPInvoke Include="shell32" />
+    <DirectPInvoke Include="combase" />
+    <DirectPInvoke Include="coremessaging" />
+
+    <NativeLibrary Include="advapi32.lib" />
+    <NativeLibrary Include="gdi32.lib" />
+    <NativeLibrary Include="dwmapi.lib" />
+    <NativeLibrary Include="shcore.lib" />
+    <NativeLibrary Include="imm32.lib" />
+    <NativeLibrary Include="d3d11.lib" />
+    <NativeLibrary Include="dxgi.lib" />
+    <NativeLibrary Include="dwrite.lib" />
+    <NativeLibrary Include="d2d1.lib" />
+    <NativeLibrary Include="dcomp.lib" />
+    <NativeLibrary Include="shell32.lib" />
+    <NativeLibrary Include="runtimeobject.lib" />
+    <NativeLibrary Include="CoreMessaging.lib" />
+  </ItemGroup>
+
+  <!--
+    The application's identifier (ApplicationIdentity), which names its notifications (the application user model id),
+    its registry key HKCU\Software\<id> (settings and remembered placements) and its folder %LOCALAPPDATA%\<id>: the
+    one the application declares for the other systems, FujuApplicationId (Linux) or else FujuBundleIdentifier (macOS).
+    It reaches the program as the runtime configuration option Fuju.Windows.ApplicationId, which Native AOT compiles
+    into the executable. Without either, the program uses its own name.
+  -->
+  <PropertyGroup>
+    <_FujuWindowsApplicationId>$(FujuApplicationId)</_FujuWindowsApplicationId>
+    <_FujuWindowsApplicationId Condition="'$(_FujuWindowsApplicationId)' == ''">$(FujuBundleIdentifier)</_FujuWindowsApplicationId>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_FujuWindowsApplicationId)' != ''">
+    <RuntimeHostConfigurationOption Include="Fuju.Windows.ApplicationId" Value="$(_FujuWindowsApplicationId)" />
+  </ItemGroup>
+
+  <!-- The executable's manifest, version resource and icon; dotnet publish -p:FujuPackage=true. -->
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Windows.Packaging.targets" />
+
+  <!-- The core's switches and the native library, which holds AccessKit's adapter (Fuju.targets says when it is linked); a package gets them from the Fuju package. -->
+  <Import Project="$(MSBuildThisFileDirectory)../../Fuju/build/Fuju.targets" Condition="'$(_FujuRepositoryBuild)' == 'true' and '$(_FujuCoreTargetsImported)' != 'true'" />
+
+</Project>

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The gallery's own source generator, which runs only inside the compiler:
+
+      - the page registry, from the classes marked [GalleryPage] (one file per page, no shared list);
+      - the source text of every class marked [Example], so that the code a page shows beside an example is the
+        code that runs (it is generated from it; nothing keeps a second copy).
+
+    The icon browser reads the package's own catalogue, FluentIconCatalog.
+
+    It is a Roslyn component: netstandard2.0, the compiler package of the version the SDK ships (as
+    src/Fuju.Generators), and no Fuju generators of its own.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsAotCompatible>false</IsAotCompatible>
+    <FujuGenerators>false</FujuGenerators>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

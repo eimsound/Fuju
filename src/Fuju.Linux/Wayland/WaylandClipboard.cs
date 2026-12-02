@@ -1,0 +1,334 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using Fuju.Linux.Interop;
+using Fuju.Linux.Platform;
+using Fuju.Linux.Wayland.Interop;
+using Fuju.Linux.Wayland.Protocols;
+using Fuju.Platform;
+
+namespace Fuju.Linux.Wayland;
+
+/// <summary>
+/// The clipboard of a Wayland seat, through its <c>wl_data_device</c>: plain text in and out.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Reading.</b> The compositor announces the current selection as a <c>wl_data_offer</c> with its MIME types.
+/// Reading asks the offer for UTF-8 text into a pipe and reads the pipe from the event loop as the owner writes it,
+/// so a slow owner does not block the UI thread; the task completes when the owner closes its end. When the platform
+/// owns the selection itself, the text is returned directly. Text types are tried in the order
+/// <c>text/plain;charset=utf-8</c>, <c>UTF8_STRING</c>, <c>text/plain</c>, <c>TEXT</c>, <c>STRING</c>.
+/// </para>
+/// <para>
+/// <b>Writing.</b> A <c>wl_data_source</c> offering those types becomes the selection, which needs the serial of a
+/// recent input event (the platform keeps the last one). Each request for the text gets a descriptor that is written
+/// from the event loop without blocking. The source stays until another client takes the selection.
+/// </para>
+/// </remarks>
+internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDisposable
+{
+    private static readonly byte[][] TextTypes =
+    [
+        "text/plain;charset=utf-8\0"u8.ToArray(),
+        "UTF8_STRING\0"u8.ToArray(),
+        "text/plain\0"u8.ToArray(),
+        "TEXT\0"u8.ToArray(),
+        "STRING\0"u8.ToArray(),
+    ];
+
+    private readonly WaylandDisplay _display;
+    private readonly WaylandSeat _seat;
+    private nint _device;
+    private nint _selection;
+    private int _selectionTypes; // Bit i: the offer has TextTypes[i].
+    private readonly Dictionary<nint, int> _offers = [];
+    private nint _source;
+    private byte[]? _sourceText;
+    private string? _sourceString;
+
+    public WaylandClipboard(WaylandDisplay display, WaylandSeat seat, nint device)
+        : base(display.Platform)
+    {
+        _display = display;
+        _seat = seat;
+        _device = device;
+        Listen(device);
+    }
+
+    /// <summary>Drag and drop on the same device, once a window takes drops or starts a drag; null before.</summary>
+    internal WaylandDragHook? DragHook { get; set; }
+
+    /// <summary>The <c>wl_data_device</c>.</summary>
+    internal nint Device => _device;
+
+    /// <summary>Whether the platform's own data source is the selection.</summary>
+    public bool OwnsSelection => _source != 0;
+
+    /// <inheritdoc />
+    public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
+    {
+        _display.Platform.RequireUiThread();
+        if (_source != 0)
+            return ValueTask.FromResult(_sourceString);
+        if (_selection == 0 || _selectionTypes == 0)
+            return ValueTask.FromResult<string?>(null);
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<string?>(cancellationToken);
+
+        int type = System.Numerics.BitOperations.TrailingZeroCount(_selectionTypes);
+        int* fds = stackalloc int[2];
+        if (Libc.pipe2(fds, Libc.O_CLOEXEC) != 0)
+            return ValueTask.FromResult<string?>(null);
+        fixed (byte* mime = TextTypes[type])
+            WlDataOffer.Receive(_selection, mime, fds[1]);
+        _display.Flush();
+        Libc.close(fds[1]);
+        Libc.SetNonBlocking(fds[0]);
+        PipeReader reader = new(_display.Platform, fds[0], cancellationToken);
+        return new ValueTask<string?>(reader.Task);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetTextAsync(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        _display.Platform.RequireUiThread();
+        if (_display.DataDeviceManager == 0 || _device == 0)
+            return ValueTask.FromResult(false);
+        DestroySource();
+        _source = WlDataDeviceManager.CreateDataSource(_display.DataDeviceManager);
+        Listen(_source);
+        foreach (byte[] mime in TextTypes)
+        {
+            fixed (byte* p = mime)
+                WlDataSource.Offer(_source, p);
+        }
+        _sourceString = text;
+        _sourceText = Encoding.UTF8.GetBytes(text);
+        WlDataDevice.SetSelection(_device, _source, _seat.LastInputSerial);
+        _display.Flush();
+        return ValueTask.FromResult(true);
+    }
+
+    public void Dispose()
+    {
+        DragHook?.Dispose();
+        DragHook = null;
+        DestroySource();
+        foreach (nint offer in _offers.Keys)
+            WlDataOffer.Destroy(offer);
+        _offers.Clear();
+        _selection = 0;
+        if (_device != 0)
+        {
+            if (WaylandClient.ProxyGetVersion(_device) >= 2)
+                WlDataDevice.Release(_device);
+            else
+                WaylandClient.ProxyDestroy(_device);
+        }
+        _device = 0;
+        ReleaseHandle();
+    }
+
+    protected override void OnEvent(nint proxy, uint opcode, WlArgument* args)
+    {
+        if (proxy == _device)
+        {
+            switch (opcode)
+            {
+                case WlDataDevice.Events.DataOffer:
+                    _offers[args[0].O] = 0;
+                    Listen(args[0].O);
+                    DragHook?.OnDataOffer(args[0].O);
+                    return;
+                case WlDataDevice.Events.Selection:
+                {
+                    nint offer = args[0].O;
+                    if (_selection != 0 && _selection != offer)
+                        DestroyOffer(_selection);
+                    _selection = offer;
+                    _selectionTypes = offer != 0 && _offers.TryGetValue(offer, out int types) ? types : 0;
+                    return;
+                }
+                case WlDataDevice.Events.Enter:
+                    if (DragHook is { } hook)
+                    {
+                        _offers.Remove(args[4].O); // The drag's offer is the hook's now.
+                        hook.OnDeviceEvent(opcode, args);
+                    }
+                    else if (args[4].O != 0 && args[4].O != _selection)
+                    {
+                        DestroyOffer(args[4].O); // Without drag and drop the offer of a drag is not needed.
+                    }
+                    return;
+                case WlDataDevice.Events.Leave:
+                case WlDataDevice.Events.Motion:
+                case WlDataDevice.Events.Drop:
+                    DragHook?.OnDeviceEvent(opcode, args);
+                    return;
+            }
+            return;
+        }
+
+        if (proxy == _source)
+        {
+            if (opcode == WlDataSource.Events.Send)
+            {
+                int fd = args[1].H;
+                if (_sourceText is null)
+                {
+                    Libc.close(fd);
+                    return;
+                }
+                Libc.SetNonBlocking(fd);
+                _ = new PipeWriter(_display.Platform, fd, _sourceText);
+            }
+            else if (opcode == WlDataSource.Events.Cancelled)
+            {
+                DestroySource();
+            }
+            return;
+        }
+
+        DragHook?.OnOfferEvent(proxy, opcode, args);
+        if (opcode == WlDataOffer.Events.Offer && _offers.ContainsKey(proxy))
+        {
+            ReadOnlySpan<byte> mime = new(args[0].S, (int)Libc.strlen(args[0].S) + 1);
+            for (int i = 0; i < TextTypes.Length; i++)
+            {
+                if (mime.SequenceEqual(TextTypes[i]))
+                    _offers[proxy] |= 1 << i;
+            }
+            if (proxy == _selection)
+                _selectionTypes = _offers[proxy];
+        }
+    }
+
+    private void DestroyOffer(nint offer)
+    {
+        if (_offers.Remove(offer))
+            WlDataOffer.Destroy(offer);
+    }
+
+    private void DestroySource()
+    {
+        if (_source == 0)
+            return;
+        WlDataSource.Destroy(_source);
+        _source = 0;
+        _sourceText = null;
+        _sourceString = null;
+    }
+
+    /// <summary>Reads a pipe to its end from the event loop, then completes with the text.</summary>
+    private sealed class PipeReader : IEventSource
+    {
+        private readonly LinuxPlatform _platform;
+        private readonly TaskCompletionSource<string?> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly CancellationTokenRegistration _cancellation;
+        private int _fd;
+        private byte[] _buffer = new byte[4096];
+        private int _length;
+
+        public PipeReader(LinuxPlatform platform, int fd, CancellationToken cancellationToken)
+        {
+            _platform = platform;
+            _fd = fd;
+            platform.Loop.Add(this);
+            if (cancellationToken.CanBeCanceled)
+                _cancellation = cancellationToken.Register(static state => ((PipeReader)state!).Cancel(), this);
+        }
+
+        public Task<string?> Task => _completion.Task;
+
+        public int Fd => _fd;
+
+        public short Events => Libc.POLLIN;
+
+        public void OnReady(short revents)
+        {
+            while (true)
+            {
+                if (_length == _buffer.Length)
+                    Array.Resize(ref _buffer, _buffer.Length * 2);
+                nint read;
+                fixed (byte* p = _buffer)
+                    read = Libc.read(_fd, p + _length, (nuint)(_buffer.Length - _length));
+                if (read > 0)
+                {
+                    _length += (int)read;
+                    continue;
+                }
+                if (read < 0 && Marshal.GetLastPInvokeError() == Libc.EAGAIN && (revents & (Libc.POLLHUP | Libc.POLLERR)) == 0)
+                    return; // More later.
+                Finish(read < 0 && Marshal.GetLastPInvokeError() != Libc.EAGAIN ? null : Encoding.UTF8.GetString(_buffer, 0, _length));
+                return;
+            }
+        }
+
+        private void Cancel()
+        {
+            // Cancellation may come from any thread; the descriptor belongs to the UI thread.
+            _platform.Post(() => Finish(null, canceled: true));
+        }
+
+        private void Finish(string? text, bool canceled = false)
+        {
+            if (_fd < 0)
+                return;
+            _platform.Loop.Remove(this);
+            Libc.close(_fd);
+            _fd = -1;
+            _cancellation.Dispose();
+            if (canceled)
+                _completion.TrySetCanceled();
+            else
+                _completion.TrySetResult(text);
+        }
+    }
+
+    /// <summary>Writes the selection's text into a requester's descriptor from the event loop, then closes it.</summary>
+    private sealed class PipeWriter : IEventSource
+    {
+        private readonly LinuxPlatform _platform;
+        private readonly byte[] _data;
+        private int _fd;
+        private int _written;
+
+        public PipeWriter(LinuxPlatform platform, int fd, byte[] data)
+        {
+            _platform = platform;
+            _fd = fd;
+            _data = data;
+            platform.Loop.Add(this);
+        }
+
+        public int Fd => _fd;
+
+        public short Events => Libc.POLLOUT;
+
+        public void OnReady(short revents)
+        {
+            if ((revents & (Libc.POLLERR | Libc.POLLHUP | Libc.POLLNVAL)) == 0)
+            {
+                while (_written < _data.Length)
+                {
+                    nint written;
+                    fixed (byte* p = _data)
+                        written = Libc.write(_fd, p + _written, (nuint)(_data.Length - _written));
+                    if (written > 0)
+                    {
+                        _written += (int)written;
+                        continue;
+                    }
+                    if (written < 0 && Marshal.GetLastPInvokeError() == Libc.EAGAIN)
+                        return;
+                    break;
+                }
+            }
+            _platform.Loop.Remove(this);
+            Libc.close(_fd);
+            _fd = -1;
+        }
+    }
+}

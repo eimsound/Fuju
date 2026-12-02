@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The testing library for Fuju applications: mounts components and windows on a platform without an
+    operating system window, simulates input, advances time, runs asynchronous work to quiescence and
+    captures what was rendered. Depends on the core only, on no platform assembly and on no test framework;
+    works under Native AOT. Everything it needs from the core is public API.
+  -->
+
+  <PropertyGroup>
+    <RootNamespace>Fuju.Testing</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <Description>Testing for Fuju applications: mount components and windows without opening a window, simulate input by intent or as raw events, find nodes, control time and asynchronous work, switch theme, scale, direction and size, and capture what was rendered as pixels, with a software renderer that works anywhere and comparison against reference images. Works with any test framework and under Native AOT.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuju/Fuju.csproj" />
+  </ItemGroup>
+
+</Project>

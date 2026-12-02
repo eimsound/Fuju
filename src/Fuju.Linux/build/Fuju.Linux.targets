@@ -1,0 +1,55 @@
+<Project>
+
+  <!--
+    Imported by executables that use Fuju.Linux (buildTransitive/Fuju.Linux.targets of the Fuju.Linux package; in the
+    repository, by src/Fuju.Platform.targets or the project itself).
+
+    Native AOT: makes the assembly's two native modules bind directly at link time - glibc ("libc") and Fuju's native
+    library ("fuju_native", a static archive). The Include values must match the constants in Interop/Libraries.cs
+    exactly. The window-system libraries (libwayland-client, libxcb, libX11, libxkbcommon, ...) are deliberately absent:
+    they are opened with dlopen when a backend starts, so that one executable runs on a machine with only one of them.
+
+    Fuju's native library comes with Fuju.Native.targets (native/build/ in the repository): an application gets it, with
+    the archive for its runtime identifier, from the Fuju.Native.linux-arm64 or Fuju.Native.linux-x64 package (which
+    Fuju.Sdk references); a project of this repository from native/build/ and native/out/. That file links the archive
+    into the executable under Native AOT and, for JIT runs (dotnet run, dotnet test, dotnet watch), which cannot load a
+    static archive, links it once into libfuju_native.so next to the program with the C compiler (cc). A published Native
+    AOT executable contains the library itself and never carries the shared object.
+
+    Linking uses lld (smaller output than GNU ld, which Native AOT defaults to on glibc, and the only flavour for which
+    Native AOT folds identical functions) with packed relative relocations (DT_RELR, glibc 2.36 and later; smaller
+    again). A project may set LinkerFlavor itself.
+  -->
+
+  <PropertyGroup>
+    <LinkerFlavor Condition="'$(LinkerFlavor)' == ''">lld</LinkerFlavor>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <DirectPInvoke Include="libc" />
+    <DirectPInvoke Include="fuju_native" />
+    <LinkerArg Include="-Wl,-z,pack-relative-relocs" Condition="'$(PublishAot)' == 'true'" />
+  </ItemGroup>
+
+  <!-- In the repository: the native library's build file (Fuju/build/Fuju.targets imports it the same way). Outside it the Fuju.Native.<rid> package imports it. -->
+  <Import Project="$(MSBuildThisFileDirectory)../../../native/build/Fuju.Native.targets" Condition="'$(_FujuRepositoryBuild)' == 'true' and '$(_FujuNativeTargetsImported)' != 'true'" />
+
+  <!-- The message for a processor without the x64 instruction-set baseline (linux-x64 only). -->
+  <Import Project="$(MSBuildThisFileDirectory)InstructionSetMessage.targets" />
+
+  <!-- The application id (FujuApplicationId), which the windows report and packaging names its files after. -->
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Linux.ApplicationId.targets" />
+
+  <!--
+    The name the application declared (FujuAppName), compiled into the executable as a runtime configuration option
+    (Fuju.Linux.AppName), as the application id is, for the names the desktop's services show: a tray icon's title, the
+    application name of a notification (DesktopApplicationId.Name). Without it they show the executable's name.
+  -->
+  <ItemGroup Condition="'$(FujuAppName)' != ''">
+    <RuntimeHostConfigurationOption Include="Fuju.Linux.AppName" Value="$(FujuAppName)" />
+  </ItemGroup>
+
+  <!-- dotnet publish -p:FujuPackage=true: the tarball with the desktop entry, metainfo and icons, and a Flatpak manifest. -->
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Linux.Packaging.targets" />
+
+</Project>

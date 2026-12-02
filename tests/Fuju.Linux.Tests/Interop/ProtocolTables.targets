@@ -1,0 +1,53 @@
+<Project>
+
+  <!--
+    Checks the Wayland protocol tables that Wayland/Protocols/WaylandProtocols.cs builds at run time against
+    wayland-scanner's own tables for the same pinned XML (tools/linux/wayland/protocols/, the extensions only: the
+    core tables are libwayland-client's). wayland-scanner writes private-code C for each file, protocol_tables.c prints
+    every message of every interface as ProtocolTables.g.cs, which ProtocolTableTests.cs compares
+    with the run-time tables. Needs wayland-scanner and cc; without them, or with
+    FujuSkipAbiProbe=true, the list is empty and the test fails saying so.
+  -->
+
+  <PropertyGroup>
+    <_FujuTablesSource>$(MSBuildThisFileDirectory)protocol_tables.c</_FujuTablesSource>
+    <_FujuTablesXmlDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', 'tools', 'linux', 'wayland', 'protocols'))</_FujuTablesXmlDir>
+    <_FujuTablesRun>false</_FujuTablesRun>
+    <_FujuTablesRun Condition="'$(FujuSkipAbiProbe)' != 'true' and $([MSBuild]::IsOSPlatform('Linux'))">true</_FujuTablesRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The extension files the generator reads (tools/linux/wayland/generate.cs). -->
+    <_FujuTablesXml Include="$(_FujuTablesXmlDir)xdg-shell.xml;$(_FujuTablesXmlDir)xdg-decoration-unstable-v1.xml;$(_FujuTablesXmlDir)viewporter.xml;$(_FujuTablesXmlDir)fractional-scale-v1.xml;$(_FujuTablesXmlDir)cursor-shape-v1.xml;$(_FujuTablesXmlDir)text-input-unstable-v3.xml;$(_FujuTablesXmlDir)xdg-foreign-unstable-v2.xml;$(_FujuTablesXmlDir)ext-background-effect-v1.xml;$(_FujuTablesXmlDir)xdg-activation-v1.xml" />
+    <UpToDateCheckInput Include="$(_FujuTablesSource);@(_FujuTablesXml)" />
+  </ItemGroup>
+
+  <Target Name="FujuDefineTablesPaths">
+    <PropertyGroup>
+      <_FujuTablesDir>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)tables/'))</_FujuTablesDir>
+      <_FujuTablesGenerated>$(_FujuTablesDir)ProtocolTables.g.cs</_FujuTablesGenerated>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="FujuRunTablesProbe"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="FujuDefineTablesPaths"
+          Inputs="$(_FujuTablesSource);@(_FujuTablesXml);$(MSBuildThisFileFullPath)"
+          Outputs="$(_FujuTablesGenerated)">
+    <MakeDir Directories="$(_FujuTablesDir)" />
+    <Exec Condition="'$(_FujuTablesRun)' == 'true'"
+          Command="wayland-scanner private-code &quot;%(_FujuTablesXml.FullPath)&quot; &quot;$(_FujuTablesDir)%(_FujuTablesXml.Filename).c&quot;" />
+    <Exec Condition="'$(_FujuTablesRun)' == 'true'"
+          Command="grep -ho '&lt;interface name=&quot;[^&quot;]*&quot;' @(_FujuTablesXml->'&quot;%(FullPath)&quot;', ' ') | sed -E 's/.*name=&quot;([^&quot;]+)&quot;/X(\1)/' &gt; &quot;$(_FujuTablesDir)protocol_tables.list&quot; &amp;&amp; cc -std=gnu11 -Wall -Werror -I&quot;$(_FujuTablesDir)&quot; -o &quot;$(_FujuTablesDir)protocol_tables&quot; &quot;$(_FujuTablesSource)&quot; @(_FujuTablesXml->'&quot;$(_FujuTablesDir)%(Filename).c&quot;', ' ') -lwayland-client &amp;&amp; &quot;$(_FujuTablesDir)protocol_tables&quot; &gt; &quot;$(_FujuTablesGenerated)&quot;" />
+    <WriteLinesToFile Condition="'$(_FujuTablesRun)' != 'true'" File="$(_FujuTablesGenerated)" Overwrite="true"
+                      Lines="namespace Fuju.Linux.Tests.Interop%3B;internal static class ScannerTables { internal static readonly string[] Lines = []%3B }" />
+  </Target>
+
+  <Target Name="FujuIncludeTablesProbe" BeforeTargets="CoreCompile" AfterTargets="FujuRunTablesProbe" DependsOnTargets="FujuDefineTablesPaths">
+    <ItemGroup>
+      <Compile Include="$(_FujuTablesGenerated)" />
+      <FileWrites Include="$(_FujuTablesDir)**" />
+    </ItemGroup>
+  </Target>
+
+</Project>

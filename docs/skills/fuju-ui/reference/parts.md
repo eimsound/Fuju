@@ -1,0 +1,122 @@
+# The parts, and where each is documented
+
+The public API a design or a control is made of. Guide pages explain each part with examples; the API reference lists
+every member: [`docs/reference`](https://github.com/eimsound/Fuju/tree/main/docs/reference) (one page per namespace,
+`Fuju.md` and `Fuju.Fluent.md` above all). Fluent's sources, [`src/Fuju.Fluent`](https://github.com/eimsound/Fuju/tree/main/src/Fuju.Fluent),
+use each part below.
+
+## Rules every part follows
+
+- **Native AOT.** No reflection, no members found by name, nothing generated at run time.
+- **Pay for use.** A style or token class is a static class whose members are built on first read (`s_x ??= ...`,
+  `static readonly` fields); nothing is registered globally, so an application that never shows a control carries none
+  of it.
+- **Tokens, not values.** Every colour a control draws is a token with a high-contrast role; lengths, motions and text
+  styles are tokens where the design has one.
+- **Steady frames allocate nothing.** Hover, press, animation and repaint frames run without allocating; build nodes,
+  styles and paths once.
+- **Mirrored.** Start and end, not left and right: `Insets`, `RelativeCornerRadii`, `pass.IsRightToLeft`, `IsRightToLeft`.
+
+## Nodes and layout
+
+`using static Fuju.UI;` gives the factories: `Column`, `Row`, `Stack` (children on top of each other), `Grid`, `Wrap`,
+`Spacer`, `Scroll`, `List`, `Text`, `Icon`, `Show`, `For`, `Dynamic`, `Await`. Modifiers set a node's properties and
+return it, as a fixed value or a tracked `Func`: `.Padding`, `.Gap`, `.Width`, `.MinHeight`, `.Grow`, `.AlignItems`,
+`.AlignSelf`, `.Background`, `.TestId`.
+Guide: [mental model](https://github.com/eimsound/Fuju/blob/main/docs/guide/mental-model.md),
+[layout](https://github.com/eimsound/Fuju/blob/main/docs/guide/layout.md),
+[state](https://github.com/eimsound/Fuju/blob/main/docs/guide/state.md).
+
+## Tokens and themes
+
+- Define, once, in a static field: `ColorToken.Define(light, dark, HighContrastRole)`,
+  `ColorToken.DefineAlias(token, HighContrastRole)` (follows another token in light and dark),
+  `ColorToken.DefineAccent(AccentShade, AccentShade, HighContrastRole, opacity)` (follows the accent colour),
+  `MetricToken.Define`, `TextStyleToken.Define`, `MotionToken.Define`, `StrokeToken.Define`, `ElevationToken.Define`.
+  A token may follow only one defined before it. `StateTokens` holds the four state colours of one part.
+- The core's own tokens, which a design gives its values: `ThemeColors` (`Foreground`, `ForegroundSecondary`,
+  `ForegroundDisabled`, `WindowBackground`, `Surface`, `SurfaceBorder`, `HoverFill`, `PressedFill`, `HoverForeground`,
+  `Divider`, `StrongBorder`, `Accent`, `AccentDisabled`, `OnAccent`, `OnAccentDisabled`, `Link*`, `Selection*`,
+  `Focus*`, `Critical`, `Caution`, `Success`), `ThemeMetrics`, `ThemeTextStyles`, `ThemeMotion`, `ThemeElevation`:
+  [`ThemeTokens.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Theming/ThemeTokens.cs).
+- Themes: `Theme.Light`, `Theme.Dark`, `Theme.HighContrast`, `Theme.Create(variant, accent)`;
+  `theme.With(b => b.Set(token, value))` or `b.Set(token, tokenItFollows)`. The application's: `AppTheme.Light`,
+  `.Dark`, `.HighContrast`, `.Mode`, `.Accent`, `.Design`. A subtree: `.Theme(t => t.With(...))`.
+
+Guide: [styling and themes](https://github.com/eimsound/Fuju/blob/main/docs/guide/styling.md), the "Tokens of your own"
+and "Designs" sections.
+
+## Styles
+
+`new Style()` with `.Background`, `.Foreground`, `.Border`, `.CornerRadius`, `.Padding`, `.TextStyle`, `.FontSize`,
+`.Cursor`, `.Elevation`, `.BackgroundInsideBorder()`, `.FocusVisual()`; state layers `.Hover`, `.Pressed`,
+`.Disabled`, `.FocusVisible`, `.Focused`, `.DragOver` (paint properties only); `.Transition(StyleProperties.X,
+motionToken)`. A style is frozen at its first use; build each in a static property. On a node: `.Style(shared)` (its
+properties as if written there, later modifiers win), `.Style(() => pick)` (swapped as a whole when the pick changes),
+`.Enter(...)` and `.Exit(...)` for appearing and leaving.
+Guide: [styling](https://github.com/eimsound/Fuju/blob/main/docs/guide/styling.md),
+[animation](https://github.com/eimsound/Fuju/blob/main/docs/guide/animation.md).
+
+## Behaviours
+
+`.Clickable(action)`, `.ClicksOnEnter()`, `.Checkable(isChecked, setChecked, keypad)` (and three-state),
+`.Selectable(isSelected, select)`, `RadioGroup.Add(node, isSelected, select)`, `.Adjustable(value, setValue, ...)`,
+`.Repeating(...)`, `.Draggable(onDrag, threshold, systemMultiple)`, `.DragSource`/`.DropTarget`, `.Focusable()`,
+`.TabStop(...)`, `.OnControlKeyDown(handler, first)` (a control's own keys, after the application's `.OnKeyDown`),
+`.OnScroll(handler, first)`, `.OnFocusChanged`/`.RemoveFocusChanged`, `.InteractionStateFrom(control)`,
+`node.AddInteractionFollower(node)`, `node.GetInteraction()`. Each behaviour also tells assistive technology what the
+node is; `.Role`, `.AccessibleName`, `.Semantics(...)` and `node.SemanticBehaviour` describe the rest.
+Guide: [accessibility](https://github.com/eimsound/Fuju/blob/main/docs/guide/accessibility.md),
+[controls](https://github.com/eimsound/Fuju/blob/main/docs/guide/controls/README.md).
+
+## Popups and overlays
+
+`.Flyout(content)`, `.MenuFlyout(entries)` or `.MenuFlyout(() => entries)`, `.ContextMenu(...)`, `.ToolTip(...)`,
+`MenuItem`, `ToggleMenuItem`, `RadioMenuItem`, `SubMenu`, `MenuSeparator`, `UI.ShowPopup(...)`. In-window overlays (a
+dialog, a toast): `WindowHost.Current`, `host.TopLevel`, `host.ShowOverlay(root, modal)`, `host.SetOverlayPassive`,
+`host.RemoveOverlay`, `host.LastFocused`.
+Guide: [overlays](https://github.com/eimsound/Fuju/blob/main/docs/guide/controls/overlays.md).
+
+## Designs and presenters
+
+`Design`: `SetTokens(ThemeBuilder, ThemeVariant)` (skip high contrast to keep the user's system colours), `Popups`,
+`Menus`, `TextFields`, `LoadingIndicator(size)`; `Design.Plain` is the core's own. `PopupPresenter`: `Surface`,
+`Flyout(content)`, `ToolTip(content)`, `AnimateFlyout`, `AnimateMenu`, `AnimateToolTip`, the backdrops, `TargetGap`,
+`ShadowMargin`. `MenuPresenter`: `Surface(scroll, entries)`, `Item(entry, checkColumn, iconColumn)` (returns the row
+the core makes clickable and the node placed in the menu), `Separator()`, the item styles and spacings, `SubMenuGap`,
+`SubMenuOffset`, `BarItem(open)`. `TextFieldPresenter`: `Field`, `Header`, `Description`, `ValidationText`, the
+validation colours, `InnerButton` and its sizes. Each member that a presenter leaves alone keeps the core's plain look.
+`FluentDesign` and `FluentPopupPresenter`, `FluentMenuPresenter`, `FluentTextFieldPresenter` are open for deriving.
+Source: [`Presenters.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Controls/Presenters.cs),
+[`FluentPresenters.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju.Fluent/Controls/FluentPresenters.cs).
+
+## Nodes of one's own
+
+Derive from `Node` (or `Layout`, whose `Arrange` places children). Override `MeasureContent(pass, constraints,
+padding)`: measure each child with `child.Measure(pass, constraints)`, place it with `child.SetPosition(point)`, return
+the content's size; `PaintContent(context)` and `PaintChildren(context)`: `context.FillRect`, `FillQuad`, `FillPath`,
+`StrokePath`, `PushClip`/`PopClip`, `PushTransform`/`PopTransform`, `context.Theme`, `context.Foreground`,
+`context.IsDisabled`; `HitsContent`, `HitTestChildren`; `SemanticRoleHint`, `DescribeSemantics`,
+`PerformSemanticAction`; `OnMount`, `OnUnmount`, `OnStateSourceChanged`. Children: `AddChild`, `InsertChild`,
+`RemoveChildAt`, `ReplaceChildren`. Invalidation: `InvalidateLayout`, `InvalidatePaint`, `InvalidateSemantics`. Values
+that change: `Binding<T>.Start(node, value, static (n, v) => ...)`, `Effect.Start(...)`. State: `Bounds`,
+`IsRightToLeft`, `IsEffectivelyEnabled`, `WindowHost`. Something attached without being a child (a popup, a probe):
+`AttachFragment`.
+
+## Motion and waits
+
+`Animated<T>` (`AnimateTo`, `Play`, `Repeat`, `SnapTo`), bound with `() => value.Value`; for a node that animates its
+own drawing, a `Track` advanced by an `IAnimator` added to `node.WindowHost.Clock` (return false from `Tick` when done;
+honour `reduceMotion`); a wait: `host.WakeAt(animator, moment)`. Guide:
+[animation](https://github.com/eimsound/Fuju/blob/main/docs/guide/animation.md).
+
+## Per-window state
+
+`static readonly WindowExtensionSlot<T> s_slot = new();` and `host.GetOrCreateExtension(s_slot, h => ...)`; a
+`WindowExtension` also hears the window's frames and life.
+
+## Testing
+
+`Fuju.Testing`: `UITest.Mount(() => node, size)`, `Click`, `Type`, `Press`, `FindByText`, `FindByTestId`,
+`FindAccessible(role, name)`, `SetThemeMode`, `Capture`, `RunUntilIdle`. Guide:
+[testing](https://github.com/eimsound/Fuju/blob/main/docs/guide/testing.md).

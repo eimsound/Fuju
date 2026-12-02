@@ -1,0 +1,450 @@
+namespace Fuju.Graphics;
+
+/// <summary>Identifies the native GPU graphics API backing a window renderer.</summary>
+public enum NativeGraphicsApi : byte
+{
+    /// <summary>No native graphics device handle is available.</summary>
+    None = 0,
+
+    /// <summary>Microsoft Direct3D 11 (<c>ID3D11Device</c>).</summary>
+    Direct3D11 = 1,
+
+    /// <summary>Apple Metal (<c>id&lt;MTLDevice&gt;</c>).</summary>
+    Metal = 2,
+
+    /// <summary>Khronos Vulkan (<c>VkDevice</c>).</summary>
+    Vulkan = 3,
+
+    /// <summary>W3C WebGPU (<c>WGPUDevice</c>).</summary>
+    WebGpu = 4,
+
+    /// <summary>WebGL 2.0 context.</summary>
+    WebGl2 = 5,
+
+    /// <summary>In-memory software renderer used for headless tests.</summary>
+    Software = 6,
+}
+
+/// <summary>Identifies the native GPU device associated with a window's renderer.</summary>
+public readonly struct NativeGraphicsDevice : IEquatable<NativeGraphicsDevice>
+{
+    /// <summary>Creates a native graphics device descriptor.</summary>
+    /// <param name="api">The underlying graphics API.</param>
+    /// <param name="handle">The primary native device handle (for example, <c>ID3D11Device*</c> or <c>id&lt;MTLDevice&gt;</c>).</param>
+    /// <param name="secondaryHandle">An optional companion handle (for example, <c>ID3D11DeviceContext*</c> or <c>id&lt;MTLCommandQueue&gt;</c>).</param>
+    public NativeGraphicsDevice(NativeGraphicsApi api, nint handle, nint secondaryHandle = 0)
+    {
+        Api = api;
+        Handle = handle;
+        SecondaryHandle = secondaryHandle;
+    }
+
+    /// <summary>The underlying native graphics API.</summary>
+    public NativeGraphicsApi Api { get; }
+
+    /// <summary>The primary native device pointer or handle.</summary>
+    public nint Handle { get; }
+
+    /// <summary>An optional companion handle such as an immediate context or command queue.</summary>
+    public nint SecondaryHandle { get; }
+
+    /// <summary>Whether a native graphics device handle is available.</summary>
+    public bool IsAvailable => Api != NativeGraphicsApi.None && Handle != 0;
+
+    /// <inheritdoc/>
+    public bool Equals(NativeGraphicsDevice other) =>
+        Api == other.Api && Handle == other.Handle && SecondaryHandle == other.SecondaryHandle;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is NativeGraphicsDevice other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine((int)Api, Handle, SecondaryHandle);
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!IsAvailable)
+            return "NativeGraphicsDevice(None)";
+
+        string name = Api switch
+        {
+            NativeGraphicsApi.Direct3D11 => "Direct3D11",
+            NativeGraphicsApi.Metal => "Metal",
+            NativeGraphicsApi.Vulkan => "Vulkan",
+            NativeGraphicsApi.WebGpu => "WebGpu",
+            NativeGraphicsApi.WebGl2 => "WebGl2",
+            NativeGraphicsApi.Software => "Software",
+            _ => "Unknown",
+        };
+        return $"NativeGraphicsDevice({name}, 0x{Handle:X})";
+    }
+
+    /// <summary>Checks whether two native graphics device descriptors are equal.</summary>
+    public static bool operator ==(NativeGraphicsDevice left, NativeGraphicsDevice right) => left.Equals(right);
+
+    /// <summary>Checks whether two native graphics device descriptors differ.</summary>
+    public static bool operator !=(NativeGraphicsDevice left, NativeGraphicsDevice right) => !left.Equals(right);
+}
+
+/// <summary>Identifies the native handle kind carried by an <see cref="ExternalTextureDescriptor"/>.</summary>
+public enum ExternalTextureKind : byte
+{
+    /// <summary>No external texture handle.</summary>
+    None = 0,
+
+    /// <summary>Direct3D 11 legacy shared resource <c>HANDLE</c> opened via <c>ID3D11Device.OpenSharedResource</c>.</summary>
+    D3D11SharedHandle = 1,
+
+    /// <summary>Direct3D 11 NT shared resource <c>HANDLE</c> opened via <c>ID3D11Device1.OpenSharedResource1</c>.</summary>
+    D3D11SharedNtHandle = 2,
+
+    /// <summary>Apple <c>IOSurfaceRef</c> imported via <c>MTLDevice newTextureWithDescriptor:iosurface:plane:</c>.</summary>
+    IOSurface = 3,
+
+    /// <summary>Synthetic external texture handle accepted by headless software/test renderers.</summary>
+    SoftwarePixels = 4,
+}
+
+/// <summary>Pixel layout of an imported external GPU texture.</summary>
+public enum ExternalTexturePixelFormat : byte
+{
+    /// <summary>8-bit-per-channel BGRA unsigned normalized format (<c>DXGI_FORMAT_B8G8R8A8_UNORM</c> / <c>MTLPixelFormatBGRA8Unorm</c>).</summary>
+    Bgra8Unorm = 0,
+
+    /// <summary>8-bit-per-channel RGBA unsigned normalized format (<c>DXGI_FORMAT_R8G8B8A8_UNORM</c> / <c>MTLPixelFormatRGBA8Unorm</c>).</summary>
+    Rgba8Unorm = 1,
+
+    /// <summary>8-bit-per-channel premultiplied RGBA unsigned normalized format.</summary>
+    Rgba8Premultiplied = 2,
+}
+
+/// <summary>Describes a native GPU surface to import zero-copy into a window's renderer.</summary>
+public readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDescriptor>
+{
+    /// <summary>Creates an external GPU texture descriptor.</summary>
+    /// <param name="kind">The native shared-handle kind.</param>
+    /// <param name="handle">The native shared texture or surface handle.</param>
+    /// <param name="width">The texture width in texels.</param>
+    /// <param name="height">The texture height in texels.</param>
+    /// <param name="pixelFormat">The pixel layout of the external surface.</param>
+    /// <param name="plane">The planar surface index (used by planar <c>IOSurface</c> images; 0 for packed formats).</param>
+    /// <param name="stride">Optional row stride in bytes, or 0 when determined by the native surface.</param>
+    /// <param name="premultipliedAlpha">Whether colour channels are already premultiplied by alpha.</param>
+    public ExternalTextureDescriptor(
+        ExternalTextureKind kind,
+        nint handle,
+        int width,
+        int height,
+        ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm,
+        int plane = 0,
+        int stride = 0,
+        bool premultipliedAlpha = true)
+    {
+        if (width < 0)
+            throw new ArgumentOutOfRangeException(nameof(width), width, "Width cannot be negative.");
+        if (height < 0)
+            throw new ArgumentOutOfRangeException(nameof(height), height, "Height cannot be negative.");
+        if (plane < 0)
+            throw new ArgumentOutOfRangeException(nameof(plane), plane, "Plane index cannot be negative.");
+        if (stride < 0)
+            throw new ArgumentOutOfRangeException(nameof(stride), stride, "Stride cannot be negative.");
+
+        Kind = kind;
+        Handle = handle;
+        Width = width;
+        Height = height;
+        PixelFormat = pixelFormat;
+        Plane = plane;
+        Stride = stride;
+        PremultipliedAlpha = premultipliedAlpha;
+    }
+
+    /// <summary>The native shared-handle kind.</summary>
+    public ExternalTextureKind Kind { get; }
+
+    /// <summary>The native shared texture or surface handle.</summary>
+    public nint Handle { get; }
+
+    /// <summary>The texture width in texels.</summary>
+    public int Width { get; }
+
+    /// <summary>The texture height in texels.</summary>
+    public int Height { get; }
+
+    /// <summary>The pixel format of the external surface.</summary>
+    public ExternalTexturePixelFormat PixelFormat { get; }
+
+    /// <summary>The plane index for multi-planar surfaces, or 0 for packed surfaces.</summary>
+    public int Plane { get; }
+
+    /// <summary>Optional row stride in bytes, or 0 when owned by the native surface.</summary>
+    public int Stride { get; }
+
+    /// <summary>Whether RGB channels are premultiplied by alpha.</summary>
+    public bool PremultipliedAlpha { get; }
+
+    /// <summary>Whether this descriptor identifies a non-empty, non-zero-sized external surface.</summary>
+    public bool IsValid => Kind != ExternalTextureKind.None && Handle != 0 && Width > 0 && Height > 0;
+
+    /// <inheritdoc/>
+    public bool Equals(ExternalTextureDescriptor other) =>
+        Kind == other.Kind
+        && Handle == other.Handle
+        && Width == other.Width
+        && Height == other.Height
+        && PixelFormat == other.PixelFormat
+        && Plane == other.Plane
+        && Stride == other.Stride
+        && PremultipliedAlpha == other.PremultipliedAlpha;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is ExternalTextureDescriptor other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(
+        (int)Kind,
+        Handle,
+        Width,
+        Height,
+        (int)PixelFormat,
+        Plane,
+        Stride,
+        PremultipliedAlpha);
+
+    /// <summary>Checks whether two external texture descriptors are equal.</summary>
+    public static bool operator ==(ExternalTextureDescriptor left, ExternalTextureDescriptor right) => left.Equals(right);
+
+    /// <summary>Checks whether two external texture descriptors differ.</summary>
+    public static bool operator !=(ExternalTextureDescriptor left, ExternalTextureDescriptor right) => !left.Equals(right);
+}
+
+/// <summary>
+/// A zero-copy GPU texture imported into an <see cref="AppWindow"/>'s renderer from an external native surface.
+/// </summary>
+public sealed class ExternalTexture : IDisposable
+{
+    private ExternalTextureRegistry? _registry;
+    private TextureId _textureId;
+    private bool _hasTexture;
+    private bool _isReset;
+    private bool _disposed;
+
+    internal ExternalTexture(ExternalTextureRegistry registry, TextureId textureId, in ExternalTextureDescriptor descriptor)
+    {
+        _registry = registry;
+        _textureId = textureId;
+        _hasTexture = true;
+        Descriptor = descriptor;
+    }
+
+    /// <summary>The descriptor of the currently bound native surface.</summary>
+    public ExternalTextureDescriptor Descriptor { get; private set; }
+
+    /// <summary>The width of the external texture in texels.</summary>
+    public int Width => Descriptor.Width;
+
+    /// <summary>The height of the external texture in texels.</summary>
+    public int Height => Descriptor.Height;
+
+    /// <summary>Monotonic update counter incremented when the external surface changes or notifies an update.</summary>
+    public long Version { get; private set; }
+
+    /// <summary>Whether the underlying renderer lost its textures (for example after GPU device reset) and requires re-import.</summary>
+    public bool IsReset => _isReset;
+
+    /// <summary>Whether this external texture has been disposed.</summary>
+    public bool IsDisposed => _disposed;
+
+    /// <summary>Raised when the window's renderer resets and invalidates imported textures.</summary>
+    public event Action? Reset;
+
+    /// <summary>Replaces the underlying native surface bound to this external texture without changing its renderer slot.</summary>
+    /// <param name="descriptor">The new external surface descriptor.</param>
+    public void Replace(in ExternalTextureDescriptor descriptor)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!descriptor.IsValid)
+            throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
+
+        ExternalTextureRegistry registry = _registry
+            ?? throw new ObjectDisposedException(nameof(ExternalTexture));
+
+        if (_isReset || !_hasTexture)
+        {
+            _textureId = registry.Import(in descriptor);
+            _hasTexture = true;
+            _isReset = false;
+        }
+        else
+        {
+            registry.Replace(_textureId, in descriptor);
+            if (_disposed)
+                return;
+            if (_isReset || !_hasTexture)
+            {
+                _textureId = registry.Import(in descriptor);
+                _hasTexture = true;
+                _isReset = false;
+            }
+        }
+
+        Descriptor = descriptor;
+        Version++;
+    }
+
+    /// <summary>Marks an already-bound shared surface as having updated contents in GPU memory.</summary>
+    /// <remarks>The window draws every sprite of this texture again in its next frame (see <see cref="IRenderer.Render(Scene, Color, FrameDamage)"/>).</remarks>
+    public void NotifyUpdated()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_isReset)
+            throw new InvalidOperationException("The external texture was reset with the renderer and must be replaced before reuse.");
+
+        Version++;
+        if (_hasTexture)
+            _registry?.Updated(_textureId);
+    }
+
+    internal bool TryGetDrawable(out TextureId textureId, out int width, out int height)
+    {
+        if (_disposed || _isReset || !_hasTexture || Descriptor.Width <= 0 || Descriptor.Height <= 0)
+        {
+            textureId = default;
+            width = 0;
+            height = 0;
+            return false;
+        }
+
+        textureId = _textureId;
+        width = Descriptor.Width;
+        height = Descriptor.Height;
+        return true;
+    }
+
+    internal void OnRendererReset(IRenderer renderer)
+    {
+        if (_disposed)
+            return;
+
+        if (_hasTexture)
+        {
+            renderer.DestroyTexture(_textureId);
+            _hasTexture = false;
+            _textureId = default;
+        }
+
+        _isReset = true;
+        Reset?.Invoke();
+    }
+
+    internal void DisposeFromRegistry(IRenderer? renderer)
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        Reset = null;
+        _registry = null;
+
+        if (_hasTexture && renderer is not null)
+        {
+            renderer.DestroyTexture(_textureId);
+        }
+
+        _hasTexture = false;
+        _textureId = default;
+    }
+
+    /// <summary>Releases the renderer slot and wrapper associated with this external texture.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        Reset = null;
+
+        ExternalTextureRegistry? registry = _registry;
+        _registry = null;
+        TextureId id = _textureId;
+        bool hasTexture = _hasTexture;
+        _hasTexture = false;
+        _textureId = default;
+
+        registry?.Release(this, hasTexture, id);
+    }
+}
+
+internal sealed class ExternalTextureRegistry : IDisposable
+{
+    private readonly IRenderer _renderer;
+    private readonly DamageTracker? _damage;
+    private readonly List<ExternalTexture> _textures = [];
+    private bool _disposed;
+
+    public ExternalTextureRegistry(IRenderer renderer, DamageTracker? damage = null)
+    {
+        _renderer = renderer;
+        _damage = damage;
+    }
+
+    /// <summary>A texture's surface was written in place: what draws it differs although no texture call was made.</summary>
+    public void Updated(TextureId textureId) => _damage?.TextureChanged(textureId, default);
+
+    public ExternalTexture Create(in ExternalTextureDescriptor descriptor)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!descriptor.IsValid)
+            throw new ArgumentException("External texture descriptor must specify a valid handle and positive dimensions.", nameof(descriptor));
+
+        TextureId id = Import(in descriptor);
+        var texture = new ExternalTexture(this, id, in descriptor);
+        _textures.Add(texture);
+        return texture;
+    }
+
+    public TextureId Import(in ExternalTextureDescriptor descriptor)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _renderer.ImportExternalTexture(in descriptor);
+    }
+
+    public void Replace(TextureId textureId, in ExternalTextureDescriptor descriptor)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _renderer.ReplaceExternalTexture(textureId, in descriptor);
+    }
+
+    public void Release(ExternalTexture texture, bool hasTexture, TextureId textureId)
+    {
+        _textures.Remove(texture);
+        if (!_disposed && hasTexture)
+            _renderer.DestroyTexture(textureId);
+    }
+
+    public void ResetContents()
+    {
+        if (_disposed || _textures.Count == 0)
+            return;
+
+        ExternalTexture[] snapshot = _textures.ToArray();
+        for (int i = 0; i < snapshot.Length; i++)
+            snapshot[i].OnRendererReset(_renderer);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        if (_textures.Count == 0)
+            return;
+
+        ExternalTexture[] snapshot = _textures.ToArray();
+        _textures.Clear();
+        for (int i = 0; i < snapshot.Length; i++)
+            snapshot[i].DisposeFromRegistry(_renderer);
+    }
+}

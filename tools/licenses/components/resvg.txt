@@ -1,0 +1,7 @@
+Name: resvg, usvg, svgtypes and resvg's C API
+Version: v0.50.0 (commit 5bdbae64eefadc4bf0caa56dcf91702037929086)
+License: Apache-2.0 OR MIT
+Source: https://github.com/linebender/resvg
+Section: native
+Crates: resvg 0.50.0, resvg-capi 0.50.0, usvg 0.50.0, svgtypes 0.16.2
+Notice: native/include/resvg/LICENSE

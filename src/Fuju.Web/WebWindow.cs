@@ -1,0 +1,350 @@
+using Fuju.Graphics;
+using Fuju.Platform;
+using Fuju.Web.Graphics.WebGl;
+using Fuju.Web.Graphics.WebGpu;
+using Fuju.Web.Input;
+using Fuju.Web.Interop;
+
+namespace Fuju.Web;
+
+/// <summary>
+/// A window of <see cref="WebPlatform"/>: a canvas (the main window fills the host element; others float over the
+/// page), the hidden text input elements at the caret, and the renderer that draws into the canvas.
+/// </summary>
+internal sealed unsafe class WebWindow : IPlatformWindow
+{
+    private readonly WebPlatform _platform;
+    private readonly IWindowEvents _events;
+    private IRenderer _renderer = null!;
+    private string _canvasId = "";
+    private Size _size;
+    private float _scale;
+    private PixelSize _pixelSize;
+    private bool _focused;
+    private bool _closed;
+    private bool _disposed;
+    private Point _pointer;
+    private ClickCounter _clicks;
+    private TextInputState _textInput;
+    private CursorShape _cursor;
+
+    public WebWindow(WebPlatform platform, int id, in WindowOptions options, IWindowEvents events, bool isMain)
+    {
+        _platform = platform;
+        _events = events;
+        Id = id;
+        IsMain = isMain;
+        _canvasId = "fuju-canvas-" + platform.NextCanvasId().ToString();
+
+        string title = options.Title ?? "";
+        double* metrics = stackalloc double[6];
+        int flags = (isMain ? 1 : 0) | (options.ShowInactive ? 2 : 0);
+        fixed (char* canvas = _canvasId)
+        fixed (char* text = title)
+        {
+            Browser.fuju_web_window_create(id, canvas, _canvasId.Length, text, title.Length,
+                options.Size.Width, options.Size.Height, flags, metrics);
+        }
+        _size = new Size((float)metrics[0], (float)metrics[1]);
+        _pixelSize = new PixelSize((int)metrics[2], (int)metrics[3]);
+        _scale = (float)metrics[4];
+        _focused = metrics[5] != 0;
+        try
+        {
+            CreateRenderer();
+        }
+        catch
+        {
+            Browser.fuju_web_window_destroy(id);
+            throw;
+        }
+    }
+
+    /// <summary>The page's number for this window.</summary>
+    public int Id { get; }
+
+    /// <summary>Whether this is the window that fills the host element.</summary>
+    public bool IsMain { get; }
+
+    /// <summary>The element id of the canvas.</summary>
+    public string CanvasId => _canvasId;
+
+    /// <summary>The backend of this window's renderer.</summary>
+    public WebBackend Backend => _renderer is WebGpuRenderer ? WebBackend.WebGpu : WebBackend.WebGl;
+
+    /// <summary>The text input state last set by the core.</summary>
+    public TextInputState TextInput => _textInput;
+
+    /// <summary>The cursor last set by the core.</summary>
+    public CursorShape Cursor => _cursor;
+
+    /// <inheritdoc />
+    public Size Size => _size;
+
+    /// <inheritdoc />
+    /// <remarks>The page's <c>devicePixelRatio</c>.</remarks>
+    public float Scale => _scale;
+
+    /// <inheritdoc />
+    /// <remarks>The canvas's size in device pixels, from <c>devicePixelContentBoxSize</c> where the browser reports it.</remarks>
+    public PixelSize PixelSize => _pixelSize;
+
+    /// <inheritdoc />
+    public IRenderer Renderer => _renderer;
+
+    /// <inheritdoc />
+    /// <remarks>True while one of the window's text input elements has the focus and the page is the active document.</remarks>
+    public bool IsFocused => _focused;
+
+    /// <inheritdoc />
+    public void RequestFrame()
+    {
+        if (_closed || _platform.IsStopped)
+            return;
+        Browser.fuju_web_window_request_frame(Id);
+    }
+
+    /// <inheritdoc />
+    public void SetTitle(string title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        if (_closed)
+            return;
+        fixed (char* text = title)
+            Browser.fuju_web_window_set_title(Id, text, title.Length);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Removes the window's elements and reports <see cref="IWindowEvents.OnClosed"/>.</remarks>
+    public void Close()
+    {
+        if (_closed)
+            return;
+        _closed = true;
+        ReleaseSurface();
+        Browser.fuju_web_window_destroy(Id);
+        _platform.OnWindowClosed(this);
+        _events.OnClosed();
+    }
+
+    /// <summary>Closed by the platform when it stops: the same as <see cref="Close"/>, with errors contained.</summary>
+    internal void CloseFromPlatform()
+    {
+        try
+        {
+            Close();
+        }
+        catch (Exception e)
+        {
+            WebPlatform.ReportCallbackError(e);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The canvas's CSS <c>cursor</c>; <see cref="CursorShape.Hidden"/> is <c>none</c>.</remarks>
+    public void SetCursor(CursorShape cursor)
+    {
+        _cursor = cursor;
+        if (!_closed)
+            Browser.fuju_web_window_set_cursor(Id, (int)cursor);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Active text input makes the hidden text element editable, with an <c>inputmode</c> for the purpose (a
+    /// password field for <see cref="TextInputPurpose.Password"/>, which turns input methods off), and moves it to
+    /// the caret so that a candidate window opens there. A composition in progress when text input ends or changes
+    /// purpose is discarded without being reported.
+    /// </remarks>
+    public void SetTextInput(in TextInputState state)
+    {
+        _textInput = state;
+        if (_closed)
+            return;
+        Rect caret = state.CaretBounds;
+        Browser.fuju_web_window_set_text_input(Id, state.IsActive ? 1 : 0, (int)state.Purpose, caret.X, caret.Y, caret.Width, caret.Height);
+    }
+
+    /// <summary>Releases the renderer.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        if (!_closed)
+            Close();
+        _renderer.Dispose();
+    }
+
+    // ---- From the page ----
+
+    internal void DeliverFrame(TimeSpan time)
+    {
+        if (!_closed)
+            _events.OnFrame(time);
+    }
+
+    internal void DeliverResize(double cssWidth, double cssHeight, int pixelWidth, int pixelHeight, double ratio)
+    {
+        if (_closed)
+            return;
+        var size = new Size((float)cssWidth, (float)cssHeight);
+        var pixels = new PixelSize(Math.Max(0, pixelWidth), Math.Max(0, pixelHeight));
+        float scale = (float)ratio;
+        if (size == _size && pixels == _pixelSize && scale == _scale)
+            return;
+        _size = size;
+        _pixelSize = pixels;
+        _scale = scale;
+        _renderer.Resize(pixels);
+        _events.OnResize(size, scale);
+    }
+
+    internal void DeliverPointer(int kind, uint pointerId, int type, int button, int clickCount, double x, double y, int modifiers)
+    {
+        if (_closed)
+            return;
+        var position = new Point((float)x, (float)y);
+        var pointerKind = (PointerEventKind)kind;
+        var pointerType = (PointerType)type;
+        var pointerButton = (PointerButton)button;
+        if (pointerKind == PointerEventKind.Down)
+        {
+            // Mouse presses arrive with the browser's count (UIEvent.detail); touch and pen are counted here.
+            int count = clickCount > 0 ? clickCount : _clicks.Press(TimeSpan.FromMilliseconds(Environment.TickCount64), position, pointerType, pointerButton);
+            if (clickCount > 0)
+                _clicks = default;
+            clickCount = count;
+        }
+        else if (pointerKind == PointerEventKind.Up)
+        {
+            if (clickCount <= 0)
+                clickCount = Math.Max(1, _clicks.Release(pointerType, pointerButton));
+        }
+        else
+        {
+            clickCount = 0;
+            pointerButton = PointerButton.None;
+        }
+
+        if (pointerKind == PointerEventKind.Leave)
+            position = _pointer;
+        else
+            _pointer = position;
+
+        var pointerEvent = new PointerEvent(pointerKind, position, pointerButton)
+        {
+            ClickCount = clickCount,
+            Modifiers = KeyMap.Modifiers(modifiers),
+            PointerType = pointerType,
+            PointerId = pointerType == PointerType.Mouse ? 0 : pointerId,
+        };
+        _events.OnPointer(pointerEvent);
+    }
+
+    internal void DeliverWheel(double x, double y, double deltaX, double deltaY, int deltaMode, bool notched, int modifiers)
+    {
+        if (_closed)
+            return;
+        var position = new Point((float)x, (float)y);
+        _pointer = position;
+        ScrollEvent scroll = WheelMapping.Map(position, deltaX, deltaY, deltaMode, notched, KeyMap.Modifiers(modifiers), _size.Height);
+        _events.OnScroll(scroll);
+    }
+
+    internal bool DeliverKey(bool up, ReadOnlySpan<char> code, ReadOnlySpan<char> key, int modifierBits, bool repeat)
+    {
+        if (_closed)
+            return false;
+        KeyModifiers modifiers = KeyMap.Modifiers(modifierBits);
+        var keyEvent = new KeyEvent(up ? KeyEventKind.Up : KeyEventKind.Down, KeyMap.Code(code), KeyMap.Key(key, code, modifiers), modifiers, repeat && !up);
+        return _events.OnKey(keyEvent);
+    }
+
+    internal void DeliverText(int kind, ReadOnlySpan<char> text, int selectionStart, int selectionLength)
+    {
+        if (_closed || !_textInput.IsActive)
+            return;
+        switch (kind)
+        {
+            case 0:
+                if (!text.IsEmpty)
+                    _events.OnTextInput(text);
+                break;
+            case 1:
+                _events.OnCompositionStart();
+                break;
+            case 2:
+                _events.OnCompositionUpdate(text, Math.Clamp(selectionStart, 0, text.Length), Math.Clamp(selectionLength, 0, text.Length - Math.Clamp(selectionStart, 0, text.Length)));
+                break;
+            case 3:
+                _events.OnCompositionEnd();
+                break;
+        }
+    }
+
+    internal void DeliverFocus(bool focused)
+    {
+        if (_closed || focused == _focused)
+            return;
+        _focused = focused;
+        _events.OnFocusChanged(focused);
+    }
+
+    internal void DeliverContext(bool restored)
+    {
+        if (_closed || _renderer is not WebGlRenderer gl)
+            return;
+        if (!restored)
+        {
+            gl.OnContextLost();
+            return;
+        }
+        gl.OnContextRestored();
+        _events.OnRendererReset();
+        RequestFrame();
+    }
+
+    internal void OnGpuLost()
+    {
+    }
+
+    internal void OnGpuRestored()
+    {
+        if (_closed || _renderer is not WebGpuRenderer gpu)
+            return;
+        gpu.Recreate();
+        _events.OnRendererReset();
+        RequestFrame();
+    }
+
+    private void CreateRenderer()
+    {
+        WebGpuDevice? gpu = _platform.Gpu;
+        if (_platform.Backend == WebBackend.WebGpu && gpu is not null)
+        {
+            WebGpuRenderer renderer = WebGpuRenderer.ForCanvas(gpu, _canvasId, _pixelSize);
+            if (renderer.HasSurface)
+            {
+                _renderer = renderer;
+                return;
+            }
+
+            // The browser refused a WebGPU context on this canvas. A canvas that has been asked for one kind of
+            // context cannot get another, so WebGL 2 needs a new element.
+            renderer.Dispose();
+            _canvasId = "fuju-canvas-" + _platform.NextCanvasId().ToString();
+            fixed (char* canvas = _canvasId)
+                Browser.fuju_web_window_replace_canvas(Id, canvas, _canvasId.Length);
+        }
+
+        _renderer = WebGlRenderer.ForCanvas(_canvasId, _pixelSize, hasSurface: true, out string reason)
+            ?? throw new NotSupportedException("This browser offers neither WebGPU nor WebGL 2: " + reason + ".");
+    }
+
+    private void ReleaseSurface()
+    {
+        if (_renderer is WebGpuRenderer gpu)
+            gpu.ReleaseSurface();
+    }
+}

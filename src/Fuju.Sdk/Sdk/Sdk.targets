@@ -1,0 +1,43 @@
+<Project>
+
+  <!--
+    Fuju.Sdk, imported after the project: the platform this build targets, the package references, then
+    Microsoft.NET.Sdk's targets.
+
+    FujuVersion          the version of the Fuju packages; default: the version of this SDK
+    FujuPlatform         macos, windows, linux (browser when its package exists); default: from the runtime
+                         identifier, else the build machine
+    FujuFluent           false to leave out Fuju.Fluent, the Fluent design and controls: the application then draws in
+                         the core's plain design (Design.Plain) or a design of its own
+    FujuReferencePackages false to add no package reference (the project references Fuju itself)
+    FujuNativePackage    false to leave out Fuju.Native.<rid>, Fuju's native library (SVG; image decoders on Linux):
+                         the application then must not draw SVG. Not on Linux, whose platform needs the library
+  -->
+
+  <Import Project="Fuju.Platform.Selection.targets" />
+
+  <PropertyGroup>
+    <_FujuPlatformPackage Condition="'$(_FujuAppPlatform)' == 'macos'">Fuju.Apple</_FujuPlatformPackage>
+    <_FujuPlatformPackage Condition="'$(_FujuAppPlatform)' == 'windows'">Fuju.Windows</_FujuPlatformPackage>
+    <_FujuPlatformPackage Condition="'$(_FujuAppPlatform)' == 'linux'">Fuju.Linux</_FujuPlatformPackage>
+    <!-- The web: one line when Fuju.Web is packed. -->
+
+    <!-- Fuju's native library for the target: the build's runtime identifier, or the SDK's own for dotnet run. -->
+    <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
+    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(FujuReferencePackages)' != 'false'">
+    <PackageReference Include="Fuju" Version="$(FujuVersion)" />
+    <PackageReference Include="Fuju.Fluent" Version="$(FujuVersion)" Condition="'$(FujuFluent)' != 'false'" />
+    <PackageReference Include="$(_FujuPlatformPackage)" Version="$(FujuVersion)" Condition="'$(_FujuPlatformPackage)' != ''" />
+    <PackageReference Include="Fuju.Native.$(_FujuNativeRid)" Version="$(FujuVersion)" Condition="'$(FujuNativePackage)' != 'false' and '$(_FujuPlatformPackage)' != ''" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+  <Target Name="_FujuCheckSdkPlatform" BeforeTargets="CollectPackageReferences;ResolveAssemblyReferences" Condition="'$(FujuReferencePackages)' != 'false' and '$(_FujuPlatformPackage)' == ''">
+    <Error Text="Fuju has no platform package for this build yet (platform '$(_FujuAppPlatform)', runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Supported so far: macOS, Windows and Linux." />
+  </Target>
+
+</Project>

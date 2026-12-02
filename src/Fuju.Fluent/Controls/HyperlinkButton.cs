@@ -1,0 +1,32 @@
+using Fuju.Theming;
+using Fuju.Controls;
+using Fuju.Accessibility;
+using Fuju.Styling;
+
+namespace Fuju.Fluent;
+
+public static partial class FluentUI
+{
+    /// <summary>
+    /// A button that looks like a link: WinUI's <c>HyperlinkButton</c>, accent-coloured text on a background that
+    /// shows only under the pointer, with the pointing-hand cursor.
+    /// </summary>
+    /// <param name="label">The text.</param>
+    /// <param name="onClick">Called when it is clicked (released over it, or <c>Space</c> or <c>Enter</c>).</param>
+    /// <remarks>
+    /// <para>
+    /// WinUI's <c>NavigateUri</c>, which launches the default handler for a URI, is left to the handler: Fuju has no
+    /// launcher contract yet. As WinUI 3 does, the text is not underlined.
+    /// </para>
+    /// <para>Accessibility: role hyperlink; Invoke pattern; name from the label.</para>
+    /// </remarks>
+    public static StackLayout HyperlinkButton(string label, Action onClick)
+    {
+        ArgumentNullException.ThrowIfNull(onClick);
+        return Stack(Text(label))
+            .AlignItems(Align.Center)
+            .Style(HyperlinkButtonStyles.Standard)
+            .Clickable(onClick)
+            .Role(SemanticRole.Link);
+    }
+}

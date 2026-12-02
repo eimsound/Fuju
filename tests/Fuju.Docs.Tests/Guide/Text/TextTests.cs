@@ -1,0 +1,215 @@
+using Fuju;
+using Fuju.Platform;
+using Fuju.Testing;
+using Fuju.Typography;
+using static Fuju.UI;
+
+namespace TextGuide.Tests;
+
+[TestClass]
+public sealed class TextTests
+{
+    [TestMethod]
+    public void ATrackedLabelFollowsItsState()
+    {
+        using var ui = UITest.Mount(() => new Inbox());
+        Assert.AreEqual("0 unread", ui.FindByTestId<TextNode>("unread").Content);
+
+        ui.Find<Inbox>().Unread = 3;
+        ui.RunUntilIdle();
+
+        Assert.AreEqual("3 unread", ui.FindByTestId<TextNode>("unread").Content);
+        Assert.AreEqual("Inbox", ui.FindByText("Inbox").Content);
+    }
+
+    [TestMethod]
+    public void SizesStylesAndWeightsReachTheTextSystem()
+    {
+        var text = new TestTextSystem { Runs = [] };
+        using var ui = UITest.Mount(() => new Fonts(), new TestOptions { TextSystem = text });
+
+        Assert.AreEqual(28, ui.FindByText("Settings").TextSize);   // Title: 28/36
+        Assert.AreEqual(20, ui.FindByText("Larger").TextSize);
+        Assert.AreEqual(60, UITest.BoundsOf(ui.FindByText("Larger")).Width); // 6 glyphs of half the size
+        // The test text system resolves weights of 600 and more to face 2, italic to face 4.
+        Assert.IsTrue(text.Runs.Exists(r => r.Font.Value == 2 && r.Length == "Bold body".Length));
+        Assert.IsTrue(text.Runs.Exists(r => r.Font.Value == 4 && r.Length == "Quote".Length));
+    }
+
+    [TestMethod]
+    public void TheApplicationsOwnFontIsLoadedAndUsed()
+    {
+        var text = new TestTextSystem();
+        using var ui = UITest.Mount(() => new Welcome(), new TestOptions { TextSystem = text });
+        CollectionAssert.AreEqual(new[] { "Brand Sans" }, AppFonts.Brand.Names.ToArray());
+        Assert.HasCount(2, text.AddedFaces, "both faces of the collection reached the text system");
+        Assert.AreEqual(700, text.AddedFaces[1].Weight);
+    }
+
+    [TestMethod]
+    public void TheLanguageReachesTheTextSystem()
+    {
+        var text = new TestTextSystem { Runs = [] };
+        using var ui = UITest.Mount(() => new Greetings(), new TestOptions { TextSystem = text });
+        CollectionAssert.AreEqual(new[] { "ja", "zh-Hans", "zh-Hant" }, text.Runs.ConvertAll(r => r.Language).ToArray());
+    }
+
+    [TestMethod]
+    public void UnderInvariantGlobalizationTheCurrencyIsTheGenericSign()
+    {
+        // This project runs with InvariantGlobalization=true, as the template's applications do.
+        using var ui = UITest.Mount(() => new Price(12.5m));
+        Assert.AreEqual("\u00A412.50", ui.FindByText("\u00A412.50").Content);
+    }
+
+    [TestMethod]
+    public void TextInheritsSizeAndColourFromItsAncestors()
+    {
+        using var ui = UITest.Mount(() => new Inherited());
+        Assert.AreEqual(12, ui.FindByText("Caption one").TextSize);
+        Assert.AreEqual(12, ui.FindByText("Warning").TextSize);
+
+        // The test text system draws each glyph as a filled box, so a pixel inside the first one is the text's colour.
+        Image image = ui.Capture();
+        Pixel InkOf(string text)
+        {
+            Rect b = UITest.BoundsOf(ui.FindByText(text));
+            return image[(int)b.X + 3, (int)(b.Y + (b.Height * 0.4f))];
+        }
+
+        Assert.AreEqual(InkOf("Caption one"), InkOf("Caption two")); // both inherit the secondary colour
+        Assert.AreNotEqual(InkOf("Caption one"), InkOf("Warning"));  // its own colour wins
+        Assert.AreNotEqual(image[image.Width - 1, image.Height - 1], InkOf("Caption one")); // ink, not background
+    }
+
+    [TestMethod]
+    public void JustifiedLinesReachBothEdgesButTheLast()
+    {
+        using var ui = UITest.Mount(() => new Justified());
+        TextNode text = ui.FindByText("A paragraph set flush with both edges, as in a book or a newspaper column: its last line stays at the start.");
+        Rect b = UITest.BoundsOf(text);
+        Assert.AreEqual(200, b.Width);
+        Assert.IsTrue(text.LineCount > 2);
+
+        // The test text system draws each glyph as a filled box: every line but the last has ink at the right edge.
+        Image image = ui.Capture();
+        float lineHeight = b.Height / text.LineCount;
+        Pixel background = image[image.Width - 1, image.Height - 1];
+        for (int line = 0; line < text.LineCount; line++)
+        {
+            Pixel end = image[(int)(b.X + b.Width - 2), (int)(b.Y + (line * lineHeight) + (lineHeight * 0.4f))];
+            if (line < text.LineCount - 1)
+                Assert.AreNotEqual(background, end, "line " + line + " reaches the end edge");
+            else
+                Assert.AreEqual(background, end, "the last line stays at the start");
+        }
+    }
+
+    [TestMethod]
+    public void WrappingEllipsisAndLineBreaks()
+    {
+        using var ui = UITest.Mount(() => new Wrapping());
+
+        TextNode wrapped = ui.FindByText("A long description that wraps between words at the width it is given.");
+        Assert.IsTrue(wrapped.LineCount > 1);
+        Assert.IsTrue(UITest.BoundsOf(wrapped).Width <= 120);
+
+        TextNode cut = ui.FindByText("A long title cut short with an ellipsis");
+        Assert.AreEqual(1, cut.LineCount);
+        Assert.IsTrue(cut.IsTrimmed);
+
+        Assert.AreEqual(2, ui.FindByText("First line\nSecond line").LineCount);
+    }
+
+    [TestMethod]
+    public void SpansJoinIntoOneTextAndTheLinkWorksByKeyboard()
+    {
+        using var ui = UITest.Mount(() => new Notice());
+        TextNode text = ui.Find<TextNode>();
+        Assert.AreEqual(7, text.Spans.Length);
+        Assert.AreEqual("Read the terms before you continue. Opened 0 times. Open them", text.Content);
+        Assert.AreEqual(600, text.Spans[1].Weight);
+        Assert.AreEqual(TextDecorations.Underline, text.Spans[3].Decorations);
+
+        ui.Tab();          // the link is a Tab stop
+        ui.Press(Key.Enter);
+
+        Assert.AreEqual(1, ui.Find<Notice>().Opened);
+        Assert.AreEqual("Read the terms before you continue. Opened 1 times. Open them", text.Content);
+    }
+
+    [TestMethod]
+    public void SelectableTextIsSkippedByTabUnlessItIsATabStop()
+    {
+        using var ui = UITest.Mount(() => new ErrorDetails());
+
+        ui.Tab();
+        Assert.AreSame(ui.FindByText("ERR-4021"), ui.FocusedNode);
+        ui.PressShortcut(Key.FromCodePoint('a'));
+        ui.PressShortcut(Key.FromCodePoint('c'));
+        Assert.AreEqual("ERR-4021", ui.Platform.TestClipboard.Text);
+
+        ui.Tab();
+        Assert.AreSame(ui.FindByText("Retry").Parent, ui.FocusedNode);
+    }
+
+    [TestMethod]
+    public void ADoubleClickSelectsAWordOfSelectableText()
+    {
+        using var ui = UITest.Mount(() => Text("ERR-4021").Selectable());
+        ui.DoubleClick(ui.Find<TextNode>());
+        ui.PressShortcut(Key.FromCodePoint('c'));
+        Assert.IsFalse(string.IsNullOrEmpty(ui.Platform.TestClipboard.Text));
+    }
+
+    [TestMethod]
+    public void EachParagraphTakesItsDirectionFromItsFirstStrongCharacter()
+    {
+        var text = new TestTextSystem { Runs = [] };
+        using (UITest.Mount(() => Text("שלום, world"), new TestOptions { TextSystem = text }))
+        {
+            // Base direction right to left (level 1); the Latin word inside it at level 2.
+            Assert.AreEqual(1, text.Runs[0].BidiLevel);
+            Assert.IsTrue(text.Runs.Exists(r => r.BidiLevel == 2));
+        }
+
+        text.Runs.Clear();
+        using (UITest.Mount(() => Text("Hello, עולם"), new TestOptions { TextSystem = text }))
+        {
+            Assert.AreEqual(0, text.Runs[0].BidiLevel);
+            Assert.IsTrue(text.Runs.Exists(r => r.BidiLevel == 1));
+        }
+    }
+
+    [TestMethod]
+    public void TheMirroredExampleLaysOut()
+    {
+        var text = new TestTextSystem { Runs = [] };
+        using var ui = UITest.Mount(() => new Mixed(), new TestOptions { TextSystem = text });
+        Assert.AreEqual(TextDirection.RightToLeft, ui.FindByText("123").ReadingDirection);
+        Assert.IsTrue(text.Runs.Exists(r => r.Length == 3 && r.BidiLevel == 2)); // digits in a right-to-left paragraph
+    }
+
+    [TestMethod]
+    public void StartAndEndFollowTheLayoutDirection()
+    {
+        // A Latin label aligned to the start sits at the right edge of a mirrored layout.
+        using var ui = UITest.Mount(() =>
+            Column(Text("Hi").TextAlign(TextAlignment.Start).Width(200)).Direction(LayoutDirection.RightToLeft));
+        Rect bounds = UITest.BoundsOf(ui.FindByText("Hi"));
+        Image image = ui.Capture();
+        int y = (int)(bounds.Y + bounds.Height / 2);
+        Pixel background = image[(int)bounds.X + 1, y];
+        int firstInk = -1;
+        for (int x = (int)bounds.X; x < (int)(bounds.X + bounds.Width); x++)
+        {
+            if (!image[x, y].Equals(background))
+            {
+                firstInk = x;
+                break;
+            }
+        }
+
+        Assert.IsTrue(firstInk > bounds.X + bounds.Width / 2, $"ink starts at {firstInk} in {bounds}");
+    }
+}

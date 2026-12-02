@@ -1,0 +1,39 @@
+[workspace]
+members = ["fuju-native"]
+# Fetched C-API crates (fetch.sh). Two of them are workspaces of their own; none is a member of this one.
+exclude = ["third_party"]
+resolver = "3"
+
+# One profile for every target. Why each line: README.md, "Profile".
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false
+incremental = false
+
+# Except AccessKit's AT-SPI side on Linux, optimised for size: its D-Bus stack (zbus, zvariant), the adapter's
+# D-Bus interfaces (accesskit_unix), atspi-common's types and the async runtime that serves them. It runs on
+# AccessKit's own thread, only while assistive technologies are enabled, and waits on D-Bus round trips; it is
+# about 590 KB smaller in every Linux application (README.md, "Profile and flags"). The tree itself (accesskit,
+# accesskit_consumer, accesskit_atspi_common), which runs on the UI thread, stays at opt-level 3. None of these
+# crates is in another platform's graph, so the other targets' libraries do not change.
+[profile.release.package.zbus]
+opt-level = "z"
+[profile.release.package.zvariant]
+opt-level = "z"
+[profile.release.package.zvariant_utils]
+opt-level = "z"
+[profile.release.package.accesskit_unix]
+opt-level = "z"
+[profile.release.package.atspi-common]
+opt-level = "z"
+[profile.release.package.async-task]
+opt-level = "z"
+[profile.release.package.async-io]
+opt-level = "z"
+[profile.release.package.async-process]
+opt-level = "z"
+[profile.release.package.serde_core]
+opt-level = "z"

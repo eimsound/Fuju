@@ -1,0 +1,30 @@
+<Project>
+
+  <!--
+    What referencing Fuju.Fluent gives a project: buildTransitive/Fuju.Fluent.targets of the package. In the repository
+    the root Directory.Build.targets imports it for every project that references src/Fuju.Fluent.
+
+      - the usings Fuju.Fluent and static Fuju.Fluent.FluentUI, so that Button(...) and the other Fluent factories are
+        written as the core's are (with ImplicitUsings);
+      - in an executable, a module initializer that installs the Fluent design (FluentDesign.Install) before Main, so
+        the themes and what the core draws are Fluent's from the first window on.
+  -->
+
+  <ItemGroup>
+    <Using Include="Fuju.Fluent" />
+    <Using Include="Fuju.Fluent.FluentUI" Static="true" />
+  </ItemGroup>
+
+  <Target Name="FujuFluentInstallDesign" BeforeTargets="CoreCompile" Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
+    <PropertyGroup>
+      <_FujuFluentInstallFile>$(IntermediateOutputPath)Fuju.Fluent.Design.g.cs</_FujuFluentInstallFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_FujuFluentInstallFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="// &lt;auto-generated/&gt;;internal static class FujuFluentDesign;{;    [global::System.Runtime.CompilerServices.ModuleInitializer];    internal static void Install() =&gt; global::Fuju.Fluent.FluentDesign.Install()%3B;}" />
+    <ItemGroup>
+      <Compile Include="$(_FujuFluentInstallFile)" />
+      <FileWrites Include="$(_FujuFluentInstallFile)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

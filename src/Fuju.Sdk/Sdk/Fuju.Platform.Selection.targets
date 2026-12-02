@@ -1,0 +1,28 @@
+<Project>
+
+  <!--
+    Which platform an application is built for, by the rule the [Main] generator uses to choose the platform
+    type (src/Fuju.Generators/EntryPoint): FujuPlatform if set, else the runtime identifier, else the system the
+    build runs on. Sets _FujuAppPlatform to macos, windows, linux or browser (empty if none applies).
+
+    Shared by Fuju.Sdk (which adds the platform's package reference) and, in the repository, by
+    src/Fuju.Platform.targets (which adds the platform's project reference). Imported after the project's own
+    properties, so that a RuntimeIdentifier or FujuPlatform the project sets is seen. Restore evaluates the
+    project with the same global properties as the build that follows, so dotnet publish -r win-x64 restores
+    the Windows package and dotnet run on a Mac the macOS one.
+  -->
+
+  <PropertyGroup>
+    <_FujuPlatformRid>$(RuntimeIdentifier)</_FujuPlatformRid>
+    <_FujuAppPlatform>$(FujuPlatform)</_FujuAppPlatform>
+    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('win'))">windows</_FujuAppPlatform>
+    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('osx'))">macos</_FujuAppPlatform>
+    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('linux-bionic'))">android</_FujuAppPlatform>
+    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('linux'))">linux</_FujuAppPlatform>
+    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and $(_FujuPlatformRid.StartsWith('browser'))">browser</_FujuAppPlatform>
+    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and '$(_FujuPlatformRid)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">windows</_FujuAppPlatform>
+    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and '$(_FujuPlatformRid)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">macos</_FujuAppPlatform>
+    <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and '$(_FujuPlatformRid)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">linux</_FujuAppPlatform>
+  </PropertyGroup>
+
+</Project>

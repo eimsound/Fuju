@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The web platform: WebPlatform, the WebGPU and WebGL 2 renderers, and what an application needs to run in a
+    browser (build/Fuju.Web.targets, host/, js/). A plain library: it builds on any system, and its native
+    imports bind only when an application links it for browser-wasm.
+  -->
+
+  <PropertyGroup>
+    <RootNamespace>Fuju.Web</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuju/Fuju.csproj" />
+    <InternalsVisibleTo Include="Fuju.Web.Tests" />
+    <InternalsVisibleTo Include="Fuju.Web.TestApp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="build/**;host/**;js/**" />
+  </ItemGroup>
+
+  <!-- WGSL to WGSL and GLSL ES 3.00, regenerated when the shaders change (Graphics/Shaders.targets). -->
+  <Import Project="Graphics/Shaders.targets" />
+
+</Project>

@@ -1,0 +1,209 @@
+using System.Buffers;
+using System.Globalization;
+using System.Text;
+using Fuju.Typography;
+
+namespace Fuju.Editing;
+
+/// <summary>
+/// Word and grapheme boundaries over a <see cref="TextSource"/>, in whole-text indices: what caret movement,
+/// deletion and double-click selection step by. Paragraph separators are boundaries of every kind.
+/// </summary>
+/// <remarks>
+/// Words are runs of one class: letters, digits, marks and connector punctuation; Han ideographs; kana; Hangul;
+/// white space; and any other character on its own (punctuation and symbols). This follows the word boundaries the
+/// desktop systems' text fields use closely for alphabetic text and for CJK without a dictionary (a run of
+/// ideographs is one word); Thai, Lao, Khmer and Myanmar runs are one word, as there is no dictionary.
+/// </remarks>
+internal static class TextBoundaries
+{
+    private enum WordClass : byte
+    {
+        Space,
+        Letter,
+        Ideograph,
+        Kana,
+        Hangul,
+        Other,
+        Separator,
+    }
+
+    /// <summary>The next grapheme boundary after an index (a separator is one step).</summary>
+    public static int NextGrapheme(TextSource source, TextBreaker breaker, int index)
+    {
+        int total = source.TotalLength;
+        if (index >= total)
+            return total;
+        int p = ParagraphOf(source, index);
+        int start = source.ParagraphStart(p);
+        ReadOnlySpan<char> text = source.ParagraphText(p);
+        int local = index - start;
+        if (local >= text.Length)
+            return Math.Min(total, start + text.Length + source.SeparatorLength(p));
+        return start + breaker.NextGrapheme(text, local);
+    }
+
+    /// <summary>The previous grapheme boundary before an index.</summary>
+    public static int PreviousGrapheme(TextSource source, TextBreaker breaker, int index)
+    {
+        if (index <= 0)
+            return 0;
+        int p = ParagraphOf(source, index);
+        int start = source.ParagraphStart(p);
+        int local = index - start;
+        if (local == 0)
+            return Math.Max(0, start - source.SeparatorLength(p - 1));
+        return start + breaker.PreviousGrapheme(source.ParagraphText(p), local);
+    }
+
+    /// <summary>Snaps an index to the grapheme boundary at or before it.</summary>
+    public static int SnapToGrapheme(TextSource source, TextBreaker breaker, int index)
+    {
+        int p = ParagraphOf(source, index);
+        int start = source.ParagraphStart(p);
+        ReadOnlySpan<char> text = source.ParagraphText(p);
+        int local = Math.Clamp(index - start, 0, text.Length);
+        return breaker.IsGraphemeBoundary(text, local) ? start + local : start + breaker.PreviousGrapheme(text, local);
+    }
+
+    /// <summary>The start of the next word after an index, past white space (Windows' <c>Control</c>+<c>Right</c>).</summary>
+    public static int NextWordStart(TextSource source, int index)
+    {
+        int total = source.TotalLength;
+        if (index >= total)
+            return total;
+        WordClass c = ClassAt(source, index);
+        int i = index;
+        if (c == WordClass.Separator)
+            return i + 1;
+        if (c != WordClass.Space)
+            i = SkipClass(source, i, c);
+        while (i < total && ClassAt(source, i) == WordClass.Space)
+            i++;
+        return i;
+    }
+
+    /// <summary>The end of the word at or after an index (macOS' <c>Option</c>+<c>Right</c>).</summary>
+    public static int NextWordEnd(TextSource source, int index)
+    {
+        int total = source.TotalLength;
+        int i = index;
+        while (i < total && ClassAt(source, i) == WordClass.Space)
+            i++;
+        if (i >= total)
+            return total;
+        WordClass c = ClassAt(source, i);
+        if (c == WordClass.Separator)
+            return i == index ? i + 1 : i;
+        return SkipClass(source, i, c);
+    }
+
+    /// <summary>The start of the word at or before an index, past white space (<c>Control</c>+<c>Left</c>, <c>Option</c>+<c>Left</c>).</summary>
+    public static int PreviousWordStart(TextSource source, int index)
+    {
+        int i = index;
+        while (i > 0 && ClassAt(source, i - 1) == WordClass.Space)
+            i--;
+        if (i <= 0)
+            return 0;
+        WordClass c = ClassAt(source, i - 1);
+        if (c == WordClass.Separator)
+            return i == index ? i - 1 : i;
+        while (i > 0 && ClassAt(source, i - 1) == c)
+            i--;
+        return i;
+    }
+
+    /// <summary>The word around an index, for double-click selection: a run of one class (white space included).</summary>
+    public static (int Start, int End) WordAt(TextSource source, int index)
+    {
+        int total = source.TotalLength;
+        if (total == 0)
+            return (0, 0);
+        int at = Math.Min(index, total - 1);
+        WordClass c = ClassAt(source, at);
+        if (c == WordClass.Separator && at > 0)
+        {
+            at--;
+            c = ClassAt(source, at);
+            if (c == WordClass.Separator)
+                return (index, index);
+        }
+
+        int start = at;
+        while (start > 0 && ClassAt(source, start - 1) == c)
+            start--;
+        int end = SkipClass(source, at, c);
+        return (start, end);
+    }
+
+    /// <summary>The paragraph around an index, for triple-click selection: its text and its separator.</summary>
+    public static (int Start, int End) ParagraphAt(TextSource source, int index)
+    {
+        int p = ParagraphOf(source, index);
+        int start = source.ParagraphStart(p);
+        return (start, start + source.ParagraphText(p).Length + source.SeparatorLength(p));
+    }
+
+    private static int SkipClass(TextSource source, int i, WordClass c)
+    {
+        int total = source.TotalLength;
+        while (i < total && ClassAt(source, i) == c)
+        {
+            if (c == WordClass.Separator || c == WordClass.Other)
+                return i + 1;
+            i++;
+        }
+
+        return i;
+    }
+
+    public static int ParagraphOf(TextSource source, int index) => source.ParagraphOf(index);
+
+    private static WordClass ClassAt(TextSource source, int index)
+    {
+        int p = ParagraphOf(source, index);
+        ReadOnlySpan<char> text = source.ParagraphText(p);
+        int local = index - source.ParagraphStart(p);
+        if (local >= text.Length)
+            return WordClass.Separator;
+        char ch = text[local];
+        if (char.IsLowSurrogate(ch) && local > 0)
+            return ClassOf(text, local - 1);
+        return ClassOf(text, local);
+    }
+
+    private static WordClass ClassOf(ReadOnlySpan<char> text, int local)
+    {
+        if (Rune.DecodeFromUtf16(text[local..], out Rune rune, out _) != OperationStatus.Done)
+            return WordClass.Other;
+        int cp = rune.Value;
+        if (cp < 0x80)
+        {
+            if (cp is ' ' or '\t')
+                return WordClass.Space;
+            if ((uint)((cp | 0x20) - 'a') <= 'z' - 'a' || (uint)(cp - '0') <= 9 || cp == '_')
+                return WordClass.Letter;
+            return WordClass.Other;
+        }
+
+        if (cp is >= 0x3040 and <= 0x30FF or >= 0x31F0 and <= 0x31FF or >= 0xFF66 and <= 0xFF9F)
+            return WordClass.Kana;
+        if (cp is >= 0x4E00 and <= 0x9FFF or >= 0x3400 and <= 0x4DBF or >= 0x20000 and <= 0x3FFFF or >= 0xF900 and <= 0xFAFF or 0x3005)
+            return WordClass.Ideograph;
+        if (cp is >= 0xAC00 and <= 0xD7AF or >= 0x1100 and <= 0x11FF or >= 0x3130 and <= 0x318F)
+            return WordClass.Hangul;
+        switch (Rune.GetUnicodeCategory(rune))
+        {
+            case UnicodeCategory.SpaceSeparator:
+                return WordClass.Space;
+            case UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter or
+                UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.NonSpacingMark or
+                UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark or UnicodeCategory.DecimalDigitNumber or
+                UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber or UnicodeCategory.ConnectorPunctuation or UnicodeCategory.Format:
+                return WordClass.Letter;
+            default:
+                return WordClass.Other;
+        }
+    }
+}

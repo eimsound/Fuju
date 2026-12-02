@@ -1,0 +1,390 @@
+using Fuju.Platform;
+
+namespace Fuju;
+
+public abstract partial class App
+{
+    private static Session? s_session; // One application runs at a time, on the UI thread.
+
+    /// <summary>The application that is running (inside <see cref="Run"/>).</summary>
+    /// <exception cref="InvalidOperationException">No application is running: before <see cref="Run"/>, after it returned, or in a test that mounts a tree without one.</exception>
+    public static App Current => s_session?.App ??
+        throw new InvalidOperationException("No application is running: App.Current is read while App.Run runs.");
+
+    /// <summary>
+    /// Called once, on the UI thread, when the application has started: the platform is ready and the main window is
+    /// open (its content built, its first frame not yet shown). Code here runs in the main window's scope, as its
+    /// <c>Build</c> does: <see cref="AppWindow.Current"/> is the main window, and an <c>await</c> resumes on the UI thread
+    /// for as long as the main window is open. The default does nothing.
+    /// </summary>
+    /// <remarks>Load what the application needs and open further windows here; the main window's description is <see cref="MainWindow"/>.</remarks>
+    protected virtual void OnStarted()
+    {
+    }
+
+    /// <summary>
+    /// Asks every window to close as its close button would (each window's <see cref="Window.CanClose"/> or
+    /// <see cref="Window.CanCloseAsync"/>, the most recently opened first, one at a time) and, if all agree, ends the
+    /// application: the windows close and <see cref="Run"/> returns. If one refuses, nothing closes and the task's
+    /// result is <see langword="false"/>. Quitting while a quit is being asked returns the same task. Cmd+Q and the
+    /// Dock's Quit on macOS, and a log-off on Windows, come here when any window has a question to ask.
+    /// </summary>
+    /// <param name="exitCode">What <see cref="Run"/> returns, the process's exit code, if the application quits.</param>
+    /// <returns>Whether the application is quitting.</returns>
+    public Task<bool> Quit(int exitCode = 0) =>
+        (s_session is { } session && session.App == this ? session : throw new InvalidOperationException("This application is not running.")).Quit(exitCode);
+
+    /// <summary>
+    /// Whether the application ends when its last window closes on a system whose convention is to keep it running
+    /// (macOS, where it otherwise stays in the Dock until the user quits it). Override it to return
+    /// <see langword="true"/> for a utility that has nothing to do without its window. On Windows, Linux and the web the
+    /// application ends with its last window either way, unless a shown <see cref="TrayIcon"/> has
+    /// <see cref="TrayIcon.KeepsApplicationRunning"/>. <see langword="false"/> by default.
+    /// </summary>
+    protected virtual bool QuitsWithLastWindow => false;
+
+    /// <summary>
+    /// Whether the application has a window open (shown or hidden): <see langword="false"/> while it runs without one, on
+    /// macOS after its last window closed or kept alive by a tray icon elsewhere, and while no application runs.
+    /// <see cref="OnLastWindowClosed"/> and <see cref="OnWindowReopened"/> are called when it changes. Not tracked.
+    /// </summary>
+    public bool HasOpenWindows => s_session is { } session && session.App == this && session.HasWindows;
+
+    /// <summary>
+    /// Called on the UI thread when the application's last window has closed and the application runs on without one (on
+    /// macOS by default, elsewhere while a tray icon keeps it running); outside every window's code. The default does
+    /// nothing. An application that lives in the menu bar sets <see cref="ShowsInDock"/> to <see langword="false"/> here.
+    /// </summary>
+    protected virtual void OnLastWindowClosed()
+    {
+    }
+
+    /// <summary>
+    /// Called on the UI thread when a window opens while the application had none: the main window opened again by
+    /// <see cref="ShowMainWindow"/> or by a click on the Dock icon on macOS. It runs in the new main window's scope,
+    /// before the window is brought to the front. The default does nothing.
+    /// </summary>
+    protected virtual void OnWindowReopened()
+    {
+    }
+
+    /// <summary>
+    /// Brings the main window to the user: activates it (<see cref="AppWindow.Activate"/>) if it is open, shown or
+    /// hidden, and otherwise opens it again from <see cref="MainWindow"/>, with the state the application keeps (its
+    /// <see cref="Window.Control"/> and its components' own state are whatever the description gives), and brings it to
+    /// the front. What a tray icon's "Show" and a click on the Dock icon do.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">This application is not running.</exception>
+    public void ShowMainWindow() =>
+        (s_session is { } session && session.App == this ? session : throw new InvalidOperationException("This application is not running.")).ShowMainWindow();
+
+    private bool _showsInDock = true;
+
+    /// <summary>
+    /// On macOS, whether the application is shown in the Dock, the application switcher (Cmd+Tab) and, while it is in
+    /// front, the menu bar; <see langword="true"/> by default. Set it before the application runs (in the constructor) to
+    /// start out of the Dock, or while it runs to change it. Out of the Dock (AppKit's accessory activation policy) the
+    /// application has no Dock icon and no menu bar of its own, and the Dock's reopen request cannot come; its windows
+    /// still show, and <see cref="AppWindow.Activate"/> still brings one to the front when the user asks through a tray
+    /// icon or a notification. On Windows, Linux and the web, where an application is shown by its windows, setting it
+    /// does nothing and it reads <see langword="true"/> while the application runs.
+    /// </summary>
+    public bool ShowsInDock
+    {
+        get => RunningPlatform is { HasDock: false } ? true : _showsInDock;
+        set
+        {
+            if (_showsInDock == value)
+                return;
+            _showsInDock = value;
+            if (s_session is { } session && session.App == this && session.Platform.HasDock)
+                session.Platform.SetShowsInDock(value);
+        }
+    }
+
+    /// <summary>The platform of the running application, if one runs.</summary>
+    internal static IPlatform? RunningPlatform => s_session?.Platform;
+
+    /// <summary>A window with <see cref="Window.CanClose"/> or <see cref="Window.CanCloseAsync"/> opened.</summary>
+    internal static void OnCloseQuestionOpened(WindowHost host) => s_session?.OnCloseQuestionOpened(host);
+
+    /// <summary>
+    /// Something the application shows outside its windows (a <see cref="TrayIcon"/>): it may keep the application
+    /// running after the last window has closed, and it is removed when the application ends. Abstract, so that an
+    /// application that has none keeps none of their code.
+    /// </summary>
+    internal abstract class Resident
+    {
+        /// <summary>Whether the application keeps running without a window while this exists.</summary>
+        internal abstract bool KeepsRunning { get; }
+
+        /// <summary>The application is ending: remove what is shown.</summary>
+        internal abstract void OnApplicationEnding();
+    }
+
+    /// <summary>Registers a resident with the running application, if one runs.</summary>
+    internal static void AddResident(Resident resident) => s_session?.AddResident(resident);
+
+    /// <summary>Unregisters a resident; the application ends if it was all that kept it running.</summary>
+    internal static void RemoveResident(Resident resident) => s_session?.RemoveResident(resident);
+
+    /// <summary>A resident's <see cref="Resident.KeepsRunning"/> may have changed; the application ends if nothing keeps it running.</summary>
+    internal static void OnResidentChanged() => s_session?.QuitIfIdle();
+
+    /// <summary>
+    /// A window was hidden or shown again (<see cref="AppWindow.IsVisible"/>). A hidden window stays among the open
+    /// windows, so the application does not end; the first one hidden starts routing the system's requests to show the
+    /// application (a click on its Dock icon on macOS) to its hidden windows.
+    /// </summary>
+    internal static void OnWindowVisibilityChanged(WindowHost host, bool visible) => s_session?.OnVisibilityChanged(host, visible);
+
+    private sealed partial class Session
+    {
+        private List<WindowHost>? _asking; // Open windows that ask before they close, in the order they opened.
+        private QuitRoute? _quitRoute; // Set while the platform's quit requests come to Quit.
+        private Task<bool>? _quitting;
+        private List<Resident>? _residents;
+        private List<WindowHost>? _hidden; // Open windows that are hidden, in the order they were hidden.
+
+        public void AddResident(Resident resident) => (_residents ??= []).Add(resident);
+
+        public void RemoveResident(Resident resident)
+        {
+            if (_residents is not null && _residents.Remove(resident))
+                QuitIfIdle();
+        }
+
+        /// <summary>Ends the event loop when no window is open and no resident keeps the application running.</summary>
+        public void QuitIfIdle()
+        {
+            if (_opened && _windows.Count == 0 && !KeptRunning())
+                platform.Quit();
+        }
+
+        public bool HasWindows => _windows.Count > 0;
+
+        public bool KeptRunning()
+        {
+            if (platform.RunsWithoutWindows && !app.QuitsWithLastWindow)
+                return true; // The system's convention (macOS): the application runs on until the user quits it.
+            if (_residents is { } residents)
+            {
+                for (int i = 0; i < residents.Count; i++)
+                {
+                    if (residents[i].KeepsRunning)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The application ends: every resident removes what it shows.</summary>
+        private void EndResidents()
+        {
+            if (_residents is not { } residents)
+                return;
+            _residents = null;
+            for (int i = residents.Count - 1; i >= 0; i--)
+                residents[i].OnApplicationEnding();
+        }
+
+        public void OnVisibilityChanged(WindowHost host, bool visible)
+        {
+            if (visible)
+            {
+                _hidden?.Remove(host);
+                return;
+            }
+
+            _hidden ??= [];
+            _reopenRoute ??= new PlatformReopenRoute(this);
+
+            if (_hidden.Contains(host))
+                return;
+            _hidden.Add(host);
+            host.Closed += closed => _hidden?.Remove(closed);
+        }
+
+        /// <summary>
+        /// The user asked for the application while none of its windows shows (its Dock icon on macOS): the main window
+        /// comes forward if it is hidden, else the window hidden last. Whether one did.
+        /// </summary>
+        private bool Reopen()
+        {
+            if (_windows.Count == 0 && _opened)
+            {
+                ShowMainWindow(); // macOS: the application ran on without a window; the Dock icon opens it again.
+                return true;
+            }
+
+            if (_hidden is not { Count: > 0 } hidden)
+                return false;
+            WindowHost host = _windows.Count > 0 && hidden.Contains(_windows[0]) ? _windows[0] : hidden[^1];
+            host.AppWindow.Activate();
+            return true;
+        }
+
+        /// <summary>Routes the system's reopen request to the application from the start, where the application runs without windows.</summary>
+        public void ObserveReopenFromStart()
+        {
+            if (platform.RunsWithoutWindows)
+                _reopenRoute ??= new PlatformReopenRoute(this);
+        }
+
+        public void ShowMainWindow()
+        {
+            if (_windows.Count > 0)
+            {
+                _windows[0].AppWindow.Activate();
+                return;
+            }
+
+            WindowHost host = OpenMain();
+            Scope.Activation activation = host.RootScope.Enter();
+            WindowHost? outer = WindowHost.EnterHandling(host);
+            try
+            {
+                app.OnWindowReopened();
+            }
+            finally
+            {
+                WindowHost.ExitHandling(outer);
+                Scope.Exit(activation);
+            }
+
+            if (!host.IsClosed)
+                host.AppWindow.Activate();
+        }
+
+        /// <summary>The last window closed and the application runs on: the application is told.</summary>
+        private void OnLastWindowClosed()
+        {
+            Scope.Activation activation = Scope.EnterNone();
+            try
+            {
+                app.OnLastWindowClosed();
+            }
+            finally
+            {
+                Scope.Exit(activation);
+            }
+        }
+
+        private void StopObservingReopen()
+        {
+            _reopenRoute?.Stop();
+            _reopenRoute = null;
+            _hidden = null;
+        }
+
+        private ReopenRoute? _reopenRoute;
+
+        /// <summary>The platform's requests to show the application, routed to its hidden windows; abstract so that an application that never hides a window keeps none of it.</summary>
+        private abstract class ReopenRoute
+        {
+            public abstract void Stop();
+        }
+
+        private sealed class PlatformReopenRoute : ReopenRoute
+        {
+            private readonly IPlatform _platform;
+
+            public PlatformReopenRoute(Session session)
+            {
+                _platform = session.Platform;
+                _platform.ObserveReopenRequests(session.Reopen);
+            }
+
+            public override void Stop() => _platform.ObserveReopenRequests(null);
+        }
+
+        /// <summary>The main window is open: the application's start-up hook runs in its scope.</summary>
+        private void Started(WindowHost main)
+        {
+            Scope.Activation activation = main.RootScope.Enter();
+            WindowHost? outer = WindowHost.EnterHandling(main);
+            try
+            {
+                app.OnStarted();
+            }
+            finally
+            {
+                WindowHost.ExitHandling(outer);
+                Scope.Exit(activation);
+            }
+        }
+
+        private void StopObservingQuit()
+        {
+            StopObservingReopen();
+            _quitRoute?.Stop();
+            _quitRoute = null;
+            _asking = null;
+        }
+
+        public void OnCloseQuestionOpened(WindowHost host)
+        {
+            (_asking ??= []).Add(host);
+            host.Closed += closed => _asking?.Remove(closed);
+            _quitRoute ??= new PlatformQuitRoute(this);
+        }
+
+        /// <summary>What <see cref="Run"/> returns.</summary>
+        public int ExitCode { get; private set; }
+
+        public Task<bool> Quit(int exitCode = 0)
+        {
+            if (_quitting is { IsCompleted: false } quitting)
+                return quitting;
+            Scope.Activation activation = Scope.EnterNone(); // Resumes on the UI thread whatever window asked.
+            try
+            {
+                _quitting = AskAndQuit(exitCode);
+            }
+            finally
+            {
+                Scope.Exit(activation);
+            }
+
+            return _quitting;
+        }
+
+        private async Task<bool> AskAndQuit(int exitCode)
+        {
+            if (_asking is { } asking)
+            {
+                WindowHost[] windows = asking.ToArray();
+                for (int i = windows.Length - 1; i >= 0; i--)
+                {
+                    WindowHost host = windows[i];
+                    if (!host.IsClosed && !await host.AskToClose())
+                        return false;
+                }
+            }
+
+            ExitCode = exitCode;
+            platform.Quit(); // Stop closes what is still open, without asking again.
+            return true;
+        }
+
+        /// <summary>The platform's quit requests, routed to <see cref="Quit"/>; abstract so that an application whose windows never ask keeps none of it.</summary>
+        private abstract class QuitRoute
+        {
+            public abstract void Stop();
+        }
+
+        private sealed class PlatformQuitRoute : QuitRoute
+        {
+            private readonly IPlatform _platform;
+
+            public PlatformQuitRoute(Session session)
+            {
+                _platform = session.Platform;
+                _platform.ObserveQuitRequests(() => _ = session.Quit());
+            }
+
+            public override void Stop() => _platform.ObserveQuitRequests(null);
+        }
+    }
+}

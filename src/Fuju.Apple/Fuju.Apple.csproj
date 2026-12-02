@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Fuju.Apple</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <Description>Fuju on macOS: AppKit windowing and input, the Metal renderer and Core Text. Its build files bind every native import directly under Native AOT and package an application as a .app bundle (dotnet publish -p:FujuPackage=true).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuju/Fuju.csproj" />
+    <InternalsVisibleTo Include="Fuju.Apple.Tests" />
+  </ItemGroup>
+
+  <!-- The Metal shaders, compiled at build time and embedded (Metal/Shaders.targets). -->
+  <Import Project="Metal/Shaders.targets" />
+
+</Project>

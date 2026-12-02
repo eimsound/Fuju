@@ -1,0 +1,18 @@
+<Project>
+
+  <!--
+    Imported by test projects that use Fuju.Testing (buildTransitive/Fuju.Testing.props of the package; in the
+    repository, imported by the test projects themselves). Marks the project as a test project and turns on the
+    counting of pending background work (Background.PendingCount), which UITest.RunUntilIdle waits for; with
+    Trim="true" the value is also what Native AOT compiles into the test executable.
+  -->
+
+  <PropertyGroup>
+    <FujuTesting>true</FujuTesting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Fuju.Background.TrackPending" Value="true" Trim="true" />
+  </ItemGroup>
+
+</Project>

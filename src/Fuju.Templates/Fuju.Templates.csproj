@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The template package: dotnet new install Fuju.Templates, then dotnet new fuju -n MyApp. content/fuju is the
+    template as files; its .template.config/template.json is packed with @FUJU_VERSION@ replaced by this package's
+    version, which the template writes into the new application's global.json (Fuju.Sdk) and test project
+    (Fuju.Testing), so an application starts on the framework version of the template that created it. The template
+    names no package source: an application restores from the sources its NuGet configuration names.
+  -->
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageType>Template</PackageType>
+    <Description>The dotnet new template of Fuju applications (dotnet new fuju): an application with a first component, set up for Native AOT and packaging, and a test project that uses Fuju.Testing.</Description>
+    <PackageTags>fuju;template;dotnet-new</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <IncludeSymbols>false</IncludeSymbols>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <FujuGenerators>false</FujuGenerators>
+    <NoWarn>$(NoWarn);NU5128;NU5110;NU5111</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="content/**/*" Exclude="content/**/bin/**;content/**/obj/**;content/fuju/.template.config/template.json" Pack="true" PackagePath="content/" />
+  </ItemGroup>
+
+  <Target Name="FujuWriteTemplateJson" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <_FujuTemplateJson>$(IntermediateOutputPath)template.json</_FujuTemplateJson>
+      <_FujuTemplateText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)content/fuju/.template.config/template.json').Replace('@FUJU_VERSION@', '$(PackageVersion)'))</_FujuTemplateText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_FujuTemplateJson)" Lines="$(_FujuTemplateText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <None Include="$(_FujuTemplateJson)" Pack="true" PackagePath="content/fuju/.template.config/" />
+      <FileWrites Include="$(_FujuTemplateJson)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

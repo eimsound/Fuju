@@ -1,0 +1,16 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 2223109..ab20dec 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -44,10 +44,7 @@ subset = [
+ 
+ [lib]
+ name = "harfrust_c"
+-crate-type = [
+-    "staticlib",
+-    "cdylib",
+-]
++crate-type = ["rlib"]
+ path = "src/lib.rs"
+ bench = false
+ 

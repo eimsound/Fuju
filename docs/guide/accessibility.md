@@ -1,0 +1,382 @@
+# Accessibility
+
+This page explains what screen readers and other assistive technologies see of a Fuju application, how keyboard
+users move through it, and how to describe a control you draw yourself. Read [Controls](controls/README.md) and
+[Styling and themes](styling.md) first; testing it uses [Fuju.Testing](testing.md).
+
+## What every application gets
+
+An assistive technology (a screen reader such as VoiceOver or Narrator, voice control, switch access) does not see
+pixels. It reads a tree of elements, each with a **role** (button, check box, slider), a **name** ("Save"), **states**
+(checked, expanded, disabled) and a **value**, and it asks elements to perform **actions** (click, increment, focus,
+scroll). Fuju keeps that tree for every window, derived from the nodes, and hands it to the system through
+[AccessKit](https://github.com/AccessKit/accesskit), the library that translates it into each system's own interface.
+
+| System | Interface | State on `main` |
+|---|---|---|
+| macOS | the NSAccessibility protocol of the window's view | On by default. Read back out of process by the macOS Accessibility API in Fuju's tests. |
+| Windows | UI Automation (answering `WM_GETOBJECT`) | On by default. Read back out of process by UI Automation's client in Fuju's tests. |
+| Linux | AT-SPI over D-Bus | On by default (`FUJU_LINUX_ACCESSIBILITY=0` turns it off). AccessKit's adapter is created only when AT-SPI reports an assistive technology on (`org.a11y.Status.IsEnabled`), so an ordinary session pays no thread or bus connection for it. Read back through a real AT-SPI registry in Fuju's tests, only in a container on a headless X server with software rendering; nothing on Linux has run on a real GPU or on a real GNOME or KDE session. |
+
+The built-in controls describe themselves; an application that uses them writes little for accessibility. Here only
+`.Heading` is:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#built-in -->
+```csharp
+// Only .Heading is about accessibility: the controls describe themselves.
+protected override Node Build() =>
+    Column(
+        Text("Settings").Heading(1),
+        Checkbox("Notifications", () => Notifications, v => Notifications = v),
+        Button("Save", () => Saves++)
+    ).Gap(8);
+```
+<!-- endsnippet -->
+
+A screen reader finds here a heading "Settings" of level 1, a check box "Notifications" that is not checked, and a
+button "Save"; pressing the button through the screen reader runs the same click handler as the mouse. In detail:
+
+- **Roles** come from what a node is: a `Button` or anything `.Clickable` is a button, `.Checkable` a check box,
+  `.Adjustable` (and `Slider`) a slider, `.Selectable` a radio button, `Text` a label, a scroll container a scroll
+  view, a lazy `List` a list, a text field a text input. Plain layout containers (`Row`, `Column`, `Stack`) are not
+  elements: what is inside them belongs to the nearest element above.
+- **Names** of buttons, check boxes, radio buttons, switches, links, tabs, menu items, list options, headings and
+  table cells come from the text inside them, which is then not read a second time.
+- **States** follow the controls' state as it changes: checked, selected, expanded, disabled, read-only. A disabled
+  control is reported disabled and performs no action.
+- **Actions** take the same code paths as the pointer and the keyboard: a click is the click handler, increment is the
+  arrow key a slider takes, focus is `Node.Focus()`, scrolling scrolls the nearest scroll container.
+- Lists, tables and trees report each item's position in the whole data source (item 40 of 2,000), even for a
+  virtualised list that has made only the items on screen.
+- Text fields expose their text, the caret and the selection, with the line, character and word positions screen
+  readers use to move through text.
+- The content of menus, flyouts and other popups is part of the window's tree, at the control that opened them.
+
+The tree is built only when an assistive technology first asks for it (or a test reads it); until then it costs a null
+check per change. Once built, it follows the same invalidation as layout and painting, and only changed elements are
+sent to the system.
+
+### Turning it off
+
+Accessibility is part of every application by default. An application that must not be accessible (a kiosk, a game) can leave it out:
+
+```xml
+<PropertyGroup>
+  <FujuAccessibility>false</FujuAccessibility>
+</PropertyGroup>
+```
+
+Then the semantic tree, AccessKit and the adapters are not in the binary at all, the accessibility modifiers below do
+nothing, and assistive technologies see an empty window.
+
+## Keyboard access and focus
+
+`Tab` and `Shift+Tab` move focus between the controls that take it; `Space` toggles a focused check box and `Space`
+or `Enter` presses a focused button; the arrow keys step a slider (and anything `.Adjustable`). Each control's page in
+[Controls](controls/README.md) lists its keys. Focus moves
+in tree order by default, which is the reading order of the layout; in a right-to-left layout the same order
+runs from right to left on screen.
+
+`.FocusOrder(n)` reorders the `Tab` stops inside their focus scope: stops are sorted by this number (0 by default),
+and stops with the same number keep their tree order.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Keyboard.cs#focus-order -->
+```csharp
+// Tab visits Save before Cancel, though Cancel comes first in the row.
+public static Node Buttons() =>
+    Row(
+        Button("Cancel", () => { }).FocusOrder(2),
+        Button("Save", () => { }).FocusOrder(1)
+    ).Gap(8);
+```
+<!-- endsnippet -->
+
+`.FocusScope()` groups the controls inside a node: `Tab` visits all of them before moving on, and their focus orders
+are compared only with each other. `.FocusScope(contain: true)` keeps `Tab` inside once focus is there, wrapping at
+the ends, and limits window-wide keyboard shortcuts to those inside, as a modal dialog needs. `ContentDialog` does
+this already.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Keyboard.cs#focus-scope -->
+```csharp
+// While focus is inside, Tab goes round the dialog's fields and never leaves it.
+public static Node Dialog() =>
+    Column(
+        TextField().TestId("name"),
+        Button("OK", () => { })
+    ).FocusScope(contain: true);
+```
+<!-- endsnippet -->
+
+Other focus modifiers: `.Focusable(false)` takes a node out of focus altogether; `.TabStop(false)` keeps it focusable
+by click and by its control's arrow keys but skips it on `Tab` (a radio group makes only its selected button a stop
+this way); `.OnFocusChanged(...)` is called when the node gains or loses focus.
+
+**Focus visible.** The built-in controls draw Fluent's focus visual, a two-colour ring, when focus arrived by
+keyboard, and not when the control was clicked. A control of your own gets it with a `FocusVisible` state style:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Keyboard.cs#focus-visible -->
+```csharp
+// A control of your own: a focus visual when focus arrived by keyboard, not when it was clicked.
+public static Node Tile(string title) =>
+    Stack(Text(title))
+        .Padding(12)
+        .Clickable(() => { })
+        .FocusVisible(s => s.FocusVisual());
+```
+<!-- endsnippet -->
+
+## Describing your own control
+
+A control drawn from scratch, out of icons, shapes and layout, is described with modifiers. Start from a behaviour
+modifier, which gives the role, the states and the actions (`.Clickable`, `.Checkable`, `.Selectable`,
+`.Adjustable`), and add a name if the control has no text:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#own-control -->
+```csharp
+// A control drawn from scratch: clickable makes it a button; it still needs a name, because it has no text.
+protected override Node Build() =>
+    Stack(Icon(() => Playing ? FluentIcons.Pause20Filled : FluentIcons.Play20Filled).Width(20).Height(20))
+        .Padding(6)
+        .Clickable(() => Playing = !Playing)
+        .AccessibleName(() => Playing ? "Pause" : "Play");
+```
+<!-- endsnippet -->
+
+The icon inside is not read; the button's name is "Play" or "Pause", following the state: `.AccessibleName`,
+`.AccessibleDescription` and `.AccessibilityHidden` also take a tracked function.
+
+### Role, name, description
+
+| Modifier | Says |
+|---|---|
+| `.AccessibleName(name)` | the name a screen reader says, instead of the text inside. A node with a name and no other role becomes a group. |
+| `.AccessibleDescription(text)` | more about the node, read after its name and role ("Ctrl+S"). |
+| `.LabelledBy(label)` | the node is named by another node's text: a field by the label beside it. `.AccessibleName` wins over it. |
+| `.DescribedBy(node)` | the node is described by another node's text: a hint under a field. |
+| `.Role(role)` | what the node is, overriding what its behaviour or type would make it (`SemanticRole` has about 70 roles: `Toolbar`, `Tab`, `Dialog`, `Status` ...). |
+| `.Heading(level)` | a heading from 1 to 6; screen reader users jump between headings. |
+| `.AccessibilityHidden()` | hides the node and everything in it: for decoration, or for content that is said another way. It is still drawn and still reacts. |
+| `.LiveRegion()` | changes of the node's text are read even while the user is elsewhere (a status line, a count of results). `LiveRegion.Assertive` interrupts; keep it for what is urgent. |
+| `.Controls(node)`, `.Owns(node)`, `.PopupFor(node)` | relations: a tab controls its panel, a menu button owns its menu. |
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#label -->
+```csharp
+public static Node EmailField()
+{
+    TextNode label = Text("Email");
+    return Column(label, TextField().LabelledBy(label)).Gap(4);
+}
+```
+<!-- endsnippet -->
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#role -->
+```csharp
+public static Node Toolbar() =>
+    Row(Button("Bold", () => { }), Button("Italic", () => { }))
+        .Role(SemanticRole.Toolbar)
+        .AccessibleName("Formatting");
+```
+<!-- endsnippet -->
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#hidden -->
+```csharp
+// The tick is decoration: without AccessibilityHidden it would be a label of its own, read before "Saved".
+public static Node SavedNotice() =>
+    Row(Text("\u2713").AccessibilityHidden(), Text("Saved")).Gap(4);
+```
+<!-- endsnippet -->
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#live -->
+```csharp
+public static Node Status(Func<string> status) => Text(status).LiveRegion();
+```
+<!-- endsnippet -->
+
+To say something that is not the text of a node ("Saved"), `AppWindow.Announce(message)` hands it to the screen
+reader without moving focus: `Button("Save", () => AppWindow.Current.Announce("Saved"))`. `AppWindow.Current` is
+the window of whatever code is running, a click handler's included (see
+[Reaching the window](windows.md#reaching-the-window-appwindow)). For text that is on screen anyway, a live region
+is the simpler way.
+
+### Values and states
+
+`.Semantics(s => ...)` describes what the other modifiers do not cover. It runs after the node's behaviour has
+described it, overrides what it sets, and runs again when state it read changes. Here a row of star icons is, to a
+screen reader, a slider from 0 to 5 that says "3 of 5 stars":
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#semantics -->
+```csharp
+// Five stars drawn as icons; to a screen reader, one slider from 0 to 5.
+protected override Node Build() =>
+    Row(Stars1To5())
+        .Adjustable(() => Stars, v => Stars = (int)v, minimum: 0, maximum: 5, smallChange: 1)
+        .AccessibleName("Rating")
+        .Semantics(s => s.Value($"{Stars} of 5 stars"));
+```
+<!-- endsnippet -->
+
+The builder `s` sets a value text (`Value`), a numeric range (`Range`), checked, selected and expanded states,
+read-only, required and invalid, a position in a set (`PositionInSet(3, 10)`), a role description, a keyboard
+shortcut and more; its XML documentation lists them. A describer must only read state, never write it.
+
+`.Semantics(s => ...)` describes; it does not act. An action that an assistive technology asks for is carried out by
+the node's behaviour, so a control whose value can change should use the behaviour modifier that changes it
+(`.Adjustable` above handles increment, decrement and set value) rather than only announce actions with
+`s.Actions(...)`.
+
+### A behaviour of your own
+
+When no behaviour modifier fits, attach an object of your own that implements `ISemanticBehaviour` with
+`.Semantics(behaviour)`. Its `Describe` runs where a built-in behaviour's would, after the node's type and before the
+other accessibility modifiers (so `.AccessibleName` still wins), and is tracked like a binding. Its `Perform` is asked
+first for every request an assistive technology makes; return `false` for those it leaves to the node (a click goes to
+the click handler, focus to the node).
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Behaviour.cs#behaviour -->
+```csharp
+// A dial drawn on a canvas. To a screen reader it is a slider: the behaviour object describes it and carries out
+// increment and decrement, through the same state the pointer changes.
+public sealed partial class Dial : Component, ISemanticBehaviour
+{
+    [State] public partial int Level { get; set; } = 5;
+
+    protected override Node Build() =>
+        Canvas(c => c.FillCircle(new Point(c.Size.Width / 2, c.Size.Height / 2), 4 + Level * 2, c.Resolve(FluentColors.AccentFillColorDefault)))
+            .Width(48).Height(48)
+            .OnPointerPressed(e => Level = Math.Min(10, Level + 1))
+            .Semantics(this)
+            .AccessibleName("Volume");
+
+    void ISemanticBehaviour.Describe(SemanticsBuilder semantics) =>
+        semantics.Role(SemanticRole.Slider).Range(Level, 0, 10, 1).Actions(SemanticActions.Increment | SemanticActions.Decrement);
+
+    bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)
+    {
+        switch (request.Action)
+        {
+            case SemanticAction.Increment:
+                Level = Math.Min(10, Level + 1);
+                return true;
+            case SemanticAction.Decrement:
+                Level = Math.Max(0, Level - 1);
+                return true;
+            default:
+                return false; // Everything else goes to the node's own handling.
+        }
+    }
+}
+```
+<!-- endsnippet -->
+
+A node has one such object; attaching another replaces it.
+
+### Actions
+
+`.AccessibleAction(name, action)` offers an action under a name besides the click: what a context menu or a swipe
+would do for a pointer user. Screen readers list such actions on the element.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#action -->
+```csharp
+// A row that opens on click, and offers "Delete" to a screen reader as a pointer user's context menu would.
+protected override Node Build() =>
+    Row(Text("Lunch on Friday?"))
+        .Clickable(() => { })
+        .AccessibleAction("Delete", () => Deleted = true);
+```
+<!-- endsnippet -->
+
+### Images and icons
+
+An image or an icon is decoration until you name it: an unnamed `Image` or `Icon` is left out of the semantic tree,
+as a node under `.AccessibilityHidden()` is. Name it when it carries meaning that no text around it gives:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#images -->
+```csharp
+public static Node Header() =>
+    Row(
+        Image("logo.png").Width(32).AccessibleName("Contoso"), // says something: named
+        Image("divider.png").Width(200)                         // decoration: no name, not in the tree
+    );
+```
+<!-- endsnippet -->
+
+An icon inside a button is read as the button's name, so name the button, not the icon. The names of the Fluent icons
+("Dismiss", "Arrow Left") describe the drawing, not what it means where you use it, so Fuju does not use them as
+names.
+
+## Test identifiers are automation identifiers
+
+`.TestId(id)` identifies a node for `Fuju.Testing` (`ui.FindByTestId("send")`). The same identifier is given to the
+system as the element's automation identifier: UI Automation's `AutomationId` on Windows and
+`accessibilityIdentifier` on macOS, which is how the systems' UI automation tools (and test tools built on them) find
+an element. Screen readers do not read it.
+
+On Linux, AccessKit's adapter gives it as the AT-SPI accessible id.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/Describing.cs#test-id -->
+```csharp
+// Found by tests and by the system's UI automation tools (not read by screen readers).
+public static Node Send() => Button("Send", () => { }).TestId("send");
+```
+<!-- endsnippet -->
+
+## Testing accessibility
+
+`Fuju.Testing` reads the semantic tree without a screen reader attached. `ui.Accessibility` is the window's tree as a
+snapshot of `AccessibleElement`s (role, name, value, states, actions, bounds, children);
+`ui.FindAccessible(role, name)` finds the one element with a role and name; `ui.AccessibleElementOf(node)` finds a
+node's element; `ui.PerformAccessibilityAction(element, action)` asks an element to act, as a screen reader would,
+and runs until idle.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/AccessibilityTests.cs#test -->
+```csharp
+[TestClass]
+public sealed class SettingsAccessibilityTests
+{
+    [TestMethod]
+    public void AScreenReaderCanFindAndUseTheControls()
+    {
+        using var ui = UITest.Mount(() => new Settings());
+
+        AccessibleElement notifications = ui.FindAccessible(SemanticRole.CheckBox, "Notifications");
+        Assert.AreEqual(false, notifications.Toggled);
+
+        ui.PerformAccessibilityAction(notifications, SemanticAction.Click);
+        Assert.AreEqual(true, ui.FindAccessible(SemanticRole.CheckBox, "Notifications").Toggled);
+        Assert.IsTrue(ui.Find<Settings>().Notifications);
+    }
+}
+```
+<!-- endsnippet -->
+
+Three things to know when writing such tests:
+
+- A label's text is its `Value`, not its `Name`; `FindAccessible(SemanticRole.Label, "Email")` finds nothing.
+- A field named with `.LabelledBy(label)` has the label's text as its `Name`, as the systems resolve the relation
+  (`FindAccessible(SemanticRole.TextInput, "Email")` finds it), and `LabelledBy` is the label's element;
+  `.DescribedBy` fills `Description` and `DescribedBy` the same way.
+- Unnamed images and icons, nodes under `.AccessibilityHidden()`, hidden nodes and nodes leaving with an exit
+  animation are all left out of the snapshot: `AccessibleElementOf` returns `null` for them. `IsHidden` is set only on
+  an element a describer flagged with `s.Hidden()`, which keeps it in the tree for assistive technologies to skip.
+
+A test proves that the tree says what you meant. It does not prove what a screen reader makes of it: listen to your
+application with VoiceOver and Narrator.
+
+## High contrast and reduced motion
+
+Fuju reads two of the user's accessibility settings from the system and follows changes to them while it runs:
+
+| System | High contrast | Reduced motion |
+|---|---|---|
+| macOS | Increase contrast | Reduce motion |
+| Windows | a contrast theme (`SPI_GETHIGHCONTRAST`) | Animation effects off (`SPI_GETCLIENTAREAANIMATION`) |
+| Linux | the desktop portal's `contrast` setting | GNOME's `enable-animations` off, or KDE's animation speed at 0 |
+
+With high contrast on, the default theme switches to its high-contrast colours (on Windows, the colours of the
+contrast theme), and controls drawn with theme tokens follow without code of their own. See
+[Styling and themes](styling.md).
+
+With reduced motion, animations jump to their end, and animated images show their first frame. See
+[Animation](animation.md).
+
+Next: [Testing](testing.md), [Controls](controls/README.md).

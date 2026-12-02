@@ -1,0 +1,9 @@
+Name: Unicode Character Database
+Version: 18.0.0
+License: Unicode-3.0
+Source: https://www.unicode.org/Public/18.0.0/ucd/
+Section: core
+Notice: tools/licenses/texts/Unicode-3.0.txt
+
+The Unicode property tables of the Fuju package (src/Fuju/Typography/Unicode/Generated/) are generated from these
+data files by tools/unicode/GenerateUnicodeData.cs; the conformance tests of tests/Fuju.Tests are derived from them.

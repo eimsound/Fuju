@@ -1,0 +1,45 @@
+<Project Sdk="MSTest.Sdk">
+
+  <!--
+    The examples of the application guide (docs/guide). Every code block of a guide page is a region of a file in
+    this project (or a whole file elsewhere in the repository), copied into the page by SnippetSync; the build compiles
+    the examples and the tests run them. SnippetTests fails when a page and its source drift apart:
+
+      sh tools/docs/snippets.sh           copy every region into the pages that name it
+      sh tools/docs/snippets.sh check     fail if any page differs from its sources (what the test does)
+
+    The examples use Fuju.Testing, so they run without a window on every system, and inside the Native AOT test
+    executable (dotnet publish -c Release, then run it from inside the repository: the snippet test reads the pages
+    from the source tree).
+  -->
+
+  <PropertyGroup>
+    <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
+    <PublishAot>true</PublishAot>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The examples declare an App with [Main] as an application would; this project has its own entry point. -->
+    <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
+    <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <ProjectReference Include="../../src/Fuju.Icons.Fluent/Fuju.Icons.Fluent.csproj" />
+  </ItemGroup>
+
+  <!-- The guide's own font (made by tests/Shared/TestFonts/TestFontBuilder.cs: "Brand Sans", regular and bold). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Guide/Text/Fonts/BrandSans.ttc" LogicalName="TextGuide.Fonts.BrandSans.ttc" />
+  </ItemGroup>
+
+  <!-- The API reference generator (docs/reference), checked by ApiReferenceTests. -->
+  <ItemGroup>
+    <Compile Include="../../tools/docs/ApiReference.cs" Link="Reference/ApiReference.cs" />
+    <!-- Shared snippet extraction and formatting rules (also compiled by Gallery.Generators). -->
+    <Compile Include="../../samples/Gallery/Gallery.Generators/CodeSnippets.cs" Link="Snippets/CodeSnippets.cs" />
+  </ItemGroup>
+
+  <!-- What the Fuju.Testing package's buildTransitive/Fuju.Testing.props does for its users. -->
+  <Import Project="../../src/Fuju.Testing/build/Fuju.Testing.props" />
+
+</Project>

@@ -1,0 +1,41 @@
+<Project>
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <!-- All build output goes under ./artifacts so project directories stay clean. -->
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath Condition="'$(ArtifactsPath)' == ''">$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+
+    <!-- Every library must be trim- and AOT-safe; the analyzers' warnings are errors. -->
+    <IsAotCompatible Condition="'$(OutputType)' != 'Exe'">true</IsAotCompatible>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!--
+    Packages (src/Fuju.Pack.targets). Nothing is packable unless its project says so, so that dotnet pack of a
+    solution packs the framework's packages and none of the samples, tests or tools. dotnet pack writes them
+    to artifacts/package/release/. The framework's version applies to the projects under src/ only (samples and
+    tests keep the SDK's default): VersionPrefix-VersionSuffix, "dev" for local packs; set VersionSuffix for a
+    preview (-p:VersionSuffix=preview.1) or FujuRelease=true for a release.
+  -->
+  <PropertyGroup>
+    <_FujuRepositoryBuild>true</_FujuRepositoryBuild>
+    <IsPackable>false</IsPackable>
+    <FujuVersionPrefix>0.1.0</FujuVersionPrefix>
+    <FujuVersionSuffix Condition="'$(FujuRelease)' != 'true'">dev</FujuVersionSuffix>
+    <FujuVersionSuffix Condition="'$(VersionSuffix)' != ''">$(VersionSuffix)</FujuVersionSuffix>
+  </PropertyGroup>
+  <PropertyGroup Condition="$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)').Replace('\', '/').StartsWith('src/'))">
+    <VersionPrefix>$(FujuVersionPrefix)</VersionPrefix>
+    <VersionSuffix>$(FujuVersionSuffix)</VersionSuffix>
+  </PropertyGroup>
+
+</Project>

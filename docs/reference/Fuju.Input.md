@@ -1,0 +1,239 @@
+# `Fuju.Input`
+
+Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespaces](README.md)
+
+| Type | Summary |
+|---|---|
+| [`ContextRequestSource`](#contextrequestsource) | How the user asked for a context menu. |
+| [`ContextRequestedEventArgs`](#contextrequestedeventargs) | A request for a context menu on its way from the node it concerns (the node under the pointer, or the focused node for the keyboard) up through its ancestors. Set `ContextRequestedEventArgs.Handled` once a node has shown its menu. |
+| [`DragContent`](#dragcontent) | What a drag source offers, created when the drag starts. Every provider is called lazily, when a target reads the format, and may never be called. |
+| [`DragData`](#dragdata) | The data of a drag over or dropped on a drop target. |
+| [`DragResult`](#dragresult) | How a drag that started from a drag source ended. |
+| [`DropEventArgs`](#dropeventargs) | A drag entering, moving over or dropped on a drop target. |
+| [`ITextInputTarget`](#itextinputtarget) | Implemented by a node that takes typed text, such as a text field. While such a node has focus, the window enables the platform's text input, sends it committed text and input-method compositions, and tells the platform where its caret is. |
+| [`KeyChord`](#keychord) | A key combination that triggers a shortcut: modifiers and either a logical key (what the layout produces) or a physical key (where it is). |
+| [`KeyEventArgs`](#keyeventargs) | A key press or release on its way from the focused node up through its ancestors. Set `KeyEventArgs.Handled` to stop it. |
+| [`PointerEventArgs`](#pointereventargs) | A pointer press, release or move on its way from the deepest node under the pointer up through its ancestors. Set `PointerEventArgs.Handled` to stop it there. |
+| [`ScrollEventArgs`](#scrolleventargs) | A wheel or trackpad scroll on its way from the node under the pointer up through its ancestors. Set `ScrollEventArgs.Handled` once a node has scrolled. |
+
+## ContextRequestSource
+
+`enum ContextRequestSource`
+
+How the user asked for a context menu.
+
+**Fields**
+
+- `Hold`: A touch held still: a long press.
+- `Keyboard`: The menu key, or `Shift`+`F10`.
+- `Pointer`: The secondary button (or, on Apple systems, the primary button with `Control` held).
+
+
+## ContextRequestedEventArgs
+
+`sealed class ContextRequestedEventArgs`
+
+A request for a context menu on its way from the node it concerns (the node under the pointer, or the focused node for the keyboard) up through its ancestors. Set `ContextRequestedEventArgs.Handled` once a node has shown its menu.
+
+**Properties**
+
+- `AppWindow Window { get; }`: The window the request arrived in.
+- `ContextRequestSource Source { get; }`: How the user asked.
+- `Node Target { get; }`: The node the request concerns: the deepest node under the pointer, or the focused node.
+- `Point? Position { get; }`: Where the pointer was, in logical pixels relative to the window's content, for `ContextRequestSource.Pointer` and `ContextRequestSource.Hold`; for the keyboard there is no point, and a menu goes beside its node.
+- `bool Handled { get; set; }`: Set it to stop the request from reaching the ancestors.
+
+
+## DragContent
+
+`sealed class DragContent`
+
+What a drag source offers, created when the drag starts. Every provider is called lazily, when a target reads the format, and may never be called.
+
+**Properties**
+
+- `DragEffects AllowedEffects { get; init; }`: The effects the source allows; copy and move by default.
+- `Func<string> Text { get; init; }`: Provides plain text.
+- `Func<string> Url { get; init; }`: Provides a URL.
+- `Func<string[]> Files { get; init; }`: Provides the full paths of files and folders.
+- `Node Image { get; init; }`: The node drawn under the pointer: by default the node the drag starts from. It must be mounted in the same window; it is rendered once, as it looks when the drag starts.
+- `bool NoImage { get; init; }`: Whether to draw no image at all.
+
+**Methods**
+
+- `DragContent Add(DataFormat format, Func<object> value, Func<object, byte[]> serialize)`: Adds a custom format.
+
+
+## DragData
+
+`sealed class DragData`
+
+The data of a drag over or dropped on a drop target.
+
+**Properties**
+
+- `ReadOnlySpan<DataFormat> Formats { get; }`: The formats the drag offers, in the source's order.
+- `bool IsLocal { get; }`: Whether the drag was started by this application, in any of its windows.
+
+**Methods**
+
+- `ValueTask<FileItem[]> GetFilesAsync(CancellationToken cancellationToken)`: Reads the files and folders. Only after the drop.
+- `ValueTask<byte[]> GetBytesAsync(DataFormat format, CancellationToken cancellationToken)`: Reads a custom format as bytes: what the source's serialiser produced. Only after the drop. For a drag within the application, prefer `DragData.GetLocal`, which does not serialise.
+- `ValueTask<string> GetTextAsync(CancellationToken cancellationToken)`: Reads the text. Only after the drop.
+- `ValueTask<string> GetUrlAsync(CancellationToken cancellationToken)`: Reads the URL. Only after the drop.
+- `bool Contains(DataFormat format)`: Whether the drag offers a format.
+- `object GetLocal(DataFormat format)`: The application's own object for a custom format, when the drag was started by this application; otherwise `null`. The source's provider runs once per drag, on first use. Works while the drag hovers.
+
+
+## DragResult
+
+`readonly struct DragResult : IEquatable<DragResult>`
+
+How a drag that started from a drag source ended.
+
+**Properties**
+
+- `DragEffects Effect { get; }`: What the drop did: one effect, or `DragEffects.None` when the drag was cancelled or no target took it. After `DragEffects.Move` the source removes what it dragged.
+- `bool IsCancelled { get; }`: Whether the drag was cancelled, or dropped where nothing took it.
+
+**Methods**
+
+- `bool Equals(DragResult other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(DragResult left, DragResult right)`: Whether two results differ.
+- `static bool operator ==(DragResult left, DragResult right)`: Whether two results are equal.
+
+
+## DropEventArgs
+
+`sealed class DropEventArgs`
+
+A drag entering, moving over or dropped on a drop target.
+
+**Properties**
+
+- `AppWindow Window { get; }`: The window the drag is over.
+- `DragData Data { get; }`: The drag's data: formats now, contents after the drop.
+- `DragEffects AllowedEffects { get; }`: The effects the source allows, narrowed by the modifier keys held and the target's own effects.
+- `DragEffects Effect { get; set; }`: The effect a drop would have. It starts as the framework's choice among `DropEventArgs.AllowedEffects` (move for a drag within the application, copy for one from elsewhere, where allowed); a handler may change it. Set it to `DragEffects.None` in an enter handler to refuse the drag, so that it goes on to an enclosing target; in an over handler, to refuse it at this position. A value outside `DropEventArgs.AllowedEffects` counts as `DragEffects.None`. In a drop handler, a change made before its first `await` is what the source is told.
+- `KeyModifiers Modifiers { get; }`: The modifier keys held.
+- `Node Target { get; }`: The drop target: the node whose handler runs.
+- `Point LocalPosition { get; }`: Where the pointer is relative to the target's top-left corner, as of the last layout.
+- `Point Position { get; }`: Where the pointer is, in logical window coordinates.
+
+
+## ITextInputTarget
+
+`interface ITextInputTarget`
+
+Implemented by a node that takes typed text, such as a text field. While such a node has focus, the window enables the platform's text input, sends it committed text and input-method compositions, and tells the platform where its caret is.
+
+**Properties**
+
+- `Rect CaretBounds { get; }`: The caret, or the first line of the selection, in the node's own logical coordinates.
+- `TextInputPurpose Purpose { get; }`: What kind of text the node takes.
+
+**Methods**
+
+- `bool OnTextCommand(TextCommand command, bool extendSelection)`: The system turned a key press or a menu action into an editing command (macOS: `doCommandBySelector:`, the `copy:` family). The default performs nothing.
+- `void OnCompositionEnd()`: The composition ended. Remove the provisional text; if the input method accepted it, the accepted text has just arrived through `ITextInputTarget.OnTextInput`.
+- `void OnCompositionStart()`: An input method started a composition at the caret.
+- `void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength)`: The composition changed. Show it in place of the previous one, marked as provisional.
+- `void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses)`: The composition changed, with the clauses the input method marks (see `Platform.CompositionClause`). The default ignores the clauses.
+- `void OnTextInput(ReadOnlySpan<char> text)`: Text was entered. Insert it at the caret, replacing the selection and any composition.
+
+
+## KeyChord
+
+`readonly struct KeyChord : IEquatable<KeyChord>`
+
+A key combination that triggers a shortcut: modifiers and either a logical key (what the layout produces) or a physical key (where it is).
+
+**Properties**
+
+- `Key Key { get; }`: The logical key, for a chord that is not physical.
+- `KeyCode Code { get; }`: The physical key, for a physical chord; otherwise `KeyCode.Unidentified`.
+- `KeyModifiers Modifiers { get; }`: The modifiers, possibly including `KeyModifiers.Primary`.
+- `bool IsPhysical { get; }`: Whether the chord matches by physical key.
+
+**Methods**
+
+- `bool Equals(KeyChord other)`: (Inherited documentation.)
+- `bool Matches(ref KeyEvent keyEvent, KeyModifiers primary)`: Whether a key press triggers this chord.
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `static KeyChord Physical(KeyCode code, KeyModifiers modifiers)`: A chord on a physical key, matched by position whatever the layout.
+
+**Operators**
+
+- `static bool operator !=(KeyChord left, KeyChord right)`: Whether two chords differ.
+- `static bool operator ==(KeyChord left, KeyChord right)`: Whether two chords are the same.
+
+
+## KeyEventArgs
+
+`sealed class KeyEventArgs`
+
+A key press or release on its way from the focused node up through its ancestors. Set `KeyEventArgs.Handled` to stop it.
+
+**Properties**
+
+- `AppWindow Window { get; }`: The window the event arrived in.
+- `Key Key { get; }`: What the key means with the current layout.
+- `KeyCode Code { get; }`: The physical key.
+- `KeyEvent Event { get; }`: The event as the platform reported it.
+- `KeyEventKind Kind { get; }`: Whether the key went down (or repeats) or up.
+- `KeyModifiers Modifiers { get; }`: The modifiers held.
+- `Node Target { get; }`: The node the event was sent to: the focused node, or `null` when nothing has focus.
+- `bool Handled { get; set; }`: Set it to stop the event: no further handler, behaviour or shortcut sees it, and the platform does not turn the key press into text.
+- `bool IsRepeat { get; }`: Whether this is an automatic repeat.
+
+**Methods**
+
+- `bool Matches(KeyChord chord)`: Whether this press triggers a chord, with `KeyModifiers.Primary` resolved for this platform.
+
+
+## PointerEventArgs
+
+`sealed class PointerEventArgs`
+
+A pointer press, release or move on its way from the deepest node under the pointer up through its ancestors. Set `PointerEventArgs.Handled` to stop it there.
+
+**Properties**
+
+- `KeyModifiers Modifiers { get; }`: The modifiers held.
+- `Node Target { get; }`: The deepest node under the pointer, where the event started.
+- `Point Position { get; }`: The pointer relative to the top-left corner of the node whose handler is running, as of its last layout, in logical pixels (x grows to the right in either layout direction).
+- `Point WindowPosition { get; }`: The pointer in logical window coordinates.
+- `PointerButton Button { get; }`: The button pressed or released; `PointerButton.None` for a move.
+- `PointerEvent Event { get; }`: The event as the platform reported it.
+- `PointerEventKind Kind { get; }`: Whether the pointer was pressed, released or moved.
+- `PointerType PointerType { get; }`: The kind of device.
+- `WindowHost Window { get; }`: The window the event arrived in.
+- `bool Handled { get; set; }`: Set it to stop the event from reaching the ancestors. It does not cancel a click or a drag.
+- `int ClickCount { get; }`: For a press or a release, its place in a series of presses in quick succession at about the same place, counted by the system's rules (its double-click time and distance): 1 for a single click, 2 for the second press of a double click. Zero for a move.
+
+
+## ScrollEventArgs
+
+`sealed class ScrollEventArgs`
+
+A wheel or trackpad scroll on its way from the node under the pointer up through its ancestors. Set `ScrollEventArgs.Handled` once a node has scrolled.
+
+**Properties**
+
+- `AppWindow Window { get; }`: The window the event arrived in.
+- `KeyModifiers Modifiers { get; }`: The modifiers held.
+- `Node Target { get; }`: The deepest node under the pointer.
+- `Point Position { get; }`: The pointer position, in logical window coordinates.
+- `ScrollEvent Event { get; }`: The event as the platform reported it; see `Platform.ScrollEvent` for the conventions.
+- `ScrollPhase Phase { get; }`: Where the event falls in a gesture.
+- `bool Handled { get; set; }`: Set it to stop the event from reaching the ancestors.
+- `bool IsMomentum { get; }`: Whether the system generated the event as momentum.
+- `bool IsPrecise { get; }`: Whether the delta is continuous (trackpad) rather than converted from wheel notches.
+- `float DeltaX { get; }`: How far to scroll horizontally, in logical pixels; positive scrolls right.
+- `float DeltaY { get; }`: How far to scroll vertically, in logical pixels; positive scrolls down.

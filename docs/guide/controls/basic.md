@@ -1,0 +1,302 @@
+# Basic controls
+
+This page shows each of Fuju's basic controls in a few lines: buttons, toggles, checkboxes, radio buttons, the
+slider, progress indicators, separators and tooltips. Read [State and structure](../state.md) first: controls that
+hold a value bind to your state two ways, as `Checkbox("Done", () => Done, v => Done = v)`: the first lambda
+reads the value and is tracked, the second writes the value the user chose.
+
+Every control looks like its WinUI 3 counterpart (Fluent Design 2) on every system, in light, dark and high
+contrast, and works with the keyboard and screen readers.
+
+Each is built from ordinary nodes, so the usual
+modifiers apply: `.Enabled(false)` disables a control, `.Width(...)` sizes it, `.TestId(...)` names it for tests.
+Images and icons are on [Images and icons](../images-and-icons.md); text boxes on [Text input](text-input.md). The
+gallery application in [`samples/Gallery`](../../../samples/Gallery) shows every control in every state, with its
+code.
+
+## Buttons
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#buttons -->
+```csharp
+Button("Cancel", () => Clicks--),
+AccentButton("Save", () => Clicks++),
+SubtleButton("More", () => Clicks++),
+HyperlinkButton("Privacy statement", () => Clicks++),
+```
+<!-- endsnippet -->
+
+- `Button(label, onClick)` is the standard push button. `AccentButton` is filled with the accent colour, for the
+  one primary action of a view. `SubtleButton` is transparent until the pointer is over it.
+- `HyperlinkButton(label, onClick)` looks like a link: accent-coloured text, not underlined (as in WinUI 3), with
+  the pointing-hand cursor. It does not open web addresses itself: the handler does what the link means.
+- A click runs `onClick` when the button is released with the pointer over it. With keyboard focus, `Space` (on
+  release) and `Enter` (on press) click it too.
+- `Button`, `AccentButton` and `SubtleButton` also take an async handler (`AccentButton("Save", async ct => ...)`)
+  or a `Command` (see [Asynchronous work](../async.md)), or no action at all for a button that only opens a flyout or a
+  menu attached to it: `Button("View").Flyout(...)`.
+
+## RepeatButton
+
+A button that clicks repeatedly while it is held: at once, again after 500 ms, then every 33 ms (WinUI's
+values), while the pointer stays over it or `Space` is held. `Enter` clicks once.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#repeat -->
+```csharp
+RepeatButton("+", () => Volume++),
+```
+<!-- endsnippet -->
+
+## ToggleButton
+
+A button that stays pressed. Unchecked it looks like `Button`; checked, like `AccentButton`. A click, `Space` or
+`Enter` toggles it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#toggle-button -->
+```csharp
+ToggleButton("Bold", () => Bold, v => Bold = v),
+```
+<!-- endsnippet -->
+
+A form taking `Func<bool?>` and `Action<bool?>` has a third state, indeterminate, that looks unchecked.
+
+## Checkbox
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#checkbox -->
+```csharp
+Checkbox("Done", () => Done, v => Done = v),
+Checkbox("Select all", () => SelectAll, v => SelectAll = v), // bool?: three states
+```
+<!-- endsnippet -->
+
+- `Checkbox(label, () => Value, v => Value = v)` with a `bool` has two states. With a `bool?` it has three: a click
+  goes from unchecked to checked to indeterminate (`null`, a dash) and back to unchecked, as WinUI's three-state
+  checkbox does. Set `null` from code to show "some of these are checked".
+- The label is optional: `Checkbox(() => Done, v => Done = v)`.
+- The whole row is the control: a click anywhere on it toggles the box. `Space` toggles it; `Enter` does not. The
+  keypad's `+` and `-` check and uncheck a two-state box.
+
+## RadioButton
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#radio -->
+```csharp
+public sealed partial class Crusts : Component
+{
+    [State] public partial Crust Choice { get; set; }
+    [State] public partial int Speed { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            // Radio buttons bound to one value form a group.
+            RadioButton("Thin", () => Choice == Crust.Thin, () => Choice = Crust.Thin),
+            RadioButton("Thick", () => Choice == Crust.Thick, () => Choice = Crust.Thick),
+            // A group by index: one Tab stop, the arrows select.
+            RadioButtons(() => Speed, v => Speed = v, "Slow", "Normal", "Fast")
+        );
+}
+```
+<!-- endsnippet -->
+
+- `RadioButton(label, isSelected, select)` is one button. It is selected while `isSelected` returns true, and a
+  click or `Space` calls `select`; `Enter` does not. Buttons that read and write the same value form a group,
+  because selecting one changes what the others read. The arrow keys move focus between sibling radio buttons
+  without selecting, and each button is a `Tab` stop.
+- `RadioButtons(() => Index, v => Index = v, "A", "B", "C")` is WinUI's `RadioButtons` control: a column of
+  buttons selecting an index (-1 for none), one `Tab` stop for the whole group, and the up and down arrows move
+  and select as they go (with `Control` held they only move). Prefer it for a choice of a few labelled options.
+  A fourth argument says which buttons can be chosen; the others are greyed and skipped.
+- A `RadioGroup` gives buttons placed anywhere (a row, a grid, between other content) the same behaviour: create
+  one, make each button with `group.RadioButton(label, isSelected, select, isEnabled)`, and the group is one `Tab`
+  stop whose arrows (all four, mirrored in right-to-left layout) move and select in the order the buttons were made.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#radio-group -->
+```csharp
+public sealed partial class Sizes : Component
+{
+    [State] public partial int Picked { get; set; }
+    [State] public partial bool Premium { get; set; }
+
+    protected override Node Build()
+    {
+        // One group laid out in a row: one Tab stop, the arrows select, a disabled button is skipped.
+        var size = new RadioGroup();
+        return Column(
+            Row(
+                size.RadioButton("Small", () => Picked == 0, () => Picked = 0),
+                size.RadioButton("Medium", () => Picked == 1, () => Picked = 1),
+                size.RadioButton("Large", () => Picked == 2, () => Picked = 2, isEnabled: () => Premium)).Gap(16),
+            // The same for a column of labels: which index can be chosen.
+            RadioButtons(() => Picked, v => Picked = v, ["Small", "Medium", "Large"], i => i < 2 || Premium));
+    }
+}
+```
+<!-- endsnippet -->
+
+## ToggleSwitch
+
+An on and off switch, for a setting that takes effect at once. It shows a header above and "On" or "Off" after
+the track (pass other labels as the last two arguments).
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#switch -->
+```csharp
+ToggleSwitch("Wi-Fi", () => Wifi, v => Wifi = v)
+```
+<!-- endsnippet -->
+
+A click on the switch or its label, or `Space`, toggles it; the knob can also be dragged. `Enter` and the arrows do
+nothing, as in WinUI. In a right-to-left layout it is mirrored. The header is optional:
+`ToggleSwitch(() => On, v => On = v)`.
+
+## Slider
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#slider -->
+```csharp
+Slider(() => Volume, v => Volume = v, minimum: 0, maximum: 100, step: 5).Width(200),
+```
+<!-- endsnippet -->
+
+- `Slider(() => Value, v => Value = v, minimum, maximum, step)` works on a `double`. Dragging the thumb, or pressing
+  the track, follows the pointer and lands on a multiple of `step` when released.
+- The left and right arrows (mirrored in a right-to-left layout) and the up and down arrows move it by
+  `smallChange`, which is `step` unless you give it (1 for a continuous slider, `step: 0`), so the keyboard lands
+  on the same steps as the pointer; `Home` and `End` go to the ends.
+- Other parameters: `orientation` (a vertical slider needs a height), `tickFrequency` and `ticks` for tick
+  marks, `reversed`, and `largeChange`, which is only reported to screen readers.
+
+## ProgressBar and ProgressRing
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#progress -->
+```csharp
+ProgressBar(() => Done, showError: () => Failed).Width(200), // determinate
+ProgressBar(),                                                // indeterminate
+ProgressRing(() => Done),
+ProgressRing(),
+```
+<!-- endsnippet -->
+
+- `ProgressBar(() => Value, minimum, maximum)` shows a value, 0 to 100 by default; changes slide the bar's end.
+  It fills the width it is given. `showPaused` and `showError` (tracked lambdas returning `bool`) recolour it in
+  the caution or critical colour; error wins.
+- `ProgressBar()` without a value is indeterminate: two bars sweeping across in a 2 s loop.
+- `ProgressRing(() => Value)` is a ring filled clockwise from twelve o'clock; `ProgressRing()` spins. It is 32 px;
+  set another size with `.Width` and `.Height` (at least 16).
+- With the system's reduce-motion setting on, a change of value jumps instead of sliding (see
+  [Animation](../animation.md)).
+
+## Separator
+
+A 1 px line in the theme's divider colour, filling the width it is given (or, vertical, the height). It takes no
+focus and no input.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#separator -->
+```csharp
+Separator(),
+Row(Text("Left"), Separator(Orientation.Vertical), Text("Right")).Height(20),
+```
+<!-- endsnippet -->
+
+## ToolTip
+
+`.ToolTip(text)` on any node shows a tooltip when the pointer rests on it, or when it gets keyboard focus.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Controls.cs#tooltip -->
+```csharp
+Button("Share", () => { }).ToolTip("Copy a link to this page")
+```
+<!-- endsnippet -->
+
+- It opens after twice the system's hover time (2 × 400 ms when the system reports none), sooner when another
+  tooltip of the window closed within 200 ms. One tooltip shows at a time.
+- It closes when the pointer leaves the node and the tooltip, when the node is pressed (and stays closed until the
+  pointer leaves), and when focus leaves.
+- It is a popup of its own and may extend past the window, on the system's tooltip material.
+- `.ToolTip(() => node)` shows content of your own, built each time it opens.
+- Screen readers read the tooltip's text as the node's help text.
+
+In a test, hover and move time on: `ui.Hover(node)`, `ui.AdvanceTime(...)`, then
+`ToolTipBehaviour.Of(node).IsOpen`.
+
+## Building your own
+
+Each control above is ordinary nodes with a behaviour modifier, and the behaviours are public, so a control of
+your own gets the same mouse, keyboard, focus and accessibility handling:
+
+| Modifier | Behaviour |
+|---|---|
+| `.Clickable(onClick)` | a button: click, `Space` and `Enter`, focus, the pressed state |
+| `.Checkable(() => On, v => On = v)` | a checkbox or toggle, two or three states (`bool?`) |
+| `.Selectable(isSelected, select)` | one item of a group that a click selects, as a radio button or a tab |
+| `.Adjustable(() => V, v => V = v, minimum, maximum, ...)` | a value in a range the arrow keys adjust, as a slider |
+| `.Repeating(onClick)` | clicks repeatedly while held |
+| `.Draggable(e => ..., threshold)` | reports a pointer drag, with its phase and distance |
+| `.OnDoubleClick(action)` | a double click with the primary button, by the system's double-click speed |
+| `.OnPointerPressed(e => ...)`, `.OnPointerMoved`, `.OnPointerReleased` | every press, move and release over the node, any button |
+| `.TabStop(false)` | keeps a focusable node out of `Tab` order |
+| `.InteractionStateFrom(node)` | a part that shows another node's hover, press and focus |
+
+### Double clicks and pointer events
+
+`.OnDoubleClick(action)` runs on the second press of a series the system counts as a double click, so the user's
+own double-click speed applies (`NSEvent.doubleClickInterval` on macOS, `GetDoubleClickTime` on Windows; on Linux
+GTK's default, 400 ms, since neither Wayland nor X11 publishes one). Each press is still a click, as in WinUI, so a
+row that selects on click and opens on double click needs both. A double click has no keyboard equivalent; give the
+same action a key as well:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pointer.cs#double-click -->
+```csharp
+public sealed partial class FileRow(string name) : Component
+{
+    [State] public partial bool IsSelected { get; set; }
+    [State] public partial int Opened { get; set; }
+
+    protected override Node Build() =>
+        Text(name)
+            .Padding(8, 4)
+            .Clickable(() => IsSelected = true) // each press selects
+            .OnDoubleClick(() => Opened++)      // the second press of a double click opens
+            .OnKeyDown(e =>                     // and so does Enter, for the keyboard
+            {
+                if (e.Key == Key.Enter)
+                {
+                    Opened++;
+                    e.Handled = true;
+                }
+            });
+}
+```
+<!-- endsnippet -->
+
+`.OnPointerPressed`, `.OnPointerMoved` and `.OnPointerReleased` report every press, move and release over the node or
+a descendant, with the button, the click count, the modifiers, the kind of device and the position in the node. Like
+scrolling, an event goes to the deepest node under the pointer and up through its ancestors until a handler sets
+`e.Handled`; disabled nodes are skipped. They run before the window's own handling (focus, clicks, drags), which
+handling them does not cancel. To follow a press wherever the pointer goes, use `.Draggable`.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pointer.cs#pointer-events -->
+```csharp
+public sealed partial class Sketch : Component
+{
+    [State] public partial string Last { get; set; } = "";
+
+    protected override Node Build() =>
+        Stack()
+            .Width(200).Height(120)
+            .OnPointerPressed(e => Last = $"{e.Button} down at {e.Position.X:0}, {e.Position.Y:0}")
+            .OnPointerMoved(e => Last = $"moved to {e.Position.X:0}, {e.Position.Y:0}")
+            .OnPointerReleased(e => Last = $"{e.Button} up");
+}
+```
+<!-- endsnippet -->
+
+In a test, `ui.DoubleClick(node)`, `ui.Click`, `ui.RightClick` and `ui.Hover` drive them.
+
+`.Selectable(isSelected, select)` is not the same as `.Selectable()` on text, which lets the user select the text
+(see [Text](../text.md#selectable-text)).
+
+How to give such a control its look in every state is on [Styling and themes](../styling.md).
+
+## Not on this page
+
+Scroll areas, lists, tabs, the split panel, the expander, popups, flyouts, the combo box, menus, dialogs, toasts,
+info bars, tables and trees are on the other [control pages](README.md).
+
+Next: [Text input](text-input.md).

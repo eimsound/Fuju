@@ -1,0 +1,82 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Packs Fuju's native library (native/, made by native/build.sh) for one runtime identifier as the package
+    Fuju.Native.<rid>: the static library and the system libraries it needs, with the build file that links
+    them into a Native AOT executable built for that identifier (native/build/Fuju.Native.targets) and does
+    nothing for any other.
+
+      dotnet pack src/Fuju.Native                              the build machine's identifier
+      dotnet pack src/Fuju.Native -p:FujuNativeRid=linux-x64   another one, if native/out has it
+
+    The core calls the library (SVG, AccessKit while accessibility is on, and the image decoders on Linux), so every
+    application references the package of its identifier: Fuju.Sdk adds it (FujuNativePackage=false leaves it out). A program links only the functions it
+    calls: one that draws no SVG keeps none of it. The package is skipped (IsPackable false) when the library has not
+    been built for the identifier.
+  -->
+
+  <PropertyGroup>
+    <FujuNativeRid Condition="'$(FujuNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</FujuNativeRid>
+    <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'osx-arm64'">aarch64-apple-darwin</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'ios-arm64'">aarch64-apple-ios</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'iossimulator-arm64'">aarch64-apple-ios-sim</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'linux-arm64'">aarch64-unknown-linux-gnu</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'linux-x64'">x86_64-unknown-linux-gnu</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'linux-bionic-arm64'">aarch64-linux-android</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'win-x64'">x86_64-pc-windows-msvc</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'browser-wasm'">wasm32-unknown-emscripten</_FujuNativeTarget>
+    <_FujuNativeOut>$(MSBuildThisFileDirectory)../../native/out/$(_FujuNativeTarget)/</_FujuNativeOut>
+
+    <PackageId>Fuju.Native.$(FujuNativeRid)</PackageId>
+    <!-- One output directory per identifier. -->
+    <ArtifactsPivots>$(Configuration.ToLowerInvariant())_$(FujuNativeRid)</ArtifactsPivots>
+    <IsPackable Condition="'$(_FujuNativeTarget)' != '' and Exists('$(_FujuNativeOut)manifest.txt')">true</IsPackable>
+    <Description>Fuju's native library for $(FujuNativeRid), linked statically into Native AOT executables built for that runtime identifier: the C APIs of the native dependencies that Fuju's platform code binds (see native/README.md in the repository for the components and their sizes). Every application references the package of its runtime identifier (Fuju.Sdk adds it); a program keeps only the functions it calls.</Description>
+    <PackageTags>fuju;native</PackageTags>
+
+    <!-- The package holds files only: no assembly, no dependencies, no symbols. -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <IncludeSymbols>false</IncludeSymbols>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <FujuGenerators>false</FujuGenerators>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(_FujuNativeOut)*" Pack="true" PackagePath="native/$(_FujuNativeTarget)/" />
+    <None Include="../../native/out/variants/$(_FujuNativeTarget)-notext/*" Pack="true" PackagePath="native/variants/$(_FujuNativeTarget)-notext/" />
+    <None Include="../../native/build/Fuju.Native.targets;../../native/build/link-shared.ps1" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="Fuju.Native.Package.targets" Pack="true" PackagePath="buildTransitive/$(PackageId).targets" />
+  </ItemGroup>
+
+  <!--
+    The x64 libraries must be built for the x64 baseline of release builds (x86-64-v3, as the managed code:
+    src/Fuju/build/Fuju.ReleaseOptimisation.props), which native/build.sh records in each manifest's rustflags line. A library
+    left over from a build with another baseline is refused rather than packed.
+  -->
+  <PropertyGroup>
+    <_FujuNativeInstructionSet Condition="'$(FujuNativeRid)' == 'win-x64' or '$(FujuNativeRid)' == 'linux-x64'">x86-64-v3</_FujuNativeInstructionSet>
+  </PropertyGroup>
+  <Target Name="FujuCheckNativeInstructionSet" BeforeTargets="_GetPackageFiles;GenerateNuspec"
+          Condition="'$(IsPackable)' == 'true' and '$(_FujuNativeInstructionSet)' != ''">
+    <ItemGroup>
+      <_FujuNativeManifest Include="$(_FujuNativeOut)manifest.txt;../../native/out/variants/$(_FujuNativeTarget)-notext/manifest.txt" />
+      <_FujuNativeManifest Remove="@(_FujuNativeManifest)" Condition="!Exists('%(FullPath)')" />
+    </ItemGroup>
+    <ReadLinesFromFile File="%(_FujuNativeManifest.FullPath)">
+      <Output TaskParameter="Lines" ItemName="_FujuNativeManifestLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_FujuNativeBaselineLine Include="@(_FujuNativeManifestLine)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('rustflags')) and $([System.String]::Copy('%(Identity)').Contains('-Ctarget-cpu=$(_FujuNativeInstructionSet) '))" />
+    </ItemGroup>
+    <Error Condition="'@(_FujuNativeBaselineLine->Count())' != '@(_FujuNativeManifest->Count())'"
+           Text="The native library for $(FujuNativeRid) was not built for the x64 baseline $(_FujuNativeInstructionSet) (its manifest.txt has no -Ctarget-cpu=$(_FujuNativeInstructionSet) in the rustflags line; checked: @(_FujuNativeManifest)). Rebuild it: sh native/build.sh $(_FujuNativeTarget)." />
+  </Target>
+
+  <Target Name="FujuReportSkippedNativePackage" BeforeTargets="Build" Condition="'$(IsPackable)' != 'true'">
+    <Message Importance="high" Text="Fuju.Native.$(FujuNativeRid) is not packed: the native library has not been built for it (sh native/build.sh $(_FujuNativeTarget))." />
+  </Target>
+
+</Project>

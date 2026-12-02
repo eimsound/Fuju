@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Fuju's source generators and analyzers: [State], [Main], [Modifier] and the FUJU diagnostics
+    (docs/diagnostics.md). Runs inside the compiler, so it targets netstandard2.0 and references the
+    compiler package of the version the SDK's compiler ships (SDK 11.0.100: Roslyn 5.12.0). Nothing of it
+    reaches an application at run time.
+
+    In this repository every project under src/, samples/ and tests/ gets it through the root
+    Directory.Build.targets; the Fuju package carries it under analyzers/dotnet/cs.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>Fuju.Generators</RootNamespace>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    AnalyzerReleases.Shipped.md and AnalyzerReleases.Unshipped.md track the diagnostic ids (RS2008); the
+    compiler package's analyzers pick them up by name. docs/diagnostics.md describes each id.
+  -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fuju.Generators.Tests" />
+  </ItemGroup>
+
+</Project>

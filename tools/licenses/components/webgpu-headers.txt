@@ -1,0 +1,8 @@
+Name: webgpu-headers
+Version: commit 673658bc (the submodule of wgpu-native v29.0.1.1)
+License: BSD-3-Clause
+Source: https://github.com/webgpu-native/webgpu-headers
+Section: native
+Notice: tools/licenses/texts/webgpu-headers.LICENSE
+
+The C header webgpu.h (native/include/wgpu/), which wgpu-native implements.

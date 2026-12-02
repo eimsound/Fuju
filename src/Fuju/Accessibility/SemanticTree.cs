@@ -1,0 +1,1198 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
+using Fuju.Accessibility.AccessKit;
+using Fuju.Input;
+using Fuju.Platform;
+
+namespace Fuju.Accessibility;
+
+/// <summary>
+/// A window's semantic tree: the elements assistive technologies see, derived from the node tree and kept current
+/// while an assistive technology is attached. One per window; the window's popups are part of it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Which nodes are elements.</b> A node is exposed if it is a control (it is clickable, has a behaviour that
+/// implements <see cref="ISemanticBehaviour"/>, or is explicitly focusable), if its type is (text, a scroll
+/// container, a list, a text field, an image, a separator, a progress bar, a popup), or if the application set
+/// accessibility data on it. Other nodes are transparent: their exposed descendants are children of the nearest
+/// exposed ancestor. Inside an element that takes its name from its content (<see cref="FoldsContent"/>), text and
+/// images are folded into the name and not exposed. Hidden and exiting nodes, and nodes marked
+/// <c>.AccessibilityHidden()</c>, are left out with their subtrees. An image or icon is decoration unless the
+/// application describes it (a name, a role, a describer): decoration is left out too, never sent as an element flagged
+/// hidden. An element stays in the tree with <see cref="AccessibleElement.IsHidden"/> set only when a describer asks for
+/// it (<see cref="SemanticsBuilder.Hidden"/>), and the built-in images do so only when the application gave one a role or
+/// a describer but no name. A popup's content is the child of its
+/// <see cref="PopupNode"/>, which places it where the popup's surface is.
+/// </para>
+/// <para>
+/// <b>Lazy.</b> Nothing exists until <see cref="Activate"/>, which an assistive technology's first question
+/// triggers: until then the hooks in the nodes find <see cref="WindowHost.ActiveSemantics"/> null and return.
+/// </para>
+/// <para>
+/// <b>Incremental.</b> Each element is described by a tracked computation, so state its describers read (a
+/// checkbox's value, a scroll offset) marks it like any binding. Changes the computations cannot see come through
+/// hooks that use the framework's own invalidation: children added, removed, shown or hidden; text changed; a
+/// node laid out (its size, and its children's places); a paint-time transform painted; focus moved; a popup
+/// opened, placed or closed. Each hook marks the nearest element and queues it; <see cref="AfterFrame"/> looks at
+/// the queued elements once per frame and sends only those that differ. A frame in which nothing was marked costs
+/// one check and allocates nothing.
+/// </para>
+/// </remarks>
+internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
+{
+    private const string SwitchName = "Fuju.Accessibility.IsSupported";
+
+    private readonly WindowHost _host;
+    private readonly Dictionary<ulong, SemanticRecord> _records = [];
+    private readonly List<SemanticRecord> _queue = [];
+    private readonly List<SemanticRecord> _pending = [];
+    private readonly Stack<List<Node>> _nodeLists = new();
+    private readonly Stack<List<SemanticRecord>> _recordLists = new();
+    private readonly SemanticsBuilder _builder = new();
+    private readonly Dictionary<Node, (float X, float Y, float Scale)> _transformed = [];
+    private IPlatformAccessibility? _platform;
+    private SemanticRecord? _root;
+    private GCHandle _handle;
+    private ulong _nextId;
+    private ulong _sentFocus;
+    private float _scale = 1;
+    private bool _active;
+    private bool _disposed;
+    private bool _sendAll;
+    private bool _focusChanged;
+    private bool _flushing;
+    private bool _activationPosted;
+    private SemanticRecord? _announcer;
+    private readonly List<SemanticRecord> _related = []; // Elements with relations, sent again when any element goes.
+
+    private SemanticTree(WindowHost host)
+    {
+        _host = host;
+    }
+
+    /// <summary>
+    /// Whether applications keep accessibility: the feature switch <c>Fuju.Accessibility.IsSupported</c>, true unless
+    /// an application turns it off (<c>&lt;FujuAccessibility&gt;false&lt;/FujuAccessibility&gt;</c>), in which case
+    /// trimming removes the semantic tree, the AccessKit bindings and the platforms' adapters.
+    /// </summary>
+    [FeatureSwitchDefinition(SwitchName)]
+    internal static bool IsSupported => !AppContext.TryGetSwitch(SwitchName, out bool enabled) || enabled;
+
+    /// <summary>Connects a top-level window's tree to its platform window; null where the platform has no accessibility.</summary>
+    internal static SemanticTree? Connect(WindowHost host, IPlatformWindow window)
+    {
+        var tree = new SemanticTree(host);
+        IPlatformAccessibility? platform = window.ConnectAccessibility(tree);
+        if (platform is null)
+            return null;
+        tree._platform = platform;
+        return tree;
+    }
+
+    /// <inheritdoc/>
+    public override bool IsActive => _active;
+
+    /// <summary>The window element, while active.</summary>
+    internal SemanticRecord? Root => _root;
+
+    /// <summary>How many elements exist, for tests.</summary>
+    internal int Count => _records.Count;
+
+    /// <summary>How many flushes sent something, for tests.</summary>
+    internal int Updates { get; private set; }
+
+    /// <summary>What the last update sent, for tests: the elements written (all of them for a full update).</summary>
+    internal int LastUpdateSize { get; private set; }
+
+    /// <inheritdoc/>
+    public override float CoordinateScale
+    {
+        get => _scale;
+        set
+        {
+            if (value == _scale || !(value > 0))
+                return;
+            _scale = value;
+            if (_root is not null)
+                MarkPending(_root);
+            SendSoon();
+        }
+    }
+
+    /// <inheritdoc/>
+    public override nint AccessKitUserData
+    {
+        get
+        {
+            if (!_handle.IsAllocated)
+                _handle = GCHandle.Alloc(this);
+            return GCHandle.ToIntPtr(_handle);
+        }
+    }
+
+    // ---- Activation ----
+
+    /// <inheritdoc/>
+    public override void Activate()
+    {
+        if (_active || _disposed || _host.Root is not { } root)
+            return;
+        _active = true;
+        ShareWith(_host, this);
+        _ = root;
+        _root = CreateRecord(null, null, SemanticRecordKind.Window);
+        Build(_root);
+        _sendAll = true;
+        _focusChanged = true;
+    }
+
+    /// <inheritdoc/>
+    public override void RequestActivation()
+    {
+        if (_activationPosted)
+            return;
+        _activationPosted = true;
+        _host.Platform.Post(() =>
+        {
+            _activationPosted = false;
+            if (_disposed || _active)
+                return;
+            Activate();
+            _platform?.TreeChanged();
+        });
+    }
+
+    /// <inheritdoc/>
+    public override void Deactivate() => _host.Platform.Post(DeactivateNow);
+
+    private void DeactivateNow()
+    {
+        if (!_active || _disposed)
+            return;
+        ShareWith(_host, null);
+        foreach (SemanticRecord record in _records.Values)
+            Release(record);
+        _records.Clear();
+        _queue.Clear();
+        _pending.Clear();
+        _transformed.Clear();
+        _root = null;
+        _announcer = null;
+        _active = false;
+        _sendAll = false;
+    }
+
+    /// <summary>Points a host and its open popups at the active tree, or at nothing.</summary>
+    private static void ShareWith(WindowHost host, SemanticTree? tree)
+    {
+        host.ActiveSemantics = tree;
+        foreach (WindowHost popup in host.OpenPopupHosts)
+            ShareWith(popup, tree);
+    }
+
+    /// <summary>The window closed: drops everything and disconnects the platform.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        ShareWith(_host, null);
+        _disposed = true;
+        _active = false;
+        foreach (SemanticRecord record in _records.Values)
+            Release(record);
+        _records.Clear();
+        _queue.Clear();
+        _pending.Clear();
+        _root = null;
+        IPlatformAccessibility? platform = _platform;
+        _platform = null;
+        platform?.Dispose();
+        if (_handle.IsAllocated)
+            _handle.Free();
+    }
+
+    // ---- Hooks: called by nodes and hosts, only while active ----
+
+    /// <summary>Children of <paramref name="node"/> were added, removed or moved.</summary>
+    internal void OnChildrenChanged(Node node) => Mark(Element(node), SemanticDirt.Children);
+
+    /// <summary><paramref name="node"/> was shown or hidden, or its accessibility data changed whether it is exposed.</summary>
+    internal void OnPresenceChanged(Node node)
+    {
+        if (SemanticParent(node) is { } parent)
+            Mark(Element(parent), SemanticDirt.Children);
+    }
+
+    /// <summary>The enabled state of <paramref name="node"/> changed: every element inside it is described again.</summary>
+    internal void OnEnabledChanged(Node node)
+    {
+        if (node.SemanticRecord is { } own)
+        {
+            MarkSubtree(own, SemanticDirt.Properties);
+            return;
+        }
+
+        if (Element(node) is not { } element)
+            return;
+        // The elements below the node are children of the nearest element above it.
+        for (int i = 0; i < element.ChildCount; i++)
+        {
+            SemanticRecord child = element.Children[i];
+            if (child.Node is not null && node.IsAncestorOrSelf(child.Node))
+                MarkSubtree(child, SemanticDirt.Properties);
+        }
+    }
+
+    /// <summary>Something <paramref name="node"/> exposes changed that its computation cannot see (text, an image's source).</summary>
+    internal void OnPropertiesChanged(Node node) => Mark(Element(node), SemanticDirt.Properties);
+
+    /// <summary>The application changed <paramref name="node"/>'s accessibility data.</summary>
+    internal void OnSemanticsDataChanged(Node node)
+    {
+        if (node.SemanticRecord is { } record)
+            Mark(record, SemanticDirt.Properties | SemanticDirt.Children);
+        OnPresenceChanged(node); // The data can make the node exposed, or hide it.
+    }
+
+    /// <summary><paramref name="node"/> was laid out: its size and its children's places may have changed.</summary>
+    internal void OnMeasured(Node node)
+    {
+        if (node.SemanticRecord is { } record)
+        {
+            // Text is laid out again when it, its selection or its scrolling changes: describe it and its lines again.
+            SemanticDirt text = HasTextRuns(record) ? SemanticDirt.TextRuns | SemanticDirt.Properties : SemanticDirt.None;
+            Mark(record, SemanticDirt.Geometry | SemanticDirt.ChildGeometry | text);
+            if (node is ListNode)
+            {
+                // A list lays out when its source changes: its items' places in the set (read untracked) and the count
+                // its container reports (a table's rows) may have changed even when the same items exist.
+                MarkChildren(record, SemanticDirt.Properties);
+                Mark(record.Parent, SemanticDirt.Properties);
+            }
+        }
+        else
+        {
+            Mark(Element(node), SemanticDirt.ChildGeometry);
+        }
+
+        if (node == _host.Root && _root is { } window)
+            Mark(window, SemanticDirt.Geometry); // The window's size.
+    }
+
+    /// <summary>Whether any node is known to paint with a transform, so that painting reports transforms that end.</summary>
+    internal bool HasTransformedNodes => _transformed.Count > 0;
+
+    /// <summary><paramref name="node"/> painted with a paint-time transform, or without one after having had one.</summary>
+    internal void OnTransformPainted(Node node, Point translation, float scale)
+    {
+        bool identity = translation.X == 0 && translation.Y == 0 && scale == 1;
+        if (_transformed.TryGetValue(node, out var known))
+        {
+            if (known.X == translation.X && known.Y == translation.Y && known.Scale == scale)
+                return;
+            if (identity)
+                _transformed.Remove(node);
+            else
+                _transformed[node] = (translation.X, translation.Y, scale);
+        }
+        else
+        {
+            if (identity)
+                return;
+            _transformed[node] = (translation.X, translation.Y, scale);
+        }
+
+        if (node.SemanticRecord is { } record)
+            Mark(record, SemanticDirt.Geometry);
+        else
+            Mark(Element(node), SemanticDirt.ChildGeometry);
+    }
+
+    /// <summary>Focus moved in the window or one of its popups.</summary>
+    internal void OnFocusChanged()
+    {
+        _focusChanged = true;
+        // Promptly, but never before the element is in the tree: outside a frame, send at once if nothing else waits.
+        if (!_flushing && _queue.Count == 0 && FocusTarget() is { Sent: true })
+            Send();
+        else
+            SendSoon();
+    }
+
+    /// <summary>An overlay (a dialog, the toasts) was shown or removed, or became passive.</summary>
+    internal void OnOverlaysChanged()
+    {
+        if (_root is { } window)
+            Mark(window, SemanticDirt.Children);
+    }
+
+    /// <summary>The window's title changed.</summary>
+    internal void OnTitleChanged() => Mark(_root, SemanticDirt.Properties);
+
+    /// <summary>A popup of <paramref name="node"/> opened or closed.</summary>
+    internal void OnPopupChanged(PopupNode node) => Mark(Element(node), SemanticDirt.Children | SemanticDirt.Properties);
+
+    /// <summary>A popup of <paramref name="node"/> moved.</summary>
+    internal void OnPopupPlaced(PopupNode node) => Mark(Element(node), SemanticDirt.ChildGeometry);
+
+    /// <summary><paramref name="node"/> is leaving the tree: its element, if any, goes with it.</summary>
+    internal void OnUnmounting(Node node)
+    {
+        if (node.SemanticRecord is { } record)
+            Drop(record);
+    }
+
+    /// <summary>Announces a message through a live region of the window.</summary>
+    internal void Announce(string message, LiveRegion urgency)
+    {
+        if (!_active || _root is null)
+            return;
+        // A new element each time, so that the same message is announced again.
+        if (_announcer is { } old)
+            Drop(old);
+        var record = new SemanticRecord(++_nextId, null, SemanticRecordKind.Announcement);
+        _records.Add(record.Id, record);
+        record.Parent = _root;
+        record.Properties.Role = SemanticRole.Status;
+        record.Properties.Name = message;
+        record.Properties.Live = urgency == LiveRegion.Off ? LiveRegion.Polite : urgency;
+        record.Properties.Flags = SemanticFlags.LiveAtomic;
+        _announcer = record;
+        MarkPending(record);
+        Mark(_root, SemanticDirt.Children);
+    }
+
+    // ---- Marking ----
+
+    /// <summary>The element a node belongs to: its own, or the nearest above it (through popups to the node that opened them).</summary>
+    internal static SemanticRecord? ElementAt(Node? node)
+    {
+        for (; node is not null; node = SemanticParent(node))
+        {
+            if (node.SemanticRecord is { Dropped: false } record)
+                return record;
+        }
+
+        return null;
+    }
+
+    /// <summary>The element a node belongs to, or the window's when it is above every element.</summary>
+    private SemanticRecord? Element(Node? node) => ElementAt(node) ?? _root;
+
+    /// <summary>A node's parent for the semantic tree: its parent, or for a popup's root the popup node that opened it.</summary>
+    private static Node? SemanticParent(Node node)
+    {
+        if (node.Parent is { } parent)
+            return parent;
+        WindowHost? host = node.Host;
+        return host is not null && host.Root == node && host.IsPopup ? host.PopupNode : null;
+    }
+
+    private void Mark(SemanticRecord? record, SemanticDirt dirt)
+    {
+        if (record is null || record.Dropped || dirt == SemanticDirt.None)
+            return;
+        record.Dirt |= dirt;
+        if (!record.Queued)
+        {
+            record.Queued = true;
+            _queue.Add(record);
+        }
+
+        SendSoon();
+    }
+
+    private void MarkSubtree(SemanticRecord record, SemanticDirt dirt)
+    {
+        Mark(record, dirt);
+        for (int i = 0; i < record.ChildCount; i++)
+            MarkSubtree(record.Children[i], dirt);
+    }
+
+    private void MarkPending(SemanticRecord record)
+    {
+        if (record.Pending || record.Dropped)
+            return;
+        record.Pending = true;
+        _pending.Add(record);
+    }
+
+    /// <summary>Makes sure a frame comes, at whose end <see cref="AfterFrame"/> sends.</summary>
+    private void SendSoon()
+    {
+        if (!_flushing)
+            _host.RequestSemanticsFrame();
+    }
+
+    // ---- Flushing ----
+
+    /// <summary>After a frame of the window or one of its popups: looks at what was marked and sends what differs.</summary>
+    internal void AfterFrame()
+    {
+        if (_queue.Count == 0 && _pending.Count == 0 && !_focusChanged)
+            return;
+        Flush();
+        if (_pending.Count > 0 || _focusChanged || _sendAll)
+            Send();
+    }
+
+    private void Flush()
+    {
+        _flushing = true;
+        try
+        {
+            for (int i = 0; i < _queue.Count; i++)
+            {
+                SemanticRecord record = _queue[i];
+                record.Queued = false;
+                SemanticDirt dirt = record.Dirt;
+                record.Dirt = SemanticDirt.None;
+                if (record.Dropped)
+                    continue;
+                if ((dirt & SemanticDirt.Properties) != 0)
+                    Describe(record);
+                if ((dirt & SemanticDirt.Children) != 0)
+                    UpdateChildren(record);
+                if ((dirt & SemanticDirt.Geometry) != 0)
+                    UpdateGeometry(record);
+                if ((dirt & SemanticDirt.ChildGeometry) != 0)
+                    UpdateChildGeometry(record);
+                if ((dirt & SemanticDirt.TextRuns) != 0)
+                    UpdateTextRuns(record);
+            }
+
+            _queue.Clear();
+        }
+        finally
+        {
+            _flushing = false;
+        }
+    }
+
+    private void Send()
+    {
+        int updates = Updates;
+        _platform?.TreeChanged();
+        // A platform whose adapter is not active yet (none created, or AccessKit's inactive state) does not take the
+        // changes: they are dropped, since the activation sends the whole tree.
+        if (Updates == updates)
+            Acknowledge();
+    }
+
+    /// <inheritdoc/>
+    public override int Acknowledge()
+    {
+        int count = 0;
+        foreach (SemanticRecord record in _pending)
+        {
+            record.Pending = false;
+            if (!record.Dropped)
+            {
+                record.Sent = true;
+                count++;
+            }
+        }
+
+        _pending.Clear();
+        _focusChanged = false;
+        _sendAll = false;
+        return count;
+    }
+
+    /// <summary>The element that has focus: the focused node's in the window or the popup that takes the keyboard, else the window.</summary>
+    private SemanticRecord? FocusTarget()
+    {
+        WindowHost keyboard = _host.KeyboardHost;
+        return ElementAt(keyboard.FocusedNode) ?? _root;
+    }
+
+    /// <summary>The identifier of the focused element, as it is to be sent.</summary>
+    internal ulong FocusId => FocusTarget()?.Id ?? _root?.Id ?? 0;
+
+    /// <summary>The identifier of the focused element in the last update sent.</summary>
+    internal ulong SentFocus => _sentFocus;
+
+    /// <summary>
+    /// Collects what is to be sent: every element (<paramref name="full"/>) or those that changed, and marks them sent.
+    /// The span is valid until the next call.
+    /// </summary>
+    internal ReadOnlySpan<SemanticRecord> TakeUpdate(bool full, List<SemanticRecord> into)
+    {
+        into.Clear();
+        if (full)
+        {
+            foreach (SemanticRecord record in _records.Values)
+                into.Add(record);
+        }
+        else
+        {
+            foreach (SemanticRecord record in _pending)
+            {
+                if (!record.Dropped)
+                    into.Add(record);
+            }
+        }
+
+        foreach (SemanticRecord record in _pending)
+            record.Pending = false;
+        _pending.Clear();
+        foreach (SemanticRecord record in into)
+            record.Sent = true;
+        _sentFocus = FocusId;
+        _focusChanged = false;
+        _sendAll = false;
+        Updates++;
+        LastUpdateSize = into.Count;
+        return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(into);
+    }
+
+    /// <summary>Whether the next update must be the full tree (the first after an activation).</summary>
+    internal bool NeedsFullUpdate => _sendAll;
+
+    // ---- Building ----
+
+    private SemanticRecord CreateRecord(Node? node, SemanticRecord? parent, SemanticRecordKind kind)
+    {
+        var record = new SemanticRecord(++_nextId, node, kind) { Parent = parent };
+        _records.Add(record.Id, record);
+        if (node is not null)
+        {
+            node.SemanticRecord = record;
+            WindowHost host = node.Host ?? _host;
+            Scope.Activation activation = host.RootScope.Enter();
+            try
+            {
+                record.Computation = new SemanticComputation(this, record);
+            }
+            finally
+            {
+                Scope.Exit(activation);
+            }
+        }
+
+        return record;
+    }
+
+    /// <summary>Describes a new element and builds everything below it.</summary>
+    private void Build(SemanticRecord record)
+    {
+        Describe(record);
+        UpdateGeometry(record);
+        UpdateChildren(record);
+        UpdateTextRuns(record);
+        MarkPending(record);
+    }
+
+    /// <summary>Runs the element's describers (tracked, through its computation) and keeps the result if it differs.</summary>
+    internal void Describe(SemanticRecord record)
+    {
+        if (record.Computation is { } computation)
+            computation.Run();
+        else if (record.Kind == SemanticRecordKind.Window)
+            Compute(record);
+    }
+
+    /// <summary>The body of an element's computation.</summary>
+    internal void Compute(SemanticRecord record)
+    {
+        if (record.Dropped)
+            return;
+        SemanticProperties properties = record.Scratch;
+        properties.Reset();
+        Node? node = record.Node;
+        if (record.Kind == SemanticRecordKind.Window)
+        {
+            properties.Role = SemanticRole.Window;
+            properties.Name = _host.Title;
+        }
+        else if (node is not null)
+        {
+            _builder.Begin(node, properties);
+            DescribeNode(node, _builder);
+            if (!node.IsEffectivelyEnabled)
+                properties.Flags |= SemanticFlags.Disabled;
+            if (node.SemanticRoleHint == SemanticRole.Label && properties.Role != SemanticRole.Label)
+            {
+                // Text given another role (a heading, a cell): its text is its name, not its value.
+                properties.Name ??= node.SemanticText;
+                properties.Value = null;
+            }
+
+            if (properties.Name is null && FoldsContent(properties.Role))
+                properties.Name = TextContent(node);
+        }
+        else
+        {
+            return;
+        }
+
+        bool folds = FoldsContent(properties.Role);
+        if (folds != record.Folds)
+        {
+            record.Folds = folds;
+            Mark(record, SemanticDirt.Children);
+        }
+
+        if (!record.Related && HasRelations(properties))
+        {
+            record.Related = true;
+            _related.Add(record);
+        }
+
+        if (!properties.SameAs(record.Properties))
+        {
+            bool sizeOfSet = properties.SizeOfSet != record.Properties.SizeOfSet;
+            record.Scratch = record.Properties;
+            record.Properties = properties;
+            MarkPending(record);
+            // AccessKit keeps the size of a set on its container: the nearest that is not a generic container.
+            for (SemanticRecord? parent = record.Parent; sizeOfSet && parent is not null; parent = parent.Parent)
+            {
+                MarkPending(parent);
+                if (parent.Properties.Role != SemanticRole.GenericContainer)
+                    break;
+            }
+            if (node is Scroller)
+                Mark(record, SemanticDirt.ChildGeometry); // A scroll moved the children.
+            if (node is not null)
+            {
+                // The description of an element described by this one is sent resolved: send it again.
+                for (int i = 0; i < _related.Count; i++)
+                {
+                    if (_related[i].Properties.DescribedBy == node)
+                        MarkPending(_related[i]);
+                }
+            }
+
+            SendSoon();
+        }
+    }
+
+    /// <summary>Runs a node's describers in order: its type, its behaviour, its interaction defaults, its place in a list, the application's data.</summary>
+    private static void DescribeNode(Node node, SemanticsBuilder builder)
+    {
+        SemanticProperties properties = builder.Properties;
+        properties.Role = node.SemanticRoleHint;
+        node.DescribeSemantics(builder);
+
+        Interaction? interaction = node.InteractionState;
+        if (interaction?.Click is not null)
+        {
+            if (properties.Role == SemanticRole.None)
+                properties.Role = SemanticRole.Button;
+            properties.Actions |= SemanticActions.Click;
+        }
+
+        if (node.Parent is ListNode list)
+        {
+            // Before the behaviour, which knows better (a tree item's place among its siblings, a table row's index).
+            if (properties.Role is SemanticRole.None or SemanticRole.Label)
+            {
+                // An item of text is a list item named by its text.
+                if (properties.Role == SemanticRole.Label)
+                    properties.Name ??= node.SemanticText;
+                properties.Role = SemanticRole.ListItem;
+            }
+
+            int index = list.ItemIndexOf(node);
+            if (index >= 0)
+                builder.PositionInSet(index + 1, list.Count);
+        }
+
+        if (interaction?.Semantics is ISemanticBehaviour behaviour)
+            behaviour.Describe(builder);
+        if (WindowInput.IsFocusable(node))
+            properties.Actions |= SemanticActions.Focus;
+
+        node.SemanticsDataOrNull?.Apply(builder);
+        properties.AuthorId = node.TestIdentifier;
+        if (node.ClipsContent)
+            properties.Flags |= SemanticFlags.ClipsChildren;
+        if (properties.Role == SemanticRole.None)
+            properties.Role = properties.Name is not null ? SemanticRole.Group : SemanticRole.GenericContainer;
+    }
+
+    private static bool HasRelations(SemanticProperties p) =>
+        p.LabelledBy is not null || p.DescribedBy is not null || p.Controls is not null || p.Owns is not null || p.Details is not null ||
+        p.ErrorMessage is not null || p.ActiveDescendant is not null || p.PopupFor is not null;
+
+    /// <summary>Whether an element of a role takes its name from the text inside it, which is then not exposed separately.</summary>
+    internal static bool FoldsContent(SemanticRole role) => role switch
+    {
+        SemanticRole.Button or SemanticRole.DefaultButton or SemanticRole.CheckBox or SemanticRole.Switch or SemanticRole.RadioButton or
+            SemanticRole.Link or SemanticRole.MenuItem or SemanticRole.MenuItemCheckBox or SemanticRole.MenuItemRadio or SemanticRole.Tab or
+            SemanticRole.ListBoxOption or SemanticRole.Heading or SemanticRole.ColumnHeader or SemanticRole.RowHeader or SemanticRole.Cell or
+            SemanticRole.GridCell or SemanticRole.Tooltip or SemanticRole.DisclosureTriangle or SemanticRole.TreeItem => true,
+        _ => false,
+    };
+
+    /// <summary>The text of a node and everything inside it, joined with spaces (a tooltip's, for its owner's description); null if there is none.</summary>
+    internal static string? PlainText(Node node)
+    {
+        string? result = node.SemanticText is { Length: > 0 } own ? own : null;
+        foreach (Node child in node.Children)
+        {
+            if (child.IsSemanticallyOut || PlainText(child) is not { } text)
+                continue;
+            result = result is null ? text : string.Concat(result, " ", text);
+        }
+
+        return result;
+    }
+
+    /// <summary>The text inside a node that is not inside another element, joined with spaces; null if there is none.</summary>
+    private string? TextContent(Node node)
+    {
+        string? result = null;
+        AppendText(node, ref result);
+        return result;
+
+        static void AppendText(Node node, ref string? result)
+        {
+            foreach (Node child in node.Children)
+            {
+                if (child.IsSemanticallyOut)
+                    continue;
+                string? text = FoldedText(child);
+                if (text is not null)
+                {
+                    if (text.Length > 0)
+                        result = result is null ? text : string.Concat(result, " ", text);
+                    continue;
+                }
+
+                if (!IsExposed(child, fold: true))
+                    AppendText(child, ref result);
+            }
+        }
+    }
+
+    /// <summary>The text a node contributes to the name of an element that folds its content: a text node's text, a named image's name.</summary>
+    private static string? FoldedText(Node node)
+    {
+        SemanticRole hint = node.SemanticRoleHint;
+        if (hint is not (SemanticRole.Label or SemanticRole.Image))
+            return null;
+        NodeSemantics? data = node.SemanticsDataOrNull;
+        if (data is { HasName: true })
+            return data.Name ?? "";
+        return hint == SemanticRole.Label ? node.SemanticText ?? "" : "";
+    }
+
+    /// <summary>Whether a node is an element of its own; see the remarks of the type.</summary>
+    internal static bool IsExposed(Node node, bool fold)
+    {
+        if (node.IsFragment)
+            return false;
+        SemanticRole hint = node.SemanticRoleHint;
+        if (fold && hint is SemanticRole.Label or SemanticRole.Image)
+            return false;
+        if (node.SemanticsDataOrNull is { } data &&
+            (data.Role != SemanticRole.None || data.HasName || data.HasDescription || data.Describe is not null || data.Live != LiveRegion.Off ||
+             data.CustomActionNames is not null || data.LabelledBy is not null || data.HeadingLevel > 0 || data.Behaviour is not null))
+            return true;
+        if (node.InteractionState is { } interaction &&
+            (interaction.Click is not null || interaction.Semantics is ISemanticBehaviour || interaction.Input?.Focusability == Focusability.Focusable))
+            return true;
+
+        // An image or icon the application said nothing about is decoration: not an element at all, like a node marked
+        // .AccessibilityHidden(), rather than an element flagged hidden.
+        return hint is not (SemanticRole.None or SemanticRole.Image);
+    }
+
+    /// <summary>Finds the exposed children of an element and builds the new ones; drops the ones that went.</summary>
+    private void UpdateChildren(SemanticRecord record)
+    {
+        Node? node = record.Node;
+        if (node is null && record.Kind != SemanticRecordKind.Window)
+            return;
+        List<Node> nodes = RentNodes();
+        List<SemanticRecord> children = RentRecords();
+        try
+        {
+            if (node is not null)
+            {
+                Collect(node, record.Folds, nodes);
+            }
+            else
+            {
+                // The window's content (its root, if exposed, else what is inside), then its overlays (a dialog, the
+                // toasts). While a modal overlay is shown, the content behind it is inert and left out, as ARIA's
+                // modal dialogs make it for assistive technologies.
+                if (_host.Root is { } root && _host.FocusRoot == root)
+                    CollectOne(root, fold: false, nodes);
+                foreach (Node overlay in _host.OverlayRoots)
+                    CollectOne(overlay, fold: false, nodes);
+            }
+            foreach (Node child in nodes)
+            {
+                SemanticRecord? existing = child.SemanticRecord;
+                if (existing is null || existing.Dropped)
+                {
+                    existing = CreateRecord(child, record, SemanticRecordKind.Node);
+                    Build(existing);
+                }
+                else if (existing.Parent != record)
+                {
+                    existing.Parent = record; // An element in between became exposed, or stopped being exposed.
+                    UpdateGeometry(existing);
+                    MarkPending(existing);
+                }
+
+                children.Add(existing);
+            }
+
+            AppendMadeChildren(record, children);
+            if (record.SameChildren(children))
+                return;
+            foreach (SemanticRecord child in children)
+                child.Seen = true;
+            for (int i = 0; i < record.ChildCount; i++)
+            {
+                SemanticRecord old = record.Children[i];
+                if (old.Parent == record && !old.Seen)
+                    Drop(old);
+            }
+
+            foreach (SemanticRecord child in children)
+                child.Seen = false;
+            record.SetChildren(children);
+            MarkPending(record);
+            if (record.Node is ListNode)
+                MarkChildren(record, SemanticDirt.Properties); // Positions in the set follow the items.
+        }
+        finally
+        {
+            ReturnNodes(nodes);
+            ReturnRecords(children);
+        }
+    }
+
+    /// <summary>Adds the elements the tree makes under an element: a text field's lines, the window's announcement.</summary>
+    private void AppendMadeChildren(SemanticRecord record, List<SemanticRecord> children)
+    {
+        for (int i = 0; i < record.ChildCount; i++)
+        {
+            SemanticRecord child = record.Children[i];
+            if (child.Node is null && !child.Dropped)
+                children.Add(child);
+        }
+
+        if (record == _root && _announcer is { Dropped: false } announcer && !children.Contains(announcer))
+            children.Add(announcer);
+    }
+
+    private void MarkChildren(SemanticRecord record, SemanticDirt dirt)
+    {
+        for (int i = 0; i < record.ChildCount; i++)
+            Mark(record.Children[i], dirt);
+    }
+
+    /// <summary>The exposed nodes below <paramref name="node"/>, not looking inside exposed ones, in tree order.</summary>
+    private static void Collect(Node node, bool fold, List<Node> into)
+    {
+        foreach (Node child in node.Children)
+            CollectOne(child, fold, into);
+        if (node.SemanticContentRoot is { } extra)
+            CollectOne(extra, fold: false, into);
+        // Fragments attached to the node (its flyout, tooltip, context menu): never folded into its name.
+        if (node.AttachedFragment is { } attached)
+            CollectOne(attached, fold: false, into);
+    }
+
+    private static void CollectOne(Node child, bool fold, List<Node> into)
+    {
+        if (child.IsSemanticallyOut)
+            return;
+        if (IsExposed(child, fold))
+            into.Add(child);
+        else
+            Collect(child, fold, into);
+    }
+
+    // ---- Geometry ----
+
+    private void UpdateChildGeometry(SemanticRecord record)
+    {
+        for (int i = 0; i < record.ChildCount; i++)
+            UpdateGeometry(record.Children[i]);
+    }
+
+    /// <summary>Places an element relative to its parent: its size, and the transform from its coordinates to its parent's.</summary>
+    private void UpdateGeometry(SemanticRecord record)
+    {
+        float x = 0, y = 0, scale = 1;
+        Size size;
+        if (record.Node is { } node)
+        {
+            ToWindow(node, out scale, out x, out y);
+            if (record.Parent?.Node is { } parentNode)
+            {
+                ToWindow(parentNode, out float ps, out float ptx, out float pty);
+                scale /= ps;
+                x = (x - ptx) / ps;
+                y = (y - pty) / ps;
+            }
+
+            size = node.Size;
+        }
+        else if (record.Kind == SemanticRecordKind.Window)
+        {
+            size = _host.Size;
+        }
+        else
+        {
+            return;
+        }
+
+        if (x == record.X && y == record.Y && scale == record.Scale && size.Width == record.Width && size.Height == record.Height)
+            return;
+        record.X = x;
+        record.Y = y;
+        record.Scale = scale;
+        record.Width = size.Width;
+        record.Height = size.Height;
+        MarkPending(record);
+    }
+
+    /// <summary>
+    /// The transform from a node's own coordinates to its top-level window's content coordinates, as painted: layout
+    /// positions (which include scroll offsets), paint-time translations and scales, and popups' placements.
+    /// </summary>
+    internal static void ToWindow(Node node, out float scale, out float x, out float y)
+    {
+        scale = 1;
+        x = y = 0;
+        Node? current = node;
+        while (current is not null)
+        {
+            // Apply current's place in its parent: p' = pos + c + s·(p - c) + t, for the paint-time scale s around its centre c.
+            Point position = current.Position;
+            if (current.StyleDataOrNull is { Current.HasTransform: true } style)
+            {
+                float s = style.Current.Scale;
+                float cx = current.Size.Width / 2, cy = current.Size.Height / 2;
+                float ox = position.X + cx - s * cx + style.Current.Translation.X;
+                float oy = position.Y + cy - s * cy + style.Current.Translation.Y;
+                x = s * x + ox;
+                y = s * y + oy;
+                scale *= s;
+            }
+            else
+            {
+                x += position.X;
+                y += position.Y;
+            }
+
+            if (current.Parent is { } parent)
+            {
+                current = parent;
+                continue;
+            }
+
+            // A popup's root: its content sits at the popup's placement in the coordinates of the window that declared it.
+            WindowHost? host = current.Host;
+            if (host is null || !host.IsPopup || host.PopupNode is not { } popup)
+                break;
+            Rect placement = popup.PlacementUntracked;
+            x += placement.X - position.X;
+            y += placement.Y - position.Y;
+            current = null;
+            // The declaring window's content coordinates, which for a nested popup are again a popup's.
+            WindowHost? declaring = popup.Host;
+            while (declaring is { IsPopup: true, PopupNode: { } outer, Root: { } outerRoot })
+            {
+                Rect outerPlacement = outer.PlacementUntracked;
+                x += outerPlacement.X - outerRoot.Position.X;
+                y += outerPlacement.Y - outerRoot.Position.Y;
+                declaring = outer.Host;
+            }
+        }
+    }
+
+    // ---- Text ----
+
+    private static bool HasTextRuns(SemanticRecord record) => record.Node?.SemanticTextLayout is not null;
+
+    /// <summary>Makes, updates or drops the lines of a text field or selectable text.</summary>
+    private void UpdateTextRuns(SemanticRecord record)
+    {
+        if (record.Node is not { } node)
+            return;
+        SemanticTextRuns.Update(this, record, node);
+    }
+
+    /// <summary>Creates an element the tree makes itself (a text run) under <paramref name="parent"/>.</summary>
+    internal SemanticRecord CreateMade(SemanticRecord parent, SemanticRecordKind kind)
+    {
+        var record = new SemanticRecord(++_nextId, null, kind) { Parent = parent };
+        _records.Add(record.Id, record);
+        return record;
+    }
+
+    /// <summary>Replaces the made children of an element (its text runs) with <paramref name="made"/>, dropping the others.</summary>
+    internal void SetMadeChildren(SemanticRecord record, List<SemanticRecord> made)
+    {
+        List<SemanticRecord> children = RentRecords();
+        try
+        {
+            foreach (SemanticRecord child in made)
+                child.Seen = true;
+            for (int i = 0; i < record.ChildCount; i++)
+            {
+                SemanticRecord child = record.Children[i];
+                if (child.Node is not null)
+                    children.Add(child);
+                else if (!child.Seen)
+                    Drop(child);
+            }
+
+            foreach (SemanticRecord child in made)
+                child.Seen = false;
+            children.AddRange(made);
+            if (record.SameChildren(children))
+                return;
+            record.SetChildren(children);
+            MarkPending(record);
+        }
+        finally
+        {
+            ReturnRecords(children);
+        }
+    }
+
+    /// <summary>Marks a made element as changed.</summary>
+    internal void Changed(SemanticRecord record) => MarkPending(record);
+
+    // ---- Dropping ----
+
+    private void Drop(SemanticRecord record)
+    {
+        if (record.Dropped)
+            return;
+        for (int i = 0; i < record.ChildCount; i++)
+        {
+            SemanticRecord child = record.Children[i];
+            if (child.Parent == record)
+                Drop(child);
+        }
+
+        Release(record);
+        _records.Remove(record.Id);
+        if (record == _announcer)
+            _announcer = null;
+
+        // An element that relates to the one that went is sent again, so that AccessKit never holds a dangling relation.
+        for (int i = _related.Count - 1; i >= 0; i--)
+        {
+            SemanticRecord related = _related[i];
+            if (related.Dropped)
+                _related.RemoveAt(i);
+            else
+                MarkPending(related);
+        }
+    }
+
+    private static void Release(SemanticRecord record)
+    {
+        record.Dropped = true;
+        record.Computation?.Dispose();
+        record.Computation = null;
+        if (record.Node is { } node && node.SemanticRecord == record)
+            node.SemanticRecord = null;
+    }
+
+    // ---- Lookup and actions ----
+
+    /// <summary>The element with an identifier, if it exists.</summary>
+    internal SemanticRecord? Find(ulong id) => _records.GetValueOrDefault(id);
+
+    /// <summary>The element of a node, if it has one.</summary>
+    internal static SemanticRecord? Find(Node node) => node.SemanticRecord is { Dropped: false } record ? record : null;
+
+    /// <summary>
+    /// The text a relation's target gives the element that names or describes itself by it (<c>.LabelledBy</c>,
+    /// <c>.DescribedBy</c>), as AccessKit's adapters resolve a label: a label's value (its text), else the target's own
+    /// name; <see langword="null"/> when the target is not an element.
+    /// </summary>
+    /// <remarks>
+    /// AccessKit (accesskit_consumer 0.39, <c>NodeRef::label</c>) resolves <c>labelled_by</c> into the name itself, so
+    /// the name is sent as the relation and only <see cref="AccessibleElement.Name"/> resolves it; no adapter reads
+    /// <c>described_by</c>, so the description is sent resolved, beside the relation.
+    /// </remarks>
+    internal static string? RelationText(Node? target)
+    {
+        if (target is null || Find(target) is not { } element)
+            return null;
+        SemanticProperties p = element.Properties;
+        return p.Role == SemanticRole.Label ? p.Value : p.Name;
+    }
+
+    /// <inheritdoc/>
+    public override bool Perform(ulong id, in SemanticActionRequest request)
+    {
+        if (!_active || Find(id) is not { } record)
+            return false;
+        // The action runs the element's handlers as the pointer or the keyboard would: in its window (a popup's, for an
+        // element in one), so that what they show without naming a node finds it.
+        using WindowHost.HandlingScope handling = ((record.Node ?? record.Parent?.Node)?.Host ?? _host).Handle();
+        if (request.Action == SemanticAction.SetTextSelection && (request.AnchorRun != 0 || request.FocusRun != 0))
+        {
+            // An adapter's positions in text runs, as offsets of the element's text.
+            int anchor = request.AnchorRun != 0 ? SemanticTextRuns.Resolve(this, request.AnchorRun, request.SelectionAnchor) : request.SelectionAnchor;
+            int focus = request.FocusRun != 0 ? SemanticTextRuns.Resolve(this, request.FocusRun, request.SelectionFocus) : request.SelectionFocus;
+            if (anchor < 0 || focus < 0)
+                return false;
+            if (record.Kind == SemanticRecordKind.TextRun && record.Parent is { } owner)
+                record = owner;
+            return SemanticActionRouter.Perform(record, request with { AnchorRun = 0, FocusRun = 0, SelectionAnchor = anchor, SelectionFocus = focus });
+        }
+
+        return SemanticActionRouter.Perform(record, request);
+    }
+
+    // ---- AccessKit ----
+
+    internal override void PostAccessKitAction(nint request)
+    {
+        // Copied now, on the calling thread: the request is freed before this returns.
+        if (!AccessKitWriter.TryReadRequest(request, out ulong id, out SemanticActionRequest action))
+            return;
+        _host.Platform.Post(() =>
+        {
+            if (!_disposed)
+                Perform(id, action);
+        });
+    }
+
+    internal override void ReportFailure(Exception exception)
+    {
+        if (!_disposed)
+            _host.Platform.Post(() => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(exception));
+    }
+
+    // ---- Pools ----
+
+    private List<Node> RentNodes() => _nodeLists.TryPop(out List<Node>? list) ? list : [];
+
+    private void ReturnNodes(List<Node> list)
+    {
+        list.Clear();
+        _nodeLists.Push(list);
+    }
+
+    internal List<SemanticRecord> RentRecords() => _recordLists.TryPop(out List<SemanticRecord>? list) ? list : [];
+
+    internal void ReturnRecords(List<SemanticRecord> list)
+    {
+        list.Clear();
+        _recordLists.Push(list);
+    }
+}
+
+/// <summary>The tracked computation that describes one element: state its describers read marks it.</summary>
+internal sealed class SemanticComputation(SemanticTree tree, SemanticRecord record) : Computation
+{
+    private protected override void Execute() => tree.Compute(record);
+}

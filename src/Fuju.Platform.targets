@@ -1,0 +1,45 @@
+<Project>
+
+  <!--
+    Imported by an application of this repository that runs on more than one system. References the platform
+    assembly of the system the build targets and imports its build file, by the rule the [Main] generator
+    uses to choose the platform type: FujuPlatform if set, else the runtime identifier, else the system the
+    build runs on (Fuju.Sdk/Sdk/Fuju.Platform.Selection.targets, which Fuju.Sdk applies to packages the same way).
+    Also imports the core's build file (Fuju/build/Fuju.targets: dotnet publish -p:FujuPackage=true), as the
+    Fuju package does for applications outside the repository.
+  -->
+
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Sdk/Sdk/Fuju.Platform.Selection.targets" />
+
+  <ItemGroup Condition="'$(_FujuAppPlatform)' == 'macos'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Fuju.Apple/Fuju.Apple.csproj" />
+  </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Apple/build/Fuju.Apple.targets" Condition="'$(_FujuAppPlatform)' == 'macos'" />
+
+  <ItemGroup Condition="'$(_FujuAppPlatform)' == 'windows'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Fuju.Windows/Fuju.Windows.csproj" />
+  </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Windows/build/Fuju.Windows.targets" Condition="'$(_FujuAppPlatform)' == 'windows'" />
+
+  <ItemGroup Condition="'$(_FujuAppPlatform)' == 'linux'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Fuju.Linux/Fuju.Linux.csproj" />
+  </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Linux/build/Fuju.Linux.targets" Condition="'$(_FujuAppPlatform)' == 'linux'" />
+
+  <ItemGroup Condition="'$(_FujuAppPlatform)' == 'browser'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Fuju.Web/Fuju.Web.csproj" />
+  </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Web/build/Fuju.Web.targets" Condition="'$(_FujuAppPlatform)' == 'browser'" />
+
+  <!--
+    The core's build file, after the platform's (Fuju.Linux.targets imports the native library's first): Fuju's native
+    library (SVG; image decoders on Linux; only what an application calls is linked), the publish defaults and
+    dotnet publish -p:FujuPackage=true.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)Fuju/build/Fuju.targets" Condition="'$(_FujuCoreTargetsImported)' != 'true'" />
+
+  <Target Name="_FujuCheckAppPlatform" BeforeTargets="ResolveProjectReferences" Condition="'$(_FujuAppPlatform)' != 'macos' and '$(_FujuAppPlatform)' != 'windows' and '$(_FujuAppPlatform)' != 'linux' and '$(_FujuAppPlatform)' != 'browser'">
+    <Error Text="Fuju has no platform assembly for this build yet (runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Supported so far: macOS, Windows, Linux and the browser (browser-wasm)." />
+  </Target>
+
+</Project>

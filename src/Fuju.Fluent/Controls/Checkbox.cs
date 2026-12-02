@@ -1,0 +1,87 @@
+using Fuju.Controls;
+using Fuju.Styling;
+using Fuju.Theming;
+
+namespace Fuju.Fluent;
+
+public static partial class FluentUI
+{
+    /// <summary>A two-state checkbox without a label, bound to a value: <c>Checkbox(() =&gt; Done, v =&gt; Done = v)</c>.</summary>
+    /// <param name="isChecked">Reads the value; tracked.</param>
+    /// <param name="setChecked">Writes the new value when the user toggles the box.</param>
+    /// <remarks><inheritdoc cref="Checkbox(string, Func{bool}, Action{bool})" path="/remarks"/></remarks>
+    public static RowLayout Checkbox(Func<bool> isChecked, Action<bool> setChecked) => Checkbox(null, isChecked, setChecked);
+
+    /// <summary>A two-state checkbox with a label, bound to a value: <c>Checkbox("Done", () =&gt; Done, v =&gt; Done = v)</c>.</summary>
+    /// <param name="label">The label, after the box; <see langword="null"/> for none.</param>
+    /// <param name="isChecked">Reads the value; tracked.</param>
+    /// <param name="setChecked">Writes the new value when the user toggles the box.</param>
+    /// <remarks>
+    /// <para>
+    /// WinUI's <c>CheckBox</c>: a 20 px box with a 4 px radius, 8 px before the label, in a row at least 32 px high
+    /// and 120 px wide. The colours are <see cref="CheckboxStyles"/>' tokens, which follow the accent and the system's
+    /// high-contrast colours. The whole row is the control: the box shows its hover and press wherever the pointer is
+    /// on it.
+    /// </para>
+    /// <para>
+    /// Behaviour: <see cref="Modifiers.Checkable{T}(T, Func{bool}, Action{bool}, bool)"/>. A click (released over the row)
+    /// or <c>Space</c> (released) toggles it; <c>Enter</c> does not; the keypad's <c>+</c> and <c>-</c> check and
+    /// uncheck a two-state box (not a three-state one). Keyboard focus shows Fluent's focus visual around the row. Disable it with <c>.Enabled(false)</c>.
+    /// </para>
+    /// <para>
+    /// Accessibility: role check box; Toggle pattern with state on, off or indeterminate; name from the label.
+    /// </para>
+    /// </remarks>
+    public static RowLayout Checkbox(string? label, Func<bool> isChecked, Action<bool> setChecked)
+    {
+        ArgumentNullException.ThrowIfNull(isChecked);
+        ArgumentNullException.ThrowIfNull(setChecked);
+        RowLayout row = CheckboxRow(label, () => isChecked());
+        return row.Checkable(isChecked, setChecked);
+    }
+
+    /// <summary>
+    /// A three-state checkbox bound to a nullable value: checked, unchecked or indeterminate (<see langword="null"/>).
+    /// A click cycles unchecked, checked, indeterminate, as WinUI's <c>IsThreeState</c> checkbox does.
+    /// </summary>
+    /// <param name="label">The label, after the box; <see langword="null"/> for none.</param>
+    /// <param name="state">Reads the state; tracked.</param>
+    /// <param name="setState">Writes the new state when the user toggles the box.</param>
+    /// <remarks><inheritdoc cref="Checkbox(string, Func{bool}, Action{bool})" path="/remarks"/></remarks>
+    public static RowLayout Checkbox(string? label, Func<bool?> state, Action<bool?> setState)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(setState);
+        return CheckboxRow(label, state).Checkable(state, setState);
+    }
+
+    /// <summary>A three-state checkbox without a label.</summary>
+    /// <param name="state">Reads the state; tracked.</param>
+    /// <param name="setState">Writes the new state.</param>
+    public static RowLayout Checkbox(Func<bool?> state, Action<bool?> setState) => Checkbox(null, state, setState);
+
+    private static RowLayout CheckboxRow(string? label, Func<bool?> state)
+    {
+        // Glyphs.Checkmark and Dash (the official 12 px icons) drawn 15 px wide: WinUI's animated check spans 9.35 px of
+        // the 20 px box with a 1.225 px stroke; the 12 px check mark spans 7.5 units with a 1-unit stroke, so at 15 px
+        // 9.4 px with a 1.25 px stroke, in the same place.
+        StackLayout box = Stack(new CheckGlyphNode(CheckboxStyles.BoxSize, 15, state))
+            .Width(CheckboxStyles.BoxSize)
+            .Height(CheckboxStyles.BoxSize)
+            .CornerRadius(FluentMetrics.ControlCornerRadius)
+            .AlignSelf(Align.Center)
+            .Style(() => state() switch
+            {
+                true => CheckboxStyles.Checked,
+                false => CheckboxStyles.Unchecked,
+                null => CheckboxStyles.Indeterminate,
+            });
+        RowLayout row = label is null ? Row(box) : Row(box, Text(label).Padding(start: 8, top: 5).AlignSelf(Align.Start));
+        row.MinHeight(CheckboxStyles.MinHeight).Style(CheckboxStyles.Root);
+        if (label is not null)
+            row.MinWidth(CheckboxStyles.MinWidth);
+        box.BorderWidths = new Insets(1); // The colours come from the picked style.
+        box.InteractionStateFrom(row);
+        return row;
+    }
+}

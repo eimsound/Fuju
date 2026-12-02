@@ -1,0 +1,54 @@
+<Project Sdk="MSTest.Sdk">
+
+  <PropertyGroup>
+    <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
+    <PublishAot>true</PublishAot>
+    <!-- No background GC: it makes GC.GetAllocatedBytesForCurrentThread count the rest of a retired allocation buffer (see tests/Fuju.Tests/Fuju.Tests.csproj). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <!--
+      AppKit must run on the process's main thread, which the generated entry point would spend
+      waiting for the test run. Program.cs owns Main instead: it runs the tests on a worker thread and
+      keeps the main thread in its run loop, where window tests dispatch their work (MainThread.cs).
+    -->
+    <GenerateTestingPlatformEntryPoint>false</GenerateTestingPlatformEntryPoint>
+    <GenerateTestingPlatformApplicationHelper>true</GenerateTestingPlatformApplicationHelper>
+
+    <!-- The counter sample's [Main] would generate a second entry point. -->
+    <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fuju.Apple/Fuju.Apple.csproj" />
+    <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <!-- The end-to-end tests run the counter sample's own component and application. -->
+    <Compile Include="../../samples/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
+    <!-- The controls' pixel tests, shared with the other renderer's test project. -->
+    <Compile Include="../Shared/ControlPixels/*.cs" Link="ControlPixels/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/DamagePixels/*.cs" Link="DamagePixels/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/TextComparison/*.cs" Link="TextComparison/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Import Project="../../src/Fuju.Apple/build/Fuju.Apple.targets" />
+
+
+  <!-- The repository's shader directory, for the test that compiles the shaders from source at run time, and the
+       decoder tests' image corpus (tests/data/images). -->
+  <Target Name="FujuWriteTestPaths" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <FujuTestPathsFile>$(IntermediateOutputPath)TestPaths.g.cs</FujuTestPathsFile>
+      <FujuShaderDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../shaders/metal/'))</FujuShaderDirectory>
+      <FujuImageDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../data/images/'))</FujuImageDirectory>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(FujuTestPathsFile)"
+                      Lines="namespace Fuju.Apple.Tests%3B;internal static class TestPaths { public const string ShaderDirectory = @&quot;$(FujuShaderDirectory)&quot;%3B public const string ImageDirectory = @&quot;$(FujuImageDirectory)&quot;%3B }"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(FujuTestPathsFile)" />
+      <FileWrites Include="$(FujuTestPathsFile)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

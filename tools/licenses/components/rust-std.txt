@@ -1,0 +1,9 @@
+Name: The Rust standard library
+Version: Rust 1.100.1
+License: MIT OR Apache-2.0
+Source: https://github.com/rust-lang/rust
+Section: native
+Notice: tools/licenses/texts/rust.LICENSE-MIT
+
+Linked into the native library by rustc. The complete copyright notices of the standard library, including the
+crates it is built from, are in COPYRIGHT-library.html of the Rust 1.100.1 toolchain (share/doc/rust/).

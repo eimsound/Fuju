@@ -1,0 +1,26 @@
+<Project>
+
+  <!--
+    The build file of a Fuju.Native.<rid> package, shipped as buildTransitive/Fuju.Native.<rid>.targets. The
+    identifier is read from the file's own name, so every such package carries this same file. When the executable
+    is built for that identifier (its runtime identifier, or for a build without one, such as dotnet run, the SDK's
+    own), it imports Fuju.Native.targets (native/build/Fuju.Native.targets of the repository) with the package's
+    library directory: under Native AOT the library is linked statically (DirectPInvoke fuju_native, NativeLibrary,
+    the system libraries of linker-args.txt); for JIT runs the archive is linked once into a shared library next to
+    the program; for browser-wasm it is a NativeFileReference. For any other identifier it does nothing, so that the
+    packages of several identifiers can be referenced together and only the matching one acts.
+  -->
+
+  <PropertyGroup>
+    <_FujuNativePackageRid>$(MSBuildThisFileName.Substring(12))</_FujuNativePackageRid>
+    <_FujuNativeBuildRid>$(RuntimeIdentifier)</_FujuNativeBuildRid>
+    <_FujuNativeBuildRid Condition="'$(_FujuNativeBuildRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeBuildRid>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(_FujuNativeBuildRid)' == '$(_FujuNativePackageRid)'">
+    <FujuNativeDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'native'))</FujuNativeDir>
+  </PropertyGroup>
+
+  <Import Project="Fuju.Native.targets" Condition="'$(_FujuNativeBuildRid)' == '$(_FujuNativePackageRid)' and '$(_FujuNativeTargetsImported)' != 'true'" />
+
+</Project>

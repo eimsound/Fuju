@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Fluent Design 2 for Fuju: the Fluent tokens and their values from WinUI, the Fluent design (FluentDesign) the core's
+    menus, flyouts, tooltips and text fields are drawn in, and the Fluent controls (buttons, check boxes, sliders,
+    pickers, navigation and the rest). build/Fuju.Fluent.targets, buildTransitive in the package, gives an application
+    the usings and installs the design before Main.
+  -->
+
+  <PropertyGroup>
+    <RootNamespace>Fuju.Fluent</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <PackageTags>ui;gui;native-aot;fluent;winui</PackageTags>
+    <Description>Fluent Design 2 for Fuju: the Fluent tokens with WinUI's values, the Fluent look of the core's menus, flyouts, tooltips and text fields, and the Fluent controls (buttons, check boxes, toggle switches, sliders, combo boxes, number boxes, date, time and colour pickers, tabs, navigation view, command bar, dialogs, info bars, toasts and more). Referencing it installs the Fluent design before the application starts and imports Fuju.Fluent and its factories (using static Fuju.Fluent.FluentUI). Fuju.Sdk references it unless FujuFluent is false.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuju/Fuju.csproj" />
+    <None Include="Theming/FluentTokens.md" Pack="false" />
+  </ItemGroup>
+
+  <!-- The core's factories, called as the controls are written: Stack(...), Text(...). -->
+  <ItemGroup>
+    <Using Include="Fuju.UI" Static="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fuju.Tests" />
+    <InternalsVisibleTo Include="Fuju.Apple.Tests" />
+    <InternalsVisibleTo Include="Fuju.Windows.Tests" />
+    <InternalsVisibleTo Include="Fuju.Linux.Tests" />
+  </ItemGroup>
+
+</Project>

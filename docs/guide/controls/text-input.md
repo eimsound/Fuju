@@ -1,0 +1,416 @@
+# Text input
+
+This page covers the controls that edit text: the single-line `TextField`, the multi-line `TextArea` and the
+`PasswordBox`. It explains how they bind to state, how selection, the clipboard, undo and input methods work, and
+in which order key presses reach your handlers and the text box. Read [State and structure](../state.md) for the
+binding form and [Text](../text.md) for how text is laid out and styled.
+
+All three edit plain text. There is no rich text editing.
+
+They work on macOS, Windows and Linux.
+
+## The three controls
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Fields.cs#fields -->
+```csharp
+public sealed partial class SignIn : Component
+{
+    [State] public partial string Name { get; set; } = "";
+    [State] public partial string Password { get; set; } = "";
+    [State] public partial string Notes { get; set; } = "";
+
+    protected override Node Build() =>
+        Column(
+            TextField(() => Name, v => Name = v).Placeholder("Your name").Header("Name"),
+            PasswordBox(() => Password, v => Password = v).Header("Password"),
+            TextArea(() => Notes, v => Notes = v).Height(120).Header("Notes"),
+            Text(() => $"Hello, {Name}").TestId("greeting")
+        ).Gap(12).Padding(16);
+}
+```
+<!-- endsnippet -->
+
+| Control | What it is |
+|---|---|
+| `TextField(() => Value, v => Value = v)` | One line. `Enter` inserts nothing and goes on to the ancestors (a form's handler, a dialog). |
+| `TextArea(() => Value, v => Value = v)` | Several lines. Lines wrap at its width; `Enter` inserts a line break (`\n`). Give it a height: when the text is taller, it scrolls, with an auto-hiding scroll bar. |
+| `PasswordBox(() => Value, v => Value = v)` | One line, shown as bullets (●). It cannot be copied or cut, the caret moves through it as one word, and the input method is told it is a password. |
+
+The look is WinUI's `TextBox`: at least 32 px tall and 64 px wide, with the accent-coloured bottom edge when
+focused. A text box takes focus by a click or by `Tab`; `Tab` selects all its text.
+
+Each also has a form without a binding, `TextField("initial")`, which keeps its own text in `TextEditorNode.Text`.
+
+## Binding
+
+The first argument is a tracked lambda that reads your state; the second is called with the whole new text after
+each change the user makes. When your state changes for another reason, the box shows the new value and puts the
+caret at the end.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/TextInputTests.cs#typing-test -->
+```csharp
+[TestMethod]
+public void TypingUpdatesTheBoundValue()
+{
+    using var ui = UITest.Mount(() => new SignIn());
+    var name = ui.FindAll<TextEditorNode>()[0];
+
+    ui.Type(name, "Ada");
+    ui.Press(Key.Backspace);
+    ui.Type("a");
+
+    Assert.AreEqual("Ada", ui.Find<SignIn>().Name);
+    Assert.AreEqual("Hello, Ada", ui.FindByTestId<TextNode>("greeting").Content);
+}
+```
+<!-- endsnippet -->
+
+The second argument is not called for changes your code makes. It is called with `\n` between lines.
+
+Text set from code into a single-line field loses its line breaks (`"one\ntwo"` shows as `onetwo`), as browsers do
+for an `<input>`.
+
+## Options
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Fields.cs#options -->
+```csharp
+public sealed partial class Options : Component
+{
+    [State] public partial string Code { get; set; } = "";
+    [State] public partial bool Locked { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            TextField(() => Code, v => Code = v).MaxLength(6).ReadOnly(() => Locked).TestId("code"),
+            Checkbox("Locked", () => Locked, v => Locked = v)
+        ).Gap(8);
+}
+```
+<!-- endsnippet -->
+
+| Modifier | Effect |
+|---|---|
+| `.Placeholder("...")` | Text shown, dimmed, while the box is empty. |
+| `.Header("...")` | A label above the box. It is also the box's name for screen readers. |
+| `.HelpText("...")` | A description below the box, also given to screen readers. |
+| `.MaxLength(n)` | At most `n` UTF-16 code units; typing and pasting stop there, at whole characters. |
+| `.ReadOnly(true)` | The text can be selected and copied, not changed. |
+| `.Enabled(false)` | No focus, no input, the disabled look. |
+
+Like other changeable modifiers, `.Placeholder`, `.ReadOnly` and `.MaxLength` also take a tracked lambda, as
+`.ReadOnly(() => Locked)` above does. `.Wrap(false)` turns wrapping off in a text area.
+
+## Large texts: the document binding
+
+The string binding builds the whole text as a string on every keystroke. For a text area holding a large document,
+bind it to a `TextDocument` instead: the area edits the document in place.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Document.cs#document -->
+```csharp
+public sealed class Editor : Component
+{
+    public TextDocument Notes { get; } = new("Title\nFirst line\nSecond line");
+    public int ChangedLine { get; private set; } = -1;
+
+    protected override Node Build()
+    {
+        Notes.TextChanged += change => ChangedLine = change.FirstLine;
+        return Column(
+            TextArea(Notes).Height(400),
+            Text(() => $"{Notes.LineCount} lines").TestId("lines")
+        ).Gap(8);
+    }
+}
+```
+<!-- endsnippet -->
+
+- A `TextDocument` is tracked state: a lambda that reads `LineCount`, `Length`, `Text`, `Version`, `CanUndo` or a
+  line runs again after each change.
+- `TextChanged` reports each change, whoever made it, with the range and the lines replaced (`FirstLine`,
+  `RemovedLines`, `InsertedLines`, `Start`, `RemovedLength`, `InsertedLength`).
+- Read with `GetLine`, `GetLineSpan` and `GetText(start, end)`. Reading `Text` builds the whole string.
+- Change it from code with `Replace`, `Insert`, or by setting `Text`. `Replace` and `Insert` are undoable steps.
+  Setting `Text` clears the undo history.
+- Undo belongs to the document: two text areas showing one document share one history, and each keeps its own
+  caret and selection.
+- A text area with a bounded height shapes only the lines in view, so a very large document opens quickly.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/DocumentTests.cs#document-test -->
+```csharp
+[TestMethod]
+public void TheAreaEditsTheDocumentInPlace()
+{
+    using var ui = UITest.Mount(() => new Editor());
+    var editor = ui.Find<Editor>();
+    var area = ui.Find<TextEditorNode>();
+
+    ui.Focus(area);
+    area.Select(5, 5); // the end of "Title"
+    ui.Press(Key.Enter);
+
+    Assert.AreEqual("Title", editor.Notes.GetLine(0));
+    Assert.AreEqual(0, editor.ChangedLine);
+    Assert.AreEqual("4 lines", ui.FindByTestId<TextNode>("lines").Content);
+
+    editor.Notes.Insert(0, "# "); // from code: one undo step
+    ui.RunUntilIdle();
+    Assert.AreEqual("# Title", editor.Notes.GetLine(0));
+    Assert.IsTrue(editor.Notes.Undo());
+    Assert.AreEqual("Title", editor.Notes.GetLine(0));
+}
+```
+<!-- endsnippet -->
+
+The document form exists for `TextArea` only.
+
+## Selection
+
+The user selects by dragging, double-clicking a word, triple-clicking a paragraph, shift-clicking, or holding
+`Shift` with the movement keys. From code, `Select(anchor, caret)` and `SelectAll()` set it and `Selection` reads it,
+in UTF-16 code units. The caret moves by whole characters (grapheme clusters), and in visual order in text that
+mixes directions.
+
+## Clipboard
+
+Copy, cut and paste use the system's keys (`Ctrl`+`C`, `X`, `V` on Windows and Linux, `⌘C`, `⌘X`, `⌘V` on macOS)
+and the system clipboard. A password box does not copy or cut.
+
+Pasting several lines into a single-line field keeps all the text: line breaks at the end are dropped, and every
+other line break (`\r\n` counting as one) becomes a space. Tabs are kept. This is what Firefox and Chromium do for
+an `<input>`.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/TextInputTests.cs#clipboard-test -->
+```csharp
+[TestMethod]
+public void PastingSeveralLinesIntoAFieldJoinsThemWithSpaces()
+{
+    using var ui = UITest.Mount(() => new SignIn());
+    ui.Click(ui.FindAll<TextEditorNode>()[0]);
+
+    ui.Platform.TestClipboard.Text = "Ada\nLovelace\n";
+    ui.PressShortcut(Key.FromCodePoint('v'));
+
+    Assert.AreEqual("Ada Lovelace", ui.Find<SignIn>().Name);
+}
+```
+<!-- endsnippet -->
+
+## Undo and redo
+
+`Ctrl`+`Z` undoes (`⌘Z` on macOS); `Ctrl`+`Y` or `Ctrl`+`Shift`+`Z` redoes (`⌘⇧Z`). Typing is grouped into one step
+per word: a step ends where a space follows a word, when the caret moves, or when another kind of edit happens.
+Consecutive backspaces are one step, and so are consecutive forward deletions. Text accepted from an input method is
+one step. Setting the text from code clears the history.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/TextInputTests.cs#undo-test -->
+```csharp
+[TestMethod]
+public void UndoTakesBackAWordAtATime()
+{
+    using var ui = UITest.Mount(() => new SignIn());
+    ui.Type(ui.FindAll<TextEditorNode>()[0], "h");
+    foreach (char c in "ello world")
+        ui.Type(c.ToString()); // one key at a time, as a user types
+
+    ui.PressShortcut(Key.FromCodePoint('z'));
+    Assert.AreEqual("hello", ui.Find<SignIn>().Name);
+
+    ui.PressShortcut(Key.FromCodePoint('z'), KeyModifiers.Shift);
+    Assert.AreEqual("hello world", ui.Find<SignIn>().Name);
+}
+```
+<!-- endsnippet -->
+
+## Key presses: your handler first
+
+A key press goes to the focused node and then up through its ancestors. At each node your `.OnKeyDown` handlers
+run first, in the order you added them; only if they leave the press unhandled does the control's own behaviour
+run. So a handler on a text area sees `Enter` before the line break is inserted, and can turn it into "send":
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Fields.cs#send -->
+```csharp
+public sealed partial class Chat : Component
+{
+    [State] public partial string Draft { get; set; } = "";
+    public List<string> Sent { get; } = [];
+
+    protected override Node Build() =>
+        TextArea(() => Draft, v => Draft = v)
+            .OnKeyDown(e =>
+            {
+                if (e.Key == Key.Enter && e.Modifiers == KeyModifiers.None)
+                {
+                    Sent.Add(Draft);
+                    Draft = "";
+                    e.Handled = true; // the text area never sees this Enter
+                }
+            });
+}
+```
+<!-- endsnippet -->
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/TextInputTests.cs#send-test -->
+```csharp
+[TestMethod]
+public void EnterSendsAndShiftEnterBreaksTheLine()
+{
+    using var ui = UITest.Mount(() => new Chat());
+    var chat = ui.Find<Chat>();
+
+    ui.Type(ui.Find<TextEditorNode>(), "first");
+    ui.Press(Key.Enter, KeyModifiers.Shift);
+    ui.Type("line");
+    ui.Press(Key.Enter);
+
+    CollectionAssert.AreEqual(new[] { "first\nline" }, chat.Sent);
+    Assert.AreEqual("", chat.Draft);
+}
+```
+<!-- endsnippet -->
+
+What goes on past the text box:
+
+- A key that types a character (without `Control`, `Alt` or `Meta`) stops at the text box: an ancestor's handler
+  does not see it, so no container scrolls on `Space` while you type.
+- Keys the text box uses (arrows, `Backspace`, the editing shortcuts) are handled there. Keys it does not use go on
+  to the ancestors: `Escape`, `Tab` (which moves focus), and `Enter` in a single-line field.
+- While an input method is composing, `Enter` goes to the input method, not to your handler (macOS, Windows, and
+  Linux on Wayland, where the compositor gives keys to the input method first). On X11, Fuju offers each key to the
+  application before IBus, so a handler that handles `Enter` during a composition takes it from the input method.
+- While a text box has focus, a shortcut on a character key fires only with `Control` or `Meta` (on `A` alone, or
+  with `Alt`, the key types). A shortcut on a named key the text box does not use, such as `Escape` or `F5`, fires as
+  usual: `.Shortcut(new KeyChord(Key.Escape), Close)` on a panel closes it while its search field has focus.
+
+The whole routing rule is in the documentation of `InputModifiers` (`src/Fuju/Modifiers.Input.cs`).
+
+## Key bindings
+
+On Windows and Linux the editing keys are Fuju's table of Windows' text box keys: arrows, `Ctrl` with arrows for
+words and paragraphs, `Home` and `End` for the line, `Ctrl`+`Home` and `Ctrl`+`End` for the document, `Page Up`
+and `Page Down`, `Ctrl`+`Backspace` and `Ctrl`+`Delete` for words, and the clipboard and undo keys above. Every
+movement extends the selection with `Shift`.
+
+On macOS a key in a text box goes through the system's own key binding mechanism (`interpretKeyEvents:`), after your
+handlers. So the system's standard bindings apply, and so do bindings the user adds in
+`~/Library/KeyBindings/DefaultKeyBinding.dict`. Among the standard ones:
+
+| Keys | Action |
+|---|---|
+| `⌥←`, `⌥→` | previous word start, next word end |
+| `⌘←`, `⌘→` | line start or end |
+| `⌥↑`, `⌥↓`, `Ctrl`+`A`, `Ctrl`+`E` | paragraph start or end |
+| `⌘↑`, `⌘↓` | document start or end |
+| `Home`, `End`, `Page Up`, `Page Down` | scroll without moving the caret, as in TextEdit |
+| `⌥⌫`, `⌘⌫` | delete a word, delete to the line start |
+| `Ctrl`+`K`, `Ctrl`+`Y` | cut to the paragraph end into the kill buffer, and paste it back |
+| `Ctrl`+`T` | transpose the characters around the caret |
+
+Menu items' standard actions (Copy, Cut, Paste, Select All, Undo, Redo, Delete) reach the focused text box.
+
+In tests, `Fuju.Testing` has no system key bindings: it uses Fuju's table for the platform its
+`TestOptions.PrimaryModifier` stands for (`Control`, the default, for Windows; `Meta` for macOS). The macOS table
+has the movement and deletion keys above, but in it `Home` and `End` move the caret to the document's ends,
+`Ctrl`+`K` deletes without filling the kill buffer, and there is no `Ctrl`+`Y` or `Ctrl`+`T`. What a real Mac does
+with a key is decided by the system, as described above.
+
+## Input methods
+
+Text from an input method (Chinese, Japanese, Korean, and dead keys) arrives as a composition: the text being
+composed sits in the box, underlined (each clause thin, the clause being converted thick), and is replaced by the
+accepted text when the composition ends. The system's candidate window is placed at the caret. Losing focus cancels
+a composition.
+
+| System | Through |
+|---|---|
+| macOS | `NSTextInputClient`, with the clauses the input method marks |
+| Windows | IMM32 messages, which Windows 11's input methods (Text Services Framework services) reach through TSF's compatibility layer, with their clauses |
+| Linux | Wayland's `zwp_text_input_v3` (the compositor's input method sees a key before Fuju does). On X11, IBus through its D-Bus interface (`ibus-daemon`, or Fcitx 5 through its IBus frontend), and dead keys and `Compose` sequences from the compose table where no input method takes the key. The input method's clauses are not passed on. On X11 tested against the real `ibus-daemon` and Fcitx 5 in a container; where the candidate window appears has not been checked on a real desktop. |
+
+In a document-bound text area, composed text is in the document while it is composed, and `TextChanged` reports it
+with `IsComposition` set.
+
+Reconversion of text already in the box is not available on macOS or Linux: Fuju does not give the input method
+the text around the composition.
+
+## Buttons inside a field
+
+A `TextField` shows a clear button at its end while it has focus and text; a `PasswordBox` shows a reveal button
+that shows the password while it is held. Neither takes focus. `.ClearButton(false)` and `.RevealButton(false)`
+remove them (each takes a tracked condition too). `.EndButton(glyph, name, onClick)` adds a button of your own after
+them, always shown, as WinUI's `AutoSuggestBox` has its query button; call it again for more. It does not take focus
+either, so give its action a keyboard path as well:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Fields.cs#end-button -->
+```csharp
+public sealed partial class Search : Component
+{
+    [State] public partial string Query { get; set; } = "";
+    [State] public partial int Searches { get; set; }
+
+    protected override Node Build() =>
+        TextField(() => Query, v => Query = v)
+            .Placeholder("Search")
+            .EndButton(Glyphs.Search, "Search", () => Searches++)
+            .OnKeyDown(e => { if (e.Key == NamedKey.Enter) { Searches++; e.Handled = true; } })
+            .TestId("search");
+}
+```
+<!-- endsnippet -->
+
+A text area has no buttons at its end: place a button next to it.
+
+## Validation
+
+WinUI's text box has no validation state; Fuju's follows Fluent 2's field: `.Validation(...)` takes
+`Validation.Error(message)`, `Warning(message)`, `Success(message)` or `Validation.None`, usually as a tracked
+function of the value. The message shows 2 px below the box in the caption style after an icon of its state; an error
+is red and turns the box's border red while it does not have focus, marks the box invalid for screen readers, and the
+message describes it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Fields.cs#validation -->
+```csharp
+public sealed partial class Email : Component
+{
+    [State] public partial string Address { get; set; } = "";
+
+    private bool IsValid => Address.Contains('@');
+
+    protected override Node Build() =>
+        Column(
+            TextField(() => Address, v => Address = v)
+                .Header("Email")
+                .Validation(() => Address.Length > 0 && !IsValid ? Validation.Error("Enter an address with an @.") : Validation.None)
+                .TestId("email"),
+            AccentButton("Subscribe", () => { }).Enabled(() => IsValid).TestId("subscribe")
+        ).Gap(8);
+}
+```
+<!-- endsnippet -->
+
+Validation tells the user what is wrong; a setter can also refuse or rewrite what is typed. After each change the
+field reads its value again and shows what the state holds, so a rejected letter disappears and the caret stays
+where it was typed:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsTextInput/Fields.cs#filter -->
+```csharp
+public sealed partial class Quantity : Component
+{
+    [State] public partial string Digits { get; set; } = "";
+
+    protected override Node Build() =>
+        TextField(() => Digits, v => Digits = new string(v.Where(char.IsAsciiDigit).ToArray())).TestId("digits");
+}
+```
+<!-- endsnippet -->
+
+The getter must therefore return what the setter stored: a getter that returns something else undoes every edit.
+A rewritten value replaces the box's text as a binding does, which clears its undo history.
+
+## Not done yet
+
+- No context menu on text boxes.
+- No rich text editing or spell checking (rich text editing is deferred on the roadmap).
+- The maximum length is not exposed to screen readers: neither UI Automation's value pattern nor AccessKit has
+  such a property.
+
+Next: [Basic controls](basic.md), [Testing](../testing.md) for `UITest.Type`, `Press` and `PressShortcut`.

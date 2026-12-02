@@ -1,0 +1,107 @@
+namespace Fuju;
+
+/// <summary>
+/// Built-in strings displayed or reported to assistive technologies by Fuju's controls. Replace
+/// <see cref="Current"/> with an instance that overrides the properties you want to localise; any omitted properties
+/// fall back to their English defaults. Reading <see cref="Current"/> inside a reactive binding or semantic describer
+/// updates live when the table is replaced.
+/// </summary>
+public sealed class ControlStrings
+{
+    private static readonly Signal<ControlStrings> s_current = new(new());
+
+    /// <summary>The default English strings.</summary>
+    public static ControlStrings English => s_english;
+    private static readonly ControlStrings s_english = new();
+
+    /// <summary>
+    /// The active strings table. Setting it replaces the built-in control strings for open and future windows without
+    /// rebuilding trees.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
+    public static ControlStrings Current
+    {
+        get => s_current.Value;
+        set => s_current.Value = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
+    internal static ControlStrings CurrentUntracked => s_current.Peek();
+
+    /// <summary>The default close button label on info bars and short-form dialogs (<c>"Close"</c>).</summary>
+    public string Close { get; init; } = "Close";
+
+    /// <summary>The accessible name of a tab's close button (<c>"Close Tab"</c>).</summary>
+    public string CloseTab { get; init; } = "Close Tab";
+
+    /// <summary>The accessible name of a tab strip's add button (<c>"Add New Tab"</c>).</summary>
+    public string AddNewTab { get; init; } = "Add New Tab";
+
+    /// <summary>The accessible name of a text box's clear button (<c>"Delete"</c>).</summary>
+    public string Delete { get; init; } = "Delete";
+
+    /// <summary>The accessible name of a password box's reveal button (<c>"Show Password"</c>).</summary>
+    public string ShowPassword { get; init; } = "Show Password";
+
+    /// <summary>The toggle switch's default label while on (<c>"On"</c>).</summary>
+    public string ToggleOn { get; init; } = "On";
+
+    /// <summary>The toggle switch's default label while off (<c>"Off"</c>).</summary>
+    public string ToggleOff { get; init; } = "Off";
+
+    /// <summary>The role description announced for a toggle switch (<c>"toggle switch"</c>).</summary>
+    public string ToggleSwitchRole { get; init; } = "toggle switch";
+
+    /// <summary>The accessible status description of an indeterminate progress bar or ring (<c>"Busy"</c>).</summary>
+    public string ProgressBusy { get; init; } = "Busy";
+
+    /// <summary>The accessible status description of a paused progress bar (<c>"Paused"</c>).</summary>
+    public string ProgressPaused { get; init; } = "Paused";
+
+    /// <summary>The accessible status description of an errored progress bar (<c>"Error"</c>).</summary>
+    public string ProgressError { get; init; } = "Error";
+
+    /// <summary>The accessible description of a column sorted ascending (<c>"Sorted ascending"</c>).</summary>
+    public string SortedAscending { get; init; } = "Sorted ascending";
+
+    /// <summary>The accessible description of a column sorted descending (<c>"Sorted descending"</c>).</summary>
+    public string SortedDescending { get; init; } = "Sorted descending";
+
+    /// <summary>The default label of a navigation back button (<c>"Back"</c>).</summary>
+    public string Back { get; init; } = "Back";
+
+    /// <summary>The default label of a navigation settings item (<c>"Settings"</c>).</summary>
+    public string Settings { get; init; } = "Settings";
+
+    /// <summary>The accessible name of a navigation view's toggle button (<c>"Toggle navigation"</c>).</summary>
+    public string NavigationToggle { get; init; } = "Toggle navigation";
+
+    /// <summary>The default accessible name or placeholder of a search input (<c>"Search"</c>).</summary>
+    public string Search { get; init; } = "Search";
+
+    /// <summary>The accessible name of a command bar overflow button (<c>"More"</c>).</summary>
+    public string More { get; init; } = "More";
+
+    /// <summary>The accessible name of a number box's increment button (<c>"Increase"</c>).</summary>
+    public string Increase { get; init; } = "Increase";
+
+    /// <summary>The accessible name of a number box's decrement button (<c>"Decrease"</c>).</summary>
+    public string Decrease { get; init; } = "Decrease";
+
+    /// <summary>The accessible name of a pager's previous button (<c>"Previous"</c>).</summary>
+    public string Previous { get; init; } = "Previous";
+
+    /// <summary>The accessible name of a pager's next button (<c>"Next"</c>).</summary>
+    public string Next { get; init; } = "Next";
+
+    /// <summary>The accessible label for a clear action (<c>"Clear"</c>).</summary>
+    public string Clear { get; init; } = "Clear";
+
+    /// <summary>The accessible name of a window's minimise button (<c>"Minimize"</c>).</summary>
+    public string Minimize { get; init; } = "Minimize";
+
+    /// <summary>The accessible name of a window's maximise button (<c>"Maximize"</c>).</summary>
+    public string Maximize { get; init; } = "Maximize";
+
+    /// <summary>The accessible name of a window's restore button (<c>"Restore"</c>).</summary>
+    public string Restore { get; init; } = "Restore";
+}

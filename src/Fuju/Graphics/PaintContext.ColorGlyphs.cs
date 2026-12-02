@@ -1,0 +1,49 @@
+using Fuju.Typography;
+
+namespace Fuju.Graphics;
+
+public sealed partial class PaintContext
+{
+    /// <summary>
+    /// Draws one colour glyph from the colour atlas, in its own colours at full opacity: as Core Text and Direct2D draw
+    /// colour glyphs, the text colour's alpha (Fluent's text colours are translucent black) does not reach them. Text
+    /// fades with the node's opacity, which reaches every primitive.
+    /// </summary>
+    /// <param name="glyph">The glyph.</param>
+    /// <param name="x">The device x position of its origin.</param>
+    /// <param name="baseline">The device baseline, on a whole pixel.</param>
+    /// <param name="fontSize">The font size, in logical pixels.</param>
+    /// <param name="scale">Device pixels per logical pixel, paint-time scale included.</param>
+    /// <param name="color">The text colour, for the parts of glyphs that use it.</param>
+    private void DrawColorGlyph(in ShapedGlyph glyph, float x, float baseline, float fontSize, float scale, Color color)
+    {
+        bool paintScaled = _k != 1;
+        float rasterScale = ColorGlyphAtlas.RasterScale(scale, paintScaled);
+        GlyphEntry entry = _atlas.GetColors().Get(glyph.Font, glyph.Glyph, fontSize, rasterScale, color);
+        if (entry.Width == 0)
+            return;
+
+        Rect bounds;
+        if (!paintScaled)
+        {
+            // Rasterised at the drawn size: placed on the nearest whole pixel and copied texel for texel.
+            float pixel = MathF.Floor(x + 0.5f);
+            bounds = new Rect(pixel + entry.Left, baseline + entry.Top, entry.Width, entry.Height);
+        }
+        else
+        {
+            float f = scale / rasterScale;
+            bounds = new Rect(x + entry.Left * f, baseline + entry.Top * f, entry.Width * f, entry.Height * f);
+        }
+
+        _scene.Add(new PolySprite
+        {
+            Clip = _clip.Index,
+            Texture = entry.Texture,
+            Bounds = bounds,
+            Source = entry.Source,
+            Tint = Color.White, // A colour glyph draws its own colours: no tint.
+            Nearest = paintScaled ? 0u : 1u,
+        });
+    }
+}

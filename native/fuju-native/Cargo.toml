@@ -1,0 +1,67 @@
+[package]
+name = "fuju-native"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+description = "The single native library Fuju links on each platform: other projects' C APIs, re-exported unchanged."
+
+[lib]
+name = "fuju_native"
+crate-type = ["staticlib"]
+test = false
+doctest = false
+
+# Components. Each one exports its upstream C API unchanged (headers in ../include/<component>/).
+# build.sh selects one of the platform sets below; README.md explains every choice.
+[features]
+default = []
+
+# wgpu-native: WGSL front end only; Vulkan and GLES back ends (the only platforms that use it are Linux and Android).
+wgpu = ["dep:wgpu-native"]
+
+# HarfRust's C API (hr.h) with Skrifa-backed glyph outline export (hr-draw.h).
+harfrust = ["dep:harfrust_capi"]
+# Adds colour glyph paint export (hr-paint.h: COLRv0/v1, CBDT, sbix, SVG images). In the linux set; see README.md.
+harfrust-paint = ["harfrust", "harfrust_capi/paint"]
+
+# AccessKit's C API with the target's platform adapter.
+accesskit = ["dep:accesskit_c"]
+
+# resvg's C API. The base set renders SVG and SVGZ including embedded raster images; text needs resvg-text.
+resvg = ["dep:resvg_capi", "resvg_capi/svgz", "resvg_capi/raster-images"]
+# SVG <text>: converts text to paths with usvg's own text stack (fontdb, HarfRust 0.15, Skrifa 0.49).
+resvg-text = ["resvg", "resvg_capi/text"]
+# Lets resvg load the system's fonts for SVG text (resvg_options_load_system_fonts) and memory-map font files.
+resvg-system-fonts = ["resvg-text", "resvg_capi/system-fonts", "resvg_capi/memmap-fonts"]
+
+# Image decoders for platforms without a system decoder (Linux). Thin C API: ../include/image/fuju_image.h.
+image-jpeg = ["dep:zune-jpeg", "dep:zune-core"]
+image-webp = ["dep:image-webp"]
+image-gif = ["dep:gif"]
+
+# Platform sets (the decided component set per platform).
+macos = ["accesskit", "resvg-system-fonts"]
+ios = ["accesskit", "resvg-system-fonts"]
+windows = ["accesskit", "resvg-system-fonts"]
+linux = ["wgpu", "harfrust-paint", "accesskit", "resvg-system-fonts", "image-jpeg", "image-webp", "image-gif"]
+android = ["wgpu", "harfrust", "accesskit", "resvg-system-fonts"]
+# resvg-capi 0.50.0 does not compile with "text" but without "system-fonts" (its font-file functions call
+# fontdb's `fs` methods under cfg(feature = "text") only), so the web set enables resvg's system-fonts too:
+# file loading works on Emscripten's virtual file system; there are no system fonts to find. No memmap.
+# Remove resvg_capi/system-fonts from this set when a resvg release compiles resvg-capi with "text" alone and the
+# web build still renders SVG text with a bundled font.
+web = ["harfrust", "resvg-text", "resvg_capi/system-fonts"]
+
+[dependencies]
+# Fetched by ../fetch.sh at pinned commits; the only change is crate-type (../patches/README.md).
+wgpu-native = { path = "../third_party/wgpu-native", default-features = false, features = ["wgsl", "vulkan", "gles"], optional = true }
+harfrust_capi = { path = "../third_party/harfrust_capi-0.16.2", features = ["draw"], optional = true }
+accesskit_c = { package = "accesskit-c", path = "../third_party/accesskit-c", optional = true }
+resvg_capi = { package = "resvg-capi", path = "../third_party/resvg/crates/c-api", default-features = false, optional = true }
+
+# crates.io, pinned by Cargo.lock.
+zune-jpeg = { version = "0.5.15", optional = true }
+zune-core = { version = "0.5.3", default-features = false, features = ["std"], optional = true }
+image-webp = { version = "0.2.4", default-features = false, optional = true }
+gif = { version = "0.14.2", optional = true }

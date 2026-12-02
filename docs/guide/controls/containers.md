@@ -1,0 +1,238 @@
+# Containers
+
+Containers are controls that hold other nodes: scrolling areas, tabs, a split panel with a draggable divider, and an
+expander that shows and hides content. This page shows one short example of each and says what each does with its
+content. Read [Layout](../layout.md) first: it explains how sizes are given and why a scrolling container needs a
+bounded size. Every control with all of its options is shown in the [gallery](../../../samples/Gallery).
+
+## Scrolling
+
+`Scroll(content)` shows its content through a clipped viewport and scrolls it with the wheel, the trackpad, the
+keyboard and its scroll bars. It scrolls only where its own size is limited, so give it `.Grow()` in a column or a fixed
+size. The second argument chooses the axes: `ScrollAxes.Vertical` (the default), `Horizontal` or `Both`.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Scrolling.cs#scroll -->
+```csharp
+public sealed class LongPage : Component
+{
+    protected override Node Build()
+    {
+        Node end = Text("The end").TestId("end");
+        ScrollNode scroll = Scroll(Column(Text("The start"), Spacer().Height(2000), end)).Grow();
+        return Column(
+            Row(
+                Button("Go to the end", () => Scroller.BringIntoView(end)),
+                Button("Back to the top", () => scroll.ScrollTo(0, 0, animate: true))
+            ).Gap(8),
+            scroll
+        ).Gap(8).Padding(16);
+    }
+}
+```
+<!-- endsnippet -->
+
+To move it from code, keep the `ScrollNode` that `Scroll` returns:
+
+- `ScrollTo(x, y)` and `ScrollBy(dx, dy)` jump; with `animate: true` they glide, over 5 ms per pixel of distance, at
+  least 50 ms and at most one second (WinUI's `ScrollPresenter` default). Under reduced motion they jump.
+- `ScrollIntoView(descendant, alignment)` scrolls this container so that a node inside it is visible.
+  `Scroller.BringIntoView(node)` does that for every scrolling container around the node, innermost first, which is what
+  you want when the node may be nested in several. `ScrollAlignment.Nearest` (the default) scrolls as little as
+  possible; `Start`, `Center` and `End` place the node.
+- `ScrollOffset`, `ViewportSize`, `ContentSize` and `MaxScrollOffset` are tracked, so a label can show the position.
+
+The keyboard works while focus is in the container: the arrows scroll 40 px, `Page Up` and `Page Down` seven eighths of
+the viewport, `Home` and `End` to the ends. A wheel notch glides; a trackpad scrolls at once, with the system's momentum.
+When a container reaches its edge, the next wheel notch scrolls the container around it.
+
+### Scroll bars
+
+Scroll bars follow the user's "always show scroll bars" setting, which each system reports
+(`SystemAppearance.ScrollBars`, of type `ScrollBarMode`):
+
+| System | Where the user sets it | What Fuju does |
+|---|---|---|
+| Windows | Settings, Accessibility, Visual effects, "Always show scrollbars" | Off: thin bars over the content that fade out two seconds after scrolling and widen under the pointer. On: full bars over the content, always shown. |
+| macOS | System Settings, Appearance, "Show scroll bars" | AppKit resolves the three choices into an overlay or a legacy scroller style. Overlay: bars that fade out. Legacy: full bars beside the content, which take space from the viewport. "Automatically based on mouse or trackpad" changes with the devices connected, and the bars follow. |
+| Linux | GNOME Settings, Accessibility, "Always Show Scroll Bars" (read through the desktop portal) | Off: bars that fade out. On: full bars beside the content. Desktops that expose no such setting get bars that fade out. |
+
+An application can override the system for all its windows with `AppTheme.ScrollBars = ScrollBarMode.AlwaysShown` (or
+`AlwaysBeside`, or `null` to follow the system again). `.ScrollBars(false)` hides one container's bars; it still
+scrolls.
+
+### The lazy list
+
+`List(source, key, template)` is the scrolling container for long sequences: it creates nodes only for the items in or
+near the viewport. It has everything above, plus `ScrollToIndex(index)`, `ScrollToItem(key)`, `IndexOf(key)` and the
+tracked `FirstVisibleIndex` and `LastVisibleIndex`:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Scrolling.cs#list -->
+```csharp
+public sealed class Contacts(List<string> names) : Component
+{
+    protected override Node Build()
+    {
+        ListNode<string, string> list = List(() => names, name => name, name => Text(name).Padding(8)).Grow();
+        return Column(Button("Jump to Zoe", () => list.ScrollToItem("Zoe")), list);
+    }
+}
+```
+<!-- endsnippet -->
+
+How it sizes, creates and destroys items is explained in [Layout](../layout.md#the-lazy-list).
+
+## Tabs
+
+`Tabs(...)` is a strip of tab headers above the selected tab's content: WinUI's `TabView`. Every tab gets the same width,
+between 100 and 240 px; when they do not fit, the strip scrolls and shows scroll buttons at its ends.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Settings.cs#tabs -->
+```csharp
+public sealed class Settings : Component
+{
+    protected override Node Build() =>
+        Tabs(
+            Tab("General", () => new ClickCounter()),
+            Tab("Advanced", () => Text("Advanced settings")));
+}
+
+public sealed partial class ClickCounter : Component
+{
+    [State] public partial int Clicks { get; set; }
+
+    protected override Node Build() =>
+        Column(Text(() => $"Clicked {Clicks} times"), Button("Click", () => Clicks++)).Gap(8).Padding(16);
+}
+```
+<!-- endsnippet -->
+
+**Only the selected tab's content exists.** When another tab is selected, the previous tab's whole subtree is
+destroyed, with its components and their state; selecting the tab again builds it anew. In the example, clicking
+"General" after "Advanced" shows "Clicked 0 times" again. State that must survive a tab switch belongs above the
+`Tabs`, in the component that builds them.
+
+`Tabs(tabs)` keeps its own selection, starting at the first tab; `Tabs(() => index, i => index = i, tabs)` binds it to
+your state. The strip is one `Tab` stop: the left and right arrows move between headers (mirrored in right-to-left
+layout), `Enter` or `Space` selects, `Control`+`Tab` and `Control`+`Shift`+`Tab` select the next and previous tab from
+anywhere inside the tabs, and `Control`+`F4` asks to close the selected one.
+
+`Tab(header, content, onClose)` with an `onClose` shows a close button. As in WinUI, closing does not remove the tab: it
+calls you, and you remove the tab from what you build the tabs from. The form above takes a fixed list, so for tabs
+that come and go use the keyed form below.
+
+### Tabs over your own list
+
+`Tabs(items, key, tab, selected, select, move, add)` makes one tab per item of a tracked sequence, matched by key, as
+`For` does: when you add, remove or reorder items, the strip follows and the tabs that remain keep their headers.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Documents.cs#keyed-tabs -->
+```csharp
+public sealed class Document(int id, string name)
+{
+    public int Id { get; } = id;
+    public string Name { get; } = name;
+}
+
+public sealed partial class Documents : Component
+{
+    private int _nextId = 3;
+
+    public StateList<Document> Open { get; } = [new(1, "Notes"), new(2, "Plans")];
+
+    [State] public partial int SelectedId { get; set; }
+
+    public Documents() => SelectedId = 1;
+
+    protected override Node Build() =>
+        Tabs(() => Open, d => d.Id,
+            d => Tab(d.Name, () => Text($"Editing {d.Name}"), onClose: () => Close(d)),
+            () => SelectedId, id => SelectedId = id,
+            move: (d, index) => Open.Move(Open.IndexOf(d), index),
+            add: () =>
+            {
+                var d = new Document(_nextId++, "Untitled");
+                Open.Add(d);
+                SelectedId = d.Id;
+            });
+
+    private void Close(Document d)
+    {
+        // The tab that takes a closed selected tab's place is selected here, not left to the tabs: see the known bug.
+        int index = Open.IndexOf(d);
+        Open.Remove(d);
+        if (SelectedId == d.Id && Open.Count > 0)
+            SelectedId = Open[Math.Min(index, Open.Count - 1)].Id;
+    }
+}
+```
+<!-- endsnippet -->
+
+- **Closing.** The close button (or `Control`+`F4`) calls the tab's `onClose`; you remove the item. If it was the
+  selected tab, the tab now at its index (or the new last one) should be selected, as WinUI does; the example's
+  `Close` does that itself because of the bug below.
+- **Reordering.** With `move`, a header dragged along the strip follows the pointer at 80 % opacity once it has moved
+  twice the system's drag threshold, and on release `move(item, index)` gives the index it was dropped at. The other
+  tabs do not slide aside while it moves.
+- **Adding.** With `add`, an add button follows the last tab; it calls `add`, and you add an item and usually select it.
+- **Content.** As in the fixed form, a tab's content is created when it is selected and destroyed when another is.
+- The `tab` function runs once per key, so a header's text is read when the tab is first made; changing an item's
+  name does not change its header.
+- **Known bug in this version:** the tabs select a replacement for a closed selected tab only while that tab is still
+  at the index it had when it was selected. Once a tab before it has been added, removed or moved, or it has been
+  dragged itself, closing it leaves the selection on the closed tab's key and no content is shown. Select the replacement yourself before removing the tab, as `Close` does above.
+
+Not built: tearing a tab out into a window of its own, and the fixed form's scroll buttons in the keyed form.
+
+## Split panel
+
+`SplitPanel(start, end)` puts two panes side by side (or one above the other with `Orientation.Vertical`) with a
+divider between them that the pointer drags and the keyboard moves. The start pane has its own size; the end pane takes
+the rest.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#split -->
+```csharp
+public sealed partial class Browser : Component
+{
+    [State] public partial float SidebarWidth { get; set; }
+
+    public Browser() => SidebarWidth = 200;
+
+    protected override Node Build() =>
+        SplitPanel(
+            Text("Folders"),
+            Text("Files"),
+            startMinimum: 120, endMinimum: 200,
+            position: () => SidebarWidth, setPosition: w => SidebarWidth = w);
+}
+```
+<!-- endsnippet -->
+
+Without `position` the panel keeps the size itself, starting at half. `startMinimum` and `endMinimum` are the smallest
+each pane gets; when the panel is smaller than both, the start pane gives way first. The divider is a 1 px line with a
+9 px area around it that shows the resize cursor. It takes focus: the arrows along its axis move it 8 px, and `Home`
+and `End` move it to the limits. The start pane is on the left, or on the right in right-to-left layout. WinUI has no
+split panel, so the look is Fluent's divider stroke.
+
+## Expander
+
+`Expander(header, content)` is a header that shows and hides content below it: WinUI's `Expander`, opening downwards.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#expander -->
+```csharp
+public sealed partial class Options : Component
+{
+    [State] public partial bool Verbose { get; set; }
+
+    protected override Node Build() =>
+        Expander("Advanced options", () => Checkbox("Verbose logging", () => Verbose, v => Verbose = v));
+}
+```
+<!-- endsnippet -->
+
+The content is created the first time the expander opens and, unlike a tab's, is **kept** while it is collapsed. A
+click on the header, `Space` or `Enter` toggles it. Pass `isExpanded` and `setExpanded` to keep the state yourself;
+otherwise the expander keeps it, collapsed at first. Opening slides the content down from behind the header over
+333 ms; closing slides it back over 167 ms and then takes it out of the layout (WinUI's `Expander_themeresources.xaml`).
+It does not open upwards.
+
+Next: [popups, menus and dialogs](overlays.md), [tables and trees](data.md).

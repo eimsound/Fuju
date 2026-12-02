@@ -1,0 +1,1226 @@
+# `Fuju.Platform`
+
+Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespaces](README.md)
+
+| Type | Summary |
+|---|---|
+| [`AccessibilityTree`](#accessibilitytree) | A window's semantic tree as a platform sees it: what the core gives `IPlatformWindow.ConnectAccessibility`. The core implements it; the platform connects it to the system's accessibility interface and forwards what assistive technologies ask. |
+| [`CompositionClause`](#compositionclause) | One clause of an input method's composition, as the input method marks it: the parts it converts separately (the words of a Japanese phrase), one of which is the target the candidate window applies to. Text boxes underline each clause thinly and the target thickly, with a gap between clauses, as the system's own text views do. |
+| [`DataFormat`](#dataformat) | A kind of data that a drag can carry: text, a URL, files, or a format the application defines. |
+| [`DataFormatKind`](#dataformatkind) | Which kind of data a `Platform.DataFormat` names. |
+| [`DragEffects`](#drageffects) | What dropping does with the dragged data, as the source allows it and the target chooses it. |
+| [`DragImage`](#dragimage) | The picture that follows the pointer during a drag: a rendered node. |
+| [`FileDialogKind`](#filedialogkind) | Which file dialog to show. |
+| [`IClipboard`](#iclipboard) | The system clipboard, as a platform provides it through `IPlatform.Clipboard`. |
+| [`IDropEvents`](#idropevents) | A window's drop targets as the platform sees them: the core implements it and passes it to `IPlatformDragDrop.EnableDrop`. All calls arrive on the UI thread. |
+| [`INotificationEvents`](#inotificationevents) | What a notification reports to the core. Called on the UI thread. |
+| [`IPlatform`](#iplatform) | The operating system as the core sees it. |
+| [`IPlatformAccessibility`](#iplatformaccessibility) | The platform's side of a window's accessibility, created by `IPlatformWindow.ConnectAccessibility`. |
+| [`IPlatformContextMenu`](#iplatformcontextmenu) | The system's context menu, shown over one window (`Modifiers.NativeContextMenu`). A platform window implements it alongside `Platform.IPlatformWindow` where the system has one; the core finds it by a type test and shows its own drawn menu when the window does not implement it or declines. |
+| [`IPlatformDragData`](#iplatformdragdata) | The data of a drag that is over a window, as the platform gives it to the core. One object per drag over a window: it lives from `IDropEvents.DragEnter` until the core disposes it, after the drag has left or the drop handler has finished. |
+| [`IPlatformDragDrop`](#iplatformdragdrop) | The system's drag and drop for one window. A platform window implements it alongside `Platform.IPlatformWindow`; the core finds it by a type test and uses nothing of it unless the application has a drop target or a drag source in that window. |
+| [`IPlatformDragSource`](#iplatformdragsource) | A drag this process started, as the platform sees it: the core implements it and passes it to `IPlatformDragDrop.BeginDrag`. All calls arrive on the UI thread. |
+| [`IPlatformFileDialogs`](#iplatformfiledialogs) | The system's file dialogs, shown on behalf of one window. A platform window implements it alongside `Platform.IPlatformWindow`; `Fuju.FileDialog` finds it by a type test. |
+| [`IPlatformMenuBar`](#iplatformmenubar) | The system's menu bar, set for the whole application (`Fuju.SystemMenuBar`). A platform implements it alongside `Platform.IPlatform` where the system has one; the core finds it by a type test, so an application that never sets a menu bar keeps none of it. |
+| [`IPlatformNotification`](#iplatformnotification) | A notification shown by `IPlatformNotifications.ShowNotification`. |
+| [`IPlatformNotifications`](#iplatformnotifications) | Notifications shown by the system (`Fuju.SystemNotification`). A platform implements it alongside `Platform.IPlatform` where the system has a notification service; the core finds it by a type test, so an application that never shows a notification keeps none of it. |
+| [`IPlatformPopup`](#iplatformpopup) | A popup: a surface of its own, owned by another window, that never takes keyboard focus from it. Created with `IPlatformWindow.CreatePopup`. |
+| [`IPlatformScrollBarWatch`](#iplatformscrollbarwatch) | Optional for an `Platform.IPlatform` whose "always show scroll bars" setting (`SystemAppearance.ScrollBars`) takes code of its own to read or watch: Windows' registry watcher, macOS's scroller style and its notification. |
+| [`IPlatformSettingsStore`](#iplatformsettingsstore) | Where the system keeps an application's settings (`Fuju.AppSettings`): string values by key, per user and per application, kept across runs. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test the first time a setting is read, so an application without settings keeps none of it. |
+| [`IPlatformTrayIcon`](#iplatformtrayicon) | One icon in the system's tray, created by `IPlatformTrayIcons.CreateTrayIcon`. |
+| [`IPlatformTrayIcons`](#iplatformtrayicons) | Icons in the system's tray (`Fuju.TrayIcon`). A platform implements it alongside `Platform.IPlatform` where the system has a tray; the core finds it by a type test, so an application that never creates a tray icon keeps none of it. |
+| [`IPlatformWindow`](#iplatformwindow) | A native window and the surface inside it. |
+| [`ITrayIconEvents`](#itrayiconevents) | What a tray icon reports to the core. Called on the UI thread. |
+| [`IWindowEvents`](#iwindowevents) | The callbacks through which a platform drives a window. The core implements this; platforms call it. |
+| [`IWindowFeatureTarget`](#iwindowfeaturetarget) | The window features a platform window applies when `WindowOptions.ApplyFeatures` asks: one member per feature, called only for the features the options set. A platform implements it on its window class and keeps each feature's code reachable only from its member, so that an application that never sets a feature does not carry it. The defaults do nothing: a platform without a feature ignores it. |
+| [`KeyCode`](#keycode) | A physical key: where the key is on the keyboard, whatever the layout prints on it. Modelled on the `code` values of the W3C UI Events specification; each member's name is the value that specification uses. |
+| [`KeyEvent`](#keyevent) | A key press or release delivered to a window. |
+| [`KeyEventKind`](#keyeventkind) | The kind of a key event. |
+| [`MaterialRequest`](#materialrequest) | What the core asks a popup's surface to show behind its content: a backdrop, behind a rounded rectangle, at an opacity. It describes the shape in the surface's own logical pixels, never as a platform mechanism. |
+| [`MaterialSupport`](#materialsupport) | How much of a material a platform draws; what the core paints over it depends on it. |
+| [`PointerButton`](#pointerbutton) | A pointer button. |
+| [`PointerEvent`](#pointerevent) | A pointer event delivered to a window. |
+| [`PointerEventKind`](#pointereventkind) | The kind of a pointer event. |
+| [`PointerType`](#pointertype) | The kind of device behind a pointer. |
+| [`PopupAdjustments`](#popupadjustments) | What a platform may do to keep a popup on screen, in this order: flip, slide, then shrink. |
+| [`PopupAlignment`](#popupalignment) | How a popup lines up with its anchor along the anchor's side: for `PopupSide.Below` and `PopupSide.Above`, horizontally; for `PopupSide.Left` and `PopupSide.Right`, vertically. Physical, like `Platform.PopupSide`. |
+| [`PopupPlacement`](#popupplacement) | Where a popup's content went: its bounds and the side of the anchor it ended up on. |
+| [`PopupPositioner`](#popuppositioner) | The placement rule every platform with screen coordinates applies (Windows, macOS, X11, the fake platform, an in-page popup on the web), so that a popup lands in the same place on each. Wayland gives the same request to the compositor's `xdg_positioner` instead, whose anchor, gravity and constraint adjustments express it. |
+| [`PopupRequest`](#popuprequest) | What the core asks for when it opens or moves a popup: a rectangle of the owner to anchor to, a side, an alignment, a size, and what the platform may change to keep the popup on screen. It describes the popup by its relation to the owner, never by screen coordinates, so that a platform without global coordinates (Wayland's `xdg_positioner`) or without separate windows (the web) can honour it. |
+| [`PopupSide`](#popupside) | The side of its anchor a popup opens on. Physical: the core has already resolved start and end. |
+| [`ScrollEvent`](#scrollevent) | A wheel or trackpad scroll delivered to a window. |
+| [`ScrollPhase`](#scrollphase) | Where a scroll event falls in a gesture, for devices that report gestures. |
+| [`ScrollProfile`](#scrollprofile) | Parameters that shape the smooth glide of discrete mouse-wheel notches on a platform: base and minimum durations (shorter on fast repeated flicks via inverse-delta scaling), launch slope of the monotonic cubic Hermite easing (0 to 3, where 3 is cubic ease-out), and the minimum slope kept when continuing in the same direction. |
+| [`SystemAppearance`](#systemappearance) | The user's appearance settings as the system reports them: light or dark, high contrast and its colours, the accent colour and its palette, whether to reduce motion and transparency, how scroll bars show, and the hover, menu and caret blink times. Read through `IPlatform.Appearance`; the default theme follows it. |
+| [`TextCommand`](#textcommand) | A text editing command: what an editing key does in a text box. The core's key tables (Windows', which Linux shares, and macOS's) map key presses to these; on macOS the system decides instead, through its key bindings (the user's `DefaultKeyBinding.dict` included), and the platform reports the commands it sends (`doCommandBySelector:`) through `IWindowEvents.OnTextCommand`. |
+| [`TextInputPurpose`](#textinputpurpose) | What kind of text the focused element takes, for on-screen keyboards and input methods to adapt to. |
+| [`TextInputState`](#textinputstate) | What the core tells a window about text input: whether the focused element takes text and, if so, where its caret is, so that the platform can enable its input method, show an on-screen keyboard and place an input method's candidate window next to the caret. |
+| [`WindowFeature`](#windowfeature) | A window feature that `Platform.WindowOptions` asks a platform for; see `WindowOptions.ApplyFeatures`. |
+| [`WindowOptions`](#windowoptions) | What an application asks for when it opens a window. |
+
+## AccessibilityTree
+
+`abstract class AccessibilityTree`
+
+A window's semantic tree as a platform sees it: what the core gives `IPlatformWindow.ConnectAccessibility`. The core implements it; the platform connects it to the system's accessibility interface and forwards what assistive technologies ask.
+
+**Properties**
+
+- `bool IsActive { get; }`: Whether an assistive technology has activated the tree and the core keeps it current.
+- `float CoordinateScale { get; set; }`: What the platform's coordinates are per logical pixel; see the remarks. Setting it sends the change.
+- `nint AccessKitUserData { get; }`: The user data to pass with the callbacks below: a handle to this tree, valid until the window closes.
+- `static delegate*<nint, nint, void> AccessKitActionHandler { get; }`: AccessKit's action handler, callable from any thread: posts the request to the UI thread.
+- `static delegate*<nint, nint> AccessKitActivationHandler { get; }`: AccessKit's activation handler for adapters that call it on the UI thread (macOS, Windows): activates the tree and returns the full tree update, or null if the window is gone.
+- `static delegate*<nint, nint> AccessKitActivationHandlerFromAnyThread { get; }`: AccessKit's activation handler for adapters that call it on another thread (Linux): returns null, so that AccessKit waits, and posts the activation; the full tree then comes through `IPlatformAccessibility.TreeChanged`.
+- `static delegate*<nint, nint> AccessKitUpdateFactory { get; }`: The tree-update factory to pass to an adapter's `update_if_active` from `IPlatformAccessibility.TreeChanged`: returns the changes since the last update (the full tree after an activation through `AccessibilityTree.AccessKitActivationHandlerFromAnyThread`). UI thread.
+- `static delegate*<nint, void> AccessKitDeactivationHandler { get; }`: AccessKit's deactivation handler, callable from any thread.
+
+**Methods**
+
+- `abstract bool Perform(ulong id, ref SemanticActionRequest request)`: Carries out an assistive technology's request for the element `id`; on the UI thread.
+- `abstract int Acknowledge()`: For a platform that reads the tree without AccessKit (through `WindowHost.ReadAccessibility`): marks the changes reported by `IPlatformAccessibility.TreeChanged` as delivered, and returns how many elements changed. A platform that neither takes AccessKit's updates nor calls this loses nothing: the core drops the changes nobody took after each report.
+- `abstract void Activate()`: Builds the tree now, on the UI thread, if it is not active yet.
+- `abstract void Deactivate()`: The assistive technologies have gone (AT-SPI says so; macOS and Windows never do): drops the tree. Any thread.
+- `abstract void RequestActivation()`: Asks for the tree to be built on the UI thread, from any thread; the platform then gets a full tree through `IPlatformAccessibility.TreeChanged`.
+
+
+## CompositionClause
+
+`readonly struct CompositionClause`
+
+One clause of an input method's composition, as the input method marks it: the parts it converts separately (the words of a Japanese phrase), one of which is the target the candidate window applies to. Text boxes underline each clause thinly and the target thickly, with a gap between clauses, as the system's own text views do.
+
+**Properties**
+
+- `bool IsTarget { get; }`: Whether it is the input method's target clause.
+- `int Length { get; }`: The clause's length.
+- `int Start { get; }`: Where the clause starts in the composition, in UTF-16 code units.
+
+
+## DataFormat
+
+`readonly struct DataFormat : IEquatable<DataFormat>`
+
+A kind of data that a drag can carry: text, a URL, files, or a format the application defines.
+
+**Properties**
+
+- `DataFormatKind Kind { get; }`: The kind of data.
+- `static DataFormat Files { get; }`: Files and folders.
+- `static DataFormat Text { get; }`: Plain text.
+- `static DataFormat Url { get; }`: A URL.
+- `string Name { get; }`: The name of a custom format; `null` for the others.
+
+**Methods**
+
+- `bool Equals(DataFormat other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `static DataFormat Custom(string name)`: A format the application defines.
+
+**Operators**
+
+- `static bool operator !=(DataFormat left, DataFormat right)`: Whether two formats differ.
+- `static bool operator ==(DataFormat left, DataFormat right)`: Whether two formats are the same.
+
+
+## DataFormatKind
+
+`enum DataFormatKind`
+
+Which kind of data a `Platform.DataFormat` names.
+
+**Fields**
+
+- `Custom`: A format the application defines, named by `DataFormat.Name`.
+- `Files`: Files and folders, read as `Fuju.FileItem`s.
+- `Text`: Plain text, read as a `System.String`.
+- `Url`: A URL, read as a `System.String`.
+
+
+## DragEffects
+
+`enum DragEffects`
+
+What dropping does with the dragged data, as the source allows it and the target chooses it.
+
+**Fields**
+
+- `Copy`: The target makes a copy.
+- `Link`: The target makes a link, shortcut or alias to the original.
+- `Move`: The target takes the data and the source removes the original.
+- `None`: Nothing: the target refuses the drop, or the drag was cancelled.
+
+
+## DragImage
+
+`readonly struct DragImage`
+
+The picture that follows the pointer during a drag: a rendered node.
+
+**Properties**
+
+- `PixelSize Size { get; }`: The size in device pixels.
+- `Point Hotspot { get; }`: Where the pointer is on the image, in logical pixels from its top-left corner.
+- `bool IsEmpty { get; }`: Whether there is a picture.
+- `byte[] Pixels { get; }`: The pixels: rows top to bottom, RGBA with premultiplied alpha. Empty when there is no image.
+- `float Scale { get; }`: Device pixels per logical pixel.
+
+
+## FileDialogKind
+
+`enum FileDialogKind`
+
+Which file dialog to show.
+
+**Fields**
+
+- `Folder`: Choose one or several existing folders.
+- `Open`: Choose one or several existing files to open.
+- `Save`: Choose where to save a file, possibly over an existing one.
+
+
+## IClipboard
+
+`interface IClipboard`
+
+The system clipboard, as a platform provides it through `IPlatform.Clipboard`.
+
+**Methods**
+
+- `ValueTask<bool> SetTextAsync(string text)`: Replaces the clipboard's contents with plain text.
+- `ValueTask<string> GetTextAsync(CancellationToken cancellationToken)`: Reads the clipboard as plain text.
+
+
+## IDropEvents
+
+`interface IDropEvents`
+
+A window's drop targets as the platform sees them: the core implements it and passes it to `IPlatformDragDrop.EnableDrop`. All calls arrive on the UI thread.
+
+**Methods**
+
+- `DragEffects DragEnter(IPlatformDragData data, Point position, DragEffects allowed, KeyModifiers modifiers)`: A drag entered the window.
+- `DragEffects DragOver(Point position, DragEffects allowed, KeyModifiers modifiers)`: The drag moved within the window, or the modifier keys changed.
+- `DragEffects Drop(Point position, DragEffects allowed, KeyModifiers modifiers)`: The drag was dropped on the window.
+- `void DragLeave()`: The drag left the window, or was cancelled over it.
+
+
+## INotificationEvents
+
+`interface INotificationEvents`
+
+What a notification reports to the core. Called on the UI thread.
+
+**Methods**
+
+- `void OnActivated()`: The user activated the notification (clicked it, by the system's convention).
+- `void OnNotShown(string reason)`: The system refused the notification and does not show it: on macOS the user has not allowed notifications or the system does not allow them for the process, on Windows they are turned off for the application, on Linux the notification service answered with an error. Reported at most once, during `IPlatformNotifications.ShowNotification` (which then returns `null`) or later.
+
+
+## IPlatform
+
+`interface IPlatform`
+
+The operating system as the core sees it.
+
+**Properties**
+
+- `IClipboard Clipboard { get; }`: The system clipboard, or `null` where the platform has none. The default is `null`.
+- `IImageDecoder ImageDecoder { get; }`: The platform's decoder of raster images, which must read at least PNG and JPEG (see `Imaging.IImageDecoder`), or `null`, the default, where the platform has none; loading a raster image then fails. Only the image loader reads it, the first time an application loads one, so an application that shows no image keeps none of the decoder's code.
+- `ITextSystem TextSystem { get; }`: The platform's text system.
+- `KeyModifiers PrimaryModifier { get; }`: The modifier this system's own shortcuts use, which `KeyModifiers.Primary` stands for in shortcut chords: `KeyModifiers.Meta` (`Command`) on Apple systems, `KeyModifiers.Control` elsewhere. The default is `KeyModifiers.Control`.
+- `ScrollProfile WheelScrollProfile { get; }`: The platform's smooth-scrolling profile for discrete mouse-wheel notches; continuous trackpad deltas apply directly with the system's own momentum. The default is `ScrollProfile.Default`.
+- `SystemAppearance Appearance { get; }`: The user's appearance settings now: light or dark, high contrast, accent colour, reduced motion. The default, for platforms that report nothing, is a light appearance with no accent colour.
+- `bool HasDock { get; }`: Whether the system has a Dock in which an application may be shown or not (macOS); see `IPlatform.SetShowsInDock`. The default is `false`.
+- `bool OpensContextMenuOnRelease { get; }`: Whether a context menu opens when the secondary button is released, as on Windows (`WM_CONTEXTMENU` follows `WM_RBUTTONUP`, and WinUI raises `ContextRequested` on a right tap), rather than when it is pressed, as on macOS, GNOME and KDE. The default is `false`: on press. On Apple systems a press of the primary button with `Control` held is also a request (`IPlatform.PrimaryModifier` is `Meta` there).
+- `bool RunsWithoutWindows { get; }`: Whether the system's convention is that an application runs on after its last window has closed, until the user quits it: `true` on macOS, where the application stays in the Dock and a click on its icon brings a window back. The core then keeps the application running without windows (unless the application ends with its last window, `App.QuitsWithLastWindow`) and routes the reopen request (`IPlatform.ObserveReopenRequests`) to it from the start. The platform never ends its event loop because its last window closed: the core calls `IPlatform.Quit` when the application ends. The default is `false`: the application ends with its last window.
+
+**Methods**
+
+- `IPlatformWindow CreateWindow(ref WindowOptions options, IWindowEvents events)`: Opens a window and starts delivering its events.
+- `void ObserveAppearance(Action changed)`: Sets the callback the platform calls, on the UI thread, whenever `IPlatform.Appearance` may have changed; `null` stops it. The core sets one callback per platform and reads `IPlatform.Appearance` when it is called, so a platform may call it for changes that turn out to be none. The default does nothing: the appearance then never changes while the application runs.
+- `void ObserveQuitRequests(Action requested)`: Sets the callback the platform calls, on the UI thread, when the user or the system asks the whole application to quit (Cmd+Q, the Dock's or the menu's Quit on macOS; a log-off, restart or shutdown on Windows), or `null` to go back to the platform's own handling. While one is set the platform does not end the event loop or the session itself: it refuses the request for now (on Windows, with a shutdown-block reason while the application is asked) and calls the callback; the core asks its windows and calls `IPlatform.Quit` if they agree. A request that cannot wait for an answer (a forced shutdown) is the platform's to handle as it must. The core sets one only while a window that asks before closing is open, so an application without one never reaches this. The default does nothing: requests are handled as without a callback.
+- `void ObserveReopenRequests(Func<bool> requested)`: Sets the callback the platform calls, on the UI thread, when the user asks for the application itself while none of its windows shows: on macOS, a click on its Dock icon (`applicationShouldHandleReopen:hasVisibleWindows:` with no visible window, or none open). The callback shows a window and returns `true`, or returns `false` to leave the request to the platform's own handling. `null` stops it. The core sets one from the start where `IPlatform.RunsWithoutWindows` is `true`, and elsewhere once a window has been hidden. The default does nothing: the system has no such request.
+- `void Post(Action action)`: Queues an action to run on the UI thread at the event loop's next opportunity. Unlike every other member, this one may be called from any thread.
+- `void Quit()`: Asks the event loop to end, so that `IPlatform.Run` returns. It does not terminate the process, and windows that are still open stay open.
+- `void Run(Action onReady)`: Hands control to the operating system's event loop. `onReady` is called once the application may create windows. On desktop platforms the call returns after `IPlatform.Quit`, or when the user quits the application through the system (Cmd+Q on macOS); on platforms where the system owns the process lifetime it may never return.
+- `void SetShowsInDock(bool shows)`: Shows the application in the Dock, the application switcher and the menu bar, or takes it out of them (on macOS, the activation policy: regular or accessory); see `App.ShowsInDock`. Called before the event loop runs for an application that starts out of the Dock, and whenever the application changes it. The default does nothing.
+
+
+## IPlatformAccessibility
+
+`interface IPlatformAccessibility : IDisposable`
+
+The platform's side of a window's accessibility, created by `IPlatformWindow.ConnectAccessibility`.
+
+**Methods**
+
+- `void TreeChanged()`: The active tree changed, or focus moved: the platform delivers the changes now (with AccessKit: `update_if_active` with `AccessibilityTree.AccessKitUpdateFactory`, then raising the queued events). Called on the UI thread, after a frame or from an input handler, never during layout or painting.
+
+
+## IPlatformContextMenu
+
+`interface IPlatformContextMenu`
+
+The system's context menu, shown over one window (`Modifiers.NativeContextMenu`). A platform window implements it alongside `Platform.IPlatformWindow` where the system has one; the core finds it by a type test and shows its own drawn menu when the window does not implement it or declines.
+
+**Methods**
+
+- `bool ShowContextMenu(MenuEntry[] items, Point position, LayoutDirection direction, Action<MenuEntry> invoke)`: Shows a context menu at a point of the window's content.
+
+
+## IPlatformDragData
+
+`interface IPlatformDragData : IDisposable`
+
+The data of a drag that is over a window, as the platform gives it to the core. One object per drag over a window: it lives from `IDropEvents.DragEnter` until the core disposes it, after the drag has left or the drop handler has finished.
+
+**Properties**
+
+- `DataFormat[] Formats { get; }`: The formats the drag offers, fixed for the drag: `DataFormat.Text`, `DataFormat.Url` and `DataFormat.Files` where the system's own formats for them are present, then every other format the system can name, as a custom format.
+- `IPlatformDragSource LocalSource { get; }`: The source object passed to `IPlatformDragDrop.BeginDrag`, when this process started the drag; otherwise `null`.
+
+**Methods**
+
+- `ValueTask<object> ReadAsync(DataFormat format, CancellationToken cancellationToken)`: Reads one format, after the drop. The task completes on the UI thread.
+
+
+## IPlatformDragDrop
+
+`interface IPlatformDragDrop`
+
+The system's drag and drop for one window. A platform window implements it alongside `Platform.IPlatformWindow`; the core finds it by a type test and uses nothing of it unless the application has a drop target or a drag source in that window.
+
+**Properties**
+
+- `float DragThreshold { get; }`: How far, in logical pixels, a primary press must move before it becomes a drag: the system's setting where it has one (`SM_CXDRAG` on Windows), otherwise the platform's choice.
+
+**Methods**
+
+- `void AddDropFormats(ReadOnlySpan<DataFormat> formats)`: Tells the platform which formats the window's drop targets accept, as targets mount: called after `IPlatformDragDrop.EnableDrop` with each target's accepted formats (only when it names any). A system that delivers a drag only to windows registered for one of its types (macOS's `registerForDraggedTypes:`) registers the custom ones; the platform always registers text, URLs, files and its own drags itself. The default does nothing.
+- `void BeginDrag(IPlatformDragSource source, ref DragImage image)`: Starts a system drag from the primary press in progress.
+- `void EnableDrop(IDropEvents events)`: Makes the window a drop target; drags over it are reported to `events`. Called at most once per window.
+
+
+## IPlatformDragSource
+
+`interface IPlatformDragSource`
+
+A drag this process started, as the platform sees it: the core implements it and passes it to `IPlatformDragDrop.BeginDrag`. All calls arrive on the UI thread.
+
+**Properties**
+
+- `DataFormat[] Formats { get; }`: The formats the drag offers, in the source's order of preference.
+- `DragEffects AllowedEffects { get; }`: The effects the source allows.
+
+**Methods**
+
+- `bool IsExportable(DataFormat format)`: Whether a custom format can leave the process: the source has a serialiser for it.
+- `object Provide(DataFormat format)`: The data of one format, for a target in another process.
+- `void Ended(DragEffects effect)`: The drag ended: dropped with `effect`, or cancelled (or refused by the target) with `DragEffects.None`. Called once; after it the platform drops its references to this object.
+
+
+## IPlatformFileDialogs
+
+`interface IPlatformFileDialogs`
+
+The system's file dialogs, shown on behalf of one window. A platform window implements it alongside `Platform.IPlatformWindow`; `Fuju.FileDialog` finds it by a type test.
+
+**Methods**
+
+- `Task<FileItem[]> ShowFileDialogAsync(FileDialogKind kind, bool allowsMultiple, FileDialogOptions options, CancellationToken cancellationToken)`: Shows a file dialog owned by this window.
+
+
+## IPlatformMenuBar
+
+`interface IPlatformMenuBar`
+
+The system's menu bar, set for the whole application (`Fuju.SystemMenuBar`). A platform implements it alongside `Platform.IPlatform` where the system has one; the core finds it by a type test, so an application that never sets a menu bar keeps none of it.
+
+**Methods**
+
+- `void SetMenuBar(MenuBarItem[] items, Action<MenuEntry> invoke)`: Replaces the application's menus in the system's menu bar; an empty array leaves only the system's own.
+
+
+## IPlatformNotification
+
+`interface IPlatformNotification`
+
+A notification shown by `IPlatformNotifications.ShowNotification`.
+
+**Methods**
+
+- `void Withdraw()`: Removes the notification from the screen and from the system's list of notifications, if it is still there; nothing is reported for it afterwards. Calls after the first do nothing.
+
+
+## IPlatformNotifications
+
+`interface IPlatformNotifications`
+
+Notifications shown by the system (`Fuju.SystemNotification`). A platform implements it alongside `Platform.IPlatform` where the system has a notification service; the core finds it by a type test, so an application that never shows a notification keeps none of it.
+
+**Properties**
+
+- `bool CanShowNotifications { get; }`: Whether the system can show this process's notifications: on macOS only in an application bundle, on Linux only with a session bus and a notification service on it. Read on the UI thread; a platform may ask the system the first time and keep the answer.
+
+**Methods**
+
+- `IPlatformNotification ShowNotification(string title, string body, INotificationEvents events)`: Shows a notification, or returns `null` and shows nothing where `IPlatformNotifications.CanShowNotifications` is `false`. Where the system asks the user's permission first, the notification is shown once the user has allowed it, and never if the user does not.
+
+
+## IPlatformPopup
+
+`interface IPlatformPopup : IPlatformWindow, IDisposable`
+
+A popup: a surface of its own, owned by another window, that never takes keyboard focus from it. Created with `IPlatformWindow.CreatePopup`.
+
+**Properties**
+
+- `PopupPlacement Placement { get; }`: Where the content is now, relative to the owner's content, and the side it ended up on.
+
+**Methods**
+
+- `void Place(ref PopupRequest request)`: Moves or resizes the popup as a new request says (the anchor moved, the content changed size). The placement is resolved again from scratch; a change of size is reported through `IWindowEvents.OnResize`.
+
+
+## IPlatformScrollBarWatch
+
+`interface IPlatformScrollBarWatch`
+
+Optional for an `Platform.IPlatform` whose "always show scroll bars" setting (`SystemAppearance.ScrollBars`) takes code of its own to read or watch: Windows' registry watcher, macOS's scroller style and its notification.
+
+**Methods**
+
+- `void WatchScrollBars()`: From now on, report changes of the scroll-bar setting through the appearance callback given to `IPlatform.ObserveAppearance`, while one is set. UI thread only.
+
+
+## IPlatformSettingsStore
+
+`interface IPlatformSettingsStore`
+
+Where the system keeps an application's settings (`Fuju.AppSettings`): string values by key, per user and per application, kept across runs. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test the first time a setting is read, so an application without settings keeps none of it.
+
+**Methods**
+
+- `string ReadSetting(string key)`: The value stored for a key, or `null` if there is none.
+- `void WriteSetting(string key, string value)`: Stores a value for a key, or removes it for `null`.
+
+
+## IPlatformTrayIcon
+
+`interface IPlatformTrayIcon : IDisposable`
+
+One icon in the system's tray, created by `IPlatformTrayIcons.CreateTrayIcon`.
+
+**Properties**
+
+- `bool IsShown { get; }`: Whether the system shows the icon now that it has an image. `true` unless a platform says otherwise; one whose desktop can stop showing icons by itself (Linux, when the panel that hosts them goes) reports each change with `ITrayIconEvents.OnShownChanged`. Read only while the icon has an image.
+
+**Methods**
+
+- `void SetActivates(bool activates)`: Whether `TrayIcon.Activated` is set; `false` until the first call. A system that lets an icon say that a click opens its menu (Linux's `ItemIsMenu`) says so for an icon with a menu and no action. Ignored where the system has no such setting.
+- `void SetImage(DecodedImage image, Size size)`: Shows the icon with an image, or changes its image; `null` removes the icon from the system until the next image, keeping its other settings.
+- `void SetMenu(MenuEntry[] items)`: Sets the menu the icon opens; `null` for none. The platform reads titles, accelerators and structure during the call and reads the enabled, checked and selected state each time the menu opens.
+- `void SetTemplate(bool template)`: Whether the image is a template, which the system tints for the light or dark menu bar (macOS). A platform whose system has no such images ignores it.
+- `void SetToolTip(string text)`: Sets the text the system shows when the pointer rests on the icon; `null` or empty for none.
+
+
+## IPlatformTrayIcons
+
+`interface IPlatformTrayIcons`
+
+Icons in the system's tray (`Fuju.TrayIcon`). A platform implements it alongside `Platform.IPlatform` where the system has a tray; the core finds it by a type test, so an application that never creates a tray icon keeps none of it.
+
+**Properties**
+
+- `PixelSize TrayIconPixelSize { get; }`: The size, in device pixels, the system shows a tray icon's image at: the core decodes the image to cover it. Read each time an image is decoded, and again after `ITrayIconEvents.OnIconSizeChanged`.
+- `bool ShowsTrayIcons { get; }`: Whether the system shows tray icons now: `TrayIcon.IsSupported`. `true` unless a platform says otherwise; a platform whose desktop can gain or lose its tray while the application runs (Linux) answers for the moment it is asked.
+- `float TrayIconScale { get; }`: Device pixels per logical pixel where the tray shows: decides which high-DPI variant of an image file is read (`logo@2x.png`).
+
+**Methods**
+
+- `IPlatformTrayIcon CreateTrayIcon(ITrayIconEvents events)`: Creates an icon, not yet shown: the system shows it once it has an image (`IPlatformTrayIcon.SetImage`).
+
+
+## IPlatformWindow
+
+`interface IPlatformWindow : IDisposable`
+
+A native window and the surface inside it.
+
+**Properties**
+
+- `IRenderer Renderer { get; }`: The renderer that draws to this window's surface.
+- `PixelSize PixelSize { get; }`: The size of the renderer's surface, in device pixels. It is the platform's exact figure, which need not equal `IPlatformWindow.Size` times `IPlatformWindow.Scale` rounded.
+- `Point Position { get; }`: Where the content's top-left corner is, in logical pixels from the top-left corner of the primary screen's work area (see `WindowOptions.Position`); moves are reported through `IWindowEvents.OnMoved`.
+- `Rect SystemTitleBarControls { get; }`: With a custom title bar, the part of the content the system's own window controls cover, in logical pixels of the content (macOS's traffic lights), which the application should keep clear of; empty where the application draws every control or the system draws the title bar.
+- `Size Size { get; }`: The content size, in logical pixels.
+- `WindowState State { get; }`: The window's state now; changes are reported through `IWindowEvents.OnStateChanged`.
+- `bool IsFocused { get; }`: Whether the window has keyboard focus now. Changes are reported through `IWindowEvents.OnFocusChanged`. The default, for platforms that do not track focus, is `true`.
+- `float Scale { get; }`: Device pixels per logical pixel.
+- `nint NativeHandle { get; }`: The operating system's native handle for this window (`HWND` on Windows, `NSWindow` on macOS, the `wl_surface` under Wayland and the window's XID under X11), or `0` where the platform has none or the window is closed.
+
+**Methods**
+
+- `IPlatformAccessibility ConnectAccessibility(AccessibilityTree tree)`: Connects the window to the system's assistive technologies: the platform answers their questions about the window from `tree` (see `Platform.AccessibilityTree`). The core calls it once, right after creating the window, and only in applications that keep accessibility (the `Fuju.Accessibility.IsSupported` feature switch). The platform does as little here as the system allows: the core builds nothing until an assistive technology asks, and the platform should create its adapter then too (macOS does); where the system requires it earlier, it is created here (Windows: UI Automation must be initialised before the first `WM_GETOBJECT`). The default returns `null`: the platform has no accessibility, and the window is invisible to assistive technologies. Popups are not connected: their content is part of the tree of the window that opened them.
+- `IPlatformPopup CreatePopup(ref PopupRequest request, IWindowEvents events)`: Opens a popup owned by this window (which may itself be a popup): a surface of its own placed as the request says, which may extend past this window, never takes the keyboard focus, stays above its owner and closes with it. See `Platform.IPlatformPopup` for what the platform does and reports. The default returns `null`: the platform has no popups, and the core does not open the popup.
+- `MaterialSupport GetMaterialSupport(ref Backdrop backdrop)`: How much of this system's part of `backdrop` the platform draws now: behind the whole window for a window (`WindowOptions.Backdrop`; the core paints the background colour where it is `MaterialSupport.None`), behind part of the surface for a popup (see `IPlatformWindow.SetMaterial`). `MaterialSupport.None` where nothing is stated for this system. It changes when the user turns transparency effects off or on, when the battery saver turns them off, or when a compositor starts or stops offering a blur; the platform then calls `IWindowEvents.OnMaterialSupportChanged`. The default, for platforms without materials, is `MaterialSupport.None`: the core paints the solid colour.
+- `bool InterpretKey()`: During `IWindowEvents.OnKey` for a key press, while text input is active: has the system's text handling interpret that press now, as it would once `OnKey` returned unhandled, and report what it makes of it before this returns: text through `IWindowEvents.OnTextInput`, compositions through the composition callbacks, editing commands through `IWindowEvents.OnTextCommand`. The press is then not interpreted again after `OnKey` returns. A text box calls it at its own place in the key's route, after the application's handlers, so that the system's key bindings decide what the key does in it.
+- `void Activate()`: Brings the window to the front and gives it the keyboard focus, as far as the system's rules for taking the focus allow: shows it if it is hidden and restores it if it is minimised first. Where the system refuses to put the application in front (the user is working in another application and has not asked for this one), the platform does what the system does instead (Windows flashes the taskbar button, a Wayland compositor may mark the window as wanting attention) and reports no error. Activations that follow the user's own action reach the front: a click on the application's tray icon or its notification, on its Dock icon, or input in the application itself. The default does nothing.
+- `void Close()`: Closes the window, without asking (`IWindowEvents.OnCloseRequested` is not called): its popups first, then the window itself. `IWindowEvents.OnClosed` is called once, before this method returns, after which no other callback arrives; a second call does nothing. Every platform keeps this guarantee, which the core relies on to tear the tree down at once.
+- `void RequestFrame()`: Asks for one `IWindowEvents.OnFrame` callback at the next display refresh. Calling it again before that callback arrives has no further effect.
+- `void RequestFrameAfter(TimeSpan delay)`: Asks for one `IWindowEvents.OnFrame` callback no earlier than `delay` from now, on the clock of `OnFrame`'s timestamps: for waits (a scroll bar that fades two seconds after scrolling stops, a held repeat button's next repeat) during which nothing is drawn. A later call replaces an earlier one that is still pending; `IPlatformWindow.RequestFrame` is independent of it.
+- `void SetAlwaysOnTop(bool alwaysOnTop)`: Puts the window above windows that are not always on top, or back among them.
+- `void SetAppearance(bool isDark)`: Whether the content's theme is dark: what the platform draws for the window itself (its frame, title bar and window buttons, and the system material behind the content, `WindowOptions.Backdrop`) follows it instead of the system's appearance, so that it matches the content when the application chooses a theme of its own (light content on a light material on a dark system, and the reverse). The core calls it on a window, not a popup (a popup's material carries `MaterialRequest.IsDark`), before its first frame and whenever the system's appearance or the application's theme settings change (so possibly with the same value again); a high-contrast theme passes the darkness of its background. The default does nothing: the platform draws nothing of its own whose appearance could differ (the web's canvas).
+- `void SetBackdrop(ref Backdrop backdrop)`: Changes what shows behind the content; see `WindowOptions.Backdrop`.
+- `void SetContentSize(Size size)`: Resizes the content, in logical pixels, keeping the top-left corner; the change is reported through `IWindowEvents.OnResize`. A window that is not normal is restored first.
+- `void SetCursor(CursorShape cursor)`: Sets the cursor shown while the pointer is over the window's content. The platform keeps the shape and shows it again whenever the pointer comes back, until it is set again. The default does nothing.
+- `void SetMaterial(ref MaterialRequest request)`: For a popup: shows this system's part of the request's backdrop behind a rounded rectangle of the surface, or takes it away (a solid backdrop), with the frame being presented; a later request replaces the earlier one. The core asks only for a material whose `IPlatformWindow.GetMaterialSupport` is not `MaterialSupport.None`, and only on a surface with alpha (a popup that is not opaque). Where the support is `MaterialSupport.None`, the platform draws nothing. The default does nothing.
+- `void SetPosition(Point position)`: Moves the content's top-left corner, in the coordinates of `IPlatformWindow.Position`.
+- `void SetSizeLimits(Size minimum, Size maximum)`: The content sizes the user may resize to, in logical pixels; zero in a direction for no limit. A window outside them is resized into them.
+- `void SetState(WindowState state)`: Maximises, minimises, restores or makes the window full screen. A change is reported through `IWindowEvents.OnStateChanged` once it has happened.
+- `void SetTextInput(ref TextInputState state)`: Tells the platform whether the focused element takes text, and where its caret is. The core calls it when focus moves and whenever the caret moves. The default does nothing.
+- `void SetTitle(string title)`: Changes the title.
+- `void SetVisible(bool visible)`: Hides the window or shows it again. A hidden window stays open: it keeps its content, size, position and state, receives no input, and is neither on the screen nor in the system's lists of windows (the taskbar, the window switcher, the Dock's window list). Showing does not take the keyboard focus: the window comes back where it was, in the state it was in, as the system orders a window it shows without activating it. The core calls it only with a change, and asks for no state change while the window is hidden. The default does nothing: the platform cannot hide its windows (the web), and the window stays shown.
+- `void SetWindowButtonsOffset(Point offset)`: Moves the system's own window buttons of a custom title bar by an offset from where the system puts them; see `WindowOptions.WindowButtonsOffset`. The default does nothing: a platform whose custom title bar has no buttons of the system's ignores it.
+
+
+## ITrayIconEvents
+
+`interface ITrayIconEvents`
+
+What a tray icon reports to the core. Called on the UI thread.
+
+**Methods**
+
+- `void OnActivated()`: The user activated the icon (by the system's convention: a click, or the keyboard).
+- `void OnIconSizeChanged()`: `IPlatformTrayIcons.TrayIconPixelSize` or `IPlatformTrayIcons.TrayIconScale` changed (the display's scale changed): the core decodes the image again.
+- `void OnMenuEntryChosen(MenuEntry entry)`: The user chose an entry of the icon's menu (never a separator or a submenu).
+- `void OnShownChanged()`: `IPlatformTrayIcon.IsShown` changed by the system's doing: the desktop started or stopped showing the icon. Not reported for the platform's own calls that remove the icon (an image of `null`, `IDisposable.Dispose`).
+
+
+## IWindowEvents
+
+`interface IWindowEvents`
+
+The callbacks through which a platform drives a window. The core implements this; platforms call it.
+
+**Methods**
+
+- `FrameHit HitTestFrame(Point position)`: With a custom title bar (`WindowOptions.TitleBar`), what a point of the content is to the system: the drag area, a window button or ordinary content. The platform asks while the pointer moves over the window and before it handles a press; the answer must come from the last layout, without running any of the application's code. The default is `FrameHit.Client` everywhere.
+- `bool OnKey(ref KeyEvent keyEvent)`: A key was pressed, repeated or released.
+- `bool OnTextCommand(TextCommand command, bool extendSelection)`: The system's text handling turned a key press, or a menu item's standard action (`copy:`), into an editing command for the focused text-taking element: on macOS, a selector sent through `doCommandBySelector:` or to the first responder. Only platforms that interpret keys themselves (see `IPlatformWindow.InterpretKey`) send these; elsewhere the core's own key tables decide.
+- `void OnCloseRequested()`: The user asked to close the window. The window stays open unless the core closes it.
+- `void OnClosed()`: The window is gone. No further callbacks arrive. The receiver owns the window from here on and disposes it.
+- `void OnCompositionEnd()`: The composition ended, accepted (its text has just arrived through `IWindowEvents.OnTextInput`) or cancelled.
+- `void OnCompositionStart()`: An input method started a composition.
+- `void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength)`: The text being composed changed.
+- `void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses)`: The text being composed changed, with the clauses the input method marks in it. A platform that reads clauses calls this instead of the overload without them; the default passes the update on without the clauses, and a text box then derives the underline from the selection (thin under the composition, thick under the selection).
+- `void OnFocusChanged(bool focused)`: The window gained or lost keyboard focus: it became, or stopped being, the window that receives key presses. The value a window starts with is `IPlatformWindow.IsFocused`. A composition in progress when the window loses focus is discarded by the platform without being reported; the core ends it on its side.
+- `void OnFrame(TimeSpan timestamp)`: A frame was requested and the display is ready for it.
+- `void OnMaterialSupportChanged()`: `IPlatformWindow.GetMaterialSupport` may have changed: the user turned transparency effects off or on, or the compositor started or stopped offering a blur. The core asks again and repaints what the answer changes.
+- `void OnMoved()`: The window moved; `IPlatformWindow.Position` says where to, for a receiver that wants to know.
+- `void OnPlacementChanged()`: For a popup: the platform placed it again by itself (an adjustment after the screen changed, or a compositor's answer that arrives later, as Wayland's `configure` does), and `IPlatformPopup.Placement` changed. After `IPlatformPopup.Place` or creation the core reads the placement itself; a change of size comes through `IWindowEvents.OnResize` as well.
+- `void OnPointer(ref PointerEvent pointerEvent)`: A pointer event occurred.
+- `void OnRendererReset()`: The window's renderer started again: it lost its device (a driver update or reset, a GPU removed or switched) and moved to a new one, or the system discarded its textures' contents. Every `Graphics.TextureId` the renderer handed out still exists, with its size and format, but its contents are undefined; the core uploads again what it draws (the glyph atlas rasterises its glyphs and path masks again as they are drawn, the image atlas writes its bitmaps again from their pixels) and paints the next frame afresh. The frame being rendered when the loss was found may be dropped. Called on the UI thread, possibly from inside `IRenderer.Render`.
+- `void OnResize(Size size, float scale)`: The window's content size or scale changed.
+- `void OnScroll(ref ScrollEvent scrollEvent)`: A wheel or trackpad scrolled over the window.
+- `void OnStateChanged(WindowState state)`: The window's state changed (the user maximised or restored it, say). The value it starts with is `IPlatformWindow.State`.
+- `void OnTextInput(ReadOnlySpan<char> text)`: Text was entered: typed characters, a dead-key sequence's result, or an input method's accepted text.
+
+
+## IWindowFeatureTarget
+
+`interface IWindowFeatureTarget`
+
+The window features a platform window applies when `WindowOptions.ApplyFeatures` asks: one member per feature, called only for the features the options set. A platform implements it on its window class and keeps each feature's code reachable only from its member, so that an application that never sets a feature does not carry it. The defaults do nothing: a platform without a feature ignores it.
+
+**Methods**
+
+- `void UseAlwaysOnTop()`: The window stays above windows that are not.
+- `void UseBackdrop(ref Backdrop backdrop)`: The window has a backdrop other than `Backdrop.Solid`: transparent, or a material stated for some system, of which the platform reads its own system's part.
+- `void UseCustomTitleBar()`: The application draws the title bar; see `TitleBarStyle.Custom`.
+- `void UseHidden()`: The window opens hidden (see `WindowOptions.Hidden`): the platform creates it without showing it, and shows it, with the state and placement it would have opened with, when `IPlatformWindow.SetVisible` or `IPlatformWindow.Activate` first asks.
+- `void UsePlacementKey(string key)`: The window's placement is remembered under a key; see `WindowOptions.PlacementKey`.
+- `void UsePosition(Point position)`: The window opens at a position (see `WindowOptions.Position`) instead of centred.
+- `void UseSizeLimits(Size minimum, Size maximum)`: The window has size limits; zero in a direction for no limit.
+- `void UseState(WindowState state)`: The window opens in a state other than `WindowState.Normal`.
+- `void UseWindowButtonsOffset(Point offset)`: The system's own window buttons move by an offset from where the system puts them; see `WindowOptions.WindowButtonsOffset`.
+
+
+## KeyCode
+
+`enum KeyCode`
+
+A physical key: where the key is on the keyboard, whatever the layout prints on it. Modelled on the `code` values of the W3C UI Events specification; each member's name is the value that specification uses.
+
+**Fields**
+
+- `AltLeft`: The left `Alt` key; `Option` on Apple keyboards.
+- `AltRight`: The right `Alt` key; `AltGr` on many layouts, `Option` on Apple keyboards.
+- `ArrowDown`: The down arrow.
+- `ArrowLeft`: The left arrow.
+- `ArrowRight`: The right arrow.
+- `ArrowUp`: The up arrow.
+- `AudioVolumeDown`: Volume down.
+- `AudioVolumeMute`: Mute.
+- `AudioVolumeUp`: Volume up.
+- `Backquote`: `'~` on a US keyboard.
+- `Backslash`: `\|` on a US keyboard.
+- `Backspace`: `Backspace`; `Delete` on Apple keyboards.
+- `BracketLeft`: `[{` on a US keyboard.
+- `BracketRight`: `]}` on a US keyboard.
+- `BrowserBack`: Browser back.
+- `BrowserFavorites`: Browser favourites.
+- `BrowserForward`: Browser forward.
+- `BrowserHome`: Browser home.
+- `BrowserRefresh`: Browser refresh.
+- `BrowserSearch`: Browser search.
+- `BrowserStop`: Browser stop.
+- `CapsLock`: `CapsLock`.
+- `Comma`: `,<` on a US keyboard.
+- `ContextMenu`: The context menu key.
+- `ControlLeft`: The left `Control` key.
+- `ControlRight`: The right `Control` key.
+- `Convert`: `変換` on a Japanese keyboard.
+- `Delete`: Forward delete.
+- `Digit0`: `0)` on a US keyboard.
+- `Digit1`: `1!` on a US keyboard.
+- `Digit2`: `2@` on a US keyboard.
+- `Digit3`: `3#` on a US keyboard.
+- `Digit4`: `4$` on a US keyboard.
+- `Digit5`: `5%` on a US keyboard.
+- `Digit6`: `6^` on a US keyboard.
+- `Digit7`: `7&` on a US keyboard.
+- `Digit8`: `8*` on a US keyboard.
+- `Digit9`: `9(` on a US keyboard.
+- `Eject`: Eject.
+- `End`: `End`.
+- `Enter`: `Enter` or `Return`.
+- `Equal`: `=+` on a US keyboard.
+- `Escape`: `Escape`.
+- `F1`: `F1`.
+- `F10`: `F10`.
+- `F11`: `F11`.
+- `F12`: `F12`.
+- `F13`: `F13`.
+- `F14`: `F14`.
+- `F15`: `F15`.
+- `F16`: `F16`.
+- `F17`: `F17`.
+- `F18`: `F18`.
+- `F19`: `F19`.
+- `F2`: `F2`.
+- `F20`: `F20`.
+- `F21`: `F21`.
+- `F22`: `F22`.
+- `F23`: `F23`.
+- `F24`: `F24`.
+- `F3`: `F3`.
+- `F4`: `F4`.
+- `F5`: `F5`.
+- `F6`: `F6`.
+- `F7`: `F7`.
+- `F8`: `F8`.
+- `F9`: `F9`.
+- `Fn`: `Fn`, where the system reports it.
+- `Help`: `Help`.
+- `Home`: `Home`.
+- `Insert`: `Insert`.
+- `IntlBackslash`: The key between the left `Shift` and `Z` on ISO keyboards.
+- `IntlRo`: `ろ` on a Japanese keyboard.
+- `IntlYen`: `¥` on a Japanese keyboard.
+- `KanaMode`: `カタカナ/ひらがな/ローマ字` on a Japanese keyboard.
+- `KeyA`: `A` on a US keyboard.
+- `KeyB`: `B` on a US keyboard.
+- `KeyC`: `C` on a US keyboard.
+- `KeyD`: `D` on a US keyboard.
+- `KeyE`: `E` on a US keyboard.
+- `KeyF`: `F` on a US keyboard.
+- `KeyG`: `G` on a US keyboard.
+- `KeyH`: `H` on a US keyboard.
+- `KeyI`: `I` on a US keyboard.
+- `KeyJ`: `J` on a US keyboard.
+- `KeyK`: `K` on a US keyboard.
+- `KeyL`: `L` on a US keyboard.
+- `KeyM`: `M` on a US keyboard.
+- `KeyN`: `N` on a US keyboard.
+- `KeyO`: `O` on a US keyboard.
+- `KeyP`: `P` on a US keyboard.
+- `KeyQ`: `Q` on a US keyboard.
+- `KeyR`: `R` on a US keyboard.
+- `KeyS`: `S` on a US keyboard.
+- `KeyT`: `T` on a US keyboard.
+- `KeyU`: `U` on a US keyboard.
+- `KeyV`: `V` on a US keyboard.
+- `KeyW`: `W` on a US keyboard.
+- `KeyX`: `X` on a US keyboard.
+- `KeyY`: `Y` on a US keyboard.
+- `KeyZ`: `Z` on a US keyboard.
+- `Lang1`: `한/영` on a Korean keyboard, `かな` on an Apple Japanese keyboard.
+- `Lang2`: `한자` on a Korean keyboard, `英数` on an Apple Japanese keyboard.
+- `LaunchApp1`: Launches the first application.
+- `LaunchApp2`: Launches the second application.
+- `LaunchMail`: Launches mail.
+- `MediaPlayPause`: Play or pause.
+- `MediaSelect`: Selects media.
+- `MediaStop`: Stop.
+- `MediaTrackNext`: Next track.
+- `MediaTrackPrevious`: Previous track.
+- `MetaLeft`: The left Windows, `Command` or Super key.
+- `MetaRight`: The right Windows, `Command` or Super key.
+- `Minus`: `-_` on a US keyboard.
+- `NonConvert`: `無変換` on a Japanese keyboard.
+- `NumLock`: `NumLock`; `Clear` on Apple keyboards.
+- `Numpad0`: Keypad `0`.
+- `Numpad1`: Keypad `1`.
+- `Numpad2`: Keypad `2`.
+- `Numpad3`: Keypad `3`.
+- `Numpad4`: Keypad `4`.
+- `Numpad5`: Keypad `5`.
+- `Numpad6`: Keypad `6`.
+- `Numpad7`: Keypad `7`.
+- `Numpad8`: Keypad `8`.
+- `Numpad9`: Keypad `9`.
+- `NumpadAdd`: Keypad `+`.
+- `NumpadComma`: Keypad `,` (Brazilian and Japanese keyboards).
+- `NumpadDecimal`: Keypad `.`.
+- `NumpadDivide`: Keypad `/`.
+- `NumpadEnter`: Keypad `Enter`.
+- `NumpadEqual`: Keypad `=`.
+- `NumpadMultiply`: Keypad `*`.
+- `NumpadSubtract`: Keypad `-`.
+- `PageDown`: `Page Down`.
+- `PageUp`: `Page Up`.
+- `Pause`: `Pause`.
+- `Period`: `.>` on a US keyboard.
+- `Power`: Power.
+- `PrintScreen`: `PrintScreen`.
+- `Quote`: `'"` on a US keyboard.
+- `ScrollLock`: `ScrollLock`.
+- `Semicolon`: `;:` on a US keyboard.
+- `ShiftLeft`: The left `Shift` key.
+- `ShiftRight`: The right `Shift` key.
+- `Slash`: `/?` on a US keyboard.
+- `Sleep`: Sleep.
+- `Space`: The space bar.
+- `Tab`: `Tab`.
+- `Unidentified`: A key the platform could not identify.
+- `WakeUp`: Wake up.
+
+
+## KeyEvent
+
+`readonly struct KeyEvent : IEquatable<KeyEvent>`
+
+A key press or release delivered to a window.
+
+**Properties**
+
+- `Key Key { get; init; }`: What the key means with the current layout.
+- `KeyCode Code { get; init; }`: The physical key.
+- `KeyEventKind Kind { get; init; }`: Whether the key went down or up.
+- `KeyModifiers Modifiers { get; init; }`: The modifiers held, including the key itself if it is a modifier going down.
+- `bool IsRepeat { get; init; }`: Whether this is an automatic repeat of a key that is being held.
+
+**Methods**
+
+- `bool Equals(KeyEvent other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(KeyEvent left, KeyEvent right)`: Whether two events differ.
+- `static bool operator ==(KeyEvent left, KeyEvent right)`: Whether two events are equal.
+
+
+## KeyEventKind
+
+`enum KeyEventKind`
+
+The kind of a key event.
+
+**Fields**
+
+- `Down`: A key went down, or repeats while held (`KeyEvent.IsRepeat`).
+- `Up`: A key was released.
+
+
+## MaterialRequest
+
+`readonly struct MaterialRequest : IEquatable<MaterialRequest>`
+
+What the core asks a popup's surface to show behind its content: a backdrop, behind a rounded rectangle, at an opacity. It describes the shape in the surface's own logical pixels, never as a platform mechanism.
+
+**Properties**
+
+- `Backdrop Backdrop { get; init; }`: The backdrop; solid takes the material away.
+- `CornerRadii Radii { get; init; }`: The corner radii of the rectangle, in logical pixels, by physical corner (the core has resolved start and end). A platform whose material can only cover rectangles (a compositor region) approximates the corners with rectangles a unit high, so that the material does not show outside the content's corners.
+- `MaterialTint Tint { get; init; }`: The acrylic tint for a platform that composes acrylic itself: `WindowsBackdrop.AcrylicTint` if stated, else Fluent's for the theme in effect.
+- `Rect Bounds { get; init; }`: The rectangle, in logical pixels from the top-left corner of the surface (for a popup, of its whole surface, margin included): the content's shape, not the surface.
+- `bool IsDark { get; init; }`: Whether the content is in a dark theme: the material's appearance follows it, not the system's.
+- `bool ShowsMaterial { get; }`: Whether the request shows a material (its backdrop is not solid).
+- `float Opacity { get; init; }`: The material's opacity, from 0 to 1: the content's own while it fades. One by default.
+
+**Methods**
+
+- `bool Equals(MaterialRequest other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(MaterialRequest left, MaterialRequest right)`: Whether two requests differ.
+- `static bool operator ==(MaterialRequest left, MaterialRequest right)`: Whether two requests are equal.
+
+
+## MaterialSupport
+
+`enum MaterialSupport`
+
+How much of a material a platform draws; what the core paints over it depends on it.
+
+**Fields**
+
+- `Blur`: A blur of what is behind the surface only, without a tint (a compositor's blur behind a region). The core paints the tint over it: `MaterialTint.TintColor` at `MaterialTint.LuminosityOpacity`.
+- `Full`: The whole material, as the system's own surfaces show it: the core paints nothing behind the content.
+- `None`: Nothing: the core paints the solid colour (for a popup, its content's own background).
+
+
+## PointerButton
+
+`enum PointerButton`
+
+A pointer button.
+
+**Fields**
+
+- `Middle`: The middle button.
+- `None`: No button; used for moves.
+- `Primary`: The primary button.
+- `Secondary`: The secondary button.
+
+
+## PointerEvent
+
+`readonly struct PointerEvent : IEquatable<PointerEvent>`
+
+A pointer event delivered to a window.
+
+**Properties**
+
+- `KeyModifiers Modifiers { get; init; }`: The modifiers held.
+- `Point Position { get; init; }`: Where, in logical pixels relative to the top-left of the window's content.
+- `PointerButton Button { get; init; }`: The button involved, for presses and releases.
+- `PointerEventKind Kind { get; init; }`: What happened.
+- `PointerType PointerType { get; init; }`: The kind of device.
+- `int ClickCount { get; init; }`: For a press, its position in a series of presses in quick succession at about the same place, counted by the system's rules: 1 for a single click, 2 for the press of a double click, and so on. The release that ends a press carries the same count. Zero for other events.
+- `uint PointerId { get; init; }`: Distinguishes pointers that are down at the same time: each touch has its own identifier for as long as it lasts. Zero for the mouse.
+
+**Methods**
+
+- `bool Equals(PointerEvent other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(PointerEvent left, PointerEvent right)`: Whether two events differ.
+- `static bool operator ==(PointerEvent left, PointerEvent right)`: Whether two events are equal.
+
+
+## PointerEventKind
+
+`enum PointerEventKind`
+
+The kind of a pointer event.
+
+**Fields**
+
+- `Cancel`: The system took the pointer away (a touch turned into a system gesture, say): any press it began ends without a click.
+- `Down`: A button was pressed.
+- `Leave`: The pointer left the window.
+- `Move`: The pointer moved.
+- `Up`: A button was released.
+
+
+## PointerType
+
+`enum PointerType`
+
+The kind of device behind a pointer.
+
+**Fields**
+
+- `Mouse`: A mouse or trackpad.
+- `Pen`: A pen or stylus.
+- `Touch`: A finger on a touch screen.
+
+
+## PopupAdjustments
+
+`enum PopupAdjustments`
+
+What a platform may do to keep a popup on screen, in this order: flip, slide, then shrink.
+
+**Fields**
+
+- `All`: All of them: what overlay controls want.
+- `Flip`: Open on the opposite side of the anchor when the requested side has less room and the popup does not fit there.
+- `None`: Nothing: the popup goes where it was asked to, even off screen.
+- `Shrink`: Make the popup smaller than asked when it is larger than the work area.
+- `Slide`: Move along the anchor's side (and, if it still does not fit, across it) until the popup is inside the work area.
+
+
+## PopupAlignment
+
+`enum PopupAlignment`
+
+How a popup lines up with its anchor along the anchor's side: for `PopupSide.Below` and `PopupSide.Above`, horizontally; for `PopupSide.Left` and `PopupSide.Right`, vertically. Physical, like `Platform.PopupSide`.
+
+**Fields**
+
+- `Center`: The popup centred on the anchor.
+- `Leading`: The popup's left (or top) edge on the anchor's left (or top) edge.
+- `Trailing`: The popup's right (or bottom) edge on the anchor's right (or bottom) edge.
+
+
+## PopupPlacement
+
+`readonly struct PopupPlacement : IEquatable<PopupPlacement>`
+
+Where a popup's content went: its bounds and the side of the anchor it ended up on.
+
+**Properties**
+
+- `PopupSide Side { get; init; }`: The side it ended up on, after any flip.
+- `Rect Bounds { get; init; }`: The content's bounds, without the margin. From `IPlatformPopup.Placement`, in logical pixels relative to the owner's content; from `PopupPositioner.Place`, in the units of its arguments.
+
+**Methods**
+
+- `bool Equals(PopupPlacement other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(PopupPlacement left, PopupPlacement right)`: Whether two placements differ.
+- `static bool operator ==(PopupPlacement left, PopupPlacement right)`: Whether two placements are equal.
+
+
+## PopupPositioner
+
+`static class PopupPositioner`
+
+The placement rule every platform with screen coordinates applies (Windows, macOS, X11, the fake platform, an in-page popup on the web), so that a popup lands in the same place on each. Wayland gives the same request to the compositor's `xdg_positioner` instead, whose anchor, gravity and constraint adjustments express it.
+
+**Methods**
+
+- `static PopupPlacement Place(ref PopupRequest request, Rect anchor, Rect workArea, float unitsPerLogicalPixel)`: Places a popup's content next to an anchor inside a work area. All rectangles are in one unit, the platform's screen units (device pixels on Windows, points on macOS); `unitsPerLogicalPixel` converts the request's logical sizes and distances into it, at the scale of the screen the popup goes on: the screen that contains the centre of the anchor, or else the one nearest to it.
+- `static PopupSide Opposite(PopupSide side)`: The opposite side.
+
+
+## PopupRequest
+
+`readonly struct PopupRequest : IEquatable<PopupRequest>`
+
+What the core asks for when it opens or moves a popup: a rectangle of the owner to anchor to, a side, an alignment, a size, and what the platform may change to keep the popup on screen. It describes the popup by its relation to the owner, never by screen coordinates, so that a platform without global coordinates (Wayland's `xdg_positioner`) or without separate windows (the web) can honour it.
+
+**Properties**
+
+- `Point Offset { get; init; }`: A shift of the content from where `PopupRequest.Side`, `PopupRequest.Alignment` and `PopupRequest.Gap` put it, in logical pixels, x to the right and y down (physical), applied before the platform's adjustments look at the work area; zero by default. A drop-down that opens over its anchor with its selected item on the anchor shifts itself up by that item's offset; a submenu that overlaps its parent menu shifts itself back by the parent's padding. Wayland's `xdg_positioner.set_offset` is the same thing.
+- `PopupAdjustments Adjustments { get; init; }`: What the platform may do to keep the popup on screen. `PopupAdjustments.All` by default.
+- `PopupAlignment Alignment { get; init; }`: How to line up with the anchor along that side.
+- `PopupSide Side { get; init; }`: The side of the anchor to open on.
+- `Rect Anchor { get; init; }`: The rectangle to open next to, in logical pixels relative to the owner's content; it may extend past the owner.
+- `Size Size { get; init; }`: The size of the popup's content, in logical pixels.
+- `bool LightDismiss { get; init; }`: Whether the popup is light-dismissed (`PopupOptions.LightDismiss`): a menu, a flyout or a drop-down, which goes away on a press anywhere outside it, as opposed to a tooltip or a teaching tip, which stays until the core closes it. `false` by default.
+- `bool Opaque { get; init; }`: Whether the surface is opaque. The default, `false`, gives a surface with alpha that the core clears to transparent, so that the content can have rounded corners and a shadow in `PopupRequest.Margin`, and what is behind shows through elsewhere.
+- `float Gap { get; init; }`: The distance between the anchor and the content, in logical pixels.
+- `float Margin { get; init; }`: Room around the content on every side, in logical pixels, which is part of the popup's surface but not of its content: where the core draws the content's shadow. Placement and adjustments apply to the content; the surface is the content grown by this margin, and `IPlatformWindow.Size` is the surface's size. The platform delivers pointer input in the margin to the popup as anywhere else; the core passes it on to the owner, so that what lies under a shadow can still be hovered and pressed.
+
+**Methods**
+
+- `bool Equals(PopupRequest other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(PopupRequest left, PopupRequest right)`: Whether two requests differ.
+- `static bool operator ==(PopupRequest left, PopupRequest right)`: Whether two requests are equal.
+
+
+## PopupSide
+
+`enum PopupSide`
+
+The side of its anchor a popup opens on. Physical: the core has already resolved start and end.
+
+**Fields**
+
+- `Above`: Above the anchor.
+- `Below`: Below the anchor.
+- `Left`: To the left of the anchor.
+- `Right`: To the right of the anchor.
+
+
+## ScrollEvent
+
+`readonly struct ScrollEvent : IEquatable<ScrollEvent>`
+
+A wheel or trackpad scroll delivered to a window.
+
+**Properties**
+
+- `KeyModifiers Modifiers { get; init; }`: The modifiers held.
+- `Point Position { get; init; }`: The pointer position, in logical pixels relative to the top-left of the window's content.
+- `ScrollPhase Phase { get; init; }`: Where this event falls in a gesture; `ScrollPhase.None` outside gestures.
+- `bool IsMomentum { get; init; }`: Whether the system generated this event as momentum after the fingers left the surface.
+- `bool IsPrecise { get; init; }`: Whether the delta is continuous (trackpad) rather than converted from wheel notches.
+- `float DeltaX { get; init; }`: How far to scroll horizontally, in logical pixels; positive scrolls right.
+- `float DeltaY { get; init; }`: How far to scroll vertically, in logical pixels; positive scrolls down.
+
+**Methods**
+
+- `bool Equals(ScrollEvent other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(ScrollEvent left, ScrollEvent right)`: Whether two events differ.
+- `static bool operator ==(ScrollEvent left, ScrollEvent right)`: Whether two events are equal.
+
+
+## ScrollPhase
+
+`enum ScrollPhase`
+
+Where a scroll event falls in a gesture, for devices that report gestures.
+
+**Fields**
+
+- `Began`: The gesture (or its momentum) started.
+- `Cancelled`: The gesture was cancelled, or fingers that touched without moving were lifted.
+- `Changed`: The gesture (or its momentum) continues.
+- `Ended`: The gesture (or its momentum) ended.
+- `MayBegin`: Fingers touched the surface; a gesture may follow. Scrollers stop any animation in progress.
+- `None`: Not part of a gesture: a mouse wheel notch, or a device or platform that reports no phases.
+
+
+## ScrollProfile
+
+`readonly struct ScrollProfile : IEquatable<ScrollProfile>`
+
+Parameters that shape the smooth glide of discrete mouse-wheel notches on a platform: base and minimum durations (shorter on fast repeated flicks via inverse-delta scaling), launch slope of the monotonic cubic Hermite easing (0 to 3, where 3 is cubic ease-out), and the minimum slope kept when continuing in the same direction.
+
+**Properties**
+
+- `float BaseDurationMs { get; init; }`: Duration in milliseconds for a single notch (up to 100 logical pixels).
+- `float FastDistance { get; init; }`: Remaining distance in logical pixels at which the duration reaches `ScrollProfile.MinDurationMs`.
+- `float LaunchSlope { get; init; }`: Normalized initial slope (0 to 3; 3 is cubic ease-out) when launching from rest.
+- `float MinContinuationSlope { get; init; }`: Minimum normalized slope (0 to 3) kept when retargeting an active glide in the same direction.
+- `float MinDurationMs { get; init; }`: Minimum duration in milliseconds under rapid repeated wheel notches.
+- `static ScrollProfile Default { get; }`: The default wheel profile when a platform specifies none (`ScrollProfile.Windows`).
+- `static ScrollProfile Linux { get; }`: Linux mouse-wheel feel (cubic ease-out, 180 ms scaling down to 125 ms under rapid flicks).
+- `static ScrollProfile MacOS { get; }`: macOS discrete mouse-wheel feel (crisp 120 ms scaling down to 85 ms).
+- `static ScrollProfile Windows { get; }`: Windows mouse-wheel feel (impulse ease-out, 220 ms scaling down to 150 ms under rapid flicks).
+
+**Methods**
+
+- `bool Equals(ScrollProfile other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(ScrollProfile left, ScrollProfile right)`: Whether two profiles differ.
+- `static bool operator ==(ScrollProfile left, ScrollProfile right)`: Whether two profiles are equal.
+
+
+## SystemAppearance
+
+`readonly struct SystemAppearance : IEquatable<SystemAppearance>`
+
+The user's appearance settings as the system reports them: light or dark, high contrast and its colours, the accent colour and its palette, whether to reduce motion and transparency, how scroll bars show, and the hover, menu and caret blink times. Read through `IPlatform.Appearance`; the default theme follows it.
+
+**Properties**
+
+- `AccentPalette? AccentPalette { get; init; }`: The whole accent palette, where the system publishes one (Windows: `AccentPalette`, the shades `UISettings.GetColorValue` returns as `AccentLight1` to `AccentDark3`); `null` where it gives only `SystemAppearance.AccentColor`, from which the theme then derives the shades (`AccentPalette.Derive`). Its `AccentPalette.Accent` is `SystemAppearance.AccentColor`.
+- `Color? AccentColor { get; init; }`: The accent colour, or `null` if the system has none.
+- `HighContrastColors? HighContrastColors { get; init; }`: The high-contrast colours, or `null` if the system does not report them.
+- `ScrollBarMode ScrollBars { get; init; }`: How the system shows scroll bars: whether they hide, and whether a bar that stays takes space from the content (see `Fuju.ScrollBarMode` for what each platform reports). `ScrollBarMode.AutoHide` by default.
+- `bool IsDark { get; init; }`: Whether the system uses a dark appearance.
+- `bool IsHighContrast { get; init; }`: Whether a high-contrast (or increased-contrast) mode is on.
+- `bool ReducesMotion { get; init; }`: Whether the user asked for less motion. Animations then jump to their end.
+- `bool ReducesTransparency { get; init; }`: Whether the user asked for less transparency: Windows' transparency effects off (`EnableTransparency`) or the battery saver on, macOS's "Reduce transparency" (`accessibilityDisplayShouldReduceTransparency`). System materials then show their solid colour; a platform says so through `IPlatformWindow.GetMaterialSupport` as well, so the core needs nothing more, but an application's own translucent surfaces may follow it. `false` where the system reports nothing (Linux).
+- `float TextScale { get; init; }`: How much larger than designed the user wants text, as a factor (1.25: a quarter larger); 0, the default, and 1 both mean as designed. Every font size and absolute line height the core lays text out with is multiplied by it, and nothing else is: padding, icons and control heights stay as they are, so controls that size to their text grow with it. A change lays the window's text out again.
+- `int HoverTimeMilliseconds { get; init; }`: The time, in milliseconds, the pointer must rest before it counts as hovering (Windows' `SPI_GETMOUSEHOVERTIME`); tooltips open after twice this. Zero when the platform does not report it: macOS and Linux have no such setting (none documented in AppKit; GTK's gtk-tooltip-timeout is ignored since 3.10), so there the WinUI default of 400 ms applies.
+- `int? CaretBlinkMilliseconds { get; init; }`: How long, in milliseconds, the text caret stays on and then off while it blinks; 0 if the user turned blinking off; `null` when the platform does not report it, and then WinUI's default of 500 ms applies. Windows: `GetCaretBlinkTime` unless `SM_CARETBLINKINGENABLED` is off, as WinUI's `CTextBoxHelpers::GetCaretBlinkingPeriod` reads it (0 becomes 500 ms, at most 10 s). Linux (GNOME, through the settings portal): half of `org.gnome.desktop.interface``cursor-blink-time`, which is the whole cycle, or 0 when `cursor-blink` is off. No documented macOS setting was found.
+- `int? MenuShowDelayMilliseconds { get; init; }`: The delay, in milliseconds, before a submenu opens under the pointer and before an open one closes when the pointer rests on another item (Windows' `MenuShowDelay`, `SPI_GETMENUSHOWDELAY`; zero opens at once), or `null` when the platform does not report it: macOS and Linux have no such setting (GTK's `gtk-menu-popup-delay` is deprecated and ignored), so there WinUI's default of 400 ms applies.
+- `string InterfaceFontFamily { get; init; }`: The family of the interface font the user chose on the desktop (GNOME's `font-name`, KDE's general font), or `null` where the system reports none or its interface font is fixed (Windows, macOS). The platform's text system already resolves a description without a family to it; the core lays text out again when it changes, so that text follows the new font.
+
+**Methods**
+
+- `bool Equals(SystemAppearance other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(SystemAppearance left, SystemAppearance right)`: Whether two descriptions differ.
+- `static bool operator ==(SystemAppearance left, SystemAppearance right)`: Whether two descriptions are equal.
+
+
+## TextCommand
+
+`enum TextCommand`
+
+A text editing command: what an editing key does in a text box. The core's key tables (Windows', which Linux shares, and macOS's) map key presses to these; on macOS the system decides instead, through its key bindings (the user's `DefaultKeyBinding.dict` included), and the platform reports the commands it sends (`doCommandBySelector:`) through `IWindowEvents.OnTextCommand`.
+
+**Fields**
+
+- `CapitalizeWord`: Capitalises each word of the selection, or the word at the caret.
+- `CenterCaret`: Scrolls the view so that the caret is in its middle.
+- `Copy`: Copies the selection to the clipboard.
+- `Cut`: Cuts the selection to the clipboard.
+- `DeleteBackward`: Deletes the selection, or the character before the caret.
+- `DeleteForward`: Deletes the selection, or the character after the caret.
+- `DeleteSelection`: Deletes the selection and nothing else.
+- `DeleteToLineEnd`: Deletes the selection, or on to the end of the visual line.
+- `DeleteToLineStart`: Deletes the selection, or back to the start of the visual line.
+- `DeleteToMark`: Deletes from the caret to the mark.
+- `DeleteToParagraphEnd`: To the paragraph's end, or the line break if the caret is there (macOS `Control`+`K`).
+- `DeleteToParagraphStart`: Deletes the selection, or back to the start of the paragraph.
+- `DeleteWordBackward`: Deletes the selection, or back to the start of the word.
+- `DeleteWordForward`: Deletes the selection, or on to the next word.
+- `InsertLineBreak`: Inserts a line break where line breaks are accepted.
+- `LowercaseWord`: Makes the selection, or the word at the caret, lower case.
+- `MoveBackward`: One character backward (logical).
+- `MoveDocumentEnd`: To the end of the text.
+- `MoveDocumentStart`: To the start of the text.
+- `MoveDown`: One line down.
+- `MoveForward`: One character forward (logical).
+- `MoveLeft`: One character to the left (visual).
+- `MoveLineEnd`: To the end of the visual line.
+- `MoveLineStart`: To the start of the visual line.
+- `MovePageDown`: One page down, the caret moving with the view.
+- `MovePageUp`: One page up, the caret moving with the view.
+- `MoveParagraphEnd`: To the end of the paragraph, or of the next one if already there.
+- `MoveParagraphStart`: To the start of the paragraph, or of the previous one if already there.
+- `MoveRight`: One character to the right (visual).
+- `MoveUp`: One line up.
+- `MoveWordBackward`: To the start of the previous word (logical).
+- `MoveWordEndRight`: macOS: to the end of the next word (visual).
+- `MoveWordForward`: To the end of the next word (logical).
+- `MoveWordLeft`: To the start of the previous word, in the direction of the arrow (visual).
+- `MoveWordRight`: Windows: to the start of the next word, past white space (visual).
+- `MoveWordStartLeft`: macOS: to the start of the previous word; the same as `TextCommand.MoveWordLeft`, kept apart for the tables.
+- `None`: Nothing.
+- `Paste`: Pastes the clipboard's text.
+- `Redo`: Redoes the last undone edit.
+- `ScrollLineDown`: Scrolls the view a line down without moving the caret.
+- `ScrollLineUp`: Scrolls the view a line up without moving the caret.
+- `ScrollPageDown`: Scrolls the view a page down without moving the caret.
+- `ScrollPageUp`: Scrolls the view a page up without moving the caret.
+- `ScrollToEnd`: Scrolls the view to the end of the text without moving the caret.
+- `ScrollToStart`: Scrolls the view to the start of the text without moving the caret.
+- `SelectAll`: Selects all the text.
+- `SelectLine`: Selects the visual line around the caret.
+- `SelectParagraph`: Selects the paragraph around the caret.
+- `SelectToMark`: Selects from the caret to the mark.
+- `SelectWord`: Selects the word around the caret.
+- `SetMark`: Remembers the caret position as the mark.
+- `SwapWithMark`: Swaps the caret and the mark.
+- `Transpose`: Swaps the characters around the caret (the two before it at the end of a line).
+- `Undo`: Undoes the last edit.
+- `UppercaseWord`: Makes the selection, or the word at the caret, upper case.
+- `Yank`: Inserts the text the last deletion to a line or paragraph edge removed (the kill buffer).
+
+
+## TextInputPurpose
+
+`enum TextInputPurpose`
+
+What kind of text the focused element takes, for on-screen keyboards and input methods to adapt to.
+
+**Fields**
+
+- `Email`: An e-mail address.
+- `MultilineText`: Free text over several lines; `Enter` inserts a line break.
+- `Number`: A number.
+- `Password`: A password: input methods, prediction and autocorrection are off.
+- `Phone`: A telephone number.
+- `Search`: A search query.
+- `Text`: Free text.
+- `Url`: A URL.
+
+
+## TextInputState
+
+`readonly struct TextInputState : IEquatable<TextInputState>`
+
+What the core tells a window about text input: whether the focused element takes text and, if so, where its caret is, so that the platform can enable its input method, show an on-screen keyboard and place an input method's candidate window next to the caret.
+
+**Properties**
+
+- `Rect CaretBounds { get; init; }`: The caret, or the first line of the selection, in logical pixels relative to the top-left of the window's content. Candidate windows are placed next to it.
+- `TextInputPurpose Purpose { get; init; }`: What kind of text the element takes.
+- `bool IsActive { get; init; }`: Whether the focused element takes text. While it does not, the platform keeps its input method out of the way: key presses are reported through `IWindowEvents.OnKey` only, and no text or composition is reported.
+- `static TextInputState Inactive { get; }`: The state while nothing takes text.
+
+**Methods**
+
+- `bool Equals(TextInputState other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(TextInputState left, TextInputState right)`: Whether two states differ.
+- `static bool operator ==(TextInputState left, TextInputState right)`: Whether two states are equal.
+
+
+## WindowFeature
+
+`abstract class WindowFeature`
+
+A window feature that `Platform.WindowOptions` asks a platform for; see `WindowOptions.ApplyFeatures`.
+
+
+## WindowOptions
+
+`readonly struct WindowOptions : IEquatable<WindowOptions>`
+
+What an application asks for when it opens a window.
+
+**Properties**
+
+- `Backdrop Backdrop { get; init; }`: What shows behind the content where it does not paint.
+- `Point WindowButtonsOffset { get; init; }`: With a custom title bar (`WindowOptions.TitleBar`), how far the system's own window buttons move from where the system puts them, in logical pixels: `Point.X` inward from the edge they sit at, `Point.Y` downward. Zero (the default) leaves them where they are. Only macOS keeps its own buttons in a custom title bar; elsewhere the setting does nothing.
+- `Point? Position { get; init; }`: Where the window's content opens: its top-left corner in logical pixels from the top-left corner of the primary screen's work area, at that screen's scale. `null` (the default) centres the window on the screen the system chooses. A position off every screen is moved onto the nearest one.
+- `Size MaxSize { get; init; }`: The largest content size the user may resize the window to, in logical pixels; zero in a direction for no limit.
+- `Size MinSize { get; init; }`: The smallest content size the user may resize the window to, in logical pixels; zero in a direction for no limit.
+- `Size Size { get; init; }`: The initial content size, in logical pixels.
+- `TitleBarStyle TitleBar { get; init; }`: Who draws the title bar.
+- `WindowState State { get; init; }`: How the window opens: normally, maximised, minimised or full screen.
+- `bool AlwaysOnTop { get; init; }`: Whether the window stays above windows that are not.
+- `bool Hidden { get; init; }`: Opens the window hidden: it is created, its content is built and it is open, but the system does not show it until the core asks (`IPlatformWindow.SetVisible` or `IPlatformWindow.Activate`). The state and remembered placement it opens with apply when it is first shown. `false` (the default) shows it at once.
+- `bool ShowInactive { get; init; }`: Opens the window without making it the active window: it appears, but the keyboard focus stays where it is. The default, `false`, is what an application's windows want: a window the user has just opened is the one they type into.
+- `string PlacementKey { get; init; }`: A name under which the platform remembers the window's position, size and state across runs, or `null` to remember nothing. A remembered placement wins over `WindowOptions.Size`, `WindowOptions.Position` and `WindowOptions.State`, except that a window remembered minimised opens normally. Each platform says where it keeps it.
+- `string Title { get; init; }`: The window title.
+
+**Methods**
+
+- `bool Equals(WindowOptions other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `void ApplyFeatures(IWindowFeatureTarget target)`: Applies the window features these options ask for (size limits, position, state, always on top, remembered placement, custom title bar, backdrop, window buttons offset, opening hidden) to a window being created, through `target`: each feature that was set calls its member once, in the order custom title bar, backdrop, size limits, position, always on top, placement, state, window buttons offset, hidden. A platform calls it once, after creating its native window and before showing it.
+
+**Operators**
+
+- `static bool operator !=(WindowOptions left, WindowOptions right)`: Whether two sets of options differ.
+- `static bool operator ==(WindowOptions left, WindowOptions right)`: Whether two sets of options are equal.

@@ -1,0 +1,317 @@
+using Fuju.Accessibility;
+using Fuju.Graphics;
+using Fuju.Platform;
+using Fuju.Theming;
+
+namespace Fuju;
+
+public sealed partial class AppWindow
+{
+    private Backdrop _backdrop;
+    private Theme? _theme;
+    private byte _direction; // A LayoutDirection; see _state.
+    private bool _hasDirection;
+    private Insets _titleBarInsets;
+    private bool _systemDrawsButtons = true;
+    private Point _windowButtonsOffset;
+
+    /// <summary>
+    /// The window whose code is running now: the window of the current component's scope (its <c>Build</c>, its bindings
+    /// and effects, an <c>await</c> continuation in it), else the window whose event is being handled. Every handler the
+    /// framework invokes (a click, a key, a shortcut, a menu item, an accessibility action, a context request, a scroll)
+    /// runs with one. In a popup's content it is the window that opened the popup.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No window's code is running: code outside every window, a thread pool thread, or an application that has not opened a window yet.</exception>
+    public static AppWindow Current => WindowHost.Ambient?.AppWindow ??
+        throw new InvalidOperationException(
+            "No window's code is running. AppWindow.Current is read in code the framework runs for a window: a component's Build, a binding, an event handler, or an await continuation in one of them. Elsewhere use AppWindow.Of(node).");
+
+    /// <summary>The window a node is in (for a node in a popup, the window that opened the popup).</summary>
+    /// <exception cref="InvalidOperationException">The node is in no window: it is not mounted yet (a node created in <c>Build</c> is mounted after <c>Build</c> returns; use <see cref="Current"/> there) or it has been removed.</exception>
+    public static AppWindow Of(Node node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.Host?.AppWindow ?? throw new InvalidOperationException(
+            "The node is in no window: it is not mounted yet (nodes created in Build are mounted after Build returns; use AppWindow.Current there) or it has been removed.");
+    }
+
+    /// <summary>The window a scope belongs to: the window of the component, <c>Show</c> branch or <c>For</c> item that owns it.</summary>
+    /// <exception cref="InvalidOperationException">The scope belongs to no window, or has been disposed.</exception>
+    public static AppWindow Of(Scope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.Host?.AppWindow ?? throw new InvalidOperationException(
+            scope.IsDisposed ? "The scope has been disposed." : "The scope belongs to no window.");
+    }
+
+    /// <summary>The window's host while it is open.</summary>
+    internal WindowHost OpenHost => _host is { IsClosed: false } host ? host : throw new InvalidOperationException("The window is not open.");
+
+    /// <summary>
+    /// Closes the window as its close button would: asks <see cref="Window.CanClose"/> or <see cref="Window.CanCloseAsync"/>
+    /// first, and closes it if the answer is yes. The window's tree is torn down once the platform reports it closed.
+    /// </summary>
+    /// <returns>Whether the window closed (or was closed already); <see langword="false"/> if it refused.</returns>
+    /// <remarks>To close the last window is to quit when the main window is the last one; <see cref="App.Quit"/> asks every window.</remarks>
+    public Task<bool> Close() => _host is { } host ? host.RequestClose() : WindowHost.Yes;
+
+    /// <summary>The system clipboard, or <see langword="null"/> where the platform has none or the window is not open.</summary>
+    /// <remarks>Reading it is asynchronous on every system (the web may ask the user): <c>await window.Clipboard!.SetTextAsync(text)</c>.</remarks>
+    public IClipboard? Clipboard => _host is { IsClosed: false } host ? host.Clipboard : null;
+
+    /// <summary>
+    /// Announces a message to assistive technologies (a screen reader reads it) without moving focus: "Saved",
+    /// "3 results". Does nothing while no assistive technology is attached or the window is not open.
+    /// </summary>
+    /// <param name="message">What to say.</param>
+    /// <param name="urgency">Whether to wait until the user is idle (<see cref="LiveRegion.Polite"/>) or interrupt (<see cref="LiveRegion.Assertive"/>).</param>
+    public void Announce(string message, LiveRegion urgency = LiveRegion.Polite)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (_host is { IsClosed: false } host)
+            host.Announce(message, urgency);
+    }
+
+    /// <summary>The window's semantic tree as assistive technologies see it; see <see cref="WindowHost.ReadAccessibility"/>.</summary>
+    public AccessibleElement? ReadAccessibility() => _host is { IsClosed: false } host ? host.ReadAccessibility() : null;
+
+    /// <summary>The node that has focus in the window, if any. Not tracked.</summary>
+    public Node? FocusedNode => _host?.FocusedNode;
+
+    /// <summary>Whether the window has keyboard focus: it is the window that receives key presses. Not tracked.</summary>
+    public bool IsFocused => _host is { IsClosed: false } host && host.IsFocused;
+
+    /// <summary>Moves focus to the next (or previous) focusable node in traversal order, as <c>Tab</c> does.</summary>
+    /// <returns>Whether any node could take focus.</returns>
+    public bool MoveFocus(bool backward = false) => _host is { IsClosed: false } host && host.MoveFocus(backward);
+
+    /// <summary>
+    /// The layout direction of the whole window: what its root inherits; tracked. Starts as <see cref="Window.Direction"/>;
+    /// setting it lays the window out again, mirrored.
+    /// </summary>
+    public LayoutDirection Direction
+    {
+        get => (LayoutDirection)Get(ref _direction);
+        set
+        {
+            _hasDirection = true;
+            if (_host is { IsClosed: false } host)
+                host.Direction = value; // Comes back through OnDirectionChanged.
+            else
+                Set(ref _direction, (byte)value);
+        }
+    }
+
+    /// <summary>
+    /// The window's theme now: the application's theme (<see cref="AppTheme"/>) for the system's appearance; tracked, so a
+    /// binding that reads it follows light, dark and high contrast. A subtree under <c>.Theme(...)</c> uses another.
+    /// </summary>
+    /// <example><c>.Height(() =&gt; AppWindow.Current.Theme.Get(MyTokens.RowHeight))</c></example>
+    public Theme Theme => Get(ref _theme) ?? Theme.Light;
+
+    /// <summary>
+    /// What shows behind the content (see <see cref="Fuju.Backdrop"/>); tracked. Starts as
+    /// <see cref="Window.Backdrop"/>; setting it changes the material while the window is open.
+    /// </summary>
+    public Backdrop Backdrop
+    {
+        get => Get(ref _backdrop);
+        set
+        {
+            if (!Set(ref _backdrop, value))
+                return;
+            if (_host is { IsClosed: false } host)
+                host.SetBackdrop(value);
+            else
+                _earlyBackdrop = new EarlyBackdrop(value); // What the window opens with.
+        }
+    }
+
+    private OptionsPart? _earlyBackdrop;
+    private OptionsPart? _earlyButtonsOffset;
+    private OptionsPart? _early;
+
+    /// <summary>A placement or the title was written: it is what the window opens with, the next time it opens.</summary>
+    private void MarkEarly() => _early ??= new EarlyOptions(this);
+
+    /// <summary>The placement and title written before the window opened; see <see cref="OptionsPart"/>.</summary>
+    private sealed class EarlyOptions(AppWindow control) : OptionsPart
+    {
+        public override WindowOptions Apply(WindowOptions options) => options with
+        {
+            State = control._hasState ? (WindowState)control._state : options.State,
+            AlwaysOnTop = control._hasAlwaysOnTop ? control._alwaysOnTop : options.AlwaysOnTop,
+            Size = control._hasSize ? control._size : options.Size,
+            Position = control._hasPosition ? control._position : options.Position,
+            MinSize = control._hasLimits ? control._minSize : options.MinSize,
+            MaxSize = control._hasLimits ? control._maxSize : options.MaxSize,
+            Title = control._hasTitle ? control._title : options.Title,
+        };
+    }
+
+    /// <summary>
+    /// A part of the options set before the window opened, applied when it opens; abstract, so that a window whose
+    /// backdrop is not set this way keeps none of the code that asks the platform for one.
+    /// </summary>
+    private abstract class OptionsPart
+    {
+        public abstract WindowOptions Apply(WindowOptions options);
+    }
+
+    private sealed class EarlyBackdrop(Backdrop backdrop) : OptionsPart
+    {
+        public override WindowOptions Apply(WindowOptions options) => options with { Backdrop = backdrop };
+    }
+
+    private sealed class EarlyButtonsOffset(Point offset) : OptionsPart
+    {
+        public override WindowOptions Apply(WindowOptions options) => options with { WindowButtonsOffset = offset };
+    }
+
+    /// <summary>
+    /// With a custom title bar, how far the system's own window buttons are moved from where the system puts them, in
+    /// logical pixels: <see cref="Point.X"/> inward from the edge they sit at, <see cref="Point.Y"/> downward; tracked.
+    /// Starts as <see cref="Window.WindowButtonsOffset"/>; setting it moves them while the window is open, and
+    /// <see cref="TitleBarInsets"/> follows. On macOS it moves the traffic lights; elsewhere it does nothing.
+    /// </summary>
+    public Point WindowButtonsOffset
+    {
+        get => Get(ref _windowButtonsOffset);
+        set
+        {
+            if (!Set(ref _windowButtonsOffset, value))
+                return;
+            if (_host is { IsClosed: false } host)
+            {
+                host.PlatformWindow?.SetWindowButtonsOffset(value);
+                UpdateTitleBar();
+            }
+            else
+            {
+                _earlyButtonsOffset = new EarlyButtonsOffset(value); // What the window opens with.
+            }
+        }
+    }
+
+    /// <summary>Who draws the title bar: <see cref="Window.TitleBar"/>, fixed when the window opens.</summary>
+    public TitleBarStyle TitleBar => _host?.TitleBarStyle ?? TitleBarStyle.System;
+
+    /// <summary>
+    /// With a custom title bar, how much of the title bar's start and end the system's own window buttons cover, which
+    /// the application's title bar keeps clear of (macOS's traffic lights: start in left-to-right layout, end when
+    /// mirrored); tracked, as it changes with full screen and the direction. Only <see cref="Insets.Start"/> and
+    /// <see cref="Insets.End"/> are used. Zero where the application draws every button or the system draws the title bar.
+    /// </summary>
+    public Insets TitleBarInsets => Get(ref _titleBarInsets);
+
+    /// <summary>
+    /// Whether the system draws the window's buttons (close, minimise, maximise): always with the system's title bar, and
+    /// with a custom one where the system keeps its own (macOS). Where it is <see langword="false"/>, a custom title bar
+    /// draws them itself with <c>.WindowButton(...)</c>. Tracked.
+    /// </summary>
+    public bool SystemDrawsWindowButtons => Get(ref _systemDrawsButtons);
+
+    /// <summary>The window's theme changed (or it opened).</summary>
+    private void OnThemeChanged()
+    {
+        if (_host is { } host)
+            Set(ref _theme, host.Theme);
+    }
+
+    private void OnDirectionChanged()
+    {
+        if (_host is { } host)
+        {
+            Set(ref _direction, (byte)host.Direction);
+            UpdateTitleBar();
+        }
+    }
+
+    /// <summary>
+    /// Reads what the system's window buttons cover now. <paramref name="opening"/> is the platform window while the
+    /// control is attached to a window being opened, before its host holds it.
+    /// </summary>
+    private void UpdateTitleBar(IPlatformWindow? opening = null)
+    {
+        if (_host is not { } host || (host.PlatformWindow ?? opening) is not { } window)
+            return;
+        bool custom = host.TitleBarStyle == TitleBarStyle.Custom;
+        Rect controls = custom ? window.SystemTitleBarControls : default;
+        Insets insets = default;
+        if (!controls.IsEmpty)
+        {
+            float width = window.Size.Width;
+            bool atLeft = controls.X + controls.Width / 2 < width / 2;
+            float left = atLeft ? controls.Right : 0;
+            float right = atLeft ? 0 : width - controls.X;
+            insets = host.Direction == LayoutDirection.RightToLeft ? new Insets(right, 0, left, 0) : new Insets(left, 0, right, 0);
+        }
+
+        Set(ref _titleBarInsets, insets);
+        Set(ref _systemDrawsButtons, !custom || !controls.IsEmpty);
+    }
+
+    /// <summary>
+    /// The native graphics device backing this window while it is open, or <see langword="default"/> when unavailable.
+    /// </summary>
+    public NativeGraphicsDevice GraphicsDevice => _host is { IsClosed: false } host ? host.GraphicsDevice : default;
+
+    /// <summary>
+    /// The operating system's native handle for this window (<c>HWND</c> on Windows, <c>NSWindow</c> on macOS, the
+    /// <c>wl_surface</c> under Wayland and the window's XID under X11),
+    /// or <c>0</c> when unavailable or closed.
+    /// </summary>
+    public nint NativeHandle => _host is { IsClosed: false } host ? host.NativeHandle : 0;
+
+    /// <summary>
+    /// Queues an action to run on the UI thread. May be called from any thread. For native code that reports on threads
+    /// of its own (an engine's event loop, a decoder): unlike an <c>await</c> or an <see cref="Inbox{T}"/>, the action
+    /// belongs to no component's scope, so it still runs after the component that posted it is gone, for as long as
+    /// the application runs, including after this window has closed.
+    /// </summary>
+    /// <remarks>Actions run in the order they were posted, and never inline, even when posted from the UI thread.</remarks>
+    /// <param name="action">The work. An exception it throws ends the event loop, as one from an event handler does.</param>
+    /// <exception cref="InvalidOperationException">The window was never opened.</exception>
+    public void Post(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        WindowHost host = _host ?? throw new InvalidOperationException("The window is not open.");
+        host.Platform.Post(action);
+    }
+
+    /// <summary>Reports whether this window's renderer can import external GPU surfaces of the given kind.</summary>
+    /// <param name="kind">The native shared-handle kind to check.</param>
+    public bool SupportsExternalTexture(ExternalTextureKind kind) =>
+        _host is { IsClosed: false } host && host.SupportsExternalTexture(kind);
+
+    /// <summary>Imports a native GPU surface into this window's renderer for zero-copy drawing.</summary>
+    /// <param name="descriptor">Descriptor of the external surface handle and format.</param>
+    /// <returns>An <see cref="ExternalTexture"/> that can be updated in place and drawn in a canvas.</returns>
+    public ExternalTexture CreateExternalTexture(in ExternalTextureDescriptor descriptor) =>
+        OpenHost.CreateExternalTexture(in descriptor);
+
+    /// <summary>Whether this window's renderer draws <see cref="VideoTexture"/>s (on Linux, wgpu's).</summary>
+    public bool SupportsVideoTexture => _host is { IsClosed: false } host && host.SupportsVideoTexture;
+
+    /// <summary>Creates a texture for video frames written as NV12 planes and turned into RGB on the GPU.</summary>
+    /// <param name="width">The width of the frames, in pixels.</param>
+    /// <param name="height">The height of the frames, in pixels.</param>
+    /// <returns>A <see cref="VideoTexture"/> to write frames into and draw in a canvas.</returns>
+    /// <exception cref="NotSupportedException"><see cref="SupportsVideoTexture"/> is not set.</exception>
+    public VideoTexture CreateVideoTexture(int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        return OpenHost.CreateVideoTexture(width, height);
+    }
+
+    /// <summary>
+    /// Registers a frame-tick callback driven by the window's VSync animation loop.
+    /// </summary>
+    /// <param name="callback">
+    /// Invoked once per frame with monotonic clock ticks (<see cref="TimeSpan.Ticks"/> scale). Return
+    /// <see langword="true"/> to stay subscribed for subsequent frames or <see langword="false"/> to stop.
+    /// </param>
+    /// <returns>A handle that unregisters the callback when disposed.</returns>
+    public IDisposable OnFrameTick(Func<long, bool> callback) => OpenHost.OnFrameTick(callback);
+}

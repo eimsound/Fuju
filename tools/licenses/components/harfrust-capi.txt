@@ -1,0 +1,7 @@
+Name: harfrust_capi
+Version: 0.16.2
+License: MIT
+Source: https://crates.io/crates/harfrust_capi/0.16.2
+Section: native
+Crates: harfrust_capi 0.16.2
+Notice: native/include/harfrust/LICENSE

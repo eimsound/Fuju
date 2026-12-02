@@ -1,0 +1,904 @@
+using System.Numerics;
+using Fuju.Animation;
+using Fuju.Input;
+using Fuju.Platform;
+
+namespace Fuju;
+
+/// <summary>The axes a scrolling container scrolls along.</summary>
+[Flags]
+public enum ScrollAxes : byte
+{
+    /// <summary>Neither axis.</summary>
+    None = 0,
+
+    /// <summary>The horizontal axis.</summary>
+    Horizontal = 1,
+
+    /// <summary>The vertical axis.</summary>
+    Vertical = 2,
+
+    /// <summary>Both axes.</summary>
+    Both = Horizontal | Vertical,
+}
+
+/// <summary>Where scrolling puts something it brings into view.</summary>
+public enum ScrollAlignment : byte
+{
+    /// <summary>
+    /// As little scrolling as possible: nothing if it is already fully visible, else its nearer edge at
+    /// the viewport's nearer edge (its start, if it is larger than the viewport).
+    /// </summary>
+    Nearest,
+
+    /// <summary>Its start (top, or start edge) at the viewport's start.</summary>
+    Start,
+
+    /// <summary>Its centre at the viewport's centre.</summary>
+    Center,
+
+    /// <summary>Its end at the viewport's end.</summary>
+    End,
+}
+
+/// <summary>
+/// The base of scrolling containers: <see cref="ScrollNode"/> and the lazy list
+/// (<see cref="ListNode"/>). It owns the scroll offset and extents, reacts to the wheel, the
+/// trackpad and the keyboard, and shows scroll bars.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Coordinates.</b> <see cref="ScrollOffset"/> is how far the content is scrolled from its start: the
+/// top, and horizontally the start edge, so in right-to-left layout a horizontal offset of zero shows
+/// the content's right edge and scrolling forward moves towards its left. Offsets stay between zero
+/// and <see cref="MaxScrollOffset"/>; there is no overscroll.
+/// </para>
+/// <para>
+/// <b>Wheel and trackpad.</b> A scroll event over the container or its content scrolls it by the
+/// event's delta (horizontally mirrored in right-to-left layout). Deltas along an axis the container
+/// does not scroll are ignored, except that a vertical wheel delta with <c>Shift</c> scrolls horizontally.
+/// The container handles an event only if it
+/// can move in the event's direction, so at an edge the event goes on to the scrolling container
+/// around it. A trackpad gesture is <i>latched</i>: the container that moved on the gesture's first
+/// event receives all of it and its momentum, even at an edge, until the momentum ends or a new
+/// gesture starts, so an outer container never takes over in the middle of a flick. Precise deltas
+/// (trackpads) apply immediately, the system providing momentum; wheel notches glide to their target
+/// (<see cref="SmoothScrollDuration"/>), successive notches adding to the distance still to go, and at an
+/// edge the glide stops and the next notch goes on to the container around. Keys scroll immediately.
+/// </para>
+/// <para>
+/// <b>Keyboard.</b> The container is focusable (<c>.Focusable(false)</c> turns that off) and handles
+/// keys that reach it, its own or bubbling unhandled from a focused descendant: the arrows scroll by
+/// <see cref="LineStep"/>, <c>Page Up</c> and <c>Page Down</c> by seven eighths of the viewport,
+/// <c>Space</c> and <c>Shift</c>+<c>Space</c> likewise, and <c>Home</c> and <c>End</c> to the start and
+/// the end. Along the vertical axis if it scrolls, else the horizontal one. A key that cannot move
+/// the container is left for its ancestors; keys with <c>Control</c>, <c>Alt</c> or <c>Meta</c> are
+/// ignored.
+/// </para>
+/// <para>
+/// <b>Scroll bars</b> (<see cref="VerticalBar"/>, <see cref="HorizontalBar"/>) sit at the end edge and the
+/// bottom while the content overflows: indicators over the content that hide when nothing moves, or, where the
+/// window's setting says so (<see cref="ScrollBarMode"/>), bars that never hide, over the content or beside
+/// it. Dragging the thumb scrolls proportionally; pressing the track pages towards the press. Their colours are the
+/// theme tokens of <see cref="ScrollBarColors"/>; <see cref="ScrollBar"/> describes their behaviour.
+/// </para>
+/// </remarks>
+public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSource
+{
+    /// <summary>How far an arrow key scrolls, in logical pixels.</summary>
+    public const float LineStep = 40;
+
+    /// <summary>The share of the viewport a page key scrolls.</summary>
+    public const float PageFraction = 0.875f;
+
+    private static Scroller? s_latched;
+
+    private ScrollAxes _axes;
+    private Point _offset;
+    private Size _viewport;
+    private Size _content;
+    private bool _showsBars = true;
+
+    // Smooth scrolling: a track for programmatic ScrollTo/ScrollBy(animate: true) and a monotonic cubic Hermite
+    // glide for discrete wheel notches, both applied as deltas (a list's offsets are estimates).
+    private Track _track;
+    private Vector4 _applied;
+    private WheelGlide _wheel;
+    private byte _edges; // The edges the glide ends at, which it lands on exactly: bit 0 start x, 1 end x, 2 top, 3 bottom.
+    private int _clockSlot = -1;
+    private AnimationClock? _clock;
+
+    private protected Scroller(ScrollAxes axes)
+    {
+        _axes = axes;
+        ClipsContent = true;
+        NodeInput input = NodeInput.Of(this);
+        input.Focusability = Focusability.Focusable;
+        input.Scroll += OnScrollEvent;
+        NodeInput.AddBehaviorKeyDown(this, OnKeyEvent);
+        if ((axes & ScrollAxes.Vertical) != 0)
+            VerticalBar = new ScrollBar(this, vertical: true);
+        if ((axes & ScrollAxes.Horizontal) != 0)
+            HorizontalBar = new ScrollBar(this, vertical: false);
+    }
+
+    /// <summary>The axes the container scrolls along.</summary>
+    public ScrollAxes Axes => _axes;
+
+    /// <summary>
+    /// How far the content is scrolled from its start, in logical pixels: x from the start edge, y from
+    /// the top. Tracked: reading it in a computation follows it.
+    /// </summary>
+    public Point ScrollOffset => Get(ref _offset);
+
+    /// <summary>The size of the area the content is seen through, as of the last layout. Tracked.</summary>
+    public Size ViewportSize => Get(ref _viewport);
+
+    /// <summary>
+    /// The size of the content, as of the last layout. Tracked. For a lazy list it is an estimate that
+    /// improves as items are measured.
+    /// </summary>
+    public Size ContentSize => Get(ref _content);
+
+    /// <summary>The largest offset on each axis: how far the content overflows the viewport. Tracked.</summary>
+    public Point MaxScrollOffset
+    {
+        get
+        {
+            Size viewport = ViewportSize;
+            Size content = ContentSize;
+            return new Point(MathF.Max(0, content.Width - viewport.Width), MathF.Max(0, content.Height - viewport.Height));
+        }
+    }
+
+    /// <summary>The vertical scroll bar, or <see langword="null"/> if the container does not scroll vertically.</summary>
+    public ScrollBar? VerticalBar { get; }
+
+    /// <summary>The horizontal scroll bar, or <see langword="null"/> if the container does not scroll horizontally.</summary>
+    public ScrollBar? HorizontalBar { get; private set; }
+
+    /// <summary>Whether scroll bars are shown while the content overflows. On by default.</summary>
+    public bool ShowsScrollBars
+    {
+        get => _showsBars;
+        set
+        {
+            if (value == _showsBars)
+                return;
+            _showsBars = value;
+            InvalidateLayout();
+        }
+    }
+
+    /// <summary>The number of scroll bar children, which come after the content children.</summary>
+    private protected int BarCount => (VerticalBar is null ? 0 : 1) + (HorizontalBar is null ? 0 : 1);
+
+    /// <summary>
+    /// Scrolls to an offset, clamped to the content: x from the start edge, y from the top. Only
+    /// repaints and moves the content; it does not lay it out again.
+    /// </summary>
+    public void ScrollTo(float x, float y)
+    {
+        StopAnimation();
+        ScrollToCore(new Point(Restrict(x, ScrollAxes.Horizontal), Restrict(y, ScrollAxes.Vertical)));
+    }
+
+    /// <inheritdoc cref="ScrollTo(float, float)"/>
+    public void ScrollTo(Point offset) => ScrollTo(offset.X, offset.Y);
+
+    /// <summary>Scrolls by an amount, clamped to the content: positive x towards the end edge, positive y down.</summary>
+    public void ScrollBy(float dx, float dy)
+    {
+        StopAnimation();
+        dx = (_axes & ScrollAxes.Horizontal) != 0 ? dx : 0;
+        dy = (_axes & ScrollAxes.Vertical) != 0 ? dy : 0;
+        if (dx != 0 || dy != 0)
+            ScrollByCore(dx, dy);
+    }
+
+    /// <summary>
+    /// Scrolls to an offset as <see cref="ScrollTo(float, float)"/> does, animated when <paramref name="animate"/> is
+    /// set: the content glides there (see <see cref="SmoothScrollDuration"/>), and a later animated scroll retargets the
+    /// glide from where it is. Under reduced motion, or in a window that is not showing, it jumps.
+    /// </summary>
+    /// <param name="x">The horizontal offset from the start edge.</param>
+    /// <param name="y">The vertical offset from the top.</param>
+    /// <param name="animate">Whether to glide there.</param>
+    public void ScrollTo(float x, float y, bool animate)
+    {
+        if (!animate)
+        {
+            ScrollTo(x, y);
+            return;
+        }
+
+        Point offset = _offset;
+        Point max = new(MathF.Max(0, _content.Width - _viewport.Width), MathF.Max(0, _content.Height - _viewport.Height));
+        float tx = (_axes & ScrollAxes.Horizontal) != 0 ? Math.Clamp(x, 0, max.X) : offset.X;
+        float ty = (_axes & ScrollAxes.Vertical) != 0 ? Math.Clamp(y, 0, max.Y) : offset.Y;
+        Vector4 remaining = Remaining;
+        AnimateBy(tx - (offset.X + remaining.X), ty - (offset.Y + remaining.Y));
+    }
+
+    /// <summary>
+    /// Scrolls by an amount as <see cref="ScrollBy(float, float)"/> does, animated as
+    /// <see cref="ScrollTo(float, float, bool)"/> is when <paramref name="animate"/> is set; amounts add up while a
+    /// glide is in progress, as successive wheel notches do.
+    /// </summary>
+    public void ScrollBy(float dx, float dy, bool animate)
+    {
+        if (!animate)
+        {
+            ScrollBy(dx, dy);
+            return;
+        }
+
+        AnimateBy((_axes & ScrollAxes.Horizontal) != 0 ? dx : 0, (_axes & ScrollAxes.Vertical) != 0 ? dy : 0);
+    }
+
+    /// <summary>
+    /// How long a glide over a distance takes: WinUI's <c>ScrollPresenter</c> default for an animated scroll, 5 ms per
+    /// pixel, at least 50 ms and at most one second. A retarget starts a glide again from the current position, timed
+    /// by the distance left.
+    /// </summary>
+    public static TimeSpan SmoothScrollDuration(float distance) =>
+        TimeSpan.FromMilliseconds(Math.Clamp(5 * MathF.Abs(distance), 50, 1000));
+
+    /// <summary>
+    /// The curve of a programmatic animated scroll (cubic ease-out; discrete wheel notches use
+    /// <see cref="IPlatform.WheelScrollProfile"/>).
+    /// </summary>
+    // Source: standard CSS easeOutCubic (0.33, 1, 0.68, 1), replacing infinite initial slope so glides launch smoothly.
+    public static Easing SmoothScrollEasing => Easing.CubicBezier(0.33f, 1f, 0.68f, 1f);
+
+    /// <summary>Whether an animated scroll is in progress.</summary>
+    public bool IsScrollAnimating => _track.Active || _wheel.Active;
+
+    /// <summary>
+    /// Scrolls so that a descendant is visible, aligned as asked. If layout is pending, it happens after
+    /// the next layout.
+    /// </summary>
+    /// <param name="descendant">A node inside the container's content.</param>
+    /// <param name="alignment">Where to put it.</param>
+    /// <exception cref="ArgumentException">The node is not inside this container.</exception>
+    public void ScrollIntoView(Node descendant, ScrollAlignment alignment = ScrollAlignment.Nearest)
+    {
+        ArgumentNullException.ThrowIfNull(descendant);
+        if (descendant == this || !IsAncestorOrSelf(descendant))
+            throw new ArgumentException("The node is not inside this scrolling container.", nameof(descendant));
+        RevealCore(descendant, alignment);
+    }
+
+    /// <summary>
+    /// Scrolls every scrolling container around a node, innermost first, so that the node is visible.
+    /// This is what keyboard focus moving onto a node should call (see the remarks on focus in the
+    /// lazy list).
+    /// </summary>
+    /// <param name="node">The node to reveal.</param>
+    /// <param name="alignment">Where to put it in each container.</param>
+    public static void BringIntoView(Node node, ScrollAlignment alignment = ScrollAlignment.Nearest)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        for (Node? ancestor = node.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ancestor is Scroller scroller && !(node is ScrollBar or ScrollBarThumb))
+                scroller.RevealCore(node, alignment);
+        }
+    }
+
+    // ---- For subclasses ----
+
+    private protected abstract void ScrollToCore(Point offset);
+
+    private protected virtual void ScrollByCore(float dx, float dy)
+    {
+        Point offset = _offset;
+        ScrollToCore(new Point(offset.X + dx, offset.Y + dy));
+    }
+
+    /// <summary>Whether the container can move along an axis in a direction.</summary>
+    private protected virtual bool CanScroll(bool vertical, bool forward)
+    {
+        float offset = vertical ? _offset.Y : _offset.X;
+        float max = vertical ? MathF.Max(0, _content.Height - _viewport.Height) : MathF.Max(0, _content.Width - _viewport.Width);
+        return forward ? offset < max - 0.01f : offset > 0.01f;
+    }
+
+    private protected abstract void RevealCore(Node descendant, ScrollAlignment alignment);
+
+    // ---- Smooth scrolling ----
+
+    /// <summary>What the running glide has still to move.</summary>
+    private Vector4 Remaining => _track.Active
+        ? _track.To - _applied
+        : _wheel.Active
+            ? new Vector4(_wheel.Remaining, 0, 0)
+            : Vector4.Zero;
+
+    int ISlottedAnimator.ClockSlot
+    {
+        get => _clockSlot;
+        set => _clockSlot = value;
+    }
+
+    private void AnimateBy(float dx, float dy)
+    {
+        if (dx == 0 && dy == 0)
+            return;
+        AnimationClock? clock = Host is { IsShowing: true } host ? host.Clock : null;
+        if (clock is null || clock.ReducesMotion)
+        {
+            StopAnimation();
+            ScrollByCore(dx, dy);
+            return;
+        }
+
+        _wheel.Stop();
+        // Retarget from the current position: the distance left plus the new amount, from where the glide is now.
+        Vector4 target = Remaining + new Vector4(dx, dy, 0, 0);
+        _applied = Vector4.Zero;
+        UpdateEdges(target.X, target.Y);
+        float distance = MathF.Max(MathF.Abs(target.X), MathF.Abs(target.Y));
+        _track.StartTween(Vector4.Zero, target, new Motion(SmoothScrollDuration(distance), SmoothScrollEasing));
+        _clock = clock;
+        clock.Add(this);
+    }
+
+    private void AnimateWheel(float dx, float dy)
+    {
+        if (dx == 0 && dy == 0)
+            return;
+        AnimationClock? clock = Host is { IsShowing: true } host ? host.Clock : null;
+        if (clock is null || clock.ReducesMotion)
+        {
+            StopAnimation();
+            ScrollByCore(dx, dy);
+            return;
+        }
+
+        if (_track.Active)
+        {
+            _track.Stop();
+            _applied = Vector4.Zero;
+        }
+
+        ScrollProfile profile = Host!.Platform.WheelScrollProfile;
+        _wheel.Retarget(dx, dy, in profile);
+        if (!_wheel.Active)
+        {
+            _edges = 0;
+            return;
+        }
+
+        Vector2 remaining = _wheel.Remaining;
+        UpdateEdges(remaining.X, remaining.Y);
+        _clock = clock;
+        clock.Add(this);
+    }
+
+    private void UpdateEdges(float remainingX, float remainingY)
+    {
+        // A glide that reaches an edge ends on it, not a rounding error off it (deltas add up inexactly, and a move
+        // within 0.01 of an edge is not made).
+        Point offset = _offset;
+        Point max = MaxScrollOffsetUntracked;
+        _edges = (byte)((remainingX != 0 && offset.X + remainingX <= 0 ? 1 : 0) |
+            (remainingX != 0 && offset.X + remainingX >= max.X ? 2 : 0) |
+            (remainingY != 0 && offset.Y + remainingY <= 0 ? 4 : 0) |
+            (remainingY != 0 && offset.Y + remainingY >= max.Y ? 8 : 0));
+    }
+
+    bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
+    {
+        bool running;
+        Vector2 step;
+        if (_wheel.Active)
+        {
+            running = _wheel.Advance(now, reduceMotion, out step);
+        }
+        else
+        {
+            running = _track.Advance(now, reduceMotion);
+            Vector4 delta = _track.Value - _applied;
+            _applied = _track.Value;
+            step = new Vector2(delta.X, delta.Y);
+        }
+
+        if (step.X != 0 || step.Y != 0)
+        {
+            bool canMove = (step.X != 0 && CanScroll(vertical: false, step.X > 0)) ||
+                           (step.Y != 0 && CanScroll(vertical: true, step.Y > 0));
+            if (!canMove)
+            {
+                _track.Stop();
+                _wheel.Stop();
+                LandOnEdges();
+                return false; // At the edge: nothing more to glide.
+            }
+
+            ScrollByCore(step.X, step.Y);
+        }
+
+        if (!running)
+            LandOnEdges();
+        return running;
+    }
+
+    /// <summary>A glide has ended: on the edges it was going to, exactly.</summary>
+    private void LandOnEdges()
+    {
+        byte edges = _edges;
+        _edges = 0;
+        if (edges == 0)
+            return;
+        Point offset = _offset;
+        Point max = new(MathF.Max(0, _content.Width - _viewport.Width), MathF.Max(0, _content.Height - _viewport.Height));
+        float x = (edges & 1) != 0 ? 0 : (edges & 2) != 0 ? max.X : offset.X;
+        float y = (edges & 4) != 0 ? 0 : (edges & 8) != 0 ? max.Y : offset.Y;
+        if (x != offset.X || y != offset.Y)
+            ScrollToCore(new Point(x, y));
+    }
+
+    /// <summary>Stops a glide where it is: a direct scroll, a drag or a gesture takes over.</summary>
+    private protected void StopAnimation()
+    {
+        _edges = 0;
+        if (!_track.Active && !_wheel.Active)
+            return;
+        _track.Stop();
+        _wheel.Stop();
+        _clock?.Remove(this);
+    }
+
+    /// <summary>
+    /// Monotonic cubic Hermite wheel glide with C1 velocity continuity across consecutive same-direction notches,
+    /// inverse-delta duration scaling from <see cref="ScrollProfile"/>, and immediate reset on direction reversal.
+    /// Zero allocations.
+    /// </summary>
+    private struct WheelGlide
+    {
+        private const long Pending = long.MinValue;
+
+        public Vector2 Remaining;
+        public bool Active;
+        private Vector2 _total;
+        private Vector2 _applied;
+        private Vector2 _slope;
+        private float _duration;
+        private long _startTicks;
+        private long _lastTickTicks;
+
+        public void Retarget(float dx, float dy, in ScrollProfile profile)
+        {
+            Vector2 velocity = Vector2.Zero;
+            bool continuing = Active && _lastTickTicks != Pending;
+            if (continuing && _duration > 0)
+            {
+                float u = Math.Clamp((_lastTickTicks - _startTicks) / ((float)TimeSpan.TicksPerSecond * _duration), 0f, 1f);
+                velocity = new Vector2(
+                    (_total.X / _duration) * EvaluateDerivative(_slope.X, u),
+                    (_total.Y / _duration) * EvaluateDerivative(_slope.Y, u));
+            }
+
+            float targetX = CombineRemaining(Remaining.X, dx, ref velocity.X);
+            float targetY = CombineRemaining(Remaining.Y, dy, ref velocity.Y);
+            _total = new Vector2(targetX, targetY);
+            Remaining = _total;
+            _applied = Vector2.Zero;
+
+            float distance = MathF.Max(MathF.Abs(targetX), MathF.Abs(targetY));
+            if (distance == 0)
+            {
+                Stop();
+                return;
+            }
+
+            _duration = profile.DurationSeconds(distance);
+            float launchSlope = Math.Clamp(profile.LaunchSlope, 0f, 3f);
+            float minContSlope = Math.Clamp(profile.MinContinuationSlope, 0f, 3f);
+            _slope = new Vector2(
+                ComputeSlope(targetX, velocity.X, _duration, launchSlope, minContSlope),
+                ComputeSlope(targetY, velocity.Y, _duration, launchSlope, minContSlope));
+
+            // Keep time flowing across mid-glide notches instead of pausing for a zero-delta anchor frame.
+            _startTicks = continuing ? _lastTickTicks : Pending;
+            Active = true;
+        }
+
+        public bool Advance(TimeSpan now, bool reduceMotion, out Vector2 delta)
+        {
+            if (!Active)
+            {
+                delta = Vector2.Zero;
+                return false;
+            }
+
+            long ticks = now.Ticks;
+            if (_startTicks == Pending)
+                _startTicks = ticks;
+            _lastTickTicks = ticks;
+            double elapsed = (ticks - _startTicks) / (double)TimeSpan.TicksPerSecond;
+            bool done = reduceMotion || elapsed >= _duration;
+            if (done)
+            {
+                delta = _total - _applied;
+                Stop();
+                return false;
+            }
+
+            if (elapsed <= 0)
+            {
+                delta = Vector2.Zero;
+                return true;
+            }
+
+            float u = (float)(elapsed / _duration);
+            var next = new Vector2(
+                _total.X * EvaluateValue(_slope.X, u),
+                _total.Y * EvaluateValue(_slope.Y, u));
+            delta = next - _applied;
+            _applied = next;
+            Remaining = _total - _applied;
+            return true;
+        }
+
+        public void Stop()
+        {
+            Active = false;
+            Remaining = Vector2.Zero;
+            _total = Vector2.Zero;
+            _applied = Vector2.Zero;
+            _slope = Vector2.Zero;
+            _duration = 0;
+            _startTicks = Pending;
+            _lastTickTicks = Pending;
+        }
+
+        private static float CombineRemaining(float currentRemaining, float inputDelta, ref float currentVelocity)
+        {
+            if (inputDelta != 0 && currentRemaining != 0 && MathF.Sign(inputDelta) != MathF.Sign(currentRemaining))
+            {
+                // Direction reversal cancels residual opposite-direction glide immediately.
+                currentVelocity = 0;
+                return inputDelta;
+            }
+
+            return currentRemaining + inputDelta;
+        }
+
+        private static float ComputeSlope(float target, float velocity, float duration, float launchSlope, float minContSlope)
+        {
+            if (target == 0 || velocity == 0 || MathF.Sign(target) != MathF.Sign(velocity))
+                return launchSlope;
+            return Math.Clamp((velocity * duration) / target, minContSlope, 3f);
+        }
+
+        // Monotonic cubic Hermite h(u) = (m - 2)u^3 + (3 - 2m)u^2 + m*u on [0, 1], with 0 <= m <= 3 and h'(1) = 0.
+        private static float EvaluateValue(float slope, float u) =>
+            (((slope - 2f) * u + (3f - 2f * slope)) * u + slope) * u;
+
+        private static float EvaluateDerivative(float slope, float u) =>
+            (3f * (slope - 2f) * u * u) + (2f * (3f - 2f * slope) * u) + slope;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnUnmount()
+    {
+        StopAnimation();
+        base.OnUnmount();
+    }
+
+    /// <summary>The offset as last set, without tracking.</summary>
+    internal Point CurrentOffsetUntracked => _offset;
+
+    /// <summary>The viewport as last set, without tracking.</summary>
+    internal Size ViewportSizeUntracked => _viewport;
+
+    /// <summary>The content size as last set, without tracking.</summary>
+    internal Size ContentSizeUntracked => _content;
+
+    Size IScrollBarSource.ViewportSizeUntracked => _viewport;
+
+    Size IScrollBarSource.ContentSizeUntracked => _content;
+
+    Point IScrollBarSource.CurrentOffsetUntracked => _offset;
+
+    void IScrollBarSource.ShowScrollIndicators() => ShowScrollIndicators();
+
+    /// <summary>
+    /// Adds the horizontal axis to a container created with the vertical one only (a lazy list that scrolls across its
+    /// axis): the container then scrolls along both and gains a horizontal bar, appended after its other children.
+    /// </summary>
+    private protected void AddHorizontalAxis()
+    {
+        if ((_axes & ScrollAxes.Horizontal) != 0)
+            return;
+        _axes |= ScrollAxes.Horizontal;
+        HorizontalBar = new ScrollBar(this, vertical: false);
+        AddChild(HorizontalBar);
+    }
+
+    /// <summary>Appends the scroll bars; subclasses call it once, after adding their first content.</summary>
+    private protected void AddBars()
+    {
+        if (VerticalBar is not null)
+            AddChild(VerticalBar);
+        if (HorizontalBar is not null)
+            AddChild(HorizontalBar);
+    }
+
+    /// <summary>
+    /// Records the metrics of a layout or a scroll, notifying what reads them, and moves the thumbs.
+    /// Bars are laid out again when the extents change.
+    /// </summary>
+    private protected void SetMetrics(Point offset, Size viewport, Size content)
+    {
+        bool extents = viewport != _viewport || content != _content;
+        bool moved = offset != _offset && IsMounted;
+        Set(ref _offset, offset);
+        Set(ref _viewport, viewport);
+        Set(ref _content, content);
+        if (extents)
+        {
+            VerticalBar?.InvalidateGeometry();
+            HorizontalBar?.InvalidateGeometry();
+        }
+        else
+        {
+            VerticalBar?.PlaceThumb();
+            HorizontalBar?.PlaceThumb();
+        }
+
+        if (moved)
+            ShowScrollIndicators();
+    }
+
+    /// <summary>
+    /// Shows the scroll bars' indicators for the next two seconds: the content moved, or the pointer moved over the
+    /// container (the window calls it then).
+    /// </summary>
+    internal void ShowScrollIndicators()
+    {
+        VerticalBar?.ShowIndicator();
+        HorizontalBar?.ShowIndicator();
+    }
+
+    /// <summary>
+    /// The space a bar beside the content takes across its axis (the bar and its margin on both sides), when the
+    /// window's setting is <see cref="ScrollBarMode.AlwaysBeside"/> and the container shows that bar; else zero.
+    /// </summary>
+    private protected float BesideSpace(ScrollBar? bar) =>
+        bar is not null && _showsBars && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } ? bar.Thickness + (2 * ScrollBar.EdgeMargin) : 0;
+
+    /// <summary>
+    /// Measures and places the scroll bars over a box of the container's full size, and applies the window's
+    /// scroll-bar setting to them. A bar whose space the container keeps (<paramref name="besideVertical"/>,
+    /// <paramref name="besideHorizontal"/>) is shown even if the content has come to fit.
+    /// </summary>
+    private protected void LayoutBars(LayoutPass pass, Size box, bool besideVertical = false, bool besideHorizontal = false)
+    {
+        bool rtl = pass.RightToLeft;
+        bool vertical = VerticalBar is not null && _showsBars && (besideVertical || _content.Height > _viewport.Height + 0.5f);
+        bool horizontal = HorizontalBar is not null && _showsBars && (besideHorizontal || _content.Width > _viewport.Width + 0.5f);
+        ScrollBarMode mode = Host?.ScrollBars ?? ScrollBarMode.AutoHide;
+        const float m = ScrollBar.EdgeMargin;
+        if (VerticalBar is { } v)
+        {
+            v.IsVisible = vertical;
+            if (vertical)
+            {
+                float length = MathF.Max(0, box.Height - (2 * m) - (horizontal ? HorizontalBar!.Thickness + m : 0));
+                v.Measure(pass, Constraints.Tight(new Size(v.Thickness, length)));
+                v.SetPosition(new Point(rtl ? m : box.Width - v.Thickness - m, m));
+                v.ApplyMode(mode);
+            }
+        }
+
+        if (HorizontalBar is { } h)
+        {
+            h.IsVisible = horizontal;
+            if (horizontal)
+            {
+                float corner = vertical ? VerticalBar!.Thickness + m : 0;
+                float length = MathF.Max(0, box.Width - (2 * m) - corner);
+                h.Measure(pass, Constraints.Tight(new Size(length, h.Thickness)));
+                h.SetPosition(new Point(rtl ? m + corner : m, box.Height - h.Thickness - m));
+                h.ApplyMode(mode);
+            }
+        }
+    }
+
+    /// <summary>The scroll position that reveals a span of content along one axis.</summary>
+    private protected static float RevealOffset(float start, float length, float offset, float viewport, ScrollAlignment alignment) => alignment switch
+    {
+        ScrollAlignment.Start => start,
+        ScrollAlignment.End => start + length - viewport,
+        ScrollAlignment.Center => start + (length / 2) - (viewport / 2),
+        _ when start < offset || length > viewport => start,
+        _ when start + length > offset + viewport => start + length - viewport,
+        _ => offset,
+    };
+
+    private float Restrict(float value, ScrollAxes axis) => (_axes & axis) != 0 ? value : (axis == ScrollAxes.Horizontal ? _offset.X : _offset.Y);
+
+    // ---- Events ----
+
+    /// <summary>Allows a zooming subclass to handle wheel zoom input before scrolling.</summary>
+    private protected virtual bool HandleZoomScroll(ScrollEventArgs e) => false;
+
+    /// <summary>Allows a zooming subclass to handle keyboard zoom shortcuts before scroll navigation keys.</summary>
+    private protected virtual bool HandleZoomKey(KeyEventArgs e) => false;
+
+    private void OnScrollEvent(ScrollEventArgs e)
+    {
+        if (HandleZoomScroll(e))
+            return;
+        float dx = e.DeltaX;
+        float dy = e.DeltaY;
+        bool shifted = (e.Modifiers & KeyModifiers.Shift) != 0;
+        if (dx == 0 && dy != 0 && shifted && (_axes & ScrollAxes.Horizontal) != 0 && !e.IsPrecise)
+        {
+            dx = dy;
+            dy = 0;
+        }
+
+        if ((_axes & ScrollAxes.Horizontal) == 0)
+            dx = 0;
+        if ((_axes & ScrollAxes.Vertical) == 0)
+            dy = 0;
+        if (IsRightToLeft)
+            dx = -dx;
+
+        bool gesture = e.Phase != ScrollPhase.None || e.IsMomentum;
+        if (gesture)
+        {
+            if (!e.IsMomentum && e.Phase is ScrollPhase.MayBegin or ScrollPhase.Began)
+                s_latched = null; // A new gesture: whoever moves first takes it.
+
+            Scroller? latched = s_latched;
+            if (latched is not null && latched.IsMounted && latched.IsAncestorOrSelf(e.Target))
+            {
+                if (latched != this)
+                    return; // Let it bubble to the latched container.
+                Apply(dx, dy);
+                e.Handled = true;
+                if (e.Phase == ScrollPhase.Cancelled || (e.IsMomentum && e.Phase == ScrollPhase.Ended))
+                    s_latched = null;
+                return;
+            }
+        }
+
+        if (gesture)
+            StopAnimation(); // Fingers on the trackpad take over from a glide.
+        bool smooth = !e.IsPrecise && !gesture;
+        if (smooth)
+        {
+            // Wheel notches glide; they add up with the distance still to go, so the edge test includes it.
+            Vector4 remaining = Remaining;
+            if (!CanMoveFrom(remaining, dx, dy))
+                return;
+            AnimateWheel(dx, dy);
+            e.Handled = true;
+            return;
+        }
+
+        if (!CanMove(dx, dy))
+            return;
+        if (gesture && e.Phase != ScrollPhase.MayBegin)
+            s_latched = this;
+        Apply(dx, dy);
+        e.Handled = true;
+    }
+
+    /// <summary>Whether a wheel delta can move the container, counting what a glide in progress has still to move.</summary>
+    private bool CanMoveFrom(Vector4 remaining, float dx, float dy)
+    {
+        if (remaining.X == 0 && remaining.Y == 0)
+            return CanMove(dx, dy);
+
+        // Moving with the glide: possible if the glide's end is short of the edge, which only a container that knows
+        // its extents can tell; a lazy list keeps gliding and stops at the edge.
+        bool sameX = dx == 0 || MathF.Sign(dx) == MathF.Sign(remaining.X) || remaining.X == 0;
+        bool sameY = dy == 0 || MathF.Sign(dy) == MathF.Sign(remaining.Y) || remaining.Y == 0;
+        if (!sameX || !sameY)
+            return true; // Reversing a glide always moves.
+        Point max = MaxScrollOffsetUntracked;
+        float endX = _offset.X + remaining.X;
+        float endY = _offset.Y + remaining.Y;
+        return (dx != 0 && (dx > 0 ? endX < max.X - 0.01f : endX > 0.01f)) || (dy != 0 && (dy > 0 ? endY < max.Y - 0.01f : endY > 0.01f)) ||
+               !KnowsExtents;
+    }
+
+    /// <summary>Whether the content size is exact, so that a glide's end can be tested against the edges; not for a lazy list.</summary>
+    private protected virtual bool KnowsExtents => true;
+
+    private Point MaxScrollOffsetUntracked => new(MathF.Max(0, _content.Width - _viewport.Width), MathF.Max(0, _content.Height - _viewport.Height));
+
+    private void OnKeyEvent(KeyEventArgs e)
+    {
+        if (HandleZoomKey(e))
+            return;
+        if ((e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
+            return;
+
+        bool vertical = (_axes & ScrollAxes.Vertical) != 0;
+        bool rtl = IsRightToLeft;
+        float page = (vertical ? _viewport.Height : _viewport.Width) * PageFraction;
+        float dx = 0;
+        float dy = 0;
+        Key key = e.Key;
+        switch (key.Named)
+        {
+            case NamedKey.ArrowDown:
+                dy = LineStep;
+                break;
+            case NamedKey.ArrowUp:
+                dy = -LineStep;
+                break;
+            case NamedKey.ArrowRight:
+                dx = rtl ? -LineStep : LineStep;
+                break;
+            case NamedKey.ArrowLeft:
+                dx = rtl ? LineStep : -LineStep;
+                break;
+            case NamedKey.PageDown:
+                Along(vertical, page, ref dx, ref dy);
+                break;
+            case NamedKey.PageUp:
+                Along(vertical, -page, ref dx, ref dy);
+                break;
+            case NamedKey.Home:
+            case NamedKey.End:
+            {
+                bool end = key.Named == NamedKey.End;
+                if (!CanScroll(vertical, end))
+                    return;
+                if (vertical)
+                    ScrollTo(_offset.X, end ? float.PositiveInfinity : 0);
+                else
+                    ScrollTo(end ? float.PositiveInfinity : 0, _offset.Y);
+                e.Handled = true;
+                return;
+            }
+
+            default:
+                if (key == Key.Space)
+                {
+                    Along(vertical, (e.Modifiers & KeyModifiers.Shift) != 0 ? -page : page, ref dx, ref dy);
+                    break;
+                }
+
+                return;
+        }
+
+        if ((_axes & ScrollAxes.Horizontal) == 0)
+            dx = 0;
+        if ((_axes & ScrollAxes.Vertical) == 0)
+            dy = 0;
+        if (!CanMove(dx, dy))
+            return;
+        Apply(dx, dy);
+        e.Handled = true;
+    }
+
+    private static void Along(bool vertical, float amount, ref float dx, ref float dy)
+    {
+        if (vertical)
+            dy = amount;
+        else
+            dx = amount;
+    }
+
+    private bool CanMove(float dx, float dy) =>
+        (dx != 0 && CanScroll(vertical: false, dx > 0)) || (dy != 0 && CanScroll(vertical: true, dy > 0));
+
+    private void Apply(float dx, float dy)
+    {
+        StopAnimation();
+        if (dx != 0 || dy != 0)
+            ScrollByCore(dx, dy);
+    }
+
+    /// <summary>Forgets a latched gesture; for tests.</summary>
+    internal static void ResetLatch() => s_latched = null;
+}

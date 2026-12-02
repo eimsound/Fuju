@@ -1,0 +1,20 @@
+<Project Sdk="MSTest.Sdk">
+
+  <PropertyGroup>
+    <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
+    <PublishAot>true</PublishAot>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
+    <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+  </ItemGroup>
+
+  <!-- What the Fuju.Testing package's buildTransitive/Fuju.Testing.props does for its users. -->
+  <Import Project="../../src/Fuju.Testing/build/Fuju.Testing.props" />
+
+  <!-- Published for linux-x64: the message for a processor without the instruction-set baseline, as applications have. -->
+  <Import Project="../../src/Fuju.Linux/build/InstructionSetMessage.targets" />
+
+</Project>

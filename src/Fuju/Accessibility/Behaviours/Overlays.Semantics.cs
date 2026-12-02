@@ -1,0 +1,146 @@
+using Fuju.Accessibility;
+
+namespace Fuju;
+
+// The overlay controls' semantics: what their behaviours tell
+// assistive technologies. A popup's content is exposed where its node is attached (see SemanticTree.Collect), so a
+// menu, a drop-down or a flyout appears under the control that opened it.
+
+public sealed partial class FlyoutBehaviour : ISemanticBehaviour
+{
+    // The target expands its flyout: ExpandCollapse while it can open, expanded while open.
+    void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
+    {
+        bool open = IsOpen;
+        semantics.Expanded(open).HasPopup(PopupKind.Dialog).Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
+        if (open && Popup.Popup is { IsClosed: false, Root: { } root })
+            semantics.Controls(root);
+    }
+
+    bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)
+    {
+        switch (request.Action)
+        {
+            case SemanticAction.Expand:
+                Open();
+                return true;
+            case SemanticAction.Collapse:
+                Close();
+                return true;
+            default:
+                return false;
+        }
+    }
+}
+
+public sealed partial class ToolTipBehaviour : ISemanticBehaviour
+{
+    // The owner's help text is the tooltip's: described while it shows (its content exists only then).
+    void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
+    {
+        if (IsOpen && Popup.Popup is { IsClosed: false, Root: { } root })
+        {
+            semantics.Actions(SemanticActions.HideTooltip);
+            if (SemanticTree.PlainText(root) is { } text)
+                semantics.Description(text);
+        }
+    }
+
+    bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)
+    {
+        if (request.Action != SemanticAction.HideTooltip)
+            return false;
+        Close();
+        return true;
+    }
+}
+
+public sealed partial class MenuBehaviour : ISemanticBehaviour
+{
+    // The target of a menu (or a context menu): it has a menu, expanded while open; ShowContextMenu opens it.
+    void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
+    {
+        bool open = IsOpen;
+        semantics.HasPopup(PopupKind.Menu).Expanded(open).Actions(SemanticActions.ShowContextMenu | (open ? SemanticActions.Collapse : SemanticActions.Expand));
+    }
+
+    bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)
+    {
+        switch (request.Action)
+        {
+            case SemanticAction.Expand or SemanticAction.ShowContextMenu:
+                Open();
+                return true;
+            case SemanticAction.Collapse:
+                Close();
+                return true;
+            default:
+                return false;
+        }
+    }
+}
+
+internal sealed partial class MenuLevel : ISemanticBehaviour
+{
+    // A menu's (or a submenu's) popup root.
+    void ISemanticBehaviour.Describe(SemanticsBuilder semantics) => semantics.Role(SemanticRole.Menu).Orientation(Orientation.Vertical);
+
+    bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
+}
+
+public abstract partial class MenuEntry : ISemanticBehaviour
+{
+    // An entry of a menu: a command, a check item (Toggle), a radio item (SelectionItem), a submenu, or a separator.
+    // Invoking clicks the entry's row, the path the pointer takes; a submenu expands and collapses its popup.
+    void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
+    {
+        switch (this)
+        {
+            case MenuSeparatorEntry:
+                semantics.Role(SemanticRole.Splitter).Orientation(Orientation.Horizontal);
+                return;
+            case ToggleMenuItemEntry toggle:
+                semantics.Role(SemanticRole.MenuItemCheckBox).Toggled(toggle.IsChecked());
+                break;
+            case RadioMenuItemEntry radio:
+                semantics.Role(SemanticRole.MenuItemRadio).Toggled(radio.IsSelected());
+                break;
+            case SubMenuEntry:
+                semantics.Role(SemanticRole.MenuItem).HasPopup(PopupKind.Menu);
+                if (PopupNode.FindAttached<MenuLevel.SubMenu>(semantics.Node) is { } subMenu)
+                {
+                    bool open = subMenu.IsOpen;
+                    semantics.Expanded(open).Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
+                    if (open && subMenu.Popup.Popup is { IsClosed: false, Root: { } root })
+                        semantics.Controls(root);
+                }
+
+                break;
+            default:
+                semantics.Role(SemanticRole.MenuItem);
+                break;
+        }
+
+        semantics.Name(Text);
+        if (Accelerator is { } accelerator)
+            semantics.KeyboardShortcut(accelerator);
+    }
+
+    bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)
+    {
+        if (this is SubMenuEntry && PopupNode.FindAttached<MenuLevel.SubMenu>(node) is { } subMenu)
+        {
+            switch (request.Action)
+            {
+                case SemanticAction.Expand:
+                    subMenu.Open();
+                    return true;
+                case SemanticAction.Collapse:
+                    subMenu.Close();
+                    return true;
+            }
+        }
+
+        return false;
+    }
+}

@@ -1,0 +1,56 @@
+<Project>
+
+  <!--
+    Imported by executables that use Fuju.Apple. Makes every native import of the assembly bind
+    directly at link time under Native AOT. Without this the imports bind lazily, which works but
+    pulls the runtime's library-loading and reflection code into the binary.
+    The Include values must match the constants in Interop/Libraries.cs exactly.
+  -->
+  <ItemGroup>
+    <DirectPInvoke Include="/usr/lib/libSystem.B.dylib" />
+    <DirectPInvoke Include="/usr/lib/libobjc.A.dylib" />
+    <DirectPInvoke Include="/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" />
+    <DirectPInvoke Include="/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" />
+    <DirectPInvoke Include="/System/Library/Frameworks/CoreText.framework/CoreText" />
+    <DirectPInvoke Include="/System/Library/Frameworks/Foundation.framework/Foundation" />
+    <DirectPInvoke Include="/System/Library/Frameworks/AppKit.framework/AppKit" />
+    <DirectPInvoke Include="/System/Library/Frameworks/Metal.framework/Metal" />
+    <DirectPInvoke Include="/System/Library/Frameworks/QuartzCore.framework/QuartzCore" />
+    <DirectPInvoke Include="/System/Library/Frameworks/ImageIO.framework/ImageIO" />
+    <!-- AccessKit's macOS adapter, in Fuju's native library (Fuju.Native.targets links it); only with accessibility. -->
+    <DirectPInvoke Include="fuju_native" />
+
+    <LinkerArg Include="-framework CoreFoundation" />
+    <LinkerArg Include="-framework CoreGraphics" />
+    <LinkerArg Include="-framework CoreText" />
+    <LinkerArg Include="-framework Foundation" />
+    <LinkerArg Include="-framework AppKit" />
+    <LinkerArg Include="-framework Metal" />
+    <LinkerArg Include="-framework QuartzCore" />
+    <LinkerArg Include="-framework ImageIO" />
+
+    <!--
+      The .NET link line names libraries for runtime features this assembly never uses (the Swift runtime,
+      ICU, CryptoKit, Network, Security, GSS); without this they become load commands that dyld resolves at
+      every launch. Libraries nothing binds to are dropped. That includes AppKit, whose classes are only
+      looked up by name: Interop/UIFramework.cs loads it explicitly before anything needs it.
+    -->
+    <LinkerArg Include="-Wl,-dead_strip_dylibs" />
+  </ItemGroup>
+
+  <!--
+    The name the application declared (FujuAppName), compiled into the executable as a runtime configuration option, for
+    the application menu's items (MacApplication.ApplicationName) when the program does not run from a bundle, whose
+    own name comes first. Without it the menu shows the executable's name.
+  -->
+  <ItemGroup Condition="'$(FujuAppName)' != ''">
+    <RuntimeHostConfigurationOption Include="Fuju.Apple.AppName" Value="$(FujuAppName)" />
+  </ItemGroup>
+
+  <!-- dotnet publish -p:FujuPackage=true: the .app bundle. -->
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Apple.Packaging.targets" />
+
+  <!-- The core's switches and the native library, which holds AccessKit's adapter (Fuju.targets says when it is linked); a package gets them from the Fuju package. -->
+  <Import Project="$(MSBuildThisFileDirectory)../../Fuju/build/Fuju.targets" Condition="'$(_FujuRepositoryBuild)' == 'true' and '$(_FujuCoreTargetsImported)' != 'true'" />
+
+</Project>

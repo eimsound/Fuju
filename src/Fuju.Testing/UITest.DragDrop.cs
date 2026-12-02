@@ -1,0 +1,124 @@
+using Fuju.Platform;
+
+namespace Fuju.Testing;
+
+/// <summary>Drag and drop and file dialogs by intent.</summary>
+public sealed partial class UITest
+{
+    private const DragEffects AllEffects = DragEffects.Copy | DragEffects.Move | DragEffects.Link;
+
+    /// <summary>
+    /// Drags a drag source (<c>.DragSource(...)</c>) onto a node of the window, as a user does: presses on the source,
+    /// moves past the drag threshold, which starts the system drag, then carries the drag to the target's centre and
+    /// drops it there, and tells the source what the drop did. Runs until idle after each step.
+    /// </summary>
+    /// <param name="source">The node to drag; its centre is pressed.</param>
+    /// <param name="target">The node to drop on; the drop goes to the drop target the core finds there.</param>
+    /// <param name="modifiers">The modifier keys held while dragging (they choose copy or move, as on the systems).</param>
+    /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
+    /// <exception cref="UITestException">The press did not start a drag, or a node is not where a user could reach it.</exception>
+    public DragEffects DragAndDrop(Node source, Node target, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        Point start = ReachableCenter(source);
+        Window.Move(start);
+        Window.Down(start);
+        RunUntilIdle();
+        Window.Move(new Point(start.X + Window.DragThreshold + 1, start.Y));
+        RunUntilIdle();
+        if (Window.ActiveDrag is not { } drag)
+            throw new UITestException("The press on the node did not start a drag: is it a drag source, and did its start function return content?");
+
+        DragEffects effect = DragEffects.None;
+        try
+        {
+            Point end = ReachableCenter(target);
+            if (Window.DropEvents is not null)
+            {
+                var data = new TestDragData(drag);
+                Window.DragEnter(data, end, drag.AllowedEffects, modifiers);
+                RunUntilIdle();
+                effect = Window.DropAt(end, drag.AllowedEffects, modifiers);
+            }
+        }
+        finally
+        {
+            if (Window.ActiveDrag == drag)
+                Window.EndDrag(effect);
+            RunUntilIdle();
+        }
+
+        return effect;
+    }
+
+    /// <summary>Drops files from another application (a file manager) onto a node, then runs until idle.</summary>
+    /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
+    public DragEffects DropFiles(Node target, params string[] paths) => Drop(target, TestDragData.FromFiles(paths));
+
+    /// <summary>Drops text from another application onto a node, then runs until idle.</summary>
+    /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
+    public DragEffects DropText(Node target, string text) => Drop(target, TestDragData.FromText(text));
+
+    /// <summary>
+    /// Drags data from another application into the window, over a node's centre, and drops it there, then runs until
+    /// idle.
+    /// </summary>
+    /// <param name="target">The node to drop on; the drop goes to the drop target the core finds there.</param>
+    /// <param name="data">What is dragged.</param>
+    /// <param name="allowed">The effects the other application allows.</param>
+    /// <param name="modifiers">The modifier keys held.</param>
+    /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
+    public DragEffects Drop(Node target, TestDragData data, DragEffects allowed = AllEffects, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        Point point = ReachableCenter(target);
+        if (Window.DropEvents is null)
+            return DragEffects.None; // No drop target has mounted: the system would not offer the drag to the window.
+        Window.DragEnter(data, point, allowed, modifiers);
+        RunUntilIdle();
+        DragEffects effect = Window.DropAt(point, allowed, modifiers);
+        RunUntilIdle();
+        return effect;
+    }
+
+    /// <summary>The oldest file dialog that is up in any window of the platform, or <see langword="null"/>.</summary>
+    public TestFileDialog? OpenFileDialog
+    {
+        get
+        {
+            RunUntilIdle();
+            foreach (TestWindow window in Platform.Windows)
+            {
+                foreach (TestFileDialog dialog in window.FileDialogs)
+                {
+                    if (dialog.IsOpen)
+                        return dialog;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>Answers the file dialog that is up (the oldest, if several) as the user would, by choosing these paths, then runs until idle.</summary>
+    /// <returns>The dialog, for checking what the application asked for.</returns>
+    /// <exception cref="UITestException">No file dialog is up.</exception>
+    public TestFileDialog AnswerFileDialog(params string[] paths)
+    {
+        TestFileDialog dialog = OpenFileDialog ?? throw new UITestException("No file dialog is up.");
+        dialog.Choose(paths);
+        RunUntilIdle();
+        return dialog;
+    }
+
+    /// <summary>Cancels the file dialog that is up (the oldest, if several) as the user would, then runs until idle.</summary>
+    /// <returns>The dialog, for checking what the application asked for.</returns>
+    /// <exception cref="UITestException">No file dialog is up.</exception>
+    public TestFileDialog CancelFileDialog()
+    {
+        TestFileDialog dialog = OpenFileDialog ?? throw new UITestException("No file dialog is up.");
+        dialog.Cancel();
+        RunUntilIdle();
+        return dialog;
+    }
+}

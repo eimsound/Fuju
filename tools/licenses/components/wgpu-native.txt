@@ -1,0 +1,7 @@
+Name: wgpu-native
+Version: v29.0.1.1 (commit 6aed50955d934ac36049ba8d002034841633ae02)
+License: MIT OR Apache-2.0
+Source: https://github.com/gfx-rs/wgpu-native
+Section: native
+Crates: wgpu-native 0.0.0
+Notice: native/include/wgpu/LICENSE

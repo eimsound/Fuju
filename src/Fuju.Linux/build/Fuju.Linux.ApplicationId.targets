@@ -1,0 +1,51 @@
+<Project>
+
+  <!--
+    The application id on Linux (imported by Fuju.Linux.targets): a reverse-DNS name such as org.example.Notes that
+    names the desktop entry (<id>.desktop), the icon, the AppStream metainfo (<id>.metainfo.xml) and the Flatpak, and
+    that the program's windows report (Wayland's xdg_toplevel app_id and X11's WM_CLASS), so that desktops match the
+    windows to the entry. It reaches the program as the runtime configuration option Fuju.Linux.ApplicationId, which
+    Native AOT compiles into the executable (Fuju.Linux's DesktopApplicationId reads it once).
+
+      FujuApplicationId    the id. Default: FujuBundleIdentifier (macOS's CFBundleIdentifier) made valid here: '-' in
+                           any element but the last becomes '_', an element that starts with a digit gets a leading
+                           '_', other characters become '_'. Without either: com.example.<AssemblyName>, made valid
+                           the same way. Set it (or FujuBundleIdentifier): it is the application's identity on
+                           Flathub and in the desktop's settings.
+
+    The id must follow Flatpak's rules for application names (flatpak_is_valid_name), which also make it a valid D-Bus
+    name and a valid AppStream component id: three or more elements separated by '.', each of ASCII letters, digits
+    and '_', not starting with a digit; '-' allowed only in the last element; at most 255 characters. A build with
+    another id stops with an error. (AppStream additionally recommends lower case and no '-'; not enforced.)
+  -->
+
+  <PropertyGroup>
+    <_FujuLinuxApplicationIdGiven Condition="'$(FujuApplicationId)' != ''">true</_FujuLinuxApplicationIdGiven>
+    <_FujuLinuxApplicationIdSource Condition="'$(FujuApplicationId)' == '' and '$(FujuBundleIdentifier)' != ''">$(FujuBundleIdentifier)</_FujuLinuxApplicationIdSource>
+    <_FujuLinuxApplicationIdName>$(AssemblyName)</_FujuLinuxApplicationIdName>
+    <_FujuLinuxApplicationIdName Condition="'$(_FujuLinuxApplicationIdName)' == ''">$(MSBuildProjectName)</_FujuLinuxApplicationIdName>
+    <_FujuLinuxApplicationIdSource Condition="'$(FujuApplicationId)' == '' and '$(_FujuLinuxApplicationIdSource)' == ''">com.example.$(_FujuLinuxApplicationIdName)</_FujuLinuxApplicationIdSource>
+    <!-- Derived ids are made valid: other characters to '_', '-' before the last '.' to '_', '_' before a leading digit. -->
+    <_FujuLinuxApplicationIdSource Condition="'$(_FujuLinuxApplicationIdSource)' != ''">$([System.Text.RegularExpressions.Regex]::Replace('$(_FujuLinuxApplicationIdSource)', '[^A-Za-z0-9_.-]', '_'))</_FujuLinuxApplicationIdSource>
+    <_FujuLinuxApplicationIdSource Condition="'$(_FujuLinuxApplicationIdSource)' != ''">$([System.Text.RegularExpressions.Regex]::Replace('$(_FujuLinuxApplicationIdSource)', '-(?=.*\.)', '_'))</_FujuLinuxApplicationIdSource>
+    <_FujuLinuxApplicationIdSource Condition="'$(_FujuLinuxApplicationIdSource)' != ''">$([System.Text.RegularExpressions.Regex]::Replace('$(_FujuLinuxApplicationIdSource)', '(^|\.)([0-9])', '$1_$2'))</_FujuLinuxApplicationIdSource>
+    <FujuApplicationId Condition="'$(FujuApplicationId)' == ''">$(_FujuLinuxApplicationIdSource)</FujuApplicationId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Fuju.Linux.ApplicationId" Value="$(FujuApplicationId)" />
+  </ItemGroup>
+
+  <!-- Before anything is built, so that a wrong id stops the first build, not only packaging. -->
+  <Target Name="FujuCheckApplicationId" BeforeTargets="PrepareForBuild;FujuPackagePrepare">
+    <PropertyGroup>
+      <_FujuLinuxApplicationIdValid Condition="$(FujuApplicationId.Length) &lt;= 255 and $([System.Text.RegularExpressions.Regex]::IsMatch('$(FujuApplicationId)', '^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\.[A-Za-z_-][A-Za-z0-9_-]*$'))">true</_FujuLinuxApplicationIdValid>
+      <_FujuLinuxApplicationIdOrigin Condition="'$(_FujuLinuxApplicationIdGiven)' == 'true'">FujuApplicationId</_FujuLinuxApplicationIdOrigin>
+      <_FujuLinuxApplicationIdOrigin Condition="'$(_FujuLinuxApplicationIdGiven)' != 'true' and '$(FujuBundleIdentifier)' != ''">FujuApplicationId (from FujuBundleIdentifier '$(FujuBundleIdentifier)')</_FujuLinuxApplicationIdOrigin>
+      <_FujuLinuxApplicationIdOrigin Condition="'$(_FujuLinuxApplicationIdOrigin)' == ''">FujuApplicationId (from the assembly name)</_FujuLinuxApplicationIdOrigin>
+    </PropertyGroup>
+    <Error Condition="'$(_FujuLinuxApplicationIdValid)' != 'true'"
+           Text="$(_FujuLinuxApplicationIdOrigin) is '$(FujuApplicationId)', which is not a valid application id: give a reverse-DNS name of three or more elements separated by '.' (such as org.example.Notes), each of ASCII letters, digits and '_' and not starting with a digit, with '-' only in the last element, at most 255 characters (Flatpak's rules, which also make it a D-Bus and AppStream id). Set FujuApplicationId." />
+  </Target>
+
+</Project>

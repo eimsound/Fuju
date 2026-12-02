@@ -1,0 +1,9 @@
+Name: accesskit-c
+Version: 0.23.2 (commit 99023c87eca49531a8e1efc4657e35779257a463)
+License: MIT OR Apache-2.0
+Source: https://github.com/AccessKit/accesskit-c
+Section: native
+Crates: accesskit-c 0.23.2
+Notice: native/include/accesskit/LICENSE
+
+Copyright 2023 The AccessKit Authors.

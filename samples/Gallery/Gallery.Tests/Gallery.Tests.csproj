@@ -1,0 +1,39 @@
+<Project Sdk="MSTest.Sdk">
+
+  <!--
+    The gallery's end-to-end tests, made as the template makes an application's tests: Fuju.Testing mounts the gallery
+    without opening a window, so they run anywhere: dotnet test, or inside a Native AOT test executable
+    (dotnet publish -c Release, then run it). In this repository Fuju.Testing is a project reference and its
+    package's props are imported by path.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- No background GC: it retires the thread's allocation buffer and the allocation tests would count its rest. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- Fuju's native library, for SVG and, through NativeImageDecoder, the image decoders the tests decode with: on
+         macOS its "images" variant, which adds the decoders the Linux library has (see tests/Fuju.Native.Tests). -->
+    <FujuNativeRequired>true</FujuNativeRequired>
+    <FujuNativeVariant Condition="$([MSBuild]::IsOSPlatform('OSX'))">images</FujuNativeVariant>
+    <DefineConstants Condition="!$([MSBuild]::IsOSPlatform('Windows'))">$(DefineConstants);FUJU_NATIVE_IMAGE_DECODERS</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Gallery/Gallery.csproj" />
+    <ProjectReference Include="../../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <ProjectReference Include="../../../src/Fuju.Testing/Fuju.Testing.csproj" />
+    <Using Include="Fuju" />
+  </ItemGroup>
+
+  <!-- What the Fuju.Testing package's buildTransitive/Fuju.Testing.props does for its users. -->
+  <Import Project="../../../src/Fuju.Testing/build/Fuju.Testing.props" />
+
+  <!-- The core's build file, which links the native library into the test process (as the application's does). -->
+  <Import Project="../../../src/Fuju/build/Fuju.targets" />
+
+</Project>

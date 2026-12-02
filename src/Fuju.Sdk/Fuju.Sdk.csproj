@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Fuju.Sdk, the MSBuild project SDK of Fuju applications: <Project Sdk="Fuju.Sdk/0.1.0">. It is
+    Microsoft.NET.Sdk with what a Fuju application needs:
+
+      - the properties of a Native AOT windowed application (Sdk/Sdk.props), each overridable in the project;
+      - a package reference to Fuju and to exactly one platform package, chosen by the rule the [Main] generator
+        uses (Sdk/Fuju.Platform.Selection.targets): FujuPlatform, else the runtime identifier, else the build
+        machine. A package's own build files cannot do this, because NuGet imports them only after restore; an
+        SDK is evaluated before restore, so restore sees the reference the build will use.
+
+    The package holds those files only. Its version is the framework version it references
+    (Sdk/Fuju.Sdk.Version.props, written when packing); FujuVersion overrides it.
+  -->
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageType>MSBuildSdk</PackageType>
+    <Description>The MSBuild project SDK of Fuju applications (Project Sdk="Fuju.Sdk"): Microsoft.NET.Sdk with Native AOT, trimming, invariant globalization and a windowed output type set, a reference to Fuju and to the one platform package the build targets (macOS, Windows or Linux; the web as it arrives), and packaging with dotnet publish -p:FujuPackage=true.</Description>
+    <PackageTags>fuju;msbuild-sdk;native-aot</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <IncludeSymbols>false</IncludeSymbols>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <FujuGenerators>false</FujuGenerators>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="Sdk/Sdk.props;Sdk/Sdk.targets;Sdk/Fuju.Platform.Selection.targets" Pack="true" PackagePath="Sdk/" />
+  </ItemGroup>
+
+  <Target Name="FujuWriteSdkVersion" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <_FujuSdkVersionFile>$(IntermediateOutputPath)Fuju.Sdk.Version.props</_FujuSdkVersionFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_FujuSdkVersionFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="&lt;Project&gt;;  &lt;!-- Written when Fuju.Sdk was packed: the framework version it references. --&gt;;  &lt;PropertyGroup&gt;;    &lt;FujuVersion Condition=&quot;'%24(FujuVersion)' == ''&quot;&gt;$(PackageVersion)&lt;/FujuVersion&gt;;  &lt;/PropertyGroup&gt;;&lt;/Project&gt;" />
+    <ItemGroup>
+      <None Include="$(_FujuSdkVersionFile)" Pack="true" PackagePath="Sdk/" />
+      <FileWrites Include="$(_FujuSdkVersionFile)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

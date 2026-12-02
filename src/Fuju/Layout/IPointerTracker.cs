@@ -1,0 +1,78 @@
+namespace Fuju;
+
+/// <summary>
+/// Something that follows the pointer while it holds a primary press that started on its node: a scroll
+/// bar's thumb, or the drag behaviour (<c>.Draggable(...)</c>). The window calls it after its own press,
+/// hover and focus handling, with positions in logical window coordinates.
+/// </summary>
+/// <remarks>
+/// A node is tracked if it implements the interface itself (the scroll bars) or carries a tracker in its
+/// interaction data (the behaviours); the nearest such node at or above the one pressed receives the press.
+/// </remarks>
+internal interface IPointerTracker
+{
+    /// <summary>Whether the node follows the pointer now; one that does not is passed over by <see cref="PointerTracking.Find"/>.</summary>
+    bool TracksPointer => true;
+
+    /// <summary>The primary button went down over the node.</summary>
+    void PointerPressed(Point position);
+
+    /// <summary>
+    /// The primary button went down over the node, with the whole event: its click count (for double and triple
+    /// clicks) and modifiers. The default passes the position on.
+    /// </summary>
+    void PointerPressed(in Platform.PointerEvent pointerEvent) => PointerPressed(pointerEvent.Position);
+
+    /// <summary>The pointer moved while the press lasts, wherever it is.</summary>
+    void PointerMoved(Point position);
+
+    /// <summary>The primary button was released.</summary>
+    /// <returns>
+    /// Whether the press became something other than a click (a drag): then the release clicks nothing.
+    /// </returns>
+    bool PointerReleased(Point position);
+
+    /// <summary>The press was cancelled by the platform or the node left the tree.</summary>
+    void PointerCancelled();
+}
+
+/// <summary>Helpers for <see cref="IPointerTracker"/>.</summary>
+internal static class PointerTracking
+{
+    /// <summary>The nearest node at or above <paramref name="hit"/> that tracks the pointer, if any, and its tracker.</summary>
+    public static IPointerTracker? Find(Node? hit, out Node? owner)
+    {
+        for (Node? node = hit; node is not null; node = node.Parent)
+        {
+            if (node is IPointerTracker { TracksPointer: true } tracker)
+            {
+                owner = node;
+                return tracker;
+            }
+
+            if (node.InteractionState?.Tracker is { } attached)
+            {
+                // A behaviour ignores presses while its node or an ancestor is disabled, as clicks do.
+                owner = node;
+                return node.IsEffectivelyEnabled ? attached : null;
+            }
+        }
+
+        owner = null;
+        return null;
+    }
+
+    /// <summary>A point in logical window coordinates relative to a node's top-left corner, as of the last layout.</summary>
+    public static Point ToLocal(Node node, Point window)
+    {
+        float x = window.X;
+        float y = window.Y;
+        for (Node? n = node; n is not null; n = n.Parent)
+        {
+            x -= n.Position.X;
+            y -= n.Position.Y;
+        }
+
+        return new Point(x, y);
+    }
+}

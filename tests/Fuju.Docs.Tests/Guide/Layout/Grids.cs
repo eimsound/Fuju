@@ -1,0 +1,35 @@
+using Fuju;
+using static Fuju.UI;
+
+namespace LayoutGuide;
+
+public static class Grids
+{
+    // snippet: tracks
+    public static Node Columns() =>
+        Grid(columns: [Auto, Star, 2 * Star, 120],
+            Text("Name").TestId("auto"),
+            Stack().TestId("star"),
+            Stack().TestId("two-stars"),
+            Stack().TestId("fixed")
+        ).Width(600);
+    // endsnippet: tracks
+
+    // snippet: cells
+    public static Node Settings() =>
+        Grid(columns: [Auto, Star],
+            Text("Settings").FontSize(20).Cell(0, 0).Span(columns: 2).TestId("title"),
+            Text("Name").Cell(0, 1),
+            Stack().Height(32).Cell(1, 1).TestId("name-field"),
+            Text("E-mail address").Cell(0, 2),
+            Stack().Height(32).Cell(1, 2).TestId("mail-field")
+        ).Gap(columns: 12, rows: 8).AlignItems(Align.Start, Align.Center);
+    // endsnippet: cells
+
+    // snippet: wrap
+    public static Node Tags(string[] tags) =>
+        Wrap(
+            For(() => tags, tag => tag, tag => Stack(Text(tag)).Padding(8, 2))
+        ).Gap(items: 8, lines: 4).Width(200);
+    // endsnippet: wrap
+}

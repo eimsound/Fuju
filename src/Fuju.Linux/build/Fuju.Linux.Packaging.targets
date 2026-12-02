@@ -1,0 +1,203 @@
+<Project>
+
+  <!--
+    Packages a published Linux application (dotnet publish -c Release -p:FujuPackage=true; see Fuju/build/Fuju.targets)
+    as a tree in the layout of an installation prefix, a tarball of that tree, and a Flatpak manifest that installs it:
+
+      <FujuPackageDir>/<FujuAppName>-<version>-<rid>/                       the tree:
+          bin/<executable>                                                  the published Native AOT executable
+          share/applications/<id>.desktop                                   its desktop entry
+          share/metainfo/<id>.metainfo.xml                                  its AppStream metainfo (software centres)
+          share/icons/hicolor/<n>x<n>/apps/<id>.png                         its icon, n = 16, 24, 32, 48, 64, 128, 256, 512
+          share/icons/hicolor/scalable/apps/<id>.svg                        and the SVG, where the icon is one
+      <FujuPackageDir>/<FujuAppName>-<version>-<rid>.tar.gz                 the tree's contents (FujuLinuxArchive=tar.gz, the default)
+      <FujuPackageDir>/<id>.json                                            the Flatpak manifest (FujuFlatpak=true, the default)
+
+    The tarball unpacks into a prefix: tar -xzf <file> -C ~/.local installs the application for one user (the desktop
+    finds ~/.local/share/applications and ~/.local/share/icons; ~/.local/bin must be on PATH, as it is on current
+    distributions), -C /usr/local for every user. The desktop entry names the executable without a directory, so the
+    tree is not tied to where it is unpacked.
+
+    <id> is FujuApplicationId (Fuju.Linux.ApplicationId.targets: reverse DNS, by default from FujuBundleIdentifier),
+    which the program's windows also report (Wayland's app_id, X11's WM_CLASS); the desktop entry's StartupWMClass is
+    it too, so shells match the windows to the entry and its icon.
+
+    The Flatpak manifest builds the application on the freedesktop runtime from the tarball beside it (or the tree, with
+    FujuLinuxArchive=none); see flatpak-builder(1). The executable is the published one, so no SDK extension is needed.
+    Its finish-args are what a Fuju window needs: Wayland with X11 as the fallback (socket=wayland,
+    socket=fallback-x11, share=ipc), the GPU (device=dri), and talk-name=org.a11y.Bus, through which the platform asks
+    whether assistive technologies are on (Flatpak proxies the accessibility bus itself and sets AT_SPI_BUS_ADDRESS,
+    but its filtered session bus does not let the application reach org.a11y.Bus otherwise). The desktop portal (file
+    dialogs, settings) needs no permission. To publish on Flathub, the archive's "path" must become a "url".
+
+    The icon is FujuIcon: a square PNG (the 1024 x 1024 one macOS takes is right), resized to every size no larger
+    than itself, or an SVG, installed as the scalable icon and, where rsvg-convert (librsvg) is installed, rendered to
+    the PNG sizes as well. Without FujuIcon, Fuju's default icon (Fuju.Linux.DefaultIcon.svg, with its rendering
+    Fuju.Linux.DefaultIcon.png). The resizing, the desktop entry, the metainfo and the manifest are written by the
+    tasks in Fuju.Linux.Packaging.cs, which MSBuild compiles itself.
+
+    Properties (besides the common ones and FujuApplicationId):
+      FujuAppSummary       one line for software centres (AppStream summary, the desktop entry's Comment); default:
+                           $(Description) where the project sets it, else "An application made with Fuju"
+      FujuAppDescription   the long description: plain text, paragraphs separated by blank lines; default: the summary
+      FujuAppLicense       the application's licence, an SPDX expression (AppStream project_license); default:
+                           $(PackageLicenseExpression), else none
+      FujuMetainfoLicense  the licence of the metainfo file itself (AppStream metadata_license); default: CC0-1.0
+      FujuAppDeveloper     the developer's name; default: $(Company), else $(Authors) (where either is not just the
+                           assembly name, which the SDK puts there), else none
+      FujuAppDeveloperId   the developer's reverse-DNS id; default: FujuApplicationId without its last element
+      FujuAppUrl           the homepage; default: $(PackageProjectUrl), else none
+      FujuAppReleaseDate   the date of the release FujuAppVersion (YYYY-MM-DD); default: the date of SOURCE_DATE_EPOCH
+                           where it is set, else today (UTC)
+      FujuLinuxCategories  the desktop entry's Categories, from the freedesktop menu specification; default: Utility;
+      FujuLinuxKeywords    the desktop entry's Keywords (a;b;c;); default: none
+      FujuDesktopEntry     extra desktop entry lines (MimeType=..., Actions=...): a file whose lines are added to the
+                           [Desktop Entry] group
+      FujuMetainfo         extra metainfo: a file of XML elements (screenshots, branding, keywords, ...) added to the
+                           component
+      FujuLinuxArchive     tar.gz or none
+      FujuFlatpak          false: no Flatpak manifest
+      FujuFlatpakRuntimeVersion  the freedesktop runtime's version; default: 26.08
+      FujuFlatpakFinishArgs      more finish-args, separated by ';', each as flatpak-builder takes it
+
+    The package runs only on Linux, where the executable is published (tar, part of every distribution). Where
+    desktop-file-validate (desktop-file-utils) and appstreamcli (AppStream) are installed, the desktop entry and the
+    metainfo are checked with them: a problem in the desktop entry or an error in the metainfo stops the build, and
+    the metainfo's warnings are printed (without FujuAppUrl, AppStream warns that the homepage is missing; Flathub
+    wants it). FujuLinuxDesktopFiles and FujuLinuxFlatpakManifest
+    write the files without the executable on any system (the tests run them on macOS).
+  -->
+
+  <PropertyGroup>
+    <FujuPackageDependsOn>$(FujuPackageDependsOn);FujuPackageLinux</FujuPackageDependsOn>
+  </PropertyGroup>
+
+  <UsingTask TaskName="FujuLinuxIcons" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task><Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Fuju.Linux.Packaging.cs" /></Task>
+  </UsingTask>
+  <UsingTask TaskName="FujuLinuxDesktopFiles" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task><Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Fuju.Linux.Packaging.cs" /></Task>
+  </UsingTask>
+  <UsingTask TaskName="FujuLinuxFlatpakManifest" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task><Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Fuju.Linux.Packaging.cs" /></Task>
+  </UsingTask>
+
+  <Target Name="FujuPackageLinux" DependsOnTargets="_FujuLinuxPackageHost;_FujuLinuxPackageProperties;_FujuLinuxPackageBinaries;FujuLinuxDesktopFiles;_FujuLinuxPackageArchive;FujuLinuxFlatpakManifest">
+    <ItemGroup>
+      <FujuPackageOutput Include="$(_FujuLinuxTree.TrimEnd('/'))" />
+      <FujuPackageOutput Include="$(_FujuLinuxArchive)" Condition="'$(FujuLinuxArchive)' == 'tar.gz'" />
+      <FujuPackageOutput Include="$(_FujuLinuxManifest)" Condition="'$(FujuFlatpak)' != 'false'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_FujuLinuxPackageHost">
+    <Error Condition="!$([MSBuild]::IsOSPlatform('Linux'))" Text="A Linux package can only be made on Linux, where the executable is published." />
+  </Target>
+
+  <Target Name="_FujuLinuxPackageProperties" DependsOnTargets="FujuPackagePrepare;FujuCheckApplicationId">
+    <PropertyGroup>
+      <FujuLinuxArchive Condition="'$(FujuLinuxArchive)' == ''">tar.gz</FujuLinuxArchive>
+      <FujuLinuxCategories Condition="'$(FujuLinuxCategories)' == ''">Utility;</FujuLinuxCategories>
+      <FujuFlatpakRuntimeVersion Condition="'$(FujuFlatpakRuntimeVersion)' == ''">26.08</FujuFlatpakRuntimeVersion>
+      <_FujuLinuxSummaryGiven Condition="'$(FujuAppSummary)' != '' or ('$(Description)' != '' and '$(Description)' != 'Package Description')">true</_FujuLinuxSummaryGiven>
+      <FujuAppSummary Condition="'$(FujuAppSummary)' == '' and '$(Description)' != 'Package Description'">$(Description)</FujuAppSummary>
+      <FujuAppSummary Condition="'$(FujuAppSummary)' == ''">An application made with Fuju</FujuAppSummary>
+      <FujuAppLicense Condition="'$(FujuAppLicense)' == ''">$(PackageLicenseExpression)</FujuAppLicense>
+      <FujuMetainfoLicense Condition="'$(FujuMetainfoLicense)' == ''">CC0-1.0</FujuMetainfoLicense>
+      <FujuAppDeveloper Condition="'$(FujuAppDeveloper)' == '' and '$(Company)' != '$(AssemblyName)'">$(Company)</FujuAppDeveloper>
+      <FujuAppDeveloper Condition="'$(FujuAppDeveloper)' == '' and '$(Authors)' != '$(AssemblyName)'">$(Authors)</FujuAppDeveloper>
+      <FujuAppDeveloperId Condition="'$(FujuAppDeveloperId)' == ''">$(FujuApplicationId.Substring(0, $(FujuApplicationId.LastIndexOf('.'))))</FujuAppDeveloperId>
+      <FujuAppUrl Condition="'$(FujuAppUrl)' == ''">$(PackageProjectUrl)</FujuAppUrl>
+      <_FujuLinuxExecutable>$(PublishDir)$(TargetName)</_FujuLinuxExecutable>
+      <_FujuLinuxBaseName>$(FujuAppName)-$(FujuAppVersion)-$(RuntimeIdentifier)</_FujuLinuxBaseName>
+      <_FujuLinuxBase>$(FujuPackageDir)$(_FujuLinuxBaseName)</_FujuLinuxBase>
+      <_FujuLinuxTree>$(_FujuLinuxBase)/</_FujuLinuxTree>
+      <_FujuLinuxArchive>$(_FujuLinuxBase).tar.gz</_FujuLinuxArchive>
+      <_FujuLinuxManifest>$(FujuPackageDir)$(FujuApplicationId).json</_FujuLinuxManifest>
+      <_FujuLinuxFlatpakArch Condition="$(RuntimeIdentifier.EndsWith('-arm64'))">aarch64</_FujuLinuxFlatpakArch>
+      <_FujuLinuxFlatpakArch Condition="$(RuntimeIdentifier.EndsWith('-x64'))">x86_64</_FujuLinuxFlatpakArch>
+      <_FujuLinuxIcon>$(FujuIcon)</_FujuLinuxIcon>
+      <_FujuLinuxIcon Condition="'$(_FujuLinuxIcon)' == ''">$(MSBuildThisFileDirectory)Fuju.Linux.DefaultIcon.svg</_FujuLinuxIcon>
+      <_FujuLinuxIconRaster Condition="'$(FujuIcon)' == ''">$(MSBuildThisFileDirectory)Fuju.Linux.DefaultIcon.png</_FujuLinuxIconRaster>
+      <_FujuLinuxIconExtension>$([System.IO.Path]::GetExtension('$(_FujuLinuxIcon)').ToLowerInvariant())</_FujuLinuxIconExtension>
+      <_FujuLinuxIconWork>$(IntermediateOutputPath)fuju-linux-icon/</_FujuLinuxIconWork>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_FujuLinuxIcon)')" Text="FujuPackage: the icon $(_FujuLinuxIcon) does not exist." />
+    <Error Condition="'$(_FujuLinuxIconExtension)' != '.png' and '$(_FujuLinuxIconExtension)' != '.svg'" Text="FujuPackage: on Linux the icon must be a .png or an .svg file (FujuIcon is $(FujuIcon))." />
+    <Error Condition="'$(FujuDesktopEntry)' != '' and !Exists('$(FujuDesktopEntry)')" Text="FujuPackage: the desktop entry lines $(FujuDesktopEntry) do not exist." />
+    <Error Condition="'$(FujuMetainfo)' != '' and !Exists('$(FujuMetainfo)')" Text="FujuPackage: the extra metainfo $(FujuMetainfo) does not exist." />
+    <Error Condition="'$(FujuFlatpak)' != 'false' and '$(_FujuLinuxFlatpakArch)' == ''" Text="FujuPackage: no Flatpak architecture for the runtime identifier '$(RuntimeIdentifier)'; set FujuFlatpak to false." />
+  </Target>
+
+  <Target Name="_FujuLinuxPackageBinaries">
+    <Error Condition="!Exists('$(_FujuLinuxExecutable)')" Text="FujuPackage: the published executable $(_FujuLinuxExecutable) is missing." />
+    <RemoveDir Directories="$(_FujuLinuxTree)" />
+    <MakeDir Directories="$(_FujuLinuxTree)bin" />
+    <Copy SourceFiles="$(_FujuLinuxExecutable)" DestinationFolder="$(_FujuLinuxTree)bin" />
+    <Exec Command="chmod 755 &quot;$(_FujuLinuxTree)bin/$(TargetName)&quot;" />
+  </Target>
+
+  <!-- share/: the icons, the desktop entry and the metainfo. Needs neither Linux nor the executable. -->
+  <Target Name="FujuLinuxDesktopFiles" DependsOnTargets="_FujuLinuxPackageProperties">
+    <ItemGroup>
+      <_FujuLinuxIconSize Include="16;24;32;48;64;128;256;512" />
+    </ItemGroup>
+
+    <!-- An SVG of the application's own: rendered for the PNG sizes where librsvg's rsvg-convert is installed. -->
+    <Exec Condition="'$(_FujuLinuxIconExtension)' == '.svg' and '$(_FujuLinuxIconRaster)' == '' and !$([MSBuild]::IsOSPlatform('Windows'))" ConsoleToMSBuild="true" StandardOutputImportance="low"
+          Command="command -v rsvg-convert || true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_FujuLinuxRsvg" />
+    </Exec>
+    <MakeDir Condition="'$(_FujuLinuxRsvg)' != ''" Directories="$(_FujuLinuxIconWork)" />
+    <Exec Condition="'$(_FujuLinuxRsvg)' != ''" Command="rsvg-convert -w 1024 -h 1024 -o &quot;$(_FujuLinuxIconWork)icon.png&quot; &quot;$(_FujuLinuxIcon)&quot;" />
+    <PropertyGroup>
+      <_FujuLinuxIconRaster Condition="'$(_FujuLinuxRsvg)' != ''">$(_FujuLinuxIconWork)icon.png</_FujuLinuxIconRaster>
+    </PropertyGroup>
+    <Message Condition="'$(_FujuLinuxIconExtension)' == '.svg' and '$(_FujuLinuxIconRaster)' == ''" Importance="high"
+             Text="FujuIcon: $(_FujuLinuxIcon) is installed as the scalable icon only; install librsvg2-tools (rsvg-convert) to add PNGs of every size, or give a PNG." />
+
+    <RemoveDir Directories="$(_FujuLinuxTree)share" />
+    <FujuLinuxIcons Icon="$(_FujuLinuxIcon)" RasterSource="$(_FujuLinuxIconRaster)" Id="$(FujuApplicationId)" Hicolor="$(_FujuLinuxTree)share/icons/hicolor" Sizes="@(_FujuLinuxIconSize)" />
+
+    <FujuLinuxDesktopFiles Share="$(_FujuLinuxTree)share" Id="$(FujuApplicationId)" Executable="$(TargetName)" Name="$(FujuAppName)"
+                           Summary="$(FujuAppSummary)" SummaryGiven="$(_FujuLinuxSummaryGiven)" Description="$(FujuAppDescription)"
+                           Categories="$(FujuLinuxCategories)" Keywords="$(FujuLinuxKeywords)" License="$(FujuAppLicense)"
+                           MetadataLicense="$(FujuMetainfoLicense)" Developer="$(FujuAppDeveloper)" DeveloperId="$(FujuAppDeveloperId)"
+                           Url="$(FujuAppUrl)" Version="$(FujuAppVersion)" ReleaseDate="$(FujuAppReleaseDate)"
+                           DesktopEntryExtra="$(FujuDesktopEntry)" MetainfoExtra="$(FujuMetainfo)">
+      <Output TaskParameter="DesktopEntry" PropertyName="_FujuLinuxEntry" />
+      <Output TaskParameter="Metainfo" PropertyName="_FujuLinuxMetainfo" />
+    </FujuLinuxDesktopFiles>
+
+    <!-- Checked where the freedesktop tools are installed (desktop-file-utils, AppStream). -->
+    <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))" Command="if command -v desktop-file-validate &gt;/dev/null 2&gt;&amp;1; then desktop-file-validate &quot;$(_FujuLinuxEntry)&quot;; fi" />
+    <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))" Command="if command -v appstreamcli &gt;/dev/null 2&gt;&amp;1; then out=%24(appstreamcli validate --no-net --no-color &quot;$(_FujuLinuxMetainfo)&quot; 2&gt;&amp;1); echo &quot;%24out&quot;; if echo &quot;%24out&quot; | grep -q '^E:'; then exit 1; fi; fi" />
+  </Target>
+
+  <Target Name="_FujuLinuxPackageArchive">
+    <Delete Files="$(_FujuLinuxArchive)" />
+    <Exec Condition="'$(FujuLinuxArchive)' == 'tar.gz'" WorkingDirectory="$(_FujuLinuxTree)"
+          Command="tar --owner=0 --group=0 --numeric-owner -czf &quot;$(_FujuLinuxArchive)&quot; bin share" />
+  </Target>
+
+  <!-- <id>.json next to the tarball (or the tree). Needs neither Linux nor the executable. -->
+  <Target Name="FujuLinuxFlatpakManifest" DependsOnTargets="_FujuLinuxPackageProperties" Condition="'$(FujuFlatpak)' != 'false'">
+    <PropertyGroup>
+      <_FujuLinuxFlatpakSource>$(_FujuLinuxBaseName)</_FujuLinuxFlatpakSource>
+      <_FujuLinuxFlatpakSource Condition="'$(FujuLinuxArchive)' == 'tar.gz'">$(_FujuLinuxBaseName).tar.gz</_FujuLinuxFlatpakSource>
+    </PropertyGroup>
+    <ItemGroup>
+      <_FujuLinuxFinishArg Include="--socket=wayland;--socket=fallback-x11;--share=ipc;--device=dri" />
+      <_FujuLinuxFinishArg Include="--talk-name=org.a11y.Bus" Condition="'$(FujuAccessibility)' != 'false'" />
+      <_FujuLinuxFinishArg Include="$(FujuFlatpakFinishArgs)" />
+    </ItemGroup>
+    <GetFileHash Condition="'$(FujuLinuxArchive)' == 'tar.gz' and Exists('$(_FujuLinuxArchive)')" Files="$(_FujuLinuxArchive)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Hash" PropertyName="_FujuLinuxArchiveHash" />
+    </GetFileHash>
+    <FujuLinuxFlatpakManifest Manifest="$(_FujuLinuxManifest)" Id="$(FujuApplicationId)" Executable="$(TargetName)"
+                              Runtime="org.freedesktop.Platform" RuntimeVersion="$(FujuFlatpakRuntimeVersion)" Sdk="org.freedesktop.Sdk"
+                              FinishArgs="@(_FujuLinuxFinishArg)" Source="$(_FujuLinuxFlatpakSource)" SourceIsArchive="$(FujuLinuxArchive.Equals('tar.gz'))"
+                              Sha256="$(_FujuLinuxArchiveHash)" Arch="$(_FujuLinuxFlatpakArch)" />
+  </Target>
+
+</Project>

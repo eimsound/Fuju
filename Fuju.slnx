@@ -1,0 +1,31 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Fuju/Fuju.csproj" />
+    <Project Path="src/Fuju.Apple/Fuju.Apple.csproj" />
+    <Project Path="src/Fuju.Generators/Fuju.Generators.csproj" />
+    <Project Path="src/Fuju.Testing/Fuju.Testing.csproj" />
+    <Project Path="src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <Project Path="src/Fuju.Icons.Fluent/Fuju.Icons.Fluent.csproj" />
+    <Project Path="src/Fuju.Sdk/Fuju.Sdk.csproj" />
+    <Project Path="src/Fuju.Templates/Fuju.Templates.csproj" />
+    <Project Path="src/Fuju.Native/Fuju.Native.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Gallery/Gallery/Gallery.csproj" />
+    <Project Path="samples/Gallery/Gallery.Generators/Gallery.Generators.csproj" />
+    <Project Path="samples/Gallery/Gallery.Tests/Gallery.Tests.csproj" />
+    <Project Path="samples/Counter/Counter.csproj" />
+    <Project Path="samples/Tour/Tour.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Fuju.Tests/Fuju.Tests.csproj" />
+    <Project Path="tests/Fuju.Apple.Tests/Fuju.Apple.Tests.csproj" />
+    <Project Path="tests/Fuju.Generators.Tests/Fuju.Generators.Tests.csproj" />
+    <Project Path="tests/Fuju.Testing.Tests/Fuju.Testing.Tests.csproj" />
+    <Project Path="tests/Fuju.Docs.Tests/Fuju.Docs.Tests.csproj" />
+    <Project Path="tests/Fuju.Icons.Fluent.Tests/Fuju.Icons.Fluent.Tests.csproj" />
+    <Project Path="tests/Fuju.Packaging.Tests/Fuju.Packaging.Tests.csproj" />
+    <Project Path="tests/Fuju.Testing.Gpu.Tests/Fuju.Testing.Gpu.Tests.csproj" />
+    <Project Path="tests/Fuju.Native.Tests/Fuju.Native.Tests.csproj" />
+  </Folder>
+</Solution>

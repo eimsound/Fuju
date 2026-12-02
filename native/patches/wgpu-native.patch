@@ -1,0 +1,13 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index dde9a8c..7ae4545 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -39,7 +39,7 @@ package = "naga"
+ version = "29.0.1"
+ 
+ [lib]
+-crate-type = ["cdylib", "staticlib"]
++crate-type = ["rlib"]
+ 
+ [features]
+ default = ["wgsl", "spirv", "glsl", "dx12", "metal", "vulkan", "gles"]

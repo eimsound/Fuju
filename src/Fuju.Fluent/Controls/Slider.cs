@@ -1,0 +1,348 @@
+using Fuju.Controls;
+using Fuju.Graphics;
+using Fuju.Styling;
+using Fuju.Theming;
+
+namespace Fuju.Fluent;
+
+/// <summary>Where a slider draws its tick marks.</summary>
+public enum TickPlacement : byte
+{
+    /// <summary>Over the track, in the track's own thickness (WinUI's default).</summary>
+    Inline,
+
+    /// <summary>Above a horizontal slider, at the start side of a vertical one.</summary>
+    Before,
+
+    /// <summary>Below a horizontal slider, at the end side of a vertical one.</summary>
+    After,
+
+    /// <summary>On both sides.</summary>
+    Outside,
+}
+
+public static partial class FluentUI
+{
+    /// <summary>
+    /// A slider: WinUI's <c>Slider</c>, bound to a value: <c>Slider(() =&gt; Volume, v =&gt; Volume = v)</c>.
+    /// </summary>
+    /// <param name="value">Reads the value; tracked.</param>
+    /// <param name="setValue">Writes the new value, snapped to <paramref name="step"/>.</param>
+    /// <param name="minimum">The smallest value.</param>
+    /// <param name="maximum">The largest value.</param>
+    /// <param name="step">What dragging and pressing snap to (WinUI's <c>StepFrequency</c>), counted from zero.</param>
+    /// <param name="orientation">Horizontal (the value grows towards the end edge) or vertical (upwards; give it a height).</param>
+    /// <param name="tickFrequency">The distance between tick marks, in value units; zero for none.</param>
+    /// <param name="ticks">Where the tick marks go.</param>
+    /// <param name="smallChange">
+    /// An arrow key's step, landing on multiples of it; <see langword="null"/>, the default, for <paramref name="step"/>
+    /// (or 1 when <paramref name="step"/> is zero, for a continuous slider), so that the keyboard stays on the steps the
+    /// pointer snaps to. Give a multiple of <paramref name="step"/> for arrows that move further.
+    /// </param>
+    /// <param name="largeChange">The large step reported to accessibility.</param>
+    /// <param name="reversed">Whether the value grows towards the start edge, or downwards.</param>
+    /// <remarks>
+    /// <para>
+    /// A 4 px track (2 px in high contrast) with the value's part in the accent colour, and a 22 px thumb whose inner dot
+    /// is 10.3 px at rest, 14 under the pointer and 8.5 while dragged (167 and 250 ms, <c>cubic-bezier(0, 0, 0, 1)</c>);
+    /// 32 px across, as WinUI's. Mirrored in right-to-left layout.
+    /// </para>
+    /// <para>
+    /// Pressing the track moves the thumb to the pointer and follows it; dragging the thumb moves it with the pointer.
+    /// Either way the thumb follows the pointer continuously and lands on the step at the release. Keyboard:
+    /// <see cref="Modifiers.Adjustable{T}"/>.
+    /// </para>
+    /// <para>Accessibility: role slider; RangeValue pattern; orientation.</para>
+    /// </remarks>
+    public static SliderNode Slider(Func<double> value, Action<double> setValue, double minimum = 0, double maximum = 100, double step = 1,
+        Orientation orientation = Orientation.Horizontal, double tickFrequency = 0, TickPlacement ticks = TickPlacement.Inline,
+        double? smallChange = null, double largeChange = 10, bool reversed = false)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(setValue);
+        double small = smallChange ?? (step > 0 ? step : 1);
+        return new SliderNode(value, setValue, minimum, maximum, step, orientation, tickFrequency, ticks, small, largeChange, reversed);
+    }
+}
+
+/// <summary>
+/// The slider node made by <see cref="FluentUI.Slider"/>: lays out its track, value fill, tick marks and thumb from the value,
+/// and handles the pointer. The parts are ordinary nodes styled with <see cref="SliderStyles"/>.
+/// </summary>
+public sealed class SliderNode : Layout
+{
+    private const float Across = 32;
+    private const float ThumbLayout = 18;
+    private const float ThumbVisual = 22;
+    private const float Dot = 12;
+
+    private readonly Func<double> _value;
+    private readonly double _step;
+    private readonly double _tickFrequency;
+    private readonly TickPlacement _ticks;
+    private readonly bool _vertical;
+    private readonly StackLayout _track;
+    private readonly StackLayout _fill;
+    private readonly SliderTicks? _tickBar;
+    private readonly StackLayout _thumb;
+    private double _intermediate = double.NaN; // The unsnapped value while the pointer moves the thumb.
+    private bool _dragThumb;
+    private double _dragStart;
+    private float _travel;
+
+    internal SliderNode(Func<double> value, Action<double> setValue, double minimum, double maximum, double step, Orientation orientation,
+        double tickFrequency, TickPlacement ticks, double smallChange, double largeChange, bool reversed)
+    {
+        _value = value;
+        _step = step;
+        _tickFrequency = tickFrequency;
+        _ticks = ticks;
+        _vertical = orientation == Orientation.Vertical;
+        this.Adjustable(value, setValue, minimum, maximum, smallChange, largeChange, orientation, reversed);
+        Range = (RangeBehaviour)SemanticBehaviour!;
+
+        _track = new StackLayout().Style(SliderStyles.Track);
+        _track.InteractionStateFrom(this);
+        _fill = new StackLayout().Style(SliderStyles.ValueFill);
+        _fill.InteractionStateFrom(this);
+        StackLayout dot = new StackLayout().Width(Dot).Height(Dot).Style(SliderStyles.Dot);
+        dot.InteractionStateFrom(this);
+        StackLayout scaler = new StackLayout { }.Width(Dot).Height(Dot).Style(SliderStyles.DotScale);
+        scaler.Add(dot);
+        _thumb = new StackLayout().AlignItems(Align.Center).Style(SliderStyles.Thumb);
+        _thumb.Add(scaler);
+        scaler.InteractionStateFrom(_thumb);
+        AddChild(_track);
+        AddChild(_fill);
+        if (tickFrequency > 0)
+        {
+            _tickBar = new SliderTicks(this);
+            _tickBar.InteractionStateFrom(this);
+            AddChild(_tickBar);
+        }
+
+        AddChild(_thumb);
+        this.Style(SliderStyles.Root).Draggable(OnDrag);
+        Binding<double>.Start(this, value, static (n, _) => ((SliderNode)n).OnValueChanged());
+    }
+
+    /// <summary>The value, range and keyboard behaviour.</summary>
+    public RangeBehaviour Range { get; }
+
+    /// <summary>The thumb, for tests and styling.</summary>
+    public Node Thumb => _thumb;
+
+    /// <summary>The value fill, for tests and styling.</summary>
+    public Node ValueFill => _fill;
+
+    /// <summary>The track, for tests and styling.</summary>
+    public Node Track => _track;
+
+    private void OnValueChanged()
+    {
+        if (IsMounted)
+            InvalidateOwnLayout(); // The value moves parts; the slider's size does not depend on it.
+    }
+
+    /// <summary>The fraction of the range the thumb shows, from 0 (the start, or the bottom) to 1.</summary>
+    private float Fraction
+    {
+        get
+        {
+            double value = double.IsNaN(_intermediate) ? Reactive.Untracked(_value) : _intermediate;
+            double range = Range.Maximum - Range.Minimum;
+            float f = range > 0 ? (float)Math.Clamp((value - Range.Minimum) / range, 0, 1) : 0;
+            return Range.IsDirectionReversed ? 1 - f : f;
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override Size Arrange(LayoutChildren children, Constraints constraints)
+    {
+        Size own = _vertical
+            ? constraints.Constrain(new Size(Across, constraints.HasBoundedHeight ? constraints.MaxHeight : 100))
+            : constraints.Constrain(new Size(constraints.HasBoundedWidth ? constraints.MaxWidth : 100, Across));
+        float length = _vertical ? own.Height : own.Width;
+        float cross = _vertical ? own.Width : own.Height;
+        float thickness = WindowHost?.Theme.Variant == ThemeVariant.HighContrast ? 2 : 4;
+        _travel = MathF.Max(0, length - ThumbLayout);
+        float along = MathF.Round(Fraction * _travel);
+        float trackAt = (cross - thickness) / 2;
+
+        // Laid out left to right (horizontally) or from the top; the layout mirrors it in right-to-left layout.
+        bool reversed = Range.IsDirectionReversed;
+        for (int i = 0; i < children.Count; i++)
+        {
+            LayoutChild child = children[i];
+            Node node = child.Node;
+            if (node == _track)
+            {
+                Place(child, 0, trackAt, length, thickness);
+            }
+            else if (node == _fill)
+            {
+                if (_vertical)
+                {
+                    // The value grows upwards from the bottom, or downwards from the top when reversed.
+                    float thumbTop = _travel - along;
+                    if (reversed)
+                        Place(child, 0, trackAt, thumbTop, thickness);
+                    else
+                        Place(child, thumbTop + ThumbLayout, trackAt, length - thumbTop - ThumbLayout, thickness);
+                }
+                else if (reversed)
+                {
+                    Place(child, along + ThumbLayout, trackAt, length - along - ThumbLayout, thickness);
+                }
+                else
+                {
+                    Place(child, 0, trackAt, along, thickness);
+                }
+            }
+            else if (node == _thumb)
+            {
+                float start = (_vertical ? _travel - along : along) - ((ThumbVisual - ThumbLayout) / 2);
+                Place(child, start, (cross - ThumbVisual) / 2, ThumbVisual, ThumbVisual);
+            }
+            else
+            {
+                Place(child, 0, 0, length, cross); // The tick bar draws over the whole slider.
+            }
+        }
+
+        return own;
+
+        void Place(LayoutChild child, float alongStart, float crossStart, float alongLength, float crossLength)
+        {
+            alongLength = MathF.Max(0, alongLength);
+            if (_vertical)
+            {
+                child.Measure(Constraints.Tight(new Size(crossLength, alongLength)));
+                child.Place(crossStart, alongStart);
+            }
+            else
+            {
+                child.Measure(Constraints.Tight(new Size(alongLength, crossLength)));
+                child.Place(alongStart, crossStart);
+            }
+        }
+    }
+
+    // ---- Pointer ----
+
+    private void OnDrag(DragEventArgs e)
+    {
+        switch (e.Phase)
+        {
+            case DragPhase.Started:
+            {
+                Point local = e.StartPosition;
+                Rect thumb = _thumb.Bounds;
+                _dragThumb = local.X >= thumb.X && local.Y >= thumb.Y && local.X < thumb.Right && local.Y < thumb.Bottom;
+                _dragStart = Fraction;
+                if (!_dragThumb)
+                    MoveTo(PointFraction(local));
+                break;
+            }
+
+            case DragPhase.Moved:
+                if (_dragThumb)
+                {
+                    float moved = _vertical ? -e.Total.Y : (IsRightToLeft ? -e.Total.X : e.Total.X);
+                    MoveTo(_dragStart + (_travel > 0 ? moved / _travel : 0), clampUnsnapped: true);
+                }
+                else
+                {
+                    MoveTo(PointFraction(e.Position));
+                }
+
+                break;
+
+            default:
+                _intermediate = double.NaN; // The thumb lands on the stepped value.
+                InvalidateOwnLayout();
+                break;
+        }
+    }
+
+    /// <summary>The fraction under a point relative to the slider: the thumb's centre goes there.</summary>
+    private double PointFraction(Point local)
+    {
+        float length = _vertical ? Bounds.Size.Height : Bounds.Size.Width;
+        float delta = _vertical ? length - local.Y : (IsRightToLeft ? length - local.X : local.X);
+        float clickable = MathF.Max(length - ThumbLayout, 1);
+        return Math.Clamp((delta - (ThumbLayout / 2)) / clickable, 0, 1);
+    }
+
+    private void MoveTo(double fraction, bool clampUnsnapped = false)
+    {
+        fraction = Math.Clamp(fraction, 0, 1);
+        if (Range.IsDirectionReversed)
+            fraction = 1 - fraction;
+        double value = Range.Minimum + (fraction * (Range.Maximum - Range.Minimum));
+        _intermediate = value;
+        Range.Write(Range.ClosestStep(_step, value));
+        InvalidateOwnLayout();
+    }
+
+    // ---- Ticks ----
+
+    /// <summary>The tick marks: 1 device pixel wide, every <c>TickFrequency</c>, at least 20 px apart, aligned with the thumb's centre.</summary>
+    internal void PaintTicks(PaintContext context, Theme theme, bool disabled)
+    {
+        double range = Range.Maximum - Range.Minimum;
+        if (_tickFrequency <= 0 || range <= 0)
+            return;
+        float length = _vertical ? Bounds.Size.Height : Bounds.Size.Width;
+        float cross = _vertical ? Bounds.Size.Width : Bounds.Size.Height;
+        float px = 1 / context.Scale;
+        double intervals = Math.Max(1, range / _tickFrequency);
+        int count = (int)Math.Floor(intervals);
+        double interval = Math.Max(1, _travel / intervals);
+        if (interval < 20)
+        {
+            int k = (int)Math.Ceiling(20 / interval);
+            interval *= k;
+            count /= k;
+        }
+
+        count++;
+        float offset = MathF.Max(0, (ThumbLayout - px) / 2);
+        bool fromFar = _vertical != Range.IsDirectionReversed;
+        float thickness = theme.Variant == ThemeVariant.HighContrast ? 2 : 4;
+        Color inline = theme.Get(SliderTokens.InlineTick);
+        Color outside = theme.Get(disabled ? SliderTokens.TickDisabled : SliderTokens.Tick);
+        bool rtl = IsRightToLeft && !_vertical;
+        for (int j = 0; j < count; j++)
+        {
+            float at = fromFar ? length - (offset + px) - (float)(j * interval) : offset + (float)(j * interval);
+            if (rtl)
+                at = length - at - px;
+            if (_ticks == TickPlacement.Inline)
+                Tick(at, (cross - thickness) / 2, thickness, inline);
+            if (_ticks is TickPlacement.Before or TickPlacement.Outside)
+                Tick(at, 6, 4, outside);
+            if (_ticks is TickPlacement.After or TickPlacement.Outside)
+                Tick(at, 22, 4, outside);
+        }
+
+        void Tick(float along, float crossStart, float crossLength, Color color)
+        {
+            Rect r = _vertical ? new Rect(crossStart, along, crossLength, px) : new Rect(along, crossStart, px, crossLength);
+            context.FillRect(r, color);
+        }
+    }
+}
+
+/// <summary>The slider's tick marks, a layer over its track and fill.</summary>
+internal sealed class SliderTicks(SliderNode slider) : Node
+{
+    /// <inheritdoc/>
+    protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => constraints.Min;
+
+    /// <inheritdoc/>
+    protected override void PaintContent(PaintContext context)
+    {
+        slider.PaintTicks(context, context.Theme, context.IsDisabled);
+    }
+}

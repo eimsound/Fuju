@@ -1,0 +1,409 @@
+using System.Runtime.InteropServices;
+using Fuju.Apple.Interop;
+using Fuju.Apple.MacOS;
+using Fuju.Apple.Tests.Support;
+using Fuju.Input;
+using Fuju.Platform;
+using static Fuju.UI;
+
+namespace Fuju.Apple.Tests.MacOS;
+
+/// <summary>A drag source with counted providers, standing in for the core's.</summary>
+internal sealed class TestDragSource : IPlatformDragSource
+{
+    public static readonly DataFormat Card = DataFormat.Custom("com.example.fuju-test.card");
+    public static readonly DataFormat LocalOnly = DataFormat.Custom("com.example.fuju-test.local");
+
+    public int Provided { get; private set; }
+
+    public DragEffects? EndedWith { get; private set; }
+
+    public DataFormat[] Formats => [Card, LocalOnly, DataFormat.Files, DataFormat.Url, DataFormat.Text];
+
+    public DragEffects AllowedEffects => DragEffects.Copy | DragEffects.Move;
+
+    public bool IsExportable(DataFormat format) => format != LocalOnly;
+
+    public object? Provide(DataFormat format)
+    {
+        Provided++;
+        return format.Kind switch
+        {
+            DataFormatKind.Text => "héllo, 世界",
+            DataFormatKind.Url => "https://example.com/fuju",
+            DataFormatKind.Files => new[] { "/System/Library/CoreServices/SystemVersion.plist", "/tmp" },
+            _ when format == Card => new byte[] { 1, 2, 3, 250 },
+            _ => null,
+        };
+    }
+
+    public void Ended(DragEffects effect) => EndedWith = effect;
+}
+
+/// <summary>
+/// AppKit drag and drop with real objects: the drag's pasteboard items written to a real (uniquely named) pasteboard
+/// and read back, so that the data provider runs as it does for another application; and the content view's dragging
+/// destination methods called with a dragging info object that stands in for AppKit's, on a real window with the core
+/// on top. A dragging session itself follows the mouse, so it is not started here.
+/// </summary>
+[TestClass]
+public sealed unsafe class DragDropTests
+{
+    private static readonly void* s_send = LibSystem.Symbol("objc_msgSend"u8);
+
+    // ---- A stand-in for AppKit's NSDraggingInfo ----
+
+    private static nint s_infoClass;
+    private static nint s_infoPasteboard;
+    private static nint s_infoSource;
+    private static nuint s_infoMask;
+    private static CGPoint s_infoLocation;
+
+    private static nint DraggingInfo()
+    {
+        if (s_infoClass == 0)
+        {
+            ObjC.ClassBuilder builder = ObjC.DefineClass(ObjC.Class("NSObject"u8), "FujuTestDraggingInfo"u8);
+            builder.AddMethod(ObjC.Sel("draggingPasteboard"u8), (delegate* unmanaged<nint, nint, nint>)&InfoPasteboard, "@@:"u8);
+            builder.AddMethod(ObjC.Sel("draggingSource"u8), (delegate* unmanaged<nint, nint, nint>)&InfoSource, "@@:"u8);
+            builder.AddMethod(ObjC.Sel("draggingSourceOperationMask"u8), (delegate* unmanaged<nint, nint, nuint>)&InfoMask, "Q@:"u8);
+            builder.AddMethod(ObjC.Sel("draggingLocation"u8), (delegate* unmanaged<nint, nint, CGPoint>)&InfoLocation, "{CGPoint=dd}@:"u8);
+            s_infoClass = builder.Register();
+        }
+
+        return Msg.Id(Msg.Id(s_infoClass, Foundation.Sel.Alloc), Foundation.Sel.Init);
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint InfoPasteboard(nint self, nint cmd) => s_infoPasteboard;
+
+    [UnmanagedCallersOnly]
+    private static nint InfoSource(nint self, nint cmd) => s_infoSource;
+
+    [UnmanagedCallersOnly]
+    private static nuint InfoMask(nint self, nint cmd) => s_infoMask;
+
+    [UnmanagedCallersOnly]
+    private static CGPoint InfoLocation(nint self, nint cmd) => s_infoLocation;
+
+    private static nuint Send(nint receiver, nint selector, nint argument) =>
+        ((delegate* unmanaged<nint, nint, nint, nuint>)s_send)(receiver, selector, argument);
+
+    private static void SendVoid(nint receiver, nint selector, nint argument) =>
+        ((delegate* unmanaged<nint, nint, nint, void>)s_send)(receiver, selector, argument);
+
+    private static nint UniquePasteboard() => Msg.Id(ObjC.Class("NSPasteboard"u8), MacDesktop.Sel.PasteboardWithUniqueName);
+
+    private static void Write(nint pasteboard, nint[] items)
+    {
+        Msg.Int(pasteboard, AppKit.Sel.ClearContents);
+        nint array = Msg.Id(Msg.Id(ObjC.Class("NSMutableArray"u8), Foundation.Sel.Alloc), Foundation.Sel.Init);
+        foreach (nint item in items)
+            Msg.Void(array, MacDesktop.Sel.AddObject, item);
+        Assert.AreNotEqual(0, (int)Msg.Bool(pasteboard, MacDesktop.Sel.WriteObjects, array), "writeObjects:");
+        ObjC.Release(array);
+    }
+
+    [TestMethod]
+    public void TheDragsPasteboardItemsPromiseEveryFormatAndProvideItOnlyWhenRead()
+    {
+        MainThread.Invoke(() =>
+        {
+            AppKit.EnsureLoaded();
+            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+            var source = new TestDragSource();
+            var session = new MacDragSession(source);
+            nint pasteboard = UniquePasteboard();
+            try
+            {
+                nint[] items = session.CreateItems();
+                Assert.HasCount(2, items, "One item per file; the first carries the promises.");
+                Assert.AreEqual(1, source.Provided, "Only the files, which AppKit wants when the drag starts.");
+                Write(pasteboard, items);
+
+                DataFormat[] formats = MacDragData.ReadFormats(pasteboard);
+                CollectionAssert.AreEquivalent(new[] { DataFormat.Files, DataFormat.Url, DataFormat.Text, TestDragSource.Card }, formats,
+                    "The format without a serialiser stays in the process; Fuju's own marker is not a format.");
+                Assert.AreEqual(1, source.Provided, "Listing types provides nothing.");
+
+                Assert.AreEqual("héllo, 世界", MacDragData.Read(pasteboard, DataFormat.Text));
+                Assert.AreEqual(2, source.Provided, "The data provider ran for the read.");
+                Assert.AreEqual("https://example.com/fuju", MacDragData.Read(pasteboard, DataFormat.Url));
+                CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 250 }, (byte[])MacDragData.Read(pasteboard, TestDragSource.Card)!);
+                FileItem[] files = (FileItem[])MacDragData.Read(pasteboard, DataFormat.Files)!;
+                CollectionAssert.AreEqual(new[] { "/System/Library/CoreServices/SystemVersion.plist", "/tmp" }, files.Select(f => f.Path).ToArray());
+                Assert.IsNull(MacDragData.Read(pasteboard, TestDragSource.LocalOnly));
+            }
+            finally
+            {
+                Msg.Void(pasteboard, MacDesktop.Sel.ReleaseGlobally);
+                session.Abandon();
+            }
+
+            Assert.AreEqual(DragEffects.None, source.EndedWith);
+        }, TimeSpan.FromSeconds(30));
+    }
+
+    [TestMethod]
+    public void TheContentViewTakesADropFromAnotherApplicationThroughTheCore()
+    {
+        FileItem[]? dropped = null;
+        nuint entered = 99, outside = 99, performedMask = 0;
+        bool performed = false;
+        DragEffects allowedSeen = default;
+        var platform = new ApplePlatform();
+        MainThread.Invoke(() =>
+        {
+            platform.Run(() =>
+            {
+                WindowHost host = WindowHost.Open(platform, new Window("Drop", new Size(200, 100), () => Row(
+                    Stack().Width(100).Height(100),
+                    Stack().Width(100).Height(100).DropTarget(DragEffects.Copy | DragEffects.Move, DataFormat.Files)
+                        .OnDragEnter(e => allowedSeen = e.AllowedEffects)
+                        .OnDrop(DropHandlers.ReadFiles(f => dropped = f)))));
+                var window = (MacWindow)host.Window;
+                Assert.IsTrue(window.AcceptsDrops);
+                // After the first frames, which lay the tree out.
+                RunLoopTimer.After(0.3, () => SimulateDrop(window, host));
+            });
+        }, TimeSpan.FromSeconds(30));
+
+        void SimulateDrop(MacWindow window, WindowHost host)
+        {
+                using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+                nint pasteboard = UniquePasteboard();
+                nint info = DraggingInfo();
+                try
+                {
+                    nint item = Msg.Id(Msg.Id(Msg.Id(ObjC.Class("NSPasteboardItem"u8), Foundation.Sel.Alloc), Foundation.Sel.Init), AppKit.Sel.Autorelease);
+                    nint url = Msg.Id(MacDesktop.FileUrl("/System/Library/CoreServices/SystemVersion.plist"), MacDesktop.Sel.AbsoluteString);
+                    Msg.Bool(item, MacDesktop.Sel.SetStringForType, url, Foundation.NewString(MacDesktop.TypeFileUrl));
+                    Msg.Bool(item, MacDesktop.Sel.SetStringForType, Foundation.NewString("dropped text"), Foundation.NewString(MacDesktop.TypeText));
+                    Write(pasteboard, [item]);
+
+                    s_infoPasteboard = pasteboard;
+                    s_infoSource = 0;
+                    s_infoMask = MacDesktop.DragOperationCopy | MacDesktop.DragOperationGeneric;
+                    // draggingLocation is in window coordinates, whose origin is the bottom left of the content.
+                    s_infoLocation = new CGPoint(20, 50);
+                    outside = Send(window.NativeView, MacDesktop.DragSel.DraggingEntered, info);
+                    s_infoLocation = new CGPoint(150, 50);
+                    entered = Send(window.NativeView, MacDesktop.DragSel.DraggingUpdated, info);
+                    performedMask = s_infoMask;
+                    performed = Send(window.NativeView, MacDesktop.DragSel.PerformDragOperation, info) != 0;
+                }
+                finally
+                {
+                    ObjC.Release(info);
+                    Msg.Void(pasteboard, MacDesktop.Sel.ReleaseGlobally);
+                    host.Close();
+                }
+        }
+
+        Assert.AreEqual(MacDesktop.DragOperationNone, outside, "Over the box that is no target.");
+        Assert.AreEqual(MacDesktop.DragOperationCopy, entered, "Copy first for a drag from elsewhere.");
+        Assert.AreEqual(DragEffects.Copy | DragEffects.Move, allowedSeen, "Generic counts as move.");
+        Assert.IsTrue(performed);
+        Assert.AreEqual("/System/Library/CoreServices/SystemVersion.plist", dropped!.Single().Path);
+        _ = performedMask;
+    }
+
+    [TestMethod]
+    public void ADragFromThisProcessIsRecognisedByItsSourceAndReadWithoutThePasteboard()
+    {
+        IPlatformDragData? data = null;
+        var events = new RecordingDropEvents();
+        var source = new TestDragSource();
+        var platform = new ApplePlatform();
+        MainThread.Invoke(() =>
+        {
+            platform.Run(() =>
+            {
+                var window = (MacWindow)platform.CreateWindow(new WindowOptions("Drop", new Size(120, 80)) { ShowInactive = true }, new NullEvents());
+                using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+                var session = new MacDragSession(source);
+                nint info = DraggingInfo();
+                try
+                {
+                    window.EnableDrop(events);
+                    s_infoPasteboard = UniquePasteboard();
+                    s_infoSource = session.Native;
+                    s_infoMask = MacDesktop.DragOperationMove | MacDesktop.DragOperationGeneric;
+                    s_infoLocation = new CGPoint(10, 10);
+                    Send(window.NativeView, MacDesktop.DragSel.DraggingEntered, info);
+                    data = events.Data;
+                    SendVoid(window.NativeView, MacDesktop.DragSel.DraggingExited, info);
+                }
+                finally
+                {
+                    Msg.Void(s_infoPasteboard, MacDesktop.Sel.ReleaseGlobally);
+                    ObjC.Release(info);
+                    session.Abandon();
+                    window.Close();
+                    window.Dispose();
+                }
+            });
+        }, TimeSpan.FromSeconds(30));
+
+        Assert.AreSame(source, data!.LocalSource);
+        CollectionAssert.AreEqual(source.Formats, data.Formats);
+        Assert.AreEqual(DragEffects.Move, events.Allowed);
+        Assert.AreEqual(0, source.Provided);
+        CollectionAssert.AreEqual(new[] { "enter", "leave" }, events.Calls);
+    }
+
+    [TestMethod]
+    public void TheDragImageIsRenderedWithMetalAndBecomesAnImageOfTheNodesSizeInPoints()
+    {
+        Color red = Color.Rgb(200, 0, 0);
+        using var platform = new Fuju.Apple.Tests.EndToEnd.OffscreenPlatform { Scale = 2 };
+        WindowHost host = WindowHost.Open(platform, new Window("Drag", new Size(200, 100), () => Row(
+            Stack(Text("Card").FontSize(14)).Width(100).Height(100).Background(red)
+                .DragSource(() => new DragContent { Text = () => "card" }))) { Background = Color.White });
+        Fuju.Apple.Tests.EndToEnd.OffscreenWindow window = platform.Windows[0];
+        try
+        {
+            window.Settle();
+            window.Move(new Point(10, 70));
+            window.Down(new Point(10, 70));
+            window.Move(new Point(30, 70));
+            Assert.IsNotNull(window.StartedDrag, "The drag started.");
+            DragImage image = window.StartedImage;
+            Assert.AreEqual(new PixelSize(200, 200), image.Size);
+            Assert.AreEqual(new Point(10, 70), image.Hotspot);
+            int below = (150 * 200 + 100) * 4;
+            CollectionAssert.AreEqual(new byte[] { 200, 0, 0, 255 }, image.Pixels.AsSpan(below, 4).ToArray(), "Read back from Metal.");
+            int ink = 0;
+            for (int i = 0; i < 200 * 60 * 4; i += 4)
+            {
+                if (image.Pixels[i] < 150)
+                    ink++;
+            }
+
+            Assert.IsGreaterThan(20, ink, "The label's glyphs were drawn into the image from the window's atlas.");
+
+            CGSize size = default;
+            MainThread.Invoke(() =>
+            {
+                nint cgImage = MacImages.CreateImage(image.Pixels, image.Size.Width, image.Size.Height);
+                Assert.AreNotEqual(0, cgImage);
+                nint picture = Msg.Id(Msg.Id(ObjC.Class("NSImage"u8), Foundation.Sel.Alloc), MacDesktop.DragSel.InitWithCGImageSize, cgImage,
+                    new CGSize(image.Size.Width / image.Scale, image.Size.Height / image.Scale));
+                MacImages.CGImageRelease(cgImage);
+                size = Msg.Size(picture, ObjC.Sel("size"u8));
+                ObjC.Release(picture);
+            }, TimeSpan.FromSeconds(30));
+            Assert.AreEqual(100.0, size.Width);
+            Assert.AreEqual(100.0, size.Height);
+        }
+        finally
+        {
+            host.Close();
+        }
+    }
+
+    [TestMethod]
+    public void EffectsMapToDragOperationsBothWays()
+    {
+        Assert.AreEqual(DragEffects.Copy | DragEffects.Move | DragEffects.Link,
+            MacDesktop.ToEffects(MacDesktop.DragOperationCopy | MacDesktop.DragOperationLink | MacDesktop.DragOperationGeneric));
+        Assert.AreEqual(DragEffects.Move, MacDesktop.ToEffects(MacDesktop.DragOperationDelete));
+        Assert.AreEqual(MacDesktop.DragOperationGeneric, MacDesktop.ToOperation(DragEffects.Move, MacDesktop.DragOperationGeneric | MacDesktop.DragOperationCopy));
+        Assert.AreEqual(MacDesktop.DragOperationMove, MacDesktop.ToOperation(DragEffects.Move, MacDesktop.DragOperationMove | MacDesktop.DragOperationGeneric));
+        Assert.AreEqual(MacDesktop.DragOperationCopy | MacDesktop.DragOperationMove | MacDesktop.DragOperationGeneric,
+            MacDesktop.ToOperations(DragEffects.Copy | DragEffects.Move));
+    }
+
+    [TestMethod]
+    public void ABlockCallsBackWithItsArgumentAndFreesItsStateWhenReleased()
+    {
+        var calls = new List<nint>();
+        WeakReference weak = MakeAndRun(calls);
+        Assert.AreEqual(42, calls.Single());
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.IsFalse(weak.IsAlive, "The dispose helper freed the handle when the last reference went.");
+    }
+
+    private static WeakReference MakeAndRun(List<nint> calls)
+    {
+        var state = new BlockState(calls);
+        void* block = Blocks.WithInteger(state, &BlockState.Called);
+        void* copy = Blocks.Copy(block);
+        Blocks.Release(block);
+        // A block's invoke function is the fourth field: isa, flags and reserved (two ints), then invoke.
+        var invoke = (delegate* unmanaged<void*, nint, void>)(*(void**)((byte*)copy + 16));
+        invoke(copy, 42);
+        Blocks.Release(copy);
+        return new WeakReference(state);
+    }
+
+    private sealed class BlockState(List<nint> calls)
+    {
+        public static void Called(object state, nint argument) => ((BlockState)state)._calls.Add(argument);
+
+        private readonly List<nint> _calls = calls;
+    }
+
+    private sealed class NullEvents : IWindowEvents
+    {
+        public void OnFrame(TimeSpan timestamp)
+        {
+        }
+
+        public void OnResize(Size size, float scale)
+        {
+        }
+
+        public void OnPointer(in PointerEvent pointerEvent)
+        {
+        }
+
+        public void OnCloseRequested()
+        {
+        }
+
+        public void OnClosed()
+        {
+        }
+    }
+}
+
+/// <summary>Asynchronous drop handlers, outside the unsafe test classes (an async lambda may not be written in an unsafe context).</summary>
+internal static class DropHandlers
+{
+    public static Func<DropEventArgs, Task> ReadFiles(Action<FileItem[]?> files) => async e => files(await e.Data.GetFilesAsync());
+}
+
+/// <summary>The core's side of a drop target, recording what AppKit's calls became.</summary>
+internal sealed class RecordingDropEvents : IDropEvents
+{
+    public List<string> Calls { get; } = [];
+
+    public IPlatformDragData? Data { get; private set; }
+
+    public DragEffects Allowed { get; private set; }
+
+    public DragEffects DragEnter(IPlatformDragData data, Point position, DragEffects allowed, KeyModifiers modifiers)
+    {
+        Calls.Add("enter");
+        Data = data;
+        Allowed = allowed;
+        return allowed & DragEffects.Move;
+    }
+
+    public DragEffects DragOver(Point position, DragEffects allowed, KeyModifiers modifiers)
+    {
+        Calls.Add("over");
+        return allowed & DragEffects.Move;
+    }
+
+    public void DragLeave() => Calls.Add("leave");
+
+    public DragEffects Drop(Point position, DragEffects allowed, KeyModifiers modifiers)
+    {
+        Calls.Add("drop");
+        return allowed & DragEffects.Move;
+    }
+}

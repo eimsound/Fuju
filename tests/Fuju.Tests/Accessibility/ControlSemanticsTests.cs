@@ -1,0 +1,121 @@
+using Fuju.Accessibility;
+using Fuju.Tests.Fakes;
+using static Fuju.Tests.Accessibility.SemanticTreeTests;
+using static Fuju.UI;
+
+namespace Fuju.Tests.Accessibility;
+
+/// <summary>A form with every built-in control: what each exposes without a single accessibility modifier.</summary>
+[TestClass]
+public sealed class ControlSemanticsTests
+{
+    internal static Node Form(FormState s) =>
+        Scroll(Column(
+            Text("Settings").Heading(1),
+            Button("Save", () => s.Clicks++),
+            AccentButton("Apply", () => s.Clicks++),
+            SubtleButton("Reset", () => s.Clicks++),
+            HyperlinkButton("Help", () => s.Clicks++),
+            RepeatButton("More", () => s.Clicks++),
+            ToggleButton("Bold", () => s.Bold, v => s.Bold = v),
+            Checkbox("Agree", () => s.Agree, v => s.Agree = v),
+            Checkbox("Some", () => s.Some, v => s.Some = v),
+            RadioButtons(() => s.Choice, i => s.Choice = i, "Small", "Large"),
+            ToggleSwitch("Wi-Fi", () => s.WiFi, v => s.WiFi = v),
+            Slider(() => s.Volume, v => s.Volume = v, 0, 100),
+            ProgressBar(() => s.Volume),
+            ProgressBar(),
+            ProgressRing(),
+            Separator(),
+            TextField(() => s.Name, v => s.Name = v).Placeholder("Name"),
+            TextArea(() => s.Notes, v => s.Notes = v),
+            PasswordBox(() => s.Password, v => s.Password = v),
+            Text("Copy me").Selectable(),
+            Text(Span("Read the "), Link("terms", () => s.Clicks++)),
+            Expander("Details", () => Text("Inside"), () => s.Expanded, v => s.Expanded = v),
+            Tabs(Tab("General", () => Text("General page")), Tab("Advanced", () => Text("Advanced page"), onClose: () => { })),
+            SplitPanel(Text("Left"), Text("Right")).Height(60))).Height(2000);
+
+    internal sealed class FormState : Observable
+    {
+        public int Clicks { get => Get(ref field); set => Set(ref field, value); }
+        public bool Bold { get => Get(ref field); set => Set(ref field, value); }
+        public bool Agree { get => Get(ref field); set => Set(ref field, value); }
+        public bool? Some { get => Get(ref field); set => Set(ref field, value); }
+        public int Choice { get => Get(ref field); set => Set(ref field, value); }
+        public bool WiFi { get => Get(ref field); set => Set(ref field, value); }
+        public double Volume { get => Get(ref field); set => Set(ref field, value); }
+        public string Name { get => Get(ref field); set => Set(ref field, value); } = "";
+        public string Notes { get => Get(ref field); set => Set(ref field, value); } = "";
+        public string Password { get => Get(ref field); set => Set(ref field, value); } = "";
+        public bool Expanded { get => Get(ref field); set => Set(ref field, value); }
+    }
+
+    /// <summary>Delivers frames for a while: the indeterminate progress bar and ring animate forever.</summary>
+    private static void Frames(Harness h)
+    {
+        for (int i = 0; i < 40; i++)
+        {
+            for (int w = 0; w < h.Platform.Windows.Count; w++)
+                h.Platform.Windows[w].Frame();
+            h.Platform.DrainPosted();
+        }
+    }
+
+    [TestMethod]
+    public void EveryBuiltInControlIsExposedWithItsRoleNameAndState()
+    {
+        var s = new FormState { Volume = 40, Some = null };
+        using var h = Harness.Open(() => Form(s), 600, 2400, 1, 8192, settle: false);
+        Frames(h);
+        SemanticTree tree = h.Host.Semantics!;
+        tree.Activate();
+        Frames(h);
+        string dump = Dump(tree);
+        Console.WriteLine(dump);
+        CheckConsistent(tree);
+
+        Assert.AreEqual(1, FindElement(tree, SemanticRole.Heading, "Settings").Properties.Level);
+        foreach (string name in new[] { "Save", "Apply", "Reset", "More" })
+            _ = FindElement(tree, SemanticRole.Button, name);
+        _ = FindElement(tree, SemanticRole.Link, "Help");
+        _ = FindElement(tree, SemanticRole.Link, "terms");
+        Assert.AreEqual(SemanticProperties.False, FindElement(tree, SemanticRole.Button, "Bold").Properties.Toggled);
+        Assert.AreEqual(SemanticProperties.False, FindElement(tree, SemanticRole.CheckBox, "Agree").Properties.Toggled);
+        Assert.AreEqual(SemanticProperties.Mixed, FindElement(tree, SemanticRole.CheckBox, "Some").Properties.Toggled);
+        SemanticRecord group = FindElement(tree, SemanticRole.RadioGroup);
+        Assert.AreEqual(2, group.ChildCount);
+        Assert.AreEqual(SemanticProperties.True, FindElement(tree, SemanticRole.RadioButton, "Small").Properties.Toggled);
+        SemanticRecord wifi = FindElement(tree, SemanticRole.Switch, "Wi-Fi");
+        Assert.AreEqual("toggle switch", wifi.Properties.RoleDescription);
+        Assert.AreEqual(40.0, FindElement(tree, SemanticRole.Slider).Properties.Number);
+        Assert.AreEqual(40.0, FindElement(tree, SemanticRole.ProgressIndicator).Properties.Number);
+        _ = FindElement(tree, SemanticRole.Splitter);
+        Assert.AreEqual("Name", FindElement(tree, SemanticRole.TextInput).Properties.Placeholder);
+        _ = FindElement(tree, SemanticRole.MultilineTextInput);
+        _ = FindElement(tree, SemanticRole.PasswordInput);
+        SemanticRecord details = FindElement(tree, SemanticRole.Button, "Details");
+        Assert.AreEqual(SemanticProperties.False, details.Properties.Expanded);
+        Assert.AreEqual(SemanticProperties.Unset, details.Properties.Toggled);
+        SemanticRecord strip = FindElement(tree, SemanticRole.TabList);
+        Assert.AreEqual(SemanticProperties.True, FindElement(tree, SemanticRole.Tab, "General").Properties.Selected);
+        _ = FindElement(tree, SemanticRole.Button, "Close Tab");
+        _ = FindElement(tree, SemanticRole.TabPanel);
+        Assert.IsGreaterThanOrEqualTo(2, strip.ChildCount);
+        Assert.IsFalse(dump.Contains("'On'", StringComparison.Ordinal) || dump.Contains("'Off'", StringComparison.Ordinal), "The switch's state text is not its name.");
+
+        // Expanding through the accessibility action shows the content.
+        tree.Perform(details.Id, new SemanticActionRequest(SemanticAction.Expand));
+        Frames(h);
+        Assert.IsTrue(s.Expanded);
+        Assert.AreEqual(SemanticProperties.True, details.Properties.Expanded);
+        StringAssert.Contains(Dump(tree), "Inside");
+
+        // Selecting the other tab.
+        tree.Perform(FindElement(tree, SemanticRole.Tab, "Advanced").Id, new SemanticActionRequest(SemanticAction.Click));
+        Frames(h);
+        Assert.AreEqual(SemanticProperties.True, FindElement(tree, SemanticRole.Tab, "Advanced").Properties.Selected);
+        StringAssert.Contains(Dump(tree), "Advanced page");
+        CheckConsistent(tree);
+    }
+}

@@ -1,0 +1,129 @@
+<Project>
+
+  <!--
+    The core's build file: buildTransitive/Fuju.targets of the Fuju package (in the repository, imported by
+    src/Fuju.Platform.targets). It links Fuju's native library, imports the publish defaults (Fuju.Publish.targets),
+    turns the testing switch off outside test projects, and defines the packaging command and its extension point.
+
+    The native library. The core calls Fuju's native library for what every platform takes from it (SVG through
+    resvg, and on Linux the image decoders), always as [LibraryImport("fuju_native")]: under Native AOT the imports
+    bind directly and the linker keeps only the functions an application calls, so an application that draws no SVG
+    keeps none of resvg; for JIT runs native/build/Fuju.Native.targets links the archive into a shared library. In
+    the repository that file is imported from native/build/; an application gets it, with the library for its
+    target, from the Fuju.Native.<rid> package (which Fuju.Sdk references), whose build file imports it.
+
+      <FujuSvgText>false</FujuSvgText>   SVG without <text> elements (they are not drawn): links the library
+                                         variant built without resvg's text support, about 1.2 to 1.4 MB smaller
+                                         for an application that draws SVG. Default true.
+
+      <FujuAccessibility>false</FujuAccessibility>
+                                         No accessibility: the feature switch Fuju.Accessibility.IsSupported is false
+                                         and trimmed to a constant, so the semantic tree, the AccessKit bindings and
+                                         the platforms' adapters (including AccessKit's AT-SPI/zbus stack on Linux) are
+                                         not in the binary, and assistive technologies see an empty window. Default
+                                         true. While it is true, macOS and Windows link AccessKit's adapter from the
+                                         native library, which must therefore have been built (FujuNativeRequired
+                                         defaults to true there; on Linux it is always true for wgpu and text).
+
+    Outside the repository an executable that needs the library (FujuNativeRequired) and did not get it, because no
+    Fuju.Native.<rid> package for its runtime identifier reached it, stops here with an error, before it compiles: the
+    tests would pass under the JIT and only the Native AOT link fail, with undefined accesskit_ symbols far from the
+    cause. Fuju.Sdk references the package; a project without Fuju.Sdk (a test project) gets it through its
+    ProjectReference to the application.
+
+      <FujuColorGlyphs>false</FujuColorGlyphs>
+                                         No colour glyphs: the feature switch Fuju.ColorGlyphs.IsSupported is false and
+                                         trimmed to a constant, so the colour glyph cache and the text systems' colour
+                                         rasterisers are not in the binary, and emoji are left blank. Default true.
+
+      dotnet publish -c Release -p:FujuPackage=true          the artefact of the platform the build targets
+      dotnet publish -c Release -r win-x64 -p:FujuPackage=true
+
+    After Publish, FujuPackage runs the targets the platform's build file lists in FujuPackageDependsOn
+    (Fuju.Apple: the .app bundle and its archive; Fuju.Windows: the executable with its resources and an
+    archive; Fuju.Linux: a tarball with the executable, desktop entry, metainfo and icons, and a Flatpak manifest)
+    and prints where the artefact is. A platform without packaging stops with an error naming it.
+
+    For a new platform (the web), its package's build file appends its target, as Fuju.Linux does:
+
+      <PropertyGroup>
+        <FujuPackageDependsOn>$(FujuPackageDependsOn);FujuPackageLinux</FujuPackageDependsOn>
+      </PropertyGroup>
+
+    and that target reads the published files from $(PublishDir), writes the artefact under $(FujuPackageDir)
+    and adds it to the FujuPackageOutput item, which FujuPackage lists.
+
+    Common properties (each platform documents its own):
+      FujuPackage            true to package after publishing
+      FujuPackageDir         where artefacts go; default: package/ in the output directory
+      FujuAppName            the name users see; default: $(Product) if set, else $(AssemblyName)
+      FujuAppVersion         the version in the artefact's metadata (numeric, up to three or four parts);
+                             default: $(VersionPrefix), else $(Version) without any suffix
+      FujuIcon               the application icon: a 1024 x 1024 PNG, or a platform format (.icns, .ico, .svg on Linux)
+  -->
+
+  <PropertyGroup>
+    <_FujuCoreTargetsImported>true</_FujuCoreTargetsImported>
+    <FujuAccessibility Condition="'$(FujuAccessibility)' == ''">true</FujuAccessibility>
+    <FujuColorGlyphs Condition="'$(FujuColorGlyphs)' == ''">true</FujuColorGlyphs>
+    <FujuNativeRequired Condition="'$(FujuNativeRequired)' == '' and '$(FujuAccessibility)' == 'true'">true</FujuNativeRequired>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Fuju.Accessibility.IsSupported" Value="$(FujuAccessibility)" Trim="true" />
+    <RuntimeHostConfigurationOption Include="Fuju.ColorGlyphs.IsSupported" Value="$(FujuColorGlyphs)" Trim="true" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <!-- Also listed by Fuju.Native.targets; here so that the FUJU0202 check of the core sees it. -->
+    <DirectPInvoke Include="fuju_native" />
+  </ItemGroup>
+
+  <!-- Fuju.Linux.targets imports it the same way. Outside the repository the Fuju.Native.<rid> package imports it. -->
+  <Import Project="$(MSBuildThisFileDirectory)../../../native/build/Fuju.Native.targets" Condition="'$(_FujuRepositoryBuild)' == 'true' and '$(_FujuNativeTargetsImported)' != 'true'" />
+
+  <!-- How a published executable is optimised: the one place for it (in the repository, Directory.Build.targets imports it). -->
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Publish.targets" Condition="'$(_FujuRepositoryBuild)' != 'true'" />
+
+  <!--
+    Background.PendingCount counts only in test projects, which Fuju.Testing marks with FujuTesting=true and where
+    it turns the switch on (Fuju.Testing.props). Everywhere else the switch is the constant false, so trimming
+    removes the counting code.
+  -->
+  <ItemGroup Condition="'$(FujuTesting)' != 'true'">
+    <RuntimeHostConfigurationOption Include="Fuju.Background.TrackPending" Value="false" Trim="true" />
+  </ItemGroup>
+
+  <Target Name="_FujuCheckNativeLibrary" BeforeTargets="PrepareForBuild"
+          Condition="'$(_FujuRepositoryBuild)' != 'true' and '$(FujuNativeRequired)' == 'true' and '$(FujuNativeEnabled)' != 'false' and '$(_FujuNativeTargetsImported)' != 'true' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')">
+    <PropertyGroup>
+      <_FujuCheckNativeRid>$(RuntimeIdentifier)</_FujuCheckNativeRid>
+      <_FujuCheckNativeRid Condition="'$(_FujuCheckNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_FujuCheckNativeRid>
+    </PropertyGroup>
+    <Error Text="Fuju's native library did not reach $(MSBuildProjectName): no Fuju.Native.$(_FujuCheckNativeRid) package is referenced for its runtime identifier, and Fuju links it (accessibility, and on Linux the platform itself), so the Native AOT link would fail with undefined accesskit_ symbols. An application gets it from Fuju.Sdk; a test project through its ProjectReference to the application, whose restore must have recorded it (look for Fuju.Native in obj/project.assets.json). If the project lies under a symbolic link (/tmp on macOS), NuGet may have restored the application under two paths: build from the real path (cd &quot;%24(pwd -P)&quot;). Otherwise add &lt;PackageReference Include=&quot;Fuju.Native.$(_FujuCheckNativeRid)&quot; Version=&quot;...&quot; /&gt;, or set FujuAccessibility=false where the platform does not need the library." />
+  </Target>
+
+  <Target Name="FujuPackage" AfterTargets="Publish" Condition="'$(FujuPackage)' == 'true'"
+          DependsOnTargets="_FujuCheckPackagePlatform;FujuPackagePrepare;$(FujuPackageDependsOn)">
+    <Message Importance="high" Text="  $(MSBuildProjectName) -> %(FujuPackageOutput.FullPath)" />
+  </Target>
+
+  <!-- The common defaults, worked out when packaging starts, once every property of the project is known. -->
+  <Target Name="FujuPackagePrepare">
+    <PropertyGroup>
+      <FujuPackageDir Condition="'$(FujuPackageDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutputPath)', 'package'))</FujuPackageDir>
+      <FujuAppName Condition="'$(FujuAppName)' == '' and '$(Product)' != '' and '$(Product)' != '$(AssemblyName)'">$(Product)</FujuAppName>
+      <FujuAppName Condition="'$(FujuAppName)' == ''">$(AssemblyName)</FujuAppName>
+      <FujuAppVersion Condition="'$(FujuAppVersion)' == '' and '$(VersionPrefix)' != ''">$(VersionPrefix)</FujuAppVersion>
+      <FujuAppVersion Condition="'$(FujuAppVersion)' == ''">$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^[0-9.]+').Value)</FujuAppVersion>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_FujuCheckPackagePlatform">
+    <Error Condition="'$(FujuPackageDependsOn)' == ''"
+           Text="FujuPackage: the platform package of this build ($(RuntimeIdentifier)) does not package applications yet." />
+    <Error Condition="'$(PublishAot)' != 'true'"
+           Text="FujuPackage packages Native AOT executables; set PublishAot to true." />
+  </Target>
+
+</Project>

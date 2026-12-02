@@ -1,0 +1,19 @@
+<Project Sdk="MSTest.Sdk">
+
+  <!--
+    Every icon of Fuju.Icons.Fluent, walked through the catalogue tools/icons/fluent-icons.cs generates
+    (Generated/Catalogue.g.cs): each decodes, has sane bounds in its view box, and rasterises non-empty at its size.
+  -->
+
+  <PropertyGroup>
+    <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
+    <PublishAot>true</PublishAot>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <FujuGenerators>false</FujuGenerators>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fuju.Icons.Fluent/Fuju.Icons.Fluent.csproj" />
+  </ItemGroup>
+
+</Project>

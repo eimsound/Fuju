@@ -1,0 +1,13 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index b8fabf3..945e8b3 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -9,7 +9,7 @@ rust-version = "1.87"
+ 
+ [lib]
+ name = "accesskit"
+-crate-type = ["cdylib", "staticlib"]
++crate-type = ["rlib"]
+ doc = false
+ 
+ [features]

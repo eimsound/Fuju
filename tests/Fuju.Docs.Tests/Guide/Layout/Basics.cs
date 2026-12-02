@@ -1,0 +1,54 @@
+using Fuju;
+using static Fuju.UI;
+
+namespace LayoutGuide;
+
+public static class Basics
+{
+    // snippet: toolbar
+    public static Node Toolbar(Action save) =>
+        Row(
+            Text("Untitled document"),
+            Spacer(),
+            Button("Save", save).TestId("save")
+        ).Gap(8).Padding(start: 12, top: 8, end: 12, bottom: 8).AlignItems(Align.Center);
+    // endsnippet: toolbar
+
+    // snippet: form
+    public static Node Form() =>
+        Column(
+            Text("Sign in").FontSize(20),
+            Stack().Height(32).TestId("field"),
+            Button("Continue", () => { }).AlignSelf(Align.End).TestId("continue")
+        ).Gap(12).Padding(16).AlignItems(Align.Stretch);
+    // endsnippet: form
+
+    // snippet: justify
+    public static Node Pager() =>
+        Column(
+            Text("Results"),
+            Row(
+                Button("Previous", () => { }).TestId("previous"),
+                Text("Page 2 of 7"),
+                Button("Next", () => { }).TestId("next")
+            ).Justify(Justify.SpaceBetween).AlignItems(Align.Center).AlignSelf(Align.Stretch)
+        );
+    // endsnippet: justify
+
+    // snippet: grow
+    public static Node Split() =>
+        Row(
+            Stack().Grow(1).TestId("list"),
+            Stack().Grow(2).TestId("detail"),
+            Stack().Width(48).TestId("rail")
+        );
+    // endsnippet: grow
+
+    // snippet: stack
+    public static Node Badge() =>
+        Stack(
+            Stack().Width(40).Height(40).TestId("avatar"),
+            Stack().Width(10).Height(10).AlignSelf(Align.End, Align.Start).TestId("dot")
+        );
+    // endsnippet: stack
+}

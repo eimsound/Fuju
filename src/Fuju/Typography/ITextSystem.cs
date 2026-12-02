@@ -1,0 +1,352 @@
+namespace Fuju.Typography;
+
+/// <summary>Identifies a font face known to a text system.</summary>
+public readonly struct FontId : IEquatable<FontId>
+{
+    /// <summary>Wraps a text system's face number.</summary>
+    /// <param name="Value">The text system's number for the face.</param>
+    public FontId(int Value) => this.Value = Value;
+
+    /// <summary>The text system's number for the face.</summary>
+    public int Value { get; init; }
+
+    /// <inheritdoc/>
+    public bool Equals(FontId other) => Value == other.Value;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is FontId other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => Value;
+
+    /// <summary>Whether two ids are equal.</summary>
+    public static bool operator ==(FontId left, FontId right) => left.Value == right.Value;
+
+    /// <summary>Whether two ids differ.</summary>
+    public static bool operator !=(FontId left, FontId right) => left.Value != right.Value;
+}
+
+/// <summary>Describes the font an application asks for.</summary>
+/// <remarks>
+/// <c>default(FontDescriptor)</c> and <c>new FontDescriptor()</c> have a weight of zero, not 400:
+/// the parameter defaults belong to the constructor, which neither of them calls.
+/// </remarks>
+public readonly struct FontDescriptor : IEquatable<FontDescriptor>
+{
+    /// <summary>Creates a font description.</summary>
+    /// <param name="Family">The family name, or <see langword="null"/> for the system's interface font.</param>
+    /// <param name="Weight">The weight on the usual 100 to 900 scale; 400 is regular.</param>
+    /// <param name="Italic">Whether an italic face is wanted.</param>
+    public FontDescriptor(string? Family = null, int Weight = 400, bool Italic = false)
+    {
+        this.Family = Family;
+        this.Weight = Weight;
+        this.Italic = Italic;
+    }
+
+    /// <summary>The family name, or <see langword="null"/> for the system's interface font.</summary>
+    public string? Family { get; init; }
+
+    /// <summary>
+    /// The weight on the usual 100 to 900 scale; 400 is regular. Zero also means regular, because
+    /// <c>default(FontDescriptor)</c> and <c>new FontDescriptor()</c> carry a weight of zero.
+    /// </summary>
+    public int Weight { get; init; }
+
+    /// <summary>Whether an italic face is wanted.</summary>
+    public bool Italic { get; init; }
+
+    /// <inheritdoc/>
+    /// <remarks>Family names are compared ordinally.</remarks>
+    public bool Equals(FontDescriptor other) =>
+        string.Equals(Family, other.Family, StringComparison.Ordinal) && Weight == other.Weight && Italic == other.Italic;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is FontDescriptor other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() =>
+        HashCode.Combine(Family is null ? 0 : string.GetHashCode(Family, StringComparison.Ordinal), Weight, Italic);
+
+    /// <summary>Whether two descriptions are equal.</summary>
+    public static bool operator ==(FontDescriptor left, FontDescriptor right) => left.Equals(right);
+
+    /// <summary>Whether two descriptions differ.</summary>
+    public static bool operator !=(FontDescriptor left, FontDescriptor right) => !left.Equals(right);
+}
+
+/// <summary>One positioned glyph of a shaped line.</summary>
+public struct ShapedGlyph
+{
+    /// <summary>The font the glyph comes from. Differs from the requested font where fallback was needed.</summary>
+    public FontId Font;
+
+    /// <summary>The glyph index inside that font.</summary>
+    public ushort Glyph;
+
+    /// <summary>The horizontal position of the glyph origin relative to the line origin, in logical pixels.</summary>
+    public float X;
+
+    /// <summary>The vertical position of the glyph origin relative to the baseline, positive downwards.</summary>
+    public float Y;
+
+    /// <summary>The UTF-16 index in the source text of the first character this glyph represents.</summary>
+    public int Cluster;
+}
+
+/// <summary>The result of shaping one line of text.</summary>
+public sealed class ShapedLine
+{
+    /// <summary>Creates a shaped line.</summary>
+    public ShapedLine(ShapedGlyph[] glyphs, float width, float ascent, float descent)
+    {
+        Glyphs = glyphs;
+        Width = width;
+        Ascent = ascent;
+        Descent = descent;
+    }
+
+    /// <summary>The glyphs in visual order.</summary>
+    public ShapedGlyph[] Glyphs { get; }
+
+    /// <summary>The advance width of the line, in logical pixels.</summary>
+    public float Width { get; }
+
+    /// <summary>The distance from the baseline to the top of the line, in logical pixels.</summary>
+    public float Ascent { get; }
+
+    /// <summary>The distance from the baseline to the bottom of the line, in logical pixels.</summary>
+    public float Descent { get; }
+}
+
+/// <summary>
+/// A rasterised glyph: an 8-bit coverage mask and where it sits relative to the glyph origin; or, for a colour glyph,
+/// <see cref="ColorGlyph"/>, the word that the glyph is drawn by <see cref="ITextSystem.RasterizeColorGlyph"/> instead.
+/// </summary>
+public readonly struct GlyphBitmap
+{
+    /// <summary>Creates a glyph bitmap.</summary>
+    public GlyphBitmap(int width, int height, int left, int top, byte[] coverage)
+    {
+        Width = width;
+        Height = height;
+        Left = left;
+        Top = top;
+        Coverage = coverage;
+    }
+
+    private GlyphBitmap(bool isColor)
+    {
+        Coverage = [];
+        IsColor = isColor;
+    }
+
+    /// <summary>
+    /// What <see cref="ITextSystem.RasterizeGlyph"/> returns for a colour glyph: no mask, and <see cref="IsColor"/> set,
+    /// so that the caller draws the glyph from <see cref="ITextSystem.RasterizeColorGlyph"/>.
+    /// </summary>
+    public static GlyphBitmap ColorGlyph => new(isColor: true);
+
+    /// <summary>
+    /// Whether the glyph is a colour glyph (an emoji, say): it has no coverage mask, and is drawn from
+    /// <see cref="ITextSystem.RasterizeColorGlyph"/> in its own colours.
+    /// </summary>
+    public bool IsColor { get; }
+
+    /// <summary>The width of the mask, in device pixels. Zero for glyphs with no ink, such as a space.</summary>
+    public int Width { get; }
+
+    /// <summary>The height of the mask, in device pixels.</summary>
+    public int Height { get; }
+
+    /// <summary>The offset from the glyph origin to the left edge of the mask, in device pixels.</summary>
+    public int Left { get; }
+
+    /// <summary>The offset from the baseline to the top edge of the mask, in device pixels; negative is above.</summary>
+    public int Top { get; }
+
+    /// <summary>Tightly packed rows of coverage, top to bottom; <c>Width * Height</c> bytes.</summary>
+    public byte[] Coverage { get; }
+}
+
+/// <summary>
+/// A rasterised colour glyph: premultiplied RGBA pixels and where they sit relative to the glyph origin, all in device
+/// pixels, with the conventions of <see cref="GlyphBitmap"/>.
+/// </summary>
+/// <remarks><c>default</c> is the empty bitmap: a colour glyph with nothing to draw at this size.</remarks>
+public readonly struct ColorGlyphBitmap
+{
+    /// <summary>Creates a colour glyph bitmap.</summary>
+    /// <param name="width">The width, in device pixels.</param>
+    /// <param name="height">The height, in device pixels.</param>
+    /// <param name="left">The offset from the glyph origin to the left edge, in device pixels.</param>
+    /// <param name="top">The offset from the baseline to the top edge, in device pixels; negative is above.</param>
+    /// <param name="pixels">Tightly packed rows, top to bottom, of premultiplied sRGB red, green, blue and alpha bytes: <c>Width * Height * 4</c> bytes.</param>
+    /// <param name="usesForeground">Whether the pixels depend on the foreground colour the glyph was rasterised with.</param>
+    public ColorGlyphBitmap(int width, int height, int left, int top, byte[] pixels, bool usesForeground = false)
+    {
+        Width = width;
+        Height = height;
+        Left = left;
+        Top = top;
+        Pixels = pixels;
+        UsesForeground = usesForeground;
+    }
+
+    /// <summary>The width, in device pixels. Zero for a glyph with nothing to draw.</summary>
+    public int Width { get; }
+
+    /// <summary>The height, in device pixels.</summary>
+    public int Height { get; }
+
+    /// <summary>The offset from the glyph origin to the left edge, in device pixels.</summary>
+    public int Left { get; }
+
+    /// <summary>The offset from the baseline to the top edge, in device pixels; negative is above.</summary>
+    public int Top { get; }
+
+    /// <summary>
+    /// Tightly packed rows, top to bottom, of premultiplied red, green, blue and alpha bytes in the sRGB transfer curve
+    /// (the layout of <see cref="Graphics.TextureFormat.Rgba8Premultiplied"/>); <c>Width * Height * 4</c> bytes.
+    /// </summary>
+    public byte[]? Pixels { get; }
+
+    /// <summary>
+    /// Whether the pixels depend on the foreground colour passed to <see cref="ITextSystem.RasterizeColorGlyph"/>: the
+    /// glyph has a layer or a colour stop in "the text colour" (palette index <c>0xFFFF</c> of the COLR table). When it
+    /// is false, the caller may draw the result in every text colour.
+    /// </summary>
+    public bool UsesForeground { get; }
+}
+
+/// <summary>
+/// Font matching, shaping and glyph rasterisation. Each platform supplies its own implementation
+/// on its native text stack, or on the bundled one where the platform has none.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Division of work.</b> The core lays text out (<c>TextLayout</c>, internal to the core): it splits the text
+/// into paragraphs at hard line breaks, resolves each paragraph's bidirectional levels (UAX #9, with the
+/// paragraph's own base direction), cuts the paragraph into runs of one requested font, one size and one level,
+/// breaks lines (UAX #14, falling back to grapheme clusters), reorders each line visually (rules L1 and L2),
+/// places tabs and aligns lines. The text system shapes one such run at a time (<see cref="ShapeRun"/>) and never
+/// runs the bidirectional algorithm itself: the run's level is final. Within a run it does what only it can:
+/// script itemisation, font fallback for the characters the run's font cannot display, ligatures, kerning, mark
+/// placement, and mirroring of paired brackets in right-to-left runs.
+/// </para>
+/// <para>
+/// A text system built on a shaper that takes one font and one script per call (HarfRust) itemises the run by
+/// script (<c>Fuju.Typography.Unicode.ScriptItemizer</c>), maps characters to faces through its fallback chain,
+/// shapes each piece with the run's direction and appends the pieces in visual order.
+/// </para>
+/// <para>All methods are called on the UI thread.</para>
+/// </remarks>
+public interface ITextSystem
+{
+    /// <summary>Finds the face that best matches a description. Never fails; falls back to the system font.</summary>
+    /// <remarks>
+    /// A family added with <see cref="AddFont"/> is found by any of its names (<see cref="FontFaceInfo.Family"/>,
+    /// <see cref="FontFaceInfo.LegacyFamily"/>), ignoring case, before an installed family of the same name; within it
+    /// the face nearest the weight and slant is chosen (a variable face is set to the weight), as for an installed one.
+    /// </remarks>
+    FontId ResolveFont(in FontDescriptor descriptor);
+
+    /// <summary>
+    /// Makes the faces of an application's font available to <see cref="ResolveFont"/>, for this process only: an
+    /// OpenType or TrueType file (<c>.otf</c>, <c>.ttf</c>) or a collection (<c>.ttc</c>, <c>.otc</c>), whole, in memory.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The core calls it for each font the application loads (<c>FontFamily.FromBytes</c> and the other factories),
+    /// before the next <see cref="ResolveFont"/>, with data it has already checked with <see cref="FontFaceInfo.Read"/>;
+    /// a font loaded before the text system exists is passed on when the text system is first used. The text system
+    /// copies what it keeps: the caller may reuse the memory afterwards. Faces resolved before the call are kept; a
+    /// family that was missing until then must be found by the next <see cref="ResolveFont"/>, so a text system that
+    /// remembers misses must forget them here. Characters the font lacks come from the system's fallback as for any
+    /// other face.
+    /// </para>
+    /// <para>
+    /// Memory is the only form, so that the contract does not assume files: the web has none, and an application's
+    /// fonts usually travel inside its assembly. Each system registers the data with its own text stack (Core Text's
+    /// <c>CTFontManagerCreateFontDescriptorsFromData</c>, DirectWrite's in-memory font file loader and font set builder;
+    /// the Linux and web text systems open the faces with HarfRust from a copy). Nothing is installed for other
+    /// applications.
+    /// </para>
+    /// </remarks>
+    /// <param name="data">The whole font file.</param>
+    /// <exception cref="ArgumentException">The system cannot use the data as a font.</exception>
+    /// <exception cref="NotSupportedException">The text system cannot load fonts (the default implementation, for text systems that tests write).</exception>
+    void AddFont(ReadOnlySpan<byte> data) =>
+        throw new NotSupportedException(GetType().Name + " cannot load an application's fonts.");
+
+    /// <summary>The metrics of a face at a size, in logical pixels.</summary>
+    /// <param name="font">A face from <see cref="ResolveFont"/>, or a fallback face that shaping reported.</param>
+    /// <param name="size">The font size, in logical pixels, as passed to shaping.</param>
+    FontMetrics GetFontMetrics(FontId font, float size);
+
+    /// <summary>Shapes one run of text: one requested font and size, one bidirectional level.</summary>
+    /// <param name="text">
+    /// The whole paragraph the run belongs to. Only <see cref="ShapingRun.Start"/> up to
+    /// <see cref="ShapingRun.Start"/> + <see cref="ShapingRun.Length"/> is shaped; the rest is context that a shaper
+    /// may use (for Arabic joining across a change of style, say) and must not produce glyphs for.
+    /// </param>
+    /// <param name="run">What to shape, and how.</param>
+    /// <param name="output">
+    /// Receives the run, after whatever it already holds: every glyph in visual order (left to right, whatever the
+    /// direction) through <see cref="GlyphBuffer.Add"/>, with <see cref="ShapedGlyph.X"/> measured from the run's
+    /// left edge, <see cref="ShapedGlyph.Y"/> down from the baseline, and <see cref="ShapedGlyph.Cluster"/> the index
+    /// in <paramref name="text"/> of the first character the glyph represents; then the run's advance width through
+    /// <see cref="GlyphBuffer.EndRun"/>. A glyph taken from a fallback face carries that face's id. The core sends
+    /// no line breaks or tabs.
+    /// </param>
+    void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output);
+
+    /// <summary>Rasterises one glyph to a coverage mask.</summary>
+    /// <remarks>
+    /// <para>
+    /// Placement convention: for a glyph whose origin falls at device x position <c>X</c>, pass
+    /// <c>subpixelX = X - floor(X)</c> and put the mask's left edge at <c>floor(X) + Left</c>.
+    /// There is no vertical subpixel position: round the baseline (plus the glyph's own
+    /// <see cref="ShapedGlyph.Y"/>) to a whole device pixel <c>B</c> and put the mask's top edge at
+    /// <c>B + Top</c>. Glyphs that have no ink return an empty bitmap.
+    /// </para>
+    /// <para>
+    /// A colour glyph (an sbix or CBDT bitmap, a COLR glyph, an SVG document) returns <see cref="GlyphBitmap.ColorGlyph"/>
+    /// rather than its silhouette, so that the caller draws it from <see cref="RasterizeColorGlyph"/>; a text system
+    /// that draws no colour glyphs returns an empty bitmap for them. Whether a glyph is a colour glyph may depend on
+    /// the font size (a font with bitmap strikes for some sizes only) but not on the scale or the subpixel offset: the
+    /// core asks once per face, glyph and size.
+    /// </para>
+    /// </remarks>
+    /// <param name="font">The font, as reported by shaping.</param>
+    /// <param name="glyph">The glyph index.</param>
+    /// <param name="size">The font size, in logical pixels.</param>
+    /// <param name="scale">The device pixels per logical pixel of the target surface.</param>
+    /// <param name="subpixelX">The horizontal position of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
+    GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX);
+
+    /// <summary>
+    /// Rasterises a colour glyph, one for which <see cref="RasterizeGlyph"/> returned <see cref="GlyphBitmap.ColorGlyph"/>,
+    /// to premultiplied colour pixels in its own colours: as the platform's own text stack draws it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Placement is <see cref="RasterizeGlyph"/>'s. The core draws a colour glyph in its own colours at full opacity,
+    /// as Core Text and Direct2D do whatever the alpha of the text colour, ordered with the run's other glyphs, and caches
+    /// the result per face, glyph, size and scale; it places colour glyphs on whole device pixels and passes a
+    /// <paramref name="subpixelX"/> of zero today.
+    /// </para>
+    /// <para>
+    /// <paramref name="foreground"/> is the text colour, opaque, for the parts of a glyph drawn in "the text colour";
+    /// a result that used it says so (<see cref="ColorGlyphBitmap.UsesForeground"/>), and is then cached per colour.
+    /// The default implementation draws nothing, for a text system without colour glyphs.
+    /// </para>
+    /// </remarks>
+    /// <param name="font">The font, as reported by shaping.</param>
+    /// <param name="glyph">The glyph index.</param>
+    /// <param name="size">The font size, in logical pixels.</param>
+    /// <param name="scale">The device pixels per logical pixel to rasterise at.</param>
+    /// <param name="subpixelX">The horizontal position of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
+    /// <param name="foreground">The text colour, for glyphs that use it; opaque.</param>
+    ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground) => default;
+}

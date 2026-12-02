@@ -1,0 +1,1361 @@
+using Fuju.Animation;
+using Fuju.Editing;
+using Fuju.Graphics;
+using Fuju.Input;
+using Fuju.Platform;
+using Fuju.Styling;
+using Fuju.Theming;
+using Fuju.Typography;
+
+namespace Fuju;
+
+/// <summary>
+/// An editable plain-text area: the node behind <c>UI.TextField</c>, <c>UI.TextArea</c> and <c>UI.PasswordBox</c>.
+/// It takes focus, typed text and input-method compositions, draws its text, selection, composition and a blinking
+/// caret, scrolls to keep the caret in view, and handles the platform's editing keys, the pointer and the clipboard.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The node is the control: its padding, background, border and state styles are the field's frame. Inside, a
+/// clipping viewport holds the text in chunks of paragraphs, each its own node, and the caret, its own node, so that
+/// a blinking caret repaints the caret alone, a keystroke repaints the chunk it changed, a moving selection repaints
+/// the chunks whose selected range changed, and chunks scrolled out of view are not painted at all.
+/// </para>
+/// <para>
+/// The caret blinks on the window's animation clock (the system's caret blink time on and off, else 500 ms each) only while it is
+/// shown: the node focused in a focused window, with no selection. Each edit or caret movement shows it solid again.
+/// </para>
+/// </remarks>
+public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTracker
+{
+    /// <summary>Paragraphs per chunk node.</summary>
+    internal const int ChunkSize = 64;
+
+    /// <summary>
+    /// The caret blink half-period when the system reports none. Source: 500 ms, WinUI's <c>DEFAULT_TEXTBOX_BLINK_TIME</c>
+    /// (<c>TextBoxHelpers.cpp</c>). Where the system reports one (<see cref="Platform.SystemAppearance.CaretBlinkMilliseconds"/>,
+    /// <c>GetCaretBlinkTime</c> on Windows) it is used instead; 0 there means a steady caret.
+    /// </summary>
+    internal static readonly TimeSpan BlinkInterval = TimeSpan.FromMilliseconds(500);
+
+    private readonly TextEditor _editor;
+    private readonly ViewportNode _viewport;
+    private readonly CaretNode _caret;
+    private readonly List<ChunkNode> _chunks = [];
+    private readonly CaretBlinker _blinker;
+    private string _placeholder = "";
+    private bool _wraps;
+    private FontId _font;
+    private string? _language;
+    private float _size = TextNode.DefaultFontSize;
+    private float _lineHeight = float.NaN;
+    private bool _fontResolved;
+    private ITextSystem? _textSystem;
+    private float _scrollX;
+    private double _scrollY;
+    private bool _revealCaret;
+    private int _paintedSelectionStart;
+    private int _paintedSelectionEnd;
+    private int _paintedCompositionStart = -1;
+    private int _paintedCompositionEnd = -1;
+    private int _granularity; // 1 character, 2 word, 3 paragraph: what a drag extends by.
+    private int _dragAnchorStart;
+    private int _dragAnchorEnd;
+    private bool _dragging;
+    private bool _pushing;
+    private string? _lastPushed;
+    private Action<string>? _onChanged;
+    private Func<string>? _boundText;
+    private TextInputPurpose _purpose;
+    private Size _contentSize;
+    private readonly TextFieldButton? _button;
+
+    /// <summary>How the field looks: the design's, when the node was made.</summary>
+    internal readonly TextFieldPresenter Look = AppTheme.Design.TextFields;
+    private List<TextFieldButton>? _endButtons;
+    private bool _innerButtonHidden;
+    private bool _revealInAncestors;
+    private float _reservedEnd;
+    private bool _besideKept;
+    private float _lastFieldMaxWidth;
+
+    internal TextEditorNode(bool multiline, bool password, TextDocument? document = null)
+    {
+        _external = document is not null;
+        _editor = new TextEditor(password, document) { IsMultiline = multiline };
+        _wraps = multiline;
+        _purpose = password ? TextInputPurpose.Password : multiline ? TextInputPurpose.MultilineText : TextInputPurpose.Text;
+        _editor.TextChanged = OnEditorTextChanged;
+        _editor.SelectionChanged = OnEditorSelectionChanged;
+        _editor.ParagraphsReplaced = OnParagraphsReplaced;
+        _viewport = new ViewportNode();
+        _caret = new CaretNode(this);
+        _blinker = new CaretBlinker(this);
+        AddChild(_viewport);
+        _viewport.Add(_caret);
+        if (!multiline)
+        {
+            _button = password
+                ? new TextFieldButton(Look, Glyphs.Reveal, null, RevealWhileHeld)
+                : new TextFieldButton(Look, Glyphs.Clear, ClearText, null);
+            AddChild(_button);
+        }
+        else
+        {
+            CreateBar();
+        }
+
+        NodeInput input = NodeInput.Of(this);
+        NodeInput.AddBehaviorKeyDown(this, OnKeyDown);
+        input.FocusChanged += OnFocusChanged;
+        input.WindowFocusChanged += OnWindowFocusChanged;
+        input.HasCursor = true;
+        input.Cursor = CursorShape.Text;
+        input.Scroll += OnScrollWheel;
+    }
+
+    /// <summary>
+    /// The text, with <c>\n</c> between lines. Setting it from code replaces the text, clears the undo history and
+    /// puts the caret at the end, without calling the binding's change handler; a single-line field drops the line
+    /// breaks of text set this way.
+    /// </summary>
+    public string Text
+    {
+        get => _editor.Text;
+        set => SetTextFromOutside(value ?? "");
+    }
+
+    /// <summary>Text shown while the field is empty.</summary>
+    public string PlaceholderText
+    {
+        get => _placeholder;
+        set
+        {
+            value ??= "";
+            if (string.Equals(value, _placeholder, StringComparison.Ordinal))
+                return;
+            _placeholder = value;
+            InvalidatePaint();
+        }
+    }
+
+    /// <summary>Whether the text can be selected and copied but not changed.</summary>
+    public bool IsReadOnly
+    {
+        get => _editor.IsReadOnly;
+        set => _editor.IsReadOnly = value;
+    }
+
+    /// <summary>The most UTF-16 code units the text may hold; zero, the default, for no limit.</summary>
+    public int LengthLimit
+    {
+        get => _editor.MaxLength;
+        set => _editor.MaxLength = Math.Max(0, value);
+    }
+
+    /// <summary>Whether lines wrap at the field's width; only a multi-line field wraps. On by default for one.</summary>
+    public bool WrapsLines
+    {
+        get => _wraps;
+        set
+        {
+            if (value == _wraps)
+                return;
+            _wraps = value;
+            _besideKept = false;
+            InvalidateLayout();
+        }
+    }
+
+    /// <summary>Whether the field takes several lines.</summary>
+    public bool IsMultiline => _editor.IsMultiline;
+
+    /// <summary>Whether the field masks its text.</summary>
+    public bool IsPassword => _editor.IsPassword;
+
+    /// <summary>The selection: where it started and where the caret is, in UTF-16 code units.</summary>
+    public (int Anchor, int Caret) Selection => (_editor.Anchor, _editor.Caret);
+
+    /// <summary>Selects a range; the caret goes to <paramref name="caret"/>.</summary>
+    public void Select(int anchor, int caret) => _editor.Select(anchor, caret);
+
+    /// <summary>Selects all the text.</summary>
+    public void SelectAll() => _editor.SelectAll();
+
+    /// <summary>The editing core, for tests and for the controls.</summary>
+    internal TextEditor Editor => _editor;
+
+    internal CaretNode CaretLayer => _caret;
+
+    internal IReadOnlyList<ChunkNode> Chunks => _chunks;
+
+    internal ViewportNode Viewport => _viewport;
+
+    /// <summary>The scroll offset of the text inside the viewport.</summary>
+    internal Point ScrollOffset => new(_scrollX, (float)_scrollY);
+
+    /// <summary>Whether an input method is composing text in the field: keys then belong to the input method.</summary>
+    public bool IsComposing => _editor.IsComposing;
+
+    /// <summary>Called with the text after each change made by the user (not by <see cref="Text"/>).</summary>
+    internal Action<string>? OnChanged
+    {
+        get => _onChanged;
+        set => _onChanged = value;
+    }
+
+    /// <summary>The binding's getter, read again after each push so that a setter that changes the value is shown.</summary>
+    internal Func<string>? BoundText
+    {
+        get => _boundText;
+        set => _boundText = value;
+    }
+
+    /// <summary>Whether the caret's blink sleeps until its next toggle, for tests.</summary>
+    internal bool IsCaretBlinkSleeping => _blinker.IsSleeping;
+
+    /// <summary>Whether the caret is drawn now (focused, no selection, blink phase on).</summary>
+    internal bool CaretVisible => _blinker.IsOn && CaretShown;
+
+    internal bool CaretShown =>
+        Host is { IsFocused: true } && IsFocused && !_editor.HasSelection && IsEffectivelyEnabled && !_editor.IsReadOnly;
+
+    /// <summary>
+    /// Starts the blink if the caret is shown and not blinking: called when the caret paints, which a change of the
+    /// window's focus causes (the field's focus style repaints the window).
+    /// </summary>
+    internal void EnsureBlinking()
+    {
+        if (CaretShown && Host is { } host && !_blinker.IsRunning)
+            _blinker.Start(host.Clock);
+    }
+
+    /// <summary>The text from a binding: applied unless it is what the user just typed.</summary>
+    internal void SetBoundText(string value)
+    {
+        value ??= "";
+        if (string.Equals(value, _lastPushed, StringComparison.Ordinal) && string.Equals(value, _editor.Text, StringComparison.Ordinal))
+            return;
+        _lastPushed = null;
+        SetTextFromOutside(value);
+    }
+
+    /// <summary>
+    /// Replaces the text from code: the caret goes to the end (where typing continues), but the view stays at the top,
+    /// so that a text area given a document shows its beginning.
+    /// </summary>
+    private void SetTextFromOutside(string value)
+    {
+        _editor.SetText(value);
+        _besideKept = false;
+        _revealCaret = false;
+        _scrollX = 0;
+        _scrollY = 0;
+    }
+
+    // ---- ITextInputTarget ----
+
+    TextInputPurpose ITextInputTarget.Purpose => _purpose;
+
+    Rect ITextInputTarget.CaretBounds
+    {
+        get
+        {
+            Rect caret = CaretRectInView();
+            Edges padding = ResolvedPadding;
+            return new Rect(ViewportLeft(padding, IsRightToLeft) + caret.X, FrameTop + padding.Top + caret.Y, Math.Max(1, caret.Width), caret.Height);
+        }
+    }
+
+    void ITextInputTarget.OnTextInput(ReadOnlySpan<char> text)
+    {
+        _interpretPerformed = true;
+        if (!IsEffectivelyEnabled)
+            return;
+        PrepareForInput();
+        _editor.Insert(text);
+    }
+
+    void ITextInputTarget.OnCompositionStart()
+    {
+        _interpretPerformed = true;
+        PrepareForInput();
+        _editor.StartComposition();
+    }
+
+    /// <summary>
+    /// Lays the text out with the window's text system if no layout pass has yet, so that input arriving before the
+    /// first frame (a key, a click, a composition) finds the caret geometry it needs.
+    /// </summary>
+    private void PrepareForInput()
+    {
+        if (_textSystem is not null || Host is not { } host)
+            return;
+        _textSystem = host.TextSystem;
+        (_font, _size, _lineHeight) = TextFonts.Resolve(this, _textSystem);
+        _language = TextFonts.Language(this);
+        _fontResolved = true;
+        _editor.LayOut(_textSystem, new TextLayoutParams
+        {
+            Direction = TextDirection.Auto,
+            RightToLeft = IsRightToLeft,
+            DefaultFont = _font,
+            DefaultSize = _size,
+            Language = _language,
+            Lines = new LineOptions { MaxWidth = float.PositiveInfinity, Breaker = _editor.Breaker, LineHeight = _lineHeight, TabWidth = float.NaN },
+        });
+    }
+
+    void ITextInputTarget.OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength)
+    {
+        _interpretPerformed = true;
+        _editor.UpdateComposition(text, selectionStart, selectionLength);
+    }
+
+    void ITextInputTarget.OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses)
+    {
+        _interpretPerformed = true;
+        _editor.UpdateComposition(text, selectionStart, selectionLength, clauses);
+    }
+
+    void ITextInputTarget.OnCompositionEnd() => _editor.EndComposition();
+
+    // ---- The clear and reveal button ----
+
+    /// <summary>
+    /// Whether the field shows its built-in button: the clear button of a text field, the reveal button of a password
+    /// box. On by default; a text area has none.
+    /// </summary>
+    public bool ShowsInnerButton
+    {
+        get => _button is not null && !_innerButtonHidden;
+        set
+        {
+            if (_button is null || value != _innerButtonHidden)
+                return;
+            _innerButtonHidden = !value;
+            UpdateButton();
+        }
+    }
+
+    /// <summary>The number of buttons added at the field's end with <c>.EndButton(...)</c>.</summary>
+    public int EndButtonCount => _endButtons?.Count ?? 0;
+
+    /// <summary>Adds a button at the field's end, after the built-in one: always shown, never focused.</summary>
+    internal void AddEndButton(TextFieldButton button)
+    {
+        if (_editor.IsMultiline)
+            throw new InvalidOperationException("A text area has no buttons at its end; place a button beside it.");
+        (_endButtons ??= []).Add(button);
+        button.IsVisible = true;
+        AddChild(button);
+        InvalidateLayout();
+    }
+
+    /// <summary>The button added at the field's end with <c>.EndButton(...)</c> at an index, from the first added.</summary>
+    public Node EndButtonAt(int index) => _endButtons![index];
+
+    /// <summary>Shows the button while the field has focus and text, as WinUI's <c>ButtonVisible</c> state does.</summary>
+    private void UpdateButton()
+    {
+        if (_button is null)
+            return;
+        bool visible = !_innerButtonHidden && IsFocused && _editor.Document.Length > 0 && IsEffectivelyEnabled && (_editor.IsPassword || !_editor.IsReadOnly);
+        if (!visible && _editor.RevealsPassword)
+            RevealWhileHeld(false);
+        _button.IsVisible = visible;
+    }
+
+    private void ClearText()
+    {
+        if (!_editor.IsReadOnly)
+            _editor.Replace(0, _editor.Document.Length, default, EditKind.Other);
+    }
+
+    private void RevealWhileHeld(bool held)
+    {
+        _editor.SetRevealsPassword(held);
+        InvalidateAllChunks();
+        InvalidateLayout();
+    }
+
+    /// <summary>The clear or reveal button, for tests.</summary>
+    internal Node? Button => _button;
+
+    // ---- Editor callbacks ----
+
+    private void OnEditorTextChanged()
+    {
+        InvalidateLayout();
+        UpdateButton();
+        _revealCaret = true;
+        if (!_editor.IsComposing && !_pushing && _onChanged is { } changed)
+        {
+            string text = _editor.Text;
+            _lastPushed = text;
+            _pushing = true;
+            try
+            {
+                changed(text);
+
+                // A setter that filters or rewrites the value (v => Digits = OnlyDigits(v)) may leave the state as it
+                // was, so the binding never runs again; read it back now and show what it holds.
+                if (_boundText is { } read && Reactive.Untracked(read) is { } bound && !string.Equals(bound, text, StringComparison.Ordinal))
+                    ShowCorrectedText(text, bound);
+            }
+            finally
+            {
+                _pushing = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Replaces what the user's edit produced with the value the setter left, keeping the caret as far from the end
+    /// as it was (a rejected character takes the caret back to where it was typed) and the view where it is.
+    /// </summary>
+    private void ShowCorrectedText(string edited, string bound)
+    {
+        int fromEnd = edited.Length - _editor.Caret;
+        _lastPushed = bound;
+        _editor.SetText(bound);
+        int caret = Math.Clamp(_editor.Text.Length - fromEnd, 0, _editor.Text.Length);
+        _editor.Select(caret, caret);
+    }
+
+    /// <summary>Repaints the chunks that hold the changed paragraphs, and every later one if paragraphs were added or removed.</summary>
+    private void OnParagraphsReplaced(int first, int removed, int inserted)
+    {
+        int last = removed == inserted ? (first + inserted - 1) / ChunkSize : int.MaxValue;
+        InvalidateChunks(first / ChunkSize, last);
+        if (_editor.Document.Length == 0 || removed != inserted || first == 0)
+            InvalidatePaint(); // The placeholder may show or hide.
+    }
+
+    private void OnEditorSelectionChanged()
+    {
+        _blinker.Restart();
+        _revealCaret = true;
+        InvalidateSelectionChunks();
+        InvalidateOwnLayout(); // Places the caret node; nothing is shaped again and the size cannot change.
+        UpdateBlinking();
+
+        // Scrolling containers around the field follow the caret too (a text area taller than the page it is on),
+        // once layout has placed it.
+        _revealInAncestors |= IsFocused;
+    }
+
+    /// <summary>Repaints the chunks whose selected or composing range changed.</summary>
+    private void InvalidateSelectionChunks()
+    {
+        bool focused = IsFocused;
+        int start = focused ? _editor.SelectionStart : 0;
+        int end = focused ? _editor.SelectionEnd : 0;
+        InvalidateRangeChange(_paintedSelectionStart, _paintedSelectionEnd, start, end);
+        _paintedSelectionStart = start;
+        _paintedSelectionEnd = end;
+        int cStart = _editor.IsComposing ? _editor.CompositionStart : -1;
+        int cEnd = _editor.IsComposing ? _editor.CompositionStart + _editor.CompositionLength : -1;
+        if (cStart != _paintedCompositionStart || cEnd != _paintedCompositionEnd)
+        {
+            InvalidateRange(Math.Min(Math.Max(cStart, 0), Math.Max(_paintedCompositionStart, 0)), Math.Max(cEnd, _paintedCompositionEnd));
+            _paintedCompositionStart = cStart;
+            _paintedCompositionEnd = cEnd;
+        }
+    }
+
+    private void InvalidateRangeChange(int oldStart, int oldEnd, int newStart, int newEnd)
+    {
+        if (oldStart == newStart && oldEnd == newEnd)
+            return;
+        if (oldStart == oldEnd)
+        {
+            InvalidateRange(newStart, newEnd);
+            return;
+        }
+
+        if (newStart == newEnd)
+        {
+            InvalidateRange(oldStart, oldEnd);
+            return;
+        }
+
+        // Only the ends that moved.
+        if (oldStart != newStart)
+            InvalidateRange(Math.Min(oldStart, newStart), Math.Max(oldStart, newStart));
+        if (oldEnd != newEnd)
+            InvalidateRange(Math.Min(oldEnd, newEnd), Math.Max(oldEnd, newEnd));
+    }
+
+    private void InvalidateRange(int start, int end)
+    {
+        if (end < start || _chunks.Count == 0)
+            return;
+        ParagraphBuffer document = _editor.Document;
+        int first = document.ParagraphOf(Math.Clamp(start, 0, document.Length)) / ChunkSize;
+        int last = document.ParagraphOf(Math.Clamp(end, 0, document.Length)) / ChunkSize;
+        InvalidateChunks(first, last);
+    }
+
+    // ---- Layout ----
+
+    /// <inheritdoc/>
+    protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        Constraints field = MeasureBands(pass, constraints, padding, out float bandWidth);
+        if (bandWidth > 0)
+        {
+            // A header or description wider than the text widens the frame, as WinUI's template grid does.
+            float least = Math.Min(field.MaxWidth, Math.Max(field.MinWidth, bandWidth - padding.Horizontal));
+            field = new Constraints(least, field.MaxWidth, field.MinHeight, field.MaxHeight);
+        }
+
+        Size size = MeasureField(pass, field, padding);
+        PlaceExtras(pass, size, padding);
+        return new Size(size.Width, size.Height + _headerBand + _validationBand + _descriptionBand);
+    }
+
+    private Size MeasureField(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        ITextSystem textSystem = pass.TextSystem;
+        if (!ReferenceEquals(textSystem, _textSystem) || !_fontResolved)
+        {
+            _textSystem = textSystem;
+            (_font, _size, _lineHeight) = TextFonts.Resolve(this, textSystem);
+            _language = TextFonts.Language(this);
+            _fontResolved = true;
+        }
+
+        bool button = _button is { IsVisible: true };
+        int buttons = (button ? 1 : 0) + (_endButtons?.Count ?? 0);
+        float buttonsWidth = buttons == 0 ? 0 : (buttons * Look.InnerButtonWidth) + ((buttons - 1) * Look.InnerButtonGap) + Look.InnerButtonInset + 1;
+        float buttonReserve = buttons > 0 ? Math.Max(0, buttonsWidth - (pass.RightToLeft ? padding.Left : padding.Right)) : 0;
+        float barSpace = _verticalBar is { } bar && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } && IsEffectivelyEnabled
+            ? bar.Thickness + (2 * ScrollBar.EdgeMargin)
+            : 0;
+        if (constraints.MaxWidth > _lastFieldMaxWidth)
+            _besideKept = false;
+        _lastFieldMaxWidth = constraints.MaxWidth;
+
+        bool wrap = _editor.IsMultiline && _wraps && float.IsFinite(constraints.MaxWidth);
+        _editor.KeyBindings = EditingKeyBindings.For(Host?.Input.PrimaryModifier ?? KeyModifiers.Control);
+        TextLayout layout = _editor.Layout;
+        if (_editor.IsMultiline && float.IsFinite(constraints.MaxHeight) && !layout.IsLazy)
+            layout.UseLazyShaping(); // A bounded text area shapes what it shows; one that grows with its text shapes it all.
+
+        // In AlwaysBeside, a vertical bar that overflows takes its space (bar thickness + both edge margins) from the
+        // trailing side, narrowing wrapped lines so text never sits underneath it. Start from the previous pass's
+        // decision so steady scrolling and typing lay out in one pass, and re-wrap only when overflow flips.
+        bool beside = barSpace > 0 && _besideKept;
+        float reserve;
+        Size size, view;
+        for (int attempt = 0; ; attempt++)
+        {
+            reserve = buttonReserve + (beside ? barSpace : 0);
+            var parameters = new TextLayoutParams
+            {
+                Direction = TextDirection.Auto,
+                RightToLeft = pass.RightToLeft,
+                DefaultFont = _font,
+                DefaultSize = _size,
+                Language = _language,
+                Lines = new LineOptions
+                {
+                    MaxWidth = wrap ? Math.Max(1, constraints.MaxWidth - reserve - CaretWidth) : float.PositiveInfinity,
+                    Wrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+                    Breaker = _editor.Breaker,
+                    LineHeight = _lineHeight,
+                    TabWidth = float.NaN,
+                },
+            };
+            int anchor = -1;
+            double anchorOffset = 0;
+            if (layout.IsLazy && layout.ParagraphCount > 0 && !_revealCaret)
+            {
+                // Paragraphs shaped above the view may change height: keep the first one in view where it is.
+                anchor = layout.ParagraphAtY(_scrollY);
+                anchorOffset = _scrollY - layout.ParagraphTop(anchor);
+            }
+
+            layout.SetViewRange(_scrollY - ViewMargin, _scrollY + (float.IsFinite(constraints.MaxHeight) ? constraints.MaxHeight : 0) + ViewMargin);
+            _editor.LayOut(textSystem, parameters);
+            if (anchor >= 0 && anchor < layout.ParagraphCount)
+                _scrollY = Math.Max(0, layout.ParagraphTop(anchor) + anchorOffset);
+
+            float lineHeight = layout.ParagraphCount > 0 && layout.Paragraph(0).LineCount > 0 ? layout.Paragraph(0).LineAt(0).Height : _size * 1.33f;
+            // A single-line field is as wide as its text unless stretched (WinUI's TextBox grows with its text); a multi-line one
+            // takes the width it is given, which it wraps at.
+            float width = _editor.IsMultiline && float.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : layout.Width + CaretWidth + reserve;
+            float height = _editor.IsMultiline ? Math.Max((float)Math.Min(layout.TotalHeight, float.MaxValue), lineHeight) : lineHeight;
+            size = constraints.Constrain(new Size(width, height));
+            // The clear or reveal button, or a beside scroll bar, takes the end of the field.
+            view = new Size(Math.Max(0, size.Width - reserve), size.Height);
+            if (barSpace <= 0)
+            {
+                _besideKept = false;
+                break;
+            }
+
+            bool needed = layout.TotalHeight > view.Height + 0.5f;
+            if (needed == beside || attempt == 2)
+            {
+                _besideKept = beside;
+                break;
+            }
+
+            beside = attempt == 1 || needed;
+        }
+
+        _reservedEnd = reserve;
+        _contentSize = view;
+        layout.AlignWidth = _editor.IsMultiline ? view.Width - CaretWidth : Math.Max(view.Width - CaretWidth, layout.Width);
+        layout.Alignment = TextAlignment.Start;
+
+        bool revealing = _revealCaret;
+        UpdateScroll(view);
+        if (layout.IsLazy)
+        {
+            // The scroll may have moved to the caret: shape the range now in view, then the rest of its chunks. Lines
+            // shaped above the caret may be taller than estimated and push it out of view again: reveal it again until
+            // it stays (each round shapes what the last one scrolled to; two settle it in practice).
+            for (int round = 0; round < 4; round++)
+            {
+                layout.SetViewRange(_scrollY, _scrollY + view.Height);
+                _editor.EnsureLayout();
+                ShapeVisibleChunks(view);
+                if (!revealing)
+                    break;
+                double before = _scrollY;
+                RevealCaret(view);
+                if (Math.Abs(_scrollY - before) < 0.01)
+                    break;
+            }
+        }
+
+        ArrangeLayers(pass, padding, view);
+        if (buttons > 0)
+        {
+            // From the end edge inwards: the added buttons, the last added outermost, then the built-in one (as WinUI's
+            // AutoSuggestBox puts its delete button before its query button).
+            float nodeWidth = size.Width + padding.Horizontal;
+            float buttonHeight = Math.Max(0, size.Height + padding.Vertical - 2 - (2 * Look.InnerButtonInset));
+            float fromEnd = 1 + Look.InnerButtonInset;
+            if (_endButtons is { } added)
+            {
+                for (int i = added.Count - 1; i >= 0; i--)
+                {
+                    PlaceButton(pass, added[i], nodeWidth, buttonHeight, fromEnd);
+                    fromEnd += Look.InnerButtonWidth + Look.InnerButtonGap;
+                }
+            }
+
+            if (button)
+                PlaceButton(pass, _button!, nodeWidth, buttonHeight, fromEnd);
+        }
+
+        return size;
+    }
+
+    private void PlaceButton(LayoutPass pass, TextFieldButton button, float nodeWidth, float height, float fromEnd)
+    {
+        button.Measure(pass, Constraints.Tight(new Size(Look.InnerButtonWidth, height)));
+        float x = pass.RightToLeft ? fromEnd : nodeWidth - fromEnd - Look.InnerButtonWidth;
+        button.SetPosition(new Point(x, FrameTop + 1 + Look.InnerButtonInset));
+    }
+
+    /// <summary>The caret's width, which the text leaves room for at its end.</summary>
+    internal const float CaretWidth = 1;
+
+    /// <summary>How far beyond the view a lazily shaped area shapes paragraphs, so that a small scroll finds them ready.</summary>
+    private const float ViewMargin = 200;
+
+    /// <summary>Keeps the caret inside the viewport (when it moved or the text changed) and the offset in range.</summary>
+    private void UpdateScroll(Size viewport)
+    {
+        TextLayout layout = _editor.Layout;
+        float maxX = Math.Max(0, layout.AlignWidth + CaretWidth - viewport.Width);
+        double maxY = Math.Max(0, layout.TotalHeight - viewport.Height);
+        _scrollX = Math.Clamp(_scrollX, 0, maxX);
+        _scrollY = Math.Clamp(_scrollY, 0, maxY);
+        if (!_revealCaret)
+            return;
+        _revealCaret = false;
+        RevealCaret(viewport);
+    }
+
+    private void RevealCaret(Size viewport)
+    {
+        TextLayout layout = _editor.Layout;
+        float maxX = Math.Max(0, layout.AlignWidth + CaretWidth - viewport.Width);
+        double maxY = Math.Max(0, layout.TotalHeight - viewport.Height);
+        Rect caret = CaretRectInView(); // Relative to the current scroll.
+        float x = _scrollX + caret.X;
+        if (x < _scrollX)
+            _scrollX = x;
+        else if (x + CaretWidth > _scrollX + viewport.Width)
+            _scrollX = x + CaretWidth - viewport.Width;
+        if (caret.Y < 0)
+            _scrollY += caret.Y;
+        else if (caret.Bottom > viewport.Height)
+            _scrollY += caret.Bottom - viewport.Height;
+        _scrollX = Math.Clamp(_scrollX, 0, maxX);
+        _scrollY = Math.Clamp(_scrollY, 0, maxY);
+    }
+
+    /// <summary>
+    /// Shapes every paragraph of the chunks in view, so that painting a chunk shapes nothing (which would move what is
+    /// below it after it was placed); the first paragraph in view, or the caret if it was being revealed, keeps its place.
+    /// </summary>
+    private void ShapeVisibleChunks(Size viewport)
+    {
+        TextLayout layout = _editor.Layout;
+        int paragraphs = layout.ParagraphCount;
+        if (paragraphs == 0)
+            return;
+        int anchor = layout.ParagraphAtY(_scrollY);
+        double offset = _scrollY - layout.ParagraphTop(anchor);
+        int c0 = anchor / ChunkSize;
+        int c1 = layout.ParagraphAtY(_scrollY + viewport.Height) / ChunkSize;
+        int end = Math.Min(paragraphs, (c1 + 1) * ChunkSize);
+        for (int p = c0 * ChunkSize; p < end; p++)
+            _ = layout.Paragraph(p);
+        _scrollY = Math.Clamp(layout.ParagraphTop(anchor) + offset, 0, Math.Max(0, layout.TotalHeight - viewport.Height));
+    }
+
+    internal float ViewportLeft(in Edges padding, bool rightToLeft) => padding.Left + (rightToLeft ? _reservedEnd : 0);
+
+    private void ArrangeLayers(LayoutPass pass, in Edges padding, Size viewport)
+    {
+        _viewport.Measure(pass, Constraints.Tight(viewport));
+        _viewport.SetPosition(new Point(ViewportLeft(padding, pass.RightToLeft), FrameTop + padding.Top));
+        TextLayout layout = _editor.Layout;
+        float width = Math.Max(viewport.Width, layout.AlignWidth + CaretWidth);
+        if (_scrollX != _arrangedScrollX || _scrollY != _arrangedScrollY)
+            OnScrolled();
+        _arrangedScrollX = _scrollX;
+        _arrangedScrollY = _scrollY;
+        int paragraphs = layout.ParagraphCount;
+
+        // Only the chunks in view are nodes; they are reused as the view moves.
+        int c0 = paragraphs == 0 ? 0 : layout.ParagraphAtY(_scrollY) / ChunkSize;
+        int c1 = paragraphs == 0 ? 0 : Math.Max(c0, layout.ParagraphAtY(_scrollY + Math.Max(0, viewport.Height - 0.01f)) / ChunkSize);
+        PlaceChunks(c0, c1);
+        for (int i = 0; i < _chunks.Count; i++)
+        {
+            ChunkNode chunk = _chunks[i];
+            int first = Math.Min(chunk.Index * ChunkSize, paragraphs);
+            int last = Math.Min(first + ChunkSize, paragraphs);
+            double top = layout.ParagraphTop(first);
+            double bottom = layout.ParagraphTop(last);
+            if (chunk.First != first || chunk.Last != last)
+            {
+                chunk.First = first;
+                chunk.Last = last;
+                chunk.InvalidateOwnPaint();
+            }
+
+            float y = (float)(top - _scrollY);
+            chunk.Measure(pass, Constraints.Tight(new Size(width, (float)Math.Max(0, bottom - top))));
+            // A move marks the viewport (SetPosition), whose range holds the chunks where they were; a chunk that only
+            // moved replays, moved, with what its clip dropped (kept by the scene). A chunk that was out of view was not
+            // painted at all, and paints when it comes into view (its range is incomplete).
+            chunk.SetPosition(new Point(-_scrollX, y));
+        }
+
+        Rect caret = CaretRectInView();
+        _caret.Measure(pass, Constraints.Tight(new Size(CaretWidth, caret.Height)));
+        _caret.SetPosition(new Point(caret.X, caret.Y));
+        if (_revealInAncestors)
+        {
+            _revealInAncestors = false;
+            Scroller.BringIntoView(_caret);
+        }
+    }
+
+    /// <summary>Makes the chunk nodes those of chunks <paramref name="c0"/> to <paramref name="c1"/>, in order, reusing nodes.</summary>
+    private void PlaceChunks(int c0, int c1)
+    {
+        int needed = c1 - c0 + 1;
+        bool inPlace = _chunks.Count == needed;
+        for (int i = 0; inPlace && i < needed; i++)
+            inPlace = _chunks[i].Index == c0 + i;
+        if (inPlace)
+            return;
+
+        // Keep the nodes already showing a wanted chunk (no repaint), give the others the missing ones.
+        _spareChunks.Clear();
+        for (int i = 0; i < _chunks.Count; i++)
+        {
+            ChunkNode chunk = _chunks[i];
+            if (chunk.Index < c0 || chunk.Index > c1)
+                _spareChunks.Add(chunk);
+        }
+
+        for (int i = 0; i < _spareChunks.Count; i++)
+            _chunks.Remove(_spareChunks[i]);
+        for (int index = c0; index <= c1; index++)
+        {
+            int at = 0;
+            while (at < _chunks.Count && _chunks[at].Index < index)
+                at++;
+            if (at < _chunks.Count && _chunks[at].Index == index)
+                continue;
+            ChunkNode chunk;
+            if (_spareChunks.Count > 0)
+            {
+                chunk = _spareChunks[^1];
+                _spareChunks.RemoveAt(_spareChunks.Count - 1);
+            }
+            else
+            {
+                chunk = new ChunkNode(this);
+                _viewport.Insert(0, chunk);
+            }
+
+            chunk.Index = index;
+            chunk.First = -1;
+            chunk.InvalidateOwnPaint();
+            _chunks.Insert(at, chunk);
+        }
+
+        for (int i = 0; i < _spareChunks.Count; i++)
+            _viewport.Remove(_spareChunks[i]);
+        _spareChunks.Clear();
+    }
+
+    private readonly List<ChunkNode> _spareChunks = [];
+    private float _arrangedScrollX;
+    private double _arrangedScrollY;
+
+    /// <summary>Repaints the chunk nodes showing chunks <paramref name="first"/> to <paramref name="last"/>.</summary>
+    private void InvalidateChunks(int first, int last)
+    {
+        for (int i = 0; i < _chunks.Count; i++)
+        {
+            ChunkNode chunk = _chunks[i];
+            if (chunk.Index >= first && chunk.Index <= last)
+                chunk.InvalidateOwnPaint();
+        }
+    }
+
+    private void InvalidateAllChunks()
+    {
+        for (int i = 0; i < _chunks.Count; i++)
+            _chunks[i].InvalidateOwnPaint();
+    }
+
+    /// <summary>The caret relative to the view's top-left corner (the scroll offset taken off, in double precision).</summary>
+    private Rect CaretRectInView()
+    {
+        _editor.EnsureLayout();
+        Rect caret = _editor.Layout.CaretRect(_editor.Caret, _editor.IsUpstream, _scrollY);
+        return new Rect(caret.X - _scrollX, caret.Y, caret.Width, caret.Height);
+    }
+
+    // ---- Painting ----
+
+    /// <inheritdoc/>
+    protected override void PaintContent(PaintContext context)
+    {
+        if (_editor.Document.Length > 0 || _editor.IsComposing || _placeholder.Length == 0)
+            return;
+        PaintPlaceholder(context);
+    }
+
+    private PlaceholderLayout? _placeholderLayout;
+
+    private void PaintPlaceholder(PaintContext context)
+    {
+        ITextSystem? textSystem = _textSystem;
+        if (textSystem is null)
+            return;
+        PaintEnvironment environment = Host!.PaintEnvironment;
+        Theme theme = environment.Theme;
+        _placeholderLayout ??= new PlaceholderLayout();
+        TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _lineHeight, IsRightToLeft, _contentSize.Width);
+        Color color = theme.Get(environment.DisabledDepth > 0 ? ThemeColors.ForegroundDisabled : ThemeColors.ForegroundSecondary);
+        Edges padding = ResolvedPadding;
+        TextPainter.Paint(context, layout, new Point(ViewportLeft(padding, IsRightToLeft), FrameTop + padding.Top), color, default, -1, -1, default, -1, -1, -1, 0);
+    }
+
+    /// <summary>Paints one chunk's paragraphs, relative to the chunk's top-left corner.</summary>
+    internal void PaintChunk(PaintContext context, ChunkNode chunk)
+    {
+        TextLayout layout = _editor.Layout;
+        if (chunk.First < 0 || chunk.First >= layout.ParagraphCount)
+            return;
+        PaintEnvironment environment = Host!.PaintEnvironment;
+        Theme theme = environment.Theme;
+        Color text = environment.HasForeground ? environment.Foreground : theme.Get(ThemeColors.Foreground);
+        bool focused = IsFocused;
+        int selectionStart = focused && _editor.HasSelection ? _editor.SelectionStart : -1;
+        int selectionEnd = focused && _editor.HasSelection ? _editor.SelectionEnd : -1;
+        Color selectionBackground = theme.Get(ThemeColors.SelectionBackground);
+        Color selectedText = theme.Get(ThemeColors.SelectionForeground);
+        double top = layout.ParagraphTop(chunk.First);
+        int compositionStart = _editor.IsComposing ? _editor.CompositionStart : -1;
+        int compositionEnd = compositionStart + _editor.CompositionLength;
+        TextPainter.Paint(context, layout, default, text, selectionBackground, selectionStart, selectionEnd, selectedText,
+            compositionStart, compositionEnd, _editor.CompositionTargetLength > 0 ? _editor.CompositionTargetStart : -1,
+            _editor.CompositionTargetLength, chunk.First, chunk.Last, -top, _editor.CompositionClauses);
+    }
+
+    // ---- Caret blink ----
+
+    private void OnFocusChanged(bool focused)
+    {
+        if (focused)
+        {
+            if (InteractionState is { IsFocusVisible: true })
+                _editor.SelectAll();
+        }
+
+        InvalidateSelectionChunks();
+        _blinker.Restart();
+        UpdateBlinking();
+        UpdateButton();
+        _caret.InvalidateOwnPaint();
+        InvalidatePaint();
+    }
+
+    /// <summary>The window gained or lost the focus while the field has it: the caret and the selection follow.</summary>
+    private void OnWindowFocusChanged(bool focused)
+    {
+        InvalidateSelectionChunks();
+        _blinker.Restart();
+        UpdateBlinking();
+    }
+
+    /// <summary>Runs the blink animator while the caret is shown, and stops it otherwise.</summary>
+    internal void UpdateBlinking()
+    {
+        if (Host is not { } host)
+            return;
+        if (CaretShown)
+            _blinker.Start(host.Clock);
+        else
+            _blinker.Stop();
+        _caret.InvalidateOwnPaint();
+    }
+
+    /// <summary>An inherited font, size, line height, text style or theme metric changed: lay out and paint every chunk again.</summary>
+    protected internal override void OnInheritedTextChanged()
+    {
+        _fontResolved = false;
+        _besideKept = false;
+        _editor.Layout.InvalidateAll();
+        InvalidateAllChunks();
+        InvalidateLayout();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnMount()
+    {
+        FollowDocument(true);
+        UpdateBlinking();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnUnmount()
+    {
+        _blinker.Stop();
+        FollowDocument(false);
+    }
+
+    // ---- Keyboard ----
+
+    private void OnKeyDown(KeyEventArgs args)
+    {
+        if (args.Kind != KeyEventKind.Down || _editor.IsComposing || args.Handled)
+            return;
+        _editor.KeyBindings = EditingKeyBindings.For(args.Host.Input.PrimaryModifier);
+        PrepareForInput();
+        bool matched = _editor.KeyBindings.TryMatch(args.Event, out EditBinding binding);
+        if (!(matched && IsMenuCommand(binding.Command)) && TryInterpret(args))
+            return; // The system's key bindings decided (macOS).
+        if (matched && PerformCommand(binding.Command, binding.Extends))
+            args.Handled = true;
+    }
+
+    /// <summary>
+    /// The commands of the standard Edit menu (<c>Command</c>+<c>A</c>, <c>C</c>, <c>X</c>, <c>V</c>, <c>Z</c>), which macOS's key
+    /// bindings do not hold: a menu item's key equivalent sends them, and without one the core's table does.
+    /// </summary>
+    private static bool IsMenuCommand(TextCommand command) =>
+        command is TextCommand.SelectAll or TextCommand.Copy or TextCommand.Cut or TextCommand.Paste or TextCommand.Undo or TextCommand.Redo;
+
+    /// <summary>Runs an editing command from a key table, the system's key bindings or a menu action.</summary>
+    /// <returns>Whether it applied here; one that did not leaves its key press to go on up the tree.</returns>
+    private bool PerformCommand(TextCommand command, bool extend)
+    {
+        switch (command)
+        {
+            case TextCommand.Copy:
+                return Copy();
+            case TextCommand.Cut:
+                return Cut();
+            case TextCommand.Paste:
+                return Paste();
+            case TextCommand.InsertLineBreak when !_editor.IsMultiline:
+                return false; // Enter in a single-line field is the form's.
+            case TextCommand.Undo or TextCommand.Redo or TextCommand.InsertLineBreak when _editor.IsReadOnly:
+                return false;
+            case >= TextCommand.ScrollPageUp and <= TextCommand.CenterCaret:
+                return ScrollCommand(command);
+            default:
+                return _editor.Execute(command, extend, _contentSize.Height);
+        }
+    }
+
+    private bool Copy()
+    {
+        if (_editor.IsPassword || !_editor.HasSelection || Host?.Clipboard is not { } clipboard)
+            return _editor.IsPassword;
+        _ = clipboard.SetTextAsync(_editor.SelectedText);
+        return true;
+    }
+
+    private bool Cut()
+    {
+        if (_editor.IsPassword || _editor.IsReadOnly)
+            return true;
+        if (!_editor.HasSelection || Host?.Clipboard is not { } clipboard)
+            return true;
+        _ = clipboard.SetTextAsync(_editor.SelectedText);
+        _editor.Replace(_editor.SelectionStart, _editor.SelectionEnd, default, EditKind.Other);
+        return true;
+    }
+
+    private bool Paste()
+    {
+        if (_editor.IsReadOnly || Host?.Clipboard is not { } clipboard)
+            return true;
+        ValueTask<string?> read = clipboard.GetTextAsync();
+        if (read.IsCompletedSuccessfully)
+        {
+            if (read.Result is { Length: > 0 } text)
+                _editor.Insert(text, EditKind.Other);
+        }
+        else
+        {
+            _ = PasteLater(read);
+        }
+
+        return true;
+    }
+
+    private async Task PasteLater(ValueTask<string?> read)
+    {
+        string? text = await read;
+        if (text is { Length: > 0 } && IsMounted && !_editor.IsReadOnly)
+            _editor.Insert(text, EditKind.Other);
+    }
+
+    private void OnScrollWheel(ScrollEventArgs args)
+    {
+        TextLayout layout = _editor.Layout;
+        float maxX = Math.Max(0, layout.AlignWidth + CaretWidth - _contentSize.Width);
+        double maxY = Math.Max(0, layout.TotalHeight - _contentSize.Height);
+        float dx = _editor.IsMultiline ? args.DeltaX : args.DeltaX + args.DeltaY;
+        float dy = _editor.IsMultiline ? args.DeltaY : 0;
+        float x = Math.Clamp(_scrollX + dx, 0, maxX);
+        double y = Math.Clamp(_scrollY + dy, 0, maxY);
+        if (x == _scrollX && y == _scrollY)
+            return;
+        args.Handled = true;
+        ScrollTo(x, y);
+    }
+
+    // ---- Pointer ----
+
+    bool IPointerTracker.TracksPointer => true;
+
+    void IPointerTracker.PointerPressed(Point position)
+    {
+    }
+
+    void IPointerTracker.PointerPressed(in PointerEvent pointerEvent)
+    {
+        if (!IsEffectivelyEnabled || _editor.IsComposing)
+            return;
+        PrepareForInput();
+        Point local = ToView(pointerEvent.Position);
+        int index = _editor.HitTest(local, out bool upstream, _scrollY);
+        int clicks = Math.Max(1, pointerEvent.ClickCount);
+        _granularity = clicks >= 3 ? 3 : clicks;
+        _dragging = true;
+        bool extend = (pointerEvent.Modifiers & KeyModifiers.Shift) != 0;
+        if (_granularity == 1)
+        {
+            _editor.Select(extend ? _editor.Anchor : index, index, upstream);
+            _dragAnchorStart = _dragAnchorEnd = _editor.Anchor;
+            return;
+        }
+
+        (int start, int end) = _granularity == 2 ? _editor.WordAt(index) : ParagraphRange(index);
+        _dragAnchorStart = start;
+        _dragAnchorEnd = end;
+        _editor.Select(start, end);
+    }
+
+    void IPointerTracker.PointerMoved(Point position)
+    {
+        if (!_dragging)
+            return;
+        Point local = ToView(position);
+        int index = _editor.HitTest(local, out bool upstream, _scrollY);
+        if (_granularity == 1)
+        {
+            _editor.Select(_dragAnchorStart, index, upstream);
+            return;
+        }
+
+        (int start, int end) = _granularity == 2 ? _editor.WordAt(index) : ParagraphRange(index);
+        if (index < _dragAnchorStart)
+            _editor.Select(_dragAnchorEnd, start);
+        else
+            _editor.Select(_dragAnchorStart, Math.Max(end, _dragAnchorEnd));
+    }
+
+    bool IPointerTracker.PointerReleased(Point position)
+    {
+        _dragging = false;
+        return false; // A selection drag still lets the release click, as before.
+    }
+
+    void IPointerTracker.PointerCancelled() => _dragging = false;
+
+    private (int Start, int End) ParagraphRange(int index) => _editor.IsMultiline ? _editor.ParagraphAt(index) : (0, _editor.Document.Length);
+
+    /// <summary>A window position relative to the view: x in layout coordinates, y from the scroll offset.</summary>
+    private Point ToView(Point window)
+    {
+        Point local = PointerTracking.ToLocal(this, window);
+        Edges padding = ResolvedPadding;
+        return new Point(local.X - ViewportLeft(padding, IsRightToLeft) + _scrollX, local.Y - FrameTop - padding.Top);
+    }
+
+    /// <summary>The viewport: clips the text to the content box and is never hit itself.</summary>
+    internal sealed class ViewportNode : Node
+    {
+        public ViewportNode() => ClipsContent = true;
+
+        public void Add(Node child) => AddChild(child);
+
+        public void Insert(int index, Node child) => InsertChild(index, child);
+
+        public void RemoveAt(int index) => RemoveChildAt(index);
+
+        public void Remove(Node child) => RemoveChildAt(IndexOfChild(child));
+
+        /// <inheritdoc/>
+        protected internal override bool HitsContent(float x, float y) => false;
+
+        /// <inheritdoc/>
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => constraints.Constrain(default);
+    }
+
+    /// <summary>A run of paragraphs, painted on its own; clipped, so that a chunk out of view is not painted.</summary>
+    internal sealed class ChunkNode : Node
+    {
+        private readonly TextEditorNode _owner;
+
+        public ChunkNode(TextEditorNode owner)
+        {
+            _owner = owner;
+            ClipsContent = true;
+        }
+
+        /// <summary>Which chunk of <see cref="ChunkSize"/> paragraphs the node shows.</summary>
+        public int Index { get; set; }
+
+        public int First { get; set; }
+
+        public int Last { get; set; }
+
+        /// <inheritdoc/>
+        protected internal override bool HitsContent(float x, float y) => false;
+
+        /// <inheritdoc/>
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => constraints.Constrain(default);
+
+        /// <inheritdoc/>
+        protected override void PaintContent(PaintContext context)
+        {
+            PaintCount++;
+            _owner.PaintChunk(context, this);
+        }
+
+        /// <summary>The number of times it painted, for tests of what an edit or a selection repaints.</summary>
+        internal int PaintCount { get; private set; }
+    }
+
+    /// <summary>The caret: a 1 px bar in the text colour, drawn only while it is shown and in its blink phase.</summary>
+    internal sealed class CaretNode : Node
+    {
+        private readonly TextEditorNode _owner;
+
+        public CaretNode(TextEditorNode owner) => _owner = owner;
+
+        /// <summary>The number of times it painted, for tests of what a blink repaints.</summary>
+        internal int PaintCount { get; private set; }
+
+        /// <inheritdoc/>
+        protected internal override bool HitsContent(float x, float y) => false;
+
+        /// <inheritdoc/>
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => constraints.Constrain(default);
+
+        /// <inheritdoc/>
+        protected override void PaintContent(PaintContext context)
+        {
+            PaintCount++;
+            _owner.EnsureBlinking();
+            PaintEnvironment environment = Host!.PaintEnvironment;
+            Color color = environment.HasForeground ? environment.Foreground : environment.Theme.Get(ThemeColors.Foreground);
+
+            // Hidden, it is drawn fully transparent rather than not at all: a blink then changes one colour, which a frame
+            // writes over the last one in place (PaintContext.Patch.cs) instead of building the scene again.
+            context.FillRectKeepingPlace(new Rect(0, 0, Size.Width, Size.Height), _owner.CaretVisible ? color : color.WithAlpha(0));
+        }
+    }
+
+    /// <summary>
+    /// Toggles the caret on the window clock; runs only while the caret is shown. Between toggles it sleeps in the
+    /// window's waits (<see cref="WindowDelays"/>), so a blinking caret asks for a frame only when it changes, every
+    /// half period (the system's caret blink time, else 500 ms), and a platform with timers (<see cref="Platform.IPlatformWindow.RequestFrameAfter"/>) wakes for nothing
+    /// in between.
+    /// </summary>
+    private sealed class CaretBlinker(TextEditorNode owner) : ISlottedAnimator
+    {
+        private AnimationClock? _clock;
+        private TimeSpan _start;
+        private bool _restart = true;
+        private bool _sleeping;
+
+        public int ClockSlot { get; set; } = -1;
+
+        public bool IsOn { get; private set; } = true;
+
+        /// <summary>Whether it runs: ticking on the clock, or asleep until its next toggle.</summary>
+        public bool IsRunning => ClockSlot >= 0 || _sleeping;
+
+        /// <summary>Whether it sleeps until its next toggle, for tests.</summary>
+        public bool IsSleeping => _sleeping;
+
+        public void Start(AnimationClock clock)
+        {
+            if (_clock == clock && IsRunning)
+                return;
+            _clock = clock;
+            _restart = true;
+            clock.Add(this);
+        }
+
+        public void Stop()
+        {
+            _clock?.Remove(this);
+            if (_sleeping)
+            {
+                owner.Host?.Delays.Cancel(this);
+                _sleeping = false;
+            }
+
+            IsOn = true;
+        }
+
+        /// <summary>Shows the caret solid from the next frame, starting a new blink period.</summary>
+        public void Restart()
+        {
+            _restart = true;
+            if (_sleeping && owner.Host is { } host)
+            {
+                // The period starts at the next frame's time, which only a tick sees (between frames the clock still
+                // shows the last frame's).
+                host.Delays.Cancel(this);
+                _sleeping = false;
+                host.Clock.Add(this);
+            }
+
+            if (!IsOn)
+            {
+                IsOn = true;
+                owner._caret.InvalidateOwnPaint();
+            }
+        }
+
+        public bool Tick(TimeSpan now, bool reduceMotion)
+        {
+            _sleeping = false;
+            if (_restart)
+            {
+                _start = now;
+                _restart = false;
+            }
+
+            if (!owner.CaretShown || owner.Host is not { } host)
+            {
+                IsOn = true;
+                return false; // Started again when the caret is next drawn while shown.
+            }
+
+            long period = host.SystemSettings.CaretBlinkMilliseconds is { } reported ? reported * TimeSpan.TicksPerMillisecond : BlinkInterval.Ticks;
+            if (period <= 0)
+            {
+                // The user turned blinking off: a steady caret, which needs no frames.
+                if (!IsOn)
+                {
+                    IsOn = true;
+                    owner._caret.InvalidateOwnPaint();
+                }
+
+                return false;
+            }
+
+            long elapsed = (now - _start).Ticks;
+            bool on = reduceMotion || (elapsed / period) % 2 == 0;
+            if (on != IsOn)
+            {
+                IsOn = on;
+                owner._caret.InvalidateOwnPaint();
+            }
+
+            // Asleep until the next toggle (with reduced motion, until the next one would be: the caret stays solid, and
+            // blinks again from there if motion comes back).
+            host.Delays.WakeAt(this, _start.Ticks + ((elapsed / period) + 1) * period);
+            _sleeping = true;
+            return false;
+        }
+    }
+
+    /// <summary>The placeholder's own small layout.</summary>
+    private sealed class PlaceholderLayout
+    {
+        private readonly StringTextSource _source = new();
+        private readonly TextLayout _layout;
+        private string? _text;
+
+        public PlaceholderLayout() => _layout = new TextLayout(_source);
+
+        public TextLayout Layout(ITextSystem textSystem, string text, FontId font, float size, float lineHeight, bool rightToLeft, float width)
+        {
+            if (!ReferenceEquals(text, _text))
+            {
+                _text = text;
+                _source.SetText(text);
+                _layout.InvalidateAll();
+            }
+
+            _layout.Layout(textSystem, new TextLayoutParams
+            {
+                Direction = TextDirection.Auto,
+                RightToLeft = rightToLeft,
+                DefaultFont = font,
+                DefaultSize = size,
+                Lines = new LineOptions { MaxWidth = width, MaxLines = 1, Ellipsis = true, LineHeight = lineHeight, TabWidth = float.NaN },
+            });
+            _layout.AlignWidth = width;
+            return _layout;
+        }
+    }
+}

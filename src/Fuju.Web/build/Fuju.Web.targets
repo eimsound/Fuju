@@ -1,0 +1,133 @@
+<Project>
+
+  <!--
+    Imported by applications that run on Fuju.Web (src/Fuju.Platform.targets does it for browser-wasm). It links
+    what the assembly's native imports need into dotnet.native.wasm and gives the application its host page.
+
+    Native imports. The browser runtime binds every [DllImport] at link time through a table the SDK generates
+    for each module whose name equals the file name of a NativeFileReference; nothing is loaded at run time
+    (Interop/Libraries.cs):
+      fuju_web     an empty archive: the functions are JavaScript (js/fuju_web.lib.js and Emscripten's WebGL 2
+                   and HTML5 libraries), which wasm-ld resolves as imports.
+      wgpu_native  emdawnwebgpu's webgpu.cpp, compiled here with the SDK's own em++ (the SDK's Emscripten cache is
+                   frozen, so its ports mechanism is not used), plus emdawnwebgpu's four JavaScript libraries.
+    The DirectPInvoke items mean nothing to the browser runtime, which never binds lazily; they name the same
+    modules so that FUJU0202 can check every import against this file, as for the other platforms.
+
+    emdawnwebgpu is pinned to the version the SDK's Emscripten pins in tools/ports/emdawnwebgpu.py, because its
+    JavaScript uses Emscripten internals of that version. The build downloads the release package once into
+    FujuWebCacheDirectory and checks its SHA-512 before using it.
+  -->
+
+  <ItemGroup>
+    <DirectPInvoke Include="fuju_web" />
+    <DirectPInvoke Include="wgpu_native" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <_FujuWebRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</_FujuWebRoot>
+    <FujuEmdawnwebgpuVersion>v20260423.175430</FujuEmdawnwebgpuVersion>
+    <FujuEmdawnwebgpuSha512>42784f70b67197c614322f9fabb0f1dc64228a0de10e88f99941fa9d29bee9ad6683f4651d4eefd5a7a9fbd1f976eb522b190b683219ed1793e9b531c602ffa6</FujuEmdawnwebgpuSha512>
+    <FujuEmdawnwebgpuUrl>https://github.com/google/dawn/releases/download/$(FujuEmdawnwebgpuVersion)/emdawnwebgpu_pkg-$(FujuEmdawnwebgpuVersion).zip</FujuEmdawnwebgpuUrl>
+    <FujuWebCacheDirectory Condition="'$(FujuWebCacheDirectory)' == '' and '$(ArtifactsPath)' != ''">$([MSBuild]::NormalizeDirectory('$(ArtifactsPath)', 'fuju-web-cache'))</FujuWebCacheDirectory>
+    <FujuWebCacheDirectory Condition="'$(FujuWebCacheDirectory)' == ''">$([MSBuild]::NormalizeDirectory('$(NuGetPackageRoot)', 'fuju.web.cache'))</FujuWebCacheDirectory>
+    <_FujuEmdawnwebgpuDirectory>$(FujuWebCacheDirectory)emdawnwebgpu-$(FujuEmdawnwebgpuVersion)/</_FujuEmdawnwebgpuDirectory>
+    <_FujuEmdawnwebgpuPackage>$(_FujuEmdawnwebgpuDirectory)emdawnwebgpu_pkg/</_FujuEmdawnwebgpuPackage>
+    <!-- IntermediateOutputPath is not set yet where an application imports this file; the base path is. -->
+    <_FujuWebNativeDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', '$(Configuration)', 'fuju-web'))</_FujuWebNativeDirectory>
+  </PropertyGroup>
+
+  <!--
+    Runtime settings the web target uses. None trades speed for
+    size: SIMD and WebAssembly exception handling stay on, LINQ keeps its fast paths, and native code is compiled
+    and linked at -O3 (the SDK defaults to -Oz and -O2). Release publishing compiles the managed code ahead of time
+    (state reads and writes several times faster than the interpreter); an application sets RunAOTCompilation=false for the interpreter. InvariantTimezone stays off, as in
+    Fuju.Sdk: it would make local time UTC.
+  -->
+  <PropertyGroup>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSizeOptimizedLinq>false</UseSizeOptimizedLinq>
+    <WasmBuildNative>true</WasmBuildNative>
+    <EmccCompileOptimizationFlag Condition="'$(EmccCompileOptimizationFlag)' == ''">-O3</EmccCompileOptimizationFlag>
+    <EmccLinkOptimizationFlag Condition="'$(EmccLinkOptimizationFlag)' == ''">-O3</EmccLinkOptimizationFlag>
+    <RunAOTCompilation Condition="'$(RunAOTCompilation)' == '' and '$(Configuration)' == 'Release'">true</RunAOTCompilation>
+    <!-- Native AOT does not target browser-wasm (NETSDK1203); an application that sets PublishAot for its other
+         targets gets the browser runtime's ahead-of-time compilation (RunAOTCompilation) instead. -->
+    <PublishAot>false</PublishAot>
+    <!-- AccessKit has no browser adapter, so accessibility is off. Fuju's native library (fuju_native) is not
+         linked unless an application asks for it (FujuNativeRequired=true): the browser runtime binds every import
+         of a linked module at link time, and the core's AccessKit imports are not in the browser's set (features
+         "web"), so linking it fails. Without it, SVG reports DllNotFoundException as its load error. -->
+    <FujuAccessibility Condition="'$(FujuAccessibility)' == ''">false</FujuAccessibility>
+    <FujuNativeRequired Condition="'$(FujuNativeRequired)' == ''">false</FujuNativeRequired>
+    <FujuNativeEnabled Condition="'$(FujuNativeEnabled)' == '' and '$(FujuNativeRequired)' != 'true'">false</FujuNativeEnabled>
+    <!-- WebGL 2 only (Emscripten's GL library); emdawnwebgpu's C++ needs libc++, so the link is a C++ link. -->
+    <EmccExtraLDFlags>$(EmccExtraLDFlags) -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -lGL -sDEFAULT_TO_CXX</EmccExtraLDFlags>
+    <!-- The host page (host/index.html) references fuju.js and dotnet.js by fingerprinted names. -->
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <NativeFileReference Include="$(_FujuWebNativeDirectory)fuju_web.a" />
+    <NativeFileReference Include="$(_FujuWebNativeDirectory)wgpu_native.a" />
+    <!-- Emscripten JavaScript libraries, in the order emdawnwebgpu's port requires; never copied to the output. -->
+    <Content Include="$(_FujuEmdawnwebgpuPackage)webgpu/src/library_webgpu_enum_tables.js" Kind="js-library" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" Visible="false" />
+    <Content Include="$(_FujuEmdawnwebgpuPackage)webgpu/src/library_webgpu_generated_struct_info.js" Kind="js-library" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" Visible="false" />
+    <Content Include="$(_FujuEmdawnwebgpuPackage)webgpu/src/library_webgpu_generated_sig_info.js" Kind="js-library" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" Visible="false" />
+    <Content Include="$(_FujuEmdawnwebgpuPackage)webgpu/src/library_webgpu.js" Kind="js-library" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" Visible="false" />
+    <Content Include="$(_FujuWebRoot)js/fuju_web.lib.js" Kind="js-library" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" Visible="false" />
+  </ItemGroup>
+
+  <!--
+    The host page: index.html (the page, its loading state and the styles that let the application fill the
+    window) and fuju.js (the loader). An application that has its own wwwroot/index.html keeps it; fuju.js is
+    always added. The JavaScript files get fingerprinted names (StaticWebAssetFingerprintPattern) so that they
+    can be cached forever.
+  -->
+  <ItemGroup>
+    <Content Include="$(_FujuWebRoot)host/index.html" Link="wwwroot/index.html" Condition="!Exists('$(MSBuildProjectDirectory)/wwwroot/index.html')" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <Content Include="$(_FujuWebRoot)host/fuju.js" Link="wwwroot/fuju.js" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <StaticWebAssetFingerprintPattern Include="FujuJavaScript" Pattern="*.js" Expression="#[.{fingerprint}]!" />
+  </ItemGroup>
+
+  <!--
+    A browser application is published by the WebAssembly SDK (runtime pack, boot manifest, _framework, static web
+    assets, compression). A project's SDK is chosen before its body is read, so a project that names
+    Microsoft.NET.Sdk cannot switch to it from here: it imports the two SDKs with conditions on the runtime
+    identifier instead (tests/Fuju.Web.Counter/Fuju.Web.Counter.csproj).
+  -->
+  <Target Name="_FujuWebCheckSdk" BeforeTargets="ResolveProjectReferences;Restore;_CheckForInvalidConfigurationAndPlatform" Condition="'$(UsingMicrosoftNETSdkWebAssembly)' != 'true'">
+    <Error Text="$(MSBuildProjectName) is built for the browser ($(RuntimeIdentifier)) with an SDK other than Microsoft.NET.Sdk.WebAssembly, which a browser application needs. Import Microsoft.NET.Sdk.WebAssembly's Sdk.props and Sdk.targets when the runtime identifier is browser-wasm, as tests/Fuju.Web.Counter/Fuju.Web.Counter.csproj does." />
+  </Target>
+
+  <Target Name="_FujuWebFetchEmdawnwebgpu" Condition="!Exists('$(_FujuEmdawnwebgpuPackage)webgpu/src/webgpu.cpp')">
+    <MakeDir Directories="$(_FujuEmdawnwebgpuDirectory)" />
+    <DownloadFile SourceUrl="$(FujuEmdawnwebgpuUrl)" DestinationFolder="$(_FujuEmdawnwebgpuDirectory)" DestinationFileName="emdawnwebgpu_pkg.zip" Retries="2" />
+    <GetFileHash Files="$(_FujuEmdawnwebgpuDirectory)emdawnwebgpu_pkg.zip" Algorithm="SHA512" HashEncoding="hex">
+      <Output TaskParameter="Hash" PropertyName="_FujuEmdawnwebgpuHash" />
+    </GetFileHash>
+    <Delete Files="$(_FujuEmdawnwebgpuDirectory)emdawnwebgpu_pkg.zip" Condition="'$(_FujuEmdawnwebgpuHash.ToLowerInvariant())' != '$(FujuEmdawnwebgpuSha512)'" />
+    <Error Condition="'$(_FujuEmdawnwebgpuHash.ToLowerInvariant())' != '$(FujuEmdawnwebgpuSha512)'"
+           Text="emdawnwebgpu $(FujuEmdawnwebgpuVersion) from $(FujuEmdawnwebgpuUrl) has SHA-512 $(_FujuEmdawnwebgpuHash), not the pinned $(FujuEmdawnwebgpuSha512)." />
+    <Unzip SourceFiles="$(_FujuEmdawnwebgpuDirectory)emdawnwebgpu_pkg.zip" DestinationFolder="$(_FujuEmdawnwebgpuDirectory)" />
+    <Delete Files="$(_FujuEmdawnwebgpuDirectory)emdawnwebgpu_pkg.zip" />
+  </Target>
+
+  <!-- webgpu.cpp with the port's flags (-std=c++20 -fno-exceptions -DNDEBUG), at -O3, SIMD as the runtime. -->
+  <Target Name="_FujuWebNativeArchives" DependsOnTargets="_SetupEmscripten;_FujuWebFetchEmdawnwebgpu" BeforeTargets="_PrepareForBrowserWasmBuildNative"
+          Inputs="$(_FujuEmdawnwebgpuPackage)webgpu/src/webgpu.cpp;$(MSBuildThisFileFullPath)"
+          Outputs="$(_FujuWebNativeDirectory)wgpu_native.a;$(_FujuWebNativeDirectory)fuju_web.a">
+    <MakeDir Directories="$(_FujuWebNativeDirectory)" />
+    <ItemGroup>
+      <_FujuEmscriptenEnvironment Include="@(EmscriptenEnvVars)" />
+      <_FujuEmscriptenEnvironment Include="EM_CACHE=$(WasmCachePath)" />
+      <_FujuEmscriptenEnvironment Include="EM_FROZEN_CACHE=1" />
+    </ItemGroup>
+    <Exec Command="em++ -c &quot;$(_FujuEmdawnwebgpuPackage)webgpu/src/webgpu.cpp&quot; -o &quot;$(_FujuWebNativeDirectory)webgpu.o&quot; -isystem &quot;$(_FujuEmdawnwebgpuPackage)webgpu/include&quot; -std=c++20 -fno-exceptions -O3 -DNDEBUG -msimd128 -Wall -Werror"
+          EnvironmentVariables="@(_FujuEmscriptenEnvironment)" />
+    <Delete Files="$(_FujuWebNativeDirectory)wgpu_native.a;$(_FujuWebNativeDirectory)fuju_web.a" />
+    <Exec Command="emar rcs &quot;$(_FujuWebNativeDirectory)wgpu_native.a&quot; &quot;$(_FujuWebNativeDirectory)webgpu.o&quot;" EnvironmentVariables="@(_FujuEmscriptenEnvironment)" />
+    <Exec Command="emar rcs &quot;$(_FujuWebNativeDirectory)fuju_web.a&quot;" EnvironmentVariables="@(_FujuEmscriptenEnvironment)" />
+  </Target>
+
+</Project>

@@ -1,0 +1,229 @@
+using Fuju.Graphics;
+using Fuju.Platform;
+using Fuju.Typography;
+
+namespace Fuju.Testing;
+
+/// <summary>
+/// A platform without an operating system: windows are <see cref="TestWindow"/>s that a test drives, posted work
+/// waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets.
+/// </summary>
+/// <remarks>
+/// <see cref="UITest"/> builds on it and is what most tests use. Use the platform directly to drive the core's
+/// contracts by hand. Everything happens on the thread the test runs on, except <see cref="Post"/>, which may be
+/// called from any thread, as the contract requires.
+/// </remarks>
+public sealed partial class TestPlatform : IPlatform, IDisposable
+{
+    private readonly Queue<Action> _posted = new();
+    private readonly TestOptions _options;
+    private readonly ITextSystem _text;
+    private SystemAppearance _appearance;
+    private Action? _appearanceObserver;
+
+    /// <summary>Creates a platform set up as <paramref name="options"/> says, or with the defaults if it is <see langword="null"/>.</summary>
+    public TestPlatform(TestOptions? options = null)
+    {
+        _options = options ?? new TestOptions();
+        _text = _options.TextSystem ?? new TestTextSystem();
+        _appearance = _options.Appearance;
+        Scale = _options.Scale;
+        PrimaryModifier = _options.PrimaryModifier;
+        ImageDecoder = _options.ImageDecoder;
+        _materialSupport = _options.MaterialSupport;
+    }
+
+    /// <inheritdoc/>
+    public ITextSystem TextSystem => _text;
+
+    /// <summary>The windows opened so far, in order, including closed ones.</summary>
+    public List<TestWindow> Windows { get; } = [];
+
+    /// <summary>The scale of windows opened from now on.</summary>
+    public float Scale { get; set; }
+
+    /// <summary>Whether <see cref="Quit"/> has been called.</summary>
+    public bool QuitRequested { get; private set; }
+
+    /// <summary>The in-memory clipboard.</summary>
+    public TestClipboard TestClipboard { get; } = new();
+
+    /// <inheritdoc/>
+    public IClipboard? Clipboard => TestClipboard;
+
+    /// <inheritdoc/>
+    public KeyModifiers PrimaryModifier { get; set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Settable, so that a test can act as Windows (<see langword="true"/>) or as the other systems.</remarks>
+    public bool OpensContextMenuOnRelease { get; set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Settable, so that a test can exercise the Windows, macOS or Linux mouse-wheel curve.</remarks>
+    public ScrollProfile WheelScrollProfile { get; set; } = ScrollProfile.Default;
+
+    /// <inheritdoc/>
+    /// <remarks>None by default (<see cref="TestOptions.ImageDecoder"/>); set one for code that loads encoded images.</remarks>
+    public Fuju.Imaging.IImageDecoder? ImageDecoder { get; set; }
+
+    /// <summary>The appearance reported to the core; setting it notifies the core, as a change of the system setting does.</summary>
+    public SystemAppearance Appearance
+    {
+        get => _appearance;
+        set
+        {
+            _appearance = value;
+            _appearanceObserver?.Invoke();
+        }
+    }
+
+    /// <summary>The largest texture size of the windows' default renderers.</summary>
+    public int MaxTextureSize => _options.MaxTextureSize;
+
+    /// <summary>Whether windows can open popups (true by default); a platform without them returns none.</summary>
+    public bool SupportsPopups { get; set; } = true;
+
+    /// <summary>The screens, in screen units (device pixels); one 1920 by 1080 screen at <see cref="Scale"/> unless set.</summary>
+    public List<TestScreen> Screens { get; } = [];
+
+    /// <summary>The screen containing a point in screen units, else the nearest.</summary>
+    public TestScreen ScreenAt(Point point)
+    {
+        if (Screens.Count == 0)
+            return new TestScreen(new Rect(0, 0, 1920, 1080), new Rect(0, 0, 1920, 1040), Scale);
+        TestScreen best = Screens[0];
+        float bestDistance = float.MaxValue;
+        foreach (TestScreen screen in Screens)
+        {
+            Rect b = screen.Bounds;
+            float dx = Math.Max(0, Math.Max(b.X - point.X, point.X - (b.X + b.Width)));
+            float dy = Math.Max(0, Math.Max(b.Y - point.Y, point.Y - (b.Y + b.Height)));
+            float distance = dx * dx + dy * dy;
+            if (distance < bestDistance)
+            {
+                best = screen;
+                bestDistance = distance;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>Runs inside <see cref="Run"/> after the ready callback, standing in for the event loop.</summary>
+    public Action<TestPlatform>? Script { get; set; }
+
+    /// <summary>How many times <see cref="Post"/> has been called, from any thread.</summary>
+    public int PostCount { get; private set; }
+
+    /// <summary>The number of posted actions not yet run.</summary>
+    public int PendingPosts
+    {
+        get
+        {
+            lock (_posted)
+                return _posted.Count;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void ObserveAppearance(Action? changed) => _appearanceObserver = changed;
+
+    /// <inheritdoc/>
+    public IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events)
+    {
+        TestRenderer renderer = _options.CreateRenderer is { } create ? new TestRenderer(create()) : new TestRenderer(_options.MaxTextureSize);
+        var window = new TestWindow(options, events, Scale, _options.FrameInterval, renderer) { Platform = this };
+        Windows.Add(window);
+        return window;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Calls <paramref name="onReady"/>, runs what it posted, then <see cref="Script"/>, then what that posted.</remarks>
+    public void Run(Action onReady)
+    {
+        ArgumentNullException.ThrowIfNull(onReady);
+        onReady();
+        DrainPosted();
+        Script?.Invoke(this);
+        DrainPosted();
+    }
+
+    /// <inheritdoc/>
+    public void Quit() => QuitRequested = true;
+
+    /// <inheritdoc/>
+    public void Post(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        lock (_posted)
+        {
+            _posted.Enqueue(action);
+            PostCount++;
+            Monitor.PulseAll(_posted);
+        }
+    }
+
+    /// <summary>Runs the oldest posted action, if any, as the event loop would. Returns whether one ran.</summary>
+    public bool RunOnePosted()
+    {
+        Action? action;
+        lock (_posted)
+        {
+            if (!_posted.TryDequeue(out action))
+                return false;
+        }
+
+        action();
+        return true;
+    }
+
+    /// <summary>Runs posted actions, including ones they post, until none is left; returns how many ran.</summary>
+    public int DrainPosted()
+    {
+        int count = 0;
+        while (RunOnePosted())
+            count++;
+        return count;
+    }
+
+    /// <summary>Blocks until something is posted or the timeout passes; returns whether anything is waiting.</summary>
+    public bool WaitForPost(TimeSpan timeout)
+    {
+        long deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        lock (_posted)
+        {
+            while (_posted.Count == 0)
+            {
+                long left = deadline - Environment.TickCount64;
+                if (left <= 0 || !Monitor.Wait(_posted, (int)Math.Min(left, int.MaxValue)))
+                    return _posted.Count > 0;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>Disposes the windows' renderers.</summary>
+    public void Dispose()
+    {
+        foreach (TestWindow window in Windows)
+            window.Dispose();
+    }
+}
+
+/// <summary>A clipboard that holds a string in memory.</summary>
+public sealed class TestClipboard : IClipboard
+{
+    /// <summary>The text on the clipboard, or <see langword="null"/>.</summary>
+    public string? Text { get; set; }
+
+    /// <inheritdoc/>
+    public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default) => new(Text);
+
+    /// <inheritdoc/>
+    public ValueTask<bool> SetTextAsync(string text)
+    {
+        Text = text;
+        return new ValueTask<bool>(true);
+    }
+}

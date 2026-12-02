@@ -1,0 +1,955 @@
+// Shaders of the Metal renderer (src/Fuju.Apple/Metal/MetalRenderer.cs).
+//
+// One instanced pipeline per primitive kind. There is no vertex buffer: each instance is a quad
+// drawn as a four-vertex triangle strip whose corners come from the vertex id, and the instance
+// data is read straight from the scene's arrays, which the renderer copies into a buffer as is.
+//
+// Coordinates are device pixels with the origin at the top-left of the target. Colours arrive as
+// straight-alpha values in the sRGB transfer curve; the fragment stages output premultiplied
+// colour, and the pipelines blend with (One, OneMinusSourceAlpha) on a non-sRGB BGRA8 target, so
+// blending happens in gamma space (a project decision).
+//
+// Clipping: every primitive references an entry of the scene's clip table. The vertex stage clamps
+// the quad's geometry to the clip rectangle, which makes rectangular clips free in the fragment
+// stage. Only when the entry has non-zero radii does the fragment stage evaluate the clip's
+// rounded-rectangle distance and multiply its coverage in.
+
+#include <metal_stdlib>
+
+using namespace metal;
+
+// ---- Layouts shared with src/Fuju/Graphics/Primitives.cs -------------------------------------
+//
+// These must match the C# structs byte for byte. The static assertions below fail the build when
+// a member moves; Fuju.Apple.Tests checks the same offsets from the C# side and, through Metal's
+// pipeline reflection, from the compiled library.
+
+struct Quad
+{
+    uint order;
+    uint clip;
+    uint reserved0;
+    uint reserved1;
+    float4 bounds;        // x, y, width, height
+    float4 background;    // straight alpha
+    float4 border_color;  // straight alpha
+    float4 corner_radii;  // top-left, top-right, bottom-right, bottom-left
+    float4 border_widths; // left, top, right, bottom
+};
+
+struct MonoSprite
+{
+    uint order;
+    uint clip;
+    uint texture;
+    uint reserved0;
+    float4 bounds;        // x, y, width, height
+    float4 color;         // straight alpha
+    float4 source;        // x, y, width, height, in texels
+};
+
+struct ClipRect
+{
+    float4 bounds;        // x, y, width, height
+    float4 corner_radii;  // top-left, top-right, bottom-right, bottom-left
+};
+
+static_assert(sizeof(Quad) == 96, "Quad must be 96 bytes");
+static_assert(__builtin_offsetof(Quad, order) == 0, "Quad.order");
+static_assert(__builtin_offsetof(Quad, clip) == 4, "Quad.clip");
+static_assert(__builtin_offsetof(Quad, bounds) == 16, "Quad.bounds");
+static_assert(__builtin_offsetof(Quad, background) == 32, "Quad.background");
+static_assert(__builtin_offsetof(Quad, border_color) == 48, "Quad.border_color");
+static_assert(__builtin_offsetof(Quad, corner_radii) == 64, "Quad.corner_radii");
+static_assert(__builtin_offsetof(Quad, border_widths) == 80, "Quad.border_widths");
+
+static_assert(sizeof(MonoSprite) == 64, "MonoSprite must be 64 bytes");
+static_assert(__builtin_offsetof(MonoSprite, order) == 0, "MonoSprite.order");
+static_assert(__builtin_offsetof(MonoSprite, clip) == 4, "MonoSprite.clip");
+static_assert(__builtin_offsetof(MonoSprite, texture) == 8, "MonoSprite.texture");
+static_assert(__builtin_offsetof(MonoSprite, bounds) == 16, "MonoSprite.bounds");
+static_assert(__builtin_offsetof(MonoSprite, color) == 32, "MonoSprite.color");
+static_assert(__builtin_offsetof(MonoSprite, source) == 48, "MonoSprite.source");
+
+static_assert(sizeof(ClipRect) == 32, "ClipRect must be 32 bytes");
+static_assert(__builtin_offsetof(ClipRect, bounds) == 0, "ClipRect.bounds");
+static_assert(__builtin_offsetof(ClipRect, corner_radii) == 16, "ClipRect.corner_radii");
+
+struct Shadow
+{
+    uint order;
+    uint clip;
+    uint layer;
+    uint inset;           // non-zero: inside the box
+    float4 bounds;        // the box that casts the shadow
+    float4 corner_radii;
+    float4 shape_bounds;  // the blurred shape: the box offset and spread
+    float4 shape_radii;
+    float4 color;         // straight alpha
+    float sigma;          // standard deviation of the blur, device pixels
+    float reserved0;
+    float reserved1;
+    float reserved2;
+};
+
+struct Underline
+{
+    uint order;
+    uint clip;
+    uint wavy;
+    uint layer;
+    float4 bounds;
+    float4 color;         // straight alpha
+    float thickness;
+    float amplitude;
+    float wavelength;
+    float reserved0;
+};
+
+struct PolySprite
+{
+    uint order;
+    uint clip;
+    uint texture;
+    uint layer;
+    float4 bounds;
+    float4 source;        // texels
+    float4 corner_radii;
+    float4 tint;          // straight alpha
+    uint nearest;
+    uint reserved0;
+    uint reserved1;
+    uint reserved2;
+};
+
+struct LayerComposite
+{
+    uint order;
+    uint clip;
+    uint layer;
+    uint source;
+    float4 bounds;        // the region drawn: the shape, or the content's bounds
+    float4 corner_radii;  // the shape's radii
+    float4 content_bounds;
+    float opacity;
+    float backdrop_sigma;
+    uint flags;           // 1: bounds and radii are a shape; 2: blur the backdrop
+    uint reserved0;
+};
+
+static_assert(sizeof(Shadow) == 112, "Shadow must be 112 bytes");
+static_assert(__builtin_offsetof(Shadow, inset) == 12, "Shadow.inset");
+static_assert(__builtin_offsetof(Shadow, bounds) == 16, "Shadow.bounds");
+static_assert(__builtin_offsetof(Shadow, corner_radii) == 32, "Shadow.corner_radii");
+static_assert(__builtin_offsetof(Shadow, shape_bounds) == 48, "Shadow.shape_bounds");
+static_assert(__builtin_offsetof(Shadow, shape_radii) == 64, "Shadow.shape_radii");
+static_assert(__builtin_offsetof(Shadow, color) == 80, "Shadow.color");
+static_assert(__builtin_offsetof(Shadow, sigma) == 96, "Shadow.sigma");
+
+static_assert(sizeof(Underline) == 64, "Underline must be 64 bytes");
+static_assert(__builtin_offsetof(Underline, wavy) == 8, "Underline.wavy");
+static_assert(__builtin_offsetof(Underline, bounds) == 16, "Underline.bounds");
+static_assert(__builtin_offsetof(Underline, color) == 32, "Underline.color");
+static_assert(__builtin_offsetof(Underline, thickness) == 48, "Underline.thickness");
+static_assert(__builtin_offsetof(Underline, amplitude) == 52, "Underline.amplitude");
+static_assert(__builtin_offsetof(Underline, wavelength) == 56, "Underline.wavelength");
+
+static_assert(sizeof(PolySprite) == 96, "PolySprite must be 96 bytes");
+static_assert(__builtin_offsetof(PolySprite, texture) == 8, "PolySprite.texture");
+static_assert(__builtin_offsetof(PolySprite, bounds) == 16, "PolySprite.bounds");
+static_assert(__builtin_offsetof(PolySprite, source) == 32, "PolySprite.source");
+static_assert(__builtin_offsetof(PolySprite, corner_radii) == 48, "PolySprite.corner_radii");
+static_assert(__builtin_offsetof(PolySprite, tint) == 64, "PolySprite.tint");
+static_assert(__builtin_offsetof(PolySprite, nearest) == 80, "PolySprite.nearest");
+
+static_assert(sizeof(LayerComposite) == 80, "LayerComposite must be 80 bytes");
+static_assert(__builtin_offsetof(LayerComposite, source) == 12, "LayerComposite.source");
+static_assert(__builtin_offsetof(LayerComposite, bounds) == 16, "LayerComposite.bounds");
+static_assert(__builtin_offsetof(LayerComposite, corner_radii) == 32, "LayerComposite.corner_radii");
+static_assert(__builtin_offsetof(LayerComposite, content_bounds) == 48, "LayerComposite.content_bounds");
+static_assert(__builtin_offsetof(LayerComposite, opacity) == 64, "LayerComposite.opacity");
+static_assert(__builtin_offsetof(LayerComposite, backdrop_sigma) == 68, "LayerComposite.backdrop_sigma");
+static_assert(__builtin_offsetof(LayerComposite, flags) == 72, "LayerComposite.flags");
+
+// Per-pass values, mirrored by MetalRenderer.Uniforms. A pass draws into a target that covers the
+// rectangle (origin, viewport) of window device pixels: the whole surface, or a layer's texture.
+struct Uniforms
+{
+    float2 viewport;      // target size in device pixels
+    uint clip_count;      // entries in the clip table
+    uint reserved;
+    float2 origin;        // window position of the target's top-left pixel
+    float2 reserved1;
+};
+
+static_assert(sizeof(Uniforms) == 32, "Uniforms must be 32 bytes");
+static_assert(__builtin_offsetof(Uniforms, origin) == 16, "Uniforms.origin");
+
+// Per-composite values, mirrored by MetalRenderer.CompositeUniforms.
+struct CompositeUniforms
+{
+    float4 content_rect;  // where the layer's texture lies, window pixels (x, y, width, height)
+    float4 backdrop_rect; // x, y: window position of the blurred backdrop's texel (0, 0); z: window pixels per texel; w: unused
+    float2 backdrop_size; // the backdrop texture's size, in texels
+    float2 reserved;
+};
+
+static_assert(sizeof(CompositeUniforms) == 48, "CompositeUniforms must be 48 bytes");
+
+// The most taps of one blur pass, mirrored by MetalRenderer.MaxBlurTaps.
+constant uint max_blur_taps = 32;
+
+// Per-pass values of the blur and downsampling passes, mirrored by MetalRenderer.BlurUniforms.
+// A destination pixel centre p maps to the source texel position p * source_scale + source_offset.
+struct BlurUniforms
+{
+    float2 source_offset;
+    float2 source_scale;
+    float2 inverse_source_size; // 1 / source texture size, for normalised sampling
+    float2 direction;           // (1, 0) or (0, 1): the axis of a blur pass
+    uint tap_count;             // blur: taps in `taps`; downsampling: bilinear taps per axis
+    uint reserved0;
+    uint reserved1;
+    uint reserved2;
+    float4 taps[max_blur_taps]; // x: offset in texels, y: weight; taps[0] is the centre
+};
+
+static_assert(sizeof(BlurUniforms) == 48 + 16 * 32, "BlurUniforms must be 560 bytes");
+
+// Argument table indices, mirrored by MetalRenderer.
+enum BufferIndex
+{
+    BufferIndexPrimitives = 0,
+    BufferIndexClips = 1,
+    BufferIndexUniforms = 2,
+    BufferIndexComposite = 3,
+};
+
+enum TextureIndex
+{
+    TextureIndexMask = 0,
+    TextureIndexBackdrop = 1,
+};
+
+// A pixel whose centre lies this far inside an edge is fully covered; one this far outside is not
+// covered at all. Between the two, coverage is linear in the signed distance, which is exact for a
+// straight edge crossing the pixel.
+constant float antialias_threshold = 0.5;
+
+// ---- Shared helpers ----------------------------------------------------------------------------
+
+// From window device pixels to the clip space of a target covering (uniforms.origin, uniforms.viewport).
+static float4 to_clip_space(float2 position, constant Uniforms &uniforms)
+{
+    return float4((position - uniforms.origin) / uniforms.viewport * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+}
+
+// The window position of a fragment's pixel centre.
+static float2 window_point(float4 frag_position, constant Uniforms &uniforms)
+{
+    return frag_position.xy + uniforms.origin;
+}
+
+// Corner of the unit square for vertex 0..3 of a triangle strip: (0,0) (1,0) (0,1) (1,1).
+static float2 unit_corner(uint vertex_id)
+{
+    return float2(float(vertex_id & 1u), float((vertex_id >> 1) & 1u));
+}
+
+// The corner of [lo, hi] for this vertex after clamping the rectangle to a clip's bounds. A
+// rectangle that the clip removes entirely collapses to one point, so nothing is rasterised.
+static float2 clamp_corner(uint vertex_id, float2 lo, float2 hi, float4 clip_bounds)
+{
+    lo = max(lo, clip_bounds.xy);
+    hi = min(hi, clip_bounds.xy + clip_bounds.zw);
+    if (any(hi <= lo))
+        return lo;
+    return mix(lo, hi, unit_corner(vertex_id));
+}
+
+// A primitive's clip index, replaced by the unbounded entry 0 when it lies outside the table, so a
+// bad index can never make the GPU read past the end of the buffer.
+static uint checked_clip(uint clip, constant Uniforms &uniforms)
+{
+    return clip < uniforms.clip_count ? clip : 0u;
+}
+
+static float4 premultiply(float4 color)
+{
+    return float4(color.rgb * color.a, color.a);
+}
+
+// Radius of the corner in the quadrant of `center_to_point`.
+static float pick_corner_radius(float2 center_to_point, float4 radii)
+{
+    if (center_to_point.x < 0.0)
+        return center_to_point.y < 0.0 ? radii.x : radii.w;
+    return center_to_point.y < 0.0 ? radii.y : radii.z;
+}
+
+// Signed distance to a rounded rectangle, given the point's offset from the centre of the nearest
+// corner's circle after mirroring into one quadrant.
+static float rounded_rect_sdf_impl(float2 corner_center_to_point, float corner_radius)
+{
+    if (corner_radius == 0.0)
+        return max(corner_center_to_point.x, corner_center_to_point.y);
+
+    float outside = length(max(float2(0.0), corner_center_to_point));
+    float inside = min(0.0, max(corner_center_to_point.x, corner_center_to_point.y));
+    return outside + inside - corner_radius;
+}
+
+// Signed distance from `point` to a rounded rectangle (x, y, width, height); negative inside.
+static float rounded_rect_sdf(float2 point, float4 bounds, float4 radii)
+{
+    float2 half_size = bounds.zw * 0.5;
+    float2 center_to_point = point - (bounds.xy + half_size);
+    float corner_radius = pick_corner_radius(center_to_point, radii);
+    float2 corner_to_point = abs(center_to_point) - half_size;
+    return rounded_rect_sdf_impl(corner_to_point + corner_radius, corner_radius);
+}
+
+// Coverage of a pixel by a rounded clip entry.
+static float clip_coverage(float2 point, ClipRect clip)
+{
+    return saturate(antialias_threshold - rounded_rect_sdf(point, clip.bounds, clip.corner_radii));
+}
+
+// Approximate distance to a quarter ellipse, exact on the axes. Positive inside the ellipse.
+static float quarter_ellipse_sdf(float2 point, float2 radii)
+{
+    float2 circle_vector = point / radii;
+    float unit_circle_sdf = length(circle_vector) - 1.0;
+    return unit_circle_sdf * (radii.x + radii.y) * -0.5;
+}
+
+// ---- Quads -------------------------------------------------------------------------------------
+
+struct QuadVaryings
+{
+    float4 position [[position]];
+    uint quad [[flat]];
+    // Index of a rounded clip to evaluate per pixel, or 0 when the clip is rectangular.
+    uint rounded_clip [[flat]];
+    // Non-zero for a pixel-aligned fill without radii, border or rounded clip: every rasterised
+    // pixel is fully covered, so the fragment stage only returns the colour.
+    uint simple [[flat]];
+};
+
+vertex QuadVaryings quad_vertex(
+    uint vertex_id [[vertex_id]],
+    uint instance_id [[instance_id]],
+    device const Quad *quads [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    Quad quad = quads[instance_id];
+    uint clip_index = checked_clip(quad.clip, uniforms);
+    ClipRect clip = clips[clip_index];
+
+    float2 lo = quad.bounds.xy;
+    float2 hi = quad.bounds.xy + quad.bounds.zw;
+    bool shaped = any(quad.corner_radii != 0.0) || any(quad.border_widths != 0.0);
+    bool aligned = all(floor(float4(lo, hi)) == float4(lo, hi));
+    bool rounded_clip = any(clip.corner_radii != 0.0);
+
+    // Edges that are rounded or fall inside a pixel need the pixels just outside them as well, for
+    // their partial coverage.
+    if (shaped || !aligned)
+    {
+        lo -= 1.0;
+        hi += 1.0;
+    }
+
+    QuadVaryings out;
+    out.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds), uniforms);
+    out.quad = instance_id;
+    out.rounded_clip = rounded_clip ? clip_index : 0u;
+    out.simple = (!shaped && aligned && !rounded_clip) ? 1u : 0u;
+    return out;
+}
+
+// Premultiplied colour of a quad at a pixel centre, including the coverage of its outer edge.
+// A port of GPUI's quad shading (crates/gpui_apple/src/shaders.metal at ed8dc1b6), done in
+// premultiplied space so that a transparent fill does not darken the inner edge of a border.
+static float4 shade_quad(float2 point, Quad quad)
+{
+    float4 background = premultiply(quad.background);
+
+    float2 half_size = quad.bounds.zw * 0.5;
+    float2 center_to_point = point - (quad.bounds.xy + half_size);
+
+    float corner_radius = pick_corner_radius(center_to_point, quad.corner_radii);
+
+    // Widths of the two borders nearest to the point.
+    float2 border = float2(
+        center_to_point.x < 0.0 ? quad.border_widths.x : quad.border_widths.z,
+        center_to_point.y < 0.0 ? quad.border_widths.y : quad.border_widths.w);
+
+    // Zero-width borders are pushed outwards so that no anti-aliasing pixels are drawn for them.
+    float2 reduced_border = float2(
+        border.x == 0.0 ? -antialias_threshold : border.x,
+        border.y == 0.0 ? -antialias_threshold : border.y);
+
+    // From the corner of the bounds to the point, mirrored into the bottom-right quadrant.
+    float2 corner_to_point = abs(center_to_point) - half_size;
+
+    // From the centre of the nearest corner's circle to the point, mirrored likewise.
+    float2 corner_center_to_point = corner_to_point + corner_radius;
+
+    bool is_near_rounded_corner = corner_center_to_point.x >= 0.0 && corner_center_to_point.y >= 0.0;
+
+    // From the inner corner of the straight borders to the point.
+    float2 straight_border_inner_corner_to_point = corner_to_point + reduced_border;
+
+    bool is_beyond_inner_straight_border =
+        straight_border_inner_corner_to_point.x > 0.0 || straight_border_inner_corner_to_point.y > 0.0;
+
+    bool is_within_inner_straight_border =
+        straight_border_inner_corner_to_point.x < -antialias_threshold &&
+        straight_border_inner_corner_to_point.y < -antialias_threshold;
+
+    // Well inside the fill and away from any rounded corner.
+    if (is_within_inner_straight_border && !is_near_rounded_corner)
+        return background;
+
+    float outer_sdf = rounded_rect_sdf_impl(corner_center_to_point, corner_radius);
+
+    // Approximate signed distance to the inner edge of the border: negative inside the border,
+    // positive inside the fill.
+    float inner_sdf;
+    if (corner_center_to_point.x <= 0.0 || corner_center_to_point.y <= 0.0)
+    {
+        inner_sdf = -max(straight_border_inner_corner_to_point.x, straight_border_inner_corner_to_point.y);
+    }
+    else if (is_beyond_inner_straight_border)
+    {
+        inner_sdf = -1.0;
+    }
+    else if (reduced_border.x == reduced_border.y)
+    {
+        // Circular inner edge.
+        inner_sdf = -(outer_sdf + reduced_border.x);
+    }
+    else
+    {
+        // Elliptical inner edge where the two borders differ in width.
+        float2 ellipse_radii = max(float2(0.0), float2(corner_radius) - reduced_border);
+        if (ellipse_radii.x <= 0.0 || ellipse_radii.y <= 0.0)
+            inner_sdf = -max(straight_border_inner_corner_to_point.x, straight_border_inner_corner_to_point.y);
+        else
+            inner_sdf = quarter_ellipse_sdf(corner_center_to_point, ellipse_radii);
+    }
+
+    float4 color = background;
+    float border_sdf = max(inner_sdf, outer_sdf);
+    if (border_sdf < antialias_threshold)
+    {
+        float4 border_color = premultiply(quad.border_color);
+        float4 border_over_background = border_color + background * (1.0 - border_color.a);
+        color = mix(background, border_over_background, saturate(antialias_threshold - inner_sdf));
+    }
+
+    return color * saturate(antialias_threshold - outer_sdf);
+}
+
+fragment float4 quad_fragment(
+    QuadVaryings in [[stage_in]],
+    device const Quad *quads [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    Quad quad = quads[in.quad];
+    if (in.simple != 0u)
+        return premultiply(quad.background);
+
+    float2 point = window_point(in.position, uniforms);
+    float4 color = shade_quad(point, quad);
+    if (in.rounded_clip != 0u)
+        color *= clip_coverage(point, clips[in.rounded_clip]);
+    return color;
+}
+
+// ---- Monochrome sprites ------------------------------------------------------------------------
+
+struct SpriteVaryings
+{
+    float4 position [[position]];
+    // Position inside the texture, in texels.
+    float2 texel;
+    uint sprite [[flat]];
+    uint rounded_clip [[flat]];
+};
+
+vertex SpriteVaryings mono_sprite_vertex(
+    uint vertex_id [[vertex_id]],
+    uint instance_id [[instance_id]],
+    device const MonoSprite *sprites [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    MonoSprite sprite = sprites[instance_id];
+    uint clip_index = checked_clip(sprite.clip, uniforms);
+    ClipRect clip = clips[clip_index];
+
+    float2 lo = sprite.bounds.xy;
+    float2 hi = sprite.bounds.xy + sprite.bounds.zw;
+    float2 position = clamp_corner(vertex_id, lo, hi, clip.bounds);
+
+    SpriteVaryings out;
+    out.position = to_clip_space(position, uniforms);
+    out.texel = sprite.source.xy + (position - lo) * (sprite.source.zw / sprite.bounds.zw);
+    out.sprite = instance_id;
+    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    return out;
+}
+
+// The mask is fetched without filtering: glyph sprites arrive pixel-aligned with a source the size
+// of their bounds, so each pixel centre falls on exactly one texel. A direct fetch is exact there,
+// cannot bleed in neighbouring atlas entries, and needs no sampler state. The fetch is clamped to
+// the source rectangle for the same reason.
+fragment float4 mono_sprite_fragment(
+    SpriteVaryings in [[stage_in]],
+    device const MonoSprite *sprites [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]],
+    texture2d<float, access::read> mask [[texture(TextureIndexMask)]])
+{
+    MonoSprite sprite = sprites[in.sprite];
+    float2 first = sprite.source.xy;
+    float2 last = sprite.source.xy + sprite.source.zw - 1.0;
+    uint2 texel = uint2(clamp(floor(in.texel), first, last));
+
+    float alpha = sprite.color.a * mask.read(texel).r;
+    if (in.rounded_clip != 0u)
+        alpha *= clip_coverage(window_point(in.position, uniforms), clips[in.rounded_clip]);
+    return float4(sprite.color.rgb * alpha, alpha);
+}
+
+// ---- Shadows -----------------------------------------------------------------------------------
+//
+// The coverage of a rounded rectangle blurred by a Gaussian of standard deviation sigma, at a point:
+// the integral over the shape of the 2-D Gaussian centred on the point. The Gaussian is separable, so
+// for each row y of the shape, whose horizontal extent [x0(y), x1(y)] is known exactly, the integral
+// along x is closed-form: (erf((x1 - p.x) k) - erf((x0 - p.x) k)) / 2 with k = 1 / (sigma sqrt 2).
+// Along y, rows where the extent is constant (between the corner arcs) integrate in closed form too;
+// each corner band is split into six parts, each weighted by its exact Gaussian mass in y and using the
+// extent at its middle row. Only the part of a band within three standard deviations of the point is
+// integrated (what is left out weighs less than 0.14 % per side), so the result stays smooth for any
+// ratio of radius to blur. The corner radii used for a point are those of its half of the shape (left
+// or right), as for the sharp distance. Against a dense numerical integral the error is below 1 %.
+
+// erf, Abramowitz and Stegun 7.1.26: absolute error below 1.5e-7.
+static float erf_approx(float x)
+{
+    float a = abs(x);
+    float t = 1.0 / (1.0 + 0.3275911 * a);
+    float poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
+    float y = 1.0 - poly * exp(-a * a);
+    return x < 0.0 ? -y : y;
+}
+
+// Horizontal Gaussian mass of [x0, x1] around px, with k = 1 / (sigma sqrt 2).
+static float row_coverage(float x0, float x1, float px, float k)
+{
+    if (x1 <= x0)
+        return 0.0;
+    return 0.5 * (erf_approx((x1 - px) * k) - erf_approx((x0 - px) * k));
+}
+
+// The coverage of one corner band [band_lo, band_hi] of rows, whose corner circle (radius r) has its
+// centre on row `centre_y`, for a shape spanning [x0, x1] where the band is straight. The rows are split
+// at equal steps of the angle around the corner circle (row = centre -+ r cos(angle)), which puts more
+// parts where the arc is steep, near the shape's edge: six parts keep the error below 1/255 for any
+// ratio of radius to blur.
+static float band_coverage(float2 p, float band_lo, float band_hi, float centre_y, float r, float x0, float x1, float sigma, float k)
+{
+    float lo = max(band_lo, p.y - 3.0 * sigma);
+    float hi = min(band_hi, p.y + 3.0 * sigma);
+    if (hi <= lo || r <= 0.0)
+        return 0.0;
+
+    float side = band_lo < centre_y ? -1.0 : 1.0;
+    float angle_lo = acos(min(1.0, abs(lo - centre_y) / r));
+    float angle_hi = acos(min(1.0, abs(hi - centre_y) / r));
+    float step_angle = (angle_hi - angle_lo) / 6.0;
+    float previous_y = lo;
+    float previous = erf_approx((lo - p.y) * k);
+    float total = 0.0;
+    for (int i = 1; i <= 6; i++)
+    {
+        float y = i == 6 ? hi : centre_y + side * r * cos(angle_lo + step_angle * float(i));
+        float next = erf_approx((y - p.y) * k);
+        float dy = abs(0.5 * (previous_y + y) - centre_y);
+        float inset = r - sqrt(max(0.0, r * r - dy * dy));
+        total += 0.5 * abs(next - previous) * row_coverage(x0 + inset, x1 - inset, p.x, k);
+        previous = next;
+        previous_y = y;
+    }
+
+    return total;
+}
+
+static float blurred_rounded_rect(float2 p, float4 rect, float4 radii, float sigma)
+{
+    float x0 = rect.x;
+    float y0 = rect.y;
+    float x1 = rect.x + rect.z;
+    float y1 = rect.y + rect.w;
+    if (rect.z <= 0.0 || rect.w <= 0.0)
+        return 0.0;
+
+    float k = 1.0 / (sigma * 1.41421356);
+    bool left = p.x < x0 + rect.z * 0.5;
+    float limit = 0.5 * min(rect.z, rect.w);
+    float r_top = min(left ? radii.x : radii.y, limit);
+    float r_bottom = min(left ? radii.w : radii.z, limit);
+
+    float middle = row_coverage(x0, x1, p.x, k) *
+        0.5 * (erf_approx((y1 - r_bottom - p.y) * k) - erf_approx((y0 + r_top - p.y) * k));
+    float top = band_coverage(p, y0, y0 + r_top, y0 + r_top, r_top, x0, x1, sigma, k);
+    float bottom = band_coverage(p, y1 - r_bottom, y1, y1 - r_bottom, r_bottom, x0, x1, sigma, k);
+    return saturate(middle + top + bottom);
+}
+
+struct ShadowVaryings
+{
+    float4 position [[position]];
+    uint shadow [[flat]];
+    uint rounded_clip [[flat]];
+};
+
+vertex ShadowVaryings shadow_vertex(
+    uint vertex_id [[vertex_id]],
+    uint instance_id [[instance_id]],
+    device const Shadow *shadows [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    Shadow shadow = shadows[instance_id];
+    uint clip_index = checked_clip(shadow.clip, uniforms);
+    ClipRect clip = clips[clip_index];
+
+    // A drop shadow reaches three standard deviations past its shape; an inset one stays in its box.
+    float2 lo;
+    float2 hi;
+    if (shadow.inset != 0u)
+    {
+        lo = shadow.bounds.xy - 1.0;
+        hi = shadow.bounds.xy + shadow.bounds.zw + 1.0;
+    }
+    else
+    {
+        float margin = 3.0 * shadow.sigma + 1.0;
+        lo = shadow.shape_bounds.xy - margin;
+        hi = shadow.shape_bounds.xy + shadow.shape_bounds.zw + margin;
+    }
+
+    ShadowVaryings out;
+    out.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds), uniforms);
+    out.shadow = instance_id;
+    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    return out;
+}
+
+fragment float4 shadow_fragment(
+    ShadowVaryings in [[stage_in]],
+    device const Shadow *shadows [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    Shadow shadow = shadows[in.shadow];
+    float2 point = window_point(in.position, uniforms);
+
+    float box = saturate(antialias_threshold - rounded_rect_sdf(point, shadow.bounds, shadow.corner_radii));
+    float shape = shadow.sigma > 0.0
+        ? blurred_rounded_rect(point, shadow.shape_bounds, shadow.shape_radii, shadow.sigma)
+        : (shadow.shape_bounds.z > 0.0 && shadow.shape_bounds.w > 0.0
+            ? saturate(antialias_threshold - rounded_rect_sdf(point, shadow.shape_bounds, shadow.shape_radii))
+            : 0.0);
+
+    // A drop shadow is cut out where its box is; an inset shadow is the box minus the shape.
+    float alpha = shadow.inset != 0u ? (1.0 - shape) * box : shape * (1.0 - box);
+    alpha *= shadow.color.a;
+    if (in.rounded_clip != 0u)
+        alpha *= clip_coverage(point, clips[in.rounded_clip]);
+    return float4(shadow.color.rgb * alpha, alpha);
+}
+
+// ---- Underlines --------------------------------------------------------------------------------
+
+struct UnderlineVaryings
+{
+    float4 position [[position]];
+    uint underline [[flat]];
+    uint rounded_clip [[flat]];
+};
+
+vertex UnderlineVaryings underline_vertex(
+    uint vertex_id [[vertex_id]],
+    uint instance_id [[instance_id]],
+    device const Underline *underlines [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    Underline underline = underlines[instance_id];
+    uint clip_index = checked_clip(underline.clip, uniforms);
+    ClipRect clip = clips[clip_index];
+
+    float2 lo = underline.bounds.xy;
+    float2 hi = underline.bounds.xy + underline.bounds.zw;
+
+    UnderlineVaryings out;
+    out.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds), uniforms);
+    out.underline = instance_id;
+    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    return out;
+}
+
+// A straight line fills its pixel-aligned bounds. A wavy line is the stroked sine
+// y = centre + amplitude sin(2 pi (x - bounds.x) / wavelength); the distance to the curve is
+// approximated by the vertical distance divided by the length of the gradient, sqrt(1 + y'^2), which is
+// exact at the crests and on the axis and within a few percent between.
+fragment float4 underline_fragment(
+    UnderlineVaryings in [[stage_in]],
+    device const Underline *underlines [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    Underline underline = underlines[in.underline];
+    float2 point = window_point(in.position, uniforms);
+    float alpha = underline.color.a;
+    if (underline.wavy != 0u)
+    {
+        float frequency = 6.28318531 / underline.wavelength;
+        float phase = (point.x - underline.bounds.x) * frequency;
+        float centre = underline.bounds.y + underline.bounds.w * 0.5;
+        float curve = centre + underline.amplitude * sin(phase);
+        float slope = underline.amplitude * frequency * cos(phase);
+        float distance = abs(point.y - curve) / sqrt(1.0 + slope * slope);
+        alpha *= saturate(underline.thickness * 0.5 + antialias_threshold - distance);
+    }
+
+    if (in.rounded_clip != 0u)
+        alpha *= clip_coverage(point, clips[in.rounded_clip]);
+    return float4(underline.color.rgb * alpha, alpha);
+}
+
+// ---- Colour sprites ----------------------------------------------------------------------------
+
+struct PolySpriteVaryings
+{
+    float4 position [[position]];
+    float2 texel;
+    uint sprite [[flat]];
+    uint rounded_clip [[flat]];
+};
+
+vertex PolySpriteVaryings poly_sprite_vertex(
+    uint vertex_id [[vertex_id]],
+    uint instance_id [[instance_id]],
+    device const PolySprite *poly_sprites [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    PolySprite sprite = poly_sprites[instance_id];
+    uint clip_index = checked_clip(sprite.clip, uniforms);
+    ClipRect clip = clips[clip_index];
+
+    float2 lo = sprite.bounds.xy;
+    float2 hi = sprite.bounds.xy + sprite.bounds.zw;
+    float2 position = clamp_corner(vertex_id, lo, hi, clip.bounds);
+
+    PolySpriteVaryings out;
+    out.position = to_clip_space(position, uniforms);
+    out.texel = sprite.source.xy + (position - lo) * (sprite.source.zw / sprite.bounds.zw);
+    out.sprite = instance_id;
+    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    return out;
+}
+
+// Bilinear (trilinear where the texture has mipmaps) sampling of premultiplied texels, with the
+// sample position clamped to the centres of the source's edge texels so that no neighbour in an atlas
+// is ever read; or the nearest texel, fetched directly.
+fragment float4 poly_sprite_fragment(
+    PolySpriteVaryings in [[stage_in]],
+    device const PolySprite *poly_sprites [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]],
+    texture2d<float> image [[texture(TextureIndexMask)]])
+{
+    constexpr sampler linear_sampler(coord::normalized, address::clamp_to_edge, filter::linear, mip_filter::linear);
+
+    PolySprite sprite = poly_sprites[in.sprite];
+    float2 size = float2(image.get_width(), image.get_height());
+    float4 texel;
+    if (sprite.nearest != 0u)
+    {
+        float2 first = sprite.source.xy;
+        float2 last = sprite.source.xy + sprite.source.zw - 1.0;
+        texel = image.read(uint2(clamp(floor(in.texel), first, last)));
+    }
+    else
+    {
+        float2 lo = sprite.source.xy + 0.5;
+        float2 hi = max(lo, sprite.source.xy + sprite.source.zw - 0.5);
+        texel = image.sample(linear_sampler, clamp(in.texel, lo, hi) / size);
+    }
+
+    float2 point = window_point(in.position, uniforms);
+    float coverage = sprite.tint.a;
+    if (any(sprite.corner_radii != 0.0))
+        coverage *= saturate(antialias_threshold - rounded_rect_sdf(point, sprite.bounds, sprite.corner_radii));
+    if (in.rounded_clip != 0u)
+        coverage *= clip_coverage(point, clips[in.rounded_clip]);
+    return float4(texel.rgb * sprite.tint.rgb, texel.a) * coverage;
+}
+
+// ---- Layer composites --------------------------------------------------------------------------
+
+struct CompositeVaryings
+{
+    float4 position [[position]];
+    uint composite [[flat]];
+    uint rounded_clip [[flat]];
+};
+
+vertex CompositeVaryings composite_vertex(
+    uint vertex_id [[vertex_id]],
+    uint instance_id [[instance_id]],
+    device const LayerComposite *composites [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]])
+{
+    LayerComposite composite = composites[instance_id];
+    uint clip_index = checked_clip(composite.clip, uniforms);
+    ClipRect clip = clips[clip_index];
+
+    float2 lo = composite.bounds.xy;
+    float2 hi = composite.bounds.xy + composite.bounds.zw;
+    if ((composite.flags & 1u) != 0u)
+    {
+        lo -= 1.0;
+        hi += 1.0;
+    }
+
+    CompositeVaryings out;
+    out.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds), uniforms);
+    out.composite = instance_id;
+    out.rounded_clip = any(clip.corner_radii != 0.0) ? clip_index : 0u;
+    return out;
+}
+
+// (content + backdrop (1 - content.a)) opacity coverage, premultiplied. The content is fetched texel
+// for texel: the layer's texture lies on the target's pixel grid. The blurred backdrop is sampled
+// bilinearly, which also upsamples it when it was blurred at a reduced size.
+fragment float4 composite_fragment(
+    CompositeVaryings in [[stage_in]],
+    device const LayerComposite *composites [[buffer(BufferIndexPrimitives)]],
+    device const ClipRect *clips [[buffer(BufferIndexClips)]],
+    constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]],
+    constant CompositeUniforms &layer [[buffer(BufferIndexComposite)]],
+    texture2d<float, access::read> content [[texture(TextureIndexMask)]],
+    texture2d<float> backdrop [[texture(TextureIndexBackdrop)]])
+{
+    constexpr sampler linear_sampler(coord::normalized, address::clamp_to_edge, filter::linear);
+
+    LayerComposite composite = composites[in.composite];
+    float2 point = window_point(in.position, uniforms);
+
+    float4 color = float4(0.0);
+    float2 local = point - layer.content_rect.xy;
+    if (all(local >= 0.0) && all(local < layer.content_rect.zw))
+        color = content.read(uint2(local));
+
+    if ((composite.flags & 2u) != 0u)
+    {
+        float2 texel = (point - layer.backdrop_rect.xy) / layer.backdrop_rect.z;
+        float4 blurred = backdrop.sample(linear_sampler, texel / layer.backdrop_size);
+        color += blurred * (1.0 - color.a);
+    }
+
+    float coverage = composite.opacity;
+    if ((composite.flags & 1u) != 0u)
+        coverage *= saturate(antialias_threshold - rounded_rect_sdf(point, composite.bounds, composite.corner_radii));
+    if (in.rounded_clip != 0u)
+        coverage *= clip_coverage(point, clips[in.rounded_clip]);
+    return color * coverage;
+}
+
+// ---- Blur, downsampling and copies ---------------------------------------------------------------
+//
+// These passes draw one triangle strip over their whole target, without blending. Each destination
+// pixel centre p reads the source around p * source_scale + source_offset, in source texels.
+
+struct FullscreenVaryings
+{
+    float4 position [[position]];
+};
+
+vertex FullscreenVaryings fullscreen_vertex(uint vertex_id [[vertex_id]])
+{
+    float2 corner = unit_corner(vertex_id);
+    FullscreenVaryings out;
+    out.position = float4(corner * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+    return out;
+}
+
+// One pass of a separable Gaussian. Taps after the centre each stand for two neighbouring texels:
+// their offset lies between the two, weighted so that one bilinear fetch returns the weighted sum.
+fragment float4 blur_fragment(
+    FullscreenVaryings in [[stage_in]],
+    constant BlurUniforms &blur [[buffer(BufferIndexUniforms)]],
+    texture2d<float> source [[texture(TextureIndexMask)]])
+{
+    constexpr sampler linear_sampler(coord::normalized, address::clamp_to_edge, filter::linear);
+
+    float2 centre = in.position.xy * blur.source_scale + blur.source_offset;
+    float4 sum = source.sample(linear_sampler, centre * blur.inverse_source_size) * blur.taps[0].y;
+    for (uint i = 1; i < blur.tap_count; i++)
+    {
+        float2 offset = blur.direction * blur.taps[i].x;
+        sum += (source.sample(linear_sampler, (centre + offset) * blur.inverse_source_size) +
+                source.sample(linear_sampler, (centre - offset) * blur.inverse_source_size)) * blur.taps[i].y;
+    }
+
+    return sum;
+}
+
+// One premultiplied colour, without blending: clears the damaged rectangles of a kept frame (the pass's scissor
+// rectangle confines it), where a render pass's clear would clear the whole target.
+fragment float4 fill_fragment(
+    FullscreenVaryings in [[stage_in]],
+    constant float4 &color [[buffer(BufferIndexComposite)]])
+{
+    return color;
+}
+
+// The mean of the factor x factor source texels under a destination pixel, where factor is
+// source_scale (a power of two, or one for a plain copy): tap_count bilinear fetches per axis, each on
+// the corner shared by four texels.
+fragment float4 downsample_fragment(
+    FullscreenVaryings in [[stage_in]],
+    constant BlurUniforms &blur [[buffer(BufferIndexUniforms)]],
+    texture2d<float> source [[texture(TextureIndexMask)]])
+{
+    constexpr sampler linear_sampler(coord::normalized, address::clamp_to_edge, filter::linear);
+
+    float2 centre = in.position.xy * blur.source_scale + blur.source_offset;
+    uint taps = max(blur.tap_count, 1u);
+    if (taps == 1u && blur.source_scale.x == 1.0)
+        return source.sample(linear_sampler, centre * blur.inverse_source_size);
+
+    float4 sum = float4(0.0);
+    float first = 1.0 - float(taps);
+    for (uint j = 0; j < taps; j++)
+    {
+        for (uint i = 0; i < taps; i++)
+        {
+            float2 offset = float2(first + 2.0 * float(i), first + 2.0 * float(j));
+            sum += source.sample(linear_sampler, (centre + offset) * blur.inverse_source_size);
+        }
+    }
+
+    return sum / float(taps * taps);
+}

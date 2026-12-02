@@ -1,0 +1,52 @@
+<Project>
+
+  <!--
+    Fuju's source generators and analyzers (src/Fuju.Generators) for every project of the repository under
+    src/, samples/ and tests/: the way an application gets them from the Fuju package, where they ship under
+    analyzers/dotnet/cs with buildTransitive/Fuju.props. Projects elsewhere (tools/) are left alone.
+    Set FujuGenerators=false in a project to build it without them.
+  -->
+
+  <PropertyGroup>
+    <_FujuRepositoryRoot>$(MSBuildThisFileDirectory)</_FujuRepositoryRoot>
+    <_FujuProjectDirectory>$([MSBuild]::EnsureTrailingSlash('$(MSBuildProjectDirectory)'))</_FujuProjectDirectory>
+    <!-- Compared with forward slashes so that the same conditions hold on Windows, where paths use backslashes. -->
+    <_FujuRelativeDirectory>$([MSBuild]::MakeRelative('$(_FujuRepositoryRoot)', '$(_FujuProjectDirectory)').Replace('\', '/'))</_FujuRelativeDirectory>
+    <_FujuInRepository Condition="$(_FujuRelativeDirectory.StartsWith('src/')) or $(_FujuRelativeDirectory.StartsWith('samples/')) or $(_FujuRelativeDirectory.StartsWith('tests/'))">true</_FujuInRepository>
+    <_FujuUsesGenerators Condition="'$(_FujuInRepository)' == 'true' and '$(FujuGenerators)' != 'false' and '$(MSBuildProjectName)' != 'Fuju.Generators' and '$(MSBuildProjectName)' != 'Fuju.Generators.Tests'">true</_FujuUsesGenerators>
+
+    <!-- The framework's own assemblies get the Native AOT construct, public API and design value checks (FUJU02xx, FUJU03xx, FUJU0400). -->
+    <FujuFrameworkAssembly Condition="'$(FujuFrameworkAssembly)' == '' and $(_FujuRelativeDirectory.StartsWith('src/'))">true</FujuFrameworkAssembly>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_FujuUsesGenerators)' == 'true'">
+    <ProjectReference Include="$(_FujuRepositoryRoot)src/Fuju.Generators/Fuju.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The libraries a framework assembly lists for direct binding, which FUJU0202 checks native imports against. -->
+  <ItemGroup Condition="'$(_FujuUsesGenerators)' == 'true' and '$(FujuFrameworkAssembly)' == 'true'">
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/build/*.targets" />
+  </ItemGroup>
+
+  <Import Project="$(_FujuRepositoryRoot)src/Fuju.Generators/build/Fuju.Generators.props" Condition="'$(_FujuUsesGenerators)' == 'true'" />
+
+  <!--
+    What an application gets from referencing the Fuju.Fluent package (the usings and the design installed before Main),
+    for the repository's projects that reference src/Fuju.Fluent.
+  -->
+  <Import Project="$(_FujuRepositoryRoot)src/Fuju.Fluent/build/Fuju.Fluent.targets"
+          Condition="'$(_FujuInRepository)' == 'true' and $([System.IO.File]::ReadAllText('$(MSBuildProjectFullPath)').Contains('Fuju.Fluent.csproj'))" />
+
+  <!--
+    How executables are optimised when published (Native AOT): Fuju's publish defaults, the same file that
+    applications get from the Fuju package. Speed is preferred over size wherever the two trade off.
+  -->
+  <Import Project="$(_FujuRepositoryRoot)src/Fuju/build/Fuju.Publish.targets" />
+
+  <!-- What the framework's packages have in common: metadata, symbols, source link, build files. -->
+  <Import Project="$(_FujuRepositoryRoot)src/Fuju.Pack.targets" Condition="'$(IsPackable)' == 'true'" />
+
+</Project>

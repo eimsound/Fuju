@@ -1,0 +1,938 @@
+using Fuju.Graphics;
+using Fuju.Typography;
+
+namespace Fuju.Platform;
+
+/// <summary>What an application asks for when it opens a window.</summary>
+public readonly struct WindowOptions : IEquatable<WindowOptions>
+{
+    /// <summary>Creates window options.</summary>
+    /// <param name="Title">The window title.</param>
+    /// <param name="Size">The initial content size, in logical pixels.</param>
+    public WindowOptions(string Title, Size Size)
+    {
+        this.Title = Title;
+        this.Size = Size;
+    }
+
+    /// <summary>The window title.</summary>
+    public string Title { get; init; }
+
+    /// <summary>The initial content size, in logical pixels.</summary>
+    public Size Size { get; init; }
+
+    /// <summary>
+    /// Opens the window without making it the active window: it appears, but the keyboard focus stays
+    /// where it is. The default, <see langword="false"/>, is what an application's windows want: a
+    /// window the user has just opened is the one they type into.
+    /// </summary>
+    public bool ShowInactive { get; init; }
+
+    // The window features below are data a platform may read, but it applies them only through ApplyFeatures: setting
+    // one adds a small request object, and only an application that sets a feature creates its object, so Native AOT
+    // drops a platform's code for every feature the application does not use.
+    private readonly Size _minSize, _maxSize;
+    private readonly Point? _position;
+    private readonly WindowState _state;
+    private readonly bool _alwaysOnTop;
+    private readonly string? _placementKey;
+    private readonly TitleBarStyle _titleBar;
+    private readonly Backdrop _backdrop;
+    private readonly Point _windowButtonsOffset;
+    private readonly bool _hidden;
+    private readonly WindowFeature? _features;
+
+    /// <summary>The smallest content size the user may resize the window to, in logical pixels; zero in a direction for no limit.</summary>
+    public Size MinSize
+    {
+        get => _minSize;
+        init
+        {
+            _minSize = value;
+            _features = new WindowFeature.SizeLimits(_features);
+        }
+    }
+
+    /// <summary>The largest content size the user may resize the window to, in logical pixels; zero in a direction for no limit.</summary>
+    public Size MaxSize
+    {
+        get => _maxSize;
+        init
+        {
+            _maxSize = value;
+            _features = new WindowFeature.SizeLimits(_features);
+        }
+    }
+
+    /// <summary>
+    /// Where the window's content opens: its top-left corner in logical pixels from the top-left corner of the primary
+    /// screen's work area, at that screen's scale. <see langword="null"/> (the default) centres the window on the screen the
+    /// system chooses. A position off every screen is moved onto the nearest one.
+    /// </summary>
+    public Point? Position
+    {
+        get => _position;
+        init
+        {
+            _position = value;
+            if (value is not null)
+                _features = new WindowFeature.InitialPosition(_features);
+        }
+    }
+
+    /// <summary>How the window opens: normally, maximised, minimised or full screen.</summary>
+    public WindowState State
+    {
+        get => _state;
+        init
+        {
+            _state = value;
+            if (value != WindowState.Normal)
+                _features = new WindowFeature.InitialState(_features);
+        }
+    }
+
+    /// <summary>Whether the window stays above windows that are not.</summary>
+    public bool AlwaysOnTop
+    {
+        get => _alwaysOnTop;
+        init
+        {
+            _alwaysOnTop = value;
+            if (value)
+                _features = new WindowFeature.AlwaysOnTop(_features);
+        }
+    }
+
+    /// <summary>
+    /// A name under which the platform remembers the window's position, size and state across runs, or
+    /// <see langword="null"/> to remember nothing. A remembered placement wins over <see cref="Size"/>,
+    /// <see cref="Position"/> and <see cref="State"/>, except that a window remembered minimised opens normally. Each
+    /// platform says where it keeps it.
+    /// </summary>
+    public string? PlacementKey
+    {
+        get => _placementKey;
+        init
+        {
+            _placementKey = value;
+            if (value is not null)
+                _features = new WindowFeature.Placement(_features);
+        }
+    }
+
+    /// <summary>Who draws the title bar.</summary>
+    public TitleBarStyle TitleBar
+    {
+        get => _titleBar;
+        init
+        {
+            _titleBar = value;
+            if (value == TitleBarStyle.Custom)
+                _features = new WindowFeature.CustomTitleBar(_features);
+        }
+    }
+
+    /// <summary>What shows behind the content where it does not paint.</summary>
+    public Backdrop Backdrop
+    {
+        get => _backdrop;
+        init
+        {
+            _backdrop = value;
+            if (!value.IsSolid)
+                _features = new WindowFeature.Backdrop(_features);
+        }
+    }
+
+    /// <summary>
+    /// With a custom title bar (<see cref="TitleBar"/>), how far the system's own window buttons move from where the
+    /// system puts them, in logical pixels: <see cref="Point.X"/> inward from the edge they sit at, <see cref="Point.Y"/>
+    /// downward. Zero (the default) leaves them where they are. Only macOS keeps its own buttons in a custom title bar;
+    /// elsewhere the setting does nothing.
+    /// </summary>
+    public Point WindowButtonsOffset
+    {
+        get => _windowButtonsOffset;
+        init
+        {
+            _windowButtonsOffset = value;
+            if (value != default)
+                _features = new WindowFeature.WindowButtonsOffset(_features);
+        }
+    }
+
+    /// <summary>
+    /// Opens the window hidden: it is created, its content is built and it is open, but the system does not show it
+    /// until the core asks (<see cref="IPlatformWindow.SetVisible"/> or <see cref="IPlatformWindow.Activate"/>). The state
+    /// and remembered placement it opens with apply when it is first shown. <see langword="false"/> (the default) shows
+    /// it at once.
+    /// </summary>
+    public bool Hidden
+    {
+        get => _hidden;
+        init
+        {
+            _hidden = value;
+            if (value)
+                _features = new WindowFeature.InitialHidden(_features);
+        }
+    }
+
+    /// <summary>
+    /// Applies the window features these options ask for (size limits, position, state, always on top, remembered
+    /// placement, custom title bar, backdrop, window buttons offset, opening hidden) to a window being created, through
+    /// <paramref name="target"/>: each feature that was set calls its member once, in the order custom title bar,
+    /// backdrop, size limits, position, always on top, placement, state, window buttons offset, hidden. A platform calls it once,
+    /// after creating its native window and before showing it.
+    /// </summary>
+    /// <param name="target">The platform window being created.</param>
+    public void ApplyFeatures(IWindowFeatureTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        for (int order = 0; order < WindowFeature.Orders; order++)
+        {
+            for (WindowFeature? feature = _features; feature is not null; feature = feature.Next)
+            {
+                if (feature.Order == order && !feature.IsRepeatedBefore(_features))
+                    feature.Apply(this, target);
+            }
+        }
+    }
+
+    /// <summary>Attaches host-side extensions requested by the window options (such as non-solid backdrop material tracking).</summary>
+    internal void AttachExtensions(WindowHost host)
+    {
+        for (WindowFeature? feature = _features; feature is not null; feature = feature.Next)
+        {
+            if (!feature.IsRepeatedBefore(_features))
+                feature.AttachExtension(host, this);
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool Equals(WindowOptions other) =>
+        string.Equals(Title, other.Title, StringComparison.Ordinal) && Size.Equals(other.Size) && ShowInactive == other.ShowInactive &&
+        MinSize == other.MinSize && MaxSize == other.MaxSize && Nullable.Equals(Position, other.Position) && State == other.State &&
+        AlwaysOnTop == other.AlwaysOnTop && string.Equals(PlacementKey, other.PlacementKey, StringComparison.Ordinal) &&
+        TitleBar == other.TitleBar && Backdrop == other.Backdrop && WindowButtonsOffset == other.WindowButtonsOffset &&
+        Hidden == other.Hidden;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is WindowOptions other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(
+        HashCode.Combine(Title is null ? 0 : string.GetHashCode(Title, StringComparison.Ordinal), Size, ShowInactive, MinSize, MaxSize, Position),
+        (int)State, AlwaysOnTop, PlacementKey is null ? 0 : string.GetHashCode(PlacementKey, StringComparison.Ordinal), (int)TitleBar, Backdrop,
+        WindowButtonsOffset, Hidden);
+
+    /// <summary>Whether two sets of options are equal.</summary>
+    public static bool operator ==(WindowOptions left, WindowOptions right) => left.Equals(right);
+
+    /// <summary>Whether two sets of options differ.</summary>
+    public static bool operator !=(WindowOptions left, WindowOptions right) => !left.Equals(right);
+}
+
+/// <summary>The kind of a pointer event.</summary>
+public enum PointerEventKind : byte
+{
+    /// <summary>The pointer moved.</summary>
+    Move,
+
+    /// <summary>A button was pressed.</summary>
+    Down,
+
+    /// <summary>A button was released.</summary>
+    Up,
+
+    /// <summary>The pointer left the window.</summary>
+    Leave,
+
+    /// <summary>
+    /// The system took the pointer away (a touch turned into a system gesture, say): any press it began
+    /// ends without a click.
+    /// </summary>
+    Cancel,
+}
+
+/// <summary>The kind of device behind a pointer.</summary>
+public enum PointerType : byte
+{
+    /// <summary>A mouse or trackpad.</summary>
+    Mouse,
+
+    /// <summary>A finger on a touch screen.</summary>
+    Touch,
+
+    /// <summary>A pen or stylus.</summary>
+    Pen,
+}
+
+/// <summary>A pointer button.</summary>
+public enum PointerButton : byte
+{
+    /// <summary>No button; used for moves.</summary>
+    None,
+
+    /// <summary>The primary button.</summary>
+    Primary,
+
+    /// <summary>The secondary button.</summary>
+    Secondary,
+
+    /// <summary>The middle button.</summary>
+    Middle,
+}
+
+/// <summary>A pointer event delivered to a window.</summary>
+public readonly struct PointerEvent : IEquatable<PointerEvent>
+{
+    /// <summary>Creates a pointer event.</summary>
+    /// <param name="Kind">What happened.</param>
+    /// <param name="Position">Where, in logical pixels relative to the top-left of the window's content.</param>
+    /// <param name="Button">The button involved, for presses and releases.</param>
+    public PointerEvent(PointerEventKind Kind, Point Position, PointerButton Button)
+    {
+        this.Kind = Kind;
+        this.Position = Position;
+        this.Button = Button;
+    }
+
+    /// <summary>What happened.</summary>
+    public PointerEventKind Kind { get; init; }
+
+    /// <summary>Where, in logical pixels relative to the top-left of the window's content.</summary>
+    public Point Position { get; init; }
+
+    /// <summary>The button involved, for presses and releases.</summary>
+    public PointerButton Button { get; init; }
+
+    /// <summary>
+    /// For a press, its position in a series of presses in quick succession at about the same place,
+    /// counted by the system's rules: 1 for a single click, 2 for the press of a double click, and so on.
+    /// The release that ends a press carries the same count. Zero for other events.
+    /// </summary>
+    public int ClickCount { get; init; }
+
+    /// <summary>The modifiers held.</summary>
+    public KeyModifiers Modifiers { get; init; }
+
+    /// <summary>The kind of device.</summary>
+    public PointerType PointerType { get; init; }
+
+    /// <summary>
+    /// Distinguishes pointers that are down at the same time: each touch has its own identifier for as
+    /// long as it lasts. Zero for the mouse.
+    /// </summary>
+    public uint PointerId { get; init; }
+
+    /// <inheritdoc/>
+    public bool Equals(PointerEvent other) =>
+        Kind == other.Kind && Position.Equals(other.Position) && Button == other.Button && ClickCount == other.ClickCount &&
+        Modifiers == other.Modifiers && PointerType == other.PointerType && PointerId == other.PointerId;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is PointerEvent other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine((int)Kind, Position, (int)Button, ClickCount, (int)Modifiers, (int)PointerType, PointerId);
+
+    /// <summary>Whether two events are equal.</summary>
+    public static bool operator ==(PointerEvent left, PointerEvent right) => left.Equals(right);
+
+    /// <summary>Whether two events differ.</summary>
+    public static bool operator !=(PointerEvent left, PointerEvent right) => !left.Equals(right);
+}
+
+/// <summary>
+/// The callbacks through which a platform drives a window. The core implements this; platforms call it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// On every platform the operating system owns the event loop and decides when frames happen,
+/// so the platform layer is callback-driven rather than polled. All callbacks arrive on the UI thread.
+/// </para>
+/// <para>
+/// The input members after <see cref="OnClosed"/> have empty default implementations, so that an
+/// implementation written before they existed still compiles; the core implements all of them.
+/// </para>
+/// <para>
+/// <b>Keyboard and text.</b> A key press is reported through <see cref="OnKey"/> first. Only if the
+/// core leaves it unhandled, and only while text input is active (<see cref="IPlatformWindow.SetTextInput"/>),
+/// does the platform pass it on to the system's text handling (its input method, dead keys, the
+/// character map), which reports text through <see cref="OnTextInput"/> and compositions through the
+/// three composition callbacks. A platform whose system also decides editing keys (macOS's key bindings)
+/// lets the core have a press interpreted during <see cref="OnKey"/> instead
+/// (<see cref="IPlatformWindow.InterpretKey"/>), and reports the editing commands through
+/// <see cref="OnTextCommand"/>; a press interpreted that way is not passed on again. While a composition is in progress, the platform hands key presses to
+/// the input method without reporting them through <see cref="OnKey"/>, so the core may see a release
+/// whose press it never saw.
+/// </para>
+/// <para>
+/// A composition is the text an input method shows while the user builds it (the reading of a Chinese
+/// or Japanese word, a dead key's accent). It runs <see cref="OnCompositionStart"/>, then one or more
+/// <see cref="OnCompositionUpdate(ReadOnlySpan{char}, int, int)"/> (or its overload with clauses), then <see cref="OnCompositionEnd"/>. If the user accepts it, the
+/// accepted text arrives through <see cref="OnTextInput"/> before <see cref="OnCompositionEnd"/>;
+/// a composition that ends without text was cancelled. Text offsets are in UTF-16 code units.
+/// </para>
+/// </remarks>
+public interface IWindowEvents
+{
+    /// <summary>A frame was requested and the display is ready for it.</summary>
+    /// <param name="timestamp">A monotonic time for this frame, for driving animation.</param>
+    void OnFrame(TimeSpan timestamp);
+
+    /// <summary>The window's content size or scale changed.</summary>
+    /// <remarks>
+    /// Before calling this, the platform has resized the renderer's surface and updated
+    /// <see cref="IPlatformWindow.Size"/>, <see cref="IPlatformWindow.Scale"/> and
+    /// <see cref="IPlatformWindow.PixelSize"/>. It is not called for the values a window starts with;
+    /// those are read from the window's properties.
+    /// </remarks>
+    /// <param name="size">The new content size, in logical pixels.</param>
+    /// <param name="scale">Device pixels per logical pixel.</param>
+    void OnResize(Size size, float scale);
+
+    /// <summary>A pointer event occurred.</summary>
+    void OnPointer(in PointerEvent pointerEvent);
+
+    /// <summary>The user asked to close the window. The window stays open unless the core closes it.</summary>
+    void OnCloseRequested();
+
+    /// <summary>
+    /// The window is gone. No further callbacks arrive. The receiver owns the window from here on and
+    /// disposes it.
+    /// </summary>
+    void OnClosed();
+
+    /// <summary>A key was pressed, repeated or released.</summary>
+    /// <returns>
+    /// Whether the core handled it. A press the core did not handle goes on to the system's text
+    /// handling while text input is active, and to the system's own default behaviour otherwise.
+    /// </returns>
+    bool OnKey(in KeyEvent keyEvent) => false;
+
+    /// <summary>Text was entered: typed characters, a dead-key sequence's result, or an input method's accepted text.</summary>
+    /// <param name="text">The text. Valid only during the call.</param>
+    void OnTextInput(ReadOnlySpan<char> text)
+    {
+    }
+
+    /// <summary>An input method started a composition.</summary>
+    void OnCompositionStart()
+    {
+    }
+
+    /// <summary>The text being composed changed.</summary>
+    /// <param name="text">The whole composition as it now stands. Valid only during the call.</param>
+    /// <param name="selectionStart">Where the input method's selection (or caret) inside the composition starts, in UTF-16 code units.</param>
+    /// <param name="selectionLength">The selection's length; zero for a caret.</param>
+    void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength)
+    {
+    }
+
+    /// <summary>
+    /// The text being composed changed, with the clauses the input method marks in it. A platform that reads clauses
+    /// calls this instead of the overload without them; the default passes the update on without the clauses, and a
+    /// text box then derives the underline from the selection (thin under the composition, thick under the selection).
+    /// </summary>
+    /// <param name="text">The whole composition as it now stands. Valid only during the call.</param>
+    /// <param name="selectionStart">Where the input method's selection (or caret) inside the composition starts.</param>
+    /// <param name="selectionLength">The selection's length; zero for a caret.</param>
+    /// <param name="clauses">The clauses, in order, relative to the composition. Valid only during the call.</param>
+    void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses) =>
+        OnCompositionUpdate(text, selectionStart, selectionLength);
+
+    /// <summary>The composition ended, accepted (its text has just arrived through <see cref="OnTextInput"/>) or cancelled.</summary>
+    void OnCompositionEnd()
+    {
+    }
+
+    /// <summary>
+    /// The system's text handling turned a key press, or a menu item's standard action (<c>copy:</c>), into an editing
+    /// command for the focused text-taking element: on macOS, a selector sent through <c>doCommandBySelector:</c> or to the
+    /// first responder. Only platforms that interpret keys themselves (see <see cref="IPlatformWindow.InterpretKey"/>)
+    /// send these; elsewhere the core's own key tables decide.
+    /// </summary>
+    /// <param name="command">The command.</param>
+    /// <param name="extendSelection">Whether a movement extends the selection (<c>...AndModifySelection:</c>).</param>
+    /// <returns>
+    /// Whether the focused element performed it. One it did not perform (an unknown selector, <c>cancelOperation:</c>,
+    /// a line break in a single-line field) leaves the key press it came from unhandled, so that it goes on up the
+    /// tree: <c>Escape</c> still reaches a dialog.
+    /// </returns>
+    bool OnTextCommand(TextCommand command, bool extendSelection) => false;
+
+    /// <summary>A wheel or trackpad scrolled over the window.</summary>
+    void OnScroll(in ScrollEvent scrollEvent)
+    {
+    }
+
+    /// <summary>
+    /// The window gained or lost keyboard focus: it became, or stopped being, the window that receives
+    /// key presses. The value a window starts with is <see cref="IPlatformWindow.IsFocused"/>. A
+    /// composition in progress when the window loses focus is discarded by the platform without being
+    /// reported; the core ends it on its side.
+    /// </summary>
+    void OnFocusChanged(bool focused)
+    {
+    }
+
+    /// <summary>The window's state changed (the user maximised or restored it, say). The value it starts with is <see cref="IPlatformWindow.State"/>.</summary>
+    void OnStateChanged(WindowState state)
+    {
+    }
+
+    /// <summary>
+    /// The window's renderer started again: it lost its device (a driver update or reset, a GPU removed or switched) and
+    /// moved to a new one, or the system discarded its textures' contents. Every <see cref="Graphics.TextureId"/> the
+    /// renderer handed out still exists, with its size and format, but its contents are undefined; the core uploads
+    /// again what it draws (the glyph atlas rasterises its glyphs and path masks again as they are drawn, the image atlas
+    /// writes its bitmaps again from their pixels) and paints the next frame afresh. The frame being rendered when the
+    /// loss was found may be dropped. Called on the UI thread, possibly from inside <see cref="Graphics.IRenderer.Render(Graphics.Scene, Color)"/>.
+    /// </summary>
+    /// <remarks>
+    /// A renderer therefore keeps no copy of its textures to restore them. A platform whose renderer cannot lose its device
+    /// (Metal on Apple silicon) never calls this; one whose graphics API reports a loss calls it once per loss, after the
+    /// renderer has moved, for every window that renderer serves.
+    /// </remarks>
+    void OnRendererReset()
+    {
+    }
+
+    /// <summary>The window moved; <see cref="IPlatformWindow.Position"/> says where to, for a receiver that wants to know.</summary>
+    void OnMoved()
+    {
+    }
+
+    /// <summary>
+    /// With a custom title bar (<see cref="WindowOptions.TitleBar"/>), what a point of the content is to the system: the
+    /// drag area, a window button or ordinary content. The platform asks while the pointer moves over the window and
+    /// before it handles a press; the answer must come from the last layout, without running any of the application's
+    /// code. The default is <see cref="FrameHit.Client"/> everywhere.
+    /// </summary>
+    /// <param name="position">The point, in logical pixels of the content.</param>
+    FrameHit HitTestFrame(Point position) => FrameHit.Client;
+
+    /// <summary>
+    /// For a popup: the platform placed it again by itself (an adjustment after the screen changed, or a compositor's
+    /// answer that arrives later, as Wayland's <c>configure</c> does), and <see cref="IPlatformPopup.Placement"/> changed.
+    /// After <see cref="IPlatformPopup.Place"/> or creation the core reads the placement itself; a change of size comes
+    /// through <see cref="OnResize"/> as well.
+    /// </summary>
+    void OnPlacementChanged()
+    {
+    }
+
+    /// <summary>
+    /// <see cref="IPlatformWindow.GetMaterialSupport"/> may have changed: the user turned transparency effects off or on,
+    /// or the compositor started or stopped offering a blur. The core asks again and repaints what the answer changes.
+    /// </summary>
+    void OnMaterialSupportChanged()
+    {
+    }
+}
+
+/// <summary>A native window and the surface inside it.</summary>
+/// <remarks>
+/// The platform owns the surface: it sizes the renderer's surface when the window is created and
+/// resizes it before reporting a change through <see cref="IWindowEvents.OnResize"/>, because only the
+/// platform knows the exact size in device pixels. The core never calls <see cref="IRenderer.Resize"/>
+/// on a window's renderer. The core disposes the window in <see cref="IWindowEvents.OnClosed"/>.
+/// </remarks>
+public interface IPlatformWindow : IDisposable
+{
+    /// <summary>The content size, in logical pixels.</summary>
+    Size Size { get; }
+
+    /// <summary>Device pixels per logical pixel.</summary>
+    float Scale { get; }
+
+    /// <summary>
+    /// The size of the renderer's surface, in device pixels. It is the platform's exact figure, which
+    /// need not equal <see cref="Size"/> times <see cref="Scale"/> rounded.
+    /// </summary>
+    PixelSize PixelSize { get; }
+
+    /// <summary>The renderer that draws to this window's surface.</summary>
+    IRenderer Renderer { get; }
+
+    /// <summary>
+    /// The operating system's native handle for this window (<c>HWND</c> on Windows, <c>NSWindow</c> on macOS, the
+    /// <c>wl_surface</c> under Wayland and the window's XID under X11),
+    /// or <c>0</c> where the platform has none or the window is closed.
+    /// </summary>
+    nint NativeHandle => 0;
+
+    /// <summary>
+    /// Asks for one <see cref="IWindowEvents.OnFrame"/> callback at the next display refresh.
+    /// Calling it again before that callback arrives has no further effect.
+    /// </summary>
+    void RequestFrame();
+
+    /// <summary>
+    /// Asks for one <see cref="IWindowEvents.OnFrame"/> callback no earlier than <paramref name="delay"/> from now, on
+    /// the clock of <c>OnFrame</c>'s timestamps: for waits (a scroll bar that fades two seconds after scrolling stops, a
+    /// held repeat button's next repeat) during which nothing is drawn. A later call replaces an earlier one that is
+    /// still pending; <see cref="RequestFrame"/> is independent of it.
+    /// </summary>
+    /// <remarks>
+    /// The default asks for a frame at once, so the core waits frame by frame: correct, but the window wakes at every
+    /// display refresh while it waits. A platform implements it with a one-shot system timer that calls
+    /// <see cref="RequestFrame()"/> when it fires (a run-loop timer on macOS, <c>SetTimer</c> or a waitable timer on
+    /// Windows, a one-shot <c>timerfd</c> on the event loop on Linux, <c>setTimeout</c> on the web), so that a waiting
+    /// window asks for nothing until then.
+    /// </remarks>
+    void RequestFrameAfter(TimeSpan delay) => RequestFrame();
+
+    /// <summary>
+    /// Closes the window, without asking (<see cref="IWindowEvents.OnCloseRequested"/> is not called): its popups first,
+    /// then the window itself. <see cref="IWindowEvents.OnClosed"/> is called once, before this method returns, after
+    /// which no other callback arrives; a second call does nothing. Every platform keeps this guarantee, which the core
+    /// relies on to tear the tree down at once.
+    /// </summary>
+    void Close();
+
+    /// <summary>
+    /// Whether the window has keyboard focus now. Changes are reported through
+    /// <see cref="IWindowEvents.OnFocusChanged"/>. The default, for platforms that do not track focus,
+    /// is <see langword="true"/>.
+    /// </summary>
+    bool IsFocused => true;
+
+    /// <summary>
+    /// Sets the cursor shown while the pointer is over the window's content. The platform keeps the
+    /// shape and shows it again whenever the pointer comes back, until it is set again. The default does
+    /// nothing.
+    /// </summary>
+    void SetCursor(CursorShape cursor)
+    {
+    }
+
+    /// <summary>
+    /// Tells the platform whether the focused element takes text, and where its caret is. The core calls
+    /// it when focus moves and whenever the caret moves. The default does nothing.
+    /// </summary>
+    /// <remarks>
+    /// When text input becomes inactive while a composition is in progress, the platform discards the
+    /// composition without reporting it; the core has already ended it on its side.
+    /// </remarks>
+    void SetTextInput(in TextInputState state)
+    {
+    }
+
+    /// <summary>
+    /// During <see cref="IWindowEvents.OnKey"/> for a key press, while text input is active: has the system's text
+    /// handling interpret that press now, as it would once <c>OnKey</c> returned unhandled, and report what it makes of
+    /// it before this returns: text through <see cref="IWindowEvents.OnTextInput"/>, compositions through the composition
+    /// callbacks, editing commands through <see cref="IWindowEvents.OnTextCommand"/>. The press is then not interpreted
+    /// again after <c>OnKey</c> returns. A text box calls it at its own place in the key's route, after the
+    /// application's handlers, so that the system's key bindings decide what the key does in it.
+    /// </summary>
+    /// <remarks>
+    /// A popup, whose key presses arrive through its owner, passes the call to its owner. macOS implements it with
+    /// <c>interpretKeyEvents:</c>; the default returns <see langword="false"/>: the platform does not interpret keys
+    /// itself (Windows, Linux, the web), and the core's key tables decide.
+    /// </remarks>
+    /// <returns>Whether the platform interpreted the press.</returns>
+    bool InterpretKey() => false;
+
+    /// <summary>
+    /// Opens a popup owned by this window (which may itself be a popup): a surface of its own placed as the request
+    /// says, which may extend past this window, never takes the keyboard focus, stays above its owner and closes with
+    /// it. See <see cref="IPlatformPopup"/> for what the platform does and reports. The default returns
+    /// <see langword="null"/>: the platform has no popups, and the core does not open the popup.
+    /// </summary>
+    /// <param name="request">Where the popup goes and how large its content is.</param>
+    /// <param name="events">The receiver of the popup's events.</param>
+    IPlatformPopup? CreatePopup(in PopupRequest request, IWindowEvents events) => null;
+
+    /// <summary>
+    /// Connects the window to the system's assistive technologies: the platform answers their questions about the
+    /// window from <paramref name="tree"/> (see <see cref="AccessibilityTree"/>). The core calls it once, right after
+    /// creating the window, and only in applications that keep accessibility (the <c>Fuju.Accessibility.IsSupported</c>
+    /// feature switch). The platform does as little here as the system allows: the core builds nothing until an
+    /// assistive technology asks, and the platform should create its adapter then too (macOS does); where the system
+    /// requires it earlier, it is created here (Windows: UI Automation must be initialised before the first
+    /// <c>WM_GETOBJECT</c>). The default returns <see langword="null"/>: the
+    /// platform has no accessibility, and the window is invisible to assistive technologies. Popups are not connected:
+    /// their content is part of the tree of the window that opened them.
+    /// </summary>
+    IPlatformAccessibility? ConnectAccessibility(AccessibilityTree tree) => null;
+
+    // ---- Size, position and state. The defaults are those of a platform that cannot change them. ----
+
+    /// <summary>The window's state now; changes are reported through <see cref="IWindowEvents.OnStateChanged"/>.</summary>
+    WindowState State => WindowState.Normal;
+
+    /// <summary>Maximises, minimises, restores or makes the window full screen. A change is reported through <see cref="IWindowEvents.OnStateChanged"/> once it has happened.</summary>
+    void SetState(WindowState state)
+    {
+    }
+
+    /// <summary>Puts the window above windows that are not always on top, or back among them.</summary>
+    void SetAlwaysOnTop(bool alwaysOnTop)
+    {
+    }
+
+    /// <summary>
+    /// Hides the window or shows it again. A hidden window stays open: it keeps its content, size, position and state,
+    /// receives no input, and is neither on the screen nor in the system's lists of windows (the taskbar, the window
+    /// switcher, the Dock's window list). Showing does not take the keyboard focus: the window comes back where it was,
+    /// in the state it was in, as the system orders a window it shows without activating it. The core calls it only
+    /// with a change, and asks for no state change while the window is hidden. The default does nothing: the platform
+    /// cannot hide its windows (the web), and the window stays shown.
+    /// </summary>
+    /// <remarks>See <see cref="WindowOptions.Hidden"/> for a window that opens hidden.</remarks>
+    /// <param name="visible">Whether the window is shown.</param>
+    void SetVisible(bool visible)
+    {
+    }
+
+    /// <summary>
+    /// Brings the window to the front and gives it the keyboard focus, as far as the system's rules for taking the focus
+    /// allow: shows it if it is hidden and restores it if it is minimised first. Where the system refuses to put the
+    /// application in front (the user is working in another application and has not asked for this one), the platform
+    /// does what the system does instead (Windows flashes the taskbar button, a Wayland compositor may mark the window
+    /// as wanting attention) and reports no error. Activations that follow the user's own action reach the front: a
+    /// click on the application's tray icon or its notification, on its Dock icon, or input in the application itself.
+    /// The default does nothing.
+    /// </summary>
+    void Activate()
+    {
+    }
+
+    /// <summary>The content sizes the user may resize to, in logical pixels; zero in a direction for no limit. A window outside them is resized into them.</summary>
+    void SetSizeLimits(Size minimum, Size maximum)
+    {
+    }
+
+    /// <summary>Resizes the content, in logical pixels, keeping the top-left corner; the change is reported through <see cref="IWindowEvents.OnResize"/>. A window that is not normal is restored first.</summary>
+    void SetContentSize(Size size)
+    {
+    }
+
+    /// <summary>
+    /// Where the content's top-left corner is, in logical pixels from the top-left corner of the primary screen's work
+    /// area (see <see cref="WindowOptions.Position"/>); moves are reported through <see cref="IWindowEvents.OnMoved"/>.
+    /// </summary>
+    Point Position => default;
+
+    /// <summary>Moves the content's top-left corner, in the coordinates of <see cref="Position"/>.</summary>
+    void SetPosition(Point position)
+    {
+    }
+
+    /// <summary>Changes the title.</summary>
+    void SetTitle(string title)
+    {
+    }
+
+    /// <summary>Changes what shows behind the content; see <see cref="WindowOptions.Backdrop"/>.</summary>
+    void SetBackdrop(in Backdrop backdrop)
+    {
+    }
+
+    /// <summary>
+    /// Moves the system's own window buttons of a custom title bar by an offset from where the system puts them; see
+    /// <see cref="WindowOptions.WindowButtonsOffset"/>. The default does nothing: a platform whose custom title bar has no
+    /// buttons of the system's ignores it.
+    /// </summary>
+    void SetWindowButtonsOffset(Point offset)
+    {
+    }
+
+    /// <summary>
+    /// Whether the content's theme is dark: what the platform draws for the window itself (its frame, title bar and
+    /// window buttons, and the system material behind the content, <see cref="WindowOptions.Backdrop"/>) follows it
+    /// instead of the system's appearance, so that it matches the content when the application chooses a theme of its
+    /// own (light content on a light material on a dark system, and the reverse). The core calls it on a window, not a
+    /// popup (a popup's material carries <see cref="MaterialRequest.IsDark"/>), before its first frame and whenever the
+    /// system's appearance or the application's theme settings change (so possibly with the same value again); a
+    /// high-contrast theme passes the darkness of its background. The default does
+    /// nothing: the platform draws nothing of its own whose appearance could differ (the web's canvas).
+    /// </summary>
+    /// <remarks>
+    /// macOS sets the window's <c>NSAppearance</c> (Aqua or Dark Aqua), which its vibrancy or glass and its title bar
+    /// follow; Windows sets <c>DWMWA_USE_IMMERSIVE_DARK_MODE</c>, which Mica, Mica Alt, acrylic and the frame follow;
+    /// Linux sets <c>_GTK_THEME_VARIANT</c> on X11, which window managers' decorations follow, and draws its own
+    /// decorations on Wayland in the matching shade. A compositor's blur has no appearance: the core paints the tint of
+    /// the theme over it (see <see cref="MaterialSupport.Blur"/>).
+    /// </remarks>
+    /// <param name="isDark">Whether the window's theme is dark.</param>
+    void SetAppearance(bool isDark)
+    {
+    }
+
+    /// <summary>
+    /// How much of this system's part of <paramref name="backdrop"/> the platform draws now: behind the whole window for
+    /// a window (<see cref="WindowOptions.Backdrop"/>; the core paints the background colour where it is
+    /// <see cref="MaterialSupport.None"/>), behind part of the surface for a popup (see <see cref="SetMaterial"/>).
+    /// <see cref="MaterialSupport.None"/> where nothing is stated for this system. It changes when the user turns
+    /// transparency effects off or on, when the battery saver turns them off, or when a compositor starts or stops
+    /// offering a blur; the platform then calls <see cref="IWindowEvents.OnMaterialSupportChanged"/>. The default, for
+    /// platforms without materials, is <see cref="MaterialSupport.None"/>: the core paints the solid colour.
+    /// </summary>
+    /// <param name="backdrop">The backdrop asked about, of which the platform reads its own system's part; never solid or transparent.</param>
+    MaterialSupport GetMaterialSupport(in Backdrop backdrop) => MaterialSupport.None;
+
+    /// <summary>
+    /// For a popup: shows this system's part of the request's backdrop behind a rounded rectangle of the surface, or takes
+    /// it away (a solid backdrop),
+    /// with the frame being presented; a later request replaces the earlier one. The core asks only for a material whose
+    /// <see cref="GetMaterialSupport"/> is not <see cref="MaterialSupport.None"/>, and only on a surface with alpha (a
+    /// popup that is not opaque). Where the support is <see cref="MaterialSupport.None"/>, the platform draws nothing.
+    /// The default does nothing.
+    /// </summary>
+    /// <param name="request">The material and its shape.</param>
+    void SetMaterial(in MaterialRequest request)
+    {
+    }
+
+    /// <summary>
+    /// With a custom title bar, the part of the content the system's own window controls cover, in logical pixels of
+    /// the content (macOS's traffic lights), which the application should keep clear of; empty where the application
+    /// draws every control or the system draws the title bar.
+    /// </summary>
+    Rect SystemTitleBarControls => default;
+}
+
+/// <summary>The operating system as the core sees it.</summary>
+public interface IPlatform
+{
+    /// <summary>The platform's text system.</summary>
+    ITextSystem TextSystem { get; }
+
+    /// <summary>Opens a window and starts delivering its events.</summary>
+    IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events);
+
+    /// <summary>
+    /// Hands control to the operating system's event loop. <paramref name="onReady"/> is called once
+    /// the application may create windows. On desktop platforms the call returns after <see cref="Quit"/>,
+    /// or when the user quits the application through the system (Cmd+Q on macOS); on platforms where the
+    /// system owns the process lifetime it may never return.
+    /// </summary>
+    void Run(Action onReady);
+
+    /// <summary>
+    /// Asks the event loop to end, so that <see cref="Run"/> returns. It does not terminate the process,
+    /// and windows that are still open stay open.
+    /// </summary>
+    void Quit();
+
+    /// <summary>
+    /// Queues an action to run on the UI thread at the event loop's next opportunity.
+    /// Unlike every other member, this one may be called from any thread.
+    /// </summary>
+    /// <remarks>
+    /// The core uses it for work that originates off the UI thread, such as Hot Reload updates,
+    /// which the runtime delivers on a thread of its own. Actions run in the order they were posted,
+    /// and never inline, even when posted from the UI thread.
+    /// </remarks>
+    void Post(Action action);
+
+    /// <summary>The system clipboard, or <see langword="null"/> where the platform has none. The default is <see langword="null"/>.</summary>
+    IClipboard? Clipboard => null;
+
+    /// <summary>
+    /// The platform's decoder of raster images, which must read at least PNG and JPEG (see
+    /// <see cref="Imaging.IImageDecoder"/>), or <see langword="null"/>, the default, where the platform has none;
+    /// loading a raster image then fails. Only the image loader reads it, the first time an application loads one,
+    /// so an application that shows no image keeps none of the decoder's code.
+    /// </summary>
+    Imaging.IImageDecoder? ImageDecoder => null;
+
+    /// <summary>
+    /// The modifier this system's own shortcuts use, which <see cref="KeyModifiers.Primary"/> stands for
+    /// in shortcut chords: <see cref="KeyModifiers.Meta"/> (<c>Command</c>) on Apple systems,
+    /// <see cref="KeyModifiers.Control"/> elsewhere. The default is <see cref="KeyModifiers.Control"/>.
+    /// </summary>
+    KeyModifiers PrimaryModifier => KeyModifiers.Control;
+
+    /// <summary>
+    /// Whether a context menu opens when the secondary button is released, as on Windows (<c>WM_CONTEXTMENU</c> follows
+    /// <c>WM_RBUTTONUP</c>, and WinUI raises <c>ContextRequested</c> on a right tap), rather than when it is pressed, as on
+    /// macOS, GNOME and KDE. The default is <see langword="false"/>: on press. On Apple systems a press of the primary
+    /// button with <c>Control</c> held is also a request (<see cref="PrimaryModifier"/> is <c>Meta</c> there).
+    /// </summary>
+    bool OpensContextMenuOnRelease => false;
+
+    /// <summary>
+    /// The platform's smooth-scrolling profile for discrete mouse-wheel notches; continuous trackpad deltas apply
+    /// directly with the system's own momentum. The default is <see cref="ScrollProfile.Default"/>.
+    /// </summary>
+    ScrollProfile WheelScrollProfile => ScrollProfile.Default;
+
+    /// <summary>
+    /// The user's appearance settings now: light or dark, high contrast, accent colour, reduced motion. The default,
+    /// for platforms that report nothing, is a light appearance with no accent colour.
+    /// </summary>
+    SystemAppearance Appearance => default;
+
+    /// <summary>
+    /// Sets the callback the platform calls, on the UI thread, whenever <see cref="Appearance"/> may have changed;
+    /// <see langword="null"/> stops it. The core sets one callback per platform and reads <see cref="Appearance"/>
+    /// when it is called, so a platform may call it for changes that turn out to be none. The default does nothing:
+    /// the appearance then never changes while the application runs.
+    /// </summary>
+    void ObserveAppearance(Action? changed)
+    {
+    }
+
+    /// <summary>
+    /// Sets the callback the platform calls, on the UI thread, when the user or the system asks the whole application to
+    /// quit (Cmd+Q, the Dock's or the menu's Quit on macOS; a log-off, restart or shutdown on Windows), or
+    /// <see langword="null"/> to go back to the platform's own handling. While one is set the platform does not end the
+    /// event loop or the session itself: it refuses the request for now (on Windows, with a shutdown-block reason while
+    /// the application is asked) and calls the callback; the core asks its windows and calls <see cref="Quit"/> if they
+    /// agree. A request that cannot wait for an answer (a forced shutdown) is the platform's to handle as it must. The core
+    /// sets one only while a window that asks before closing is open, so an application without one never reaches this.
+    /// The default does nothing: requests are handled as without a callback.
+    /// </summary>
+    /// <param name="requested">The callback, or <see langword="null"/>.</param>
+    void ObserveQuitRequests(Action? requested)
+    {
+    }
+
+    /// <summary>
+    /// Whether the system's convention is that an application runs on after its last window has closed, until the user
+    /// quits it: <see langword="true"/> on macOS, where the application stays in the Dock and a click on its icon brings a
+    /// window back. The core then keeps the application running without windows (unless the application ends with its
+    /// last window, <see cref="App.QuitsWithLastWindow"/>) and routes the reopen request
+    /// (<see cref="ObserveReopenRequests"/>) to it from the start. The platform never ends its event loop because its
+    /// last window closed: the core calls <see cref="Quit"/> when the application ends. The default is
+    /// <see langword="false"/>: the application ends with its last window.
+    /// </summary>
+    bool RunsWithoutWindows => false;
+
+    /// <summary>
+    /// Whether the system has a Dock in which an application may be shown or not (macOS); see
+    /// <see cref="SetShowsInDock"/>. The default is <see langword="false"/>.
+    /// </summary>
+    bool HasDock => false;
+
+    /// <summary>
+    /// Shows the application in the Dock, the application switcher and the menu bar, or takes it out of them (on macOS,
+    /// the activation policy: regular or accessory); see <see cref="App.ShowsInDock"/>. Called before the event loop runs
+    /// for an application that starts out of the Dock, and whenever the application changes it. The default does
+    /// nothing.
+    /// </summary>
+    /// <param name="shows">Whether the application is shown in the Dock.</param>
+    void SetShowsInDock(bool shows)
+    {
+    }
+
+    /// <summary>
+    /// Sets the callback the platform calls, on the UI thread, when the user asks for the application itself while none
+    /// of its windows shows: on macOS, a click on its Dock icon (<c>applicationShouldHandleReopen:hasVisibleWindows:</c>
+    /// with no visible window, or none open). The callback shows a window and returns <see langword="true"/>, or
+    /// returns <see langword="false"/> to leave the request to the platform's own handling. <see langword="null"/> stops
+    /// it. The core sets one from the start where <see cref="RunsWithoutWindows"/> is <see langword="true"/>, and
+    /// elsewhere once a window has been hidden. The default does nothing: the system has no such request.
+    /// </summary>
+    /// <param name="requested">The callback, or <see langword="null"/>.</param>
+    void ObserveReopenRequests(Func<bool>? requested)
+    {
+    }
+}

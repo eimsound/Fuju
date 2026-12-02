@@ -1,0 +1,62 @@
+<Project>
+
+  <!--
+    Builds wl_inject, the input injector of the Wayland window tests (wl_inject.c): wayland-scanner turns the pinned
+    protocol XML of tools/linux/wayland/protocols/test/ (and xdg-shell) into a C header and table code in the
+    intermediate directory, and cc links the client against libwayland-client and libxkbcommon. It also builds the
+    drag-and-drop peers: wl_dnd_peer (wl_dnd_peer.c, a Wayland toplevel that drags and takes drops) and x11_dnd_peer
+    (x11_dnd_peer.c, an XDND client on libxcb). The paths of the executables go into InjectorPath.g.cs. Only on Linux with wayland-scanner, cc and the -devel headers; elsewhere, or with
+    FujuSkipInjector=true, the path is empty and the window tests that need input fail with that reason.
+  -->
+
+  <PropertyGroup>
+    <_FujuInjectorSource>$(MSBuildThisFileDirectory)wl_inject.c</_FujuInjectorSource>
+    <_FujuDndPeerSource>$(MSBuildThisFileDirectory)wl_dnd_peer.c</_FujuDndPeerSource>
+    <_FujuX11DndPeerSource>$(MSBuildThisFileDirectory)x11_dnd_peer.c</_FujuX11DndPeerSource>
+    <_FujuInjectorProtocols>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', '..', 'tools', 'linux', 'wayland', 'protocols', 'test'))</_FujuInjectorProtocols>
+    <_FujuInjectorRun>false</_FujuInjectorRun>
+    <_FujuInjectorRun Condition="'$(FujuSkipInjector)' != 'true' and $([MSBuild]::IsOSPlatform('Linux'))">true</_FujuInjectorRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <_FujuInjectorProtocol Include="$(_FujuInjectorProtocols)*.xml" />
+    <_FujuInjectorProtocol Include="$(_FujuInjectorProtocols)../xdg-shell.xml" />
+    <UpToDateCheckInput Include="$(_FujuInjectorSource);$(_FujuDndPeerSource);$(_FujuX11DndPeerSource);@(_FujuInjectorProtocol)" />
+  </ItemGroup>
+
+  <Target Name="FujuDefineInjectorPaths">
+    <PropertyGroup>
+      <_FujuInjectorDir>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)inject/'))</_FujuInjectorDir>
+      <_FujuInjectorGenerated>$(_FujuInjectorDir)InjectorPath.g.cs</_FujuInjectorGenerated>
+      <_FujuInjectorPath Condition="'$(_FujuInjectorRun)' == 'true'">$(_FujuInjectorDir)wl_inject</_FujuInjectorPath>
+      <_FujuDndPeerPath Condition="'$(_FujuInjectorRun)' == 'true'">$(_FujuInjectorDir)wl_dnd_peer</_FujuDndPeerPath>
+      <_FujuX11DndPeerPath Condition="'$(_FujuInjectorRun)' == 'true'">$(_FujuInjectorDir)x11_dnd_peer</_FujuX11DndPeerPath>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="FujuBuildInjector"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="FujuDefineInjectorPaths"
+          Inputs="$(_FujuInjectorSource);$(_FujuDndPeerSource);$(_FujuX11DndPeerSource);@(_FujuInjectorProtocol);$(MSBuildThisFileFullPath)"
+          Outputs="$(_FujuInjectorGenerated)">
+    <MakeDir Directories="$(_FujuInjectorDir)" />
+    <Exec Condition="'$(_FujuInjectorRun)' == 'true'"
+          Command="wayland-scanner client-header &quot;%(_FujuInjectorProtocol.FullPath)&quot; &quot;$(_FujuInjectorDir)%(_FujuInjectorProtocol.Filename)-client-protocol.h&quot; &amp;&amp; wayland-scanner private-code &quot;%(_FujuInjectorProtocol.FullPath)&quot; &quot;$(_FujuInjectorDir)%(_FujuInjectorProtocol.Filename)-protocol.c&quot;" />
+    <Exec Condition="'$(_FujuInjectorRun)' == 'true'"
+          Command="cc -std=gnu11 -Wall -Werror -I&quot;$(_FujuInjectorDir)&quot; -o &quot;$(_FujuInjectorPath)&quot; &quot;$(_FujuInjectorSource)&quot; &quot;$(_FujuInjectorDir)&quot;*-protocol.c -lwayland-client -lxkbcommon -lm" />
+    <Exec Condition="'$(_FujuInjectorRun)' == 'true'"
+          Command="cc -std=gnu11 -Wall -Werror -I&quot;$(_FujuInjectorDir)&quot; -o &quot;$(_FujuDndPeerPath)&quot; &quot;$(_FujuDndPeerSource)&quot; &quot;$(_FujuInjectorDir)xdg-shell-protocol.c&quot; -lwayland-client" />
+    <Exec Condition="'$(_FujuInjectorRun)' == 'true'"
+          Command="cc -std=gnu11 -Wall -Werror -o &quot;$(_FujuX11DndPeerPath)&quot; &quot;$(_FujuX11DndPeerSource)&quot; -lxcb" />
+    <WriteLinesToFile File="$(_FujuInjectorGenerated)" Overwrite="true"
+                      Lines="// &lt;auto-generated&gt;Written by Windowing/Injector/Injector.targets.&lt;/auto-generated&gt;;namespace Fuju.Linux.Tests.Windowing%3B;internal static class InjectorBuild { internal const string Path = &quot;$(_FujuInjectorPath)&quot;%3B internal const string DndPeerPath = &quot;$(_FujuDndPeerPath)&quot;%3B internal const string X11DndPeerPath = &quot;$(_FujuX11DndPeerPath)&quot;%3B }" />
+  </Target>
+
+  <Target Name="FujuIncludeInjector" BeforeTargets="CoreCompile" AfterTargets="FujuBuildInjector" DependsOnTargets="FujuDefineInjectorPaths">
+    <ItemGroup>
+      <Compile Include="$(_FujuInjectorGenerated)" />
+      <FileWrites Include="$(_FujuInjectorDir)**" />
+    </ItemGroup>
+  </Target>
+
+</Project>

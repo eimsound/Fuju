@@ -1,0 +1,9 @@
+Name: resvg test files
+Version: v0.50.0
+License: Apache-2.0 OR MIT
+Source: https://github.com/linebender/resvg/tree/v0.50.0/crates/resvg/tests
+Section: repository
+Notice: tests/data/resvg/LICENSE-MIT
+
+The SVG files and reference images in tests/data/resvg/ (chosen by tools/images/resvg-selection.sh), and image.jpg,
+image.webp and image.gif in native/tests/data/.

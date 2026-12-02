@@ -1,0 +1,80 @@
+#!/bin/sh
+# Fetches the pinned sources of the C-API crates into third_party/ and applies the patches in patches/.
+#
+#   sh native/fetch.sh            (build.sh runs it; safe to run again, it only verifies what is there)
+#
+# Every source is pinned by a cryptographic identity, not by a tag name alone:
+#   git sources   the commit (and submodule commits) the tag pointed to when it was pinned
+#   crates.io     the sha256 of the .crate file, as published in the crates.io index
+#
+# Why a fetch step at all: each of these crates declares `crate-type = ["cdylib", "staticlib"]` (no rlib),
+# so Cargo cannot link it into another crate. The only change made to them is that one line, set to
+# ["rlib"]; see patches/README.md. Everything else (their dependency lists, features, build scripts) is
+# used exactly as published. All other crates come from crates.io through Cargo.lock.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+tp=$here/third_party
+mkdir -p "$tp"
+
+# name | url | tag | commit
+WGPU_NATIVE="wgpu-native https://github.com/gfx-rs/wgpu-native.git v29.0.1.1 6aed50955d934ac36049ba8d002034841633ae02"
+WGPU_HEADERS_COMMIT=673658bc2bd70ec39fc55ebe6bb0173cf6d0a603
+ACCESSKIT_C="accesskit-c https://github.com/AccessKit/accesskit-c.git 0.23.2 99023c87eca49531a8e1efc4657e35779257a463"
+RESVG="resvg https://github.com/linebender/resvg.git v0.50.0 5bdbae64eefadc4bf0caa56dcf91702037929086"
+# name | version | sha256 of the .crate file
+HARFRUST_CAPI="harfrust_capi 0.16.2 539e2386261d977b85c8e11c2fb5b847964c3ed07ecdbcf600e851345ea4eee8"
+
+die() { echo "fetch.sh: $*" >&2; exit 1; }
+
+# git_source <name> <url> <tag> <commit>: a shallow clone of the tag, checked against the commit.
+git_source() {
+    name=$1 url=$2 tag=$3 commit=$4
+    dir=$tp/$name
+    if [ ! -d "$dir/.git" ]; then
+        git clone --quiet --depth 1 --branch "$tag" -c advice.detachedHead=false "$url" "$dir"
+    fi
+    [ "$(cd "$dir" && git rev-parse HEAD)" = "$commit" ] || die "$dir is not at $commit ($name $tag)"
+}
+
+# crate_source <name> <version> <sha256>: the published .crate, checked against its index checksum.
+crate_source() {
+    name=$1 version=$2 sum=$3
+    dir=$tp/$name-$version
+    [ -d "$dir" ] && return 0
+    file=$tp/$name-$version.crate
+    [ -f "$file" ] || curl -sSfL -A "fuju-native-fetch" -o "$file" "https://static.crates.io/crates/$name/$name-$version.crate"
+    actual=$(shasum -a 256 "$file" | cut -d' ' -f1)
+    [ "$actual" = "$sum" ] || { rm -f "$file"; die "$name $version: sha256 $actual, expected $sum"; }
+    tar -xzf "$file" -C "$tp"
+    rm -f "$file"
+    # A plain directory, not a repository: make it one so that patches apply and drift is detectable.
+    (cd "$dir" && git init --quiet && git add -A && git -c user.name=fetch -c user.email=fetch@localhost commit --quiet -m "$name $version as published")
+}
+
+# patch_source <dir> <patch>: applies the patch once; refuses a tree with any other change.
+patch_source() {
+    dir=$1 patch=$2
+    if (cd "$dir" && git apply --reverse --check "$patch" 2>/dev/null); then
+        # Already applied: the tree must hold exactly the patch.
+        [ "$(cd "$dir" && git diff --stat | tail -1)" = "$(cd "$dir" && git apply --stat "$patch" | tail -1)" ] \
+            || die "$dir has changes besides $(basename "$patch")"
+        return 0
+    fi
+    [ -z "$(cd "$dir" && git status --porcelain --untracked-files=no)" ] || die "$dir has local changes"
+    (cd "$dir" && git apply "$patch") || die "cannot apply $(basename "$patch") to $dir"
+}
+
+set -- $WGPU_NATIVE; git_source "$@"
+(cd "$tp/wgpu-native" && { git submodule update --init --depth 1 ffi/webgpu-headers >/dev/null 2>&1 || git submodule update --init ffi/webgpu-headers; })
+[ "$(cd "$tp/wgpu-native/ffi/webgpu-headers" && git rev-parse HEAD)" = "$WGPU_HEADERS_COMMIT" ] || die "webgpu-headers is not at $WGPU_HEADERS_COMMIT"
+patch_source "$tp/wgpu-native" "$here/patches/wgpu-native.patch"
+
+set -- $ACCESSKIT_C; git_source "$@"
+patch_source "$tp/accesskit-c" "$here/patches/accesskit-c.patch"
+
+set -- $RESVG; git_source "$@"
+patch_source "$tp/resvg" "$here/patches/resvg.patch"
+
+set -- $HARFRUST_CAPI; crate_source "$@"
+patch_source "$tp/harfrust_capi-0.16.2" "$here/patches/harfrust_capi.patch"

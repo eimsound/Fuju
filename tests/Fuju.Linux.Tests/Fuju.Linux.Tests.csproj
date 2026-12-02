@@ -1,0 +1,43 @@
+<Project Sdk="MSTest.Sdk">
+
+  <PropertyGroup>
+    <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
+    <PublishAot>true</PublishAot>
+    <!-- No background GC: it makes GC.GetAllocatedBytesForCurrentThread count the rest of a retired allocation buffer (see tests/Fuju.Tests/Fuju.Tests.csproj). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The samples' [Main] would generate a second entry point. -->
+    <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
+    <!-- A declared name, so that the tests see it reach the program (DesktopApplicationIdTests) and the tray's title. -->
+    <FujuAppName>Fuju Linux Tests</FujuAppName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fuju.Linux/Fuju.Linux.csproj" />
+    <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <!-- The end-to-end tests run the samples' own components (EndToEnd/). -->
+    <Compile Include="../../samples/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
+    <!-- The controls' pixel tests, shared with the other renderers' test projects. -->
+    <Compile Include="../Shared/ControlPixels/*.cs" Link="ControlPixels/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/DamagePixels/*.cs" Link="DamagePixels/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/TextComparison/*.cs" Link="TextComparison/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
+    <Compile Include="../../samples/Tour/Tour.cs" Link="EndToEnd/Tour.cs" />
+    <EmbeddedResource Include="../../samples/Tour/quadrants.png" LogicalName="TourSample.quadrants.png" />
+    <EmbeddedResource Include="../../samples/Tour/quadrants.jpg" LogicalName="TourSample.quadrants.jpg" />
+    <!-- COLR version 1 and sbix test fonts for the colour glyph painter (Typography/ColorFonts/README.md). -->
+    <EmbeddedResource Include="Typography/ColorFonts/*.ttf" LogicalName="ColorFonts.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Import Project="../../src/Fuju.Linux/build/Fuju.Linux.targets" />
+
+  <!-- The C probe of the binding checks: sizes, offsets and constants from the system headers (Interop/). -->
+  <Import Project="Interop/AbiProbe.targets" />
+
+  <!-- wayland-scanner's tables for the Wayland protocol table check (Interop/). -->
+  <Import Project="Interop/ProtocolTables.targets" />
+
+  <!-- The input injector of the Wayland window tests (Windowing/Injector/). -->
+  <Import Project="Windowing/Injector/Injector.targets" />
+
+</Project>

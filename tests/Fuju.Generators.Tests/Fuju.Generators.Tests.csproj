@@ -1,0 +1,31 @@
+<Project Sdk="MSTest.Sdk">
+
+  <!--
+    Tests of src/Fuju.Generators: generated code checked against expected text, diagnostics in positive and
+    negative cases, incrementality and determinism through the generator driver, and generated code compiled
+    and run against the real Fuju assembly.
+
+    JIT only. The generators run inside the C# compiler, never in an application, and the tests drive the
+    compiler itself (Microsoft.CodeAnalysis), which depends on reflection and run-time code loading and is not
+    trimming- or Native AOT-compatible; there is no Native AOT form of what is being tested.
+  -->
+
+  <PropertyGroup>
+    <PublishAot>false</PublishAot>
+    <IsAotCompatible>false</IsAotCompatible>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The same compiler package as the generator (the SDK's compiler is Roslyn 5.12). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fuju.Generators/Fuju.Generators.csproj" />
+    <ProjectReference Include="../../samples/Gallery/Gallery.Generators/Gallery.Generators.csproj" />
+    <!-- Compilations under test reference the real Fuju assembly. -->
+    <ProjectReference Include="../../src/Fuju/Fuju.csproj" />
+  </ItemGroup>
+
+</Project>

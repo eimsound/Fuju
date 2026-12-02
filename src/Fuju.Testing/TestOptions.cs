@@ -1,0 +1,75 @@
+using Fuju.Graphics;
+using Fuju.Platform;
+using Fuju.Typography;
+
+namespace Fuju.Testing;
+
+/// <summary>How a <see cref="UITest"/> or <see cref="TestPlatform"/> sets up its platform and windows.</summary>
+public sealed class TestOptions
+{
+    /// <summary>Device pixels per logical pixel of the windows; 1 by default.</summary>
+    public float Scale { get; init; } = 1;
+
+    /// <summary>
+    /// The text system; by default a new <see cref="TestTextSystem"/>, whose metrics are the same everywhere. Pass a
+    /// platform's (<c>new CoreTextSystem()</c>, <c>new DirectWriteTextSystem()</c>) to lay out and draw real text;
+    /// it stays the caller's to dispose.
+    /// </summary>
+    public ITextSystem? TextSystem { get; init; }
+
+    /// <summary>
+    /// Creates the renderer that draws captures, once per window; by default a <see cref="SoftwareRenderer"/>,
+    /// which works on any machine. Pass a platform's offscreen renderer (<c>MetalRenderer.CreateOffscreen</c>,
+    /// <c>D3D11Renderer.CreateOffscreen</c>) to capture what that GPU renderer draws.
+    /// </summary>
+    public Func<IRenderer>? CreateRenderer { get; init; }
+
+    /// <summary>The largest texture size of the default software renderer; 8192 by default.</summary>
+    public int MaxTextureSize { get; init; } = 8192;
+
+    /// <summary>The system appearance the platform reports at start (light by default); see <see cref="UITest.Appearance"/>.</summary>
+    public SystemAppearance Appearance { get; init; }
+
+    /// <summary>
+    /// The image decoder the platform offers (<see cref="Platform.IPlatform.ImageDecoder"/>): none by default, so images
+    /// load only through decoders the code under test brings. Pass a platform's to decode real files.
+    /// </summary>
+    public Fuju.Imaging.IImageDecoder? ImageDecoder { get; init; }
+
+    /// <summary>
+    /// How much of a system material the platform's windows draw behind popups (<see cref="IPlatformWindow.GetMaterialSupport"/>):
+    /// <see cref="MaterialSupport.None"/> by default, so popups paint their solid fallback colour; see <see cref="UITest.MaterialSupport"/>.
+    /// </summary>
+    public MaterialSupport MaterialSupport { get; init; }
+
+    /// <summary>The modifier of standard shortcuts (<c>Ctrl</c> by default; <c>Meta</c> to test as on macOS).</summary>
+    public KeyModifiers PrimaryModifier { get; init; } = KeyModifiers.Control;
+
+    /// <summary>
+    /// The time between display refreshes: between the frames <see cref="UITest.AdvanceTime"/> delivers and the step of
+    /// <see cref="TestWindow.Frame()"/>. 16 ms by default, about 60 Hz and a whole number of milliseconds, so that
+    /// animation values at each frame come out exact.
+    /// </summary>
+    public TimeSpan FrameInterval { get; init; } = TimeSpan.FromMilliseconds(16); // Ours: see the summary.
+
+    /// <summary>
+    /// The clock that <see cref="UITest.Time"/> returns and the test moves with the frames: create it first when code made
+    /// before the test exists takes a <see cref="TimeProvider"/> (an application's constructor, say), and give it to both:
+    /// <c>var time = new ManualTimeProvider(); UITest.Run(new ClockApp(time), ..., new TestOptions { Time = time })</c>.
+    /// A new clock by default. <see cref="UITest.Mount(Func{ManualTimeProvider, Node}, TestOptions?)"/> does this for a
+    /// mounted component.
+    /// </summary>
+    public ManualTimeProvider? Time { get; init; }
+
+    /// <summary>
+    /// How long <see cref="UITest.RunUntilIdle"/> and <see cref="UITest.RunUntil"/> wait for work on other threads
+    /// before they fail; 10 seconds by default. Only a broken test reaches it.
+    /// </summary>
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10); // Ours: a test's patience, not a design value.
+
+    /// <summary>
+    /// The application's settings the platform starts with, as stored text by key (see <see cref="TestPlatform.Settings"/>);
+    /// none by default.
+    /// </summary>
+    public Dictionary<string, string>? Settings { get; init; }
+}

@@ -1,0 +1,40 @@
+using Fuju;
+using Fuju.Input;
+using Fuju.Platform;
+using static Fuju.UI;
+
+namespace DesktopIntegration;
+
+// snippet: clipboard
+public sealed partial class Swatch : Component
+{
+    private static readonly KeyChord Copy = new('c', KeyModifiers.Primary);
+    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
+
+    [State] public partial string Hex { get; set; } = "#0F6CBD";
+
+    protected override Node Build() =>
+        Text(() => Hex).Padding(8).Focusable().TestId("swatch")
+            .OnKeyDown(e =>
+            {
+                if (e.Window.Clipboard is not { } clipboard)
+                    return;
+                if (e.Matches(Copy))
+                {
+                    _ = clipboard.SetTextAsync(Hex);
+                    e.Handled = true;
+                }
+                else if (e.Matches(Paste))
+                {
+                    _ = PasteAsync(clipboard);
+                    e.Handled = true;
+                }
+            });
+
+    private async Task PasteAsync(IClipboard clipboard)
+    {
+        if (await clipboard.GetTextAsync() is { } text)
+            Hex = text;
+    }
+}
+// endsnippet: clipboard

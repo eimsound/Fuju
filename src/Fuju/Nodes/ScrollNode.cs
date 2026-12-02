@@ -1,0 +1,433 @@
+using Fuju.Graphics;
+using Fuju.Input;
+using Fuju.Platform;
+
+namespace Fuju;
+
+/// <summary>Whether a <see cref="ScrollNode"/> lets the user zoom its content in and out.</summary>
+public enum ScrollZoomMode : byte
+{
+    /// <summary>Zooming is disabled; content stays at scale 1 (or the explicit <see cref="ScrollNode.ZoomFactor"/>).</summary>
+    Disabled,
+
+    /// <summary>The user can zoom with <c>Ctrl</c>/<c>Cmd</c> + scroll wheel and <c>Ctrl</c>/<c>Cmd</c> + <c>+</c>/<c>-</c>/<c>0</c>.</summary>
+    Enabled,
+}
+
+/// <summary>
+/// A scrolling container: shows its content through a viewport, clipped to its bounds, and scrolls it
+/// vertically, horizontally or both. Created with <c>UI.Scroll(content)</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Layout.</b> The content is measured unbounded along the scrolling axes and with the container's
+/// constraints across them; the container takes the content's size clamped to its own constraints,
+/// so it scrolls only where its size is limited (give it <c>.Grow()</c> in a column, a fixed height,
+/// or put it where the space is bounded). The padding surrounds the viewport and scrolls with the
+/// content, as the content's own margin would. A horizontal offset of zero shows the content's start
+/// edge, which is its right edge in right-to-left layout. Where the window's setting puts the scroll bars beside
+/// the content (<see cref="ScrollBarMode.AlwaysBeside"/>), a bar the content needs takes its space from
+/// the viewport.
+/// </para>
+/// <para>
+/// <b>Zooming.</b> When <see cref="ZoomMode"/> is <see cref="ScrollZoomMode.Enabled"/>, holding the primary modifier
+/// (<c>Ctrl</c> on Windows and Linux, <c>Cmd</c> or <c>Ctrl</c> on macOS) with the scroll wheel or pressing <c>+</c>,
+/// <c>-</c> or <c>0</c> scales the content smoothly within <see cref="MinZoomFactor"/>..<see cref="MaxZoomFactor"/>
+/// while keeping the focal point steady and keeping scroll bars unscaled.
+/// </para>
+/// <para>
+/// <b>Invalidation.</b> Scrolling changes no size: it moves the content and the thumbs and repaints,
+/// without laying anything out. A change inside the content lays out the content and this node as
+/// any change does; the offset is then clamped to the new extents. Wheel, trackpad, keyboard and
+/// scroll bar handling are described on <see cref="Scroller"/>.
+/// </para>
+/// </remarks>
+public sealed class ScrollNode : Scroller
+{
+    private readonly Node _content;
+    private Edges _padding;
+    private Node? _pendingReveal;
+    private ScrollAlignment _pendingAlignment;
+    private ScrollZoomMode _zoomMode = ScrollZoomMode.Disabled;
+    private float _minZoom = 0.1f;
+    private float _maxZoom = 10f;
+    private float _zoomFactor = 1f;
+
+    internal ScrollNode(Node content, ScrollAxes axes)
+        : base(axes)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (axes == ScrollAxes.None)
+            throw new ArgumentException("A scrolling container needs at least one axis.", nameof(axes));
+        if (content.IsFragment)
+        {
+            var wrapper = new StackLayout();
+            wrapper.Add(content);
+            content = wrapper;
+        }
+
+        _content = content;
+        AddChild(content);
+        AddBars();
+    }
+
+    /// <summary>The content being scrolled.</summary>
+    public Node Content => _content;
+
+    /// <summary>Whether interactive wheel and keyboard zooming is enabled.</summary>
+    public ScrollZoomMode ZoomMode
+    {
+        get => _zoomMode;
+        set => _zoomMode = value;
+    }
+
+    /// <summary>The smallest allowed <see cref="ZoomFactor"/>; must be positive.</summary>
+    public float MinZoomFactor
+    {
+        get => _minZoom;
+        set
+        {
+            if (!(value > 0 && float.IsFinite(value)))
+                throw new ArgumentOutOfRangeException(nameof(value), "MinZoomFactor must be positive and finite.");
+            _minZoom = value;
+            if (_maxZoom < value)
+                _maxZoom = value;
+            if (_zoomFactor < value)
+                ZoomFactor = value;
+        }
+    }
+
+    /// <summary>The largest allowed <see cref="ZoomFactor"/>; at least <see cref="MinZoomFactor"/>.</summary>
+    public float MaxZoomFactor
+    {
+        get => _maxZoom;
+        set
+        {
+            if (!(value >= _minZoom && float.IsFinite(value)))
+                throw new ArgumentOutOfRangeException(nameof(value), "MaxZoomFactor must be at least MinZoomFactor and finite.");
+            _maxZoom = value;
+            if (_zoomFactor > value)
+                ZoomFactor = value;
+        }
+    }
+
+    /// <summary>The scale factor applied to <see cref="Content"/>, clamped to <see cref="MinZoomFactor"/>..<see cref="MaxZoomFactor"/>; tracked.</summary>
+    public float ZoomFactor
+    {
+        get => Get(ref _zoomFactor);
+        set
+        {
+            if (!float.IsFinite(value))
+                return;
+            float clamped = Math.Clamp(value, _minZoom, _maxZoom);
+            float old = _zoomFactor;
+            if (MathF.Abs(clamped - old) < 1e-5f)
+                return;
+            Set(ref _zoomFactor, clamped);
+            ApplyZoomLayout(old, clamped, focalPoint: null);
+        }
+    }
+
+    /// <summary>Called when <see cref="ZoomFactor"/> changes.</summary>
+    public Action<float>? OnZoomChanged { get; set; }
+
+    /// <summary>
+    /// Sets <see cref="ZoomFactor"/> clamped to <see cref="MinZoomFactor"/>..<see cref="MaxZoomFactor"/>, keeping the
+    /// content under <paramref name="focalPoint"/> (in viewport coordinates, or the viewport centre when
+    /// <see langword="null"/>) stationary.
+    /// </summary>
+    public void ChangeZoom(float factor, Point? focalPoint = null)
+    {
+        if (!float.IsFinite(factor))
+            return;
+        float clamped = Math.Clamp(factor, _minZoom, _maxZoom);
+        float old = _zoomFactor;
+        if (MathF.Abs(clamped - old) < 1e-5f)
+            return;
+        Set(ref _zoomFactor, clamped);
+        ApplyZoomLayout(old, clamped, focalPoint);
+    }
+
+    private void ApplyZoomLayout(float oldZoom, float newZoom, Point? focalPoint)
+    {
+        Size viewport = ViewportSizeUntracked;
+        Size scaled = ScaledSize(_content.Size, newZoom);
+        Point oldOffset = CurrentOffsetUntracked;
+        Point focal = focalPoint ?? new Point(viewport.Width / 2, viewport.Height / 2);
+        bool rtl = IsRightToLeft;
+        float ratio = newZoom / oldZoom;
+        float startX = rtl ? viewport.Width - focal.X : focal.X;
+        float newX = ((oldOffset.X + startX) * ratio) - startX;
+        float newY = ((oldOffset.Y + focal.Y) * ratio) - focal.Y;
+
+        StopAnimation();
+        Point clampedOffset = Clamp(new Point(
+            (Axes & ScrollAxes.Horizontal) != 0 ? newX : oldOffset.X,
+            (Axes & ScrollAxes.Vertical) != 0 ? newY : oldOffset.Y), viewport, scaled);
+        SetMetrics(clampedOffset, viewport, scaled);
+        PlaceContent(rtl);
+        InvalidateLayout();
+        InvalidatePaint();
+        OnZoomChanged?.Invoke(newZoom);
+    }
+
+    /// <summary>Resets <see cref="ZoomFactor"/> to <c>1</c>.</summary>
+    public void ResetZoom() => ChangeZoom(1f);
+
+    private Size ScaledSize(Size contentSize) => ScaledSize(contentSize, _zoomFactor);
+
+    private static Size ScaledSize(Size contentSize, float zoom) => zoom == 1f
+        ? contentSize
+        : new Size(contentSize.Width * zoom, contentSize.Height * zoom);
+
+    /// <inheritdoc/>
+    protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        bool horizontal = (Axes & ScrollAxes.Horizontal) != 0;
+        bool vertical = (Axes & ScrollAxes.Vertical) != 0;
+
+        // Bars beside the content (ScrollBarMode.AlwaysBeside) take their space from the viewport, but only while
+        // the content overflows: measure without them, and again with each bar the result needs. A bar once given
+        // space in a pass keeps it, so a bar that makes the content fit (or not) cannot flip back and forth.
+        float spaceV = BesideSpace(VerticalBar);
+        float spaceH = BesideSpace(HorizontalBar);
+        bool besideV = false, besideH = false;
+        Size content, scaled, viewport;
+        while (true)
+        {
+            float rv = besideV ? spaceV : 0, rh = besideH ? spaceH : 0;
+            var contentConstraints = new Constraints(
+                horizontal ? 0 : MathF.Max(0, constraints.MinWidth - rv),
+                horizontal ? float.PositiveInfinity : MathF.Max(0, constraints.MaxWidth - rv),
+                vertical ? 0 : MathF.Max(0, constraints.MinHeight - rh),
+                vertical ? float.PositiveInfinity : MathF.Max(0, constraints.MaxHeight - rh));
+            content = _content.IsVisible ? _content.Measure(pass, contentConstraints) : default;
+            scaled = ScaledSize(content);
+            Size outer = constraints.Constrain(new Size(scaled.Width + rv, scaled.Height + rh));
+            viewport = new Size(MathF.Max(0, outer.Width - rv), MathF.Max(0, outer.Height - rh));
+            bool needV = spaceV > 0 && !besideV && scaled.Height > viewport.Height + 0.5f;
+            bool needH = spaceH > 0 && !besideH && scaled.Width > viewport.Width + 0.5f;
+            if (!needV && !needH)
+                break;
+            besideV |= needV;
+            besideH |= needH;
+            pass.AllowRemeasure();
+        }
+
+        // The kept space is padding at the end edge (the left in right-to-left layout) and the bottom.
+        float keptV = besideV ? spaceV : 0, keptH = besideH ? spaceH : 0;
+        _padding = pass.RightToLeft
+            ? padding with { Left = padding.Left + keptV, Bottom = padding.Bottom + keptH }
+            : padding with { Right = padding.Right + keptV, Bottom = padding.Bottom + keptH };
+
+        Point offset = Clamp(CurrentOffsetUntracked, viewport, scaled);
+        SetMetrics(offset, viewport, scaled);
+        PlaceContent(pass.RightToLeft);
+        LayoutBars(pass, new Size(viewport.Width + _padding.Horizontal, viewport.Height + _padding.Vertical), besideV, besideH);
+
+        if (_pendingReveal is { } pending)
+        {
+            _pendingReveal = null;
+            if (pending.IsMounted && IsAncestorOrSelf(pending))
+                Reveal(pending, _pendingAlignment, pass.RightToLeft);
+        }
+
+        return new Size(viewport.Width + keptV, viewport.Height + keptH);
+    }
+
+    private protected override void ScrollToCore(Point offset)
+    {
+        Size viewport = ViewportSizeUntracked;
+        Size content = ContentSizeUntracked;
+        offset = Clamp(offset, viewport, content);
+        if (offset == CurrentOffsetUntracked)
+            return;
+        SetMetrics(offset, viewport, content);
+        PlaceContent(IsRightToLeft);
+        InvalidatePaint();
+    }
+
+    private protected override void RevealCore(Node descendant, ScrollAlignment alignment)
+    {
+        if (NeedsLayout || IsLayoutPending(descendant))
+        {
+            _pendingReveal = descendant;
+            _pendingAlignment = alignment;
+            InvalidateLayout();
+            return;
+        }
+
+        Reveal(descendant, alignment, IsRightToLeft);
+    }
+
+    private void Reveal(Node descendant, ScrollAlignment alignment, bool rtl)
+    {
+        // The descendant's rectangle in the content's coordinates, scaled and made start-relative horizontally.
+        float x = 0;
+        float y = 0;
+        for (Node? node = descendant; node is not null && node != _content; node = node.Parent)
+        {
+            x += node.Position.X;
+            y += node.Position.Y;
+        }
+
+        if (descendant == _content)
+            x = y = 0;
+        float zoom = _zoomFactor;
+        Size size = descendant.Size;
+        float sx = x * zoom;
+        float sy = y * zoom;
+        float sw = size.Width * zoom;
+        float sh = size.Height * zoom;
+        Size content = ContentSizeUntracked;
+        Size viewport = ViewportSizeUntracked;
+        float start = rtl ? content.Width - sx - sw : sx;
+        Point offset = CurrentOffsetUntracked;
+        ScrollTo(
+            RevealOffset(start, sw, offset.X, viewport.Width, alignment),
+            RevealOffset(sy, sh, offset.Y, viewport.Height, alignment));
+    }
+
+    private bool IsLayoutPending(Node descendant)
+    {
+        for (Node? node = descendant; node is not null && node != this; node = node.Parent)
+        {
+            if (node.NeedsLayout)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void PlaceContent(bool rtl)
+    {
+        Point offset = CurrentOffsetUntracked;
+        Size viewport = ViewportSizeUntracked;
+        Size scaled = ScaledSize(_content.Size);
+        float x = rtl ? viewport.Width - scaled.Width + offset.X : -offset.X;
+        _content.SetPosition(new Point(_padding.Left + x, _padding.Top - offset.Y));
+    }
+
+    private static Point Clamp(Point offset, Size viewport, Size content) => new(
+        Math.Clamp(offset.X, 0, MathF.Max(0, content.Width - viewport.Width)),
+        Math.Clamp(offset.Y, 0, MathF.Max(0, content.Height - viewport.Height)));
+
+    /// <inheritdoc/>
+    protected internal override void PaintChildren(PaintContext context)
+    {
+        float zoom = _zoomFactor;
+        if (zoom == 1f)
+        {
+            base.PaintChildren(context);
+            return;
+        }
+
+        Point pos = _content.Position;
+        PaintContext.TransformState saved = context.PushTransform(0, 0, zoom, pos.X, pos.Y, subpixel: true);
+        _content.PaintTree(context);
+        context.PopTransform(saved);
+        VerticalBar?.PaintTree(context);
+        HorizontalBar?.PaintTree(context);
+    }
+
+    /// <inheritdoc/>
+    protected internal override Node? HitTestChildren(float lx, float ly)
+    {
+        if (HorizontalBar is { } h && h.HitTest(lx, ly) is { } hHit)
+            return hHit;
+        if (VerticalBar is { } v && v.HitTest(lx, ly) is { } vHit)
+            return vHit;
+
+        float zoom = _zoomFactor;
+        if (zoom == 1f)
+            return _content.HitTest(lx, ly);
+
+        Point pos = _content.Position;
+        float mx = pos.X + ((lx - pos.X) / zoom);
+        float my = pos.Y + ((ly - pos.Y) / zoom);
+        return _content.HitTest(mx, my);
+    }
+
+    private protected override bool HandleZoomScroll(ScrollEventArgs e)
+    {
+        if (_zoomMode != ScrollZoomMode.Enabled || e.DeltaY == 0)
+            return false;
+        KeyModifiers mods = e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta);
+        if ((mods & (KeyModifiers.Control | KeyModifiers.Meta)) == 0 || (mods & KeyModifiers.Alt) != 0)
+            return false;
+
+        float gx = 0, gy = 0;
+        for (Node? n = this; n is not null; n = n.Parent)
+        {
+            gx += n.Position.X;
+            gy += n.Position.Y;
+        }
+
+        var local = new Point(e.Position.X - gx - _padding.Left, e.Position.Y - gy - _padding.Top);
+        ChangeZoom(_zoomFactor * MathF.Exp(-e.DeltaY * 0.0025f), local);
+        e.Handled = true;
+        return true;
+    }
+
+    private protected override bool HandleZoomKey(KeyEventArgs e)
+    {
+        if (_zoomMode != ScrollZoomMode.Enabled || e.Kind != KeyEventKind.Down || e.Key.Named != NamedKey.Character)
+            return false;
+        KeyModifiers mods = e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta);
+        if ((mods & (KeyModifiers.Control | KeyModifiers.Meta)) == 0 || (mods & KeyModifiers.Alt) != 0)
+            return false;
+
+        switch (e.Key.CodePoint)
+        {
+            case '+':
+            case '=':
+                ChangeZoom(_zoomFactor * 1.25f);
+                e.Handled = true;
+                return true;
+            case '-':
+                ChangeZoom(_zoomFactor / 1.25f);
+                e.Handled = true;
+                return true;
+            case '0':
+                ResetZoom();
+                e.Handled = true;
+                return true;
+            default:
+                return false;
+        }
+    }
+}
+
+public static partial class Modifiers
+{
+    /// <summary>Sets whether the scroll node allows user zooming with the primary modifier and wheel or <c>+</c>/<c>-</c>/<c>0</c>.</summary>
+    public static ScrollNode ZoomMode(this ScrollNode node, ScrollZoomMode mode)
+    {
+        node.ZoomMode = mode;
+        return node;
+    }
+
+    /// <summary>Sets the minimum and maximum allowed zoom factors on the scroll node.</summary>
+    public static ScrollNode ZoomRange(this ScrollNode node, float min, float max)
+    {
+        node.MinZoomFactor = min;
+        node.MaxZoomFactor = max;
+        return node;
+    }
+
+    /// <summary>Sets a fixed zoom factor on the scroll node, clamped to its allowed zoom range.</summary>
+    public static ScrollNode ZoomFactor(this ScrollNode node, float factor)
+    {
+        node.ZoomFactor = factor;
+        return node;
+    }
+
+    /// <summary>Binds the scroll node's zoom factor two ways to reactive state.</summary>
+    public static ScrollNode ZoomFactor(this ScrollNode node, Func<float> factor, Action<float>? onChanged = null)
+    {
+        ArgumentNullException.ThrowIfNull(factor);
+        node.OnZoomChanged = onChanged;
+        Binding<float>.Start(node, factor, static (n, v) => ((ScrollNode)n).ZoomFactor = v);
+        return node;
+    }
+}

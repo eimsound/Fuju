@@ -1,0 +1,8 @@
+Name: HarfRust test font
+Version: harfrust_capi 0.16.2
+License: MIT
+Source: https://crates.io/crates/harfrust_capi/0.16.2
+Section: repository
+Notice: native/include/harfrust/LICENSE
+
+native/tests/data/Rendering.ttf, from harfrust_capi's tests/fonts/.

@@ -1,0 +1,271 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Fuju.Accessibility;
+using Fuju.Accessibility.AccessKit;
+using Fuju.Tests.Fakes;
+using static Fuju.UI;
+using IOPath = System.IO.Path;
+
+namespace Fuju.Tests.Accessibility;
+
+/// <summary>
+/// The semantic tree written as AccessKit tree updates by the native library itself, and the hand-written AccessKit
+/// structs and numbering checked against <c>accesskit.h</c> by a C probe compiled with the system's compiler.
+/// </summary>
+[TestClass]
+public sealed unsafe class AccessKitTests
+{
+    private static string Debug(nint update)
+    {
+        byte* text = AccessKitNative.TreeUpdateDebug(update);
+        try
+        {
+            return Marshal.PtrToStringUTF8((nint)text) ?? "";
+        }
+        finally
+        {
+            AccessKitNative.StringFree(text);
+        }
+    }
+
+    private static SemanticTree Open(Func<Node> content, out Harness harness)
+    {
+        harness = Harness.Open(content, 400, 300);
+        SemanticTree tree = harness.Host.Semantics!;
+        tree.Activate();
+        harness.Settle();
+        return tree;
+    }
+
+    [TestMethod]
+    public void TheFullTreeBecomesAnAccessKitUpdateWithRolesNamesAndGeometry()
+    {
+        var count = new Signal<int>(0);
+        SemanticTree tree = Open(() => Column(Text(() => "Clicked " + count.Value.ToString(CultureInfo.InvariantCulture)), Button("+", () => count.Value++)).Padding(16), out Harness h);
+        using (h)
+        {
+            nint update = AccessKitWriter.Write(tree, full: true);
+            string text = Debug(update);
+            AccessKitNative.TreeUpdateFree(update);
+            Console.WriteLine(text);
+            StringAssert.Contains(text, "Window");
+            StringAssert.Contains(text, "\"Test\"");
+            StringAssert.Contains(text, "Label");
+            StringAssert.Contains(text, "\"Clicked 0\"");
+            StringAssert.Contains(text, "Button");
+            StringAssert.Contains(text, "\"+\"");
+            StringAssert.Contains(text, "Click");
+            StringAssert.Contains(text, "toolkit_name: Some(\"Fuju\")");
+
+            // Delivered as the adapters deliver: AccessKit's update factory, called when the core reports the change.
+            string? delivered = null;
+            h.Window.Accessibility!.Delivery = t =>
+            {
+                nint changes = AccessKitWriter.Write((SemanticTree)t, full: false);
+                delivered = Debug(changes);
+                AccessKitNative.TreeUpdateFree(changes);
+            };
+            count.Value = 5;
+            h.Settle();
+            text = delivered ?? "";
+            StringAssert.Contains(text, "\"Clicked 5\"");
+            Assert.IsFalse(text.Contains("\"+\"", StringComparison.Ordinal), "Only the changed label is in the update: " + text);
+        }
+    }
+
+    [TestMethod]
+    public void LevelsAndPositionsAreZeroBasedAndTheSetSizeIsOnTheContainer()
+    {
+        int[] items = [10, 20, 30];
+        SemanticTree tree = Open(() => Column(Text("Title").Heading(1), List(() => items, i => i, i => Text("Item " + i.ToString(CultureInfo.InvariantCulture)).Height(20)).Height(100)), out Harness h);
+        using (h)
+        {
+            nint update = AccessKitWriter.Write(tree, full: true);
+            string text = Debug(update);
+            AccessKitNative.TreeUpdateFree(update);
+            Console.WriteLine(text);
+            StringAssert.Contains(text, "level: 0");
+            StringAssert.Contains(text, "position_in_set: 0");
+            StringAssert.Contains(text, "position_in_set: 2");
+            StringAssert.Contains(text, "size_of_set: 3");
+            Assert.IsFalse(text.Contains("position_in_set: 3", StringComparison.Ordinal));
+        }
+    }
+
+    [TestMethod]
+    public void AnActionRequestIsReadAndCarriedOutOnTheUIThread()
+    {
+        var count = new Signal<int>(0);
+        SemanticTree tree = Open(() => Column(Button("+", () => count.Value++)), out Harness h);
+        using (h)
+        {
+            ulong id = 0;
+            for (int i = 0; i < tree.Root!.ChildCount; i++)
+                id = tree.Root.Children[i].Id;
+            nint request = Marshal.AllocHGlobal(sizeof(AccessKitNative.ActionRequest));
+            // Requests from the library are freed with its allocator; this one is the test's own, read without freeing it.
+            var raw = new AccessKitNative.ActionRequest { Action = 0, TargetNode = id };
+            *(AccessKitNative.ActionRequest*)request = raw;
+            Assert.IsTrue(AccessKitWriter.Decode((AccessKitNative.ActionRequest*)request, out ulong target, out SemanticActionRequest action));
+            Marshal.FreeHGlobal(request);
+            Assert.AreEqual(id, target);
+            Assert.AreEqual(SemanticAction.Click, action.Action);
+            Assert.IsTrue(tree.Perform(target, action));
+            Assert.AreEqual(1, count.Value);
+        }
+    }
+
+    [TestMethod]
+    public void TheBindingsMatchTheHeader()
+    {
+        string? clang = FindClang();
+        if (clang is null)
+        {
+            Assert.Inconclusive("No C compiler to check the layouts with.");
+            return;
+        }
+
+        string header = IOPath.Combine(RepositoryRoot(), "native", "include", "accesskit");
+        string dir = Directory.CreateTempSubdirectory("fuju-accesskit-probe").FullName;
+        try
+        {
+            string source = IOPath.Combine(dir, "probe.c");
+            File.WriteAllText(source, """
+                #include <stdio.h>
+                #include <stddef.h>
+                #include "accesskit.h"
+                #define P(name, value) printf("%s %ld\n", name, (long)(value))
+                int main(void) {
+                    P("sizeof_action_request", sizeof(struct accesskit_action_request));
+                    P("action", offsetof(struct accesskit_action_request, action));
+                    P("target_tree", offsetof(struct accesskit_action_request, target_tree));
+                    P("target_node", offsetof(struct accesskit_action_request, target_node));
+                    P("data", offsetof(struct accesskit_action_request, data));
+                    P("sizeof_opt_action_data", sizeof(struct accesskit_opt_action_data));
+                    P("opt_value", offsetof(struct accesskit_opt_action_data, value));
+                    P("sizeof_action_data", sizeof(struct accesskit_action_data));
+                    P("data_value", offsetof(struct accesskit_action_data, value));
+                    P("sizeof_text_selection", sizeof(struct accesskit_text_selection));
+                    P("sizeof_affine", sizeof(struct accesskit_affine));
+                    P("sizeof_rect", sizeof(struct accesskit_rect));
+                    P("SET_VALUE", ACCESSKIT_ACTION_SET_VALUE);
+                    P("SHOW_CONTEXT_MENU", ACCESSKIT_ACTION_SHOW_CONTEXT_MENU);
+                    P("SET_TEXT_SELECTION", ACCESSKIT_ACTION_SET_TEXT_SELECTION);
+                    P("DATA_SET_TEXT_SELECTION", ACCESSKIT_ACTION_DATA_SET_TEXT_SELECTION);
+                    P("ROLE_WINDOW", ACCESSKIT_ROLE_WINDOW);
+                    P("ROLE_BUTTON", ACCESSKIT_ROLE_BUTTON);
+                    P("ROLE_SWITCH", ACCESSKIT_ROLE_SWITCH);
+                    P("ROLE_TAB_LIST", ACCESSKIT_ROLE_TAB_LIST);
+                    P("ROLE_SPLITTER", ACCESSKIT_ROLE_SPLITTER);
+                    P("ROLE_TREE_GRID", ACCESSKIT_ROLE_TREE_GRID);
+                    P("ROLE_DISCLOSURE_TRIANGLE", ACCESSKIT_ROLE_DISCLOSURE_TRIANGLE);
+                    P("TOGGLED_MIXED", ACCESSKIT_TOGGLED_MIXED);
+                    P("LIVE_ASSERTIVE", ACCESSKIT_LIVE_ASSERTIVE);
+                    P("HAS_POPUP_DIALOG", ACCESSKIT_HAS_POPUP_DIALOG);
+                    return 0;
+                }
+                """);
+            string exe = IOPath.Combine(dir, "probe");
+            Run(clang, $"-I\"{header}\" -o \"{exe}\" \"{source}\"");
+            var values = new Dictionary<string, long>();
+            foreach (string line in Run(exe, "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] parts = line.Split(' ');
+                values[parts[0]] = long.Parse(parts[1], CultureInfo.InvariantCulture);
+            }
+
+            Assert.AreEqual(values["sizeof_action_request"], sizeof(AccessKitNative.ActionRequest));
+            Assert.AreEqual(values["action"], Offset(nameof(AccessKitNative.ActionRequest.Action)));
+            Assert.AreEqual(values["target_tree"], Offset(nameof(AccessKitNative.ActionRequest.TargetTree)));
+            Assert.AreEqual(values["target_node"], Offset(nameof(AccessKitNative.ActionRequest.TargetNode)));
+            Assert.AreEqual(values["data"], Offset(nameof(AccessKitNative.ActionRequest.Data)));
+            Assert.AreEqual(values["sizeof_opt_action_data"], sizeof(AccessKitNative.OptActionData));
+            Assert.AreEqual(8L, values["opt_value"]);
+            Assert.AreEqual(values["sizeof_action_data"], sizeof(AccessKitNative.ActionData));
+            Assert.AreEqual(8L, values["data_value"]);
+            Assert.AreEqual(values["sizeof_text_selection"], sizeof(AccessKitNative.TextSelection));
+            Assert.AreEqual(values["sizeof_affine"], sizeof(AccessKitNative.AkAffine));
+            Assert.AreEqual(values["sizeof_rect"], sizeof(AccessKitNative.AkRect));
+            Assert.AreEqual(values["SET_VALUE"], AccessKitWriter.Action(SemanticAction.SetValue));
+            Assert.AreEqual(values["SHOW_CONTEXT_MENU"], AccessKitWriter.Action(SemanticAction.ShowContextMenu));
+            Assert.AreEqual(values["SET_TEXT_SELECTION"], AccessKitWriter.Action(SemanticAction.SetTextSelection));
+            Assert.AreEqual(AccessKitNative.DataSetTextSelection, values["DATA_SET_TEXT_SELECTION"]);
+            Assert.AreEqual(values["ROLE_WINDOW"], AccessKitWriter.Role(SemanticRole.Window));
+            Assert.AreEqual(values["ROLE_BUTTON"], AccessKitWriter.Role(SemanticRole.Button));
+            Assert.AreEqual(values["ROLE_SWITCH"], AccessKitWriter.Role(SemanticRole.Switch));
+            Assert.AreEqual(values["ROLE_TAB_LIST"], AccessKitWriter.Role(SemanticRole.TabList));
+            Assert.AreEqual(values["ROLE_SPLITTER"], AccessKitWriter.Role(SemanticRole.Splitter));
+            Assert.AreEqual(values["ROLE_TREE_GRID"], AccessKitWriter.Role(SemanticRole.TreeGrid));
+            Assert.AreEqual(values["ROLE_DISCLOSURE_TRIANGLE"], AccessKitWriter.Role(SemanticRole.DisclosureTriangle));
+            Assert.AreEqual(2, values["TOGGLED_MIXED"]);
+            Assert.AreEqual((long)LiveRegion.Assertive, values["LIVE_ASSERTIVE"]);
+            Assert.AreEqual((long)PopupKind.Dialog, values["HAS_POPUP_DIALOG"]);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+
+        static long Offset(string field)
+        {
+            var value = default(AccessKitNative.ActionRequest);
+            byte* start = (byte*)&value;
+            return field switch
+            {
+                nameof(AccessKitNative.ActionRequest.Action) => (byte*)&value.Action - start,
+                nameof(AccessKitNative.ActionRequest.TargetTree) => (byte*)&value.TargetTree - start,
+                nameof(AccessKitNative.ActionRequest.TargetNode) => (byte*)&value.TargetNode - start,
+                _ => (byte*)&value.Data - start,
+            };
+        }
+    }
+
+    /// <summary>Every role maps to an AccessKit role that the library accepts (a node keeps the role it was made with).</summary>
+    [TestMethod]
+    public void EveryRoleMapsToAnAccessKitRole()
+    {
+        foreach (SemanticRole role in Enum.GetValues<SemanticRole>())
+        {
+            byte value = AccessKitWriter.Role(role);
+            nint node = AccessKitNative.NodeNew(value);
+            AccessKitNative.NodeFree(node);
+            if (role != SemanticRole.None)
+                Assert.AreNotEqual((byte)0, value, role.ToString());
+        }
+    }
+
+    private static string? FindClang()
+    {
+        foreach (string candidate in new[] { "/usr/bin/clang", "/usr/bin/cc" })
+        {
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    private static string Run(string file, string arguments)
+    {
+        using var process = Process.Start(new ProcessStartInfo(file, arguments) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+        string output = process.StandardOutput.ReadToEnd();
+        string error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException(file + " failed: " + error);
+        return output;
+    }
+
+    private static string RepositoryRoot([CallerFilePath] string path = "")
+    {
+        for (string? dir = AppContext.BaseDirectory; dir is not null; dir = IOPath.GetDirectoryName(dir))
+        {
+            if (Directory.Exists(IOPath.Combine(dir, "native", "include", "accesskit")))
+                return dir;
+        }
+
+        return IOPath.GetFullPath(IOPath.Combine(IOPath.GetDirectoryName(path)!, "..", "..", ".."));
+    }
+}

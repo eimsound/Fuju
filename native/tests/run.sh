@@ -1,0 +1,153 @@
+#!/bin/sh
+# Links out/<target>/ into tests/smoke.c, fails on any duplicate-symbol diagnostic of the linker, and runs
+# the program, on the system it is started on:
+#
+#   aarch64-apple-darwin        macOS with Xcode: clang + Apple ld, run here
+#   aarch64-apple-ios-sim       macOS with Xcode: run in a temporary simulator of the newest iOS (xcrun simctl spawn)
+#   aarch64-apple-ios           macOS with Xcode: link only (no device)
+#   *-unknown-linux-gnu         Linux with clang and lld: run here when the target is the host's architecture
+#   aarch64-linux-android       the NDK's clang + lld; run on the emulator or device adb sees, if any
+#   x86_64-pc-windows-msvc      Windows (a POSIX shell such as Git Bash) with the MSVC build tools: cl + link, run here
+#   wasm32-unknown-emscripten   the Emscripten of the .NET SDK's wasm-tools workload, run in its node (macOS)
+#
+#   sh native/tests/run.sh <target>
+#
+# Output: tests/out/<target>/smoke[.exe|.js].
+set -eu
+here=$(cd "$(dirname "$0")/.." && pwd)
+target=${1:?usage: run.sh <target>}
+die() { echo "run.sh: $*" >&2; exit 1; }
+
+case "$target" in
+    aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim|x86_64-pc-windows-msvc) components="resvg accesskit" ;;
+    *-unknown-linux-gnu) components="wgpu harfrust paint accesskit resvg image" ;;
+    aarch64-linux-android) components="wgpu harfrust accesskit resvg" ;;
+    wasm32-unknown-emscripten) components="harfrust resvg" ;;
+    *) die "unknown target $target" ;;
+esac
+lib_dir=${LIB_DIR:-$here/out/$target}
+[ -f "$lib_dir/manifest.txt" ] || die "no library in $lib_dir (sh native/build.sh $target)"
+nsl=$(sed -n 's/^link with *//p' "$lib_dir/manifest.txt")
+# rustc's list repeats libraries (-lc twice, ...); Apple ld warns about that, so keep the first of each.
+nsl=$(printf '%s\n' $nsl | awk '/^-framework$/{getline f; k="-framework " f} !/^-framework$/{k=$0} !seen[k]++{print k}' | tr '\n' ' ')
+
+python3 -I "$here/tests/gen_data.py"
+out=$here/tests/out/$target
+mkdir -p "$out"
+defs=""
+for c in $components; do defs="$defs -DFUJU_TEST_$(echo "$c" | tr '[:lower:]' '[:upper:]')"; done
+incs="-I$here/include -I$here/tests/out"
+log=$out/link.log
+
+check_link_log() {
+    if grep -i -E 'duplicate symbol|multiple definition|LNK4006|LNK2005|LNK4098' "$log"; then die "linker reported duplicates or conflicts (see $log)"; fi
+    [ ! -s "$log" ] || { echo "linker output ($log):"; cat "$log"; }
+}
+
+case "$target" in
+# ------------------------------------------------------------------------------------------- Apple
+aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim)
+    case "$target" in
+        *-darwin)  sdk=macosx;          triple=arm64-apple-macos27.0 ;;
+        *-ios)     sdk=iphoneos;        triple=arm64-apple-ios27.0 ;;
+        *-ios-sim) sdk=iphonesimulator; triple=arm64-apple-ios27.0-simulator ;;
+    esac
+    exe=$out/smoke
+    # The clang driver links libSystem (which is also libc and libm) itself.
+    nsl=$(printf '%s\n' $nsl | grep -v -x -E -e '-lSystem|-lc|-lm' | tr '\n' ' ')
+    libargs="$lib_dir/libfuju_native.a $nsl"
+    # shellcheck disable=SC2086
+    xcrun -sdk $sdk clang -target $triple -O2 $defs $incs "$here/tests/smoke.c" $libargs \
+        -Wl,-dead_strip -o "$exe" 2> "$log" || { cat "$log"; die "link failed"; }
+    check_link_log
+    strip -x "$exe" 2>/dev/null || true
+    case "$target" in
+        *-darwin) "$exe" ;;
+        *-ios-sim)
+            runtime=$(xcrun simctl list runtimes -j | python3 -I -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["platform"]=="iOS" and x["isAvailable"]]; print(sorted(r,key=lambda x:x["version"])[-1]["identifier"])')
+            udid=$(xcrun simctl create fuju-native-test com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro "$runtime")
+            trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" >/dev/null 2>&1 || true' EXIT
+            xcrun simctl bootstatus "$udid" -b >/dev/null
+            echo "simulator: $runtime ($udid)"
+            xcrun simctl spawn "$udid" "$exe" ;;
+        *-ios) echo "run: no iOS device; link only" ;;
+    esac ;;
+
+# ------------------------------------------------------------------------------------------- Linux
+*-unknown-linux-gnu)
+    [ "$(uname -s)" = Linux ] || die "$target is linked on Linux"
+    exe=$out/smoke
+    # shellcheck disable=SC2086
+    clang -O2 -fuse-ld=lld $defs $incs "$here/tests/smoke.c" "$lib_dir/libfuju_native.a" $nsl \
+        -Wl,--gc-sections -o "$exe" 2> "$log" || { cat "$log"; die "link failed"; }
+    check_link_log
+    if [ "$(uname -m)" = "${target%%-*}" ]; then
+        echo "run on: $(. /etc/os-release; echo "$PRETTY_NAME"), $(ldd --version | head -1)"
+        "$exe"
+    else
+        echo "run: $target is not the host's architecture; link only"
+    fi ;;
+
+# ------------------------------------------------------------------------------------------- Android
+aarch64-linux-android)
+    ndk=${NDK:-$HOME/Library/Android/sdk/ndk/30.0.16248370}
+    bin=$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin
+    exe=$out/smoke
+    libargs="$lib_dir/libfuju_native.a $nsl"
+    # shellcheck disable=SC2086
+    "$bin/aarch64-linux-android37-clang" -O2 $defs $incs "$here/tests/smoke.c" $libargs \
+        -Wl,--gc-sections -Wl,-z,max-page-size=16384 -o "$exe" 2> "$log" || { cat "$log"; die "link failed"; }
+    check_link_log
+    "$bin/llvm-strip" "$exe"
+    adb=${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}
+    serial=${ANDROID_SERIAL:-$("$adb" devices | awk 'NR>1 && $2=="device"{print $1; exit}')}
+    [ -n "$serial" ] || { echo "run: no Android device or emulator attached; link only"; exit 0; }
+    "$adb" -s "$serial" shell mkdir -p /data/local/tmp/fuju-native
+    "$adb" -s "$serial" push -q "$exe" /data/local/tmp/fuju-native/smoke >/dev/null
+    echo "run on: $("$adb" -s "$serial" shell getprop ro.build.version.release | tr -d '\r') (API $("$adb" -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')), $serial"
+    "$adb" -s "$serial" shell /data/local/tmp/fuju-native/smoke
+    "$adb" -s "$serial" shell rm -rf /data/local/tmp/fuju-native ;;
+
+# ------------------------------------------------------------------------------------------- Windows
+x86_64-pc-windows-msvc)
+    case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) die "$target is linked on Windows" ;; esac
+    cp "$here/tests/smoke.c" "$lib_dir/fuju_native.lib" "$out/"
+    # The same CRT model as Native AOT: static vcruntime (/MT), UCRT as a DLL.
+    cat > "$out/build.cmd" <<EOF
+@echo off
+for /f "usebackq delims=" %%i in (\`"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath\`) do set vs=%%i
+call "%vs%\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul || exit /b 1
+cl /nologo /O2 /MT $defs /I"$(cygpath -w "$here/include")" /I"$(cygpath -w "$here/tests/out")" smoke.c /Fe:smoke.exe /link /NOLOGO /OPT:REF /OPT:ICF /NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib fuju_native.lib $nsl
+EOF
+    (cd "$out" && cmd.exe //c build.cmd) > "$log" 2>&1 || { cat "$log"; die "link failed"; }
+    # cl echoes the source file name; anything else is a diagnostic.
+    tr -d '\r' < "$log" | grep -v -E '^smoke\.c$' > "$log.tmp" || true; mv "$log.tmp" "$log"
+    check_link_log
+    "$out/smoke.exe" | tr -d '\r' ;;
+
+# ------------------------------------------------------------------------------------------- Web
+wasm32-unknown-emscripten)
+    # The Emscripten that the .NET SDK's wasm-tools workload bundles, with the environment its MSBuild
+    # targets use (frozen cache: nothing is written into the SDK).
+    dotnet_root=$(dirname "$(readlink -f "$(command -v dotnet)")")
+    packs=$dotnet_root/packs
+    em=$(ls -d "$packs"/Microsoft.NET.Runtime.Emscripten.*.Sdk.osx-arm64/*/tools | tail -1)
+    [ -d "$em" ] || die "the .NET wasm-tools workload is not installed"
+    em_version=$(echo "$em" | sed 's/.*Emscripten\.\([0-9.]*\)\.Sdk.*/\1/')
+    export DOTNET_EMSCRIPTEN_LLVM_ROOT="$em/bin" DOTNET_EMSCRIPTEN_BINARYEN_ROOT="$em"
+    export DOTNET_EMSCRIPTEN_NODE_JS=$(ls "$packs"/Microsoft.NET.Runtime.Emscripten.$em_version.Node.osx-arm64/*/tools/bin/node | tail -1)
+    export EM_CACHE=$(ls -d "$packs"/Microsoft.NET.Runtime.Emscripten.$em_version.Cache.osx-arm64/*/tools/emscripten/cache | tail -1)/
+    export EM_FROZEN_CACHE=1
+    echo "emscripten: package $em_version, $("$em/emscripten/emcc" --version | head -1)"
+    exe=$out/smoke.js
+    libargs="$lib_dir/fuju_native.a"
+    # -msimd128 as the .NET runtime. Exception handling: the library is panic=abort and contains no
+    # unwinding, so it links with and without -fwasm-exceptions (.NET's WasmEnableExceptionHandling);
+    # WASM_EH="" tests the latter.
+    WASM_EH=${WASM_EH--fwasm-exceptions}
+    # shellcheck disable=SC2086
+    "$em/emscripten/emcc" -O3 -msimd128 $WASM_EH $defs $incs "$here/tests/smoke.c" $libargs \
+        -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -o "$exe" 2> "$log" || { cat "$log"; die "link failed"; }
+    check_link_log
+    "$DOTNET_EMSCRIPTEN_NODE_JS" "$exe" ;;
+esac

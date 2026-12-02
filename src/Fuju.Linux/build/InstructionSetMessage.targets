@@ -1,0 +1,27 @@
+<Project>
+
+  <!--
+    A message instead of nothing, for linux-x64 programs on a processor without their instruction-set baseline:
+    instruction-set-message.c (next to this file) runs before the Native AOT runtime's own check, writes the message to
+    stderr and shows it through a dialog or a notification of the desktop, then lets the runtime fail as before. Linked
+    into Native AOT executables (not native libraries) whose IlcInstructionSet is x86-64-v3 or x86-64-v4, whoever set it
+    (Fuju.ReleaseOptimisation.props of the Fuju package sets x86-64-v3 for Release); nothing on linux-arm64.
+    FujuInstructionSetMessage=false leaves it out, as on Windows. Imported by Fuju.Linux.targets, and by the test
+    projects that publish for Linux without Fuju.Linux.
+  -->
+  <Target Name="FujuLinuxInstructionSetMessage"
+          BeforeTargets="LinkNative"
+          Condition="'$(FujuInstructionSetMessage)' != 'false' and '$(PublishAot)' == 'true' and '$(NativeLib)' == '' and $(RuntimeIdentifier.StartsWith('linux-')) and !$(RuntimeIdentifier.StartsWith('linux-bionic')) and '$(_targetArchitecture)' == 'x64' and ('$(IlcInstructionSet)' == 'x86-64-v3' or '$(IlcInstructionSet)' == 'x86-64-v4')">
+    <PropertyGroup>
+      <_FujuInstructionSetObject>$(IntermediateOutputPath)fuju-instruction-set-$(IlcInstructionSet).o</_FujuInstructionSetObject>
+      <_FujuInstructionSetDefine Condition="'$(IlcInstructionSet)' == 'x86-64-v4'">-DFUJU_X64_V4</_FujuInstructionSetDefine>
+    </PropertyGroup>
+    <!-- Plain x86-64, whatever the compiler's default: the check must run on the processors it is for. -->
+    <Exec Command="cc -O2 -march=x86-64 -mtune=generic -fPIC $(_FujuInstructionSetDefine) -c -o &quot;$(_FujuInstructionSetObject)&quot; &quot;$(MSBuildThisFileDirectory)instruction-set-message.c&quot;" />
+    <ItemGroup>
+      <!-- As a linker argument: the native-library list is already fixed when this target runs. -->
+      <LinkerArg Include="&quot;$([System.IO.Path]::GetFullPath('$(_FujuInstructionSetObject)'))&quot;" />
+    </ItemGroup>
+  </Target>
+
+</Project>

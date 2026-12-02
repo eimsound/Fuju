@@ -1,0 +1,1031 @@
+using System.Numerics;
+using Fuju.Accessibility;
+using Fuju.Animation;
+using Fuju.Controls;
+using Fuju.Graphics;
+using Fuju.Input;
+using Fuju.Platform;
+using Fuju.Styling;
+using Fuju.Theming;
+
+namespace Fuju;
+
+/// <summary>
+/// A line of a table, a row or the header: frozen cells at the start edge and, clipped beside them, a strip of the
+/// other cells that moves as the table scrolls across. It follows the list's cross axis itself, so the list measures
+/// it at the viewport's width and tells it the visible part.
+/// </summary>
+internal abstract class TableLine : Node, ICrossScrollFollower
+{
+    /// <summary>
+    /// How far beyond the visible part across cells are created: none. A cell entirely outside its line's clip would be
+    /// left out when painted, which makes the line's recorded paint incomplete, and an incomplete range cannot replay
+    /// moved: every row would paint again on every vertical scroll frame. Cells are created in the frame that first
+    /// shows them instead.
+    /// </summary>
+    internal const float Overscan = 0;
+
+    private protected readonly TableNode _table;
+    private readonly CellStrip _frozen;
+    private readonly CellStrip _scrolling;
+    private readonly LineClip _clip;
+    private float _offset;
+    private float _viewport = -1;
+    private int _version = -1;
+
+    private protected TableLine(TableNode table)
+    {
+        _table = table;
+        OwnerScope = Scope.Current;
+        _frozen = new CellStrip(this, frozen: true);
+        _scrolling = new CellStrip(this, frozen: false);
+        _clip = new LineClip(_scrolling);
+        AddChild(_clip);
+        AddChild(_frozen);
+    }
+
+    internal TableNode Table => _table;
+
+    /// <summary>The line's width as of its last layout or the list's last report.</summary>
+    internal float Viewport => _viewport;
+
+    /// <summary>The scope the line's cells are created under.</summary>
+    internal Scope? OwnerScope { get; }
+
+    /// <summary>Whether only the cells in view exist (rows), or every cell (the header).</summary>
+    internal abstract bool Virtualized { get; }
+
+    /// <summary>Creates the node of a cell, inside a scope of its own.</summary>
+    internal abstract Node CreateCellNode(int column);
+
+    /// <summary>The cell node of a column, if it exists.</summary>
+    internal Node? CellAt(int column) => (column < _table.Columns.Frozen ? _frozen : _scrolling).CellAt(column);
+
+    /// <summary>The widest content seen in a column's cell here, for fitting.</summary>
+    internal float NaturalWidthOf(int column) => CellAt(column) is TableCell cell ? cell.Natural : 0;
+
+    /// <summary>The columns' widths changed: lay the cells out again.</summary>
+    internal void InvalidateColumns()
+    {
+        _frozen.InvalidateStrip();
+        _scrolling.InvalidateStrip();
+        InvalidateLayout();
+    }
+
+    internal void RefreshCells()
+    {
+        _frozen.RefreshCells();
+        _scrolling.RefreshCells();
+        InvalidateLayout();
+    }
+
+    public virtual void OnCrossWindow(float offset, float viewport)
+    {
+        if (viewport != _viewport)
+        {
+            _viewport = viewport;
+            _offset = offset;
+            InvalidateLayout();
+            return;
+        }
+
+        if (offset == _offset)
+            return;
+        _offset = offset;
+        if (_scrolling.NeedsWindow(offset, viewport))
+            _scrolling.InvalidateStrip(); // It lays out alone, as a relayout boundary, then moves below.
+        _clip.Reposition(offset);
+    }
+
+    /// <inheritdoc/>
+    protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        TableColumnLayout layout = _table.Columns;
+        if (layout.Version != _version)
+        {
+            _version = layout.Version;
+            _frozen.InvalidateStrip();
+            _scrolling.InvalidateStrip();
+        }
+
+        float width = constraints.MaxWidth;
+        _viewport = width;
+        _offset = _table.CrossOffset;
+        int frozen = layout.Frozen;
+        float frozenWidth = layout.FrozenWidth;
+        float clipWidth = MathF.Max(0, width - frozenWidth);
+        bool fixedHeight = constraints.HasBoundedHeight && constraints.MinHeight == constraints.MaxHeight;
+        float minHeight = constraints.MinHeight;
+        float maxHeight = constraints.MaxHeight;
+
+        _frozen.SetRange(0, frozen);
+        _scrolling.SetRange(frozen, layout.Count);
+        Size frozenSize = _frozen.Measure(pass, new Constraints(frozenWidth, frozenWidth, minHeight, maxHeight));
+        _clip.Prepare(_offset, pass.RightToLeft);
+        Size clipSize = _clip.Measure(pass, new Constraints(clipWidth, clipWidth, minHeight, maxHeight));
+        float height = fixedHeight ? maxHeight : MathF.Max(minHeight, MathF.Max(frozenSize.Height, clipSize.Height));
+
+        bool rtl = pass.RightToLeft;
+        _frozen.SetPosition(new Point(padding.Left + (rtl ? width - frozenWidth : 0), padding.Top));
+        _clip.SetPosition(new Point(padding.Left + (rtl ? 0 : frozenWidth), padding.Top));
+        return new Size(width, height);
+    }
+}
+
+/// <summary>Clips a line's scrolling strip and moves it across.</summary>
+internal sealed class LineClip : Node
+{
+    private readonly CellStrip _strip;
+    private float _offset;
+    private bool _rtl;
+
+    public LineClip(CellStrip strip)
+    {
+        _strip = strip;
+        ClipsContent = true;
+        AddChild(strip);
+    }
+
+    public void Prepare(float offset, bool rtl)
+    {
+        _offset = offset;
+        _rtl = rtl;
+    }
+
+    /// <summary>Moves the strip for a new offset without laying out: the strip replays, moved, and this repaints.</summary>
+    public void Reposition(float offset)
+    {
+        _offset = offset;
+        Place();
+        InvalidateOwnPaint();
+    }
+
+    /// <inheritdoc/>
+    protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        float width = _strip.RangeWidth;
+        Size size = _strip.Measure(pass, new Constraints(width, width, constraints.MinHeight, constraints.MaxHeight));
+        Size own = new(constraints.MaxWidth, constraints.HasBoundedHeight && constraints.MinHeight == constraints.MaxHeight ? constraints.MaxHeight : size.Height);
+        SetSizeForPlacement(own);
+        Place();
+        return own;
+    }
+
+    private Size _own;
+
+    private void SetSizeForPlacement(Size size) => _own = size;
+
+    private void Place()
+    {
+        float x = _rtl ? _own.Width - _strip.RangeWidth + _offset : -_offset;
+        _strip.SetPosition(new Point(x, 0));
+    }
+}
+
+/// <summary>
+/// The cells of a line for a range of columns, created only for the columns in a window across (rows) or all of them
+/// (the header), placed at their columns' starts relative to the range's start.
+/// </summary>
+internal sealed class CellStrip : Node
+{
+    private readonly TableLine _line;
+    private readonly bool _isFrozen;
+    private readonly List<int> _columns = []; // The columns of the cells, in order, matching the children.
+    private int _first;
+    private int _end;
+    private int _builtFirst = -1;
+    private int _version = -1;
+    private int _builtLast = -2;
+
+    public CellStrip(TableLine line, bool frozen)
+    {
+        _line = line;
+        _isFrozen = frozen;
+    }
+
+    /// <summary>The width of the strip's columns.</summary>
+    public float RangeWidth
+    {
+        get
+        {
+            TableColumnLayout layout = _line.Table.Columns;
+            return layout.StartOf(_end) - layout.StartOf(_first);
+        }
+    }
+
+    public void InvalidateStrip() => InvalidateLayout();
+
+    public void RefreshCells()
+    {
+        ReadOnlySpan<Node> cells = Children;
+        foreach (Node cell in cells)
+            ((TableCell)cell).Refresh();
+    }
+
+    public void SetRange(int first, int end)
+    {
+        if (first != _first || end != _end)
+        {
+            _first = first;
+            _end = end;
+            InvalidateLayout();
+        }
+    }
+
+    public Node? CellAt(int column)
+    {
+        int at = _columns.IndexOf(column);
+        return at >= 0 ? Children[at] : null;
+    }
+
+    /// <summary>Whether a new scroll offset brings columns into the window that have no cells, or takes them out.</summary>
+    public bool NeedsWindow(float offset, float viewport)
+    {
+        if (!_line.Virtualized)
+            return false;
+        float frozenWidth = _line.Table.Columns.FrozenWidth;
+        (int first, int last) = Visible(offset - Overscan, offset + (viewport - frozenWidth) + Overscan);
+        return first != _builtFirst || last != _builtLast;
+    }
+
+    private const float Overscan = TableLine.Overscan;
+
+    /// <summary>The columns of the range that intersect a window in strip coordinates.</summary>
+    private (int First, int Last) Visible(float start, float end)
+    {
+        if (_end <= _first)
+            return (0, -1);
+        if (!_line.Virtualized || _isFrozen)
+            return (_first, _end - 1);
+        TableColumnLayout layout = _line.Table.Columns;
+        float origin = layout.StartOf(_first);
+        int first = Math.Max(_first, layout.ColumnAt(origin + MathF.Max(0, start)));
+        int last = Math.Min(_end - 1, layout.ColumnAt(origin + MathF.Max(0, end - 0.5f))); // Not a column that only touches the end.
+        return (first, last);
+    }
+
+    /// <inheritdoc/>
+    protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        TableColumnLayout layout = _line.Table.Columns;
+
+        // The window comes from the table's scroll position now: the strip may be laid out on its own, as a relayout
+        // boundary, after the list told its line about a new position.
+        float offset = _line.Table.CrossOffset;
+        float viewport = MathF.Max(0, _line.Viewport - layout.FrozenWidth);
+        (int first, int last) = Visible(offset - Overscan, offset + viewport + Overscan);
+        _builtFirst = first;
+        _builtLast = last;
+
+        // Cells outside the window go, except one holding focus; then the missing ones are created in order.
+        Node? focused = Host?.FocusedNode;
+        for (int k = _columns.Count - 1; k >= 0; k--)
+        {
+            int column = _columns[k];
+            bool inRange = column >= _first && column < _end;
+            if ((column >= first && column <= last) || (inRange && focused is not null && Children[k].IsAncestorOrSelf(focused)))
+                continue;
+            Remove(k);
+        }
+
+        for (int column = first; column <= last; column++)
+        {
+            int at = _columns.BinarySearch(column);
+            if (at >= 0)
+                continue;
+            Node cell = _line.CreateCellNode(column);
+            _columns.Insert(~at, column);
+            InsertChild(~at, cell);
+        }
+
+        // After a change of the columns every cell measures again (an Auto or fitted column reads its natural width).
+        ReadOnlySpan<Node> cells = Children;
+        if (layout.Version != _version)
+        {
+            _version = layout.Version;
+            foreach (Node cell in cells)
+                ((TableCell)cell).Refresh();
+        }
+
+        // Measure and place: x from the range's start, mirrored; vertically centred in a line of free height.
+        float width = constraints.MaxWidth;
+        bool fixedHeight = constraints.HasBoundedHeight && constraints.MinHeight == constraints.MaxHeight;
+        float height = fixedHeight ? constraints.MaxHeight : constraints.MinHeight;
+        float origin = layout.StartOf(_first);
+        ReadOnlySpan<Node> children = Children;
+        for (int k = 0; k < _columns.Count; k++)
+        {
+            int column = _columns[k];
+            float w = layout.WidthOf(column);
+            Size size = children[k].Measure(pass, new Constraints(w, w, fixedHeight ? height : 0, fixedHeight ? height : float.PositiveInfinity));
+            if (!fixedHeight)
+                height = MathF.Max(height, size.Height);
+        }
+
+        bool rtl = pass.RightToLeft;
+        for (int k = 0; k < _columns.Count; k++)
+        {
+            int column = _columns[k];
+            float w = layout.WidthOf(column);
+            float x = layout.StartOf(column) - origin;
+            Node child = children[k];
+            float y = fixedHeight ? 0 : (height - child.Size.Height) / 2;
+            child.SetPosition(new Point(rtl ? width - x - w : x, y));
+        }
+
+        return new Size(width, height);
+    }
+
+    private void Remove(int position)
+    {
+        Node cell = Children[position];
+        _columns.RemoveAt(position);
+        RemoveChildAt(position);
+        if (cell is TableCell { CellScope: { } scope })
+            scope.Dispose();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnUnmount()
+    {
+        base.OnUnmount();
+    }
+}
+
+/// <summary>A cell: padding, alignment and clipping around content created in a scope of its own.</summary>
+internal partial class TableCell : Node
+{
+    private readonly TableNode _table;
+    private readonly int _column;
+    private readonly Node _content;
+
+    public TableCell(TableNode table, Scope? owner, int column, Func<Node> create)
+    {
+        _table = table;
+        _column = column;
+        var scope = new Scope(owner ?? table.Host?.RootScope, table);
+        CellScope = scope;
+        Node content;
+        Scope.Activation activation = scope.Enter();
+        try
+        {
+            content = create();
+        }
+        finally
+        {
+            Scope.Exit(activation);
+        }
+
+        if (content.IsFragment)
+        {
+            var wrapper = new StackLayout();
+            wrapper.Add(content);
+            content = wrapper;
+        }
+
+        _content = content;
+        AddChild(content);
+    }
+
+    public Scope? CellScope { get; }
+
+    /// <summary>Has the cell measure its content again at the next layout.</summary>
+    internal void Refresh() => InvalidateLayout();
+
+    public int Column => _column;
+
+    /// <summary>The width the content wants with its padding, as of the last layout.</summary>
+    public float Natural { get; private set; }
+
+    /// <summary>Whether the cell draws the focus visual.</summary>
+    internal bool ShowsFocus { get; set; }
+
+    private protected TableNode Table => _table;
+
+    /// <inheritdoc/>
+    protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        const float pad = TableNode.CellPadding;
+        float width = constraints.MaxWidth;
+        float inner = MathF.Max(0, width - (2 * pad) - ExtraEnd);
+        bool auto = _table.Columns.IsAuto(_column);
+        Align alignment = _table.AlignmentOf(_column);
+        bool fixedHeight = constraints.HasBoundedHeight && constraints.MinHeight == constraints.MaxHeight;
+        float maxHeight = constraints.HasBoundedHeight ? constraints.MaxHeight : float.PositiveInfinity;
+        Size size = _content.IsVisible
+            ? _content.Measure(pass, new Constraints(alignment == Align.Stretch && !auto ? inner : 0, auto ? float.PositiveInfinity : inner, 0, maxHeight))
+            : default;
+        Natural = size.Width + (2 * pad) + ExtraEnd;
+        _table.ReportNatural(_column, Natural);
+
+        float height = fixedHeight ? constraints.MaxHeight : MathF.Max(constraints.MinHeight, size.Height);
+        float x = alignment switch
+        {
+            Align.Center => (inner - size.Width) / 2,
+            Align.End => inner - size.Width,
+            _ => 0,
+        };
+        x = MathF.Max(0, x) + pad;
+        if (pass.RightToLeft)
+            x = width - x - size.Width;
+
+        // Clipped only when the content does not fit: a clip per cell would cost a clip entry per cell in every frame.
+        ClipsContent = size.Width > inner + 0.01f || size.Height > height + 0.01f;
+        _content.SetPosition(new Point(x, (height - size.Height) / 2));
+        return new Size(width, height);
+    }
+
+    /// <summary>Space kept free at the end for something the cell draws there itself (the header's sort indicator).</summary>
+    private protected virtual float ExtraEnd => 0;
+
+    /// <summary>Whether the cell draws the vertical grid line at its end edge (body cells; WinUI's header never shows its <c>PART_GridLine</c>).</summary>
+    private protected virtual bool DrawsGridLine => true;
+
+    /// <inheritdoc/>
+    protected override void PaintContent(PaintContext context)
+    {
+        Theme theme = Host!.PaintEnvironment.Theme;
+
+        // WinUI's default GridLinesVisibility is All: each body cell has a 1 px trailing border (TableViewRow's
+        // RefreshGridLines, s_verticalThickness 0,0,1,0), left out on the last column when it meets the table's edge.
+        TableColumnLayout layout = _table.Columns;
+        if (DrawsGridLine && (_column < layout.Count - 1 || layout.Total < _table.Size.Width - 2.5f))
+        {
+            float x = IsRightToLeft ? 0 : Size.Width - 1;
+            context.FillRect(new Rect(x, 0, 1, Size.Height), theme.Get(TableStyles.Divider));
+        }
+
+        if (!ShowsFocus)
+            return;
+
+        // The system focus visual at the cell's bounds (TableViewFocusVisualMargin 0): 2 px of the outer colour around
+        // 1 px of the inner one, rounded 4 px.
+        Color outer = theme.Get(ThemeColors.FocusOuter);
+        Color inner = theme.Get(ThemeColors.FocusInner);
+        var bounds = new Rect(0, 0, Size.Width, Size.Height);
+        context.FillQuad(bounds, default, outer, new Edges(2, 2, 2, 2), new CornerRadii(4));
+        context.FillQuad(new Rect(2, 2, MathF.Max(0, Size.Width - 4), MathF.Max(0, Size.Height - 4)), default, inner, new Edges(1, 1, 1, 1), new CornerRadii(2));
+    }
+}
+
+/// <summary>A data row of a table.</summary>
+internal sealed class TableRowNode : TableLine, ISlottedAnimator
+{
+    private static readonly Motion SelectionFadeIn = Motion.Milliseconds(83); // Source: TableView.xaml, Selected visual state storyboard (83 ms linear).
+
+    private readonly object _row;
+    private bool _selected;
+    private bool _hasSelectionState;
+    private Track _selectionFade;
+    private int _clockSlot = -1;
+    private AnimationClock? _clock;
+    private int _focusColumn = -1;
+    private float _clipHeight = float.PositiveInfinity;
+    private bool _suppressBottomLine;
+    private bool _viewportClipped;
+    private bool _viewportHidden;
+
+    public TableRowNode(TableNode table, object row)
+        : base(table)
+    {
+        _row = row;
+        Interaction.Tracker = new RowPress(this);
+        Interaction.Semantics = new TableRowSemantics(this);
+        this.Style(() => table.IsRowSelected(row) ? TableStyles.RowSelected : TableStyles.Row);
+        Binding<bool>.Start(this, () => table.IsRowSelected(row), static (n, v) => ((TableRowNode)n).SetSelected(v));
+        Binding<int>.Start(this, () => table.FocusedColumnOf(row), static (n, v) => ((TableRowNode)n).SetFocusColumn(v));
+    }
+
+    internal object Item => _row;
+
+    internal bool IsSelected => _selected;
+
+    internal float SelectionIndicatorOpacity => _selectionFade.Value.X;
+
+    internal bool SuppressesBottomGridLine => _suppressBottomLine;
+
+    internal override bool Virtualized => true;
+
+    int ISlottedAnimator.ClockSlot
+    {
+        get => _clockSlot;
+        set => _clockSlot = value;
+    }
+
+    internal override Node CreateCellNode(int column)
+    {
+        var cell = new TableCell(_table, OwnerScope, column, () => _table.CreateCell(_row, column));
+        cell.ShowsFocus = column == _focusColumn;
+        return cell;
+    }
+
+    private void SetSelected(bool selected)
+    {
+        if (!_hasSelectionState)
+        {
+            _hasSelectionState = true;
+            _selected = selected;
+            _selectionFade.Value = selected ? Vector4.One : Vector4.Zero;
+            return;
+        }
+
+        if (selected == _selected)
+            return;
+        _selected = selected;
+        if (selected && Host is { IsShowing: true } host && !host.Clock.ReducesMotion)
+        {
+            _selectionFade.StartTween(_selectionFade.Value, Vector4.One, SelectionFadeIn);
+            _clock = host.Clock;
+            host.Clock.Add(this);
+        }
+        else
+        {
+            _clock?.Remove(this);
+            _clock = null;
+            _selectionFade.Stop();
+            _selectionFade.Value = selected ? Vector4.One : Vector4.Zero;
+        }
+
+        InvalidateOwnPaint();
+    }
+
+    bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
+    {
+        bool running = _selectionFade.Advance(now, reduceMotion);
+        InvalidateOwnPaint();
+        if (!running)
+            _clock = null;
+        return running;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnUnmount()
+    {
+        _clock?.Remove(this);
+        _clock = null;
+        _selectionFade.Stop();
+        _selectionFade.Value = _selected ? Vector4.One : Vector4.Zero;
+        base.OnUnmount();
+    }
+
+    private void SetFocusColumn(int column)
+    {
+        if (column == _focusColumn)
+            return;
+        Mark(_focusColumn, false);
+        _focusColumn = column;
+        Mark(column, true);
+    }
+
+    private void Mark(int column, bool focused)
+    {
+        if (column >= 0 && CellAt(column) is TableCell cell)
+        {
+            cell.ShowsFocus = focused;
+            cell.InvalidateOwnPaint();
+        }
+    }
+
+    internal void UpdateViewportClip(float clipViewportHeight, float bottomEdge)
+    {
+        float clip = !float.IsFinite(clipViewportHeight) || Position.Y + Size.Height <= clipViewportHeight + 0.001f
+            ? float.PositiveInfinity
+            : MathF.Max(0, clipViewportHeight - Position.Y);
+        bool suppress = float.IsFinite(bottomEdge) && _table.IsLastRow(_row) && Position.Y + Size.Height >= bottomEdge - 0.5f;
+        if (clip == _clipHeight && suppress == _suppressBottomLine)
+            return;
+        _clipHeight = clip;
+        _suppressBottomLine = suppress;
+        InvalidateOwnPaint();
+    }
+
+    /// <inheritdoc/>
+    protected internal override Node? HitTestChildren(float lx, float ly) =>
+        float.IsPositiveInfinity(_clipHeight)
+            ? base.HitTestChildren(lx, ly)
+            : (_clipHeight > 0 && ly >= 0 && ly < _clipHeight ? base.HitTestChildren(lx, ly) : null);
+
+    /// <inheritdoc/>
+    protected internal override bool HitsContent(float x, float y) =>
+        y < _clipHeight;
+
+    /// <inheritdoc/>
+    protected override void PaintContent(PaintContext context)
+    {
+        _viewportClipped = false;
+        _viewportHidden = false;
+        if (_clipHeight <= 0)
+        {
+            _viewportHidden = true;
+            return;
+        }
+
+        if (_clipHeight < Size.Height)
+        {
+            if (!context.PushClip(new Rect(0, 0, Size.Width, _clipHeight), default))
+            {
+                _viewportHidden = true;
+                return;
+            }
+
+            _viewportClipped = true;
+        }
+
+        Theme theme = Host!.PaintEnvironment.Theme;
+        Size size = Size;
+
+        // The grid line under the row (BorderThickness 0,0,0,1, TabularSurfaceGridLineBrush), left out on the last
+        // row where it meets the table's bottom edge (TableView's SetTerminalGridLineSuppression).
+        if (!_suppressBottomLine)
+            context.FillRect(new Rect(0, size.Height - 1, size.Width, 1), theme.Get(TableStyles.Divider));
+
+        // WinUI's TableViewRow: a backplate (PART_RootBorder) inset by TableViewSelectionIndicatorMargin (3,2,3,2) inside
+        // the row above its grid line, rounded ControlCornerRadius, with the selection indicator as a 1 px outline of
+        // the same shape (PART_SelectionIndicator).
+        bool disabled = !IsEffectivelyEnabled;
+        bool pressed = !disabled && InteractionState is { IsPressed: true };
+        bool hovered = !disabled && InteractionState is { IsHovered: true };
+        StateTokens fill = _selected ? TableStyles.RowBackgroundSelected : TableStyles.RowBackground;
+        StateTokens outline = _selected ? TableStyles.SelectionOutline : TableStyles.RowOutline;
+        ColorToken Pick(StateTokens t) => disabled ? t.Disabled : pressed ? t.Pressed : hovered ? t.Hover : t.Rest;
+        var plate = new Rect(3, 2, MathF.Max(0, size.Width - 6), MathF.Max(0, size.Height - 1 - 4));
+        Color stroke = theme.Get(Pick(outline));
+        if (_selected)
+            stroke = stroke.Faded(_selectionFade.Value.X);
+        context.FillQuad(plate, theme.Get(Pick(fill)), stroke, stroke.A == 0 ? default : new Edges(1, 1, 1, 1), new CornerRadii(theme.Get(ThemeMetrics.CornerRadius)));
+    }
+
+    /// <inheritdoc/>
+    protected internal override void PaintChildren(PaintContext context)
+    {
+        if (_viewportHidden)
+        {
+            _viewportHidden = false;
+            return;
+        }
+
+        try
+        {
+            base.PaintChildren(context);
+        }
+        finally
+        {
+            if (_viewportClipped)
+            {
+                _viewportClipped = false;
+                context.PopClip();
+            }
+        }
+    }
+
+    /// <summary>Selects on release, as WinUI's list items do, with the press's modifiers and click count.</summary>
+    private sealed class RowPress(TableRowNode row) : IPointerTracker
+    {
+        private KeyModifiers _modifiers;
+        private int _clicks;
+        private float _x;
+
+        public void PointerPressed(Point position)
+        {
+        }
+
+        public void PointerPressed(in PointerEvent pointerEvent)
+        {
+            _modifiers = pointerEvent.Modifiers;
+            _clicks = pointerEvent.ClickCount;
+            _x = PointerTracking.ToLocal(row, pointerEvent.Position).X;
+        }
+
+        public void PointerMoved(Point position)
+        {
+        }
+
+        public bool PointerReleased(Point position)
+        {
+            Point local = PointerTracking.ToLocal(row, position);
+            if (local.X < 0 || local.Y < 0 || local.X >= row.Size.Width || local.Y >= MathF.Min(row.Size.Height, row._clipHeight))
+                return false;
+            row.Table.OnRowPressed(row._row, row.ColumnAt(_x), _modifiers, _clicks);
+            return false;
+        }
+
+        public void PointerCancelled()
+        {
+        }
+    }
+
+    /// <summary>The column under a point at local x.</summary>
+    internal int ColumnAt(float x)
+    {
+        TableColumnLayout layout = _table.Columns;
+        float start = IsRightToLeft ? Size.Width - x : x;
+        if (start < layout.FrozenWidth)
+            return layout.ColumnAt(start);
+        return layout.ColumnAt(start + _table.CrossOffset);
+    }
+}
+
+/// <summary>
+/// The header row of a table. Its resize grips are its own children, after the cells, so that each lies over its
+/// column's end edge above the cell; it lays them out again whenever the table scrolls across.
+/// </summary>
+internal sealed class TableHeaderRow : TableLine
+{
+    private readonly ResizeGrip?[] _grips;
+
+    public TableHeaderRow(TableNode table)
+        : base(table)
+    {
+        _grips = new ResizeGrip?[table.ColumnCount];
+        for (int column = 0; column < _grips.Length; column++)
+        {
+            if (!table.IsResizable(column))
+                continue;
+            var grip = new ResizeGrip(table, column);
+            _grips[column] = grip;
+            AddChild(grip);
+        }
+    }
+
+    internal ResizeGrip? GripOf(int column) => _grips[column];
+
+    public override void OnCrossWindow(float offset, float viewport)
+    {
+        bool moved = offset != _gripOffset || viewport != _gripViewport;
+        base.OnCrossWindow(offset, viewport);
+        if (!moved)
+            return;
+        _gripOffset = offset;
+        _gripViewport = viewport;
+        InvalidateLayout(); // The grips move with the columns.
+    }
+
+    private float _gripOffset = float.NaN;
+    private float _gripViewport = float.NaN;
+
+    /// <inheritdoc/>
+    protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        Size size = base.MeasureContent(pass, constraints, padding);
+        TableColumnLayout layout = _table.Columns;
+        float offset = _table.CrossOffset;
+        float frozen = layout.FrozenWidth;
+        bool rtl = pass.RightToLeft;
+        const float width = ResizeGrip.Width;
+        for (int column = 0; column < _grips.Length; column++)
+        {
+            if (_grips[column] is not { } grip)
+                continue;
+            float end = layout.StartOf(column + 1) - (column < layout.Frozen ? 0 : offset);
+            // WinUI right-aligns the gripper inside the header cell (gripperVisual.HorizontalAlignment Right).
+            bool shown = column < layout.Frozen || (end > frozen + width && end < size.Width + 0.5f);
+            float x = shown ? end - width : -10_000;
+            grip.Measure(pass, Constraints.Tight(new Size(width, size.Height)));
+            grip.SetPosition(new Point(padding.Left + (rtl ? size.Width - x - width : x), padding.Top));
+        }
+
+        return size;
+    }
+
+    internal override bool Virtualized => false;
+
+    internal override Node CreateCellNode(int column) => new TableHeaderCell(_table, OwnerScope, column);
+
+    /// <summary>The table's focus state changed: it is told through the follower link.</summary>
+    protected internal override void OnStateSourceChanged() => _table.OnFocusStateChanged();
+
+    /// <inheritdoc/>
+    protected override void PaintContent(PaintContext context)
+    {
+        Theme theme = Host!.PaintEnvironment.Theme;
+        context.FillRect(new Rect(0, Size.Height - 1, Size.Width, 1), theme.Get(TableStyles.Divider));
+    }
+}
+
+/// <summary>
+/// A header cell: the column's header text, the sort indicator at its end and, with several sort columns, the
+/// column's place in the sort; a click sorts. Its resize grip lies over its end edge.
+/// </summary>
+internal sealed class TableHeaderCell : TableCell
+{
+    /// <summary>The sort indicator's size: WinUI's <c>SortIndicatorSize</c> and <c>SortIndicatorGlyphSize</c>, 16.</summary>
+    internal const float GlyphSize = 16;
+
+    /// <summary>The space before the sort indicator: <c>PART_SortIndicatorHost</c>'s padding 4,0,0,0.</summary>
+    internal const float GlyphGap = 4;
+
+    private readonly IconNode _glyph;
+    private readonly TextNode _priority;
+    private int _state = -1;
+    private bool _focused;
+
+    public TableHeaderCell(TableNode table, Scope? owner, int column)
+        : base(table, owner, column, () => UI.Text(table.HeaderOf(column)))
+    {
+        _glyph = UI.Icon(Glyphs.SortAscending);
+        _glyph.Width(GlyphSize).Height(GlyphSize).Color(TableStyles.HeaderGlyph);
+        _glyph.IsVisible = false;
+        _priority = UI.Text("");
+        _priority.TextStyle(ThemeTextStyles.Small).Color(TableStyles.HeaderGlyph);
+        _priority.IsVisible = false;
+        AddChild(_glyph);
+        AddChild(_priority);
+        ClipsContent = false;
+
+        this.Style(table.IsSortable(column) ? TableStyles.HeaderSortable : TableStyles.Header);
+        Interaction.Semantics = new TableColumnHeaderSemantics(table, column);
+        // A secondary click or a long press asks for the column's menu (the keys are the table's: OnKey).
+        this.OnContextRequested(e =>
+        {
+            if (e.Source != ContextRequestSource.Keyboard && table.OnHeaderMenu(column, this, byKeyboard: false))
+                e.Handled = true;
+        });
+        if (table.IsSortable(column))
+            Interaction.Tracker = new HeaderPress(this);
+
+        Binding<int>.Start(this, () => Encode(table.SortStateOf(column)), static (n, v) => ((TableHeaderCell)n).SetSortState(v));
+        Binding<bool>.Start(this, () => table.FocusedHeaderColumn == column, static (n, v) => ((TableHeaderCell)n).SetFocused(v));
+    }
+
+    private static int Encode((int Position, bool Descending, int Count) s) =>
+        s.Position < 0 ? -1 : (s.Position << 2) | (s.Descending ? 2 : 0) | (s.Count > 1 ? 1 : 0);
+
+    /// <summary>The sort state shown: -1 unsorted, else position × 4 + 2 if descending + 1 if several columns sort.</summary>
+    internal int SortState => _state;
+
+    private void SetSortState(int state)
+    {
+        if (state == _state)
+            return;
+        _state = state;
+        _glyph.IsVisible = state >= 0;
+        if (state >= 0)
+            _glyph.IconPath = (state & 2) != 0 ? Glyphs.SortDescending : Glyphs.SortAscending;
+        bool several = state >= 0 && (state & 1) != 0;
+        _priority.IsVisible = several;
+        if (several)
+            _priority.Content = ((state >> 2) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        InvalidateLayout();
+    }
+
+    private void SetFocused(bool focused)
+    {
+        if (focused == _focused)
+            return;
+        _focused = focused;
+        ShowsFocus = focused;
+        InvalidateOwnPaint();
+    }
+
+    private protected override bool DrawsGridLine => false;
+
+    private protected override float ExtraEnd =>
+        _state < 0 ? 0 : GlyphGap + GlyphSize + (_priority.IsVisible ? _priority.Size.Width + 2 : 0);
+
+    /// <inheritdoc/>
+    protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        // WinUI's TableViewHeaderLeftCornerRadius / Middle / Right (ControlCornerRadius, 4): round the top-start corner
+        // of the first column and the top-end corner of the last column when the columns reach the table's end edge.
+        float r = Host is not null ? ThemeAt().Get(ThemeMetrics.CornerRadius) : 4f; // Source: TableView_themeresources.xaml, TableViewHeaderLeftCornerRadius (ControlCornerRadius, 4).
+        TableColumnLayout layout = Table.Columns;
+        bool isFirst = Column == 0;
+        bool isLastFull = Column == layout.Count - 1 && Table.HeaderReachesEndEdge;
+        float topLeft = pass.RightToLeft ? (isLastFull ? r : 0) : (isFirst ? r : 0);
+        float topRight = pass.RightToLeft ? (isFirst ? r : 0) : (isLastFull ? r : 0);
+        var radii = new CornerRadii(topLeft, topRight, 0, 0);
+        if (CornerRadii != radii)
+            CornerRadii = radii;
+
+        // The text first (it is the base class's content). WinUI's PART_SortIndicatorHost is end-aligned inside the
+        // header's padding, centred vertically; the sort priority (Fuju's multi-column sort) goes just before it.
+        Size priority = _priority.IsVisible ? _priority.Measure(pass, Constraints.Loose(new Size(float.PositiveInfinity, constraints.MaxHeight))) : default;
+        Size own = base.MeasureContent(pass, constraints, padding);
+        bool rtl = pass.RightToLeft;
+        float at = TableNode.CellPadding + GlyphSize; // From the end edge to the indicator's start.
+        if (_glyph.IsVisible)
+        {
+            _glyph.Measure(pass, Constraints.Tight(new Size(GlyphSize, GlyphSize)));
+            _glyph.SetPosition(new Point(rtl ? at - GlyphSize : own.Width - at, (own.Height - GlyphSize) / 2));
+        }
+
+        if (_priority.IsVisible)
+        {
+            float end = at + 2 + priority.Width; // Ours: 2 px before the indicator.
+            _priority.SetPosition(new Point(rtl ? end - priority.Width : own.Width - end, (own.Height - priority.Height) / 2));
+        }
+
+        return own;
+    }
+
+    private sealed class HeaderPress(TableHeaderCell cell) : IPointerTracker
+    {
+        private KeyModifiers _modifiers;
+
+        public void PointerPressed(Point position)
+        {
+        }
+
+        public void PointerPressed(in PointerEvent pointerEvent) => _modifiers = pointerEvent.Modifiers;
+
+        public void PointerMoved(Point position)
+        {
+        }
+
+        public bool PointerReleased(Point position)
+        {
+            Point local = PointerTracking.ToLocal(cell, position);
+            if (local.X >= 0 && local.Y >= 0 && local.X < cell.Size.Width && local.Y < cell.Size.Height)
+                cell.Table.OnHeaderClicked(cell.Column, _modifiers);
+            return false;
+        }
+
+        public void PointerCancelled()
+        {
+        }
+    }
+}
+
+/// <summary>
+/// WinUI's <c>ResizeGripper</c> in a header cell: 8 px (<c>TableViewResizeGripperWidth</c>) at the cell's end edge, which
+/// resizes the column when dragged and fits it when double-clicked (<c>TableView::AutoFitColumn</c>); its 1 px separator
+/// at its end edge (<c>ResizeGripperSeparatorThickness</c> 0,0,1,0) shows only while it is pressed (the <c>Normal</c>,
+/// <c>PointerOver</c> and <c>Disabled</c> states clear the brush).
+/// </summary>
+internal sealed class ResizeGrip : Node, IPointerTracker
+{
+    internal const float Width = 8;
+
+    private readonly TableNode _table;
+    private readonly int _column;
+    private float _startX;
+    private float _startWidth;
+    private bool _dragging;
+
+    public ResizeGrip(TableNode table, int column)
+    {
+        _table = table;
+        _column = column;
+        this.Cursor(CursorShape.ResizeColumn);
+    }
+
+    /// <inheritdoc/>
+    protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => constraints.Min;
+
+    public bool TracksPointer => IsEffectivelyEnabled; // A disabled table does not resize.
+
+    public void PointerPressed(Point position)
+    {
+    }
+
+    public void PointerPressed(in PointerEvent pointerEvent)
+    {
+        if (pointerEvent.ClickCount == 2)
+        {
+            _dragging = false;
+            _table.FitColumn(_column);
+            return;
+        }
+
+        _dragging = true;
+        _startX = pointerEvent.Position.X;
+        _startWidth = _table.Columns.WidthOf(_column);
+        InvalidateOwnPaint();
+    }
+
+    public void PointerMoved(Point position)
+    {
+        if (!_dragging)
+            return;
+        float moved = position.X - _startX;
+        if (IsRightToLeft)
+            moved = -moved;
+        _table.SetColumnWidth(_column, _startWidth + moved);
+    }
+
+    public bool PointerReleased(Point position)
+    {
+        bool was = _dragging;
+        PointerMoved(position);
+        _dragging = false;
+        InvalidateOwnPaint();
+        return was;
+    }
+
+    public void PointerCancelled()
+    {
+        if (_dragging)
+            _table.SetColumnWidth(_column, _startWidth);
+        _dragging = false;
+        InvalidateOwnPaint();
+    }
+
+    /// <inheritdoc/>
+    protected override void PaintContent(PaintContext context)
+    {
+        if (!_dragging)
+            return;
+        Color line = Host!.PaintEnvironment.Theme.Get(TableStyles.ResizeLine);
+        context.FillRect(new Rect(IsRightToLeft ? 0 : Size.Width - 1, 0, 1, Size.Height), line);
+    }
+}

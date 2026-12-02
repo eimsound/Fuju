@@ -1,0 +1,94 @@
+using Fuju;
+using static Fuju.UI;
+
+namespace ControlsOverlays;
+
+// snippet: flyout
+public sealed partial class Toolbar : Component
+{
+    [State] public partial bool ShowHidden { get; set; }
+
+    protected override Node Build() =>
+        Row(
+            Button("View").Flyout(() =>
+                Checkbox("Show hidden files", () => ShowHidden, v => ShowHidden = v), FlyoutPlacement.Bottom),
+            Button("Refresh", Refresh)
+        ).Gap(8);
+
+    public int Refreshes { get; private set; }
+
+    private void Refresh() => Refreshes++;
+}
+// endsnippet: flyout
+
+// snippet: combobox
+public sealed partial class FruitPicker : Component
+{
+    [State] public partial string? Fruit { get; set; }
+
+    protected override Node Build() =>
+        ComboBox(() => Fruit, v => Fruit = v, ["Apple", "Banana", "Cherry"], placeholder: "Pick a fruit");
+}
+// endsnippet: combobox
+
+// snippet: menus
+public sealed partial class Editor : Component
+{
+    [State] public partial bool WordWrap { get; set; }
+    [State] public partial int Zoom { get; set; } = 100;
+    [State] public partial int Deleted { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            Button("Edit").MenuFlyout(
+                MenuItem("Copy", Copy, accelerator: "Ctrl+C"),
+                MenuSeparator(),
+                ToggleMenuItem("Word wrap", () => WordWrap, v => WordWrap = v),
+                SubMenu("Zoom",
+                    RadioMenuItem("100 %", () => Zoom == 100, () => Zoom = 100),
+                    RadioMenuItem("200 %", () => Zoom == 200, () => Zoom = 200))),
+            Text("A line of the document").ContextMenu(
+                MenuItem("Delete line", () => Deleted++))
+        ).Gap(8);
+
+    private static void Copy() { }
+}
+// endsnippet: menus
+
+// snippet: native-context-menu
+public sealed partial class Track : Component
+{
+    [State] public partial int Removed { get; set; }
+    [State] public partial bool Repeat { get; set; }
+
+    protected override Node Build() =>
+        Text("Track 1").NativeContextMenu(
+            MenuItem("Remove", () => Removed++, accelerator: "Ctrl+Delete"),
+            MenuSeparator(),
+            ToggleMenuItem("Repeat", () => Repeat, v => Repeat = v));
+}
+// endsnippet: native-context-menu
+
+// snippet: popup
+public sealed partial class Suggestions : Component
+{
+    [State] public partial bool IsOpen { get; set; }
+
+    protected override Node Build()
+    {
+        Node button = Button("Suggest", () => IsOpen = true);
+        return Column(
+            button,
+            ShowPopup(() => IsOpen,
+                () => Column(Text("apple"), Text("apricot")).Style(FlyoutStyles.Presenter).Padding(8),
+                new PopupOptions
+                {
+                    Anchor = button,
+                    Direction = PopupDirection.Below,
+                    Gap = 4,
+                    Margin = FlyoutStyles.SurfaceMargin, // Room for the shadow.
+                    Dismissed = () => IsOpen = false,
+                }));
+    }
+}
+// endsnippet: popup

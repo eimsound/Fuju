@@ -1,0 +1,280 @@
+# Contributing to Fuju
+
+This page is for someone about to change Fuju itself. It covers what each system needs, how to build and test
+on macOS, Windows and Linux, how to add a control or a renderer primitive,
+the commit style, and which of the project's rules a tool checks and which only reviewers do. The design every change
+must follow is the [architecture document](architecture.md). The diagnostics of the analyzers are in
+[diagnostics.md](diagnostics.md).
+
+Contributions are accepted under the Apache License 2.0. As section 5 of the licence says, anything you submit for
+inclusion is licensed under its terms, without additional terms or conditions. Source files carry no licence header;
+the licence covers the whole repository.
+
+The repository has no continuous-integration configuration and no git hooks. Every check below runs only when
+someone runs it, so run the ones your change touches before you hand it in.
+
+## Prerequisites
+
+### macOS
+
+- **System.** macOS 27 on Apple silicon. Only the current release of each system is supported.
+- **.NET.** The .NET 11 SDK: `global.json` pins 11.0.100 with `latestFeature` roll-forward and the
+  Microsoft.Testing.Platform runner, which is why tests run with `dotnet test --project <path>`.
+- **Xcode with its Metal toolchain**, for `Fuju.Apple`: `xcodebuild -downloadComponent MetalToolchain` (see "The Metal
+  toolchain" below).
+- **Rust through rustup**, for the native library. `native/rust-toolchain.toml` pins the release (1.100.1) and lists
+  the targets. `native/build.sh` stops with the `rustup target add` command when a target is missing.
+
+### Windows
+
+A Windows 11 machine with:
+- the .NET 11 SDK;
+- the Visual Studio C++ build tools (found with `vswhere`; MSVC compiles the ABI probe and the instruction-set message,
+  and Native AOT links with it);
+- the Windows SDK 10.0.26100 (`fxc` compiles the HLSL at build time).
+
+## Building
+
+### The three solutions
+
+Each solution contains only what can be built on its system:
+
+| Solution | Where | Contents |
+|---|---|---|
+| `Fuju.slnx` | macOS | The core, `Fuju.Apple`, the generators, `Fuju.Testing`, `Fuju.Icons.Fluent`, `Fuju.Sdk`, `Fuju.Templates`, `Fuju.Native`, the samples (`Counter`, `Tour`), and every test project that runs on macOS |
+| `Fuju.Windows.slnx` | Windows | The core, `Fuju.Windows`, the same shared projects and tests, `Fuju.Windows.Tests`. Nothing in it needs macOS |
+| `Fuju.Linux.slnx` | Linux | The core, `Fuju.Linux`, the same shared projects, the samples `Counter` and `Tour`, `Fuju.Linux.Tests`, `Fuju.Native.Tests` |
+
+All build output goes to `artifacts/` (`UseArtifactsOutput`). Published executables land in
+`artifacts/publish/<project>/release_<rid>/`.
+
+### The native library
+
+Fuju's Rust dependencies are built into one static library per target by `native/build.sh` (`native/README.md`
+documents the components, the pinned sources and the build profile). `native/out/` is not tracked by git, so **a fresh
+checkout has none**.
+
+- **What needs it.** Every project that imports a platform's build file (the samples, the platform test suites) stops with the build command when the library is missing. On macOS and Windows that holds
+  while accessibility is on, which is the default (`FujuNativeRequired`, set in `src/Fuju/build/Fuju.targets`); on
+  Linux always. `tests/Fuju.Tests` does not need it.
+- **Building it.** Build the library for each target you need:
+
+```sh
+sh native/build.sh aarch64-apple-darwin          # macOS; result in native/out/aarch64-apple-darwin/
+sh native/build.sh aarch64-unknown-linux-gnu     # Linux arm64
+sh native/build.sh x86_64-unknown-linux-gnu      # Linux x64
+sh native/build.sh x86_64-pc-windows-msvc        # Windows
+sh native/tests/run.sh aarch64-apple-darwin      # link a C program against it and call every component
+```
+
+- **The `-notext` variant** (SVG without `<text>`, used with `FujuSvgText=false`) is a second build:
+  `sh native/build.sh <target> notext`, into `native/out/variants/<target>-notext/`. The build error names the command for the target that is missing.
+- **The x64 baseline.** Both x64 targets are compiled for x86-64-v3 (AVX2). Packing `Fuju.Native.win-x64` or
+  `Fuju.Native.linux-x64` refuses a library whose manifest does not say so; rebuild an older copy.
+
+### The Metal toolchain
+
+`Fuju.Apple` compiles its Metal shaders at build time (`src/Fuju.Apple/Metal/Shaders.targets`). It builds only on
+macOS with Xcode selected (`xcode-select`) and the Metal Toolchain component installed. The build checks for `metal`
+and `metallib` and stops with this instruction if either is missing:
+
+```sh
+xcodebuild -downloadComponent MetalToolchain
+```
+
+## Testing
+
+Tests are MSTest. Every test project except the generators' runs both under the JIT (`dotnet test`) and inside a
+Native AOT executable, which is the form that ships. A change is not tested until both pass on every system it
+touches.
+
+### On macOS
+
+```sh
+dotnet test --solution Fuju.slnx                      # every test project, several at once: under a minute
+dotnet test --project tests/Fuju.Apple.Tests          # one project (this one opens small windows that do not take the focus)
+dotnet run --project samples/Counter
+dotnet publish samples/Counter -c Release -r osx-arm64
+```
+
+`tests/Fuju.Native.Tests` needs `native/out/aarch64-apple-darwin`; `tests/Fuju.Docs.Tests` is described under "The
+documentation examples".
+
+The Native AOT test executable is the same project, published and then run:
+
+```sh
+dotnet publish tests/Fuju.Tests -c Release -r osx-arm64
+artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
+artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests --filter "FullyQualifiedName~DirectionTests"
+```
+
+**Run it from inside the repository**, where the publish put it; do not copy it elsewhere:
+- `Fuju.Tests` reads its data (the Unicode conformance files and the PNG corpora) from `data/` next to the executable,
+  which the publish copies there.
+- Other suites find the repository by walking up from the executable to `Fuju.slnx`: the documentation examples and
+  the packaging tests.
+
+### On Windows
+
+On Windows, with the prerequisites above, the solution is `Fuju.Windows.slnx`:
+
+```sh
+dotnet test --solution Fuju.Windows.slnx
+dotnet publish samples/Counter -c Release -r win-x64
+```
+
+`tests/Fuju.Windows.Tests` compiles a probe with MSVC that checks the hand-written bindings against the SDK headers.
+`-p:FujuSkipAbiProbe=true` builds without MSVC, and that test is then inconclusive.
+
+### On Linux
+
+The solution is `Fuju.Linux.slnx`. The native library must have been built for the target first (see "The native
+library").
+
+- **What a published executable needs.** The glibc it was published with, or later, and the system's Wayland or X11 libraries, which it
+  opens at run time. `FUJU_LINUX_BACKEND=wayland|x11` forces the window system.
+
+### The documentation examples
+
+Every code block of a guide page under `docs/guide/` is a region of a source file, mostly in `tests/Fuju.Docs.Tests`.
+A page names a region with `<!-- snippet: path#name -->` … `<!-- endsnippet -->`, and the source marks it with
+`// snippet: name` … `// endsnippet: name` (the shared extraction and formatting rules are in
+`samples/Gallery/Gallery.Generators/CodeSnippets.cs`, used by both the gallery generator and
+`tests/Fuju.Docs.Tests/Snippets/SnippetSync.cs`). The build compiles the examples, and the tests run them through
+Fuju.Testing, so they need no window.
+
+```sh
+sh tools/docs/snippets.sh            # copy every region into the pages that name it (FUJU_UPDATE_SNIPPETS=1)
+sh tools/docs/snippets.sh --check    # fail, naming each page, if a block differs from its source
+dotnet test --project tests/Fuju.Docs.Tests   # everything: the snippet check and the examples themselves
+```
+
+Both forms of `snippets.sh` run only `SnippetTests.EveryPageMatchesItsSources`. Edit the source, never the block in
+the page.
+
+### Packaging and the end-to-end scripts
+
+`tests/Fuju.Packaging.Tests` evaluates the build files with MSBuild. It checks the platform rule, the SDK's
+references, what is packable, the versions, the publish defaults and the testing switch, the x64 baseline, the
+Windows manifest, the template, the licence and notices, and who may see the core's internals. It runs on every
+system.
+
+The scripts in `tools/delivery/` pack everything, create an application from the template outside the repository and
+build, test, publish, package and launch it. Run them when you change build files, packages, the template or
+packaging:
+
+```sh
+sh tools/delivery/e2e-macos.sh [--keep]
+powershell -NoProfile -File tools\delivery\e2e-windows.ps1 [-Keep]
+sh tools/delivery/e2e-linux.sh [--keep]
+```
+
+[delivery.md](architecture/delivery.md#the-end-to-end-scripts) says what each one checks.
+
+## Adding a control
+
+A control is composed from basic nodes, styles and behaviour modifiers; there is no template mechanism. How
+controls are built, and where their design values come from, is in [the styling document](architecture/styling.md#controls).
+In short:
+
+- **Write it** in `src/Fuju.Fluent/Controls/` if it is a Fluent control, or in `src/Fuju/Controls/` if every design
+  needs it, drawn with the core's tokens and the design's presenters. Take measurements, colours and motion from the
+  theme's tokens, whose sources are recorded in `src/Fuju.Fluent/Theming/FluentTokens.md`.
+- **Source every value you write yourself.** A duration, easing or colour written in a control must have a comment
+  `Source:` (where it was read) or `Ours:` (why no source applies), or FUJU0400 reports it.
+- **Test it** in `tests/Fuju.Tests/Controls/`:
+  - its behaviour;
+  - that a replayed frame equals a full repaint (`ControlTestSupport.AssertSameAsFullRepaint`);
+  - mirrored (right-to-left) layout;
+  - that hover, press and animation frames allocate nothing.
+  - Its colours as the tokens of each state, checked on the scene it draws (`Quad.Background`, `Quad.BorderColor`), not
+    on read-back pixels.
+  - A test on each platform's renderer only where it compares one drawing with another (mirrored with flipped, replayed
+    with fresh): shared source in `tests/Shared/ControlPixels/`, which the Apple, Windows and Linux suites compile. Do
+    not compare read-back pixels with colours worked out from how the control is assumed to draw, nor a rasterisation
+    with another implementation's (resvg) to within some levels: those measure differences in antialiasing, blur and
+    compositing rather than defects, and break whenever a look is adjusted.
+- **Document it** on its guide page under `docs/guide/controls/`, with the example as a snippet.
+
+## Adding a renderer primitive
+
+The scene, its primitives and the renderers' contract are in [the graphics document](architecture/graphics.md). A new
+primitive kind, or a change to an existing one, touches every renderer at once:
+
+- **Define the layout.**
+  - Write the blittable struct in `src/Fuju/Graphics/Primitives.cs` and the kind in `PrimitiveKind`. Every four-float
+    member starts at a multiple of 16 bytes.
+  - Add it to `Scene`: insertion, ordering, culling, batching and retained-paint replay.
+  - Record the layout and the entry points in `shaders/metal/PORTING.md`.
+- **Implement it in every shader and renderer.** `shaders/metal/Fuju.metal` first (it is written to port line by
+  line), then `shaders/hlsl/Fuju.hlsl` and `shaders/wgsl/`, recording every place the WGSL differs in
+  `shaders/wgsl/README.md`. Then the Metal, Direct3D 11 and wgpu renderers.
+- **Port it to `SoftwareRenderer`** in `src/Fuju.Testing/Rendering/` (`Shading.cs`). Fuju.Testing's captures depend on
+  it.
+- **Test it.**
+  - The layout tests: `SceneTests.PrimitiveLayoutsMatchTheShaderContract`,
+    `SceneOrderingTests.NewPrimitiveLayoutsMatchTheShaderContract`, and each renderer's `LayoutTests` (Metal,
+    Direct3D, wgpu).
+  - Pixel tests that mirror each other between the renderers, with a tolerance of 1 per channel.
+  - `SoftwareVersusGpuTests` for the software renderer.
+  - `RetainedRenderingTests` (a replayed frame renders the same pixels as a full repaint).
+  - A steady-state allocation test.
+- **Run it on every system**: macOS, Windows and Linux (Vulkan and GL, each
+  with storage buffers and data textures).
+
+## Licence and third-party notices
+
+Run `dotnet run --file tools/licenses/ThirdPartyNotices.cs` from the repository root after changing
+`native/Cargo.lock` or adding third-party material (a file in `tools/licenses/components/`). Run `cargo fetch --locked`
+in `native/` first; `build.sh` does it.
+
+- `Fuju.Packaging.Tests` fails while `THIRD-PARTY-NOTICES` is stale.
+- The generator fails on a licence outside its allow-list. Widen the list only with the owner's agreement.
+- `-- --check` compares without writing.
+
+## Commit style
+
+Commits are small and logical, with English messages. Look at `git log` for the form:
+
+- one line;
+- a sentence in the imperative, starting with a capital letter and ending without a full stop;
+- no prefixes or tags;
+- it says what changed and, where it is not obvious, why. For example: "Watch the scroll-bar setting only once
+  something shows a scroll bar".
+
+## Rules checked by tools and rules that are not
+
+The rules come from "Coding rules" in [the architecture document](architecture.md#coding-rules) and from the project's
+working rules. "Enforced" means that a build or a test fails on a violation. Many rules are enforced only for what
+exists: a test guards today's features, but nothing checks that a new feature brings its own test. A reviewer checks
+that part.
+
+| Rule | How it is enforced |
+|---|---|
+| One target framework, `net11.0` | Set in `Directory.Build.props`. Nothing fails if a project sets another: reviewers check it |
+| No packages beyond those already referenced | Not checked: reviewers check it. The only package references are the compiler in the generators and their tests, and the test SDK in `global.json` |
+| No reflection; trim- and AOT-safe | `IsAotCompatible` (`Directory.Build.props`, every project that is not an `Exe`) turns on the trim and AOT analyzers, whose warnings are errors (`TreatWarningsAsErrors`). Native AOT publishes pass `--warnaserror` to ILC (`IlcTreatWarningsAsErrors` follows `TreatWarningsAsErrors`), so publishing the test executables checks the whole program. Reflection that raises no warning is not checked: reviewers check it |
+| Warnings are errors | `TreatWarningsAsErrors` in `Directory.Build.props` |
+| XML documentation on everything public | `GenerateDocumentationFile` in every library's project, with warnings as errors (CS1591). Generated Wayland protocol bindings are exempt |
+| File-scoped namespaces | `.editorconfig` (`csharp_style_namespace_declarations = file_scoped:warning`), shown only in the editor: the build does not enforce code style. Reviewers check it |
+| `internal` unless a type is part of the public API | Not checked: reviewers check it. FUJU0300 and FUJU0301 check the names of public types |
+| The FUJU analyzers | `src/Fuju.Generators`, ids in [diagnostics.md](diagnostics.md). Errors and warnings alike fail the build. FUJU02xx, FUJU03xx and FUJU0400 apply to framework assemblies only (`FujuFrameworkAssembly`, everything under `src/`) |
+| A node property may not share a name with a modifier | FUJU0100 |
+| Value types are plain structs, not record structs | FUJU0200. Hand-written `IEquatable<T>`, `==`/`!=` and no `ToString` override: reviewers check them |
+| Size traps | FUJU0201 (array range slicing), FUJU0203 (delegates over tuples holding references), FUJU0204 (enums through `EqualityComparer`, hashed, formatted or boxed), FUJU0205 (delegates over enums or time values), FUJU0206 (generic `ThrowIf…` over non-primitives). No analyzer for arrays or stack spans of an enum type, a `TimeSpan` field in a struct, `IReadOnlyList<T>` casts, `Math.Round` with a rounding mode, `Array.Sort(keys, items)`, `double.Parse`, or wide `ReadOnlySpan` static data |
+| Direct binding of native imports | FUJU0202 (an import whose library is not a `DirectPInvoke` item of the assembly's `build/*.targets`) |
+| Design values have a stated source | FUJU0400: durations, easings and colours written as literals in files under `Controls`, `Layout` or `Input` folders of framework assemblies. Sizes and offsets are not checked, and neither are values elsewhere: reviewers check them against `FluentTokens.md` |
+| An application pays only for what it uses | Not checked: reviewers check it |
+| No LINQ, formatting or allocation in per-frame paths; steady frames allocate nothing | Allocation tests for the existing paths (for example `tests/Fuju.Tests/Hosting/AllocationTests.cs`, `Input/InputAllocationTests.cs`, `Editing/TextAllocationTests.cs`, `Async/AsyncAllocationTests.cs`, the renderers' `RendererBehaviourTests`, `tests/Fuju.Linux.Tests/EndToEnd/AllocationTests.cs`). That a new path has one, and that it warms every call site first: reviewers check it |
+| What changes the paint invalidates exactly its node, tested against a full repaint | Replay tests for the existing features (`RetainedPaintTests`, `RetainedStyleTests`, `ControlTestSupport.AssertSameAsFullRepaint`, and `RetainedRenderingTests` in each renderer suite). That a new feature has one: reviewers check it |
+| Layout works mirrored | Mirrored tests for the existing containers (`tests/Fuju.Tests/Layout/DirectionTests.cs` and the right-to-left tests of each container). That a new one has one: reviewers check it |
+| Pixel tolerance of 1 per channel between renderers | The renderer suites' pixel tests compare with that tolerance; `ImageComparison` and `UITest.AssertMatchesReference` default to it; `SoftwareVersusGpuTests` bounds the software renderer against Metal and Direct3D 11. Rendering is checked from read-back pixels, never by eye: reviewers check new tests for it |
+| Hand-written native layouts and signatures are checked against the system headers | Windows: `AbiTests` with the MSVC probe (`tests/Fuju.Windows.Tests/Interop/AbiProbe.targets`; inconclusive with `FujuSkipAbiProbe=true`). Linux: `AbiTests` (`tests/Fuju.Linux.Tests/Interop/AbiProbe.targets`) and `ProtocolTableTests`. macOS: `SignatureTests` (Objective-C type encodings) and `NativeLayoutTests` (the text interop's structs and constants, against a C probe compiled with the SDK's clang). Shader structs: each renderer's `LayoutTests`. A new struct or slot left out of the probe: reviewers check it |
+| Tests pass under the JIT and inside a Native AOT executable | Not automatic, because there is no CI. Run both on each system you touch; report the counts |
+| The core's internals are seen only by the framework's own tests | `InternalsAccessTests` (`Fuju.Testing` and every package an application uses get no `InternalsVisibleTo`) |
+| Third-party licences are on the allow-list and the notices are current | `LicenceTests.TheThirdPartyNoticesAreCurrent`, `TheGeneratorRejectsLicencesOutsideTheAllowList`; `ThirdPartyNotices.cs -- --check` in `e2e-macos.sh` |
+| Documentation examples match their sources and run | `SnippetTests.EveryPageMatchesItsSources` (`sh tools/docs/snippets.sh --check`); the other tests of `tests/Fuju.Docs.Tests` run the examples |
+| English everywhere: identifiers, comments, documentation, commit messages | Not checked: reviewers check it |
+| Only the newest OS releases; no second code path for an older one. Exception: an application must start and stay usable on Windows 10, so where Windows 10 lacks a Windows 11 capability a small fallback at the one place that needs it asks for the capability and takes the older route (`src/Fuju.Windows/Win32/SystemFallbacks.cs` lists them) | Build defaults only: `AppleMinOSVersion` 27.0 (`Sdk.props`, `Fuju.Native.targets`) and the Windows manifest's `supportedOS`. No code path for an older release: reviewers check it |
+| Windows a test opens are small, brief, closed, and do not take the focus | Not checked: reviewers check it |
+| Generic code over value types stays small | Not checked: reviewers check it |

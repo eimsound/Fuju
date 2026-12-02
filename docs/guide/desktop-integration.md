@@ -1,0 +1,840 @@
+# Desktop integration
+
+This page covers what an application does with the rest of the desktop: the system's file dialogs, drag and drop
+into and out of the application, the clipboard, settings, the system menu bar, tray icons and system notifications. The first three are
+asynchronous, so read [Asynchronous work](async.md) first; [Windows, popups and materials](windows.md) explains the windows and popups
+mentioned here.
+
+## File dialogs
+
+`FileDialog` shows the system's own dialogs: `Open` (one file), `OpenMany`, `Save`, `ChooseFolder` and
+`ChooseFolders`. Each returns a task; `await` it in an asynchronous handler. There is no synchronous form.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#open -->
+```csharp
+public sealed partial class Opener : Component
+{
+    [State] public partial string Opened { get; set; } = "Nothing open";
+
+    protected override Node Build() =>
+        Column(
+            Text(() => Opened).TestId("opened"),
+            Button("Open…", async () =>
+            {
+                FileItem? file = await FileDialog.Open(new() { Filters = [new("Text", "txt", "md")] });
+                if (file is not null)
+                    Opened = file.Name;
+            })
+        ).Gap(8);
+}
+```
+<!-- endsnippet -->
+
+When the user cancels, the result is `null` (or an empty array for `OpenMany` and `ChooseFolders`). A chosen file or
+folder is a `FileItem`: its `Name`, and its full `Path`. `Path` is never `null` on the desktop systems; it is
+nullable because a system without a file system the application can reach (a browser) would give a name and a
+handle instead.
+
+`Save` asks where to save; it writes nothing. `ChooseFolder` ignores filters.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#save -->
+```csharp
+Button("Save as…", async () =>
+{
+    FileItem? file = await FileDialog.Save(new() { DefaultName = "notes.txt", Filters = [new("Text", "txt")] });
+    if (file?.Path is { } path)
+        Target = path; // The application writes the file; the dialog wrote nothing.
+}),
+```
+<!-- endsnippet -->
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#folder -->
+```csharp
+Button("Choose folder…", async () =>
+{
+    FileItem? folder = await FileDialog.ChooseFolder(new() { Title = "Export to" });
+    Target = folder?.Path;
+})
+```
+<!-- endsnippet -->
+
+`FileDialogOptions` has `Title`, `Filters` (`new FileFilter(name, extensions...)`, extensions without the dot,
+`*` for every file), `Folder` (where the dialog starts; the system's choice by default), `DefaultName`,
+`ConfirmOverwrite` (on by default) and `Owner`.
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| Dialog | The common item dialogs (`IFileOpenDialog`, `IFileSaveDialog`), which disable the owner window. | `NSOpenPanel` and `NSSavePanel`, shown as sheets on the owner window. | The desktop portal's file chooser (`org.freedesktop.portal.FileChooser`), asked to be modal over the owner window; the dialog is drawn by the portal's back end, which the desktop provides. Without a session bus the call throws `NotSupportedException`. Tested against a stand-in portal and once against the real portal with its GTK back end, only in a container with a headless display and software rendering; nothing on Linux has run on a real GPU or on a real GNOME or KDE session. |
+| Filters | A list the user picks one from; the first is selected. | No list: the open panel shows every file any filter allows; the save panel uses the first filter's first extension. | A list the user picks one from; the first is selected. Extensions match in either case. |
+| `ConfirmOverwrite = false` | Applied. | Ignored: the save panel always asks. | Ignored: the portal has no such option, and its back end decides whether to ask. |
+
+While a dialog is up, the application's frames, posted work and timers keep running.
+
+A sandboxed macOS application can use a chosen file for as long as it runs. Keeping access across runs needs a
+security-scoped bookmark, which Fuju does not create; `FileItem.PlatformHandle` is `null` on every system today.
+
+### Which window owns a dialog
+
+A dialog needs a window to belong to. Fuju takes it from the code that asks: a dialog asked for from a component's
+code belongs to that component's window, and to its scope.
+
+- When the component goes away or its window closes while the dialog is up, the dialog closes, the task is
+  cancelled, and nothing after the `await` runs, as for any asynchronous work of a scope that has gone. A
+  `CancellationToken` passed to the call closes the dialog too.
+- A dialog asked for from a secondary window belongs to that window; one asked for from a popup belongs to the
+  window that opened the popup.
+- Code outside every window's code (where `AppWindow.Current` throws) sets `FileDialogOptions.Owner` to an
+  `AppWindow`. Without an owner, the call throws `InvalidOperationException` (from the call itself, not through the
+  task).
+
+Every handler runs in the scope of the code that built its node, so a synchronous click handler opens a dialog as
+an asynchronous one does:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#sync-handler -->
+```csharp
+Button("Open…", () =>
+{
+    Pending = FileDialog.Open(); // A synchronous handler runs in the button's scope too.
+});
+```
+<!-- endsnippet -->
+
+An asynchronous handler, as in the first example, or a command ([Asynchronous work](async.md)) also disables the
+button while the dialog is up.
+
+### Dialogs opened from menus and popups
+
+The usual "Open…" item of a menu works as it reads. A menu item's action runs in the scope of the component that
+attached the menu, not in the menu's, so the dialog belongs to the window, outlives the menu (which closes when the
+item is clicked), and the code after the `await` resumes in that component:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#menu -->
+```csharp
+public sealed partial class FileMenu : Component
+{
+    [State] public partial string Opened { get; set; } = "Nothing open";
+
+    protected override Node Build() =>
+        Column(
+            Text(() => Opened).TestId("opened"),
+            Button("File").MenuFlyout(
+                MenuItem("Open…", () => _ = OpenAsync()))
+        );
+
+    private async Task OpenAsync()
+    {
+        FileItem? file = await FileDialog.Open();
+        if (file is not null)
+            Opened = file.Name;
+    }
+}
+```
+<!-- endsnippet -->
+
+Code inside any other popup that goes away by itself (a light-dismissed popup, which the dialog taking the focus
+dismisses) is different. The dialog stays up and belongs to the window, but the code that awaits it was part of the
+popup's content, which has gone, so it does not resume:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#popup-pitfall -->
+```csharp
+public sealed partial class RecentFiles : Component
+{
+    [State] public partial bool Open { get; set; }
+    [State] public partial string Opened { get; set; } = "Nothing open";
+
+    protected override Node Build() =>
+        Column(
+            Text(() => Opened).TestId("opened"),
+            Button("Recent", () => Open = true),
+            ShowPopup(() => Open, () =>
+                Button("Browse…", async () =>
+                {
+                    FileItem? file = await FileDialog.Open();
+                    Opened = file?.Name ?? "Cancelled"; // Never runs once the popup has gone.
+                }),
+                new PopupOptions { Dismissed = () => Open = false })
+        );
+}
+```
+<!-- endsnippet -->
+
+Put such a command in a menu, or start it from a method of the component outside the popup (as `OpenAsync` above),
+so that the code that receives the result outlives the popup. A dialog asked for from a popup that is not
+light-dismissed closes with that popup, as for any other component.
+
+### What dialogs cost
+
+The dialogs are asynchronous only. In an application that has no other asynchronous code, the first `await` brings
+in the base library's thread pool and task machinery. An application that never opens a dialog carries none of this.
+
+## Drag and drop
+
+Nodes become drop targets and drag sources with modifiers. The data a drag carries is in one or more formats:
+`DataFormat.Text`, `DataFormat.Url`, `DataFormat.Files`, or a format the application defines,
+`DataFormat.Custom("com.example.card")`. A drop's effect (`DragEffects`) says what it did: `Copy`, `Move` (the
+source removes the original), or `Link`.
+
+Drag and drop works on Windows, macOS and Linux (Wayland's data devices and X11's XDND, as source and as target).
+
+### Dropping onto the application
+
+`.DropTarget(effects, formats...)` makes a node a drop target for drags that offer one of the formats (any format
+when none is given), with the effects it can perform. `.OnDrop` runs when a drag is dropped on it, and `.DragOver`
+styles the node while a drag it accepts is over it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/DragAndDrop.cs#drop-files -->
+```csharp
+public sealed partial class Attachments : Component
+{
+    [State] public partial string Names { get; set; } = "Drop files here";
+
+    protected override Node Build() =>
+        Text(() => Names).Padding(24).TestId("drop")
+            .DropTarget(DragEffects.Copy, DataFormat.Files)
+            .DragOver(s => s.Background(FluentColors.SubtleFillColorSecondary))
+            .OnDrop(async e =>
+            {
+                FileItem[]? files = await e.Data.GetFilesAsync();
+                Names = string.Join(", ", files?.Select(f => f.Name) ?? []);
+            });
+}
+```
+<!-- endsnippet -->
+
+A drag over the window goes to the nearest drop target at or above the node under the pointer that accepts one of
+its formats and shares an effect with the source, skipping disabled nodes. `.OnDragEnter`, `.OnDragOver` and
+`.OnDragLeave` follow it; each receives a `DropEventArgs` (except leave), whose `Effect` a handler may change.
+Setting `Effect` to `DragEffects.None` in an enter handler refuses the drag, which then goes on to the next drop
+target above. The `DragOver` style takes precedence over every other interaction state except disabled.
+
+### Formats while hovering, data after the drop
+
+While a drag hovers, only its formats are visible (`e.Data.Formats`, `e.Data.Contains(format)`), so that a target
+can show whether it accepts it. The data itself is read after the drop, with the asynchronous getters
+`GetTextAsync`, `GetUrlAsync`, `GetFilesAsync` and `GetBytesAsync(format)`, because some systems allow nothing
+else.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/DragAndDrop.cs#formats-then-data -->
+```csharp
+Text(() => Received).Padding(24).TestId("text")
+    .DropTarget(DragEffects.Copy, DataFormat.Text)
+    .OnDragEnter(e =>
+    {
+        // While the drag hovers, only its formats are visible.
+        if (!e.Data.Contains(DataFormat.Text))
+            e.Effect = DragEffects.None;
+    })
+    .OnDrop(async e => Received = await e.Data.GetTextAsync() ?? "");
+```
+<!-- endsnippet -->
+
+Reading earlier throws `InvalidOperationException` from the call:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/DragAndDrop.cs#read-too-early -->
+```csharp
+.OnDragEnter(e =>
+{
+    try
+    {
+        _ = e.Data.GetTextAsync(); // Throws InvalidOperationException: nothing is readable before the drop.
+    }
+    catch (InvalidOperationException error)
+    {
+        ReadDuringHover = error;
+    }
+});
+```
+<!-- endsnippet -->
+
+A read must start in the drop handler: before it returns, or in an asynchronous handler before its first `await`
+completes. The read may complete later. Once the drop handler has finished, the data is released and reading
+throws `ObjectDisposedException`. In a drop handler, a change to `Effect` made before the first `await` is what the
+source is told.
+
+### Dragging out of the application
+
+`.DragSource(start, ended)` makes a node a drag source. When a primary press on it moves past the system's drag
+threshold, `start` returns what to drag (or `null` not to drag), a system drag starts with the node drawn under the
+pointer, and the press ends without a click. A target in this application or in another one receives the data.
+`ended` is called once, with what the drop did; after a `Move`, the source removes what it dragged.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/DragAndDrop.cs#cards -->
+```csharp
+public sealed partial class Board : Component
+{
+    private static readonly DataFormat CardFormat = DataFormat.Custom("com.example.card");
+
+    public StateList<Card> Todo { get; } = [new Card("Write the guide")];
+    public StateList<Card> Done { get; } = [];
+
+    protected override Node Build() =>
+        Row(
+            Column(For(() => Todo, card => card, card =>
+                Text(card.Title).Padding(8).DragSource(
+                    () => new DragContent { Text = () => card.Title }
+                        .Add(CardFormat, () => card, c => Encoding.UTF8.GetBytes(((Card)c).Title)),
+                    result =>
+                    {
+                        if (result.Effect == DragEffects.Move)
+                            Todo.Remove(card);
+                    }))).TestId("todo"),
+            Column(For(() => Done, card => card, card => Text(card.Title).Padding(8))).Grow().Padding(24).TestId("done")
+                .DropTarget(DragEffects.Move, CardFormat)
+                .OnDrop(e =>
+                {
+                    if (e.Data.GetLocal(CardFormat) is Card card)
+                        Done.Add(card);
+                })
+        ).Gap(16);
+}
+```
+<!-- endsnippet -->
+
+`DragContent` says what the drag offers:
+
+- `Text`, `Url` and `Files` (full paths) provide the standard formats; `Add(format, value, serialize)` adds a
+  custom format.
+- Every provider is called lazily, when a target reads its format, and may never be called. Providers run on the UI
+  thread and must return promptly: a target in another process waits for them. On macOS the file provider is called
+  when the drag starts, because each file is a separate item on the drag's pasteboard.
+- A drop within the application (`e.Data.IsLocal`) reads the source's objects directly and never serialises:
+  `e.Data.GetLocal(format)` returns the application's own object, and works while the drag hovers too. Another
+  process gets the bytes the serialiser produced; a custom format without a serialiser is offered only within the
+  application.
+- `AllowedEffects` is copy and move by default. `Image` is the node drawn under the pointer (the source node by
+  default; it must be mounted in the same window, is rendered once as it looks when the drag starts, and is cut off
+  at 1024 device pixels a side); `NoImage` draws none.
+
+A custom format is named by a reverse-domain identifier, which the platform passes to the system as the format's
+name: the pasteboard type on macOS, a registered clipboard format on Windows, the MIME type `application/x-<name>` on
+Linux (`com.example.card` is `application/x-com.example.card`; a name that is itself a MIME type, such as
+`image/png`, is used as it is).
+
+### Move or copy
+
+A drop's effect starts as the framework's choice among the effects both sides allow: **move** for a drag within the
+application (rearranging), **copy** for one from elsewhere (dropping a file into an application does not take it
+away from where it was), then the other, then link. A handler may choose another one.
+
+The modifier keys narrow the choice as each system's convention says. On Windows the platform applies the shell's
+rule: Ctrl copies, Shift moves, Ctrl+Shift or Alt links, and a key asking for an effect the source does not allow
+gives none. On macOS the system has already masked the source's operations by the keys held.
+
+The drag threshold (how far a press must move before it becomes a drag) is the system's setting on Windows
+(`SM_CXDRAG`). macOS has no such setting; Fuju uses 4 points there, Windows' default.
+
+### `.Draggable` and `.DragSource` on one node
+
+`.Draggable(...)` (see [Controls](controls/README.md)) moves something within the window as the pointer moves; it
+is not a system drag. A node follows the pointer with one behaviour, so when a node has both, **the one applied
+last wins** and replaces the other (the same holds for `.Repeating`):
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/DragAndDrop.cs#last-wins -->
+```csharp
+Text("Card").Padding(8).TestId("drag-source-wins")
+    .Draggable(e => Moves++)
+    .DragSource(() => new DragContent { Text = () => "Card" }), // Applied last: a system drag.
+Text("Handle").Padding(8).TestId("draggable-wins")
+    .DragSource(() => new DragContent { Text = () => "Handle" })
+    .Draggable(e => Moves++, threshold: 4), // Applied last: moved within the window, no system drag.
+```
+<!-- endsnippet -->
+
+To move something within the window and also drag it out as a system drag, put the two on different nodes (a
+handle and its card, say); the innermost node pressed takes the press.
+
+### Testing drag and drop
+
+`Fuju.Testing` plays the system's part: `UITest.DropFiles(target, paths...)`, `DropText(target, text)` and
+`Drop(target, data)` drop data from another application, and `DragAndDrop(source, target)` drags a drag source onto
+a node as a user would. `AnswerFileDialog(paths...)` and `CancelFileDialog()` answer the dialog that is up, and
+`OpenFileDialog` shows what the application asked for. See [Testing](testing.md).
+
+## The clipboard
+
+The clipboard holds plain text. `IClipboard` has `GetTextAsync()` and `SetTextAsync(text)`, both asynchronous,
+because some systems only offer the clipboard that way (a browser's clipboard API, Wayland's pipe from the owning
+application). On Windows and macOS the tasks are already complete when they are returned. Text fields copy, cut
+and paste by themselves; this is for the application's own commands.
+
+The clipboard is `AppWindow.Clipboard` (`null` on a platform without one), reached from any handler with
+`AppWindow.Current` or, in a key, scroll, context-menu or drop event, with the event's `Window`. A copy button:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Settings.cs#copy-button -->
+```csharp
+public sealed partial class Snippet(string code) : Component
+{
+    [State] public partial string Status { get; set; } = "";
+
+    protected override Node Build() =>
+        Row(
+            Text(code).Grow(),
+            Button("Copy", async () =>
+            {
+                AppWindow window = AppWindow.Current; // The window of the code running: this click's.
+                Status = window.Clipboard is { } clipboard && await clipboard.SetTextAsync(code) ? "Copied" : "Not copied";
+            }),
+            Text(() => Status).TestId("status")
+        ).Gap(8);
+}
+```
+<!-- endsnippet -->
+
+Keys for copy and paste:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Clipboard.cs#clipboard -->
+```csharp
+public sealed partial class Swatch : Component
+{
+    private static readonly KeyChord Copy = new('c', KeyModifiers.Primary);
+    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
+
+    [State] public partial string Hex { get; set; } = "#0F6CBD";
+
+    protected override Node Build() =>
+        Text(() => Hex).Padding(8).Focusable().TestId("swatch")
+            .OnKeyDown(e =>
+            {
+                if (e.Window.Clipboard is not { } clipboard)
+                    return;
+                if (e.Matches(Copy))
+                {
+                    _ = clipboard.SetTextAsync(Hex);
+                    e.Handled = true;
+                }
+                else if (e.Matches(Paste))
+                {
+                    _ = PasteAsync(clipboard);
+                    e.Handled = true;
+                }
+            });
+
+    private async Task PasteAsync(IClipboard clipboard)
+    {
+        if (await clipboard.GetTextAsync() is { } text)
+            Hex = text;
+    }
+}
+```
+<!-- endsnippet -->
+
+Call the clipboard from an input handler, as here: some systems allow access only while the application handles
+user input (Wayland and X11 need a recent input event; a browser needs a user gesture). `GetTextAsync` returns
+`null` when the clipboard holds no text or access was refused; `SetTextAsync` returns whether the clipboard now holds
+the text. On Linux the clipboard works on Wayland and on X11.
+
+## Settings
+
+`AppSettings` keeps an application's own settings between runs, in the place each system keeps them: typed values
+declared once, read and written as tracked state, stored at once when written.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Settings.cs#settings -->
+```csharp
+public sealed partial class Preferences : Component
+{
+    public static readonly Setting<bool> ShowGrid = AppSettings.Bool("showGrid", true);
+    public static readonly Setting<int> RecentCount = AppSettings.Int("recentCount", 5);
+
+    protected override Node Build() =>
+        Column(
+            ToggleSwitch("Show the grid", () => ShowGrid.Value, v => ShowGrid.Value = v),
+            Text(() => $"Showing {RecentCount.Value} recent files").TestId("recent"),
+            Button("Show more", () => RecentCount.Value++)
+        ).Gap(8);
+}
+```
+<!-- endsnippet -->
+
+- `AppSettings.Bool`, `Int`, `Double` and `String` declare a `Setting<T>` by key with its default. `Value` is
+  tracked; `Reset()` forgets the stored value. An enumeration is stored by a name of the application's own (a
+  `String` setting), so that renaming a member does not lose what users chose.
+- A setting is read from the store the first time it is read while the application runs (from `MainWindow`,
+  `OnStarted` or any window's code). A value written before `App.Run`, or where the platform keeps no settings, is
+  kept in memory and stored once a store can be reached.
+- In tests, each test platform has its own in-memory settings: `TestOptions.Settings` starts a test with stored
+  values, and `TestPlatform.Settings` shows what was stored.
+- Changes made by another process are not followed. Settings are small values; documents and caches belong in
+  files the application manages.
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| Where | `REG_SZ` values under `HKCU\Software\<id>\Settings`, beside the remembered placements in `HKCU\Software\<id>\Placements`. | The application's user defaults (`NSUserDefaults`, `~/Library/Preferences/<bundle identifier>.plist`), beside the windows' remembered frames; outside a bundle the domain is the executable's name. | A text file, `$XDG_CONFIG_HOME/<id>/settings` (`~/.config` when `XDG_CONFIG_HOME` is not set), replaced whole on each change. |
+
+Every place is the application's own, named by its identifier, the one its notifications and its desktop entry carry:
+
+- **`<id>`** on Windows and Linux is the identifier the application declares, `FujuApplicationId`, else
+  `FujuBundleIdentifier` ([publishing](publishing.md)). On Linux the build always gives one
+  (`com.example.<AssemblyName>` when neither is set); on Windows a program that declares none uses its own name.
+- **On macOS** the system names the domain: the bundle identifier for an application bundle, the executable's name for
+  a program run outside one.
+- **A program run during development** (`dotnet run`, a test host) keeps its data where the same program would once
+  published, since the build passes it the same identifier: a development run of an application that declares
+  `org.example.Notes` shares its settings with the installed one on Windows and Linux. Without an identifier, the
+  program's name is its assembly's name, also when `dotnet` runs the assembly, so two programs share data only if their
+  assemblies share a name. On macOS a development run is outside a bundle, so its domain is the executable's name and
+  apart from the packaged application's.
+
+## The system menu bar
+
+`SystemMenuBar.Set(items)` puts the application's menus in the system's menu bar. The menus are `MenuBarItem`s holding
+the same entries as a drawn menu ([Menus and context menus](controls/overlays.md#menus-and-context-menus)):
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/MenuBar.cs#menu-bar -->
+```csharp
+public static class NoteMenus
+{
+    public static readonly Signal<bool> WordWrap = new(false);
+    public static readonly Signal<int> Saved = new(0);
+
+    public static MenuBarItem[] Bar() =>
+    [
+        MenuBarItem("File",
+            MenuItem("Save", () => Saved.Value++, accelerator: "Ctrl+S"),
+            MenuSeparator(),
+            SubMenu("Export",
+                MenuItem("PDF…", () => { }),
+                MenuItem("HTML…", () => { }))),
+        MenuBarItem("View",
+            ToggleMenuItem("Word wrap", () => WordWrap.Value, v => WordWrap.Value = v, accelerator: "Ctrl+Alt+W")),
+    ];
+}
+
+public sealed class MenuNotesApp : App
+{
+    private readonly MenuBarItem[] _menus = NoteMenus.Bar(); // Described once, used both ways.
+
+    protected override Window MainWindow() => new("Notes", () =>
+        Column(
+            // Where the system has no menu bar (Windows, Linux), the window draws the same menus.
+            Show(() => !SystemMenuBar.IsSupported, () => MenuBar(_menus)),
+            Text(() => $"Saved {NoteMenus.Saved.Value} times").TestId("saved")));
+
+    // Runs in the main window's scope: so do the menus' actions.
+    protected override void OnStarted() => SystemMenuBar.Set(_menus);
+}
+```
+<!-- endsnippet -->
+
+- Set the bar in `OnStarted`, or from any component's code while the application runs; outside both it throws.
+  Setting it again replaces the application's menus, and `SystemMenuBar.Set()` with no items removes them.
+- An item's action runs on the UI thread in the scope of the code that set the bar, as a drawn menu's action runs in
+  the scope of the code that attached it. Set in `OnStarted`, that is the main window's scope, so a file dialog an
+  action opens belongs to the main window.
+- Whether an item is enabled, checked or selected is read again each time a menu opens and each time the system looks
+  up a key equivalent; a `MenuBarItem` with `isEnabled` disables its whole menu.
+- `SystemMenuBar.IsSupported` says whether the system of the running application has a menu bar that `Set` fills.
+  Where it is `false` (Windows and Linux), show the drawn `MenuBar` with the same items in the window, as the
+  example does: the menus are described once, and each system gets its own form.
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| `Set` | Does nothing. | The screen's menu bar: the application menu with Quit (Cmd+Q) comes first, then one menu for each item. | Does nothing. |
+| `IsSupported` | `false` | `true` | `false` |
+| Accelerators | | Become key equivalents, which the menu shows and which run the item from the keyboard. | |
+| Icons | | Not shown. | |
+
+Write accelerators as the rest of Fuju does, `"Ctrl+S"`: on macOS `Ctrl` is the primary modifier and becomes Command
+(⌘S), as `KeyModifiers.Primary` does. An accelerator is read as modifiers and a key joined by `+`, in any case: `Ctrl`,
+`Cmd`, `Command`, `Meta` or `⌘` for Command; `Control` or `⌃` for the Control key; `Alt` (or `Option`, `Opt`, `⌥`) and
+`Shift` (or `⇧`); then one character, `F1` to
+`F20`, `Enter`, `Tab`, `Space`, `Esc`, `Backspace`, `Delete` (the key that deletes backwards), `Del` (forwards),
+`Insert`, `Home`, `End`, `PageUp`, `PageDown` or an arrow (`Up`, `Down`, `Left`, `Right`, `↑`, `↓`, `←`, `→`). The
+symbols may also come directly before the key, as macOS writes them (`⇧⌘S`). An accelerator written any other way
+shows no key equivalent.
+
+The system's own context menus are on the [overlays page](controls/overlays.md#menus-and-context-menus):
+`.NativeContextMenu(entries)`.
+
+## Tray icons
+
+A `TrayIcon` puts an icon of the application in the system's tray: the status area at the right of the menu bar on
+macOS, the notification area of the taskbar on Windows, the tray of the desktop's panel on Linux. It has an image, a
+tooltip, a menu described with the same entries as a drawn menu, and an action; each can change while the icon is
+shown.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/TrayIcons.cs#tray-icon -->
+```csharp
+public sealed class SyncApp : App
+{
+    public static readonly Signal<int> Syncs = new(0);
+
+    protected override Window MainWindow() => new("Sync", () => Text(() => $"Synced {Syncs.Value} times").TestId("syncs"));
+
+    // Runs in the main window's scope: so do the icon's actions.
+    protected override void OnStarted() => _ = new TrayIcon
+    {
+        Icon = ImageSource.File("tray.png"), // tray@2x.png is read on a display of scale 2.
+        IsTemplate = true,                   // macOS: drawn in the menu bar's colour, light or dark.
+        ToolTip = "Sync",
+        Menu =
+        [
+            MenuItem("Sync now", () => Syncs.Value++),
+            MenuSeparator(),
+            MenuItem("Quit", () => App.Current.Quit()),
+        ],
+        Activated = () => Syncs.Value++, // A click on Windows and most Linux panels; on macOS the click opens the menu.
+        KeepsApplicationRunning = true,   // Closing the window leaves the application in the tray.
+    };
+}
+```
+<!-- endsnippet -->
+
+- Create the icon on the UI thread while the application runs: in `OnStarted`, or from any component's code; outside
+  both the constructor throws. `Dispose()` removes it, and every tray icon is removed when the application ends.
+- The image is any `ImageSource`, read and decoded off the UI thread at the size the tray shows it, so it is sharp at
+  the display's scale: a file's high-DPI variants are read as for `Image(...)`, and an `SvgSource` is drawn at exactly
+  that size. The icon shows once its image has loaded; with no image, or one that cannot be read, the tray shows
+  nothing (or keeps the image it had). Only the first frame of an animated image is shown.
+- `Activated` and the menu's actions run on the UI thread in the scope of the code that created the icon, as the
+  system menu bar's do: created in `OnStarted`, the main window's. Once that scope has gone, they run outside every
+  window's code. Whether an entry is enabled, checked or selected is read each time the menu opens; icons in entries
+  are not shown.
+- The icon is not tied to the scope that created it. A component that shows one disposes it when it goes:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/TrayIcons.cs#tray-component -->
+```csharp
+public sealed partial class UploadStatus : Component
+{
+    private TrayIcon? _tray;
+
+    [State] public partial int Uploads { get; set; }
+
+    protected override Node Build()
+    {
+        // Show the icon while this component is mounted; a tray icon outlives the scope that created it.
+        _tray ??= new TrayIcon { Icon = ImageSource.File("upload.png"), ToolTip = "No uploads" };
+        return Button("Upload", () =>
+        {
+            Uploads++;
+            _tray.ToolTip = Uploads == 1 ? "1 upload" : $"{Uploads} uploads"; // Changes in place.
+        });
+    }
+
+    protected override void OnUnmount()
+    {
+        _tray?.Dispose();
+        base.OnUnmount();
+    }
+}
+```
+<!-- endsnippet -->
+
+Each system's own convention decides what the user does with the icon:
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| The icon | In the notification area, at the small-icon size of the primary monitor's scale; an image of another shape is fitted into the square and centred. Added again when Explorer restarts, and decoded again when the scale changes. | A status item in the menu bar, as tall as the image's natural size up to 18 points, as wide as its shape. | In the tray of the panel of KDE Plasma, Xfce, LXQt, Cinnamon, MATE, Budgie, COSMIC or waybar, and of GNOME with the AppIndicator extension; stock GNOME shows none. The panel gets the image at 16 to 64 pixels, fitted into a square and centred, and draws the size nearest to its own. Shown while such a panel runs: the icon appears when one starts and comes back when one restarts. |
+| Click | The primary button runs `Activated`; the secondary button opens `Menu`. | Opens `Menu` below the icon when there is one, and runs `Activated` when there is none. | The panel decides. Most run `Activated` on a click with the primary button and open `Menu` with the secondary one; an icon with a `Menu` and no `Activated` opens the menu on a click. GNOME's extension opens the menu on a click and runs `Activated` on a double click. The middle button and the wheel do nothing. |
+| Keyboard | `Enter` or `Space` on the focused icon runs `Activated`; the menu key or `Shift`+`F10` opens `Menu`. | | Whatever the panel offers. |
+| `Menu` | The system's popup menu, in the taskbar's light or dark theme (Windows 10 version 1903 and later); the accelerator's text shows at the end of an item. | An `NSMenu`; an accelerator becomes the item's key equivalent, shown at the end. | Drawn by the panel in its own style; accelerators are not shown. |
+| `ToolTip` | Shown when the pointer rests on the icon; at most 127 characters. | The status item's tool tip. | Shown when the pointer rests on the icon in the panels that show tooltips, such as KDE Plasma's; GNOME's extension shows none. |
+| `IsTemplate` | Does nothing. | The image is a template: the system draws its opacity in the menu bar's colour, light or dark. | Does nothing. |
+| `IsSupported` | `true` | `true` | `true` while a panel that shows tray icons runs, which can change while the application runs |
+
+On the web a `TrayIcon` does nothing and reports no error, so the same code runs everywhere, and on Linux the same
+holds while no panel shows tray icons; read `TrayIcon.IsSupported` to offer something else where there is no tray.
+
+On Linux the icon is a StatusNotifierItem on the session bus with its menu exported through `com.canonical.dbusmenu`,
+the route that Qt and Chromium applications take as well, so it shows wherever theirs do. A click on the icon or its
+menu brings a window forward on Wayland when the action activates one, with the activation token the panel hands over
+(KDE Plasma does). The icon owns no name on the bus, so an application in a Flatpak sandbox needs only to reach the
+panel's watcher: add `--talk-name=org.kde.StatusNotifierWatcher` to its finish-args, with Fuju's packaging
+`<FujuFlatpakFinishArgs>--talk-name=org.kde.StatusNotifierWatcher</FujuFlatpakFinishArgs>`.
+
+### An application that lives in the tray
+
+Two settings let an application go on without its window on the screen, for different needs:
+
+- **Hiding the window** keeps it open. `HidesOnClose` on the window makes its close button hide it, and
+  `AppWindow.Activate()` brings it back, exactly as it was left: its content, state and position are kept and its code
+  goes on running. A hidden window is an open window, so the application keeps running without anything else.
+- **`KeepsApplicationRunning`** on a tray icon is for an application that runs on with no window open at all on
+  Windows and Linux: closing the last window really closes it, its tree goes, and the application runs on in the tray.
+  It holds only while the icon is shown, so that the application never runs on with no way back to it: on Linux,
+  closing the last window while no panel shows the icon ends the application, and when the panel goes while the
+  application runs only for its icon, the icon counts as shown for ten more seconds, enough for a panel that restarts
+  to show it again, after which the application ends.
+  `App.Current.ShowMainWindow()` opens the main window again from its description. On macOS an application runs on
+  without windows anyway, as the system's convention is ([Quitting](windows.md#quitting)), so the setting matters
+  there only for an application that ends with its last window (`QuitsWithLastWindow`).
+
+An application whose window closes to the tray and comes back hides it:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/TrayIcons.cs#close-to-tray -->
+```csharp
+public sealed class InboxApp : App
+{
+    private readonly AppWindow _window = new();
+
+    protected override Window MainWindow() => new("Inbox", () => Text("No new messages").TestId("inbox"))
+    {
+        Control = _window,
+        // The close button puts the window away while there is a tray to bring it back from; Quit still closes it.
+        HidesOnClose = TrayIcon.IsSupported,
+    };
+
+    protected override void OnStarted() => _ = new TrayIcon
+    {
+        Icon = ImageSource.File("tray.png"),
+        ToolTip = "Inbox",
+        Activated = _window.Activate, // A click on Windows and most Linux panels: shown, restored and in front.
+        Menu =
+        [
+            MenuItem("Show", _window.Activate), // On macOS the click opens the menu.
+            MenuSeparator(),
+            MenuItem("Quit", () => App.Current.Quit()),
+        ],
+    };
+}
+```
+<!-- endsnippet -->
+
+- The close button hides the window; the icon's click (Windows, and most Linux panels) and its menu's "Show" (every
+  system) activate it again. Its menu's "Quit" quits: `App.Quit()` closes the hidden window, asking it first if it has `CanClose`, and
+  Cmd+Q on macOS does the same.
+- On macOS a click on the Dock icon while the window is hidden also brings it back.
+- `HidesOnClose = TrayIcon.IsSupported` keeps the close button closing where there is no tray to come back from
+  (the web, and Linux while no panel shows tray icons). On Linux the answer is read once, when the window is described;
+  a panel that goes later leaves the window hidden, and its icon comes back with the next panel.
+An application that lives in the menu bar on macOS lets its window close and takes itself out of the Dock while it has
+none, so that only its icon is left; the icon opens the window again, and the application goes back in the Dock with
+it:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/TrayIcons.cs#menu-bar-app -->
+```csharp
+public sealed class HistoryApp : App
+{
+    protected override Window MainWindow() => new("History", () => Text("Recent copies").TestId("history"));
+
+    protected override void OnStarted() => _ = new TrayIcon
+    {
+        Icon = ImageSource.File("tray.png"),
+        IsTemplate = true,
+        Activated = ShowMainWindow, // Opens the window again, or brings it to the front.
+        Menu = [MenuItem("Show history", ShowMainWindow), MenuSeparator(), MenuItem("Quit", () => App.Current.Quit())],
+        KeepsApplicationRunning = true, // Windows and Linux: run on in the tray once the window closes; macOS does anyway.
+    };
+
+    // macOS: with no window left, only the icon in the menu bar; the Dock icon comes back with the window.
+    protected override void OnLastWindowClosed() => ShowsInDock = false;
+
+    protected override void OnWindowReopened() => ShowsInDock = true;
+}
+```
+<!-- endsnippet -->
+
+- `OnLastWindowClosed()` and `OnWindowReopened()` are the moments to change `ShowsInDock`: when the last window has
+  closed, and when the main window opens again.
+- Out of the Dock, the icon and notifications are the ways back; `ShowMainWindow()` opens the window and brings it to
+  the front, which macOS allows after the click on the icon.
+- On Windows and Linux the same application runs on in the tray through `KeepsApplicationRunning`, and `ShowsInDock`
+  does nothing.
+
+- Windows lets a window come to the front from the icon's click and from its menu, because the taskbar hands the
+  application the foreground for them; macOS activates the application after a click on its status item; on Linux
+  the panel hands over an activation token where it supports one, which the window's activation uses. See the
+  per-system table in [Hiding, showing and bringing a window forward](windows.md#hiding-showing-and-bringing-a-window-forward).
+
+## System notifications
+
+`SystemNotification.Show` asks the system to show a notification: in Notification Centre on macOS, as a toast in the
+notification centre on Windows, through the desktop's notification service on Linux. It has a title, a text, and an
+action that runs when the user clicks it; `Withdraw()` removes it again.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Notifications.cs#notification -->
+```csharp
+public sealed partial class ExportPanel : Component
+{
+    private SystemNotification? _shown;
+
+    [State] public partial int Opened { get; set; }
+
+    protected override Node Build() => Column(
+        Button("Export", () =>
+        {
+            // Runs in this component's scope when the user clicks the notification.
+            _shown = SystemNotification.Show("Export finished", "report.pdf is ready.", () => Opened++);
+        }),
+        Button("Withdraw", () => _shown?.Withdraw()),
+        Text(() => SystemNotification.IsSupported ? "Notifications appear in the system's list" : "No system notifications here"));
+}
+```
+<!-- endsnippet -->
+
+- Show it on the UI thread while the application runs, in `OnStarted` or from any component's code; outside both,
+  `Show` throws.
+- The action runs on the UI thread in the scope of the code that showed the notification, as a tray icon's do. Once
+  that scope has gone, it runs outside every window's code. It runs only while the application runs, and not after
+  `Withdraw()`.
+- The system decides how the notification looks, how long it stays on the screen and whether it stays in its list,
+  as for any other application's; the user's settings for the application apply. On macOS a notification also shows
+  while the application is in front.
+- Where nothing can be shown, `Show` returns a notification that does nothing, and `SystemNotification.IsSupported`
+  is `false`; read it to offer something else, such as a toast drawn in the window ([Controls](controls/README.md)).
+- `notShown` learns that a notification was not shown and why. It runs once at most, on the UI thread in the scope of
+  the code that showed the notification, and not after `Withdraw()`:
+  - where nothing can be shown at all (`IsSupported` is `false`), before `Show` returns;
+  - on macOS, when the user has not allowed the application's notifications, or when the system does not allow them
+    for the process at all (an application run from a temporary directory, for example). The system answers after
+    `Show` has returned, and its own message is the reason;
+  - on Windows, when notifications are turned off for the application or for the user, or by policy, before `Show`
+    returns;
+  - on Linux, when the notification service or the portal answers with an error, whose name and message are the reason.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Notifications.cs#notification-not-shown -->
+```csharp
+public sealed partial class ReminderPanel : Component
+{
+    [State] public partial string Status { get; set; } = "";
+
+    protected override Node Build() => Column(
+        Button("Remind me", () =>
+        {
+            Status = "Sent";
+            // Runs instead when the system does not show it, with the system's reason where it gives one.
+            SystemNotification.Show("Stand up", "An hour has passed.", notShown: reason => Status = "Not shown: " + reason);
+        }),
+        Text(() => Status));
+}
+```
+<!-- endsnippet -->
+
+What each system needs for a notification to appear:
+
+| | What the application must have | What is written on the user's machine | `IsSupported` |
+|---|---|---|---|
+| macOS | To run from an application bundle with a bundle identifier, as a published `.app` is (`dotnet publish -c Release -p:FujuPackage=true`, with `FujuBundleIdentifier`), and the user's permission, which the first notification asks for. A program started with `dotnet run` is no bundle and shows nothing. | Nothing by Fuju; the system keeps the user's choice in its notification settings. | `true` in a bundle, else `false` |
+| Windows | Nothing. The notification carries the application's name (the executable's file description, which the build sets to `FujuAppName`) and its icon. | When the first notification is shown, the key `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` (`DisplayName`, `IconUri`, `CustomActivator`) and the icon as `%LOCALAPPDATA%\<id>\NotificationIcon.png`, where `<id>` is the application's identifier: `FujuApplicationId`, else `FujuBundleIdentifier`, else the program's name. Both are removed, with the folder if nothing else is in it, when the application ends with none of its notifications left in the notification centre. | `true` |
+| Linux | A session bus with a notification service (`org.freedesktop.Notifications`); in a Flatpak sandbox, the desktop portal. The desktop entry named by the application's identifier gives the name and icon. | Nothing. | `true` with a service, else `false` |
+| Web | | Nothing. | `false` |
+
+A notification whose click should bring the application's window forward activates it, which shows it first if it
+is hidden:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Notifications.cs#notification-brings-window -->
+```csharp
+public sealed partial class DownloadPanel : Component
+{
+    protected override Node Build() => Button("Download", () =>
+    {
+        AppWindow window = AppWindow.Current;
+        // A click on the notification brings this window forward: shown if it was hidden, restored, focused.
+        SystemNotification.Show("Download finished", "report.pdf is in Downloads.", window.Activate);
+    });
+}
+```
+<!-- endsnippet -->
+
+The click is the user's action with the application, so each system lets the window come to the front: macOS
+activates the application for the click itself; on Windows the notification centre lets the process take the
+foreground while it delivers the click, and the action runs within that time; on Linux the notification service hands
+over an activation token with the click (version 1.2 of the specification), which the window's activation uses, on
+Wayland through `xdg_activation_v1` and on X11 for the time in its startup id. A service that hands over no token
+leaves the decision to the compositor or the window manager, which may only mark the window as wanting attention; so
+does the Flatpak portal.
+
+A click runs the action while the application runs. After it has ended, a click on a notification left in the list
+opens the application bundle on macOS, as the system does, and only dismisses the notification on Windows; on Linux
+it depends on the notification service.
+
+Next: [Images and icons](images-and-icons.md), [Testing](testing.md).

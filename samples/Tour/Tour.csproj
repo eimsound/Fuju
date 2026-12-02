@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A tour of what an application uses (text in several scripts, text fields, a list, images, a popup, a second
+    window). Run it with dotnet run; publish it with dotnet publish -c Release -r linux-arm64 (or osx-arm64, win-x64).
+  -->
+
+  <PropertyGroup>
+    <!-- A windowed program: on Windows it is linked for the GUI subsystem and opens no console. Elsewhere this is the same as Exe. -->
+    <OutputType>WinExe</OutputType>
+    <PublishAot>true</PublishAot>
+
+    <!-- Runtime features this application does not use. None of them trades speed for size. -->
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <EventSourceSupport>false</EventSourceSupport>
+    <MetricsSupport>false</MetricsSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fuju/Fuju.csproj" />
+    <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <!-- The images, as resources named TourSample.quadrants.png and .jpg. -->
+    <EmbeddedResource Include="quadrants.png" LogicalName="TourSample.quadrants.png" />
+    <EmbeddedResource Include="quadrants.jpg" LogicalName="TourSample.quadrants.jpg" />
+  </ItemGroup>
+
+  <!-- The platform assembly of the system the build targets. -->
+  <Import Project="../../src/Fuju.Platform.targets" />
+
+</Project>

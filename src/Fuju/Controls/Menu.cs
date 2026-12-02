@@ -1,0 +1,779 @@
+using Fuju.Accessibility;
+using Fuju.Animation;
+using Fuju.Input;
+using Fuju.Platform;
+using Fuju.Styling;
+using Fuju.Theming;
+
+namespace Fuju;
+
+/// <summary>One entry of a menu: an item, a check or radio item, a separator or a submenu. Made by <see cref="UI.MenuItem(string, Action, VectorPath?, string?, Func{bool}?)"/> and its siblings.</summary>
+public abstract partial class MenuEntry
+{
+    private protected MenuEntry(string text, VectorPath? icon, string? accelerator, Func<bool>? isEnabled)
+    {
+        Text = text;
+        Icon = icon;
+        Accelerator = accelerator;
+        IsEnabled = isEnabled;
+    }
+
+    /// <summary>The text; empty for a separator.</summary>
+    public string Text { get; }
+
+    /// <summary>The 16 px icon before the text, if any.</summary>
+    public VectorPath? Icon { get; }
+
+    /// <summary>The keyboard accelerator's text shown at the end (<c>"Ctrl+C"</c>), if any. Showing it registers no shortcut.</summary>
+    public string? Accelerator { get; }
+
+    /// <summary>Whether the entry is enabled; tracked. <see langword="null"/> for always.</summary>
+    public Func<bool>? IsEnabled { get; }
+
+    internal virtual bool IsCheckable => false;
+
+    internal virtual bool IsSeparator => false;
+
+    /// <summary>Invokes the entry: what a click, <c>Enter</c> or <c>Space</c> does. Returns whether the menu closes.</summary>
+    internal virtual bool Invoke() => true;
+}
+
+/// <summary>A menu item that runs an action.</summary>
+public sealed class MenuItemEntry : MenuEntry
+{
+    private readonly Action _onClick;
+
+    internal MenuItemEntry(string text, Action onClick, VectorPath? icon, string? accelerator, Func<bool>? isEnabled)
+        : base(text, icon, accelerator, isEnabled) => _onClick = onClick;
+
+    internal override bool Invoke()
+    {
+        _onClick();
+        return true;
+    }
+}
+
+/// <summary>A menu item with a check mark that a click turns on and off (WinUI's <c>ToggleMenuFlyoutItem</c>).</summary>
+public sealed class ToggleMenuItemEntry : MenuEntry
+{
+    internal ToggleMenuItemEntry(string text, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon, string? accelerator, Func<bool>? isEnabled)
+        : base(text, icon, accelerator, isEnabled)
+    {
+        IsChecked = isChecked;
+        SetChecked = setChecked;
+    }
+
+    /// <summary>Whether it is checked; tracked.</summary>
+    public Func<bool> IsChecked { get; }
+
+    internal Action<bool> SetChecked { get; }
+
+    internal override bool IsCheckable => true;
+
+    internal override bool Invoke()
+    {
+        SetChecked(!CheckableBehaviour.Untracked(IsChecked));
+        return true;
+    }
+}
+
+/// <summary>A menu item of a group of which one is selected (WinUI's <c>RadioMenuFlyoutItem</c>), shown with a dot.</summary>
+public sealed class RadioMenuItemEntry : MenuEntry
+{
+    internal RadioMenuItemEntry(string text, Func<bool> isSelected, Action select, VectorPath? icon, string? accelerator, Func<bool>? isEnabled)
+        : base(text, icon, accelerator, isEnabled)
+    {
+        IsSelected = isSelected;
+        Select = select;
+    }
+
+    /// <summary>Whether it is the selected one of its group; tracked.</summary>
+    public Func<bool> IsSelected { get; }
+
+    internal Action Select { get; }
+
+    internal override bool IsCheckable => true;
+
+    internal override bool Invoke()
+    {
+        Select();
+        return true;
+    }
+}
+
+/// <summary>A line between groups of entries.</summary>
+public sealed class MenuSeparatorEntry : MenuEntry
+{
+    internal MenuSeparatorEntry()
+        : base(string.Empty, null, null, null)
+    {
+    }
+
+    internal override bool IsSeparator => true;
+}
+
+/// <summary>An entry that opens a submenu (WinUI's <c>MenuFlyoutSubItem</c>).</summary>
+public sealed class SubMenuEntry : MenuEntry
+{
+    internal SubMenuEntry(string text, MenuEntry[] items, VectorPath? icon, Func<bool>? isEnabled)
+        : base(text, icon, null, isEnabled) => Items = items;
+
+    /// <summary>The submenu's entries.</summary>
+    public MenuEntry[] Items { get; }
+
+    internal override bool Invoke() => false;
+}
+
+public static partial class UI
+{
+    /// <summary>A menu item that runs an action when it is clicked or invoked from the keyboard; the menu then closes.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="onClick">
+    /// The action. It runs in the scope of the code that attached the menu (the component that built the menu's target),
+    /// not the menu's: what it starts outlives the menu, an <c>await</c> in it resumes in that component, and a
+    /// <see cref="FileDialog"/> it opens belongs to the window.
+    /// </param>
+    /// <param name="icon">A 16 px icon before the text.</param>
+    /// <param name="accelerator">The accelerator's text shown at the end, such as <c>"Ctrl+C"</c>.</param>
+    /// <param name="isEnabled">Whether it is enabled; tracked.</param>
+    public static MenuItemEntry MenuItem(string text, Action onClick, VectorPath? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(onClick);
+        return new MenuItemEntry(text, onClick, icon, accelerator, isEnabled);
+    }
+
+    /// <summary>A menu item with a check mark, bound as <c>Checkbox</c> is.</summary>
+    public static ToggleMenuItemEntry ToggleMenuItem(string text, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon = null,
+        string? accelerator = null, Func<bool>? isEnabled = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(isChecked);
+        ArgumentNullException.ThrowIfNull(setChecked);
+        return new ToggleMenuItemEntry(text, isChecked, setChecked, icon, accelerator, isEnabled);
+    }
+
+    /// <summary>A menu item of a group of which one is selected, bound as <c>RadioButton</c> is.</summary>
+    public static RadioMenuItemEntry RadioMenuItem(string text, Func<bool> isSelected, Action select, VectorPath? icon = null,
+        string? accelerator = null, Func<bool>? isEnabled = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(isSelected);
+        ArgumentNullException.ThrowIfNull(select);
+        return new RadioMenuItemEntry(text, isSelected, select, icon, accelerator, isEnabled);
+    }
+
+    /// <summary>A line between groups of menu entries.</summary>
+    public static MenuSeparatorEntry MenuSeparator() => new();
+
+    /// <summary>An entry that opens a submenu: under the pointer after a short rest, or with <c>Enter</c>, <c>Space</c> or the arrow pointing to the end.</summary>
+    public static SubMenuEntry SubMenu(string text, params MenuEntry[] items) => SubMenu(text, null, items);
+
+    /// <summary>An entry with an icon that opens a submenu, enabled while <paramref name="isEnabled"/> says so.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="icon">A 16 px icon before the text, or null.</param>
+    /// <param name="isEnabled">Whether it is enabled; tracked. Null for always.</param>
+    /// <param name="items">The submenu's entries.</param>
+    public static SubMenuEntry SubMenu(string text, VectorPath? icon, Func<bool>? isEnabled, params MenuEntry[] items)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(items);
+        return new SubMenuEntry(text, items, icon, isEnabled);
+    }
+
+    /// <summary>An entry with an icon that opens a submenu.</summary>
+    public static SubMenuEntry SubMenu(string text, VectorPath? icon, params MenuEntry[] items)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(items);
+        return new SubMenuEntry(text, items, icon, null);
+    }
+}
+
+/// <summary>
+/// A menu attached with <c>.MenuFlyout(...)</c> or <c>.ContextMenu(...)</c>, for accessibility and tests: its entries,
+/// whether it is open, and how to open and close it.
+/// </summary>
+/// <remarks>
+/// Accessibility: the popup's root is a menu (role menu); each entry is a menu item (role menu item; Invoke), a check
+/// item (role menu item, Toggle pattern), a radio item (role radio menu item, SelectionItem), a separator (role
+/// separator) or a submenu item (role menu item, ExpandCollapse, "controls" relation to its submenu). The target has
+/// a "has popup: menu" property and is expanded while the menu is open; the menu's "flows from" relation is the target.
+/// </remarks>
+public sealed partial class MenuBehaviour
+{
+    private readonly Signal<bool> _open = new(false);
+    private readonly Signal<Rect> _at = new(default);
+    private readonly MenuEntry[]? _items;
+    private readonly Func<MenuEntry[]>? _itemsProvider;
+
+    internal MenuBehaviour(Node target, MenuEntry[] items, bool atPoint)
+        : this(target, items, itemsProvider: null, atPoint)
+    {
+    }
+
+    internal MenuBehaviour(Node target, Func<MenuEntry[]> itemsProvider, bool atPoint)
+        : this(target, items: null, itemsProvider, atPoint)
+    {
+    }
+
+    private MenuBehaviour(Node target, MenuEntry[]? items, Func<MenuEntry[]>? itemsProvider, bool atPoint)
+    {
+        Target = target;
+        OwnerScope = Scope.Current;
+        _items = items;
+        _itemsProvider = itemsProvider;
+        PopupNode popup = null!;
+        PopupPresenter look = AppTheme.Design.Popups;
+        var options = new PopupOptions
+        {
+            Direction = atPoint ? PopupDirection.Below : PopupDirection.Below,
+            Align = PopupAlign.Start,
+            Gap = atPoint ? 0 : look.TargetGap,
+            Margin = look.ShadowMargin,
+            Anchor = atPoint ? null : target,
+            AnchorRect = atPoint ? () => _at.Value : null,
+            Dismissed = () => _open.Value = false,
+            Opened = FlyoutContent.FocusFirst,
+            Backdrop = look.MenuBackdrop,
+        };
+        popup = UI.ShowPopup(() => _open.Value, () => look.AnimateMenu(new MenuLevel(this, null, Items).Build(), popup), options);
+        Popup = popup;
+        popup.Behaviour = this;
+        target.AttachFragment(popup);
+    }
+
+    /// <summary>The node the menu belongs to.</summary>
+    public Node Target { get; }
+
+    /// <summary>
+    /// The scope of the code that attached the menu (the component that built its target), in which the entries' actions
+    /// run: an action outlives the menu that it closes, so what it awaits resumes, and a file dialog it opens belongs to
+    /// the window, not to the menu's popup.
+    /// </summary>
+    internal Scope? OwnerScope { get; }
+
+    /// <summary>The entries.</summary>
+    public MenuEntry[] Items => _itemsProvider is not null ? _itemsProvider() : _items!;
+
+    /// <summary>The menu's popup.</summary>
+    public PopupNode Popup { get; }
+
+    /// <summary>The menu or context menu attached to a node, if any (also when the node's own semantics are another behaviour's).</summary>
+    public static MenuBehaviour? Of(Node node) => PopupNode.FindAttached<MenuBehaviour>(node);
+
+    /// <summary>Whether the menu is open; tracked.</summary>
+    public bool IsOpen => _open.Value;
+
+    /// <summary>Opens the menu below its target.</summary>
+    public void Open() => _open.Value = true;
+
+    /// <summary>Opens the menu with its top-start corner at a point of the window's content (a context menu).</summary>
+    public void OpenAt(Point point)
+    {
+        _at.Value = new Rect(point.X, point.Y, 0, 0);
+        _open.Value = true;
+    }
+
+    /// <summary>Closes the menu with its submenus.</summary>
+    public void Close() => _open.Value = false;
+
+    internal Action<int>? OnHorizontalSwitch { get; set; }
+
+    internal static MenuBehaviour AttachDynamicMenu(Node target, Func<MenuEntry[]> itemsProvider)
+    {
+        var menu = new MenuBehaviour(target, itemsProvider, atPoint: false);
+        Interaction interaction = target.Interaction;
+        Action? click = interaction.Click;
+        interaction.Click = click is null ? menu.Open : () =>
+        {
+            click();
+            menu.Open();
+        };
+        interaction.Semantics ??= menu;
+        return menu;
+    }
+
+    internal void OnContextRequested(ContextRequestedEventArgs e)
+    {
+        if (e.Position is { } point)
+        {
+            OpenAt(point);
+        }
+        else
+        {
+            // From the keyboard: below the target's start corner.
+            Rect bounds = Bounds(Target);
+            OpenAt(new Point(Target.IsRightToLeft ? bounds.Right : bounds.X, bounds.Bottom));
+        }
+
+        e.Handled = true;
+    }
+
+    internal static Rect Bounds(Node node)
+    {
+        float x = 0, y = 0;
+        for (Node? n = node; n is not null; n = n.Parent)
+        {
+            x += n.Position.X;
+            y += n.Position.Y;
+        }
+
+        return new Rect(x, y, node.Size.Width, node.Size.Height);
+    }
+}
+
+/// <summary>One open menu or submenu: its presenter, keyboard, type-ahead and submenu timing.</summary>
+internal sealed partial class MenuLevel : ISlottedAnimator
+{
+    /// <summary>
+    /// How long the pointer rests on a submenu item before it opens, and on another item before an open submenu closes,
+    /// when the system reports no menu show delay. Source: WinUI's <c>DefaultMenuShowDelay</c> (<c>MenuFlyout_Partial.h</c>).
+    /// WinUI's <c>CascadingMenuHelper</c> reads the user's <c>MenuShowDelay</c> and uses it for both; so does this, through
+    /// <see cref="Platform.SystemAppearance.MenuShowDelayMilliseconds"/>.
+    /// </summary>
+    internal const int SubMenuDelayMilliseconds = 400;
+
+    /// <summary>
+    /// The time between keystrokes that continues a type-ahead search. Ours: WinUI's menus have no type-ahead
+    /// (<c>MenuFlyoutPresenter_Partial.cpp</c>); this borrows its combo box's 1 s (<c>ComboBox::HasSearchStringTimedOut</c>).
+    /// </summary>
+    internal const int TypeAheadMilliseconds = 1000;
+
+    private readonly MenuBehaviour _menu;
+    private readonly MenuLevel? _parent;
+    private readonly MenuEntry[] _entries;
+    private readonly List<Node> _items = [];
+    private readonly List<MenuEntry> _itemEntries = [];
+    private readonly Signal<int> _openSub = new(-1); // The index in _items of the item whose submenu is open.
+    private int _pendingSub = -1;   // A submenu to open, or -2 to close the open one, when the wait ends.
+    private bool _waiting;
+    private int _slot = -1;
+    private string _typed = string.Empty;
+    private long _typedAt;
+    private ColumnLayout? _column;
+
+    public MenuLevel(MenuBehaviour menu, MenuLevel? parent, MenuEntry[] entries)
+    {
+        _menu = menu;
+        _parent = parent;
+        _entries = entries;
+    }
+
+    int ISlottedAnimator.ClockSlot
+    {
+        get => _slot;
+        set => _slot = value;
+    }
+
+    /// <summary>The focusable items, in order, for tests.</summary>
+    internal List<Node> Items => _items;
+
+    public Node Build()
+    {
+        bool checks = false, icons = false;
+        for (int i = 0; i < _entries.Length; i++)
+        {
+            checks |= _entries[i].IsCheckable;
+            icons |= _entries[i].Icon is not null;
+        }
+
+        MenuPresenter look = AppTheme.Design.Menus;
+        var column = new ColumnLayout();
+        for (int i = 0; i < _entries.Length; i++)
+        {
+            MenuEntry entry = _entries[i];
+            if (entry.IsSeparator)
+            {
+                Node line = look.Separator();
+                line.Interaction.Semantics = entry;
+                column.Add(line);
+                continue;
+            }
+
+            column.Add(Item(look, entry, checks, icons));
+        }
+
+        _column = column;
+        column.AlignItems(Align.Stretch);
+        ScrollNode scroll = UI.Scroll(column);
+        scroll.Focusable(false);
+        NodeInput.AddBehaviorKeyDown(column, OnKey); // Inside the scroller, which would take Home, End and the arrows for scrolling.
+        Node root = look.Surface(scroll, column);
+        root.Interaction.Semantics = this;
+        return root;
+    }
+
+    private Node Item(MenuPresenter look, MenuEntry entry, bool checks, bool icons)
+    {
+        int index = _items.Count;
+        MenuItemNodes nodes = look.Item(entry, checks, icons);
+        Node row = nodes.Row;
+        row.Clickable(() => Invoke(index));
+        if (entry.IsEnabled is { } enabled)
+            row.Enabled(enabled);
+        row.Interaction.Semantics = entry;
+        var probe = new HoverProbe(this, index);
+        row.AttachFragment(probe);
+        probe.InteractionStateFrom(row);
+
+        _items.Add(row);
+        _itemEntries.Add(entry);
+        if (entry is SubMenuEntry sub)
+            AttachSubMenu(row, index, sub);
+        return nodes.Outer;
+    }
+
+    private void AttachSubMenu(Node row, int index, SubMenuEntry sub)
+    {
+        PopupNode popup = null!;
+        PopupPresenter look = AppTheme.Design.Popups;
+        MenuPresenter menus = AppTheme.Design.Menus;
+        Point offset = menus.SubMenuOffset;
+        var options = new PopupOptions
+        {
+            Direction = PopupDirection.End,
+            Align = PopupAlign.Start,
+            Gap = menus.SubMenuGap,
+            Offset = () => offset,
+            Margin = look.ShadowMargin,
+            Anchor = row,
+            LightDismiss = false, // The menu manages it: a press elsewhere in the parent menu acts there.
+            Opened = FlyoutContent.FocusFirst,
+            Backdrop = look.MenuBackdrop,
+        };
+        popup = UI.ShowPopup(() => _openSub.Value == index, () => look.AnimateMenu(new MenuLevel(_menu, this, sub.Items).Build(), popup), options);
+        if (SemanticTree.IsSupported)
+            popup.Behaviour = new SubMenu(this, index, popup);
+        row.AttachFragment(popup);
+    }
+
+    /// <summary>A submenu attached to its row, exposing its open state and expand/collapse actions to accessibility.</summary>
+    internal sealed class SubMenu(MenuLevel level, int index, PopupNode popup)
+    {
+        public PopupNode Popup => popup;
+
+        public bool IsOpen => level._openSub.Value == index;
+
+        public void Open() => level.OpenSub(index);
+
+        public void Close()
+        {
+            if (level._openSub.Peek() == index)
+                level.CloseSub();
+        }
+    }
+
+    private void Invoke(int index)
+    {
+        MenuEntry entry = _itemEntries[index];
+        if (entry is SubMenuEntry)
+        {
+            OpenSub(index);
+            return;
+        }
+
+        bool closes;
+        if (_menu.OwnerScope is { IsDisposed: false } scope)
+        {
+            Scope.Activation activation = scope.Enter();
+            try
+            {
+                closes = entry.Invoke();
+            }
+            finally
+            {
+                Scope.Exit(activation);
+            }
+        }
+        else
+        {
+            closes = entry.Invoke();
+        }
+
+        if (closes)
+            _menu.Close();
+    }
+
+    private void OpenSub(int index)
+    {
+        CancelWait();
+        _openSub.Value = index;
+    }
+
+    /// <summary>Closes this level's open submenu and gives the keyboard back to its item.</summary>
+    internal void CloseSub()
+    {
+        int open = _openSub.Peek();
+        if (open < 0)
+            return;
+        _openSub.Value = -1;
+        _items[open].Focus();
+    }
+
+    private void OnHover(int index, bool hovered)
+    {
+        if (!hovered)
+            return;
+        int open = _openSub.Peek();
+        if (_itemEntries[index] is SubMenuEntry && open != index)
+            Wait(index);
+        else if (open >= 0 && open != index)
+            Wait(-2);
+        else
+            CancelWait();
+    }
+
+    private void Wait(int pending)
+    {
+        if (_items[0].Host is not { IsShowing: true } host)
+            return;
+        _pendingSub = pending;
+        _waiting = true;
+        int delay = host.SystemSettings.MenuShowDelayMilliseconds ?? SubMenuDelayMilliseconds;
+        host.Delays.WakeAt(this, host.Delays.After(TimeSpan.FromTicks(delay * TimeSpan.TicksPerMillisecond)));
+    }
+
+    private void CancelWait()
+    {
+        if (!_waiting)
+            return;
+        _waiting = false;
+        if (_items.Count > 0 && _items[0].Host is { } host)
+        {
+            host.Delays.Cancel(this);
+            host.Clock.Remove(this);
+        }
+    }
+
+    bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
+    {
+        if (!_waiting)
+            return false;
+        _waiting = false;
+        if (_pendingSub == -2)
+            _openSub.Value = -1;
+        else if (_pendingSub >= 0 && _items[_pendingSub].InteractionState is { IsHovered: true })
+            _openSub.Value = _pendingSub;
+        return false;
+    }
+
+    private void OnKey(KeyEventArgs e)
+    {
+        if ((e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
+            return;
+        int focused = e.Target is { } target ? _items.IndexOf(target) : -1;
+        bool rtl = _items.Count > 0 && _items[0].IsRightToLeft;
+        NamedKey key = e.Key.Named;
+        NamedKey toEnd = rtl ? NamedKey.ArrowLeft : NamedKey.ArrowRight;
+        NamedKey toStart = rtl ? NamedKey.ArrowRight : NamedKey.ArrowLeft;
+        switch (key)
+        {
+            case NamedKey.ArrowDown:
+                Cycle(focused, 1);
+                break;
+            case NamedKey.ArrowUp:
+                Cycle(focused, -1);
+                break;
+            case NamedKey.Home:
+                Cycle(-1, 1);
+                break;
+            case NamedKey.End:
+                Cycle(_items.Count, -1);
+                break;
+            case NamedKey.Tab:
+                break; // Tab cycles through the items as the window's traversal does.
+            default:
+                if (key == toEnd && focused >= 0 && _itemEntries[focused] is SubMenuEntry && _items[focused].IsEffectivelyEnabled)
+                {
+                    OpenSub(focused);
+                    break;
+                }
+
+                if ((key == toStart || key == NamedKey.Escape) && _parent is not null)
+                {
+                    _parent.CloseSub(); // Back to the parent menu, which keeps its own menu open.
+                    break;
+                }
+
+                if (_parent is null && _menu.OnHorizontalSwitch is { } switchMenu)
+                {
+                    if (key == toEnd)
+                    {
+                        switchMenu(1);
+                        break;
+                    }
+
+                    if (key == toStart)
+                    {
+                        switchMenu(-1);
+                        break;
+                    }
+                }
+
+                if (key == NamedKey.Character && e.Key.CodePoint > ' ' && TypeAhead(e.Key.CodePoint, focused))
+                    break;
+                return;
+        }
+
+        e.Handled = true;
+    }
+
+    /// <summary>Moves focus to the next enabled item in a direction from an index, wrapping as WinUI's <c>CycleFocus</c> does.</summary>
+    private void Cycle(int from, int step)
+    {
+        int count = _items.Count;
+        if (count == 0)
+            return;
+        int start = from < 0 && step < 0 ? count : from;
+        for (int k = 1; k <= count + 1; k++)
+        {
+            int i = ((start + (k * step)) % count + count) % count;
+            if (from >= 0 && from < count && k > count)
+                break;
+            if (_items[i].IsEffectivelyEnabled && _items[i].Focus())
+                return;
+        }
+    }
+
+    /// <summary>Type-ahead: a character extends the search within a second, else starts a new one; the next item whose text starts with it gets focus.</summary>
+    private bool TypeAhead(int codePoint, int focused)
+    {
+        if (_items.Count == 0 || _items[0].Host is not { } host)
+            return false;
+        long now = host.Delays.Now;
+        string ch = char.ConvertFromUtf32(codePoint);
+        bool continues = _typed.Length > 0 && now - _typedAt < TypeAheadMilliseconds * TimeSpan.TicksPerMillisecond;
+        _typed = continues ? _typed + ch : ch;
+        _typedAt = now;
+        int count = _items.Count;
+        int start = continues ? Math.Max(focused, 0) : focused + 1;
+        for (int k = 0; k < count; k++)
+        {
+            int i = (start + k) % count;
+            if (_items[i].IsEffectivelyEnabled && _itemEntries[i].Text.StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase))
+            {
+                _items[i].Focus();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Follows an item's hover, for the submenu timing.</summary>
+    private sealed class HoverProbe : Node
+    {
+        private readonly MenuLevel _level;
+        private readonly int _index;
+        private bool _hovered;
+
+        public HoverProbe(MenuLevel level, int index)
+        {
+            _level = level;
+            _index = index;
+            MarkAsFragment();
+        }
+
+        /// <inheritdoc/>
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => default;
+
+        /// <inheritdoc/>
+        protected internal override void OnStateSourceChanged()
+        {
+            bool hovered = _level._items[_index].InteractionState is { IsHovered: true };
+            if (hovered == _hovered)
+                return;
+            _hovered = hovered;
+            _level.OnHover(_index, hovered);
+        }
+
+        /// <inheritdoc/>
+        protected override void OnUnmount() => _level.CancelWait();
+    }
+}
+
+public static partial class Modifiers
+{
+    /// <summary>
+    /// Attaches a menu to the node, opened by a click (or <c>Enter</c> or <c>Space</c>) below its start corner: WinUI's
+    /// <c>MenuFlyout</c> as a button's flyout. The node becomes clickable if it was not and keeps any click it had.
+    /// </summary>
+    /// <param name="node">The target.</param>
+    /// <param name="items">The entries: <see cref="UI.MenuItem(string, Action, VectorPath?, string?, Func{bool}?)"/>,
+    /// <see cref="UI.ToggleMenuItem"/>, <see cref="UI.RadioMenuItem"/>, <see cref="UI.MenuSeparator"/>, <see cref="UI.SubMenu(string, MenuEntry[])"/>.</param>
+    /// <remarks>
+    /// <para>
+    /// Look (<see cref="MenuPresenter"/>): the flyout's presenter with padding 0, 2, 0, 2, at least 96 x 32; items with a
+    /// 4, 2, 4, 2 margin and 11, 4, 11, 5 padding, 14 px text; when any entry checks, a 28 px column for the check mark
+    /// (12 px) or the radio dot, and when any has an icon, a 28 px column for 16 px icons; accelerator text 12 px in the
+    /// secondary colour 24 px after the text; a 12 px chevron for submenus; 1 px separators.
+    /// </para>
+    /// <para>
+    /// Keyboard: the first item has focus when the menu opens (keyboard focus if the keyboard opened it); up and down
+    /// move through the enabled items, wrapping; <c>Home</c> and <c>End</c>; <c>Enter</c> or <c>Space</c> invokes;
+    /// the arrow towards the end opens a submenu with focus on its first item and the arrow towards the start or
+    /// <c>Escape</c> closes it (mirrored in right-to-left layout); <c>Escape</c> closes the menu; typed letters move to
+    /// the next item that starts with what was typed within a second. Under the pointer, a submenu opens after the
+    /// system's menu show delay (<see cref="Platform.SystemAppearance.MenuShowDelayMilliseconds"/>, 400 ms where the system
+    /// reports none), and an open one closes after the same delay once the pointer rests on another item.
+    /// </para>
+    /// <para>
+    /// A menu taller than the screen is shrunk to it and scrolls. Invoking an item closes the menu and its submenus.
+    /// It slides open over 250 ms and fades out over 83 ms (WinUI's <c>MenuPopupThemeTransition</c>).
+    /// </para>
+    /// </remarks>
+    public static T MenuFlyout<T>(this T node, params MenuEntry[] items)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return MenuFlyoutCore(node, items);
+    }
+
+    /// <summary>
+    /// Attaches a menu whose entries are made each time it opens, as an overflow menu's are: a click on the node (or
+    /// <c>Enter</c> or <c>Space</c> while it has focus) opens <paramref name="items"/>' entries below it, otherwise as
+    /// <see cref="MenuFlyout{T}(T, MenuEntry[])"/>.
+    /// </summary>
+    /// <param name="node">The target.</param>
+    /// <param name="items">Makes the entries when the menu opens.</param>
+    public static T MenuFlyout<T>(this T node, Func<MenuEntry[]> items)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        MenuBehaviour.AttachDynamicMenu(node, items);
+        return node;
+    }
+
+    private static T MenuFlyoutCore<T>(T node, MenuEntry[] items)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var menu = new MenuBehaviour(node, items, atPoint: false);
+        Interaction interaction = node.Interaction;
+        Action? click = interaction.Click;
+        interaction.Click = click is null ? menu.Open : () =>
+        {
+            click();
+            menu.Open();
+        };
+        interaction.Semantics ??= menu;
+        return node;
+    }
+
+    /// <summary>
+    /// Gives the node a context menu (WinUI's <c>ContextFlyout</c>): it opens at the pointer on a secondary click (on
+    /// release on Windows), a <c>Control</c>-click on Apple systems or a long press, and below the node's start corner
+    /// on the menu key or <c>Shift</c>+<c>F10</c> while the node or something in it has focus. It is the same menu as
+    /// <see cref="MenuFlyout{T}(T, MenuEntry[])"/>.
+    /// </summary>
+    public static T ContextMenu<T>(this T node, params MenuEntry[] items)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var menu = new MenuBehaviour(node, items, atPoint: true);
+        node.OnContextRequested(menu.OnContextRequested);
+        node.Interaction.Semantics ??= menu;
+        return node;
+    }
+}

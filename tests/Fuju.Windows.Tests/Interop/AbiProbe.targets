@@ -1,0 +1,212 @@
+<Project>
+
+  <!--
+    Checks the hand-written bindings against the Windows SDK headers mechanically.
+
+    1. FujuGenerateAbiProbe reads the C# sources listed below and writes
+         abi_generated.inc   one CHECK_SLOT / CHECK_IID / CHECK_CONST line per C# constant
+         AbiExpected.g.cs    the same keys with the values of the compiled C# constants
+    2. abi_probe.cpp includes abi_generated.inc and adds the struct sizes and offsets; it is compiled with
+       MSVC against the SDK headers and run. A vtable slot is found by calling the method through a member
+       function pointer on a fake object whose vtable entry N records N, so nothing about the header's
+       layout is assumed.
+    3. The probe's output becomes AbiHeaders.g.cs. Interop/AbiTests.cs compares the two sides.
+
+    Everything that names a constant here must use the header's own name, or the probe does not compile.
+    Set FujuSkipAbiProbe=true to build without MSVC; the ABI test is then reported as inconclusive.
+  -->
+
+  <ItemGroup>
+    <FujuAbiInput Include="../../src/Fuju.Windows/Direct3D/Slots.cs" Kind="slots" Class="Fuju.Windows.Direct3D.Slots" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Direct3D/D3D11Types.cs" Kind="iids" Class="Fuju.Windows.Direct3D.Iids" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Direct3D/D3D11Types.cs" Kind="constants" Class="Fuju.Windows.Direct3D.D3D" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/User32.cs" Kind="constants" Class="Fuju.Windows.Interop.User32" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Kernel32.cs" Kind="constants" Class="Fuju.Windows.Interop.Kernel32" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Imm32.cs" Kind="constants" Class="Fuju.Windows.Interop.Imm32" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Dwmapi.cs" Kind="constants" Class="Fuju.Windows.Interop.Dwmapi" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Advapi32.cs" Kind="constants" Class="Fuju.Windows.Interop.Advapi32" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Shcore.cs" Kind="constants" Class="Fuju.Windows.Interop.Shcore" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Com.cs" Kind="slots" Class="Fuju.Windows.Interop.Com" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Typography/Interop/Slots.cs" Kind="slots" Class="Fuju.Windows.Typography.Interop.Slots" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Typography/Interop/DWriteTypes.cs" Kind="iids" Class="Fuju.Windows.Typography.Interop.Iids" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Typography/Interop/DWriteTypes.cs" Kind="constants" Class="Fuju.Windows.Typography.Interop.DW" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Ole.cs" Kind="slots" Class="Fuju.Windows.Interop.OleSlots" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Ole.cs" Kind="iids" Class="Fuju.Windows.Interop.OleIids" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Ole.cs" Kind="constants" Class="Fuju.Windows.Interop.Ole" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Shell32.cs" Kind="constants" Class="Fuju.Windows.Interop.Shell32" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Wic.cs" Kind="slots" Class="Fuju.Windows.Interop.WicSlots" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Wic.cs" Kind="iids" Class="Fuju.Windows.Interop.WicIids" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Wic.cs" Kind="guids" Class="Fuju.Windows.Interop.WicGuids" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Wic.cs" Kind="constants" Class="Fuju.Windows.Interop.WicConstants" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Composition.cs" Kind="slots" Class="Fuju.Windows.Interop.CompositionSlots" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Composition.cs" Kind="iids" Class="Fuju.Windows.Interop.CompositionIids" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Composition.cs" Kind="guids" Class="Fuju.Windows.Interop.CompositionGuids" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Composition.cs" Kind="constants" Class="Fuju.Windows.Interop.CompositionConstants" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Notifications.cs" Kind="slots" Class="Fuju.Windows.Interop.NotificationSlots" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Notifications.cs" Kind="iids" Class="Fuju.Windows.Interop.NotificationIids" />
+    <FujuAbiInput Include="../../src/Fuju.Windows/Interop/Notifications.cs" Kind="constants" Class="Fuju.Windows.Interop.NotificationConstants" />
+    <FujuAbiInput Include="Imaging/WicEncoder.cs" Kind="slots" Class="Fuju.Windows.Tests.Imaging.EncoderSlots" />
+    <FujuAbiInput Include="Imaging/WicEncoder.cs" Kind="guids" Class="Fuju.Windows.Tests.Imaging.EncoderGuids" />
+    <FujuAbiInput Include="Imaging/WicEncoder.cs" Kind="constants" Class="Fuju.Windows.Tests.Imaging.EncoderConstants" />
+    <FujuAbiInput Include="Interop/ShaderReflection.cs" Kind="slots" Class="Fuju.Windows.Tests.Interop.ReflectionSlots" />
+    <FujuAbiInput Include="Interop/ShaderReflection.cs" Kind="iids" Class="Fuju.Windows.Tests.Interop.ReflectionIids" />
+    <UpToDateCheckInput Include="@(FujuAbiInput);Interop/abi_probe.cpp" />
+  </ItemGroup>
+
+  <UsingTask TaskName="FujuGenerateAbiProbe"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Inputs ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <ProbeInclude ParameterType="System.String" Required="true" />
+      <ExpectedSource ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var probe = new StringBuilder();
+        var expected = new StringBuilder();
+        expected.Append("// <auto-generated>Written by Interop/AbiProbe.targets. Do not edit.</auto-generated>\n");
+        expected.Append("namespace Fuju.Windows.Tests.Interop;\n\ninternal static partial class AbiExpected\n{\n");
+        expected.Append("    internal static readonly (string Key, string Value)[] Generated =\n    [\n");
+        foreach (var input in Inputs)
+        {
+            string fullClass = input.GetMetadata("Class");
+            string shortClass = fullClass.Substring(fullClass.LastIndexOf('.') + 1);
+            string text = File.ReadAllText(input.GetMetadata("FullPath")).Replace("\r\n", "\n");
+            Match start = Regex.Match(text, @"^(?:internal |public )?(?:static )?(?:unsafe )?(?:partial )?class " + shortClass + @"\b", RegexOptions.Multiline);
+            if (!start.Success)
+            {
+                Log.LogError("AbiProbe: class " + shortClass + " not found in " + input.ItemSpec);
+                continue;
+            }
+            int end = text.IndexOf("\n}", start.Index, StringComparison.Ordinal);
+            string body = text.Substring(start.Index, (end < 0 ? text.Length : end) - start.Index);
+            string kind = input.GetMetadata("Kind");
+            int count = 0;
+            if (kind == "slots")
+            {
+                // An overloaded method carries "// overload Result(Arguments)" after its constant.
+                foreach (Match m in Regex.Matches(body, @"public const int ([A-Za-z0-9]+)_(\w+) = \d+;(?:[ \t]*// overload ([^(\n]+)\(([^\n]*)\))?"))
+                {
+                    if (m.Groups[3].Success)
+                        probe.Append("CHECK_SLOT_OVERLOAD(").Append(m.Groups[1].Value).Append(", ").Append(m.Groups[2].Value).Append(", ")
+                            .Append(m.Groups[3].Value.Trim()).Append(m.Groups[4].Value.Trim().Length > 0 ? ", " + m.Groups[4].Value.Trim() : "").Append(");\n");
+                    else
+                        probe.Append("CHECK_SLOT(").Append(m.Groups[1].Value).Append(", ").Append(m.Groups[2].Value).Append(");\n");
+                    expected.Append("        (\"slot_").Append(m.Groups[1].Value).Append('_').Append(m.Groups[2].Value)
+                        .Append("\", global::").Append(fullClass).Append('.').Append(m.Groups[1].Value).Append('_').Append(m.Groups[2].Value).Append(".ToString()),\n");
+                    count++;
+                }
+            }
+            else if (kind == "iids" || kind == "guids")
+            {
+                // iids: interface ids, checked with __uuidof; guids: the headers' GUID constants (class ids, formats).
+                foreach (Match m in Regex.Matches(body, @"public static readonly Guid (\w+) = new\("))
+                {
+                    probe.Append(kind == "iids" ? "CHECK_IID(" : "CHECK_GUID(").Append(m.Groups[1].Value).Append(");\n");
+                    expected.Append("        (\"iid_").Append(m.Groups[1].Value).Append("\", global::").Append(fullClass).Append('.').Append(m.Groups[1].Value).Append(".ToString(\"D\")),\n");
+                    count++;
+                }
+            }
+            else
+            {
+                foreach (Match m in Regex.Matches(body, @"(?:public|internal) const (?:int|uint|byte|ushort|long|nint) (\w+) ="))
+                {
+                    probe.Append("CHECK_CONST(").Append(m.Groups[1].Value).Append(");\n");
+                    expected.Append("        (\"const_").Append(m.Groups[1].Value).Append("\", ((long)global::").Append(fullClass).Append('.').Append(m.Groups[1].Value).Append(").ToString()),\n");
+                    count++;
+                }
+            }
+            if (count == 0)
+                Log.LogError("AbiProbe: no " + kind + " found in class " + shortClass + " of " + input.ItemSpec);
+        }
+        expected.Append("    ];\n}\n");
+        Directory.CreateDirectory(Path.GetDirectoryName(ProbeInclude));
+        File.WriteAllText(ProbeInclude, probe.ToString());
+        File.WriteAllText(ExpectedSource, expected.ToString());
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <UsingTask TaskName="FujuWriteAbiHeaders"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <ProbeOutput ParameterType="System.String" />
+      <OutputFile ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var text = new StringBuilder();
+        text.Append("// <auto-generated>Written by Interop/AbiProbe.targets from the output of abi_probe.exe. Do not edit.</auto-generated>\n");
+        text.Append("namespace Fuju.Windows.Tests.Interop;\n\ninternal static class AbiHeaders\n{\n");
+        bool available = !string.IsNullOrEmpty(ProbeOutput) && File.Exists(ProbeOutput);
+        text.Append("    internal static readonly bool Available = ").Append(available ? "true" : "false").Append(";\n\n");
+        text.Append("    internal static readonly string[] Lines =\n    [\n");
+        if (available)
+        {
+            foreach (string line in File.ReadAllLines(ProbeOutput))
+            {
+                if (line.Trim().Length > 0)
+                    text.Append("        \"").Append(line.Trim().Replace("\\", "\\\\").Replace("\"", "\\\"")).Append("\",\n");
+            }
+        }
+        text.Append("    ];\n}\n");
+        File.WriteAllText(OutputFile, text.ToString());
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="FujuDefineAbiPaths">
+    <PropertyGroup>
+      <_FujuAbiDir>$(IntermediateOutputPath)abi/</_FujuAbiDir>
+      <_FujuAbiInclude>$(_FujuAbiDir)abi_generated.inc</_FujuAbiInclude>
+      <_FujuAbiExpected>$(_FujuAbiDir)AbiExpected.g.cs</_FujuAbiExpected>
+      <_FujuAbiHeaders>$(_FujuAbiDir)AbiHeaders.g.cs</_FujuAbiHeaders>
+      <_FujuAbiProbeOutput>$(_FujuAbiDir)abi_probe.txt</_FujuAbiProbeOutput>
+      <_FujuAbiProbeSource>$(MSBuildThisFileDirectory)abi_probe.cpp</_FujuAbiProbeSource>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="FujuRunAbiProbe"
+          DependsOnTargets="FujuDefineAbiPaths"
+          Inputs="@(FujuAbiInput);$(_FujuAbiProbeSource);$(MSBuildThisFileFullPath)"
+          Outputs="$(_FujuAbiExpected);$(_FujuAbiHeaders)">
+    <FujuGenerateAbiProbe Inputs="@(FujuAbiInput)" ProbeInclude="$(_FujuAbiInclude)" ExpectedSource="$(_FujuAbiExpected)" />
+
+    <PropertyGroup Condition="'$(FujuSkipAbiProbe)' != 'true'">
+      <_FujuVswhere>$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe</_FujuVswhere>
+    </PropertyGroup>
+    <Error Condition="'$(FujuSkipAbiProbe)' != 'true' and (!$([MSBuild]::IsOSPlatform('Windows')) or !Exists('$(_FujuVswhere)'))"
+           Text="The ABI probe needs MSVC and the Windows SDK (Visual Studio or its Build Tools with the C++ workload). Install them, or build with -p:FujuSkipAbiProbe=true to report the ABI test as inconclusive." />
+    <Exec Condition="'$(FujuSkipAbiProbe)' != 'true'"
+          Command="&quot;$(_FujuVswhere)&quot; -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath"
+          ConsoleToMSBuild="true" StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_FujuVsPath" />
+    </Exec>
+    <Error Condition="'$(FujuSkipAbiProbe)' != 'true' and !Exists('$(_FujuVsPath)\VC\Auxiliary\Build\vcvars64.bat')"
+           Text="No Visual Studio installation with the x64 C++ tools was found (vswhere returned '$(_FujuVsPath)'). Install the C++ workload, or build with -p:FujuSkipAbiProbe=true." />
+    <Exec Condition="'$(FujuSkipAbiProbe)' != 'true'"
+          WorkingDirectory="$(_FujuAbiDir)"
+          Command="call &quot;$(_FujuVsPath)\VC\Auxiliary\Build\vcvars64.bat&quot; &gt;NUL &amp;&amp; cl /nologo /EHsc /std:c++17 /W3 /WX /I. &quot;$(_FujuAbiProbeSource)&quot; /Feabi_probe.exe &gt;abi_probe_build.txt &amp;&amp; abi_probe.exe &gt;abi_probe.txt"
+          StandardOutputImportance="low" />
+
+    <FujuWriteAbiHeaders ProbeOutput="$(_FujuAbiProbeOutput)" OutputFile="$(_FujuAbiHeaders)" Condition="'$(FujuSkipAbiProbe)' != 'true'" />
+    <FujuWriteAbiHeaders OutputFile="$(_FujuAbiHeaders)" Condition="'$(FujuSkipAbiProbe)' == 'true'" />
+  </Target>
+
+  <Target Name="FujuIncludeAbiProbe"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="FujuRunAbiProbe">
+    <ItemGroup>
+      <Compile Include="$(_FujuAbiExpected);$(_FujuAbiHeaders)" />
+      <FileWrites Include="$(_FujuAbiDir)*" />
+    </ItemGroup>
+  </Target>
+
+</Project>

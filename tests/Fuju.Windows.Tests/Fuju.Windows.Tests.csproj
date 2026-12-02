@@ -1,0 +1,50 @@
+<Project Sdk="MSTest.Sdk">
+
+  <PropertyGroup>
+    <!-- Tests must be able to run inside a Native AOT executable, the form that actually ships. -->
+    <PublishAot>true</PublishAot>
+    <!-- No background GC: it makes GC.GetAllocatedBytesForCurrentThread count the rest of a retired allocation buffer (see tests/Fuju.Tests/Fuju.Tests.csproj). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The counter sample's [Main] would generate a second entry point. -->
+    <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fuju.Windows/Fuju.Windows.csproj" />
+    <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
+    <!-- The UI Automation read-back drives a semantic tree from Fuju.Testing's platform. -->
+    <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
+    <!-- The end-to-end tests run the counter sample's own component. -->
+    <Compile Include="../../samples/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
+    <!-- The controls' pixel tests, shared with the other renderer's test project. -->
+    <Compile Include="../Shared/ControlPixels/*.cs" Link="ControlPixels/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/DamagePixels/*.cs" Link="DamagePixels/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/TextComparison/*.cs" Link="TextComparison/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- The decoder tests' shared image corpus (tools/images/make-corpus.sh). -->
+  <ItemGroup>
+    <None Include="../data/images/**" Link="data/images/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Import Project="../../src/Fuju.Windows/build/Fuju.Windows.targets" />
+
+
+  <!--
+    The same shaders once more, compiled with their reflection data kept, so that the layout tests can read
+    back the struct layouts fxc produced (Direct3D/LayoutTests.cs). The tests also check that the code of
+    these and of the stripped shaders the renderer embeds is identical.
+  -->
+  <PropertyGroup>
+    <FujuHlslNamespace>Fuju.Windows.Tests.Direct3D</FujuHlslNamespace>
+    <FujuHlslClass>ReflectedShaderBytecode</FujuHlslClass>
+    <FujuHlslStripReflection>false</FujuHlslStripReflection>
+  </PropertyGroup>
+  <Import Project="../../src/Fuju.Windows/Direct3D/Shaders.targets" />
+
+  <!-- The ABI probe: vtable slots, interface ids, constants and struct layouts from the SDK headers. -->
+  <Import Project="Interop/AbiProbe.targets" />
+
+</Project>

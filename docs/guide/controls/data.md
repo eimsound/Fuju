@@ -1,0 +1,208 @@
+# Tables and trees
+
+This page covers the data controls: `Table`, which shows rows under a header of columns, `Tree`, which shows a
+hierarchy, and `HierarchyList`, the lazy list the tree is built on. All three create nodes only for what is in or near
+view, so they stay fast over hundreds of thousands of rows. Read [the lazy list](../layout.md#the-lazy-list) first: these
+controls take their rows from a tracked, keyed source in the same way. Every option is shown in the
+[gallery](../../../samples/Gallery).
+
+## Table
+
+`Table(rows, key, columns)` takes a function that returns the rows, a key that identifies a row across changes, and the
+columns. The function is tracked: the table follows a `StateList` it returns, or the state a LINQ query in it reads. A
+plain `List<T>`, as in the example, is shown as it is; changing it later does not update the table. A column is
+`TableColumn(header, cell, width)`; name the row's type in the cell's lambda, which is how the column learns it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Orders.cs#table -->
+```csharp
+public sealed class Order(int id, string customer, int quantity)
+{
+    public int Id { get; } = id;
+    public string Customer { get; } = customer;
+    public int Quantity { get; } = quantity;
+}
+
+public sealed partial class Orders(List<Order> all) : Component
+{
+    [State] public partial IReadOnlySet<int> Selected { get; set; } = new HashSet<int>();
+    [State] public partial string Opened { get; set; } = "";
+
+    protected override Node Build() =>
+        Table(() => all, o => o.Id,
+                TableColumn("Customer", (Order o) => Text(o.Customer), Star)
+                    .SortBy(o => o.Customer, StringComparer.CurrentCulture),
+                TableColumn("Quantity", (Order o) => Text($"{o.Quantity}"), 120)
+                    .SortBy(o => o.Quantity)
+                    .AlignCells(Align.End))
+            .SortRows()
+            .Selects(SelectionMode.Multiple, () => Selected, s => Selected = s)
+            .OnRowInvoked(o => Opened = o.Customer)
+            .Grow();
+}
+```
+<!-- endsnippet -->
+
+The table needs a bounded size: give it `.Grow()` in a column or a fixed size. Its look is WinUI's `TableView` at the
+standard density: a 32 px header row, 32 px rows, 1 px grid lines, 12 px of padding at each side of a cell.
+
+**Only visible rows and cells are created.** The rows are a lazy list: a cell's function runs when its row comes into
+view, and the row is destroyed, with any state in it, when it leaves. When the columns are wider than the table, it
+scrolls across and creates only the cells in view. The header stays at the top. With 100,000 rows, a few dozen rows
+exist at a time.
+
+### Columns
+
+- **Width.** A number of logical pixels; `Auto` (the default), as wide as the widest cell created so far and the
+  header, growing as wider cells appear and never shrinking; or `Star` and its multiples, a share of the width the other
+  columns leave.
+- **Resizing.** Dragging a header's end edge (an 8 px grip) resizes its column and makes it a fixed width;
+  double-clicking the edge fits the column to the widest cell in view. From the keyboard, `Alt`+`Left` and
+  `Alt`+`Right` resize the current column by 8 px, 32 px with `Shift`. `.Resizable(false)` turns it off for a column.
+- **Alignment.** `.AlignCells(Align.End)` for numbers.
+- **Frozen columns.** `.FrozenColumns(n)` keeps the first `n` columns in place while the others scroll across, as long
+  as they leave at least 48 px for the others.
+- **Row height.** `.RowHeight(40)` gives every row that height. `.RowHeight(float.NaN)` lets each row be as high as its
+  tallest cell, measured as rows are created; scrolling positions are then estimates, as in a list of varied items.
+
+### Sorting
+
+A click on a sortable column's header cycles it ascending, descending and unsorted; with `Shift` held, it adds the
+column to the sort instead of replacing it. The sort is a `TableSort`: the columns sorted by, in order, each ascending or
+descending. Who orders the rows is your choice:
+
+- `.SortRows()`: the table sorts the rows in memory by the columns' `SortBy` keys. The sort is stable, so equal rows
+  keep the source's order. `.SortRows(() => Sort, s => Sort = s)` does the same with the sort in your state.
+- `.Sort(() => Sort, s => Sort = s)`: the table only reports the requested sort and shows whatever `Sort` holds; you
+  order the rows your source returns, for example in a database query. Mark such columns `.Sortable()` instead of giving
+  them a key.
+
+`table.CurrentSort` is the sort shown, and `table.Rows` the list of rows in their shown order.
+
+`.OnColumnMenu(e => ...)` is called when the user asks for a column's menu with the menu key or `Shift`+`F10` on a
+header; show your own flyout or menu anchored to `e.Header`. A secondary click on a header does not ask for it.
+
+## Tree
+
+`Tree(roots, key, children, content)` is WinUI's `TreeView` over a keyed hierarchy. Keys must be unique in the whole
+tree; selection and expansion are by key. `children` returns an item's children (or `null`) and is read only for
+expanded items, so a collapsed folder is never asked for its contents.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Folders.cs#tree -->
+```csharp
+public sealed class Folder(string path, params Folder[] children)
+{
+    public string Path { get; } = path;
+    public string Name => Path[(Path.LastIndexOf('/') + 1)..];
+    public Folder[] Children { get; } = children;
+}
+
+public sealed partial class FolderTree(Folder[] roots) : Component
+{
+    [State] public partial string Opened { get; set; } = "";
+
+    protected override Node Build() =>
+        Tree(() => roots, f => f.Path, f => f.Children, f => Text(f.Name))
+            .TypeAheadText(f => f.Name)
+            .OnItemInvoked(f => Opened = f.Path)
+            .Grow();
+}
+```
+<!-- endsnippet -->
+
+Rows are 32 px high with 16 px of indentation per level and a chevron for items that have children. Like the table,
+the tree creates rows only for what is in view: it is a lazy list of the visible rows. Every item starts collapsed;
+the tree keeps the expansion, or `.Expanded(item => isOpen, (item, open) => ...)` binds it to your state. `Rows` gives
+the list of visible rows, with `SetExpanded(item, open)`, `ExpandAll(item)` and `IsExpanded(item)` for code.
+
+`.OnItemInvoked(...)` runs on a click or `Enter`. `.TypeAheadText(...)` is the text that typing matches (the item's
+`ToString()` otherwise). `hasChildren` (an optional last argument) says whether an item can be expanded when that is
+cheaper to know than its children. `.OnReorder(e => ...)` enables drag-and-drop reordering within the tree, reporting
+`SourceParent`/`SourceIndex`, `Target`, `Position` (`Before`, `After` or `Into`), and post-removal `TargetParent` and
+`TargetIndex`, with optional `canDrag` and `canDrop` predicates.
+
+### Children loaded asynchronously
+
+Pass a function that returns a task instead of the children, and they are loaded the first time an item is expanded:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Folders.cs#tree-async -->
+```csharp
+public sealed class RemoteFolders(Func<string, CancellationToken, Task<IEnumerable<string>>> listFolder) : Component
+{
+    protected override Node Build() =>
+        Tree(() => ["/"], path => path, listFolder, path => Text(path), hasChildren: path => path.EndsWith('/'))
+            .Grow();
+}
+```
+<!-- endsnippet -->
+
+While a load runs, a row with a progress ring stands under the item. The function's awaits resume on the UI thread, and
+its token is cancelled when the tree goes. Loaded children are kept: collapsing and expanding again does not load
+them again; `tree.Rows.Reload(item)` does. A failed load collapses the item and reports the exception to the
+application's handler of unobserved errors. Without `hasChildren`, every item shows a chevron until it is loaded.
+
+## HierarchyList
+
+`HierarchyList(roots, key, children, template)` is the lazy list the tree is built on, for a hierarchy shown your own
+way. It flattens the hierarchy to its visible rows (the roots and, under each expanded item, its children) and creates
+nodes only for the rows in view. The template receives a `HierarchyEntry` with the `Item` and its `Depth`. As with
+the tree, the list keeps the expansion itself unless `.Expanded(isExpanded, setExpanded)` binds it to your state.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Folders.cs#hierarchy-list -->
+```csharp
+public sealed class Outline(Folder[] roots) : Component
+{
+    public StateList<string> OpenPaths { get; } = [];
+
+    protected override Node Build()
+    {
+        return HierarchyList(() => roots, f => f.Path, f => f.Children,
+                row => Text(row.Item.Name).Padding(start: 16 * row.Depth).Clickable(() => Toggle(row.Item.Path)))
+            .Expanded(f => OpenPaths.Contains(f.Path), (f, _) => Toggle(f.Path))
+            .Grow();
+    }
+
+    private void Toggle(string path)
+    {
+        if (!OpenPaths.Remove(path))
+            OpenPaths.Add(path);
+    }
+}
+```
+<!-- endsnippet -->
+
+It has no selection, keyboard or look of its own. Expanding or collapsing an item inserts or removes its descendants'
+rows in one step, whatever the size of the whole hierarchy. It has the same asynchronous form as the tree, with a
+placeholder row (`HierarchyEntry.IsPlaceholder`) under an item whose children are loading.
+
+## Selection
+
+The table and the tree select by key. `.Selects(mode)` sets how many items can be selected, the control keeping the
+selection; `.Selects(mode, () => Selected, s => Selected = s)` binds it to an `IReadOnlySet<TKey>` in your state. Every
+change writes a new set, so an ordinary state property holds it. `SelectedKeys` reads it either way.
+
+| `SelectionMode` | Behaviour |
+|---|---|
+| `None` | clicks and keys move the current item only |
+| `Single` (the default) | a click, `Space` or moving with the arrows selects the item; `Control` (`Command` on macOS) with a click or `Space` deselects it |
+| `Multiple` | a click or an arrow selects one item; `Control` (`Command` on macOS) with a click or `Space` adds or removes one, and with the arrows moves without selecting; `Shift` selects the range from the last item selected without it; `Control`+`A` selects everything |
+
+## Keyboard
+
+Each control is one `Tab` stop with a current item (the table: a current cell). Left and right are mirrored in
+right-to-left layout.
+
+| Keys | Table | Tree |
+|---|---|---|
+| `Up`, `Down` | the previous or next row; `Up` from the first row reaches the header | the previous or next row |
+| `Left`, `Right` | the previous or next cell | `Right` expands a collapsed item or moves to its first child; `Left` collapses an expanded item or moves to its parent |
+| `Home`, `End` | the row's first or last cell; with `Control`, the first or last row | the first or last row |
+| `Page Up`, `Page Down` | a viewport up or down | the same |
+| `Enter` | invokes the row; on a header, sorts | invokes the item |
+| `Space` | selects; on a header, sorts | selects |
+| `*` | | expands every sibling of the current item |
+| letters | | the next item whose text starts with what was typed within a second |
+
+The tree's `Left` and `Right` are WinUI's; `*` and type-ahead come from the WAI-ARIA tree pattern, since WinUI's tree
+has neither. Screen readers see a grid with row and column counts and a tree with each item's level and position.
+
+Next: [containers](containers.md), [popups, menus and dialogs](overlays.md).

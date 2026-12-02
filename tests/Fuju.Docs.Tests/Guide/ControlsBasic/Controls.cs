@@ -1,0 +1,113 @@
+using Fuju;
+using static Fuju.UI;
+
+namespace ControlsBasic;
+
+public sealed partial class Buttons : Component
+{
+    [State] public partial int Clicks { get; set; }
+    [State] public partial int Volume { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            // snippet: buttons
+            Button("Cancel", () => Clicks--),
+            AccentButton("Save", () => Clicks++),
+            SubtleButton("More", () => Clicks++),
+            HyperlinkButton("Privacy statement", () => Clicks++),
+            // endsnippet: buttons
+            // snippet: repeat
+            RepeatButton("+", () => Volume++),
+            // endsnippet: repeat
+            Text(() => $"{Clicks}").TestId("clicks")
+        );
+}
+
+public sealed partial class Toggles : Component
+{
+    [State] public partial bool Bold { get; set; }
+    [State] public partial bool Done { get; set; }
+    [State] public partial bool? SelectAll { get; set; } = false;
+    [State] public partial bool Wifi { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            // snippet: toggle-button
+            ToggleButton("Bold", () => Bold, v => Bold = v),
+            // endsnippet: toggle-button
+            // snippet: checkbox
+            Checkbox("Done", () => Done, v => Done = v),
+            Checkbox("Select all", () => SelectAll, v => SelectAll = v), // bool?: three states
+            // endsnippet: checkbox
+            // snippet: switch
+            ToggleSwitch("Wi-Fi", () => Wifi, v => Wifi = v)
+            // endsnippet: switch
+        );
+}
+
+public enum Crust { Thin, Regular, Thick }
+
+// snippet: radio
+public sealed partial class Crusts : Component
+{
+    [State] public partial Crust Choice { get; set; }
+    [State] public partial int Speed { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            // Radio buttons bound to one value form a group.
+            RadioButton("Thin", () => Choice == Crust.Thin, () => Choice = Crust.Thin),
+            RadioButton("Thick", () => Choice == Crust.Thick, () => Choice = Crust.Thick),
+            // A group by index: one Tab stop, the arrows select.
+            RadioButtons(() => Speed, v => Speed = v, "Slow", "Normal", "Fast")
+        );
+}
+// endsnippet: radio
+
+// snippet: radio-group
+public sealed partial class Sizes : Component
+{
+    [State] public partial int Picked { get; set; }
+    [State] public partial bool Premium { get; set; }
+
+    protected override Node Build()
+    {
+        // One group laid out in a row: one Tab stop, the arrows select, a disabled button is skipped.
+        var size = new RadioGroup();
+        return Column(
+            Row(
+                size.RadioButton("Small", () => Picked == 0, () => Picked = 0),
+                size.RadioButton("Medium", () => Picked == 1, () => Picked = 1),
+                size.RadioButton("Large", () => Picked == 2, () => Picked = 2, isEnabled: () => Premium)).Gap(16),
+            // The same for a column of labels: which index can be chosen.
+            RadioButtons(() => Picked, v => Picked = v, ["Small", "Medium", "Large"], i => i < 2 || Premium));
+    }
+}
+// endsnippet: radio-group
+
+public sealed partial class Values : Component
+{
+    [State] public partial double Volume { get; set; } = 50;
+    [State] public partial double Done { get; set; } = 30;
+    [State] public partial bool Failed { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            // snippet: slider
+            Slider(() => Volume, v => Volume = v, minimum: 0, maximum: 100, step: 5).Width(200),
+            // endsnippet: slider
+            // snippet: progress
+            ProgressBar(() => Done, showError: () => Failed).Width(200), // determinate
+            ProgressBar(),                                                // indeterminate
+            ProgressRing(() => Done),
+            ProgressRing(),
+            // endsnippet: progress
+            // snippet: separator
+            Separator(),
+            Row(Text("Left"), Separator(Orientation.Vertical), Text("Right")).Height(20),
+            // endsnippet: separator
+            // snippet: tooltip
+            Button("Share", () => { }).ToolTip("Copy a link to this page")
+            // endsnippet: tooltip
+        );
+}
