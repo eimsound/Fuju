@@ -869,7 +869,10 @@ public sealed partial class WindowHost : IWindowEvents
     {
         LayoutPass layout = _layout!;
         Node root = _root!;
-        var constraints = Constraints.Tight(_size);
+        Edges insets = ContentInsets();
+        var constraints = Constraints.Tight(new Size(
+            Math.Max(0f, _size.Width - insets.Left - insets.Right),
+            Math.Max(0f, _size.Height - insets.Top - insets.Bottom)));
         WindowExtensions? ext = _extensions;
         if (ext is null || !ext.LayoutPopup())
         {
@@ -877,7 +880,7 @@ public sealed partial class WindowHost : IWindowEvents
             {
                 _rootNeedsLayout = false;
                 layout.Run(root, constraints);
-                root.SetPosition(default);
+                root.SetPosition(new Point(insets.Left, insets.Top));
             }
         }
 
@@ -893,6 +896,22 @@ public sealed partial class WindowHost : IWindowEvents
         }
 
         _layoutRoots.Clear();
+    }
+
+    /// <summary>
+    /// What the root keeps clear of (<see cref="Window.EdgeToEdge"/>): the parts of the window outside the safe area
+    /// (system bars, a display cutout, rounded corners) and an on-screen keyboard, which the content shrinks above so
+    /// that what is being typed stays in view. The background still fills the whole window.
+    /// </summary>
+    private Edges ContentInsets()
+    {
+        if (_description.EdgeToEdge || _window is not { } window)
+            return default;
+        Edges safe = window.SafeAreaInsets;
+        Edges keyboard = window.KeyboardInsets;
+        return new Edges(
+            Math.Max(safe.Left, keyboard.Left), Math.Max(safe.Top, keyboard.Top),
+            Math.Max(safe.Right, keyboard.Right), Math.Max(safe.Bottom, keyboard.Bottom));
     }
 
     private void Paint()

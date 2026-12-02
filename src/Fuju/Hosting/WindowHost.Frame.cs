@@ -77,8 +77,13 @@ public sealed partial class WindowHost
     /// <inheritdoc/>
     public void OnSafeAreaChanged()
     {
-        if (!_closed)
-            _extensions?.OnSafeAreaChanged();
+        if (_closed)
+            return;
+        _extensions?.OnSafeAreaChanged();
+        _rootNeedsLayout = true;
+        _damage.InvalidateAll();
+        _needsPaint = true;
+        RequestFrame();
     }
 
     /// <inheritdoc/>

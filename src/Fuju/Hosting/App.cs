@@ -116,6 +116,15 @@ public sealed class Window
     }
 
     /// <summary>
+    /// Whether the content fills the whole window, under the system bars, a display cutout and an on-screen keyboard,
+    /// instead of the part clear of them. <see langword="false"/> (the default) lays the content out inside the safe
+    /// area and above the keyboard, with the background behind the rest; <see langword="true"/> leaves keeping clear of
+    /// them to the content, through <see cref="AppWindow.SafeAreaInsets"/> and <see cref="AppWindow.KeyboardInsets"/>.
+    /// Only systems with such bars (Android, iOS) have a safe area; elsewhere the content always fills the window.
+    /// </summary>
+    public bool EdgeToEdge { get; init; }
+
+    /// <summary>
     /// Opens the window hidden: it is open, its content is built and its code runs, but it is not on the screen until
     /// <see cref="AppWindow.Show"/> or <see cref="AppWindow.Activate"/>; <see cref="AppWindow.IsVisible"/> is
     /// <see langword="false"/> until then. The <see cref="State"/> and remembered placement apply when it is first

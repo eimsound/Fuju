@@ -489,4 +489,31 @@ public sealed class AppWindowTests
         Assert.AreEqual(new Insets(20, 44, 12, 34), safeArea);
         Assert.AreEqual(new Insets(0, 0, 0, 320), keyboard);
     }
+
+    [TestMethod]
+    public void TheContentIsLaidOutInsideTheSafeAreaAndAboveTheKeyboard()
+    {
+        using var ui = UITest.Mount(new Window("Test", new Size(400, 800), () => Stack().TestId("root")));
+        Node root = ui.FindByTestId("root");
+        ui.Window.SetSafeAreaInsets(new Edges(10, 44, 20, 34));
+        ui.RunUntilIdle();
+        Assert.AreEqual(new Rect(10, 44, 370, 722), UITest.BoundsOf(root));
+
+        ui.Window.SetKeyboardInsets(new Edges(0, 0, 0, 300));
+        ui.RunUntilIdle();
+        Assert.AreEqual(new Rect(10, 44, 370, 456), UITest.BoundsOf(root));
+
+        ui.Window.SetKeyboardInsets(default);
+        ui.RunUntilIdle();
+        Assert.AreEqual(new Rect(10, 44, 370, 722), UITest.BoundsOf(root));
+    }
+
+    [TestMethod]
+    public void AnEdgeToEdgeWindowLeavesTheSafeAreaToItsContent()
+    {
+        using var ui = UITest.Mount(new Window("Test", new Size(400, 800), () => Stack().TestId("root")) { EdgeToEdge = true });
+        ui.Window.SetSafeAreaInsets(new Edges(10, 44, 20, 34));
+        ui.RunUntilIdle();
+        Assert.AreEqual(new Rect(0, 0, 400, 800), UITest.BoundsOf(ui.FindByTestId("root")));
+    }
 }
