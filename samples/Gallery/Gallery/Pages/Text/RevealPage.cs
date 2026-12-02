@@ -6,13 +6,14 @@ using static Gallery.Examples;
 namespace Gallery.Pages;
 
 [GalleryPage("text-reveal", "Revealing text", PageGroup.Text, Icon = nameof(FluentIcons.TextEffects20Regular), Order = 6,
-    Description = "New text revealed with an effect as it arrives: a fade, a fade and rise, and an effect of the page's own, one grapheme cluster after another, over emoji, right-to-left text, styled spans and a link, in selectable text.",
-    Keywords = "reveal text effect fade rise stagger stream streaming typing animation appear cluster grapheme emoji reduced motion")]
+    Description = "New text revealed with an effect as it arrives: a fade, a fade and rise, and an effect of the page's own, one grapheme cluster, word or line after another, over emoji, right-to-left text, styled spans and a link, in selectable text.",
+    Keywords = "reveal text effect fade rise stagger stream streaming typing animation appear cluster grapheme word line emoji reduced motion")]
 public sealed partial class RevealPage : Component
 {
     protected override Node Build() => Column(
             Note("TextNode.Reveal plays an effect on a range of a text node's text: each grapheme cluster is drawn as the effect says until its time is up, and then as the text always is. Only the drawing moves: clicks, the caret, the selection and links stay where the text is laid out. With reduced motion the text appears at once."),
             Example<Streamed>("reveal-stream", "Streamed text", "Each button streams the same answer a few words at a time and reveals each piece with an effect. Select text while it streams: the selection keeps its place and colour, and the selected letters take the effect too."),
+            Example<Units>("reveal-units", "Word by word, line by line", "The whole paragraph revealed as one range, staggered by word or by line instead of by cluster. Resize the window while it runs: the lines are numbered as the text wraps."),
             Example<Styled>("reveal-styled", "Styles, links and emoji", "The whole paragraph revealed at once with a stagger: the bold and underlined spans, the link and the emoji take the effect, and the underline follows its letters."))
         .Gap(24)
         .AlignItems(Align.Stretch);
@@ -56,6 +57,25 @@ public sealed partial class RevealPage : Component
                 Button("Drop in (custom)", ct => Stream(Drop, ct)))
             .Gap(8),
             _answer = Text("").Wrap().Selectable().FontSize(16).TestId("reveal-answer"))
+            .Gap(12)
+            .AlignItems(Align.Stretch);
+    }
+
+    [Example]
+    public sealed partial class Units : Component
+    {
+        private static readonly TextEffect ByWord = TextEffects.FadeAndRise(Motion.Milliseconds(350, Easing.FastOutSlowIn), 8, TimeSpan.FromMilliseconds(70), TextEffectUnit.Word);
+        private static readonly TextEffect ByLine = TextEffects.FadeAndRise(Motion.Milliseconds(500, Easing.FastOutSlowIn), 12, TimeSpan.FromMilliseconds(250), TextEffectUnit.Line);
+
+        private TextNode _text = null!;
+
+        protected override Node Build() => Column(
+            Row(
+                Button("Word by word", () => _text.Reveal(0, _text.Content.Length, ByWord)),
+                Button("Line by line", () => _text.Reveal(0, _text.Content.Length, ByLine)))
+            .Gap(8),
+            _text = Text("A word is what a double click selects, with the white space after it; punctuation and emoji 🎉 are words of their own. A line is a line the text is laid out on, so a paragraph that wraps comes in one line after another, and right-to-left text such as שלום עולם comes in from the right.")
+                .Wrap().Selectable().FontSize(16).TestId("reveal-units-text"))
             .Gap(12)
             .AlignItems(Align.Stretch);
     }
