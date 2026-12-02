@@ -8,9 +8,10 @@
 #   powershell -NoProfile -File tools\delivery\e2e-windows.ps1 [-Keep]
 #
 # The packages carry a fixed revision (FujuSourceRevisionId of zeros) instead of the commit, so that their assemblies
-# do not change from one commit to the next and an unchanged project is not built again; the commit in the packages and
-# their source link are checked by the release workflow. The Native AOT tests run in a copy of the application beside
-# the other steps and are reported last.
+# do not change from one commit to the next and an unchanged project is not built again; the commit in the packages
+# and their source link are checked by the release workflow. The pack runs no analyzers: they report on the code,
+# change nothing in the packages, and run in every other build of it. The Native AOT tests run in a copy of the
+# application beside the other steps and are reported last.
 #
 # Runs on Windows with the .NET SDK of global.json, the MSVC build tools and the Windows SDK, and the native library
 # built for win-x64 (native/build.sh). Nothing is installed into the user's profile: the template, the NuGet cache and
@@ -48,7 +49,7 @@ $filter = Join-Path $Work 'packages.slnf'
   "src/Fuju.Windows/Fuju.Windows.csproj", "src/Fuju.Native/Fuju.Native.csproj", "src/Fuju.Sdk/Fuju.Sdk.csproj",
   "src/Fuju.Templates/Fuju.Templates.csproj", "src/Fuju.Testing/Fuju.Testing.csproj"]}}
 "@ | Set-Content -Encoding ASCII $filter
-Run dotnet pack $filter -c Release "-p:FujuSourceRevisionId=$Revision"
+Run dotnet pack $filter -c Release "-p:FujuSourceRevisionId=$Revision" -p:RunAnalyzersDuringBuild=false
 $version = (Get-ChildItem $feed -Filter 'Fuju.Sdk.*.nupkg').Name -replace '^Fuju\.Sdk\.(.*)\.nupkg$', '$1'
 foreach ($package in 'Fuju', 'Fuju.Fluent', 'Fuju.Windows', 'Fuju.Native.win-x64', 'Fuju.Sdk', 'Fuju.Templates', 'Fuju.Testing') {
     Check (Test-Path (Join-Path $feed "$package.$version.nupkg"))

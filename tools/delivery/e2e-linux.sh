@@ -11,9 +11,10 @@
 #   sh tools/delivery/e2e-linux.sh [--keep]
 #
 # The packages carry a fixed revision (FujuSourceRevisionId of zeros) instead of the commit, so that their assemblies
-# do not change from one commit to the next and an unchanged project is not built again; the commit in the packages and
-# their source link are checked by the release workflow. The Native AOT tests run in a copy of the application beside
-# the other steps and are reported last.
+# do not change from one commit to the next and an unchanged project is not built again; the commit in the packages
+# and their source link are checked by the release workflow. The pack runs no analyzers: they report on the code,
+# change nothing in the packages, and run in every other build of it. The Native AOT tests run in a copy of the
+# application beside the other steps and are reported last.
 #
 # Runs on a Linux machine with the .NET SDK of global.json, the native library built for it (native/build.sh), and
 # sway, swaymsg, grim, Xvfb, xdpyinfo, xdotool, xprop, xwd, desktop-file-validate, appstreamcli, flatpak-builder and
@@ -60,7 +61,7 @@ cat > "$work/packages.slnf" <<EOF
   "src/Fuju.Linux/Fuju.Linux.csproj", "src/Fuju.Native/Fuju.Native.csproj", "src/Fuju.Sdk/Fuju.Sdk.csproj",
   "src/Fuju.Templates/Fuju.Templates.csproj", "src/Fuju.Testing/Fuju.Testing.csproj"]}}
 EOF
-run dotnet pack "$work/packages.slnf" -c Release "-p:FujuSourceRevisionId=$revision"
+run dotnet pack "$work/packages.slnf" -c Release "-p:FujuSourceRevisionId=$revision" -p:RunAnalyzersDuringBuild=false
 version=$(ls "$feed" | sed -n 's/^Fuju\.Sdk\.\(.*\)\.nupkg$/\1/p')
 for package in Fuju Fuju.Fluent Fuju.Linux Fuju.Native.$rid Fuju.Sdk Fuju.Templates Fuju.Testing; do
     [ -f "$feed/$package.$version.nupkg" ] || fail "no $package.$version.nupkg"

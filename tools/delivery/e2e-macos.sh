@@ -10,10 +10,11 @@
 #   sh tools/delivery/e2e-macos.sh [--keep]
 #
 # The packages carry a fixed revision (FujuSourceRevisionId of zeros) instead of the commit, so that their assemblies
-# do not change from one commit to the next and an unchanged project is not built again; the commit in the packages and
-# their source link are checked by the release workflow. Steps that do not depend on each other run at once: the
-# notices check, the second pack from another path, the Native AOT tests (in a copy of the application) and the disk
-# image (while a copy of the bundle is launched) run beside the others and are reported last.
+# do not change from one commit to the next and an unchanged project is not built again; the commit in the packages
+# and their source link are checked by the release workflow. The pack runs no analyzers: they report on the code,
+# change nothing in the packages, and run in every other build of it. Steps that do not depend on each other run at
+# once: the notices check, the second pack from another path, the Native AOT tests (in a copy of the application) and
+# the disk image (while a copy of the bundle is launched) run beside the others and are reported last.
 #
 # Nothing is installed into the user's profile: the template, the NuGet cache and the CLI's home are inside the
 # temporary directory (DOTNET_CLI_HOME, NUGET_PACKAGES), which is removed at the end unless --keep is given.
@@ -50,12 +51,15 @@ feed="$root/artifacts/package/release"
 commit=$(git -C "$root" rev-parse HEAD)
 revision=0000000000000000000000000000000000000000
 
-notices() { cd "$root" && dotnet run --file tools/licenses/ThirdPartyNotices.cs -- --check; }
+# The notices check, the window finder and the second pack yield to the steps on the way to the Native AOT tests: they
+# run at the lowest priority, in processes of their own (no shared compiler or MSBuild nodes).
+aside() { MSBUILDDISABLENODEREUSE=1 UseSharedCompilation=false nice -n 19 "$@"; }
+notices() { cd "$root" && aside dotnet run --file tools/licenses/ThirdPartyNotices.cs -- --check; }
 begin notices notices
-begin window swiftc -O -o "$work/window-of" "$root/tools/delivery/window-of.swift"
+begin window aside swiftc -O -o "$work/window-of" "$root/tools/delivery/window-of.swift"
 second() {
     git -C "$root" worktree add -q --detach "$work/second" "$commit" &&
-    dotnet pack "$work/second/src/Fuju" -c Release "-p:FujuSourceRevisionId=$revision"
+    aside dotnet pack "$work/second/src/Fuju" -c Release "-p:FujuSourceRevisionId=$revision" -p:RunAnalyzersDuringBuild=false
 }
 begin second second
 
@@ -66,7 +70,7 @@ cat > "$work/packages.slnf" <<EOF
   "src/Fuju.Apple/Fuju.Apple.csproj", "src/Fuju.Native/Fuju.Native.csproj", "src/Fuju.Sdk/Fuju.Sdk.csproj",
   "src/Fuju.Templates/Fuju.Templates.csproj", "src/Fuju.Testing/Fuju.Testing.csproj"]}}
 EOF
-run dotnet pack "$work/packages.slnf" -c Release "-p:FujuSourceRevisionId=$revision"
+run dotnet pack "$work/packages.slnf" -c Release "-p:FujuSourceRevisionId=$revision" -p:RunAnalyzersDuringBuild=false
 version=$(ls "$feed" | sed -n 's/^Fuju\.Sdk\.\(.*\)\.nupkg$/\1/p')
 for package in Fuju Fuju.Fluent Fuju.Apple Fuju.Native.osx-arm64 Fuju.Sdk Fuju.Templates Fuju.Testing; do
     [ -f "$feed/$package.$version.nupkg" ] || fail
