@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
-using Fuju.Linux.Typography.Interop;
+using HarfRustApi = Fuju.HarfRust.Interop.HarfRust;
 
-namespace Fuju.Linux.Typography;
+namespace Fuju.HarfRust;
 
 /// <summary>What an instance of a variable face changes in the face's metrics, in font units.</summary>
 internal readonly struct MetricDeltas
@@ -43,10 +43,10 @@ internal sealed unsafe class MetricVariations
     /// <summary>The face's metric variations, or null when it has none (no <c>MVAR</c> or no <c>fvar</c>).</summary>
     public static MetricVariations? Read(nint face)
     {
-        byte[]? mvar = Table(face, HarfRust.Tag('M', 'V', 'A', 'R'));
-        byte[]? fvar = mvar is null ? null : Table(face, HarfRust.Tag('f', 'v', 'a', 'r'));
+        byte[]? mvar = Table(face, HarfRustApi.Tag('M', 'V', 'A', 'R'));
+        byte[]? fvar = mvar is null ? null : Table(face, HarfRustApi.Tag('f', 'v', 'a', 'r'));
         return mvar is null || fvar is null || mvar.Length < 12 || fvar.Length < 16 ? null
-            : new MetricVariations(mvar, fvar, Table(face, HarfRust.Tag('a', 'v', 'a', 'r')));
+            : new MetricVariations(mvar, fvar, Table(face, HarfRustApi.Tag('a', 'v', 'a', 'r')));
     }
 
     /// <summary>The deltas at an instance given by axis tags and user values (axes not given are at their defaults).</summary>
@@ -202,17 +202,17 @@ internal sealed unsafe class MetricVariations
 
     private static byte[]? Table(nint face, uint tag)
     {
-        nint blob = HarfRust.hr_face_reference_table(face, tag);
+        nint blob = HarfRustApi.hr_face_reference_table(face, tag);
         if (blob == 0)
             return null;
         uint length;
-        byte* data = HarfRust.hr_blob_get_data(blob, &length);
+        byte* data = HarfRustApi.hr_blob_get_data(blob, &length);
         byte[]? bytes = data != null && length > 0 ? new ReadOnlySpan<byte>(data, (int)length).ToArray() : null;
-        HarfRust.hr_blob_destroy(blob);
+        HarfRustApi.hr_blob_destroy(blob);
         return bytes;
     }
 
-    private static uint Tag(string tag) => HarfRust.Tag(tag[0], tag[1], tag[2], tag[3]);
+    private static uint Tag(string tag) => HarfRustApi.Tag(tag[0], tag[1], tag[2], tag[3]);
 
     private static int U16(byte[] t, int at) => BinaryPrimitives.ReadUInt16BigEndian(t.AsSpan(at));
 

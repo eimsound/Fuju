@@ -21,7 +21,7 @@ die() { echo "run.sh: $*" >&2; exit 1; }
 case "$target" in
     aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim|x86_64-pc-windows-msvc) components="resvg accesskit" ;;
     *-unknown-linux-gnu) components="wgpu harfrust paint accesskit resvg image" ;;
-    aarch64-linux-android) components="wgpu harfrust accesskit resvg" ;;
+    aarch64-linux-android|x86_64-linux-android) components="wgpu harfrust paint accesskit resvg" ;;
     wasm32-unknown-emscripten) components="harfrust resvg" ;;
     *) die "unknown target $target" ;;
 esac
@@ -89,17 +89,32 @@ aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim)
     fi ;;
 
 # ------------------------------------------------------------------------------------------- Android
-aarch64-linux-android)
-    ndk=${NDK:-$HOME/Library/Android/sdk/ndk/30.0.16248370}
-    bin=$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin
+aarch64-linux-android|x86_64-linux-android)
+    case "$(uname -s)" in
+        Darwin) host_tag=darwin-x86_64 ;;
+        Linux)  host_tag=linux-x86_64 ;;
+        *)      die "$target is linked on macOS or Linux" ;;
+    esac
+    ndk=${NDK:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}
+    if [ -z "$ndk" ]; then
+        for base in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do
+            [ -n "$base" ] || continue
+            latest=$(ls -d "$base"/ndk/* 2>/dev/null | sort -V | tail -1 || true)
+            if [ -n "$latest" ]; then ndk=$latest; break; fi
+        done
+    fi
+    [ -n "$ndk" ] && [ -d "$ndk" ] || die "Android NDK not found (set NDK or ANDROID_NDK_HOME)"
+    api=${ANDROID_API:-30}
+    bin=$ndk/toolchains/llvm/prebuilt/$host_tag/bin
     exe=$out/smoke
     libargs="$lib_dir/libfuju_native.a $nsl"
     # shellcheck disable=SC2086
-    "$bin/aarch64-linux-android37-clang" -O2 $defs $incs "$here/tests/smoke.c" $libargs \
+    "$bin/${target}${api}-clang" -O2 $defs $incs "$here/tests/smoke.c" $libargs \
         -Wl,--gc-sections -Wl,-z,max-page-size=16384 -o "$exe" 2> "$log" || { cat "$log"; die "link failed"; }
     check_link_log
     "$bin/llvm-strip" "$exe"
-    adb=${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}
+    adb=${ADB:-$(command -v adb 2>/dev/null || echo "$HOME/Library/Android/sdk/platform-tools/adb")}
+    [ -x "$adb" ] || { echo "run: no adb found; link only"; exit 0; }
     serial=${ANDROID_SERIAL:-$("$adb" devices | awk 'NR>1 && $2=="device"{print $1; exit}')}
     [ -n "$serial" ] || { echo "run: no Android device or emulator attached; link only"; exit 0; }
     "$adb" -s "$serial" shell mkdir -p /data/local/tmp/fuju-native

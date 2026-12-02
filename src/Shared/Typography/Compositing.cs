@@ -1,4 +1,4 @@
-namespace Fuju.Linux.Typography;
+namespace Fuju.HarfRust;
 
 /// <summary>
 /// The composite modes of COLR version 1 (<c>PaintComposite</c>), on premultiplied colours, as the W3C "Compositing and

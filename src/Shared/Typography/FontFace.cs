@@ -1,7 +1,8 @@
 using System.Buffers.Binary;
-using Fuju.Linux.Typography.Interop;
+using Fuju.HarfRust.Interop;
+using HarfRustApi = Fuju.HarfRust.Interop.HarfRust;
 
-namespace Fuju.Linux.Typography;
+namespace Fuju.HarfRust;
 
 /// <summary>
 /// One face of a font file, opened through HarfRust: its blob and face, the vertical metrics read from its tables,
@@ -41,10 +42,10 @@ internal sealed unsafe class FontFace : IDisposable
         Index = index;
         _blob = blob;
         _face = face;
-        _font = HarfRust.hr_font_create(face);
-        UnitsPerEm = Math.Max(16, (int)HarfRust.hr_face_get_upem(face));
-        HarfRust.hr_font_set_scale(_font, UnitsPerEm, UnitsPerEm);
-        GlyphCount = (int)HarfRust.hr_face_get_glyph_count(face);
+        _font = HarfRustApi.hr_font_create(face);
+        UnitsPerEm = Math.Max(16, (int)HarfRustApi.hr_face_get_upem(face));
+        HarfRustApi.hr_font_set_scale(_font, UnitsPerEm, UnitsPerEm);
+        GlyphCount = (int)HarfRustApi.hr_face_get_glyph_count(face);
         ReadMetrics();
         ReadAxes();
         ReadColour();
@@ -141,49 +142,34 @@ internal sealed unsafe class FontFace : IDisposable
     /// </remarks>
     public static FontFace? Open(string path, int index)
     {
-        const int ReadOnly = 0, SeekEnd = 2;
-        int length = System.Text.Encoding.UTF8.GetByteCount(path);
-        Span<byte> name = length < 1024 ? stackalloc byte[length + 1] : new byte[length + 1];
-        System.Text.Encoding.UTF8.GetBytes(path, name);
-        name[length] = 0;
-        int fd;
-        fixed (byte* p = name)
-            fd = Fuju.Linux.Interop.Libc.open(p, ReadOnly | Fuju.Linux.Interop.Libc.O_CLOEXEC);
-        if (fd < 0)
+        if (!NativeFileMap.MapReadOnly(path, out nint mapping, out nuint size))
             return null;
-        long size = Fuju.Linux.Interop.Libc.lseek(fd, 0, SeekEnd);
-        nint mapping = size is > 0 and <= uint.MaxValue
-            ? Fuju.Linux.Interop.Libc.mmap(null, (nuint)size, Fuju.Linux.Interop.Libc.PROT_READ, Fuju.Linux.Interop.Libc.MAP_PRIVATE, fd, 0)
-            : Fuju.Linux.Interop.Libc.MAP_FAILED;
-        Fuju.Linux.Interop.Libc.close(fd);
-        if (mapping == Fuju.Linux.Interop.Libc.MAP_FAILED)
-            return null;
-        nint blob = HarfRust.hr_blob_create_or_fail((byte*)mapping, (uint)size, HarfRust.HR_MEMORY_MODE_READONLY, null, 0);
-        nint face = blob == 0 ? 0 : HarfRust.hr_face_create_or_fail(blob, (uint)index);
+        nint blob = HarfRustApi.hr_blob_create_or_fail((byte*)mapping, (uint)size, HarfRustApi.HR_MEMORY_MODE_READONLY, null, 0);
+        nint face = blob == 0 ? 0 : HarfRustApi.hr_face_create_or_fail(blob, (uint)index);
         if (face == 0)
         {
             if (blob != 0)
-                HarfRust.hr_blob_destroy(blob);
-            Fuju.Linux.Interop.Libc.munmap((void*)mapping, (nuint)size);
+                HarfRustApi.hr_blob_destroy(blob);
+            NativeFileMap.Unmap(mapping, size);
             return null;
         }
 
-        return new FontFace(path, index, blob, face) { _mapping = mapping, _mappingSize = (nuint)size };
+        return new FontFace(path, index, blob, face) { _mapping = mapping, _mappingSize = size };
     }
 
     /// <summary>
     /// Opens a face of a font held in memory the caller owns and keeps alive at least as long as the face (an
-    /// application's font, <see cref="LinuxTextSystem.AddFont"/>); null when it is not a font. <paramref name="key"/>
+    /// application's font, <see cref="HarfRustTextSystem.AddFont"/>); null when it is not a font. <paramref name="key"/>
     /// stands in for the path.
     /// </summary>
     public static FontFace? FromMemory(byte* data, uint length, int index, string key)
     {
-        nint blob = HarfRust.hr_blob_create_or_fail(data, length, HarfRust.HR_MEMORY_MODE_READONLY, null, 0);
-        nint face = blob == 0 ? 0 : HarfRust.hr_face_create_or_fail(blob, (uint)index);
+        nint blob = HarfRustApi.hr_blob_create_or_fail(data, length, HarfRustApi.HR_MEMORY_MODE_READONLY, null, 0);
+        nint face = blob == 0 ? 0 : HarfRustApi.hr_face_create_or_fail(blob, (uint)index);
         if (face == 0)
         {
             if (blob != 0)
-                HarfRust.hr_blob_destroy(blob);
+                HarfRustApi.hr_blob_destroy(blob);
             return null;
         }
 
@@ -200,7 +186,7 @@ internal sealed unsafe class FontFace : IDisposable
             if ((_latin[word] & bit) == 0)
             {
                 uint g;
-                if (HarfRust.hr_font_get_nominal_glyph(_font, (uint)codePoint, &g) != 0)
+                if (HarfRustApi.hr_font_get_nominal_glyph(_font, (uint)codePoint, &g) != 0)
                     _latin[word + 4] |= bit;
                 _latin[word] |= bit;
             }
@@ -209,7 +195,7 @@ internal sealed unsafe class FontFace : IDisposable
         }
 
         uint glyph;
-        return HarfRust.hr_font_get_nominal_glyph(_font, (uint)codePoint, &glyph) != 0;
+        return HarfRustApi.hr_font_get_nominal_glyph(_font, (uint)codePoint, &glyph) != 0;
     }
 
     /// <summary>
@@ -252,13 +238,13 @@ internal sealed unsafe class FontFace : IDisposable
     public void Dispose()
     {
         if (_font != 0)
-            HarfRust.hr_font_destroy(_font);
+            HarfRustApi.hr_font_destroy(_font);
         if (_face != 0)
-            HarfRust.hr_face_destroy(_face);
+            HarfRustApi.hr_face_destroy(_face);
         if (_blob != 0)
-            HarfRust.hr_blob_destroy(_blob);
+            HarfRustApi.hr_blob_destroy(_blob);
         if (_mapping != 0)
-            Fuju.Linux.Interop.Libc.munmap((void*)_mapping, _mappingSize);
+            NativeFileMap.Unmap(_mapping, _mappingSize);
         _font = _face = _blob = _mapping = 0;
     }
 
@@ -283,14 +269,14 @@ internal sealed unsafe class FontFace : IDisposable
     /// <summary>Calls <paramref name="read"/> with a table's bytes; does nothing when the face has no such table.</summary>
     private void WithTable<TState>(uint tag, ref TState state, TableReader<TState> read)
     {
-        nint blob = HarfRust.hr_face_reference_table(_face, tag);
+        nint blob = HarfRustApi.hr_face_reference_table(_face, tag);
         if (blob == 0)
             return;
         uint length;
-        byte* data = HarfRust.hr_blob_get_data(blob, &length);
+        byte* data = HarfRustApi.hr_blob_get_data(blob, &length);
         if (data != null && length > 0)
             read(new ReadOnlySpan<byte>(data, (int)length), ref state);
-        HarfRust.hr_blob_destroy(blob);
+        HarfRustApi.hr_blob_destroy(blob);
     }
 
     private delegate void TableReader<TState>(ReadOnlySpan<byte> table, ref TState state);
@@ -309,7 +295,7 @@ internal sealed unsafe class FontFace : IDisposable
     private void ReadMetrics()
     {
         Metrics m = default;
-        WithTable(HarfRust.Tag('h', 'h', 'e', 'a'), ref m, static (t, ref s) =>
+        WithTable(HarfRustApi.Tag('h', 'h', 'e', 'a'), ref m, static (t, ref s) =>
         {
             if (t.Length < 10)
                 return;
@@ -318,7 +304,7 @@ internal sealed unsafe class FontFace : IDisposable
             s.HheaDescent = BinaryPrimitives.ReadInt16BigEndian(t[6..]);
             s.HheaGap = BinaryPrimitives.ReadInt16BigEndian(t[8..]);
         });
-        WithTable(HarfRust.Tag('O', 'S', '/', '2'), ref m, static (t, ref s) =>
+        WithTable(HarfRustApi.Tag('O', 'S', '/', '2'), ref m, static (t, ref s) =>
         {
             if (t.Length < 78)
                 return;
@@ -334,7 +320,7 @@ internal sealed unsafe class FontFace : IDisposable
             if (t.Length >= 88 && BinaryPrimitives.ReadUInt16BigEndian(t) >= 2)
                 s.XHeight = BinaryPrimitives.ReadInt16BigEndian(t[86..]);
         });
-        WithTable(HarfRust.Tag('p', 'o', 's', 't'), ref m, static (t, ref s) =>
+        WithTable(HarfRustApi.Tag('p', 'o', 's', 't'), ref m, static (t, ref s) =>
         {
             if (t.Length < 12)
                 return;
@@ -387,27 +373,27 @@ internal sealed unsafe class FontFace : IDisposable
     private void ReadAxes()
     {
         uint count = 0;
-        uint total = HarfRust.hr_ot_var_get_axis_infos(_face, 0, &count, null);
+        uint total = HarfRustApi.hr_ot_var_get_axis_infos(_face, 0, &count, null);
         if (total == 0)
             return;
         Span<HrAxisInfo> axes = stackalloc HrAxisInfo[(int)Math.Min(total, 32u)];
         count = (uint)axes.Length;
         fixed (HrAxisInfo* p = axes)
-            HarfRust.hr_ot_var_get_axis_infos(_face, 0, &count, p);
+            HarfRustApi.hr_ot_var_get_axis_infos(_face, 0, &count, p);
         for (int i = 0; i < count; i++)
         {
             ref HrAxisInfo axis = ref axes[i];
-            if (axis.Tag == HarfRust.Tag('w', 'g', 'h', 't'))
+            if (axis.Tag == HarfRustApi.Tag('w', 'g', 'h', 't'))
             {
                 HasWeightAxis = true;
                 MinWeight = axis.MinValue;
                 MaxWeight = axis.MaxValue;
             }
-            else if (axis.Tag == HarfRust.Tag('i', 't', 'a', 'l'))
+            else if (axis.Tag == HarfRustApi.Tag('i', 't', 'a', 'l'))
             {
                 HasItalicAxis = axis.MaxValue >= 1;
             }
-            else if (axis.Tag == HarfRust.Tag('s', 'l', 'n', 't') && axis.MinValue < 0)
+            else if (axis.Tag == HarfRustApi.Tag('s', 'l', 'n', 't') && axis.MinValue < 0)
             {
                 HasSlantAxis = true;
                 MinSlant = axis.MinValue;
@@ -425,7 +411,7 @@ internal sealed unsafe class FontFace : IDisposable
     private void ReadColour()
     {
         Colour c = default;
-        WithTable(HarfRust.Tag('C', 'O', 'L', 'R'), ref c, static (t, ref s) =>
+        WithTable(HarfRustApi.Tag('C', 'O', 'L', 'R'), ref c, static (t, ref s) =>
         {
             if (t.Length < 14)
                 return;
@@ -445,7 +431,7 @@ internal sealed unsafe class FontFace : IDisposable
                 }
             }
         });
-        WithTable(HarfRust.Tag('S', 'V', 'G', ' '), ref c, static (t, ref s) =>
+        WithTable(HarfRustApi.Tag('S', 'V', 'G', ' '), ref c, static (t, ref s) =>
         {
             if (t.Length < 6)
                 return;
@@ -459,17 +445,17 @@ internal sealed unsafe class FontFace : IDisposable
         _colrBaseGlyphs = c.V0;
         _colrV1BaseGlyphs = c.V1;
         _svgRanges = c.Svg;
-        HasBitmapStrikes = HasTable(HarfRust.Tag('C', 'B', 'D', 'T')) || HasTable(HarfRust.Tag('s', 'b', 'i', 'x'));
+        HasBitmapStrikes = HasTable(HarfRustApi.Tag('C', 'B', 'D', 'T')) || HasTable(HarfRustApi.Tag('s', 'b', 'i', 'x'));
     }
 
     private bool HasTable(uint tag)
     {
-        nint blob = HarfRust.hr_face_reference_table(_face, tag);
+        nint blob = HarfRustApi.hr_face_reference_table(_face, tag);
         if (blob == 0)
             return false;
         uint length;
-        HarfRust.hr_blob_get_data(blob, &length);
-        HarfRust.hr_blob_destroy(blob);
+        HarfRustApi.hr_blob_get_data(blob, &length);
+        HarfRustApi.hr_blob_destroy(blob);
         return length > 0;
     }
 }

@@ -43,18 +43,24 @@
     <FujuNativeDir Condition="'$(FujuNativeDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'out'))</FujuNativeDir>
     <FujuSvgText Condition="'$(FujuSvgText)' == ''">true</FujuSvgText>
     <FujuNativeVariant Condition="'$(FujuNativeVariant)' == '' and '$(FujuSvgText)' == 'false'">notext</FujuNativeVariant>
-    <!-- A JIT build has no runtime identifier; it runs on the SDK's own. -->
+    <!-- A JIT build has no runtime identifier; it runs on the SDK's own. A multi-RID Android outer build leaves it empty so the host RID does not leak in. -->
     <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
-    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>
+    <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(TargetPlatformIdentifier)' != 'android'">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'osx-arm64'">aarch64-apple-darwin</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'ios-arm64'">aarch64-apple-ios</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'iossimulator-arm64'">aarch64-apple-ios-sim</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'linux-arm64'">aarch64-unknown-linux-gnu</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'linux-x64'">x86_64-unknown-linux-gnu</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'linux-bionic-arm64'">aarch64-linux-android</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'android-arm64'">aarch64-linux-android</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'android-x64'">x86_64-linux-android</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'win-x64'">x86_64-pc-windows-msvc</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(_FujuNativeRid)' == 'browser-wasm'">wasm32-unknown-emscripten</_FujuNativeTarget>
 
+    <_FujuAndroidAbi Condition="'$(_FujuNativeRid)' == 'android-arm64'">arm64-v8a</_FujuAndroidAbi>
+    <_FujuAndroidAbi Condition="'$(_FujuNativeRid)' == 'android-x64'">x86_64</_FujuAndroidAbi>
+
+    <_FujuNativeLibName Condition="'$(_FujuAndroidAbi)' != ''">libfuju_native.so</_FujuNativeLibName>
     <_FujuNativeLibName Condition="'$(_FujuNativeRid)' == 'win-x64'">fuju_native.lib</_FujuNativeLibName>
     <_FujuNativeLibName Condition="'$(_FujuNativeRid)' == 'browser-wasm'">fuju_native.a</_FujuNativeLibName>
     <_FujuNativeLibName Condition="'$(_FujuNativeLibName)' == ''">libfuju_native.a</_FujuNativeLibName>
@@ -73,9 +79,14 @@
   </PropertyGroup>
 
   <!-- Native AOT -->
-  <ItemGroup Condition="'$(_FujuNativeActive)' == 'true' and '$(RuntimeIdentifier)' != 'browser-wasm' and '$(PublishAot)' == 'true'">
+  <ItemGroup Condition="'$(_FujuNativeActive)' == 'true' and '$(RuntimeIdentifier)' != 'browser-wasm' and '$(PublishAot)' == 'true' and ('$(TargetPlatformIdentifier)' != 'android' or '$(_AndroidRuntime)' == 'NativeAOT')">
     <DirectPInvoke Include="fuju_native" />
     <NativeLibrary Include="$(_FujuNativeLib)" />
+  </ItemGroup>
+
+  <!-- Android (CoreCLR / Mono / NativeAOT): pre-linked shared library packaged into APK. -->
+  <ItemGroup Condition="'$(_FujuNativeActive)' == 'true' and '$(_FujuAndroidAbi)' != '' and '$(AndroidApplication)' == 'true'">
+    <AndroidNativeLibrary Include="$(_FujuNativeOut)libfuju_native.so" Abi="$(_FujuAndroidAbi)" />
   </ItemGroup>
 
   <!-- Browser (Mono). -->
@@ -93,10 +104,10 @@
     <Error Condition="!Exists('$(_FujuNativeLib)')"
            Text="Fuju's native library for $(_FujuNativeRid) is missing: $(_FujuNativeLib). Build it with: $(_FujuNativeBuildCommand)" />
     <!-- One linker argument per line ("-framework AppKit" stays one argument). -->
-    <ReadLinesFromFile File="$(_FujuNativeLinkerArgs)" Condition="'$(RuntimeIdentifier)' != 'browser-wasm' and '$(PublishAot)' == 'true' and Exists('$(_FujuNativeLinkerArgs)')">
+    <ReadLinesFromFile File="$(_FujuNativeLinkerArgs)" Condition="'$(RuntimeIdentifier)' != 'browser-wasm' and '$(TargetPlatformIdentifier)' != 'android' and '$(PublishAot)' == 'true' and Exists('$(_FujuNativeLinkerArgs)')">
       <Output TaskParameter="Lines" ItemName="_FujuNativeLinkerArg" />
     </ReadLinesFromFile>
-    <ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' != 'android'">
       <!-- Native AOT's Apple link line has -lobjc already; a second one only makes ld warn. -->
       <_FujuNativeLinkerArg Remove="-lobjc" Condition="$(RuntimeIdentifier.StartsWith('osx')) or $(RuntimeIdentifier.StartsWith('ios'))" />
       <LinkerArg Include="@(_FujuNativeLinkerArg)" />

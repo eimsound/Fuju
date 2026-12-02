@@ -176,7 +176,7 @@ internal unsafe struct WGPUStringView
     {
         if (Data == null)
             return "";
-        int length = Length == nuint.MaxValue ? (int)Fuju.Linux.Interop.Libc.strlen(Data) : (int)Length;
+        int length = Length == nuint.MaxValue ? MemoryMarshal.CreateReadOnlySpanFromNullTerminated(Data).Length : (int)Length;
         return System.Text.Encoding.UTF8.GetString(Data, length);
     }
 }

@@ -7,7 +7,7 @@
 #   FEATURES=... OUT=... sh native/build.sh <t> another feature set (the tests' "images" variant)
 #
 # Targets: aarch64-apple-darwin  aarch64-apple-ios  aarch64-apple-ios-sim  aarch64-unknown-linux-gnu
-#          x86_64-unknown-linux-gnu  aarch64-linux-android  x86_64-pc-windows-msvc  wasm32-unknown-emscripten
+#          x86_64-unknown-linux-gnu  aarch64-linux-android  x86_64-linux-android  x86_64-pc-windows-msvc  wasm32-unknown-emscripten
 #
 # Result: out/<target>/libfuju_native.a (fuju_native.lib for MSVC) and out/<target>/manifest.txt.
 #
@@ -15,12 +15,12 @@
 #   Apple targets                 macOS with Xcode
 #   *-unknown-linux-gnu           Linux of the target's architecture, with clang and libclang (bindgen)
 #   x86_64-pc-windows-msvc        macOS, Linux or Windows: a static library is never linked, so no MSVC is needed
-#   aarch64-linux-android         macOS with the Android NDK
+#   *-linux-android               macOS or Linux with the Android NDK
 #   wasm32-unknown-emscripten     any of them
 # Everywhere: rustup (the toolchain and target of rust-toolchain.toml are checked), curl and a POSIX shell.
 # README.md has the details.
 #
-# Environment: FEATURES, OUT (default out/<target>), NDK (default ~/Library/Android/sdk/ndk/30.0.16248370),
+# Environment: FEATURES, OUT (default out/<target>), NDK (auto-detected if unset), ANDROID_API (default 30),
 # KEEP_GOING=1 (do not stop on a failed check; report only).
 set -eu
 
@@ -34,7 +34,7 @@ case "$target" in
     aarch64-apple-ios|aarch64-apple-ios-sim) preset=ios ;;
     x86_64-pc-windows-msvc)     preset=windows ;;
     aarch64-unknown-linux-gnu|x86_64-unknown-linux-gnu) preset=linux ;;
-    aarch64-linux-android)      preset=android ;;
+    aarch64-linux-android|x86_64-linux-android) preset=android ;;
     wasm32-unknown-emscripten)  preset=web ;;
     *) die "unknown target $target" ;;
 esac
@@ -44,7 +44,7 @@ case "$variant" in
         case "$preset" in
             macos|ios|windows) default_features=accesskit,resvg ;;
             linux)   default_features=wgpu,harfrust-paint,accesskit,resvg,image-jpeg,image-webp,image-gif ;;
-            android) default_features=wgpu,harfrust,accesskit,resvg ;;
+            android) default_features=wgpu,harfrust-paint,accesskit,resvg ;;
             web)     default_features=harfrust,resvg ;;
         esac
         default_out=$here/out/variants/$target-notext ;;
@@ -81,16 +81,39 @@ case "$target" in
     *-apple-darwin) export MACOSX_DEPLOYMENT_TARGET=27.0 ;;
     *-apple-ios*)   export IPHONEOS_DEPLOYMENT_TARGET=27.0 ;;
     *-linux-android)
-        ndk=${NDK:-$HOME/Library/Android/sdk/ndk/30.0.16248370}
-        api=37
-        ndk_bin=$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin
-        [ -x "$ndk_bin/aarch64-linux-android$api-clang" ] || die "NDK not found at $ndk"
+        case "$(uname -s)" in
+            Darwin) host_tag=darwin-x86_64 ;;
+            Linux)  host_tag=linux-x86_64 ;;
+            *)      die "Android builds are only supported on macOS and Linux hosts" ;;
+        esac
+        ndk=${NDK:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}
+        if [ -z "$ndk" ]; then
+            for base in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do
+                [ -n "$base" ] || continue
+                latest=$(ls -d "$base"/ndk/* 2>/dev/null | sort -V | tail -1 || true)
+                if [ -n "$latest" ]; then ndk=$latest; break; fi
+            done
+        fi
+        [ -n "$ndk" ] && [ -d "$ndk" ] || die "Android NDK not found (set NDK or ANDROID_NDK_HOME)"
+        api=${ANDROID_API:-30}
+        ndk_sysroot=$ndk/toolchains/llvm/prebuilt/$host_tag/sysroot
+        ndk_bin=$ndk/toolchains/llvm/prebuilt/$host_tag/bin
+        ndk_cc=$ndk_bin/${target}${api}-clang
+        [ -x "$ndk_cc" ] || die "NDK clang not found: $ndk_cc (set NDK or ANDROID_API)"
         # bindgen (wgpu-native's build.rs) parses webgpu.h with the target's headers; cc-rs, if any crate
         # compiles C, uses the NDK's clang.
-        export BINDGEN_EXTRA_CLANG_ARGS="--target=aarch64-linux-android$api --sysroot=$ndk/toolchains/llvm/prebuilt/darwin-x86_64/sysroot"
-        export CC_aarch64_linux_android=$ndk_bin/aarch64-linux-android$api-clang
-        export AR_aarch64_linux_android=$ndk_bin/llvm-ar
-        export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$CC_aarch64_linux_android ;;
+        ndk_clang_res=$(ls -d "$ndk/toolchains/llvm/prebuilt/$host_tag/lib/clang/"* 2>/dev/null | sort -V | tail -1 || true)
+        export BINDGEN_EXTRA_CLANG_ARGS="--target=${target}${api} --sysroot=$ndk_sysroot${ndk_clang_res:+ -resource-dir $ndk_clang_res}"
+        case "$target" in
+            aarch64-linux-android)
+                export CC_aarch64_linux_android=$ndk_cc
+                export AR_aarch64_linux_android=$ndk_bin/llvm-ar
+                export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ndk_cc ;;
+            x86_64-linux-android)
+                export CC_x86_64_linux_android=$ndk_cc
+                export AR_x86_64_linux_android=$ndk_bin/llvm-ar
+                export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$ndk_cc ;;
+        esac ;;
     x86_64-unknown-linux-gnu)
         # The x64 baseline of Fuju's release builds is x86-64-v3 (AVX2, BMI1/2, FMA, LZCNT, MOVBE, F16C), the
         # managed code's too (src/Fuju/build/Fuju.ReleaseOptimisation.props): an executable needs it to start in any case.
@@ -119,6 +142,7 @@ for d in "$cargo_home"/registry/src/*/; do
     [ -d "$d" ] && remap="$remap --remap-path-prefix=$d="
 done
 remap="$remap --remap-path-prefix=$cargo_home/git/checkouts/=git/"
+[ -z "${ndk:-}" ] || remap="$remap --remap-path-prefix=$ndk/=ndk/"
 # With the rust-src component installed, std paths of inlined generics resolve into the sysroot.
 remap="$remap --remap-path-prefix=$sysroot/lib/rustlib/src/rust/=/rustc/$rust_commit/"
 
@@ -181,6 +205,29 @@ printf '%s\n' $(cat "$nsl_file") \
     | awk '/^-framework$/ { getline f; k = "-framework " f } !/^-framework$/ { k = $0 } !seen[k]++ { print k }' \
     | grep -v -x -E -e "$skip" > "$out/linker-args.txt" || true
 
+if [ "$preset" = android ]; then
+    ver_script=$(mktemp)
+    cat > "$ver_script" <<'EOF'
+{
+  global:
+    wgpu*;
+    hr_*;
+    accesskit_*;
+    resvg_*;
+  local:
+    *;
+};
+EOF
+    # shellcheck disable=SC2046
+    "$ndk_cc" -shared -Wl,--gc-sections -Wl,-z,max-page-size=16384 -Wl,-soname,libfuju_native.so \
+        -Wl,--version-script="$ver_script" -Wl,--whole-archive "$lib" -Wl,--no-whole-archive \
+        $(cat "$out/linker-args.txt") -o "$out/libfuju_native.so"
+    rm -f "$ver_script"
+    "$ndk_bin/llvm-strip" --strip-unneeded "$out/libfuju_native.so"
+    so_leaks=$(LC_ALL=C grep -a -o -E "(/Users/|/home/|/root/|$HOME/|$cargo_home/|$here/)[^\"[:cntrl:]]{0,60}" "$out/libfuju_native.so" | sort -u | head -5 || true)
+    [ -z "$so_leaks" ] || fail "local paths in libfuju_native.so: $so_leaks"
+fi
+
 # ------------------------------------------------------------------------------------- manifest
 lock=$here/Cargo.lock
 ver() { awk -v n="$1" '$0=="name = \""n"\"" {getline; gsub(/version = |"/,""); print; exit}' "$lock"; }
@@ -188,6 +235,7 @@ sha() { if command -v shasum >/dev/null; then shasum -a 256 "$1" | cut -d' ' -f1
 {
     echo "fuju-native $(ver fuju-native) for $target"
     echo "library        $libname, $(wc -c < "$lib" | tr -d ' ') bytes, sha256 $(sha "$lib")"
+    [ "$preset" = android ] && echo "shared         libfuju_native.so, $(wc -c < "$out/libfuju_native.so" | tr -d ' ') bytes, sha256 $(sha "$out/libfuju_native.so")"
     echo "features       $features"
     echo "built          $(date -u '+%Y-%m-%dT%H:%M:%SZ') on $(uname -s) $(uname -m), $((end - start)) s"
     echo "toolchain      rustc $rust_release ($rust_commit), $(echo "$rustc_vv" | sed -n 's/^LLVM version: /LLVM /p')"

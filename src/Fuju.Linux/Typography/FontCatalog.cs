@@ -1,36 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Fuju.HarfRust;
 using Fuju.Linux.Typography.Interop;
 
 namespace Fuju.Linux.Typography;
-
-/// <summary>A face fontconfig chose: where it is and what it is.</summary>
-internal readonly struct FaceMatch
-{
-    public FaceMatch(string path, int index, string family, float weight, bool italic)
-    {
-        Path = path;
-        Index = index;
-        Family = family;
-        Weight = weight;
-        Italic = italic;
-    }
-
-    /// <summary>The font file.</summary>
-    public string Path { get; }
-
-    /// <summary>The face's index in the file (fontconfig's index without its named-instance bits).</summary>
-    public int Index { get; }
-
-    /// <summary>The face's (first) family name.</summary>
-    public string Family { get; }
-
-    /// <summary>The face's weight on the OpenType scale; 400 where fontconfig gives a range (a variable face).</summary>
-    public float Weight { get; }
-
-    /// <summary>Whether the face is italic or oblique.</summary>
-    public bool Italic { get; }
-}
 
 /// <summary>
 /// The system's fonts through fontconfig: matching a description to a face, and ordered fallback lists for characters
@@ -52,7 +25,7 @@ internal readonly struct FaceMatch
 /// language and kept.
 /// </para>
 /// </remarks>
-internal sealed unsafe class FontCatalog : IDisposable
+internal sealed unsafe class FontCatalog : IFontCatalog
 {
     private readonly nint _config;
     private readonly List<nint> _sets = [];
@@ -101,7 +74,7 @@ internal sealed unsafe class FontCatalog : IDisposable
     /// <param name="italic">The slant.</param>
     /// <param name="language">A language (<c>ja</c>, <c>und-zsye</c> for emoji), or null.</param>
     /// <param name="colour">Whether colour faces are preferred (emoji presentation).</param>
-    public FallbackList Sort(string family, int weight, bool italic, string? language, bool colour)
+    public IFallbackList Sort(string family, int weight, bool italic, string? language, bool colour)
     {
         nint pattern = CreatePattern(family, weight, italic, language, colour);
         int result;
@@ -109,7 +82,7 @@ internal sealed unsafe class FontCatalog : IDisposable
         Fontconfig.PatternDestroy(pattern);
         if (set != null)
             _sets.Add((nint)set);
-        return new FallbackList(set);
+        return new FontconfigFallbackList(set);
     }
 
     public void Dispose()
@@ -207,7 +180,7 @@ internal sealed unsafe class FontCatalog : IDisposable
         return match.Path.Length > 0;
     }
 
-    private static bool HasFamily(nint font, string family)
+    internal bool HasFamily(nint font, string family)
     {
         fixed (byte* name = Fontconfig.Family)
         {
@@ -230,16 +203,16 @@ internal sealed unsafe class FontCatalog : IDisposable
 }
 
 /// <summary>An ordered fallback list from <c>FcFontSort</c>, owned by the <see cref="FontCatalog"/> that made it.</summary>
-internal readonly unsafe struct FallbackList
+internal sealed unsafe class FontconfigFallbackList : IFallbackList
 {
     private readonly FcFontSet* _set;
 
-    public FallbackList(FcFontSet* set) => _set = set;
+    public FontconfigFallbackList(FcFontSet* set) => _set = set;
 
-    /// <summary>The number of faces.</summary>
+    /// <inheritdoc/>
     public int Count => _set == null ? 0 : _set->Count;
 
-    /// <summary>Whether face <paramref name="i"/> has a glyph for a code point, by fontconfig's coverage of it.</summary>
+    /// <inheritdoc/>
     public bool Covers(int i, int codePoint)
     {
         nint charset;
@@ -252,6 +225,6 @@ internal readonly unsafe struct FallbackList
         return Fontconfig.CharSetHasChar(charset, (uint)codePoint) != 0;
     }
 
-    /// <summary>Face <paramref name="i"/>.</summary>
+    /// <inheritdoc/>
     public bool Read(int i, out FaceMatch match) => FontCatalog.Read(_set->Fonts[i], out match);
 }

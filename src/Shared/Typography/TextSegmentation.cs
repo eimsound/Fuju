@@ -1,8 +1,8 @@
-using Fuju.Linux.Typography.Interop;
+using HarfRustApi = Fuju.HarfRust.Interop.HarfRust;
 using Fuju.Typography;
 using Fuju.Typography.Unicode;
 
-namespace Fuju.Linux.Typography;
+namespace Fuju.HarfRust;
 
 /// <summary>
 /// The languages the text system tells fontconfig (to order fallback faces) and HarfRust (for localised forms), by the
@@ -100,7 +100,7 @@ internal static unsafe class Languages
         Span<byte> bytes = stackalloc byte[64];
         int length = System.Text.Encoding.ASCII.GetBytes(tag, bytes);
         fixed (byte* p = bytes)
-            value = HarfRust.hr_language_from_string(p, length);
+            value = HarfRustApi.hr_language_from_string(p, length);
         s_harfRustByTag[tag] = value;
         return value;
     }
@@ -117,14 +117,14 @@ internal static unsafe class Languages
         string? tag = s_tags[language];
         if (tag is null || language == Emoji)
         {
-            value = HarfRust.hr_language_get_default();
+            value = HarfRustApi.hr_language_get_default();
         }
         else
         {
             Span<byte> bytes = stackalloc byte[16];
             int length = System.Text.Encoding.ASCII.GetBytes(tag, bytes);
             fixed (byte* p = bytes)
-                value = HarfRust.hr_language_from_string(p, length);
+                value = HarfRustApi.hr_language_from_string(p, length);
         }
 
         s_harfRust[language] = value;
@@ -178,7 +178,7 @@ internal static class Scripts
         if (value == 0)
         {
             uint tag = UnicodeProperties.GetIso15924Code(script);
-            value = tag == 0 ? HarfRust.Tag('Z', 'z', 'z', 'z') : HarfRust.hr_script_from_iso15924_tag(tag);
+            value = tag == 0 ? HarfRustApi.Tag('Z', 'z', 'z', 'z') : HarfRustApi.hr_script_from_iso15924_tag(tag);
             s_values[(byte)script] = value;
         }
 
@@ -197,19 +197,19 @@ internal static class Clusters
     /// <summary>The end of the cluster starting at <paramref name="start"/>, at most <paramref name="end"/>.</summary>
     public static int Next(ReadOnlySpan<char> text, int start, int end)
     {
-        int first = LinuxTextSystem.CodePointAt(text, start);
+        int first = HarfRustTextSystem.CodePointAt(text, start);
         int i = start + (first > 0xFFFF ? 2 : 1);
         bool regional = IsRegionalIndicator(first);
         while (i < end)
         {
-            int cp = LinuxTextSystem.CodePointAt(text, i);
+            int cp = HarfRustTextSystem.CodePointAt(text, i);
             int width = cp > 0xFFFF ? 2 : 1;
             if (cp == 0x200D)
             {
                 // A joiner keeps the next character with it (emoji sequences, conjuncts).
                 i += width;
                 if (i < end)
-                    i += LinuxTextSystem.CodePointAt(text, i) > 0xFFFF ? 2 : 1;
+                    i += HarfRustTextSystem.CodePointAt(text, i) > 0xFFFF ? 2 : 1;
                 continue;
             }
 

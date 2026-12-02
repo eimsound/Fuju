@@ -15,9 +15,11 @@
   <!-- build/ holds the package's build files; Fuju.Linux.Packaging.cs is the source of their MSBuild tasks, not of this assembly. -->
   <ItemGroup>
     <Compile Remove="build/**" />
+    <Compile Include="../Shared/Wgpu/**/*.cs" Link="Wgpu/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Typography/**/*.cs" Link="Typography/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- The WGSL shaders, embedded as UTF-8 constants (Wgpu/Shaders.targets). -->
-  <Import Project="Wgpu/Shaders.targets" />
+  <Import Project="../Shared/Wgpu/Shaders.targets" />
 
 </Project>

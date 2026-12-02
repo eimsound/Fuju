@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Fuju.HarfRust;
 using Fuju.Linux.Tests.Support;
 using Fuju.Linux.Typography;
 using Fuju.Typography;

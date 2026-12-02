@@ -23,6 +23,8 @@
     <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'linux-arm64'">aarch64-unknown-linux-gnu</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'linux-x64'">x86_64-unknown-linux-gnu</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'linux-bionic-arm64'">aarch64-linux-android</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'android-arm64'">aarch64-linux-android</_FujuNativeTarget>
+    <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'android-x64'">x86_64-linux-android</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'win-x64'">x86_64-pc-windows-msvc</_FujuNativeTarget>
     <_FujuNativeTarget Condition="'$(FujuNativeRid)' == 'browser-wasm'">wasm32-unknown-emscripten</_FujuNativeTarget>
     <_FujuNativeOut>$(MSBuildThisFileDirectory)../../native/out/$(_FujuNativeTarget)/</_FujuNativeOut>
@@ -45,8 +47,18 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
-    <None Include="$(_FujuNativeOut)*" Pack="true" PackagePath="native/$(_FujuNativeTarget)/" />
-    <None Include="../../native/out/variants/$(_FujuNativeTarget)-notext/*" Pack="true" PackagePath="native/variants/$(_FujuNativeTarget)-notext/" />
+    <None Include="$(_FujuNativeOut)*"
+          Exclude="$(_FujuNativeOut)libfuju_native.a;$(_FujuNativeOut)linker-args.txt"
+          Pack="true" PackagePath="native/$(_FujuNativeTarget)/"
+          Condition="$(_FujuNativeTarget.Contains('android'))" />
+    <None Include="../../native/out/variants/$(_FujuNativeTarget)-notext/*"
+          Exclude="../../native/out/variants/$(_FujuNativeTarget)-notext/libfuju_native.a;../../native/out/variants/$(_FujuNativeTarget)-notext/linker-args.txt"
+          Pack="true" PackagePath="native/variants/$(_FujuNativeTarget)-notext/"
+          Condition="$(_FujuNativeTarget.Contains('android'))" />
+    <None Include="$(_FujuNativeOut)*" Pack="true" PackagePath="native/$(_FujuNativeTarget)/"
+          Condition="!$(_FujuNativeTarget.Contains('android'))" />
+    <None Include="../../native/out/variants/$(_FujuNativeTarget)-notext/*" Pack="true" PackagePath="native/variants/$(_FujuNativeTarget)-notext/"
+          Condition="!$(_FujuNativeTarget.Contains('android'))" />
     <None Include="../../native/build/Fuju.Native.targets;../../native/build/link-shared.ps1" Pack="true" PackagePath="buildTransitive/" />
     <None Include="Fuju.Native.Package.targets" Pack="true" PackagePath="buildTransitive/$(PackageId).targets" />
   </ItemGroup>

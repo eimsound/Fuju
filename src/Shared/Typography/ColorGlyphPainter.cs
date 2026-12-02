@@ -1,13 +1,14 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Fuju.Linux.Typography.Interop;
+using Fuju.HarfRust.Interop;
 using Fuju.Typography;
 using Fuju.Typography.Rasterization;
+using HarfRustApi = Fuju.HarfRust.Interop.HarfRust;
 
-namespace Fuju.Linux.Typography;
+namespace Fuju.HarfRust;
 
 /// <summary>
-/// Draws colour glyphs for <see cref="LinuxTextSystem.RasterizeColorGlyph"/>: HarfRust walks the glyph's paint graph
+/// Draws colour glyphs for <see cref="HarfRustTextSystem.RasterizeColorGlyph"/>: HarfRust walks the glyph's paint graph
 /// (<c>hr_font_paint_glyph_or_fail</c>: COLR version 0 layers, the COLR version 1 graph, CBDT and sbix PNG strikes) and
 /// calls back here, where a small compositor paints it into premultiplied RGBA.
 /// </summary>
@@ -73,9 +74,6 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
     private byte[] _shape = [];  // the coverage of the clip shape being pushed (OutlineRasterizer.FinishInto)
     private byte[] _bgra = [];   // an sbix BGRA strike converted to RGBA
 
-    // A clip path being collected (push_clip_path_start .. end).
-    private bool _collectingPath;
-
     // Colour stops of the gradient being painted.
     private HrColorStop[] _stops = new HrColorStop[16];
     private int _stopCount;
@@ -102,12 +100,12 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
         uint fg = Pack(foreground);
         _font = font;
         _usesForeground = false;
-        HarfRust.hr_font_set_ppem(font, ppem, ppem);
+        HarfRustApi.hr_font_set_ppem(font, ppem, ppem);
         try
         {
             // Measure, in device coordinates relative to the pixel of the origin.
             var device = new Affine(s, 0, 0, -s, subpixelX, 0);
-            float advance = Math.Max(HarfRust.hr_font_get_glyph_h_advance(font, glyph), face.UnitsPerEm);
+            float advance = Math.Max(HarfRustApi.hr_font_get_glyph_h_advance(font, glyph), face.UnitsPerEm);
             SetEmBox(device, advance, face);
             _bx0 = _by0 = float.MaxValue;
             _bx1 = _by1 = float.MinValue;
@@ -127,15 +125,15 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
         }
         finally
         {
-            HarfRust.hr_font_set_ppem(font, 0, 0);
+            HarfRustApi.hr_font_set_ppem(font, 0, 0);
             _font = 0;
         }
     }
 
     public void Dispose()
     {
-        HarfRust.hr_paint_funcs_destroy(_paintFuncs);
-        HarfRust.hr_draw_funcs_destroy(_drawFuncs);
+        HarfRustApi.hr_paint_funcs_destroy(_paintFuncs);
+        HarfRustApi.hr_draw_funcs_destroy(_drawFuncs);
         if (_handle.IsAllocated)
             _handle.Free();
     }
@@ -147,12 +145,11 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
         _transformDepth = 0;
         _clipDepth = 0;
         _layer = 0;
-        _collectingPath = false;
         // CPAL palette 0, whatever the theme, as the Linux stack does: cairo's default palette is index 0
         // (CAIRO_COLOR_PALETTE_DEFAULT) and FreeType renders the palette the application selects (FT_Palette_Select;
         // FT_PALETTE_FOR_DARK_BACKGROUND only marks suitability). The systems' emoji fonts have one palette anyway:
         // Fedora's Noto Color Emoji (COLRv1) a version 0 CPAL with one palette, Ubuntu's (CBDT) no CPAL at all.
-        return HarfRust.hr_font_paint_glyph_or_fail(_font, glyph, _paintFuncs, (void*)GCHandle.ToIntPtr(_handle), 0, foreground) != 0;
+        return HarfRustApi.hr_font_paint_glyph_or_fail(_font, glyph, _paintFuncs, (void*)GCHandle.ToIntPtr(_handle), 0, foreground) != 0;
     }
 
     private void SetEmBox(in Affine t, float advance, FontFace face)
@@ -348,7 +345,7 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
     private void ClipGlyph(uint glyph, nint font)
     {
         BeginShape();
-        HarfRust.hr_font_draw_glyph_or_fail(font == 0 ? _font : font, glyph, _drawFuncs, (void*)GCHandle.ToIntPtr(_handle));
+        HarfRustApi.hr_font_draw_glyph_or_fail(font == 0 ? _font : font, glyph, _drawFuncs, (void*)GCHandle.ToIntPtr(_handle));
         EndShape();
     }
 
@@ -426,16 +423,16 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
     private bool ReadColorLine(HrColorLine* line)
     {
         uint count = 16;
-        uint total = HarfRust.hr_color_line_get_color_stops(line, 0, &count, null);
+        uint total = HarfRustApi.hr_color_line_get_color_stops(line, 0, &count, null);
         if (total == 0)
             return false;
         if (_stops.Length < total)
             _stops = new HrColorStop[Math.Max((int)total, _stops.Length * 2)];
         count = total;
         fixed (HrColorStop* stops = _stops)
-            HarfRust.hr_color_line_get_color_stops(line, 0, &count, stops);
+            HarfRustApi.hr_color_line_get_color_stops(line, 0, &count, stops);
         _stopCount = (int)count;
-        _extend = HarfRust.hr_color_line_get_extend(line);
+        _extend = HarfRustApi.hr_color_line_get_extend(line);
         // Sorted by offset (stable: stops at one offset keep their order, a step).
         for (int i = 1; i < _stopCount; i++)
         {
@@ -469,10 +466,10 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
             float u = (t - first) / span;
             switch (_extend)
             {
-                case HarfRust.HR_PAINT_EXTEND_REPEAT:
+                case HarfRustApi.HR_PAINT_EXTEND_REPEAT:
                     u -= MathF.Floor(u);
                     break;
-                case HarfRust.HR_PAINT_EXTEND_REFLECT:
+                case HarfRustApi.HR_PAINT_EXTEND_REFLECT:
                     u = MathF.Abs(u - (2 * MathF.Floor(u / 2)));
                     if (u > 1)
                         u = 2 - u;
@@ -547,7 +544,7 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
 
     private bool Image(nint blob, uint width, uint height, uint format, HrGlyphExtents* extents)
     {
-        if (format is not (HarfRust.HR_PAINT_IMAGE_FORMAT_PNG or HarfRust.HR_PAINT_IMAGE_FORMAT_BGRA) || extents is null || width == 0 || height == 0)
+        if (format is not (HarfRustApi.HR_PAINT_IMAGE_FORMAT_PNG or HarfRustApi.HR_PAINT_IMAGE_FORMAT_BGRA) || extents is null || width == 0 || height == 0)
             return false;
         // The image's box in font units, y up: from (x, y) its top-left, Width to the right and Height downwards (negative).
         float bx = extents->XBearing, by = extents->YBearing, bw = extents->Width, bh = extents->Height;
@@ -581,12 +578,12 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
         }
 
         uint length;
-        byte* data = HarfRust.hr_blob_get_data(blob, &length);
+        byte* data = HarfRustApi.hr_blob_get_data(blob, &length);
         if (data == null || length == 0)
             return false;
         byte[] pixels;
         int w = (int)width, h = (int)height;
-        if (format == HarfRust.HR_PAINT_IMAGE_FORMAT_PNG)
+        if (format == HarfRustApi.HR_PAINT_IMAGE_FORMAT_PNG)
         {
             try
             {
@@ -673,36 +670,36 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
 
     private static nint CreatePaintFuncs()
     {
-        nint f = HarfRust.hr_paint_funcs_create();
-        HarfRust.hr_paint_funcs_set_push_transform_func(f, &OnPushTransform, null, 0);
-        HarfRust.hr_paint_funcs_set_pop_transform_func(f, &OnPopTransform, null, 0);
-        HarfRust.hr_paint_funcs_set_push_clip_glyph_func(f, &OnPushClipGlyph, null, 0);
-        HarfRust.hr_paint_funcs_set_push_clip_rectangle_func(f, &OnPushClipRectangle, null, 0);
-        HarfRust.hr_paint_funcs_set_push_clip_path_start_func(f, &OnPushClipPathStart, null, 0);
-        HarfRust.hr_paint_funcs_set_push_clip_path_end_func(f, &OnPushClipPathEnd, null, 0);
-        HarfRust.hr_paint_funcs_set_pop_clip_func(f, &OnPopClip, null, 0);
-        HarfRust.hr_paint_funcs_set_color_func(f, &OnColor, null, 0);
-        HarfRust.hr_paint_funcs_set_fill_glyph_func(f, &OnFillGlyph, null, 0);
-        HarfRust.hr_paint_funcs_set_image_func(f, &OnImage, null, 0);
-        HarfRust.hr_paint_funcs_set_linear_gradient_func(f, &OnLinearGradient, null, 0);
-        HarfRust.hr_paint_funcs_set_radial_gradient_func(f, &OnRadialGradient, null, 0);
-        HarfRust.hr_paint_funcs_set_sweep_gradient_func(f, &OnSweepGradient, null, 0);
-        HarfRust.hr_paint_funcs_set_push_group_func(f, &OnPushGroup, null, 0);
-        HarfRust.hr_paint_funcs_set_push_group_for_func(f, &OnPushGroupFor, null, 0);
-        HarfRust.hr_paint_funcs_set_pop_group_func(f, &OnPopGroup, null, 0);
-        HarfRust.hr_paint_funcs_make_immutable(f);
+        nint f = HarfRustApi.hr_paint_funcs_create();
+        HarfRustApi.hr_paint_funcs_set_push_transform_func(f, &OnPushTransform, null, 0);
+        HarfRustApi.hr_paint_funcs_set_pop_transform_func(f, &OnPopTransform, null, 0);
+        HarfRustApi.hr_paint_funcs_set_push_clip_glyph_func(f, &OnPushClipGlyph, null, 0);
+        HarfRustApi.hr_paint_funcs_set_push_clip_rectangle_func(f, &OnPushClipRectangle, null, 0);
+        HarfRustApi.hr_paint_funcs_set_push_clip_path_start_func(f, &OnPushClipPathStart, null, 0);
+        HarfRustApi.hr_paint_funcs_set_push_clip_path_end_func(f, &OnPushClipPathEnd, null, 0);
+        HarfRustApi.hr_paint_funcs_set_pop_clip_func(f, &OnPopClip, null, 0);
+        HarfRustApi.hr_paint_funcs_set_color_func(f, &OnColor, null, 0);
+        HarfRustApi.hr_paint_funcs_set_fill_glyph_func(f, &OnFillGlyph, null, 0);
+        HarfRustApi.hr_paint_funcs_set_image_func(f, &OnImage, null, 0);
+        HarfRustApi.hr_paint_funcs_set_linear_gradient_func(f, &OnLinearGradient, null, 0);
+        HarfRustApi.hr_paint_funcs_set_radial_gradient_func(f, &OnRadialGradient, null, 0);
+        HarfRustApi.hr_paint_funcs_set_sweep_gradient_func(f, &OnSweepGradient, null, 0);
+        HarfRustApi.hr_paint_funcs_set_push_group_func(f, &OnPushGroup, null, 0);
+        HarfRustApi.hr_paint_funcs_set_push_group_for_func(f, &OnPushGroupFor, null, 0);
+        HarfRustApi.hr_paint_funcs_set_pop_group_func(f, &OnPopGroup, null, 0);
+        HarfRustApi.hr_paint_funcs_make_immutable(f);
         return f;
     }
 
     private static nint CreateDrawFuncs()
     {
-        nint funcs = HarfRust.hr_draw_funcs_create();
-        HarfRust.hr_draw_funcs_set_move_to_func(funcs, &OnMoveTo, null, 0);
-        HarfRust.hr_draw_funcs_set_line_to_func(funcs, &OnLineTo, null, 0);
-        HarfRust.hr_draw_funcs_set_quadratic_to_func(funcs, &OnQuadTo, null, 0);
-        HarfRust.hr_draw_funcs_set_cubic_to_func(funcs, &OnCubicTo, null, 0);
-        HarfRust.hr_draw_funcs_set_close_path_func(funcs, &OnClosePath, null, 0);
-        HarfRust.hr_draw_funcs_make_immutable(funcs);
+        nint funcs = HarfRustApi.hr_draw_funcs_create();
+        HarfRustApi.hr_draw_funcs_set_move_to_func(funcs, &OnMoveTo, null, 0);
+        HarfRustApi.hr_draw_funcs_set_line_to_func(funcs, &OnLineTo, null, 0);
+        HarfRustApi.hr_draw_funcs_set_quadratic_to_func(funcs, &OnQuadTo, null, 0);
+        HarfRustApi.hr_draw_funcs_set_cubic_to_func(funcs, &OnCubicTo, null, 0);
+        HarfRustApi.hr_draw_funcs_set_close_path_func(funcs, &OnClosePath, null, 0);
+        HarfRustApi.hr_draw_funcs_make_immutable(funcs);
         return funcs;
     }
 
@@ -737,7 +734,6 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
     {
         ColorGlyphPainter p = From(data);
         p.BeginShape();
-        p._collectingPath = true;
         *drawData = data;
         return p._drawFuncs;
     }
@@ -746,7 +742,6 @@ internal sealed unsafe class ColorGlyphPainter : IDisposable
     private static void OnPushClipPathEnd(nint funcs, void* data, void* user)
     {
         ColorGlyphPainter p = From(data);
-        p._collectingPath = false;
         p.EndShape();
     }
 

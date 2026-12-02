@@ -8,7 +8,7 @@ namespace Fuju.Wgpu.Interop;
 /// </summary>
 internal static unsafe partial class WebGpu
 {
-    /// <summary>The native library's module name; <c>build/Fuju.Linux.targets</c> lists it for direct binding.</summary>
+    /// <summary>The native library's module name; each platform's build targets list it for direct binding.</summary>
     public const string Library = "fuju_native";
 
     /// <summary>The wgpu-native release these bindings were written for: v29.0.1.1, as <c>wgpuGetVersion</c> encodes it.</summary>

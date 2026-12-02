@@ -739,17 +739,12 @@ internal sealed unsafe class WgpuContext : IDisposable
     }
 
     [UnmanagedCallersOnly]
-    private static void OnLog(WGPULogLevel level, WGPUStringView message, void* userdata)
-    {
-        // Straight to file descriptor 2: System.Console would be linked into every executable for a diagnostic switch.
-        byte* prefix = stackalloc byte[16] { (byte)'w', (byte)'g', (byte)'p', (byte)'u', (byte)' ', (byte)'[', (byte)('0' + (uint)level % 10), (byte)']', (byte)' ', 0, 0, 0, 0, 0, 0, 0 };
-        Fuju.Linux.Interop.Libc.write(2, prefix, 9);
-        if (message.Data != null)
-        {
-            nuint length = message.Length == nuint.MaxValue ? Fuju.Linux.Interop.Libc.strlen(message.Data) : message.Length;
-            Fuju.Linux.Interop.Libc.write(2, message.Data, length);
-        }
-        byte newline = (byte)'\n';
-        Fuju.Linux.Interop.Libc.write(2, &newline, 1);
-    }
+    private static void OnLog(WGPULogLevel level, WGPUStringView message, void* userdata) =>
+        WgpuLog.Write(level, message);
+}
+
+/// <summary>Platform destination for wgpu log messages.</summary>
+internal static unsafe partial class WgpuLog
+{
+    internal static partial void Write(WGPULogLevel level, WGPUStringView message);
 }

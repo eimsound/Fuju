@@ -1,4 +1,4 @@
-namespace Fuju.Linux.Typography;
+namespace Fuju.HarfRust;
 
 /// <summary>
 /// The one place that decides how glyphs look on Linux: no hinting, grayscale anti-aliasing with exact area coverage,
