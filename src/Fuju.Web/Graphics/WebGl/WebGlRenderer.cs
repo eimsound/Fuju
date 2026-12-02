@@ -850,6 +850,8 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
         glGenTextures(1, &texture);
         glActiveTexture(TEXTURE0 + UnitImage);
         glBindTexture(TEXTURE_2D, texture);
+        // UnitImage binds a LINEAR_MIPMAP_LINEAR sampler object; cap max level at 0 so single-level mutable texImage2D textures stay complete.
+        glTexParameteri(TEXTURE_2D, TEXTURE_MAX_LEVEL, 0);
         glTexParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, (int)LINEAR);
         glTexParameteri(TEXTURE_2D, TEXTURE_MAG_FILTER, (int)LINEAR);
         glTexParameteri(TEXTURE_2D, TEXTURE_WRAP_S, (int)CLAMP_TO_EDGE);

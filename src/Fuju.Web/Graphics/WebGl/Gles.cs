@@ -34,6 +34,7 @@ internal static unsafe class Gl
     public const uint TEXTURE_WRAP_T = 0x2803;
     public const uint NEAREST = 0x2600;
     public const uint CLAMP_TO_EDGE = 0x812F;
+    public const uint TEXTURE_MAX_LEVEL = 0x813D;
     public const uint RGBA32UI = 0x8D70;
     public const uint RGBA_INTEGER = 0x8D99;
     public const uint UNSIGNED_INT = 0x1405;
