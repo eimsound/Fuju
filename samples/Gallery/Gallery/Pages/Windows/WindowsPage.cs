@@ -11,6 +11,7 @@ namespace Gallery.Pages;
 public sealed partial class WindowsPage : Component
 {
     protected override Node Build() => Column(
+            SecondWindowsNote(),
             Example<Second>("windows-second", "A second window", "ShowWindow opens it while the condition holds; closing it with its close button calls back so that the condition follows."),
             Example<Control>("windows-state", "Size, position and state as state",
                 "Every property of AppWindow is tracked: the window's own changes (you maximise it, move it) show here, and writing one changes the window."),

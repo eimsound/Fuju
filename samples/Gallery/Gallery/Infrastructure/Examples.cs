@@ -59,5 +59,13 @@ public static class Examples
             text);
 
     /// <summary>The name of the system the gallery runs on.</summary>
-    public static string SystemName => OperatingSystem.IsMacOS() ? "macOS" : OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsLinux() ? "Linux" : "this system";
+    public static string SystemName => OperatingSystem.IsMacOS() ? "macOS" : OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsLinux() ? "Linux"
+        : OperatingSystem.IsIOS() ? "iOS" : OperatingSystem.IsAndroid() ? "Android" : "this system";
+
+    /// <summary>Whether the gallery runs on a phone or tablet system, where an application has one window.</summary>
+    public static bool IsMobile => OperatingSystem.IsIOS() || OperatingSystem.IsAndroid();
+
+    /// <summary>The note on a page whose examples open second windows, which iOS and Android do not have.</summary>
+    public static Node SecondWindowsNote() =>
+        SystemNote("macOS, Windows and Linux", !IsMobile, "Second windows open on macOS, Windows and Linux. On iOS and Android an application has one window, so the examples here that open one open nothing.");
 }

@@ -10,6 +10,7 @@ namespace Gallery.Pages;
 public sealed partial class TitleBarPage : Component
 {
     protected override Node Build() => Column(
+            SecondWindowsNote(),
             Note("This window's own title bar is custom: drag it, double-click it, right-click it for the window menu. On Windows 11, hover its maximise button for snap layouts. On macOS the system draws the traffic lights at the left, centred in the bar by WindowButtonsOffset, and the gallery keeps clear of them; on Windows and Linux the gallery draws the three buttons itself."),
             Example<CustomWindow>("title-bar-window", "A second window with a custom title bar", "A taller bar with a search box in it; the box and the button stay ordinary content inside the drag area. On macOS, WindowButtonsOffset moves the traffic lights further in and centres them in the bar; the switch beside it moves them while the window is open."),
             SystemNote("Windows", OperatingSystem.IsWindows(), "Windows: hovering the maximise button opens snap layouts; Alt+Space opens the window menu."),
