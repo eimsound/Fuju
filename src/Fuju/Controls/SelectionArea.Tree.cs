@@ -45,36 +45,37 @@ public sealed partial class SelectionArea
     /// </summary>
     internal static bool IsBlocked(Node node) =>
         !node.IsVisible || node.IsExiting || node is InlineObjectNode ||
-        node.SelectionMarker is NodeSelection { Excluded: true } or NodeSelection { Area.IsOfOne: false } ||
+        node.SelectionMarker is NodeSelection { Excluded: true } or NodeSelection { Area.Joins: false } ||
         node is ListNode { ItemsTakePresses: true } ||
         TakesPresses(node);
 
     /// <summary>
     /// The area a node is in: the nearest area at or above it, stopping at an excluded subtree, a control that takes
-    /// presses or a list of such controls. An area of one (<c>.Selectable()</c>) makes way for an area around it.
+    /// presses or a list of such controls. A joining area (<c>.Selectable()</c>, <c>SelectionAreaMode.Joined</c>) makes
+    /// way for an area around it: the outermost of the joining areas is the area when none that stands alone is above.
     /// </summary>
     internal static SelectionArea? FindArea(Node node)
     {
-        SelectionArea? ofOne = null;
+        SelectionArea? joining = null;
         for (Node? n = node; n is not null; n = n.Parent)
         {
             if (n.SelectionMarker is NodeSelection marker)
             {
                 if (marker.Excluded)
-                    return ofOne;
+                    return joining;
                 if (marker.Area is { } area)
                 {
-                    if (!area._ofOne)
+                    if (!area._joins)
                         return area;
-                    ofOne ??= area;
+                    joining = area;
                 }
             }
 
             if (n != node && (TakesPresses(n) || n is ListNode { ItemsTakePresses: true } || n is InlineObjectNode))
-                return ofOne;
+                return joining;
         }
 
-        return ofOne;
+        return joining;
     }
 
     /// <summary>The number of positions after the first in a participant.</summary>
@@ -497,7 +498,7 @@ public sealed partial class SelectionArea
 /// <summary>What a node is to text selection; one per node, made by the selection modifiers.</summary>
 internal sealed class NodeSelection : SelectionMarker
 {
-    /// <summary>The area on the node (<c>.SelectionArea()</c>, or <c>.Selectable()</c> on a text).</summary>
+    /// <summary>The area on the node (<c>.SelectionArea()</c> in either mode, or <c>.Selectable()</c> on a text).</summary>
     public SelectionArea? Area;
 
     /// <summary>Whether the node's subtree is out of every area around it (<c>.SelectionArea(false)</c>).</summary>

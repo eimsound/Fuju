@@ -35,8 +35,8 @@ public sealed partial class SelectionArea : IPointerTracker
         _node.AccessibleAction("Copy", CopyFromAction); // Kept only where accessibility is (a trimmed switch).
     }
 
-    /// <summary>Makes an area of one made by <c>.Selectable()</c> an area that does not make way for one around it.</summary>
-    internal void MakeOwnArea() => _ofOne = false;
+    /// <summary>Sets whether the area makes way for one around it; see <see cref="Joins"/>.</summary>
+    internal void SetJoins(bool joins) => _joins = joins;
 
     private void CopyFromAction() => Effective.Copy();
 

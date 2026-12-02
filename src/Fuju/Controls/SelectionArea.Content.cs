@@ -2,7 +2,7 @@ namespace Fuju;
 
 // What a selection copies as: each participant's part in order, a line break between two participants, and a
 // container that supplies its own content answering for everything inside it. A lazy list's items are read whether or
-// not they are on screen: through the list's .SelectionText(...) when all of an item is selected and the list has it,
+// not they are on screen: through the list's .SelectionText(...) or .SelectionItemContent(...) when all of an item is selected and the list has it,
 // otherwise from the item's nodes, built from the template for the copy when they do not exist.
 public sealed partial class SelectionArea
 {
@@ -18,7 +18,8 @@ public sealed partial class SelectionArea
     /// <remarks>
     /// The items of a lazy <c>List</c> that the selection runs through are all included, on screen or not. One that is
     /// not on screen is built from the list's template for the copy (not mounted, laid out or shown) and dropped after;
-    /// a list with <c>.SelectionText(...)</c> gives the text of a wholly selected item from its data instead.
+    /// a list with <c>.SelectionText(...)</c> or <c>.SelectionItemContent(...)</c> gives a wholly selected item from
+    /// its data instead.
     /// </remarks>
     public void GetContent(SelectionContent content)
     {
@@ -98,15 +99,23 @@ public sealed partial class SelectionArea
             bool startsHere = fromStart && index == _start.IndexAt(level);
             bool endsHere = toEnd && index == _end.IndexAt(level);
             bool whole = (!startsHere || AtItemStart(_start, level)) && (!endsHere || AtItemEnd(_end, level));
-            if (whole && list.SelectionTextAt(index) is { } text)
+            if (whole)
             {
-                if (text.Length == 0)
-                    continue;
+                // The line break before the item's text is taken back if the item gives none.
+                int mark = content.Length;
                 if (_emitted)
                     content.Append("\n");
-                _emitted = true;
-                content.Append(text);
-                continue;
+                int at = content.Length;
+                if (list.AppendSelectionOf(index, content))
+                {
+                    if (content.Length > at)
+                        _emitted = true;
+                    else
+                        content.Truncate(mark);
+                    continue;
+                }
+
+                content.Truncate(mark);
             }
 
             Node? item = list.LiveItemNode(index);

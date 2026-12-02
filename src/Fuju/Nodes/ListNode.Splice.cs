@@ -80,8 +80,11 @@ public abstract partial class ListNode
             BuildComponents(child);
     }
 
-    /// <summary>The text an item copies as when all of it is selected, given straight from its data (<c>.SelectionText(...)</c>), or null.</summary>
-    internal virtual string? SelectionTextAt(int index) => null;
+    /// <summary>
+    /// Appends what an item copies as when all of it is selected, straight from its data (<c>.SelectionText(...)</c>,
+    /// <c>.SelectionItemContent(...)</c>); false when the list has neither and the item is read from its nodes.
+    /// </summary>
+    internal virtual bool AppendSelectionOf(int index, SelectionContent content) => false;
 
     /// <inheritdoc/>
     protected override void OnUnmount()
@@ -101,11 +104,34 @@ public sealed partial class ListNode<T, TKey>
     private List<StateListSegment>? _segments;
     private List<int>? _removedOldIndices;
     private Func<T, string>? _selectionText;
+    private Action<T, SelectionContent>? _selectionContent;
 
     /// <summary>Gives the text a wholly selected item copies as straight from its data (<c>.SelectionText(...)</c>).</summary>
-    internal void SetSelectionText(Func<T, string>? text) => _selectionText = text;
+    internal void SetSelectionText(Func<T, string>? text)
+    {
+        _selectionText = text;
+        _selectionContent = null;
+    }
 
-    internal override string? SelectionTextAt(int index) => _selectionText is { } text && (uint)index < (uint)_values.Count ? text(_values[index]) : null;
+    /// <summary>Gives what a wholly selected item copies as, text and other formats, straight from its data (<c>.SelectionItemContent(...)</c>).</summary>
+    internal void SetSelectionContent(Action<T, SelectionContent>? content)
+    {
+        _selectionContent = content;
+        _selectionText = null;
+    }
+
+    internal override bool AppendSelectionOf(int index, SelectionContent content)
+    {
+        if ((uint)index >= (uint)_values.Count)
+            return false;
+        if (_selectionContent is { } write)
+            write(_values[index], content);
+        else if (_selectionText is { } text)
+            content.Append(text(_values[index]));
+        else
+            return false;
+        return true;
+    }
 
     private void EnsureIndexValid()
     {

@@ -204,6 +204,55 @@ public sealed class SelectionListTests
         Assert.AreEqual(built, f.Built);
     }
 
+    [TestMethod]
+    public void TheItemContentPathGivesTheFormatsOfItemsOutOfViewAsTheBuiltItemsDo()
+    {
+        static string Html(int i) => "<p>" + i.ToString(CultureInfo.InvariantCulture) + "</p>";
+
+        // Each built item supplies its text and adds its HTML; item 7 has no text of its own.
+        static Node Template(int i) =>
+            Column(Text(Title(i)), Text(Body(i))).SelectionContent((part, content) =>
+            {
+                if (!part.IsWhole)
+                    return false;
+                if (i != 7)
+                    content.Append(Title(i) + " / " + Body(i));
+                content.Set("text/html", content.Get("text/html") + Html(i));
+                return true;
+            });
+
+        var built = new SelectionContent();
+        using (var f = new Fixture(40, template: Template))
+        {
+            int live = f.Built;
+            f.Area.SelectAll();
+            f.Area.GetContent(built);
+            Assert.IsGreaterThan(live, f.Built, "without the path, the items out of view are built for the copy");
+        }
+
+        using var fast = new Fixture(40, template: Template);
+        fast.List.SelectionItemContent((i, content) =>
+        {
+            if (i != 7)
+                content.Append(Title(i) + " / " + Body(i));
+            content.Set("text/html", content.Get("text/html") + Html(i));
+        });
+        int before = fast.Built;
+        fast.Area.SelectAll();
+        var copied = new SelectionContent();
+        fast.Area.GetContent(copied);
+        Assert.AreEqual(before, fast.Built, "nothing is built");
+        Assert.AreEqual(built.GetText(), copied.GetText());
+        Assert.AreEqual(built.Get("text/html"), copied.Get("text/html"));
+        Assert.Contains("title 6 / body of 6\ntitle 8 / body of 8", copied.GetText(), "an item that gives no text leaves no empty line");
+        Assert.StartsWith("<p>0</p><p>1</p>", copied.Get("text/html")!);
+        Assert.EndsWith("<p>39</p>", copied.Get("text/html")!);
+
+        fast.Area.Copy();
+        fast.Ui.Settle();
+        Assert.AreEqual(copied.Get("text/html"), fast.Ui.Platform.TestClipboard.GetFormat("text/html"), "the clipboard is given the formats");
+    }
+
     private static Fixture Selected()
     {
         var f = new Fixture(20);

@@ -30,7 +30,7 @@ namespace Fuju;
 public sealed partial class SelectionArea
 {
     private readonly Node _node;
-    private bool _ofOne;
+    private bool _joins;
 
     // The selection: where it started and where it ends, and the two in document order. No node: no selection.
     private SelectionEndpoint _anchor;
@@ -39,10 +39,10 @@ public sealed partial class SelectionArea
     private SelectionEndpoint _end;
     private bool _forward = true;
 
-    internal SelectionArea(Node node, bool ofOne)
+    internal SelectionArea(Node node, bool joins)
     {
         _node = node;
-        _ofOne = ofOne;
+        _joins = joins;
         TextMembership.Installed ??= AreaMembership.Instance;
         ListSelection.Installed ??= AreaLists.Instance;
     }
@@ -50,8 +50,9 @@ public sealed partial class SelectionArea
     /// <summary>The selection area a node is in (the one on the node itself, if it has one), or <see langword="null"/>.</summary>
     /// <param name="node">The node: a text, a container or the area's own node.</param>
     /// <remarks>
-    /// Text made selectable with <c>.Selectable()</c> inside a <c>.SelectionArea()</c> is part of that area, which is
-    /// what this returns for it.
+    /// Text made selectable with <c>.Selectable()</c> and a container with
+    /// <c>.SelectionArea(SelectionAreaMode.Joined)</c> are part of the area around them, which is what this returns for
+    /// them and for what is inside them.
     /// </remarks>
     public static SelectionArea? Of(Node node)
     {
@@ -65,11 +66,14 @@ public sealed partial class SelectionArea
     /// <summary>Whether something is selected (not merely a caret).</summary>
     public bool HasSelection => _focus.Node is not null && !_anchor.Equals(_focus);
 
-    /// <summary>Whether the area was made by <c>.Selectable()</c>, which makes way for an area around it.</summary>
-    internal bool IsOfOne => _ofOne;
+    /// <summary>
+    /// Whether the area makes way for an area around it, of which its content is then part: one made by
+    /// <c>.Selectable()</c> on a text or by <c>.SelectionArea(SelectionAreaMode.Joined)</c>.
+    /// </summary>
+    internal bool Joins => _joins;
 
-    /// <summary>The area that acts for this one: an area of one inside a <c>.SelectionArea()</c> is part of that area.</summary>
-    internal SelectionArea Effective => _ofOne ? FindArea(_node) ?? this : this;
+    /// <summary>The area that acts for this one: a joining area inside another area is part of that area.</summary>
+    internal SelectionArea Effective => _joins ? FindArea(_node) ?? this : this;
 
     internal SelectionEndpoint Anchor => _anchor;
 

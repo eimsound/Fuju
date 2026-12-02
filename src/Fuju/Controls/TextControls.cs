@@ -192,7 +192,7 @@ public static partial class TextModifiers
         if (marker.Area is not null)
             return node;
         SelectionArea.Join(node);
-        marker.Area = new SelectionArea(node, ofOne: true);
+        marker.Area = new SelectionArea(node, joins: true);
         marker.Area.Install();
         return node;
     }

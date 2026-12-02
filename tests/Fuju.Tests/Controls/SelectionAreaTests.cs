@@ -253,6 +253,66 @@ public sealed class SelectionAreaTests
     }
 
     [TestMethod]
+    public void AJoinedAreaIsAnAreaOnItsOwnAndPartOfTheAreaAroundIt()
+    {
+        static Node Document(out TextNode title, out TextNode body) =>
+            Column(title = Text("# Title"), Row(body = Text("body text").Selectable()))
+                .SelectionArea(SelectionAreaMode.Joined)
+                .SelectionContent((part, content) =>
+                {
+                    if (!part.IsWhole)
+                        return false;
+                    content.Append("Title body");
+                    content.Set("text/markdown", "# Title\n\nbody text");
+                    return true;
+                });
+
+        // On its own it is an area, the outermost joining one: selectable text inside is part of it.
+        TextNode t1 = null!, b1 = null!;
+        Node alone = null!;
+        using (Harness ui = Harness.Open(() => Column(Text("above"), alone = Document(out t1, out b1))))
+        {
+            SelectionArea area = SelectionArea.Of(t1)!;
+            Assert.AreSame(alone, area.Container);
+            Assert.AreSame(area, SelectionArea.Of(b1));
+            Drag(ui, At(t1, 2), At(b1, 4));
+            Assert.AreEqual("Title\nbody", area.GetText());
+            Assert.IsTrue(alone.IsFocused, "it took focus as an area does");
+            ui.Window.KeyDown('a', KeyModifiers.Control);
+            ui.Window.KeyDown('c', KeyModifiers.Control);
+            Assert.AreEqual("Title body", ui.Platform.TestClipboard.Text);
+            Assert.AreEqual("# Title\n\nbody text", ui.Platform.TestClipboard.GetFormat("text/markdown"));
+        }
+
+        // Inside an area it is part of that area.
+        TextNode before = null!, t2 = null!, b2 = null!, after = null!;
+        Node page = null!, joined = null!;
+        using (Harness ui = Harness.Open(() => page = Column(before = Text("before"), joined = Document(out t2, out b2), after = Text("after")).SelectionArea()))
+        {
+            SelectionArea outer = SelectionArea.Of(before)!;
+            Assert.AreSame(page, outer.Container);
+            Assert.AreSame(outer, SelectionArea.Of(t2));
+            Assert.AreSame(outer, SelectionArea.Of(b2));
+            Assert.AreSame(outer, SelectionArea.Of(joined));
+
+            Drag(ui, At(before, 3), At(b2, 4));
+            Assert.AreEqual("ore\n# Title\nbody", outer.GetText(), "from the text outside into it");
+            Assert.IsTrue(page.IsFocused, "the outer area took the press and the focus");
+            Drag(ui, At(t2, 2), At(after, 2));
+            Assert.AreEqual("Title\nbody text\naf", outer.GetText(), "from inside it out, the press on its own node");
+            Drag(ui, At(before, 3), At(after, 2));
+            Assert.AreEqual("ore\nTitle body\naf", outer.GetText(), "through it, where its provider supplies the whole of it");
+
+            ui.Window.KeyDown(NamedKey.ArrowRight, KeyModifiers.Shift);
+            Assert.AreEqual("ore\nTitle body\naft", outer.GetText(), "the keys are the outer area's, wherever the press was");
+            ui.Window.KeyDown('a', KeyModifiers.Control);
+            ui.Window.KeyDown('c', KeyModifiers.Control);
+            Assert.AreEqual("before\nTitle body\nafter", ui.Platform.TestClipboard.Text);
+            Assert.AreEqual("# Title\n\nbody text", ui.Platform.TestClipboard.GetFormat("text/markdown"), "its provider's formats are in the outer copy");
+        }
+    }
+
+    [TestMethod]
     public void SelectableTextInsideAnAreaIsPartOfIt()
     {
         TextNode a = null!, b = null!;
