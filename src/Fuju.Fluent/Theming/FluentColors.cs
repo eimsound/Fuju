@@ -349,4 +349,20 @@ public static class FluentColors
 
     /// <summary><c>SubtleButtonBackgroundDisabled</c>: <see cref="SubtleFillColorDisabled"/> in light and dark, transparent in high contrast.</summary>
     public static readonly ColorToken SubtleButtonBackgroundDisabled = ColorToken.DefineAlias(SubtleFillColorDisabled, HighContrastRole.Transparent);
+
+    /// <summary>
+    /// The background of inline code in running text (<c>Span(...).Background(...)</c>): <see cref="SubtleFillColorSecondary"/>
+    /// in light and dark, Window in high contrast, under <see cref="InlineCodeForeground"/>. Not a WinUI key; see
+    /// <c>FluentTokens.md</c>, "Inline code".
+    /// </summary>
+    // Ours: the Toolkit's MarkdownTextBlock (CommunityToolkit/Labs-Windows, MarkdownThemes.cs) uses
+    // CardBackgroundFillColorSecondary inside a border; a span has no border, so the subtle pointer-over fill stands in.
+    public static readonly ColorToken InlineCodeBackground = ColorToken.DefineAlias(SubtleFillColorSecondary, HighContrastRole.Window);
+
+    /// <summary>
+    /// The text colour of inline code: <see cref="TextFillColorPrimary"/> in light and dark, WindowText in high contrast,
+    /// so that it reads on <see cref="InlineCodeBackground"/> in every theme. Not a WinUI key; see <c>FluentTokens.md</c>.
+    /// </summary>
+    // Source: CommunityToolkit/Labs-Windows, components/MarkdownTextBlock/src/MarkdownThemes.cs, InlineCodeForeground.
+    public static readonly ColorToken InlineCodeForeground = ColorToken.DefineAlias(TextFillColorPrimary, HighContrastRole.WindowText);
 }

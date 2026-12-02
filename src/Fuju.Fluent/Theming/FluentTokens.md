@@ -616,6 +616,21 @@ and colours (FUJU0400). These are the ones no published source covers, and why:
 - **Fallbacks where a platform reports no setting** are WinUI's own defaults (see "System settings"), not ours; the
   tab drag's 8 px applies only where a platform has no drag and drop at all.
 
+## Inline code
+
+WinUI has no inline code key. The Windows Community Toolkit's `MarkdownTextBlock` (`CommunityToolkit/Labs-Windows`,
+branch `main`, `components/MarkdownTextBlock/src/MarkdownThemes.cs`) draws inline code with
+`InlineCodeBackground = CardBackgroundFillColorSecondaryBrush`, `InlineCodeForeground = TextFillColorPrimaryBrush`,
+a 1 px `CardStrokeColorDefaultBrush` border, a corner radius of 2 and no padding.
+
+- `FluentColors.InlineCodeForeground` is `TextFillColorPrimary` in light and dark, as there, and WindowText in high
+  contrast.
+- `FluentColors.InlineCodeBackground` is `SubtleFillColorSecondary` in light and dark, and Window in high contrast.
+  This is ours: a span's background has no border, and `CardBackgroundFillColorSecondary` (`#80F6F6F6` in light) on
+  a window background cannot be told from it without the Toolkit's border. `SubtleFillColorSecondary` is the fill
+  WinUI gives a subtle control under the pointer, visible on every window and card background in both themes. High
+  contrast has no fills: the code is the window's colours, set apart by its font.
+
 ## Scroll bars that never hide
 
 `SystemAppearance.ScrollBars` (`Platform/ScrollBarMode.cs`) reports the system's "always show scroll bars" setting and
