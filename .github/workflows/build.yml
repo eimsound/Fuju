@@ -1,8 +1,8 @@
-# Builds and tests Fuju on each system, in parallel parts: the system's solution and its tests under the JIT (the
-# core's tests, the platform's tests and the rest, each part building what it runs), the core's tests as a Native AOT
-# executable (the form that ships), and the delivery check (tools/delivery/e2e-*), which packs the packages and builds,
-# tests, publishes, packages and launches an application made from the template. Every part starts from the native
-# library (cached). Each part's steps are what a contributor runs on that system.
+# Builds and tests Fuju on each system in parallel jobs: the system's solution and its tests under the JIT (on Linux and
+# Windows split into the core's tests, the platform's tests and the rest, each job building what it runs), the core's
+# tests as a Native AOT executable (the form that ships), and the delivery check (tools/delivery/e2e-*), which packs the
+# packages and builds, tests, publishes, packages and launches an application made from the template. Every job starts
+# from the native library (cached). Each job's steps are what a contributor runs on that system.
 name: Build and test
 
 on:
@@ -166,12 +166,14 @@ jobs:
         shell: pwsh
         run: powershell -NoProfile -File tools\delivery\e2e-windows.ps1
 
+  # macOS runners are few, so macOS has two jobs: the whole solution built once and all its tests, and the Native AOT
+  # tests followed by the delivery check.
   macos:
     name: macOS arm64, ${{ matrix.part }}
     strategy:
       fail-fast: false
       matrix:
-        part: [core tests, platform tests, other tests, Native AOT tests, delivery check]
+        part: [tests, Native AOT tests and delivery check]
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -188,24 +190,16 @@ jobs:
         with:
           target: aarch64-apple-darwin
 
-      - name: Test the core
-        if: matrix.part == 'core tests'
-        run: dotnet test --project tests/Fuju.Tests
+      - name: Build
+        if: matrix.part == 'tests'
+        run: dotnet build Fuju.slnx
 
-      - name: Test the platform
-        if: matrix.part == 'platform tests'
-        run: dotnet test --project tests/Fuju.Apple.Tests
-
-      # The solution without the two test projects the parts above run.
-      - name: Build and test the rest
-        if: matrix.part == 'other tests'
-        run: |
-          dotnet sln Fuju.slnx remove tests/Fuju.Tests/Fuju.Tests.csproj tests/Fuju.Apple.Tests/Fuju.Apple.Tests.csproj
-          dotnet build Fuju.slnx
-          dotnet test --solution Fuju.slnx --no-build
+      - name: Test
+        if: matrix.part == 'tests'
+        run: dotnet test --solution Fuju.slnx --no-build
 
       - name: Test as a Native AOT executable
-        if: matrix.part == 'Native AOT tests'
+        if: matrix.part != 'tests'
         run: |
           dotnet publish tests/Fuju.Tests -c Release -r osx-arm64
           artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
@@ -213,11 +207,11 @@ jobs:
       # The notices check of the delivery check reads the licences of the native library's crates from Cargo's
       # registry, which a native library restored from the cache did not fill; the crates include the fetched sources.
       - name: Fetch the native library's crates
-        if: matrix.part == 'delivery check'
+        if: matrix.part != 'tests'
         run: |
           sh native/fetch.sh
           cd native && cargo fetch --locked
 
       - name: Delivery check
-        if: matrix.part == 'delivery check'
+        if: matrix.part != 'tests'
         run: sh tools/delivery/e2e-macos.sh
