@@ -21,7 +21,6 @@
 
     <!-- Published as one Native AOT executable, trimmed; Fuju is built for it and checks it. How it is optimised
          comes from the Fuju package (buildTransitive/Fuju.Publish.targets). -->
-    <_FujuDefaultPublishAot Condition="'$(PublishAot)' == ''">true</_FujuDefaultPublishAot>
     <PublishAot Condition="'$(PublishAot)' == ''">true</PublishAot>
 
     <!-- Runtime features a Fuju application does not use unless it says so. None of them trades speed for size.

@@ -152,4 +152,40 @@
     <Copy SourceFiles="$(_FujuNativeSharedPath)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
 
+  <!--
+    iOS without Native AOT (CoreCLR: the Debug build, and a Release build with PublishAot off): as for a JIT build above,
+    the archive linked into libfuju_native.dylib, which the application bundle carries (a NativeReference, so the
+    workload copies and signs it) and the runtime loads by the library's name.
+  -->
+  <PropertyGroup>
+    <_FujuNativeIosDylibActive Condition="'$(_FujuNativeActive)' == 'true' and $(_FujuNativeRid.StartsWith('ios')) and '$(PublishAot)' != 'true'">true</_FujuNativeIosDylibActive>
+    <_FujuNativeIosSdk>iphoneos</_FujuNativeIosSdk>
+    <_FujuNativeIosSdk Condition="$(_FujuNativeRid.StartsWith('iossimulator'))">iphonesimulator</_FujuNativeIosSdk>
+    <_FujuNativeIosMinFlag>-miphoneos-version-min=27.0</_FujuNativeIosMinFlag>
+    <_FujuNativeIosMinFlag Condition="'$(_FujuNativeIosSdk)' == 'iphonesimulator'">-mios-simulator-version-min=27.0</_FujuNativeIosMinFlag>
+  </PropertyGroup>
+
+  <Target Name="FujuNativeLinkIosDylib" BeforeTargets="_ExpandNativeReferences" DependsOnTargets="_FujuNativeDefineIosDylib;_FujuNativeLinkIosDylibFile"
+          Condition="'$(_FujuNativeIosDylibActive)' == 'true'">
+    <ItemGroup>
+      <!-- RelativePath: without it the workload gives the library a macOS bundle's place (Contents/MonoBundle). -->
+      <NativeReference Include="$(_FujuNativeIosDylib)" Kind="Dynamic" RelativePath="libfuju_native.dylib" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_FujuNativeDefineIosDylib">
+    <PropertyGroup>
+      <_FujuNativeIosDylib>$(IntermediateOutputPath)fuju-native/$(FujuNativeVariant)/libfuju_native.dylib</_FujuNativeIosDylib>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_FujuNativeLinkIosDylibFile" DependsOnTargets="_FujuNativeDefineIosDylib"
+          Inputs="$(_FujuNativeLib);$(MSBuildThisFileFullPath)" Outputs="$(_FujuNativeIosDylib)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_FujuNativeIosDylib)'))" />
+    <ReadLinesFromFile File="$(_FujuNativeLinkerArgs)" Condition="Exists('$(_FujuNativeLinkerArgs)')">
+      <Output TaskParameter="Lines" ItemName="_FujuNativeIosDylibArg" />
+    </ReadLinesFromFile>
+    <Exec Command="xcrun -sdk $(_FujuNativeIosSdk) clang -dynamiclib -arch arm64 $(_FujuNativeIosMinFlag) -install_name @rpath/libfuju_native.dylib -o &quot;$(_FujuNativeIosDylib)&quot; -Wl,-all_load &quot;$(_FujuNativeLib)&quot; @(_FujuNativeIosDylibArg, ' ')" />
+  </Target>
+
 </Project>

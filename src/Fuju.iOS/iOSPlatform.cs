@@ -1,10 +1,13 @@
+extern alias ios;
+
 using Fuju.Apple.Imaging;
 using Fuju.Apple.Interop;
 using Fuju.Apple.Typography;
 using Fuju.Imaging;
 using Fuju.Platform;
 using Fuju.Typography;
-using UIKit;
+using ios::Foundation;
+using ios::UIKit;
 
 namespace Fuju.iOS;
 
@@ -12,7 +15,7 @@ namespace Fuju.iOS;
 /// The <see cref="IPlatform"/> for iOS, hosted inside a <see cref="UIWindow"/> driven by <see cref="FujuSceneDelegate"/>
 /// and <see cref="FujuAppDelegate"/>.
 /// </summary>
-public sealed class iOSPlatform : IPlatform, IDisposable
+public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IDisposable
 {
     private static Func<App>? s_pendingAppFactory;
 
@@ -89,6 +92,9 @@ public sealed class iOSPlatform : IPlatform, IDisposable
     public KeyModifiers PrimaryModifier => KeyModifiers.Meta;
 
     /// <inheritdoc/>
+    public bool HasWindowButtons => false;
+
+    /// <inheritdoc/>
     public ScrollProfile WheelScrollProfile => ScrollProfile.MacOS;
 
     /// <inheritdoc/>
@@ -154,6 +160,26 @@ public sealed class iOSPlatform : IPlatform, IDisposable
 
     /// <inheritdoc/>
     public void Post(Action action) => MainThreadQueue.Post(action);
+
+    /// <inheritdoc/>
+    /// <remarks>Always <see langword="true"/>: <c>UIApplication</c> opens URIs for every application.</remarks>
+    public bool CanOpenUris => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>UIApplication</c> opens the URI in the application the system has for its scheme (Safari for a web address,
+    /// Mail for <c>mailto:</c>), which comes to the front; the task completes with whether it did. The owner is not
+    /// used: the system shows nothing over the window.
+    /// </remarks>
+    public Task<bool> OpenUriAsync(Uri uri, IPlatformWindow? owner)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        if (NSUrl.FromString(uri.AbsoluteUri) is not { } url)
+            return Task.FromResult(false); // Not a URL as Foundation reads it.
+        var opened = new TaskCompletionSource<bool>();
+        UIApplication.SharedApplication.OpenUrl(url, new UIApplicationOpenUrlOptions(), opened.SetResult);
+        return opened.Task;
+    }
 
     /// <inheritdoc/>
     public void Dispose()

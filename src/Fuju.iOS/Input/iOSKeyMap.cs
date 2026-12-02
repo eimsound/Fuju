@@ -1,6 +1,8 @@
+extern alias ios;
+
 using System.Text;
 using Fuju.Platform;
-using UIKit;
+using ios::UIKit;
 using FujuKey = Fuju.Key;
 using FujuKeyEvent = Fuju.Platform.KeyEvent;
 

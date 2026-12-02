@@ -1,6 +1,8 @@
-using Foundation;
+extern alias ios;
+
+using ios::Foundation;
 using Fuju.Platform;
-using UIKit;
+using ios::UIKit;
 
 namespace Fuju.iOS;
 
@@ -41,7 +43,7 @@ internal sealed class iOSClipboard : IClipboard
         using var item = NSDictionary<NSString, NSObject>.FromObjectsAndKeys(
             [new NSString(content.Text), new NSString(html)],
             [new NSString(PlainTextType), new NSString(HtmlType)]);
-        UIPasteboard.General.SetItems([item]);
+        UIPasteboard.General.SetItems([item], new UIPasteboardOptions());
         return ValueTask.FromResult(true);
     }
 }

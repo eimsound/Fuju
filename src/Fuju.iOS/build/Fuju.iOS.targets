@@ -6,6 +6,19 @@
     layer and AccessKit bind directly at link time under Native AOT.
     The Include values must match Fuju.Apple/Interop/Libraries.cs and fuju_native.
   -->
+  <!--
+    The application's identity in its Info.plist, from the properties every Fuju application declares, unless the
+    project sets the iOS ones itself; and the window scene that FujuSceneDelegate runs.
+  -->
+  <PropertyGroup>
+    <ApplicationId Condition="'$(ApplicationId)' == '' and '$(FujuBundleIdentifier)' != ''">$(FujuBundleIdentifier)</ApplicationId>
+    <ApplicationTitle Condition="'$(ApplicationTitle)' == '' and '$(FujuAppName)' != ''">$(FujuAppName)</ApplicationTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PartialAppManifest Include="$(MSBuildThisFileDirectory)Fuju.iOS.Scene.plist" />
+  </ItemGroup>
+
   <ItemGroup>
     <DirectPInvoke Include="/usr/lib/libSystem.B.dylib" />
     <DirectPInvoke Include="/usr/lib/libobjc.A.dylib" />

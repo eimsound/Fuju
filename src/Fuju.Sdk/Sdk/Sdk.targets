@@ -24,11 +24,6 @@
     <_FujuPlatformPackage Condition="'$(_FujuAppPlatform)' == 'ios'">Fuju.iOS</_FujuPlatformPackage>
     <!-- The web: one line when Fuju.Web is packed. -->
 
-    <OutputType Condition="'$(OutputType)' == 'WinExe' and ('$(_FujuAppPlatform)' == 'android' or '$(_FujuAppPlatform)' == 'ios')">Exe</OutputType>
-    <SupportedOSPlatformVersion Condition="'$(SupportedOSPlatformVersion)' == '' and '$(_FujuAppPlatform)' == 'android'">30.0</SupportedOSPlatformVersion>
-    <SupportedOSPlatformVersion Condition="'$(SupportedOSPlatformVersion)' == '' and '$(_FujuAppPlatform)' == 'ios'">27.0</SupportedOSPlatformVersion>
-    <PublishAot Condition="'$(_FujuDefaultPublishAot)' == 'true' and '$(Configuration)' != 'Release' and '$(_FujuAppPlatform)' == 'android'">false</PublishAot>
-
     <!-- Fuju's native library for the target: the build's runtime identifier, or the SDK's own for desktop dotnet run. -->
     <_FujuNativeRid>$(RuntimeIdentifier)</_FujuNativeRid>
     <_FujuNativeRid Condition="'$(_FujuNativeRid)' == '' and '$(_FujuAppPlatform)' != 'android' and '$(_FujuAppPlatform)' != 'ios'">$(NETCoreSdkRuntimeIdentifier)</_FujuNativeRid>

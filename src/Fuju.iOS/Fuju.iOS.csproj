@@ -5,9 +5,30 @@
     <SupportedOSPlatformVersion>27.0</SupportedOSPlatformVersion>
     <RootNamespace>Fuju.iOS</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Msg.Super, from the shared Apple interop, is filled in only by the macOS sources. -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
     <IsPackable>true</IsPackable>
     <Description>Fuju on iOS: UIKit SceneDelegate, ViewController and CAMetalLayer hosting, the Metal renderer, Core Text, ImageIO, touch and UITextInput, safe-area and keyboard insets, clipboard, AccessKit accessibility and Dynamic Type.</Description>
   </PropertyGroup>
+
+  <!--
+    The shared Apple sources below call Core Foundation, Core Graphics, Core Text, Foundation and ImageIO through
+    their own classes of those names, which the bindings' namespaces of the same names would hide. The bindings are
+    therefore reached through the alias "ios" (extern alias ios; using ios::UIKit;) and not imported implicitly.
+  -->
+  <ItemGroup>
+    <Using Remove="CoreGraphics" />
+    <Using Remove="Foundation" />
+    <Using Remove="UIKit" />
+  </ItemGroup>
+
+  <Target Name="_FujuAliasIosBindings" AfterTargets="ResolveTargetingPackAssets">
+    <ItemGroup>
+      <_FujuIosBindings Include="@(Reference)" Condition="'%(Filename)' == 'Microsoft.iOS'" />
+      <Reference Remove="@(_FujuIosBindings)" />
+      <Reference Include="@(_FujuIosBindings)" Aliases="ios" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <ProjectReference Include="../Fuju/Fuju.csproj" />

@@ -1,9 +1,11 @@
+extern alias ios;
+
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
-using CoreGraphics;
-using Foundation;
+using ios::CoreGraphics;
+using ios::Foundation;
 using Fuju.Platform;
-using ObjCRuntime;
+using ios::ObjCRuntime;
 
 namespace Fuju.iOS;
 
@@ -69,23 +71,13 @@ internal sealed unsafe partial class iOSAccessibility : IPlatformAccessibility
     internal bool IsAccessibilityElement =>
         !_disposed && IsSupported && _adapter != 0 && accesskit_ios_adapter_is_accessibility_element(_adapter) != 0;
 
-    internal NSObject[]? GetAccessibilityElements()
+    internal NSArray? GetAccessibilityElements()
     {
         if (_disposed || !IsSupported || _adapter == 0)
             return null;
 
-        nint arrayPtr = accesskit_ios_adapter_accessibility_elements(_adapter);
-        if (arrayPtr == 0)
-            return null;
-
-        NSArray? array = Runtime.GetNSObject<NSArray>(arrayPtr, owns: false);
-        if (array is null || array.Count == 0)
-            return [];
-
-        var result = new NSObject[array.Count];
-        for (nuint i = 0; i < array.Count; i++)
-            result[i] = array.GetItem<NSObject>(i);
-        return result;
+        nint array = accesskit_ios_adapter_accessibility_elements(_adapter);
+        return array == 0 ? null : Runtime.GetNSObject<NSArray>(array, owns: false);
     }
 
     internal NSObject? AccessibilityHitTest(CGPoint point)

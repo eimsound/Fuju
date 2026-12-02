@@ -1,5 +1,7 @@
-using Foundation;
-using UIKit;
+extern alias ios;
+
+using ios::Foundation;
+using ios::UIKit;
 
 namespace Fuju.iOS;
 
@@ -40,8 +42,17 @@ public sealed class FujuSceneDelegate : UIResponder, IUIWindowSceneDelegate
         _platform = new iOSPlatform(uiWindow);
         Window = uiWindow;
 
-        _session = App.Start(factory(), _platform);
-        _session.OpenMainWindow();
+        try
+        {
+            _session = App.Start(factory(), _platform);
+            _session.OpenMainWindow();
+        }
+        catch (Exception e)
+        {
+            // UIKit drops an exception thrown out of connecting a scene and leaves an empty window on the screen; an
+            // application that cannot start ends, with the exception in the crash report and the device log.
+            Environment.FailFast("The application failed to start.", e);
+        }
     }
 
     /// <summary>Notifies the Fuju window when the scene becomes active.</summary>

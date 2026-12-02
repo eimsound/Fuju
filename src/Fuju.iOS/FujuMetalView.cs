@@ -1,18 +1,20 @@
-using CoreAnimation;
-using CoreGraphics;
-using Foundation;
+extern alias ios;
+
+using ios::CoreAnimation;
+using ios::CoreGraphics;
+using ios::Foundation;
 using Fuju.Platform;
-using ObjCRuntime;
-using UIKit;
+using ios::ObjCRuntime;
+using ios::UIKit;
 
 namespace Fuju.iOS;
 
 /// <summary>
 /// Full-bounds <see cref="UIView"/> backed by a <see cref="CAMetalLayer"/>, routing multi-touch, hardware keys,
-/// pointer hover/scroll, safe-area changes, software keyboard text input (<see cref="IUIKeyInput"/>) and
-/// VoiceOver accessibility for <see cref="iOSWindow"/>.
+/// pointer hover/scroll, safe-area changes, the keyboard's text and input methods (<see cref="IUITextInput"/>, in
+/// <c>FujuMetalView.TextInput.cs</c>) and VoiceOver accessibility for <see cref="iOSWindow"/>.
 /// </summary>
-internal sealed class FujuMetalView : UIView, IUIKeyInput, IUITextInputTraits
+internal sealed partial class FujuMetalView : UIView
 {
     private iOSWindow? _window;
     private iOSAccessibility? _accessibility;
@@ -89,16 +91,17 @@ internal sealed class FujuMetalView : UIView, IUIKeyInput, IUITextInputTraits
 
     public override void PressesBegan(NSSet<UIPress> presses, UIPressesEvent? evt)
     {
-        if (_window is { } window && window.OnPresses(presses, KeyEventKind.Down))
+        // While an input method composes, its keys are its own, as AppKit gives them to the input context.
+        if (_window is { IsComposing: false } window && window.OnPresses(presses, KeyEventKind.Down))
             return;
-        base.PressesBegan(presses, evt);
+        base.PressesBegan(presses, evt!);
     }
 
     public override void PressesEnded(NSSet<UIPress> presses, UIPressesEvent? evt)
     {
-        if (_window is { } window && window.OnPresses(presses, KeyEventKind.Up))
+        if (_window is { IsComposing: false } window && window.OnPresses(presses, KeyEventKind.Up))
             return;
-        base.PressesEnded(presses, evt);
+        base.PressesEnded(presses, evt!);
     }
 
     private void OnHoverGesture(UIHoverGestureRecognizer recognizer)
@@ -115,49 +118,6 @@ internal sealed class FujuMetalView : UIView, IUIKeyInput, IUITextInputTraits
         recognizer.SetTranslation(CGPoint.Empty, this);
     }
 
-    // ---- Software keyboard (UIKeyInput / UITextInputTraits) ----
-
-    [Export("hasText")]
-    public bool HasText => true;
-
-    [Export("insertText:")]
-    public void InsertText(string text) => _window?.OnTextInsert(text);
-
-    [Export("deleteBackward")]
-    public void DeleteBackward() => _window?.OnTextDeleteBackward();
-
-    [Export("keyboardType")]
-    public UIKeyboardType KeyboardType { get; set; } = UIKeyboardType.Default;
-
-    [Export("returnKeyType")]
-    public UIReturnKeyType ReturnKeyType { get; set; } = UIReturnKeyType.Default;
-
-    [Export("autocorrectionType")]
-    public UITextAutocorrectionType AutocorrectionType { get; set; } = UITextAutocorrectionType.Default;
-
-    [Export("secureTextEntry")]
-    public bool SecureTextEntry { get; set; }
-
-    internal void ApplyTextTraits(TextInputPurpose purpose)
-    {
-        SecureTextEntry = purpose == TextInputPurpose.Password;
-        KeyboardType = purpose switch
-        {
-            TextInputPurpose.Number => UIKeyboardType.DecimalPad,
-            TextInputPurpose.Phone => UIKeyboardType.PhonePad,
-            TextInputPurpose.Email => UIKeyboardType.EmailAddress,
-            TextInputPurpose.Url => UIKeyboardType.Url,
-            _ => UIKeyboardType.Default,
-        };
-        ReturnKeyType = purpose switch
-        {
-            TextInputPurpose.Search => UIReturnKeyType.Search,
-            TextInputPurpose.Url => UIReturnKeyType.Go,
-            TextInputPurpose.MultilineText => UIReturnKeyType.Default,
-            _ => UIReturnKeyType.Done,
-        };
-    }
-
     // ---- Accessibility (AccessKit iOS) ----
 
     public override bool IsAccessibilityElement
@@ -166,18 +126,13 @@ internal sealed class FujuMetalView : UIView, IUIKeyInput, IUITextInputTraits
         set => base.IsAccessibilityElement = value;
     }
 
-    public override nint AccessibilityElementCount() =>
-        iOSAccessibility.IsSupported && _accessibility?.GetAccessibilityElements() is { } elements
-            ? elements.Length
-            : base.AccessibilityElementCount();
+    // UIKit asks the view itself for these (the UIAccessibilityContainer and hit-test informal protocols), the
+    // selectors AccessKit's own subclassing adapter overrides.
+    [Export("accessibilityElements")]
+    public NSArray? AccessKitElements =>
+        iOSAccessibility.IsSupported && _accessibility is { } a ? a.GetAccessibilityElements() : null;
 
-    public override NSObject? GetAccessibilityElementAt(nint index) =>
-        iOSAccessibility.IsSupported && _accessibility?.GetAccessibilityElements() is { } elements && index >= 0 && index < elements.Length
-            ? elements[(int)index]
-            : base.GetAccessibilityElementAt(index);
-
-    public override NSObject? AccessibilityHitTest(CGPoint point, UIEvent? @event) =>
-        iOSAccessibility.IsSupported && _accessibility?.AccessibilityHitTest(point) is { } hit
-            ? hit
-            : base.AccessibilityHitTest(point, @event);
+    [Export("accessibilityHitTest:")]
+    public NSObject? AccessKitHitTest(CGPoint point) =>
+        iOSAccessibility.IsSupported && _accessibility is { } a ? a.AccessibilityHitTest(point) : null;
 }

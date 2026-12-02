@@ -7,7 +7,7 @@ namespace Fuju.Apple.Imaging;
 
 /// <summary>
 /// The image decoder of Apple's systems, on ImageIO: every format the system reads (PNG, APNG, JPEG, GIF, HEIF and
-/// HEICS, WebP, TIFF, BMP, AVIF, ...). <see cref="ApplePlatform.ImageDecoder"/> is one.
+/// HEICS, WebP, TIFF, BMP, AVIF, ...). The image decoder of the macOS and iOS platforms is one.
 /// </summary>
 /// <remarks>
 /// <para>

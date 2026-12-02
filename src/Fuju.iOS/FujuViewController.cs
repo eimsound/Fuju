@@ -1,6 +1,8 @@
-using CoreGraphics;
-using Foundation;
-using UIKit;
+extern alias ios;
+
+using ios::CoreGraphics;
+using ios::Foundation;
+using ios::UIKit;
 
 namespace Fuju.iOS;
 

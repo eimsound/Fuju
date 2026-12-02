@@ -1,13 +1,13 @@
-using System.Text;
-using CoreAnimation;
-using CoreGraphics;
-using Foundation;
-using Fuju.Apple.Interop;
+extern alias ios;
+
+using ios::CoreAnimation;
+using ios::CoreGraphics;
+using ios::Foundation;
 using Fuju.Apple.Metal;
 using Fuju.Graphics;
 using Fuju.iOS.Input;
 using Fuju.Platform;
-using UIKit;
+using ios::UIKit;
 using FujuKeyEvent = Fuju.Platform.KeyEvent;
 using FujuPoint = Fuju.Point;
 using FujuSize = Fuju.Size;
@@ -32,7 +32,6 @@ internal sealed class iOSWindow : IPlatformWindow
     private NSObject? _kbWillChangeObserver;
     private NSObject? _kbWillHideObserver;
     private iOSAccessibility? _accessibility;
-    private ClickCounter _clickCounter;
 
     private FujuSize _size;
     private float _scale;
@@ -40,6 +39,9 @@ internal sealed class iOSWindow : IPlatformWindow
     private Edges _safeAreaInsets;
     private Edges _keyboardInsets;
     private TextInputState _textInput;
+    private string _marked = "";
+    private int _markedSelectionStart;
+    private int _markedSelectionLength;
     private uint _nextTouchId = 1;
     private bool _focused;
     private bool _frameRequested;
@@ -160,24 +162,32 @@ internal sealed class iOSWindow : IPlatformWindow
     {
         if (_closed)
             return;
-        bool wasActive = _textInput.IsActive;
-        TextInputPurpose prevPurpose = _textInput.Purpose;
+        TextInputState previous = _textInput;
         _textInput = state;
 
         if (state.IsActive)
         {
-            if (!wasActive || state.Purpose != prevPurpose)
+            if (!previous.IsActive || state.Purpose != previous.Purpose)
             {
                 _view.ApplyTextTraits(state.Purpose);
-                if (wasActive && _view.IsFirstResponder)
+                if (previous.IsActive && _view.IsFirstResponder)
                     _view.ReloadInputViews();
             }
             if (!_view.IsFirstResponder)
                 _view.BecomeFirstResponder();
+            else if (state.CaretBounds != previous.CaretBounds)
+                _view.NotifySelectionChanged();
         }
-        else if (wasActive && _view.IsFirstResponder)
+        else if (previous.IsActive)
         {
-            _view.ResignFirstResponder();
+            if (_marked.Length > 0)
+            {
+                // The core has already ended the composition on its side.
+                _marked = "";
+                _view.NotifyDocumentChanged();
+            }
+            if (_view.IsFirstResponder)
+                _view.ResignFirstResponder();
         }
     }
 
@@ -309,7 +319,7 @@ internal sealed class iOSWindow : IPlatformWindow
         }
 
         _frameRequested = false;
-        double timestamp = _displayLink?.TargetTimestamp ?? QuartzCore.CACurrentMediaTime();
+        double timestamp = _displayLink?.TargetTimestamp ?? CAAnimation.CurrentMediaTime();
         _events.OnFrame(TimeSpan.FromSeconds(timestamp));
         if (!_frameRequested && _displayLink is not null)
             _displayLink.Paused = true;
@@ -370,13 +380,8 @@ internal sealed class iOSWindow : IPlatformWindow
                 ? PointerButton.Primary
                 : PointerButton.None;
 
-            TimeSpan time = TimeSpan.FromSeconds(touch.Timestamp);
-            int clickCount = kind switch
-            {
-                PointerEventKind.Down => _clickCounter.Press(time, position, pointerType, button),
-                PointerEventKind.Up => _clickCounter.Release(pointerType, button),
-                _ => 0,
-            };
+            // UIKit counts a series of taps (and of clicks with a pointer) the system's way.
+            int clickCount = kind is PointerEventKind.Down or PointerEventKind.Up ? (int)touch.TapCount : 0;
 
             PointerEvent pointerEvent = new(kind, position, button)
             {
@@ -394,12 +399,9 @@ internal sealed class iOSWindow : IPlatformWindow
         if (_closed)
             return;
 
-        PointerEventKind kind = (int)state switch
-        {
-            (int)UIGestureRecognizerState.Began => PointerEventKind.Enter,
-            (int)UIGestureRecognizerState.Ended or (int)UIGestureRecognizerState.Cancelled => PointerEventKind.Leave,
-            _ => PointerEventKind.Move,
-        };
+        PointerEventKind kind = state is UIGestureRecognizerState.Ended or UIGestureRecognizerState.Cancelled
+            ? PointerEventKind.Leave
+            : PointerEventKind.Move;
         PointerEvent pointerEvent = new(kind, new FujuPoint((float)point.X, (float)point.Y), PointerButton.None)
         {
             PointerType = PointerType.Mouse,
@@ -442,37 +444,97 @@ internal sealed class iOSWindow : IPlatformWindow
 
             FujuKeyEvent keyEvent = iOSKeyMap.Translate(uiKey, kind);
             bool handled = _events.OnKey(keyEvent);
-            if (!handled && kind == KeyEventKind.Down && !_closed && _textInput.IsActive &&
-                keyEvent.Key.IsCharacter && (keyEvent.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
-            {
-                Rune rune = new(keyEvent.Key.CodePoint);
-                Span<char> chars = stackalloc char[2];
-                int count = rune.EncodeToUtf16(chars);
-                _events.OnTextInput(chars[..count]);
-                handled = true;
-            }
             anyHandled |= handled;
         }
         return anyHandled;
     }
 
+    // ---- Text and input methods (UITextInput) ----
+
+    /// <summary>Whether an input method is composing: marked text is in progress.</summary>
+    internal bool IsComposing => _marked.Length > 0;
+
+    /// <summary>The marked text: the whole of the document the keyboard sees.</summary>
+    internal string MarkedText => _marked;
+
+    /// <summary>The input method's selection in the marked text (a caret at its end when there is none).</summary>
+    internal (int Start, int Length) MarkedSelection => (_markedSelectionStart, _markedSelectionLength);
+
+    /// <summary>The caret the core reported, in the view's coordinates (logical pixels from the window's top-left).</summary>
+    internal Rect CaretBounds => _textInput.CaretBounds;
+
+    /// <summary><c>insertText:</c> and <c>replaceRange:withText:</c>: committed text, which ends a composition.</summary>
     internal void OnTextInsert(string text)
     {
-        if (_closed || string.IsNullOrEmpty(text))
+        if (_closed || !_textInput.IsActive)
             return;
-        if (text == "\n")
+        bool composing = _marked.Length > 0;
+        _marked = "";
+        _markedSelectionStart = _markedSelectionLength = 0;
+        if (text == "\n" && !composing)
         {
             _events.OnKey(new FujuKeyEvent(KeyEventKind.Down, KeyCode.Enter, Key.Enter, KeyModifiers.None));
             if (!_closed)
                 _events.OnKey(new FujuKeyEvent(KeyEventKind.Up, KeyCode.Enter, Key.Enter, KeyModifiers.None));
             return;
         }
-        _events.OnTextInput(text.AsSpan());
+
+        if (text.Length > 0)
+            _events.OnTextInput(text.AsSpan());
+        if (composing && !_closed)
+            _events.OnCompositionEnd();
     }
 
+    /// <summary><c>setMarkedText:selectedRange:</c>: the composition changed; empty text ends it.</summary>
+    internal void OnSetMarkedText(string text, int selectionStart, int selectionLength)
+    {
+        if (_closed || !_textInput.IsActive)
+            return;
+        bool composing = _marked.Length > 0;
+        _marked = text;
+        if (text.Length == 0)
+        {
+            _markedSelectionStart = _markedSelectionLength = 0;
+            if (composing)
+                _events.OnCompositionEnd();
+            return;
+        }
+
+        _markedSelectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        _markedSelectionLength = Math.Clamp(selectionLength, 0, text.Length - _markedSelectionStart);
+        if (!composing)
+            _events.OnCompositionStart();
+        if (!_closed)
+            _events.OnCompositionUpdate(text.AsSpan(), _markedSelectionStart, _markedSelectionLength);
+    }
+
+    /// <summary><c>unmarkText</c>: the input method accepts the composition as it stands.</summary>
+    internal void OnUnmarkText()
+    {
+        if (_closed || _marked.Length == 0)
+            return;
+        string text = _marked;
+        _marked = "";
+        _markedSelectionStart = _markedSelectionLength = 0;
+        _events.OnTextInput(text.AsSpan());
+        if (!_closed)
+            _events.OnCompositionEnd();
+    }
+
+    /// <summary>The keyboard moved the selection inside the marked text (the space bar's cursor control).</summary>
+    internal void SelectInMarkedText(int start, int length)
+    {
+        if (_closed || _marked.Length == 0)
+            return;
+        _markedSelectionStart = Math.Clamp(start, 0, _marked.Length);
+        _markedSelectionLength = Math.Clamp(length, 0, _marked.Length - _markedSelectionStart);
+        _events.OnCompositionUpdate(_marked.AsSpan(), _markedSelectionStart, _markedSelectionLength);
+    }
+
+    /// <summary><c>deleteBackward</c> outside a composition (the input method edits its own marked text).</summary>
     internal void OnTextDeleteBackward()
     {
-        if (_closed)
+        if (_closed || !_textInput.IsActive)
             return;
         _events.OnTextCommand(TextCommand.DeleteBackward, extendSelection: false);
     }
@@ -480,9 +542,16 @@ internal sealed class iOSWindow : IPlatformWindow
     private void ReadGeometry(out FujuSize size, out float scale, out PixelSize pixelSize)
     {
         CGRect bounds = _view.Bounds;
-        scale = (float)(_view.ContentScaleFactor > 0 ? _view.ContentScaleFactor : _uiWindow.Screen.Scale);
+        // The display's scale, not the view's ContentScaleFactor: a view backed by its own layer starts at 1, and the
+        // drawable would be a quarter (or a ninth) of the display's pixels.
+        nfloat displayScale = _view.TraitCollection.DisplayScale;
+        if (!(displayScale > 0))
+            displayScale = _uiWindow.Screen.Scale;
+        scale = (float)displayScale;
         if (!(scale > 0) || !float.IsFinite(scale))
             scale = 1f;
+        if (_view.ContentScaleFactor != scale)
+            _view.ContentScaleFactor = scale;
 
         size = new FujuSize(Math.Max(1f, (float)bounds.Width), Math.Max(1f, (float)bounds.Height));
         pixelSize = new PixelSize(

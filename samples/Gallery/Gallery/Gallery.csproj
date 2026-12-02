@@ -14,6 +14,7 @@
       dotnet publish -c Release                     one Native AOT executable
       dotnet publish -c Release -p:FujuPackage=true the artefact to ship: a .app bundle and its zip on macOS,
                                                     the executable and its zip on Windows
+      dotnet build -t:Run -p:GalleryIos=true        on macOS with the ios workload: run it in the iOS Simulator
   -->
 
   <PropertyGroup>
@@ -24,6 +25,8 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
+    <TargetFramework Condition="'$(GalleryIos)' == 'true'">net11.0-ios</TargetFramework>
+    <RuntimeIdentifier Condition="'$(GalleryIos)' == 'true' and '$(RuntimeIdentifier)' == ''">iossimulator-arm64</RuntimeIdentifier>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

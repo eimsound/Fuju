@@ -118,7 +118,11 @@ public sealed class PackagingTests
                 ios.Items("PackageReference", "Version").FindAll(r => r.StartsWith("Fuju", StringComparison.Ordinal)), iosRid);
             Assert.AreEqual("Exe", ios.Property("OutputType"), iosRid);
             Assert.AreEqual("27.0", ios.Property("SupportedOSPlatformVersion"), iosRid);
-            Assert.AreEqual("true", ios.Property("PublishAot"), iosRid);
+            Assert.AreEqual("false", ios.Property("PublishAot"), iosRid + ": the iOS workload has Native AOT in Release only");
+
+            Evaluation iosRelease = MSBuild.Evaluate(iosProject, new Dictionary<string, string> { ["RuntimeIdentifier"] = iosRid, ["Configuration"] = "Release" },
+                ["PublishAot"]);
+            Assert.AreEqual("true", iosRelease.Property("PublishAot"), iosRid);
         }
     }
 

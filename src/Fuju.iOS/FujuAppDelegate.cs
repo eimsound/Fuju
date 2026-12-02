@@ -1,6 +1,8 @@
-using Foundation;
-using ObjCRuntime;
-using UIKit;
+extern alias ios;
+
+using ios::Foundation;
+using ios::ObjCRuntime;
+using ios::UIKit;
 
 namespace Fuju.iOS;
 

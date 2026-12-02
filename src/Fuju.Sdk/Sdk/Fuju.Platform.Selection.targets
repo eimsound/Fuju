@@ -26,4 +26,16 @@
     <_FujuAppPlatform Condition="'$(_FujuAppPlatform)' == '' and '$(_FujuPlatformRid)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">linux</_FujuAppPlatform>
   </PropertyGroup>
 
+  <!--
+    A mobile application is an Exe for its workload (WinExe, which a desktop Fuju application declares, is refused),
+    targets the system release Fuju supports, and runs a Debug build without Native AOT, which the workloads use only
+    for Release.
+  -->
+  <PropertyGroup Condition="'$(_FujuAppPlatform)' == 'android' or '$(_FujuAppPlatform)' == 'ios'">
+    <OutputType Condition="'$(OutputType)' == 'WinExe'">Exe</OutputType>
+    <SupportedOSPlatformVersion Condition="'$(SupportedOSPlatformVersion)' == '' and '$(_FujuAppPlatform)' == 'android'">30.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="'$(SupportedOSPlatformVersion)' == '' and '$(_FujuAppPlatform)' == 'ios'">27.0</SupportedOSPlatformVersion>
+    <PublishAot Condition="'$(Configuration)' != 'Release'">false</PublishAot>
+  </PropertyGroup>
+
 </Project>
