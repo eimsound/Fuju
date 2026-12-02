@@ -77,7 +77,7 @@ application to users:
 | `Version` | The version; the numeric part (`1.2.3` of `1.2.3-beta`) goes into the bundle or executable | 1.0.0 |
 | `FujuAppVersion` | Overrides the numeric version written into the artefact | `VersionPrefix`, else `Version` without its suffix |
 | `FujuBundleIdentifier` | macOS's `CFBundleIdentifier`, which identifies the application to the system (preferences, permissions, notarisation), and the default of the Linux application id. It names what the application keeps on each system ([settings](desktop-integration.md#settings), remembered window placements): the preferences domain on macOS, the registry key `HKCU\Software\<id>`, the folder `%LOCALAPPDATA%\<id>` and the notifications' registration on Windows, and `$XDG_CONFIG_HOME/<id>` and `$XDG_STATE_HOME/<id>` on Linux; on Windows and Linux `FujuApplicationId` comes first when it is set. Set it to a reverse domain name you own | `com.example.<AssemblyName>` |
-| `FujuIcon` | The application icon: a 1024 x 1024 PNG, or an `.icns` (macOS), `.ico` (Windows) or `.svg` (Linux) | none |
+| `FujuIcon` | The application icon: a 1024 x 1024 PNG (on iOS and Android, only that), or an `.icns` (macOS), `.ico` (Windows) or `.svg` (Linux) | none |
 
 `Copyright`, `Company`, `Product` and `AssemblyTitle` go into the Windows version resource and, for `Copyright`, the
 macOS bundle. `Product` and `AssemblyTitle` are `FujuAppName` unless you set them. Fuju puts no licence of its own into your application.

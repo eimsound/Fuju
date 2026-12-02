@@ -368,6 +368,40 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
+    public void TheAndroidBuildFilesMakeAPngFujuIconTheApplicationsIcon()
+    {
+        string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0-android</TargetFramework><OutputType>Exe</OutputType><FujuIcon>{0}</FujuIcon></PropertyGroup>"
+            + "<Import Project=\"" + Src("Fuju.Android/build/Fuju.Android.targets") + "\" /></Project>";
+        Evaluation app = MSBuild.Evaluate(WriteScratchProject("AndroidIconApp", body.Replace("{0}", "Assets/icon.png", StringComparison.Ordinal)),
+            new Dictionary<string, string> { ["RuntimeIdentifier"] = "android-arm64" }, [], ["AndroidResource", "AndroidManifestOverlay"]);
+        CollectionAssert.Contains(app.Items("AndroidResource", "Link"), "Assets/icon.png|Resources/mipmap-xxxhdpi/fuju_icon.png");
+        string overlay = app.Items("AndroidManifestOverlay").Single();
+        StringAssert.Contains(File.ReadAllText(overlay), "android:icon=\"@mipmap/fuju_icon\"");
+
+        // An icon in a format Android does not take is left to the project.
+        Evaluation other = MSBuild.Evaluate(WriteScratchProject("AndroidIcoApp", body.Replace("{0}", "Assets/icon.ico", StringComparison.Ordinal)),
+            new Dictionary<string, string> { ["RuntimeIdentifier"] = "android-arm64" }, [], ["AndroidManifestOverlay"]);
+        Assert.IsEmpty(other.Items("AndroidManifestOverlay"));
+    }
+
+    [TestMethod]
+    public void TheIosBuildFilesMakeAPngFujuIconTheAppIconUnlessTheProjectNamesOne()
+    {
+        string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0-ios</TargetFramework><OutputType>Exe</OutputType>{0}</PropertyGroup>"
+            + "<Import Project=\"" + Src("Fuju.iOS/build/Fuju.iOS.targets") + "\" /></Project>";
+        string AppIcon(string name, string properties) =>
+            MSBuild.Evaluate(WriteScratchProject(name, body.Replace("{0}", properties, StringComparison.Ordinal)),
+                new Dictionary<string, string> { ["RuntimeIdentifier"] = "iossimulator-arm64" }, ["AppIcon"]).Property("AppIcon");
+
+        Assert.AreEqual("AppIcon", AppIcon("IosIconApp", "<FujuIcon>Assets/icon.png</FujuIcon>"));
+        Assert.AreEqual("Mine", AppIcon("IosOwnIconApp", "<FujuIcon>Assets/icon.png</FujuIcon><AppIcon>Mine</AppIcon>"));
+        Assert.AreEqual("", AppIcon("IosNoIconApp", ""));
+
+        // Every Fuju application runs on iPad as well: a window lays out at any size.
+        StringAssert.Contains(File.ReadAllText(Src("Fuju.iOS/build/Fuju.iOS.Scene.plist")), "<key>UIDeviceFamily</key>\n\t<array>\n\t\t<integer>1</integer>\n\t\t<integer>2</integer>");
+    }
+
+    [TestMethod]
     public void TheIosBuildFilesTakeTheNativeLibraryFromItsPackageOutsideTheRepository()
     {
         string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0-ios</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>"

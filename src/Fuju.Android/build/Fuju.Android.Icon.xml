@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Merged into the application's manifest by Fuju.Android.targets when the project declares FujuIcon: the application's
+  icon, which the launcher shows, is that image (a mipmap resource the targets add).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:icon="@mipmap/fuju_icon" />
+</manifest>

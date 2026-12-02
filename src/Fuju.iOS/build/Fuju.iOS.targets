@@ -19,6 +19,32 @@
     <PartialAppManifest Include="$(MSBuildThisFileDirectory)Fuju.iOS.Scene.plist" />
   </ItemGroup>
 
+  <!--
+    The application icon (FujuIcon, a 1024 x 1024 PNG) as the asset catalog's app icon, which the system scales to every
+    size it shows, unless the project names one of its own (AppIcon).
+  -->
+  <PropertyGroup Condition="'$(FujuIcon)' != '' and '$(AppIcon)' == ''">
+    <AppIcon>AppIcon</AppIcon>
+    <_FujuIosAppIcon>true</_FujuIosAppIcon>
+  </PropertyGroup>
+
+  <Target Name="_FujuIosAppIcon" BeforeTargets="_BeforeCoreCompileImageAssets" Condition="'$(_FujuIosAppIcon)' == 'true'">
+    <PropertyGroup>
+      <_FujuIosIconSet>$(IntermediateOutputPath)fuju-icon/Assets.xcassets/AppIcon.appiconset/</_FujuIosIconSet>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(FujuIcon)')" Text="Fuju: the icon $(FujuIcon) does not exist." />
+    <Error Condition="'$([System.IO.Path]::GetExtension($(FujuIcon)).ToLowerInvariant())' != '.png'" Text="Fuju: on iOS the icon must be a 1024 x 1024 PNG." />
+    <MakeDir Directories="$(_FujuIosIconSet)" />
+    <Copy SourceFiles="$(FujuIcon)" DestinationFiles="$(_FujuIosIconSet)icon.png" SkipUnchangedFiles="true" />
+    <WriteLinesToFile File="$(_FujuIosIconSet)Contents.json" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="{ &quot;images&quot;: [ { &quot;filename&quot;: &quot;icon.png&quot;, &quot;idiom&quot;: &quot;universal&quot;, &quot;platform&quot;: &quot;ios&quot;, &quot;size&quot;: &quot;1024x1024&quot; } ], &quot;info&quot;: { &quot;author&quot;: &quot;fuju&quot;, &quot;version&quot;: 1 } }" />
+    <ItemGroup>
+      <ImageAsset Include="$(_FujuIosIconSet)Contents.json" Link="Assets.xcassets/AppIcon.appiconset/Contents.json" />
+      <ImageAsset Include="$(_FujuIosIconSet)icon.png" Link="Assets.xcassets/AppIcon.appiconset/icon.png" />
+      <FileWrites Include="$(_FujuIosIconSet)Contents.json;$(_FujuIosIconSet)icon.png" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <DirectPInvoke Include="/usr/lib/libSystem.B.dylib" />
     <DirectPInvoke Include="/usr/lib/libobjc.A.dylib" />

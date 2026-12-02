@@ -179,7 +179,7 @@ It stops when the platform has no packaging, or when `PublishAot` is not true. T
 | `FujuPackageDir` | `package/` in the output directory |
 | `FujuAppName` | `$(Product)` if set and different from the assembly name, else `$(AssemblyName)` |
 | `FujuAppVersion` | `$(VersionPrefix)`, else `$(Version)` without its suffix |
-| `FujuIcon` | none: a 1024 × 1024 PNG, or a platform format (`.icns`, `.ico`, `.svg` on Linux) |
+| `FujuIcon` | none: a 1024 × 1024 PNG (the only form iOS and Android take), or a platform format (`.icns`, `.ico`, `.svg` on Linux) |
 
 A new platform (the web) appends its own target to `FujuPackageDependsOn`, as each platform's build file does. That
 target reads `$(PublishDir)`, writes under `$(FujuPackageDir)` and adds the artefact to `FujuPackageOutput`.
@@ -244,6 +244,19 @@ executable is published, using `tar`, `od` and `sh`.
   - A square PNG of one of hicolor's sizes goes to `<n>x<n>/apps/`; a PNG twice such a size goes to `<n>x<n>@2/apps/`,
     so the 1024 × 1024 PNG macOS takes goes to `512x512@2`.
   - Without `FujuIcon`, Fuju's default icon (`Fuju.Linux.DefaultIcon.svg`) is used.
+
+### iOS and Android
+
+No packaging target: the platform SDK builds and signs the `.app` or `.apk`. Fuju's build files give it the icon and
+the declarations every Fuju application needs.
+
+- **iOS** (`src/Fuju.iOS/build/Fuju.iOS.targets`). `Fuju.iOS.Scene.plist` is merged into `Info.plist`: the window scene
+  `FujuSceneDelegate` runs, iPhone and iPad, every orientation and a launch screen. A PNG `FujuIcon` becomes the app
+  icon of a generated asset catalog (`AppIcon`, one 1024 × 1024 image the system scales), unless the project sets
+  `AppIcon` itself.
+- **Android** (`src/Fuju.Android/build/Fuju.Android.targets`). A PNG `FujuIcon` becomes the mipmap `fuju_icon` for the
+  densest screens, which Android scales for the others, and `Fuju.Android.Icon.xml` makes it the application's icon in
+  the manifest.
 
 ## Release optimisation
 

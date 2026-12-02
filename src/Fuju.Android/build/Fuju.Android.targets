@@ -13,6 +13,15 @@
     <ApplicationTitle Condition="'$(ApplicationTitle)' == '' and '$(FujuAppName)' != ''">$(FujuAppName)</ApplicationTitle>
   </PropertyGroup>
 
+  <!--
+    The application icon (FujuIcon, a 1024 x 1024 PNG) as a mipmap for the densest screens, which Android scales down for
+    the others, and the application's icon in its manifest.
+  -->
+  <ItemGroup Condition="'$(FujuIcon)' != '' and '$([System.IO.Path]::GetExtension($(FujuIcon)).ToLowerInvariant())' == '.png'">
+    <AndroidResource Include="$(FujuIcon)" Link="Resources/mipmap-xxxhdpi/fuju_icon.png" />
+    <AndroidManifestOverlay Include="$(MSBuildThisFileDirectory)Fuju.Android.Icon.xml" />
+  </ItemGroup>
+
   <ItemGroup>
     <DirectPInvoke Include="fuju_native" />
     <DirectPInvoke Include="libc" />
