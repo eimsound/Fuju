@@ -86,6 +86,13 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
                 sb.Append("}\n");
                 break;
 
+            case EntryKind.IosApp:
+                sb.Append("internal static class EntryPoint\n{\n");
+                sb.Append("    private static void Main(string[] args) => ")
+                  .Append(platform).Append(".RunApplication(args, static () => new ").Append(app.TypeName).Append("());\n");
+                sb.Append("}\n");
+                break;
+
             case EntryKind.Browser:
                 sb.Append("internal static class EntryPoint\n{\n");
                 sb.Append("    private static global::System.Threading.Tasks.Task<int> Main() => ")

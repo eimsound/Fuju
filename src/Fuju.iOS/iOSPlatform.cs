@@ -1,0 +1,172 @@
+using Fuju.Apple.Imaging;
+using Fuju.Apple.Interop;
+using Fuju.Apple.Typography;
+using Fuju.Imaging;
+using Fuju.Platform;
+using Fuju.Typography;
+using UIKit;
+
+namespace Fuju.iOS;
+
+/// <summary>
+/// The <see cref="IPlatform"/> for iOS, hosted inside a <see cref="UIWindow"/> driven by <see cref="FujuSceneDelegate"/>
+/// and <see cref="FujuAppDelegate"/>.
+/// </summary>
+public sealed class iOSPlatform : IPlatform, IDisposable
+{
+    private static Func<App>? s_pendingAppFactory;
+
+    private readonly ITextSystem? _givenTextSystem;
+    private readonly UIWindow? _uiWindow;
+    private CoreTextSystem? _ownTextSystem;
+    private iOSClipboard? _clipboard;
+    private FujuViewController? _viewController;
+    private iOSWindow? _window;
+    private Action? _appearanceChanged;
+    private IDisposable[]? _appearanceObservers;
+    private bool _disposed;
+
+    /// <summary>Creates the iOS platform.</summary>
+    /// <param name="textSystem">
+    /// The text system to expose as <see cref="TextSystem"/>, or <see langword="null"/> for a
+    /// <see cref="CoreTextSystem"/> created on first use and disposed with the platform.
+    /// </param>
+    public iOSPlatform(ITextSystem? textSystem = null)
+    {
+        _givenTextSystem = textSystem;
+    }
+
+    internal iOSPlatform(UIWindow uiWindow, ITextSystem? textSystem = null)
+        : this(textSystem)
+    {
+        _uiWindow = uiWindow;
+        _viewController = new FujuViewController(this);
+        _uiWindow.RootViewController = _viewController;
+    }
+
+    internal static Func<App>? PendingAppFactory => s_pendingAppFactory;
+
+    internal iOSWindow? Window => _window;
+
+    /// <summary>
+    /// Enters UIKit's event loop (<see cref="UIApplication.Main(string[], Type?, Type?)"/>) with
+    /// <see cref="FujuAppDelegate"/> and creates the application from <paramref name="createApp"/> once the scene connects.
+    /// </summary>
+    /// <param name="args">Command-line arguments passed to <c>Main</c>.</param>
+    /// <param name="createApp">Factory creating the application instance.</param>
+    public static void RunApplication(string[] args, Func<App> createApp)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(createApp);
+        s_pendingAppFactory = createApp;
+        UIApplication.Main(args, null, typeof(FujuAppDelegate));
+    }
+
+    /// <inheritdoc/>
+    public ITextSystem TextSystem
+    {
+        get
+        {
+            if (_givenTextSystem is not null)
+                return _givenTextSystem;
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _ownTextSystem ??= new CoreTextSystem();
+        }
+    }
+
+    /// <inheritdoc/>
+    public IImageDecoder? ImageDecoder => SharedImageDecoder.Instance;
+
+    private static class SharedImageDecoder
+    {
+        public static readonly ImageIODecoder Instance = new();
+    }
+
+    /// <inheritdoc/>
+    public IClipboard? Clipboard => _clipboard ??= new iOSClipboard();
+
+    /// <inheritdoc/>
+    public KeyModifiers PrimaryModifier => KeyModifiers.Meta;
+
+    /// <inheritdoc/>
+    public ScrollProfile WheelScrollProfile => ScrollProfile.MacOS;
+
+    /// <inheritdoc/>
+    public SystemAppearance Appearance => iOSAppearance.Read(_viewController?.TraitCollection, _uiWindow);
+
+    /// <inheritdoc/>
+    public void ObserveAppearance(Action? changed)
+    {
+        _appearanceChanged = changed;
+        if (changed is not null && _appearanceObservers is null)
+        {
+            _appearanceObservers = iOSAppearance.Observe(NotifyAppearanceChanged);
+        }
+        else if (changed is null && _appearanceObservers is not null)
+        {
+            foreach (IDisposable token in _appearanceObservers)
+                token.Dispose();
+            _appearanceObservers = null;
+        }
+    }
+
+    internal void NotifyAppearanceChanged() => _appearanceChanged?.Invoke();
+
+    internal void OnWindowClosed(iOSWindow window)
+    {
+        if (ReferenceEquals(_window, window))
+            _window = null;
+    }
+
+    /// <inheritdoc/>
+    public IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_window is not null)
+            throw new InvalidOperationException("iOS hosts a single main window per scene.");
+        if (_uiWindow is null || _viewController is null)
+            throw new InvalidOperationException("Cannot create an iOS window without an active UIWindow scene.");
+
+        _uiWindow.MakeKeyAndVisible();
+        _window = new iOSWindow(this, _uiWindow, _viewController, _viewController.MetalView, options, events);
+        return _window;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// UIKit owns the main run loop via <see cref="RunApplication"/>, so this method invokes
+    /// <paramref name="onReady"/> immediately and returns.
+    /// </remarks>
+    public void Run(Action onReady)
+    {
+        ArgumentNullException.ThrowIfNull(onReady);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        onReady();
+    }
+
+    /// <inheritdoc/>
+    public void Quit()
+    {
+        if (_window is not null)
+            _window.Close();
+    }
+
+    /// <inheritdoc/>
+    public void Post(Action action) => MainThreadQueue.Post(action);
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        ObserveAppearance(null);
+        _window?.Dispose();
+        _window = null;
+        _ownTextSystem?.Dispose();
+        _ownTextSystem = null;
+        _viewController?.Dispose();
+        _viewController = null;
+    }
+}

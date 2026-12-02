@@ -36,6 +36,11 @@
   </ItemGroup>
   <Import Project="$(MSBuildThisFileDirectory)Fuju.Android/build/Fuju.Android.targets" Condition="'$(_FujuAppPlatform)' == 'android'" />
 
+  <ItemGroup Condition="'$(_FujuAppPlatform)' == 'ios'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Fuju.iOS/Fuju.iOS.csproj" />
+  </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.iOS/build/Fuju.iOS.targets" Condition="'$(_FujuAppPlatform)' == 'ios'" />
+
   <!--
     The core's build file, after the platform's (Fuju.Linux.targets imports the native library's first): Fuju's native
     library (SVG; image decoders on Linux; only what an application calls is linked), the publish defaults and
@@ -43,8 +48,8 @@
   -->
   <Import Project="$(MSBuildThisFileDirectory)Fuju/build/Fuju.targets" Condition="'$(_FujuCoreTargetsImported)' != 'true'" />
 
-  <Target Name="_FujuCheckAppPlatform" BeforeTargets="ResolveProjectReferences" Condition="'$(_FujuAppPlatform)' != 'macos' and '$(_FujuAppPlatform)' != 'windows' and '$(_FujuAppPlatform)' != 'linux' and '$(_FujuAppPlatform)' != 'browser' and '$(_FujuAppPlatform)' != 'android'">
-    <Error Text="Fuju has no platform assembly for this build yet (runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Supported so far: macOS, Windows, Linux, Android and the browser (browser-wasm)." />
+  <Target Name="_FujuCheckAppPlatform" BeforeTargets="ResolveProjectReferences" Condition="'$(_FujuAppPlatform)' != 'macos' and '$(_FujuAppPlatform)' != 'windows' and '$(_FujuAppPlatform)' != 'linux' and '$(_FujuAppPlatform)' != 'browser' and '$(_FujuAppPlatform)' != 'android' and '$(_FujuAppPlatform)' != 'ios'">
+    <Error Text="Fuju has no platform assembly for this build yet (runtime identifier '$(RuntimeIdentifier)', FujuPlatform '$(FujuPlatform)'). Supported so far: macOS, Windows, Linux, Android, iOS and the browser (browser-wasm)." />
   </Target>
 
 </Project>

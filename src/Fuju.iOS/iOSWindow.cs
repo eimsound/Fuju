@@ -1,0 +1,492 @@
+using System.Text;
+using CoreAnimation;
+using CoreGraphics;
+using Foundation;
+using Fuju.Apple.Interop;
+using Fuju.Apple.Metal;
+using Fuju.Graphics;
+using Fuju.iOS.Input;
+using Fuju.Platform;
+using UIKit;
+using FujuKeyEvent = Fuju.Platform.KeyEvent;
+using FujuPoint = Fuju.Point;
+using FujuSize = Fuju.Size;
+
+namespace Fuju.iOS;
+
+/// <summary>
+/// The iOS main <see cref="UIWindow"/> hosting <see cref="FujuMetalView"/>, <see cref="MetalRenderer"/> and
+/// <see cref="CADisplayLink"/> frame pacing.
+/// </summary>
+internal sealed class iOSWindow : IPlatformWindow
+{
+    private readonly iOSPlatform _platform;
+    private readonly UIWindow _uiWindow;
+    private readonly FujuViewController _viewController;
+    private readonly FujuMetalView _view;
+    private readonly MetalRenderer _renderer;
+    private readonly IWindowEvents _events;
+    private readonly Dictionary<nint, uint> _touchIds = new();
+
+    private CADisplayLink? _displayLink;
+    private NSObject? _kbWillChangeObserver;
+    private NSObject? _kbWillHideObserver;
+    private iOSAccessibility? _accessibility;
+    private ClickCounter _clickCounter;
+
+    private FujuSize _size;
+    private float _scale;
+    private PixelSize _pixelSize;
+    private Edges _safeAreaInsets;
+    private Edges _keyboardInsets;
+    private TextInputState _textInput;
+    private uint _nextTouchId = 1;
+    private bool _focused;
+    private bool _frameRequested;
+    private bool _closed;
+    private bool _disposed;
+
+    public iOSWindow(iOSPlatform platform, UIWindow uiWindow, FujuViewController viewController, FujuMetalView view, in WindowOptions options, IWindowEvents events)
+    {
+        _platform = platform;
+        _uiWindow = uiWindow;
+        _viewController = viewController;
+        _view = view;
+        _events = events;
+
+        ReadGeometry(out _size, out _scale, out _pixelSize);
+        CAMetalLayer layer = _view.MetalLayer;
+        layer.ContentsScale = _scale;
+
+        _renderer = MetalRenderer.ForLayer((nint)layer.Handle, transparent: false);
+        _renderer.ContentsLost = () => _events.OnRendererReset();
+        _renderer.Resize(_pixelSize);
+
+        _displayLink = CADisplayLink.Create(OnDisplayLink);
+        _displayLink.Paused = true;
+        _displayLink.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
+
+        _kbWillChangeObserver = UIKeyboard.Notifications.ObserveWillChangeFrame(OnKeyboardFrameChanged);
+        _kbWillHideObserver = UIKeyboard.Notifications.ObserveWillHide(OnKeyboardHidden);
+
+        _view.AttachWindow(this);
+        ReadSafeArea(notify: false);
+        _focused = uiWindow.IsKeyWindow;
+    }
+
+    /// <inheritdoc/>
+    public FujuSize Size => _size;
+
+    /// <inheritdoc/>
+    public float Scale => _scale;
+
+    /// <inheritdoc/>
+    public PixelSize PixelSize => _pixelSize;
+
+    /// <inheritdoc/>
+    public IRenderer Renderer => _renderer;
+
+    /// <inheritdoc/>
+    public nint NativeHandle => _uiWindow.Handle;
+
+    /// <inheritdoc/>
+    public bool IsFocused => _focused;
+
+    /// <inheritdoc/>
+    public Edges SafeAreaInsets => _safeAreaInsets;
+
+    /// <inheritdoc/>
+    public Edges KeyboardInsets => _keyboardInsets;
+
+    /// <inheritdoc/>
+    public void RequestFrame()
+    {
+        if (_closed)
+            return;
+        _frameRequested = true;
+        if (_displayLink is not null && _displayLink.Paused)
+            _displayLink.Paused = false;
+    }
+
+    /// <inheritdoc/>
+    public void Close()
+    {
+        if (_closed)
+            return;
+        _closed = true;
+        _frameRequested = false;
+        StopDisplayLink();
+        _view.DetachWindow();
+        try
+        {
+            _events.OnClosed();
+        }
+        finally
+        {
+            _platform.OnWindowClosed(this);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        Close();
+        _disposed = true;
+
+        _kbWillChangeObserver?.Dispose();
+        _kbWillHideObserver?.Dispose();
+        _kbWillChangeObserver = _kbWillHideObserver = null;
+
+        _accessibility?.Dispose();
+        _accessibility = null;
+
+        _renderer.Dispose();
+    }
+
+    /// <inheritdoc/>
+    public void SetTitle(string title)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void SetCursor(CursorShape cursor)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void SetTextInput(in TextInputState state)
+    {
+        if (_closed)
+            return;
+        bool wasActive = _textInput.IsActive;
+        TextInputPurpose prevPurpose = _textInput.Purpose;
+        _textInput = state;
+
+        if (state.IsActive)
+        {
+            if (!wasActive || state.Purpose != prevPurpose)
+            {
+                _view.ApplyTextTraits(state.Purpose);
+                if (wasActive && _view.IsFirstResponder)
+                    _view.ReloadInputViews();
+            }
+            if (!_view.IsFirstResponder)
+                _view.BecomeFirstResponder();
+        }
+        else if (wasActive && _view.IsFirstResponder)
+        {
+            _view.ResignFirstResponder();
+        }
+    }
+
+    /// <inheritdoc/>
+    public IPlatformAccessibility? ConnectAccessibility(AccessibilityTree tree)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        if (!iOSAccessibility.IsSupported || _closed)
+            return null;
+        if (_accessibility is null)
+        {
+            _accessibility = new iOSAccessibility(tree, _view, _scale);
+            _view.AttachAccessibility(_accessibility);
+        }
+        return _accessibility;
+    }
+
+    /// <inheritdoc/>
+    public void SetAppearance(bool isDark)
+    {
+        if (_closed)
+            return;
+        _uiWindow.OverrideUserInterfaceStyle = isDark ? UIUserInterfaceStyle.Dark : UIUserInterfaceStyle.Light;
+        _viewController.SetStatusBarAppearance(isDark);
+    }
+
+    // ---- Geometry & lifecycle ----
+
+    internal void OnViewDidAppear()
+    {
+        if (_closed)
+            return;
+        if (iOSAccessibility.IsSupported)
+            _accessibility?.ViewDidAppear();
+        OnGeometryChanged();
+        OnSafeAreaInsetsChanged();
+    }
+
+    internal void OnSceneActiveChanged(bool active)
+    {
+        if (_closed)
+            return;
+        if (!active && _displayLink is not null)
+            _displayLink.Paused = true;
+        else if (active && _frameRequested && _displayLink is not null)
+            _displayLink.Paused = false;
+
+        if (_focused != active)
+        {
+            _focused = active;
+            _events.OnFocusChanged(active);
+        }
+    }
+
+    internal void OnGeometryChanged()
+    {
+        if (_closed)
+            return;
+        ReadGeometry(out FujuSize size, out float scale, out PixelSize pixelSize);
+        if (size == _size && scale == _scale && pixelSize == _pixelSize)
+            return;
+
+        bool scaleChanged = scale != _scale;
+        _size = size;
+        _scale = scale;
+        _pixelSize = pixelSize;
+        if (scaleChanged)
+        {
+            _view.MetalLayer.ContentsScale = scale;
+            if (iOSAccessibility.IsSupported)
+                _accessibility?.OnScaleChanged(scale);
+        }
+
+        _renderer.Resize(_pixelSize);
+        _events.OnResize(_size, _scale);
+    }
+
+    internal void OnSafeAreaInsetsChanged()
+    {
+        if (!_closed)
+            ReadSafeArea(notify: true);
+    }
+
+    private void ReadSafeArea(bool notify)
+    {
+        UIEdgeInsets insets = _view.SafeAreaInsets;
+        Edges next = new((float)insets.Left, (float)insets.Top, (float)insets.Right, (float)insets.Bottom);
+        if (next == _safeAreaInsets)
+            return;
+        _safeAreaInsets = next;
+        if (notify)
+            _events.OnSafeAreaChanged();
+    }
+
+    private void OnKeyboardFrameChanged(object? sender, UIKeyboardEventArgs args)
+    {
+        if (_closed)
+            return;
+        CGRect endFrame = args.FrameEnd;
+        CGRect converted = _view.ConvertRectFromView(endFrame, null);
+        float bottomOverlap = (float)Math.Max(0.0, _view.Bounds.Height - converted.Top);
+        Edges next = new(0, 0, 0, bottomOverlap);
+        if (next == _keyboardInsets)
+            return;
+        _keyboardInsets = next;
+        _events.OnSafeAreaChanged();
+    }
+
+    private void OnKeyboardHidden(object? sender, UIKeyboardEventArgs args)
+    {
+        if (_closed || _keyboardInsets == default)
+            return;
+        _keyboardInsets = default;
+        _events.OnSafeAreaChanged();
+    }
+
+    private void OnDisplayLink()
+    {
+        if (_closed)
+        {
+            StopDisplayLink();
+            return;
+        }
+        if (!_frameRequested)
+        {
+            if (_displayLink is not null)
+                _displayLink.Paused = true;
+            return;
+        }
+
+        _frameRequested = false;
+        double timestamp = _displayLink?.TargetTimestamp ?? QuartzCore.CACurrentMediaTime();
+        _events.OnFrame(TimeSpan.FromSeconds(timestamp));
+        if (!_frameRequested && _displayLink is not null)
+            _displayLink.Paused = true;
+    }
+
+    private void StopDisplayLink()
+    {
+        if (_displayLink is null)
+            return;
+        _displayLink.Invalidate();
+        _displayLink.Dispose();
+        _displayLink = null;
+    }
+
+    // ---- Input: touch, hover, scroll, hardware keys, software keyboard ----
+
+    internal void OnTouches(NSSet touches, UIEvent? evt, PointerEventKind kind)
+    {
+        if (_closed)
+            return;
+
+        KeyModifiers modifiers = evt is not null ? iOSKeyMap.Modifiers(evt.ModifierFlags) : KeyModifiers.None;
+        foreach (NSObject obj in touches)
+        {
+            if (obj is not UITouch touch)
+                continue;
+
+            CGPoint loc = touch.LocationInView(_view);
+            FujuPoint position = new((float)loc.X, (float)loc.Y);
+            PointerType pointerType = (int)touch.Type switch
+            {
+                (int)UITouchType.Stylus => PointerType.Pen,
+                (int)UITouchType.IndirectPointer => PointerType.Mouse,
+                _ => PointerType.Touch,
+            };
+
+            uint pointerId;
+            if (pointerType == PointerType.Mouse)
+            {
+                pointerId = 0;
+            }
+            else if (kind == PointerEventKind.Down)
+            {
+                pointerId = _nextTouchId++;
+                _touchIds[touch.Handle] = pointerId;
+            }
+            else if (!_touchIds.TryGetValue(touch.Handle, out pointerId))
+            {
+                pointerId = _nextTouchId++;
+                if (kind == PointerEventKind.Move)
+                    _touchIds[touch.Handle] = pointerId;
+            }
+
+            if (kind is PointerEventKind.Up or PointerEventKind.Cancel)
+                _touchIds.Remove(touch.Handle);
+
+            PointerButton button = kind is PointerEventKind.Down or PointerEventKind.Up
+                ? PointerButton.Primary
+                : PointerButton.None;
+
+            TimeSpan time = TimeSpan.FromSeconds(touch.Timestamp);
+            int clickCount = kind switch
+            {
+                PointerEventKind.Down => _clickCounter.Press(time, position, pointerType, button),
+                PointerEventKind.Up => _clickCounter.Release(pointerType, button),
+                _ => 0,
+            };
+
+            PointerEvent pointerEvent = new(kind, position, button)
+            {
+                PointerType = pointerType,
+                PointerId = pointerId,
+                ClickCount = clickCount,
+                Modifiers = modifiers,
+            };
+            _events.OnPointer(in pointerEvent);
+        }
+    }
+
+    internal void OnHover(UIGestureRecognizerState state, CGPoint point)
+    {
+        if (_closed)
+            return;
+
+        PointerEventKind kind = (int)state switch
+        {
+            (int)UIGestureRecognizerState.Began => PointerEventKind.Enter,
+            (int)UIGestureRecognizerState.Ended or (int)UIGestureRecognizerState.Cancelled => PointerEventKind.Leave,
+            _ => PointerEventKind.Move,
+        };
+        PointerEvent pointerEvent = new(kind, new FujuPoint((float)point.X, (float)point.Y), PointerButton.None)
+        {
+            PointerType = PointerType.Mouse,
+            PointerId = 0,
+        };
+        _events.OnPointer(in pointerEvent);
+    }
+
+    internal void OnScroll(UIPanGestureRecognizer recognizer, CGPoint location, CGPoint delta)
+    {
+        if (_closed)
+            return;
+
+        ScrollPhase phase = (int)recognizer.State switch
+        {
+            (int)UIGestureRecognizerState.Began => ScrollPhase.Began,
+            (int)UIGestureRecognizerState.Changed => ScrollPhase.Changed,
+            (int)UIGestureRecognizerState.Ended => ScrollPhase.Ended,
+            (int)UIGestureRecognizerState.Cancelled or (int)UIGestureRecognizerState.Failed => ScrollPhase.Cancelled,
+            _ => ScrollPhase.None,
+        };
+        var scrollEvent = new ScrollEvent(new FujuPoint((float)location.X, (float)location.Y), -(float)delta.X, -(float)delta.Y)
+        {
+            IsPrecise = true,
+            Phase = phase,
+        };
+        _events.OnScroll(scrollEvent);
+    }
+
+    internal bool OnPresses(NSSet<UIPress> presses, KeyEventKind kind)
+    {
+        if (_closed)
+            return false;
+
+        bool anyHandled = false;
+        foreach (UIPress press in presses)
+        {
+            if (press.Key is not { } uiKey)
+                continue;
+
+            FujuKeyEvent keyEvent = iOSKeyMap.Translate(uiKey, kind);
+            bool handled = _events.OnKey(keyEvent);
+            if (!handled && kind == KeyEventKind.Down && !_closed && _textInput.IsActive &&
+                keyEvent.Key.IsCharacter && (keyEvent.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+            {
+                Rune rune = new(keyEvent.Key.CodePoint);
+                Span<char> chars = stackalloc char[2];
+                int count = rune.EncodeToUtf16(chars);
+                _events.OnTextInput(chars[..count]);
+                handled = true;
+            }
+            anyHandled |= handled;
+        }
+        return anyHandled;
+    }
+
+    internal void OnTextInsert(string text)
+    {
+        if (_closed || string.IsNullOrEmpty(text))
+            return;
+        if (text == "\n")
+        {
+            _events.OnKey(new FujuKeyEvent(KeyEventKind.Down, KeyCode.Enter, Key.Enter, KeyModifiers.None));
+            if (!_closed)
+                _events.OnKey(new FujuKeyEvent(KeyEventKind.Up, KeyCode.Enter, Key.Enter, KeyModifiers.None));
+            return;
+        }
+        _events.OnTextInput(text.AsSpan());
+    }
+
+    internal void OnTextDeleteBackward()
+    {
+        if (_closed)
+            return;
+        _events.OnTextCommand(TextCommand.DeleteBackward, extendSelection: false);
+    }
+
+    private void ReadGeometry(out FujuSize size, out float scale, out PixelSize pixelSize)
+    {
+        CGRect bounds = _view.Bounds;
+        scale = (float)(_view.ContentScaleFactor > 0 ? _view.ContentScaleFactor : _uiWindow.Screen.Scale);
+        if (!(scale > 0) || !float.IsFinite(scale))
+            scale = 1f;
+
+        size = new FujuSize(Math.Max(1f, (float)bounds.Width), Math.Max(1f, (float)bounds.Height));
+        pixelSize = new PixelSize(
+            Math.Max(1, (int)MathF.Round(size.Width * scale)),
+            Math.Max(1, (int)MathF.Round(size.Height * scale)));
+    }
+}

@@ -22,6 +22,7 @@
     <!-- Images in the fake decoder's format, for the embedded-resource source and its high-DPI variant. -->
     <Compile Include="../Shared/TestFonts/TestFontBuilder.cs" Link="TestFonts/TestFontBuilder.cs" />
     <Compile Include="../../src/Fuju.Android/Typography/AndroidFontsXml.cs" Link="Typography/AndroidFontsXml.cs" />
+    <Compile Include="../../src/Fuju.iOS/iOSDynamicType.cs" Link="Platform/iOSDynamicType.cs" />
     <EmbeddedResource Include="Imaging/Resources/*.png" LogicalName="Fuju.Tests.Images.%(Filename)%(Extension)" />
   </ItemGroup>
 

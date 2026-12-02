@@ -5,8 +5,7 @@ internal enum EntryKind
 {
     /// <summary>
     /// A process <c>Main</c> that creates the platform and calls <c>App.Run</c>, which returns when the event
-    /// loop ends (macOS, Windows, Linux). iOS uses the same shape: its platform's <c>Run</c> enters
-    /// <c>UIApplicationMain</c> and never returns.
+    /// loop ends (macOS, Windows, Linux).
     /// </summary>
     Main,
 
@@ -16,6 +15,12 @@ internal enum EntryKind
     /// once to the platform, which registers its native methods with <c>RegisterNatives</c>.
     /// </summary>
     AndroidActivity,
+
+    /// <summary>
+    /// An iOS executable whose <c>Main</c> enters UIKit via <c>iOSPlatform.RunApplication</c> with a factory
+    /// that creates the application once <c>FujuSceneDelegate</c> connects the window scene.
+    /// </summary>
+    IosApp,
 
     /// <summary>
     /// The browser runtime's <c>Main</c>, which must return to the browser's event loop: it starts the
@@ -41,9 +46,7 @@ internal sealed record PlatformTarget(string Id, string DisplayName, string Plat
 
     public static readonly PlatformTarget Linux = new("linux", "Linux", "Fuju.Linux.LinuxPlatform", "Fuju.Linux", EntryKind.Main, null);
 
-    public static readonly PlatformTarget Ios = new(
-        "ios", "iOS", "Fuju.Apple.ApplePlatform", "Fuju.Apple", EntryKind.Main,
-        "Fuju.Apple implements only macOS so far: on iOS, ApplePlatform.Run must enter UIApplicationMain and open the main window from its UIScene delegate, and the application bundle needs an Info.plist naming that delegate and a Metal library compiled for the iOS SDK");
+    public static readonly PlatformTarget Ios = new("ios", "iOS", "Fuju.iOS.iOSPlatform", "Fuju.iOS", EntryKind.IosApp, null);
 
     public static readonly PlatformTarget Android = new("android", "Android", "Fuju.Android.AndroidPlatform", "Fuju.Android", EntryKind.AndroidActivity, null);
 

@@ -1,0 +1,34 @@
+<Project>
+
+  <!--
+    Imported by executables and test projects using Fuju.iOS (in the repository via src/Fuju.Platform.targets;
+    outside the repository via buildTransitive/Fuju.iOS.targets). Makes every native import of the shared Apple
+    layer and AccessKit bind directly at link time under Native AOT.
+    The Include values must match Fuju.Apple/Interop/Libraries.cs and fuju_native.
+  -->
+  <ItemGroup>
+    <DirectPInvoke Include="/usr/lib/libSystem.B.dylib" />
+    <DirectPInvoke Include="/usr/lib/libobjc.A.dylib" />
+    <DirectPInvoke Include="/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" />
+    <DirectPInvoke Include="/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" />
+    <DirectPInvoke Include="/System/Library/Frameworks/CoreText.framework/CoreText" />
+    <DirectPInvoke Include="/System/Library/Frameworks/Foundation.framework/Foundation" />
+    <DirectPInvoke Include="/System/Library/Frameworks/Metal.framework/Metal" />
+    <DirectPInvoke Include="/System/Library/Frameworks/QuartzCore.framework/QuartzCore" />
+    <DirectPInvoke Include="/System/Library/Frameworks/ImageIO.framework/ImageIO" />
+    <DirectPInvoke Include="fuju_native" />
+
+    <LinkerArg Include="-framework CoreFoundation" />
+    <LinkerArg Include="-framework CoreGraphics" />
+    <LinkerArg Include="-framework CoreText" />
+    <LinkerArg Include="-framework Foundation" />
+    <LinkerArg Include="-framework Metal" />
+    <LinkerArg Include="-framework QuartzCore" />
+    <LinkerArg Include="-framework ImageIO" />
+    <LinkerArg Include="-framework UIKit" />
+    <LinkerArg Include="-Wl,-dead_strip_dylibs" />
+  </ItemGroup>
+
+  <Import Project="$(MSBuildThisFileDirectory)../../Fuju/build/Fuju.targets" Condition="'$(_FujuRepositoryBuild)' == 'true' and '$(_FujuCoreTargetsImported)' != 'true'" />
+
+</Project>
