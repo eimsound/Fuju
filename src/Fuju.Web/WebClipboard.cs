@@ -4,7 +4,7 @@ using Fuju.Web.Interop;
 namespace Fuju.Web;
 
 /// <summary>
-/// The page's clipboard for text.
+/// The page's clipboard for text, and HTML beside it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,6 +18,11 @@ namespace Fuju.Web;
 /// works only from the handler of a key press: the key keeps its default action, the browser's own paste follows
 /// in the same task, and its <c>paste</c> event carries the clipboard's text. <see cref="GetTextAsync"/> called
 /// at any other time returns <see langword="null"/> there.
+/// </para>
+/// <para>
+/// Content with <c>text/html</c> is written as one clipboard item of <c>text/plain</c> and <c>text/html</c>
+/// (<c>navigator.clipboard.write</c>); over plain HTTP the copy event carries both. Browsers refuse most other types,
+/// so content's other formats are not written.
 /// </para>
 /// </remarks>
 internal sealed unsafe class WebClipboard : IClipboard
@@ -61,6 +66,26 @@ internal sealed unsafe class WebClipboard : IClipboard
         int result;
         fixed (char* chars = text)
             result = Browser.fuju_web_clipboard_write(request, chars, text.Length);
+        if (result != 0)
+            return ValueTask.FromResult(result > 0);
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _writes.Add(request, completion);
+        return new ValueTask<bool>(completion.Task);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetContentAsync(ClipboardContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        string? html = content.Get("text/html");
+        if (html is null)
+            return SetTextAsync(content.Text); // Browsers write no other type but text/plain and text/html.
+        string text = content.Text;
+        int request = ++_nextRequest;
+        int result;
+        fixed (char* chars = text)
+        fixed (char* markup = html)
+            result = Browser.fuju_web_clipboard_write_html(request, chars, text.Length, markup, html.Length);
         if (result != 0)
             return ValueTask.FromResult(result > 0);
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

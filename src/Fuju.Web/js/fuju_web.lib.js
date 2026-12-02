@@ -22,6 +22,7 @@ addToLibrary({
     channel: null,
     pendingRead: -1,
     pendingCopy: null,
+    pendingCopyHtml: null,
     keyDispatching: false,
     keyKeepsDefault: false,
     host: null,
@@ -435,6 +436,23 @@ addToLibrary({
       if (status === 1 && !FujuWeb.writeStrings(text)) status = 0;
       FujuWeb.deliver(() => FujuWeb.call(FujuWeb.CLIPBOARD, request, status, status === 1 ? text.length : 0));
     },
+
+    // Without the asynchronous clipboard (plain HTTP): a copy command, allowed while handling user input, raises a
+    // copy event whose handler puts the text, and the HTML if there is any, on the clipboard.
+    copyCommand(value, html) {
+      FujuWeb.pendingCopy = value;
+      FujuWeb.pendingCopyHtml = html;
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (_) {
+        ok = false;
+      } finally {
+        FujuWeb.pendingCopy = null;
+        FujuWeb.pendingCopyHtml = null;
+      }
+      return ok ? 1 : -1;
+    },
   },
 
   fuju_web_init__deps: ['$FujuWeb'],
@@ -471,6 +489,7 @@ addToLibrary({
     FujuWeb.onCopy = (e) => {
       if (FujuWeb.pendingCopy === null) return;
       e.clipboardData.setData('text/plain', FujuWeb.pendingCopy);
+      if (FujuWeb.pendingCopyHtml !== null) e.clipboardData.setData('text/html', FujuWeb.pendingCopyHtml);
       e.preventDefault();
     };
     let flags = 0;
@@ -638,18 +657,27 @@ addToLibrary({
       navigator.clipboard.writeText(value).then(() => FujuWeb.clipboardResult(request, 2, ''), () => FujuWeb.clipboardResult(request, 0, ''));
       return 0;
     }
-    // No asynchronous clipboard (plain HTTP): a copy command, allowed while handling user input, raises a
-    // copy event whose handler puts the text on the clipboard.
-    FujuWeb.pendingCopy = value;
-    let ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch (_) {
-      ok = false;
-    } finally {
-      FujuWeb.pendingCopy = null;
+    return FujuWeb.copyCommand(value, null);
+  },
+
+  // As fuju_web_clipboard_write, with HTML beside the text: one clipboard item of text/plain and text/html.
+  fuju_web_clipboard_write_html__deps: ['$FujuWeb'],
+  fuju_web_clipboard_write_html: (request, text, length, html, htmlLength) => {
+    const value = FujuWeb.text(text, length);
+    const markup = FujuWeb.text(html, htmlLength);
+    if (navigator.clipboard && navigator.clipboard.write && globalThis.ClipboardItem) {
+      const item = new ClipboardItem({
+        'text/plain': new Blob([value], { type: 'text/plain' }),
+        'text/html': new Blob([markup], { type: 'text/html' }),
+      });
+      navigator.clipboard.write([item]).then(() => FujuWeb.clipboardResult(request, 2, ''), () => FujuWeb.clipboardResult(request, 0, ''));
+      return 0;
     }
-    return ok ? 1 : -1;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(() => FujuWeb.clipboardResult(request, 2, ''), () => FujuWeb.clipboardResult(request, 0, ''));
+      return 0;
+    }
+    return FujuWeb.copyCommand(value, markup);
   },
 
   // Returns 0 when the result will arrive through the clipboard callback, -1 when the clipboard cannot be

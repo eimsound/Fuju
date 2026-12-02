@@ -84,6 +84,10 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern int fuju_web_clipboard_write(int request, char* text, int length);
 
+    /// <summary>Writes text and HTML to the clipboard; returns as <see cref="fuju_web_clipboard_write"/> does.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_clipboard_write_html(int request, char* text, int length, char* html, int htmlLength);
+
     /// <summary>Reads the clipboard: 0 the result arrives through the clipboard callback, -1 not possible now.</summary>
     [DllImport(Libraries.Browser)]
     public static extern int fuju_web_clipboard_read(int request);
