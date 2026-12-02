@@ -75,6 +75,13 @@ public sealed partial class WindowHost
     }
 
     /// <inheritdoc/>
+    public void OnSafeAreaChanged()
+    {
+        if (!_closed)
+            _extensions?.OnSafeAreaChanged();
+    }
+
+    /// <inheritdoc/>
     /// <remarks>
     /// From the node under the point upwards: the first node marked with <c>.WindowDrag()</c> or <c>.WindowButton(...)</c>
     /// decides, unless a node below it reacts to the pointer or takes text, which keeps the point ordinary content.

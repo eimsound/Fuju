@@ -177,6 +177,8 @@ public sealed partial class AppWindow : Observable
         public abstract void OnThemeChanged();
 
         public abstract void OnDirectionChanged();
+
+        public abstract void OnSafeAreaChanged();
     }
 
     private sealed class Bound(AppWindow control) : ControlBinding
@@ -202,6 +204,8 @@ public sealed partial class AppWindow : Observable
         public override void OnThemeChanged() => control.OnThemeChanged();
 
         public override void OnDirectionChanged() => control.OnDirectionChanged();
+
+        public override void OnSafeAreaChanged() => control.OnSafeAreaChanged();
     }
 
     /// <summary>Applies what was set before the window opened to the options it opens with.</summary>
@@ -236,6 +240,7 @@ public sealed partial class AppWindow : Observable
         OnThemeChanged();
         OnDirectionChanged();
         UpdateTitleBar(window); // A window given its control is attached before its host holds the platform window.
+        UpdateSafeArea(window);
     }
 
     /// <summary>The platform reported a change: the value is taken without being applied back.</summary>

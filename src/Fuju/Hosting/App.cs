@@ -232,6 +232,36 @@ public abstract partial class App
         System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception).Throw();
 
     /// <summary>
+    /// Starts an application session on a platform without entering a blocking event loop, for hosts whose lifecycle
+    /// is driven by the operating system (Android <c>Activity</c>, iOS <c>UIScene</c>, the browser). Call
+    /// <see cref="AppSession.OpenMainWindow"/> once the platform is ready to create surfaces, and dispose the returned
+    /// session when the host ends.
+    /// </summary>
+    /// <param name="app">The application.</param>
+    /// <param name="platform">The platform, supplied by a platform assembly.</param>
+    /// <returns>The active session; dispose it to tear down open windows and uninstall the UI dispatcher.</returns>
+    public static AppSession Start(App app, IPlatform platform)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(platform);
+
+        if (s_session is not null)
+            throw new InvalidOperationException("An application is already running.");
+        var session = new Session(app, platform);
+        try
+        {
+            session.Start();
+        }
+        catch
+        {
+            session.Stop();
+            throw;
+        }
+
+        return new AppSession(session);
+    }
+
+    /// <summary>
     /// Runs an application on a platform: opens its main window once the platform is ready and returns
     /// when the event loop ends, which happens when the last window closes (unless a shown
     /// <see cref="TrayIcon"/> has <see cref="TrayIcon.KeepsApplicationRunning"/>) or when the platform is told to
@@ -249,27 +279,13 @@ public abstract partial class App
     /// <returns>The process exit code: what <see cref="Quit"/> was given, else zero.</returns>
     public static int Run(App app, IPlatform platform)
     {
-        ArgumentNullException.ThrowIfNull(app);
-        ArgumentNullException.ThrowIfNull(platform);
-
-        if (s_session is not null)
-            throw new InvalidOperationException("An application is already running.");
-        var session = new Session(app, platform);
-        session.Start();
-        try
-        {
-            platform.Run(session.OnReady);
-        }
-        finally
-        {
-            session.Stop();
-        }
-
+        using AppSession session = Start(app, platform);
+        platform.Run(session.OpenMainWindow);
         return session.ExitCode;
     }
 
     /// <summary>One run of an application: its open windows and the hooks it installs.</summary>
-    private sealed partial class Session(App app, IPlatform platform)
+    internal sealed partial class Session(App app, IPlatform platform)
     {
         public App App => app;
 
@@ -277,6 +293,7 @@ public abstract partial class App
 
         private readonly List<WindowHost> _windows = [];
         private bool _opened; // The main window has opened: from then on, the last window to close ends the application.
+        private bool _mainWindowOpened;
         private UIDispatcher? _dispatcher;
         private Action<Exception>? _previousErrorHandler;
         private int _previousOwner;
@@ -302,9 +319,13 @@ public abstract partial class App
         }
 
         private bool _stopping;
+        private bool _stopped;
 
         public void Stop()
         {
+            if (_stopped)
+                return;
+            _stopped = true;
             _stopping = true;
             // The loop can end with windows open (Quit, or Cmd+Q on macOS). Closing them tears their
             // trees down and releases their platform windows, so nothing outlives Run.
@@ -325,7 +346,8 @@ public abstract partial class App
             _dispatcher?.Uninstall();
             _dispatcher = null;
             StopObservingQuit();
-            s_session = null;
+            if (ReferenceEquals(s_session, this))
+                s_session = null;
             AsyncErrors.Handler = _previousErrorHandler;
             if (ThreadAccess.IsChecked)
                 ThreadAccess.Restore(_previousOwner);
@@ -333,6 +355,9 @@ public abstract partial class App
 
         public void OnReady()
         {
+            if (_mainWindowOpened || _stopping)
+                return;
+            _mainWindowOpened = true;
             WindowHost host = OpenMain();
             _opened = true;
             ObserveReopenFromStart();

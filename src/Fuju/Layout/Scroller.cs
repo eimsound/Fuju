@@ -104,6 +104,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     private Track _track;
     private Vector4 _applied;
     private WheelGlide _wheel;
+    private TouchFling _fling;
     private byte _edges; // The edges the glide ends at, which it lands on exactly: bit 0 start x, 1 end x, 2 top, 3 bottom.
     private int _clockSlot = -1;
     private AnimationClock? _clock;
@@ -120,6 +121,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
             VerticalBar = new ScrollBar(this, vertical: true);
         if ((axes & ScrollAxes.Horizontal) != 0)
             HorizontalBar = new ScrollBar(this, vertical: false);
+        TouchScroll.Install();
     }
 
     /// <summary>The axes the container scrolls along.</summary>
@@ -252,7 +254,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     public static Easing SmoothScrollEasing => Easing.CubicBezier(0.33f, 1f, 0.68f, 1f);
 
     /// <summary>Whether an animated scroll is in progress.</summary>
-    public bool IsScrollAnimating => _track.Active || _wheel.Active;
+    public bool IsScrollAnimating => _track.Active || _wheel.Active || _fling.Active;
 
     /// <summary>
     /// Scrolls so that a descendant is visible, aligned as asked. If layout is pending, it happens after
@@ -334,6 +336,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
         }
 
         _wheel.Stop();
+        _fling.Stop();
         // Retarget from the current position: the distance left plus the new amount, from where the glide is now.
         Vector4 target = Remaining + new Vector4(dx, dy, 0, 0);
         _applied = Vector4.Zero;
@@ -356,6 +359,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
             return;
         }
 
+        _fling.Stop();
         if (_track.Active)
         {
             _track.Stop();
@@ -396,6 +400,10 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
         {
             running = _wheel.Advance(now, reduceMotion, out step);
         }
+        else if (_fling.Active)
+        {
+            running = _fling.Advance(now, reduceMotion, out step);
+        }
         else
         {
             running = _track.Advance(now, reduceMotion);
@@ -412,6 +420,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
             {
                 _track.Stop();
                 _wheel.Stop();
+                _fling.Stop();
                 LandOnEdges();
                 return false; // At the edge: nothing more to glide.
             }
@@ -443,10 +452,11 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     private protected void StopAnimation()
     {
         _edges = 0;
-        if (!_track.Active && !_wheel.Active)
+        if (!_track.Active && !_wheel.Active && !_fling.Active)
             return;
         _track.Stop();
         _wheel.Stop();
+        _fling.Stop();
         _clock?.Remove(this);
     }
 
@@ -897,6 +907,123 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
         StopAnimation();
         if (dx != 0 || dy != 0)
             ScrollByCore(dx, dy);
+    }
+
+    private void AdjustTouchDelta(ref float dx, ref float dy)
+    {
+        if ((_axes & ScrollAxes.Horizontal) == 0)
+            dx = 0;
+        if ((_axes & ScrollAxes.Vertical) == 0)
+            dy = 0;
+        if (IsRightToLeft)
+            dx = -dx;
+    }
+
+    internal bool CanScrollTouch(float scrollDx, float scrollDy, bool requirePrimaryAxis)
+    {
+        float rawDx = scrollDx;
+        float rawDy = scrollDy;
+        AdjustTouchDelta(ref scrollDx, ref scrollDy);
+        if (requirePrimaryAxis && (_axes & ScrollAxes.Both) != ScrollAxes.Both)
+        {
+            bool horizontalOnly = (_axes & ScrollAxes.Horizontal) != 0;
+            if (horizontalOnly ? MathF.Abs(rawDx) < MathF.Abs(rawDy) : MathF.Abs(rawDy) < MathF.Abs(rawDx))
+                return false;
+        }
+
+        return CanMove(scrollDx, scrollDy);
+    }
+
+    internal void ApplyTouchDrag(float scrollDx, float scrollDy)
+    {
+        AdjustTouchDelta(ref scrollDx, ref scrollDy);
+        Apply(scrollDx, scrollDy);
+    }
+
+    internal void StartTouchFling(float velocityX, float velocityY)
+    {
+        AdjustTouchDelta(ref velocityX, ref velocityY);
+        if (velocityX != 0 && !CanScroll(vertical: false, velocityX > 0))
+            velocityX = 0;
+        if (velocityY != 0 && !CanScroll(vertical: true, velocityY > 0))
+            velocityY = 0;
+        if (velocityX == 0 && velocityY == 0)
+            return;
+        AnimationClock? clock = Host is { IsShowing: true } host ? host.Clock : null;
+        if (clock is null || clock.ReducesMotion)
+            return;
+        StopAnimation();
+        _fling.Start(velocityX, velocityY, clock.Now.Ticks);
+        if (!_fling.Active)
+            return;
+        _clock = clock;
+        clock.Add(this);
+    }
+
+    internal void StopTouchAnimation() => StopAnimation();
+
+    /// <summary>Exponential deceleration inertial fling after a touch drag lifts. Zero allocations.</summary>
+    private struct TouchFling
+    {
+        private const float Deceleration = 4.2f;
+        private const float StopSpeed = 10f;
+
+        public bool Active;
+        private Vector2 _velocity;
+        private Vector2 _total;
+        private Vector2 _applied;
+        private long _startTicks;
+
+        public void Start(float vx, float vy, long nowTicks)
+        {
+            float speedSq = (vx * vx) + (vy * vy);
+            if (speedSq < StopSpeed * StopSpeed)
+            {
+                Stop();
+                return;
+            }
+
+            Active = true;
+            _velocity = new Vector2(vx, vy);
+            _total = _velocity / Deceleration;
+            _applied = Vector2.Zero;
+            _startTicks = nowTicks;
+        }
+
+        public bool Advance(TimeSpan now, bool reduceMotion, out Vector2 delta)
+        {
+            if (!Active || reduceMotion)
+            {
+                Stop();
+                delta = Vector2.Zero;
+                return false;
+            }
+
+            double elapsed = (now.Ticks - _startTicks) / (double)TimeSpan.TicksPerSecond;
+            if (elapsed <= 0)
+            {
+                delta = Vector2.Zero;
+                return true;
+            }
+
+            float decay = MathF.Exp(-Deceleration * (float)elapsed);
+            bool done = (_velocity.LengthSquared() * decay * decay) <= StopSpeed * StopSpeed;
+            Vector2 next = _total * (1f - decay);
+            delta = next - _applied;
+            _applied = next;
+            if (done)
+                Stop();
+            return !done;
+        }
+
+        public void Stop()
+        {
+            Active = false;
+            _velocity = Vector2.Zero;
+            _total = Vector2.Zero;
+            _applied = Vector2.Zero;
+            _startTicks = 0;
+        }
     }
 
     /// <summary>Forgets a latched gesture; for tests.</summary>

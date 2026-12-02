@@ -72,6 +72,9 @@ internal abstract class ContextRouting
 
     /// <summary>A key press nothing on the focused node's path handled. Returns whether it asked for a context menu that a node showed.</summary>
     public abstract bool OnKey(WindowHost host, in KeyEvent keyEvent, Node? focused);
+
+    /// <summary>Cancels any pending touch-hold timer on <paramref name="host"/> when another gesture takes over the touch.</summary>
+    public abstract void CancelHold(WindowHost host);
 }
 
 /// <summary>The one implementation of <see cref="ContextRouting"/>.</summary>
@@ -151,6 +154,8 @@ internal sealed class ContextRequests : ContextRouting
         bool shiftF10 = keyEvent.Key.Named == NamedKey.F10 && modifiers == KeyModifiers.Shift;
         return (menuKey || shiftF10) && Raise(host, focused, ContextRequestSource.Keyboard, null);
     }
+
+    public override void CancelHold(WindowHost host) => HostState.Find(host)?.CancelHold();
 
     /// <summary>Sends a request from a node up to the root; returns whether a handler took it.</summary>
     internal static bool Raise(WindowHost host, Node? target, ContextRequestSource source, Point? position)

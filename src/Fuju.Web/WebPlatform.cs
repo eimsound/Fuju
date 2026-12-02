@@ -77,7 +77,6 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
     private bool _disposed;
     private int _nextWindowId;
     private int _nextCanvasId;
-    private Action? _deferredReady;
     private Action? _appearanceChanged;
     private ExceptionDispatchInfo? _error;
 
@@ -120,13 +119,8 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
         try
         {
             await platform.StartAsync().ConfigureAwait(false);
-
-            // App.Run cannot keep its stack frame while the browser's event loop runs, so with the current core
-            // Run records onReady and returns at once, App.Run ends its session, and the window opens afterwards
-            // on the platform's own loop. The core needs App.RunAsync to keep the session (dispatcher, error
-            // handler, Hot Reload hooks) for the life of the application; see the assembly's documentation.
-            App.Run(app, platform);
-            platform.RunDeferredReady();
+            using AppSession session = App.Start(app, platform);
+            session.OpenMainWindow();
             return await platform.WhenEnded.ConfigureAwait(false);
         }
         catch (Exception e)
@@ -338,9 +332,9 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
 
     /// <inheritdoc />
     /// <remarks>
-    /// The browser's event loop cannot be entered from here: this method records <paramref name="onReady"/> and
-    /// returns. <see cref="RunAsync(App)"/> calls it once <c>App.Run</c> has returned; <see cref="RunAsync(Action)"/>
-    /// is the form a core that awaits the loop will use.
+    /// The browser's event loop cannot be entered from here: this method calls <paramref name="onReady"/> without
+    /// blocking and returns at once. Use <see cref="RunAsync(App)"/> or <see cref="RunAsync(Action)"/> for the
+    /// browser's asynchronous lifetime.
     /// </remarks>
     public void Run(Action onReady)
     {
@@ -348,7 +342,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_started)
             throw new InvalidOperationException("Await WebPlatform.StartAsync before running.");
-        _deferredReady = onReady;
+        Guard(onReady);
     }
 
     /// <summary>
@@ -485,14 +479,6 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IDisposable
         _windows.Values.CopyTo(open, 0);
         foreach (WebWindow window in open)
             window.CloseFromPlatform();
-    }
-
-    private void RunDeferredReady()
-    {
-        Action? ready = _deferredReady;
-        _deferredReady = null;
-        if (ready is not null)
-            Guard(ready);
     }
 
     private void Guard(Action action)

@@ -462,4 +462,31 @@ public sealed class AppWindowTests
         Assert.AreEqual("Second", ui.Host.Title);
         Assert.AreEqual("Second", ui.Window.Title);
     }
+
+    [TestMethod]
+    public void SafeAreaAndKeyboardInsetsAreTrackedAndMirrorInRightToLeftLayout()
+    {
+        Insets safeArea = default;
+        Insets keyboard = default;
+        using var ui = UITest.Mount(() => Stack().Width(10).Height(10).Opacity(() =>
+        {
+            safeArea = AppWindow.Current.SafeAreaInsets;
+            keyboard = AppWindow.Current.KeyboardInsets;
+            return 1;
+        }));
+
+        Assert.AreEqual(default, safeArea);
+        Assert.AreEqual(default, keyboard);
+
+        ui.Window.SetSafeAreaInsets(new Edges(12, 44, 20, 34));
+        ui.Window.SetKeyboardInsets(new Edges(0, 0, 0, 320));
+        ui.RunUntilIdle();
+        Assert.AreEqual(new Insets(12, 44, 20, 34), safeArea);
+        Assert.AreEqual(new Insets(0, 0, 0, 320), keyboard);
+
+        ui.Host.AppWindow.Direction = LayoutDirection.RightToLeft;
+        ui.RunUntilIdle();
+        Assert.AreEqual(new Insets(20, 44, 12, 34), safeArea);
+        Assert.AreEqual(new Insets(0, 0, 0, 320), keyboard);
+    }
 }

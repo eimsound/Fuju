@@ -974,6 +974,8 @@ internal sealed class ResizeGrip : Node, IPointerTracker
 
     public bool TracksPointer => IsEffectivelyEnabled; // A disabled table does not resize.
 
+    public bool PreventsTouchScroll => true;
+
     public void PointerPressed(Point position)
     {
     }

@@ -532,6 +532,14 @@ public interface IWindowEvents
     void OnMaterialSupportChanged()
     {
     }
+
+    /// <summary>
+    /// The window's safe-area or on-screen keyboard insets (<see cref="IPlatformWindow.SafeAreaInsets"/>,
+    /// <see cref="IPlatformWindow.KeyboardInsets"/>) changed.
+    /// </summary>
+    void OnSafeAreaChanged()
+    {
+    }
 }
 
 /// <summary>A native window and the surface inside it.</summary>
@@ -796,6 +804,18 @@ public interface IPlatformWindow : IDisposable
     /// draws every control or the system draws the title bar.
     /// </summary>
     Rect SystemTitleBarControls => default;
+
+    /// <summary>
+    /// The area along each physical edge of the window obscured by system bars, display cutouts or rounded corners,
+    /// in logical pixels. Changes are reported through <see cref="IWindowEvents.OnSafeAreaChanged"/>.
+    /// </summary>
+    Edges SafeAreaInsets => default;
+
+    /// <summary>
+    /// The area along each physical edge of the window currently covered by an on-screen keyboard, in logical pixels.
+    /// Changes are reported through <see cref="IWindowEvents.OnSafeAreaChanged"/>.
+    /// </summary>
+    Edges KeyboardInsets => default;
 }
 
 /// <summary>The operating system as the core sees it.</summary>

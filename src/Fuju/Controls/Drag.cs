@@ -89,6 +89,8 @@ internal sealed class DragBehaviour(Node node, Action<DragEventArgs> handler, fl
     private float Threshold => SystemMultiple > 0 && node.Host?.Window is Platform.IPlatformDragDrop platform
         ? platform.DragThreshold * SystemMultiple : threshold;
 
+    bool IPointerTracker.PreventsTouchScroll => true;
+
     void IPointerTracker.PointerPressed(Point position)
     {
         _pressed = true;

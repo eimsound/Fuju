@@ -595,6 +595,8 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
 
     bool IPointerTracker.TracksPointer => IsEffectivelyEnabled;
 
+    bool IPointerTracker.PreventsTouchScroll => true;
+
     void IPointerTracker.PointerPressed(Point position)
     {
         sbyte arrow = HitArrow(position);
@@ -698,6 +700,8 @@ public sealed class ScrollBarThumb : Node, IPointerTracker
 
     /// <summary>Whether the thumb is being dragged. Tracked.</summary>
     public bool IsDragging => Get(ref _dragging);
+
+    bool IPointerTracker.PreventsTouchScroll => true;
 
     void IPointerTracker.PointerPressed(Point position)
     {

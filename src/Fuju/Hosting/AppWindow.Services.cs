@@ -12,6 +12,8 @@ public sealed partial class AppWindow
     private byte _direction; // A LayoutDirection; see _state.
     private bool _hasDirection;
     private Insets _titleBarInsets;
+    private Insets _safeAreaInsets;
+    private Insets _keyboardInsets;
     private bool _systemDrawsButtons = true;
     private Point _windowButtonsOffset;
 
@@ -205,6 +207,18 @@ public sealed partial class AppWindow
     public Insets TitleBarInsets => Get(ref _titleBarInsets);
 
     /// <summary>
+    /// The area along each edge of the window obscured by system bars, display cutouts or rounded corners, in logical
+    /// pixels, resolved for the window's <see cref="Direction"/>; tracked.
+    /// </summary>
+    public Insets SafeAreaInsets => Get(ref _safeAreaInsets);
+
+    /// <summary>
+    /// The area along each edge of the window currently covered by an on-screen keyboard, in logical pixels, resolved
+    /// for the window's <see cref="Direction"/>; tracked.
+    /// </summary>
+    public Insets KeyboardInsets => Get(ref _keyboardInsets);
+
+    /// <summary>
     /// Whether the system draws the window's buttons (close, minimise, maximise): always with the system's title bar, and
     /// with a custom one where the system keeps its own (macOS). Where it is <see langword="false"/>, a custom title bar
     /// draws them itself with <c>.WindowButton(...)</c>. Tracked.
@@ -224,7 +238,23 @@ public sealed partial class AppWindow
         {
             Set(ref _direction, (byte)host.Direction);
             UpdateTitleBar();
+            UpdateSafeArea();
         }
+    }
+
+    private void OnSafeAreaChanged() => UpdateSafeArea();
+
+    private static Insets ResolveInsets(Edges edges, bool rightToLeft) => rightToLeft
+        ? new Insets(edges.Right, edges.Top, edges.Left, edges.Bottom)
+        : new Insets(edges.Left, edges.Top, edges.Right, edges.Bottom);
+
+    private void UpdateSafeArea(IPlatformWindow? opening = null)
+    {
+        if (_host is not { } host || (host.PlatformWindow ?? opening) is not { } window)
+            return;
+        bool rtl = host.Direction == LayoutDirection.RightToLeft;
+        Set(ref _safeAreaInsets, ResolveInsets(window.SafeAreaInsets, rtl));
+        Set(ref _keyboardInsets, ResolveInsets(window.KeyboardInsets, rtl));
     }
 
     /// <summary>

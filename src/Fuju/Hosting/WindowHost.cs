@@ -84,6 +84,8 @@ public sealed partial class WindowHost : IWindowEvents
 
     private Node? _hovered;
     private Node? _captured;
+    private uint _capturedPointerId;
+    private byte _capturedPointerType; // Stored as byte of PointerType to avoid enum equality helpers (FUJU0204).
     private IPointerTracker? _tracker; // What follows the pointer during the current press, if anything.
     private Node? _trackerNode; // The node it belongs to.
     private ScrollBar? _pointerBar; // The scroll bar the pointer rests on, if any.
@@ -570,28 +572,44 @@ public sealed partial class WindowHost : IWindowEvents
             return;
         if (ContextRouting.Installed is { } context && context.OnPointer(this, pointerEvent))
             return;
+        if (TouchScrollRouting.Installed is { } touchScroll && touchScroll.OnPointer(this, pointerEvent))
+            return;
 
+        bool isTouch = pointerEvent.PointerType == PointerType.Touch;
         switch (pointerEvent.Kind)
         {
             case PointerEventKind.Move:
             {
                 Node? hit = HitTest(pointerEvent.Position);
-                UpdateHover(hit);
-                if (_captured is not null)
+                if (!isTouch)
+                    UpdateHover(hit);
+                if (_captured is not null && IsCapturedPointer(pointerEvent))
+                {
                     UpdatePressed(hit);
-                TrackerMoved(pointerEvent.Position);
-                UpdateScrollIndicators(hit);
+                    TrackerMoved(pointerEvent.Position);
+                }
+                else if (_captured is null && !isTouch)
+                {
+                    TrackerMoved(pointerEvent.Position);
+                }
+
+                if (!isTouch)
+                    UpdateScrollIndicators(hit);
                 break;
             }
 
             case PointerEventKind.Down when pointerEvent.Button == PointerButton.Primary:
             {
+                if (_captured is not null && isTouch)
+                    break; // Ignore secondary touch contacts while a pointer already holds capture.
                 Node? hit = HitTest(pointerEvent.Position);
-                UpdateHover(hit);
+                UpdateHover(isTouch ? null : hit);
                 bool pressed = false;
                 if (_captured is null && hit is not null)
                 {
                     _captured = hit;
+                    _capturedPointerId = pointerEvent.PointerId;
+                    _capturedPointerType = (byte)pointerEvent.PointerType;
                     UpdatePressed(hit);
                     pressed = true;
                     _pressModifiers = pointerEvent.Modifiers;
@@ -611,6 +629,8 @@ public sealed partial class WindowHost : IWindowEvents
 
             case PointerEventKind.Up when pointerEvent.Button == PointerButton.Primary:
             {
+                if (_captured is not null && !IsCapturedPointer(pointerEvent))
+                    break;
                 Node? hit = HitTest(pointerEvent.Position);
                 Node? clicked = null;
                 if (_captured is not null)
@@ -618,6 +638,8 @@ public sealed partial class WindowHost : IWindowEvents
                     clicked = FindClick(_captured, hit);
                     UpdatePressed(null);
                     _captured = null;
+                    _capturedPointerId = 0;
+                    _capturedPointerType = 0;
                 }
 
                 IPointerTracker? released = _tracker;
@@ -626,7 +648,16 @@ public sealed partial class WindowHost : IWindowEvents
                 _trackerNode = null;
                 if (released is not null && TrackerReleased(released, releasedNode!, pointerEvent.Position))
                     clicked = null; // The press became a drag.
-                UpdateHover(hit);
+                if (isTouch)
+                {
+                    UpdateHover(null);
+                    UpdateScrollIndicators(null);
+                }
+                else
+                {
+                    UpdateHover(hit);
+                }
+
                 try
                 {
                     if (clicked?.InteractionState?.Click is { } click)
@@ -648,8 +679,16 @@ public sealed partial class WindowHost : IWindowEvents
                 break;
 
             case PointerEventKind.Cancel:
+                if (_captured is not null && _capturedPointerType == (byte)PointerType.Touch &&
+                    pointerEvent.PointerId != 0 && pointerEvent.PointerId != _capturedPointerId)
+                {
+                    break;
+                }
+
                 UpdatePressed(null);
                 _captured = null;
+                _capturedPointerId = 0;
+                _capturedPointerType = 0;
                 _pressModifiers = KeyModifiers.None;
                 _pressClickCount = 0;
                 CancelTracker();
@@ -657,9 +696,13 @@ public sealed partial class WindowHost : IWindowEvents
                 break;
         }
 
-        if (!_closed)
+        if (!_closed && !isTouch)
             Input.UpdateCursor(PointerTarget);
     }
+
+    private bool IsCapturedPointer(in PointerEvent pointerEvent) =>
+        _capturedPointerType == (byte)pointerEvent.PointerType &&
+        (pointerEvent.PointerType != PointerType.Touch || pointerEvent.PointerId == _capturedPointerId);
 
     /// <inheritdoc/>
     public bool OnKey(in KeyEvent keyEvent)
@@ -782,6 +825,8 @@ public sealed partial class WindowHost : IWindowEvents
         Node? root = _root;
         _root = null;
         _hovered = _captured = null;
+        _capturedPointerId = 0;
+        _capturedPointerType = 0;
         _tracker = null;
         _trackerNode = null;
         _pointerBar = null;
@@ -1113,6 +1158,8 @@ public sealed partial class WindowHost : IWindowEvents
             return;
         UpdatePressed(null);
         _captured = null;
+        _capturedPointerId = 0;
+        _capturedPointerType = 0;
         _pressModifiers = KeyModifiers.None;
         _pressClickCount = 0;
         CancelTracker();

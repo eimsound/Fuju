@@ -14,6 +14,9 @@ internal interface IPointerTracker
     /// <summary>Whether the node follows the pointer now; one that does not is passed over by <see cref="PointerTracking.Find"/>.</summary>
     bool TracksPointer => true;
 
+    /// <summary>Whether a press on this tracker claims touch drags instead of letting an outer <see cref="Scroller"/> pan.</summary>
+    bool PreventsTouchScroll => false;
+
     /// <summary>The primary button went down over the node.</summary>
     void PointerPressed(Point position);
 

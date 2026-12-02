@@ -2,6 +2,45 @@ using Fuju.Platform;
 
 namespace Fuju;
 
+/// <summary>
+/// A running application session started by <see cref="App.Start"/>, for platforms whose event loop is owned by
+/// the host rather than entered through <see cref="App.Run"/>. Disposing it tears down any open windows and
+/// restores process-wide state.
+/// </summary>
+public sealed class AppSession : IDisposable
+{
+    private readonly App.Session _session;
+    private bool _disposed;
+
+    internal AppSession(App.Session session)
+    {
+        _session = session;
+    }
+
+    /// <summary>The exit code passed to <see cref="App.Quit"/>, or zero.</summary>
+    public int ExitCode => _session.ExitCode;
+
+    /// <summary>
+    /// Opens the application's main window from <see cref="App.MainWindow"/> and calls <see cref="App.OnStarted"/>
+    /// once the platform is ready. Calling it again after the main window has opened does nothing.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
+    public void OpenMainWindow()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _session.OnReady();
+    }
+
+    /// <summary>Ends the session, tears down any open windows and restores process-wide state.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _session.Stop();
+    }
+}
+
 public abstract partial class App
 {
     private static Session? s_session; // One application runs at a time, on the UI thread.
@@ -138,7 +177,7 @@ public abstract partial class App
     /// </summary>
     internal static void OnWindowVisibilityChanged(WindowHost host, bool visible) => s_session?.OnVisibilityChanged(host, visible);
 
-    private sealed partial class Session
+    internal sealed partial class Session
     {
         private List<WindowHost>? _asking; // Open windows that ask before they close, in the order they opened.
         private QuitRoute? _quitRoute; // Set while the platform's quit requests come to Quit.

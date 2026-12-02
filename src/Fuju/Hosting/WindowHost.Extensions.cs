@@ -80,6 +80,11 @@ public abstract class WindowExtension
     {
     }
 
+    /// <summary>Called when the window's safe-area or on-screen keyboard insets change.</summary>
+    public virtual void OnSafeAreaChanged()
+    {
+    }
+
     /// <summary>Called when the window begins closing, before <see cref="WindowHost.IsClosed"/> becomes true.</summary>
     public virtual void OnClosing()
     {
@@ -265,6 +270,8 @@ public sealed partial class WindowHost
         public abstract void OnStateChanged(WindowState state);
 
         public abstract void OnDirectionChanged();
+
+        public abstract void OnSafeAreaChanged();
 
         public abstract void OnPlacementChanged();
 
@@ -515,6 +522,13 @@ public sealed partial class WindowHost
             Control?.OnDirectionChanged();
             for (int i = 0; i < _hookedCount; i++)
                 _hooked![i].OnDirectionChanged();
+        }
+
+        public override void OnSafeAreaChanged()
+        {
+            Control?.OnSafeAreaChanged();
+            for (int i = 0; i < _hookedCount; i++)
+                _hooked![i].OnSafeAreaChanged();
         }
 
         public override void OnPlacementChanged() => PopupRole?.OnPlacementChanged();

@@ -50,6 +50,30 @@ public partial class TestWindow : IPlatformWindow
     /// <inheritdoc/>
     public PixelSize PixelSize { get; private protected set; }
 
+    /// <inheritdoc/>
+    public Edges SafeAreaInsets { get; private set; }
+
+    /// <inheritdoc/>
+    public Edges KeyboardInsets { get; private set; }
+
+    /// <summary>Updates <see cref="SafeAreaInsets"/> and raises <see cref="IWindowEvents.OnSafeAreaChanged"/> when changed.</summary>
+    public void SetSafeAreaInsets(Edges insets)
+    {
+        if (SafeAreaInsets == insets)
+            return;
+        SafeAreaInsets = insets;
+        Events.OnSafeAreaChanged();
+    }
+
+    /// <summary>Updates <see cref="KeyboardInsets"/> and raises <see cref="IWindowEvents.OnSafeAreaChanged"/> when changed.</summary>
+    public void SetKeyboardInsets(Edges insets)
+    {
+        if (KeyboardInsets == insets)
+            return;
+        KeyboardInsets = insets;
+        Events.OnSafeAreaChanged();
+    }
+
     /// <summary>How far <see cref="Frame()"/> moves <see cref="Now"/>: one display refresh (<see cref="TestOptions.FrameInterval"/>).</summary>
     public TimeSpan FrameInterval { get; set; }
 
