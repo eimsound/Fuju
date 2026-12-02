@@ -16,7 +16,7 @@ runs:
         log="$RUNNER_TEMP/run-tests-$$.log"
         clean="$RUNNER_TEMP/run-tests-clean-$$.log"
         ${{ inputs.command }} 2>&1 | tee "$log"
-        tr -d '\r' < "$log" > "$clean"
+        tr -d '\r' < "$log" | sed "s/$(printf '\033')\[[0-9;]*m//g" > "$clean"
         if grep -Eq '^[[:space:]]*skipped:[[:space:]]*[1-9]|\[\+[0-9]+/x[0-9]+/\?[1-9]' "$clean" || ! grep -Eq '^[[:space:]]*skipped:[[:space:]]*0$' "$clean"; then
           echo "::error::Skipped tests are forbidden on CI"
           exit 1
