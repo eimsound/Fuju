@@ -967,17 +967,24 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         Node? current = node;
         while (current is not null)
         {
-            // Apply current's place in its parent: p' = pos + c + s·(p - c) + t, for the paint-time scale s around its centre c.
+            // Apply current's place in its parent: p' = pos + vs·(c + s·(p - c) + t), for paint-time and viewbox scales.
             Point position = current.Position;
             if (current.StyleDataOrNull is { Current.HasTransform: true } style)
             {
                 float s = style.Current.Scale;
                 float cx = current.Size.Width / 2, cy = current.Size.Height / 2;
-                float ox = position.X + cx - s * cx + style.Current.Translation.X;
-                float oy = position.Y + cy - s * cy + style.Current.Translation.Y;
+                float ox = cx - s * cx + style.Current.Translation.X;
+                float oy = cy - s * cy + style.Current.Translation.Y;
                 x = s * x + ox;
                 y = s * y + oy;
                 scale *= s;
+            }
+
+            if (ViewboxNode.ScalingParentOf(current, out float vs) is not null)
+            {
+                x = vs * x + position.X;
+                y = vs * y + position.Y;
+                scale *= vs;
             }
             else
             {

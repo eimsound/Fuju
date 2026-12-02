@@ -1042,7 +1042,7 @@ public abstract partial class Node : Observable
     /// Marks every node inside this one as needing paint, without marking ancestors: for use while this node
     /// paints, when its own flags have been handled and its descendants are about to be visited.
     /// </summary>
-    private void MarkDescendantsPaintDirty()
+    internal void MarkDescendantsPaintDirty()
     {
         for (int i = 0; i < _childCount; i++)
         {

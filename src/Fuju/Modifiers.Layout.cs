@@ -449,4 +449,42 @@ public static partial class Modifiers
         node.GridRowSpan = rows;
         return node;
     }
+
+    // ---- Viewbox ----
+
+    /// <summary>
+    /// Sets how a viewbox scales its child to the available space (<see cref="Fuju.Stretch.Uniform"/> by default;
+    /// <see cref="Fuju.Stretch.Fill"/> is not supported).
+    /// </summary>
+    [Modifier]
+    public static ViewboxNode Stretch(this ViewboxNode node, Stretch stretch)
+    {
+        node.StretchMode = stretch;
+        return node;
+    }
+
+    /// <summary>Sets whether a viewbox may scale up, down, or both (<see cref="Fuju.StretchDirection.Both"/> by default).</summary>
+    [Modifier]
+    public static ViewboxNode StretchDirection(this ViewboxNode node, StretchDirection direction)
+    {
+        node.StretchDirectionMode = direction;
+        return node;
+    }
+
+    /// <summary>Sets how a viewbox places its scaled child inside its content box, on both axes.</summary>
+    [Modifier]
+    public static ViewboxNode AlignItems(this ViewboxNode node, Align alignment)
+    {
+        node.HorizontalContentAlignment = alignment;
+        node.VerticalContentAlignment = alignment;
+        return node;
+    }
+
+    /// <summary>Sets how a viewbox places its scaled child inside its content box, per axis.</summary>
+    public static ViewboxNode AlignItems(this ViewboxNode node, Align horizontal, Align vertical)
+    {
+        node.HorizontalContentAlignment = horizontal;
+        node.VerticalContentAlignment = vertical;
+        return node;
+    }
 }

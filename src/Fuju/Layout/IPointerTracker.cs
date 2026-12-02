@@ -68,14 +68,9 @@ internal static class PointerTracking
     /// <summary>A point in logical window coordinates relative to a node's top-left corner, as of the last layout.</summary>
     public static Point ToLocal(Node node, Point window)
     {
-        float x = window.X;
-        float y = window.Y;
-        for (Node? n = node; n is not null; n = n.Parent)
-        {
-            x -= n.Position.X;
-            y -= n.Position.Y;
-        }
-
-        return new Point(x, y);
+        Point p = node.Parent is { } parent ? ToLocal(parent, window) : window;
+        if (ViewboxNode.ScalingParentOf(node, out float s) is not null)
+            return new Point((p.X - node.Position.X) / s, (p.Y - node.Position.Y) / s);
+        return new Point(p.X - node.Position.X, p.Y - node.Position.Y);
     }
 }

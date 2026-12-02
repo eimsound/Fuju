@@ -447,15 +447,7 @@ public sealed partial class UITest : IDisposable
     public static Rect BoundsOf(Node node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        float x = 0, y = 0;
-        for (Node? n = node; n is not null; n = n.Parent)
-        {
-            Rect bounds = n.Bounds;
-            x += bounds.X;
-            y += bounds.Y;
-        }
-
-        return new Rect(x, y, node.Bounds.Width, node.Bounds.Height);
+        return node.BoundsInWindow;
     }
 
     /// <summary>The centre of a node in logical window coordinates, as of the last layout.</summary>

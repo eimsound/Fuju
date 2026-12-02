@@ -126,4 +126,14 @@ public static partial class UI
             grid.Add(child);
         return grid;
     }
+
+    /// <summary>
+    /// A container that scales its single child uniformly to fit the space it is given, keeping its aspect ratio.
+    /// </summary>
+    /// <param name="child">The child to scale.</param>
+    public static ViewboxNode Viewbox(Node child)
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        return new(child);
+    }
 }

@@ -12,14 +12,24 @@ public abstract partial class Node
     {
         get
         {
+            float scale = 1f;
             float x = 0, y = 0;
             for (Node? n = this; n is not null; n = n.Parent)
             {
-                x += n.Position.X;
-                y += n.Position.Y;
+                if (ViewboxNode.ScalingParentOf(n, out float s) is not null)
+                {
+                    x = n.Position.X + (x * s);
+                    y = n.Position.Y + (y * s);
+                    scale *= s;
+                }
+                else
+                {
+                    x += n.Position.X;
+                    y += n.Position.Y;
+                }
             }
 
-            return new Rect(x, y, Size.Width, Size.Height);
+            return new Rect(x, y, Size.Width * scale, Size.Height * scale);
         }
     }
 }
