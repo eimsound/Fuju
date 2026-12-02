@@ -171,7 +171,9 @@ public sealed class EveryPageTests
     }
 
     /// <summary>Controls the generic click pass leaves alone: they quit or would wait for the system.</summary>
-    private static bool ResponsesAreSafe(string page, AccessibleElement element) => element.TestId is not ("caption-close" or "settings-quit"); // Quitting ends the application (UITest.Run tests it).
+    // Quitting ends the application (UITest.Run tests it); the Dock switch sets App.Current.ShowsInDock, and a mounted
+    // tree has no running application.
+    private static bool ResponsesAreSafe(string page, AccessibleElement element) => element.TestId is not ("caption-close" or "settings-quit" or "tray-icon-dock");
 
     [TestMethod]
     public void AFrameOfEveryPageInTheSteadyStateAllocatesNothing()
