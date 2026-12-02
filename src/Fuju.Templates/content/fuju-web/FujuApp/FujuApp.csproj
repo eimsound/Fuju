@@ -1,0 +1,33 @@
+<Project>
+
+  <!--
+    A Fuju browser (WebAssembly) application. Fuju.Sdk (its version is in global.json) selects Microsoft.NET.Sdk.WebAssembly
+    when RuntimeIdentifier starts with browser (set below before Sdk.props so plain dotnet build and dotnet publish work
+    without -r browser-wasm) and references Fuju, Fuju.Fluent, Fuju.Web and Fuju.Native.browser-wasm.
+
+      dotnet publish -c Release -p:FujuPackage=true   ready-to-deploy static site directory and .zip archive
+      dotnet test                                      run the component and window tests in FujuApp.Tests
+  -->
+
+  <PropertyGroup>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">browser-wasm</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <Import Project="Sdk.props" Sdk="Fuju.Sdk" />
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <Version>1.0.0</Version>
+    <FujuAppName>FujuApp</FujuAppName>
+    <FujuBundleIdentifier>com.example.fujuappbundle</FujuBundleIdentifier>
+  </PropertyGroup>
+
+  <Import Project="Sdk.targets" Sdk="Fuju.Sdk" />
+
+</Project>

@@ -51,4 +51,11 @@
     <Using Remove="Android.App;Android.Widget;Android.OS.Bundle;CoreGraphics;Foundation;UIKit" />
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(_FujuAppPlatform)' == 'browser'">
+    <OutputType Condition="'$(OutputType)' == 'WinExe'">Exe</OutputType>
+    <PublishAot>false</PublishAot>
+    <WasmBuildNative Condition="'$(WasmBuildNative)' == ''">true</WasmBuildNative>
+    <RunAOTCompilation Condition="'$(RunAOTCompilation)' == '' and '$(Configuration)' == 'Release'">true</RunAOTCompilation>
+  </PropertyGroup>
+
 </Project>

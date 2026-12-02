@@ -7,20 +7,27 @@
 
   <PropertyGroup>
     <UsingFujuSdk>true</UsingFujuSdk>
+    <_FujuIsBrowser Condition="'$(FujuPlatform)' == 'browser' or ('$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('browser')))">true</_FujuIsBrowser>
+    <RuntimeIdentifier Condition="'$(_FujuIsBrowser)' == 'true' and '$(RuntimeIdentifier)' == ''">browser-wasm</RuntimeIdentifier>
+    <_FujuSdkImportsWasm Condition="'$(UsingMicrosoftNETSdk)' != 'true' and '$(_FujuIsBrowser)' == 'true'">true</_FujuSdkImportsWasm>
+    <_FujuSdkImportsNet Condition="'$(UsingMicrosoftNETSdk)' != 'true' and '$(_FujuIsBrowser)' != 'true'">true</_FujuSdkImportsNet>
   </PropertyGroup>
 
-  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk.WebAssembly" Condition="'$(_FujuSdkImportsWasm)' == 'true'" />
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" Condition="'$(_FujuSdkImportsNet)' == 'true'" />
   <Import Project="Fuju.Sdk.Version.props" Condition="Exists('$(MSBuildThisFileDirectory)Fuju.Sdk.Version.props')" />
 
   <PropertyGroup>
     <TargetFramework Condition="'$(TargetFramework)' == '' and '$(TargetFrameworks)' == ''">net11.0</TargetFramework>
 
-    <!-- A windowed program: linked for the GUI subsystem on Windows, so it opens no console. Exe elsewhere. -->
+    <!-- A windowed program: linked for the GUI subsystem on Windows, so it opens no console. Exe on browser and elsewhere. -->
     <!-- Microsoft.NET.Sdk's props set Library; an application's project file can still set another. -->
-    <OutputType>WinExe</OutputType>
+    <OutputType Condition="'$(_FujuIsBrowser)' == 'true'">Exe</OutputType>
+    <OutputType Condition="'$(_FujuIsBrowser)' != 'true'">WinExe</OutputType>
 
-    <!-- Published as one Native AOT executable, trimmed; Fuju is built for it and checks it. How it is optimised
-         comes from the Fuju package (buildTransitive/Fuju.Publish.targets). -->
+    <!-- Published as one Native AOT executable, trimmed; Fuju is built for it and checks it. The browser uses
+         Microsoft.NET.Sdk.WebAssembly (PublishAot=false). How it is optimised comes from the Fuju package. -->
+    <PublishAot Condition="'$(PublishAot)' == '' and '$(_FujuIsBrowser)' == 'true'">false</PublishAot>
     <PublishAot Condition="'$(PublishAot)' == ''">true</PublishAot>
 
     <!-- Runtime features a Fuju application does not use unless it says so. None of them trades speed for size.

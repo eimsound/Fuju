@@ -1,0 +1,22 @@
+<Project Sdk="MSTest.Sdk">
+
+  <!--
+    The application's tests. Fuju.Testing mounts components and windows on the headless test platform so tests run on
+    the development machine without a browser.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The app targets browser-wasm, so Fuju.Native.<host-rid> is not fetched by default; add Fuju.Native.$(NETCoreSdkRuntimeIdentifier) here if tests draw SVG on the host. -->
+    <FujuNativeRequired>false</FujuNativeRequired>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../FujuApp/FujuApp.csproj" />
+    <PackageReference Include="Fuju.Testing" Version="0.0.0-fujuversion" />
+  </ItemGroup>
+
+</Project>

@@ -10,6 +10,8 @@
     <RootNamespace>Fuju.Web</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>true</IsPackable>
+    <Description>Fuju in the browser (WebAssembly): WebGPU and WebGL 2 renderers, HarfRust text shaping with bundled fonts, resvg SVG rendering, async browser image decoding, popups, ARIA accessibility mirror, and static site packaging (dotnet publish -p:FujuPackage=true).</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,7 +22,11 @@
   <ItemGroup>
     <Compile Remove="build/**" />
     <Compile Include="../Shared/Typography/**/*.cs" Exclude="../Shared/Typography/NativeFileMap.cs" Link="Shared/Typography/%(RecursiveDir)%(Filename)%(Extension)" />
-    <None Include="build/**;host/**;js/**;fonts/**;native/**" />
+    <None Include="build/**" />
+    <None Include="host/**" Pack="true" PackagePath="host/%(RecursiveDir)" Visible="false" />
+    <None Include="js/**" Pack="true" PackagePath="js/%(RecursiveDir)" Visible="false" />
+    <None Include="fonts/**" Pack="true" PackagePath="fonts/%(RecursiveDir)" Visible="false" />
+    <None Include="native/**" Pack="true" PackagePath="native/%(RecursiveDir)" Visible="false" />
   </ItemGroup>
 
   <!-- WGSL to WGSL and GLSL ES 3.00, regenerated when the shaders change (Graphics/Shaders.targets). -->

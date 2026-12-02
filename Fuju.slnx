@@ -9,6 +9,7 @@
     <Project Path="src/Fuju.Sdk/Fuju.Sdk.csproj" />
     <Project Path="src/Fuju.Templates/Fuju.Templates.csproj" />
     <Project Path="src/Fuju.Native/Fuju.Native.csproj" />
+    <Project Path="src/Fuju.Web/Fuju.Web.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Gallery/Gallery/Gallery.csproj" />
@@ -25,5 +26,6 @@
     <Project Path="tests/Fuju.Packaging.Tests/Fuju.Packaging.Tests.csproj" />
     <Project Path="tests/Fuju.Testing.Gpu.Tests/Fuju.Testing.Gpu.Tests.csproj" />
     <Project Path="tests/Fuju.Native.Tests/Fuju.Native.Tests.csproj" />
+    <Project Path="tests/Fuju.Web.Tests/Fuju.Web.Tests.csproj" />
   </Folder>
 </Solution>

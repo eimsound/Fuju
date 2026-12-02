@@ -64,7 +64,7 @@
   <Import Project="$(MSBuildThisFileDirectory)../../../native/build/Fuju.Native.targets"
           Condition="'$(_FujuWebApplies)' == 'true' and '$(_FujuRepositoryBuild)' == 'true' and '$(_FujuNativeTargetsImported)' != 'true'" />
 
-  <ItemGroup Condition="'$(_FujuWebApplies)' == 'true' and '$(_FujuWebItemsAdded)' != 'true'">
+  <ItemGroup Condition="'$(_FujuWebApplies)' == 'true'">
     <DirectPInvoke Include="fuju_web" />
     <DirectPInvoke Include="wgpu_native" />
     <DirectPInvoke Include="fuju_native" />
@@ -83,10 +83,6 @@
     <Content Include="$(_FujuWebRoot)host/fuju.js" Link="wwwroot/fuju.js" CopyToPublishDirectory="PreserveNewest" Visible="false" />
     <StaticWebAssetFingerprintPattern Include="FujuJavaScript" Pattern="*.js" Expression="#[.{fingerprint}]!" />
   </ItemGroup>
-
-  <PropertyGroup Condition="'$(_FujuWebApplies)' == 'true'">
-    <_FujuWebItemsAdded>true</_FujuWebItemsAdded>
-  </PropertyGroup>
 
   <UsingTask TaskName="FujuWebPrepareAssets" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <Task><Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Fuju.Web.Assets.cs" /></Task>

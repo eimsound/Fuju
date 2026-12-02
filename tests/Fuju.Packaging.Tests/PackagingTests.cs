@@ -127,6 +127,24 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
+    public void TheSdkConfiguresWebTarget()
+    {
+        string project = WriteScratchProject("SdkWeb", "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
+            + "  <PropertyGroup><FujuVersion>9.9.9</FujuVersion></PropertyGroup>\n"
+            + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n</Project>");
+
+        Evaluation web = MSBuild.Evaluate(project, new Dictionary<string, string> { ["RuntimeIdentifier"] = "browser-wasm" },
+            ["UsingMicrosoftNETSdkWebAssembly", "OutputType", "PublishAot", "InvariantGlobalization", "TargetFramework"], ["PackageReference"]);
+        Assert.AreEqual("true", web.Property("UsingMicrosoftNETSdkWebAssembly"));
+        Assert.AreEqual("Exe", web.Property("OutputType"));
+        Assert.AreEqual("false", web.Property("PublishAot"));
+        Assert.AreEqual("true", web.Property("InvariantGlobalization"));
+        Assert.AreEqual("net11.0", web.Property("TargetFramework"));
+        CollectionAssert.AreEquivalent(new[] { "Fuju|9.9.9", "Fuju.Fluent|9.9.9", "Fuju.Web|9.9.9", "Fuju.Native.browser-wasm|9.9.9" },
+            web.Items("PackageReference", "Version").FindAll(r => r.StartsWith("Fuju", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
     public void OnlyTheFrameworksPackagesArePackable()
     {
         var candidates = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -152,7 +170,7 @@ public sealed class PackagingTests
         var list = packable.ToList();
         // Fuju.Native is packable only where native/out holds the library for the build machine.
         list.Remove("Fuju.Native");
-        CollectionAssert.AreEquivalent(new[] { "Fuju", "Fuju.Fluent", "Fuju.Apple", "Fuju.Windows", "Fuju.Linux", "Fuju.Android", "Fuju.iOS", "Fuju.Testing", "Fuju.Icons.Fluent", "Fuju.Sdk", "Fuju.Templates" }, list);
+        CollectionAssert.AreEquivalent(new[] { "Fuju", "Fuju.Fluent", "Fuju.Apple", "Fuju.Windows", "Fuju.Linux", "Fuju.Android", "Fuju.iOS", "Fuju.Web", "Fuju.Testing", "Fuju.Icons.Fluent", "Fuju.Sdk", "Fuju.Templates" }, list);
     }
 
     [TestMethod]
@@ -363,6 +381,26 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
+    public void TheWebBuildFilesTakeTheNativeLibraryFromItsPackageOutsideTheRepository()
+    {
+        string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>"
+            + "<Import Project=\"" + Src("Fuju.Web/build/Fuju.Web.targets") + "\" /></Project>";
+        Evaluation app = MSBuild.Evaluate(WriteScratchProject("WebApp", body), new Dictionary<string, string> { ["RuntimeIdentifier"] = "browser-wasm" },
+            ["_FujuNativeTargetsImported", "_FujuWebApplies", "FujuPackageDependsOn"], ["DirectPInvoke"]);
+        Assert.AreEqual("", app.Property("_FujuNativeTargetsImported"));
+        Assert.AreEqual("true", app.Property("_FujuWebApplies"));
+        StringAssert.Contains(app.Property("FujuPackageDependsOn"), "FujuPackageWeb");
+        CollectionAssert.IsSubsetOf(new[] { "fuju_web", "wgpu_native", "fuju_native" }, app.Items("DirectPInvoke"));
+
+        // Transitive import into a non-browser desktop project leaves desktop defaults untouched.
+        Evaluation desktop = MSBuild.Evaluate(WriteScratchProject("WebDesktopConsumer", body), new Dictionary<string, string> { ["RuntimeIdentifier"] = "linux-x64" },
+            ["_FujuWebApplies", "FujuPackageDependsOn"], ["DirectPInvoke"]);
+        Assert.AreEqual("", desktop.Property("_FujuWebApplies"));
+        Assert.IsFalse(desktop.Property("FujuPackageDependsOn").Contains("FujuPackageWeb", StringComparison.Ordinal));
+        CollectionAssert.DoesNotContain(desktop.Items("DirectPInvoke"), "fuju_web");
+    }
+
+    [TestMethod]
     public void AnExecutableWithoutTheNativeLibraryItNeedsStopsBeforeItCompiles()
     {
         // Outside the repository, as an application or its test project is: Fuju.targets imported, no Fuju.Native.<rid>.
@@ -454,5 +492,33 @@ public sealed class PackagingTests
         string tfms = string.Join(";", app.Descendants("TargetFrameworks").Select(e => e.Value));
         StringAssert.Contains(tfms, "net11.0-android");
         StringAssert.Contains(tfms, "net11.0-ios");
+    }
+
+    [TestMethod]
+    public void TheWebTemplateCarriesTheFrameworkVersionAndNoMachinePaths()
+    {
+        string content = Src("Fuju.Templates/content/fuju-web");
+        Assert.IsFalse(File.Exists(Path.Combine(content, "nuget.config")), "an application restores from its author's sources");
+        using JsonDocument template = JsonDocument.Parse(File.ReadAllText(Path.Combine(content, ".template.config/template.json")));
+        JsonElement root = template.RootElement;
+        Assert.AreEqual("fuju-web", root.GetProperty("shortName").GetString());
+        Assert.AreEqual("FujuApp", root.GetProperty("sourceName").GetString());
+        foreach (JsonProperty symbol in root.GetProperty("symbols").EnumerateObject())
+            Assert.AreNotEqual("parameter", symbol.Value.GetProperty("type").GetString(), symbol.Name + ": a value only the packing machine knows");
+
+        JsonElement version = root.GetProperty("symbols").GetProperty("fujuVersion");
+        Assert.AreEqual("@FUJU_VERSION@", version.GetProperty("parameters").GetProperty("value").GetString(), "replaced when packing");
+        string placeholder = version.GetProperty("replaces").GetString()!;
+
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "global.json")), "\"Fuju.Sdk\": \"" + placeholder + "\"");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp.Tests/FujuApp.Tests.csproj")), "Include=\"Fuju.Testing\" Version=\"" + placeholder + "\"");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp.Tests/CounterTests.cs")), "using Fuju.Platform;");
+        foreach (JsonElement output in root.GetProperty("primaryOutputs").EnumerateArray())
+            Assert.IsTrue(File.Exists(Path.Combine(content, output.GetProperty("path").GetString()!)));
+
+        StringAssert.Contains(File.ReadAllText(Path.Combine(content, "FujuApp/MainApp.cs")), "[Main]");
+        XDocument app = XDocument.Load(Path.Combine(content, "FujuApp/FujuApp.csproj"));
+        StringAssert.Contains(app.ToString(), "Sdk=\"Fuju.Sdk\"");
+        StringAssert.Contains(app.ToString(), "browser-wasm");
     }
 }

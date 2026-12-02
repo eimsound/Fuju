@@ -15,7 +15,7 @@ public sealed class LicenceTests
     // The Apache License 2.0 as https://www.apache.org/licenses/LICENSE-2.0.txt serves it.
     private const string ApacheSha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30";
 
-    private static readonly string[] Packages = ["Fuju", "Fuju.Apple", "Fuju.Windows", "Fuju.Testing", "Fuju.Sdk", "Fuju.Templates", "Fuju.Native"];
+    private static readonly string[] Packages = ["Fuju", "Fuju.Apple", "Fuju.Windows", "Fuju.Web", "Fuju.Testing", "Fuju.Sdk", "Fuju.Templates", "Fuju.Native"];
 
     private static string Root(string path) => Path.Combine(MSBuild.Root, path);
 

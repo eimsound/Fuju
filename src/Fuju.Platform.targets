@@ -29,7 +29,7 @@
   <ItemGroup Condition="'$(_FujuAppPlatform)' == 'browser'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)Fuju.Web/Fuju.Web.csproj" />
   </ItemGroup>
-  <Import Project="$(MSBuildThisFileDirectory)Fuju.Web/build/Fuju.Web.targets" Condition="'$(_FujuAppPlatform)' == 'browser'" />
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.Web/build/Fuju.Web.targets" Condition="'$(_FujuAppPlatform)' == 'browser' and '$(_FujuWebTargetsImported)' != 'true'" />
 
   <ItemGroup Condition="'$(_FujuAppPlatform)' == 'android'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)Fuju.Android/Fuju.Android.csproj" />

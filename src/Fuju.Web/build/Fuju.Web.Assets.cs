@@ -21,7 +21,7 @@ public sealed class FujuWebPrepareAssets : Task
         {
             string template = File.ReadAllText(TemplateHtmlPath, Encoding.UTF8);
             string title = string.IsNullOrWhiteSpace(AppTitle) ? "Application" : AppTitle.Trim();
-            string html = template.Replace("__FUJU_APP_TITLE__", WebUtility.HtmlEncode(title), StringComparison.Ordinal);
+            string html = template.Replace("__FUJU_APP_TITLE__", WebUtility.HtmlEncode(title));
             WriteIfChanged(OutputHtmlPath, html);
         }
 
@@ -60,7 +60,7 @@ public sealed class FujuWebPrepareAssets : Task
 
     private static void WriteIfChanged(string path, string content)
     {
-        string? dir = Path.GetDirectoryName(path);
+        string dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
         if (File.Exists(path) && string.Equals(File.ReadAllText(path, Encoding.UTF8), content, StringComparison.Ordinal))

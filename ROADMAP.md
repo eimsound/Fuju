@@ -44,15 +44,15 @@ WinUI 3 controls not yet in the core or `Fuju.Fluent`:
 
 ## The web
 
-`Fuju.Web` runs an application in a browser (WebGPU, or WebGL 2 where WebGPU is not available) and is experimental. It
-is developed further once the project is public. Among what it needs:
+`Fuju.Web` runs an application in a browser (WebGPU, or WebGL 2 where WebGPU is not available), with a bundled
+HarfRust text system and default font, `harfrust-paint` SVG text support, asynchronous browser image decoding,
+viewport-positioned popups, an ARIA accessibility mirror, `localStorage`-backed settings, NV12 video and external
+browser-image textures, `Fuju.Sdk` integration and the `fuju-web` template (`dotnet publish -p:FujuPackage=true`).
+Remaining work:
 
-- An asynchronous start and run in the core, so that the platform finishes its own asynchronous start-up before any
-  window is created, instead of `App.Run`, which blocks.
-- Asynchronous image decoding (`IImageDecoder` is synchronous).
-- A text system of its own, with the fonts bundled with the application, since a browser offers neither system fonts
-  nor a system text stack.
-- Verification on Safari and with the on-screen keyboards of phones and tablets.
+- Verification on Safari and with the on-screen keyboards of physical phones and tablets.
+- A first-class asynchronous run entry point on `App`/`IPlatform` if core initialisation beyond `App.Start`/`AppSession`
+  requires awaiting before any window is created.
 
 ## iOS and Android
 
