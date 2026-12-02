@@ -1,0 +1,73 @@
+# Builds and tests Fuju on each system: the native library (cached), the system's solution, its tests under the JIT,
+# and its delivery check (tools/delivery/e2e-*), which packs the packages and builds, tests, publishes, packages and
+# launches an application made from the template. Each job's steps are what a contributor runs on that system.
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      # The native library's build (clang, libclang for bindgen), the Native AOT link (clang, lld, zlib), the tests'
+      # C probes (the -dev headers), what the tests run against (Mesa's software Vulkan and GL, the compositors and
+      # X servers, their tools, D-Bus, AT-SPI, the input methods, fonts) and the delivery check's tools.
+      - name: Install the system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld llvm libclang-dev zlib1g-dev libicu-dev \
+            libwayland-dev wayland-protocols libxcb1-dev libx11-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcursor-dev libxi-dev \
+            mesa-vulkan-drivers libvulkan1 libegl1 libegl-mesa0 libgles2 libgbm1 libgl1-mesa-dri \
+            libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libxkbcommon-x11-0 xkb-data \
+            adwaita-icon-theme dmz-cursor-theme \
+            weston sway mutter xvfb openbox wtype wl-clipboard grim wayland-utils \
+            xdotool x11-utils x11-apps x11-xserver-utils xclip \
+            dbus dbus-x11 at-spi2-core ibus ibus-m17n fcitx5 \
+            xdg-desktop-portal xdg-desktop-portal-gtk libpango-1.0-0 libpangocairo-1.0-0 \
+            fontconfig fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji fonts-noto-extra fonts-dejavu-core \
+            fonts-liberation \
+            desktop-file-utils appstream flatpak-builder python3
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: ./.github/actions/native
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Build
+        run: dotnet build Fuju.Linux.slnx
+
+      - name: Test
+        run: dotnet test --solution Fuju.Linux.slnx --no-build
+
+      - name: Delivery check
+        run: sh tools/delivery/e2e-linux.sh

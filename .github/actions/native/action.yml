@@ -1,0 +1,33 @@
+name: Native library
+description: >
+  Builds Fuju's native library for one target and its -notext variant (native/build.sh) into native/out/, or restores
+  both from the cache when nothing they are built from has changed.
+inputs:
+  target:
+    description: The Rust target, such as x86_64-unknown-linux-gnu.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Restore the native library
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          native/out/${{ inputs.target }}
+          native/out/variants/${{ inputs.target }}-notext
+        key: native-${{ inputs.target }}-${{ hashFiles('native/Cargo.toml', 'native/Cargo.lock', 'native/rust-toolchain.toml', 'native/build.sh', 'native/fetch.sh', 'native/patches/**', 'native/fuju-native/**', 'native/include/**') }}
+
+    - name: Install the Rust toolchain of rust-toolchain.toml
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' native/rust-toolchain.toml)
+        rustup toolchain install "$toolchain" --profile minimal --target "${{ inputs.target }}"
+
+    - name: Build the native library
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sh native/build.sh "${{ inputs.target }}"
+        sh native/build.sh "${{ inputs.target }}" notext
