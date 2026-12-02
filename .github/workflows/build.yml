@@ -1,7 +1,7 @@
-# Builds and tests Fuju on each system: the native library (cached), the system's solution, its tests under the JIT,
-# the core's tests as a Native AOT executable (the form that ships), and its delivery check (tools/delivery/e2e-*),
-# which packs the packages and builds, tests, publishes, packages and launches an application made from the template.
-# Each job's steps are what a contributor runs on that system.
+# Builds and tests Fuju on each system, in parallel parts: the system's solution and its tests under the JIT, the
+# core's tests as a Native AOT executable (the form that ships), and the delivery check (tools/delivery/e2e-*), which
+# packs the packages and builds, tests, publishes, packages and launches an application made from the template. Every
+# part starts from the native library (cached). Each part's steps are what a contributor runs on that system.
 name: Build and test
 
 on:
@@ -21,10 +21,12 @@ env:
 
 jobs:
   linux:
-    name: Linux ${{ matrix.arch }}
+    name: Linux ${{ matrix.arch }}, ${{ matrix.part }}
     strategy:
       fail-fast: false
       matrix:
+        arch: [x64, arm64]
+        part: [tests, Native AOT tests, delivery check]
         include:
           - arch: x64
             runner: ubuntu-24.04
@@ -35,30 +37,35 @@ jobs:
             target: aarch64-unknown-linux-gnu
             rid: linux-arm64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    # Fedora 45: the compositors (mutter 51, sway, weston), Mesa and the fonts the Linux tests are written against.
+    # SYS_NICE: sway carries it as a file capability, which a container must grant for sway to start.
+    container:
+      image: fedora:45
+      options: --cap-add=SYS_NICE
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-
       # The native library's build (clang, libclang for bindgen), the Native AOT link (clang, lld, zlib), the tests'
-      # C probes (the -dev headers), what the tests run against (Mesa's software Vulkan and GL, the compositors and
-      # X servers, their tools, D-Bus, AT-SPI, the input methods, fonts) and the delivery check's tools.
+      # C probes (gcc, the -devel headers), what the tests run against (Mesa's software Vulkan and GL, the compositors
+      # and X servers, their tools, D-Bus, AT-SPI, the input methods, the portal, fonts) and the delivery check's tools.
       - name: Install the system packages
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            clang lld llvm libclang-dev zlib1g-dev libicu-dev \
-            libwayland-dev wayland-protocols libxcb1-dev libx11-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libxcb-xinput-dev libxcb-present-dev libxcb-sync-dev libxcb-xkb-dev libxcursor-dev libxi-dev \
-            mesa-vulkan-drivers libvulkan1 libegl1 libegl-mesa0 libgles2 libgbm1 libgl1-mesa-dri \
-            libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libxkbcommon-x11-0 xkb-data \
-            adwaita-icon-theme dmz-cursor-theme \
-            weston sway mutter xvfb openbox wtype wl-clipboard grim wayland-utils \
-            xdotool x11-utils x11-apps x11-xserver-utils xclip \
-            dbus dbus-x11 at-spi2-core ibus ibus-m17n fcitx5 \
-            xdg-desktop-portal xdg-desktop-portal-gtk libpango-1.0-0 libpangocairo-1.0-0 \
-            fontconfig fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji fonts-noto-extra fonts-dejavu-core \
-            fonts-liberation \
+          dnf -y -q install --setopt=install_weak_deps=False \
+            git tar zstd gzip which procps-ng \
+            clang lld llvm clang-devel gcc glibc-devel zlib-devel libicu libicu-devel \
+            wayland-devel wayland-protocols-devel libxcb-devel libX11-devel libxkbcommon-devel libxkbcommon-x11-devel \
+            libXcursor-devel libXi-devel \
+            mesa-vulkan-drivers vulkan-loader mesa-libEGL mesa-libGLES mesa-libgbm mesa-dri-drivers xkeyboard-config \
+            adwaita-cursor-theme \
+            weston sway mutter xorg-x11-server-Xvfb openbox wtype wl-clipboard grim wayland-utils \
+            xdotool xprop xwininfo xdpyinfo xclip xwd xrdb \
+            dbus-daemon dbus-tools dbus-x11 at-spi2-core ibus ibus-m17n fcitx5 \
+            xdg-desktop-portal xdg-desktop-portal-gtk pango \
+            fontconfig google-noto-sans-fonts google-noto-sans-hebrew-fonts google-noto-sans-arabic-fonts \
+            google-noto-sans-cjk-fonts google-noto-sans-thai-fonts google-noto-color-emoji-fonts \
+            google-noto-sans-math-fonts dejavu-sans-fonts liberation-sans-fonts \
             desktop-file-utils appstream flatpak-builder python3
+
+      - uses: actions/checkout@v4
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -69,23 +76,31 @@ jobs:
           target: ${{ matrix.target }}
 
       - name: Build
+        if: matrix.part == 'tests'
         run: dotnet build Fuju.Linux.slnx
 
       - name: Test
+        if: matrix.part == 'tests'
         run: dotnet test --solution Fuju.Linux.slnx --no-build
 
       - name: Test as a Native AOT executable
+        if: matrix.part == 'Native AOT tests'
         run: |
           dotnet publish tests/Fuju.Tests -c Release -r ${{ matrix.rid }}
           artifacts/publish/Fuju.Tests/release_${{ matrix.rid }}/Fuju.Tests
 
       - name: Delivery check
+        if: matrix.part == 'delivery check'
         run: sh tools/delivery/e2e-linux.sh
 
   windows:
-    name: Windows x64
+    name: Windows x64, ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests, Native AOT tests, delivery check]
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -101,24 +116,32 @@ jobs:
           target: x86_64-pc-windows-msvc
 
       - name: Build
+        if: matrix.part == 'tests'
         run: dotnet build Fuju.Windows.slnx
 
       - name: Test
+        if: matrix.part == 'tests'
         run: dotnet test --solution Fuju.Windows.slnx --no-build
 
       - name: Test as a Native AOT executable
+        if: matrix.part == 'Native AOT tests'
         run: |
           dotnet publish tests/Fuju.Tests -c Release -r win-x64
           artifacts/publish/Fuju.Tests/release_win-x64/Fuju.Tests.exe
 
       - name: Delivery check
+        if: matrix.part == 'delivery check'
         shell: pwsh
         run: powershell -NoProfile -File tools\delivery\e2e-windows.ps1
 
   macos:
-    name: macOS arm64
+    name: macOS arm64, ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests, Native AOT tests, delivery check]
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -134,15 +157,19 @@ jobs:
           target: aarch64-apple-darwin
 
       - name: Build
+        if: matrix.part == 'tests'
         run: dotnet build Fuju.slnx
 
       - name: Test
+        if: matrix.part == 'tests'
         run: dotnet test --solution Fuju.slnx --no-build
 
       - name: Test as a Native AOT executable
+        if: matrix.part == 'Native AOT tests'
         run: |
           dotnet publish tests/Fuju.Tests -c Release -r osx-arm64
           artifacts/publish/Fuju.Tests/release_osx-arm64/Fuju.Tests
 
       - name: Delivery check
+        if: matrix.part == 'delivery check'
         run: sh tools/delivery/e2e-macos.sh

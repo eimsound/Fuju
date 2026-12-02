@@ -23,6 +23,12 @@ runs:
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
+        # The hosted images have rustup; a container (the Linux jobs' Fedora) gets it here.
+        if ! command -v rustup >/dev/null; then
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
         toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' native/rust-toolchain.toml)
         rustup toolchain install "$toolchain" --profile minimal --target "${{ inputs.target }}"
 
