@@ -30,6 +30,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`IPlatformSettingsStore`](#iplatformsettingsstore) | Where the system keeps an application's settings (`Fuju.AppSettings`): string values by key, per user and per application, kept across runs. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test the first time a setting is read, so an application without settings keeps none of it. |
 | [`IPlatformTrayIcon`](#iplatformtrayicon) | One icon in the system's tray, created by `IPlatformTrayIcons.CreateTrayIcon`. |
 | [`IPlatformTrayIcons`](#iplatformtrayicons) | Icons in the system's tray (`Fuju.TrayIcon`). A platform implements it alongside `Platform.IPlatform` where the system has a tray; the core finds it by a type test, so an application that never creates a tray icon keeps none of it. |
+| [`IPlatformUriLauncher`](#iplatformurilauncher) | Opening a URI in the program the system has for it (`Fuju.UriLauncher`): a web address in the default browser, a `mailto:` address in the mail program. A platform implements it alongside `Platform.IPlatform` where the system can do that; the core finds it by a type test, so an application that never opens a URI keeps none of it. |
 | [`IPlatformWindow`](#iplatformwindow) | A native window and the surface inside it. |
 | [`ITrayIconEvents`](#itrayiconevents) | What a tray icon reports to the core. Called on the UI thread. |
 | [`IWindowEvents`](#iwindowevents) | The callbacks through which a platform drives a window. The core implements this; platforms call it. |
@@ -462,6 +463,21 @@ Icons in the system's tray (`Fuju.TrayIcon`). A platform implements it alongside
 **Methods**
 
 - `IPlatformTrayIcon CreateTrayIcon(ITrayIconEvents events)`: Creates an icon, not yet shown: the system shows it once it has an image (`IPlatformTrayIcon.SetImage`).
+
+
+## IPlatformUriLauncher
+
+`interface IPlatformUriLauncher`
+
+Opening a URI in the program the system has for it (`Fuju.UriLauncher`): a web address in the default browser, a `mailto:` address in the mail program. A platform implements it alongside `Platform.IPlatform` where the system can do that; the core finds it by a type test, so an application that never opens a URI keeps none of it.
+
+**Properties**
+
+- `bool CanOpenUris { get; }`: Whether the system can open URIs for this process: on Linux only with a desktop portal on the session bus or `xdg-open` on the path. Read on the UI thread; a platform may ask the system the first time and keep the answer.
+
+**Methods**
+
+- `Task<bool> OpenUriAsync(Uri uri, IPlatformWindow owner)`: Asks the system to open a URI in the program it has for the URI's scheme. Does not throw when the system refuses: the task's result says so.
 
 
 ## IPlatformWindow

@@ -189,6 +189,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TreeViewReorderEventArgs<T>`](#treeviewreordereventargst) | Information about a proposed or completed tree drag-reorder operation. |
 | [`TreeViewSemantics`](#treeviewsemantics) | What a tree is: UI Automation's Tree control type with the Selection pattern (ARIA `tree`). |
 | [`UI`](#ui) | Factory functions for asynchronous work: `Await`. |
+| [`UriLauncher`](#urilauncher) | Opens a URI in the program the system has for it: a web address in the user's default browser, a `mailto:` address in the mail program. |
 | [`Validation`](#validation) | A text box's validation: a state and the message shown below the box, as Fluent 2's `Field` shows its `validationMessage`. WinUI has no validation of its own; this is the Fluent 2 design. |
 | [`ValidationState`](#validationstate) | What a text box's validation message says about its value; see `Fuju.Validation`. |
 | [`VectorPaint`](#vectorpaint) | How a shape in a colour vector path is filled: a solid colour, a linear gradient, or a radial gradient, each with an optional opacity multiplier. |
@@ -4367,6 +4368,24 @@ Factory functions for asynchronous work: `Await`.
 - `static TreeViewNode<T, TKey> TreeView<T, TKey>(Func<IEnumerable<T>> roots, Func<T, TKey> key, Func<T, IEnumerable<T>> children, Func<T, Node> content, Func<T, bool> hasChildren)`: A tree: WinUI's `TreeView` over a keyed hierarchy, creating only the rows in or near view (a lazy list of the visible rows, `Fuju.HierarchyListNode`), so that it stays fast over millions of items.
 - `static WindowNode ShowWindow(Func<bool> when, Window window, Action closed)`: Shows a desktop window while a condition holds: it opens when the condition becomes true and closes, with its tree, when it becomes false, when this node leaves the tree, or when the window that declares it closes. See `Fuju.WindowNode`.
 - `static WrapLayout Wrap(params ReadOnlySpan<Node> children)`: A container that places its children from the start edge and wraps them onto new lines when they no longer fit; `.Orientation(Orientation.Vertical)` flows top to bottom instead.
+
+
+## UriLauncher
+
+`static class UriLauncher`
+
+Opens a URI in the program the system has for it: a web address in the user's default browser, a `mailto:` address in the mail program.
+
+**Properties**
+
+- `static bool IsSupported { get; }`: Whether the system can open URIs for the running application: always on macOS, Windows and the web; on Linux with a desktop portal on the session bus or `xdg-open` installed.
+
+**Methods**
+
+- `static Task<bool> Open(Uri uri)`: Opens an `http`, `https` or `mailto` URI in the system's program for it.
+- `static Task<bool> Open(Uri uri, params ReadOnlySpan<string> schemes)`: Opens a URI of one of the schemes the caller allows in the system's program for it.
+- `static Task<bool> Open(string uri)`: Opens an `http`, `https` or `mailto` URI, given as text, in the system's program for it.
+- `static Task<bool> Open(string uri, params ReadOnlySpan<string> schemes)`: Opens a URI, given as text, of one of the schemes the caller allows in the system's program for it.
 
 
 ## Validation

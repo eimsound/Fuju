@@ -1,7 +1,8 @@
 # Desktop integration
 
 This page covers what an application does with the rest of the desktop: the system's file dialogs, drag and drop
-into and out of the application, the clipboard, settings, the system menu bar, tray icons and system notifications. The first three are
+into and out of the application, the clipboard, opening links in the system's programs, settings, the system menu bar,
+tray icons and system notifications. The first three are
 asynchronous, so read [Asynchronous work](async.md) first; [Windows, popups and materials](windows.md) explains the windows and popups
 mentioned here.
 
@@ -428,6 +429,66 @@ Call the clipboard from an input handler, as here: some systems allow access onl
 user input (Wayland and X11 need a recent input event; a browser needs a user gesture). `GetTextAsync` returns
 `null` when the clipboard holds no text or access was refused; `SetTextAsync` returns whether the clipboard now holds
 the text. On Linux the clipboard works on Wayland and on X11.
+
+## Opening links
+
+`UriLauncher.Open` hands a URI to the program the system has for it: a web address to the user's default browser, a
+`mailto:` address to the mail program. It returns a task of whether the system took it.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/OpeningUris.cs#open-uri -->
+```csharp
+public sealed partial class About : Component
+{
+    [State] public partial string Status { get; set; } = "";
+
+    protected override Node Build() =>
+        Column(
+            Text(Span("Read the "), Hyperlink("documentation", () => _ = UriLauncher.Open("https://example.com/docs"))),
+            Button("Write to us", async () =>
+                Status = await UriLauncher.Open("mailto:hello@example.com") ? "" : "No mail program answered"),
+            Text(() => Status).TestId("status")
+        ).Gap(8);
+}
+```
+<!-- endsnippet -->
+
+**What is opened.** Only an absolute URI, and only one whose scheme is allowed. `Open(uri)` allows `http`, `https`
+and `mailto`. Those start a browser or a mail program and nothing else, so the call is safe with an address that
+came from a document, a message or a server. The system itself would take much more: a `file:` URI opens a local
+file in its program, which for an executable or a script means running it, and any installed program can register a
+scheme of its own and be started with whatever the URI says. A link in content the application did not write must
+not reach those, so another scheme is opened only when the calling code names it, and the schemes named replace the
+default three:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/OpeningUris.cs#open-uri-schemes -->
+```csharp
+public sealed partial class Contact(string number) : Component
+{
+    protected override Node Build() =>
+        // The application decides that telephone links may leave it; the three default schemes no longer apply.
+        Button("Call", () => _ = UriLauncher.Open("tel:" + number, "tel")).Enabled(UriLauncher.IsSupported);
+}
+```
+<!-- endsnippet -->
+
+Write the schemes as constants; a list taken from the content allows whatever the content asks for. A URI that is
+refused (a relative one, text that is not a URI, a scheme not allowed) is not passed to the system, and the result
+is `false`.
+
+**The result** is `false` as well when the system has no program for the scheme, when the user dismisses a chooser
+the system showed, and where the platform cannot open URIs at all; nothing throws. `UriLauncher.IsSupported` says
+whether it can, so that an application can leave out or disable a command that would do nothing. What the program
+then does with the address (whether the page loads) is not reported.
+
+| | Windows | macOS | Linux | Web |
+|---|---|---|---|---|
+| Opened by | `ShellExecuteEx`, in the program registered for the scheme; with none registered the shell shows nothing of its own. | `NSWorkspace`, in the default application for the scheme. | The desktop portal (`org.freedesktop.portal.OpenURI`), also from inside a Flatpak or Snap sandbox; it may first let the user choose a program. Where the session has no portal, or the portal cannot open URIs, `xdg-open`, started with the URI as its one argument and never through a shell. | The browser: an `http` or `https` address in a new tab that cannot reach the application's page, any other scheme in the browser's handler for it, through a hidden frame, so the page stays as it is. A `javascript:` URI is always refused. |
+| `IsSupported` | Always. | Always. | With a desktop portal on the session bus or `xdg-open` installed. | Always. |
+| The task | Complete when returned. | Complete when returned. | Completes when the portal answers, or with whether `xdg-open` reported success (a few seconds at most). | Complete when returned; a browser does not say when it blocked the tab, so `true` means it was asked. |
+
+Call it from a handler of user input, as here: a browser opens a tab only then. In tests nothing is started:
+`ui.Platform.OpenedUris` lists what the application opened, and setting `ui.Platform.CanOpenUris` to `false` acts as
+a system that cannot ([Testing](testing.md)).
 
 ## Settings
 

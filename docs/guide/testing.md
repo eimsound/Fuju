@@ -306,7 +306,8 @@ and every other named key through `NamedKey`, which converts to a `Key`: `ui.Pre
 
 Drag and drop and file dialogs have their own methods (`DragAndDrop`, `DropFiles`, `DropText`, `AnswerFileDialog`,
 `CancelFileDialog`; see [Desktop integration](desktop-integration.md)), and so does what a screen reader sees
-(`Accessibility`, `FindAccessible`, `PerformAccessibilityAction`; see [Accessibility](accessibility.md)).
+(`Accessibility`, `FindAccessible`, `PerformAccessibilityAction`; see [Accessibility](accessibility.md)). A URI the
+application opens with `UriLauncher` starts nothing: `ui.Platform.OpenedUris` lists them in order.
 
 ## Time
 

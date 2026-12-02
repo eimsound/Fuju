@@ -333,7 +333,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 
 ## TestPlatform
 
-`sealed class TestPlatform : IPlatform, IDisposable, IPlatformSettingsStore`
+`sealed class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable, IPlatformSettingsStore`
 
 A platform without an operating system: windows are `Testing.TestWindow`s that a test drives, posted work waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets.
 
@@ -347,11 +347,13 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `KeyModifiers PrimaryModifier { get; set; }`: (Inherited documentation.)
 - `List<TestScreen> Screens { get; }`: The screens, in screen units (device pixels); one 1920 by 1080 screen at `TestPlatform.Scale` unless set.
 - `List<TestWindow> Windows { get; }`: The windows opened so far, in order, including closed ones.
+- `List<Uri> OpenedUris { get; }`: The URIs the application opened with `Fuju.UriLauncher`, in order: nothing is started, they are recorded. A URI that `Fuju.UriLauncher` refused (a relative one, a scheme not allowed) is not among them.
 - `MaterialSupport MaterialSupport { get; set; }`: How much of a system material every window draws (`IPlatformWindow.GetMaterialSupport`, whatever the material); setting it tells every open window, as a change of the system's transparency setting does.
 - `ScrollProfile WheelScrollProfile { get; set; }`: (Inherited documentation.)
 - `SystemAppearance Appearance { get; set; }`: The appearance reported to the core; setting it notifies the core, as a change of the system setting does.
 - `TestClipboard TestClipboard { get; }`: The in-memory clipboard.
 - `bool BehavesAsMacOS { get; set; }`: Whether the platform behaves as macOS: the application runs on after its last window closes, and has a Dock (`IPlatform.RunsWithoutWindows`, `IPlatform.HasDock`). `false` by default, as on Windows and Linux.
+- `bool CanOpenUris { get; set; }`: (Inherited documentation.)
 - `bool HasDock { get; }`: (Inherited documentation.)
 - `bool ObservesQuitRequests { get; }`: Whether the core is routing the system's quit requests to the application (a window that asks before closing is open).
 - `bool ObservesReopenRequests { get; }`: Whether the core is routing the system's requests to show the application to its hidden windows (a window has been hidden).
@@ -368,6 +370,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 **Methods**
 
 - `IPlatformWindow CreateWindow(ref WindowOptions options, IWindowEvents events)`: (Inherited documentation.)
+- `Task<bool> OpenUriAsync(Uri uri, IPlatformWindow owner)`: (Inherited documentation.)
 - `TestScreen ScreenAt(Point point)`: The screen containing a point in screen units, else the nearest.
 - `bool RequestReopenFromSystem()`: Asks for the application as the system does when none of its windows shows (a click on its Dock icon on macOS). Returns whether the application showed a window; `false` while the core does not observe these requests.
 - `bool RunOnePosted()`: Runs the oldest posted action, if any, as the event loop would. Returns whether one ran.
