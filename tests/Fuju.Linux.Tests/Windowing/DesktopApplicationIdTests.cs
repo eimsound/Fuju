@@ -51,8 +51,8 @@ public sealed class DesktopApplicationIdTests
     [TestMethod]
     public void TheProgramIsNamedByItsAssemblyNotByDotnet()
     {
-        // Run as "dotnet Fuju.Linux.Tests.dll" or published: the program's name either way, never the host's.
-        Assert.AreEqual("Fuju.Linux.Tests", System.IO.Path.GetFileNameWithoutExtension(DesktopApplicationId.ProgramPath));
+        // Run as "dotnet Fuju.Linux.Tests.dll", through its apphost or published: the program's name each way, never the host's.
+        Assert.AreEqual("Fuju.Linux.Tests", DesktopApplicationId.Resolve(null, null, DesktopApplicationId.ProgramPath));
     }
 
     [TestMethod]
