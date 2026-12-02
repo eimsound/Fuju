@@ -119,6 +119,25 @@ public sealed class OverlaysTests
     }
 
     [TestMethod]
+    public void TheCommandBarFlyoutTogglesAndExpandsSecondaryCommands()
+    {
+        using var ui = UITest.Mount(() => new SelectionToolbar(), new Size(400, 300));
+        SelectionToolbar toolbar = ui.Find<SelectionToolbar>();
+
+        ui.Click(ui.FindByText("Actions"));
+        Assert.HasCount(1, ui.Window.Popups);
+        ui.Press(Key.Space);
+        Assert.IsTrue(toolbar.Bold);
+        Assert.HasCount(1, ui.Window.Popups, "toggle buttons keep the flyout open");
+
+        ui.Press(Key.FromNamed(NamedKey.ArrowDown));
+        ui.Click(ui.FindByText("Delete"));
+        ui.RunAnimations();
+        Assert.AreEqual(1, toolbar.Deletes);
+        Assert.IsEmpty(ui.Window.Popups);
+    }
+
+    [TestMethod]
     public void TheDialogsPrimaryButtonDeletes()
     {
         using var ui = UITest.Mount(() => new FileRow());

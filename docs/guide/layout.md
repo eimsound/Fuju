@@ -281,6 +281,27 @@ public static Node AnchoredToolbar()
 ```
 <!-- endsnippet -->
 
+## Absolute positioning
+
+`Absolute(...)` places each child at explicit edge offsets (`.Start`, `.End`, `.Top`, `.Bottom`, `.At`) relative to
+its container, as WinUI's `Canvas` panel does. When opposing edges on an axis are both set under bounded constraints
+and the child has no fixed size on that axis, the child stretches across the span between those offsets; `.ZIndex`
+controls front-to-back paint and hit-test order, and `.Clip()` clips children that extend past its bounds. Start and
+end coordinates mirror automatically in right-to-left layout.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Grids.cs#absolute -->
+```csharp
+public static Node PinnedCanvas() =>
+    Absolute(
+            Stack(Text("Banner")).Height(28).Start(12).End(12).Top(12).TestId("banner"),
+            Stack(Text("Corner")).Width(72).Height(28).End(12).Bottom(12).ZIndex(2).TestId("corner"),
+            Stack(Text("Placed")).Width(80).Height(28).At(16, 48).ZIndex(1).TestId("placed"))
+        .Width(240)
+        .Height(140)
+        .Clip();
+```
+<!-- endsnippet -->
+
 ## Scrolling
 
 `ScrollView(content)` shows its content through a clipped viewport and scrolls it with the wheel, the trackpad, the

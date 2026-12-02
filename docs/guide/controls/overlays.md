@@ -226,6 +226,39 @@ system menu, so the drawn menu opens.
 `MenuBehaviour.Of(node)` returns the menu attached to a node, with `IsOpen`, `Open()`, `OpenAt(point)` and `Close()`.
 To react to a context request in your own way, use `.OnContextRequested(e => ...)` and set `e.Handled`.
 
+## CommandBarFlyout
+
+`.CommandBarFlyout(primary, secondary, placement, showMode)` and `.CommandBarContextFlyout(primary, secondary, showMode)`
+(in `Fuju.Fluent`) pair a compact row of primary icon or toggle buttons above an expandable secondary menu: WinUI's
+`CommandBarFlyout`, as text editing and selection context menus use. `CommandBarFlyoutShowMode.Standard` (the default)
+opens with both sections visible when secondary commands are given; `Transient` shows only the primary bar until the
+user clicks the overflow `More` button or presses `Down`. Clicking a primary or secondary button closes the flyout,
+while toggle buttons keep it open; `CommandBarFlyoutBehaviour.Of(node)` exposes `IsOpen`, `IsExpanded`, `Open()`,
+`OpenAt(point)`, `Close()`, `Expand()` and `Collapse()`.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Popups.cs#command-bar-flyout -->
+```csharp
+public sealed partial class SelectionToolbar : Component
+{
+    [State] public partial bool Bold { get; set; }
+    [State] public partial int Copies { get; set; }
+    [State] public partial int Deletes { get; set; }
+
+    protected override Node Build() =>
+        Button("Actions").CommandBarFlyout(
+            [
+                AppBarToggleButton("Bold", () => Bold, v => Bold = v, Glyphs.Checkmark),
+                AppBarButton("Copy", () => Copies++, Glyphs.Clock),
+            ],
+            [
+                AppBarButton("Delete", () => Deletes++),
+            ],
+            placement: FlyoutPlacement.BottomStart,
+            showMode: CommandBarFlyoutShowMode.Transient);
+}
+```
+<!-- endsnippet -->
+
 ## Dialogs
 
 `Dialog.Show(new ContentDialog { ... })` shows a modal dialog in the window whose code is running (a click handler's)

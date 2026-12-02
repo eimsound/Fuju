@@ -147,6 +147,22 @@ public sealed class LayoutTests
     }
 
     [TestMethod]
+    public void AbsolutePositionsStretchedEdgesAndZIndex()
+    {
+        using var ui = UITest.Mount(() => Column(Grids.PinnedCanvas()), new Size(300, 200));
+        Rect banner = Bounds(ui, "banner");
+        Rect corner = Bounds(ui, "corner");
+        Rect placed = Bounds(ui, "placed");
+        Assert.AreEqual(12, banner.Left, 0.01f);
+        Assert.AreEqual(216, banner.Width, 0.01f);
+        Assert.AreEqual(12, banner.Top, 0.01f);
+        Assert.AreEqual(228, corner.Right, 0.01f);
+        Assert.AreEqual(128, corner.Bottom, 0.01f);
+        Assert.AreEqual(16, placed.Left, 0.01f);
+        Assert.AreEqual(48, placed.Top, 0.01f);
+    }
+
+    [TestMethod]
     public void AScrollContainerScrollsWhereItsHeightIsLimited()
     {
         string[] paragraphs = Enumerable.Range(1, 40).Select(i => "Paragraph " + i).ToArray();

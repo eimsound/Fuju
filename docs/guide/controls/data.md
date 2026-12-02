@@ -1,7 +1,8 @@
 # Tables and trees
 
-This page covers the data controls: `TableView`, which shows rows under a header of columns, `TreeView`, which shows a
-hierarchy, and `HierarchyList`, the lazy list the tree is built on. All three create nodes only for what is in or near
+This page covers the data controls: `TableView`, which shows rows under a header of columns, `ListView`, which gives a
+virtualized list Fluent's item visuals, selection and drag reordering, `TreeView`, which shows a
+hierarchy, and `HierarchyList`, the lazy list the tree is built on. All four create nodes only for what is in or near
 view, so they stay fast over hundreds of thousands of rows. Read [the lazy list](../layout.md#the-lazy-list) first: these
 controls take their rows from a tracked, keyed source in the same way. Every option is shown in the
 [gallery](../../../samples/Gallery).
@@ -80,6 +81,35 @@ descending. Who orders the rows is your choice:
 
 `.OnColumnMenu(e => ...)` is called when the user asks for a column's menu with the menu key or `Shift`+`F10` on a
 header; show your own flyout or menu anchored to `e.Header`. A secondary click on a header does not ask for it.
+
+## ListView
+
+`ListView(items, key, content, orientation)` builds a virtualized, Fluent-styled list on the lazy `List`: each row gets
+WinUI's `ListViewItem` backplate and accent selection pill (vertical by default, or along the horizontal axis with
+`Orientation.Horizontal`). `.ItemHeight(...)` overrides the 40 px default row height (pass `float.NaN` for content-sized
+rows), `.OnItemInvoked(...)` handles clicks and `Enter`, `.TypeAheadText(...)` chooses the text matched by typing, and
+`.OnReorder(reorder, canDrag, canDrop)` enables drag-and-drop reordering with an insertion indicator line.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Orders.cs#listview -->
+```csharp
+public sealed partial class Playlist(StateList<string> tracks) : Component
+{
+    [State] public partial IReadOnlySet<string> Selected { get; set; } = new HashSet<string>();
+    [State] public partial string Playing { get; set; } = "";
+
+    protected override Node Build() =>
+        ListView(() => tracks, t => t, t => Text(t))
+            .Selects(SelectionMode.Multiple, () => Selected, s => Selected = s)
+            .OnItemInvoked(t => Playing = t)
+            .OnReorder(e =>
+            {
+                tracks.RemoveAt(e.SourceIndex);
+                tracks.Insert(e.TargetIndex, e.Item);
+            })
+            .Grow();
+}
+```
+<!-- endsnippet -->
 
 ## TreeView
 
@@ -176,7 +206,7 @@ placeholder row (`HierarchyEntry.IsPlaceholder`) under an item whose children ar
 
 ## Selection
 
-The table and the tree select by key. `.Selects(mode)` sets how many items can be selected, the control keeping the
+The table, the list view and the tree select by key. `.Selects(mode)` sets how many items can be selected, the control keeping the
 selection; `.Selects(mode, () => Selected, s => Selected = s)` binds it to an `IReadOnlySet<TKey>` in your state. Every
 change writes a new set, so an ordinary state property holds it. `SelectedKeys` reads it either way.
 
@@ -191,16 +221,16 @@ change writes a new set, so an ordinary state property holds it. `SelectedKeys` 
 Each control is one `Tab` stop with a current item (the table: a current cell). Left and right are mirrored in
 right-to-left layout.
 
-| Keys | TableView | TreeView |
-|---|---|---|
-| `Up`, `Down` | the previous or next row; `Up` from the first row reaches the header | the previous or next row |
-| `Left`, `Right` | the previous or next cell | `Right` expands a collapsed item or moves to its first child; `Left` collapses an expanded item or moves to its parent |
-| `Home`, `End` | the row's first or last cell; with `Control`, the first or last row | the first or last row |
-| `Page Up`, `Page Down` | a viewport up or down | the same |
-| `Enter` | invokes the row; on a header, sorts | invokes the item |
-| `Space` | selects; on a header, sorts | selects |
-| `*` | | expands every sibling of the current item |
-| letters | | the next item whose text starts with what was typed within a second |
+| Keys | TableView | ListView | TreeView |
+|---|---|---|---|
+| `Up`, `Down` | the previous or next row; `Up` from the first row reaches the header | the previous or next item (vertical) | the previous or next row |
+| `Left`, `Right` | the previous or next cell | the previous or next item (horizontal) | `Right` expands a collapsed item or moves to its first child; `Left` collapses an expanded item or moves to its parent |
+| `Home`, `End` | the row's first or last cell; with `Control`, the first or last row | the first or last item | the first or last row |
+| `Page Up`, `Page Down` | a viewport up or down | the same | the same |
+| `Enter` | invokes the row; on a header, sorts | invokes the item | invokes the item |
+| `Space` | selects; on a header, sorts | selects | selects |
+| `*` | | | expands every sibling of the current item |
+| letters | | the next item whose text starts with what was typed within a second | the next item whose text starts with what was typed within a second |
 
 The tree's `Left` and `Right` are WinUI's; `*` and type-ahead come from the WAI-ARIA tree pattern, since WinUI's tree
 has neither. Screen readers see a grid with row and column counts and a tree with each item's level and position.

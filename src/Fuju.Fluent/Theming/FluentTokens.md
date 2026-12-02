@@ -687,3 +687,10 @@ overlay panes with `SolidBackgroundFillColorBase`, `SurfaceStrokeColorFlyout` an
 optional `SmokeFillColorDefault` light-dismiss scrim. `PagerControlStyles` pairs subtle icon navigation buttons with an
 `Auto` threshold (`10` pages) between `ComboBox` and `NumberBox`, or `ButtonPanel` buttons highlighted with
 `AccentFillColorDefault` and `TextOnAccentFillColorPrimary`.
+
+**`CommandBarFlyout` and `ListView`.** `CommandBarFlyoutStyles` styles primary icon and toggle buttons with
+`CommandBarStyles` (`36×32` px minimum buttons, `16` px icons on `FlyoutStyles.Presenter`) and secondary rows with
+`MenuStyles.Item` and `DividerStrokeColorDefault`. `ListViewStyles` styles virtualized item backplates in rest,
+hover, pressed and disabled states across light, dark and high contrast themes, pairing `ThemeColors.HoverFill` /
+`PressedFill` (`HighContrastRole.Highlight` in high contrast) with `ThemeColors.Accent` for the selection pill and
+2 px drag-reorder insertion indicator.

@@ -132,4 +132,21 @@ public sealed class DataTests
         ui.FindByText("guide");
         ui.FindByText("measurements");
     }
+
+    [TestMethod]
+    public void TheListViewSelectsInvokesAndTypeAheads()
+    {
+        var tracks = new StateList<string>(["Amber", "Cobalt", "Indigo"]);
+        using var ui = UITest.Mount(() => new Playlist(tracks), new Size(400, 240));
+        Playlist playlist = ui.Find<Playlist>();
+
+        ui.Click(ui.FindByText("Cobalt"));
+        Assert.AreEqual("Cobalt", playlist.Playing);
+
+        ui.Press(Key.FromNamed(NamedKey.ArrowDown), KeyModifiers.Shift);
+        CollectionAssert.AreEquivalent(new[] { "Cobalt", "Indigo" }, playlist.Selected.ToArray());
+
+        ui.Press(Key.FromCodePoint('a'));
+        Assert.AreEqual("Amber", ui.Find<ListViewNode<string, string>>().CurrentItem.Key);
+    }
 }

@@ -4,11 +4,36 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 
 | Type | Summary |
 |---|---|
+| [`ListViewStyles`](#listviewstyles) | The looks of `UI.ListView`'s items, matching WinUI's `ListViewItem` Fluent 2 style. |
 | [`StateTokens`](#statetokens) | A colour token for each of the four interaction states of one part of a control. |
 | [`Style`](#style) | A set of visual properties, each a value or a theme token, with optional state layers and transitions. Used in two ways: as the overrides of a state style, written in place (`.Hover(s => s.Background(...))`), and as a shared, named style built once and applied to many nodes with `.Style(...)`, which is how controls get their look (see `ButtonStyles`). |
 | [`StyleProperties`](#styleproperties) | The properties a `Styling.Style` can set, as flags: for transitions and for state styles. |
 | [`TableViewStyles`](#tableviewstyles) | The looks of `UI.TableView`'s rows, cells and header: WinUI's `TableView` (`controls/dev/TableView/TableView.xaml`) and its `TabularSurface*` brushes (`controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml`), whose light and dark values are the WinUI tokens named in that file's comments; see `FluentTokens.md`, "Data controls". |
 | [`TreeViewStyles`](#treeviewstyles) | The looks of `UI.TreeView`'s items, from WinUI's `TreeView_themeresources.xaml`. |
+
+## ListViewStyles
+
+`static class ListViewStyles`
+
+The looks of `UI.ListView`'s items, matching WinUI's `ListViewItem` Fluent 2 style.
+
+**Fields**
+
+- `static readonly ColorToken DropIndicator`: Drag-and-drop insertion indicator line colour.
+- `static readonly ColorToken SelectionIndicator`: Selected item accent pill indicator colour.
+- `static readonly ColorToken SelectionIndicatorDisabled`: Selected item accent pill indicator colour when disabled.
+- `static readonly StateTokens ItemBackground`: Unselected item backplate fill across rest, hover, pressed and disabled states.
+- `static readonly StateTokens ItemBackgroundSelected`: Selected item backplate fill across rest, hover, pressed and disabled states.
+- `static readonly StateTokens ItemBorder`: Unselected item border brush (transparent normally, Highlight on hover in high contrast).
+- `static readonly StateTokens ItemBorderSelected`: Selected item border brush in high contrast.
+- `static readonly StateTokens ItemForeground`: Unselected item text and icon foregrounds across states.
+- `static readonly StateTokens ItemForegroundSelected`: Selected item text and icon foregrounds across states.
+
+**Properties**
+
+- `static Style Item { get; }`: An item's backplate: `CornerRadius`, backgrounds, foregrounds and borders across states.
+- `static Style ItemSelected { get; }`: A selected item's backplate.
+
 
 ## StateTokens
 

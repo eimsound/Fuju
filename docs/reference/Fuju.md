@@ -4,6 +4,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 
 | Type | Summary |
 |---|---|
+| [`AbsoluteLayout`](#absolutelayout) | A container that positions each child by explicit edge offsets (`.Start`, `.Top`, `.End`, `.Bottom`, `.At`) and optional `.ZIndex` stacking order, as WinUI's `Canvas` panel does. Created with `UI.Absolute`. |
 | [`Align`](#align) | How children are placed across a container's axis, on both axes of a `Fuju.StackLayout` or within a grid cell. Horizontally, start and end follow the layout direction. |
 | [`App`](#app) | An application. Derive from it, describe the main window in `App.MainWindow`, and start it with `App.Run`. |
 | [`AppSession`](#appsession) | A running application session started by `App.Start`, for platforms whose event loop is owned by the host rather than entered through `App.Run`. Disposing it tears down any open windows and restores process-wide state. |
@@ -78,6 +79,12 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`LinuxBackdrop`](#linuxbackdrop) | A material on Linux, in the compositors' vocabulary: the background effect of `ext-background-effect-v1` (Wayland) or KWin's blur behind a window (`_KDE_NET_WM_BLUR_BEHIND_REGION`, X11). Neither has a tint; Fuju paints the acrylic tint over the blur. |
 | [`ListNode`](#listnode) | A lazily materialising, keyed, scrolling list: like `For`, it maps a tracked sequence to one node per item matched by key, but it creates only the items in or near its viewport. Created with `UI.List(source, key, template)`. |
 | [`ListNode<T, TKey>`](#listnodet-tkey) | A `Fuju.ListNode` over items of type `T` keyed by `TKey`. |
+| [`ListViewDropPosition`](#listviewdropposition) | Where a dragged list item is positioned relative to the hovered target row. |
+| [`ListViewItemSemantics`](#listviewitemsemantics) | What a list view item is: UI Automation's ListItem with SelectionItem and its position in the whole list (`aria-posinset`, `aria-setsize`, `aria-selected`). |
+| [`ListViewNode`](#listviewnode) | The non-generic base class of a `Fuju.ListViewNode`. |
+| [`ListViewNode<T, TKey>`](#listviewnodet-tkey) | A virtualized Fluent 2 list view; see `UI.ListView`. |
+| [`ListViewReorderEventArgs<T>`](#listviewreordereventargst) | Information about a proposed or completed list drag-reorder operation. |
+| [`ListViewSemantics`](#listviewsemantics) | What a list view is: UI Automation's List control type with the Selection pattern (ARIA `list`). |
 | [`MacBackdrop`](#macbackdrop) | A material on macOS, in AppKit's vocabulary: a vibrancy material or Liquid Glass, with its options. |
 | [`MacBackdropKind`](#macbackdropkind) | Which kind of macOS material a `Fuju.MacBackdrop` is. |
 | [`MacBlendingMode`](#macblendingmode) | `NSVisualEffectBlendingMode`. |
@@ -207,6 +214,20 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`WindowsBackdrop`](#windowsbackdrop) | A material on Windows, in Microsoft's vocabulary: which material and, for acrylic, its tint. |
 | [`WindowsMaterial`](#windowsmaterial) | Windows' system backdrop materials (Windows 11), by Microsoft's names. |
 | [`WrapLayout`](#wraplayout) | A container that places its children one after another along an axis and starts a new line when the next child would not fit. Created with `UI.Wrap`. |
+
+## AbsoluteLayout
+
+`sealed class AbsoluteLayout : Layout`
+
+A container that positions each child by explicit edge offsets (`.Start`, `.Top`, `.End`, `.Bottom`, `.At`) and optional `.ZIndex` stacking order, as WinUI's `Canvas` panel does. Created with `UI.Absolute`.
+
+**Methods**
+
+- `protected override Node HitTestChildren(float lx, float ly)`: (Inherited documentation.)
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+- `protected override void PaintChildren(PaintContext context)`: (Inherited documentation.)
+- `void Add(Node child)`: Appends a child.
+
 
 ## Align
 
@@ -1707,6 +1728,100 @@ A `Fuju.ListNode` over items of type `T` keyed by `TKey`.
 - `void ScrollToItem(TKey key, ScrollAlignment alignment)`: Scrolls so that the item with a key is visible, aligned as asked, at the next layout.
 
 
+## ListViewDropPosition
+
+`enum ListViewDropPosition`
+
+Where a dragged list item is positioned relative to the hovered target row.
+
+**Fields**
+
+- `After`: Insert after the target item.
+- `Before`: Insert before the target item.
+
+
+## ListViewItemSemantics
+
+`sealed class ListViewItemSemantics : ISemanticBehaviour`
+
+What a list view item is: UI Automation's ListItem with SelectionItem and its position in the whole list (`aria-posinset`, `aria-setsize`, `aria-selected`).
+
+**Properties**
+
+- `(int, int) PositionInSet { get; }`: The item's 1-based position and total item count; (0, 0) once it has left.
+- `bool IsSelected { get; }`: Whether the item is selected (SelectionItem.IsSelected); tracked.
+
+**Methods**
+
+- `void Select()`: Selects the item alone, as a click does (SelectionItem.Select).
+
+
+## ListViewNode
+
+`abstract class ListViewNode : Node`
+
+The non-generic base class of a `Fuju.ListViewNode`.
+
+**Fields**
+
+- `const float DefaultItemHeight`: The default height of a vertical item row, in logical pixels (WinUI's `ListViewItemMinHeight`).
+
+**Properties**
+
+- `Orientation Orientation { get; }`: The flow axis of items in the list.
+
+
+## ListViewNode<T, TKey>
+
+`sealed class ListViewNode<T, TKey> : ListViewNode`
+
+A virtualized Fluent 2 list view; see `UI.ListView`.
+
+**Fields**
+
+- `static readonly TimeSpan TypeAheadTimeout`: How long typed characters combine for type-ahead (1 second).
+
+**Properties**
+
+- `(bool, TKey) CurrentItem { get; }`: The current focused item key, if any; tracked.
+- `IReadOnlySet<TKey> SelectedKeys { get; }`: The currently selected item keys; tracked.
+- `ListNode<T, TKey> Items { get; }`: The underlying virtualized list: its materialized rows, scroll position, and visible range.
+- `SelectionMode SelectionKind { get; set; }`: How many items can be selected at once.
+- `float ItemExtent { get; set; }`: The fixed extent of each item along the flow axis, or `Single.NaN` to size items to content.
+
+**Methods**
+
+- `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
+- `void MoveCurrent(TKey key)`: Makes an item current and scrolls it into view.
+
+
+## ListViewReorderEventArgs<T>
+
+`sealed class ListViewReorderEventArgs<T>`
+
+Information about a proposed or completed list drag-reorder operation.
+
+**Properties**
+
+- `ListViewDropPosition Position { get; }`: Whether `ListViewReorderEventArgs` is dropped before or after `ListViewReorderEventArgs`.
+- `T Item { get; }`: The item being moved.
+- `T Target { get; }`: The item anchoring the drop location.
+- `int SourceIndex { get; }`: The zero-based index of `ListViewReorderEventArgs` before removing it.
+- `int TargetIndex { get; }`: The zero-based insertion index in the list after removing `ListViewReorderEventArgs` from `ListViewReorderEventArgs`.
+
+
+## ListViewSemantics
+
+`sealed class ListViewSemantics : ISemanticBehaviour`
+
+What a list view is: UI Automation's List control type with the Selection pattern (ARIA `list`).
+
+**Properties**
+
+- `SelectionMode SelectionMode { get; }`: The selection mode (Selection.CanSelectMultiple, `aria-multiselectable`).
+- `int ItemCount { get; }`: The total number of items in the list.
+
+
 ## MacBackdrop
 
 `readonly struct MacBackdrop : IEquatable<MacBackdrop>`
@@ -1988,398 +2103,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-**Methods**
-
-- `static GridLayout AlignItems(this GridLayout node, Align alignment)`: Sets how a grid's children are placed in their cells, on both axes. The default stretches.
-- `static GridLayout AlignItems(this GridLayout node, Align horizontal, Align vertical)`: Sets how a grid's children are placed in their cells, per axis.
-- `static GridLayout AlignItems(this GridLayout node, Func<Align> alignment)`: Sets how a grid's children are placed in their cells, on both axes. The default stretches.
-- `static GridLayout AlignItems(this GridLayout node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a grid's children are placed in their cells, on both axes. The default stretches.
-- `static GridLayout AlignItems(this GridLayout node, Signal<Align> alignment)`: Sets how a grid's children are placed in their cells, on both axes. The default stretches.
-- `static GridLayout ColumnGap(this GridLayout node, Func<float> gap)`: Sets the space between a grid's columns.
-- `static GridLayout ColumnGap(this GridLayout node, Signal<float> gap)`: Sets the space between a grid's columns.
-- `static GridLayout ColumnGap(this GridLayout node, float gap)`: Sets the space between a grid's columns.
-- `static GridLayout Gap(this GridLayout node, Func<float> gap)`: Sets the same space between a grid's columns and between its rows.
-- `static GridLayout Gap(this GridLayout node, Signal<float> gap)`: Sets the same space between a grid's columns and between its rows.
-- `static GridLayout Gap(this GridLayout node, float columns, float rows)`: Sets the space between a grid's columns and between its rows.
-- `static GridLayout Gap(this GridLayout node, float gap)`: Sets the same space between a grid's columns and between its rows.
-- `static GridLayout RowGap(this GridLayout node, Func<float> gap)`: Sets the space between a grid's rows.
-- `static GridLayout RowGap(this GridLayout node, Signal<float> gap)`: Sets the space between a grid's rows.
-- `static GridLayout RowGap(this GridLayout node, float gap)`: Sets the space between a grid's rows.
-- `static HierarchyListNode<T, TKey> Expanded<T, TKey>(this HierarchyListNode<T, TKey> list, Func<T, bool> isExpanded, Action<T, bool> setExpanded)`: Binds which items of a hierarchy list are expanded to the application's state, as `Modifiers.Expanded` does for a tree: `isExpanded` is read (tracked) for every visible item that can have children, and the list calls `setExpanded` when the user expands or collapses one (`HierarchyListNode`); the rows follow when the state the getter read changes. Without it the list keeps the expansion itself, every item collapsed at first.
-- `static IconNode Color(this IconNode node, Color color)`: Sets an icon's colour, overriding the inherited foreground.
-- `static IconNode Color(this IconNode node, ColorToken color)`: Sets an icon's colour to a theme token, overriding the inherited foreground.
-- `static IconNode Color(this IconNode node, Func<Color> color)`: Sets an icon's colour, overriding the inherited foreground.
-- `static IconNode Color(this IconNode node, Func<ColorToken> color)`: Sets an icon's colour to a theme token, overriding the inherited foreground.
-- `static IconNode Color(this IconNode node, Signal<Color> color)`: Sets an icon's colour, overriding the inherited foreground.
-- `static IconNode Color(this IconNode node, Signal<ColorToken> color)`: Sets an icon's colour to a theme token, overriding the inherited foreground.
-- `static ImageNode ErrorContent(this ImageNode node, Func<Exception, Node> error)`: Shows a subtree when the image cannot be loaded, filling the content box, built from the failure; destroyed when another load starts.
-- `static ImageNode ImageAlignment(this ImageNode node, Align horizontal, Align vertical)`: Sets where an image sits in its content box when it does not fill it (and which part shows when it overflows): horizontally start, centre or end, following the layout direction, and vertically top, centre or bottom. `Align.Stretch` centres. Centred on both axes by default.
-- `static ImageNode Monochrome(this ImageNode node)`: Draws only the image's coverage, in the inherited foreground colour, so that a monochrome icon follows the theme and the states of the control around it.
-- `static ImageNode Monochrome(this ImageNode node, Func<bool> monochrome)`: Draws only the image's coverage, in the inherited foreground colour, so that a monochrome icon follows the theme and the states of the control around it.
-- `static ImageNode Monochrome(this ImageNode node, Signal<bool> monochrome)`: Draws only the image's coverage, in the inherited foreground colour, so that a monochrome icon follows the theme and the states of the control around it.
-- `static ImageNode Monochrome(this ImageNode node, bool monochrome)`: Draws only the image's coverage, in the inherited foreground colour, so that a monochrome icon follows the theme and the states of the control around it.
-- `static ImageNode Placeholder(this ImageNode node, Func<Node> placeholder)`: Shows a subtree while the image loads, filling the content box: built in a scope of its own when loading starts and destroyed when the image shows or fails.
-- `static ImageNode Source(this ImageNode node, Func<ImageSource> source)`: Sets the image an image node shows; `null` for none.
-- `static ImageNode Source(this ImageNode node, ImageSource source)`: Sets the image an image node shows; `null` for none.
-- `static ImageNode Source(this ImageNode node, Signal<ImageSource> source)`: Sets the image an image node shows; `null` for none.
-- `static ImageNode Stretch(this ImageNode node, Func<Stretch> stretch)`: Sets how an image fills its node's content box (WinUI's `Stretch`); `Stretch.Uniform` by default.
-- `static ImageNode Stretch(this ImageNode node, Func<bool> when, Stretch stretch, Stretch otherwise)`: Sets how an image fills its node's content box (WinUI's `Stretch`); `Stretch.Uniform` by default.
-- `static ImageNode Stretch(this ImageNode node, Signal<Stretch> stretch)`: Sets how an image fills its node's content box (WinUI's `Stretch`); `Stretch.Uniform` by default.
-- `static ImageNode Stretch(this ImageNode node, Stretch stretch)`: Sets how an image fills its node's content box (WinUI's `Stretch`); `Stretch.Uniform` by default.
-- `static ListNode<T, TKey> AlignItems<T, TKey>(this ListNode<T, TKey> node, Align alignment)`: Sets how a list's items are placed across its axis. The default stretches them.
-- `static ListNode<T, TKey> AlignItems<T, TKey>(this ListNode<T, TKey> node, Func<Align> alignment)`: Sets how a list's items are placed across its axis. The default stretches them.
-- `static ListNode<T, TKey> AlignItems<T, TKey>(this ListNode<T, TKey> node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a list's items are placed across its axis. The default stretches them.
-- `static ListNode<T, TKey> AlignItems<T, TKey>(this ListNode<T, TKey> node, Signal<Align> alignment)`: Sets how a list's items are placed across its axis. The default stretches them.
-- `static ListNode<T, TKey> EstimatedItemSize<T, TKey>(this ListNode<T, TKey> node, Func<float> extent)`: Sets the extent a list assumes for items it has not measured until it has measured any; after that it uses their average.
-- `static ListNode<T, TKey> EstimatedItemSize<T, TKey>(this ListNode<T, TKey> node, Signal<float> extent)`: Sets the extent a list assumes for items it has not measured until it has measured any; after that it uses their average.
-- `static ListNode<T, TKey> EstimatedItemSize<T, TKey>(this ListNode<T, TKey> node, float extent)`: Sets the extent a list assumes for items it has not measured until it has measured any; after that it uses their average.
-- `static ListNode<T, TKey> Gap<T, TKey>(this ListNode<T, TKey> node, Func<float> gap)`: Sets the space between a list's items.
-- `static ListNode<T, TKey> Gap<T, TKey>(this ListNode<T, TKey> node, Signal<float> gap)`: Sets the space between a list's items.
-- `static ListNode<T, TKey> Gap<T, TKey>(this ListNode<T, TKey> node, float gap)`: Sets the space between a list's items.
-- `static ListNode<T, TKey> Overscan<T, TKey>(this ListNode<T, TKey> node, Func<float> extent)`: Sets how far beyond each end of a list's viewport items are created, in logical pixels.
-- `static ListNode<T, TKey> Overscan<T, TKey>(this ListNode<T, TKey> node, Signal<float> extent)`: Sets how far beyond each end of a list's viewport items are created, in logical pixels.
-- `static ListNode<T, TKey> Overscan<T, TKey>(this ListNode<T, TKey> node, float extent)`: Sets how far beyond each end of a list's viewport items are created, in logical pixels.
-- `static ListNode<T, TKey> SelectionItemContent<T, TKey>(this ListNode<T, TKey> list, Action<T, SelectionContent> content)`: Gives what an item of the list copies as when all of it is selected, its text and other formats, straight from the item's data: `.SelectionText(...)` for an item whose built form supplies formats besides plain text (a `.SelectionContent(...)` provider in its template), so that the copy has them for items out of view too.
-- `static ListNode<T, TKey> SelectionText<T, TKey>(this ListNode<T, TKey> list, Func<T, string> text)`: Gives the text an item of the list copies as when all of it is selected, straight from the item's data, so that copying a selection through items that are not on screen does not build them.
-- `static ListNode<T, TKey> StickyHeaders<T, TKey>(this ListNode<T, TKey> node, Func<T, bool> isHeader)`: Pins the active section header (an item for which `isHeader` returns `true`) at the start edge of the list's viewport while scrolling through its section, clipping scrolled items below it and pushing it out smoothly as the next header arrives. Pass `null` to turn sticky headers off.
-- `static RelativePanelLayout ColumnGap(this RelativePanelLayout node, Func<float> gap)`: Sets the horizontal space between siblings placed by `StartOf` or `EndOf`.
-- `static RelativePanelLayout ColumnGap(this RelativePanelLayout node, Signal<float> gap)`: Sets the horizontal space between siblings placed by `StartOf` or `EndOf`.
-- `static RelativePanelLayout ColumnGap(this RelativePanelLayout node, float gap)`: Sets the horizontal space between siblings placed by `StartOf` or `EndOf`.
-- `static RelativePanelLayout Gap(this RelativePanelLayout node, Func<float> gap)`: Sets the same space between siblings placed by relative adjacency horizontally and vertically.
-- `static RelativePanelLayout Gap(this RelativePanelLayout node, Signal<float> gap)`: Sets the same space between siblings placed by relative adjacency horizontally and vertically.
-- `static RelativePanelLayout Gap(this RelativePanelLayout node, float columns, float rows)`: Sets the horizontal and vertical space between siblings placed by relative adjacency.
-- `static RelativePanelLayout Gap(this RelativePanelLayout node, float gap)`: Sets the same space between siblings placed by relative adjacency horizontally and vertically.
-- `static RelativePanelLayout RowGap(this RelativePanelLayout node, Func<float> gap)`: Sets the vertical space between siblings placed by `Above` or `Below`.
-- `static RelativePanelLayout RowGap(this RelativePanelLayout node, Signal<float> gap)`: Sets the vertical space between siblings placed by `Above` or `Below`.
-- `static RelativePanelLayout RowGap(this RelativePanelLayout node, float gap)`: Sets the vertical space between siblings placed by `Above` or `Below`.
-- `static ScrollViewNode ZoomFactor(this ScrollViewNode node, Func<float> factor, Action<float> onChanged)`: Binds the scroll node's zoom factor two ways to reactive state.
-- `static ScrollViewNode ZoomFactor(this ScrollViewNode node, float factor)`: Sets a fixed zoom factor on the scroll node, clamped to its allowed zoom range.
-- `static ScrollViewNode ZoomMode(this ScrollViewNode node, ScrollZoomMode mode)`: Sets whether the scroll node allows user zooming with the primary modifier and wheel or `+`/`-`/`0`.
-- `static ScrollViewNode ZoomRange(this ScrollViewNode node, float min, float max)`: Sets the minimum and maximum allowed zoom factors on the scroll node.
-- `static StackLayout AlignItems(this StackLayout node, Align alignment)`: Sets how a stack's children are placed, on both axes.
-- `static StackLayout AlignItems(this StackLayout node, Func<Align> alignment)`: Sets how a stack's children are placed, on both axes.
-- `static StackLayout AlignItems(this StackLayout node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a stack's children are placed, on both axes.
-- `static StackLayout AlignItems(this StackLayout node, Signal<Align> alignment)`: Sets how a stack's children are placed, on both axes.
-- `static T Above<T>(this T node, Node sibling)`: Places this node above `sibling` in a `Fuju.RelativePanelLayout`.
-- `static T AccessibilityHidden<T>(this T node)`: Hides the node and everything inside it from assistive technologies; see `Modifiers.AccessibilityHidden`.
-- `static T AccessibilityHidden<T>(this T node, Func<bool> hidden)`: Hides the node and everything inside it from assistive technologies (`true`), or shows it again: for decoration, or for content that is exposed another way. The node is still drawn and still reacts.
-- `static T AccessibilityHidden<T>(this T node, Signal<bool> hidden)`: Hides the node and everything inside it from assistive technologies (`true`), or shows it again: for decoration, or for content that is exposed another way. The node is still drawn and still reacts.
-- `static T AccessibilityHidden<T>(this T node, bool hidden)`: Hides the node and everything inside it from assistive technologies (`true`), or shows it again: for decoration, or for content that is exposed another way. The node is still drawn and still reacts.
-- `static T AccessibleAction<T>(this T node, string name, Action action)`: Adds an action assistive technologies offer for the node under a name, besides its click ("Delete", "Reply"): what a context menu or a swipe would do for a pointer user.
-- `static T AccessibleDescription<T>(this T node, Func<string> description)`: Sets a description: more about the node, read after its name and role.
-- `static T AccessibleDescription<T>(this T node, Signal<string> description)`: Sets a description: more about the node, read after its name and role.
-- `static T AccessibleDescription<T>(this T node, string description)`: Sets a description: more about the node, read after its name and role.
-- `static T AccessibleName<T>(this T node, Func<string> name)`: Sets the name a screen reader says for the node ("Save", "Volume"), overriding the text content a button or check box would take its name from. `null` goes back to the content. A node with a name and no other role is exposed as a group.
-- `static T AccessibleName<T>(this T node, Signal<string> name)`: Sets the name a screen reader says for the node ("Save", "Volume"), overriding the text content a button or check box would take its name from. `null` goes back to the content. A node with a name and no other role is exposed as a group.
-- `static T AccessibleName<T>(this T node, string name)`: Sets the name a screen reader says for the node ("Save", "Volume"), overriding the text content a button or check box would take its name from. `null` goes back to the content. A node with a name and no other role is exposed as a group.
-- `static T Adjustable<T>(this T node, Func<double> value, Action<double> setValue, double minimum, double maximum, double smallChange, double largeChange, Orientation orientation, bool reversed)`: Makes the node adjust a value in a range with the keyboard, as WinUI's `Slider` does: the left and right arrows step by `smallChange` (left decreases, mirrored in right-to-left layout and by `reversed`), up increases and down decreases (only `reversed` flips them), and `Home` and `End` go to the ends. Steps land on multiples of `smallChange`. The node becomes focusable. Keys with `Control`, `Alt` or `Meta` are left alone, and so are `Page Up` and `Page Down`, which WinUI's slider ignores.
-- `static T AlignBottomWith<T>(this T node, Node sibling)`: Aligns this node's bottom edge with `sibling`'s bottom edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignBottomWithPanel<T>(this T node)`: Aligns this node's bottom edge with the panel's content bottom edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignBottomWithPanel<T>(this T node, Func<bool> align)`: Aligns this node's bottom edge with the panel's content bottom edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignBottomWithPanel<T>(this T node, Signal<bool> align)`: Aligns this node's bottom edge with the panel's content bottom edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignBottomWithPanel<T>(this T node, bool align)`: Aligns this node's bottom edge with the panel's content bottom edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignEndWith<T>(this T node, Node sibling)`: Aligns this node's end edge with `sibling`'s end edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignEndWithPanel<T>(this T node)`: Aligns this node's end edge with the panel's content end edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignEndWithPanel<T>(this T node, Func<bool> align)`: Aligns this node's end edge with the panel's content end edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignEndWithPanel<T>(this T node, Signal<bool> align)`: Aligns this node's end edge with the panel's content end edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignEndWithPanel<T>(this T node, bool align)`: Aligns this node's end edge with the panel's content end edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignHorizontalCenterWith<T>(this T node, Node sibling)`: Aligns this node's horizontal centre with `sibling`'s horizontal centre in a `Fuju.RelativePanelLayout`.
-- `static T AlignHorizontalCenterWithPanel<T>(this T node)`: Centres this node horizontally inside the panel's content box in a `Fuju.RelativePanelLayout`.
-- `static T AlignHorizontalCenterWithPanel<T>(this T node, Func<bool> align)`: Centres this node horizontally inside the panel's content box in a `Fuju.RelativePanelLayout`.
-- `static T AlignHorizontalCenterWithPanel<T>(this T node, Signal<bool> align)`: Centres this node horizontally inside the panel's content box in a `Fuju.RelativePanelLayout`.
-- `static T AlignHorizontalCenterWithPanel<T>(this T node, bool align)`: Centres this node horizontally inside the panel's content box in a `Fuju.RelativePanelLayout`.
-- `static T AlignItems<T>(this T node, Align alignment)`: Sets how a row's or column's children are placed across its axis.
-- `static T AlignItems<T>(this T node, Func<Align> alignment)`: Sets how a row's or column's children are placed across its axis.
-- `static T AlignItems<T>(this T node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a row's or column's children are placed across its axis.
-- `static T AlignItems<T>(this T node, Signal<Align> alignment)`: Sets how a row's or column's children are placed across its axis.
-- `static T AlignSelf<T>(this T node, Align alignment)`: Overrides how the parent places this node: across the axis of a row, column or list, on both axes in a stack or grid cell, and across the line in a wrapping container.
-- `static T AlignSelf<T>(this T node, Align horizontal, Align vertical)`: Overrides how the parent places this node, per axis. A row reads only the vertical alignment and a column only the horizontal one; stacks and grid cells read both.
-- `static T AlignSelf<T>(this T node, Func<Align> alignment)`: Overrides how the parent places this node: across the axis of a row, column or list, on both axes in a stack or grid cell, and across the line in a wrapping container.
-- `static T AlignSelf<T>(this T node, Func<bool> when, Align alignment, Align otherwise)`: Overrides how the parent places this node: across the axis of a row, column or list, on both axes in a stack or grid cell, and across the line in a wrapping container.
-- `static T AlignSelf<T>(this T node, Signal<Align> alignment)`: Overrides how the parent places this node: across the axis of a row, column or list, on both axes in a stack or grid cell, and across the line in a wrapping container.
-- `static T AlignStartWith<T>(this T node, Node sibling)`: Aligns this node's start edge with `sibling`'s start edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignStartWithPanel<T>(this T node)`: Aligns this node's start edge with the panel's content start edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignStartWithPanel<T>(this T node, Func<bool> align)`: Aligns this node's start edge with the panel's content start edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignStartWithPanel<T>(this T node, Signal<bool> align)`: Aligns this node's start edge with the panel's content start edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignStartWithPanel<T>(this T node, bool align)`: Aligns this node's start edge with the panel's content start edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignTopWith<T>(this T node, Node sibling)`: Aligns this node's top edge with `sibling`'s top edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignTopWithPanel<T>(this T node)`: Aligns this node's top edge with the panel's content top edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignTopWithPanel<T>(this T node, Func<bool> align)`: Aligns this node's top edge with the panel's content top edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignTopWithPanel<T>(this T node, Signal<bool> align)`: Aligns this node's top edge with the panel's content top edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignTopWithPanel<T>(this T node, bool align)`: Aligns this node's top edge with the panel's content top edge in a `Fuju.RelativePanelLayout`.
-- `static T AlignVerticalCenterWith<T>(this T node, Node sibling)`: Aligns this node's vertical centre with `sibling`'s vertical centre in a `Fuju.RelativePanelLayout`.
-- `static T AlignVerticalCenterWithPanel<T>(this T node)`: Centres this node vertically inside the panel's content box in a `Fuju.RelativePanelLayout`.
-- `static T AlignVerticalCenterWithPanel<T>(this T node, Func<bool> align)`: Centres this node vertically inside the panel's content box in a `Fuju.RelativePanelLayout`.
-- `static T AlignVerticalCenterWithPanel<T>(this T node, Signal<bool> align)`: Centres this node vertically inside the panel's content box in a `Fuju.RelativePanelLayout`.
-- `static T AlignVerticalCenterWithPanel<T>(this T node, bool align)`: Centres this node vertically inside the panel's content box in a `Fuju.RelativePanelLayout`.
-- `static T AspectRatio<T>(this T node, Func<float> ratio)`: Keeps the node's width-to-height ratio: it takes the largest width it may and the height the ratio gives, corrected to fit its limits. Ignored where neither axis is bounded. `Single.NaN` removes the ratio.
-- `static T AspectRatio<T>(this T node, Signal<float> ratio)`: Keeps the node's width-to-height ratio: it takes the largest width it may and the height the ratio gives, corrected to fit its limits. Ignored where neither axis is bounded. `Single.NaN` removes the ratio.
-- `static T AspectRatio<T>(this T node, float ratio)`: Keeps the node's width-to-height ratio: it takes the largest width it may and the height the ratio gives, corrected to fit its limits. Ignored where neither axis is bounded. `Single.NaN` removes the ratio.
-- `static T BackdropBlur<T>(this T node, Func<float> radius)`: Blurs what is drawn behind the node, inside its bounds and corner radii, under its own background and content: a frosted (acrylic) surface, as CSS `backdrop-filter: blur()`. The radius is the blur's standard deviation in logical pixels; zero turns it off. Give the node a translucent background to tint the blur.
-- `static T BackdropBlur<T>(this T node, Signal<float> radius)`: Blurs what is drawn behind the node, inside its bounds and corner radii, under its own background and content: a frosted (acrylic) surface, as CSS `backdrop-filter: blur()`. The radius is the blur's standard deviation in logical pixels; zero turns it off. Give the node a translucent background to tint the blur.
-- `static T BackdropBlur<T>(this T node, float radius)`: Blurs what is drawn behind the node, inside its bounds and corner radii, under its own background and content: a frosted (acrylic) surface, as CSS `backdrop-filter: blur()`. The radius is the blur's standard deviation in logical pixels; zero turns it off. Give the node a translucent background to tint the blur.
-- `static T Background<T>(this T node, Color color)`: Sets the background colour.
-- `static T Background<T>(this T node, ColorToken color)`: Sets the background colour to a theme token, resolved when the node paints.
-- `static T Background<T>(this T node, Func<Color> color)`: Sets the background colour.
-- `static T Background<T>(this T node, Func<ColorToken> color)`: Sets the background colour to a theme token, resolved when the node paints.
-- `static T Background<T>(this T node, Signal<Color> color)`: Sets the background colour.
-- `static T Background<T>(this T node, Signal<ColorToken> color)`: Sets the background colour to a theme token, resolved when the node paints.
-- `static T BackgroundInsideBorder<T>(this T node, bool inside)`: Stops the node's background at the inside of its border, so that the border shows what is behind the node, as WinUI's `BackgroundSizing = InnerBorderEdge` does; `false` fills under the border again.
-- `static T Below<T>(this T node, Node sibling)`: Places this node below `sibling` in a `Fuju.RelativePanelLayout`.
-- `static T Border<T>(this T node, Insets widths, Color color)`: Sets a border with a width per side, in direction-relative terms: the start width is on the left in left-to-right layout and on the right in right-to-left layout.
-- `static T Border<T>(this T node, Insets widths, ColorToken color)`: Sets a border with a width per side in a theme colour.
-- `static T Border<T>(this T node, Insets widths, Func<Color> color)`: Sets a border with a width per side, in direction-relative terms: the start width is on the left in left-to-right layout and on the right in right-to-left layout.
-- `static T Border<T>(this T node, Insets widths, Func<ColorToken> color)`: Sets a border with a width per side in a theme colour.
-- `static T Border<T>(this T node, Insets widths, Func<StrokeToken> stroke)`: Sets a border with a width per side in a theme stroke.
-- `static T Border<T>(this T node, Insets widths, Signal<Color> color)`: Sets a border with a width per side, in direction-relative terms: the start width is on the left in left-to-right layout and on the right in right-to-left layout.
-- `static T Border<T>(this T node, Insets widths, Signal<ColorToken> color)`: Sets a border with a width per side in a theme colour.
-- `static T Border<T>(this T node, Insets widths, Signal<StrokeToken> stroke)`: Sets a border with a width per side in a theme stroke.
-- `static T Border<T>(this T node, Insets widths, StrokeToken stroke)`: Sets a border with a width per side in a theme stroke.
-- `static T Border<T>(this T node, float width, Color color)`: Sets a border of the same width on every side. It is drawn inside the node and takes no layout space.
-- `static T Border<T>(this T node, float width, ColorToken color)`: Sets a border of one width in a theme colour.
-- `static T Border<T>(this T node, float width, Func<Color> color)`: Sets a border of the same width on every side. It is drawn inside the node and takes no layout space.
-- `static T Border<T>(this T node, float width, Func<ColorToken> color)`: Sets a border of one width in a theme colour.
-- `static T Border<T>(this T node, float width, Func<StrokeToken> stroke)`: Sets a border of one width in a theme stroke, such as `FluentStrokes.ControlElevationBorder`.
-- `static T Border<T>(this T node, float width, Signal<Color> color)`: Sets a border of the same width on every side. It is drawn inside the node and takes no layout space.
-- `static T Border<T>(this T node, float width, Signal<ColorToken> color)`: Sets a border of one width in a theme colour.
-- `static T Border<T>(this T node, float width, Signal<StrokeToken> stroke)`: Sets a border of one width in a theme stroke, such as `FluentStrokes.ControlElevationBorder`.
-- `static T Border<T>(this T node, float width, StrokeToken stroke)`: Sets a border of one width in a theme stroke, such as `FluentStrokes.ControlElevationBorder`.
-- `static T Cell<T>(this T node, int column, int row)`: Places the node in a grid cell. Columns and rows count from zero; columns count from the start edge. A node without a cell is placed in the next free cell, row by row.
-- `static T Checkable<T>(this T node, Func<bool> isChecked, Action<bool> setChecked, bool keypad)`: Makes the node a two-state toggle bound to a value: a click (a primary press released over it, or `Space` released while it has focus) sets the opposite value. `Enter` does not toggle it, and the keypad's `+` and `-` check and uncheck it, as with WinUI's `CheckBox`. The node becomes focusable and shows its pressed style while `Space` is held. Ignored while the node or an ancestor is disabled.
-- `static T Checkable<T>(this T node, Func<bool?> state, Action<bool?> setState)`: Makes the node a three-state toggle: unchecked, checked and indeterminate (`null`), which a click cycles through in that order, as WinUI's `IsThreeState` checkbox does. Otherwise as the two-state form, without the keypad keys.
-- `static T Clickable<T>(this T node, Action onClick)`: Calls an action when the node is clicked: pressed with the primary button and released over it, or, while it has focus, `Enter` pressed or `Space` pressed and released. The node becomes focusable and shows its `Pressed` style while such a key is held. Ignored while the node or an ancestor is disabled.
-- `static T ClicksOnEnter<T>(this T node, bool clicks)`: Whether `Enter` clicks the node while it has focus; `Space` always does. A clickable node takes both; a checkbox, radio button or toggle switch made with `.Checkable` or `.Selectable` takes only `Space`, as WinUI's do, unless this turns `Enter` back on (a toggle button).
-- `static T Clip<T>(this T node)`: Confines the node's descendants to its bounds, for painting and hit testing.
-- `static T ContextMenu<T>(this T node, params MenuEntry[] items)`: Gives the node a context menu (WinUI's `ContextFlyout`): it opens at the pointer on a secondary click (on release on Windows), a `Control`-click on Apple systems or a long press, and below the node's start corner on the menu key or `Shift`+`F10` while the node or something in it has focus. It is the same menu as `Modifiers.MenuFlyout`.
-- `static T Controls<T>(this T node, Node controlled)`: Says that the node controls another: a tab its panel, a button the region it shows.
-- `static T CornerRadius<T>(this T node, CornerRadii radii)`: Rounds each physical corner by its own radius; the corners stay where they are in right-to-left layout.
-- `static T CornerRadius<T>(this T node, Func<CornerRadii> radii)`: Rounds each physical corner by its own radius; the corners stay where they are in right-to-left layout.
-- `static T CornerRadius<T>(this T node, Func<MetricToken> radius)`: Rounds every corner by a theme metric, such as `ThemeMetrics.CornerRadius`.
-- `static T CornerRadius<T>(this T node, Func<RelativeCornerRadii> radii)`: Rounds each corner by its own radius in start/end terms, which mirror in right-to-left layout: `.CornerRadius(RelativeCornerRadii.Start(4))` rounds the left corners in left-to-right layout and the right ones in right-to-left layout. The clip, shadow and focus visual follow.
-- `static T CornerRadius<T>(this T node, Func<float> radius)`: Rounds every corner by the same radius.
-- `static T CornerRadius<T>(this T node, MetricToken radius)`: Rounds every corner by a theme metric, such as `ThemeMetrics.CornerRadius`.
-- `static T CornerRadius<T>(this T node, RelativeCornerRadii radii)`: Rounds each corner by its own radius in start/end terms, which mirror in right-to-left layout: `.CornerRadius(RelativeCornerRadii.Start(4))` rounds the left corners in left-to-right layout and the right ones in right-to-left layout. The clip, shadow and focus visual follow.
-- `static T CornerRadius<T>(this T node, Signal<CornerRadii> radii)`: Rounds each physical corner by its own radius; the corners stay where they are in right-to-left layout.
-- `static T CornerRadius<T>(this T node, Signal<MetricToken> radius)`: Rounds every corner by a theme metric, such as `ThemeMetrics.CornerRadius`.
-- `static T CornerRadius<T>(this T node, Signal<RelativeCornerRadii> radii)`: Rounds each corner by its own radius in start/end terms, which mirror in right-to-left layout: `.CornerRadius(RelativeCornerRadii.Start(4))` rounds the left corners in left-to-right layout and the right ones in right-to-left layout. The clip, shadow and focus visual follow.
-- `static T CornerRadius<T>(this T node, Signal<float> radius)`: Rounds every corner by the same radius.
-- `static T CornerRadius<T>(this T node, float radius)`: Rounds every corner by the same radius.
-- `static T DescribedBy<T>(this T node, Node description)`: Describes the node by another node's text (a hint below a field).
-- `static T Direction<T>(this T node, Func<LayoutDirection> direction)`: Sets the layout direction of the node and its subtree. `LayoutDirection.RightToLeft` mirrors the layout: rows flow from the right, start padding is on the right, start alignment is the right edge. `LayoutDirection.Inherit` follows the parent again.
-- `static T Direction<T>(this T node, Func<bool> when, LayoutDirection direction, LayoutDirection otherwise)`: Sets the layout direction of the node and its subtree. `LayoutDirection.RightToLeft` mirrors the layout: rows flow from the right, start padding is on the right, start alignment is the right edge. `LayoutDirection.Inherit` follows the parent again.
-- `static T Direction<T>(this T node, LayoutDirection direction)`: Sets the layout direction of the node and its subtree. `LayoutDirection.RightToLeft` mirrors the layout: rows flow from the right, start padding is on the right, start alignment is the right edge. `LayoutDirection.Inherit` follows the parent again.
-- `static T Direction<T>(this T node, Signal<LayoutDirection> direction)`: Sets the layout direction of the node and its subtree. `LayoutDirection.RightToLeft` mirrors the layout: rows flow from the right, start padding is on the right, start alignment is the right edge. `LayoutDirection.Inherit` follows the parent again.
-- `static T Disabled<T>(this T node, Action<Style> style)`: Overrides paint properties while the node or an ancestor is disabled. While it applies, no other state style does.
-- `static T Disabled<T>(this T node, Style style)`: Overrides paint properties while the node or an ancestor is disabled, with a shared style.
-- `static T Draggable<T>(this T node, Action<DragEventArgs> onDrag, float threshold, float systemMultiple)`: Calls a handler while the node is dragged: pressed with the primary button and moved while held. The node receives every move until the release, wherever the pointer goes, then `DragPhase.Ended`, or `DragPhase.Cancelled` if the press is cancelled or the node leaves the tree. Ignored while the node or an ancestor is disabled.
-- `static T Elevation<T>(this T node, ElevationToken elevation)`: Casts the shadow of a theme depth, such as `ThemeElevation.Popup`.
-- `static T Elevation<T>(this T node, Func<ElevationToken> elevation)`: Casts the shadow of a theme depth, such as `ThemeElevation.Popup`.
-- `static T Elevation<T>(this T node, Signal<ElevationToken> elevation)`: Casts the shadow of a theme depth, such as `ThemeElevation.Popup`.
-- `static T Enabled<T>(this T node, Func<bool> enabled)`: Enables or disables input for the node and everything inside it.
-- `static T Enabled<T>(this T node, Signal<bool> enabled)`: Enables or disables input for the node and everything inside it.
-- `static T Enabled<T>(this T node, bool enabled)`: Enables or disables input for the node and everything inside it.
-- `static T EndOf<T>(this T node, Node sibling)`: Places this node to the end of `sibling` in a `Fuju.RelativePanelLayout`.
-- `static T Enter<T>(this T node, Action<Style> from, MotionToken motion)`: Makes the node enter: when it is added to a window that is already showing (a `Show` branch, a `Dynamic` block's new subtree, a `For` or `List` item added to the source, or any insertion), it starts from the listed paint properties and animates to its own. A `List` item that is created because it scrolled into view does not enter.
-- `static T EnterTiming<T>(this T node, StyleProperties properties, Motion motion, TimeSpan delay)`: Times some properties of the entrance (`Modifiers.Enter`) differently from the rest, as a storyboard times each of its animations: a popup slides over 367 ms while it fades in over 83 ms after 83 ms (`delay`, a storyboard key frame's begin time). Later calls win for the properties they name.
-- `static T Exit<T>(this T node, Action<Style> to, MotionToken motion)`: Makes the node exit: when its `Show` branch, `Dynamic` subtree, or `For` or `List` item is removed, it stays, painted but out of reach of input and focus, while it animates to the listed paint properties, and is removed after. A `List` item that scrolls out of view goes at once.
-- `static T ExitTiming<T>(this T node, StyleProperties properties, Motion motion, TimeSpan delay)`: Times some properties of the exit (`Modifiers.Exit`) differently from the rest.
-- `static T Flyout<T>(this T node, Func<Node> content, FlyoutPlacement placement)`: Attaches a flyout to the node: WinUI's `Button.Flyout`. A click on the node (or `Enter` or `Space` while it has focus) opens `content` in a light-dismissed popup beside it, in Fluent's look; the node becomes clickable if it was not, and keeps any click it had.
-- `static T FocusVisible<T>(this T node, Action<Style> style)`: Overrides paint properties while the node has focus that arrived by keyboard (`Tab`), the usual condition for a focus visual: `s => s.FocusVisual()`. Takes precedence over every other state but disabled.
-- `static T FocusVisible<T>(this T node, Style style)`: Overrides paint properties while the node has keyboard focus, with a shared style.
-- `static T Focused<T>(this T node, Action<Style> style)`: Overrides paint properties while the node has focus and its window has keyboard focus. Takes precedence over hover and pressed styles.
-- `static T Focused<T>(this T node, Style style)`: Overrides paint properties while the node has focus, with a shared style.
-- `static T Font<T>(this T node, FontFamily family)`: Sets the font family list: a text node's own, or that inherited by the text in a subtree. The first family the system has, or the application loaded (`FontFamily.FromResource`), is used.
-- `static T Font<T>(this T node, Func<FontFamily> family)`: Sets the font family list: a text node's own, or that inherited by the text in a subtree. The first family the system has, or the application loaded (`FontFamily.FromResource`), is used.
-- `static T Font<T>(this T node, Signal<FontFamily> family)`: Sets the font family list: a text node's own, or that inherited by the text in a subtree. The first family the system has, or the application loaded (`FontFamily.FromResource`), is used.
-- `static T FontSize<T>(this T node, Func<float> size)`: Sets the font size, in logical pixels: a text node's own, or that inherited by the text in a subtree.
-- `static T FontSize<T>(this T node, Signal<float> size)`: Sets the font size, in logical pixels: a text node's own, or that inherited by the text in a subtree.
-- `static T FontSize<T>(this T node, float size)`: Sets the font size, in logical pixels: a text node's own, or that inherited by the text in a subtree.
-- `static T FontWeight<T>(this T node, Func<int> weight)`: Sets the font weight (100 to 900) inherited by the text in a subtree.
-- `static T FontWeight<T>(this T node, Signal<int> weight)`: Sets the font weight (100 to 900) inherited by the text in a subtree.
-- `static T FontWeight<T>(this T node, int weight)`: Sets the font weight (100 to 900) inherited by the text in a subtree.
-- `static T Foreground<T>(this T node, Color color)`: Sets the foreground colour: the colour of the text in the node's subtree that sets none of its own. On a text node, its own colour.
-- `static T Foreground<T>(this T node, ColorToken color)`: Sets the foreground colour to a theme token.
-- `static T Foreground<T>(this T node, Func<Color> color)`: Sets the foreground colour: the colour of the text in the node's subtree that sets none of its own. On a text node, its own colour.
-- `static T Foreground<T>(this T node, Func<ColorToken> color)`: Sets the foreground colour to a theme token.
-- `static T Foreground<T>(this T node, Signal<Color> color)`: Sets the foreground colour: the colour of the text in the node's subtree that sets none of its own. On a text node, its own colour.
-- `static T Foreground<T>(this T node, Signal<ColorToken> color)`: Sets the foreground colour to a theme token.
-- `static T Gap<T>(this T node, Func<float> gap)`: Sets the space between a row's or column's children.
-- `static T Gap<T>(this T node, Signal<float> gap)`: Sets the space between a row's or column's children.
-- `static T Gap<T>(this T node, float gap)`: Sets the space between a row's or column's children.
-- `static T Grow<T>(this T node, Func<float> factor)`: Makes the node take a share of its row's or column's free space, within its own minimum and maximum along that axis.
-- `static T Grow<T>(this T node, Signal<float> factor)`: Makes the node take a share of its row's or column's free space, within its own minimum and maximum along that axis.
-- `static T Grow<T>(this T node, float factor)`: Makes the node take a share of its row's or column's free space, within its own minimum and maximum along that axis.
-- `static T Heading<T>(this T node, int level)`: Makes the node a heading of a level from 1 (the most important) to 6: screen readers list and jump between headings.
-- `static T Height<T>(this T node, Func<float> height)`: Fixes the height, within the parent's constraints. `Single.NaN` sizes to the content.
-- `static T Height<T>(this T node, Signal<float> height)`: Fixes the height, within the parent's constraints. `Single.NaN` sizes to the content.
-- `static T Height<T>(this T node, float height)`: Fixes the height, within the parent's constraints. `Single.NaN` sizes to the content.
-- `static T Hover<T>(this T node, Action<Style> style)`: Overrides paint properties while the pointer is over the node.
-- `static T Hover<T>(this T node, Style style)`: Overrides paint properties while the pointer is over the node, with a shared style.
-- `static T InteractionStateFrom<T>(this T node, Node source)`: Makes the node's state styles (hover, pressed, focused, focus-visible) follow the interaction state of another node instead of its own: a part of a control, such as a checkbox's box, shows the control's hover while the pointer is over the control's label. Disabled still comes from the node and its ancestors.
-- `static T Italic<T>(this T node)`: Makes text italic: a text node's own slant, or that inherited by the text in a subtree.
-- `static T Italic<T>(this T node, Func<bool> italic)`: Makes text italic, or upright with `false`: a text node's own slant, or that inherited by the text in a subtree. Within the family the text system picks the italic face; where a family has none, DirectWrite and the Linux text system slant the upright one and Core Text uses the family's nearest face.
-- `static T Italic<T>(this T node, Signal<bool> italic)`: Makes text italic, or upright with `false`: a text node's own slant, or that inherited by the text in a subtree. Within the family the text system picks the italic face; where a family has none, DirectWrite and the Linux text system slant the upright one and Core Text uses the family's nearest face.
-- `static T Italic<T>(this T node, bool italic)`: Makes text italic, or upright with `false`: a text node's own slant, or that inherited by the text in a subtree. Within the family the text system picks the italic face; where a family has none, DirectWrite and the Linux text system slant the upright one and Core Text uses the family's nearest face.
-- `static T ItemExtent<T>(this T node, Func<float> extent)`: Gives every item of a list the same extent along its axis (their height, in a vertical list): the list then measures each item at exactly that extent and computes positions instead of summing measured ones, so very long lists scroll and jump exactly. `Single.NaN` lets items size themselves again.
-- `static T ItemExtent<T>(this T node, Signal<float> extent)`: Gives every item of a list the same extent along its axis (their height, in a vertical list): the list then measures each item at exactly that extent and computes positions instead of summing measured ones, so very long lists scroll and jump exactly. `Single.NaN` lets items size themselves again.
-- `static T ItemExtent<T>(this T node, float extent)`: Gives every item of a list the same extent along its axis (their height, in a vertical list): the list then measures each item at exactly that extent and computes positions instead of summing measured ones, so very long lists scroll and jump exactly. `Single.NaN` lets items size themselves again.
-- `static T Justify<T>(this T node, Func<Justify> justification)`: Sets how a row or column distributes free space along its axis.
-- `static T Justify<T>(this T node, Func<bool> when, Justify justification, Justify otherwise)`: Sets how a row or column distributes free space along its axis.
-- `static T Justify<T>(this T node, Justify justification)`: Sets how a row or column distributes free space along its axis.
-- `static T Justify<T>(this T node, Signal<Justify> justification)`: Sets how a row or column distributes free space along its axis.
-- `static T LabelledBy<T>(this T node, Node label)`: Names the node by another node's text: a text field by the label next to it. A name set with `.AccessibleName` wins.
-- `static T Language<T>(this T node, Func<string> language)`: Sets the language of the text in a subtree, or of a text node, as a BCP 47 tag such as `"ja"`, `"zh-Hans"`, `"zh-Hant"`, `"ko"` or `"en-GB"`; `null` inherits it from the parent, and at the root from `Window.Language`.
-- `static T Language<T>(this T node, Signal<string> language)`: Sets the language of the text in a subtree, or of a text node, as a BCP 47 tag such as `"ja"`, `"zh-Hans"`, `"zh-Hant"`, `"ko"` or `"en-GB"`; `null` inherits it from the parent, and at the root from `Window.Language`.
-- `static T Language<T>(this T node, string language)`: Sets the language of the text in a subtree, or of a text node, as a BCP 47 tag such as `"ja"`, `"zh-Hans"`, `"zh-Hant"`, `"ko"` or `"en-GB"`; `null` inherits it from the parent, and at the root from `Window.Language`.
-- `static T LineHeight<T>(this T node, Func<float> height)`: Sets the line height in logical pixels: a text node's own, or that inherited by the text in a subtree.
-- `static T LineHeight<T>(this T node, Signal<float> height)`: Sets the line height in logical pixels: a text node's own, or that inherited by the text in a subtree.
-- `static T LineHeight<T>(this T node, float height)`: Sets the line height in logical pixels: a text node's own, or that inherited by the text in a subtree.
-- `static T LiveRegion<T>(this T node, LiveRegion live)`: Makes changes of the node's text announced while the user is somewhere else (a status line, a count of results). `LiveRegion.Assertive` interrupts; use it for what is urgent.
-- `static T MaxHeight<T>(this T node, Func<float> height)`: Sets the largest height the node takes. The parent's constraints win over it; it wins over a fixed height. `Single.PositiveInfinity` removes the limit.
-- `static T MaxHeight<T>(this T node, Signal<float> height)`: Sets the largest height the node takes. The parent's constraints win over it; it wins over a fixed height. `Single.PositiveInfinity` removes the limit.
-- `static T MaxHeight<T>(this T node, float height)`: Sets the largest height the node takes. The parent's constraints win over it; it wins over a fixed height. `Single.PositiveInfinity` removes the limit.
-- `static T MaxWidth<T>(this T node, Func<float> width)`: Sets the largest width the node takes. The parent's constraints win over it; it wins over a fixed width. `Single.PositiveInfinity` removes the limit.
-- `static T MaxWidth<T>(this T node, Signal<float> width)`: Sets the largest width the node takes. The parent's constraints win over it; it wins over a fixed width. `Single.PositiveInfinity` removes the limit.
-- `static T MaxWidth<T>(this T node, float width)`: Sets the largest width the node takes. The parent's constraints win over it; it wins over a fixed width. `Single.PositiveInfinity` removes the limit.
-- `static T MenuFlyout<T>(this T node, Func<MenuEntry[]> items)`: Attaches a menu whose entries are made each time it opens, as an overflow menu's are: a click on the node (or `Enter` or `Space` while it has focus) opens `items`' entries below it, otherwise as `Modifiers.MenuFlyout`.
-- `static T MenuFlyout<T>(this T node, params MenuEntry[] items)`: Attaches a menu to the node, opened by a click (or `Enter` or `Space`) below its start corner: WinUI's `MenuFlyout` as a button's flyout. The node becomes clickable if it was not and keeps any click it had.
-- `static T MinHeight<T>(this T node, Func<float> height)`: Sets the smallest height the node takes. The parent's constraints win over it; it wins over a fixed height.
-- `static T MinHeight<T>(this T node, Signal<float> height)`: Sets the smallest height the node takes. The parent's constraints win over it; it wins over a fixed height.
-- `static T MinHeight<T>(this T node, float height)`: Sets the smallest height the node takes. The parent's constraints win over it; it wins over a fixed height.
-- `static T MinWidth<T>(this T node, Func<float> width)`: Sets the smallest width the node takes. The parent's constraints win over it; it wins over a fixed width.
-- `static T MinWidth<T>(this T node, Signal<float> width)`: Sets the smallest width the node takes. The parent's constraints win over it; it wins over a fixed width.
-- `static T MinWidth<T>(this T node, float width)`: Sets the smallest width the node takes. The parent's constraints win over it; it wins over a fixed width.
-- `static T NativeContextMenu<T>(this T node, params MenuEntry[] items)`: Gives the node a context menu that the system shows where it has one, and that is otherwise the drawn menu of `Modifiers.ContextMenu`. It opens on the same requests: a secondary click, a `Control`-click on Apple systems, a long press, and the menu key or `Shift`+`F10` while the node or something in it has focus.
-- `static T Opacity<T>(this T node, Func<float> opacity)`: Sets the opacity of the node and everything inside it as one group, from 0 to 1. Paint only. Below one, the subtree is drawn into an offscreen layer and composited at this opacity, so overlapping children do not show through each other; one draws directly, without a layer. Can be animated and set by state styles, like every style property; the same value as `Node.GroupOpacity`.
-- `static T Opacity<T>(this T node, Signal<float> opacity)`: Sets the opacity of the node and everything inside it as one group, from 0 to 1. Paint only. Below one, the subtree is drawn into an offscreen layer and composited at this opacity, so overlapping children do not show through each other; one draws directly, without a layer. Can be animated and set by state styles, like every style property; the same value as `Node.GroupOpacity`.
-- `static T Opacity<T>(this T node, float opacity)`: Sets the opacity of the node and everything inside it as one group, from 0 to 1. Paint only. Below one, the subtree is drawn into an offscreen layer and composited at this opacity, so overlapping children do not show through each other; one draws directly, without a layer. Can be animated and set by state styles, like every style property; the same value as `Node.GroupOpacity`.
-- `static T Owns<T>(this T node, Node owned)`: Says that the node owns another that sits elsewhere in the tree (a menu button the menu in its popup).
-- `static T Padding<T>(this T node, Func<Insets> padding)`: Sets the padding on each side from direction-relative insets.
-- `static T Padding<T>(this T node, Func<float> all)`: Sets the same padding on every side.
-- `static T Padding<T>(this T node, Insets padding)`: Sets the padding on each side from direction-relative insets.
-- `static T Padding<T>(this T node, Signal<Insets> padding)`: Sets the padding on each side from direction-relative insets.
-- `static T Padding<T>(this T node, Signal<float> all)`: Sets the same padding on every side.
-- `static T Padding<T>(this T node, float all)`: Sets the same padding on every side.
-- `static T Padding<T>(this T node, float horizontal, float vertical)`: Sets horizontal (start and end) and vertical (top and bottom) padding.
-- `static T Padding<T>(this T node, float start, float top, float end, float bottom)`: Sets the padding on each side, in direction-relative terms: `start` is on the left in left-to-right layout and on the right in right-to-left layout. Write it with named arguments: `.Padding(start: 12, end: 4)`.
-- `static T PopupFor<T>(this T node, Node owner)`: Says that the node is the popup of another: a menu of the button that opened it.
-- `static T Pressed<T>(this T node, Action<Style> style)`: Overrides paint properties while the node is pressed. Takes precedence over `Modifiers.Hover`.
-- `static T Pressed<T>(this T node, Style style)`: Overrides paint properties while the node is pressed, with a shared style.
-- `static T Repeating<T>(this T node, Action onClick, int delayMilliseconds, int intervalMilliseconds)`: Makes the node click repeatedly while held, as WinUI's `RepeatButton`: `onClick` runs at a primary press, again after `delayMilliseconds` and then every `intervalMilliseconds` while the press lasts and the pointer is over the node (leaving pauses the repeats; coming back restarts them after the delay). While the node has focus, `Space` does the same while held, and `Enter` clicks once. The node becomes focusable and shows its pressed style while held. Ignored while the node or an ancestor is disabled.
-- `static T Role<T>(this T node, SemanticRole role)`: Sets what the node is to assistive technologies, overriding the role its behaviour or type gives it.
-- `static T Scale<T>(this T node, Func<float> scale)`: Scales the node and its subtree about its centre when painting. Takes no part in layout; hit testing ignores it.
-- `static T Scale<T>(this T node, Signal<float> scale)`: Scales the node and its subtree about its centre when painting. Takes no part in layout; hit testing ignores it.
-- `static T Scale<T>(this T node, float scale)`: Scales the node and its subtree about its centre when painting. Takes no part in layout; hit testing ignores it.
-- `static T ScrollBars<T>(this T node, Func<bool> visible)`: Shows or hides a scrolling container's scroll bars. They are shown by default while the content overflows.
-- `static T ScrollBars<T>(this T node, Signal<bool> visible)`: Shows or hides a scrolling container's scroll bars. They are shown by default while the content overflows.
-- `static T ScrollBars<T>(this T node, bool visible)`: Shows or hides a scrolling container's scroll bars. They are shown by default while the content overflows.
-- `static T ScrollsAcross<T>(this T node, Func<float> extent)`: Makes a list scroll across its axis too, over content `extent` logical pixels wide (high, for a horizontal list); `Single.NaN` stops it. See `ListNode.ContentCrossExtent`.
-- `static T ScrollsAcross<T>(this T node, Signal<float> extent)`: Makes a list scroll across its axis too, over content `extent` logical pixels wide (high, for a horizontal list); `Single.NaN` stops it. See `ListNode.ContentCrossExtent`.
-- `static T ScrollsAcross<T>(this T node, float extent)`: Makes a list scroll across its axis too, over content `extent` logical pixels wide (high, for a horizontal list); `Single.NaN` stops it. See `ListNode.ContentCrossExtent`.
-- `static T Selectable<T>(this T node, Func<bool> isSelected, Action select, bool enterSelects)`: Makes the node an item that a click selects and never deselects, as a radio button or a tab: a primary press released over it, or `Space` released while it has focus, calls `select` unless the node is selected already. The node becomes focusable. Ignored while the node or an ancestor is disabled.
-- `static T SelectionArea<T>(this T node, SelectionAreaMode mode)`: Makes the node's subtree a selection area in a given mode: `SelectionAreaMode.Independent` as `.SelectionArea()` does, or `SelectionAreaMode.Joined` for content that is selectable wherever it is put, as a component's is: an area of its own where no area is around it, and part of the area around it where there is one.
-- `static T SelectionArea<T>(this T node, bool enabled)`: Makes the node's subtree a selection area: one selection across all the text in it. The user drags across texts, double-clicks a word, triple-clicks a paragraph (dragging on by words or paragraphs), extends with `Shift` and a click or the movement keys, selects all and copies with the system's keys. With `false`, the subtree is left out of every area around it instead.
-- `static T SelectionContent<T>(this T node, Func<SelectionPart, SelectionContent, bool> provider)`: Supplies the copied content of the part of a selection that lies inside the node, in place of its participants' text joined by line breaks: a Markdown block gives its source, a table its rows as tab-separated lines.
-- `static T SelectionParticipant<T>(this T node, ISelectionParticipant participant)`: Makes the node take part in the selection of the area around it with content of its own: an image, a formula, a chart. The participant answers where a point falls, where a range is, what a range copies as, and draws its own highlight when told its part.
-- `static T Semantics<T>(this T node, Action<SemanticsBuilder> describe)`: Describes the node with a function, for what the other modifiers do not cover: a state, a value, a position in a set. It runs while an assistive technology is attached, after the node's behaviour has described it, and again whenever state it read changes; see `Accessibility.SemanticsBuilder`.
-- `static T Semantics<T>(this T node, ISemanticBehaviour behaviour)`: Attaches a behaviour object that describes the node to assistive technologies and carries out their requests (`SemanticAction.Increment` on a custom gauge, `SemanticAction.Expand` on a custom disclosure): for a control the application builds itself, which the other modifiers cannot fully describe.
-- `static T Span<T>(this T node, int columns, int rows)`: Makes the node span several grid columns or rows from its cell.
-- `static T StartOf<T>(this T node, Node sibling)`: Places this node to the start of `sibling` in a `Fuju.RelativePanelLayout`.
-- `static T Style<T>(this T node, Func<Style> style)`: Applies the shared style a tracked function picks, replacing the one it picked before as a whole (its properties, state layers and transitions): how a control's look follows its value, such as `.Style(() => IsChecked ? CheckedStyle : UncheckedStyle)`.
-- `static T Style<T>(this T node, Style style)`: Applies a shared style: its properties as if set by their modifiers here (later modifiers win), its state layers and transitions, its padding and cursor. The style is frozen and its layers are shared, not copied.
-- `static T TabStop<T>(this T node, Func<bool> isTabStop)`: Keeps a focusable node out of `Tab` order (`false`), or puts it back: it still takes focus from a press, from `Node.Focus` or from its control's arrow keys, and once it has focus, `Tab` moves on from it as from any stop. A radio group makes only its selected button a stop this way.
-- `static T TabStop<T>(this T node, Signal<bool> isTabStop)`: Keeps a focusable node out of `Tab` order (`false`), or puts it back: it still takes focus from a press, from `Node.Focus` or from its control's arrow keys, and once it has focus, `Tab` moves on from it as from any stop. A radio group makes only its selected button a stop this way.
-- `static T TabStop<T>(this T node, bool isTabStop)`: Keeps a focusable node out of `Tab` order (`false`), or puts it back: it still takes focus from a press, from `Node.Focus` or from its control's arrow keys, and once it has focus, `Tab` moves on from it as from any stop. A radio group makes only its selected button a stop this way.
-- `static T TestId<T>(this T node, string id)`: Gives the node an identifier that tests find it by (Fuju.Testing: `ui.FindByTestId("save")`). It is not shown and changes neither layout nor paint. The accessibility tree gives it to the system as the element's automation identifier (UI Automation's `AutomationId`, `accessibilityIdentifier` on macOS, the AT-SPI accessible id on Linux), which the systems' UI automation tools find elements by; screen readers do not read it.
-- `static T TextStyle<T>(this T node, Func<TextStyleToken> style)`: Sets an entry of the theme's type ramp, such as `FluentTextStyles.Subtitle`: a text node's own, or that inherited by the text in a subtree. Properties set directly still win over it.
-- `static T TextStyle<T>(this T node, Signal<TextStyleToken> style)`: Sets an entry of the theme's type ramp, such as `FluentTextStyles.Subtitle`: a text node's own, or that inherited by the text in a subtree. Properties set directly still win over it.
-- `static T TextStyle<T>(this T node, TextStyleToken style)`: Sets an entry of the theme's type ramp, such as `FluentTextStyles.Subtitle`: a text node's own, or that inherited by the text in a subtree. Properties set directly still win over it.
-- `static T Theme<T>(this T node, Func<Theme, Theme> derive)`: Makes the node and its subtree use a theme derived from the one they inherit, to override tokens for a subtree: `.Theme(t => t.With(b => b.Set(FluentColors.AccentFillColorDefault, brand)))`. The derivation runs again only when the inherited theme changes.
-- `static T Theme<T>(this T node, Func<Theme> theme)`: Makes the node and its subtree use a theme.
-- `static T Theme<T>(this T node, Func<ThemeVariant> variant)`: Makes the node and its subtree use another variant of the theme they inherit: a dark panel in a light window.
-- `static T Theme<T>(this T node, Func<bool> when, ThemeVariant variant, ThemeVariant otherwise)`: Makes the node and its subtree use another variant of the theme they inherit: a dark panel in a light window.
-- `static T Theme<T>(this T node, Signal<Theme> theme)`: Makes the node and its subtree use a theme.
-- `static T Theme<T>(this T node, Signal<ThemeVariant> variant)`: Makes the node and its subtree use another variant of the theme they inherit: a dark panel in a light window.
-- `static T Theme<T>(this T node, Theme theme)`: Makes the node and its subtree use a theme.
-- `static T Theme<T>(this T node, ThemeVariant variant)`: Makes the node and its subtree use another variant of the theme they inherit: a dark panel in a light window.
-- `static T ToolTip<T>(this T node, Func<Node> content)`: Gives the node a tooltip with content of its own, built each time it opens.
-- `static T ToolTip<T>(this T node, string text)`: Gives the node a tooltip: WinUI's `ToolTipService.ToolTip` with a text. See `Modifiers.ToolTip`.
-- `static T Transition<T>(this T node, StyleProperties properties, Motion motion)`: Animates changes of paint properties over a duration and curve, including changes made by state styles. A later transition for the same property replaces an earlier one.
-- `static T Transition<T>(this T node, StyleProperties properties, MotionToken motion)`: Animates changes of paint properties with a theme motion, such as `ThemeMotion.StateChange`.
-- `static T Transition<T>(this T node, StyleProperties properties, Spring spring)`: Animates changes of paint properties on a spring, which keeps its velocity when a change interrupts it.
-- `static T Transition<T>(this T node, StyleProperties properties, TimeSpan duration)`: Animates changes of paint properties over a duration, linearly.
-- `static T Translate<T>(this T node, Func<Point> offset)`: Moves the node and its subtree when painting. Takes no part in layout; hit testing ignores it. The offset is physical: a positive x moves right in right-to-left layout too.
-- `static T Translate<T>(this T node, Point offset)`: Moves the node and its subtree when painting. Takes no part in layout; hit testing ignores it. The offset is physical: a positive x moves right in right-to-left layout too.
-- `static T Translate<T>(this T node, Signal<Point> offset)`: Moves the node and its subtree when painting. Takes no part in layout; hit testing ignores it. The offset is physical: a positive x moves right in right-to-left layout too.
-- `static T Translate<T>(this T node, float x, float y)`: Moves the node and its subtree when painting, by a physical offset (see `Modifiers.Translate`).
-- `static T Visible<T>(this T node, Func<bool> visible)`: Shows or hides the node. A hidden node keeps its state but takes no space and is neither painted nor hit. To create and destroy a subtree instead, use `UI.Show`.
-- `static T Visible<T>(this T node, Signal<bool> visible)`: Shows or hides the node. A hidden node keeps its state but takes no space and is neither painted nor hit. To create and destroy a subtree instead, use `UI.Show`.
-- `static T Visible<T>(this T node, bool visible)`: Shows or hides the node. A hidden node keeps its state but takes no space and is neither painted nor hit. To create and destroy a subtree instead, use `UI.Show`.
-- `static T Width<T>(this T node, Func<float> width)`: Fixes the width, within the parent's constraints. `Single.NaN` sizes to the content.
-- `static T Width<T>(this T node, Signal<float> width)`: Fixes the width, within the parent's constraints. `Single.NaN` sizes to the content.
-- `static T Width<T>(this T node, float width)`: Fixes the width, within the parent's constraints. `Single.NaN` sizes to the content.
-- `static T WindowButton<T>(this T node, FrameHit button)`: Marks the node as one of the window's buttons, in a window with a custom title bar: the system gives it the button's behaviour (on Windows 11, hovering the maximise button opens snap layouts), and the node draws it; it still receives pointer moves for its hover look.
-- `static T WindowDrag<T>(this T node)`: Marks the node as the window's drag area, in a window with a custom title bar (`Window.TitleBar`): pressing it moves the window, double-clicking it maximises or restores it, and the system's snapping and window menu work there. Clickable or text-taking nodes inside it stay ordinary content.
-- `static TNode Provide<TNode, T>(this TNode node, ContextKey<T> key, Func<T> value)`: Provides a value that follows state: `value` is a binding, re-run when state it reads changes, and code below that read the key runs again with the new value.
-- `static TNode Provide<TNode, T>(this TNode node, ContextKey<T> key, Signal<T> value)`: Provides the value of a signal to the node's subtree, followed as it changes.
-- `static TNode Provide<TNode, T>(this TNode node, ContextKey<T> key, T value)`: Provides a value to the node's subtree: `ContextKey` below the node reads it instead of the key's default, and so does the content of popups and windows declared below it.
-- `static TableViewNode<T, TKey> FrozenColumns<T, TKey>(this TableViewNode<T, TKey> table, int count)`: Keeps the first `count` columns in place while the table scrolls across.
-- `static TableViewNode<T, TKey> OnColumnMenu<T, TKey>(this TableViewNode<T, TKey> table, Action<TableViewColumnMenuEventArgs> menu)`: Calls a handler when the user asks for a column's menu: the menu key or `Shift`+`F10` on a header, a secondary click or a long press on one (`TableViewColumnMenuEventArgs.ByKeyboard` tells which). The extension point for a column menu, which the application shows in a flyout anchored to the header.
-- `static TableViewNode<T, TKey> OnRowInvoked<T, TKey>(this TableViewNode<T, TKey> table, Action<T> invoked)`: Calls a handler when a row is invoked: `Enter` on the current row, or a double click.
-- `static TableViewNode<T, TKey> RowHeight<T, TKey>(this TableViewNode<T, TKey> table, float height)`: Sets the rows' height, 32 px by default (WinUI's `TableViewRowMinHeightMedium`). Every row then has exactly that height, which keeps scrolling and jumps exact over any number of rows; `Single.NaN` lets each row be as high as its tallest cell, measured as rows are created (the lazy list's estimating path).
-- `static TableViewNode<T, TKey> Selects<T, TKey>(this TableViewNode<T, TKey> table, SelectionMode mode)`: Sets how many rows can be selected, the table keeping the selection.
-- `static TableViewNode<T, TKey> Selects<T, TKey>(this TableViewNode<T, TKey> table, SelectionMode mode, Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select)`: Sets how many rows can be selected and binds the selection to the application's state: the selected rows' keys, replaced by a new set on every change (`.Selects(SelectionMode.Multiple, () => Selected, s => Selected = s)`).
-- `static TableViewNode<T, TKey> Sort<T, TKey>(this TableViewNode<T, TKey> table, Func<TableViewSort> sort, Action<TableViewSort> setSort)`: Binds the sort the table shows: a click on a sortable header calls `setSort` with the requested sort, and the application orders the rows its source returns (it may sort a query on a server). The headers show whatever `sort` returns.
-- `static TableViewNode<T, TKey> SortRows<T, TKey>(this TableViewNode<T, TKey> table)`: Has the table order the rows itself, in memory, by the sort columns' `SortBy` keys (stably, so equal rows keep the source's order), keeping the sort state itself.
-- `static TableViewNode<T, TKey> SortRows<T, TKey>(this TableViewNode<T, TKey> table, Func<TableViewSort> sort, Action<TableViewSort> setSort)`: Has the table order the rows itself, as `Modifiers.SortRows`, by a sort the application keeps.
-- `static TextNode Color(this TextNode node, Color color)`: Sets the text colour.
-- `static TextNode Color(this TextNode node, ColorToken color)`: Sets the text colour to a theme token.
-- `static TextNode Color(this TextNode node, Func<Color> color)`: Sets the text colour.
-- `static TextNode Color(this TextNode node, Func<ColorToken> color)`: Sets the text colour to a theme token.
-- `static TextNode Color(this TextNode node, Signal<Color> color)`: Sets the text colour.
-- `static TextNode Color(this TextNode node, Signal<ColorToken> color)`: Sets the text colour to a theme token.
-- `static TextNode Font(this TextNode node, FontDescriptor font)`: Sets a text node's font to one face exactly: one family name, a weight and a slant, which replace what the node inherits; a `null` family is the system's interface font.
-- `static TextNode Font(this TextNode node, Func<FontDescriptor> font)`: Sets a text node's font to one face exactly: one family name, a weight and a slant, which replace what the node inherits; a `null` family is the system's interface font.
-- `static TextNode Font(this TextNode node, Signal<FontDescriptor> font)`: Sets a text node's font to one face exactly: one family name, a weight and a slant, which replace what the node inherits; a `null` family is the system's interface font.
-- `static TreeViewNode<T, TKey> Expanded<T, TKey>(this TreeViewNode<T, TKey> tree, Func<T, bool> isExpanded, Action<T, bool> setExpanded)`: Binds which items are expanded to the application's state: `isExpanded` is read (tracked) for the visible items, and the tree calls `setExpanded` when the user expands or collapses one. Without it the tree keeps the expansion itself, every item collapsed at first.
-- `static TreeViewNode<T, TKey> OnItemInvoked<T, TKey>(this TreeViewNode<T, TKey> tree, Action<T> invoked)`: Calls a handler when an item is invoked: clicked, or `Enter` on the current item (WinUI's `ItemInvoked`).
-- `static TreeViewNode<T, TKey> OnReorder<T, TKey>(this TreeViewNode<T, TKey> tree, Action<TreeViewReorderEventArgs<T>> reorder, Func<T, bool> canDrag, Func<TreeViewReorderEventArgs<T>, bool> canDrop)`: Enables drag-and-drop reordering of items in the tree.
-- `static TreeViewNode<T, TKey> Selects<T, TKey>(this TreeViewNode<T, TKey> tree, SelectionMode mode)`: Sets how many items can be selected, the tree keeping the selection.
-- `static TreeViewNode<T, TKey> Selects<T, TKey>(this TreeViewNode<T, TKey> tree, SelectionMode mode, Func<IReadOnlySet<TKey>> selected, Action<IReadOnlySet<TKey>> select)`: Sets how many items can be selected and binds the selection to the application's state: the selected items' keys, replaced by a new set on every change.
-- `static TreeViewNode<T, TKey> TypeAheadText<T, TKey>(this TreeViewNode<T, TKey> tree, Func<T, string> text)`: Sets the text that type-ahead matches typed characters against; the item's `ToString()` by default.
-- `static ViewboxNode AlignItems(this ViewboxNode node, Align alignment)`: Sets how a viewbox places its scaled child inside its content box, on both axes.
-- `static ViewboxNode AlignItems(this ViewboxNode node, Align horizontal, Align vertical)`: Sets how a viewbox places its scaled child inside its content box, per axis.
-- `static ViewboxNode AlignItems(this ViewboxNode node, Func<Align> alignment)`: Sets how a viewbox places its scaled child inside its content box, on both axes.
-- `static ViewboxNode AlignItems(this ViewboxNode node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a viewbox places its scaled child inside its content box, on both axes.
-- `static ViewboxNode AlignItems(this ViewboxNode node, Signal<Align> alignment)`: Sets how a viewbox places its scaled child inside its content box, on both axes.
-- `static ViewboxNode Stretch(this ViewboxNode node, Func<Stretch> stretch)`: Sets how a viewbox scales its child to the available space (`Stretch.Uniform` by default; `Stretch.Fill` is not supported).
-- `static ViewboxNode Stretch(this ViewboxNode node, Func<bool> when, Stretch stretch, Stretch otherwise)`: Sets how a viewbox scales its child to the available space (`Stretch.Uniform` by default; `Stretch.Fill` is not supported).
-- `static ViewboxNode Stretch(this ViewboxNode node, Signal<Stretch> stretch)`: Sets how a viewbox scales its child to the available space (`Stretch.Uniform` by default; `Stretch.Fill` is not supported).
-- `static ViewboxNode Stretch(this ViewboxNode node, Stretch stretch)`: Sets how a viewbox scales its child to the available space (`Stretch.Uniform` by default; `Stretch.Fill` is not supported).
-- `static ViewboxNode StretchDirection(this ViewboxNode node, Func<StretchDirection> direction)`: Sets whether a viewbox may scale up, down, or both (`StretchDirection.Both` by default).
-- `static ViewboxNode StretchDirection(this ViewboxNode node, Func<bool> when, StretchDirection direction, StretchDirection otherwise)`: Sets whether a viewbox may scale up, down, or both (`StretchDirection.Both` by default).
-- `static ViewboxNode StretchDirection(this ViewboxNode node, Signal<StretchDirection> direction)`: Sets whether a viewbox may scale up, down, or both (`StretchDirection.Both` by default).
-- `static ViewboxNode StretchDirection(this ViewboxNode node, StretchDirection direction)`: Sets whether a viewbox may scale up, down, or both (`StretchDirection.Both` by default).
-- `static WrapLayout AlignItems(this WrapLayout node, Align alignment)`: Sets how a wrapping container's children are placed across their line.
-- `static WrapLayout AlignItems(this WrapLayout node, Func<Align> alignment)`: Sets how a wrapping container's children are placed across their line.
-- `static WrapLayout AlignItems(this WrapLayout node, Func<bool> when, Align alignment, Align otherwise)`: Sets how a wrapping container's children are placed across their line.
-- `static WrapLayout AlignItems(this WrapLayout node, Signal<Align> alignment)`: Sets how a wrapping container's children are placed across their line.
-- `static WrapLayout Gap(this WrapLayout node, Func<float> gap)`: Sets the same space between a wrapping container's children and between its lines.
-- `static WrapLayout Gap(this WrapLayout node, Signal<float> gap)`: Sets the same space between a wrapping container's children and between its lines.
-- `static WrapLayout Gap(this WrapLayout node, float gap)`: Sets the same space between a wrapping container's children and between its lines.
-- `static WrapLayout Gap(this WrapLayout node, float items, float lines)`: Sets the space between a wrapping container's children in a line and between its lines.
-- `static WrapLayout Justify(this WrapLayout node, Func<Justify> justification)`: Sets how each line of a wrapping container distributes its free space.
-- `static WrapLayout Justify(this WrapLayout node, Func<bool> when, Justify justification, Justify otherwise)`: Sets how each line of a wrapping container distributes its free space.
-- `static WrapLayout Justify(this WrapLayout node, Justify justification)`: Sets how each line of a wrapping container distributes its free space.
-- `static WrapLayout Justify(this WrapLayout node, Signal<Justify> justification)`: Sets how each line of a wrapping container distributes its free space.
-- `static WrapLayout LineGap(this WrapLayout node, Func<float> gap)`: Sets the space between a wrapping container's lines.
-- `static WrapLayout LineGap(this WrapLayout node, Signal<float> gap)`: Sets the space between a wrapping container's lines.
-- `static WrapLayout LineGap(this WrapLayout node, float gap)`: Sets the space between a wrapping container's lines.
-- `static WrapLayout Orientation(this WrapLayout node, Func<Orientation> orientation)`: Sets the axis a wrapping container flows along; lines follow each other across it.
-- `static WrapLayout Orientation(this WrapLayout node, Func<bool> when, Orientation orientation, Orientation otherwise)`: Sets the axis a wrapping container flows along; lines follow each other across it.
-- `static WrapLayout Orientation(this WrapLayout node, Orientation orientation)`: Sets the axis a wrapping container flows along; lines follow each other across it.
-- `static WrapLayout Orientation(this WrapLayout node, Signal<Orientation> orientation)`: Sets the axis a wrapping container flows along; lines follow each other across it.
-
+414 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -2535,6 +2259,10 @@ An element of the interface tree. A node is created once and lives as long as it
 - `bool RelativeAlignStartWithPanel { get; set; }`: Aligns this node's start edge with the panel's content start edge in a `Fuju.RelativePanelLayout`.
 - `bool RelativeAlignTopWithPanel { get; set; }`: Aligns this node's top edge with the panel's content top edge in a `Fuju.RelativePanelLayout`.
 - `bool RelativeAlignVerticalCenterWithPanel { get; set; }`: Centres this node vertically inside the panel's content box in a `Fuju.RelativePanelLayout`.
+- `float AbsoluteBottom { get; set; }`: Distance from the bottom edge of an `Fuju.AbsoluteLayout`, or `Single.NaN` if unset.
+- `float AbsoluteEnd { get; set; }`: Distance from the end edge of an `Fuju.AbsoluteLayout` (right in LTR, left in RTL), or `Single.NaN` if unset.
+- `float AbsoluteStart { get; set; }`: Distance from the start edge of an `Fuju.AbsoluteLayout` (left in LTR, right in RTL), or `Single.NaN` if unset.
+- `float AbsoluteTop { get; set; }`: Distance from the top edge of an `Fuju.AbsoluteLayout`, or `Single.NaN` if unset.
 - `float BackdropBlurRadius { get; set; }`: The standard deviation, in logical pixels, of a Gaussian blur of what is drawn behind the node, shown inside the node's bounds and corner radii, under its own background and content (an acrylic surface). Zero, the default, blurs nothing.
 - `float FixedAspectRatio { get; set; }`: The width-to-height ratio the node keeps, or `Single.NaN` (the default) for none.
 - `float FixedHeight { get; set; }`: A fixed height, or `Single.NaN` to size to the content. Clamped by the parent's constraints.
@@ -2545,6 +2273,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `float MaximumWidth { get; set; }`: The largest width the node takes, within the parent's constraints. Infinite by default.
 - `float MinimumHeight { get; set; }`: The smallest height the node takes, within the parent's constraints. Zero by default.
 - `float MinimumWidth { get; set; }`: The smallest width the node takes, within the parent's constraints. Zero by default.
+- `int AbsoluteZIndex { get; set; }`: Stacking order for painting and hit-testing within an `Fuju.AbsoluteLayout`; higher values sit in front.
 - `int GridColumn { get; set; }`: The grid column the node starts in, or -1 (the default) to be placed automatically.
 - `int GridColumnSpan { get; set; }`: How many grid columns the node spans; one by default.
 - `int GridRow { get; set; }`: The grid row the node starts in, or -1 (the default) to be placed automatically.
@@ -4447,6 +4176,7 @@ Factory functions for asynchronous work: `Await`.
 
 **Methods**
 
+- `static AbsoluteLayout Absolute(params ReadOnlySpan<Node> children)`: A container that places each child at explicit coordinates or edge offsets, as WinUI's `Canvas` panel does.
 - `static AwaitNode<T> Await<T>(Func<CancellationToken, Task<T>> loader, Func<Node> loading, Func<Exception, Node> error, Func<T, Node> content)`: Shows a tracked asynchronous loader's progress as structure: `loading` while it runs, `error` if it failed, `content` with its result.
 - `static AwaitNode<T> Await<T>(Resource<T> resource, Func<Node> loading, Func<Exception, Node> error, Func<T, Node> content)`: Shows an existing resource's state as structure: `loading` while it loads, `error` if it failed, `content` with its value.
 - `static AwaitNode<T> Await<TSource, T>(Func<TSource> source, Func<TSource, CancellationToken, Task<T>> load, Func<Node> loading, Func<Exception, Node> error, Func<T, Node> content)`: Shows the loading of data for a tracked source value as structure: `loading` while it runs, `error` if it failed, `content` with its result.
@@ -4468,6 +4198,7 @@ Factory functions for asynchronous work: `Await`.
 - `static ImageNode Image(string path)`: An image from a raster file: `Image(ImageSource.File(path))`.
 - `static InlineObjectSpan InlineObject(Node node, string alternativeText)`: A node placed in the middle of a text, as one character: an image in a sentence, a formula. See `Fuju.InlineObjectSpan`.
 - `static ListNode<T, TKey> List<T, TKey>(Func<IEnumerable<T>> source, Func<T, TKey> key, Func<T, Node> template, Orientation orientation)`: A scrolling list that creates nodes only for the items in or near its viewport, matched by key across changes. It takes the same parameters as `For`, which always creates every item. Items that scroll out of range are destroyed with their state, except the one that holds the keyboard focus.
+- `static ListViewNode<T, TKey> ListView<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, Node> content, Orientation orientation)`: A list view in Fluent's item look: WinUI's `ListView` built on the virtualized `Fuju.ListNode`, supporting single or extended multi-selection, keyboard navigation, type-ahead, and optional drag-and-drop reordering.
 - `static MenuBarItem MenuBarItem(string title, Func<bool> isEnabled, params MenuEntry[] items)`: A top-level item of `UI.MenuBar` whose availability is tracked.
 - `static MenuBarItem MenuBarItem(string title, params MenuEntry[] items)`: A top-level item of `UI.MenuBar`.
 - `static MenuBarNode MenuBar(params MenuBarItem[] items)`: A horizontal bar of top-level menu items: WinUI's `MenuBar`.

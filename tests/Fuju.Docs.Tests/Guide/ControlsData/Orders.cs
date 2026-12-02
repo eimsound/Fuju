@@ -29,3 +29,22 @@ public sealed partial class Orders(List<Order> all) : Component
             .Grow();
 }
 // endsnippet: table
+
+// snippet: listview
+public sealed partial class Playlist(StateList<string> tracks) : Component
+{
+    [State] public partial IReadOnlySet<string> Selected { get; set; } = new HashSet<string>();
+    [State] public partial string Playing { get; set; } = "";
+
+    protected override Node Build() =>
+        ListView(() => tracks, t => t, t => Text(t))
+            .Selects(SelectionMode.Multiple, () => Selected, s => Selected = s)
+            .OnItemInvoked(t => Playing = t)
+            .OnReorder(e =>
+            {
+                tracks.RemoveAt(e.SourceIndex);
+                tracks.Insert(e.TargetIndex, e.Item);
+            })
+            .Grow();
+}
+// endsnippet: listview

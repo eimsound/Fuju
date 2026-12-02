@@ -10,15 +10,15 @@ It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.
 
 | Namespace | Assembly | Types |
 |---|---|---:|
-| [`Fuju`](Fuju.md) | Fuju, Fuju.Icons.Fluent | 203 |
+| [`Fuju`](Fuju.md) | Fuju, Fuju.Icons.Fluent | 210 |
 | [`Fuju.Accessibility`](Fuju.Accessibility.md) | Fuju | 9 |
 | [`Fuju.Animation`](Fuju.Animation.md) | Fuju | 11 |
-| [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 122 |
+| [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 125 |
 | [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 35 |
 | [`Fuju.Imaging`](Fuju.Imaging.md) | Fuju | 15 |
 | [`Fuju.Input`](Fuju.Input.md) | Fuju | 11 |
 | [`Fuju.Platform`](Fuju.Platform.md) | Fuju | 55 |
-| [`Fuju.Styling`](Fuju.Styling.md) | Fuju | 5 |
+| [`Fuju.Styling`](Fuju.Styling.md) | Fuju | 6 |
 | [`Fuju.Testing`](Fuju.Testing.md) | Fuju.Testing | 23 |
 | [`Fuju.Theming`](Fuju.Theming.md) | Fuju | 29 |
 | [`Fuju.Typography`](Fuju.Typography.md) | Fuju | 11 |

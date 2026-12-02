@@ -1,4 +1,6 @@
 using Fuju;
+using Fuju.Fluent;
+using static Fuju.Fluent.FluentUI;
 using static Fuju.UI;
 
 namespace ControlsOverlays;
@@ -54,6 +56,27 @@ public sealed partial class Editor : Component
     private static void Copy() { }
 }
 // endsnippet: menus
+
+// snippet: command-bar-flyout
+public sealed partial class SelectionToolbar : Component
+{
+    [State] public partial bool Bold { get; set; }
+    [State] public partial int Copies { get; set; }
+    [State] public partial int Deletes { get; set; }
+
+    protected override Node Build() =>
+        Button("Actions").CommandBarFlyout(
+            [
+                AppBarToggleButton("Bold", () => Bold, v => Bold = v, Glyphs.Checkmark),
+                AppBarButton("Copy", () => Copies++, Glyphs.Clock),
+            ],
+            [
+                AppBarButton("Delete", () => Deletes++),
+            ],
+            placement: FlyoutPlacement.BottomStart,
+            showMode: CommandBarFlyoutShowMode.Transient);
+}
+// endsnippet: command-bar-flyout
 
 // snippet: native-context-menu
 public sealed partial class Track : Component

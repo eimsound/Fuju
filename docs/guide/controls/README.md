@@ -15,8 +15,8 @@ The pages below show each control in a few lines. The gallery application at
 | [Basic controls](basic.md) | `Button`, `AccentButton`, `SubtleButton`, `HyperlinkButton`, `RepeatButton`, `ToggleButton`, `CheckBox` (two and three states), `RadioButton` and `RadioButtons`, `ToggleSwitch`, `Slider`, `ProgressBar`, `ProgressRing`, `Separator`, `.ToolTip` |
 | [Text input](text-input.md) | `TextField`, `TextArea`, `PasswordBox`, and the document binding for large texts |
 | [Containers](containers.md) | `ScrollView`, the lazy `List` as a control, `TabView` (fixed, and keyed over a data source), `SplitPanel`, `Expander`, `SelectorBar`, `SplitView`, `PagerControl` |
-| [Popups, menus and dialogs](overlays.md) | `ShowPopup`, `.Flyout`, `ComboBox`, `.MenuFlyout` and `.ContextMenu` with their items, `Dialog.Show` with `ContentDialog`, `Toast`, `InfoBar` |
-| [Tables and trees](data.md) | `TableView`, `TreeView`, `HierarchyList`, selection and keyboard navigation |
+| [Popups, menus and dialogs](overlays.md) | `ShowPopup`, `.Flyout`, `ComboBox`, `.MenuFlyout` and `.ContextMenu` with their items, `.CommandBarFlyout` and `.CommandBarContextFlyout`, `Dialog.Show` with `ContentDialog`, `Toast`, `InfoBar` |
+| [Tables and trees](data.md) | `TableView`, `ListView`, `TreeView`, `HierarchyList`, selection and keyboard navigation |
 
 Elsewhere in the guide:
 

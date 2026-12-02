@@ -25,6 +25,9 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`ComboBoxNode<T, TKey>`](#comboboxnodet-tkey) | The drop-down selection made by `FluentUI.ComboBox`: the box, its drop-down, keyboard and type-ahead. |
 | [`ComboBoxStyles`](#comboboxstyles) | The looks of the drop-down selection, from WinUI's `ComboBox_themeresources.xaml`. |
 | [`CommandBarEntry`](#commandbarentry) | An entry in a `Fluent.CommandBarNode`: a command button, a toggle button or a separator. Made by `FluentUI.AppBarButton`, `FluentUI.AppBarToggleButton` and `FluentUI.AppBarSeparator`. |
+| [`CommandBarFlyoutBehaviour`](#commandbarflyoutbehaviour) | A WinUI-style `CommandBarFlyout` attached with `FluentModifiers.CommandBarFlyout` or `FluentModifiers.CommandBarContextFlyout`: a compact row of primary icon/toggle commands above an expandable menu of secondary commands. |
+| [`CommandBarFlyoutShowMode`](#commandbarflyoutshowmode) | Whether a `Fluent.CommandBarFlyoutBehaviour` opens with its secondary command menu already expanded. |
+| [`CommandBarFlyoutStyles`](#commandbarflyoutstyles) | The Fluent 2 looks and geometry of `Fluent.CommandBarFlyoutBehaviour`, matching WinUI's `CommandBarFlyout_themeresources.xaml`. |
 | [`CommandBarLabelPosition`](#commandbarlabelposition) | Where labels appear on primary commands inside a `Fluent.CommandBarNode`. |
 | [`CommandBarNode`](#commandbarnode) | A responsive command toolbar with an optional start-side content slot, primary commands that overflow into a "More" menu when horizontal space runs short, and optional secondary commands in that menu: WinUI's `CommandBar`. Made by `FluentUI.CommandBar`. |
 | [`CommandBarStyles`](#commandbarstyles) | The Fluent 2 looks of `Fluent.CommandBarNode`, from WinUI's `CommandBar_themeresources.xaml` and `AppBarButton_themeresources.xaml`. |
@@ -554,6 +557,69 @@ The looks of the drop-down selection, from WinUI's `ComboBox_themeresources.xaml
 `abstract class CommandBarEntry`
 
 An entry in a `Fluent.CommandBarNode`: a command button, a toggle button or a separator. Made by `FluentUI.AppBarButton`, `FluentUI.AppBarToggleButton` and `FluentUI.AppBarSeparator`.
+
+
+## CommandBarFlyoutBehaviour
+
+`sealed class CommandBarFlyoutBehaviour : ISemanticBehaviour`
+
+A WinUI-style `CommandBarFlyout` attached with `FluentModifiers.CommandBarFlyout` or `FluentModifiers.CommandBarContextFlyout`: a compact row of primary icon/toggle commands above an expandable menu of secondary commands.
+
+**Properties**
+
+- `CommandBarFlyoutShowMode ShowMode { get; set; }`: Whether opening reveals secondary commands immediately (`CommandBarFlyoutShowMode.Standard`) or waits for More/Down (`CommandBarFlyoutShowMode.Transient`).
+- `Node Target { get; }`: The node this command bar flyout is attached to.
+- `PopupNode Popup { get; }`: The popup node managing this flyout.
+- `ReadOnlySpan<CommandBarEntry> PrimaryCommands { get; }`: The primary commands shown in the top bar.
+- `ReadOnlySpan<CommandBarEntry> SecondaryCommands { get; }`: The secondary commands shown in the expandable menu.
+- `bool IsExpanded { get; }`: Whether the secondary commands menu is expanded; tracked.
+- `bool IsOpen { get; }`: Whether the flyout is open; tracked.
+
+**Methods**
+
+- `static CommandBarFlyoutBehaviour Of(Node node)`: Returns the `Fluent.CommandBarFlyoutBehaviour` attached to `node`, if any.
+- `void Close()`: Closes the flyout.
+- `void Collapse()`: Collapses the secondary commands menu back to the primary bar.
+- `void Expand()`: Expands the secondary commands menu when secondary commands exist.
+- `void Open()`: Opens the flyout anchored to `CommandBarFlyoutBehaviour.Target`.
+- `void OpenAt(Point point)`: Opens the flyout with its anchor corner at `point` in window coordinates.
+
+
+## CommandBarFlyoutShowMode
+
+`enum CommandBarFlyoutShowMode`
+
+Whether a `Fluent.CommandBarFlyoutBehaviour` opens with its secondary command menu already expanded.
+
+**Fields**
+
+- `Standard`: Opens with both the primary command bar and the secondary command menu visible (when secondary commands exist).
+- `Transient`: Opens collapsed to the primary command bar; clicking the More button or pressing Down reveals secondary commands.
+
+
+## CommandBarFlyoutStyles
+
+`static class CommandBarFlyoutStyles`
+
+The Fluent 2 looks and geometry of `Fluent.CommandBarFlyoutBehaviour`, matching WinUI's `CommandBarFlyout_themeresources.xaml`.
+
+**Fields**
+
+- `const float PrimaryButtonHeight`: The height of primary command buttons, in logical pixels.
+- `const float PrimaryButtonWidth`: The minimum width of compact primary icon buttons, in logical pixels.
+- `const float PrimaryGap`: The gap between adjacent primary commands, in logical pixels.
+- `const float PrimaryIconSize`: The icon size inside primary and secondary command items, in logical pixels.
+- `const float SecondaryMinWidth`: The minimum width of the expandable secondary command menu, in logical pixels.
+- `const float SeparatorHeight`: The vertical divider height between groups of primary commands, in logical pixels.
+- `static readonly ColorToken Divider`: The divider stroke between primary and secondary sections: `DividerStrokeColorDefault`.
+- `static readonly ColorToken RowBackground`: The primary row surface background: transparent; parent presenter paints acrylic/flyout fallback.
+
+**Properties**
+
+- `static Insets PrimaryPadding { get; }`: Padding around the primary command row: 4 px on every side.
+- `static Insets SecondaryItemMargin { get; }`: Margin outside each secondary item backplate (4, 2, 4, 2).
+- `static Insets SecondaryItemPadding { get; }`: The secondary item padding (11, 4, 11, 5), matching `Fluent.MenuStyles`.
+- `static Insets SecondaryPadding { get; }`: Vertical padding around the secondary command menu items: 4 px top and bottom.
 
 
 ## CommandBarLabelPosition
@@ -1091,6 +1157,8 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static SplitViewNode PanePlacement(this SplitViewNode node, Func<bool> when, SplitViewPanePlacement placement, SplitViewPanePlacement otherwise)`: Sets which edge holds the split view's pane.
 - `static SplitViewNode PanePlacement(this SplitViewNode node, Signal<SplitViewPanePlacement> placement)`: Sets which edge holds the split view's pane.
 - `static SplitViewNode PanePlacement(this SplitViewNode node, SplitViewPanePlacement placement)`: Sets which edge holds the split view's pane.
+- `static T CommandBarContextFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[] secondaryCommands, CommandBarFlyoutShowMode showMode)`: Attaches a `Fluent.CommandBarFlyoutBehaviour` as a context flyout on `node`, opened by a secondary click, long press, or keyboard context request.
+- `static T CommandBarFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[] secondaryCommands, FlyoutPlacement placement, CommandBarFlyoutShowMode showMode)`: Attaches a `Fluent.CommandBarFlyoutBehaviour` to `node`: clicking opens a compact toolbar of primary commands above an optional expandable menu of secondary commands.
 - `static T TeachingTip<T>(this T target, string title, string subtitle, Node heroContent, VectorPath icon, string actionButtonContent, Action onActionClick, string closeButtonContent, Action onCloseClick, TeachingTipPlacement placement, TeachingTipTailVisibility tailVisibility, bool isLightDismissEnabled, Func<bool> isOpen, Action onClosed)`: Attaches a `Fluent.TeachingTipNode` to `target`, mounted and unmounted with it without taking layout space. Retrieve it later with `TeachingTipNode.Of`.
 
 

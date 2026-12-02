@@ -49,4 +49,15 @@ public static class Grids
         return RelativePanel(icon, title, action).ColumnGap(8).Width(240).Height(40);
     }
     // endsnippet: relative
+
+    // snippet: absolute
+    public static Node PinnedCanvas() =>
+        Absolute(
+                Stack(Text("Banner")).Height(28).Start(12).End(12).Top(12).TestId("banner"),
+                Stack(Text("Corner")).Width(72).Height(28).End(12).Bottom(12).ZIndex(2).TestId("corner"),
+                Stack(Text("Placed")).Width(80).Height(28).At(16, 48).ZIndex(1).TestId("placed"))
+            .Width(240)
+            .Height(140)
+            .Clip();
+    // endsnippet: absolute
 }
