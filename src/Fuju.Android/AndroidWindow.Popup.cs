@@ -12,10 +12,11 @@ namespace Fuju.Android;
 /// <remarks>
 /// <para>
 /// <b>The view.</b> A popup is a <see cref="FujuSurfaceView"/> of its own, added beside the main window's view in the
-/// activity's content (every popup of a window, a submenu's too, in the order they open), with its surface over the main
-/// view's. It draws with the main window's device into a renderer of its own, which gets its surface once the view is
-/// laid out; until it has drawn, the popup shows nothing. Unless the request is opaque its surface is translucent: the
-/// core draws the content's shadow in the margin.
+/// activity's content (every popup of a window, a submenu's too, in the order they open), with its surface over the
+/// activity's window: over the main view and over the views an application puts beside it, a web view's. It draws with
+/// the main window's device into a renderer of its own, which gets its surface once the view is laid out; until it has
+/// drawn, the popup shows nothing. Unless the request is opaque its surface is translucent: the core draws the
+/// content's shadow in the margin.
 /// </para>
 /// <para>
 /// <b>Placement</b> follows <see cref="PopupPositioner"/> in the main window's logical pixels. The work area is that
@@ -25,10 +26,11 @@ namespace Fuju.Android;
 /// <para>
 /// <b>Input and dismissal.</b> Touches on a popup's content reach its own view; a touch outside it, in the margin
 /// around the content too, reaches the view beneath (another popup's or the main window's), which the core takes as a
-/// press outside the popup. A popup's view never takes focus: keys and the
-/// input method stay with the main window's view, the core passes them on, and a popup's text-input state is moved into
-/// the main window's and applied there. The back gesture closes the last popup opened. The main window asks its popups
-/// to close when its size changes (the device turned).
+/// press outside the popup; a touch on another view of the application's asks the popups to close, as the activity sees
+/// it before the view does. A popup's view never takes focus: keys and the input method stay with the main window's
+/// view, the core passes them on, and a popup's text-input state is moved into the main window's and applied there. The
+/// back gesture closes the last popup opened. The main window asks its popups to close when its size changes (the
+/// device turned).
 /// </para>
 /// </remarks>
 internal sealed unsafe partial class AndroidWindow : IPlatformPopup
@@ -68,7 +70,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
             Focusable = false,
             FocusableInTouchMode = false,
         };
-        _view.SetZOrderMediaOverlay(true);
+        _view.SetZOrderOnTop(true);
         if (!request.Opaque)
             _view.Holder?.SetFormat(Format.Translucent);
         _view.AttachWindow(this);
@@ -197,6 +199,44 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
             if (i < popups.Count && !popups[i]._closed)
                 popups[i]._events.OnCloseRequested();
         }
+    }
+
+    /// <summary>
+    /// A touch reaching the activity, before any view has it. One that starts on another view of the application's (an
+    /// embedded web view, say) rather than on this window or a popup's content is a press outside the popups, which
+    /// are asked to close: neither the window's view nor a popup's sees it, so the core cannot take it as one.
+    /// </summary>
+    internal void OnActivityTouch(MotionEvent ev)
+    {
+        if (_closed || ev.ActionMasked != MotionEventActions.Down || _popups is not { Count: > 0 } || _view.Parent is not ViewGroup parent)
+            return;
+        if (!TouchStartsOnFuju(parent, ev.GetX(), ev.GetY()))
+            RequestPopupsClose();
+    }
+
+    /// <summary>
+    /// Whether a touch at (<paramref name="x"/>, <paramref name="y"/>), in the activity window's pixels, goes to a view
+    /// of Fuju's among <paramref name="parent"/>'s children: the topmost child under it that takes it, as the touch is
+    /// dispatched, the margin of a popup passing it on.
+    /// </summary>
+    private static bool TouchStartsOnFuju(ViewGroup parent, float x, float y)
+    {
+        int[] position = new int[2];
+        for (int i = parent.ChildCount - 1; i >= 0; i--)
+        {
+            if (parent.GetChildAt(i) is not { Visibility: ViewStates.Visible } child)
+                continue;
+            child.GetLocationInWindow(position);
+            float localX = x - position[0], localY = y - position[1];
+            if (localX < 0 || localY < 0 || localX >= child.Width || localY >= child.Height)
+                continue;
+            if (child is not FujuSurfaceView { Window: { } window })
+                return false;
+            if (window.TakesTouchAt(localX, localY))
+                return true;
+        }
+
+        return true;
     }
 
     /// <summary>Closes this window's popups, the last opened first; before the window itself goes.</summary>

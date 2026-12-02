@@ -35,6 +35,9 @@ internal sealed class FujuSurfaceView : SurfaceView, ISurfaceHolderCallback, Vie
 
     internal void DetachWindow() => _window = null;
 
+    /// <summary>The window the view shows, until it goes.</summary>
+    internal AndroidWindow? Window => _window;
+
     internal void AttachAccessibility(AndroidAccessibility accessibility) => _accessibility = accessibility;
 
     internal void DetachAccessibility() => _accessibility = null;

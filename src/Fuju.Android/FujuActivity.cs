@@ -56,6 +56,14 @@ public abstract class FujuActivity : global::Android.App.Activity
     }
 
     /// <inheritdoc/>
+    public override bool DispatchTouchEvent(MotionEvent? ev)
+    {
+        if (ev is not null)
+            _platform?.Window?.OnActivityTouch(ev);
+        return base.DispatchTouchEvent(ev);
+    }
+
+    /// <inheritdoc/>
     public override void OnConfigurationChanged(Configuration newConfig)
     {
         base.OnConfigurationChanged(newConfig);
