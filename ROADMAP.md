@@ -69,9 +69,26 @@ is developed further once the project is public. Among what it needs:
 
 ## iOS and Android
 
-Supported through the official .NET targets for those systems (`net11.0-ios`, `net11.0-android`), so that an
-application has the systems' complete API bindings instead of a bridging layer written by hand. Fuju connects the
-system's surface, lifetime and input to its renderer and controls. This starts from a fresh exploration.
+An application for iOS or Android targets the official .NET workload for that system (`net11.0-ios`,
+`net11.0-android`) and references Fuju's platform package for it. The workload starts the application, binds the whole
+of the system's API to C#, and builds, signs and packages it. Fuju brings no host shell, launcher or bridging layer of
+its own, so an application calls any system API from C# directly, and neither system needs MAUI.
+
+What Fuju adds on each is what it adds on a desktop system: a view that owns the GPU surface, and the system's input,
+text entry, lifetime and metrics delivered to the same renderer and controls.
+
+- **Android.** An `Activity` and a `View` written in C# over the official bindings. The view draws through wgpu, on
+  Vulkan or on OpenGL ES where a device has no Vulkan, and makes its surface again whenever the system takes it away:
+  on rotation, on return from the background. Touch, focus, the on-screen keyboard with its composition, the insets
+  and the display density reach Fuju from the view.
+- **iOS.** A `UIView` over a Metal layer, with its view controller, written in C# over the official bindings. Drawing
+  and text are what macOS has, Metal and Core Text; under them UIKit takes AppKit's place: touch, the on-screen
+  keyboard with its marked text, the safe areas, the scene's lifetime.
+- **Publishing.** Native AOT, as on the desktop. Where it falls short on a system, the workload's default runtime is
+  used there instead.
+- **Verified first on each system**, with a release build on a real device: the start to the first frame; touch and
+  text entry with the on-screen keyboard, composition included; rotation, going to the background and coming back,
+  with the surface made again; the package's size and the time of a cold start.
 
 ## Web view
 
