@@ -89,6 +89,11 @@ internal static class PngRaster
         {
             throw new ImageDecodeException("The PNG file's image data is damaged.", e);
         }
+        catch (IOException e)
+        {
+            // zlib reports some damage as an error of its own (ZLibException, an IOException).
+            throw new ImageDecodeException("The PNG file's image data is damaged.", e);
+        }
 
         return output;
     }

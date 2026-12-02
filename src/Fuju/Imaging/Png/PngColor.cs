@@ -146,6 +146,10 @@ internal sealed class PngColor
         {
             return null;
         }
+        catch (IOException)
+        {
+            return null; // zlib's own error for some damage (ZLibException).
+        }
     }
 
     // ---- ICC ----
