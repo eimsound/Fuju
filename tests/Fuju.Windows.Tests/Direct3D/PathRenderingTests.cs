@@ -122,9 +122,7 @@ public sealed class PathRenderingTests
     {
         var size = new Size(Fuju.Tests.ControlPixels.ColorPathSamples.All.Length * 28 + 8, 4 + 16 + 3 * 28 + 4);
         Image image = RenderWindow(ColorPathSheet, scale, size, adapter == OffscreenRenderer.Warp ? OffscreenRenderer.WarpContext : null);
-        SaveSample(image, "color-paths-x" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-" + adapter);
-        int worst = AssertMatchesSoftware(image, ColorPathSheet, scale, size, $"scale {scale}, {adapter}");
-        TestContext.WriteLine($"Scale {scale}, {adapter}: colour paths within {worst} of the software renderer");
+        AssertMatchesSoftware(image, ColorPathSheet, scale, size, $"scale {scale}, {adapter}");
     }
 
     [TestMethod]

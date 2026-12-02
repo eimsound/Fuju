@@ -111,8 +111,7 @@ public sealed class PathRenderingTests
     public void EveryColorPathIsDrawnAsTheSoftwareRendererDrawsIt(string configuration, float scale)
     {
         var size = new Size(Fuju.Tests.ControlPixels.ColorPathSamples.All.Length * 28 + 8, 4 + 16 + 3 * 28 + 4);
-        int worst = AssertMatchesSoftware(ColorPathSheet, scale, size, configuration + " at scale " + scale, configuration);
-        TestContext.WriteLine($"{configuration}, scale {scale}: colour paths within {worst} of the software renderer");
+        AssertMatchesSoftware(ColorPathSheet, scale, size, configuration + " at scale " + scale, configuration);
     }
 
     [TestMethod]
