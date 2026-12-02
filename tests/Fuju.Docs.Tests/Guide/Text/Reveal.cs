@@ -24,6 +24,19 @@ public sealed class StreamedAnswer : Component
 }
 // endsnippet: reveal
 
+public static class Staggers
+{
+    // snippet: reveal-units
+    // Each word fades in and rises, 60 ms after the word before it.
+    public static readonly TextEffect WordByWord =
+        TextEffects.FadeAndRise(Motion.Milliseconds(300, Easing.FastOutSlowIn), distance: 6, stagger: TimeSpan.FromMilliseconds(60), unit: TextEffectUnit.Word);
+
+    // Each line fades in 150 ms after the line above it.
+    public static readonly TextEffect LineByLine =
+        TextEffects.Fade(Motion.Milliseconds(400), stagger: TimeSpan.FromMilliseconds(150), unit: TextEffectUnit.Line);
+    // endsnippet: reveal-units
+}
+
 // snippet: custom-effect
 // Each cluster drops into place from half its size above, shrinking from 1.4 times its size, one after another.
 public sealed class DropIn : TextEffect

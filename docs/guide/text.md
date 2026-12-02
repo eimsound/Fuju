@@ -625,11 +625,31 @@ Two effects are built in, each made from a `Motion` and the distances you choose
 
 | Effect | What each cluster does |
 |---|---|
-| `TextEffects.Fade(motion, stagger)` | fades in from transparent |
-| `TextEffects.FadeAndRise(motion, distance, stagger)` | fades in and rises into place from `distance` pixels below |
+| `TextEffects.Fade(motion, stagger, unit)` | fades in from transparent |
+| `TextEffects.FadeAndRise(motion, distance, stagger, unit)` | fades in and rises into place from `distance` pixels below |
 
 With a `stagger`, each cluster starts that long after the one before it in reading order: from the right in
-right-to-left text, and on from line to line in text that wraps.
+right-to-left text, and on from line to line in text that wraps. The `unit` says what moves together instead of
+each cluster: `TextEffectUnit.Word` reveals one word after another, and `TextEffectUnit.Line` one line after another,
+all from one range.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Reveal.cs#reveal-units -->
+```csharp
+// Each word fades in and rises, 60 ms after the word before it.
+public static readonly TextEffect WordByWord =
+    TextEffects.FadeAndRise(Motion.Milliseconds(300, Easing.FastOutSlowIn), distance: 6, stagger: TimeSpan.FromMilliseconds(60), unit: TextEffectUnit.Word);
+
+// Each line fades in 150 ms after the line above it.
+public static readonly TextEffect LineByLine =
+    TextEffects.Fade(Motion.Milliseconds(400), stagger: TimeSpan.FromMilliseconds(150), unit: TextEffectUnit.Line);
+```
+<!-- endsnippet -->
+
+A word is what a double click selects: a run of letters and digits, a run of ideographs, kana or Hangul, or one
+punctuation mark, symbol or emoji on its own. The white space after a word goes with it, and a range that starts in
+the middle of a word or with white space counts what comes first as its first word. A line is a line the text is laid
+out on, counted from the line the range starts on; when the text wraps again while the range runs (the window is
+resized, say), the clusters are numbered by their new lines.
 
 Ranges follow the text. Text inserted before a range moves it, text inserted inside it joins it, and text removed
 from it is dropped with it; text appended after it, as a stream appends, leaves it alone. A range revealed over part
@@ -638,11 +658,16 @@ one. `ClearEffects()` shows the final look at once, and `HasActiveEffects` says 
 
 ### Writing an effect
 
-An effect is a class derived from `TextEffect` with two methods. `GetDuration(count)` says how long a range of
-`count` clusters takes to reach its final look. `Apply` sets one cluster's look from the time since the reveal, the
-cluster's `Index` in its range and the range's `Count`, its font size and its colour. The state arrives as the final
-look (opacity 1, no movement, scale 1, the text's colour), and the effect changes what it animates: `Opacity`,
-`Translation` in pixels, `Scale` about the middle of the cluster on its baseline, and `Color`.
+An effect is a class derived from `TextEffect` with two methods. `GetDuration(counts)` says how long a range takes to
+reach its final look, from its numbers of `Clusters`, `Words` and `Lines`. `Apply` sets one cluster's look from the
+time since the reveal, the cluster's `Index` in its range and the range's `Count`, its font size and its colour. The
+state arrives as the final look (opacity 1, no movement, scale 1, the text's colour), and the effect changes what it
+animates: `Opacity`, `Translation` in pixels, `Scale` about the middle of the cluster on its baseline, and `Color`.
+
+An effect that staggers by word or by line says so by overriding `UsesWords` or `UsesLines` to return true; it is then
+given the cluster's `WordIndex` or `LineIndex` and the range's `WordCount` or `LineCount` (`IndexOf(unit)` and
+`Counts.CountOf(unit)` pick one by a `TextEffectUnit`). Words and lines are counted only for an effect that asks for
+them, and are zero for one that does not.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Reveal.cs#custom-effect -->
 ```csharp

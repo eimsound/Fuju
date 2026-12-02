@@ -290,15 +290,19 @@ select-all and copy, in `ThemeColors.SelectionBackground` behind `SelectionForeg
 
 `TextNode.Reveal(start, end, effect, delay)` (`src/Fuju/Nodes/TextNode.Effects.cs`) draws a range of a text node's
 text through a `TextEffect` (`src/Fuju/Typography/TextEffect.cs`) until the effect's time is up. The effect is a pure
-function: for a cluster's time since the reveal, its position in the range and the range's count, its size and
-colour, it sets the cluster's opacity, translation, scale and colour. It is a transition into the text's own look,
-so nothing outlives it.
+function: for a cluster's time since the reveal, its position in the range by cluster, word and line and the range's
+counts of each (`TextEffectContext`, `TextEffectCounts`), its size and colour, it sets the cluster's opacity,
+translation, scale and colour. It is a transition into the text's own look, so nothing outlives it.
 
 - **Pay for use.** The node reaches its ranges through the abstract `TextEffectRanges`, created by the first
   `Reveal`; an application that reveals nothing links neither `RevealedRanges` nor its animator. The built-in effects
-  (`TextEffects.Fade`, `FadeAndRise`) are one private class, linked only through their factory methods.
+  (`TextEffects.Fade`, `FadeAndRise`) are one private class, linked only through their factory methods; their
+  `TextEffectUnit` picks which index and count the stagger multiplies. Words and lines are counted only for a range
+  whose effect says it uses them (`TextEffect.UsesWords`, `UsesLines`, read once when the range is added): an effect
+  that numbers clusters only costs what it did before words and lines existed.
 - **What is kept.** The ranges, sorted by start and never overlapping, in an array that grows and is reused: bounds,
-  effect, reveal moment and delay, the cluster count and the duration it gives (`GetDuration`), and a numbering
+  effect, reveal moment and delay, the counts and the duration they give (`GetDuration`), where the range's
+  numbering starts (the word class of its first cluster, the paragraph and line it starts on) and a numbering
   cursor. Times are ticks, not `TimeSpan` fields (the range array is a struct array). Nothing is kept per character.
   A range added while another frame has not yet started it joins an adjacent one with the same effect and delay; a
   range over part of an older one cuts that part out of it, and the older range's remainders keep its reveal moment
@@ -306,14 +310,26 @@ so nothing outlives it.
 - **Clusters** are counted from the layout (`ParagraphLayout.CountClusters`): grapheme clusters when the paragraph
   has a breaker, else the shaper's clusters, never half a surrogate pair. The first `Reveal` on an unwrapped node
   without a behaviour shapes it again with the Unicode breaker, as wrapping does, so that an emoji sequence or a letter
-  with its accents is one cluster. Separators between paragraphs count for nothing. A range's count is taken when it is
-  first drawn or at the first frame after its text is laid out, and again after an edit or an overlap changes its
+  with its accents is one cluster. Separators between paragraphs count for nothing. A range's counts are taken when it
+  is first drawn or at the first frame after its text is laid out, and again after an edit or an overlap changes its
   bounds.
+- **Words** are double click's (`TextBoundaries.WordClassAt`, the classes `WordAt` groups by), decided per cluster by
+  its first character: a cluster starts a word when it is not white space and its class differs from the cluster
+  before it, or when its class is the one whose characters are words on their own (punctuation, symbols, emoji). White
+  space belongs to the word before it; white space at the start of a range belongs to the range's first word, and the
+  range's first cluster is word 0 wherever in a word the range starts. A paragraph break ends a word.
+- **Lines** are the layout's: a cluster's line is the line of its paragraph whose start it has reached, numbered from
+  the line holding the range's start (found by binary search over that paragraph's lines when the range is counted).
+  A paragraph's last line runs to the next paragraph; text past the laid-out lines (a line limit) is on the last one.
+  Every layout that changes something (`TextLayout.Layout` returning true) calls `TextEffectRanges.LaidOut`, which
+  makes the ranges whose effects use lines count again, so their line count, their duration and their clusters' line
+  indices follow the new lines; the other ranges keep their counts.
 - **Drawing.** `TextNode.PaintGlyphs` asks, per visual run, whether a range touches it (a binary search); a run no
   range touches is drawn as before, with one `DrawGlyphs` call. A run a range touches is walked in logical order
   (a right-to-left run from its end of the glyph array), a cluster at a time: the cluster's characters run to the next
-  cluster's, its range is found by binary search, and its index comes from the range's cursor, which counts forward
-  and restarts only when the walk goes back (each frame, each pass). Clusters outside every range are gathered and drawn
+  cluster's, its range is found by binary search, and its indices come from the range's cursor, which counts clusters,
+  words (by the class of the last cluster passed) and lines (by the paragraph and line it is on) forward and restarts
+  only when the walk goes back (each frame, each pass). Clusters outside every range are gathered and drawn
   in one call. A cluster in a range is drawn with `PaintContext.DrawGlyphs` at the effect's opacity, which multiplies
   the mask colour's alpha and is a colour sprite's tint alpha (so emoji fade though the text colour's alpha does not
   reach them); its translation moves the baseline origin; a scale other than 1 goes through `PushTransform` about the
@@ -337,7 +353,9 @@ so nothing outlives it.
 - **The bound.** A caller that reveals at most one range per frame has at most ⌈the longest duration ÷ the frame
   interval⌉ + 1 ranges alive, whatever the text's speed (`OneRangePerFrameKeepsTheLiveRangesBoundedByTheDuration`). A
   frame costs a binary search per run and per cluster of an affected run, and one pass over each range's text for
-  numbering. Frames of a running fade or rise, and steady frames afterwards, allocate nothing
+  numbering (a word class per cluster for an effect that uses words, a step per line passed for one that uses lines);
+  a frame that lays the text out again adds a pass over the text of each range whose effect uses lines. Frames of a
+  running fade or rise, by cluster, word or line, and steady frames afterwards, allocate nothing
   (`FramesOfARunningEffectAllocateNothing`, `SteadyFramesOfTextThatWasRevealedAllocateNothingAndAskForNoFrame` in
   `tests/Fuju.Tests/Typography/TextEffectTests.cs`); an effect that scales rasterises glyphs at the sizes it passes
   through, as any scale animation does.

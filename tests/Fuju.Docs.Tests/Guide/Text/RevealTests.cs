@@ -34,6 +34,23 @@ public sealed class RevealTests
     // endsnippet: test-reveal
 
     [TestMethod]
+    public void AWordStaggerTakesOneStaggerPerWordAndALineStaggerOnePerLine()
+    {
+        TextNode text = null!;
+        using var ui = UITest.Mount(() => Column(text = Text("Words appear one by one").Wrap().Width(80)));
+        text.Reveal(0, text.Content.Length, Staggers.WordByWord);
+        TimeSpan took = ui.RunAnimations();
+        Assert.IsTrue(took >= TimeSpan.FromMilliseconds(300 + (4 * 60)) && took < TimeSpan.FromMilliseconds(300 + (5 * 60)), "five words: " + took);
+
+        int lines = text.LineCount;
+        Assert.IsGreaterThan(1, lines);
+        text.Reveal(0, text.Content.Length, Staggers.LineByLine);
+        took = ui.RunAnimations();
+        Assert.IsTrue(took >= TimeSpan.FromMilliseconds(400 + ((lines - 1) * 150)) && took < TimeSpan.FromMilliseconds(400 + (lines * 150)), lines + " lines: " + took);
+        Assert.IsFalse(text.HasActiveEffects);
+    }
+
+    [TestMethod]
     public void TheCustomEffectEndsInTheTextsOwnLook()
     {
         TextNode text = null!;
