@@ -9,8 +9,8 @@ namespace Fuju.Apple.Tests.Metal;
 /// <summary>
 /// Paths and icons through a window, the paint context and the Metal renderer: every glyph at 12, 16, 20 and 32
 /// pixels and scales 1, 1.5 and 2, and mirrored, is drawn as the software renderer of <c>Fuju.Testing</c> draws it, to
-/// within one level; fills, strokes, clips and layers reach the pixels; replayed frames equal fresh ones; a path drawn
-/// at a new size every frame allocates nothing. The Direct3D and wgpu tests of the same name are ports of this one.
+/// within one level, and so is every colour path sample, mirrored and translucent too; fills, strokes, clips and layers
+/// reach the pixels; replayed frames equal fresh ones; a path drawn at a new size every frame allocates nothing. The Direct3D and wgpu tests of the same name are ports of this one.
 /// </summary>
 [TestClass]
 public sealed class PathRenderingTests
@@ -89,6 +89,29 @@ public sealed class PathRenderingTests
     {
         var size = new Size(AllGlyphs.Length * 36 + 8, 4 + 16 + 20 + 24 + 36 + 4);
         AssertMatchesSoftware(GlyphSheet, scale, size, "scale " + scale);
+    }
+
+    /// <summary>Each colour path sample at 16 and 24 pixels, the same mirrored, and the same at half opacity, 4 pixels apart.</summary>
+    private static Node ColorPathSheet()
+    {
+        Node Line(Func<VectorPath, Node> icon) => Row(Array.ConvertAll(Fuju.Tests.ControlPixels.ColorPathSamples.All, s => icon(s.Path))).Gap(4);
+        return Column(
+            Line(p => Icon(p).Width(16).Height(16)),
+            Line(p => Icon(p).Width(24).Height(24)),
+            Line(p => Icon(p).Width(24).Height(24)).Direction(LayoutDirection.RightToLeft),
+            Line(p => Icon(p).Width(24).Height(24).Opacity(0.5f))).Gap(4).Padding(4);
+    }
+
+    [TestMethod]
+    [DataRow(1f)]
+    [DataRow(1.5f)]
+    [DataRow(2f)]
+    public void EveryColorPathIsDrawnAsTheSoftwareRendererDrawsIt(float scale)
+    {
+        var size = new Size(Fuju.Tests.ControlPixels.ColorPathSamples.All.Length * 28 + 8, 4 + 16 + 3 * 28 + 4);
+        SaveSample(RenderWindow(ColorPathSheet, scale, size), "color-paths-x" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        int worst = AssertMatchesSoftware(ColorPathSheet, scale, size, "scale " + scale);
+        TestContext.WriteLine($"Scale {scale}: colour paths within {worst} of the software renderer");
     }
 
     [TestMethod]

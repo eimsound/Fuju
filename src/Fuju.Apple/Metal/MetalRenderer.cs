@@ -125,6 +125,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
     private const nuint BufferIndexComposite = 3;
     private const nuint TextureIndexMask = 0;
     private const nuint TextureIndexBackdrop = 1;
+    private const nuint TextureIndexPathColor = 2;
 
     /// <summary>The most taps of one blur pass; <c>max_blur_taps</c> in the shaders.</summary>
     internal const int MaxBlurTaps = 32;
@@ -1336,7 +1337,9 @@ public sealed unsafe partial class MetalRenderer : IRenderer
                     nint texture = _pathCoverage;
                     if (texture != boundTexture)
                     {
+                        // The colour texture is bound with it: only path batches read it.
                         MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, texture, TextureIndexMask);
+                        MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, _pathColor, TextureIndexPathColor);
                         boundTexture = texture;
                     }
                     batchPipeline = _context.PathPipeline;

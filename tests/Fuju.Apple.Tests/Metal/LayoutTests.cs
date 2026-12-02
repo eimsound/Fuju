@@ -115,10 +115,11 @@ public sealed unsafe class LayoutTests
             ["piece_count"] = Offset(ref p, ref p.PieceCount),
             ["bounds"] = Offset(ref p, ref p.Bounds),
             ["color"] = Offset(ref p, ref p.Color),
-            ["piece_start"] = Offset(ref p, ref p.PieceStart),
-            // A renderer's copy holds its coverage layer in place of VertexStart, and its offset in the two words after.
+            // A renderer's copy holds whether it is a colour path in place of PieceStart, its layer in place of
+            // VertexStart, and its offset in place of PaintStart and the word after.
+            ["is_color"] = Offset(ref p, ref p.PieceStart),
             ["coverage_layer"] = Offset(ref p, ref p.VertexStart),
-            ["coverage_offset"] = Offset(ref p, ref p.VertexStart) + 4,
+            ["coverage_offset"] = Offset(ref p, ref p.PaintStart),
         };
     }
 

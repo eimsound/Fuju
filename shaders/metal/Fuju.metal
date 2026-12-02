@@ -172,9 +172,10 @@ static_assert(__builtin_offsetof(PolySprite, tint) == 64, "PolySprite.tint");
 static_assert(__builtin_offsetof(PolySprite, nearest) == 80, "PolySprite.nearest");
 
 // A filled path (src/Fuju/Graphics/Primitives.cs). Its triangles never reach a shader: the renderer maps them to its
-// coverage texture on the CPU (see "Paths" below). In the renderer's copy, coverage_layer (the scene's vertex_start) is
-// the layer of the coverage texture that holds the path's coverage, and coverage_offset is from a target pixel to the
-// texel of that layer that holds that pixel's coverage.
+// coverage texture on the CPU (see "Paths" below). In the renderer's copy, is_color (the scene's piece_start) is 1 for a
+// colour path, whose picture the colour texture holds, and 0 for one whose coverage the coverage texture holds;
+// coverage_layer (the scene's vertex_start) is the layer of that texture, and coverage_offset (the scene's paint_start
+// and the word after it) is from a target pixel to the texel of that layer that holds that pixel.
 struct PathFill
 {
     uint order;
@@ -183,7 +184,7 @@ struct PathFill
     uint layer;
     float4 bounds;          // x, y, width, height: holds every triangle
     float4 color;           // straight alpha
-    uint piece_start;
+    uint is_color;
     uint coverage_layer;
     float2 coverage_offset;
 };
@@ -192,6 +193,7 @@ static_assert(sizeof(PathFill) == 64, "PathFill must be 64 bytes");
 static_assert(__builtin_offsetof(PathFill, piece_count) == 8, "PathFill.piece_count");
 static_assert(__builtin_offsetof(PathFill, bounds) == 16, "PathFill.bounds");
 static_assert(__builtin_offsetof(PathFill, color) == 32, "PathFill.color");
+static_assert(__builtin_offsetof(PathFill, is_color) == 48, "PathFill.is_color");
 static_assert(__builtin_offsetof(PathFill, coverage_layer) == 52, "PathFill.coverage_layer");
 static_assert(__builtin_offsetof(PathFill, coverage_offset) == 56, "PathFill.coverage_offset");
 
@@ -262,6 +264,7 @@ enum TextureIndex
 {
     TextureIndexMask = 0,
     TextureIndexBackdrop = 1,
+    TextureIndexPathColor = 2,
 };
 
 // A pixel whose centre lies this far inside an edge is fully covered; one this far outside is not
@@ -664,9 +667,20 @@ fragment float4 mono_sprite_fragment(
 // with no colour written (path_coverage_vertex, path_stencil_fragment); then a quad over the rectangle where the
 // stencil is not zero writes the piece's alpha blended over what the pieces before it wrote, (One,
 // OneMinusSourceColor), and zeroes the stencil for the next piece (path_cover_vertex, path_cover_fragment). The pass
-// resolves into its layer of the coverage texture: the mean of each pixel's four samples. Then, in the scene's order,
-// each path is drawn like a monochrome sprite over every pixel its bounds touch, its coverage fetched texel for texel
-// from coverage_layer at the pixel plus coverage_offset (path_vertex, path_fragment).
+// resolves into its layer of the coverage texture: the mean of each pixel's four samples. The same pass fills the
+// silhouette of every piece of a colour path that casts a shadow, with an alpha of 1.
+//
+// A colour path takes two more passes per layer (src/Fuju/Graphics/PathCoverageLayout.cs). The blur pass, single-sampled
+// into an R8 array texture, blurs each silhouette along its rows (path_cover_vertex, path_blur_fragment). The colour
+// pass, over a 4x multisampled RGBA8 target with the same stencil, resolved into a layer of an RGBA8 array texture,
+// draws each piece of each colour path in turn: its triangles into the stencil as above, then each of its paints as a
+// quad over the rectangle where the stencil is not zero (path_paint_fragment), blended (One, OneMinusSourceAlpha), the
+// last zeroing the stencil; a shadow is a quad without the stencil that blurs the blurred silhouette along its columns.
+// A fragment is computed once per pixel, at its centre, and written to the samples the stencil lets through.
+//
+// Then, in the scene's order, each path is drawn like a sprite over every pixel its bounds touch, its coverage or its
+// premultiplied picture fetched texel for texel from coverage_layer at the pixel plus coverage_offset (path_vertex,
+// path_fragment); the picture is multiplied by the path's alpha.
 
 // Per-pass values of the coverage pass, mirrored by MetalRenderer.PathUniforms.
 struct PathUniforms
@@ -708,6 +722,133 @@ fragment float4 path_cover_fragment(constant PathUniforms &uniforms [[buffer(Buf
     return float4(uniforms.alpha);
 }
 
+// What a draw of the blur and colour passes reads, mirrored by Fuju.Graphics.PathPaintUniforms, which documents it.
+struct PathPaintUniforms
+{
+    uint kind;            // 0 solid, 1 linear gradient, 2 radial gradient, 3 shadow, 4 blur
+    uint stop_count;
+    int radius;
+    int layer;
+    float4 color;         // straight alpha
+    float4 map0;
+    float4 map1;          // the last coefficients of a radial map, then the range of t drawn
+    int4 region;          // x, y, width, height
+    float4 shift;
+    float4 blur;          // sigma, the fraction of a texel the kernel is moved by
+    float4 stop_offsets[4];
+    float4 stop_colors[16];
+};
+
+static_assert(sizeof(PathPaintUniforms) == 432, "PathPaintUniforms must be 432 bytes");
+
+constant uint PathPaintSolid = 0u;
+constant uint PathPaintLinear = 1u;
+constant uint PathPaintShadow = 3u;
+
+static bool path_region_contains(constant PathPaintUniforms &u, int2 p)
+{
+    return p.x >= u.region.x && p.x < u.region.x + u.region.z && p.y >= u.region.y && p.y < u.region.y + u.region.w;
+}
+
+// A weight of a blur's kernel before it is divided by their sum.
+static float path_blur_weight(int k, float fraction, float sigma)
+{
+    float d = float(k) - fraction;
+    return exp(d * d * (-0.5 / (sigma * sigma)));
+}
+
+// The colour of a gradient's stops at t, straight alpha.
+static float4 path_stops_at(constant PathPaintUniforms &u, float t)
+{
+    int last = int(u.stop_count) - 1;
+    if (last < 0)
+        return float4(0.0);
+    if (t <= u.stop_offsets[0][0])
+        return u.stop_colors[0];
+    if (t >= u.stop_offsets[last / 4][last % 4])
+        return u.stop_colors[last];
+    int i = 0;
+    while (i + 1 <= last && u.stop_offsets[(i + 1) / 4][(i + 1) % 4] <= t)
+        i++;
+    if (i >= last)
+        return u.stop_colors[last];
+    float lo = u.stop_offsets[i / 4][i % 4];
+    float span = u.stop_offsets[(i + 1) / 4][(i + 1) % 4] - lo;
+    if (span <= 1e-6)
+        return u.stop_colors[i + 1];
+    return mix(u.stop_colors[i], u.stop_colors[i + 1], (t - lo) / span);
+}
+
+// The blur pass: a silhouette blurred along its rows.
+fragment float4 path_blur_fragment(
+    float4 position [[position]],
+    constant PathPaintUniforms &u [[buffer(BufferIndexUniforms)]],
+    texture2d_array<float, access::read> coverage [[texture(TextureIndexMask)]])
+{
+    int2 p = int2(floor(position.xy));
+    float sum = 0.0, total = 0.0;
+    for (int k = -u.radius; k <= u.radius; k++)
+    {
+        float w = path_blur_weight(k, u.blur.y, u.blur.x);
+        total += w;
+        int2 q = int2(p.x - k, p.y);
+        if (path_region_contains(u, q) && coverage.read(uint2(q), uint(u.layer)).r > 0.0)
+            sum += w;
+    }
+
+    return float4(total > 0.0 ? sum / total : 0.0);
+}
+
+// A paint or a shadow of the colour pass, premultiplied.
+fragment float4 path_paint_fragment(
+    float4 position [[position]],
+    constant PathPaintUniforms &u [[buffer(BufferIndexUniforms)]],
+    texture2d_array<float, access::read> blurred [[texture(TextureIndexMask)]])
+{
+    if (u.kind == PathPaintShadow)
+    {
+        int2 p = int2(floor(position.xy)) + int2(u.shift.xy);
+        float sum = 0.0, total = 0.0;
+        for (int k = -u.radius; k <= u.radius; k++)
+        {
+            float w = path_blur_weight(k, u.blur.y, u.blur.x);
+            total += w;
+            int2 q = int2(p.x, p.y - k);
+            if (path_region_contains(u, q))
+                sum += w * blurred.read(uint2(q), uint(u.layer)).r;
+        }
+
+        float a = total > 0.0 ? sum / total : 0.0;
+        if (a <= 1e-4)
+            discard_fragment();
+        a = min(a, 1.0) * u.color.a;
+        return float4(u.color.rgb * a, a);
+    }
+
+    float4 c = u.color;
+    if (u.kind != PathPaintSolid)
+    {
+        float2 p = position.xy;
+        float t;
+        if (u.kind == PathPaintLinear)
+        {
+            t = u.map0.x * p.x + u.map0.y * p.y + u.map0.z;
+        }
+        else
+        {
+            float2 g = float2(u.map0.x * p.x + u.map0.z * p.y + u.map1.x, u.map0.y * p.x + u.map0.w * p.y + u.map1.y);
+            t = length(g);
+        }
+
+        if (t < u.map1.z || t >= u.map1.w)
+            discard_fragment();
+        float4 stop = path_stops_at(u, t);
+        c = float4(stop.rgb, stop.a * c.a);
+    }
+
+    return float4(c.rgb * c.a, c.a);
+}
+
 struct PathVaryings
 {
     float4 position [[position]];
@@ -747,14 +888,23 @@ fragment float4 path_fragment(
     device const PathFill *paths [[buffer(BufferIndexPrimitives)]],
     device const ClipRect *clips [[buffer(BufferIndexClips)]],
     constant Uniforms &uniforms [[buffer(BufferIndexUniforms)]],
-    texture2d_array<float, access::read> coverage [[texture(TextureIndexMask)]])
+    texture2d_array<float, access::read> coverage [[texture(TextureIndexMask)]],
+    texture2d_array<float, access::read> pictures [[texture(TextureIndexPathColor)]])
 {
     PathFill path = paths[in.path];
-    float2 last = float2(coverage.get_width() - 1, coverage.get_height() - 1);
-    uint layer = min(path.coverage_layer, coverage.get_array_size() - 1);
-    float alpha = path.color.a * coverage.read(uint2(clamp(floor(in.texel), float2(0.0), last)), layer).r;
+    float alpha = path.color.a;
     if (in.rounded_clip != 0u)
         alpha *= clip_coverage(window_point(in.position, uniforms), clips[in.rounded_clip]);
+    if (path.is_color != 0u)
+    {
+        float2 last = float2(pictures.get_width() - 1, pictures.get_height() - 1);
+        uint layer = min(path.coverage_layer, pictures.get_array_size() - 1);
+        return pictures.read(uint2(clamp(floor(in.texel), float2(0.0), last)), layer) * alpha;
+    }
+
+    float2 last = float2(coverage.get_width() - 1, coverage.get_height() - 1);
+    uint layer = min(path.coverage_layer, coverage.get_array_size() - 1);
+    alpha *= coverage.read(uint2(clamp(floor(in.texel), float2(0.0), last)), layer).r;
     return float4(path.color.rgb * alpha, alpha);
 }
 

@@ -69,6 +69,12 @@ internal sealed unsafe class MetalContext
     private nint _pathNonZeroState;
     private nint _pathEvenOddState;
     private nint _pathCoverState;
+    private nint _pathBlurPipeline;
+    private nint _pathColorStencilPipeline;
+    private nint _pathColorResetPipeline;
+    private nint _pathPaintPipeline;
+    private nint _pathPaintKeepState;
+    private nint _pathShadowState;
 
     // The pipelines of the newer primitives are created on first use, so that an application that never
     // draws them pays nothing at start-up.
@@ -107,11 +113,33 @@ internal sealed unsafe class MetalContext
 
     /// <summary>The coverage pass's fill of a piece's triangles into the stencil, writing no colour.</summary>
     internal nint PathStencilPipeline => _pathStencilPipeline != 0 ? _pathStencilPipeline
-        : _pathStencilPipeline = CreateCoveragePipeline("path_coverage_vertex\0"u8, "path_stencil_fragment\0"u8, "Fuju path stencil"u8, cover: false);
+        : _pathStencilPipeline = CreatePathPipeline("path_coverage_vertex\0"u8, "path_stencil_fragment\0"u8, "Fuju path stencil"u8,
+            MTL.PixelFormatR8Unorm, PathBlend.NoWrite, PathSampleCount);
 
     /// <summary>The coverage pass's quad that writes a piece's alpha where the stencil is not zero.</summary>
     internal nint PathCoverPipeline => _pathCoverPipeline != 0 ? _pathCoverPipeline
-        : _pathCoverPipeline = CreateCoveragePipeline("path_cover_vertex\0"u8, "path_cover_fragment\0"u8, "Fuju path cover"u8, cover: true);
+        : _pathCoverPipeline = CreatePathPipeline("path_cover_vertex\0"u8, "path_cover_fragment\0"u8, "Fuju path cover"u8,
+            MTL.PixelFormatR8Unorm, PathBlend.Coverage, PathSampleCount);
+
+    /// <summary>The blur pass's quad that blurs a silhouette along its rows, single-sampled and unblended.</summary>
+    internal nint PathBlurPipeline => _pathBlurPipeline != 0 ? _pathBlurPipeline
+        : _pathBlurPipeline = CreatePathPipeline("path_cover_vertex\0"u8, "path_blur_fragment\0"u8, "Fuju path blur"u8,
+            MTL.PixelFormatR8Unorm, PathBlend.None, 1);
+
+    /// <summary>The colour pass's fill of a piece's triangles into the stencil, writing no colour.</summary>
+    internal nint PathColorStencilPipeline => _pathColorStencilPipeline != 0 ? _pathColorStencilPipeline
+        : _pathColorStencilPipeline = CreatePathPipeline("path_coverage_vertex\0"u8, "path_stencil_fragment\0"u8, "Fuju colour path stencil"u8,
+            MTL.PixelFormatRGBA8Unorm, PathBlend.NoWrite, PathSampleCount);
+
+    /// <summary>The colour pass's quad that zeroes the stencil, writing no colour.</summary>
+    internal nint PathColorResetPipeline => _pathColorResetPipeline != 0 ? _pathColorResetPipeline
+        : _pathColorResetPipeline = CreatePathPipeline("path_cover_vertex\0"u8, "path_stencil_fragment\0"u8, "Fuju colour path reset"u8,
+            MTL.PixelFormatRGBA8Unorm, PathBlend.NoWrite, PathSampleCount);
+
+    /// <summary>The colour pass's quad of a paint or a shadow, blended premultiplied.</summary>
+    internal nint PathPaintPipeline => _pathPaintPipeline != 0 ? _pathPaintPipeline
+        : _pathPaintPipeline = CreatePathPipeline("path_cover_vertex\0"u8, "path_paint_fragment\0"u8, "Fuju colour path paint"u8,
+            MTL.PixelFormatRGBA8Unorm, PathBlend.Premultiplied, PathSampleCount);
 
     /// <summary>Increments the stencil under front-facing triangles and decrements it under back-facing ones: the non-zero rule.</summary>
     internal nint PathNonZeroState => _pathNonZeroState != 0 ? _pathNonZeroState
@@ -124,6 +152,14 @@ internal sealed unsafe class MetalContext
     /// <summary>Passes where the stencil is not zero and zeroes it there.</summary>
     internal nint PathCoverState => _pathCoverState != 0 ? _pathCoverState
         : _pathCoverState = CreateStencilState(MTL.CompareFunctionNotEqual, MTL.StencilOperationZero, MTL.StencilOperationZero);
+
+    /// <summary>Passes where the stencil is not zero and keeps it.</summary>
+    internal nint PathPaintKeepState => _pathPaintKeepState != 0 ? _pathPaintKeepState
+        : _pathPaintKeepState = CreateStencilState(MTL.CompareFunctionNotEqual, MTL.StencilOperationKeep, MTL.StencilOperationKeep);
+
+    /// <summary>Passes everywhere and keeps the stencil: a shadow.</summary>
+    internal nint PathShadowState => _pathShadowState != 0 ? _pathShadowState
+        : _pathShadowState = CreateStencilState(MTL.CompareFunctionAlways, MTL.StencilOperationKeep, MTL.StencilOperationKeep);
 
     /// <summary>The number of samples per pixel of the coverage pass.</summary>
     internal const int PathSampleCount = 4;
@@ -215,28 +251,51 @@ internal sealed unsafe class MetalContext
         return pipeline;
     }
 
-    /// <summary>A pipeline of the coverage pass: an R8 target and an 8-bit stencil, four samples per pixel.</summary>
-    private nint CreateCoveragePipeline(ReadOnlySpan<byte> vertexName, ReadOnlySpan<byte> fragmentName, ReadOnlySpan<byte> label, bool cover)
+    /// <summary>How a pipeline of the path passes writes its target.</summary>
+    private enum PathBlend
+    {
+        /// <summary>Replaces it.</summary>
+        None,
+
+        /// <summary>Writes no colour: only the stencil changes.</summary>
+        NoWrite,
+
+        /// <summary>coverage = alpha + coverage · (1 − alpha): a piece over what the pieces before it wrote.</summary>
+        Coverage,
+
+        /// <summary>Premultiplied colour over what is there.</summary>
+        Premultiplied,
+    }
+
+    /// <summary>
+    /// A pipeline of the path passes: a target of <paramref name="format"/> with, when multisampled, an 8-bit stencil.
+    /// </summary>
+    private nint CreatePathPipeline(ReadOnlySpan<byte> vertexName, ReadOnlySpan<byte> fragmentName, ReadOnlySpan<byte> label, nuint format,
+        PathBlend blend, int samples)
     {
         nint descriptor = NewPipelineDescriptor(vertexName, fragmentName, label, blend: false);
         nint attachment = Msg.Id(Msg.Id(descriptor, Sel.ColorAttachments), Sel.ObjectAtIndexedSubscript, (nuint)0);
-        Msg.Void(attachment, Sel.SetPixelFormat, MTL.PixelFormatR8Unorm);
-        if (cover)
+        Msg.Void(attachment, Sel.SetPixelFormat, format);
+        if (blend is PathBlend.Coverage or PathBlend.Premultiplied)
         {
-            // coverage = alpha + coverage · (1 − alpha): the piece over what the pieces before it wrote.
+            nuint destination = blend == PathBlend.Coverage ? MTL.BlendFactorOneMinusSourceColor : MTL.BlendFactorOneMinusSourceAlpha;
             Msg.Void(attachment, Sel.SetBlendingEnabled, (byte)1);
             Msg.Void(attachment, Sel.SetSourceRgbBlendFactor, MTL.BlendFactorOne);
-            Msg.Void(attachment, Sel.SetDestinationRgbBlendFactor, MTL.BlendFactorOneMinusSourceColor);
+            Msg.Void(attachment, Sel.SetDestinationRgbBlendFactor, destination);
             Msg.Void(attachment, Sel.SetSourceAlphaBlendFactor, MTL.BlendFactorOne);
-            Msg.Void(attachment, Sel.SetDestinationAlphaBlendFactor, MTL.BlendFactorOneMinusSourceColor);
+            Msg.Void(attachment, Sel.SetDestinationAlphaBlendFactor, destination);
         }
-        else
+        else if (blend == PathBlend.NoWrite)
         {
             Msg.Void(attachment, Sel.SetWriteMask, MTL.ColorWriteMaskNone);
         }
 
-        Msg.Void(descriptor, Sel.SetStencilAttachmentPixelFormat, MTL.PixelFormatStencil8);
-        Msg.Void(descriptor, Sel.SetRasterSampleCount, (nuint)PathSampleCount);
+        if (samples > 1)
+        {
+            Msg.Void(descriptor, Sel.SetStencilAttachmentPixelFormat, MTL.PixelFormatStencil8);
+            Msg.Void(descriptor, Sel.SetRasterSampleCount, (nuint)samples);
+        }
+
         nint error = 0;
         nint pipeline = Msg.Id(Device, Sel.NewRenderPipelineStateWithDescriptorError, descriptor, (nint)(&error));
         ObjC.Release(descriptor);

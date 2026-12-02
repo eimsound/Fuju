@@ -106,18 +106,19 @@ Paths (`VectorPath` and `PathBuilder`, drawn by `PaintContext.FillPath` and `Str
 `CanvasContext`) are the primitive kind `Path = 6`, drawn last within an order (rank 6, after `Layer`), in the scene
 array `Scene.PathFills`. The core turns each path into triangles on the CPU (curves flattened to within 1/16 of a
 device pixel, each contour a fan from its first point; strokes outlined first) and keeps them with the path, so a path
-painted again at the same scale makes nothing new. The renderer decides coverage; colour and gradient icons
-(`IColorPath`) are still rasterised on the CPU and drawn as `PolySprite`s.
+painted again at the same scale makes nothing new. The renderer decides coverage, and paints the pictures of colour and
+gradient paths (see "Colour paths" below).
 
 ## What the scene holds
 
 - `PathFill`, 64 bytes: `order` @0, `clip` @4, `piece_count` @8, layer @12 (C# `internal`; shaders ignore it),
-  `bounds` @16, `color` @32 (straight alpha), `piece_start` @48, `vertex_start` @52, and two words the scene leaves
-  zero @56 and @60. A renderer's copy of the array holds, in place of `vertex_start`, the layer of its coverage texture
-  that holds the path (`coverage_layer`), and @56 the offset from a target pixel to its coverage texel
-  (`coverage_offset`, two floats). `PathCoverageLayout.WriteOffsets` writes both.
-- `PathPiece`, 16 bytes (`Scene.PathPieces`): a vertex count, flags (bit 0: even-odd instead of non-zero) and an
-  alpha. A path is `piece_count` pieces from `piece_start`, each a run of triangles; their points are consecutive in
+  `bounds` @16, `color` @32 (straight alpha), `piece_start` @48, `vertex_start` @52, `paint_start` @56 and a word the
+  scene leaves zero @60. A renderer's copy of the array holds, in place of `piece_start`, 1 for a colour path and 0
+  otherwise (`is_color`); in place of `vertex_start`, the layer of the texture that holds the path (`coverage_layer`);
+  and @56 the offset from a target pixel to its texel there (`coverage_offset`, two floats).
+  `PathCoverageLayout.WriteOffsets` writes all three.
+- `PathPiece`, 16 bytes (`Scene.PathPieces`): a vertex count, flags (bit 0: even-odd instead of non-zero), an
+  alpha and a paint count, which is zero except in a colour path. A path is `piece_count` pieces from `piece_start`, each a run of triangles; their points are consecutive in
   `Scene.PathVertices` from `vertex_start`, three to a triangle, relative to the top-left corner of `bounds`.
 - Coverage at a sample: each piece in turn makes it `alpha + coverage · (1 − alpha)` where its triangles fill the
   sample under its rule (layers of an icon composite over one another, as separate SVG paths of one colour do).
@@ -150,14 +151,43 @@ order and layer by layer, each with its `Scissor`, `Layer`, vertex range, rule a
    texture), times the colour's alpha and the rounded clip's coverage, premultiplied, blended like a monochrome
    sprite.
 
-The coverage textures are the renderer's own: grown (by powers of two in height and layers), never shrunk, recreated
-empty on a reset. Once a scene has a path the coverage texture exists, so a path batch whose paths were all left out
+## Colour paths
+
+A path whose pieces have paints (`PathPiece.PaintCount`, the paints consecutive in `Scene.PathPaints` from the path's
+`paint_start`, gradient stops in `Scene.PathStops`) is a colour path: each piece is a shape, painted with its paints in
+turn where its triangles fill a sample. The layout gives it a rectangle like any path, in the same layers, and lists
+three more kinds of draw; their fragments read one `PathPaintUniforms` each (432 bytes, `PathCoverageLayout.Uniforms`;
+its documentation gives what each kind computes, in texels at the pixel's centre). After the coverage pass, which also
+fills at alpha 1 the silhouette of every shape that casts a shadow into a rectangle of its own:
+
+- **Blur pass, once per layer with `BlurDraws`** (`path_blur_fragment`): single-sampled into the layer of an `R8Unorm`
+  blur texture of the coverage texture's size, cleared, unblended; for each draw the scissor and a quad
+  (`path_cover_vertex`). It blurs the silhouette along its rows, reading the coverage texture.
+- **Colour pass, once per layer with `ColorDraws`**: a 4x multisampled `RGBA8Unorm` target with the coverage pass's
+  stencil, both cleared, resolved into the layer of an `RGBA8Unorm` colour texture of the same size. In order, with
+  the draw's scissor: `Stencil` fills the piece's triangles into the stencil as the coverage pass does, writing no
+  colour; `Paint` is a quad (`path_paint_fragment`) passing where the stencil is not zero, blended (One,
+  OneMinusSrcAlpha), and zeroing the stencil there when `ZeroStencil` (the piece's last paint), keeping it otherwise;
+  `ResetStencil` zeroes the stencil where it is not zero, writing no colour (after the runs of a gradient of more than
+  16 stops, each drawn where its `t` falls); `Shadow` is a quad of the same fragment without the stencil test,
+  blurring the blurred silhouette along its columns from the blur texture. A fragment is computed once per pixel and
+  written to the samples the stencil lets through.
+
+The path batch reads the colour texture as a second array texture: for a colour path, the premultiplied texel at
+`position + coverage_offset` in layer `coverage_layer`, times the colour's alpha and the rounded clip's coverage. All
+coverage passes come first, then all blur passes, then all colour passes (a shadow's silhouette may lie in a later
+layer than its path). When a scene has no colour path the colour texture may be a single texel; it is bound all the
+same.
+
+The coverage, blur and colour textures are the renderer's own: grown (by powers of two in height and layers), never
+shrunk, recreated empty on a reset. Once a scene has a path the coverage texture exists, so a path batch whose paths were all left out
 (outside the damage) still binds a valid texture. Nothing of this allocates once warm.
 
 `src/Fuju.Testing/Rendering/SoftwareRenderer.cs` rasterises the same layout sample by sample (points snapped to
 1/256 of a texel, the top-left rule, 8-bit storage per sample and at the resolve) and is the reference:
 `tests/Fuju.Testing.Gpu.Tests` (`SoftwareVersusGpuTests`, case `path`) compares a GPU renderer with it to within one
-level, and each renderer's `PathRenderingTests` compares windows of icons with it.
+level, and each renderer's `PathRenderingTests` compares windows of icons and of colour paths
+(`tests/Shared/ControlPixels/ColorPathSamples.cs`) with it.
 
 # Transforms in clip entries
 

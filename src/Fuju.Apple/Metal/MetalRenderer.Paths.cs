@@ -5,10 +5,12 @@ using Fuju.Graphics;
 namespace Fuju.Apple.Metal;
 
 /// <summary>
-/// The coverage pass of a frame's paths (see the "Paths" section of <c>Fuju.metal</c>): before anything else is drawn,
-/// every piece of every path is filled into a 4x multisampled R8 texture with an 8-bit stencil, inside the rectangle
-/// <see cref="PathCoverageLayout"/> gave the path, one pass per layer of the coverage array texture the path batches
-/// read, each resolving into its layer.
+/// The passes of a frame's paths (see the "Paths" section of <c>Fuju.metal</c>), before anything else is drawn, inside the
+/// rectangles <see cref="PathCoverageLayout"/> gave the paths, one of each per layer of the array textures the path
+/// batches read: every piece of every path filled with one colour, and every silhouette of a shadow, into a 4x
+/// multisampled R8 texture with an 8-bit stencil, resolved into the coverage texture; the silhouettes blurred along their
+/// rows into the blur texture; and the pictures of the colour paths into a 4x multisampled RGBA8 texture with the same
+/// stencil, resolved into the colour texture.
 /// </summary>
 public sealed unsafe partial class MetalRenderer
 {
@@ -16,6 +18,7 @@ public sealed unsafe partial class MetalRenderer
     {
         internal static readonly nint SetResolveTexture = ObjC.Sel("setResolveTexture:"u8);
         internal static readonly nint SetResolveSlice = ObjC.Sel("setResolveSlice:"u8);
+        internal static readonly nint SetSlice = ObjC.Sel("setSlice:"u8);
         internal static readonly nint SetArrayLength = ObjC.Sel("setArrayLength:"u8);
         internal static readonly nint StencilAttachment = ObjC.Sel("stencilAttachment"u8);
         internal static readonly nint SetClearStencil = ObjC.Sel("setClearStencil:"u8);
@@ -39,6 +42,11 @@ public sealed unsafe partial class MetalRenderer
     private nint _pathCoverage;
     private nint _pathSamples;
     private nint _pathStencil;
+    private nint _pathBlur;
+    private nint _pathColor;
+    private nint _pathColorSamples;
+    private int _pathBlurLayers;
+    private int _pathColorLayers;
     private int _pathTargetWidth;
     private int _pathTargetHeight;
     private int _pathTargetLayers;
@@ -52,26 +60,49 @@ public sealed unsafe partial class MetalRenderer
         paths.Build(scene, size, MaxTextureDimension, damage);
         byte* contents = (byte*)Msg.Id(slot.Instances, Sel.Contents);
         paths.WriteOffsets(new Span<byte>(contents + layout.PathOffset, scene.PathFills.Length * PathStride));
-        // The path batches read the coverage texture even when no path is drawn: it exists once a scene has a path.
-        EnsurePathTargets(paths.Width, paths.Height, paths.LayerCount);
+        // The path batches read the coverage and colour textures even when no path is drawn: they exist once a scene has a path.
+        EnsurePathTargets(paths.Width, paths.Height, paths.LayerCount, paths.ColorLayerCount, paths.BlurLayerCount);
         ReadOnlySpan<PathCoverageDraw> draws = paths.Draws;
-        if (draws.IsEmpty)
+        ReadOnlySpan<PathBlurDraw> blurDraws = paths.BlurDraws;
+        ReadOnlySpan<PathColorDraw> colorDraws = paths.ColorDraws;
+        if (draws.IsEmpty && colorDraws.IsEmpty)
             return;
 
         ReadOnlySpan<byte> vertices = MemoryMarshal.AsBytes(paths.Vertices);
-        EnsureBuffer(ref slot.PathVertices, ref slot.PathVertexCapacity, (nuint)vertices.Length, MTL.ResourceSharedWriteCombined, preserve: 0);
+        EnsureBuffer(ref slot.PathVertices, ref slot.PathVertexCapacity, (nuint)Math.Max(vertices.Length, 8), MTL.ResourceSharedWriteCombined, preserve: 0);
         vertices.CopyTo(new Span<byte>((byte*)Msg.Id(slot.PathVertices, Sel.Contents), vertices.Length));
 
         if (s_renderPassDescriptorClass == 0)
             s_renderPassDescriptorClass = ObjC.Class("MTLRenderPassDescriptor"u8);
-        int first = 0;
-        while (first < draws.Length)
+        for (int first = 0, end; first < draws.Length; first = end)
         {
-            int layer = draws[first].Layer, end = first;
-            while (end < draws.Length && draws[end].Layer == layer)
-                end++;
+            int layer = draws[first].Layer;
+            for (end = first; end < draws.Length && draws[end].Layer == layer; end++)
+            {
+            }
+
             EncodePathLayer(commandBuffer, ref slot, draws[first..end], layer);
-            first = end;
+        }
+
+        ReadOnlySpan<PathPaintUniforms> uniforms = paths.Uniforms;
+        for (int first = 0, end; first < blurDraws.Length; first = end)
+        {
+            int layer = blurDraws[first].Layer;
+            for (end = first; end < blurDraws.Length && blurDraws[end].Layer == layer; end++)
+            {
+            }
+
+            EncodeBlurLayer(commandBuffer, blurDraws[first..end], uniforms, layer);
+        }
+
+        for (int first = 0, end; first < colorDraws.Length; first = end)
+        {
+            int layer = colorDraws[first].Layer;
+            for (end = first; end < colorDraws.Length && colorDraws[end].Layer == layer; end++)
+            {
+            }
+
+            EncodeColorLayer(commandBuffer, ref slot, colorDraws[first..end], uniforms, layer);
         }
 
         PathPasses++;
@@ -118,12 +149,97 @@ public sealed unsafe partial class MetalRenderer
         Msg.Void(encoder, Sel.EndEncoding);
     }
 
+    /// <summary>The blur pass of a layer: each silhouette blurred along its rows into the layer of the blur texture.</summary>
+    private void EncodeBlurLayer(nint commandBuffer, ReadOnlySpan<PathBlurDraw> draws, ReadOnlySpan<PathPaintUniforms> uniforms, int layer)
+    {
+        nint pass = Msg.Id(s_renderPassDescriptorClass, Sel.RenderPassDescriptor);
+        nint color = Msg.Id(Msg.Id(pass, MetalContext.Sel.ColorAttachments), MetalContext.Sel.ObjectAtIndexedSubscript, (nuint)0);
+        Msg.Void(color, Sel.SetTexture, _pathBlur);
+        Msg.Void(color, PathSel.SetSlice, (nuint)layer);
+        Msg.Void(color, Sel.SetLoadAction, MTL.LoadActionClear);
+        Msg.Void(color, Sel.SetStoreAction, MTL.StoreActionStore);
+        MetalMsg.Void(color, Sel.SetClearColor, default(MTLClearColor));
+        nint encoder = Msg.Id(commandBuffer, Sel.RenderCommandEncoderWithDescriptor, pass);
+        Msg.Void(encoder, Sel.SetRenderPipelineState, _context.PathBlurPipeline);
+        MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, _pathCoverage, TextureIndexMask);
+        foreach (PathBlurDraw draw in draws)
+        {
+            PathPaintUniforms u = uniforms[draw.Uniforms];
+            PixelRect r = draw.Scissor;
+            MetalMsg.Void(encoder, Sel.SetScissorRect, new MTLScissorRect { X = (nuint)r.X, Y = (nuint)r.Y, Width = (nuint)r.Width, Height = (nuint)r.Height });
+            MetalMsg.Void(encoder, Sel.SetFragmentBytesLengthAtIndex, &u, (nuint)sizeof(PathPaintUniforms), BufferIndexUniforms);
+            MetalMsg.Void(encoder, Sel.DrawPrimitives, MTL.PrimitiveTypeTriangleStrip, 0, 4, (nuint)1);
+        }
+
+        Msg.Void(encoder, Sel.EndEncoding);
+    }
+
+    /// <summary>The colour pass of a layer: each colour path's pieces and paints, resolved into the layer of the colour texture.</summary>
+    private void EncodeColorLayer(nint commandBuffer, ref FrameSlot slot, ReadOnlySpan<PathColorDraw> draws, ReadOnlySpan<PathPaintUniforms> uniforms, int layer)
+    {
+        nint pass = Msg.Id(s_renderPassDescriptorClass, Sel.RenderPassDescriptor);
+        nint color = Msg.Id(Msg.Id(pass, MetalContext.Sel.ColorAttachments), MetalContext.Sel.ObjectAtIndexedSubscript, (nuint)0);
+        Msg.Void(color, Sel.SetTexture, _pathColorSamples);
+        Msg.Void(color, PathSel.SetResolveTexture, _pathColor);
+        Msg.Void(color, PathSel.SetResolveSlice, (nuint)layer);
+        Msg.Void(color, Sel.SetLoadAction, MTL.LoadActionClear);
+        Msg.Void(color, Sel.SetStoreAction, MTL.StoreActionMultisampleResolve);
+        MetalMsg.Void(color, Sel.SetClearColor, default(MTLClearColor));
+        nint stencil = Msg.Id(pass, PathSel.StencilAttachment);
+        Msg.Void(stencil, Sel.SetTexture, _pathStencil);
+        Msg.Void(stencil, Sel.SetLoadAction, MTL.LoadActionClear);
+        Msg.Void(stencil, Sel.SetStoreAction, MTL.StoreActionDontCare);
+        Msg.Void(stencil, PathSel.SetClearStencil, (nuint)0);
+        nint encoder = Msg.Id(commandBuffer, Sel.RenderCommandEncoderWithDescriptor, pass);
+
+        PathUniforms target = new() { TargetWidth = _pathTargetWidth, TargetHeight = _pathTargetHeight };
+        MetalMsg.Void(encoder, Sel.SetVertexBufferOffsetAtIndex, slot.PathVertices, 0, BufferIndexPrimitives);
+        MetalMsg.Void(encoder, Sel.SetVertexBytesLengthAtIndex, &target, (nuint)sizeof(PathUniforms), BufferIndexUniforms);
+        // A shadow reads the blur texture; a paint reads nothing, but the binding must hold a texture of its type.
+        MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, _pathBlur != 0 ? _pathBlur : _pathCoverage, TextureIndexMask);
+        Msg.Void(encoder, PathSel.SetStencilReferenceValue, (nuint)0);
+        foreach (PathColorDraw draw in draws)
+        {
+            PixelRect r = draw.Scissor;
+            MetalMsg.Void(encoder, Sel.SetScissorRect, new MTLScissorRect { X = (nuint)r.X, Y = (nuint)r.Y, Width = (nuint)r.Width, Height = (nuint)r.Height });
+            switch (draw.Kind)
+            {
+                case PathColorDrawKind.Stencil:
+                    Msg.Void(encoder, Sel.SetRenderPipelineState, _context.PathColorStencilPipeline);
+                    Msg.Void(encoder, PathSel.SetDepthStencilState, draw.EvenOdd ? _context.PathEvenOddState : _context.PathNonZeroState);
+                    MetalMsg.Void(encoder, Sel.DrawPrimitives, MTL.PrimitiveTypeTriangle, (nuint)draw.VertexStart, (nuint)draw.VertexCount, (nuint)1);
+                    continue;
+
+                case PathColorDrawKind.ResetStencil:
+                    Msg.Void(encoder, Sel.SetRenderPipelineState, _context.PathColorResetPipeline);
+                    Msg.Void(encoder, PathSel.SetDepthStencilState, _context.PathCoverState);
+                    break;
+
+                default:
+                {
+                    PathPaintUniforms u = uniforms[draw.Uniforms];
+                    Msg.Void(encoder, Sel.SetRenderPipelineState, _context.PathPaintPipeline);
+                    Msg.Void(encoder, PathSel.SetDepthStencilState, draw.Kind == PathColorDrawKind.Shadow ? _context.PathShadowState
+                        : draw.ZeroStencil ? _context.PathCoverState : _context.PathPaintKeepState);
+                    MetalMsg.Void(encoder, Sel.SetFragmentBytesLengthAtIndex, &u, (nuint)sizeof(PathPaintUniforms), BufferIndexUniforms);
+                    break;
+                }
+            }
+
+            MetalMsg.Void(encoder, Sel.DrawPrimitives, MTL.PrimitiveTypeTriangleStrip, 0, 4, (nuint)1);
+        }
+
+        Msg.Void(encoder, Sel.EndEncoding);
+    }
+
     /// <summary>
     /// The coverage array texture, at least <paramref name="width"/> by <paramref name="height"/> texels by
-    /// <paramref name="layers"/> layers, and the multisampled colour and stencil textures each layer is resolved from:
-    /// grown by powers of two, never shrunk.
+    /// <paramref name="layers"/> layers, and the multisampled colour and stencil textures each layer is resolved from;
+    /// the colour and blur array textures of the same size with the layers they need, and the multisampled texture the
+    /// colour texture is resolved from: grown by powers of two, never shrunk. Without colour paths the colour texture is
+    /// a single texel, which the path batches still read.
     /// </summary>
-    private void EnsurePathTargets(int width, int height, int layers)
+    private void EnsurePathTargets(int width, int height, int layers, int colorLayers, int blurLayers)
     {
         int h = 64;
         while (h < height && h < MaxTextureDimension)
@@ -131,19 +247,56 @@ public sealed unsafe partial class MetalRenderer
         int l = 1;
         while (l < layers)
             l *= 2;
-        if (_pathCoverage != 0 && _pathTargetWidth >= width && _pathTargetHeight >= h && _pathTargetLayers >= l)
-            return;
+        if (_pathCoverage == 0 || _pathTargetWidth < width || _pathTargetHeight < h || _pathTargetLayers < l)
+        {
+            width = Math.Max(width, _pathTargetWidth);
+            h = Math.Max(h, _pathTargetHeight);
+            l = Math.Max(l, _pathTargetLayers);
+            ReleasePathTargets();
+            _pathCoverage = NewPathTexture(MTL.PixelFormatR8Unorm, width, h, l, samples: 1, MTL.TextureUsageShaderRead | MTL.TextureUsageRenderTarget);
+            _pathSamples = NewPathTexture(MTL.PixelFormatR8Unorm, width, h, 1, MetalContext.PathSampleCount, MTL.TextureUsageRenderTarget);
+            _pathStencil = NewPathTexture(MTL.PixelFormatStencil8, width, h, 1, MetalContext.PathSampleCount, MTL.TextureUsageRenderTarget);
+            _pathTargetWidth = width;
+            _pathTargetHeight = h;
+            _pathTargetLayers = l;
+        }
 
-        width = Math.Max(width, _pathTargetWidth);
-        h = Math.Max(h, _pathTargetHeight);
-        l = Math.Max(l, _pathTargetLayers);
-        ReleasePathTargets();
-        _pathCoverage = NewPathTexture(MTL.PixelFormatR8Unorm, width, h, l, samples: 1, MTL.TextureUsageShaderRead | MTL.TextureUsageRenderTarget);
-        _pathSamples = NewPathTexture(MTL.PixelFormatR8Unorm, width, h, 1, MetalContext.PathSampleCount, MTL.TextureUsageRenderTarget);
-        _pathStencil = NewPathTexture(MTL.PixelFormatStencil8, width, h, 1, MetalContext.PathSampleCount, MTL.TextureUsageRenderTarget);
-        _pathTargetWidth = width;
-        _pathTargetHeight = h;
-        _pathTargetLayers = l;
+        if (colorLayers > _pathColorLayers || _pathColor == 0)
+        {
+            ReleaseTexture(ref _pathColor);
+            ReleaseTexture(ref _pathColorSamples);
+            _pathColorLayers = 0;
+            if (colorLayers > 0)
+            {
+                int cl = 1;
+                while (cl < colorLayers)
+                    cl *= 2;
+                _pathColor = NewPathTexture(MTL.PixelFormatRGBA8Unorm, _pathTargetWidth, _pathTargetHeight, cl, samples: 1, MTL.TextureUsageShaderRead | MTL.TextureUsageRenderTarget);
+                _pathColorSamples = NewPathTexture(MTL.PixelFormatRGBA8Unorm, _pathTargetWidth, _pathTargetHeight, 1, MetalContext.PathSampleCount, MTL.TextureUsageRenderTarget);
+                _pathColorLayers = cl;
+            }
+            else
+            {
+                _pathColor = NewPathTexture(MTL.PixelFormatRGBA8Unorm, 1, 1, 1, samples: 1, MTL.TextureUsageShaderRead);
+            }
+        }
+
+        if (blurLayers > _pathBlurLayers)
+        {
+            ReleaseTexture(ref _pathBlur);
+            int bl = 1;
+            while (bl < blurLayers)
+                bl *= 2;
+            _pathBlur = NewPathTexture(MTL.PixelFormatR8Unorm, _pathTargetWidth, _pathTargetHeight, bl, samples: 1, MTL.TextureUsageShaderRead | MTL.TextureUsageRenderTarget);
+            _pathBlurLayers = bl;
+        }
+    }
+
+    private static void ReleaseTexture(ref nint texture)
+    {
+        if (texture != 0)
+            ObjC.Release(texture);
+        texture = 0;
     }
 
     private nint NewPathTexture(nuint pixelFormat, int width, int height, int layers, int samples, nuint usage)
@@ -177,13 +330,12 @@ public sealed unsafe partial class MetalRenderer
 
     private void ReleasePathTargets()
     {
-        if (_pathCoverage != 0)
-            ObjC.Release(_pathCoverage);
-        if (_pathSamples != 0)
-            ObjC.Release(_pathSamples);
-        if (_pathStencil != 0)
-            ObjC.Release(_pathStencil);
-        _pathCoverage = _pathSamples = _pathStencil = 0;
-        _pathTargetWidth = _pathTargetHeight = _pathTargetLayers = 0;
+        ReleaseTexture(ref _pathCoverage);
+        ReleaseTexture(ref _pathSamples);
+        ReleaseTexture(ref _pathStencil);
+        ReleaseTexture(ref _pathBlur);
+        ReleaseTexture(ref _pathColor);
+        ReleaseTexture(ref _pathColorSamples);
+        _pathTargetWidth = _pathTargetHeight = _pathTargetLayers = _pathBlurLayers = _pathColorLayers = 0;
     }
 }
