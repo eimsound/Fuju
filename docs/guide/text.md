@@ -652,7 +652,7 @@ public sealed class DropIn : TextEffect
     private static readonly TimeSpan Each = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan Stagger = TimeSpan.FromMilliseconds(20);
 
-    public override TimeSpan GetDuration(int count) => Each + (Stagger * Math.Max(0, count - 1));
+    public override TimeSpan GetDuration(in TextEffectCounts counts) => Each + (Stagger * Math.Max(0, counts.Clusters - 1));
 
     public override void Apply(in TextEffectContext context, ref TextEffectState state)
     {

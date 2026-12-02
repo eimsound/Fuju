@@ -160,6 +160,18 @@ internal static class TextBoundaries
 
     public static int ParagraphOf(TextSource source, int index) => source.ParagraphOf(index);
 
+    /// <summary>The value <see cref="WordClassAt"/> gives white space.</summary>
+    public const byte SpaceClass = (byte)WordClass.Space;
+
+    /// <summary>The value <see cref="WordClassAt"/> gives a character that is a word on its own (punctuation, a symbol, an emoji).</summary>
+    public const byte OtherClass = (byte)WordClass.Other;
+
+    /// <summary>
+    /// The word class of the character at <paramref name="local"/> in a paragraph's text, as a byte: characters of one
+    /// class next to each other are one word (<see cref="WordAt"/>), except <see cref="OtherClass"/>, which is one word each.
+    /// </summary>
+    public static byte WordClassAt(ReadOnlySpan<char> text, int local) => (byte)ClassOf(text, local);
+
     private static WordClass ClassAt(TextSource source, int index)
     {
         int p = ParagraphOf(source, index);

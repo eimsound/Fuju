@@ -93,7 +93,7 @@ public sealed partial class RevealPage : Component
         private static readonly TimeSpan Each = TimeSpan.FromMilliseconds(400);
         private static readonly TimeSpan Stagger = TimeSpan.FromMilliseconds(15);
 
-        public override TimeSpan GetDuration(int count) => Each + (Stagger * Math.Max(0, count - 1));
+        public override TimeSpan GetDuration(in TextEffectCounts counts) => Each + (Stagger * Math.Max(0, counts.Clusters - 1));
 
         public override void Apply(in TextEffectContext context, ref TextEffectState state)
         {

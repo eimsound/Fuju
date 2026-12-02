@@ -340,6 +340,13 @@ internal sealed partial class ParagraphLayout
         return count;
     }
 
+    /// <summary>Whether the character at <paramref name="index"/> starts a cluster, as <see cref="CountClusters"/> counts them.</summary>
+    public bool IsClusterStart(int index)
+    {
+        byte flags = _flags[index];
+        return (flags & InsideGraphemeFlag) == 0 && (_shapedBreaker is not null || (flags & ClusterStartFlag) != 0);
+    }
+
     /// <summary>Drops the shaping, so that the next <see cref="Shape"/> shapes again.</summary>
     public void Invalidate()
     {

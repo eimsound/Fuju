@@ -370,7 +370,10 @@ public sealed partial class TextNode : Node
             },
         };
         if (layout.Layout(pass.TextSystem, parameters))
+        {
             InvalidateTextPaint();
+            _effects?.LaidOut();
+        }
         Size size = constraints.Constrain(new Size(layout.Width, layout.Height));
         layout.AlignWidth = size.Width;
         layout.Alignment = _alignment;

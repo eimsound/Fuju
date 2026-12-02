@@ -136,7 +136,7 @@ public sealed class TextEffectTests
     /// <summary>Half the size for its first frame, then its own.</summary>
     private sealed class Grow : TextEffect
     {
-        public override TimeSpan GetDuration(int count) => TimeSpan.FromMilliseconds(100);
+        public override TimeSpan GetDuration(in TextEffectCounts counts) => TimeSpan.FromMilliseconds(100);
 
         public override void Apply(in TextEffectContext context, ref TextEffectState state) => state.Scale = context.Elapsed == TimeSpan.Zero ? 0.5f : 1;
     }
@@ -196,6 +196,155 @@ public sealed class TextEffectTests
         AssertAlphas(ui, "96 ms in", 0.6f, 0.5f, 0.3f, 0.2f);
     }
 
+    // ---- Words and lines ----
+
+    [TestMethod]
+    public void WordsAndLinesAreNumberedFromWhereTheRangeStartsByTheLayoutsLines()
+    {
+        // Lines "ab " / "cd, " / "ef". The range starts mid-word and mid-line, at d: d is word 0 on line 0, the comma
+        // a word of its own with the space after it, ef the next word on the next line.
+        TextNode text = null!;
+        using Harness ui = Open(() => Column(text = Text("ab cd, ef").Wrap().FontSize(20).Color(Color.Black).Width(40)));
+        Assert.AreEqual(3, text.LineCount);
+        var probe = new Probe();
+        text.Reveal(4, 9, probe);
+        Frame(ui, 16);
+        Assert.AreEqual(new TextEffectCounts(5, 3, 2), probe.Counted);
+        AssertPlace(probe, 0, word: 0, line: 0); // d
+        AssertPlace(probe, 1, word: 1, line: 0); // ,
+        AssertPlace(probe, 3, word: 2, line: 1); // e
+        AssertPlace(probe, 4, word: 2, line: 1); // f
+    }
+
+    [TestMethod]
+    public void WordsFollowDoubleClickAcrossSpansLinksEmojiAndParagraphs()
+    {
+        TextNode text = null!;
+        using Harness ui = Open(() => Column(text = Text(Span("ab "), Span("cd"), Hyperlink(" ef", () => { }), Span(" " + Grin + "\ngh")).FontSize(20).Color(Color.Black)),
+            colorGlyphs: true);
+        var probe = new Probe();
+        text.Reveal(0, text.Content.Length, probe);
+        Frame(ui, 16);
+        // Clusters: a b _ c d _ e f _ 😀 g h (the paragraph break is none).
+        Assert.AreEqual(new TextEffectCounts(12, 5, 2), probe.Counted);
+        int[] words = [0, 0, -1, 1, 1, -1, 2, 2, -1, 3, 4, 4];
+        int[] lines = [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 1, 1];
+        for (int i = 0; i < words.Length; i++)
+        {
+            if (words[i] >= 0)
+                AssertPlace(probe, i, words[i], lines[i]);
+        }
+    }
+
+    [TestMethod]
+    public void AWordStaggerRevealsWordAfterWord()
+    {
+        TextNode text = null!;
+        using Harness ui = Open(() => Column(text = Text("ab cd ef").FontSize(20).Color(Color.Black)));
+        text.Reveal(0, 8, TextEffects.Fade(Linear160, TimeSpan.FromMilliseconds(32), TextEffectUnit.Word));
+        Frame(ui, 16);
+        Frame(ui, 80);
+        AssertAlphas(ui, "80 ms in", 0.5f, 0.5f, 0.3f, 0.3f, 0.1f, 0.1f);
+        Frame(ui, 160);
+        Assert.IsFalse(text.HasActiveEffects, "the range lasts 160 ms plus two staggers, one per word after the first");
+    }
+
+    [TestMethod]
+    public void RightToLeftWordsAreRevealedFromTheRight()
+    {
+        TextNode text = null!;
+        using Harness ui = Open(() => Column(text = Text("אב גד").FontSize(20).Color(Color.Black)));
+        text.Reveal(0, 5, TextEffects.Fade(Linear160, TimeSpan.FromMilliseconds(32), TextEffectUnit.Word));
+        Frame(ui, 16);
+        Frame(ui, 80);
+        AssertAlphas(ui, "left to right on the screen: the second word, then the first", 0.3f, 0.3f, 0.5f, 0.5f);
+    }
+
+    [TestMethod]
+    public void ALineStaggerRevealsLineAfterLine()
+    {
+        TextNode text = null!;
+        using Harness ui = Open(() => Column(text = Text("ab cd ef").Wrap().FontSize(20).Color(Color.Black).Width(40)));
+        Assert.AreEqual(3, text.LineCount);
+        text.Reveal(0, 8, TextEffects.FadeAndRise(Linear160, 10, TimeSpan.FromMilliseconds(32), TextEffectUnit.Line));
+        Frame(ui, 16);
+        Frame(ui, 80);
+        AssertAlphas(ui, "80 ms in, top to bottom", 0.5f, 0.5f, 0.3f, 0.3f, 0.1f, 0.1f);
+        Frame(ui, 160);
+        Assert.IsFalse(text.HasActiveEffects, "the range lasts 160 ms plus two staggers, one per line after the first");
+    }
+
+    [TestMethod]
+    public void WhenTheTextWrapsAgainWhileARangeRunsItsLinesAreNumberedAnew()
+    {
+        TextNode text = null!;
+        using Harness ui = Open(() => Column(text = Text("ab cd ef").Wrap().FontSize(20).Color(Color.Black)), width: 60);
+        Assert.AreEqual(2, text.LineCount);
+        text.Reveal(0, 8, TextEffects.Fade(Linear160, TimeSpan.FromMilliseconds(32), TextEffectUnit.Line));
+        Frame(ui, 16);
+        Frame(ui, 80);
+        AssertAlphas(ui, "two lines", 0.5f, 0.5f, 0.5f, 0.5f, 0.3f, 0.3f);
+
+        ui.Window.Resize(new Size(400, 200), 1);
+        Frame(ui, 16);
+        Assert.AreEqual(1, text.LineCount);
+        AssertAlphas(ui, "one line: every cluster on line 0", 0.6f, 0.6f, 0.6f, 0.6f, 0.6f, 0.6f);
+        Frame(ui, 64);
+        Assert.IsFalse(text.HasActiveEffects, "and the range's duration is one line's");
+    }
+
+    [TestMethod]
+    public void AnEditInsideARangeNumbersItsWordsAgain()
+    {
+        TextNode text = null!;
+        using Harness ui = Open(() => Column(text = Text("ab cd").FontSize(20).Color(Color.Black)));
+        text.Reveal(0, 5, TextEffects.Fade(Linear160, TimeSpan.FromMilliseconds(32), TextEffectUnit.Word));
+        Frame(ui, 16);
+        text.Content = "ab xy cd";
+        Frame(ui, 80);
+        AssertAlphas(ui, "the inserted word is the second", 0.5f, 0.5f, 0.3f, 0.3f, 0.1f, 0.1f);
+    }
+
+    [TestMethod]
+    public void AnEffectThatUsesNeitherWordsNorLinesIsGivenNone()
+    {
+        TextNode text = null!;
+        using Harness ui = Open(() => Column(text = Text("ab cd").Wrap().FontSize(20).Color(Color.Black).Width(30)));
+        var probe = new Probe(words: false, lines: false);
+        text.Reveal(0, 5, probe);
+        Frame(ui, 16);
+        Assert.AreEqual(new TextEffectCounts(5, 0, 0), probe.Counted);
+        AssertPlace(probe, 4, word: 0, line: 0);
+    }
+
+    private static void AssertPlace(Probe probe, int index, int word, int line)
+    {
+        Assert.IsTrue(probe.Seen.TryGetValue(index, out TextEffectContext context), "cluster " + index + " is drawn");
+        Assert.AreEqual(word, context.WordIndex, "cluster " + index + "'s word");
+        Assert.AreEqual(line, context.LineIndex, "cluster " + index + "'s line");
+        Assert.AreEqual(probe.Counted, context.Counts, "cluster " + index + "'s counts");
+    }
+
+    /// <summary>Draws the text as it is and keeps what it was given, cluster by cluster.</summary>
+    private sealed class Probe(bool words = true, bool lines = true) : TextEffect
+    {
+        public Dictionary<int, TextEffectContext> Seen { get; } = [];
+
+        public TextEffectCounts Counted { get; private set; }
+
+        public override bool UsesWords => words;
+
+        public override bool UsesLines => lines;
+
+        public override TimeSpan GetDuration(in TextEffectCounts counts)
+        {
+            Counted = counts;
+            return TimeSpan.FromMilliseconds(100);
+        }
+
+        public override void Apply(in TextEffectContext context, ref TextEffectState state) => Seen[context.Index] = context;
+    }
+
     // ---- Ranges ----
 
     [TestMethod]
@@ -225,11 +374,14 @@ public sealed class TextEffectTests
     }
 
     [TestMethod]
-    public void OneRangePerFrameKeepsTheLiveRangesBoundedByTheDuration()
+    [DataRow(TextEffectUnit.Cluster)]
+    [DataRow(TextEffectUnit.Word)]
+    [DataRow(TextEffectUnit.Line)]
+    public void OneRangePerFrameKeepsTheLiveRangesBoundedByTheDuration(TextEffectUnit unit)
     {
         TextNode text = null!;
         using Harness ui = Open(() => Column(text = Text("").Wrap().FontSize(10).Color(Color.Black)), width: 600);
-        TextEffect fade = TextEffects.FadeAndRise(Linear160, 4, TimeSpan.FromMilliseconds(4));
+        TextEffect fade = TextEffects.FadeAndRise(Linear160, 4, TimeSpan.FromMilliseconds(4), unit);
         int most = 0;
         for (int frame = 0; frame < 120; frame++)
         {
@@ -240,8 +392,8 @@ public sealed class TextEffectTests
             Frame(ui, 16);
         }
 
-        // A range of n clusters runs 160 ms plus (n - 1) staggers, at most 196 ms here: it is dropped at the 13th frame
-        // after its first, so ranges of 14 frames at most are alive at once.
+        // A range of n clusters runs 160 ms plus (n - 1) staggers, at most 196 ms here (fewer by words or lines): it is
+        // dropped at the 13th frame after its first, so ranges of 14 frames at most are alive at once.
         TestContext.WriteLine($"most ranges alive: {most}");
         Assert.IsLessThanOrEqualTo((int)Math.Ceiling(196 / 16.0) + 1, most);
         ui.Settle();
@@ -410,12 +562,15 @@ public sealed class TextEffectTests
     // ---- Allocation ----
 
     [TestMethod]
-    public void FramesOfARunningEffectAllocateNothing()
+    [DataRow(TextEffectUnit.Cluster)]
+    [DataRow(TextEffectUnit.Word)]
+    [DataRow(TextEffectUnit.Line)]
+    public void FramesOfARunningEffectAllocateNothing(TextEffectUnit unit)
     {
         TextNode text = null!;
         using Harness ui = Open(() => Column(text = Text(Span("Hello "), Span("world").Underline(), Span(" " + Grin + " שלום")).Selectable().Wrap().FontSize(20)).Width(200),
             colorGlyphs: true);
-        TextEffect effect = TextEffects.FadeAndRise(Linear160, 8, TimeSpan.FromMilliseconds(8));
+        TextEffect effect = TextEffects.FadeAndRise(Linear160, 8, TimeSpan.FromMilliseconds(8), unit);
         text.Reveal(0, text.Content.Length, effect);
         ui.Settle(); // A whole cycle, warming every call site.
 

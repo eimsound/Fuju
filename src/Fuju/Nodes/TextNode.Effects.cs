@@ -1,4 +1,5 @@
 using Fuju.Animation;
+using Fuju.Editing;
 using Fuju.Graphics;
 using Fuju.Typography;
 
@@ -19,11 +20,11 @@ public sealed partial class TextNode
     /// <param name="delay">How long after that frame the effect starts; until then the range shows the effect's start.</param>
     /// <remarks>
     /// <para>
-    /// The range runs for <see cref="TextEffect.GetDuration"/> of its cluster count and is then dropped: the text is
-    /// drawn as it is, and the node asks for no more frames. A range that overlaps an older one takes the overlapped
-    /// part from it; a range next to one with the same effect, revealed in the same frame with the same delay, joins
-    /// it, so that its clusters are numbered on. Ranges follow edits of the text: one after the edit moves with the
-    /// text, the part of one that the edit removes is dropped, and text inserted inside a range joins it.
+    /// The range runs for <see cref="TextEffect.GetDuration"/> of its counts and is then dropped: the text is drawn as
+    /// it is, and the node asks for no more frames. A range that overlaps an older one takes the overlapped part from
+    /// it; a range next to one with the same effect, revealed in the same frame with the same delay, joins it, so that
+    /// its clusters, words and lines are numbered on. Ranges follow edits of the text: one after the edit moves with
+    /// the text, the part of one that the edit removes is dropped, and text inserted inside a range joins it.
     /// </para>
     /// <para>
     /// With reduced motion (<see cref="AnimationClock.ReducesMotion"/>) the text shows its final look at once. A node
@@ -107,6 +108,9 @@ internal abstract class TextEffectRanges
     /// <summary>The text changed: <paramref name="removed"/> characters at <paramref name="start"/> gave way to <paramref name="inserted"/>.</summary>
     public abstract void OnTextEdited(int start, int removed, int inserted);
 
+    /// <summary>The text was laid out again: its lines may have changed.</summary>
+    public abstract void LaidOut();
+
     /// <summary>The node entered a window.</summary>
     public abstract void Mounted();
 
@@ -120,20 +124,28 @@ internal abstract class TextEffectRanges
 /// </summary>
 /// <remarks>
 /// <para>
-/// Nothing is kept per character: a range is its bounds, its effect, its reveal moment and its cluster count (counted
-/// once the text is laid out, since clusters are the layout's). A caller that adds at most one range per frame keeps
+/// Nothing is kept per character: a range is its bounds, its effect, its reveal moment and its counts (clusters, and
+/// words and lines when its effect uses them, counted once the text is laid out, since clusters and lines are the
+/// layout's; lines again whenever the text is laid out again). A caller that adds at most one range per frame keeps
 /// at most (the longest duration ÷ the frame interval + 1) ranges alive, whatever the speed of the text.
 /// </para>
 /// <para>
 /// A run no range touches is drawn as it always is. In a run a range touches, every cluster is looked up by binary
-/// search over the ranges, and numbered in its range by a cursor that moves forward in logical order (a right-to-left
-/// run is walked from its logical start), so a frame costs a pass over each range's text, not a scan per glyph.
+/// search over the ranges, and numbered in its range (cluster, word and line) by a cursor that moves forward in
+/// logical order (a right-to-left run is walked from its logical start), so a frame costs a pass over each range's
+/// text, not a scan per glyph.
 /// </para>
 /// </remarks>
 internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlottedAnimator
 {
     /// <summary>The reveal moment of a range added since the last frame, which the next frame sets.</summary>
     private const long Pending = long.MinValue;
+
+    /// <summary>The word class while a range has had only white space: what follows is still its first word.</summary>
+    private const byte Leading = 0xFF;
+
+    /// <summary>The word class after a paragraph break: the next cluster that is not white space starts a word.</summary>
+    private const byte Break = 0xFE;
 
     private Range[] _ranges = new Range[4];
     private int _count;
@@ -276,6 +288,17 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
             _clock?.Remove(this);
     }
 
+    public override void LaidOut()
+    {
+        // Lines are the layout's: the ranges whose effects number them count them again. Clusters and words
+        // depend on the text only, which edits recount.
+        for (int i = 0; i < _count; i++)
+        {
+            if (_ranges[i].UsesLines)
+                _ranges[i].Uncount();
+        }
+    }
+
     public override void Mounted() => Start();
 
     public override void Unmounted()
@@ -346,6 +369,7 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
         ReadOnlySpan<ShapedGlyph> glyphs = paragraph.GlyphsOf(run);
         int n = glyphs.Length;
         long now = node.Host!.Clock.Now.Ticks;
+        TextLayout layout = node.Layout!;
         bool rtl = run.IsRightToLeft;
 
         // Clusters no range covers are gathered into one stretch of the glyph array and drawn as text is.
@@ -400,14 +424,11 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
             }
 
             ref Range range = ref _ranges[at];
-            if (range.Count < 0)
+            if (range.Duration < 0)
                 CountRange(ref range);
-            int index = IndexOf(ref range, paragraphStart + cluster);
-            long elapsed = range.Reveal == Pending ? 0 : Math.Max(0, now - range.Reveal);
-            var effectContext = new TextEffectContext(new TimeSpan(elapsed), index, range.Count, run.Size, color, rtl);
-            TextEffect effect = range.Effect;
+            TextEffectContext effectContext = ContextOf(layout, ref range, paragraphStart + cluster, now, run.Size, color, rtl);
             var state = new TextEffectState(color);
-            effect.Apply(effectContext, ref state);
+            range.Effect.Apply(effectContext, ref state);
             PaintCluster(context, glyphs, lo, hi, run, origin, ownColor ? color : state.Color, state, style, decorations);
         }
 
@@ -417,18 +438,16 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
 
     public override float OpacityAt(int index, float size, Color color, bool rightToLeft)
     {
-        if (_count == 0 || node.Host is not { } host || host.Clock.ReducesMotion)
+        if (_count == 0 || node.Host is not { } host || host.Clock.ReducesMotion || node.Layout is not { } layout)
             return 1;
         int at = Find(index, index + 1);
         if (at < 0)
             return 1;
         ref Range range = ref _ranges[at];
-        if (range.Count < 0)
+        if (range.Duration < 0)
             CountRange(ref range);
-        int position = IndexOf(ref range, index);
-        long elapsed = range.Reveal == Pending ? 0 : Math.Max(0, host.Clock.Now.Ticks - range.Reveal);
         var state = new TextEffectState(color);
-        range.Effect.Apply(new TextEffectContext(new TimeSpan(elapsed), position, range.Count, size, color, rightToLeft), ref state);
+        range.Effect.Apply(ContextOf(layout, ref range, index, host.Clock.Now.Ticks, size, color, rightToLeft), ref state);
         float opacity = state.Opacity;
         return opacity > 0 ? Math.Min(opacity, 1) : 0; // NaN too: nothing to draw.
     }
@@ -481,6 +500,183 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
             TextNode.PaintDecorations(context, style, decorations.Decorations, start + move.X, origin.Y + move.Y, end - start, color);
     }
 
+    /// <summary>
+    /// What the effect of <paramref name="range"/> is given for the cluster holding whole-text index
+    /// <paramref name="index"/>: its place in the range by cluster, word and line, from the range's cursor.
+    /// </summary>
+    private static TextEffectContext ContextOf(TextLayout layout, ref Range range, int index, long now, float size, Color color, bool rightToLeft)
+    {
+        int stop = Math.Max(index, range.Start) + 1;
+        if (stop < range.Cursor.At)
+            range.Cursor = Begin(range);
+        Advance(layout, ref range.Cursor, range.Start, stop, range.UsesWords, range.UsesLines);
+        ref Cursor at = ref range.Cursor;
+        long elapsed = range.Reveal == Pending ? 0 : Math.Max(0, now - range.Reveal);
+        return new TextEffectContext(new TimeSpan(elapsed), at.Clusters - 1, range.UsesWords ? at.Words - 1 : 0, range.UsesLines ? at.Lines - 1 : 0,
+            new TextEffectCounts(range.Count, range.WordCount, range.LineCount), size, color, rightToLeft);
+    }
+
+    /// <summary>A cursor at the range's first character: one cluster, in the first word, on the first line.</summary>
+    private static Cursor Begin(in Range range) => new()
+    {
+        At = range.Start + 1, // The range's first character starts its first cluster, whatever it is.
+        Clusters = 1,
+        Words = 1,
+        Class = range.FirstClass,
+        Paragraph = range.FirstParagraph,
+        Line = range.FirstLine,
+        Lines = 1,
+    };
+
+    /// <summary>Counts a range's clusters, and its words and lines if its effect uses them, and so its duration, from the node's layout.</summary>
+    private void CountRange(ref Range range)
+    {
+        if (node.Layout is not { } layout)
+            return;
+        TextSource source = layout.Source;
+        if (range.UsesWords)
+            range.FirstClass = FirstClassAt(source, range.Start);
+        if (range.UsesLines)
+        {
+            // The line the range starts on, by binary search over its paragraph's lines.
+            int paragraph = layout.ParagraphOf(range.Start);
+            int line = 0;
+            if (paragraph < layout.ParagraphCount)
+            {
+                ParagraphLayout laid = layout.Paragraph(paragraph);
+                int local = range.Start - source.ParagraphStart(paragraph);
+                int lo = 0;
+                int hi = laid.LineCount - 1;
+                while (lo < hi)
+                {
+                    int mid = (lo + hi + 1) >> 1;
+                    if (laid.LineAt(mid).Start <= local)
+                        lo = mid;
+                    else
+                        hi = mid - 1;
+                }
+
+                line = Math.Max(0, lo);
+            }
+
+            range.FirstParagraph = paragraph;
+            range.FirstLine = line;
+        }
+
+        Cursor count = Begin(range);
+        Advance(layout, ref count, range.Start, range.End, range.UsesWords, range.UsesLines);
+        range.Count = count.Clusters;
+        range.WordCount = range.UsesWords ? count.Words : 0;
+        range.LineCount = range.UsesLines ? count.Lines : 0;
+        range.Duration = Math.Max(0, range.Effect.GetDuration(new TextEffectCounts(range.Count, range.WordCount, range.LineCount)).Ticks);
+        range.Cursor.At = int.MaxValue; // Begun afresh from the new starting point at the next cluster.
+    }
+
+    /// <summary>The word class a range starting at whole-text index <paramref name="index"/> begins with: <see cref="Leading"/> for white space or a paragraph break.</summary>
+    private static byte FirstClassAt(TextSource source, int index)
+    {
+        if (index >= source.TotalLength)
+            return Leading;
+        int p = source.ParagraphOf(index);
+        ReadOnlySpan<char> text = source.ParagraphText(p);
+        int local = index - source.ParagraphStart(p);
+        if (local >= text.Length)
+            return Leading;
+        byte c = TextBoundaries.WordClassAt(text, local);
+        return c == TextBoundaries.SpaceClass ? Leading : c;
+    }
+
+    /// <summary>
+    /// Moves a cursor forward to <paramref name="stop"/> (a whole-text index past the cluster it numbers): the
+    /// clusters, words and lines that start on the way. Words and lines are followed only when asked for.
+    /// </summary>
+    private static void Advance(TextLayout layout, ref Cursor cursor, int rangeStart, int stop, bool words, bool lines)
+    {
+        if (stop <= cursor.At)
+            return;
+        if (words)
+            CountWords(layout, ref cursor, rangeStart, stop);
+        else
+            cursor.Clusters += CountClusters(layout, cursor.At, stop);
+        if (lines)
+            AdvanceLines(layout, ref cursor, stop - 1);
+        cursor.At = stop;
+    }
+
+    /// <summary>
+    /// Counts the clusters and the words that start from the cursor to <paramref name="end"/>. A word starts at a
+    /// cluster that is not white space whose class (<see cref="TextBoundaries.WordClassAt"/>) differs from the cluster
+    /// before it, or that is a word on its own (punctuation, a symbol); white space joins the word before it, white
+    /// space at the start of the range its first word, and a paragraph break ends a word.
+    /// </summary>
+    private static void CountWords(TextLayout layout, ref Cursor cursor, int rangeStart, int end)
+    {
+        TextSource source = layout.Source;
+        int start = cursor.At;
+        int paragraphs = source.ParagraphCount;
+        for (int p = source.ParagraphOf(start); p < paragraphs; p++)
+        {
+            int paragraphStart = source.ParagraphStart(p);
+            if (paragraphStart >= end)
+                break;
+            ReadOnlySpan<char> text = source.ParagraphText(p);
+            int s = Math.Max(start, paragraphStart) - paragraphStart;
+            int e = Math.Min(end, paragraphStart + text.Length) - paragraphStart;
+            if (e <= s)
+                continue;
+            if (s == 0 && paragraphStart > rangeStart && cursor.Class != Leading)
+                cursor.Class = Break;
+            ParagraphLayout? shaped = p < layout.ParagraphCount && layout.Paragraph(p) is { IsShaped: true } laid && laid.Length == text.Length ? laid : null;
+            for (int i = s; i < e; i++)
+            {
+                if (shaped is not null ? !shaped.IsClusterStart(i) : char.IsLowSurrogate(text[i]))
+                    continue;
+                cursor.Clusters++;
+                byte c = TextBoundaries.WordClassAt(text, i);
+                if (c == TextBoundaries.SpaceClass)
+                {
+                    if (cursor.Class != Leading)
+                        cursor.Class = c;
+                    continue;
+                }
+
+                if (cursor.Class != Leading && (c == TextBoundaries.OtherClass || c != cursor.Class))
+                    cursor.Words++;
+                cursor.Class = c;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Moves the cursor's line forward to the line holding whole-text index <paramref name="index"/>, by the layout's
+    /// lines: a paragraph's last line runs to the next paragraph, and text past the laid-out lines is on the last one.
+    /// </summary>
+    private static void AdvanceLines(TextLayout layout, ref Cursor cursor, int index)
+    {
+        TextSource source = layout.Source;
+        int paragraphs = layout.ParagraphCount;
+        while (cursor.Paragraph < paragraphs)
+        {
+            ParagraphLayout paragraph = layout.Paragraph(cursor.Paragraph);
+            if (cursor.Line + 1 < paragraph.LineCount)
+            {
+                if (index < source.ParagraphStart(cursor.Paragraph) + paragraph.LineAt(cursor.Line + 1).Start)
+                    return;
+                cursor.Line++;
+            }
+            else
+            {
+                int next = cursor.Paragraph + 1;
+                if (next >= paragraphs || index < source.ParagraphStart(next))
+                    return;
+                cursor.Paragraph = next;
+                cursor.Line = 0;
+            }
+
+            cursor.Lines++;
+        }
+    }
+
     /// <summary>The range that covers part of the whole-text span from <paramref name="start"/> to <paramref name="end"/>, or -1.</summary>
     private int Find(int start, int end)
     {
@@ -505,40 +701,14 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
         return lo;
     }
 
-    /// <summary>The position in its range of the cluster holding whole-text index <paramref name="index"/>, from the range's cursor.</summary>
-    private int IndexOf(ref Range range, int index)
-    {
-        int stop = Math.Max(index, range.Start) + 1;
-        if (stop < range.CursorAt)
-        {
-            range.CursorAt = range.Start + 1;
-            range.CursorClusters = 1; // The range's first character starts its first cluster, whatever it is.
-        }
-
-        if (stop > range.CursorAt)
-        {
-            range.CursorClusters += CountClusters(range.CursorAt, stop);
-            range.CursorAt = stop;
-        }
-
-        return range.CursorClusters - 1;
-    }
-
-    /// <summary>Counts a range's clusters and so its duration, from the node's layout.</summary>
-    private void CountRange(ref Range range)
-    {
-        range.Count = 1 + CountClusters(range.Start + 1, range.End);
-        range.Duration = Math.Max(0, range.Effect.GetDuration(range.Count).Ticks);
-    }
-
     /// <summary>
     /// The number of characters from <paramref name="start"/> to <paramref name="end"/> (whole-text indices) that start a
     /// cluster, by the layout's paragraphs; paragraph separators count for nothing, and text a line limit left
     /// unshaped counts by characters.
     /// </summary>
-    private int CountClusters(int start, int end)
+    private static int CountClusters(TextLayout layout, int start, int end)
     {
-        if (end <= start || node.Layout is not { } layout)
+        if (end <= start)
             return 0;
         TextSource source = layout.Source;
         int count = 0;
@@ -595,24 +765,55 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
         /// <summary>How long after the first frame the effect starts.</summary>
         public long Delay = delay;
 
-        /// <summary>The effect's duration for <see cref="Count"/>, or -1 until counted.</summary>
+        /// <summary>Whether the effect numbers words (<see cref="TextEffect.UsesWords"/>): they are counted only then.</summary>
+        public bool UsesWords = effect.UsesWords;
+
+        /// <summary>Whether the effect numbers lines (<see cref="TextEffect.UsesLines"/>): they are counted only then.</summary>
+        public bool UsesLines = effect.UsesLines;
+
+        /// <summary>The effect's duration for the counts, or -1 until counted.</summary>
         public long Duration = -1;
 
-        /// <summary>The number of clusters in the range, or -1 until counted.</summary>
-        public int Count = -1;
+        /// <summary>The number of clusters in the range.</summary>
+        public int Count;
 
-        /// <summary>The numbering cursor: clusters that start from <see cref="Start"/> to <see cref="CursorAt"/>.</summary>
-        public int CursorAt = start + 1;
+        /// <summary>The number of words in the range; 0 unless <see cref="UsesWords"/>.</summary>
+        public int WordCount;
 
-        public int CursorClusters = 1;
+        /// <summary>The number of lines in the range; 0 unless <see cref="UsesLines"/>.</summary>
+        public int LineCount;
 
-        /// <summary>Forgets the count and the cursor, after the range's bounds changed.</summary>
+        /// <summary>The word class of the range's first cluster, <see cref="Leading"/> for white space.</summary>
+        public byte FirstClass = Leading;
+
+        /// <summary>The paragraph and the line in it that the range starts on.</summary>
+        public int FirstParagraph;
+
+        public int FirstLine;
+
+        /// <summary>The numbering cursor; <see cref="Cursor.At"/> past every index until it is begun at the first cluster numbered.</summary>
+        public Cursor Cursor = new() { At = int.MaxValue };
+
+        /// <summary>Forgets the counts and the cursor, after the range's bounds changed or its text was laid out again.</summary>
         public void Uncount()
         {
-            Count = -1;
             Duration = -1;
-            CursorAt = Start + 1;
-            CursorClusters = 1;
+            Cursor.At = int.MaxValue;
         }
+    }
+
+    /// <summary>
+    /// Where a range's numbering has got to: the clusters and words that start from the range's start to
+    /// <see cref="At"/>, the class of the last of those clusters, and the line the last character is on.
+    /// </summary>
+    private struct Cursor
+    {
+        public int At;
+        public int Clusters;
+        public int Words;
+        public byte Class;
+        public int Paragraph;
+        public int Line;
+        public int Lines;
     }
 }
