@@ -33,10 +33,19 @@ public sealed class X11DragDropTests
             (Platform, Window, Events) = X11WindowTests.Open(X);
             _context = PlatformContext.Install(Platform);
             X11WindowTests.DrawAndSettle(Platform, Window, Events);
+            (int X, int Y, int Width, int Height) placed = X.Geometry(Window.Id);
             X.XDoTool("windowmove " + Window.Id + " 20 20");
-            Pump(() => X.Geometry(Window.Id) is { X: > 0 }, "the window was not placed");
-            (int x, int y, _, _) = X.Geometry(Window.Id);
-            Origin = (x, y);
+            // The move is done when the window has left where openbox placed it and stays where it went.
+            (int X, int Y, int Width, int Height) last = placed;
+            Pump(() =>
+            {
+                Thread.Sleep(20);
+                (int X, int Y, int Width, int Height) now = X.Geometry(Window.Id);
+                bool done = now != placed && now == last;
+                last = now;
+                return done;
+            }, "the window was not moved");
+            Origin = (last.X, last.Y);
         }
 
         public IPlatformDragDrop DragDrop => Window;
