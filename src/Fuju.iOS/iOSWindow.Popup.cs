@@ -25,10 +25,10 @@ namespace Fuju.iOS;
 /// <para>
 /// <b>Input and dismissal.</b> Touches on a popup's content reach its own view; a touch outside it, in the margin
 /// around the content too, reaches the view beneath (another popup's or the main window's), which the core takes as a
-/// press outside the popup. A popup's text-input state is moved into the
-/// main window's view and applied there, since that view holds the keyboard and the input method; the text it types
-/// reaches the main window, and the core passes it on. The main window asks its popups to close when its size changes
-/// (the device turned).
+/// press outside the popup; a touch on another view the application put in the main window's view asks the popups to
+/// close, as hit-testing finds it. A popup's text-input state is moved into the main window's view and applied there,
+/// since that view holds the keyboard and the input method; the text it types reaches the main window, and the core
+/// passes it on. The main window asks its popups to close when its size changes (the device turned).
 /// </para>
 /// </remarks>
 internal sealed partial class iOSWindow : IPlatformPopup
@@ -41,6 +41,9 @@ internal sealed partial class iOSWindow : IPlatformPopup
     // Text-input state: what this window's own content asked for, and which popup's state applies instead.
     private TextInputState _ownTextInput;
     private iOSWindow? _textInputPopup;
+
+    // The time of the last touch on another view that asked the popups to close: hit-testing may ask twice per touch.
+    private double _otherViewTouchTime = -1;
 
     /// <summary>Creates a popup of <paramref name="owner"/>; see the remarks of this part.</summary>
     private iOSWindow(iOSWindow owner, in PopupRequest request, IWindowEvents events)
@@ -182,6 +185,20 @@ internal sealed partial class iOSWindow : IPlatformPopup
             if (i < popups.Count && !popups[i]._closed)
                 popups[i]._events.OnCloseRequested();
         }
+    }
+
+    /// <summary>
+    /// A touch starting at <paramref name="timestamp"/> lands on a view the application put in this window's view (an
+    /// embedded web view, say) rather than on the window or a popup's content: a press outside the popups, which are
+    /// asked to close, once for the touch. Neither the window's view nor a popup's gets the touch, so the core cannot
+    /// take it as one.
+    /// </summary>
+    internal void OnTouchOnOtherView(double timestamp)
+    {
+        if (_closed || _popupOwner is not null || _popups is not { Count: > 0 } || timestamp == _otherViewTouchTime)
+            return;
+        _otherViewTouchTime = timestamp;
+        RequestPopupsClose();
     }
 
     /// <summary>Closes this window's popups, the last opened first; before the window itself goes.</summary>

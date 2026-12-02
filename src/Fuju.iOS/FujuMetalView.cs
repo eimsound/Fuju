@@ -68,6 +68,15 @@ internal sealed partial class FujuMetalView : UIView
     public override bool PointInside(CGPoint point, UIEvent? uievent) =>
         base.PointInside(point, uievent) && (_window is not { } window || window.TakesTouchAt(point));
 
+    // A touch that lands on another view inside this one (an embedded web view) is a press outside the popups.
+    public override UIView? HitTest(CGPoint point, UIEvent? uievent)
+    {
+        UIView? hit = base.HitTest(point, uievent);
+        if (hit is not null and not FujuMetalView && uievent is { Type: UIEventType.Touches } && _window is { } window)
+            window.OnTouchOnOtherView(uievent.Timestamp);
+        return hit;
+    }
+
     // The touches are the view's own: not passed on to the next responder, which for a popup's view is the main
     // window's view, where the same touch would land again as a press outside the popup.
     public override void TouchesBegan(NSSet touches, UIEvent? evt)
