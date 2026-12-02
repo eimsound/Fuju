@@ -15,13 +15,30 @@ namespace Fuju.Linux.Tests.Windowing;
 [TestClass]
 public sealed class AppearanceTests
 {
-    /// <summary>A session bus of its own, in a runtime directory of its own.</summary>
+    /// <summary>
+    /// A session bus of its own, in a runtime directory of its own, which starts no service: where the system has the
+    /// real portal installed, a call to it would otherwise start it, and it would own the stand-in's name.
+    /// </summary>
     internal sealed class Bus : DisplayServer
     {
         public Bus()
         {
             Address = "unix:path=" + Path.Combine(RuntimeDirectory, "bus");
-            Process daemon = Start("dbus-daemon", "--session --nofork --nopidfile --address=" + Address);
+            string config = Path.Combine(RuntimeDirectory, "bus.conf");
+            File.WriteAllText(config, $$"""
+                <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+                 "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+                <busconfig>
+                  <type>session</type>
+                  <listen>{{Address}}</listen>
+                  <policy context="default">
+                    <allow send_destination="*" eavesdrop="true"/>
+                    <allow eavesdrop="true"/>
+                    <allow own="*"/>
+                  </policy>
+                </busconfig>
+                """);
+            Process daemon = Start("dbus-daemon", "--config-file=" + config + " --nofork --nopidfile");
             WaitUntil(() => File.Exists(Path.Combine(RuntimeDirectory, "bus")), daemon, "dbus-daemon");
         }
 
