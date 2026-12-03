@@ -6,75 +6,48 @@ using ios::UIKit;
 namespace Fuju.iOS;
 
 /// <summary>
-/// UIKit <see cref="IUIWindowSceneDelegate"/> that starts the <see cref="App"/> session and connects its
-/// <see cref="UIWindow"/>, <see cref="FujuViewController"/> and <see cref="iOSPlatform"/>.
+/// UIKit <see cref="IUIWindowSceneDelegate"/> of every window scene of a Fuju application: each scene shows one Fuju
+/// window. The first scene starts the <see cref="App"/> session and shows its main window; a scene the application asked
+/// for shows the window it opened; a scene the system opens of its own accord (a new window from iPadOS's menus) shows
+/// another window from the main window's description. The scene's disconnection closes its window.
 /// </summary>
 [Register("FujuSceneDelegate")]
 public sealed class FujuSceneDelegate : UIResponder, IUIWindowSceneDelegate
 {
-    private iOSPlatform? _platform;
-    private AppSession? _session;
-
     /// <inheritdoc/>
     [Export("window")]
     public UIWindow? Window { get; set; }
 
-    /// <summary>Connects the scene and starts the Fuju main window when the platform has an application factory.</summary>
+    /// <summary>The Fuju window the scene shows, until either goes.</summary>
+    internal iOSWindow? FujuWindow { get; set; }
+
+    /// <summary>Connects the scene to its Fuju window, starting the application with the first.</summary>
     [Export("scene:willConnectToSession:options:")]
     public void WillConnect(UIScene scene, UISceneSession session, UISceneConnectionOptions connectionOptions)
     {
-        if (scene is not UIWindowScene windowScene)
-            return;
-
-        StartInScene(windowScene);
-    }
-
-    internal void StartInScene(UIWindowScene windowScene)
-    {
-        if (_session is not null)
-            return;
-
-        Func<App>? factory = iOSPlatform.PendingAppFactory;
-        if (factory is null)
-            return;
-
-        var uiWindow = new UIWindow(windowScene);
-        _platform = new iOSPlatform(uiWindow);
-        Window = uiWindow;
-
-        try
-        {
-            _session = App.Start(factory(), _platform);
-            _session.OpenMainWindow();
-        }
-        catch (Exception e)
-        {
-            // UIKit drops an exception thrown out of connecting a scene and leaves an empty window on the screen; an
-            // application that cannot start ends, with the exception in the crash report and the device log.
-            Environment.FailFast("The application failed to start.", e);
-        }
+        if (scene is UIWindowScene windowScene)
+            iOSPlatform.ConnectScene(this, windowScene, connectionOptions);
     }
 
     /// <summary>Notifies the Fuju window when the scene becomes active.</summary>
     [Export("sceneDidBecomeActive:")]
-    public void DidBecomeActive(UIScene scene) => _platform?.Window?.OnSceneActiveChanged(true);
+    public void DidBecomeActive(UIScene scene) => FujuWindow?.OnSceneActiveChanged(true);
 
     /// <summary>Notifies the Fuju window when the scene resigns active focus.</summary>
     [Export("sceneWillResignActive:")]
-    public void WillResignActive(UIScene scene) => _platform?.Window?.OnSceneActiveChanged(false);
+    public void WillResignActive(UIScene scene) => FujuWindow?.OnSceneActiveChanged(false);
 
     /// <summary>Pauses rendering when the scene moves to the background.</summary>
     [Export("sceneDidEnterBackground:")]
-    public void DidEnterBackground(UIScene scene) => _platform?.Window?.OnSceneActiveChanged(false);
+    public void DidEnterBackground(UIScene scene) => FujuWindow?.OnSceneActiveChanged(false);
 
-    /// <summary>Tears down the Fuju session and platform when the scene disconnects.</summary>
+    /// <summary>Closes the Fuju window when the scene disconnects: the user closed it, or the system let it go.</summary>
     [Export("sceneDidDisconnect:")]
     public void DidDisconnect(UIScene scene)
     {
-        _session?.Dispose();
-        _session = null;
-        _platform?.Dispose();
-        _platform = null;
+        iOSWindow? window = FujuWindow;
+        FujuWindow = null;
+        window?.OnSceneDisconnected();
         Window = null;
     }
 }

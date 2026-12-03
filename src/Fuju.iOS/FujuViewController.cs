@@ -1,41 +1,41 @@
 extern alias ios;
 
 using ios::CoreGraphics;
-using ios::Foundation;
 using ios::UIKit;
 
 namespace Fuju.iOS;
 
 /// <summary>
-/// Root <see cref="UIViewController"/> for a Fuju iOS scene: installs <see cref="FujuMetalView"/> as its view and
-/// forwards status bar, trait collection and appearance transitions.
+/// Root <see cref="UIViewController"/> of a Fuju window's scene: installs the window's <see cref="FujuMetalView"/> as
+/// its view and forwards status bar, trait collection and appearance transitions.
 /// </summary>
 internal sealed class FujuViewController : UIViewController
 {
-    private readonly iOSPlatform _platform;
     private readonly FujuMetalView _metalView;
     private UIStatusBarStyle _statusBarStyle = UIStatusBarStyle.Default;
 
-    public FujuViewController(iOSPlatform platform)
+    public FujuViewController()
     {
-        _platform = platform;
         _metalView = new FujuMetalView(CGRect.Empty);
     }
 
     internal FujuMetalView MetalView => _metalView;
+
+    /// <summary>The window whose view this is, until it closes.</summary>
+    internal iOSWindow? Window { get; set; }
 
     public override void LoadView() => View = _metalView;
 
     public override void ViewDidAppear(bool animated)
     {
         base.ViewDidAppear(animated);
-        _platform.Window?.OnViewDidAppear();
+        Window?.OnViewDidAppear();
     }
 
     public override void ViewDidLayoutSubviews()
     {
         base.ViewDidLayoutSubviews();
-        _platform.Window?.OnGeometryChanged();
+        Window?.OnGeometryChanged();
     }
 
     public override UIStatusBarStyle PreferredStatusBarStyle() => _statusBarStyle;
@@ -50,7 +50,7 @@ internal sealed class FujuViewController : UIViewController
     public override void TraitCollectionDidChange(UITraitCollection? previousTraitCollection)
     {
         base.TraitCollectionDidChange(previousTraitCollection);
-        _platform.NotifyAppearanceChanged();
+        Window?.OnTraitsChanged();
     }
 #pragma warning restore CA1422
 }

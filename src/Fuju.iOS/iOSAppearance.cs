@@ -38,20 +38,20 @@ internal static class iOSAppearance
     }
 
     /// <summary>
-    /// Observes the settings <see cref="Read"/> reads: the notifications, and the scene's light or dark style, which
-    /// the window's own traits stop showing once the window's style is overridden.
+    /// Observes the notifications of the settings <see cref="Read"/> reads. The scene's light or dark style, which a
+    /// window's own traits stop showing once the window's style is overridden, is watched by each window
+    /// (<see cref="ObserveStyle"/>).
     /// </summary>
-    internal static IDisposable[] Observe(Action notify, UIWindowScene? scene)
-    {
-        IDisposable[] notifications =
-        [
-            UIApplication.Notifications.ObserveContentSizeCategoryChanged((_, _) => notify()),
-            UIApplication.Notifications.ObserveReduceMotionStatusDidChange((_, _) => notify()),
-            UIApplication.Notifications.ObserveDarkerSystemColorsStatusDidChange((_, _) => notify()),
-            UIApplication.Notifications.ObserveReduceTransparencyStatusDidChange((_, _) => notify()),
-        ];
-        return scene is null ? notifications : [.. notifications, new SceneStyleObserver(scene, notify)];
-    }
+    internal static IDisposable[] Observe(Action notify) =>
+    [
+        UIApplication.Notifications.ObserveContentSizeCategoryChanged((_, _) => notify()),
+        UIApplication.Notifications.ObserveReduceMotionStatusDidChange((_, _) => notify()),
+        UIApplication.Notifications.ObserveDarkerSystemColorsStatusDidChange((_, _) => notify()),
+        UIApplication.Notifications.ObserveReduceTransparencyStatusDidChange((_, _) => notify()),
+    ];
+
+    /// <summary>Observes a scene's light or dark style until disposed.</summary>
+    internal static IDisposable ObserveStyle(UIWindowScene scene, Action notify) => new SceneStyleObserver(scene, notify);
 
     private sealed class SceneStyleObserver : IDisposable
     {

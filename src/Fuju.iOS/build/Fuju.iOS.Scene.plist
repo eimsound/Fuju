@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Merged into the application's Info.plist by Fuju.iOS.targets (keys the application's own Info.plist sets win): one
-  window scene, run by FujuSceneDelegate; iPhone and iPad; every orientation, as a Fuju window lays out at any size; a launch
+  Merged into the application's Info.plist by Fuju.iOS.targets (keys the application's own Info.plist sets win): the
+  window scenes, run by FujuSceneDelegate, several of them where the system shows several (an iPad), one for each of the
+  application's windows; iPhone and iPad; every orientation, as a Fuju window lays out at any size; a launch
   screen, without which the system shows the application letterboxed at an old phone's size; and frames faster than 60 a
   second on a ProMotion iPhone, which the system otherwise caps at 60 (the window's display link asks for the rate).
 -->
@@ -33,7 +34,7 @@
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
-		<false/>
+		<true/>
 		<key>UISceneConfigurations</key>
 		<dict>
 			<key>UIWindowSceneSessionRoleApplication</key>

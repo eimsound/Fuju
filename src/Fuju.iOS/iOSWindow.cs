@@ -16,13 +16,24 @@ using FujuSize = Fuju.Size;
 namespace Fuju.iOS;
 
 /// <summary>
-/// The iOS main <see cref="UIWindow"/> hosting <see cref="FujuMetalView"/>, <see cref="MetalRenderer"/> and
-/// <see cref="CADisplayLink"/> frame pacing.
+/// A window of the application, shown in a window scene of its own (a <see cref="UIWindow"/> whose root view
+/// controller hosts its <see cref="FujuMetalView"/>), with its own <see cref="MetalRenderer"/>,
+/// <see cref="CADisplayLink"/> frame pacing, input, popups, accessibility, safe area and keyboard insets.
 /// </summary>
+/// <remarks>
+/// A window opened beside others has no scene until the one it asked for connects (<see cref="iOSPlatform"/>): until
+/// then its view is off the screen, it draws nothing, and its size is the one it was described with.
+/// </remarks>
 internal sealed partial class iOSWindow : IPlatformWindow
 {
     private readonly iOSPlatform _platform;
-    private readonly UIWindow _uiWindow;
+    private UIWindow? _uiWindow;
+    private FujuSceneDelegate? _scene;
+    private IDisposable? _sceneStyle;
+    private int _sceneRequestId;
+    private bool _sceneRequested;
+    private bool _sceneGone;
+    private bool? _isDark;
     private readonly FujuViewController _viewController;
     private readonly FujuMetalView _view;
     private readonly MetalRenderer _renderer;
@@ -51,13 +62,19 @@ internal sealed partial class iOSWindow : IPlatformWindow
     private bool _closed;
     private bool _disposed;
 
-    public iOSWindow(iOSPlatform platform, UIWindow uiWindow, FujuViewController viewController, FujuMetalView view, in WindowOptions options, IWindowEvents events)
+    /// <summary>
+    /// Creates a window: shown in <paramref name="windowScene"/>, which has connected, or, without one, waiting for a
+    /// scene of its own (<see cref="RequestScene"/>).
+    /// </summary>
+    public iOSWindow(iOSPlatform platform, FujuSceneDelegate? sceneDelegate, UIWindowScene? windowScene, in WindowOptions options, IWindowEvents events)
     {
         _platform = platform;
-        _uiWindow = uiWindow;
-        _viewController = viewController;
-        _view = view;
+        _viewController = new FujuViewController { Window = this };
+        _view = _viewController.MetalView;
         _events = events;
+        _size = new FujuSize(Math.Max(1f, options.Size.Width), Math.Max(1f, options.Size.Height));
+        if (sceneDelegate is not null && windowScene is not null)
+            ShowInScene(sceneDelegate, windowScene);
 
         ReadGeometry(out _size, out _scale, out _pixelSize);
         CAMetalLayer layer = _view.MetalLayer;
@@ -67,7 +84,6 @@ internal sealed partial class iOSWindow : IPlatformWindow
         _renderer.ContentsLost = () => _events.OnRendererReset();
         _renderer.Resize(_pixelSize);
 
-        _highestFrameRate = Math.Max(60, uiWindow.Screen.MaximumFramesPerSecond);
         _displayLink = CreateDisplayLink(OnDisplayLink);
 
         _kbWillChangeObserver = UIKeyboard.Notifications.ObserveWillChangeFrame(OnKeyboardFrameChanged);
@@ -75,7 +91,107 @@ internal sealed partial class iOSWindow : IPlatformWindow
 
         _view.AttachWindow(this);
         ReadSafeArea(notify: false);
-        _focused = uiWindow.IsKeyWindow;
+        _focused = _uiWindow?.IsKeyWindow ?? false;
+    }
+
+    /// <summary>The number in the user activity with which the window asked for its scene; zero before it asks.</summary>
+    internal int SceneRequestId => _sceneRequestId;
+
+    /// <summary>Whether the window is shown in a scene.</summary>
+    internal bool HasScene => _scene is not null;
+
+    /// <summary>The UIKit window that shows the window in its scene, once it has one.</summary>
+    internal UIWindow? UIWindow => _uiWindow;
+
+    /// <summary>The traits of the window's scene, which carry the system's light or dark style.</summary>
+    internal UITraitCollection? SceneTraits => _uiWindow?.WindowScene?.TraitCollection;
+
+    /// <summary>
+    /// Asks the system for a scene of the window's own, once: a user activity whose user info names the window, which
+    /// <see cref="iOSPlatform"/> finds in the scene's connection options. A refusal closes the window.
+    /// </summary>
+    internal void RequestScene()
+    {
+        if (_closed || _sceneRequested || _scene is not null || _popupOwner is not null)
+            return;
+        _sceneRequested = true;
+        _sceneRequestId = _platform.NextWindowId();
+        var activity = new NSUserActivity(iOSPlatform.WindowActivityType)
+        {
+            UserInfo = NSDictionary.FromObjectAndKey(NSNumber.FromInt32(_sceneRequestId), new NSString(iOSPlatform.WindowIdKey)),
+        };
+        UISceneSessionActivationRequest request = UISceneSessionActivationRequest.Create();
+        request.UserActivity = activity;
+        UIApplication.SharedApplication.ActivateSceneSession(request, _ => _platform.Post(() =>
+        {
+            if (_scene is null)
+                Close(); // The system did not give the window a scene.
+        }));
+    }
+
+    /// <summary>The scene the window asked for has connected: the window shows in it from now on.</summary>
+    internal void AttachScene(FujuSceneDelegate sceneDelegate, UIWindowScene windowScene)
+    {
+        if (_closed)
+            return;
+        ShowInScene(sceneDelegate, windowScene);
+        OnSceneActiveChanged(windowScene.ActivationState == UISceneActivationState.ForegroundActive);
+        OnGeometryChanged();
+        OnSafeAreaInsetsChanged();
+        if (_frameRequested && _displayLink is { Paused: true })
+            _displayLink.Paused = false;
+    }
+
+    private void ShowInScene(FujuSceneDelegate sceneDelegate, UIWindowScene windowScene)
+    {
+        _scene = sceneDelegate;
+        sceneDelegate.FujuWindow = this;
+        _uiWindow = new UIWindow(windowScene) { RootViewController = _viewController };
+        sceneDelegate.Window = _uiWindow;
+        if (_isDark is { } isDark)
+            _uiWindow.OverrideUserInterfaceStyle = isDark ? UIUserInterfaceStyle.Dark : UIUserInterfaceStyle.Light;
+        _uiWindow.MakeKeyAndVisible();
+        _highestFrameRate = Math.Max(60, windowScene.Screen.MaximumFramesPerSecond);
+        _sceneStyle = iOSAppearance.ObserveStyle(windowScene, _platform.NotifyAppearanceChanged);
+    }
+
+    /// <summary>The window's scene disconnected (the user closed it, or the system let it go): the window closes.</summary>
+    internal void OnSceneDisconnected()
+    {
+        _sceneGone = true;
+        Close();
+    }
+
+    /// <summary>The traits of the window's view changed (the size class, the text size, the light or dark style).</summary>
+    internal void OnTraitsChanged() => _platform.NotifyAppearanceChanged();
+
+    /// <summary>The window's scene, as the system's own calls name it.</summary>
+    private UISceneSession? SceneSession => _uiWindow?.WindowScene?.Session;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Brings the window's scene to the front (<c>activateSceneSessionForRequest:</c> with its session); a window still
+    /// without a scene, opened hidden, asks for one.
+    /// </remarks>
+    public void Activate()
+    {
+        if (_closed || _popupOwner is not null)
+            return;
+        if (SceneSession is { } session)
+            UIApplication.SharedApplication.ActivateSceneSession(UISceneSessionActivationRequest.Create(session), null);
+        else
+            RequestScene();
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Showing a window that opened hidden asks for its scene. A scene cannot be hidden: hiding a window that has one
+    /// leaves it on the screen.
+    /// </remarks>
+    public void SetVisible(bool visible)
+    {
+        if (visible)
+            RequestScene();
     }
 
     /// <inheritdoc/>
@@ -91,7 +207,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
     public IRenderer Renderer => _renderer;
 
     /// <inheritdoc/>
-    public nint NativeHandle => _uiWindow.Handle;
+    public nint NativeHandle => _uiWindow?.Handle ?? 0;
 
     /// <inheritdoc/>
     public bool IsFocused => _focused;
@@ -148,8 +264,8 @@ internal sealed partial class iOSWindow : IPlatformWindow
         if (_closed)
             return;
         _frameRequested = true;
-        if (_displayLink is not null && _displayLink.Paused)
-            _displayLink.Paused = false;
+        if (_displayLink is not null && _displayLink.Paused && (_popupOwner is not null || _scene is not null))
+            _displayLink.Paused = false; // A window without its scene yet draws once the scene comes.
     }
 
     /// <inheritdoc/>
@@ -168,6 +284,10 @@ internal sealed partial class iOSWindow : IPlatformWindow
             DetachFromOwner();
             _view.RemoveFromSuperview();
         }
+        else
+        {
+            LeaveScene();
+        }
         try
         {
             _events.OnClosed();
@@ -176,6 +296,24 @@ internal sealed partial class iOSWindow : IPlatformWindow
         {
             _platform.OnWindowClosed(this);
         }
+    }
+
+    /// <summary>
+    /// The window closed: it leaves its scene, and where the system shows several scenes of the application, a scene the
+    /// user did not close themselves goes with it. An iPhone keeps its one scene.
+    /// </summary>
+    private void LeaveScene()
+    {
+        _viewController.Window = null;
+        _sceneStyle?.Dispose();
+        _sceneStyle = null;
+        if (_scene is not { } scene)
+            return;
+        _scene = null;
+        if (ReferenceEquals(scene.FujuWindow, this))
+            scene.FujuWindow = null;
+        if (!_sceneGone && SceneSession is { } session && _platform.SupportsMultipleWindows)
+            UIApplication.SharedApplication.RequestSceneSessionDestruction(session, null, null);
     }
 
     /// <inheritdoc/>
@@ -278,7 +416,9 @@ internal sealed partial class iOSWindow : IPlatformWindow
     {
         if (_closed || _popupOwner is not null)
             return;
-        _uiWindow.OverrideUserInterfaceStyle = isDark ? UIUserInterfaceStyle.Dark : UIUserInterfaceStyle.Light;
+        _isDark = isDark;
+        if (_uiWindow is not null)
+            _uiWindow.OverrideUserInterfaceStyle = isDark ? UIUserInterfaceStyle.Dark : UIUserInterfaceStyle.Light;
         _viewController.SetStatusBarAppearance(isDark);
     }
 
@@ -354,11 +494,14 @@ internal sealed partial class iOSWindow : IPlatformWindow
 
     private void OnKeyboardFrameChanged(object? sender, UIKeyboardEventArgs args)
     {
-        if (_closed)
+        if (_closed || _popupOwner is not null || _uiWindow?.WindowScene?.Screen is not { } screen)
             return;
-        CGRect endFrame = args.FrameEnd;
-        CGRect converted = _view.ConvertRectFromView(endFrame, null);
-        float bottomOverlap = (float)Math.Max(0.0, _view.Bounds.Height - converted.Top);
+        // The keyboard's frame is in the screen's coordinates, and a scene need not fill the screen (Split View, Stage
+        // Manager): what the keyboard covers is its overlap with this window's view.
+        CGRect converted = _view.ConvertRectFromCoordinateSpace(args.FrameEnd, screen.CoordinateSpace);
+        CGRect bounds = _view.Bounds;
+        CGRect covered = CGRect.Intersect(converted, bounds);
+        float bottomOverlap = covered.IsEmpty ? 0 : (float)Math.Max(0.0, bounds.Bottom - covered.Top);
         Edges next = new(0, 0, 0, bottomOverlap);
         if (next == _keyboardInsets)
             return;
@@ -648,16 +791,19 @@ internal sealed partial class iOSWindow : IPlatformWindow
         CGRect bounds = _view.Bounds;
         // The display's scale, not the view's ContentScaleFactor: a view backed by its own layer starts at 1, and the
         // drawable would be a quarter (or a ninth) of the display's pixels.
-        nfloat displayScale = _view.TraitCollection.DisplayScale;
+        nfloat displayScale = _view.Window is not null ? _view.TraitCollection.DisplayScale : 0;
         if (!(displayScale > 0))
-            displayScale = _uiWindow.Screen.Scale;
+            displayScale = _uiWindow?.Screen.Scale ?? _platform.AnyScreenScale;
         scale = (float)displayScale;
         if (!(scale > 0) || !float.IsFinite(scale))
             scale = 1f;
         if (_view.ContentScaleFactor != scale)
             _view.ContentScaleFactor = scale;
 
-        size = new FujuSize(Math.Max(1f, (float)bounds.Width), Math.Max(1f, (float)bounds.Height));
+        // A window without its scene yet keeps the size it was described with.
+        size = _popupOwner is null && _view.Window is null
+            ? _size
+            : new FujuSize(Math.Max(1f, (float)bounds.Width), Math.Max(1f, (float)bounds.Height));
         pixelSize = new PixelSize(
             Math.Max(1, (int)MathF.Round(size.Width * scale)),
             Math.Max(1, (int)MathF.Round(size.Height * scale)));
