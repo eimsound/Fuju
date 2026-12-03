@@ -15,7 +15,7 @@ namespace Fuju.iOS;
 /// The <see cref="IPlatform"/> for iOS, hosted inside a <see cref="UIWindow"/> driven by <see cref="FujuSceneDelegate"/>
 /// and <see cref="FujuAppDelegate"/>.
 /// </summary>
-public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IDisposable
+public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IDisposable
 {
     private static Func<App>? s_pendingAppFactory;
 
@@ -187,6 +187,23 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IDisposable
         var opened = new TaskCompletionSource<bool>();
         UIApplication.SharedApplication.OpenUrl(url, new UIApplicationOpenUrlOptions(), opened.SetResult);
         return opened.Task;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The application's standard user defaults (<c>NSUserDefaults.standardUserDefaults</c>), the domain of its bundle
+    /// identifier, kept in the application's container (<c>Library/Preferences/&lt;bundle identifier&gt;.plist</c>) until
+    /// it is deleted; the system writes them to disk by itself.
+    /// </remarks>
+    public string? ReadSetting(string key) => NSUserDefaults.StandardUserDefaults.StringForKey(key);
+
+    /// <inheritdoc/>
+    public void WriteSetting(string key, string? value)
+    {
+        if (value is null)
+            NSUserDefaults.StandardUserDefaults.RemoveObject(key);
+        else
+            NSUserDefaults.StandardUserDefaults.SetString(value, key);
     }
 
     /// <inheritdoc/>

@@ -13,12 +13,13 @@ namespace Fuju.Android;
 /// <summary>
 /// The <see cref="IPlatform"/> for Android, hosted inside a <see cref="FujuActivity"/>.
 /// </summary>
-public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposable
+public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private readonly Handler _handler;
     private AndroidTextSystem? _ownTextSystem;
     private AndroidClipboard? _clipboard;
+    private ISharedPreferences? _settings;
     private FujuActivity? _activity;
     private FujuSurfaceView? _surfaceView;
     private AndroidWindow? _window;
@@ -92,6 +93,36 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposab
         catch (ActivityNotFoundException)
         {
             return Task.FromResult(false); // No application takes the URI's scheme.
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The application's default shared preferences (<c>&lt;package&gt;_preferences</c>, private to the application in its
+    /// data directory, kept until it is uninstalled or its data cleared); a write is applied at once in memory and
+    /// written to disk in the background, which the system finishes before the activity stops.
+    /// </remarks>
+    public string? ReadSetting(string key) => Settings.GetString(key, null);
+
+    /// <inheritdoc/>
+    public void WriteSetting(string key, string? value)
+    {
+        using ISharedPreferencesEditor editor = Settings.Edit()!;
+        if (value is null)
+            editor.Remove(key);
+        else
+            editor.PutString(key, value);
+        editor.Apply();
+    }
+
+    private ISharedPreferences Settings
+    {
+        get
+        {
+            if (_settings is not null)
+                return _settings;
+            Context context = CurrentContext.ApplicationContext ?? CurrentContext;
+            return _settings = context.GetSharedPreferences(context.PackageName + "_preferences", FileCreationMode.Private)!;
         }
     }
 
@@ -173,6 +204,8 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposab
             return;
         _disposed = true;
         _appearanceChanged = null;
+        _settings?.Dispose();
+        _settings = null;
         _window?.Dispose();
         _window = null;
         _ownTextSystem?.Dispose();
