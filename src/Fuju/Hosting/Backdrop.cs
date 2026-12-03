@@ -10,10 +10,10 @@ namespace Fuju;
 /// <para>
 /// Each system's materials have their own names and their own situations, and do not correspond one to one, so an
 /// application states, per system, which of that system's materials it wants: <see cref="Windows"/>,
-/// <see cref="MacOS"/>, <see cref="Linux"/>. A system for which nothing is stated shows the solid colour; so do iOS and
-/// Android, which have no part here (their platforms report <see cref="MaterialSupport.None"/>). Only
+/// <see cref="MacOS"/>, <see cref="Linux"/>, <see cref="IOS"/>. A system for which nothing is stated shows the solid
+/// colour; so does Android, which has no part here (its platform reports <see cref="MaterialSupport.None"/>). Only
 /// <see cref="Solid"/> and <see cref="Transparent"/> mean the same everywhere. The descriptions are plain data in the
-/// core; only the named system's platform acts on its part, so one application source states all three without
+/// core; only the named system's platform acts on its part, so one application source states them all without
 /// conditional compilation:
 /// </para>
 /// <code>
@@ -22,6 +22,7 @@ namespace Fuju;
 ///     Windows = WindowsBackdrop.Mica,
 ///     MacOS = MacBackdrop.VisualEffect(MacVisualEffectMaterial.WindowBackground),
 ///     Linux = LinuxBackdrop.Blur,
+///     IOS = IOSBackdrop.Blur(IOSBlurStyle.SystemMaterial),
 /// }
 /// </code>
 /// </remarks>
@@ -44,7 +45,8 @@ public readonly struct Backdrop : IEquatable<Backdrop>
     public bool IsTransparent => _transparent;
 
     /// <summary>Whether no system has a material stated and it is not transparent: the solid colour everywhere.</summary>
-    public bool IsSolid => !_transparent && Windows.Material == WindowsMaterial.None && MacOS.Kind == MacBackdropKind.None && Linux == LinuxBackdrop.None;
+    public bool IsSolid => !_transparent && Windows.Material == WindowsMaterial.None && MacOS.Kind == MacBackdropKind.None && Linux == LinuxBackdrop.None &&
+        IOS.Kind == IOSBackdropKind.None;
 
     /// <summary>The material on Windows; none (the solid colour) by default.</summary>
     public WindowsBackdrop Windows { get; init; }
@@ -55,14 +57,18 @@ public readonly struct Backdrop : IEquatable<Backdrop>
     /// <summary>The material on Linux; none (the solid colour) by default.</summary>
     public LinuxBackdrop Linux { get; init; }
 
+    /// <summary>The material on iOS and iPadOS; none (the solid colour) by default.</summary>
+    public IOSBackdrop IOS { get; init; }
+
     /// <inheritdoc/>
-    public bool Equals(Backdrop other) => _transparent == other._transparent && Windows == other.Windows && MacOS == other.MacOS && Linux == other.Linux;
+    public bool Equals(Backdrop other) => _transparent == other._transparent && Windows == other.Windows && MacOS == other.MacOS && Linux == other.Linux &&
+        IOS == other.IOS;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is Backdrop other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(_transparent, Windows, MacOS, (int)Linux);
+    public override int GetHashCode() => HashCode.Combine(_transparent, Windows, MacOS, (int)Linux, IOS);
 
     /// <summary>Whether two backdrops are equal.</summary>
     public static bool operator ==(Backdrop left, Backdrop right) => left.Equals(right);
@@ -298,6 +304,99 @@ public enum LinuxBackdrop : byte
 
     /// <summary>The compositor's blur of what is behind (<c>ext_background_effect_manager_v1.capability.blur</c>), where it offers one.</summary>
     Blur,
+}
+
+/// <summary>Which kind of iOS material an <see cref="IOSBackdrop"/> is.</summary>
+public enum IOSBackdropKind : byte
+{
+    /// <summary>None: the solid colour.</summary>
+    None,
+
+    /// <summary>A <c>UIVisualEffectView</c> with a <c>UIBlurEffect</c> of a system material.</summary>
+    Blur,
+
+    /// <summary>Liquid Glass: a <c>UIVisualEffectView</c> with a <c>UIGlassEffect</c>, where the system has it.</summary>
+    Glass,
+}
+
+/// <summary>
+/// <c>UIBlurEffectStyle</c>'s system materials, by Apple's names and values (iOS 27 SDK, <c>UIBlurEffect.h</c>): the
+/// styles that adapt to light and dark, from the thinnest to the thickest. The traditional styles and the always-light
+/// and always-dark variants are left out: the material takes the content's theme.
+/// </summary>
+public enum IOSBlurStyle : byte
+{
+    /// <summary><c>UIBlurEffectStyleSystemUltraThinMaterial</c>: the most translucent.</summary>
+    SystemUltraThinMaterial = 6,
+
+    /// <summary><c>UIBlurEffectStyleSystemThinMaterial</c>.</summary>
+    SystemThinMaterial = 7,
+
+    /// <summary><c>UIBlurEffectStyleSystemMaterial</c>.</summary>
+    SystemMaterial = 8,
+
+    /// <summary><c>UIBlurEffectStyleSystemThickMaterial</c>.</summary>
+    SystemThickMaterial = 9,
+
+    /// <summary><c>UIBlurEffectStyleSystemChromeMaterial</c>: the thickest.</summary>
+    SystemChromeMaterial = 10,
+}
+
+/// <summary><c>UIGlassEffectStyle</c>.</summary>
+public enum IOSGlassStyle : byte
+{
+    /// <summary>Standard glass (<c>UIGlassEffectStyleRegular</c>): for surfaces with text, such as menus and popovers.</summary>
+    Regular,
+
+    /// <summary>Clear glass (<c>UIGlassEffectStyleClear</c>): highly translucent; only over visually rich backgrounds (photos, video).</summary>
+    Clear,
+}
+
+/// <summary>A material on iOS and iPadOS, in UIKit's vocabulary: a blur of a system material or Liquid Glass, with its options.</summary>
+/// <remarks>
+/// It shows behind a popup. The application's window fills the screen with nothing of the system's behind it, so a
+/// window's backdrop shows the solid colour there. Liquid Glass shows where the system has <c>UIGlassEffect</c>, which
+/// the platform looks for when it runs; elsewhere the popup shows its solid colour.
+/// </remarks>
+public readonly struct IOSBackdrop : IEquatable<IOSBackdrop>
+{
+    /// <summary>A <c>UIBlurEffect</c> of <paramref name="style"/>.</summary>
+    public static IOSBackdrop Blur(IOSBlurStyle style) => new() { Kind = IOSBackdropKind.Blur, BlurStyle = style };
+
+    /// <summary>
+    /// Liquid Glass, a <c>UIGlassEffect</c> of <paramref name="style"/>, optionally tinted towards
+    /// <paramref name="tint"/> (<c>tintColor</c>). The glass takes the shape's corner radii.
+    /// </summary>
+    public static IOSBackdrop Glass(IOSGlassStyle style = IOSGlassStyle.Regular, Color? tint = null) =>
+        new() { Kind = IOSBackdropKind.Glass, GlassStyle = style, GlassTint = tint };
+
+    /// <summary>Which kind of material, or none.</summary>
+    public IOSBackdropKind Kind { get; init; }
+
+    /// <summary>For <see cref="IOSBackdropKind.Blur"/>, the style.</summary>
+    public IOSBlurStyle BlurStyle { get; init; }
+
+    /// <summary>For <see cref="IOSBackdropKind.Glass"/>, the style.</summary>
+    public IOSGlassStyle GlassStyle { get; init; }
+
+    /// <summary>For <see cref="IOSBackdropKind.Glass"/>, the colour the glass is tinted towards, if any.</summary>
+    public Color? GlassTint { get; init; }
+
+    /// <inheritdoc/>
+    public bool Equals(IOSBackdrop other) =>
+        Kind == other.Kind && BlurStyle == other.BlurStyle && GlassStyle == other.GlassStyle && Nullable.Equals(GlassTint, other.GlassTint);
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is IOSBackdrop other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine((int)Kind, (int)BlurStyle, (int)GlassStyle, GlassTint);
+
+    /// <summary>Whether two backdrops are equal.</summary>
+    public static bool operator ==(IOSBackdrop left, IOSBackdrop right) => left.Equals(right);
+
+    /// <summary>Whether two backdrops differ.</summary>
+    public static bool operator !=(IOSBackdrop left, IOSBackdrop right) => !left.Equals(right);
 }
 
 /// <summary>
