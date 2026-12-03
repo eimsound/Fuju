@@ -25,7 +25,11 @@ public enum Orientation : byte
 /// and each child is aligned across the line by its own alignment (<c>.AlignSelf</c>) or
 /// <see cref="ItemAlignment"/>. The line is as thick as its thickest child; <see cref="Align.Stretch"/>
 /// acts as <see cref="Align.Start"/>, because a line's thickness is known only after its children are
-/// measured. Lines follow each other from the top (or, for a vertical flow, from the start edge),
+/// measured. In a horizontal flow, the children of a line aligned by <see cref="Align.Baseline"/> form one group
+/// (<see cref="BaselineGroup"/>), as in a row: their first lines of text share a baseline, a child without text is
+/// centred on the letters, the line is at least as thick as the group, and a line made thicker by another child
+/// centres the group as a whole. In a vertical flow <see cref="Align.Baseline"/> is <see cref="Align.Start"/>.
+/// Lines follow each other from the top (or, for a vertical flow, from the start edge),
 /// <see cref="LineSpacing"/> apart. A horizontal flow starts at the start edge and is mirrored in
 /// right-to-left layout. Growth factors are not used.
 /// </para>
@@ -50,6 +54,10 @@ public sealed class WrapLayout : Layout
     private int[] _lineStart = [];
     private float[] _lineLength = [];
     private float[] _lineThickness = [];
+
+    // Per line, the group of its children aligned by baseline; per child, the first line it was added with.
+    private BaselineGroup[] _groups = [];
+    private TextLine[] _lines = [];
 
     /// <summary>Creates an empty wrapping container that flows horizontally.</summary>
     public WrapLayout()
@@ -181,6 +189,37 @@ public sealed class WrapLayout : Layout
         _lineStart[lines] = count;
         LineCount = lines;
 
+        // Across a horizontal flow, the children of a line aligned by baseline form one group, which can make it thicker.
+        bool baselines = false;
+        if (row)
+        {
+            for (int l = 0; l < lines; l++)
+            {
+                BaselineGroup group = new(grid);
+                for (int i = _lineStart[l]; i < _lineStart[l + 1]; i++)
+                {
+                    LayoutChild child = children[i];
+                    if (Alignment(child.Node) != Align.Baseline)
+                        continue;
+                    if (!baselines)
+                    {
+                        baselines = true;
+                        EnsureBaselines(lines, count);
+                        Array.Clear(_groups, 0, l); // The lines before have none.
+                    }
+
+                    TextLine line = _lines[i] = child.FirstLine;
+                    group.Add(line, child.Size.Height);
+                }
+
+                if (baselines)
+                {
+                    _groups[l] = group;
+                    _lineThickness[l] = MathF.Max(_lineThickness[l], group.Height);
+                }
+            }
+        }
+
         float longest = 0;
         float total = lines > 1 ? lineGap * (lines - 1) : 0;
         for (int l = 0; l < lines; l++)
@@ -214,14 +253,18 @@ public sealed class WrapLayout : Layout
                     break;
             }
 
+            // A line thicker than its baseline group centres the group as a whole.
+            float groupTop = baselines && !_groups[l].IsEmpty ? _groups[l].OffsetIn(_lineThickness[l]) : 0;
             for (int i = first; i < end; i++)
             {
                 LayoutChild child = children[i];
                 Size size = child.Size;
                 float main = row ? size.Width : size.Height;
                 float cross = row ? size.Height : size.Width;
-                Align alignment = (row ? child.Node.VerticalSelfAlignment : child.Node.HorizontalSelfAlignment) ?? _alignItems;
-                float offset = lineOffset + LinearLayout.AlignOffset(alignment, _lineThickness[l], cross);
+                Align alignment = Alignment(child.Node);
+                float offset = lineOffset + (row && alignment == Align.Baseline
+                    ? groupTop + _groups[l].TopOf(_lines[i], cross)
+                    : LinearLayout.AlignOffset(alignment, _lineThickness[l], cross));
                 if (row)
                     child.Place(position, offset);
                 else
@@ -233,6 +276,17 @@ public sealed class WrapLayout : Layout
         }
 
         return row ? new Size(ownMain, ownCross) : new Size(ownCross, ownMain);
+    }
+
+    private Align Alignment(Node node) =>
+        (_orientation == Orientation.Horizontal ? node.VerticalSelfAlignment : node.HorizontalSelfAlignment) ?? _alignItems;
+
+    private void EnsureBaselines(int lines, int children)
+    {
+        if (_groups.Length < lines)
+            _groups = new BaselineGroup[Math.Max(lines, _groups.Length * 2)];
+        if (_lines.Length < children)
+            _lines = new TextLine[Math.Max(children, _lines.Length * 2)];
     }
 
     private void EnsureLines(int count)
