@@ -34,13 +34,10 @@ builds a native engine.
 
 ## The web
 
-`Fuju.Web` runs an application in a browser (WebGPU, or WebGL 2 where WebGPU is not available), with a bundled
-HarfRust text system and default font, `harfrust-paint` SVG text support, asynchronous browser image decoding,
-viewport-positioned popups, an ARIA accessibility mirror, `localStorage`-backed settings, NV12 video and external
-browser-image textures, `Fuju.Sdk` integration and the `fuju-web` template (`dotnet publish -p:FujuPackage=true`).
-Remaining work:
-
-- Verification on Safari and with the on-screen keyboards of physical phones and tablets.
+- A run on physical phones and tablets, with their on-screen keyboards. Chrome and Safari on macOS and Safari in the
+  iOS Simulator are checked; Firefox is not.
+- Text in a script the bundled fonts do not cover (Chinese, Japanese and Korean with the default font) shows as empty
+  boxes: the browser's own fonts are not used as a fallback.
 - A first-class asynchronous run entry point on `App`/`IPlatform` if core initialisation beyond `App.Start`/`AppSession`
   requires awaiting before any window is created.
 
@@ -60,6 +57,4 @@ and the Android emulator. Remaining work:
 
 ## Web view
 
-`Fuju.WebView` is extended to iOS, Android and the web. In a browser it is expected to be an `iframe` over the canvas,
-with what the same-origin policy allows: full use of inline and same-origin pages, display only of pages from other
-origins.
+- In a browser a page has no history of its own: `CanGoBack` and `CanGoForward` stay false.
