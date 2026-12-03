@@ -168,6 +168,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
         if (_popupOwner is not null)
         {
             DetachFromOwner();
+            RemoveMaterial();
             _view.RemoveFromSuperview();
         }
         try
@@ -435,7 +436,10 @@ internal sealed partial class iOSWindow : IPlatformWindow
         double timestamp = _displayLink?.TargetTimestamp ?? CAAnimation.CurrentMediaTime();
         _events.OnFrame(TimeSpan.FromSeconds(timestamp));
         if (_popupOwner is not null && _view.Hidden && !_closed)
-            _view.Hidden = false; // A popup shows once it has drawn its first frame.
+        {
+            _view.Hidden = false; // A popup shows once it has drawn its first frame, and its material with it.
+            _material?.OnPopupShown();
+        }
         if (!_frameRequested && _displayLink is not null)
             _displayLink.Paused = true;
     }
