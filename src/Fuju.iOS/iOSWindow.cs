@@ -41,6 +41,8 @@ internal sealed partial class iOSWindow : IPlatformWindow
     private Edges _safeAreaInsets;
     private Edges _keyboardInsets;
     private TextInputState _textInput;
+    private TextInputContent _keyboardKnows; // The text as the keyboard last saw it, after its own calls.
+    private int _keyboardCalls; // Inside a call from the keyboard, whose own changes it is not told about.
     private string _marked = "";
     private int _markedSelectionStart;
     private int _markedSelectionLength;
@@ -224,9 +226,9 @@ internal sealed partial class iOSWindow : IPlatformWindow
 
         if (state.IsActive)
         {
-            if (!previous.IsActive || state.Purpose != previous.Purpose)
+            if (!previous.IsActive || state.Purpose != previous.Purpose || state.Content.IsAvailable != previous.Content.IsAvailable)
             {
-                _view.ApplyTextTraits(state.Purpose);
+                _view.ApplyTextTraits(state.Purpose, state.Content.IsAvailable);
                 if (previous.IsActive && _view.IsFirstResponder)
                     _view.ReloadInputViews();
             }
@@ -234,8 +236,8 @@ internal sealed partial class iOSWindow : IPlatformWindow
             // hardware keyboard there is none to bring up, and text is typed at once.
             if (!_view.IsFirstResponder && ios::GameController.GCKeyboard.CoalescedKeyboard is not null)
                 _view.BecomeFirstResponder();
-            else if (_view.IsFirstResponder && state.CaretBounds != previous.CaretBounds)
-                _view.NotifySelectionChanged();
+            else if (_view.IsFirstResponder && _keyboardCalls == 0)
+                TellKeyboard(previous, state);
         }
         else if (previous.IsActive)
         {
@@ -247,6 +249,40 @@ internal sealed partial class iOSWindow : IPlatformWindow
             }
             if (_view.IsFirstResponder)
                 _view.ResignFirstResponder();
+        }
+
+        if (_keyboardCalls == 0)
+            _keyboardKnows = state.Content;
+    }
+
+    /// <summary>
+    /// Tells the keyboard what changed that it did not do itself: the text (a binding, an undo, a paste), or the
+    /// selection (a tap, a key), so that it reads them again. What it changed through its own calls it knows already.
+    /// </summary>
+    private void TellKeyboard(in TextInputState previous, in TextInputState state)
+    {
+        TextInputContent known = _keyboardKnows, now = state.Content;
+        if (!now.IsAvailable)
+        {
+            if (state.CaretBounds != previous.CaretBounds)
+                _view.NotifySelectionChanged();
+            return;
+        }
+
+        if (_marked.Length > 0 && now.CompositionLength == 0)
+        {
+            // The core ended the composition (a tap elsewhere): the keyboard's marked text is gone.
+            _marked = "";
+            _markedSelectionStart = _markedSelectionLength = 0;
+            _view.NotifyDocumentChanged();
+        }
+        else if (now.Version != known.Version || now.Length != known.Length || !known.IsAvailable)
+        {
+            _view.NotifyDocumentChanged();
+        }
+        else if (now.Anchor != known.Anchor || now.Caret != known.Caret)
+        {
+            _view.NotifySelectionChanged();
         }
     }
 
@@ -558,20 +594,75 @@ internal sealed partial class iOSWindow : IPlatformWindow
     /// <summary>Whether an input method is composing: marked text is in progress.</summary>
     internal bool IsComposing => _marked.Length > 0;
 
-    /// <summary>The marked text: the whole of the document the keyboard sees.</summary>
-    internal string MarkedText => _marked;
+    /// <summary>
+    /// Whether the keyboard sees the element's text: its document is then the whole text, offsets the core's. Otherwise
+    /// (a password box) the document is the marked text alone.
+    /// </summary>
+    internal bool ShowsText => _textInput.IsActive && _textInput.Content.IsAvailable;
 
-    /// <summary>The input method's selection in the marked text (a caret at its end when there is none).</summary>
-    internal (int Start, int Length) MarkedSelection => (_markedSelectionStart, _markedSelectionLength);
+    /// <summary>The length of the keyboard's document.</summary>
+    internal int DocumentLength => ShowsText ? _textInput.Content.Length : _marked.Length;
+
+    /// <summary>The selection in the keyboard's document.</summary>
+    internal (int Start, int End) SelectedRange => ShowsText
+        ? (_textInput.Content.SelectionStart, _textInput.Content.SelectionEnd)
+        : (_markedSelectionStart, _markedSelectionStart + _markedSelectionLength);
+
+    /// <summary>The marked text's range in the keyboard's document; empty (start -1) when there is none.</summary>
+    internal (int Start, int End) MarkedRange
+    {
+        get
+        {
+            if (_marked.Length == 0)
+                return (-1, -1);
+            TextInputContent content = _textInput.Content;
+            if (!ShowsText)
+                return (0, _marked.Length);
+            return content.CompositionLength > 0 ? (content.CompositionStart, content.CompositionEnd) : (-1, -1);
+        }
+    }
 
     /// <summary>The caret the core reported, in the view's coordinates (logical pixels from the window's top-left).</summary>
     internal Rect CaretBounds => _textInput.CaretBounds;
 
-    /// <summary><c>insertText:</c> and <c>replaceRange:withText:</c>: committed text, which ends a composition.</summary>
+    /// <summary><c>textInRange:</c>: the characters of a range of the keyboard's document.</summary>
+    internal string TextIn(int start, int end)
+    {
+        if (!ShowsText)
+        {
+            start = Math.Clamp(start, 0, _marked.Length);
+            return _marked[start..Math.Clamp(end, start, _marked.Length)];
+        }
+
+        return _closed || end <= start ? "" : _events.ReadText(start, end - start);
+    }
+
+    /// <summary>Marks a call from the keyboard: the state the core reports during it is the keyboard's own doing.</summary>
+    private KeyboardCall FromKeyboard() => new(this);
+
+    private readonly ref struct KeyboardCall
+    {
+        private readonly iOSWindow _window;
+
+        public KeyboardCall(iOSWindow window)
+        {
+            _window = window;
+            window._keyboardCalls++;
+        }
+
+        public void Dispose()
+        {
+            if (--_window._keyboardCalls == 0)
+                _window._keyboardKnows = _window._textInput.Content;
+        }
+    }
+
+    /// <summary><c>insertText:</c>: committed text, which ends a composition.</summary>
     internal void OnTextInsert(string text)
     {
         if (_closed || !_textInput.IsActive)
             return;
+        using KeyboardCall call = FromKeyboard();
         bool composing = _marked.Length > 0;
         _marked = "";
         _markedSelectionStart = _markedSelectionLength = 0;
@@ -583,9 +674,62 @@ internal sealed partial class iOSWindow : IPlatformWindow
             return;
         }
 
-        if (text.Length > 0)
-            _events.OnTextInput(text.AsSpan());
+        if (text.Length > 0 || composing)
+            _events.OnTextInput(text.AsSpan()); // Empty text in place of marked text deletes it.
         if (composing && !_closed)
+            _events.OnCompositionEnd();
+    }
+
+    /// <summary>
+    /// <c>replaceRange:withText:</c>: an autocorrection, a suggestion, a dictation result. Without the text it is
+    /// committed text at the caret.
+    /// </summary>
+    internal void OnReplaceRange(int start, int end, string text)
+    {
+        if (_closed || !_textInput.IsActive)
+            return;
+        if (!ShowsText || (_marked.Length > 0 && (start, end) == MarkedRange))
+        {
+            OnTextInsert(text); // The marked text's replacement is its commit.
+            return;
+        }
+
+        using KeyboardCall call = FromKeyboard();
+        CommitMarkedText();
+        if (!_closed)
+            _events.OnTextReplace(start, end - start, text.AsSpan());
+    }
+
+    /// <summary><c>setSelectedTextRange:</c>: inside the marked text it moves the composition's own selection.</summary>
+    internal void OnSelectRange(int start, int end)
+    {
+        if (_closed || !_textInput.IsActive)
+            return;
+        (int markedStart, int markedEnd) = MarkedRange;
+        if (_marked.Length > 0 && start >= markedStart && end <= markedEnd)
+        {
+            SelectInMarkedText(start - markedStart, end - start);
+            return;
+        }
+
+        if (!ShowsText)
+            return;
+        using KeyboardCall call = FromKeyboard();
+        CommitMarkedText();
+        if (!_closed)
+            _events.OnTextSelect(start, end);
+    }
+
+    /// <summary>The marked text, as it stands, becomes text: the keyboard left it (it moved the selection or replaced other text).</summary>
+    private void CommitMarkedText()
+    {
+        if (_marked.Length == 0)
+            return;
+        string text = _marked;
+        _marked = "";
+        _markedSelectionStart = _markedSelectionLength = 0;
+        _events.OnTextInput(text.AsSpan());
+        if (!_closed)
             _events.OnCompositionEnd();
     }
 
@@ -594,13 +738,19 @@ internal sealed partial class iOSWindow : IPlatformWindow
     {
         if (_closed || !_textInput.IsActive)
             return;
+        using KeyboardCall call = FromKeyboard();
         bool composing = _marked.Length > 0;
         _marked = text;
         if (text.Length == 0)
         {
             _markedSelectionStart = _markedSelectionLength = 0;
             if (composing)
-                _events.OnCompositionEnd();
+            {
+                // Empty marked text replaces the marked text: what it replaced is gone, as in a text view.
+                _events.OnTextInput(default);
+                if (!_closed)
+                    _events.OnCompositionEnd();
+            }
             return;
         }
 
@@ -617,12 +767,8 @@ internal sealed partial class iOSWindow : IPlatformWindow
     {
         if (_closed || _marked.Length == 0)
             return;
-        string text = _marked;
-        _marked = "";
-        _markedSelectionStart = _markedSelectionLength = 0;
-        _events.OnTextInput(text.AsSpan());
-        if (!_closed)
-            _events.OnCompositionEnd();
+        using KeyboardCall call = FromKeyboard();
+        CommitMarkedText();
     }
 
     /// <summary>The keyboard moved the selection inside the marked text (the space bar's cursor control).</summary>
@@ -630,6 +776,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
     {
         if (_closed || _marked.Length == 0)
             return;
+        using KeyboardCall call = FromKeyboard();
         _markedSelectionStart = Math.Clamp(start, 0, _marked.Length);
         _markedSelectionLength = Math.Clamp(length, 0, _marked.Length - _markedSelectionStart);
         _events.OnCompositionUpdate(_marked.AsSpan(), _markedSelectionStart, _markedSelectionLength);
@@ -640,6 +787,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
     {
         if (_closed || !_textInput.IsActive)
             return;
+        using KeyboardCall call = FromKeyboard();
         _events.OnTextCommand(TextCommand.DeleteBackward, extendSelection: false);
     }
 

@@ -461,9 +461,15 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
   attributes (`MacWindow.Clauses.cs`), Windows from `GCS_COMPCLAUSE` and `GCS_COMPATTR` (`InputMethodContext.cs`).
   Without clauses (Wayland's text-input-v3, IBus on X11, whose preedit attributes are not read) the underline is
   derived from the composition's selection.
-- Neither surrounding text nor reconversion is offered to any input method. On iOS and Android the keyboard's
-  suggestions, autocorrection and automatic capitals are therefore turned off: they would act on text the keyboard
-  cannot see.
+- **The text around the caret** (`TextEditor.InputMethod.cs`, `TextEditorNode.InputMethod.cs`). The text box
+  reports its length, selection, composition and the document's version as `ITextInputTarget.Content`, reads ranges
+  for the input method and applies its replacements and selection moves: a replacement commits the composition as it
+  stands, is one undo step, puts the caret after the new text when the selection was inside the range and otherwise
+  moves each end of the selection with the text. A password box reports nothing and reads as empty. iOS and Android
+  give it to the keyboard, whose suggestions, autocorrection and automatic capitals therefore work as in a system text
+  field, per purpose (free text gets all three; a search box gets no capitals, and on Android no corrections;
+  addresses and numbers none); iOS's inline predictions stay off. macOS, Windows and Linux do not read it yet, so
+  reconversion is not offered.
 
 ## Unicode algorithms
 

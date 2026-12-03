@@ -56,6 +56,8 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
 
     private TextInputState _textInput;
     private FujuInputConnection? _inputConnection;
+    private (int SelectionStart, int SelectionEnd, int CompositionStart, int CompositionEnd) _reportedSelection = (-1, -1, -1, -1);
+    private int _imeCalls; // Inside a call from the input method.
     private AndroidAccessibility? _accessibility;
     private TapCounter _clickCounter;
 
@@ -266,24 +268,54 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     {
         if (_closed)
             return;
-        bool wasActive = _textInput.IsActive;
-        TextInputPurpose prevPurpose = _textInput.Purpose;
+        TextInputState previous = _textInput;
         _textInput = state;
 
         var imm = _view.Context?.GetSystemService(Context.InputMethodService) as InputMethodManager;
         if (state.IsActive)
         {
-            if (!wasActive)
+            if (!previous.IsActive)
                 _view.RequestFocus();
-            if (!wasActive || state.Purpose != prevPurpose)
+            if (!previous.IsActive || state.Purpose != previous.Purpose || state.Content.IsAvailable != previous.Content.IsAvailable)
+            {
+                _reportedSelection = (-1, -1, -1, -1);
                 imm?.RestartInput(_view);
+            }
+            else if (imm is not null)
+            {
+                ReportSelection(imm, state.Content, previous.Content);
+            }
         }
-        else if (wasActive)
+        else if (previous.IsActive)
         {
             _inputConnection?.ResetComposition();
             imm?.HideSoftInputFromWindow(_view.WindowToken, HideSoftInputFlags.None);
             imm?.RestartInput(_view);
         }
+    }
+
+    /// <summary>
+    /// Tells the input method where the selection and the composition are after every change, its own included, as an
+    /// <c>EditText</c> does (<c>InputMethodManager.updateSelection</c>), and gives the extracted text again to one that
+    /// monitors it. A composition the core ended by itself (a tap elsewhere) is forgotten here; the input method learns
+    /// it from the selection.
+    /// </summary>
+    private void ReportSelection(InputMethodManager imm, in TextInputContent content, in TextInputContent previous)
+    {
+        if (!content.IsAvailable)
+            return;
+        if (_imeCalls == 0 && content.CompositionLength == 0 && _inputConnection is { IsComposing: true } connection)
+            connection.ForgetComposition();
+        var selection = (content.SelectionStart, content.SelectionEnd, content.CompositionStart, content.CompositionEnd);
+        if (selection == _reportedSelection && content.Version == previous.Version)
+            return;
+        if (selection != _reportedSelection)
+        {
+            _reportedSelection = selection;
+            imm.UpdateSelection(_view, selection.SelectionStart, selection.SelectionEnd, selection.CompositionStart, selection.CompositionEnd);
+        }
+
+        _inputConnection?.ReportExtractedText(imm, _view);
     }
 
     /// <inheritdoc/>
@@ -646,20 +678,74 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
             return null;
         if (outAttrs is not null)
         {
-            outAttrs.InputType = FujuInputConnection.InputTypeFor(_textInput.Purpose);
+            TextInputContent content = _textInput.Content;
+            outAttrs.InputType = FujuInputConnection.InputTypeFor(_textInput.Purpose, ShowsText);
             outAttrs.ImeOptions = FujuInputConnection.ImeOptionsFor(_textInput.Purpose);
+            if (ShowsText)
+            {
+                // The selection and a window of text around it, so that the input method starts knowing both.
+                outAttrs.InitialSelStart = content.SelectionStart;
+                outAttrs.InitialSelEnd = content.SelectionEnd;
+                (int start, int end) = FujuInputConnection.WindowAround(content, FujuInputConnection.ReadLimit);
+                outAttrs.SetInitialSurroundingSubText(ReadText(start, end - start), start);
+                _reportedSelection = (content.SelectionStart, content.SelectionEnd, content.CompositionStart, content.CompositionEnd);
+            }
         }
         return _inputConnection ??= new FujuInputConnection(_view, this);
     }
 
-    internal void OnInputMethodCommit(ReadOnlySpan<char> text, bool endComposition)
+    // ---- The text as the input method sees it ----
+
+    /// <summary>Whether the input method sees the text box's text; otherwise (a password box) only its composition.</summary>
+    internal bool ShowsText => _textInput.IsActive && _textInput.Content.IsAvailable;
+
+    /// <summary>The text box's length, selection, composition and version, as the core last reported them.</summary>
+    internal TextInputContent TextContent => _textInput.Content;
+
+    internal TextInputPurpose TextPurpose => _textInput.Purpose;
+
+    /// <summary>The characters of a range of the text box's text.</summary>
+    internal string ReadText(int start, int length) => _closed || length <= 0 ? "" : _events.ReadText(start, length);
+
+    /// <summary>Marks a call from the input method, for <see cref="ReportSelection"/>.</summary>
+    internal InputMethodCall FromInputMethod() => new(this);
+
+    internal readonly ref struct InputMethodCall
+    {
+        private readonly AndroidWindow _window;
+
+        public InputMethodCall(AndroidWindow window)
+        {
+            _window = window;
+            window._imeCalls++;
+        }
+
+        public void Dispose() => _window._imeCalls--;
+    }
+
+    /// <summary>Committed text; <paramref name="always"/> reports empty text too, which deletes what a composition replaced.</summary>
+    internal void OnInputMethodCommit(ReadOnlySpan<char> text, bool endComposition, bool always = false)
     {
         if (_closed)
             return;
-        if (!text.IsEmpty)
+        if (!text.IsEmpty || always)
             _events.OnTextInput(text);
         if (endComposition && !_closed)
             _events.OnCompositionEnd();
+    }
+
+    /// <summary>The input method moves the selection.</summary>
+    internal void OnInputMethodSelect(int anchor, int caret)
+    {
+        if (!_closed)
+            _events.OnTextSelect(anchor, caret);
+    }
+
+    /// <summary>The input method replaces a range of the text around the caret, or deletes it.</summary>
+    internal void OnInputMethodReplace(int start, int length, ReadOnlySpan<char> text)
+    {
+        if (!_closed)
+            _events.OnTextReplace(start, length, text);
     }
 
     internal void OnInputMethodCompositionStart()

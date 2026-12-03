@@ -376,6 +376,15 @@ public readonly struct PointerEvent : IEquatable<PointerEvent>
 /// accepted text arrives through <see cref="OnTextInput"/> before <see cref="OnCompositionEnd"/>;
 /// a composition that ends without text was cancelled. Text offsets are in UTF-16 code units.
 /// </para>
+/// <para>
+/// <b>The text around the caret.</b> An element that shows its text to input methods reports its length, selection,
+/// composition and version in <see cref="TextInputState.Content"/>; the input method reads the characters through
+/// <see cref="ReadText"/> and edits them through <see cref="OnTextReplace"/> and <see cref="OnTextSelect"/>. After every
+/// text, composition, command, replacement or selection callback the core reports the new state through
+/// <see cref="IPlatformWindow.SetTextInput"/> before the callback returns, so that the input method, which asks again
+/// at once, reads the text as it now is; a platform tells its input method about the changes it did not make itself
+/// (the user's taps, a binding, an undo) and not about its own.
+/// </para>
 /// </remarks>
 public interface IWindowEvents
 {
@@ -463,6 +472,36 @@ public interface IWindowEvents
     /// tree: <c>Escape</c> still reaches a dialog.
     /// </returns>
     bool OnTextCommand(TextCommand command, bool extendSelection) => false;
+
+    /// <summary>
+    /// The input method reads the focused element's text: the characters of a range, while
+    /// <see cref="TextInputState.Content"/> is available. The range is clamped to the text; an element that keeps its
+    /// text to itself, or none, gives the empty string.
+    /// </summary>
+    /// <param name="start">Where the range starts, in UTF-16 code units.</param>
+    /// <param name="length">How long it is.</param>
+    string ReadText(int start, int length) => "";
+
+    /// <summary>
+    /// The input method replaces a range of the focused element's text: an autocorrection, an accepted suggestion, the
+    /// deletion of the text around the caret. It is one edit, undone in one step, filtered as typed text is (a
+    /// single-line field turns line breaks into spaces, the maximum length cuts it). A selection after the range moves
+    /// with the text; one inside it, or a range that holds the selection, leaves the caret after the new text. A platform
+    /// ends its composition before it replaces text outside it.
+    /// </summary>
+    /// <param name="start">Where the range starts, in UTF-16 code units.</param>
+    /// <param name="length">How long it is; zero inserts.</param>
+    /// <param name="text">What replaces it. Valid only during the call.</param>
+    void OnTextReplace(int start, int length, ReadOnlySpan<char> text)
+    {
+    }
+
+    /// <summary>The input method moves the focused element's selection (or caret, when both ends are equal).</summary>
+    /// <param name="anchor">The selection's fixed end, in UTF-16 code units.</param>
+    /// <param name="caret">Its moving end, where the caret goes.</param>
+    void OnTextSelect(int anchor, int caret)
+    {
+    }
 
     /// <summary>A wheel or trackpad scrolled over the window.</summary>
     void OnScroll(in ScrollEvent scrollEvent)
@@ -657,8 +696,9 @@ public interface IPlatformWindow : IDisposable
     }
 
     /// <summary>
-    /// Tells the platform whether the focused element takes text, and where its caret is. The core calls
-    /// it when focus moves and whenever the caret moves. The default does nothing.
+    /// Tells the platform whether the focused element takes text, where its caret is and what of its text the input
+    /// method may see. The core calls it when focus moves, whenever the caret, the selection or the text changes, and
+    /// before an input method's callback returns. The default does nothing.
     /// </summary>
     /// <remarks>
     /// When text input becomes inactive while a composition is in progress, the platform discards the

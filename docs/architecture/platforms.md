@@ -237,6 +237,24 @@ its own part, so one source states all three without conditional compilation.
   text's attributes, Windows from `GCS_COMPCLAUSE`); the default drops them and the text box derives the underline
   from the selection. When the window loses focus or text input becomes inactive, the platform discards the
   composition without reporting it and the core ends it on its side.
+- **The text around the caret.** `TextInputState.Content` (`TextInputContent`) carries the text box's length, its
+  selection, its composition and a version that changes with every edit; the text itself is read on demand through
+  `IWindowEvents.ReadText(start, length)`, so a long document costs no more than its window around the caret. The input
+  method's own edits come back through `OnTextReplace(start, length, text)` (one undo step; a selection after the range
+  moves with the text) and `OnTextSelect(anchor, caret)`, both of which first commit a composition as it stands. After
+  every text, composition, command, replacement or selection callback the core calls `SetTextInput` again before it
+  returns, so the input method reads the state its edit left; a platform tells the input method only of changes it did
+  not make itself. A password box gives no content (`IsAvailable` false) and reads as empty; the platform then turns off
+  whatever would act on text it cannot see. iOS (`UITextInput`: the document is the core's text, `replaceRange:` and
+  `selectedTextRange` write through) and Android (`InputConnection`: reads bounded to 2048 characters, Android's
+  `MEMORY_EFFICIENT_TEXT_LENGTH`, `setComposingRegion`, `replaceText`, `takeSnapshot`, extracted text,
+  `updateSelection`, and the initial selection and surrounding text in `EditorInfo`) read it; macOS, Windows and Linux
+  do not yet (reconversion, `NSTextInputClient`'s attributed substrings, Wayland's surrounding text).
+- **The edit menu.** A platform whose system draws the text edit menu implements `IPlatformEditMenu`
+  (`src/Fuju/Platform/EditMenu.cs`); the text's edit bar then shows it instead of drawing its own, with the same
+  commands from an `IEditMenuSource`. iOS shows `UIEditMenuInteraction` with the system's own Cut, Copy, Paste and
+  Select All commands; its Paste is what lets the application read another application's text without the permission
+  prompt (`iOSWindow.EditMenu.cs`). The other platforms draw the bar.
 - **Scrolling** (`src/Fuju/Platform/Scroll.cs`): deltas in logical pixels with the W3C sign (positive scrolls toward
   the end), the natural-scrolling preference already applied; `IsPrecise` for trackpads and free wheels, line deltas
   already converted with the platform's line height; gesture phases and momentum where the system has them (macOS
@@ -375,6 +393,8 @@ Members added after the first platform have default implementations, so a platfo
 | `IPlatformFilePicker`, `IPlatformDragDrop` (optional interfaces) | not implemented | iOS, Android, the web |
 | `IPlatformSettingsStore` (optional interface) | not implemented: settings are kept for the run only | none |
 | `IPlatformNotifications` (optional interface) | not implemented: `SystemNotification.IsSupported` is false | the web |
+| `IPlatformEditMenu` (optional interface) | not implemented (the core draws the edit bar) | all but iOS |
+| `TextInputState.Content` (read by the platform) | not read: the input method sees no text | macOS, Windows, Linux |
 
 ### Constraints the contracts must not deepen
 

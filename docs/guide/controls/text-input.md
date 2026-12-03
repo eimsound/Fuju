@@ -188,7 +188,8 @@ A finger gets the edit bar instead: the same commands but Undo, short buttons in
 that apply. It opens after a long press or a double tap once the finger lifts, and after a handle is let go; a tap on
 the caret of a box that has the focus shows or hides it (Paste, Select All). While a finger scrolls or drags a
 handle it hides, and it comes back once the selection is still. It takes neither the focus nor the keyboard. Its look
-is the design's `MenuPresenter.EditBarSurface`, `EditBarItem` and `EditBarSeparator`.
+is the design's `MenuPresenter.EditBarSurface`, `EditBarItem` and `EditBarSeparator`. On iOS the bar is the system's
+edit menu, drawn by iOS with the same commands.
 
 A context menu you give the box yourself with `.ContextMenu(...)` takes the place of both. The item names come from
 `ControlStrings` (`Cut`, `Copy`, `Paste`, `Undo`, `SelectAll`).
@@ -202,7 +203,9 @@ moves to one (there is a physical keyboard then). Focus moving away from every t
 ## Clipboard
 
 Copy, cut and paste use the system's keys (`Ctrl`+`C`, `X`, `V` on Windows and Linux, `⌘C`, `⌘X`, `⌘V` on macOS)
-and the system clipboard. A password box does not copy or cut.
+and the system clipboard. A password box does not copy or cut. On iOS, Paste in the edit menu and the keyboard's
+paste button read what another application copied without iOS asking the user; `⌘V` on a hardware keyboard reads the
+clipboard itself, which iOS answers with its permission prompt or with nothing.
 
 Pasting several lines into a single-line field keeps all the text: line breaks at the end are dropped, and every
 other line break (`\r\n` counting as one) becomes a space. Tabs are kept. This is what Firefox and Chromium do for
@@ -353,6 +356,8 @@ a composition.
 |---|---|
 | macOS | `NSTextInputClient`, with the clauses the input method marks |
 | Windows | IMM32 messages, which Windows 11's input methods (Text Services Framework services) reach through TSF's compatibility layer, with their clauses |
+| iOS | `UITextInput`. The keyboard reads the text around the caret, so its suggestions, autocorrection and automatic capitals work as in a system text field (a search box gets no capitals; addresses, numbers and passwords none of them) |
+| Android | `InputConnection`, as an `EditText` offers it: the keyboard reads the text around the caret, so its suggestions, autocorrection and automatic capitals work, with the same exceptions as on iOS, and no corrections in a search box |
 | Linux | Wayland's `zwp_text_input_v3` (the compositor's input method sees a key before Fuju does). On X11, IBus through its D-Bus interface (`ibus-daemon`, or Fcitx 5 through its IBus frontend), and dead keys and `Compose` sequences from the compose table where no input method takes the key. The input method's clauses are not passed on. On X11 tested against the real `ibus-daemon` and Fcitx 5 in a container; where the candidate window appears has not been checked on a real desktop. |
 
 In a document-bound text area, composed text is in the document while it is composed, and `TextChanged` reports it

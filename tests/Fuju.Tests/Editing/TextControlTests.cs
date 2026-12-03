@@ -252,6 +252,77 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
+    public void TheInputMethodSeesTheTextAroundTheCaretAsEachEditLeavesIt()
+    {
+        TextEditorNode area = null!, password = null!;
+        using Harness ui = Open(() => Column(area = TextArea("Hello world\nsecond"), password = PasswordBox("secret")));
+        Focus(ui, area);
+        area.Select(5, 5);
+        Frames(ui);
+        TextInputContent content = ui.Window.TextInput.Content;
+        Assert.IsTrue(content.IsAvailable);
+        Assert.AreEqual((18, 5, 5, -1), (content.Length, content.Anchor, content.Caret, content.CompositionStart));
+        Assert.AreEqual("Hello", ui.Window.Events.ReadText(0, 5));
+        Assert.AreEqual(" world\nsec", ui.Window.Events.ReadText(5, 10), "a line break is one \\n");
+        Assert.AreEqual("second", ui.Window.Events.ReadText(12, 100), "a range past the end is clamped");
+
+        // The state is reported before the callback returns, without a frame: the input method asks again at once.
+        int version = content.Version;
+        ui.Window.Type(",");
+        content = ui.Window.TextInput.Content;
+        Assert.AreEqual((19, 6, 6), (content.Length, content.Anchor, content.Caret));
+        Assert.AreNotEqual(version, content.Version);
+        ui.Window.Events.OnCompositionStart();
+        ui.Window.Events.OnCompositionUpdate("ka", 2, 0);
+        content = ui.Window.TextInput.Content;
+        Assert.AreEqual((6, 2, 8), (content.CompositionStart, content.CompositionLength, content.Caret), "the composition is part of the text");
+        Assert.AreEqual("Hello,ka", ui.Window.Events.ReadText(0, 8));
+        ui.Window.Events.OnCompositionEnd();
+        Assert.AreEqual(-1, ui.Window.TextInput.Content.CompositionStart);
+
+        Focus(ui, password);
+        Assert.IsFalse(ui.Window.TextInput.Content.IsAvailable, "a password keeps its text to itself");
+        Assert.AreEqual("", ui.Window.Events.ReadText(0, 6));
+    }
+
+    [TestMethod]
+    public void AReplacementFromTheInputMethodIsOneUndoStepAndTheSelectionMovesWithTheText()
+    {
+        TextEditorNode field = null!;
+        using Harness ui = Open(() => Column(field = TextField("")));
+        Focus(ui, field);
+        ui.Window.Type("teh cat");
+        field.Select(4, 4);
+
+        // An autocorrection before the caret: the caret stays where it was in the text.
+        ui.Window.Events.OnTextReplace(0, 3, "the");
+        Assert.AreEqual(("the cat", (4, 4)), (field.Text, field.Selection));
+        ui.Window.Events.OnTextReplace(0, 3, "a");
+        Assert.AreEqual(("a cat", (2, 2)), (field.Text, field.Selection));
+        Assert.AreEqual(2, ui.Window.TextInput.Content.Caret);
+
+        // A suggestion for the word the caret is in: the caret goes after it. Line breaks become spaces in a field.
+        ui.Window.Events.OnTextReplace(2, 3, "dog\nfood");
+        Assert.AreEqual(("a dog food", (10, 10)), (field.Text, field.Selection));
+
+        // A replacement while composing keeps the composition as it stands, committed.
+        ui.Window.Events.OnCompositionStart();
+        ui.Window.Events.OnCompositionUpdate("s", 1, 0);
+        ui.Window.Events.OnTextReplace(0, 1, "A");
+        Assert.AreEqual(("A dog foods", (11, 11)), (field.Text, field.Selection));
+        Assert.IsFalse(field.Editor.IsComposing);
+        ui.Window.Events.OnCompositionEnd();
+
+        ui.Window.Events.OnTextSelect(5, 2);
+        Assert.AreEqual((5, 2), (field.Editor.Anchor, field.Editor.Caret));
+        ui.Window.KeyDown('z', KeyModifiers.Control);
+        ui.Window.KeyDown('z', KeyModifiers.Control);
+        Assert.AreEqual("a dog food", field.Text, "each replacement is one undo step");
+        ui.Window.KeyDown('z', KeyModifiers.Control);
+        Assert.AreEqual("a cat", field.Text);
+    }
+
+    [TestMethod]
     public void LosingFocusCancelsTheComposition()
     {
         TextEditorNode field = null!;

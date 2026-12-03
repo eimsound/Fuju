@@ -112,8 +112,8 @@ public sealed partial class SelectionArea : ISelectionHandleOwner
         ControlStrings strings = ControlStrings.CurrentUntracked;
         return
         [
-            UI.MenuFlyoutItem(strings.Copy, () => Copy(), isEnabled: () => HasSelection),
-            UI.MenuFlyoutItem(strings.SelectAll, SelectAllByFinger),
+            UI.MenuFlyoutItem(strings.Copy, () => Copy(), isEnabled: () => HasSelection).As(TextCommand.Copy),
+            UI.MenuFlyoutItem(strings.SelectAll, SelectAllByFinger).As(TextCommand.SelectAll),
         ];
     }
 

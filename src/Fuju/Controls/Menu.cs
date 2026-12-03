@@ -34,6 +34,16 @@ public abstract partial class MenuEntry
 
     internal virtual bool IsSeparator => false;
 
+    /// <summary>The standard editing command the entry is (a text's Cut, Copy, Paste or Select All), for a system edit menu.</summary>
+    internal TextCommand StandardCommand { get; set; }
+
+    /// <summary>Marks the entry as a standard editing command; returns it.</summary>
+    internal MenuEntry As(TextCommand command)
+    {
+        StandardCommand = command;
+        return this;
+    }
+
     /// <summary>Invokes the entry: what a click, <c>Enter</c> or <c>Space</c> does. Returns whether the menu closes.</summary>
     internal virtual bool Invoke() => true;
 }
