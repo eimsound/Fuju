@@ -55,7 +55,7 @@ namespace Fuju.Web;
 /// are uploaded again.
 /// </para>
 /// </remarks>
-public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IDisposable
+public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformStorageAccess, IDisposable
 {
     private const int InitialScratchChars = 256;
 
@@ -77,6 +77,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
     private readonly Queue<Action> _posted = new();
     private readonly TaskCompletionSource<int> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private WebClipboard? _clipboard;
+    private readonly WebFiles _files;
     private Browser.PageFlags _page;
     private unsafe char* _scratch;
     private int _scratchChars;
@@ -108,6 +109,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         _textSystem = textSystem;
         _preferredBackend = backend;
         _imageDecoder = new WebImageDecoder(this);
+        _files = new WebFiles(this);
         s_current = this;
     }
 
@@ -256,6 +258,22 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         _appearanceChanged = changed;
         if (_scratch != null && !_disposed)
             Browser.fuju_web_observe_appearance(changed is null ? 0 : 1);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Tokens of the items of the File System Access API's pickers: <see cref="StorageItem.Remember"/> stores the
+    /// browser's handle in an IndexedDB database named after the application, under a key the token carries. A handle
+    /// comes back unless the user has refused access to it or the page may read it and it is gone. The browser usually
+    /// asks the user again for access in a later visit: the item is returned anyway, and its first read or write asks,
+    /// which the browser allows only shortly after a click or a key press (outside one it throws
+    /// <see cref="UnauthorizedAccessException"/>). Clearing the site's data forgets every handle. Items without a handle
+    /// (from an <c>&lt;input type="file"&gt;</c>, a download) give no token.
+    /// </remarks>
+    public Task<StorageItem?> RestoreAsync(string token, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        return _files.RestoreAsync(token, cancellationToken);
     }
 
     /// <summary>The device the WebGPU renderers share, when <see cref="Backend"/> is <see cref="WebBackend.WebGpu"/>.</summary>
@@ -515,6 +533,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         foreach (PendingImageDecode pending in _pendingImages.Values)
             pending.Cancel();
         _pendingImages.Clear();
+        _files.CancelAll();
         _ownedTextSystem?.Dispose();
         _ownedTextSystem = null;
         Gpu?.Dispose();
@@ -534,6 +553,15 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
     internal static TimeSpan PageTime(double milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
 
     internal bool IsStopped => _stopped;
+
+    /// <summary>Whether the page cannot be called: before <see cref="StartAsync"/> or after <see cref="Dispose"/>.</summary>
+    internal unsafe bool IsDisconnected => _scratch == null || _disposed;
+
+    /// <summary>The page's files: pickers, reads, writes and remembered handles.</summary>
+    internal WebFiles Files => _files;
+
+    /// <summary>A name of the application's own in the page's storage: its identifier, a dot and <paramref name="suffix"/>.</summary>
+    internal string StorageName(string suffix) => (_settingsPrefix ??= ResolveSettingsPrefix()) + "." + suffix;
 
     internal int NextCanvasId() => ++_nextCanvasId;
 
@@ -690,6 +718,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         callbacks[Browser.Callbacks.SafeArea] = (delegate* unmanaged<int, double, double, double, double, double, double, double, double, void>)&OnSafeArea;
         callbacks[Browser.Callbacks.Accessibility] = (delegate* unmanaged<int, int, int, int, int, void>)&OnAccessibility;
         callbacks[Browser.Callbacks.State] = (delegate* unmanaged<int, int, void>)&OnState;
+        callbacks[Browser.Callbacks.File] = (delegate* unmanaged<int, int, int, double, int, void>)&OnFile;
         _page = Browser.fuju_web_init(callbacks, Browser.Callbacks.Count, _scratch, _scratchChars);
         _clipboard = new WebClipboard(this);
         if (_appearanceChanged is not null)
@@ -953,6 +982,20 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
             WebPlatform platform = s_current!;
             ulong elementId = ((ulong)(uint)idHigh << 32) | (uint)idLow;
             window.DeliverAccessibilityAction(elementId, actionKind, payloadLength > 0 ? platform.Scratch(0, payloadLength) : default);
+        }
+        catch (Exception e)
+        {
+            ReportCallbackError(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnFile(int request, int status, int handle, double number, int length)
+    {
+        try
+        {
+            WebPlatform? platform = s_current;
+            platform?._files.Complete(request, status, handle, number, length > 0 ? platform.Scratch(0, length) : default);
         }
         catch (Exception e)
         {

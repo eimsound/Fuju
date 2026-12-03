@@ -49,6 +49,31 @@ public sealed partial class WebPlatformContractTests
         Assert.IsTrue(inputModesMatch.Success);
         int inputModeCount = inputModesMatch.Groups["items"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries).Length;
         Assert.AreEqual(Enum.GetValues<TextInputPurpose>().Length, inputModeCount, "INPUT_MODES count in fuju_web.lib.js must match TextInputPurpose.");
+
+        // The callback slots: C# registers its function pointers in the order of Browser.Callbacks, and the library
+        // calls them by its own names for the same numbers.
+        Match slotsMatch = Regex.Match(js, @"// Callback slots[^\n]*\n(?<slots>.*?)\n\s*call\(", RegexOptions.Singleline);
+        Assert.IsTrue(slotsMatch.Success);
+        Dictionary<string, int> jsSlots = [];
+        foreach (Match slot in Regex.Matches(slotsMatch.Groups["slots"].Value, @"(?<name>[A-Z_]+):\s*(?<value>\d+)"))
+            jsSlots.Add(slot.Groups["name"].Value.Replace("_", "", StringComparison.Ordinal), int.Parse(slot.Groups["value"].Value, System.Globalization.CultureInfo.InvariantCulture));
+        int callbackCount = 0;
+        foreach (Match constant in Regex.Matches(browserCs[browserCs.IndexOf("class Callbacks", StringComparison.Ordinal)..], @"public const int (?<name>\w+) = (?<value>\d+);"))
+        {
+            string name = constant.Groups["name"].Value;
+            int value = int.Parse(constant.Groups["value"].Value, System.Globalization.CultureInfo.InvariantCulture);
+            if (name == "Count")
+            {
+                Assert.AreEqual(jsSlots.Count, value, "Browser.Callbacks.Count must be the number of slots in fuju_web.lib.js.");
+                continue;
+            }
+
+            callbackCount++;
+            Assert.IsTrue(jsSlots.TryGetValue(name.ToUpperInvariant(), out int jsValue), $"No slot for Browser.Callbacks.{name} in fuju_web.lib.js.");
+            Assert.AreEqual(value, jsValue, $"Browser.Callbacks.{name} and its slot in fuju_web.lib.js differ.");
+        }
+
+        Assert.AreEqual(jsSlots.Count, callbackCount);
     }
 
     [GeneratedRegex(@"\[DllImport\(Libraries\.Browser\)\]\s+public\s+static\s+extern\s+[\w.<>*]+\s+(?<name>fuju_web_\w+)\s*\(", RegexOptions.CultureInvariant)]

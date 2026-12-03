@@ -297,8 +297,9 @@ uses only when an application asks, so an application without them keeps none of
   (`IFileOpenDialog`, `IFileSaveDialog`), modal to the owner. Linux: the desktop portal's FileChooser
   (`src/Fuju.Linux/Portal/`), with the parent window given as `x11:<XID>` or, on Wayland, an xdg-foreign v2 export;
   responses 1 and 2 are both a cancel, `Request.Close` cancels, and the portal's document paths give access to the
-  files. The only API is asynchronous: an application without other async code pays for the first `Task` (see the
-  constructs table in the architecture document).
+  files. The web: the File System Access API's pickers where the browser has them, else an `<input type="file">` and a
+  download (`WebWindow.FilePicker.cs`, under "Constraints" below). The only API is asynchronous: an application
+  without other async code pays for the first `Task` (see the constructs table in the architecture document).
 - **Drag and drop** (`IPlatformDragDrop`, `IDropEvents`, `IPlatformDragData`, `IPlatformDragSource`,
   `src/Fuju/Platform/DragDrop.cs`). Nothing happens before the first call: the platform registers the window with the
   system in `EnableDrop` and initialises what it needs (OLE on Windows) on first use. The core answers enter, over and
@@ -390,7 +391,7 @@ Members added after the first platform have default implementations, so a platfo
 | `OpensContextMenuOnRelease` | false | macOS, Linux |
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `IPlatformScrollBarWatch` (optional interface) | not implemented | Linux (it needs none) |
-| `IPlatformFilePicker`, `IPlatformDragDrop` (optional interfaces) | not implemented | iOS, Android, the web |
+| `IPlatformFilePicker`, `IPlatformDragDrop` (optional interfaces) | not implemented | iOS, Android; the web for drag and drop |
 | `IPlatformSettingsStore` (optional interface) | not implemented: settings are kept for the run only | none |
 | `IPlatformNotifications` (optional interface) | not implemented: `SystemNotification.IsSupported` is false | the web |
 | `IPlatformEditMenu` (optional interface) | not implemented (the core draws the edit bar) | all but iOS |
@@ -426,6 +427,24 @@ mobile cannot meet:
   `IFallbackGlyphSource` for advances, metrics and bitmaps). `WebImageDecoder` uses a synchronous C# PNG fast-path
   and asynchronous browser `ImageDecoder` / `createImageBitmap` decoding (`IImageDecoder.IsAsynchronous`). `StorageItem.LocalPath` is nullable for this
   reason, and file pickers avoid posting before user-activated browser calls.
+- **File pickers** (`WebWindow.FilePicker.cs`, `WebFiles.cs`, `WebFilePickerOptions.cs`). A browser shows a picker only
+  while the page handles a click or a key press: the core calls `PickAsync` synchronously from the handler, and
+  `fuju_web_file_pick` asks the browser before it returns (refusing at once, as a cancel, when
+  `navigator.userActivation` says the page is not handling one). Where `showOpenFilePicker`, `showSaveFilePicker` and
+  `showDirectoryPicker` exist, the items wrap their handles: reads go through `getFile()`, writes through
+  `createWritable()` (asking for `readwrite` access first where needed), folders list `values()` and create with
+  `getFileHandle(name, { create: true })`, and the folder picker asks for write access at once, since a later prompt
+  would need another click. File types become the API's `types` (extensions the API would reject are dropped) and the
+  `<input>`'s `accept`. Without them, open is a hidden `<input type="file">` whose `cancel` event reports a cancel and
+  whose `File`s are read only; save is `SaveAsync` writing into memory and offering a download; there is no folder
+  picker. The page keeps the browser's objects in a table and C# holds them by number (released by a finalizer);
+  answers come through one callback (`Callbacks.File`), and a cancelled request's late answer is dropped, since
+  nothing the browser shows can be closed from the page. Reads copy the whole `Blob` into C#; writes copy each buffer
+  into the page and queue it on the writable, so the synchronous `Stream` calls work without waiting and report a
+  failure at the next asynchronous call. `Remember` stores a handle in an IndexedDB database named after the
+  application (`<identifier>.files`) under a `browser-handle:` token; `RestoreAsync` (`IPlatformStorageAccess` on
+  `WebPlatform`) checks `queryPermission` and returns the item unless access was refused or a readable handle has
+  gone, leaving the prompt for access to the item's first read or write.
 - **Settings and safe areas.** `WebPlatform` persists settings per declared application identifier in `localStorage`
   via `IPlatformSettingsStore` and tracks browser viewport insets via `visualViewport`.
 - **Settings and notifications on iOS and Android.** `iOSPlatform` keeps settings in the standard user defaults and
