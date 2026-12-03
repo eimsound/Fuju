@@ -122,7 +122,8 @@ popups (menus, flyouts, the text box's edit menu) are views over it.
 | Images | ImageIO | The system's decoder; PNG animations from Fuju's decoder |
 | Accessibility | AccessKit (VoiceOver) | AccessKit (TalkBack) |
 | Follows dark mode and text size | Yes (Dynamic Type) | Yes (font scale) |
-| File dialogs, drag and drop, materials, more windows | No | No |
+| File pickers, drag and drop | The document picker; UIKit's drag and drop | The Storage Access Framework's pickers; the view's drag and drop |
+| Materials, more windows | No | No |
 | Packaging | The iOS SDK's `.app`; `FujuIcon` is its icon | The Android SDK's `.apk`; `FujuIcon` is its icon |
 | Display refresh rate | 80–120 Hz while a finger moves something, 30–60 for other animations, a video's own rate; frames stop when nothing moves | The display's highest while a finger moves something, 60 for other animations, a video's own rate; no vote when nothing moves |
 

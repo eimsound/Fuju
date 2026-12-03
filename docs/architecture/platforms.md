@@ -276,7 +276,13 @@ uses only when an application asks, so an application without them keeps none of
   (`IFileOpenDialog`, `IFileSaveDialog`), modal to the owner. Linux: the desktop portal's FileChooser
   (`src/Fuju.Linux/Portal/`), with the parent window given as `x11:<XID>` or, on Wayland, an xdg-foreign v2 export;
   responses 1 and 2 are both a cancel, `Request.Close` cancels, and the portal's document paths give access to the
-  files. The only API is asynchronous: an application without other async code pays for the first `Task` (see the
+  files. iOS: `UIDocumentPickerViewController` with security-scoped URLs, read and written under `NSFileCoordinator`
+  (`src/Fuju.iOS/iOSStorage.cs`); a save writes a temporary file and exports a copy (`SaveAsync` overridden); tokens are
+  bookmarks. Android: `ACTION_OPEN_DOCUMENT`, `ACTION_CREATE_DOCUMENT` and `ACTION_OPEN_DOCUMENT_TREE` through
+  `FujuActivity.StartForResult` (cancelling finishes the picker activity), documents over the `ContentResolver`
+  (`src/Fuju.Android/AndroidStorage.cs`), tokens are URIs whose permission was persisted; a failed save deletes the
+  document it created empty. The manifest's `<queries>` (`build/Fuju.Android.Queries.xml`) lets `SupportsFilePicker`
+  resolve the pickers. The only API is asynchronous: an application without other async code pays for the first `Task` (see the
   constructs table in the architecture document).
 - **Drag and drop** (`IPlatformDragDrop`, `IDropEvents`, `IPlatformDragData`, `IPlatformDragSource`,
   `src/Fuju/Platform/DragDrop.cs`). Nothing happens before the first call: the platform registers the window with the
@@ -290,7 +296,11 @@ uses only when an application asks, so an application without them keeps none of
   reverse-DNS names, passed as they are on macOS and Windows and as `application/x-<name>` on Linux
   (`src/Fuju.Linux/Platform/DragFormats.cs`). The threshold is the system's (`SM_CXDRAG` on Windows, XSETTINGS'
   `Net/DndDragThreshold` on X11), else 4 points on macOS and 8 logical pixels on Wayland (GTK's default,
-  `LinuxDragThreshold`). Effects: Windows applies the shell's modifier rule, macOS has the system mask them, Wayland has
+  `LinuxDragThreshold`). iOS and Android start drags with their own gesture instead (`EnableDragGesture`): the platform
+  calls back when the system recognises it during a press (UIKit's drag interaction; on Android a long press of a
+  finger, or a mouse press past the touch slop), and the core starts the pressed source's drag; no move past the
+  threshold starts one there. iOS uses `UIDropInteraction` and `UIDragInteraction`; Android an `OnDragListener` on the
+  view and `startDragAndDrop`, with `requestDragAndDropPermissions` for dropped `content://` URIs. Effects: Windows applies the shell's modifier rule, macOS has the system mask them, Wayland has
   no link and does not know the modifiers of another client's drag. Tests: `DragDropTests` (macOS, Windows),
   `WaylandDragDropTests`, `X11DragDropTests`, `DragDropApplicationTests` (Linux), `DragSourceTests`, `DropTargetTests`
   (core).
@@ -369,7 +379,7 @@ Members added after the first platform have default implementations, so a platfo
 | `OpensContextMenuOnRelease` | false | macOS, Linux |
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `IPlatformScrollBarWatch` (optional interface) | not implemented | Linux (it needs none) |
-| `IPlatformFilePicker`, `IPlatformDragDrop` (optional interfaces) | not implemented | iOS, Android, the web |
+| `IPlatformFilePicker`, `IPlatformDragDrop` (optional interfaces) | not implemented | the web |
 
 ### Constraints the contracts must not deepen
 
