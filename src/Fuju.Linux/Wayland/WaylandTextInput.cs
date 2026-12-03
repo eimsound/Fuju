@@ -1,4 +1,5 @@
 using System.Text;
+using Fuju.Linux.InputMethods;
 using Fuju.Linux.Interop;
 using Fuju.Linux.Wayland.Interop;
 using Fuju.Linux.Wayland.Protocols;
@@ -17,12 +18,21 @@ namespace Fuju.Linux.Wayland;
 /// caret rectangle, and each change is committed; when it stops taking text, it is disabled.
 /// </para>
 /// <para>
+/// <b>The text around the caret.</b> While the element shows its text (<see cref="TextInputState.Content"/>), the
+/// surrounding text is sent whenever it changes, in the commit that enables the object as well (an input method takes a
+/// first commit without it as a client that sends none): a window of at most 4000 bytes of UTF-8 around the selection,
+/// without the composition, with the caret and the anchor as byte offsets into it (<see cref="SurroundingText"/>). Each
+/// comes with <c>set_text_change_cause</c>: <c>input_method</c> for a change the input method's own answer made,
+/// <c>other</c> for the rest (typing it did not take, an undo, a click). An element that stops showing its text (a
+/// password box) has the object enabled again, which clears what the input method was told.
+/// </para>
+/// <para>
 /// Answers arrive as <c>preedit_string</c>, <c>commit_string</c> and <c>delete_surrounding_text</c> followed by
-/// <c>done</c>, and are applied at <c>done</c>: committed text is reported through
-/// <see cref="IWindowEvents.OnTextInput"/>, then the preedit as the composition (its UTF-8 cursor offsets converted to
+/// <c>done</c>, and are applied at <c>done</c> in the protocol's order: a deletion first, which ends the composition (the
+/// new preedit, if any, comes back below) and replaces the bytes before and after the caret, converted to the element's
+/// UTF-16 offsets, through <see cref="IWindowEvents.OnTextReplace"/>; then committed text, reported through
+/// <see cref="IWindowEvents.OnTextInput"/>; then the preedit as the composition (its UTF-8 cursor offsets converted to
 /// UTF-16). An empty preedit after a non-empty one ends the composition, after the committed text if there is any.
-/// The platform sends no surrounding text, so deletions of surrounding text are not applied (an input method that
-/// relies on them, for reconversion, cannot do it).
 /// </para>
 /// <para>
 /// With an input method active, the compositor routes key presses to it first and forwards to the application only
@@ -38,12 +48,16 @@ internal sealed unsafe class WaylandTextInput : WaylandListener, IDisposable
     private WaylandWindow? _enteredPopup; // The popup whose surface was entered (a grabbing popup with the focus), if not _entered's.
     private bool _enabled;
     private uint _commits;
+    private bool _applying; // In the input method's done: the changes it causes are its own.
+    private readonly SurroundingText _surrounding = new();
 
     // Pending state until done.
     private string? _pendingPreedit;
     private int _pendingCursorBegin;
     private int _pendingCursorEnd;
     private string? _pendingCommit;
+    private uint _pendingDeleteBefore;
+    private uint _pendingDeleteAfter;
     private bool _hadPreedit;
 
     public WaylandTextInput(WaylandDisplay display, WaylandSeat seat, nint textInput)
@@ -68,11 +82,15 @@ internal sealed unsafe class WaylandTextInput : WaylandListener, IDisposable
             return;
         if (state.IsActive)
         {
-            if (!_enabled)
+            // Enabling resets the state the input method holds: what it was told of text it may no longer see goes too.
+            if (!_enabled || (_surrounding.IsAvailable && !state.Content.IsAvailable))
             {
                 ZwpTextInputV3.Enable(_textInput);
                 _enabled = true;
+                _surrounding.Clear();
             }
+            if (_surrounding.Update(window, state.Content) && _surrounding.IsAvailable)
+                SendSurroundingText();
             (uint hint, uint purpose) = ContentType(state.Purpose);
             ZwpTextInputV3.SetContentType(_textInput, hint, purpose);
             Rect caret = state.CaretBounds;
@@ -94,7 +112,20 @@ internal sealed unsafe class WaylandTextInput : WaylandListener, IDisposable
             _commits++;
             _enabled = false;
             _hadPreedit = false;
+            _surrounding.Clear();
         }
+    }
+
+    private void SendSurroundingText()
+    {
+        string text = _surrounding.Text;
+        int count = Encoding.UTF8.GetByteCount(text);
+        Span<byte> utf8 = count < 1024 ? stackalloc byte[count + 1] : new byte[count + 1];
+        Encoding.UTF8.GetBytes(text, utf8);
+        utf8[count] = 0;
+        fixed (byte* bytes = utf8)
+            ZwpTextInputV3.SetSurroundingText(_textInput, bytes, _surrounding.CursorBytes, _surrounding.AnchorBytes);
+        ZwpTextInputV3.SetTextChangeCause(_textInput, _applying ? ZwpTextInputV3.ChangeCause.InputMethod : ZwpTextInputV3.ChangeCause.Other);
     }
 
     public void OnWindowDestroyed(WaylandWindow window)
@@ -155,6 +186,8 @@ internal sealed unsafe class WaylandTextInput : WaylandListener, IDisposable
                 _enabled = false;
                 _hadPreedit = false;
                 _pendingPreedit = _pendingCommit = null;
+                _pendingDeleteBefore = _pendingDeleteAfter = 0;
+                _surrounding.Clear();
                 window?.OnTextInputLeft();
                 return;
             }
@@ -167,6 +200,8 @@ internal sealed unsafe class WaylandTextInput : WaylandListener, IDisposable
                 _pendingCommit = args[0].S == null ? null : Utf8(args[0].S);
                 return;
             case ZwpTextInputV3.Events.DeleteSurroundingText:
+                _pendingDeleteBefore = args[0].U;
+                _pendingDeleteAfter = args[1].U;
                 return;
             case ZwpTextInputV3.Events.Done:
                 Apply();
@@ -180,10 +215,40 @@ internal sealed unsafe class WaylandTextInput : WaylandListener, IDisposable
         string? preedit = _pendingPreedit;
         int begin = _pendingCursorBegin;
         int end = _pendingCursorEnd;
+        uint deleteBefore = _pendingDeleteBefore, deleteAfter = _pendingDeleteAfter;
         _pendingCommit = _pendingPreedit = null;
+        _pendingDeleteBefore = _pendingDeleteAfter = 0;
         WaylandWindow? window = _entered;
         if (window is null || !window.TextInputState.IsActive)
             return;
+        _applying = true;
+        try
+        {
+            Apply(window, commit, preedit, begin, end, deleteBefore, deleteAfter);
+        }
+        finally
+        {
+            _applying = false;
+        }
+    }
+
+    private void Apply(WaylandWindow window, string? commit, string? preedit, int begin, int end, uint deleteBefore, uint deleteAfter)
+    {
+        if ((deleteBefore > 0 || deleteAfter > 0) && _surrounding.IsAvailable)
+        {
+            // The range the input method meant, in the text it was told of; then the old preedit goes, which leaves the
+            // element's text as that text was.
+            (int start, int length) = _surrounding.BytesAroundCursor(deleteBefore, deleteAfter);
+            if (_hadPreedit)
+            {
+                window.OnInputMethodPreedit("", 0, 0);
+                _hadPreedit = false;
+            }
+            if (length > 0)
+                window.ReplaceText(start, length, default);
+            if (_entered != window || !window.TextInputState.IsActive)
+                return;
+        }
 
         bool hasPreedit = !string.IsNullOrEmpty(preedit);
         if (!string.IsNullOrEmpty(commit))

@@ -57,7 +57,7 @@ public sealed class X11InputMethodTests
             CollectionAssert.AreEqual(new[]
             {
                 "CreateInputContext:Fuju:org.freedesktop.IBus",
-                "SetCapabilities:9",
+                "SetCapabilities:41",
                 "Set:ClientCommitPreedit:True",
                 "FocusIn",
                 "Set:ContentType:0,0",
@@ -92,6 +92,45 @@ public sealed class X11InputMethodTests
             Assert.AreEqual("FocusIn Set:ContentType:0,0 SetCursorLocation:210,80,2,16", string.Join(" ", ibus.Log[count..]), string.Join(" ", ibus.Log));
             window.Close();
             Pump(platform, () => ibus.Log[^1] == "FocusOut", "a closed window focuses the context out");
+        }
+    }
+
+    [TestMethod]
+    public void TheEngineIsToldTheTextAroundTheCaretAndDeletesThroughIt()
+    {
+        using Xvfb x = new();
+        using PrivateBus bus = new();
+        using IBusStandIn ibus = new(bus.Address);
+        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, bus.Address, activate: false);
+        using (platform)
+        {
+            events.Document = "añ漢😀b";
+            window.SetTextInput(Active() with { Content = new TextInputContent(events.Document.Length, 1, 5, -1, 0, 1) });
+            // Characters: the caret after 😀 is the fourth, the anchor after a the first.
+            Pump(platform, () => ibus.Has("SetSurroundingText:añ漢😀b,4,1"), "the surrounding text; log: " + string.Join(" ", ibus.Log));
+            int Sent() => Array.FindAll(ibus.Log, e => e.StartsWith("SetSurroundingText", StringComparison.Ordinal)).Length;
+            // The caret's bounds move, the text does not: only the cursor location is sent.
+            window.SetTextInput(Active() with { Content = new TextInputContent(events.Document.Length, 1, 5, -1, 0, 1), CaretBounds = new Rect(12, 20, 2, 16) });
+            Pump(platform, () => ibus.Log[^1].StartsWith("SetCursorLocation", StringComparison.Ordinal) && Sent() == 1, "the moved caret alone; log: " + string.Join(" ", ibus.Log));
+            ibus.Post(() => ibus.RequireSurrounding());
+            Pump(platform, () => Sent() == 2, "sent again when the engine asks; log: " + string.Join(" ", ibus.Log));
+
+            // 漢😀, the two characters before the caret.
+            ibus.Post(() => ibus.DeleteSurrounding(-2, 2));
+            Pump(platform, () => events.TextLog.Count >= 1, "the deletion");
+            // With a preedit shown, the composition goes while the range is replaced, and comes back.
+            ibus.Post(() =>
+            {
+                ibus.UpdatePreedit("ka", 2, true);
+                ibus.DeleteSurrounding(0, 1);
+            });
+            Pump(platform, () => events.TextLog.Count >= 7, "the deletion during a composition: " + string.Join(" ", events.TextLog));
+            CollectionAssert.AreEqual(new[] { "replace:2|3|", "start", "update:ka|2|0", "end", "replace:5|1|", "start", "update:ka|2|0" },
+                events.TextLog, string.Join(" ", events.TextLog));
+
+            // An element that stops showing its text is sent an empty one.
+            window.SetTextInput(Active());
+            Pump(platform, () => ibus.Has("SetSurroundingText:,0,0"), "the text withdrawn; log: " + string.Join(" ", ibus.Log));
         }
     }
 
