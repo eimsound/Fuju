@@ -749,7 +749,7 @@ On an iPhone, and on an Android phone showing one application, an application ha
 On Android this changes while the application runs, as the user enters or leaves split screen. Offer another way to
 what a second window would show (a page, a dialog).
 
-Popups are views over their window, placed inside its safe area and above the on-screen keyboard, and moved when the
+Popups are views over their window, placed inside its safe area, clear of its edges and above the on-screen keyboard, and moved when the
 keyboard comes or goes. Title bars, a window's material, always-on-top and remembered placements have no meaning on
 these systems; on iOS a popup shows the material its backdrop states ([iOS](#ios)). On the web the same holds inside
 the page; do not rely on a second window being a system window if your

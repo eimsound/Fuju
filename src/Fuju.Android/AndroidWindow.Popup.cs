@@ -128,6 +128,12 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
     }
 
     /// <summary>
+    /// The room a popup keeps from the edges of the window where the safe area keeps none, in logical pixels, as the
+    /// system's own menus do.
+    /// </summary>
+    private const float ScreenEdgeGap = 8;
+
+    /// <summary>
     /// The view's frame in device pixels of the main window's view, and where the content goes relative to the owner.
     /// </summary>
     private void Resolve(in PopupRequest request, out PixelRect frame, out PopupPlacement placement)
@@ -140,11 +146,13 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
             : new Point(owner._popupFrame.X / scale, owner._popupFrame.Y / scale);
         Rect anchor = new(origin.X + request.Anchor.X, origin.Y + request.Anchor.Y, request.Anchor.Width, request.Anchor.Height);
 
+        // Inside the safe area and above the keyboard, and never flush with the window's edge.
         Edges safe = root._safeAreaInsets;
-        float bottom = Math.Max(safe.Bottom, root._keyboardInsets.Bottom);
-        Rect work = new(safe.Left, safe.Top,
-            Math.Max(0, root._size.Width - safe.Left - safe.Right),
-            Math.Max(0, root._size.Height - safe.Top - bottom));
+        float workLeft = Math.Max(safe.Left, ScreenEdgeGap), workTop = Math.Max(safe.Top, ScreenEdgeGap);
+        float workRight = Math.Max(safe.Right, ScreenEdgeGap), workBottom = Math.Max(Math.Max(safe.Bottom, root._keyboardInsets.Bottom), ScreenEdgeGap);
+        Rect work = new(workLeft, workTop,
+            Math.Max(0, root._size.Width - workLeft - workRight),
+            Math.Max(0, root._size.Height - workTop - workBottom));
 
         PopupPlacement placed = PopupPositioner.Place(request, anchor, work, 1, scale);
         float margin = Math.Max(0, request.Margin);

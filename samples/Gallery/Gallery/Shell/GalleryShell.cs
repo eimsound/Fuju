@@ -66,7 +66,8 @@ public sealed partial class GalleryShell(AppState state) : Component
                 Stack(
                     Row(
                         Stack().Width(() => Narrow() ? 0 : _pane.Value),
-                        new PageHost(state).Grow())
+                        // Under the pane in a narrow window the page is out of reach: neither Tab nor a screen reader goes there.
+                        new PageHost(state).Grow().Enabled(() => !OverlayShown()))
                     .AlignItems(Align.Stretch),
                     Stack()
                         .Background(FluentColors.SmokeFillColorDefault)

@@ -195,7 +195,8 @@ and closes with it.
   activity: a `FujuMetalView` with its own layer and display link (`iOSWindow.Popup.cs`), or a `FujuSurfaceView` whose
   surface lies over the window's and draws with the device the windows share (`AndroidWindow.Popup.cs`). An Android
   window that is still waiting for its activity opens none. The work area is the window's view inside its safe area and
-  above the on-screen keyboard;
+  above the on-screen keyboard, and at least 8 logical pixels from each edge (`ScreenEdgeGap`), as the systems' own
+  menus keep;
   when the keyboard comes or goes, the platform places its popups again and reports it with `OnPlacementChanged`, so a
   flyout whose field brought up the keyboard moves above it. A popup's view never takes focus: keys and the input
   method stay with the main view. A touch in the margin around a popup's content (the shadow's) goes to the view

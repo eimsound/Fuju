@@ -46,6 +46,24 @@ public sealed class ShellTests
     }
 
     [TestMethod]
+    public void OnAPhoneTabStaysOutOfThePageUnderTheOpenPane()
+    {
+        (UITest ui, AppState _) = GalleryHarness.Mount(size: new Size(400, 860));
+        using (ui)
+        {
+            ui.Click(ui.FindByTestId("pane-toggle"));
+            ui.AdvanceTime(TimeSpan.FromSeconds(1)); // The pane slides in.
+            Node page = ui.Find<PageHost>();
+            for (int i = 0; i < 40; i++)
+            {
+                ui.Tab();
+                for (Node? n = ui.FocusedNode; n is not null; n = n.Parent)
+                    Assert.AreNotSame(page, n, "Tab reached the page under the pane, where its tooltip shows beside nothing.");
+            }
+        }
+    }
+
+    [TestMethod]
     public void EscapeClearsTheSearchAndTheShortcutFocusesIt()
     {
         (UITest ui, AppState state) = GalleryHarness.Mount();

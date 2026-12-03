@@ -127,6 +127,12 @@ internal sealed partial class iOSWindow : IPlatformPopup
         OnGeometryChanged();
     }
 
+    /// <summary>
+    /// The room a popup keeps from the edges of the screen where the safe area keeps none, in logical pixels, as the
+    /// system's own menus do.
+    /// </summary>
+    private const float ScreenEdgeGap = 8;
+
     /// <summary>The view's frame in the main window's view, and where the content goes relative to the owner.</summary>
     private void Resolve(in PopupRequest request, out CGRect frame, out PopupPlacement placement)
     {
@@ -136,11 +142,13 @@ internal sealed partial class iOSWindow : IPlatformPopup
         Rect anchor = new((float)origin.X + request.Anchor.X, (float)origin.Y + request.Anchor.Y, request.Anchor.Width, request.Anchor.Height);
 
         CGRect bounds = root._view.Bounds;
+        // Inside the safe area and above the keyboard, and never flush with the screen's edge.
         Edges safe = root._safeAreaInsets;
-        float bottom = Math.Max(safe.Bottom, root._keyboardInsets.Bottom);
-        Rect work = new(safe.Left, safe.Top,
-            Math.Max(0, (float)bounds.Width - safe.Left - safe.Right),
-            Math.Max(0, (float)bounds.Height - safe.Top - bottom));
+        float left = Math.Max(safe.Left, ScreenEdgeGap), top = Math.Max(safe.Top, ScreenEdgeGap);
+        float right = Math.Max(safe.Right, ScreenEdgeGap), bottom = Math.Max(Math.Max(safe.Bottom, root._keyboardInsets.Bottom), ScreenEdgeGap);
+        Rect work = new(left, top,
+            Math.Max(0, (float)bounds.Width - left - right),
+            Math.Max(0, (float)bounds.Height - top - bottom));
 
         PopupPlacement placed = PopupPositioner.Place(request, anchor, work, 1, root._scale);
         float margin = Math.Max(0, request.Margin);
