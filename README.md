@@ -29,6 +29,8 @@ public sealed partial class Counter : Component
 The [Gallery](samples/Gallery) shows every control and capability beside the code that produces it; run it from a clone
 with `dotnet run --project samples/Gallery/Gallery`.
 
+![The Fuju Gallery on macOS, showing the Fluent buttons beside the code that makes them](docs/images/gallery.png)
+
 ## Where it runs
 
 | | macOS | Windows | Linux |
@@ -40,12 +42,15 @@ with `dotnet run --project samples/Gallery/Gallery`.
 | Accessibility | AccessKit | AccessKit (UI Automation) | AccessKit (AT-SPI) |
 | Packaging | `.app`, zip or dmg | executable and zip | `.tar.gz` with a desktop entry, Flatpak manifest |
 
-`Fuju.Web` is an experimental backend that runs an application in a browser.
+iOS and Android run Fuju applications made from the `fuju-mobile` template, less completely than the desktop
+([details](docs/guide/what-is-fuju.md#ios-and-android)); `Fuju.Web` is an experimental backend that runs an
+application in a browser.
 
 ## Getting started
 
 The packages are published on nuget.org as `Fuju`, `Fuju.Fluent`, `Fuju.Apple`, `Fuju.Windows`, `Fuju.Linux`,
-`Fuju.Native.<runtime>`, `Fuju.Testing`, `Fuju.Icons.Fluent`, `Fuju.Sdk` and `Fuju.Templates`. An application uses
+`Fuju.iOS`, `Fuju.Android`, `Fuju.Web`, `Fuju.Native.<runtime>`, `Fuju.Testing`, `Fuju.Icons.Fluent`, `Fuju.Sdk` and
+`Fuju.Templates`. An application uses
 the project SDK `Fuju.Sdk`, which picks the platform of the system it is built for, and starts from the template:
 
 ```sh
