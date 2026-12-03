@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
@@ -58,9 +57,7 @@ public sealed class AsyncAllocationTests
 
     private void Report(string what, long bytes)
     {
-        string line = bytes == 0 && what.StartsWith("state cost", StringComparison.Ordinal)
-            ? "measurement: " + what
-            : "allocation: " + what + ": " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes";
+        string line = "allocation: " + what + ": " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes";
         Console.WriteLine(line);
         TestContext.WriteLine(line);
     }

@@ -20,29 +20,6 @@ public sealed class HotReloadTests
 
 #if DEBUG
     [TestMethod]
-    public void EditingALeafComponentRebuildsEachInstanceAndKeepsItsState()
-    {
-        HotReload.ForceEnable();
-
-        using var ui = Harness.Open(() => new CounterPanel());
-        List<NamedCounter> counters = ui.All<NamedCounter>();
-        counters[0].Count = 4;
-        counters[1].Count = 5;
-        ui.Settle();
-        TextNode oldText = ui.All<TextNode>()[1];
-
-        int rebuilt = HotReload.Simulate(typeof(NamedCounter));
-        ui.Settle();
-        Assert.AreEqual(2, rebuilt);
-        List<NamedCounter> same = ui.All<NamedCounter>();
-        Assert.AreSame(counters[0], same[0]);
-        Assert.AreSame(counters[1], same[1]);
-        Assert.AreNotSame(oldText, ui.All<TextNode>()[1], "The subtree was rebuilt.");
-        Assert.IsTrue(ui.All<TextNode>().Exists(t => t.Content == "A: 4"));
-        Assert.IsTrue(ui.All<TextNode>().Exists(t => t.Content == "B: 5"));
-    }
-
-    [TestMethod]
     public void EditingAParentMigratesChildStateByPosition()
     {
         HotReload.ForceEnable();

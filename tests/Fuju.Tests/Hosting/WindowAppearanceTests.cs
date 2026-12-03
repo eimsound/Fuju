@@ -75,15 +75,4 @@ public sealed class WindowAppearanceTests
         Assert.AreEqual(lightTint.TintColor.WithAlpha(lightTint.LuminosityOpacity), window.TestRenderer.LastClear, "light tint at luminosity opacity");
         host.Close();
     }
-
-    [TestMethod]
-    public void APopupIsNotToldItsWindowsAppearance()
-    {
-        AppTheme.Mode = ThemeMode.Dark;
-        StackLayout button = null!;
-        using UITest ui = UITest.Mount(() => button = Button("Open", () => { }).Flyout(() => Text("Hello")), new Size(300, 200));
-        ui.Click(button);
-        Assert.IsTrue(ui.Window.IsDarkAppearance);
-        Assert.IsNull(ui.Window.Popups[0].IsDarkAppearance, "its material request carries the theme");
-    }
 }

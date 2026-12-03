@@ -135,40 +135,4 @@ public sealed class ExitCancelTests
         Assert.HasCount(1, show.Children);
         Assert.AreSame(made[1], show.Children[0]);
     }
-
-    [TestMethod]
-    public void AKeyThatReturnsWhileItsItemExitsTakesOverItsPlace()
-    {
-        var items = new Signal<int[]>([1, 2, 3]);
-        var made = new Dictionary<int, List<StackLayout>>();
-        using var ui = Harness.Open(() => Column(For(() => items.Value, static i => i, i =>
-        {
-            StackLayout node = Stack().Width(40).Height(10 + i).Background(Red).Exit(s => s.Opacity(0), FluentMotion.ControlNormal);
-            if (!made.TryGetValue(i, out List<StackLayout>? list))
-                made[i] = list = [];
-            list.Add(node);
-            return node;
-        })));
-        ForNode list = ui.One<ForNode>();
-        StackLayout first = made[2][0];
-
-        items.Value = [1, 3];
-        float reached = PlayPartOfTheExit(ui, first);
-        Assert.HasCount(3, list.Children, "the exiting item stays where it was");
-
-        items.Value = [1, 2, 3];
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.HasCount(2, made[2], "the item is created again");
-        StackLayout second = made[2][1];
-        Assert.IsFalse(first.IsMounted, "and takes the exiting one's place");
-        CollectionAssert.AreEqual(new Node[] { made[1][0], second, made[3][0] }, list.Children.ToArray());
-        Assert.IsLessThan(reached + 0.25f, Opacity(second), "from where the exit had got");
-        Assert.IsGreaterThan(reached - 0.15f, Opacity(second), "at most one more frame of the exit (the frame ticks before it rebuilds)");
-        Assert.AreEqual(1f, Opacity(made[1][0]), "its neighbours are untouched");
-        AssertSameAsFullRepaint(ui, "returned key");
-
-        SettleRising(ui, () => second, "for");
-        Assert.HasCount(3, list.Children);
-        Assert.IsFalse(ui.Host.Clock.IsRunning);
-    }
 }

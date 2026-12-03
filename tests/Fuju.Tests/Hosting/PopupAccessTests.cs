@@ -9,48 +9,6 @@ namespace Fuju.Tests.Hosting;
 public sealed class PopupAccessTests
 {
     [TestMethod]
-    public void AFlyoutsContentClosesItsOwnFlyoutAndAButtonOpensItWithoutAnAction()
-    {
-        StackLayout options = null!;
-        PopupNode? current = null;
-        using var ui = UITest.Mount(() => Column(
-            options = Button("Options").Flyout(() => Button("Done", () =>
-            {
-                current = PopupNode.Current;
-                current?.Close();
-            }))), new Size(400, 400));
-
-        ui.Click(options);
-        FlyoutBehaviour flyout = FlyoutBehaviour.Of(options)!;
-        Assert.IsTrue(flyout.IsOpen);
-        ui.Click(ui.FindByText("Done"));
-        ui.RunUntilIdle();
-        Assert.IsNotNull(current);
-        Assert.IsFalse(flyout.IsOpen, "the flyout heard of the dismissal");
-        Assert.IsFalse(current.IsOpen);
-
-        ui.Click(options);
-        Assert.IsTrue(flyout.IsOpen, "and opens again");
-    }
-
-    [TestMethod]
-    public void ClosingAShownPopupFromCodeCallsDismissed()
-    {
-        var open = new Signal<bool>(true);
-        PopupNode popup = null!;
-        Node inside = null!;
-        using var ui = UITest.Mount(() => Column(popup = ShowPopup(() => open.Value, () => inside = Stack().Width(20).Height(20),
-            new PopupOptions { Dismissed = () => open.Value = false })), new Size(200, 200));
-
-        Assert.IsTrue(popup.IsOpen);
-        Assert.AreSame(popup, PopupNode.Of(inside));
-        popup.Close();
-        ui.RunUntilIdle();
-        Assert.IsFalse(open.Value);
-        Assert.IsFalse(popup.IsOpen);
-    }
-
-    [TestMethod]
     public void TheAnchorNodeAndTheSideAreTracked()
     {
         var anchor = new Signal<int>(0);

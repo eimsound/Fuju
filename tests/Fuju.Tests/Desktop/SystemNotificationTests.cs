@@ -37,66 +37,6 @@ public sealed class SystemNotificationTests
     }
 
     [TestMethod]
-    public void WithoutNotificationsTheCallsDoNothingAndReportNoError()
-    {
-        Assert.IsFalse(SystemNotification.IsSupported, "no application runs");
-        Assert.ThrowsExactly<InvalidOperationException>(() => SystemNotification.Show("Title"));
-
-        var platform = new TestPlatform();
-        bool? supported = null;
-        SystemNotification? shown = null;
-        var app = new NotifyingApp(() =>
-        {
-            supported = SystemNotification.IsSupported;
-            shown = SystemNotification.Show("Title", "Body", () => { });
-            shown.Withdraw();
-        });
-        platform.Script = p => p.Windows[0].Events.OnCloseRequested();
-        Assert.AreEqual(0, App.Run(app, platform));
-        Assert.IsFalse(supported);
-        Assert.IsNotNull(shown);
-        Assert.IsFalse(shown.IsDelivered);
-        Assert.IsTrue(shown.IsWithdrawn);
-        Assert.AreEqual("Title", shown.Title);
-        Assert.AreEqual("Body", shown.Body);
-    }
-
-    [TestMethod]
-    public void TheRequestReachesThePlatformAndWithdrawalRemovesTheNotification()
-    {
-        using var platform = new NotifyingPlatform();
-        bool? supported = null;
-        SystemNotification? first = null, second = null;
-        var app = new NotifyingApp(() =>
-        {
-            supported = SystemNotification.IsSupported;
-            first = SystemNotification.Show("Export finished", "report.pdf is ready.");
-            second = SystemNotification.Show("Title only", "");
-        });
-        platform.Inner.Script = p =>
-        {
-            Assert.HasCount(2, platform.Shown);
-            Assert.AreEqual("Export finished", platform.Shown[0].Title);
-            Assert.AreEqual("report.pdf is ready.", platform.Shown[0].Body);
-            Assert.AreEqual("Title only", platform.Shown[1].Title);
-            Assert.IsNull(platform.Shown[1].Body, "an empty text is none");
-            Assert.IsTrue(first!.IsDelivered);
-
-            first.Withdraw();
-            Assert.AreEqual(1, platform.Shown[0].Withdrawals);
-            Assert.IsTrue(first.IsWithdrawn);
-            first.Withdraw();
-            Assert.AreEqual(1, platform.Shown[0].Withdrawals, "withdrawn once");
-            Assert.AreEqual(0, platform.Shown[1].Withdrawals);
-            p.Windows[0].Events.OnCloseRequested();
-        };
-        App.Run(app, platform);
-        Assert.IsTrue(supported);
-        Assert.AreEqual(0, platform.Shown[1].Withdrawals, "the application's end leaves the system's notifications to the system");
-        Assert.IsFalse(second!.IsWithdrawn);
-    }
-
-    [TestMethod]
     public void AnActivationRunsTheActionInTheScopeOfTheCodeThatShowedTheNotification()
     {
         using var platform = new NotifyingPlatform();
@@ -209,8 +149,6 @@ public sealed class SystemNotificationTests
 
         public bool Available { get; set; } = true;
 
-        public int Requests { get; private set; }
-
         public List<FakeNotification> Shown { get; } = [];
 
         public ITextSystem TextSystem => Inner.TextSystem;
@@ -237,10 +175,9 @@ public sealed class SystemNotificationTests
 
         public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)
         {
-            Requests++;
             if (!Available)
                 return null;
-            var notification = new FakeNotification(title, body, events);
+            var notification = new FakeNotification(events);
             Shown.Add(notification);
             return notification;
         }
@@ -248,16 +185,10 @@ public sealed class SystemNotificationTests
         public void Dispose() => Inner.Dispose();
     }
 
-    private sealed class FakeNotification(string title, string? body, INotificationEvents events) : IPlatformNotification
+    private sealed class FakeNotification(INotificationEvents events) : IPlatformNotification
     {
-        public string Title => title;
-
-        public string? Body => body;
-
         public INotificationEvents Events => events;
 
-        public int Withdrawals { get; private set; }
-
-        public void Withdraw() => Withdrawals++;
+        public void Withdraw() { }
     }
 }

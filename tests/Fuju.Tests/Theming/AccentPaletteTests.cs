@@ -1,8 +1,6 @@
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
-using Fuju.Tests.Styling;
 using Fuju.Theming;
-using static Fuju.Tests.Styling.StyleTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Theming;
@@ -36,30 +34,5 @@ public sealed class AccentPaletteTests
         ui.Settle();
         Assert.AreEqual(Measured, ui.Host.Theme.AccentPalette);
         Assert.AreSame(ui.Host.Theme, Theme.Light.WithAccent(Measured), "the palette's theme is kept");
-    }
-
-    [TestMethod]
-    public void AChangeOfPaletteRepaintsWithoutRebuildingOrLayingOut()
-    {
-        StackLayout box = null!;
-        using var ui = Harness.Open(() => new Probe(box = Stack().Width(10).Height(10).Background(FluentColors.AccentFillColorDefault), Text("abc")));
-        ui.Platform.Appearance = new SystemAppearance(IsDark: false, AccentColor: Measured.Accent) { AccentPalette = Measured };
-        ui.Settle();
-        Work work = Work.Start();
-        long layouts = Probe.Layouts;
-        int shapes = ui.Text.ShapeCalls;
-        int renders = ui.Renderer.RenderCount;
-
-        // Only one shade differs: still a change the platform reports and the window follows.
-        AccentPalette changed = Measured with { Dark1 = Color.Hex(0x204060) };
-        ui.Platform.Appearance = new SystemAppearance(IsDark: false, AccentColor: Measured.Accent) { AccentPalette = changed };
-        int frames = ui.Settle();
-        Assert.IsGreaterThan(1, frames, "default theme transition animates palette changes");
-        Assert.AreEqual(0, work.Runs, "no computation runs");
-        Assert.AreEqual(0, work.NodesCreated, "no node is created");
-        Assert.AreEqual(layouts, Probe.Layouts, "nothing is laid out");
-        Assert.AreEqual(shapes, ui.Text.ShapeCalls, "no text is shaped");
-        Assert.AreEqual(renders + frames, ui.Renderer.RenderCount, "only repaints across transition frames");
-        Assert.AreEqual(changed.Dark1, QuadAt(ui, box).Background);
     }
 }

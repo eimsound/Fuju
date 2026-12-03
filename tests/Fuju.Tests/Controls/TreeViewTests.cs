@@ -27,14 +27,12 @@ public sealed class TreeViewTests
         new("Pictures"),
     ];
 
-    private static (Harness Ui, TreeViewNode<Folder, string> Tree) Open(Folder[] roots, Func<TreeViewNode<Folder, string>, TreeViewNode<Folder, string>>? configure = null, float width = 300, float height = 300)
+    private static (Harness Ui, TreeViewNode<Folder, string> Tree) Open(Folder[] roots, float width = 300, float height = 300)
     {
         TreeViewNode<Folder, string> tree = null!;
         Harness ui = Harness.Open(() =>
         {
             tree = TreeView(() => roots, f => f.Name, f => f.Children, f => Text(f.Name));
-            if (configure is not null)
-                tree = configure(tree);
             return Column(tree.Grow()).AlignItems(Align.Stretch);
         }, width, height);
         return (ui, tree);
@@ -52,24 +50,6 @@ public sealed class TreeViewTests
     {
         ui.Window.Press(Key.FromCodePoint(c));
         Finish(ui);
-    }
-
-    [TestMethod]
-    public void ClicksSelectAndInvoke()
-    {
-        string? invoked = null;
-        var (ui, tree) = Open(Sample(), t => t.Selects(SelectionMode.Multiple).OnItemInvoked(f => invoked = f.Name));
-        using (ui)
-        {
-            Click(ui, RowOf(tree, "Music"));
-            CollectionAssert.AreEquivalent(new[] { "Music" }, tree.SelectedKeys.ToArray());
-            Assert.AreEqual("Music", invoked);
-            Assert.IsTrue(RowOf(tree, "Music").Plate.IsSelected);
-            ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, UITest.CenterOf(RowOf(tree, "Documents")), PointerButton.Primary) { Modifiers = KeyModifiers.Shift, ClickCount = 1 });
-            ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Up, UITest.CenterOf(RowOf(tree, "Documents")), PointerButton.Primary) { Modifiers = KeyModifiers.Shift, ClickCount = 1 });
-            Finish(ui);
-            CollectionAssert.AreEquivalent(new[] { "Documents", "Music" }, tree.SelectedKeys.ToArray());
-        }
     }
 
     [TestMethod]

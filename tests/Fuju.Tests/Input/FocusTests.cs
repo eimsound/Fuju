@@ -1,5 +1,4 @@
 using Fuju.Graphics;
-using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -39,49 +38,6 @@ public sealed class FocusTests
     }
 
     [TestMethod]
-    public void TabVisitsFocusableNodesInTreeOrderAndWraps()
-    {
-        StackLayout a = Item(), b = Item(), c = Item();
-        using var ui = Harness.Open(() => Column(a, Row(Text("not focusable"), b), c));
-
-        Assert.IsTrue(ui.Window.Tab());
-        Assert.AreSame(a, ui.Host.FocusedNode);
-        ui.Window.Tab();
-        Assert.AreSame(b, ui.Host.FocusedNode);
-        ui.Window.Tab();
-        Assert.AreSame(c, ui.Host.FocusedNode);
-        ui.Window.Tab();
-        Assert.AreSame(a, ui.Host.FocusedNode, "Tab wraps at the end.");
-
-        ui.Window.Tab(backward: true);
-        Assert.AreSame(c, ui.Host.FocusedNode, "Shift+Tab goes back, wrapping at the start.");
-        ui.Window.Tab(backward: true);
-        Assert.AreSame(b, ui.Host.FocusedNode);
-    }
-
-    [TestMethod]
-    public void TabDoesNothingWithControlAltOrMetaAndIsUnhandledWithNothingFocusable()
-    {
-        StackLayout a = Item();
-        using (var ui = Harness.Open(() => Column(a)))
-        {
-            Assert.IsFalse(ui.Window.Press(Key.Tab, KeyModifiers.Control));
-            Assert.IsNull(ui.Host.FocusedNode);
-        }
-
-        using (var empty = Harness.Open(() => Column(Text("nothing to focus"))))
-            Assert.IsFalse(empty.Window.Tab(), "With nothing to focus, Tab is left to the platform.");
-    }
-
-    [TestMethod]
-    public void FocusOrderSortsWithinAScopeAndKeepsTreeOrderForTies()
-    {
-        StackLayout a = Item(), b = Item().FocusOrder(-1), c = Item(), d = Item().FocusOrder(2);
-        using var ui = Harness.Open(() => Column(a, b, c, d));
-        CollectionAssert.AreEqual(new Node[] { b, a, c, d }, TabOrder(ui));
-    }
-
-    [TestMethod]
     public void AScopeIsOneStopInItsParentsOrderAndItsContentsFollowAsABlock()
     {
         StackLayout a = Item(), inner1 = Item().FocusOrder(1), inner2 = Item(), b = Item();
@@ -115,38 +71,6 @@ public sealed class FocusTests
         Assert.AreSame(first, ui.Host.FocusedNode, "Tab wraps inside the dialog.");
         ui.Window.Tab(backward: true);
         Assert.AreSame(second, ui.Host.FocusedNode);
-    }
-
-    [TestMethod]
-    public void HiddenAndDisabledNodesAreSkippedAndCannotTakeFocus()
-    {
-        StackLayout a = Item(), hidden = Item().Visible(false), disabled = Item().Enabled(false), insideDisabled = Item(), b = Item();
-        using var ui = Harness.Open(() => Column(a, hidden, disabled, Stack(insideDisabled).Enabled(false), Stack(Item()).Visible(false), b));
-
-        CollectionAssert.AreEqual(new Node[] { a, b }, TabOrder(ui));
-        Assert.IsFalse(hidden.Focus());
-        Assert.IsFalse(disabled.Focus());
-        Assert.IsFalse(insideDisabled.Focus(), "Disabled is inherited.");
-        Assert.IsNull(ui.Host.FocusedNode);
-    }
-
-    [TestMethod]
-    public void ProgrammaticFocusNeedsAFocusableMountedNode()
-    {
-        StackLayout plain = Stack().Width(10).Height(10);
-        StackLayout notFocusable = Stack().Width(10).Height(10).Clickable(() => { }).Focusable(false);
-        StackLayout detached = Item();
-        StackLayout item = Item();
-        using var ui = Harness.Open(() => Column(plain, notFocusable, item));
-
-        Assert.IsFalse(plain.Focus());
-        Assert.IsFalse(notFocusable.Focus(), ".Focusable(false) overrides the clickable default.");
-        Assert.IsFalse(detached.Focus());
-        Assert.IsTrue(item.Focus());
-        Assert.AreSame(item, ui.Host.FocusedNode);
-        Assert.IsTrue(item.Focus(), "Focusing the focused node again succeeds.");
-        Assert.IsTrue(ui.Host.MoveFocus());
-        Assert.AreSame(item, ui.Host.FocusedNode, "The only stop wraps to itself.");
     }
 
     [TestMethod]

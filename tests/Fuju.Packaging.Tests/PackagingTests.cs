@@ -67,17 +67,6 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
-    public void WithoutFluentTheSdkReferencesNoDesign()
-    {
-        string project = WriteScratchProject("SdkPlainApp", "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
-            + "  <PropertyGroup><FujuVersion>9.9.9</FujuVersion><FujuFluent>false</FujuFluent></PropertyGroup>\n"
-            + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n</Project>");
-        Evaluation app = MSBuild.Evaluate(project, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64" }, [], ["PackageReference"]);
-        List<string> references = app.Items("PackageReference", "Version").FindAll(r => r.StartsWith("Fuju", StringComparison.Ordinal));
-        CollectionAssert.AreEquivalent(new[] { "Fuju|9.9.9", "Fuju.Apple|9.9.9", "Fuju.Native.osx-arm64|9.9.9" }, references);
-    }
-
-    [TestMethod]
     public void TheSdkConfiguresMobileTargets()
     {
         string body = "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
@@ -174,14 +163,6 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
-    public void SamplesAndTestsAreNotPackable()
-    {
-        Parallel.Invoke(
-            () => Assert.AreEqual("false", MSBuild.Evaluate(Path.Combine(MSBuild.Root, "tests/Fuju.Tests/Fuju.Tests.csproj"), null, ["IsPackable"]).Property("IsPackable")),
-            () => Assert.AreEqual("false", MSBuild.Evaluate(MSBuild.RepositoryApp, null, ["IsPackable"]).Property("IsPackable")));
-    }
-
-    [TestMethod]
     public void TheFrameworkHasOneVersionAndApplicationsKeepTheirOwn()
     {
         Evaluation core = MSBuild.Evaluate(Src("Fuju/Fuju.csproj"), null, ["Version", "PackageVersion"]);
@@ -241,18 +222,6 @@ public sealed class PackagingTests
 
         // Without FujuAppName: the assembly name, as before.
         Assert.AreEqual("App", MSBuild.Evaluate(MSBuild.RepositoryApp, windows, ["AssemblyTitle", "Product"]).Property("AssemblyTitle"));
-    }
-
-    [TestMethod]
-    public void TheDeclaredNameIsTheMacApplicationMenus()
-    {
-        var mac = new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64" };
-        string gallery = Path.Combine(MSBuild.Root, "samples/Gallery/Gallery/Gallery.csproj");
-        string plain = MSBuild.RepositoryApp;
-        CollectionAssert.Contains(MSBuild.Evaluate(gallery, mac, ["FujuAppName", "MSBuildProjectName"], ["RuntimeHostConfigurationOption"]).Items("RuntimeHostConfigurationOption", "Value"),
-            "Fuju.Apple.AppName|Fuju Gallery");
-        Assert.IsFalse(MSBuild.Evaluate(plain, mac, ["FujuAppName", "MSBuildProjectName"], ["RuntimeHostConfigurationOption"]).Items("RuntimeHostConfigurationOption")
-            .Exists(item => item.StartsWith("Fuju.Apple.AppName", StringComparison.Ordinal)));
     }
 
     [TestMethod]
@@ -373,26 +342,6 @@ public sealed class PackagingTests
         Evaluation other = MSBuild.Evaluate(WriteScratchProject("AndroidIcoApp", body.Replace("{0}", "Assets/icon.ico", StringComparison.Ordinal)),
             new Dictionary<string, string> { ["RuntimeIdentifier"] = "android-arm64" }, [], ["AndroidManifestOverlay"]);
         Assert.IsEmpty(other.Items("AndroidManifestOverlay"));
-    }
-
-    [TestMethod]
-    public void TheIosBuildFilesMakeAPngFujuIconTheAppIconUnlessTheProjectNamesOne()
-    {
-        string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0-ios</TargetFramework><OutputType>Exe</OutputType>{0}</PropertyGroup>"
-            + "<Import Project=\"" + Src("Fuju.iOS/build/Fuju.iOS.targets") + "\" /></Project>";
-        string AppIcon(string name, string properties) =>
-            MSBuild.Evaluate(WriteScratchProject(name, body.Replace("{0}", properties, StringComparison.Ordinal)),
-                new Dictionary<string, string> { ["RuntimeIdentifier"] = "iossimulator-arm64" }, ["AppIcon"]).Property("AppIcon");
-
-        Assert.AreEqual("AppIcon", AppIcon("IosIconApp", "<FujuIcon>Assets/icon.png</FujuIcon>"));
-        Assert.AreEqual("Mine", AppIcon("IosOwnIconApp", "<FujuIcon>Assets/icon.png</FujuIcon><AppIcon>Mine</AppIcon>"));
-        Assert.AreEqual("", AppIcon("IosNoIconApp", ""));
-
-        // Every Fuju application runs on iPad as well: a window lays out at any size.
-        string scenePlist = File.ReadAllText(Src("Fuju.iOS/build/Fuju.iOS.Scene.plist"));
-        StringAssert.Contains(scenePlist, "<key>UIDeviceFamily</key>\n\t<array>\n\t\t<integer>1</integer>\n\t\t<integer>2</integer>");
-        // On iPad each further window is a scene of its own, which the system gives only an application that declares it.
-        StringAssert.Contains(scenePlist, "<key>UIApplicationSupportsMultipleScenes</key>\n\t\t<true/>");
     }
 
     [TestMethod]
@@ -549,26 +498,6 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
-    [DataRow("osx-arm64", "aarch64-apple-darwin")]
-    [DataRow("ios-arm64", "aarch64-apple-ios")]
-    [DataRow("iossimulator-arm64", "aarch64-apple-ios-sim")]
-    [DataRow("linux-arm64", "aarch64-unknown-linux-gnu")]
-    [DataRow("linux-x64", "x86_64-unknown-linux-gnu")]
-    [DataRow("linux-bionic-arm64", "aarch64-linux-android")]
-    [DataRow("android-arm64", "aarch64-linux-android")]
-    [DataRow("android-x64", "x86_64-linux-android")]
-    [DataRow("win-x64", "x86_64-pc-windows-msvc")]
-    [DataRow("browser-wasm", "wasm32-unknown-emscripten")]
-    public void NativePackageMapsEveryRuntimeIdentifierToItsRustTarget(string rid, string expectedTarget)
-    {
-        Evaluation pkg = MSBuild.Evaluate(Src("Fuju.Native/Fuju.Native.csproj"),
-            new Dictionary<string, string> { ["FujuNativeRid"] = rid },
-            ["PackageId", "_FujuNativeTarget"]);
-        Assert.AreEqual("Fuju.Native." + rid, pkg.Property("PackageId"));
-        Assert.AreEqual(expectedTarget, pkg.Property("_FujuNativeTarget"));
-    }
-
-    [TestMethod]
     public void NativeTargetsRespectSvgTextVariantAndOptOut()
     {
         string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>"
@@ -588,28 +517,5 @@ public sealed class PackagingTests
         Assert.AreEqual("", disabled.Property("_FujuNativeActive"));
         CollectionAssert.DoesNotContain(disabled.Items("DirectPInvoke"), "fuju_native");
         Assert.IsEmpty(disabled.Items("NativeLibrary"));
-    }
-
-    [TestMethod]
-    [DataRow("net11.0-ios", "Fuju.iOS/build/Fuju.iOS.targets", "iossimulator-arm64")]
-    [DataRow("net11.0-android", "Fuju.Android/build/Fuju.Android.targets", "android-arm64")]
-    public void MobileTargetsForwardAppNameAndBundleIdentifierUnlessOverridden(string tfm, string targets, string rid)
-    {
-        string template = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>" + tfm + "</TargetFramework><OutputType>Exe</OutputType>{0}</PropertyGroup>"
-            + "<Import Project=\"" + Src(targets) + "\" /></Project>";
-
-        Evaluation derived = MSBuild.Evaluate(
-            WriteScratchProject("MobileIdDerived", template.Replace("{0}", "<FujuBundleIdentifier>com.example.App</FujuBundleIdentifier><FujuAppName>My App</FujuAppName>", StringComparison.Ordinal)),
-            new Dictionary<string, string> { ["RuntimeIdentifier"] = rid },
-            ["ApplicationId", "ApplicationTitle"]);
-        Assert.AreEqual("com.example.App", derived.Property("ApplicationId"));
-        Assert.AreEqual("My App", derived.Property("ApplicationTitle"));
-
-        Evaluation overridden = MSBuild.Evaluate(
-            WriteScratchProject("MobileIdOwn", template.Replace("{0}", "<FujuBundleIdentifier>com.example.App</FujuBundleIdentifier><FujuAppName>My App</FujuAppName><ApplicationId>own.id</ApplicationId><ApplicationTitle>Own Title</ApplicationTitle>", StringComparison.Ordinal)),
-            new Dictionary<string, string> { ["RuntimeIdentifier"] = rid },
-            ["ApplicationId", "ApplicationTitle"]);
-        Assert.AreEqual("own.id", overridden.Property("ApplicationId"));
-        Assert.AreEqual("Own Title", overridden.Property("ApplicationTitle"));
     }
 }

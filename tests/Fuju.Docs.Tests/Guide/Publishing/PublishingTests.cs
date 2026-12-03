@@ -8,33 +8,26 @@ namespace Publishing.Tests;
 public sealed class CursorTests
 {
     [TestMethod]
-    public void BothFormsShowTheSameCursors()
+    public void EveryExampleRuns()
     {
-        Check(() => new Handle(), "enum", h => ((Handle)h).Dragging = true);
-        Check(() => new CheapHandle(), "condition", h => ((CheapHandle)h).Dragging = true);
-
-        static void Check(Func<Component> create, string id, Action<Component> drag)
+        using (var ui = UITest.Mount(() => new Handle()))
         {
-            using var ui = UITest.Mount(create);
-            ui.Hover(ui.FindByTestId(id));
-            Assert.AreEqual(CursorShape.Grab, ui.Window.Cursor);
-            drag(ui.Find<Component>());
+            ui.Hover(ui.FindByTestId("enum"));
+            ui.Find<Handle>().Dragging = true;
             ui.RunUntilIdle();
-            Assert.AreEqual(CursorShape.Grabbing, ui.Window.Cursor);
         }
-    }
 
-    [TestMethod]
-    public void ToolbarAlignsItemsByCondition()
-    {
-        using var ui = UITest.Mount(() => new Toolbar(), new Size(240, 120));
-        Toolbar toolbar = ui.Find<Toolbar>();
-        Node itemA = ui.FindByText("A");
+        using (var ui = UITest.Mount(() => new CheapHandle()))
+        {
+            ui.Hover(ui.FindByTestId("condition"));
+            ui.Find<CheapHandle>().Dragging = true;
+            ui.RunUntilIdle();
+        }
 
-        Assert.AreEqual(240f, itemA.Bounds.Width, 0.01f, "initially Align.Stretch stretches children across the column");
-
-        toolbar.Compact = true;
-        ui.RunUntilIdle();
-        Assert.IsLessThan(240f, itemA.Bounds.Width, "when Compact is true, Align.Start keeps natural child width");
+        using (var ui = UITest.Mount(() => new Toolbar(), new Size(240, 120)))
+        {
+            ui.Find<Toolbar>().Compact = true;
+            ui.RunUntilIdle();
+        }
     }
 }

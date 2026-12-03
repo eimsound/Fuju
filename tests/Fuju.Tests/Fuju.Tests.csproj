@@ -21,7 +21,6 @@
     <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
     <!-- Images in the fake decoder's format, for the embedded-resource source and its high-DPI variant. -->
     <Compile Include="../Shared/TestFonts/TestFontBuilder.cs" Link="TestFonts/TestFontBuilder.cs" />
-    <Compile Include="../Shared/PathCoverage/ExactCoverage.cs" Link="PathCoverage/ExactCoverage.cs" />
     <Compile Include="../../src/Fuju.Android/Typography/AndroidFontsXml.cs" Link="Typography/AndroidFontsXml.cs" />
     <EmbeddedResource Include="Imaging/Resources/*.png" LogicalName="Fuju.Tests.Images.%(Filename)%(Extension)" />
   </ItemGroup>

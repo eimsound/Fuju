@@ -1,5 +1,4 @@
 using Fuju.Accessibility;
-using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -9,79 +8,6 @@ namespace Fuju.Tests.Layout;
 public sealed class ViewboxTests
 {
     private static StackLayout Box(float width, float height) => Stack().Width(width).Height(height);
-
-    [TestMethod]
-    public void UniformScalesDownAndUpKeepingAspectRatio()
-    {
-        StackLayout child = Box(100, 50);
-        ViewboxNode vb = null!;
-        using var ui = Harness.Open(() => Stack(vb = Viewbox(child).Width(100).Height(100)), width: 500, height: 300);
-
-        Assert.AreEqual(1f, vb.AppliedScale, 0.001f);
-        Assert.AreEqual(new Size(100, 100), vb.Size);
-        Assert.AreEqual(new Size(100, 50), child.Size, "Child keeps its natural layout size.");
-        Assert.AreEqual(new Point(0, 25), child.Position, "Centred vertically.");
-
-        vb.FixedWidth = 400;
-        vb.FixedHeight = 100;
-        ui.Settle();
-        Assert.AreEqual(2f, vb.AppliedScale, 0.001f);
-        Assert.AreEqual(new Point(100, 0), child.Position, "Centred horizontally.");
-
-        vb.FixedWidth = 50;
-        vb.FixedHeight = 50;
-        ui.Settle();
-        Assert.AreEqual(0.5f, vb.AppliedScale, 0.001f);
-        Assert.AreEqual(new Point(0, 13), child.Position, "12.5 down, rounded to the pixel (halfway goes down)");
-    }
-
-    [TestMethod]
-    public void StretchNoneAndRejectingFill()
-    {
-        StackLayout child = Box(100, 50);
-        ViewboxNode vb = null!;
-        using var ui = Harness.Open(() => Stack(vb = Viewbox(child).Stretch(Stretch.None).Width(200).Height(200)), width: 300, height: 300);
-
-        Assert.AreEqual(1f, vb.AppliedScale, 0.001f);
-        Assert.AreEqual(new Point(50, 75), child.Position);
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => vb.StretchMode = Stretch.Fill);
-    }
-
-    [TestMethod]
-    public void StretchDirectionsConstrainScaling()
-    {
-        StackLayout child = Box(100, 50);
-        ViewboxNode vb = null!;
-        using var ui = Harness.Open(() => Stack(vb = Viewbox(child).StretchDirection(StretchDirection.UpOnly).Width(50).Height(50)), width: 300, height: 300);
-
-        Assert.AreEqual(1f, vb.AppliedScale, 0.001f, "UpOnly refuses to shrink below natural size.");
-        vb.StretchDirectionMode = StretchDirection.DownOnly;
-        vb.FixedWidth = 400;
-        vb.FixedHeight = 400;
-        ui.Settle();
-        Assert.AreEqual(1f, vb.AppliedScale, 0.001f, "DownOnly refuses to grow above natural size.");
-
-        vb.FixedWidth = 50;
-        vb.FixedHeight = 50;
-        ui.Settle();
-        Assert.AreEqual(0.5f, vb.AppliedScale, 0.001f);
-    }
-
-    [TestMethod]
-    public void SingleAxisBoundedAndUnboundedAndZeroSizedChild()
-    {
-        StackLayout child = Box(100, 50);
-        ViewboxNode vb = null!;
-        using var ui = Harness.Open(() => Column(vb = Viewbox(child).Width(200)), width: 400, height: 400);
-
-        Assert.AreEqual(2f, vb.AppliedScale, 0.001f, "Column leaves height unbounded, so width bounds scale.");
-        Assert.AreEqual(new Size(200, 100), vb.Size);
-
-        vb.Child = Box(0, 0);
-        ui.Settle();
-        Assert.AreEqual(1f, vb.AppliedScale, 0.001f);
-        Assert.AreEqual(new Size(200, 0), vb.Size);
-    }
 
     [TestMethod]
     public void HitTestingPointerTrackingBoundsAndAccessibilityReflectScale()

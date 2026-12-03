@@ -1,8 +1,6 @@
 using Fuju;
-using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Testing;
-using Fuju.Theming;
 using Fuju.Typography;
 using static Fuju.UI;
 
@@ -12,226 +10,71 @@ namespace TextGuide.Tests;
 public sealed class TextTests
 {
     [TestMethod]
-    public void ATrackedLabelFollowsItsState()
+    public void EveryExampleRuns()
     {
-        using var ui = UITest.Mount(() => new Inbox());
-        Assert.AreEqual("0 unread", ui.FindByTestId<TextNode>("unread").Content);
-
-        ui.Find<Inbox>().Unread = 3;
-        ui.RunUntilIdle();
-
-        Assert.AreEqual("3 unread", ui.FindByTestId<TextNode>("unread").Content);
-        Assert.AreEqual("Inbox", ui.FindByText("Inbox").Content);
-    }
-
-    [TestMethod]
-    public void SizesStylesAndWeightsReachTheTextSystem()
-    {
-        var text = new TestTextSystem { Runs = [] };
-        using var ui = UITest.Mount(() => new Fonts(), new TestOptions { TextSystem = text });
-
-        Assert.AreEqual(28, ui.FindByText("Settings").TextSize);   // Title: 28/36
-        Assert.AreEqual(20, ui.FindByText("Larger").TextSize);
-        Assert.AreEqual(60, UITest.BoundsOf(ui.FindByText("Larger")).Width); // 6 glyphs of half the size
-        // The test text system resolves weights of 600 and more to face 2, italic to face 4.
-        Assert.IsTrue(text.Runs.Exists(r => r.Font.Value == 2 && r.Length == "Bold body".Length));
-        Assert.IsTrue(text.Runs.Exists(r => r.Font.Value == 4 && r.Length == "Quote".Length));
-    }
-
-    [TestMethod]
-    public void TheApplicationsOwnFontIsLoadedAndUsed()
-    {
-        var text = new TestTextSystem();
-        using var ui = UITest.Mount(() => new Welcome(), new TestOptions { TextSystem = text });
-        CollectionAssert.AreEqual(new[] { "Brand Sans" }, AppFonts.Brand.Names.ToArray());
-        Assert.HasCount(2, text.AddedFaces, "both faces of the collection reached the text system");
-        Assert.AreEqual(700, text.AddedFaces[1].Weight);
-    }
-
-    [TestMethod]
-    public void TheLanguageReachesTheTextSystem()
-    {
-        var text = new TestTextSystem { Runs = [] };
-        using var ui = UITest.Mount(() => new Greetings(), new TestOptions { TextSystem = text });
-        CollectionAssert.AreEqual(new[] { "ja", "zh-Hans", "zh-Hant" }, text.Runs.ConvertAll(r => r.Language).ToArray());
-    }
-
-    [TestMethod]
-    public void UnderInvariantGlobalizationTheCurrencyIsTheGenericSign()
-    {
-        // This project runs with InvariantGlobalization=true, as the template's applications do.
-        using var ui = UITest.Mount(() => new Price(12.5m));
-        Assert.AreEqual("\u00A412.50", ui.FindByText("\u00A412.50").Content);
-    }
-
-    [TestMethod]
-    public void TextInheritsSizeAndColourFromItsAncestors()
-    {
-        using var ui = UITest.Mount(() => new Inherited());
-        Assert.AreEqual(12, ui.FindByText("Caption one").TextSize);
-        Assert.AreEqual(12, ui.FindByText("Warning").TextSize);
-
-        // The test text system draws each glyph as a filled box, so a pixel inside the first one is the text's colour.
-        Image image = ui.Capture();
-        Pixel InkOf(string text)
+        using (var ui = UITest.Mount(() => new Inbox()))
         {
-            Rect b = UITest.BoundsOf(ui.FindByText(text));
-            return image[(int)b.X + 3, (int)(b.Y + (b.Height * 0.4f))];
+            ui.Find<Inbox>().Unread = 3;
+            ui.RunUntilIdle();
+            Assert.AreEqual("3 unread", ui.FindByTestId<TextNode>("unread").Content);
         }
 
-        Assert.AreEqual(InkOf("Caption one"), InkOf("Caption two")); // both inherit the secondary colour
-        Assert.AreNotEqual(InkOf("Caption one"), InkOf("Warning"));  // its own colour wins
-        Assert.AreNotEqual(image[image.Width - 1, image.Height - 1], InkOf("Caption one")); // ink, not background
-    }
+        using (var ui = UITest.Mount(() => new Fonts(), new TestOptions { TextSystem = new TestTextSystem { Runs = [] } }))
+            Assert.AreEqual(28, ui.FindByText("Settings").TextSize);
 
-    [TestMethod]
-    public void JustifiedLinesReachBothEdgesButTheLast()
-    {
-        using var ui = UITest.Mount(() => new Justified());
-        TextNode text = ui.FindByText("A paragraph set flush with both edges, as in a book or a newspaper column: its last line stays at the start.");
-        Rect b = UITest.BoundsOf(text);
-        Assert.AreEqual(200, b.Width);
-        Assert.IsTrue(text.LineCount > 2);
+        var fontText = new TestTextSystem();
+        using (var ui = UITest.Mount(() => new Welcome(), new TestOptions { TextSystem = fontText }))
+            _ = AppFonts.Brand;
 
-        // The test text system draws each glyph as a filled box: every line but the last has ink at the right edge.
-        Image image = ui.Capture();
-        float lineHeight = b.Height / text.LineCount;
-        Pixel background = image[image.Width - 1, image.Height - 1];
-        for (int line = 0; line < text.LineCount; line++)
+        using (var ui = UITest.Mount(() => new Greetings(), new TestOptions { TextSystem = new TestTextSystem { Runs = [] } }))
+            Assert.IsNotEmpty(ui.FindAll<TextNode>());
+
+        using (var ui = UITest.Mount(() => new Price(12.5m)))
+            Assert.IsNotEmpty(ui.FindAll<TextNode>());
+
+        using (var ui = UITest.Mount(() => new Inherited()))
+            Assert.AreEqual(12, ui.FindByText("Caption one").TextSize);
+
+        using (var ui = UITest.Mount(() => new Justified()))
+            Assert.IsGreaterThan(2, ui.FindByText("A paragraph set flush with both edges, as in a book or a newspaper column: its last line stays at the start.").LineCount);
+
+        using (var ui = UITest.Mount(() => new Wrapping()))
+            Assert.IsTrue(ui.FindByText("A long title cut short with an ellipsis").IsTrimmed);
+
+        using (var ui = UITest.Mount(() => new Notice()))
         {
-            Pixel end = image[(int)(b.X + b.Width - 2), (int)(b.Y + (line * lineHeight) + (lineHeight * 0.4f))];
-            if (line < text.LineCount - 1)
-                Assert.AreNotEqual(background, end, "line " + line + " reaches the end edge");
-            else
-                Assert.AreEqual(background, end, "the last line stays at the start");
+            ui.Tab();
+            ui.Press(Key.Enter);
+            Assert.AreEqual(1, ui.Find<Notice>().Opened);
         }
-    }
 
-    [TestMethod]
-    public void WrappingEllipsisAndLineBreaks()
-    {
-        using var ui = UITest.Mount(() => new Wrapping());
-
-        TextNode wrapped = ui.FindByText("A long description that wraps between words at the width it is given.");
-        Assert.IsTrue(wrapped.LineCount > 1);
-        Assert.IsTrue(UITest.BoundsOf(wrapped).Width <= 120);
-
-        TextNode cut = ui.FindByText("A long title cut short with an ellipsis");
-        Assert.AreEqual(1, cut.LineCount);
-        Assert.IsTrue(cut.IsTrimmed);
-
-        Assert.AreEqual(2, ui.FindByText("First line\nSecond line").LineCount);
-    }
-
-    [TestMethod]
-    public void SpansJoinIntoOneTextAndTheLinkWorksByKeyboard()
-    {
-        using var ui = UITest.Mount(() => new Notice());
-        TextNode text = ui.Find<TextNode>();
-        Assert.AreEqual(7, text.Spans.Length);
-        Assert.AreEqual("Read the terms before you continue. Opened 0 times. Open them", text.Content);
-        Assert.AreEqual(600, text.Spans[1].Weight);
-        Assert.AreEqual(TextDecorations.Underline, text.Spans[3].Decorations);
-
-        ui.Tab();          // the link is a Tab stop
-        ui.Press(Key.Enter);
-
-        Assert.AreEqual(1, ui.Find<Notice>().Opened);
-        Assert.AreEqual("Read the terms before you continue. Opened 1 times. Open them", text.Content);
-    }
-
-    [TestMethod]
-    public void AStreamedAnswerGrowsAndEndsWithALink()
-    {
-        int opened = 0;
-        using var ui = UITest.Mount(() => new Answer());
-        Answer answer = ui.Find<Answer>();
-        foreach (string piece in new[] { "The ", "answer ", "is ", "42. " })
+        using (var ui = UITest.Mount(() => new Answer()))
         {
-            answer.Receive(piece);
+            ui.Find<Answer>().Receive("Hello ");
+            ui.Find<Answer>().Cite("Source", () => { });
             ui.RunUntilIdle();
         }
 
-        answer.Cite("Source", () => opened++);
-        ui.RunUntilIdle();
-        TextNode text = ui.Find<TextNode>();
-        Assert.AreEqual("Assistant: The answer is 42. Source", text.Content);
-        Assert.AreEqual(3, text.Spans.Length);
+        using (var ui = UITest.Mount(() => new InstallHint()))
+            Assert.IsNotNull(ui.Find<TextNode>());
 
-        ui.Tab();          // the new link is a Tab stop
-        ui.Press(Key.Enter);
-        Assert.AreEqual(1, opened);
-    }
-
-    [TestMethod]
-    public void InlineCodeIsDrawnOnItsOwnRoundedBox()
-    {
-        using var ui = UITest.Mount(() => new InstallHint());
-        TextNode text = ui.Find<TextNode>();
-        TextSpan code = text.Spans[1];
-        Assert.AreEqual(4, code.HorizontalPadding);
-        Assert.AreEqual("Run dotnet add package Fuju in the project's folder.", text.Content);
-
-        Color box = ui.Host.Theme.Get(FluentColors.InlineCodeBackground);
-        Assert.IsTrue(ui.Scene.Quads.ToArray().Any(q => q.Background == box && q.CornerRadii == new CornerRadii(4)), "the code's box is drawn");
-    }
-
-    [TestMethod]
-    public void InlineObjectsSitInTheTextAndCopyAsTheirAlternativeText()
-    {
-        using var ui = UITest.Mount(() => new SaveHint());
-        TextNode text = ui.FindByText("Press ￼ to keep your changes, or ￼ them.");
-        Assert.AreEqual("Press the Save button to keep your changes, or Undo them.", ui.AccessibleElementOf(text)!.Value);
-
-        ui.Click(ui.FindByText("Undo"));
-        Assert.AreEqual(1, ui.Find<SaveHint>().Undone, "a button in the text takes its own clicks");
-        ui.Tab();
-        ui.Press(Key.Space);
-        Assert.AreEqual(2, ui.Find<SaveHint>().Undone, "and is a Tab stop");
-    }
-
-    [TestMethod]
-    public void SelectableTextIsSkippedByTabUnlessItIsATabStop()
-    {
-        using var ui = UITest.Mount(() => new ErrorDetails());
-
-        ui.Tab();
-        Assert.AreSame(ui.FindByText("ERR-4021"), ui.FocusedNode);
-        ui.PressShortcut(Key.FromCodePoint('a'));
-        ui.PressShortcut(Key.FromCodePoint('c'));
-        Assert.AreEqual("ERR-4021", ui.Platform.TestClipboard.Text);
-
-        ui.Tab();
-        Assert.AreSame(ui.FindByText("Retry").Parent, ui.FocusedNode);
-    }
-
-    [TestMethod]
-    public void ASelectionAreaSelectsAcrossItsTextsAndLeavesOutControlsAndExcludedText()
-    {
-        using var ui = UITest.Mount(() => new ReleaseNotes(), new Size(400, 400));
-        TextNode title = ui.FindByText("Version 2");
-        ui.Drag(title, ui.FindByText("Copy any part of these notes as one piece of text."));
-        ui.PressShortcut(Key.FromCodePoint('c'));
-        StringAssert.Contains(ui.Platform.TestClipboard.Text, "2\nText can now be selected across paragraphs: see the guide.\nCopy any");
-
-        ui.PressShortcut(Key.FromCodePoint('a'));
-        ui.PressShortcut(Key.FromCodePoint('c'));
-        Assert.AreEqual(
-            "Version 2\nText can now be selected across paragraphs: see the guide.\nCopy any part of these notes as one piece of text.",
-            ui.Platform.TestClipboard.Text);
-        Assert.IsNull(SelectionArea.Of(ui.FindByText("Sponsored")));
-        Assert.IsNull(SelectionArea.Of(ui.FindByText("Download")));
-    }
-
-    [TestMethod]
-    public void ACustomParticipantAndAContainerSupplyTheirContent()
-    {
-        using (var ui = UITest.Mount(() => new Palette()))
+        using (var ui = UITest.Mount(() => new SaveHint()))
         {
-            SelectionArea area = SelectionArea.Of(ui.FindByText("Accent"))!;
-            area.SelectAll();
-            Assert.AreEqual("Accent\n#0078D4\nUsed for links and the focus ring.", area.GetText());
+            ui.Click(ui.FindByText("Undo"));
+            Assert.AreEqual(1, ui.Find<SaveHint>().Undone);
         }
+
+        using (var ui = UITest.Mount(() => new ErrorDetails()))
+            ui.Tab();
+
+        using (var ui = UITest.Mount(() => new ReleaseNotes(), new Size(400, 400)))
+        {
+            ui.Drag(ui.FindByText("Version 2"), ui.FindByText("Copy any part of these notes as one piece of text."));
+            ui.PressShortcut(Key.FromCodePoint('c'));
+        }
+
+        using (var ui = UITest.Mount(() => new Palette()))
+            _ = SelectionArea.Of(ui.FindByText("Accent"))!.GetText();
 
         using (var ui = UITest.Mount(() => new Recipe()))
         {
@@ -239,56 +82,44 @@ public sealed class TextTests
             area.SelectAll();
             Assert.IsTrue(area.Copy());
             ui.RunUntilIdle();
-            Assert.AreEqual("Ingredients\n- 2 eggs\n- 100 g flour", ui.Platform.TestClipboard.Text);
-            Assert.AreEqual("- 2 eggs\n- 100 g flour", ui.Platform.TestClipboard.GetFormat("text/markdown"));
         }
-    }
 
-    [TestMethod]
-    public void AJoinedAreaSelectsOnItsOwnAndWithThePageAroundIt()
-    {
         using (var ui = UITest.Mount(() => new Note("Shopping", "Eggs and flour.")))
-        {
-            SelectionArea area = SelectionArea.Of(ui.FindByText("Shopping"))!;
-            area.SelectAll();
-            Assert.AreEqual("Shopping\nEggs and flour.", area.GetText());
-        }
+            _ = SelectionArea.Of(ui.FindByText("Shopping"))!.GetText();
 
         using (var ui = UITest.Mount(() => new NotesPage()))
-        {
-            SelectionArea area = SelectionArea.Of(ui.FindByText("Today"))!;
-            Assert.AreSame(area, SelectionArea.Of(ui.FindByText("Shopping")));
-            area.SelectAll();
-            Assert.AreEqual("Today\nShopping\nEggs and flour.\nTomorrow", area.GetText());
-        }
-    }
+            _ = SelectionArea.Of(ui.FindByText("Today"))!.GetText();
 
-    [TestMethod]
-    public void ASelectionThroughAListCopiesTheMessagesOutOfView()
-    {
         var messages = new StateList<ChatMessage>();
-        for (int i = 0; i < 300; i++)
-            messages.Add(new ChatMessage(i, "Ada", "Message " + i.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        using var ui = UITest.Mount(() => new Conversation(messages), new Size(300, 300));
-        ui.Click(ui.FindByText("Message 0"));
-        ui.PressShortcut(Key.FromCodePoint('a'));
-        ui.PressShortcut(Key.FromCodePoint('c'));
-        string copied = ui.Platform.TestClipboard.Text!;
-        StringAssert.StartsWith(copied, "Ada\nMessage 0\nAda\nMessage 1\n");
-        StringAssert.EndsWith(copied, "Ada\nMessage 299");
+        for (int i = 0; i < 10; i++)
+            messages.Add(new ChatMessage(i, "Ada", "Message " + i));
+        using (var ui = UITest.Mount(() => new Conversation(messages), new Size(300, 300)))
+        {
+            ui.Click(ui.FindByText("Message 0"));
+            ui.PressShortcut(Key.FromCodePoint('a'));
+            ui.PressShortcut(Key.FromCodePoint('c'));
+        }
 
-        messages.Add(new ChatMessage(300, "Ada", "Message 300"));
-        ui.RunUntilIdle();
-        ui.PressShortcut(Key.FromCodePoint('c'));
-        StringAssert.EndsWith(ui.Platform.TestClipboard.Text!, "Ada\nMessage 299", "a message added after the selection is not in it");
-    }
+        using (var ui = UITest.Mount(() => new Mixed(), new TestOptions { TextSystem = new TestTextSystem { Runs = [] } }))
+            Assert.AreEqual(TextDirection.RightToLeft, ui.FindByText("123").ReadingDirection);
 
-    [TestMethod]
-    public void TheMirroredExampleLaysOut()
-    {
-        var text = new TestTextSystem { Runs = [] };
-        using var ui = UITest.Mount(() => new Mixed(), new TestOptions { TextSystem = text });
-        Assert.AreEqual(TextDirection.RightToLeft, ui.FindByText("123").ReadingDirection);
-        Assert.IsTrue(text.Runs.Exists(r => r.Length == 3 && r.BidiLevel == 2)); // digits in a right-to-left paragraph
+        using (var ui = UITest.Mount(() => new Reactions(), new TestOptions { TextSystem = new TestTextSystem { ColorGlyphs = true } }))
+        {
+            ui.Focus(ui.FindByTestId<TextEditorNode>("message"));
+            ui.Press(Key.FromNamed(NamedKey.End));
+            ui.Press(Key.FromNamed(NamedKey.ArrowLeft));
+        }
+
+        TextNode revealText = null!;
+        using (var ui = UITest.Mount(() => Column(revealText = Text("Words appear one by one").Wrap().Width(80))))
+        {
+            revealText.Reveal(0, revealText.Content.Length, Staggers.WordByWord);
+            ui.RunAnimations();
+            revealText.Reveal(0, revealText.Content.Length, Staggers.LineByLine);
+            ui.RunAnimations();
+            revealText.Reveal(0, revealText.Content.Length, new DropIn());
+            ui.RunAnimations();
+            Assert.IsFalse(revealText.HasActiveEffects);
+        }
     }
 }

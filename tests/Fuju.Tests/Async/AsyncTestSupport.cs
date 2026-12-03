@@ -32,8 +32,6 @@ internal sealed class Saver : Component
 
     public int Started { get; private set; }
 
-    public CancellationToken Token { get; private set; }
-
     public StackLayout SaveButton { get; private set; } = null!;
 
     protected override Node Build() =>
@@ -42,7 +40,6 @@ internal sealed class Saver : Component
             SaveButton = Button("Save", async ct =>
             {
                 Started++;
-                Token = ct;
                 await Gate.Task;
                 Saved++;
             }));
@@ -55,11 +52,5 @@ internal static class Wait
     {
         if (!signal.Wait(TimeSpan.FromSeconds(10)))
             throw new TimeoutException("A background step never happened.");
-    }
-
-    public static void For(Task task)
-    {
-        if (!task.Wait(TimeSpan.FromSeconds(10)))
-            throw new TimeoutException("A background task never finished.");
     }
 }

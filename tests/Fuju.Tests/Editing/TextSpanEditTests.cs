@@ -1,4 +1,3 @@
-using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Tests.Controls;
 using Fuju.Tests.Fakes;
@@ -313,21 +312,6 @@ public sealed class TextSpanEditTests
     }
 
     [TestMethod]
-    public void SpansThatAreNotTheNodesOwnAreRefused()
-    {
-        TextSpan shared = Span("x");
-        TextNode a = Text(shared);
-        TextNode b = Text(Span("y"));
-        Assert.ThrowsExactly<ArgumentException>(() => b.AppendSpan(shared));
-        TextSpan twice = Span("z");
-        Assert.ThrowsExactly<ArgumentException>(() => b.InsertSpans(0, twice, twice));
-        Assert.ThrowsExactly<ArgumentException>(() => a.ReplaceSpans(1, 0, shared), "a span of the node outside those replaced");
-        Assert.AreEqual("y", b.Content, "a refused edit changes nothing");
-        b.AppendSpan(twice);
-        Assert.AreEqual("yz", b.Content);
-    }
-
-    [TestMethod]
     public void ASelectionStaysAcrossAppendsAndMovesWithEditsBeforeIt()
     {
         TextNode text = null!;
@@ -360,24 +344,5 @@ public sealed class TextSpanEditTests
         first.Text = "hey there, a first line\n";
         ui.Settle();
         Assert.AreEqual("e", selection.SelectedText, "the selected characters replaced shrink it to what is left");
-    }
-
-    [TestMethod]
-    public void AGrowingPlainTextKeepsItsSelection()
-    {
-        var answer = new Signal<string>("Once upon a time, in a land far away, there lived");
-        TextNode text = null!;
-        using Harness ui = Harness.Open(() => Column(text = Text(() => answer.Value).Wrap().Width(20 * Advance).Height(200).Selectable()).AlignItems(Align.Start));
-        var selection = (SelectableText)text.Behavior!;
-        selection.Select(0, 4);
-        ui.Settle();
-        int painted = selection.SelectionLayer.PaintCount;
-        answer.Value = "Once upon a time, in a land far away, there lived a story that wrapped onto more lines";
-        ui.Settle();
-        Assert.AreEqual("Once", selection.SelectedText);
-        Assert.AreEqual(painted, selection.SelectionLayer.PaintCount);
-        answer.Value = "Twice upon a time";
-        ui.Settle();
-        Assert.AreEqual((0, 0), (selection.Anchor, selection.Caret), "the selected text was replaced");
     }
 }

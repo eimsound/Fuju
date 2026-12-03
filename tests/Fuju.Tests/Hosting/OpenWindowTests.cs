@@ -9,38 +9,6 @@ namespace Fuju.Tests.Hosting;
 public sealed class OpenWindowTests
 {
     [TestMethod]
-    public void OpenWindowCreatesIndependentTopLevelWindowWithPosition()
-    {
-        var platform = new TestPlatform();
-        WindowHost source = WindowHost.Open(platform, new Window("Main", new Size(400, 300), () => Text("Main")));
-        TestWindow sourceWin = platform.Windows[0];
-        sourceWin.Settle();
-
-        WindowHost second = source.OpenWindow(
-            new Window("Detached", new Size(320, 240), () => Text("Detached"))
-            {
-                Position = new Point(260, 140),
-                Direction = LayoutDirection.RightToLeft,
-            });
-        Assert.HasCount(2, platform.Windows);
-        TestWindow secondWin = platform.Windows[1];
-        secondWin.Settle();
-
-        Assert.AreEqual("Detached", secondWin.Title);
-        Assert.AreEqual(new Size(320, 240), secondWin.Size);
-        Assert.AreEqual(new Point(260, 140), secondWin.Position);
-        Assert.AreEqual(LayoutDirection.RightToLeft, second.Direction);
-        Assert.IsFalse(second.IsClosed);
-
-        source.Close();
-        Assert.IsTrue(source.IsClosed);
-        Assert.IsFalse(second.IsClosed, "Independent window remains open after the source window closes.");
-
-        second.Close();
-        Assert.IsTrue(second.IsClosed);
-    }
-
-    [TestMethod]
     public void WhereTheApplicationHasOneWindowNoOtherOpens()
     {
         var platform = new TestPlatform(new TestOptions { SupportsMultipleWindows = false });

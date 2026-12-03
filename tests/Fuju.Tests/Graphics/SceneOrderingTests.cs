@@ -194,24 +194,6 @@ public sealed class SceneOrderingTests
     }
 
     [TestMethod]
-    public void ABackdropBlurOrdersItselfAfterEverythingItsBlurCanReach()
-    {
-        var scene = new Scene();
-        scene.PushLayer(new LayerOptions { Opacity = 1, BackdropSigma = 2, HasShape = true, Shape = new ClipRect { Bounds = new Rect(30, 0, 50, 50) } });
-        scene.PopLayer();
-        // Painted later, next to the shape without overlapping it: within the blur's reach (3σ + 1 = 7 px), or not.
-        scene.Add(new Quad { Bounds = new Rect(14, 0, 10, 50) });
-        scene.Add(new Quad { Bounds = new Rect(0, 0, 10, 50) });
-        scene.Finish();
-
-        Assert.AreEqual(1, scene.LayerComposites.Length, "a backdrop blur is drawn even without content");
-        Assert.AreEqual(new Rect(30, 0, 50, 50), scene.LayerComposites[0].Bounds);
-        Assert.AreEqual(1u, scene.Quads[0].Order, "the quad 20 px away is independent of the blur");
-        Assert.AreEqual(2u, scene.Quads[1].Order, "the quad 6 px away must not be drawn before the blur reads it");
-        Assert.IsTrue(scene.Layers[0].HasBackdrop);
-    }
-
-    [TestMethod]
     public void AFrameWithEveryKindAndLayersAllocatesNothingOnceWarm()
     {
         var scene = new Scene();

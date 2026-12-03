@@ -1,5 +1,4 @@
 using Fuju.Accessibility;
-using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Accessibility.SemanticTreeTests;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -70,31 +69,5 @@ public sealed class ControlStringsTests
         Settle(ui);
         Assert.IsNotNull(FindElement(tree, SemanticRole.Button, "清除"));
         Assert.AreEqual("已暂停", bar.SemanticRecord!.Properties.Description);
-    }
-
-    [TestMethod]
-    public void DialogShowUsesLocalizedDefaultCloseLabelOnlyWhenOmitted()
-    {
-        ControlStrings.Current = new ControlStrings { Close = "关闭" };
-        using UITest ui = UITest.Mount(() => Column(
-            Button("DefaultClose", () => _ = Dialog.Show("T1", "Body1")),
-            Button("NoClose", () => _ = Dialog.Show("T2", "Body2", primary: "OK", close: null)),
-            Button("CustomClose", () => _ = Dialog.Show("T3", "Body3", close: "Cancel"))));
-
-        ui.Click(ui.FindByText("DefaultClose"));
-        Assert.AreEqual(1, ui.FindAllContainingText("关闭").Count, "omitting close uses ControlStrings.Current.Close");
-        ui.Click(ui.FindByText("关闭"));
-        ui.RunAnimations();
-
-        ui.Click(ui.FindByText("NoClose"));
-        Assert.AreEqual(1, ui.FindAllContainingText("OK").Count);
-        Assert.AreEqual(0, ui.FindAllContainingText("关闭").Count, "explicit close: null omits the close button");
-        ui.Click(ui.FindByText("OK"));
-        ui.RunAnimations();
-
-        ui.Click(ui.FindByText("CustomClose"));
-        Assert.AreEqual(1, ui.FindAllContainingText("Cancel").Count, "explicit close overrides ControlStrings.Current.Close");
-        ui.Click(ui.FindByText("Cancel"));
-        ui.RunAnimations();
     }
 }

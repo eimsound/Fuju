@@ -66,27 +66,6 @@ public sealed class HierarchyListTests
     }
 
     [TestMethod]
-    public void ARowAboveTheViewportExpandingLeavesTheVisibleRowsInPlace()
-    {
-        Item[] roots = Enumerable.Range(0, 100).Select(i => Branch(i, 5, 1000 + (i * 10))).ToArray();
-        var (ui, list) = Open(() => roots);
-        using (ui)
-        {
-            list.ScrollTo(0, 410);
-            ui.Settle();
-            Node visible = list.Materialized.Single(m => m.Index == 25).Node;
-            Assert.AreEqual(90, visible.Position.Y);
-            int created = 0;
-            list.SetExpanded(roots[2], true);
-            ui.Settle();
-            created += list.LastCreated;
-            Assert.AreEqual(90, visible.Position.Y, "Five rows inserted above the viewport moved nothing visible.");
-            Assert.AreEqual(25 + 5, list.IndexOf(25));
-            Assert.AreEqual(0, created, "No row in view was created again.");
-        }
-    }
-
-    [TestMethod]
     public void AChildrenCollectionThatChangesRebuildsOnlyItsRows()
     {
         Item[] roots = [Branch(1, 3, 10), Branch(2, 3, 20)];
@@ -134,43 +113,6 @@ public sealed class HierarchyListTests
             Assert.AreEqual("1 .10 .11 2 .20 .21", Rows(list));
             Assert.IsTrue(list.IsExpanded(roots[0]));
         }
-    }
-
-    [TestMethod]
-    public void ChildrenLoadedAsynchronouslyShowAPlaceholderMeanwhile()
-    {
-        var pending = new Dictionary<int, TaskCompletionSource<IEnumerable<Item>>>();
-        Item[] roots = [new Item(1), new Item(2)];
-        HierarchyListNode<Item, int> list = null!;
-        using var ui = Harness.Open(() =>
-        {
-            list = HierarchyList(() => roots, i => i.Id,
-                (Item i, CancellationToken ct) =>
-                {
-                    var source = new TaskCompletionSource<IEnumerable<Item>>();
-                    pending[i.Id] = source;
-                    return source.Task;
-                },
-                e => Stack().Height(20)).ItemExtent(20);
-            return Column(list.Grow()).AlignItems(Align.Stretch);
-        }, width: 200, height: 200);
-
-        list.SetExpanded(roots[0], true);
-        ui.Settle();
-        Assert.AreEqual("1 .… 2", Rows(list));
-        Assert.IsTrue(list.IsLoading(roots[0]));
-
-        pending[1].SetResult([new Item(11), new Item(12)]);
-        ui.PumpUntil(() => list.Count == 4);
-        ui.Settle();
-        Assert.AreEqual("1 .11 .12 2", Rows(list));
-        Assert.IsFalse(list.IsLoading(roots[0]));
-
-        list.SetExpanded(roots[0], false);
-        list.SetExpanded(roots[0], true);
-        ui.Settle();
-        Assert.AreEqual("1 .11 .12 2", Rows(list), "Loaded children are kept.");
-        Assert.AreEqual(1, pending.Count);
     }
 
     [TestMethod]

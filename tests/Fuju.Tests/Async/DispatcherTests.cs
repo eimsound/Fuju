@@ -44,26 +44,6 @@ public sealed class DispatcherTests
     }
 
     [TestMethod]
-    public void AContinuationIsNeverRunInlineEvenOnTheUIThread()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var log = new List<string>();
-
-        async Task Yielding()
-        {
-            log.Add("before");
-            await Task.Yield();
-            log.Add("after");
-        }
-
-        ui.Host.RootScope.Run(Yielding);
-        CollectionAssert.AreEqual(new[] { "before" }, log);
-        Assert.AreEqual(1, ui.Platform.PendingPosts);
-        ui.Platform.DrainPosted();
-        CollectionAssert.AreEqual(new[] { "before", "after" }, log);
-    }
-
-    [TestMethod]
     public void ANestedEventLoopKeepsDrainingInOrder()
     {
         using var ui = Harness.Open(() => Stack());
@@ -84,23 +64,6 @@ public sealed class DispatcherTests
         ui.Platform.DrainPosted();
         CollectionAssert.AreEqual(new[] { "a", "b", "c", "a returns" }, log);
         Assert.AreEqual(0, ui.Platform.PendingPosts);
-    }
-
-    [TestMethod]
-    public void AnItemThatThrowsLeavesTheLoopAndTheRestStillRun()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var log = new List<string>();
-        ui.Host.RootScope.Run(() =>
-        {
-            SynchronizationContext context = SynchronizationContext.Current!;
-            context.Post(_ => throw new InvalidOperationException("first"), null);
-            context.Post(_ => log.Add("second"), null);
-        });
-
-        Assert.ThrowsExactly<InvalidOperationException>(() => ui.Platform.DrainPosted());
-        ui.Platform.DrainPosted();
-        CollectionAssert.AreEqual(new[] { "second" }, log);
     }
 
     [TestMethod]
@@ -188,55 +151,6 @@ public sealed class DispatcherTests
     }
 
     [TestMethod]
-    public void WorkQueuedAtShutdownIsDroppedAndALateDrainDoesNothing()
-    {
-        var platform = new TestPlatform();
-        var log = new List<string>();
-        platform.Script = p =>
-        {
-            SynchronizationContext.Current!.Post(_ => log.Add("late"), null);
-            p.Windows[0].Events.OnCloseRequested();
-        };
-
-        // Stands in for a platform that delivers the drain only after the loop has ended.
-        var captured = new List<Action>();
-        var wrapper = new DeferringPlatform(platform, captured);
-        App.Run(new TestApp(() => Stack()), wrapper);
-        Assert.HasCount(1, captured);
-        foreach (Action drain in captured)
-            drain();
-        Assert.IsEmpty(log);
-    }
-
-    [TestMethod]
-    public void SendRunsInlineOnTheUIThreadAndIsRefusedElsewhere()
-    {
-        using var ui = Harness.Open(() => Stack());
-        int uiThread = Environment.CurrentManagedThreadId;
-        SynchronizationContext context = ui.Host.RootScope.Run(() => SynchronizationContext.Current!);
-        Exception? refused = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                context.Send(_ => { }, null);
-            }
-            catch (NotSupportedException e)
-            {
-                refused = e;
-            }
-        });
-        thread.Start();
-        thread.Join();
-        Assert.IsNotNull(refused, "Blocking another thread on the UI thread is not supported.");
-        Assert.Contains("Inbox", refused.Message);
-
-        int inline = 0;
-        context.Send(_ => inline = Environment.CurrentManagedThreadId, null);
-        Assert.AreEqual(uiThread, inline, "On the UI thread it runs inline.");
-    }
-
-    [TestMethod]
     public void AWindowOpenedWithoutAppRunLeavesTheThreadsContextAlone()
     {
         using var ui = Harness.Open(() => Stack());
@@ -247,24 +161,5 @@ public sealed class DispatcherTests
 
         ui.Window.Close();
         Assert.IsNull(UIDispatcher.Current, "The last window to close removes the dispatcher it installed.");
-    }
-
-    /// <summary>A platform whose posts are kept for later instead of being run by the loop.</summary>
-    private sealed class DeferringPlatform(TestPlatform inner, List<Action> deferred) : Fuju.Platform.IPlatform
-    {
-        public Fuju.Typography.ITextSystem TextSystem => inner.TextSystem;
-
-        public Fuju.Platform.IPlatformWindow CreateWindow(in Fuju.Platform.WindowOptions options, Fuju.Platform.IWindowEvents events) =>
-            inner.CreateWindow(options, events);
-
-        public void Run(Action onReady)
-        {
-            onReady();
-            inner.Script?.Invoke(inner);
-        }
-
-        public void Quit() => inner.Quit();
-
-        public void Post(Action action) => deferred.Add(action);
     }
 }

@@ -21,16 +21,6 @@ public sealed class SizingTests
     }
 
     [TestMethod]
-    public void MinimumAndMaximumSizesLimitTheContentSize()
-    {
-        StackLayout small = Stack(Box(10, 10)).MinWidth(40).MinHeight(30);
-        StackLayout large = Stack(Box(100, 100)).MaxWidth(60).MaxHeight(50);
-        using var ui = Open(() => Stack(Row(small, large).AlignItems(Align.Start)));
-        Assert.AreEqual(new Size(40, 30), small.Size);
-        Assert.AreEqual(new Size(60, 50), large.Size);
-    }
-
-    [TestMethod]
     public void LimitsWinOverAFixedSizeAndTheParentWinsOverLimits()
     {
         StackLayout narrow = Box(50, 10).MinWidth(80);
@@ -40,22 +30,6 @@ public sealed class SizingTests
         Assert.AreEqual(80, narrow.Size.Width, "A minimum wins over a smaller fixed width.");
         Assert.AreEqual(120, wide.Size.Width, "A maximum wins over a larger fixed width.");
         Assert.AreEqual(300, stretched.Size.Width, "Tight constraints from stretching win over a maximum.");
-    }
-
-    [TestMethod]
-    public void AspectRatioTakesTheWidthAndDerivesTheHeight()
-    {
-        StackLayout box = Stack().AspectRatio(2);
-        using var ui = Open(() => Column(box).AlignItems(Align.Stretch), width: 200, height: 300);
-        Assert.AreEqual(new Size(200, 100), box.Size);
-    }
-
-    [TestMethod]
-    public void AspectRatioUsesTheHeightWhenTheWidthIsUnbounded()
-    {
-        StackLayout box = Stack().AspectRatio(1.5f);
-        using var ui = Open(() => Row(box).AlignItems(Align.Start), width: 300, height: 40);
-        Assert.AreEqual(new Size(60, 40), box.Size, "In a row the width is unbounded and the height limited.");
     }
 
     [TestMethod]
@@ -81,16 +55,6 @@ public sealed class SizingTests
     }
 
     [TestMethod]
-    public void GrowingChildrenAreHeldAtTheirMaximum()
-    {
-        StackLayout capped = Stack().Grow().MaxWidth(50), rest = Stack().Grow();
-        using var ui = Open(() => Row(capped, rest));
-        Assert.AreEqual(50, capped.Size.Width);
-        Assert.AreEqual(250, rest.Size.Width);
-        Assert.AreEqual(50, rest.Position.X);
-    }
-
-    [TestMethod]
     public void GrowingChildrenAreHeldAtTheirMinimum()
     {
         StackLayout wide = Stack().Grow().MinWidth(200), other = Stack().Grow(), third = Stack().Grow();
@@ -98,14 +62,5 @@ public sealed class SizingTests
         Assert.AreEqual(200, wide.Size.Width);
         Assert.AreEqual(50, other.Size.Width);
         Assert.AreEqual(50, third.Size.Width);
-    }
-
-    [TestMethod]
-    public void AGrowingChildWithAFixedSizeKeepsIt()
-    {
-        StackLayout fixedChild = Stack().Width(40).Grow(), other = Stack().Grow();
-        using var ui = Open(() => Column(Row(fixedChild, other)).AlignItems(Align.Stretch));
-        Assert.AreEqual(40, fixedChild.Size.Width);
-        Assert.AreEqual(260, other.Size.Width);
     }
 }

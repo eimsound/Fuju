@@ -13,8 +13,6 @@ internal sealed class FakeTextField : Component, ITextInputTarget
 
     public Rect CaretBounds { get; set; } = new(4, 2, 1, 16);
 
-    public string Committed { get; private set; } = "";
-
     public string? Composition { get; private set; }
 
     public List<(TextCommand Command, bool ExtendSelection)> Commands { get; } = [];
@@ -28,7 +26,6 @@ internal sealed class FakeTextField : Component, ITextInputTarget
 
     public void OnTextInput(ReadOnlySpan<char> text)
     {
-        Committed += text.ToString();
         Composition = Composition is null ? null : "";
         Log.Add("text " + text.ToString());
     }

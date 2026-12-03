@@ -5,4 +5,4 @@ Source: http://www.schaik.com/pngsuite/
 Section: repository
 Notice: tests/data/pngsuite/PngSuite.LICENSE
 
-The PNG conformance images in tests/data/pngsuite/ (the files in extra/ are made by tools/images/make-png-extra.sh).
+The PNG conformance images in tests/data/pngsuite/.

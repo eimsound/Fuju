@@ -35,12 +35,6 @@ internal static class ControlTestSupport
         Finish(ui);
     }
 
-    public static void Space(Harness ui)
-    {
-        ui.Window.Press(Fuju.Key.Space);
-        Finish(ui);
-    }
-
     public static void Click(Harness ui, Node node)
     {
         ui.Window.Click(node);
@@ -148,36 +142,5 @@ internal static class ControlTestSupport
         private Batch[] Batches => batches;
 
         private LayerInfo[] Layers => layers;
-    }
-
-    /// <summary>The fill of a node drawn with its background inside or under its border: the largest quad within it.</summary>
-    public static Quad FillOf(Harness ui, Node node)
-    {
-        Point o = Styling.StyleTestSupport.Origin(node);
-        float s = ui.Host.Scale;
-        var bounds = new Rect(MathF.Floor((o.X * s) + 0.5f), MathF.Floor((o.Y * s) + 0.5f), MathF.Floor(((o.X + node.Size.Width) * s) + 0.5f) - MathF.Floor((o.X * s) + 0.5f), MathF.Floor(((o.Y + node.Size.Height) * s) + 0.5f) - MathF.Floor((o.Y * s) + 0.5f));
-        Quad best = default;
-        float area = -1;
-        foreach (Quad quad in ui.Scene.Quads)
-        {
-            Rect b = quad.Bounds;
-            if (b.X >= bounds.X && b.Y >= bounds.Y && b.Right <= bounds.Right && b.Bottom <= bounds.Bottom && quad.Background.A > 0 && b.Width * b.Height > area)
-            {
-                best = quad;
-                area = b.Width * b.Height;
-            }
-        }
-
-        return area >= 0 ? best : throw new AssertFailedException("No fill drawn in the node.");
-    }
-
-    /// <summary>Allocated bytes on this thread while an action runs, after it has run often enough to warm every call site.</summary>
-    public static long Allocations(Action action, int warmups = 3)
-    {
-        for (int i = 0; i < warmups; i++)
-            action();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        action();
-        return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 }

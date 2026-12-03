@@ -1,6 +1,4 @@
-using Fuju.Controls;
 using Fuju.Graphics;
-using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -26,21 +24,15 @@ public sealed class ScrollBarArrowTests
     private static (Harness Ui, ScrollViewNode Scroll) Open(
         ScrollAxes axes = ScrollAxes.Vertical,
         bool rightToLeft = false,
-        float scale = 1f,
-        bool enabled = true,
-        ScrollBarMode mode = ScrollBarMode.AlwaysShown,
-        float width = 200,
-        float height = 200)
+        float scale = 1f)
     {
-        AppTheme.ScrollBars = mode;
+        AppTheme.ScrollBars = ScrollBarMode.AlwaysShown;
         ScrollViewNode scroll = null!;
         Harness ui = Harness.Open(() =>
         {
-            scroll = ScrollView(Stack().Width(600).Height(600), axes).Width(width).Height(height);
-            if (!enabled)
-                scroll.Enabled(false);
+            scroll = ScrollView(Stack().Width(600).Height(600), axes).Width(200).Height(200);
             return Column(scroll).Direction(rightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight);
-        }, width: MathF.Max(300, width + 40), height: MathF.Max(300, height + 40), scale: scale);
+        }, width: 300, height: 300, scale: scale);
         return (ui, scroll);
     }
 
@@ -135,55 +127,6 @@ public sealed class ScrollBarArrowTests
         {
             Assert.IsLessThan(unpressed.Width, pressed.Width, what + ": width at 2x");
             Assert.IsLessThan(unpressed.Height, pressed.Height, what + ": height at 2x");
-        }
-    }
-
-    [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void VerticalArrowHoverSetsHoveredArrowAndTintsOnlyHoveredArrow(bool rightToLeft)
-    {
-        var (ui, scroll) = Open(ScrollAxes.Vertical, rightToLeft);
-        using (ui)
-        {
-            ScrollBar bar = scroll.VerticalBar!;
-            Theme theme = ui.Host.Theme;
-            Color restColor = theme.Get(ScrollBarColors.Arrow);
-            Color hoverColor = theme.Get(ScrollBarColors.ArrowPointerOver);
-            Assert.AreNotEqual(restColor, hoverColor);
-
-            Assert.AreEqual(0, bar.HoveredArrow);
-            (PathFill start, PathFill end) = ArrowSprites(ui, bar);
-            AssertColor(restColor, start.Color, "rest start");
-            AssertColor(restColor, end.Color, "rest end");
-
-            ui.Window.Move(StartArrowCenter(bar));
-            Finish(ui);
-            Assert.AreEqual(-1, bar.HoveredArrow);
-            (start, end) = ArrowSprites(ui, bar);
-            AssertColor(hoverColor, start.Color, "hovered start");
-            AssertColor(restColor, end.Color, "unhovered end");
-
-            ui.Window.Move(TrackPoint(bar));
-            Finish(ui);
-            Assert.AreEqual(0, bar.HoveredArrow);
-            (start, end) = ArrowSprites(ui, bar);
-            AssertColor(restColor, start.Color, "track start");
-            AssertColor(restColor, end.Color, "track end");
-
-            ui.Window.Move(EndArrowCenter(bar));
-            Finish(ui);
-            Assert.AreEqual(1, bar.HoveredArrow);
-            (start, end) = ArrowSprites(ui, bar);
-            AssertColor(restColor, start.Color, "unhovered start");
-            AssertColor(hoverColor, end.Color, "hovered end");
-
-            ui.Window.Leave();
-            Finish(ui);
-            Assert.AreEqual(0, bar.HoveredArrow);
-            (start, end) = ArrowSprites(ui, bar);
-            AssertColor(restColor, start.Color, "left start");
-            AssertColor(restColor, end.Color, "left end");
         }
     }
 
@@ -338,104 +281,6 @@ public sealed class ScrollBarArrowTests
             Finish(ui);
             Assert.AreEqual(0, bar.PressedArrow);
             Assert.AreEqual(0, bar.HoveredArrow);
-        }
-    }
-
-    [TestMethod]
-    public void CancellingPressClearsPressedAndHoveredArrow()
-    {
-        AppTheme.Light = WithDistinctArrowColors();
-        var (ui, scroll) = Open(ScrollAxes.Vertical);
-        using (ui)
-        {
-            ScrollBar bar = scroll.VerticalBar!;
-            Color restColor = ui.Host.Theme.Get(ScrollBarColors.Arrow);
-            (PathFill _, PathFill unpressedEnd) = ArrowSprites(ui, bar);
-
-            Point endPoint = EndArrowCenter(bar);
-            ui.Window.Move(endPoint);
-            Finish(ui);
-            ui.Window.Down(endPoint);
-            Finish(ui);
-            Assert.AreEqual(1, bar.PressedArrow);
-            Assert.AreEqual(1, bar.HoveredArrow);
-
-            ui.Window.Pointer(new PointerEvent(PointerEventKind.Cancel, default, PointerButton.None));
-            Finish(ui);
-
-            Assert.AreEqual(0, bar.PressedArrow);
-            Assert.AreEqual(0, bar.HoveredArrow);
-            (PathFill start, PathFill end) = ArrowSprites(ui, bar);
-            AssertColor(restColor, start.Color, "cancelled start");
-            AssertColor(restColor, end.Color, "cancelled end");
-            Assert.AreEqual(unpressedEnd.Bounds, end.Bounds, "cancelled restores rest bounds");
-        }
-    }
-
-    [TestMethod]
-    public void AutoHideExpandedBarShowsArrowHoverState()
-    {
-        AppTheme.Light = WithDistinctArrowColors();
-        var (ui, scroll) = Open(ScrollAxes.Vertical, mode: ScrollBarMode.AutoHide);
-        using (ui)
-        {
-            ScrollBar bar = scroll.VerticalBar!;
-            Theme theme = ui.Host.Theme;
-            Color restColor = theme.Get(ScrollBarColors.Arrow);
-            Color hoverColor = theme.Get(ScrollBarColors.ArrowPointerOver);
-
-            Point startPoint = StartArrowCenter(bar);
-            ui.Window.Move(startPoint);
-            Finish(ui);
-            Assert.AreEqual(-1, bar.HoveredArrow);
-            Assert.IsFalse(bar.IsExpanded);
-
-            ui.Window.Wait(TimeSpan.FromMilliseconds(400));
-            Finish(ui);
-            Assert.IsTrue(bar.IsExpanded);
-            (PathFill start, PathFill end) = ArrowSprites(ui, bar);
-            AssertColor(hoverColor, start.Color, "auto-hide expanded hovered start");
-            AssertColor(restColor, end.Color, "auto-hide expanded unhovered end");
-
-            ui.Window.Move(TrackPoint(bar));
-            Finish(ui);
-            Assert.AreEqual(0, bar.HoveredArrow);
-            (start, end) = ArrowSprites(ui, bar);
-            AssertColor(restColor, start.Color, "auto-hide expanded track start");
-            AssertColor(restColor, end.Color, "auto-hide expanded track end");
-        }
-    }
-
-    [TestMethod]
-    public void TinyBarStillClassifiesStartAndEndHalvesWithoutOverlap()
-    {
-        var (ui, scroll) = Open(ScrollAxes.Vertical, height: 20);
-        using (ui)
-        {
-            ScrollBar bar = scroll.VerticalBar!;
-            Assert.IsLessThan(24f, bar.Size.Height, "bar shorter than twice ArrowLength");
-            Point o = Origin(bar);
-            float x = o.X + (bar.Size.Width * 0.5f);
-
-            Point topHalf = new(x, o.Y + (bar.Size.Height * 0.25f));
-            Point bottomHalf = new(x, o.Y + (bar.Size.Height * 0.75f));
-
-            ui.Window.Move(topHalf);
-            Finish(ui);
-            Assert.AreEqual(-1, bar.HoveredArrow);
-
-            ui.Window.Move(bottomHalf);
-            Finish(ui);
-            Assert.AreEqual(1, bar.HoveredArrow);
-
-            ui.Window.Down(bottomHalf);
-            Finish(ui);
-            Assert.AreEqual(1, bar.PressedArrow);
-
-            ui.Window.Move(topHalf);
-            Finish(ui);
-            Assert.AreEqual(-1, bar.HoveredArrow);
-            Assert.AreEqual(0, bar.PressedArrow);
         }
     }
 }

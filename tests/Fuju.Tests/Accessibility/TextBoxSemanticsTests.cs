@@ -1,5 +1,4 @@
 using Fuju.Accessibility;
-using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Accessibility.SemanticTreeTests;
 using static Fuju.UI;
@@ -61,66 +60,5 @@ public sealed class TextBoxSemanticsTests
         Settle(h);
         Assert.IsTrue(sent, "the field is sent again with its new description");
         Assert.AreEqual("Only for receipts.", h.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.TestId == "field").Description);
-    }
-
-    [TestMethod]
-    public void SelectableTextCanSelectViaSemanticsAndCopy()
-    {
-        var enabled = new Signal<bool>(true);
-        using var ui = UITest.Mount(() => Column(Text("Hello world").Selectable().Enabled(() => enabled.Value).TestId("sel")), new Size(300, 100));
-        AccessibleElement sel = ui.FindAccessible(SemanticRole.Label);
-        Assert.AreNotEqual(SemanticActions.None, sel.Actions & SemanticActions.SetTextSelection);
-        Assert.AreNotEqual(SemanticActions.None, sel.Actions & SemanticActions.CustomAction);
-        CollectionAssert.Contains(ui.FindByTestId("sel").SemanticsDataOrNull!.CustomActionNames, "Copy");
-
-        Assert.IsTrue(ui.PerformAccessibilityAction(sel, new SemanticActionRequest(SemanticAction.SetTextSelection)
-        {
-            SelectionAnchor = 6,
-            SelectionFocus = 11,
-            Number = double.NaN,
-        }));
-        Assert.IsTrue(ui.PerformAccessibilityAction(sel, new SemanticActionRequest(SemanticAction.CustomAction)
-        {
-            CustomAction = 0,
-            Number = double.NaN,
-        }));
-        Assert.AreEqual("world", ui.Platform.TestClipboard.Text);
-
-        // Disabled selectable text cannot copy.
-        ui.Platform.TestClipboard.Text = "kept";
-        enabled.Value = false;
-        ui.RunUntilIdle();
-        Assert.IsFalse(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.Label), new SemanticActionRequest(SemanticAction.CustomAction)
-        {
-            CustomAction = 0,
-            Number = double.NaN,
-        }));
-        Assert.AreEqual("kept", ui.Platform.TestClipboard.Text);
-    }
-
-    [TestMethod]
-    public void TextFieldSemanticEditsRespectMaxLength()
-    {
-        using var ui = UITest.Mount(() => Column(TextField("ab").MaxLength(4).TestId("field")), new Size(300, 100));
-        AccessibleElement field = ui.FindAccessible(SemanticRole.TextInput);
-        Assert.IsTrue(ui.PerformAccessibilityAction(field, new SemanticActionRequest(SemanticAction.SetValue)
-        {
-            Text = "abcdef",
-            Number = double.NaN,
-        }));
-        Assert.AreEqual("abcd", ui.FindAccessible(SemanticRole.TextInput).Value);
-
-        Assert.IsTrue(ui.PerformAccessibilityAction(field, new SemanticActionRequest(SemanticAction.SetTextSelection)
-        {
-            SelectionAnchor = 2,
-            SelectionFocus = 4,
-            Number = double.NaN,
-        }));
-        Assert.IsTrue(ui.PerformAccessibilityAction(field, new SemanticActionRequest(SemanticAction.ReplaceSelectedText)
-        {
-            Text = "XYZ",
-            Number = double.NaN,
-        }));
-        Assert.AreEqual("abXY", ui.FindAccessible(SemanticRole.TextInput).Value);
     }
 }

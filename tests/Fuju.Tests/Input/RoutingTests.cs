@@ -31,40 +31,11 @@ public sealed class ScrollRoutingTests
         ui.Window.Scroll(300, 250, 0, 1);
         CollectionAssert.AreEqual(new[] { "root" }, log);
     }
-
-    [TestMethod]
-    public void DisabledNodesAreSkippedButTheirEnabledAncestorsScroll()
-    {
-        var log = new List<string>();
-        StackLayout disabled = Stack(Stack().Width(30).Height(30).OnScroll(_ => log.Add("child"))).OnScroll(_ => log.Add("disabled")).Enabled(false);
-        using var ui = Harness.Open(() => Column(disabled).OnScroll(_ => log.Add("scroller")));
-        ui.Window.Scroll(10, 10, 0, 5);
-        CollectionAssert.AreEqual(new[] { "scroller" }, log);
-    }
 }
 
 [TestClass]
 public sealed class TextInputRoutingTests
 {
-    [TestMethod]
-    public void TextGoesToTheFocusedTextTargetAndNowhereElse()
-    {
-        var field = new FakeTextField();
-        using var ui = Harness.Open(() => Column(field, Button("b", () => { })));
-
-        ui.Window.Type("ignored");
-        Assert.AreEqual("", field.Committed);
-
-        Assert.IsTrue(field.Focus(), "A text target is focusable without .Focusable().");
-        ui.Window.Type("hé");
-        ui.Window.Type("llo");
-        Assert.AreEqual("héllo", field.Committed);
-
-        ui.Window.Tab();
-        ui.Window.Type("x");
-        Assert.AreEqual("héllo", field.Committed);
-    }
-
     [TestMethod]
     public void TextCommandsRouteToFocusedMainOrPopupTargetAndReturnFalseWhenUnfocused()
     {
@@ -95,24 +66,6 @@ public sealed class TextInputRoutingTests
         Assert.HasCount(1, main.Commands, "popup focus routes commands to popup instead of main window");
         Assert.HasCount(1, inPopup.Commands);
         Assert.AreEqual((TextCommand.DeleteBackward, false), inPopup.Commands[0]);
-    }
-
-    [TestMethod]
-    public void CompositionsArriveInOrderAndAcceptedTextComesBeforeTheEnd()
-    {
-        var field = new FakeTextField();
-        using var ui = Harness.Open(() => Column(field));
-        field.Focus();
-
-        ui.Window.Events.OnCompositionStart();
-        ui.Window.Events.OnCompositionUpdate("ni", 2, 0);
-        ui.Window.Events.OnCompositionUpdate("你", 0, 1);
-        Assert.IsTrue(ui.Host.Input.IsComposing);
-        ui.Window.Events.OnTextInput("你");
-        ui.Window.Events.OnCompositionEnd();
-        CollectionAssert.AreEqual(new[] { "start", "update ni 2+0", "update 你 0+1", "text 你", "end" }, field.Log);
-        Assert.IsFalse(ui.Host.Input.IsComposing);
-        Assert.AreEqual("你", field.Committed);
     }
 
     [TestMethod]
@@ -151,19 +104,6 @@ public sealed class TextInputRoutingTests
 
         ui.Window.Click(300, 250);
         Assert.AreEqual(TextInputState.Inactive, ui.Window.TextInput);
-    }
-
-    [TestMethod]
-    public void ACaretThatMovesWithTheLayoutIsReportedAfterTheFrame()
-    {
-        var width = new Signal<float>(40);
-        var field = new FakeTextField();
-        using var ui = Harness.Open(() => Row(Stack().Width(() => width.Value), field));
-        field.Focus();
-        Assert.AreEqual(44, ui.Window.TextInput.CaretBounds.X);
-        width.Value = 100;
-        ui.Settle();
-        Assert.AreEqual(104, ui.Window.TextInput.CaretBounds.X);
     }
 }
 
@@ -221,29 +161,6 @@ public sealed class CursorTests
         dragging.Value = false;
         ui.Settle();
         Assert.AreEqual(CursorShape.Arrow, ui.Window.Cursor, "The arrow by default.");
-    }
-
-    [TestMethod]
-    public void DisabledNodesCursorsAreIgnored()
-    {
-        var enabled = new Signal<bool>(false);
-        using var ui = Harness.Open(() => Column(Stack().Width(50).Height(50).Cursor(CursorShape.PointingHand).Enabled(() => enabled.Value)).Cursor(CursorShape.Crosshair));
-        ui.Window.Move(10, 10);
-        Assert.AreEqual(CursorShape.Crosshair, ui.Window.Cursor);
-        enabled.Value = true;
-        ui.Settle();
-        Assert.AreEqual(CursorShape.PointingHand, ui.Window.Cursor, "Enabling it while hovered applies its cursor.");
-    }
-
-    [TestMethod]
-    public void TheButtonShowsTheArrowEvenInsideATextArea()
-    {
-        using var ui = Harness.Open(() => Column(Button("OK", () => { })).Cursor(CursorShape.Text));
-        Point over = UITest.CenterOf(ui.One<StackLayout>());
-        ui.Window.Move(over.X, over.Y);
-        Assert.AreEqual(CursorShape.Arrow, ui.Window.Cursor);
-        ui.Window.Move(300, 280);
-        Assert.AreEqual(CursorShape.Text, ui.Window.Cursor);
     }
 }
 

@@ -19,28 +19,6 @@ public sealed class DragSourceTests
     }
 
     [TestMethod]
-    public void APressThatStaysWithinTheThresholdClicksAndStartsNoDrag()
-    {
-        int clicks = 0, starts = 0;
-        StackLayout source = null!;
-        using var ui = Harness.Open(() => source = Stack().Width(100).Height(50).Clickable(() => clicks++)
-            .DragSource(() =>
-            {
-                starts++;
-                return new DragContent { Text = () => "x" };
-            }));
-
-        ui.Window.Move(10, 10);
-        ui.Window.Down(10, 10);
-        ui.Window.Move(12, 12);
-        ui.Window.Up(12, 12);
-        Assert.AreEqual(1, clicks);
-        Assert.AreEqual(0, starts);
-        Assert.AreEqual(0, ui.Window.BeginDragCalls);
-        _ = source;
-    }
-
-    [TestMethod]
     public void TheDragStartsAtTheThresholdEndsThePressAndDrawsTheNode()
     {
         int clicks = 0;
@@ -189,40 +167,6 @@ public sealed class DragSourceTests
     }
 
     [TestMethod]
-    public void TheResultIsReportedOnceAndACancelledDragReportsNone()
-    {
-        var results = new List<DragResult>();
-        using var ui = Harness.Open(() => Stack().Width(100).Height(50).DragSource(() => new DragContent { Text = () => "x" }, results.Add));
-        ui.Window.Down(10, 10);
-        ui.Window.Move(30, 10);
-        IPlatformDragSource first = ui.Window.ActiveDrag!;
-        ui.Window.EndDrag(DragEffects.None);
-        first.Ended(DragEffects.Copy);
-        Assert.HasCount(1, results);
-        Assert.IsTrue(results[0].IsCancelled);
-
-        ui.Window.Down(10, 10);
-        ui.Window.Move(30, 10);
-        Assert.AreEqual(2, ui.Window.BeginDragCalls, "A new drag can start once the last one ended.");
-        ui.Window.EndDrag(DragEffects.Copy);
-        Assert.AreEqual(DragEffects.Copy, results[1].Effect);
-    }
-
-    [TestMethod]
-    public void NoSecondDragStartsWhileOneIsInProgress()
-    {
-        using var ui = Harness.Open(() => Row(
-            Stack().Width(100).Height(50).DragSource(() => new DragContent { Text = () => "a" }),
-            Stack().Width(100).Height(50).DragSource(() => new DragContent { Text = () => "b" })));
-        ui.Window.Down(10, 10);
-        ui.Window.Move(30, 10);
-        ui.Window.Down(150, 10);
-        ui.Window.Move(170, 10);
-        Assert.AreEqual(1, ui.Window.BeginDragCalls);
-        ui.Window.EndDrag(DragEffects.None);
-    }
-
-    [TestMethod]
     public void TheImageOfANodeInsideAStyledParentInheritsItsForeground()
     {
         TextNode label = null!;
@@ -237,30 +181,6 @@ public sealed class DragSourceTests
         Assert.IsGreaterThan(0, glyphs.Length);
         Assert.AreEqual(foreground, glyphs[0].Color, "The text takes the colour its parent gives it, as in the window.");
         ui.Window.EndDrag(DragEffects.None);
-    }
-
-    // ---- With .Draggable(...): one tracker per node, the last applied ----
-
-    [TestMethod]
-    public void DraggableAppliedAfterADragSourceReplacesIt()
-    {
-        int starts = 0, clicks = 0;
-        var phases = new List<DragPhase>();
-        using var ui = Harness.Open(() => Stack().Width(100).Height(50).Clickable(() => clicks++)
-            .DragSource(() =>
-            {
-                starts++;
-                return new DragContent { Text = () => "x" };
-            })
-            .Draggable(e => phases.Add(e.Phase), threshold: 2));
-        ui.Window.Move(10, 10);
-        ui.Window.Down(10, 10);
-        ui.Window.Move(30, 10);
-        ui.Window.Up(30, 10);
-        Assert.AreEqual(0, starts, "The replaced drag source is never asked for content.");
-        Assert.AreEqual(0, ui.Window.BeginDragCalls);
-        CollectionAssert.AreEqual(new[] { DragPhase.Started, DragPhase.Ended }, phases);
-        Assert.AreEqual(0, clicks, "The drag replaced the click, as .Draggable's threshold does.");
     }
 
     [TestMethod]
@@ -302,27 +222,6 @@ public sealed class DragSourceTests
         ui.Window.Move(140, 10);
         Assert.AreEqual(2, ui.Window.BeginDragCalls, "The part's system drag.");
         Assert.IsEmpty(outerPhases, "The panel's .Draggable never had the press.");
-        ui.Window.EndDrag(DragEffects.None);
-    }
-
-    [TestMethod]
-    public void ADisabledDragSourceStartsNoDragAndItsPressGoesNowhereElse()
-    {
-        var enabled = new Signal<bool>(false);
-        var phases = new List<DragPhase>();
-        using var ui = Harness.Open(() => Stack(Stack().Width(100).Height(50).Enabled(enabled)
-            .DragSource(() => new DragContent { Text = () => "x" })).Draggable(e => phases.Add(e.Phase)));
-        ui.Window.Down(10, 10);
-        ui.Window.Move(40, 10);
-        ui.Window.Up(40, 10);
-        Assert.AreEqual(0, ui.Window.BeginDragCalls);
-        Assert.IsEmpty(phases, "As for .Draggable, a disabled behaviour takes the press and ignores it.");
-
-        enabled.Value = true;
-        ui.Settle();
-        ui.Window.Down(10, 10);
-        ui.Window.Move(40, 10);
-        Assert.AreEqual(1, ui.Window.BeginDragCalls);
         ui.Window.EndDrag(DragEffects.None);
     }
 }

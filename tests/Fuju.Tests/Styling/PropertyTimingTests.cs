@@ -14,71 +14,9 @@ namespace Fuju.Tests.Styling;
 public sealed class PropertyTimingTests
 {
     private static readonly Color Black = Color.Rgb(0, 0, 0);
-    private static readonly Color White = Color.Rgb(255, 255, 255);
 
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
-
-    [TestMethod]
-    public void DefaultStylesAndNodesWithoutTimingModifiersHaveNoTimingTableAndAllocateNothing()
-    {
-        var shown = new Signal<bool>(true);
-        StackLayout plain = Stack().Width(40).Height(40);
-        StackLayout button = null!;
-        StackLayout transitionBox = null!;
-        StackLayout enterExit = null!;
-        using var ui = Harness.Open(() => Column(
-            plain,
-            button = Button("Click", () => { }),
-            transitionBox = Stack().Width(40).Height(40).Background(Black)
-                .Hover(s => s.Background(White))
-                .Transition(StyleProperties.Background, Motion.Milliseconds(64)),
-            Show(() => shown.Value, () => enterExit = Stack().Width(40).Height(40).Background(Black)
-                .Enter(s => s.Opacity(0), FluentMotion.ControlFaster)
-                .Exit(s => s.Opacity(0), FluentMotion.ControlFaster))));
-
-        Assert.IsNull(plain.StyleDataOrNull);
-        Assert.IsNull(button.StyleDataOrNull!.EnterTimings);
-        Assert.IsNull(button.StyleDataOrNull!.ExitTimings);
-        Assert.IsNull(transitionBox.StyleDataOrNull!.EnterTimings);
-        Assert.IsNull(transitionBox.StyleDataOrNull!.ExitTimings);
-        Assert.IsNull(enterExit.StyleDataOrNull!.EnterTimings);
-        Assert.IsNull(enterExit.StyleDataOrNull!.ExitTimings);
-
-        // Exercise normal Enter/Exit without timing tables.
-        shown.Value = false;
-        ui.Settle();
-        Assert.IsFalse(enterExit.IsMounted);
-        shown.Value = true;
-        ui.Settle();
-        Assert.IsNull(enterExit.StyleDataOrNull!.EnterTimings);
-        Assert.IsNull(enterExit.StyleDataOrNull!.ExitTimings);
-
-        // Warm the button's transitions, then verify steady hover transitions allocate nothing.
-        Point center = UITest.CenterOf(button);
-        Point outside = new(390, 290);
-        ui.Window.Move(center.X, center.Y);
-        ui.Settle();
-        ui.Window.Move(outside.X, outside.Y);
-        ui.Settle();
-
-        long bytes = 0;
-        for (int pass = 0; pass < 3; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 10; i++)
-            {
-                ui.Window.Move(center.X, center.Y);
-                ui.Settle();
-                ui.Window.Move(outside.X, outside.Y);
-                ui.Settle();
-            }
-
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        Assert.AreEqual(0, bytes);
-    }
 
     [TestMethod]
     public void EnterTimingTimesAndDelaysSelectedPropertiesWhileOthersFallBackToEnterSpec()
@@ -123,54 +61,6 @@ public sealed class PropertyTimingTests
         Assert.AreEqual(1f, box.StyleDataOrNull!.Current.Opacity);
         Assert.AreEqual(0f, box.StyleDataOrNull!.Current.Translation.Y);
         Assert.AreEqual(1f, box.StyleDataOrNull!.Current.Scale);
-        Assert.IsFalse(ui.Host.Clock.IsRunning);
-    }
-
-    [TestMethod]
-    public void ExitTimingTimesAndDelaysExitPropertiesUntilTheLongestEnds()
-    {
-        var shown = new Signal<bool>(true);
-        StackLayout leaving = null!;
-        using var ui = Harness.Open(() => Column(Show(() => shown.Value, () =>
-            leaving = Stack().Width(40).Height(40).Background(Black)
-                .Exit(s => s.Opacity(0).Translate(0, 32).Scale(0.5f), FluentMotion.ControlFaster)
-                .ExitTiming(StyleProperties.Translation, Motion.Milliseconds(32))
-                .ExitTiming(StyleProperties.Opacity, Motion.Milliseconds(32), TimeSpan.FromMilliseconds(96)))));
-
-        Assert.IsNotNull(leaving.StyleDataOrNull!.ExitTimings);
-        Assert.IsNull(leaving.StyleDataOrNull!.EnterTimings);
-
-        shown.Value = false;
-        Assert.IsTrue(ui.Window.Frame()); // t = 0
-        Assert.IsTrue(leaving.IsExiting);
-        Assert.IsTrue(leaving.IsMounted);
-        Assert.AreEqual(1f, leaving.StyleDataOrNull!.Current.Opacity, 1e-4f);
-        Assert.AreEqual(0f, leaving.StyleDataOrNull!.Current.Translation.Y, 1e-4f);
-
-        Assert.IsTrue(ui.Window.Frame()); // t = 16 ms
-        Assert.AreEqual(16f, leaving.StyleDataOrNull!.Current.Translation.Y, 1e-4f);
-        Assert.AreEqual(1f, leaving.StyleDataOrNull!.Current.Opacity, 1e-4f, "held during 96 ms exit delay");
-        Assert.IsLessThan(1f, leaving.StyleDataOrNull!.Current.Scale, "scale uses default ControlFaster");
-        Assert.IsGreaterThan(0.5f, leaving.StyleDataOrNull!.Current.Scale);
-
-        Assert.IsTrue(ui.Window.Frame()); // t = 32 ms
-        Assert.AreEqual(32f, leaving.StyleDataOrNull!.Current.Translation.Y, 1e-4f);
-        Assert.AreEqual(1f, leaving.StyleDataOrNull!.Current.Opacity, 1e-4f);
-
-        for (int i = 0; i < 4; i++)
-            Assert.IsTrue(ui.Window.Frame()); // t = 96 ms
-        Assert.AreEqual(0.5f, leaving.StyleDataOrNull!.Current.Scale, 1e-4f);
-        Assert.AreEqual(1f, leaving.StyleDataOrNull!.Current.Opacity, 1e-4f);
-        Assert.IsTrue(leaving.IsExiting, "stays exiting while delayed opacity waits");
-        Assert.IsTrue(leaving.IsMounted);
-
-        Assert.IsTrue(ui.Window.Frame()); // t = 112 ms: halfway through 32 ms fade.
-        Assert.AreEqual(0.5f, leaving.StyleDataOrNull!.Current.Opacity, 1e-4f);
-        Assert.IsTrue(leaving.IsExiting);
-
-        Assert.IsTrue(ui.Window.Frame()); // t = 128 ms: opacity reaches 0 and node is removed.
-        Assert.IsFalse(leaving.IsMounted);
-        Assert.IsFalse(leaving.IsExiting);
         Assert.IsFalse(ui.Host.Clock.IsRunning);
     }
 

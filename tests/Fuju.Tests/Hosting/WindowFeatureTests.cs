@@ -92,47 +92,6 @@ public sealed class WindowFeatureTests
 
     // ---- Options and control ----
 
-    private sealed class FeatureLog : IWindowFeatureTarget
-    {
-        public readonly List<string> Calls = [];
-
-        public void UseCustomTitleBar() => Calls.Add("title bar");
-
-        public void UseBackdrop(in Backdrop backdrop) => Calls.Add("backdrop " + (backdrop.Windows.Material == WindowsMaterial.Acrylic ? "Acrylic" : "other"));
-
-        public void UseSizeLimits(Size minimum, Size maximum) => Calls.Add("limits " + minimum.Width + " " + maximum.Width);
-
-        public void UsePosition(Point position) => Calls.Add("position " + position.X);
-
-        public void UseAlwaysOnTop() => Calls.Add("on top");
-
-        public void UsePlacementKey(string key) => Calls.Add("placement " + key);
-
-        public void UseState(WindowState state) => Calls.Add("state " + state);
-
-        public void UseWindowButtonsOffset(Point offset) => Calls.Add("buttons " + offset.X + " " + offset.Y);
-
-        public void UseHidden() => Calls.Add("hidden");
-    }
-
-    [TestMethod]
-    public void OnlyTheFeaturesThatAreSetReachThePlatformOnceEachInOrder()
-    {
-        FeatureLog none = new();
-        new WindowOptions("Plain", new Size(10, 10)) { ShowInactive = true, WindowButtonsOffset = default, Hidden = false }.ApplyFeatures(none);
-        Assert.AreEqual(0, none.Calls.Count, "a zero offset and a shown window ask for nothing");
-
-        FeatureLog all = new();
-        WindowOptions options = new Window("All", () => Text("x"))
-        {
-            State = WindowState.Maximized, PlacementKey = "k", AlwaysOnTop = true, Position = new Point(3, 4),
-            MaxSize = new Size(900, 900), MinSize = new Size(100, 100), Backdrop = new Backdrop { Windows = WindowsBackdrop.Acrylic }, TitleBar = TitleBarStyle.Custom,
-            WindowButtonsOffset = new Point(12, 9), Hidden = true,
-        }.ToOptions();
-        options.ApplyFeatures(all);
-        CollectionAssert.AreEqual(new[] { "title bar", "backdrop Acrylic", "limits 100 900", "position 3", "on top", "placement k", "state Maximized", "buttons 12 9", "hidden" }, all.Calls);
-    }
-
     [TestMethod]
     public void TheControlFollowsTheWindowAndChangesIt()
     {

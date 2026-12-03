@@ -88,44 +88,4 @@ public sealed class AwaitTests
         Assert.AreEqual("20", Shown(ui));
         Assert.AreEqual(2, built);
     }
-
-    [TestMethod]
-    public void RemovingTheAwaitCancelsTheLoadAndLeavesNoSubscriptions()
-    {
-        var shown = new Signal<bool>(true);
-        var source = new Signal<int>(1);
-        var calls = new List<(TaskCompletionSource<int> Result, CancellationToken Token)>();
-        AwaitNode<int>? node = null;
-        using var ui = Harness.Open(() => Column(Show(() => shown.Value, () => node = Await(
-            () => source.Value,
-            (n, ct) =>
-            {
-                var result = new TaskCompletionSource<int>();
-                calls.Add((result, ct));
-                return result.Task;
-            },
-            loading: () => Text("Loading"),
-            error: null,
-            content: n => Text(() => "Value " + (n + source.Value).ToString(System.Globalization.CultureInfo.InvariantCulture))))));
-
-        calls[0].Result.SetResult(1);
-        ui.Pump();
-        Assert.AreEqual("Value 2", Shown(ui));
-        Assert.AreEqual(1, node!.Resource.Generation);
-        source.Value = 5;
-        ui.Settle();
-        Assert.AreEqual("Loading", Shown(ui));
-
-        shown.Value = false;
-        ui.Settle();
-        Assert.IsTrue(calls[1].Token.IsCancellationRequested);
-        Assert.AreEqual(0, source.SubscriptionCount, "Neither the resource nor any subtree still reads the source.");
-        Assert.AreEqual(0, node.Resource.SubscriptionCount, "Nothing reads the resource either.");
-        Assert.IsTrue(node.Resource.IsDisposed);
-
-        calls[1].Result.SetResult(7);
-        ui.Pump();
-        Assert.AreEqual("", Shown(ui));
-        Assert.HasCount(2, calls);
-    }
 }

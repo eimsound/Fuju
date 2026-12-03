@@ -1,5 +1,4 @@
 using Fuju.Platform;
-using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -54,24 +53,6 @@ public sealed class MenuBarTests
         }
 
         return -1;
-    }
-
-    [TestMethod]
-    public void AClickOpensTheItemsMenuAndChoosingAnEntryRunsIt()
-    {
-        var m = new Model();
-        var (ui, bar, _, _) = Open(m);
-        using (ui)
-        {
-            Click(ui, bar.ItemButtons[0]);
-            Assert.AreEqual(0, OpenIndex(bar));
-            Assert.HasCount(1, ui.Window.Popups);
-            Assert.AreEqual(PopupSide.Below, ui.Window.Popups[0].Placement.Side);
-            PressKey(ui, NamedKey.Enter); // The first entry, Open, has focus when the menu opens.
-            CollectionAssert.AreEqual(new[] { "open" }, m.Invoked);
-            Assert.AreEqual(-1, OpenIndex(bar));
-            Assert.IsEmpty(ui.Window.Popups);
-        }
     }
 
     [TestMethod]

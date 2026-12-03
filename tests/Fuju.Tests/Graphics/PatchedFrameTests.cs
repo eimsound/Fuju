@@ -279,7 +279,7 @@ public sealed class PatchedFrameTests
     // ---- Random ----
 
     /// <summary>
-    /// In RandomReplayTests' trees, where layers, faded groups and blurs are everywhere: few frames can be patched,
+    /// Trees where layers, faded groups and blurs are everywhere: few frames can be patched,
     /// and every one must still be the full frame.
     /// </summary>
     [TestMethod]
@@ -289,9 +289,9 @@ public sealed class PatchedFrameTests
 
     private static int RunRandomChanges(int seed, float scale, int steps, bool layered, Dictionary<string, int>? refusals)
     {
-        var patchedWorld = new RandomReplayTests.World(new Random(seed));
-        var fullWorld = new RandomReplayTests.World(new Random(seed));
-        RandomReplayTests.Board patchedRoot = null!, fullRoot = null!;
+        var patchedWorld = new World(new Random(seed));
+        var fullWorld = new World(new Random(seed));
+        Board patchedRoot = null!, fullRoot = null!;
         using Harness patched = Harness.Open(() => patchedRoot = Build(patchedWorld, layered), 320, 240, scale);
         using Harness full = Harness.Open(() => fullRoot = Build(fullWorld, layered), 320, 240, scale);
         full.Host.PatchesFrames = false;
@@ -334,18 +334,18 @@ public sealed class PatchedFrameTests
     }
 
     /// <summary>
-    /// A random tree: RandomReplayTests' (layers everywhere), or one like an application's, larger and with few layers, of
+    /// A random tree: layers everywhere, or one like an application's, larger and with few layers, of
     /// decorated boxes holding boxes and texts.
     /// </summary>
-    private static RandomReplayTests.Board Build(RandomReplayTests.World world, bool layered)
+    private static Board Build(World world, bool layered)
     {
-        var root = new RandomReplayTests.Board(new Size(320, 240));
+        var root = new Board(new Size(320, 240));
         for (int i = 0; i < 12; i++)
             root.Insert(i, layered ? world.Subtree(3) : AppSubtree(world, 3), world.Position(290, 210));
         return root;
     }
 
-    private static Node AppSubtree(RandomReplayTests.World world, int depth)
+    private static Node AppSubtree(World world, int depth)
     {
         Random random = world.Random;
         if (depth <= 0 || random.Next(4) == 0)
@@ -355,7 +355,7 @@ public sealed class PatchedFrameTests
                 : Text(world.Words()).Color(world.Colour());
         }
 
-        var board = new RandomReplayTests.Board(new Size(30 + random.Next(120), 20 + random.Next(90)));
+        var board = new Board(new Size(30 + random.Next(120), 20 + random.Next(90)));
         if (random.Next(4) != 0)
             board.Background(world.Colour());
         if (random.Next(3) == 0)
@@ -375,7 +375,7 @@ public sealed class PatchedFrameTests
     }
 
     /// <summary>A random change: mostly a colour (what patched frames take), now and then any change of the tree.</summary>
-    private static string Mutate(RandomReplayTests.World world, RandomReplayTests.Board root)
+    private static string Mutate(World world, Board root)
     {
         var nodes = new List<Node>();
         Collect(root, nodes);
@@ -388,10 +388,10 @@ public sealed class PatchedFrameTests
                 case TextNode text:
                     text.Color(world.Colour());
                     return "text colour";
-                case RandomReplayTests.Board board when pick == 6:
+                case Board board when pick == 6:
                     board.Border(1 + world.Random.Next(3), world.Colour());
                     return "border";
-                case RandomReplayTests.Board board:
+                case Board board:
                     board.Background(world.Colour());
                     return "background";
                 case StackLayout box:
@@ -415,6 +415,199 @@ public sealed class PatchedFrameTests
             nodes.Add(node);
             foreach (Node child in node.Children)
                 Collect(child, nodes);
+        }
+    }
+
+    /// <summary>Children placed where they are told to be, over one another, and moved up by a scroll offset.</summary>
+    private sealed class Board : Fuju.Layout
+    {
+        private readonly List<Point> _at = [];
+        private float _scroll;
+        private Size _size;
+
+        public Board(Size size) => _size = size;
+
+        public int Count => _at.Count;
+
+        public float ScrollOffset
+        {
+            get => _scroll;
+            set
+            {
+                _scroll = value;
+                InvalidateLayout();
+            }
+        }
+
+        public Size BoardSize
+        {
+            get => _size;
+            set
+            {
+                _size = value;
+                InvalidateLayout();
+            }
+        }
+
+        public void Insert(int index, Node child, Point at)
+        {
+            _at.Insert(index, at);
+            InsertChild(index, child);
+        }
+
+        public void RemoveAt(int index)
+        {
+            _at.RemoveAt(index);
+            RemoveChildAt(index);
+        }
+
+        public void Move(int index, Point at)
+        {
+            _at[index] = at;
+            InvalidateLayout();
+        }
+
+        public Point At(int index) => _at[index];
+
+        protected override Size Arrange(LayoutChildren children, Constraints constraints)
+        {
+            for (int i = 0; i < children.Count; i++)
+            {
+                children[i].Measure(new Constraints(0, float.PositiveInfinity, 0, float.PositiveInfinity));
+                children[i].Place(_at[i].X, _at[i].Y - _scroll);
+            }
+
+            return constraints.Constrain(_size);
+        }
+    }
+
+    private sealed class World(Random random)
+    {
+        public Random Random { get; } = random;
+
+        public Color Colour() => new(Random.NextSingle(), Random.NextSingle(), Random.NextSingle(), Random.Next(3) == 0 ? 1 : 0.3f + 0.6f * Random.NextSingle());
+
+        /// <summary>A position on whole pixels, or now and then on half and odd fractions of one.</summary>
+        public Point Position(float width, float height) => new(Coordinate(width), Coordinate(height));
+
+        private float Coordinate(float extent) => Random.Next(4) switch
+        {
+            0 => MathF.Round(Random.NextSingle() * extent) + 0.5f,
+            1 => Random.NextSingle() * extent,
+            _ => MathF.Round(Random.NextSingle() * extent),
+        };
+
+        public Node Subtree(int depth)
+        {
+            if (depth <= 0 || Random.Next(4) == 0)
+                return Text(Words()).Color(Colour());
+            if (Random.Next(5) == 0)
+            {
+                // A faded group of leaves that overlap nothing: drawn through their own alpha, not a layer.
+                var group = new Board(new Size(200, 24));
+                for (int i = 0; i < 3; i++)
+                    group.Insert(i, Random.Next(2) == 0 ? Text(Words()).Color(Colour()) : Stack().Width(12).Height(12).Background(Colour()), new Point(i * 70, Random.Next(6)));
+                group.Opacity(0.3f + 0.6f * Random.NextSingle());
+                return group;
+            }
+
+            var board = new Board(new Size(30 + Random.Next(120), 20 + Random.Next(90)));
+            Decorate(board);
+            int children = Random.Next(5);
+            for (int i = 0; i < children; i++)
+                board.Insert(i, Subtree(depth - 1), Position(board.BoardSize.Width, board.BoardSize.Height));
+            return board;
+        }
+
+        public string Words() => Random.Next(4) switch
+        {
+            0 => "ab",
+            1 => "Hello",
+            2 => "overlap me",
+            _ => "x",
+        };
+
+        private void Decorate(Board board)
+        {
+            if (Random.Next(4) != 0)
+                board.Background(Colour());
+            if (Random.Next(3) == 0)
+                board.CornerRadius(Random.Next(10));
+            if (Random.Next(4) == 0)
+                board.Border(1 + Random.Next(3), Colour());
+            if (Random.Next(4) == 0)
+                board.Elevation(Random.Next(2) == 0 ? FluentElevation.Card : FluentElevation.Flyout);
+            if (Random.Next(5) == 0)
+                board.Opacity(0.4f + 0.5f * Random.NextSingle());
+            if (Random.Next(4) == 0)
+                board.Clip();
+            if (Random.Next(12) == 0)
+                board.BackdropBlur(2 + Random.Next(4));
+        }
+
+        /// <summary>One random change somewhere in the tree.</summary>
+        public string Mutate(Board root)
+        {
+            var boards = new List<Board>();
+            var nodes = new List<Node>();
+            Collect(root, boards, nodes);
+            Board board = boards[Random.Next(boards.Count)];
+            Node node = nodes[Random.Next(nodes.Count)];
+            switch (Random.Next(13))
+            {
+                case 0:
+                    board.Background(Colour());
+                    return "background";
+                case 1 when board.Count > 0:
+                {
+                    int i = Random.Next(board.Count);
+                    Point p = board.At(i);
+                    board.Move(i, Random.Next(2) == 0 ? new Point(p.X + Random.Next(-8, 9), p.Y + Random.Next(-8, 9)) : Position(board.BoardSize.Width, board.BoardSize.Height));
+                    return "move a child";
+                }
+                case 2 when node != root:
+                    node.Visible(!node.IsVisible);
+                    return "show or hide";
+                case 3:
+                    board.Opacity(board.GroupOpacity < 1 ? 1 : 0.3f + 0.6f * Random.NextSingle());
+                    return "opacity";
+                case 4:
+                    board.ScrollOffset = Random.Next(3) == 0 ? board.ScrollOffset + 0.5f : board.ScrollOffset + Random.Next(-20, 21);
+                    return "scroll";
+                case 5:
+                    board.ClipsContent = !board.ClipsContent;
+                    return "clip";
+                case 6 when nodes.Count < 40:
+                    board.Insert(Random.Next(board.Count + 1), Subtree(2), Position(board.BoardSize.Width, board.BoardSize.Height));
+                    return "add";
+                case 7 when board.Count > 0:
+                    board.RemoveAt(Random.Next(board.Count));
+                    return "remove";
+                case 8:
+                    board.BoardSize = new Size(Math.Max(4, board.BoardSize.Width + Random.Next(-30, 31)), Math.Max(4, board.BoardSize.Height + Random.Next(-30, 31)));
+                    return "resize (clips grow, shrink, vanish)";
+                case 9 when board != root:
+                    board.Scale(Random.Next(3) == 0 ? 1 : 0.75f + 0.5f * Random.NextSingle());
+                    return "paint-time scale";
+                case 10:
+                    board.BackdropBlur(board.BackdropBlurRadius > 0 ? 0 : 3);
+                    return "backdrop blur";
+                case 11:
+                    board.Translate(Random.Next(-6, 7), Random.Next(2) == 0 ? Random.Next(-6, 7) : 0.5f);
+                    return "translate";
+                default:
+                    board.Elevation(Random.Next(2) == 0 ? FluentElevation.Card : FluentElevation.Tooltip);
+                    return "elevation";
+            }
+        }
+
+        private static void Collect(Node node, List<Board> boards, List<Node> nodes)
+        {
+            nodes.Add(node);
+            if (node is Board board)
+                boards.Add(board);
+            foreach (Node child in node.Children)
+                Collect(child, boards, nodes);
         }
     }
 }

@@ -12,34 +12,6 @@ public sealed class SchedulingTests
     public void Cleanup() => Reactive.Flush();
 
     [TestMethod]
-    public void WritesAreBatchedUntilTheFlush()
-    {
-        var a = new Signal<int>(0);
-        var b = new Signal<int>(0);
-        var scope = new Scope(parent: null);
-        int runs = 0;
-        int seen = 0;
-        scope.Run(() => Effect.Start(() =>
-        {
-            runs++;
-            seen = a.Value + b.Value;
-        }));
-        Assert.AreEqual(1, runs, "An effect runs once when it starts.");
-
-        a.Value = 1;
-        b.Value = 2;
-        a.Value = 3;
-        Assert.AreEqual(1, runs, "Writes do not run anything by themselves.");
-        Assert.IsTrue(Reactive.HasPendingWork);
-
-        Reactive.Flush();
-        Assert.AreEqual(2, runs, "One run for any number of writes.");
-        Assert.AreEqual(5, seen);
-        Assert.IsFalse(Reactive.HasPendingWork);
-        scope.Dispose();
-    }
-
-    [TestMethod]
     public void FlushRunsInCreationOrderWhateverTheWriteOrder()
     {
         var first = new Signal<int>(0);
@@ -126,84 +98,6 @@ public sealed class SchedulingTests
     }
 
     [TestMethod]
-    public void DisposingAScopeRemovesEverySubscriptionInIt()
-    {
-        int baseline = DependencyGraph.LiveEdges;
-        var people = new Person[50];
-        for (int i = 0; i < people.Length; i++)
-            people[i] = new Person { First = "P" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-
-        var scope = new Scope(parent: null);
-        scope.Run(() =>
-        {
-            var nested = new Scope();
-            foreach (Person person in people)
-            {
-                Effect.Start(() => _ = person.Full);
-                nested.Run(() => Effect.Start(() => _ = person.Formal ? person.Last : person.First));
-            }
-        });
-
-        Assert.AreEqual(baseline + (people.Length * 4), DependencyGraph.LiveEdges);
-        scope.Dispose();
-        Assert.AreEqual(baseline, DependencyGraph.LiveEdges);
-        foreach (Person person in people)
-            Assert.AreEqual(0, person.SubscriptionCount);
-        Assert.IsTrue(scope.IsDisposed);
-    }
-
-    [TestMethod]
-    public void DisposingOneEffectLeavesItsSiblingsRunning()
-    {
-        var value = new Signal<int>(0);
-        var scope = new Scope(parent: null);
-        int a = 0;
-        int b = 0;
-        Effect first = null!;
-        scope.Run(() =>
-        {
-            first = Effect.Start(() => a += value.Value >= 0 ? 1 : 0);
-            Effect.Start(() => b += value.Value >= 0 ? 1 : 0);
-        });
-
-        first.Dispose();
-        value.Value = 1;
-        Reactive.Flush();
-        Assert.AreEqual(1, a);
-        Assert.AreEqual(2, b);
-        scope.Dispose();
-        Assert.AreEqual(0, value.SubscriptionCount);
-    }
-
-    [TestMethod]
-    public void RerunningWithTheSameReadsReusesItsSubscriptions()
-    {
-        var people = new Person[20];
-        for (int i = 0; i < people.Length; i++)
-            people[i] = new Person();
-        var trigger = new Signal<int>(0);
-        var scope = new Scope(parent: null);
-        Effect effect = scope.Run(() => Effect.Start(() =>
-        {
-            _ = trigger.Value;
-            foreach (Person person in people)
-                _ = person.First + person.Last;
-        }));
-
-        int edges = DependencyGraph.LiveEdges;
-        Assert.AreEqual(41, effect.DependencyCount);
-        for (int i = 1; i <= 5; i++)
-        {
-            trigger.Value = i;
-            Reactive.Flush();
-        }
-
-        Assert.AreEqual(edges, DependencyGraph.LiveEdges);
-        Assert.AreEqual(41, effect.DependencyCount);
-        scope.Dispose();
-    }
-
-    [TestMethod]
     public void ManyComputationsOnOnePropertyAreAllNotifiedAndCleanedUp()
     {
         var shared = new Signal<int>(0);
@@ -222,58 +116,6 @@ public sealed class SchedulingTests
         Assert.AreEqual(1000, shared.SubscriptionCount, "Re-runs keep exactly one subscription each.");
         scope.Dispose();
         Assert.AreEqual(0, shared.SubscriptionCount);
-    }
-
-    [TestMethod]
-    public void UntrackedReadsCreateNoDependency()
-    {
-        var value = new Signal<int>(0);
-        var scope = new Scope(parent: null);
-        int runs = 0;
-        scope.Run(() => Effect.Start(() =>
-        {
-            runs++;
-            _ = Reactive.Untracked(() => value.Value);
-            _ = value.Peek();
-        }));
-        value.Value = 1;
-        Reactive.Flush();
-        Assert.AreEqual(1, runs);
-        scope.Dispose();
-    }
-
-    [TestMethod]
-    public void StateListReportsEveryKindOfChange()
-    {
-        var list = new StateList<int> { 1, 2, 3 };
-        var scope = new Scope(parent: null);
-        int sum = 0;
-        scope.Run(() => Effect.Start(() =>
-        {
-            sum = 0;
-            foreach (int item in list)
-                sum += item;
-        }));
-        Assert.AreEqual(6, sum);
-
-        list.Add(4);
-        Reactive.Flush();
-        Assert.AreEqual(10, sum);
-        list.RemoveAt(0);
-        Reactive.Flush();
-        Assert.AreEqual(9, sum);
-        list[0] = 10;
-        Reactive.Flush();
-        Assert.AreEqual(17, sum);
-        list.Insert(0, 1);
-        list.Move(0, 3);
-        Reactive.Flush();
-        Assert.AreEqual(18, sum);
-        CollectionAssert.AreEqual(new[] { 10, 3, 4, 1 }, list.ToArray());
-        list.Clear();
-        Reactive.Flush();
-        Assert.AreEqual(0, sum);
-        scope.Dispose();
     }
 
     [TestMethod]

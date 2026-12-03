@@ -11,8 +11,6 @@ namespace Fuju.Tests.Controls;
 [TestClass]
 public sealed class SelectionAreaTests
 {
-    private const float Advance = 7;
-
     /// <summary>A window point on the caret position <paramref name="index"/> of a text, on its first line.</summary>
     private static Point At(TextNode text, int index)
     {

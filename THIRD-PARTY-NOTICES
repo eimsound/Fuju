@@ -4741,7 +4741,7 @@ PngSuite 2011
 Licence: LicenseRef-PngSuite
 Source: http://www.schaik.com/pngsuite/
 
-The PNG conformance images in tests/data/pngsuite/ (the files in extra/ are made by tools/images/make-png-extra.sh).
+The PNG conformance images in tests/data/pngsuite/.
 
 PngSuite
 --------
@@ -5318,7 +5318,7 @@ c7fea58d1cfe49634cd92e54fc10a9d871f4b275321a4cd8c09e449122caaeb4  native/include
 c861b59764ece20d5d2e4960723d41defda2a2dc7ec820b755438c20f200ae98  tools/licenses/components/fluent-system-icons.txt
 db1f2bfcc2e9b8be86cfc0d4f0c2d35727c75d26727baedb7217571b1f317bc5  tools/licenses/components/harfrust-capi.txt
 0f0eae9421b987a0507688e47838bc4ae86621eb97d475e10a822a72166e8e94  tools/licenses/components/harfrust-test-font.txt
-585396e822a86508c626a7e225b274aebc24da2b6156a125eb5198fd44f214b7  tools/licenses/components/pngsuite.txt
+ef1e1449e6a286a6d7f9221e6cf10d5022b6d91cc0694c77d8e2cd69f390eef0  tools/licenses/components/pngsuite.txt
 6ce845ee98f5703636d3fe08f077a709cb86719f2fa69bd7b5e1719837904f94  tools/licenses/components/resvg.txt
 9494386b14d983b9f3a56c966a23789478a840a4553c6002c32e3f5074880992  tools/licenses/components/roboto.txt
 5598ef58b28324537a379e593dbb1a029b3bf75e954f2c9ca9d7e87af4a86fe8  tools/licenses/components/rust-std.txt
@@ -5346,4 +5346,4 @@ dcb12279a03746301fe490aaed4b38a403485a925abfce2ccfceb644e104fe71  tools/linux/wa
 cc860987e54f8d85c940e97fa1270c69b6e4ad31fbcf5a7f00107ce1157f5e07  tools/linux/wayland/protocols/wayland.xml
 68753c4a85a28659e3aa1fe0f138329a8bf3dff0b4789f4663a2c7fedbfecf2f  tools/linux/wayland/protocols/xdg-decoration-unstable-v1.xml
 8cd3980d0783e1f55d12901ac51533204af71487cc4dc69ee00bb7096647d9de  tools/linux/wayland/protocols/xdg-shell.xml
-899eb694662cf0bf31159a4d091fa78573e6fcc28bf18424b6bbb3f55316aa5c  (this file above the inputs)
+31681e5f0e28ca1157946c84336bcca9bbdfec711ee05322be5d17defd700886  (this file above the inputs)

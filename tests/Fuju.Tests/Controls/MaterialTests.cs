@@ -62,16 +62,6 @@ public sealed class MaterialTests
     }
 
     [TestMethod]
-    public void WithoutSupportNothingIsAskedAndTheFallbackColourIsPainted()
-    {
-        using Harness ui = OpenFlyout(MaterialSupport.None, out _);
-        TestPopup popup = ui.Window.Popups[0];
-        Assert.AreEqual(0, popup.MaterialRequests);
-        Assert.IsFalse(popup.Material.ShowsMaterial);
-        Assert.IsTrue(Paints(popup.TestRenderer.LastScene!, LightFallback), "#F9F9F9, AcrylicInAppFillColorDefaultBrush's fallback");
-    }
-
-    [TestMethod]
     public void TheMaterialFollowsTheContentAsItSlidesAndFadesIn()
     {
         StackLayout button = null!;

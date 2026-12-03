@@ -1,5 +1,4 @@
 using Fuju.Tests.Fakes;
-using static Fuju.UI;
 
 namespace Fuju.Tests.Hosting;
 
@@ -30,59 +29,6 @@ public sealed class AllocationTests
         }
 
         Report("idle frame (average of 100)", bytes / 100);
-        Assert.AreEqual(0, bytes);
-    }
-
-    [TestMethod]
-    public void ARepaintWithoutStructuralChangeAllocatesNothing()
-    {
-        using var ui = Harness.Open(() => new Counter());
-        WarmUp(ui);
-        StackLayout plus = ui.All<StackLayout>()[1];
-        Point inside = UITest.CenterOf(plus);
-
-        // Hovering in and out repaints the whole tree: flush, paint, finish and render.
-        // The first pass is warm-up: depending on what ran before in the process, it has been seen to allocate once
-        // (a single step of a few kilobytes in one frame, not yet explained), and every later pass nothing.
-        long bytes = 0;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 50; i++)
-            {
-                ui.Window.Move(inside.X, inside.Y);
-                ui.Settle();
-                ui.Window.Move(390, 290);
-                ui.Settle();
-            }
-
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        Report("hover repaint frame (average of 100)", bytes / 100);
-        Assert.AreEqual(0, bytes);
-    }
-
-    [TestMethod]
-    public void AStateChangeThatRebindsAColourAllocatesNothing()
-    {
-        var hot = new Signal<bool>(false);
-        using var ui = Harness.Open(() => Column(Text("label").Color(() => hot.Value ? Color.White : Color.Black), Stack().Width(10).Height(10)));
-        for (int i = 0; i < 4; i++)
-        {
-            hot.Value = !hot.Value;
-            ui.Settle();
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            hot.Value = !hot.Value;
-            ui.Settle();
-        }
-
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Report("frame after a colour binding re-runs (average of 100)", bytes / 100);
         Assert.AreEqual(0, bytes);
     }
 

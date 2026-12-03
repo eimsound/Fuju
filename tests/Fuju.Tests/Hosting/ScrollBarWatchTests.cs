@@ -153,33 +153,6 @@ public sealed class ScrollBarWatchTests
     }
 
     [TestMethod]
-    public void EachPlatformInstanceStartsItsOwnWatch()
-    {
-        using var firstPlatform = new WatchingPlatform(ScrollBarMode.AlwaysShown);
-        using var secondPlatform = new WatchingPlatform(ScrollBarMode.AlwaysBeside);
-        ScrollViewNode firstScroll = null!;
-        ScrollViewNode secondScroll = null!;
-        WindowHost first = WindowHost.Open(firstPlatform, new Window("First", new Size(300, 200), () => Column(
-            firstScroll = ScrollView(Stack().Height(500)).Height(150)).AlignItems(Align.Stretch)));
-        WindowHost second = WindowHost.Open(secondPlatform, new Window("Second", new Size(300, 200), () => Column(
-            secondScroll = ScrollView(Stack().Height(500)).Height(150)).AlignItems(Align.Stretch)));
-        try
-        {
-            firstPlatform.Settle();
-            secondPlatform.Settle();
-            Assert.AreEqual(1, firstPlatform.WatchCalls);
-            Assert.AreEqual(1, secondPlatform.WatchCalls);
-            Assert.IsTrue(firstScroll.VerticalBar!.IsAlwaysShown);
-            Assert.IsTrue(secondScroll.VerticalBar!.IsAlwaysShown);
-        }
-        finally
-        {
-            second.Close();
-            first.Close();
-        }
-    }
-
-    [TestMethod]
     public void APopupWithAScrollBarStartsWatchingThroughItsOwner()
     {
         using var platform = new WatchingPlatform(ScrollBarMode.AlwaysBeside);

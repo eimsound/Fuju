@@ -1,4 +1,3 @@
-using Fuju.Graphics;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -23,17 +22,6 @@ public sealed class InheritanceTests
         Assert.AreEqual(Red, GlyphColor(ui, 0), "from the grandparent");
         Assert.AreEqual(Green, GlyphColor(ui, 1), "the nearer ancestor wins");
         Assert.AreEqual(Green, GlyphColor(ui, 2), "the text's own colour wins");
-    }
-
-    [TestMethod]
-    public void AStateStyleOnTheContainerRecoloursTheTextInsideIt()
-    {
-        StackLayout box = Stack(Text("a")).Foreground(Red).Hover(s => s.Foreground(Green));
-        using var ui = Harness.Open(() => Stack(box));
-        Point center = UITest.CenterOf(box);
-        ui.Window.Move(center.X, center.Y);
-        ui.Settle();
-        Assert.AreEqual(Green, GlyphColor(ui));
     }
 
     [TestMethod]

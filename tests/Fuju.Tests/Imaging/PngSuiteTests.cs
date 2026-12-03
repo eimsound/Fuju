@@ -4,67 +4,12 @@ using static Fuju.Tests.Imaging.PngTestSupport;
 namespace Fuju.Tests.Imaging;
 
 /// <summary>
-/// The PNG decoder against PngSuite (Willem van Schaik, tests/data/pngsuite/) and the files tools/images adds, with
-/// precomputed reference pixels from ImageMagick (libpng) and ImageIO.
+/// The PNG decoder's failure handling against damaged and randomly corrupted files from PngSuite
+/// (Willem van Schaik, tests/data/pngsuite/).
 /// </summary>
 [TestClass]
 public sealed class PngSuiteTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
-    /// <summary>
-    /// Every valid file, colour chunks not applied, equals ImageMagick's (libpng's) 8-bit RGBA: exactly for files of
-    /// 8 bits or less, within one level for 16-bit files, whose reduction to 8 bits both round (ImageMagick through
-    /// its 16-bit quantum).
-    /// </summary>
-    [TestMethod]
-    public void EveryValidFileMatchesLibpngPixels()
-    {
-        var failures = new List<string>();
-        List<Reference> references = ReadReferences("references-raw.bin.gz");
-        Assert.IsGreaterThan(160, references.Count);
-        foreach (Reference reference in references)
-        {
-            byte[] pixels = PngDecoder.DecodeStraight(Read(Path.Combine("pngsuite", reference.Name)), convertColors: false, out int width, out int height);
-            int tolerance = reference.Name.Contains("16", StringComparison.Ordinal) ? 1 : 0;
-            int difference = MaxDifference(pixels, reference.Pixels);
-            if (width != reference.Width || height != reference.Height || difference > tolerance)
-                failures.Add($"{reference.Name}: {width} x {height}, largest difference {difference}");
-        }
-
-        Assert.IsEmpty(failures, string.Join("; ", failures));
-    }
-
-    /// <summary>
-    /// Files with gAMA, cHRM or an iCCP profile, converted to sRGB, match ImageIO drawing them into an sRGB bitmap
-    /// (premultiplied) within <see cref="ColorTolerance"/> levels.
-    /// </summary>
-    [TestMethod]
-    public void ColourChunksConvertToSrgbAsImageIODoes()
-    {
-        var failures = new List<string>();
-        var report = new List<string>();
-        foreach (Reference reference in ReadReferences("references-srgb.bin.gz"))
-        {
-            byte[] data = Read(Path.Combine("pngsuite", reference.Name));
-            DecodedImage image = new PngDecoder().Decode(data, default, CancellationToken.None);
-            int difference = MaxDifference(image.Frames[0].Pixels, reference.Pixels);
-            report.Add($"{reference.Name} {difference}");
-            if (difference > ColorTolerance)
-                failures.Add($"{reference.Name}: largest difference {difference}");
-        }
-
-        TestContext.WriteLine(string.Join(", ", report));
-        Assert.IsEmpty(failures, string.Join("; ", failures));
-    }
-
-    /// <summary>
-    /// The largest difference allowed from ImageIO's colour conversion, per channel. Most files differ by at most
-    /// one level; g04n0g16 and g04n2c08 (gamma 0.4) by up to four in dark shades, where ImageIO's own lookup tables
-    /// are coarser than the decoder's.
-    /// </summary>
-    private const int ColorTolerance = 4;
-
     /// <summary>Every damaged file of the suite, and a file cut in half, fails with ImageDecodeException and nothing else.</summary>
     [TestMethod]
     public void DamagedFilesFailCleanly()

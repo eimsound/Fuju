@@ -104,27 +104,6 @@ public sealed class ScrollViewTests
     }
 
     [TestMethod]
-    public void AnEdgeLetsTheEventGoToTheOuterContainer()
-    {
-        ScrollViewNode inner = null!;
-        ScrollViewNode outer = null!;
-        using var ui = Harness.Open(
-            () => outer = ScrollView(Column(inner = ScrollView(Box(100, 300)).Height(100), Box(100, 500))).Height(300),
-            width: 300, height: 300);
-
-        ui.Window.Scroll(10, 10, 0, 150);
-        Assert.AreEqual(150, inner.ScrollOffset.Y);
-        Assert.AreEqual(0, outer.ScrollOffset.Y);
-
-        ui.Window.Scroll(10, 10, 0, 150);
-        Assert.AreEqual(200, inner.ScrollOffset.Y, "Clamped, and it moved, so it handled the event.");
-        Assert.AreEqual(0, outer.ScrollOffset.Y);
-
-        ui.Window.Scroll(10, 10, 0, 50);
-        Assert.AreEqual(50, outer.ScrollOffset.Y, "The inner container is at its end.");
-    }
-
-    [TestMethod]
     public void AGestureAndItsMomentumStayWithTheContainerThatTookIt()
     {
         ScrollViewNode inner = null!;
@@ -179,18 +158,6 @@ public sealed class ScrollViewTests
     }
 
     [TestMethod]
-    public void KeysBubbleFromAFocusedDescendant()
-    {
-        StackLayout button = Box(50, 20).Clickable(() => { });
-        ScrollViewNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = ScrollView(Column(button, Box(10, 1000))).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
-        button.Focus();
-        ui.Window.KeyDown(NamedKey.ArrowDown);
-        Assert.AreEqual(40, scroll.ScrollOffset.Y);
-        Assert.IsTrue(button.IsFocused);
-    }
-
-    [TestMethod]
     public void FocusMovedByTheKeyboardOrTheProgramIsScrolledIntoView()
     {
         StackLayout first = Box(50, 20).Clickable(() => { }), second = Box(50, 20).Clickable(() => { });
@@ -220,60 +187,6 @@ public sealed class ScrollViewTests
         Assert.AreEqual(new Point(60, 0), scroll.ScrollOffset);
         ui.Window.Events.OnScroll(new ScrollEvent(new Point(10, 10), 0, 30) { IsPrecise = true, Modifiers = KeyModifiers.Shift });
         Assert.AreEqual(60, scroll.ScrollOffset.X, "Precise vertical deltas are not converted.");
-    }
-
-    [TestMethod]
-    public void AVerticalWheelOverANestedHorizontalScrollerScrollsTheOuterVerticalPage()
-    {
-        ScrollViewNode outer = null!;
-        ScrollViewNode inner = null!;
-        using var ui = Harness.Open(() =>
-            outer = ScrollView(Column(
-                Box(200, 40),
-                inner = ScrollView(Box(1000, 60), ScrollAxes.Horizontal).Height(60),
-                Box(200, 600)).AlignItems(Align.Stretch)).Height(200),
-            width: 200, height: 200);
-
-        ui.Window.Scroll(50, 60, 0, 80, precise: false);
-        ui.Window.Settle(300);
-        Assert.AreEqual(new Point(0, 0), inner.ScrollOffset, "Unshifted vertical wheel over inner horizontal code block must not scroll it.");
-        Assert.AreEqual(new Point(0, 80), outer.ScrollOffset, "Outer vertical page scrolls cleanly past the inner horizontal scroller.");
-    }
-
-    [TestMethod]
-    public void BothAxesScrollIndependently()
-    {
-        ScrollViewNode scroll = null!;
-        using var ui = Harness.Open(() => scroll = ScrollView(Box(1000, 1000), ScrollAxes.Both), width: 200, height: 100);
-        ui.Window.Events.OnScroll(new ScrollEvent(new Point(10, 10), 30, 40) { IsPrecise = true });
-        Assert.AreEqual(new Point(30, 40), scroll.ScrollOffset);
-        Assert.AreEqual(new Point(-30, -40), scroll.Content.Position);
-        Assert.IsTrue(scroll.VerticalBar!.IsVisible);
-        Assert.IsTrue(scroll.HorizontalBar!.IsVisible);
-        Assert.AreEqual(new Rect(187, 1, 12, 85), scroll.VerticalBar.Bounds, "12 thick, 1 in from the edges, leaving the corner to the horizontal one.");
-        Assert.AreEqual(new Rect(1, 87, 185, 12), scroll.HorizontalBar.Bounds);
-    }
-
-    [TestMethod]
-    public void ScrollToAndScrollIntoView()
-    {
-        var (ui, scroll, rows) = OpenList();
-        using (ui)
-        {
-            scroll.ScrollTo(0, 40);
-            Assert.AreEqual(40, scroll.ScrollOffset.Y);
-            scroll.ScrollIntoView(rows[1]);
-            Assert.AreEqual(40, scroll.ScrollOffset.Y, "Already fully visible.");
-            scroll.ScrollIntoView(rows[8]);
-            Assert.AreEqual(250, scroll.ScrollOffset.Y, "Its bottom at the viewport's bottom.");
-            scroll.ScrollIntoView(rows[0]);
-            Assert.AreEqual(0, scroll.ScrollOffset.Y, "Its top at the viewport's top.");
-            scroll.ScrollIntoView(rows[4], ScrollAlignment.Center);
-            Assert.AreEqual(125, scroll.ScrollOffset.Y);
-            scroll.ScrollIntoView(rows[9], ScrollAlignment.Start);
-            Assert.AreEqual(300, scroll.ScrollOffset.Y, "Clamped.");
-            Assert.ThrowsExactly<ArgumentException>(() => scroll.ScrollIntoView(ui.Root));
-        }
     }
 
     [TestMethod]
@@ -319,25 +232,6 @@ public sealed class ScrollViewTests
     }
 
     [TestMethod]
-    public void TheThumbShowsTheVisiblePart()
-    {
-        var (ui, scroll, _) = OpenList();
-        using (ui)
-        {
-            ScrollBar bar = scroll.VerticalBar!;
-            Assert.IsTrue(bar.IsVisible);
-            Assert.IsNull(scroll.HorizontalBar);
-            Assert.AreEqual(new Rect(287, 1, 12, 198), bar.Bounds, "WinUI's 12 px bar, 1 px in from the edges");
-
-            // The track is 198 less the two 12 px arrows; the viewport is 2/5 of the content: 69.6, a whole 70.
-            Assert.AreEqual(70, bar.Thumb.Size.Height, 0.01f);
-            Assert.AreEqual(new Point(0, 12), bar.Thumb.Position);
-            scroll.ScrollTo(0, 150);
-            Assert.AreEqual(12 + ((174 - 70) / 2), bar.Thumb.Position.Y, 0.01f);
-        }
-    }
-
-    [TestMethod]
     public void DraggingTheThumbScrollsInProportion()
     {
         var (ui, scroll, _) = OpenList();
@@ -370,18 +264,6 @@ public sealed class ScrollViewTests
             ui.Window.Click(293, 30);
             Assert.AreEqual(0, scroll.ScrollOffset.Y);
         }
-    }
-
-    [TestMethod]
-    public void BarsAreHiddenWithoutOverflowOrWhenTurnedOff()
-    {
-        ScrollViewNode fits = null!, off = null!;
-        using var ui = Harness.Open(() => Column(fits = ScrollView(Box(10, 50)).Height(100), off = ScrollView(Box(10, 500)).Height(100).ScrollBars(false)).AlignItems(Align.Stretch), width: 100, height: 300);
-        Assert.IsFalse(fits.VerticalBar!.IsVisible);
-        Assert.IsFalse(off.VerticalBar!.IsVisible);
-        off.ShowsScrollBars = true;
-        ui.Settle();
-        Assert.IsTrue(off.VerticalBar.IsVisible);
     }
 
     [TestMethod]

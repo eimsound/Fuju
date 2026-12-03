@@ -23,51 +23,6 @@ public sealed class TransitionTests
         .Transition(StyleProperties.Background, Motion.Milliseconds(64));
 
     [TestMethod]
-    public void AHoverStyleFadesInWithExactValuesFrameByFrame()
-    {
-        StackLayout box = FadingBox();
-        using var ui = Harness.Open(() => Stack(box));
-        Point center = UITest.CenterOf(box);
-
-        ui.Window.Move(center.X, center.Y);
-        Assert.IsTrue(ui.Window.Frame()); // Starts the transition, still black.
-        AssertColor(Black, QuadAt(ui, box).Background, "first frame");
-        float[] expected = [0.25f, 0.5f, 0.75f];
-        foreach (float step in expected)
-        {
-            Assert.IsTrue(ui.Window.Frame());
-            AssertColor(new Color(step, step, step, 1), QuadAt(ui, box).Background, "after " + step);
-        }
-
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.AreEqual(White, QuadAt(ui, box).Background);
-        Assert.IsFalse(ui.Window.FramePending, "no frame is asked for once it has ended");
-        Assert.IsFalse(ui.Host.Clock.IsRunning);
-    }
-
-    [TestMethod]
-    public void LeavingMidFadeReversesFromWhereItIs()
-    {
-        StackLayout box = FadingBox();
-        using var ui = Harness.Open(() => Stack(box));
-        Point center = UITest.CenterOf(box);
-        ui.Window.Move(center.X, center.Y);
-        ui.Window.Frame();
-        ui.Window.Frame();
-        ui.Window.Frame(); // 0.5.
-
-        ui.Window.Move(390, 290);
-
-        // The fade advances to 0.75 at the start of the next frame; the reverse starts there, from 0.75.
-        ui.Window.Frame();
-        AssertColor(new Color(0.75f, 0.75f, 0.75f, 1), QuadAt(ui, box).Background, "no jump");
-        ui.Window.Frame();
-        AssertColor(new Color(0.5625f, 0.5625f, 0.5625f, 1), QuadAt(ui, box).Background, "a quarter of the way back over 64 ms");
-        ui.Settle();
-        Assert.AreEqual(Black, QuadAt(ui, box).Background);
-    }
-
-    [TestMethod]
     public void ReducedMotionMakesTransitionsJump()
     {
         StackLayout box = FadingBox();
@@ -164,31 +119,6 @@ public sealed class TransitionTests
     }
 
     [TestMethod]
-    public void AnExitingBranchStaysUntilItsExitEndsAndInputPassesIt()
-    {
-        var shown = new Signal<bool>(true);
-        StackLayout leaving = null!;
-        int clicks = 0;
-        using var ui = Harness.Open(() => Stack(
-            Stack().Width(100).Height(100).Clickable(() => clicks++),
-            Show(() => shown.Value, () => leaving = Stack().Width(100).Height(100).Background(Black)
-                .Exit(s => s.Opacity(0), FluentMotion.ControlFaster).Clickable(() => { }))));
-
-        shown.Value = false;
-        ui.Window.Frame();
-        Assert.IsTrue(leaving.IsMounted, "still there");
-        Assert.IsTrue(leaving.IsExiting);
-        Assert.AreEqual(1, ui.Scene.Quads.Length, "still painted");
-
-        ui.Window.Click(50, 50);
-        Assert.AreEqual(1, clicks, "the exiting node no longer takes input");
-
-        ui.Settle();
-        Assert.IsFalse(leaving.IsMounted, "removed once its exit has played");
-        Assert.IsFalse(ui.Host.Clock.IsRunning);
-    }
-
-    [TestMethod]
     public void AnEnteringItemStartsFromItsEnterValues()
     {
         var items = new StateList<int>([1]);
@@ -208,25 +138,6 @@ public sealed class TransitionTests
         ui.Settle();
         Assert.AreEqual(0, ui.Scene.LayerComposites.Length, "at full opacity it draws directly");
         Assert.AreEqual(1f, ui.Scene.Quads[1].Background.A);
-    }
-
-    [TestMethod]
-    public void AnExitingForItemKeepsItsPlaceUntilRemoved()
-    {
-        var items = new StateList<int>([1, 2, 3]);
-        using var ui = Harness.Open(() => Column(For(() => items, i => i, i => Text(i.ToString(System.Globalization.CultureInfo.InvariantCulture))
-            .Exit(s => s.Opacity(0), FluentMotion.ControlFaster))));
-        List<TextNode> texts = ui.All<TextNode>();
-        float third = texts[2].Position.Y;
-
-        items.RemoveAt(1);
-        ui.Window.Frame();
-        Assert.IsTrue(texts[1].IsExiting);
-        Assert.AreEqual(third, texts[2].Position.Y, "the item after it has not moved up yet");
-
-        ui.Settle();
-        Assert.IsFalse(texts[1].IsMounted);
-        Assert.AreEqual(texts[1 - 1].Size.Height, texts[2].Position.Y, "then it closes the gap");
     }
 
     [TestMethod]

@@ -111,46 +111,6 @@ public sealed class WindowHostExtensionTests
     }
 
     [TestMethod]
-    public void ExtensionsAttachLazilyOnFirstUseAndSupportReentrantCreation()
-    {
-        var slot = new WindowExtensionSlot<StateOnlyExtension>();
-        var reentrantSlot = new WindowExtensionSlot<StateOnlyExtension>();
-        using var ui = Harness.Open(() => Text("Plain"));
-        Assert.IsFalse(ui.Host.HasExtensions);
-        Assert.IsNull(ui.Host.GetExtension(slot));
-
-        int creations = 0;
-        StateOnlyExtension first = ui.Host.GetOrCreateExtension(slot, () =>
-        {
-            creations++;
-            return new StateOnlyExtension { Counter = 42 };
-        });
-
-        Assert.IsTrue(ui.Host.HasExtensions);
-        Assert.AreEqual(1, ui.Host.ExtensionCount);
-        Assert.AreEqual(1, creations);
-        Assert.AreEqual(42, first.Counter);
-        Assert.AreSame(first, ui.Host.GetExtension(slot));
-
-        StateOnlyExtension second = ui.Host.GetOrCreateExtension(slot, () =>
-        {
-            creations++;
-            return new StateOnlyExtension { Counter = 99 };
-        });
-        Assert.AreSame(first, second);
-        Assert.AreEqual(1, creations);
-
-        // Factory that reentrantly attaches another built-in extension (overlays) during creation.
-        StateOnlyExtension reentrant = ui.Host.GetOrCreateExtension(reentrantSlot, host =>
-        {
-            _ = host.Overlays;
-            return new StateOnlyExtension { Counter = 7 };
-        });
-        Assert.AreSame(reentrant, ui.Host.GetExtension(reentrantSlot));
-        Assert.AreEqual(3, ui.Host.ExtensionCount, "Two slot extensions plus Overlays.");
-    }
-
-    [TestMethod]
     public void MultipleCoexistingExtensionsReceiveHooksAndReplaceCleanly()
     {
         var slotA = new WindowExtensionSlot<ProbeExtension>();

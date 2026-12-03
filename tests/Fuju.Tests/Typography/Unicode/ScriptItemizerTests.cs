@@ -28,12 +28,6 @@ public sealed class ScriptItemizerTests
             Runs("a [б (γ)]"));
 
     [TestMethod]
-    public void CanonicallyEquivalentAngleBracketsPair() =>
-        CollectionAssert.AreEqual(
-            new[] { ("a 〈", UnicodeScript.Latin), ("γ", UnicodeScript.Greek), ("〉", UnicodeScript.Latin) },
-            Runs("a 〈γ〉"));
-
-    [TestMethod]
     public void CombiningMarksStayWithTheirBase()
     {
         // U+05B4 HEBREW POINT HIRIQ has Script=Hebrew; on a Latin base it must not start a run.

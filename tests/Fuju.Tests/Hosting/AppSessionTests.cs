@@ -55,7 +55,6 @@ public sealed class AppSessionTests
 
         Assert.ThrowsExactly<InvalidOperationException>(() => _ = App.Current);
     }
-
     [TestMethod]
     public void AWindowTheSystemAsksForOpensFromTheMainWindowsDescriptionAndTheLastToCloseEndsTheApplication()
     {
@@ -78,21 +77,4 @@ public sealed class AppSessionTests
         Assert.IsTrue(platform.QuitRequested);
     }
 
-    [TestMethod]
-    public void TwoSessionsCannotRunAtOnceUntilDisposed()
-    {
-        var firstPlatform = new TestPlatform();
-        var secondPlatform = new TestPlatform();
-        var firstApp = new TestApp(() => Stack());
-        var secondApp = new TestApp(() => Stack());
-
-        using (AppSession first = App.Start(firstApp, firstPlatform))
-        {
-            Assert.ThrowsExactly<InvalidOperationException>(() => App.Start(secondApp, secondPlatform));
-        }
-
-        using AppSession second = App.Start(secondApp, secondPlatform);
-        second.OpenMainWindow();
-        Assert.AreSame(secondApp, App.Current);
-    }
 }

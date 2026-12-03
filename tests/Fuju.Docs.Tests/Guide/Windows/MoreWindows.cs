@@ -37,11 +37,6 @@ public sealed partial class Document : Component
 }
 // endsnippet: can-close
 
-public sealed class WorkspaceApp : App
-{
-    protected override Window MainWindow() => Window("Workspace", () => new Workspace());
-}
-
 // snippet: hide-and-show
 public sealed partial class Inspector : Component
 {

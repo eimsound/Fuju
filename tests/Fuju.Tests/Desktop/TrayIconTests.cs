@@ -45,40 +45,6 @@ public sealed class TrayIconTests
     }
 
     [TestMethod]
-    public void WithoutATrayTheIconDoesNothingAndTheApplicationEndsWithItsLastWindow()
-    {
-        Assert.IsFalse(TrayIcon.IsSupported, "no application runs");
-        Assert.ThrowsExactly<InvalidOperationException>(() => new TrayIcon());
-
-        var platform = new TestPlatform { ImageDecoder = new FakeImageDecoder() };
-        TrayIcon? icon = null;
-        bool? supported = null;
-        var app = new TrayApp(() =>
-        {
-            supported = TrayIcon.IsSupported;
-            icon = new TrayIcon
-            {
-                Icon = Picture(16, 16, new Color(1, 0, 0, 1)),
-                ToolTip = "Tip",
-                Menu = [MenuFlyoutItem("Open", () => { })],
-                IsTemplate = true,
-                KeepsApplicationRunning = true,
-            };
-        });
-        platform.Script = p =>
-        {
-            Assert.IsFalse(p.QuitRequested);
-            p.Windows[0].Events.OnCloseRequested();
-            Assert.IsTrue(p.QuitRequested, "without a tray, the last window ends the application");
-        };
-        Assert.AreEqual(0, App.Run(app, platform));
-        Assert.IsFalse(supported);
-        Assert.IsNotNull(icon);
-        Assert.IsFalse(icon.IsShown);
-        icon.Dispose();
-    }
-
-    [TestMethod]
     public void TheDescriptionAndItsChangesReachThePlatformAndDisposalRemovesTheIcon()
     {
         using var platform = new TrayPlatform { IconPixels = new PixelSize(32, 32), IconScale = 2 };

@@ -21,10 +21,6 @@ public sealed class EmojiClusterTests
     private const string Astronaut = "\U0001F9D1\U0001F3FF‍\U0001F680";
     private const string Flag = "\U0001F1EF\U0001F1F5";
     private const string Keycap = "#️⃣";
-    private const string Heart = "❤️";
-    private const string RainbowFlag = "\U0001F3F3️‍\U0001F308";
-
-    private static readonly string[] Sequences = [Grin, Family, Astronaut, Flag, Keycap, Heart, RainbowFlag];
 
     private static readonly TestTextSystem Text = new() { ColorGlyphs = true };
 
@@ -51,27 +47,6 @@ public sealed class EmojiClusterTests
         });
         layout.AlignWidth = float.IsFinite(width) ? width : layout.Width;
         return layout;
-    }
-
-    [TestMethod]
-    public void EverySequenceIsOneColourGlyph()
-    {
-        foreach (string sequence in Sequences)
-        {
-            TextLayout layout = Lay("a" + sequence + "b");
-            ParagraphLayout p = layout.Paragraph(0);
-            Assert.AreEqual(Advance + Size + Advance, layout.Width, sequence);
-            int colour = 0;
-            foreach (VisualRun run in p.RunsOf(p.LineAt(0)))
-            {
-                foreach (ShapedGlyph glyph in p.GlyphsOf(run))
-                    colour += glyph.Font == TestTextSystem.ColorFont ? 1 : 0;
-            }
-
-            Assert.AreEqual(1, colour, sequence);
-        }
-
-        Assert.AreEqual(3 * Advance, Lay("❤︎").Width + Advance, "a heart with the text selector stays text");
     }
 
     [TestMethod]

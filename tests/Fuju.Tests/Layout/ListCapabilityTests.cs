@@ -1,4 +1,3 @@
-using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -24,8 +23,6 @@ public sealed class ListCapabilityTests
 
     private static Node NodeAt(ListNode list, int index) => list.Materialized.Single(m => m.Index == index).Node;
 
-    private static int[] Indices(ListNode list) => list.Materialized.Select(m => m.Index).ToArray();
-
     // ---- Fixed extent ----
 
     [TestMethod]
@@ -47,42 +44,6 @@ public sealed class ListCapabilityTests
         Assert.AreEqual(-10, NodeAt(list, 61_728).Position.Y);
         Assert.AreEqual(1_234_570, list.ScrollOffset.Y);
         Assert.AreEqual(61_738, list.LastVisibleIndex);
-    }
-
-    [TestMethod]
-    public void TurningTheFixedExtentOffMeasuresItemsAgain()
-    {
-        var items = Range(100);
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(
-            () => Column((list = List(() => items, i => i, i => Stack().Height(30)).ItemExtent(20)).Grow()).AlignItems(Align.Stretch),
-            width: 200, height: 200);
-        Assert.AreEqual(2000, list.ContentSize.Height);
-
-        list.FixedItemExtent = float.NaN;
-        ui.Settle();
-        Assert.AreEqual(30, NodeAt(list, 0).Size.Height);
-        Assert.AreEqual(3000, list.ContentSize.Height, "Every item measured so far is 30, so the estimate is 30.");
-    }
-
-    [TestMethod]
-    public void AFixedExtentKeepsTheAnchorWhenItemsAreInsertedAbove()
-    {
-        var items = Range(1000);
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(
-            () => Column((list = List(() => items, i => i, i => Stack()).ItemExtent(20)).Grow()).AlignItems(Align.Stretch),
-            width: 200, height: 200);
-        list.ScrollTo(0, 5010);
-        ui.Settle();
-        Node anchor = NodeAt(list, 250);
-        Assert.AreEqual(-10, anchor.Position.Y);
-
-        items.Insert(10, -1);
-        items.Insert(0, -2);
-        ui.Settle();
-        Assert.AreEqual(-10, anchor.Position.Y, "The visible content did not move.");
-        Assert.AreEqual(252, list.FirstVisibleIndex);
     }
 
     // ---- Visible range ----

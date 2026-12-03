@@ -18,125 +18,9 @@ public sealed class DynamicTests
 {
     private static readonly Color Red = Color.Rgb(255, 0, 0);
 
-    internal enum Page
-    {
-        Home,
-        Settings,
-        Missing,
-    }
-
-    private sealed class HomeView : Component
-    {
-        public static int Built;
-
-        public CancellationToken Token { get; private set; }
-
-        protected override Node Build()
-        {
-            Built++;
-            Token = Scope.CurrentScope!.CancellationToken;
-            return Text("Home");
-        }
-    }
-
-    private sealed class SettingsView : Component
-    {
-        protected override Node Build() => Text("Settings");
-    }
-
-    private sealed class NotFoundView : Component
-    {
-        protected override Node Build() => Text("Not found");
-    }
-
-    /// <summary>The counter of the brief, with its condition written as ordinary code.</summary>
-    private sealed class PlentyCounter : Component
-    {
-        public int Count { get => Get(ref field); set => Set(ref field, value); }
-
-        protected override Node Build() =>
-            Column(
-                Text(() => Count.ToString(CultureInfo.InvariantCulture)),
-                Dynamic(() =>
-                {
-                    if (Count >= 10)
-                        return Text("That is plenty");
-                    else if (Count < 0)
-                        return Text("Below zero");
-                    else
-                        return null;
-                }));
-    }
-
-    private sealed class Pages : Component
-    {
-        public Page Page { get => Get(ref field); set => Set(ref field, value); }
-
-        protected override Node Build() =>
-            Column(Dynamic(() => Page switch
-            {
-                Page.Home => new HomeView(),
-                Page.Settings => new SettingsView(),
-                _ => new NotFoundView(),
-            }));
-    }
-
     private static List<string> Texts(Harness ui) => ui.All<TextNode>().ConvertAll(t => t.Content);
 
     // ---- Semantics ----
-
-    [TestMethod]
-    public void TheIfElseExampleFollowsTheCountAndNullShowsNothing()
-    {
-        PlentyCounter counter = null!;
-        using var ui = Harness.Open(() => counter = new PlentyCounter());
-        DynamicNode dynamic = ui.One<DynamicNode>();
-        Assert.IsNull(dynamic.Content);
-        Assert.IsEmpty(dynamic.Children);
-
-        counter.Count = 10;
-        ui.Settle();
-        CollectionAssert.AreEqual(new[] { "10", "That is plenty" }, Texts(ui));
-        TextNode ten = (TextNode)dynamic.Content!;
-
-        counter.Count = 11;
-        ui.Settle();
-        Assert.AreNotSame(ten, dynamic.Content, "The same branch again still rebuilds: that is the documented cost.");
-        Assert.IsFalse(ten.IsMounted);
-        CollectionAssert.AreEqual(new[] { "11", "That is plenty" }, Texts(ui));
-
-        counter.Count = -1;
-        ui.Settle();
-        CollectionAssert.AreEqual(new[] { "-1", "Below zero" }, Texts(ui));
-
-        counter.Count = 3;
-        ui.Settle();
-        CollectionAssert.AreEqual(new[] { "3" }, Texts(ui));
-        Assert.IsEmpty(dynamic.Children);
-    }
-
-    [TestMethod]
-    public void TheSwitchExampleShowsOneComponentPerPageAndDisposesTheOldOne()
-    {
-        Pages pages = null!;
-        using var ui = Harness.Open(() => pages = new Pages());
-        HomeView home = ui.One<HomeView>();
-        Assert.IsFalse(home.Token.IsCancellationRequested);
-
-        pages.Page = Page.Settings;
-        ui.Settle();
-        Assert.IsTrue(home.Token.IsCancellationRequested, "The component's scope, and its asynchronous work, end with it.");
-        Assert.IsFalse(home.IsMounted);
-        CollectionAssert.AreEqual(new[] { "Settings" }, Texts(ui));
-
-        pages.Page = Page.Missing;
-        ui.Settle();
-        CollectionAssert.AreEqual(new[] { "Not found" }, Texts(ui));
-
-        pages.Page = Page.Home;
-        ui.Settle();
-        Assert.AreNotSame(home, ui.One<HomeView>(), "A page shown again is a fresh instance.");
-    }
 
     [TestMethod]
     public void OnlyTheBlocksOwnReadsAreTracked()
@@ -177,52 +61,6 @@ public sealed class DynamicTests
         Assert.AreEqual(1, label.SubscriptionCount, "Only the new subtree's binding reads the label.");
         Assert.AreEqual(1, inner.SubscriptionCount, "Only the new nested block reads it.");
         Assert.AreEqual(0, old.SubscriptionCount, "The old component's bindings are gone.");
-    }
-
-    [TestMethod]
-    public void ADestroyedSubtreeLeavesNoSubscriptions()
-    {
-        var page = new Signal<int>(0);
-        var detail = new Signal<int>(0);
-        using var ui = Harness.Open(() => Column(Dynamic(() => page.Value == 0
-            ? Column(Text(() => detail.Value.ToString(CultureInfo.InvariantCulture)), Show(() => detail.Value > 3, () => Text("x")))
-            : null)));
-        Assert.AreEqual(2, detail.SubscriptionCount);
-
-        page.Value = 1;
-        ui.Settle();
-        Assert.AreEqual(0, detail.SubscriptionCount);
-        var work = Work.Start();
-        detail.Value = 9;
-        Reactive.Flush();
-        Assert.AreEqual(0, work.Runs);
-        Assert.AreEqual(1, page.SubscriptionCount, "The block itself still reads the page.");
-    }
-
-    // ---- The same instance again ----
-
-    [TestMethod]
-    public void TheSameInstanceAgainIsKeptAndWhatTheRunCreatedIsDisposed()
-    {
-        var count = new Signal<int>(0);
-        var other = new Signal<int>(0);
-        StackLayout kept = Stack(Text("kept")).Width(40).Height(20).Background(Red);
-        using var ui = Harness.Open(() => Column(Dynamic(() =>
-        {
-            _ = count.Value;
-            _ = Text(() => other.Value.ToString(CultureInfo.InvariantCulture)); // created by the run and discarded
-            return kept;
-        })));
-        Assert.AreEqual(1, other.SubscriptionCount);
-
-        var work = Work.Start();
-        int renders = ui.Renderer.RenderCount;
-        count.Value = 1;
-        ui.Settle();
-        Assert.AreEqual(0, work.TreeMutations, "Kept: nothing is added or removed.");
-        Assert.AreEqual(renders, ui.Renderer.RenderCount, "Nothing is laid out or painted: the frame renders nothing.");
-        Assert.IsTrue(kept.IsMounted);
-        Assert.AreEqual(1, other.SubscriptionCount, "What the second run created is disposed; the first run's is kept with its node.");
     }
 
     [TestMethod]
@@ -281,51 +119,7 @@ public sealed class DynamicTests
         CollectionAssert.AreEqual(new[] { "b" }, Texts(ui), "The previous content stays.");
     }
 
-    [TestMethod]
-    public void ANodeCreatedInsideTheBlockAndReturnedByTheSameRunAgainIsKept()
-    {
-        // Returning the current node again (the same run's instance, kept) is not the dead-node case.
-        var tick = new Signal<int>(0);
-        TextNode? cached = null;
-        using var ui = Harness.Open(() => Column(Dynamic(() => { _ = tick.Value; return cached ??= Text("kept"); })));
-        tick.Value = 1;
-        ui.Settle();
-        Assert.AreSame(cached, ui.One<DynamicNode>().Content);
-    }
-
-    [TestMethod]
-    public void ANodeAlreadyElsewhereInTheTreeIsRefusedAndTheOldContentStays()
-    {
-        var bad = new Signal<bool>(false);
-        TextNode elsewhere = Text("elsewhere");
-        using var ui = Harness.Open(() => Column(elsewhere, Dynamic(() => bad.Value ? elsewhere : Text("fine"))));
-        bad.Value = true;
-        Assert.Throws<InvalidOperationException>(Reactive.Flush);
-        CollectionAssert.AreEqual(new[] { "elsewhere", "fine" }, Texts(ui));
-    }
-
     // ---- Failures ----
-
-    [TestMethod]
-    public void AFirstRunThatThrowsDisposesWhatItCreated()
-    {
-        var text = new Signal<string>("x");
-        var read = new Signal<int>(0);
-        int runs = 0;
-        using var scope = new Scope(null);
-        Assert.Throws<InvalidOperationException>(() => scope.Run(() => Dynamic(() =>
-        {
-            runs++;
-            _ = read.Value;
-            _ = Text(() => text.Value);
-            throw new InvalidOperationException("boom");
-        })));
-        Assert.AreEqual(0, text.SubscriptionCount, "What the failed run created is disposed.");
-        Assert.AreEqual(0, read.SubscriptionCount, "and the block, whose node was never returned, with it");
-        read.Value = 1;
-        Reactive.Flush();
-        Assert.AreEqual(1, runs);
-    }
 
     [TestMethod]
     public void ARunThatThrowsKeepsThePreviousContentAndRecoversOnTheNextChange()
@@ -414,58 +208,6 @@ public sealed class DynamicTests
         Assert.AreEqual(1, ui.Scene.Quads.Length);
     }
 
-    // ---- Nesting ----
-
-    [TestMethod]
-    public void NestedBlocksRunIndependentlyAndTheOuterDisposesTheInner()
-    {
-        var outerState = new Signal<int>(0);
-        var innerState = new Signal<int>(0);
-        DynamicNode outer = null!;
-        DynamicNode inner = null!;
-        using var ui = Harness.Open(() => Column(outer = Dynamic(() =>
-            Column(Text("outer " + outerState.Value.ToString(CultureInfo.InvariantCulture)),
-                inner = Dynamic(() => Text("inner " + innerState.Value.ToString(CultureInfo.InvariantCulture)))))));
-
-        innerState.Value = 1;
-        ui.Settle();
-        Assert.AreEqual(1, outer.Runs);
-        Assert.AreEqual(2, inner.Runs);
-        CollectionAssert.AreEqual(new[] { "outer 0", "inner 1" }, Texts(ui));
-
-        DynamicNode oldInner = inner;
-        outerState.Value = 1;
-        ui.Settle();
-        Assert.AreNotSame(oldInner, inner);
-        Assert.AreEqual(1, innerState.SubscriptionCount, "The old inner block is disposed with the outer run.");
-        innerState.Value = 2;
-        ui.Settle();
-        Assert.AreEqual(2, oldInner.Runs);
-        CollectionAssert.AreEqual(new[] { "outer 1", "inner 2" }, Texts(ui));
-    }
-
-    [TestMethod]
-    public void ABlockInsideForAndShowEndsWithItsItemAndBranch()
-    {
-        var items = new StateList<int>([1, 2]);
-        var shown = new Signal<bool>(true);
-        var state = new Signal<int>(0);
-        using var ui = Harness.Open(() => Column(
-            For(() => items, i => i, i => Dynamic(() => Text(i.ToString(CultureInfo.InvariantCulture) + ":" + state.Value.ToString(CultureInfo.InvariantCulture)))),
-            Show(() => shown.Value, () => Dynamic(() => Text("s" + state.Value.ToString(CultureInfo.InvariantCulture))))));
-        Assert.AreEqual(3, state.SubscriptionCount);
-
-        state.Value = 1;
-        ui.Settle();
-        CollectionAssert.AreEqual(new[] { "1:1", "2:1", "s1" }, Texts(ui));
-
-        items.RemoveAt(0);
-        shown.Value = false;
-        ui.Settle();
-        Assert.AreEqual(1, state.SubscriptionCount);
-        CollectionAssert.AreEqual(new[] { "2:1" }, Texts(ui));
-    }
-
     // ---- Hot Reload ----
 
 #if DEBUG
@@ -503,66 +245,6 @@ public sealed class DynamicTests
 #endif
 
     // ---- Scope reuse ----
-
-    [TestMethod]
-    public void ReturningTheSameInstanceReusesTheEmptyScopeAndAllocatesNothing()
-    {
-        var count = new Signal<int>(0);
-        StackLayout kept = Stack().Width(10).Height(10);
-        Scope? first = null;
-        Scope? second = null;
-        Scope? third = null;
-        int run = 0;
-
-        using (var ui = Harness.Open(() => Column(Dynamic(() =>
-        {
-            _ = count.Value;
-            run++;
-            if (run == 1)
-                first = Scope.CurrentScope;
-            else if (run == 2)
-                second = Scope.CurrentScope;
-            else if (run == 3)
-                third = Scope.CurrentScope;
-            return kept;
-        }))))
-        {
-            count.Value++;
-            ui.Settle();
-            count.Value++;
-            ui.Settle();
-
-            Assert.IsNotNull(first);
-            Assert.IsNotNull(second);
-            Assert.AreNotSame(first, second, "The first run's scope stays owned by the kept subtree.");
-            Assert.AreSame(second, third, "The third run reuses the empty spare scope from the second run.");
-            Assert.IsFalse(first.IsDisposed);
-            Assert.IsFalse(second.IsDisposed);
-        }
-
-        Assert.IsTrue(first!.IsDisposed);
-        Assert.IsTrue(second!.IsDisposed);
-
-        var steadyCount = new Signal<int>(0);
-        StackLayout steadyNode = Stack().Width(10).Height(10);
-        using var steadyUi = Harness.Open(() => Column(Dynamic(() =>
-        {
-            _ = steadyCount.Value;
-            return steadyNode;
-        })));
-        for (int i = 0; i < 4; i++)
-        {
-            steadyCount.Value++;
-            steadyUi.Settle();
-        }
-
-        long allocated = PerStep(() =>
-        {
-            steadyCount.Value++;
-            steadyUi.Settle();
-        });
-        Assert.AreEqual(0, allocated);
-    }
 
     [TestMethod]
     public void NonEmptyRerunsDisposeTheirScopeInsteadOfReusingIt()

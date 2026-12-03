@@ -527,7 +527,7 @@ an `OutlineTransform`) with the non-zero rule into an exact-area coverage mask, 
 system uses it for every glyph; macOS and Windows use their system rasterisers.
 
 - **Method.** Signed-area accumulation as in font-rs and FreeType, in fixed point with y snapped to 1/1024 pixel so
-  each row cancels exactly (the vector and scalar sums are bit-identical, and a test checks it). Accumulation is
+  each row cancels exactly. Accumulation is
   wrong where different winding numbers meet inside one pixel, as with the overlapping contours of variable fonts;
   with `ResolvesOverlaps` (on by default) those pixels are found through monotone chains and computed exactly. Curves
   are flattened to 1/128 pixel (`FlatteningTolerance`).
@@ -535,9 +535,7 @@ system uses it for every glyph; macOS and Windows use their system rasterisers.
   belong to the caller (a filter on the mask, as Linux's `GlyphRendering` does, or a filter on the outline before
   `Begin`).
 - **Limits.** Masks larger than `MaxDimension` (4096) and non-finite or far-off coordinates give an empty result.
-- **Reuse.** One instance per thread; once warm it allocates only the returned mask (`OutlineRasterizerTests`).
-- **Accuracy** is tested against an exact reference rasteriser, within 1 level of 255 for polygons and 2.75 for
-  curves. CFF outlines are tested only with synthetic cubics.
+- **Reuse.** One instance per thread; once warm it allocates only the returned mask.
 
 ## The text stack of each system
 

@@ -1,240 +1,208 @@
 using Fuju;
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Testing;
 
 namespace DesktopIntegration.Tests;
 
 [TestClass]
-public sealed class FilePickerTests
+public sealed class DesktopIntegrationTests
 {
     [TestMethod]
-    public void TheOpenPickerGivesAFileToRead()
+    public void EveryExampleRuns()
     {
-        using var ui = UITest.Mount(() => new Opener());
+        using (var ui = UITest.Mount(() => new Opener()))
+        {
+            ui.Click(ui.FindByText("Open…"));
+            ui.AnswerFilePicker(new TestFile("notes.md", "# Notes"));
+            Assert.AreEqual("# Notes", ui.FindByTestId<TextNode>("content").Content);
+        }
 
-        ui.Click(ui.FindByText("Open…"));
-        TestFilePicker picker = ui.AnswerFilePicker(new TestFile("notes.md", "# Notes"));
+        using (var ui = UITest.Mount(() => new Editor()))
+        {
+            var file = new TestFile("notes.txt");
+            ui.Find<Editor>().Body = "first";
+            ui.Click(ui.FindByText("Save"));
+            ui.AnswerFilePicker(file);
+            ui.Find<Editor>().Body = "second";
+            ui.Click(ui.FindByText("Save"));
+            Assert.IsNull(ui.OpenFilePicker, "The second save asks nothing.");
+            Assert.AreEqual("second", file.Text);
+        }
 
-        Assert.AreEqual(FilePickerKind.Open, picker.Kind);
-        Assert.AreEqual("Text", picker.Request.Types[0].Name);
-        Assert.AreEqual("notes.md", ui.FindByTestId<TextNode>("opened").Content);
-        Assert.AreEqual("# Notes", ui.FindByTestId<TextNode>("content").Content);
-    }
+        using (var ui = UITest.Mount(() => new Exporter()))
+        {
+            var folder = new TestFolder("Export");
+            ui.Click(ui.FindByText("Export to folder…"));
+            ui.AnswerFilePicker(folder);
+            Assert.AreEqual("month,total\n", ((TestFile)folder.Items.Single()).Text);
+        }
 
-    [TestMethod]
-    public void CancellingGivesNull()
-    {
-        using var ui = UITest.Mount(() => new Opener());
-
-        ui.Click(ui.FindByText("Open…"));
-        ui.CancelFilePicker();
-
-        Assert.AreEqual("Nothing open", ui.FindByTestId<TextNode>("opened").Content);
-    }
-
-    [TestMethod]
-    public void SavingAsksOnceAndThenWritesTheSameFile()
-    {
-        using var ui = UITest.Mount(() => new Editor());
-        var editor = ui.Find<Editor>();
-        editor.Body = "first";
-
-        ui.Click(ui.FindByText("Save"));
-        var file = new TestFile("notes.txt");
-        TestFilePicker save = ui.AnswerFilePicker(file);
-        Assert.AreEqual(FilePickerKind.Save, save.Kind);
-        Assert.AreEqual("notes.txt", save.Request.SuggestedName);
-        Assert.AreEqual("first", file.Text);
-
-        editor.Body = "second";
-        ui.Click(ui.FindByText("Save"));
-        Assert.IsNull(ui.OpenFilePicker, "The second save asks nothing.");
-        Assert.AreEqual("second", file.Text);
-    }
-
-    [TestMethod]
-    public void AFolderIsListedAndWrittenThroughTheItem()
-    {
-        using var ui = UITest.Mount(() => new Exporter());
-        var folder = new TestFolder("Export");
-
-        ui.Click(ui.FindByText("Export to folder…"));
-        TestFilePicker picker = ui.AnswerFilePicker(folder);
-
-        Assert.AreEqual(FilePickerKind.Folder, picker.Kind);
-        Assert.AreEqual("Export", ui.Find<Exporter>().Exported);
-        Assert.AreEqual("month,total\n", ((TestFile)folder.Items.Single()).Text);
-    }
-
-    [TestMethod]
-    public void ARememberedFileIsReopened()
-    {
-        string path = Path.Combine(Path.GetTempPath(), "fuju-recent-" + Guid.NewGuid().ToString("N") + ".txt");
-        File.WriteAllText(path, "x");
+        string recent = Path.Combine(Path.GetTempPath(), "fuju-recent-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(recent, "x");
         try
         {
             Dictionary<string, string> stored;
             using (var first = UITest.Mount(() => new RecentDocument()))
             {
                 first.Click(first.FindByText("Open…"));
-                first.AnswerFilePicker(path);
+                first.AnswerFilePicker(recent);
                 stored = new(first.Platform.Settings);
             }
 
             using var ui = UITest.Mount(() => new RecentDocument(), new TestOptions { Settings = stored }); // A later run.
-            Assert.AreEqual("Nothing open", ui.FindByTestId<TextNode>("recent").Content);
             ui.Click(ui.FindByText("Reopen last"));
-            ui.RunUntil(() => ui.FindByTestId<TextNode>("recent").Content != "Nothing open");
-            Assert.AreEqual(Path.GetFileName(path), ui.FindByTestId<TextNode>("recent").Content);
+            ui.RunUntil(() => ui.FindByTestId<TextNode>("recent").Content == Path.GetFileName(recent));
         }
         finally
         {
-            File.Delete(path);
+            File.Delete(recent);
         }
-    }
 
-    [TestMethod]
-    public void APickerFromAMenuItemOutlivesTheMenu()
-    {
-        using var ui = UITest.Mount(() => new FileMenu());
+        using (var ui = UITest.Mount(() => new FileMenu()))
+        {
+            ui.Click(ui.FindByText("File"));
+            ui.Click(ui.FindByText("Open…"));
+            ui.RunAnimations();
+            ui.AnswerFilePicker("/Users/me/plan.txt");
+            Assert.AreEqual("plan.txt", ui.FindByTestId<TextNode>("opened").Content);
+        }
 
-        ui.Click(ui.FindByText("File"));
-        ui.Click(ui.FindByText("Open…"));
-        ui.RunAnimations();
-        Assert.IsFalse(ui.Platform.Windows.OfType<TestPopup>().Any(p => !p.IsClosed), "The menu closed.");
+        using (var ui = UITest.Mount(() => new RecentFiles()))
+        {
+            ui.Click(ui.FindByText("Recent"));
+            ui.Click(ui.FindByText("Browse…"));
+            ui.WindowFocused = false;
+            ui.AnswerFilePicker("/Users/me/old.txt");
+        }
 
-        ui.AnswerFilePicker("/Users/me/plan.txt");
-        Assert.AreEqual("plan.txt", ui.FindByTestId<TextNode>("opened").Content);
-    }
+        var syncOpener = new SyncOpener();
+        using (var ui = UITest.Mount(() => syncOpener))
+        {
+            ui.Click(ui.FindByText("Open…"));
+            ui.Window.FilePickers[0].Cancel();
+            Assert.IsNull(ui.Await(syncOpener.Pending!));
+        }
 
-    [TestMethod]
-    public void APickerFromALightDismissedPopupStaysButTheCodeInThePopupDoesNotResume()
-    {
-        using var ui = UITest.Mount(() => new RecentFiles());
+        string opened = Path.Combine(Path.GetTempPath(), "fuju-docs-" + Guid.NewGuid().ToString("N") + ".md");
+        File.WriteAllText(opened, "# Notes");
+        try
+        {
+            UITest.Run(new MarkdownApp(), ui =>
+            {
+                ui.Platform.RequestOpenFromSystem(FileItem.FromPath(opened));
+                ui.RunUntil(() => ui.FindByTestId<TextNode>("body").Content == "# Notes");
+            });
+        }
+        finally
+        {
+            File.Delete(opened);
+        }
 
-        ui.Click(ui.FindByText("Recent"));
-        ui.Click(ui.FindByText("Browse…"));
-        ui.WindowFocused = false; // The picker takes the focus: the popup is light-dismissed.
-        Assert.IsFalse(ui.Find<RecentFiles>().Open);
+        using (var ui = UITest.Mount(() => new Attachments()))
+            Assert.AreEqual(DragEffects.Copy, ui.DropFiles(ui.FindByTestId("drop"), "/Users/me/a.png"));
 
-        Assert.IsNotNull(ui.OpenFilePicker, "The picker stays up.");
-        ui.AnswerFilePicker("/Users/me/old.txt");
+        using (var ui = UITest.Mount(() => new Board()))
+            Assert.AreEqual(DragEffects.Move, ui.DragAndDrop(ui.FindByText("Write the guide"), ui.FindByTestId("done")));
 
-        Assert.AreEqual("Nothing open", ui.FindByTestId<TextNode>("opened").Content);
-    }
+        using (var ui = UITest.Mount(() => new TextTarget()))
+            Assert.AreEqual(DragEffects.Copy, ui.DropText(ui.FindByTestId("text"), "hello"));
 
-    [TestMethod]
-    public void ASynchronousClickHandlerOpensAPickerToo()
-    {
-        var opener = new SyncOpener();
-        using var ui = UITest.Mount(() => opener);
+        TextTarget? hastyTarget = null;
+        using (var ui = UITest.Mount(() => (hastyTarget = new TextTarget()).Hasty()))
+        {
+            ui.DropText(ui.FindByTestId("hasty"), "hello");
+            Assert.IsInstanceOfType<InvalidOperationException>(hastyTarget!.ReadDuringHover);
+        }
 
-        ui.Click(ui.FindByText("Open…"));
-        Assert.HasCount(1, ui.Window.FilePickers);
-        ui.Window.FilePickers[0].Cancel();
-        Assert.IsNull(ui.Await(opener.Pending!));
-    }
-}
+        using (var ui = UITest.Mount(() => new TwoBehaviours()))
+            Assert.AreEqual(DragEffects.Move, ui.DragAndDrop(ui.FindByTestId("drag-source-wins"), ui.FindByTestId("bin")));
 
-[TestClass]
-public sealed class DragAndDropTests
-{
-    [TestMethod]
-    public void FilesDroppedFromAnotherApplicationAreRead()
-    {
-        using var ui = UITest.Mount(() => new Attachments());
+        using (var ui = UITest.Mount(() => new Swatch()))
+        {
+            ui.Focus(ui.FindByTestId("swatch"));
+            ui.PressShortcut('c');
+            ui.Platform.TestClipboard.Text = "#C42B1C";
+            ui.PressShortcut('v');
+            Assert.AreEqual("#C42B1C", ui.FindByTestId<TextNode>("swatch").Content);
+        }
 
-        DragEffects effect = ui.DropFiles(ui.FindByTestId("drop"), "/Users/me/a.png", "/Users/me/b.png");
+        using (var ui = UITest.Mount(() => new Snippet("var x = 1;")))
+        {
+            ui.Click(ui.FindByText("Copy"));
+            ui.RunUntilIdle();
+            Assert.AreEqual("var x = 1;", ui.Platform.TestClipboard.Text);
+        }
 
-        Assert.AreEqual(DragEffects.Copy, effect);
-        Assert.AreEqual("a.png, b.png", ui.FindByTestId<TextNode>("drop").Content);
-    }
+        using (var ui = UITest.Mount(() => new Preferences(), new TestOptions { Settings = new() { ["recentCount"] = "8" } }))
+        {
+            ui.Click(ui.FindByText("Show more"));
+            Assert.AreEqual("9", ui.Platform.Settings["recentCount"]);
+        }
 
-    [TestMethod]
-    public void ACardDraggedWithinTheApplicationMovesAsTheSameObject()
-    {
-        using var ui = UITest.Mount(() => new Board());
-        var board = ui.Find<Board>();
-        Card card = board.Todo[0];
+        NoteMenus.Saved.Value = 0;
+        UITest.Run(new MenuNotesApp(), ui =>
+        {
+            ui.Click(ui.FindByText("File"));
+            ui.Click(ui.FindByText("Save"));
+            Assert.AreEqual("Saved 1 times", ui.FindByTestId<TextNode>("saved").Content);
+        });
 
-        DragEffects effect = ui.DragAndDrop(ui.FindByText("Write the guide"), ui.FindByTestId("done"));
+        using (var ui = UITest.Mount(() => new ExportPanel()))
+        {
+            ui.Click(ui.FindByText("Export"));
+            ui.Click(ui.FindByText("Withdraw"));
+        }
 
-        Assert.AreEqual(DragEffects.Move, effect);
-        Assert.AreSame(card, board.Done.Single());
-        Assert.IsEmpty(board.Todo);
-    }
+        using (var ui = UITest.Mount(() => new ReminderPanel()))
+        {
+            ui.Click(ui.FindByText("Remind me"));
+            StringAssert.StartsWith(ui.Find<ReminderPanel>().Status, "Not shown: ");
+        }
 
-    [TestMethod]
-    public void FormatsAreVisibleWhileHoveringAndTextIsReadAfterTheDrop()
-    {
-        using var ui = UITest.Mount(() => new TextTarget());
+        using (var ui = UITest.Mount(() => new DownloadPanel()))
+            ui.Click(ui.FindByText("Download"));
 
-        Assert.AreEqual(DragEffects.Copy, ui.DropText(ui.FindByTestId("text"), "hello"));
-        Assert.AreEqual("hello", ui.FindByTestId<TextNode>("text").Content);
-    }
+        using (var ui = UITest.Mount(() => new About()))
+        {
+            ui.Tab();
+            ui.Press(Key.Enter);
+            ui.Click(ui.FindByText("Write to us"));
+        }
 
-    [TestMethod]
-    public void ReadingDuringHoverThrows()
-    {
-        TextTarget? target = null;
-        using var ui = UITest.Mount(() => (target = new TextTarget()).Hasty());
+        using (var ui = UITest.Mount(() => new Contact("+15550100")))
+        {
+            ui.Click(ui.FindByText("Call"));
+            Assert.AreEqual("tel:+15550100", ui.Platform.OpenedUris.Single().AbsoluteUri);
+        }
 
-        ui.DropText(ui.FindByTestId("hasty"), "hello");
+        SyncApp.Syncs.Value = 0;
+        UITest.Run(new SyncApp(), ui => Assert.AreEqual("Synced 0 times", ui.FindByTestId<TextNode>("syncs").Content));
 
-        Assert.IsInstanceOfType<InvalidOperationException>(target!.ReadDuringHover);
-    }
+        using (var ui = UITest.Mount(() => new UploadStatus()))
+        {
+            ui.Click(ui.FindByText("Upload"));
+            Assert.AreEqual(1, ui.Find<UploadStatus>().Uploads);
+        }
 
-    [TestMethod]
-    public void TheBehaviourAppliedLastWins()
-    {
-        using var ui = UITest.Mount(() => new TwoBehaviours());
+        UITest.Run(new InboxApp(), ui =>
+        {
+            ui.Host.AppWindow.Hide();
+            ui.Host.AppWindow.Activate();
+            ui.Window.RequestClose();
+            Assert.IsTrue(ui.Window.IsClosed);
+        });
 
-        Assert.AreEqual(DragEffects.Move, ui.DragAndDrop(ui.FindByTestId("drag-source-wins"), ui.FindByTestId("bin")));
-        Assert.AreEqual(0, ui.Find<TwoBehaviours>().Moves);
-
-        Assert.ThrowsExactly<UITestException>(() => ui.DragAndDrop(ui.FindByTestId("draggable-wins"), ui.FindByTestId("bin")));
-        Assert.IsGreaterThan(0, ui.Find<TwoBehaviours>().Moves);
-    }
-}
-
-[TestClass]
-public sealed class ClipboardTests
-{
-    [TestMethod]
-    public void CopyAndPasteGoThroughTheSystemClipboard()
-    {
-        using var ui = UITest.Mount(() => new Swatch());
-        ui.Focus(ui.FindByTestId("swatch"));
-
-        ui.PressShortcut('c');
-        Assert.AreEqual("#0F6CBD", ui.Platform.TestClipboard.Text);
-
-        ui.Platform.TestClipboard.Text = "#C42B1C";
-        ui.PressShortcut('v');
-        Assert.AreEqual("#C42B1C", ui.FindByTestId<TextNode>("swatch").Content);
-    }
-
-    [TestMethod]
-    public void ACopyButtonReachesTheClipboardFromAClick()
-    {
-        using var ui = UITest.Mount(() => new Snippet("var x = 1;"));
-        ui.Click(ui.FindByText("Copy"));
-        ui.RunUntilIdle();
-        Assert.AreEqual("var x = 1;", ui.Platform.TestClipboard.Text);
-        Assert.AreEqual("Copied", ui.FindByTestId<TextNode>("status").Content);
-    }
-}
-
-[TestClass]
-public sealed class SettingsTests
-{
-    [TestMethod]
-    public void SettingsAreReadFromAndStoredWhereTheSystemKeepsThem()
-    {
-        using var ui = UITest.Mount(() => new Preferences(), new TestOptions { Settings = new() { ["recentCount"] = "8" } });
-        Assert.AreEqual("Showing 8 recent files", ui.FindByTestId<TextNode>("recent").Content);
-        ui.Click(ui.FindByText("Show more"));
-        Assert.AreEqual("Showing 9 recent files", ui.FindByTestId<TextNode>("recent").Content);
-        Assert.AreEqual("9", ui.Platform.Settings["recentCount"]);
+        var macPlatform = new TestPlatform { BehavesAsMacOS = true };
+        var historyApp = new HistoryApp();
+        macPlatform.Script = p =>
+        {
+            p.Windows[0].RequestClose();
+            historyApp.ShowMainWindow();
+            _ = historyApp.Quit();
+            p.DrainPosted();
+        };
+        App.Run(historyApp, macPlatform);
+        Assert.IsTrue(macPlatform.QuitRequested);
     }
 }

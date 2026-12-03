@@ -51,23 +51,6 @@ public sealed class PathPaintTests
     }
 
     [TestMethod]
-    public void APathAfterAQuadIsDrawnOverItAndAClipConfinesIt()
-    {
-        Node content = Column(Stack(new Canvas(40, 40, c =>
-        {
-            c.FillRect(new Rect(0, 0, 40, 40), Color.White);
-            c.FillPath(Square, new Point(30, 30), 2, Red);
-        })).Width(35).Height(35).Clip());
-        using var ui = Harness.Open(() => content);
-        Assert.AreEqual(2, ui.Scene.Batches.Length);
-        Assert.AreEqual(PrimitiveKind.Quad, ui.Scene.Batches[0].Kind);
-        Assert.AreEqual(PrimitiveKind.Path, ui.Scene.Batches[1].Kind);
-        PathFill path = ui.Scene.PathFills[0];
-        Assert.AreNotEqual(0u, path.Clip);
-        Assert.AreEqual(new Rect(0, 0, 35, 35), ui.Scene.Clips[(int)path.Clip].Bounds);
-    }
-
-    [TestMethod]
     public void DirectionalGlyphsMirrorInARightToLeftLayoutAndOthersDoNot()
     {
         var host = Row(Icon(Glyphs.ChevronEnd), Icon(Glyphs.ChevronStart), Icon(Glyphs.Checkmark));

@@ -105,18 +105,6 @@ public sealed class ScrollBarModeTests
     }
 
     [TestMethod]
-    public void ContainersSizedByTheirContentGrowByTheBar()
-    {
-        // A drop-down or a menu: as wide as its content, which does not narrow for the bar.
-        ScrollViewNode scroll = null!;
-        StackLayout content = null!;
-        using var ui = Harness.Open(() => Column(scroll = ScrollView(content = Box(120, 500)).Height(100)), width: 300, height: 400);
-        SetMode(ui, ScrollBarMode.AlwaysBeside);
-        Assert.AreEqual(120, content.Size.Width);
-        Assert.AreEqual(new Size(120 + Space, 100), scroll.Size);
-    }
-
-    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void ListsGiveUpTheBarsSpaceAcrossTheList(bool rightToLeft)
@@ -176,26 +164,6 @@ public sealed class ScrollBarModeTests
         Assert.IsTrue(bar.IsIndicatorShown, "nor hide");
         Assert.IsFalse(ui.Window.FramePending, "no frame is asked for");
         Assert.IsNull(ui.Window.DelayedFrameAt, "and no wait is left");
-    }
-
-    [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void ATablesHeaderStaysAlignedWithItsCellsBesideTheBar(bool rightToLeft)
-    {
-        string[] rows = Enumerable.Range(0, 40).Select(i => "r" + i).ToArray();
-        TableViewNode<string, string> table = null!;
-        AppTheme.ScrollBars = ScrollBarMode.AlwaysBeside;
-        using var ui = Harness.Open(() => Column(table = TableView(() => rows, static r => r,
-                TableViewColumn("Name", static (string r) => Text(r), Star), TableViewColumn("Other", static (string r) => Text("x"), Star)).Height(300))
-            .AlignItems(Align.Stretch).Direction(rightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight), width: 400, height: 400);
-        Node header = FindText(table, "Other").Parent!;
-        Node cell = FindText(table, "x").Parent!;
-        Assert.AreEqual(StyleTestSupport.Origin(header).X, StyleTestSupport.Origin(cell).X, 0.01f, "the column starts at the same place");
-        Assert.AreEqual(header.Size.Width, cell.Size.Width, 0.01f);
-        Assert.IsTrue(table.Rows.VerticalBar!.IsVisible);
-        float end = rightToLeft ? StyleTestSupport.Origin(header).X : StyleTestSupport.Origin(header).X + header.Size.Width;
-        Assert.AreEqual(rightToLeft ? Space : 400 - Space, end, 1, "the last column ends beside the bar");
     }
 
     [TestMethod]

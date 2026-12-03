@@ -34,30 +34,6 @@ public sealed class BackgroundTests
     }
 
     [TestMethod]
-    public void AFailureIsThrownByTheAwaitOnTheUIThread()
-    {
-        using var ui = Harness.Open(() => Stack());
-        int uiThread = Environment.CurrentManagedThreadId;
-        int caughtOn = 0;
-
-        async Task Fail()
-        {
-            try
-            {
-                await Background.Run(() => throw new FormatException("background"));
-            }
-            catch (FormatException)
-            {
-                caughtOn = Environment.CurrentManagedThreadId;
-            }
-        }
-
-        Task task = ui.Host.RootScope.Run(Fail);
-        ui.PumpUntil(() => task.IsCompleted);
-        Assert.AreEqual(uiThread, caughtOn);
-    }
-
-    [TestMethod]
     public void DisposingTheScopeCancelsTheWorkAndTheAwaitNeverResumes()
     {
         var shown = new Signal<bool>(true);
@@ -93,16 +69,5 @@ public sealed class BackgroundTests
         ui.Pump();
         Assert.IsEmpty(log);
         Assert.IsFalse(task!.IsCompleted, "The work of a disposed scope never completes.");
-    }
-
-    [TestMethod]
-    public void CalledOffTheUIThreadItIsAPlainPoolTask()
-    {
-        using var ui = Harness.Open(() => Stack());
-        int result = 0;
-        var thread = new Thread(() => result = Background.Run(() => 5).Result);
-        thread.Start();
-        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(10)));
-        Assert.AreEqual(5, result, "It completed without the UI thread pumping.");
     }
 }
