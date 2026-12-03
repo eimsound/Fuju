@@ -17,6 +17,15 @@ internal sealed class FakeTextField : Component, ITextInputTarget
 
     public string? Composition { get; private set; }
 
+    public List<(TextCommand Command, bool ExtendSelection)> Commands { get; } = [];
+
+    public bool OnTextCommand(TextCommand command, bool extendSelection)
+    {
+        Commands.Add((command, extendSelection));
+        Log.Add($"cmd {command} {extendSelection}");
+        return true;
+    }
+
     public void OnTextInput(ReadOnlySpan<char> text)
     {
         Committed += text.ToString();

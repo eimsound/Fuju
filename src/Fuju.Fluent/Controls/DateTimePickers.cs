@@ -569,7 +569,6 @@ public sealed partial class CalendarViewNode : Layout
                     },
                     enterSelects: true)
                 .Role(SemanticRole.Button)
-                .TabStop(() => !_focusInsideMonth.Value && MonthEntryIndex() == index)
                 .OnFocusChanged(focused => _focusInsideMonth.Value = focused || IsFocusIn(_dayCells))
                 .Semantics(s =>
                 {
@@ -584,6 +583,12 @@ public sealed partial class CalendarViewNode : Layout
             _dayTexts[i] = text;
             _dayCells[i] = cell;
             grid.Add(cell);
+        }
+
+        for (int i = 0; i < 42; i++)
+        {
+            int index = i;
+            _dayCells[i].TabStop(() => !_focusInsideMonth.Value && MonthEntryIndex() == index);
         }
 
         return grid;
@@ -621,13 +626,18 @@ public sealed partial class CalendarViewNode : Layout
                     () => SelectMonth(month),
                     enterSelects: true)
                 .Role(SemanticRole.Button)
-                .TabStop(() => !_focusInsideYear.Value && YearEntryIndex() == index)
                 .OnFocusChanged(focused => _focusInsideYear.Value = focused || IsFocusIn(_monthCells))
                 .Semantics(s => s.Name($"{CalendarViewStyles.MonthNames[index]} {DisplayDate.Year.ToString(CultureInfo.InvariantCulture)}"));
             cell.Clickable(() => SelectMonth(month));
             _monthTexts[i] = text;
             _monthCells[i] = cell;
             grid.Add(cell);
+        }
+
+        for (int i = 0; i < 12; i++)
+        {
+            int index = i;
+            _monthCells[i].TabStop(() => !_focusInsideYear.Value && YearEntryIndex() == index);
         }
 
         return grid;
@@ -676,7 +686,6 @@ public sealed partial class CalendarViewNode : Layout
                     },
                     enterSelects: true)
                 .Role(SemanticRole.Button)
-                .TabStop(() => !_focusInsideDecade.Value && DecadeEntryIndex() == index)
                 .OnFocusChanged(focused => _focusInsideDecade.Value = focused || IsFocusIn(_yearCells));
             cell.Clickable(() =>
             {
@@ -686,6 +695,12 @@ public sealed partial class CalendarViewNode : Layout
             _yearTexts[i] = text;
             _yearCells[i] = cell;
             grid.Add(cell);
+        }
+
+        for (int i = 0; i < 12; i++)
+        {
+            int index = i;
+            _yearCells[i].TabStop(() => !_focusInsideDecade.Value && DecadeEntryIndex() == index);
         }
 
         return grid;
@@ -942,24 +957,24 @@ public sealed partial class CalendarViewNode : Layout
         if (SelectedDate is { } sel)
         {
             int selIdx = FindDayCellIndex(sel, display);
-            if (selIdx >= 0 && _dayCells[selIdx].IsEffectivelyEnabled)
+            if (selIdx >= 0 && _dayCells[selIdx] is { IsEffectivelyEnabled: true })
                 return selIdx;
         }
 
         int todayIdx = FindDayCellIndex(DateOnly.FromDateTime(DateTime.Today), display);
-        if (todayIdx >= 0 && _dayCells[todayIdx].IsEffectivelyEnabled)
+        if (todayIdx >= 0 && _dayCells[todayIdx] is { IsEffectivelyEnabled: true })
             return todayIdx;
 
         int monthStart = FindDayCellIndex(new DateOnly(display.Year, display.Month, 1), display);
         for (int i = Math.Max(0, monthStart); i < 42; i++)
         {
-            if (_dayCells[i].IsEffectivelyEnabled)
+            if (_dayCells[i] is { IsEffectivelyEnabled: true })
                 return i;
         }
 
         for (int i = 0; i < 42; i++)
         {
-            if (_dayCells[i].IsEffectivelyEnabled)
+            if (_dayCells[i] is { IsEffectivelyEnabled: true })
                 return i;
         }
 
@@ -969,14 +984,14 @@ public sealed partial class CalendarViewNode : Layout
     private int YearEntryIndex()
     {
         int year = DisplayDate.Year;
-        if (SelectedDate is { } sel && sel.Year == year && _monthCells[sel.Month - 1].IsEffectivelyEnabled)
+        if (SelectedDate is { } sel && sel.Year == year && _monthCells[sel.Month - 1] is { IsEffectivelyEnabled: true })
             return sel.Month - 1;
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
-        if (today.Year == year && _monthCells[today.Month - 1].IsEffectivelyEnabled)
+        if (today.Year == year && _monthCells[today.Month - 1] is { IsEffectivelyEnabled: true })
             return today.Month - 1;
         for (int i = 0; i < 12; i++)
         {
-            if (_monthCells[i].IsEffectivelyEnabled)
+            if (_monthCells[i] is { IsEffectivelyEnabled: true })
                 return i;
         }
 
@@ -989,17 +1004,17 @@ public sealed partial class CalendarViewNode : Layout
         if (SelectedDate is { } sel)
         {
             int selIdx = sel.Year - decadeStart;
-            if ((uint)selIdx < 12u && _yearCells[selIdx].IsEffectivelyEnabled)
+            if ((uint)selIdx < 12u && _yearCells[selIdx] is { IsEffectivelyEnabled: true })
                 return selIdx;
         }
 
         int todayIdx = DateOnly.FromDateTime(DateTime.Today).Year - decadeStart;
-        if ((uint)todayIdx < 12u && _yearCells[todayIdx].IsEffectivelyEnabled)
+        if ((uint)todayIdx < 12u && _yearCells[todayIdx] is { IsEffectivelyEnabled: true })
             return todayIdx;
 
         for (int i = 0; i < 12; i++)
         {
-            if (_yearCells[i].IsEffectivelyEnabled)
+            if (_yearCells[i] is { IsEffectivelyEnabled: true })
                 return i;
         }
 

@@ -1,3 +1,5 @@
+using Fuju.Testing;
+using Fuju.Tests.Async;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -312,5 +314,48 @@ public sealed class SchedulingTests
 
         Assert.AreEqual(1, ui.Settle(), "One frame handles it all.");
         Assert.AreEqual("c", ui.One<TextNode>().Content);
+    }
+
+    [TestMethod]
+    public void ScopeDisposeIsolatesThrowingCancellationCallbacksWhileDisposingChildrenAndComputations()
+    {
+        var app = new TestApp(() => Stack());
+        UITest.Run(app, ui =>
+        {
+            int baseline = DependencyGraph.LiveEdges;
+            var value = new Signal<int>(1);
+            int childRuns = 0;
+
+            var parent = new Scope(parent: null);
+            Scope child = null!;
+            Effect childEffect = null!;
+            parent.Run(() =>
+            {
+                child = new Scope();
+                child.Run(() => childEffect = Effect.Start(() =>
+                {
+                    _ = value.Value;
+                    childRuns++;
+                }));
+            });
+
+            parent.CancellationToken.Register(() => throw new InvalidOperationException("cancel-callback-boom"));
+
+            int edgesWithChild = DependencyGraph.LiveEdges;
+            Assert.IsGreaterThan(baseline, edgesWithChild);
+
+            parent.Dispose();
+            Assert.IsTrue(parent.IsDisposed);
+            Assert.IsTrue(child.IsDisposed);
+            Assert.IsTrue(childEffect.IsDisposed);
+            Assert.AreEqual(baseline, DependencyGraph.LiveEdges, "all child computations were disposed before reporting");
+            ui.RunUntilIdle();
+            Assert.HasCount(1, app.Errors);
+            StringAssert.Contains(app.Errors[0].Message, "cancel-callback-boom");
+
+            value.Value = 2;
+            Reactive.Flush();
+            Assert.AreEqual(1, childRuns, "disposed child effect no longer responds after failed cancel");
+        });
     }
 }

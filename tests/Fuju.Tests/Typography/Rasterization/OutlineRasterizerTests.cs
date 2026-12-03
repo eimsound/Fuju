@@ -686,4 +686,91 @@ public sealed class OutlineRasterizerTests
 
         return false;
     }
+
+    [TestMethod]
+    public void FinishIntoWindowClippingAndIncludeHandleReuseClipAccuracyAndExtents()
+    {
+        var rasterizer = new OutlineRasterizer();
+        var rectPath = new TestPath().Rectangle(2.25, 2.5, 10.75, 8.75);
+        GlyphBitmap expected = rectPath.Rasterize(rasterizer);
+
+        // Pre-filled dirty buffer is completely overwritten to match Finish().
+        byte[] largeBuf = new byte[512];
+        Array.Fill(largeBuf, (byte)0xAA);
+        rasterizer.Begin(TestPath.Identity);
+        rasterizer.Append(System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rectPath.Verbs)), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rectPath.Coordinates));
+        GlyphBitmap reused = rasterizer.FinishInto(largeBuf);
+        Assert.AreSame(largeBuf, reused.Coverage);
+        Assert.AreEqual(expected.Width, reused.Width);
+        Assert.AreEqual(expected.Height, reused.Height);
+        CollectionAssert.AreEqual(expected.Coverage, reused.Coverage.AsSpan(0, expected.Width * expected.Height).ToArray());
+
+        // Zero allocation once buffer is reused.
+        for (int i = 0; i < 3; i++)
+        {
+            rasterizer.Begin(TestPath.Identity);
+            rasterizer.Append(System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rectPath.Verbs)), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rectPath.Coordinates));
+            rasterizer.FinishInto(largeBuf);
+        }
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        rasterizer.Begin(TestPath.Identity);
+        rasterizer.Append(System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rectPath.Verbs)), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rectPath.Coordinates));
+        GlyphBitmap steady = rasterizer.FinishInto(largeBuf);
+        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.AreSame(largeBuf, steady.Coverage);
+
+        // Undersized buffer allocates a new exact-sized array.
+        byte[] tinyBuf = new byte[2];
+        rasterizer.Begin(TestPath.Identity);
+        rasterizer.Append(System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rectPath.Verbs)), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rectPath.Coordinates));
+        GlyphBitmap fallback = rasterizer.FinishInto(tinyBuf);
+        Assert.AreNotSame(tinyBuf, fallback.Coverage);
+        Assert.HasCount(expected.Width * expected.Height, fallback.Coverage);
+
+        // Empty outline never exposes caller buffer.
+        rasterizer.Begin(TestPath.Identity);
+        GlyphBitmap empty = rasterizer.FinishInto(largeBuf);
+        Assert.AreEqual(0, empty.Width);
+        Assert.AreEqual(0, empty.Height);
+        Assert.AreNotSame(largeBuf, empty.Coverage);
+
+        // SetWindow clips crossing/overlapping outline accurately vs ReferenceRasterizer inside the window,
+        // and ClearWindow restores full bounds.
+        var clipPath = new TestPath()
+            .Polygon((0, 10), (10, 0), (20, 10), (10, 20))
+            .Rectangle(8, 8, 12, 12, reverse: true);
+        rasterizer.SetWindow(new Rect(5, 5, 10, 10));
+        GlyphBitmap clipped = clipPath.Rasterize(rasterizer);
+        Assert.IsGreaterThanOrEqualTo(5, clipped.Left);
+        Assert.IsGreaterThanOrEqualTo(5, clipped.Top);
+        Assert.IsLessThanOrEqualTo(15, clipped.Left + clipped.Width);
+        Assert.IsLessThanOrEqualTo(15, clipped.Top + clipped.Height);
+        double[] interiorRef = ReferenceRasterizer.Coverage(clipPath.Flatten(TestPath.Identity), 6, 6, 8, 8);
+        for (int y = 0; y < 8; y++)
+        {
+            for (int x = 0; x < 8; x++)
+            {
+                double expectedCov = 255 * Math.Min(1, interiorRef[(y * 8) + x]);
+                double actualCov = ReferenceRasterizer.Sample(clipped, 6 + x, 6 + y);
+                Assert.AreEqual(expectedCov, actualCov, PolygonBound, $"clipped pixel {6 + x},{6 + y}");
+            }
+        }
+
+        rasterizer.ClearWindow();
+        GlyphBitmap unclipped = clipPath.Rasterize(rasterizer);
+        Assert.AreEqual(0, unclipped.Left);
+        Assert.AreEqual(20, unclipped.Width);
+
+        // Include extends bounds without shifting pixel ink.
+        rasterizer.Begin(TestPath.Identity);
+        rasterizer.Include(0, 0);
+        rasterizer.Include(20, 15);
+        rasterizer.Append(System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rectPath.Verbs)), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rectPath.Coordinates));
+        GlyphBitmap withExtent = rasterizer.Finish();
+        Assert.AreEqual(0, withExtent.Left);
+        Assert.AreEqual(0, withExtent.Top);
+        Assert.IsGreaterThanOrEqualTo(20, withExtent.Left + withExtent.Width);
+        Assert.IsGreaterThanOrEqualTo(15, withExtent.Top + withExtent.Height);
+        Assert.AreEqual(Sum(expected), Sum(withExtent), "Include preserves exact coverage inside outline");
+    }
 }

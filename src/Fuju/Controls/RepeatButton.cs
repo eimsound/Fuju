@@ -75,7 +75,7 @@ public sealed partial class RepeatBehaviour : IPointerTracker, ISlottedAnimator
         set => _slot = value;
     }
 
-    private bool Repeating => (_pointer && _over) || _key;
+    private bool Repeating => ((_pointer && _over) || _key) && _node.IsEffectivelyEnabled;
 
     private void Start()
     {
@@ -99,6 +99,13 @@ public sealed partial class RepeatBehaviour : IPointerTracker, ISlottedAnimator
 
     bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
     {
+        if (!_node.IsEffectivelyEnabled)
+        {
+            _pointer = false;
+            StopKey();
+            return false;
+        }
+
         if (!Repeating || _node.Host is not { } host)
             return false;
         long ticks = now.Ticks;

@@ -521,4 +521,81 @@ public sealed class AppWindowTests
         ui.RunUntilIdle();
         Assert.AreEqual(new Rect(0, 0, 400, 800), UITest.BoundsOf(ui.FindByTestId("root")));
     }
+
+    [TestMethod]
+    public void CanCloseAsyncFaultedTasksReportAndMultiWindowQuitOrdersInReverseReusesTaskAndStopsOnVeto()
+    {
+        int phase = 0;
+        var closeErrorApp = new FaultCloseApp(() =>
+            phase == 0
+                ? Task.FromException<bool>(new InvalidOperationException("fault-sync-task"))
+                : ThrowAsync());
+
+        static async Task<bool> ThrowAsync()
+        {
+            await Task.Yield();
+            throw new InvalidOperationException("fault-async-task");
+        }
+
+        UITest.Run(closeErrorApp, ui =>
+        {
+            ui.Window.Events.OnCloseRequested();
+            ui.RunUntilIdle();
+            Assert.IsFalse(ui.Host.IsClosed, "sync-completed faulted CanCloseAsync keeps window open");
+            Assert.HasCount(1, closeErrorApp.Errors);
+            StringAssert.Contains(closeErrorApp.Errors[0].Message, "fault-sync-task");
+
+            phase = 1;
+            ui.Window.Events.OnCloseRequested();
+            Assert.IsTrue(SpinWait.SpinUntil(() => { ui.RunUntilIdle(); return closeErrorApp.Errors.Count == 2; }, TimeSpan.FromSeconds(5)));
+            Assert.IsFalse(ui.Host.IsClosed, "async faulted CanCloseAsync keeps window open");
+            StringAssert.Contains(closeErrorApp.Errors[1].Message, "fault-async-task");
+        });
+
+        var quitOrder = new List<string>();
+        TaskCompletionSource<bool>? pendingOther = null;
+        TaskCompletionSource<bool>? pendingMain = null;
+        var multiApp = new AsyncQuitApp(
+            () => { quitOrder.Add("Main"); return (pendingMain = new()).Task; },
+            () => { quitOrder.Add("Other"); return (pendingOther = new()).Task; });
+
+        UITest.Run(multiApp, ui =>
+        {
+            Task<bool> q1 = multiApp.Quit();
+            Task<bool> q2 = multiApp.Quit();
+            Assert.AreSame(q1, q2, "re-entrant Quit() shares in-flight Task");
+            CollectionAssert.AreEqual(new[] { "Other" }, quitOrder, "most recently opened window is asked first");
+            Assert.IsFalse(q1.IsCompleted);
+
+            pendingOther!.SetResult(false);
+            Assert.IsFalse(ui.Await(q1), "veto by Other cancels Quit without asking Main");
+            CollectionAssert.AreEqual(new[] { "Other" }, quitOrder);
+            Assert.IsTrue(multiApp.HasOpenWindows);
+
+            quitOrder.Clear();
+            Task<bool> approved = multiApp.Quit();
+            Assert.IsNotNull(pendingOther);
+            pendingOther.SetResult(true);
+            ui.RunUntilIdle();
+            CollectionAssert.AreEqual(new[] { "Other", "Main" }, quitOrder, "second approve advances in reverse order to Main");
+            pendingMain!.SetResult(true);
+            Assert.IsTrue(ui.Await(approved));
+        });
+    }
+
+    private sealed class FaultCloseApp(Func<Task<bool>> canCloseAsync) : App
+    {
+        public List<Exception> Errors { get; } = [];
+        protected override Window MainWindow() => new("Main", new Size(200, 100), () => Stack()) { CanCloseAsync = canCloseAsync };
+        protected override void OnUnhandledException(Exception exception) => Errors.Add(exception);
+    }
+
+    private sealed class AsyncQuitApp(Func<Task<bool>> mainClose, Func<Task<bool>> otherClose) : App
+    {
+        protected override Window MainWindow() => new("Main", new Size(200, 100), () => Column(
+            ShowWindow(() => true, new Window("Other", new Size(100, 100), () => Stack()) { CanCloseAsync = otherClose })))
+        {
+            CanCloseAsync = mainClose,
+        };
+    }
 }

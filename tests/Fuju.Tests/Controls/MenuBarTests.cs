@@ -225,4 +225,63 @@ public sealed class MenuBarTests
             }), "hover and press");
         }
     }
+
+    [TestMethod]
+    public void SubmenuOpensAndClosesWithArrowsInBothDirectionsAndExposesAccessibility()
+    {
+        foreach (LayoutDirection dir in new[] { LayoutDirection.LeftToRight, LayoutDirection.RightToLeft })
+        {
+            int nestedClicks = 0;
+            using var ui = Harness.Open(() => Column(MenuBar(
+                MenuBarItem("File",
+                    MenuFlyoutItem("New", () => { }),
+                    MenuFlyoutSubItem("Export",
+                        MenuFlyoutItem("Pdf", () => nestedClicks++)),
+                    MenuFlyoutItem("Quit", () => { })),
+                MenuBarItem("Edit", MenuFlyoutItem("Undo", () => { })))).Direction(dir), 500, 300);
+
+            var tree = ui.Host.Semantics!;
+            tree.Activate();
+            Finish(ui);
+            var barEl = ui.Host.ReadAccessibility()!.DescendantsAndSelf()
+                .Single(e => e.Role == Fuju.Accessibility.SemanticRole.MenuBar);
+            Assert.IsNotNull(barEl);
+
+            var fileBarItem = ui.Host.ReadAccessibility()!.DescendantsAndSelf()
+                .Single(e => e.Role == Fuju.Accessibility.SemanticRole.MenuItem && e.Name == "File");
+            Assert.AreNotEqual(true, fileBarItem.Expanded);
+
+            ui.Window.Click(Find<TextNode>(ui.Root, t => t.Content == "File"));
+            ui.Pump();
+            fileBarItem = ui.Host.ReadAccessibility()!.DescendantsAndSelf()
+                .Single(e => e.Role == Fuju.Accessibility.SemanticRole.MenuItem && e.Name == "File");
+            Assert.IsTrue(fileBarItem.Expanded == true);
+            Assert.HasCount(1, ui.Window.Popups, "root menu popup open");
+            WindowHost rootMenuHost = (WindowHost)ui.Window.Popups[0].Events;
+
+            // Navigate to Export submenu and open/close via directional arrows (mirrored in RTL).
+            NamedKey openKey = dir == LayoutDirection.RightToLeft ? NamedKey.ArrowLeft : NamedKey.ArrowRight;
+            NamedKey closeKey = dir == LayoutDirection.RightToLeft ? NamedKey.ArrowRight : NamedKey.ArrowLeft;
+            ui.Window.Press(NamedKey.ArrowDown);
+            ui.Pump();
+            ui.Window.Press(openKey);
+            ui.Pump();
+            Assert.HasCount(1, rootMenuHost.OpenPopupHosts, "submenu popup opens on directional end arrow");
+
+            // Pressing the start arrow closes the submenu back to the parent popup rather than switching bars.
+            ui.Window.Press(closeKey);
+            ui.Pump();
+            Assert.IsEmpty(rootMenuHost.OpenPopupHosts, "start arrow closes submenu back to root menu");
+            Assert.HasCount(1, ui.Window.Popups, "root menu remains open");
+
+            // Re-open submenu and invoke the nested item.
+            ui.Window.Press(openKey);
+            ui.Pump();
+            Assert.HasCount(1, rootMenuHost.OpenPopupHosts);
+            ui.Window.Press(NamedKey.Enter);
+            ui.Pump();
+            Assert.AreEqual(1, nestedClicks);
+            Assert.IsEmpty(ui.Window.Popups, "invoking nested item closes menus");
+        }
+    }
 }

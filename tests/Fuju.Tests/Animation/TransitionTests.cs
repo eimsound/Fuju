@@ -294,4 +294,60 @@ public sealed class TransitionTests
         Assert.IsFalse(texts[1].IsMounted);
         Assert.AreEqual(texts[1 - 1].Size.Height, texts[2].Position.Y, "then it closes the gap");
     }
+
+    [TestMethod]
+    public void SpringAndMotionTokenTransitionsFollowThemeAndUnregisterOnUnmount()
+    {
+        var expanded = new Signal<bool>(false);
+        var motionToken = MotionToken.Define(Motion.Milliseconds(64));
+
+        // 1) Spring style transition reverses mid-flight preserving momentum.
+        StackLayout springBox = Stack().Width(40).Height(40).Background(Black)
+            .Hover(s => s.Background(White))
+            .Transition(StyleProperties.Background, new Spring(400, 1));
+        using (var ui = Harness.Open(() => Stack(springBox)))
+        {
+            Point center = UITest.CenterOf(springBox);
+            ui.Window.Move(center.X, center.Y);
+            ui.Window.Frame();
+            ui.Window.Frame();
+            ui.Window.Frame();
+            float beforeReverse = QuadAt(ui, springBox).Background.R;
+            Assert.IsGreaterThan(0f, beforeReverse);
+            Assert.IsLessThan(1f, beforeReverse);
+
+            // Reverse out of hover: velocity continues upward slightly on first step before returning to black.
+            ui.Window.Move(350, 250);
+            ui.Window.Frame();
+            ui.Window.Frame();
+            float rightAfterReverse = QuadAt(ui, springBox).Background.R;
+            Assert.IsGreaterThan(beforeReverse, rightAfterReverse, "spring reversal carries forward velocity briefly");
+            ui.Settle();
+            Assert.AreEqual(Black, QuadAt(ui, springBox).Background);
+        }
+
+        // 2) MotionToken transition respects .Theme() override and unregisters when unmounted mid-transition.
+        var showBranch = new Signal<bool>(true);
+        StackLayout tokenBox = null!;
+        using var ui2 = Harness.Open(() => Stack(
+            Show(() => showBranch.Value, () => Stack(
+                tokenBox = Stack().Width(40).Height(40)
+                    .Background(() => expanded.Value ? White : Black)
+                    .Transition(StyleProperties.Background, motionToken)))
+            .Theme(t => t.With(b => b.Set(motionToken, Motion.Milliseconds(128))))));
+
+        expanded.Value = true;
+        ui2.Window.Frame(); // Start transition (at t=0).
+        ui2.Window.Frame(TimeSpan.FromMilliseconds(64)); // Halfway of overridden 128ms motion.
+        Assert.IsTrue(ui2.Host.Clock.IsRunning);
+        float halfwayR = QuadAt(ui2, tokenBox).Background.R;
+        Assert.IsLessThan(0.75f, halfwayR, "128ms override makes 64ms less than 75% done");
+        Assert.IsGreaterThan(0.25f, halfwayR);
+
+        // Unmounting mid-transition must stop and remove the animator from WindowHost.Clock.
+        showBranch.Value = false;
+        ui2.Window.Frame();
+        Assert.IsFalse(ui2.Host.Clock.IsRunning, "unmount removes active style transition from WindowHost.Clock");
+        Assert.IsFalse(ui2.Window.FramePending);
+    }
 }

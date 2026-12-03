@@ -149,4 +149,111 @@ public sealed class TextFontTests
         Assert.IsNull(new Window("x", () => Text("x")) { Language = " " }.Language);
         Assert.AreEqual("zh-TW", new Window("x", () => Text("x")) { Language = "zh_TW" }.Language);
     }
+
+    [TestMethod]
+    public void FontFaceInfoParsesCffVariableNamesFallbacksBadInputsAndTextLanguageNormalizesSubtags()
+    {
+        // CFF ('OTTO') + 'fvar' + name IDs 16/21 overriding 1.
+        byte[] cffName = BuildNameTable(platformId: 3, encodingId: 1, langId: 0x409,
+            (1, "Legacy Family"), (16, "Typographic Family"), (21, "WWS Family"));
+        byte[] ottoVarFont = BuildMinimalSfnt(0x4F54544Fu, ("fvar", [0, 1]), ("name", cffName), ("OS/2", BuildOs2(600, 1)));
+        FontFaceInfo[] ottoFaces = FontFaceInfo.Read(ottoVarFont);
+        Assert.HasCount(1, ottoFaces);
+        Assert.AreEqual(new FontFaceInfo(0, "Typographic Family", "WWS Family", 600, true, true), ottoFaces[0]);
+
+        // Mac Roman fallback (platform 1, encoding 0, lang 0) + missing OS/2 falling back to head.macStyle italic and weight 400.
+        byte[] macName = BuildNameTable(platformId: 1, encodingId: 0, langId: 0, (1, "Mac Sans"));
+        byte[] headItalic = new byte[54];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(headItalic.AsSpan(44), 2);
+        byte[] macFont = BuildMinimalSfnt(0x00010000u, ("head", headItalic), ("name", macName));
+        FontFaceInfo[] macFaces = FontFaceInfo.Read(macFont);
+        Assert.AreEqual(new FontFaceInfo(0, "Mac Sans", "Mac Sans", 400, true, false), macFaces[0]);
+
+        // Truncated table directory throws ArgumentException cleanly.
+        byte[] truncated = new byte[20];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(truncated, 0x00010000u);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(truncated.AsSpan(4), 5);
+        Assert.ThrowsExactly<ArgumentException>(() => FontFaceInfo.Read(truncated));
+
+        // Out-of-bounds TTC offset throws ArgumentException cleanly.
+        byte[] badTtc = new byte[20];
+        "ttcf"u8.CopyTo(badTtc);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(badTtc.AsSpan(4), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(badTtc.AsSpan(8), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(badTtc.AsSpan(12), 100);
+        Assert.ThrowsExactly<ArgumentException>(() => FontFaceInfo.Read(badTtc));
+
+        // TextLanguage normalization & length limit.
+        Assert.AreEqual("zh-Hant-TW", TextLanguage.Normalize("ZH_hant_tw"));
+        Assert.AreEqual("en-US", TextLanguage.Normalize(" EN_us "));
+        Assert.IsNull(TextLanguage.Normalize("   "));
+        Assert.ThrowsExactly<ArgumentException>(() => TextLanguage.Normalize("en-" + new string('a', 35)));
+    }
+
+    private static byte[] BuildOs2(int weight, int fsSelection)
+    {
+        var data = new byte[64];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(4), (ushort)weight);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(62), (ushort)fsSelection);
+        return data;
+    }
+
+    private static byte[] BuildNameTable(int platformId, int encodingId, int langId, params (int NameId, string Text)[] records)
+    {
+        using var str = new MemoryStream();
+        var entries = new (int Id, int Offset, int Length)[records.Length];
+        for (int i = 0; i < records.Length; i++)
+        {
+            byte[] encoded = platformId == 3
+                ? System.Text.Encoding.BigEndianUnicode.GetBytes(records[i].Text)
+                : System.Text.Encoding.ASCII.GetBytes(records[i].Text);
+            entries[i] = (records[i].NameId, (int)str.Position, encoded.Length);
+            str.Write(encoded);
+        }
+
+        int storageOffset = 6 + records.Length * 12;
+        var table = new byte[storageOffset + (int)str.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(2), (ushort)records.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(4), (ushort)storageOffset);
+        for (int i = 0; i < entries.Length; i++)
+        {
+            Span<byte> r = table.AsSpan(6 + i * 12, 12);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(r, (ushort)platformId);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(r[2..], (ushort)encodingId);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(r[4..], (ushort)langId);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(r[6..], (ushort)entries[i].Id);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(r[8..], (ushort)entries[i].Length);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(r[10..], (ushort)entries[i].Offset);
+        }
+
+        str.Position = 0;
+        str.ReadExactly(table.AsSpan(storageOffset));
+        return table;
+    }
+
+    private static byte[] BuildMinimalSfnt(uint sfntVersion, params (string Tag, byte[] Data)[] tables)
+    {
+        Array.Sort(tables, static (a, b) => string.CompareOrdinal(a.Tag, b.Tag));
+        int dirEnd = 12 + tables.Length * 16;
+        using var ms = new MemoryStream();
+        var hdr = new byte[dirEnd];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(hdr, sfntVersion);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(hdr.AsSpan(4), (ushort)tables.Length);
+        ms.Write(hdr);
+        for (int i = 0; i < tables.Length; i++)
+        {
+            int offset = (int)ms.Position;
+            ms.Write(tables[i].Data);
+            while (ms.Position % 4 != 0)
+                ms.WriteByte(0);
+            Span<byte> rec = hdr.AsSpan(12 + i * 16, 16);
+            System.Text.Encoding.ASCII.GetBytes(tables[i].Tag, rec[..4]);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(rec[8..], (uint)offset);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(rec[12..], (uint)tables[i].Data.Length);
+        }
+
+        byte[] result = ms.ToArray();
+        hdr.CopyTo(result, 0);
+        return result;
+    }
 }

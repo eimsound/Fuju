@@ -226,4 +226,37 @@ public sealed class GridTests
         Assert.AreEqual(new Point(260, rows[0]), d.Position);
         Assert.AreEqual(new Point(0, rows[0]), e.Position);
     }
+
+    [TestMethod]
+    public void SteadyStateRelayoutAllocatesNothingAndMatchesFullRepaint()
+    {
+        var gap = new Signal<float>(4);
+        GridLayout grid = null!;
+        using var ui = Harness.Open(() => grid = Grid([Star, 2 * Star, Auto], [Auto, Star],
+                Box(20, 10).Background(Color.Rgb(10, 20, 30)),
+                Box(30, 15).Background(Color.Rgb(20, 40, 60)),
+                Box(40, 20).Background(Color.Rgb(30, 60, 90)),
+                Box(15, 25).Cell(0, 1).Span(columns: 2).Background(Color.Rgb(40, 80, 120)))
+            .Gap(() => gap.Value), width: 300, height: 120);
+
+        void Toggle(float value)
+        {
+            gap.Value = value;
+            ui.Settle();
+        }
+
+        Toggle(8);
+        Toggle(4);
+        Toggle(8);
+        Toggle(4);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Toggle(8);
+        Toggle(4);
+        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+
+        grid.SetColumns([80, Star, Auto]);
+        ui.Settle();
+        Controls.ControlTestSupport.AssertSameAsFullRepaint(ui, "grid track/gap change");
+    }
 }

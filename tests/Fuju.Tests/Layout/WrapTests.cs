@@ -100,4 +100,41 @@ public sealed class WrapTests
         ui.Settle();
         Assert.AreEqual(2, wrap.LineCount);
     }
+
+    [TestMethod]
+    public void VerticalRtlMirrorsColumnsAllocatesNothingOnRelayoutAndReplays()
+    {
+        var spacing = new Signal<float>(5);
+        StackLayout a = Box(20, 40).Background(Color.Rgb(200, 0, 0));
+        StackLayout b = Box(30, 40).Background(Color.Rgb(0, 200, 0));
+        StackLayout c = Box(20, 40).Background(Color.Rgb(0, 0, 200));
+        WrapLayout wrap = null!;
+        using var ui = Harness.Open(() => Column(
+            wrap = Wrap(a, b, c).Orientation(Orientation.Vertical).Gap(() => spacing.Value).Height(90).Width(100))
+            .Direction(LayoutDirection.RightToLeft), width: 120, height: 100);
+
+        Assert.AreEqual(2, wrap.LineCount);
+        // Column 1 width = max(20, 30) = 30 against right edge (100): b starts at 100 - 30 = 70, a starts at 100 - 20 = 80.
+        Assert.AreEqual(80f, a.Position.X, 0.01f);
+        Assert.AreEqual(70f, b.Position.X, 0.01f);
+        // Column 2 (width 20) sits left of column 1 with gap 5: x = 100 - 30 - 5 - 20 = 45.
+        Assert.AreEqual(45f, c.Position.X, 0.01f);
+
+        void Toggle(float v)
+        {
+            spacing.Value = v;
+            ui.Settle();
+        }
+
+        Toggle(10);
+        Toggle(5);
+        Controls.ControlTestSupport.AssertSameAsFullRepaint(ui, "vertical rtl wrap");
+
+        Toggle(10);
+        Toggle(5);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Toggle(10);
+        Toggle(5);
+        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
 }

@@ -145,4 +145,74 @@ public sealed class ButtonFormTests
         ui.Window.Up(c.X, c.Y);
         Assert.AreEqual(0, model.Count);
     }
+
+    [TestMethod]
+    public void RepeatButtonStopsWhenDisabledUnmountedFocusLostAndResumesOnPointerReenter()
+    {
+        var enabled = new Signal<bool>(true);
+        var shown = new Signal<bool>(true);
+        int clicks = 0;
+        Node? button = null;
+        Node? other = null;
+
+        using var ui = Harness.Open(() => Column(
+            Show(() => shown.Value, () => button = RepeatButton("Go", () => clicks++).Enabled(() => enabled.Value)),
+            other = Button("Other", () => { })).Padding(10));
+
+        // 1. Mid-repeat pointer leave pauses, re-enter resumes, Up stops.
+        Point c = UITest.CenterOf(button!);
+        ui.Window.Down(c.X, c.Y);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(750));
+        int afterHold = clicks;
+        Assert.IsGreaterThan(1, afterHold, "repeat ticks while pressed inside");
+
+        ui.Window.Move(0, 0);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(400));
+        Assert.AreEqual(afterHold, clicks, "leaving pauses repeats");
+
+        ui.Window.Move(c.X, c.Y);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(750));
+        int afterReenter = clicks;
+        Assert.IsGreaterThan(afterHold, afterReenter, "re-entering while held resumes repeats");
+        ui.Window.Up(c.X, c.Y);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(300));
+        Assert.AreEqual(afterReenter, clicks, "releasing stops repeats");
+
+        // 2. Disabling mid-repeat stops repeating immediately.
+        ui.Window.Down(c.X, c.Y);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(700));
+        Assert.IsGreaterThan(afterReenter, clicks);
+        enabled.Value = false;
+        Finish(ui);
+        int afterDisable = clicks;
+        ui.Window.Wait(TimeSpan.FromMilliseconds(400));
+        Assert.AreEqual(afterDisable, clicks, "disabling mid-repeat stops repeats");
+        ui.Window.Up(c.X, c.Y);
+        enabled.Value = true;
+        Finish(ui);
+
+        // 3. Spacebar hold repeats until focus moves elsewhere.
+        button!.Focus();
+        Finish(ui);
+        ui.Window.KeyDown(Key.Space);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(750));
+        int beforeBlur = clicks;
+        Assert.IsGreaterThan(afterDisable, beforeBlur);
+        other!.Focus();
+        Finish(ui);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(400));
+        Assert.AreEqual(beforeBlur, clicks, "losing focus cancels keyboard repeat");
+        ui.Window.KeyUp(Key.Space);
+
+        // 4. Unmounting mid-repeat stops cleanly.
+        ui.Window.Down(c.X, c.Y);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(700));
+        int beforeUnmount = clicks;
+        Assert.IsGreaterThan(beforeBlur, beforeUnmount);
+        shown.Value = false;
+        Finish(ui);
+        int afterUnmount = clicks;
+        ui.Window.Wait(TimeSpan.FromMilliseconds(400));
+        Assert.AreEqual(afterUnmount, clicks, "unmounting stops repeating timer");
+    }
 }

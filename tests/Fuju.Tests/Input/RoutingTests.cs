@@ -92,6 +92,38 @@ public sealed class TextInputRoutingTests
     }
 
     [TestMethod]
+    public void TextCommandsRouteToFocusedMainOrPopupTargetAndReturnFalseWhenUnfocused()
+    {
+        var main = new FakeTextField();
+        FakeTextField? inPopup = null;
+        var open = new Signal<bool>(false);
+        using var ui = Harness.Open(() => Column(
+            main,
+            Button("other", () => { }),
+            ShowPopup(() => open.Value, () => inPopup = new FakeTextField())));
+
+        Assert.IsFalse(ui.Window.Events.OnTextCommand(TextCommand.MoveWordRight, false),
+            "unfocused window must return false");
+
+        Assert.IsTrue(main.Focus());
+        Assert.IsTrue(ui.Window.Events.OnTextCommand(TextCommand.MoveWordRight, true));
+        Assert.HasCount(1, main.Commands);
+        Assert.AreEqual((TextCommand.MoveWordRight, true), main.Commands[0]);
+
+        ui.Window.Tab(); // Moves focus to non-text Button.
+        Assert.IsFalse(ui.Window.Events.OnTextCommand(TextCommand.DeleteBackward, false));
+
+        open.Value = true;
+        ui.Settle();
+        Assert.IsNotNull(inPopup);
+        Assert.IsTrue(inPopup.Focus());
+        Assert.IsTrue(ui.Window.Events.OnTextCommand(TextCommand.DeleteBackward, false));
+        Assert.HasCount(1, main.Commands, "popup focus routes commands to popup instead of main window");
+        Assert.HasCount(1, inPopup.Commands);
+        Assert.AreEqual((TextCommand.DeleteBackward, false), inPopup.Commands[0]);
+    }
+
+    [TestMethod]
     public void CompositionsArriveInOrderAndAcceptedTextComesBeforeTheEnd()
     {
         var field = new FakeTextField();

@@ -275,6 +275,77 @@ public sealed class AnimatedTests
         Assert.AreEqual(0f, Easing.FastOutSlowIn.Evaluate(-1));
         Assert.AreEqual(1f, Easing.FastOutSlowIn.Evaluate(2));
     }
+
+    [TestMethod]
+    public void UnderdampedAndOverdampedSpringsEvaluateAccuratelyAndClockMaintainsSlotsAcrossReentrantEdits()
+    {
+        // Underdamped spring (zeta < 1): overshoots target 100 before settling.
+        Spring bouncy = Spring.Bouncy; // Stiffness=380, DampingRatio=0.6
+        float w0 = MathF.Sqrt(bouncy.Stiffness);
+        float zeta = bouncy.DampingRatio;
+        float wd = w0 * MathF.Sqrt(1f - zeta * zeta);
+        float tPeak = MathF.PI / wd; // Half-period of first overshoot peak.
+        bouncy.Evaluate(-100f, 0f, tPeak, out float xUnder, out float vUnder);
+        Assert.IsGreaterThan(0f, xUnder, "underdamped spring overshoots past target (x > 0 for x0 = -100)");
+        float expectedUnder = -100f * MathF.Exp(-zeta * w0 * tPeak) * (MathF.Cos(wd * tPeak) + zeta / MathF.Sqrt(1f - zeta * zeta) * MathF.Sin(wd * tPeak));
+        Assert.AreEqual(expectedUnder, xUnder, 1e-4f);
+        Assert.AreEqual(0f, vUnder, 0.5f, "velocity crosses zero near overshoot peak");
+
+        // Overdamped spring (zeta > 1): creeps monotonically without overshoot.
+        var overdamped = new Spring(400f, 1.5f);
+        float prev = 0f;
+        for (int step = 1; step <= 20; step++)
+        {
+            float ts = step * 0.03f;
+            overdamped.Evaluate(-100f, 0f, ts, out float xOver, out _);
+            float pos = 100f + xOver;
+            Assert.IsLessThanOrEqualTo(100f + 1e-4f, pos, "overdamped spring never overshoots target");
+            Assert.IsGreaterThan(prev, pos, "overdamped spring increases monotonically");
+            prev = pos;
+        }
+
+        // AnimationClock swap-remove ClockSlot maintenance + re-entrant Add/Remove inside Tick.
+        var clock = new AnimationClock();
+        var a = new SlottedProbeAnimator();
+        var b = new SlottedProbeAnimator();
+        var c = new SlottedProbeAnimator();
+        var d = new SlottedProbeAnimator();
+
+        a.OnTick = () =>
+        {
+            clock.Remove(c); // Swap-removes another animator mid-loop.
+            clock.Add(d);    // Re-entrantly appends while advancing.
+            return false;    // Returns false so Tick removes 'a' as well.
+        };
+        b.OnTick = () => false;
+
+        clock.Add(a);
+        clock.Add(b);
+        clock.Add(c);
+        Assert.AreEqual(0, ((ISlottedAnimator)a).ClockSlot);
+        Assert.AreEqual(1, ((ISlottedAnimator)b).ClockSlot);
+        Assert.AreEqual(2, ((ISlottedAnimator)c).ClockSlot);
+
+        clock.Advance(Ms(16));
+        Assert.AreEqual(-1, ((ISlottedAnimator)a).ClockSlot);
+        Assert.AreEqual(-1, ((ISlottedAnimator)c).ClockSlot);
+        Assert.AreEqual(0, c.Ticks, "swap-removed before reached");
+        Assert.IsTrue(clock.IsAnimating(d), "re-entrantly added animator stays scheduled");
+        Assert.IsGreaterThanOrEqualTo(0, ((ISlottedAnimator)d).ClockSlot);
+    }
+
+    private sealed class SlottedProbeAnimator : ISlottedAnimator
+    {
+        public int ClockSlot { get; set; } = -1;
+        public int Ticks { get; private set; }
+        public Func<bool>? OnTick { get; set; }
+
+        public bool Tick(TimeSpan now, bool reduceMotion)
+        {
+            Ticks++;
+            return OnTick?.Invoke() ?? true;
+        }
+    }
 }
 
 internal static class StyleTestColors

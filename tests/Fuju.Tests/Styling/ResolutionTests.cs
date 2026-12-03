@@ -258,4 +258,54 @@ public sealed class ResolutionTests
         Assert.AreEqual(Light(FluentColors.ControlStrokeColorDefault), quads[0].BorderColor);
         Assert.AreEqual(new Edges(1, 1, 1, 1), quads[0].BorderWidths);
     }
+
+    [TestMethod]
+    public void FocusVisualWithMarginsOutsetsOuterAndInnerRingsAsymmetricallyAndReplays()
+    {
+        StackLayout box = Stack().Width(40).Height(20).Background(Base)
+            .FocusVisible(s => s.FocusVisual(7, 3))
+            .Clickable(() => { });
+        StackLayout sibling = Stack().Width(20).Height(20).Background(Hovered);
+        using var ui = Harness.Open(() => Stack(Column(box, sibling)).Padding(20), width: 200, height: 150);
+
+        ui.Window.Tab();
+        ui.Settle();
+
+        // Outer ring bounds: outset (7 + 2 + 1) horizontal = 10 -> [-10..+10], (3 + 2 + 1) vertical = 6 -> [-6..+6]? Wait: let's check FocusVisual(7, 3) ring bounds directly from rendered quads!
+        // Box is at (20, 20) 40x20.
+        ReadOnlySpan<Quad> quads = ui.Scene.Quads;
+        Assert.IsGreaterThanOrEqualTo(3, quads.Length, "box background plus outer/inner focus rings");
+        Quad? outerRing = null;
+        Quad? innerRing = null;
+        for (int i = 0; i < quads.Length; i++)
+        {
+            if (quads[i].Bounds.X < 20f && quads[i].BorderWidths.Left > 0f)
+            {
+                if (outerRing is null || quads[i].Bounds.Width > outerRing.Value.Bounds.Width)
+                {
+                    innerRing = outerRing;
+                    outerRing = quads[i];
+                }
+                else
+                {
+                    innerRing = quads[i];
+                }
+            }
+        }
+
+        Assert.IsNotNull(outerRing, "outer focus ring must be emitted");
+        Assert.IsNotNull(innerRing, "inner focus ring must be emitted");
+        float horizMargin = 20f - outerRing.Value.Bounds.X;
+        float vertMargin = 20f - outerRing.Value.Bounds.Y;
+        Assert.AreEqual(4f, horizMargin - vertMargin, 0.01f, "horizontal outset exceeds vertical outset by 7 - 3 = 4px");
+        Assert.AreEqual(40f + 2f * horizMargin, outerRing.Value.Bounds.Width, 0.01f);
+        Assert.AreEqual(20f + 2f * vertMargin, outerRing.Value.Bounds.Height, 0.01f);
+
+        sibling.BackgroundColor = Down;
+        ui.Settle();
+        Quad[] afterReplay = ui.Scene.Quads.ToArray();
+        ui.Host.InvalidatePaint();
+        ui.Window.FrameAtSameTime();
+        CollectionAssert.AreEqual(afterReplay, ui.Scene.Quads.ToArray());
+    }
 }

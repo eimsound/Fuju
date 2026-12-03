@@ -141,4 +141,60 @@ public sealed class TextValidationTests
             CollectionAssert.AreEqual(sprites, ui.Scene.MonoSprites.ToArray());
         }
     }
+
+    [TestMethod]
+    public void DisabledFieldKeepsDisabledBorderOverErrorRestoresCustomBorderAndTextAreaComposesHeaderWithScrollBar()
+    {
+        var enabled = new Signal<bool>(false);
+        var fieldValidation = new Signal<Validation>(Validation.Error("Required"));
+        Color customBorder = Color.Rgb(30, 120, 210);
+        TextEditorNode field = null!;
+
+        using (var ui = Harness.Open(() => Column(
+            field = TextField("x")
+                .Border(1, customBorder)
+                .Validation(() => fieldValidation.Value)
+                .Enabled(() => enabled.Value)
+                .Width(200))))
+        {
+            Theme theme = ui.Host.Theme;
+            Assert.AreEqual(theme.Get(FluentColors.ControlStrokeColorDefault), field.PeekStyle().Border.Main,
+                "disabled state keeps its border even with Validation.Error");
+
+            enabled.Value = true;
+            Frames(ui);
+            Assert.AreEqual(theme.Get(FluentColors.SystemFillColorCritical), field.PeekStyle().Border.Main,
+                "enabling transitions to the error border");
+
+            fieldValidation.Value = Validation.None;
+            Frames(ui);
+            Assert.AreEqual(customBorder, field.PeekStyle().Border.Main,
+                "clearing Validation.Error restores custom local border");
+        }
+
+        // Multiline TextArea combining Header, Validation, HelpText, and VerticalBar + retained-paint parity.
+        var areaValidation = new Signal<Validation>(Validation.Error("Too short"));
+        string manyLines = string.Join('\n', Enumerable.Range(1, 20).Select(i => "Line " + i));
+        TextEditorNode area = null!;
+        using var areaUi = Harness.Open(() => Column(
+            area = TextArea(manyLines)
+                .Header("Notes")
+                .HelpText("Enter detailed notes")
+                .Validation(() => areaValidation.Value)
+                .Width(200)
+                .Height(140)).Padding(8), width: 260, height: 260);
+
+        Assert.IsTrue(area.VerticalBar!.IsVisible);
+        Assert.IsTrue(area.ValidationRow!.IsVisible);
+        Assert.IsGreaterThan(0f, area.FrameBounds.Y, "header shifts FrameBounds down");
+        Assert.IsGreaterThanOrEqualTo(area.FrameBounds.Y, area.VerticalBar.Position.Y);
+        Assert.IsLessThanOrEqualTo(area.FrameBounds.Y + area.FrameBounds.Height, area.VerticalBar.Position.Y + area.VerticalBar.Size.Height);
+        Assert.IsGreaterThanOrEqualTo(area.FrameBounds.Y + area.FrameBounds.Height, area.ValidationRow.Position.Y);
+        AssertSameAsFullRepaint(areaUi, "multiline textarea with header, validation, helptext");
+
+        areaValidation.Value = Validation.None;
+        Frames(areaUi);
+        Assert.IsFalse(area.ValidationRow.IsVisible);
+        AssertSameAsFullRepaint(areaUi, "multiline textarea after clearing validation");
+    }
 }

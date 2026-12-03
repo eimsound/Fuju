@@ -195,4 +195,65 @@ public sealed class ContentDialogTests
         Assert.AreEqual(rtl.Size.Width, rtlScroll.Size.Width, 0.5f);
         Assert.AreEqual(rtl.Size.Width, rtlCommands.Size.Width, 0.5f);
     }
+
+    [TestMethod]
+    public void SecondaryCloseDefaultNoneAndReactivePrimaryButtonEnablementWorkCorrectly()
+    {
+        var canPrimary = new Signal<bool>(false);
+        var note = new Signal<string>("draft");
+        ContentDialogOperation? operation = null;
+
+        ContentDialog CreateDialog() => new()
+        {
+            Title = "Unsaved work",
+            Content = () => Column(Text("Save changes?"), TextField(() => note.Value, v => note.Value = v)),
+            PrimaryButtonText = "Save",
+            SecondaryButtonText = "Discard",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.None,
+            IsPrimaryButtonEnabled = () => canPrimary.Value,
+        };
+
+        using UITest ui = UITest.Mount(
+            () => Button("Ask", () => operation = Dialog.Show(CreateDialog())),
+            new Size(640, 480));
+
+        // 1. DefaultButton.None: pressing Enter does not dismiss; disabled primary ignores click; Secondary returns Secondary.
+        ui.Click(ui.FindByText("Ask"));
+        Assert.IsNotNull(operation);
+        Assert.IsFalse(operation.IsCompleted);
+
+        ui.Window.Press(NamedKey.Enter);
+        ui.RunUntilIdle();
+        Assert.IsFalse(operation.IsCompleted, "DefaultButton.None ignores Enter");
+
+        ui.Click(ui.FindByText("Save"));
+        Assert.IsFalse(operation.IsCompleted, "disabled Primary button does not close dialog");
+
+        ui.Click(ui.FindByText("Discard"));
+        Assert.IsTrue(operation.IsCompleted);
+        Assert.AreEqual(ContentDialogResult.Secondary, operation.Result);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(250));
+        ui.RunUntilIdle();
+
+        // 2. CloseButtonText returns None.
+        operation = null;
+        ui.Click(ui.FindByText("Ask"));
+        Assert.IsNotNull(operation);
+        ui.Click(ui.FindByText("Cancel"));
+        Assert.IsTrue(operation.IsCompleted);
+        Assert.AreEqual(ContentDialogResult.None, operation.Result);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(250));
+        ui.RunUntilIdle();
+
+        // 3. Reactive IsPrimaryButtonEnabled flips live to allow clicking Primary.
+        operation = null;
+        ui.Click(ui.FindByText("Ask"));
+        Assert.IsNotNull(operation);
+        canPrimary.Value = true;
+        ui.RunUntilIdle();
+        ui.Click(ui.FindByText("Save"));
+        Assert.IsTrue(operation.IsCompleted);
+        Assert.AreEqual(ContentDialogResult.Primary, operation.Result);
+    }
 }

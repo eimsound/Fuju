@@ -565,4 +565,80 @@ public sealed class SemanticTreeTests
         Settle(h);
         Assert.AreEqual(second.Id, tree.FocusedElementId);
     }
+
+    [TestMethod]
+    public void ScrollActionsBlurDisabledScrollIntoViewRestartAndTransformBoundsWorkCleanly()
+    {
+        var tx = new Signal<float>(20);
+        var ty = new Signal<float>(10);
+        var scale = new Signal<float>(1f);
+        ScrollViewNode scroller = null!;
+        StackLayout disabledInside = null!;
+        StackLayout transformed = null!;
+
+        using var h = Harness.Open(() => Column(
+            scroller = ScrollView(Column(
+                    transformed = Stack().Width(40).Height(20).Background(Color.Rgb(200, 0, 0))
+                        .AccessibleName("Moved")
+                        .Style(() => new Fuju.Styling.Style().Translate(tx.Value, ty.Value).Scale(scale.Value)),
+                    Spacer().Width(200).Height(240),
+                    disabledInside = Button("Far", () => { }).Enabled(false)),
+                ScrollAxes.Both).Width(100).Height(100)), width: 200, height: 200);
+
+        SemanticTree tree = Activate(h);
+        SemanticRecord scrollEl = FindElement(tree, SemanticRole.ScrollView);
+
+        // ScrollDown / ScrollUp / ScrollRight / ScrollLeft / SetScrollOffset.
+        Assert.IsTrue(tree.Perform(scrollEl.Id, new SemanticActionRequest(SemanticAction.ScrollDown)));
+        Settle(h);
+        Assert.IsGreaterThan(0f, scroller.ScrollOffset.Y);
+        Assert.IsTrue(tree.Perform(scrollEl.Id, new SemanticActionRequest(SemanticAction.ScrollRight)));
+        Settle(h);
+        Assert.IsGreaterThan(0f, scroller.ScrollOffset.X);
+        Assert.IsTrue(tree.Perform(scrollEl.Id, new SemanticActionRequest(SemanticAction.SetScrollOffset) { Point = new Point(30, 80) }));
+        Settle(h);
+        Assert.AreEqual(new Point(30, 80), scroller.ScrollOffset);
+
+        // ScrollIntoView works even on a disabled node.
+        SemanticRecord disabledEl = FindElement(tree, SemanticRole.Button, "Far");
+        Assert.IsTrue(tree.Perform(disabledEl.Id, new SemanticActionRequest(SemanticAction.ScrollIntoView)));
+        Settle(h);
+        Assert.IsGreaterThan(80f, scroller.ScrollOffset.Y);
+
+        // Blur clears focus from focused ScrollView.
+        scroller.Focus();
+        Settle(h);
+        Assert.IsTrue(scroller.IsFocused);
+        Assert.IsTrue(tree.Perform(scrollEl.Id, new SemanticActionRequest(SemanticAction.Blur)));
+        Settle(h);
+        Assert.IsFalse(scroller.IsFocused);
+
+        // Transform updates AccessibleElement.Bounds and returning to identity restores exact layout bounds.
+        Assert.IsTrue(tree.Perform(scrollEl.Id, new SemanticActionRequest(SemanticAction.SetScrollOffset) { Point = Point.Zero }));
+        Settle(h);
+        Rect atTranslated = h.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Name == "Moved").Bounds;
+        Assert.AreEqual(20f, atTranslated.X, 0.5f);
+        Assert.AreEqual(10f, atTranslated.Y, 0.5f);
+
+        scale.Value = 2f;
+        Settle(h);
+        Rect atScaled = h.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Name == "Moved").Bounds;
+        Assert.AreEqual(80f, atScaled.Width, 1f);
+        Assert.AreEqual(40f, atScaled.Height, 1f);
+
+        tx.Value = 0f;
+        ty.Value = 0f;
+        scale.Value = 1f;
+        Settle(h);
+        Rect atIdentity = h.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Name == "Moved").Bounds;
+        Assert.AreEqual(new Rect(0, 0, 40, 20), atIdentity);
+
+        // Deactivate -> Activate lifecycle keeps tree consistent.
+        h.Host.Semantics!.Deactivate();
+        h.Platform.DrainPosted();
+        Assert.IsFalse(h.Host.Semantics.IsActive);
+        SemanticTree restarted = Activate(h);
+        Assert.IsTrue(restarted.IsActive);
+        CheckConsistent(restarted);
+    }
 }

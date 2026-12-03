@@ -152,4 +152,31 @@ public sealed class InfoBarTests
         Assert.HasCount(1, ui.FindAll(n => n is InfoBarNode));
         Assert.IsInstanceOfType<InfoBarPanel>(action.Parent);
     }
+
+    [TestMethod]
+    public void InfoBarMirrorsInRtlAndReplaysCleanlyAcrossSingleRowAndWrappedLayouts()
+    {
+        using (var ui = Harness.Open(() => InfoBar(
+            InfoBarSeverity.Warning, "Heads up", "Short message",
+            action: Button("Undo", () => { })).Direction(LayoutDirection.RightToLeft), 600, 140))
+        {
+            Node title = Find<TextNode>(ui.Root, t => t.Content == "Heads up");
+            Node action = Find<TextNode>(ui.Root, t => t.Content == "Undo");
+            Assert.IsGreaterThan(action.BoundsInWindow.Left, title.BoundsInWindow.Left, "action precedes title visually in RTL");
+            AssertSameAsFullRepaint(ui, "InfoBar RTL single-row initial");
+        }
+
+        // Wrapped layout (narrow width with long message and action button) replays identically to full repaint.
+        var open = new Signal<bool>(true);
+        using (var ui = Harness.Open(() => Column(
+            InfoBar(InfoBarSeverity.Error, "Network error",
+                "The synchronization service could not reach the remote endpoint because the gateway timed out.",
+                () => open.Value, () => open.Value = false, action: Button("Details", () => { }))).Padding(8), 300, 220))
+        {
+            AssertSameAsFullRepaint(ui, "InfoBar wrapped initial");
+            ui.Window.Move(UITest.CenterOf(Find<TextNode>(ui.Root, t => t.Content == "Details")));
+            Finish(ui);
+            AssertSameAsFullRepaint(ui, "InfoBar wrapped hovered action");
+        }
+    }
 }

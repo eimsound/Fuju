@@ -116,5 +116,56 @@ public sealed class HotReloadTests
             node = node.Children[0];
         return node;
     }
+
+    private sealed class ClosureOwner : Component
+    {
+        public readonly Signal<int> Counter = new(1);
+        public int Builds { get; private set; }
+
+        public sealed class NestedClosureMarker { }
+
+        protected override Node Build()
+        {
+            Builds++;
+            return UI.Text(() => "v=" + Counter.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+
+    [TestMethod]
+    public void SimultaneousParentChildEditDeduplicatesNonComponentOrNullRebuildsAllAndNestedClosureMatchesOwner()
+    {
+        HotReload.ForceEnable();
+
+        using var ui = Harness.Open(() => new CounterPanel());
+        List<NamedCounter> old = ui.All<NamedCounter>();
+        old[0].Count = 9;
+        ui.Settle();
+
+        // Both CounterPanel and NamedCounter edited together: HasAncestorIn deduplicates to 1 rebuild of parent.
+        int rebuiltBoth = HotReload.Simulate(typeof(CounterPanel), typeof(NamedCounter));
+        ui.Settle();
+        Assert.AreEqual(1, rebuiltBoth);
+        Assert.AreEqual(9, ui.All<NamedCounter>()[0].Count);
+
+        // Unknown helper type falls back to rebuilding live components; null also rebuilds all live components.
+        using var ui2 = Harness.Open(() => new ClosureOwner());
+        var owner = ui2.One<ClosureOwner>();
+        int buildsBefore = owner.Builds;
+        Assert.IsGreaterThanOrEqualTo(1, HotReload.Simulate(typeof(string)));
+        ui2.Settle();
+        Assert.IsGreaterThan(buildsBefore, owner.Builds);
+
+        int buildsBeforeNull = owner.Builds;
+        Assert.IsGreaterThanOrEqualTo(1, HotReload.Simulate(null));
+        ui2.Settle();
+        Assert.IsGreaterThan(buildsBeforeNull, owner.Builds);
+
+        // Nested closure type matches its declaring Component without rebuilding unrelated components.
+        int buildsBeforeClosure = owner.Builds;
+        int rebuiltClosure = HotReload.Simulate(typeof(ClosureOwner.NestedClosureMarker));
+        ui2.Settle();
+        Assert.AreEqual(1, rebuiltClosure);
+        Assert.AreEqual(buildsBeforeClosure + 1, owner.Builds);
+    }
 #endif
 }

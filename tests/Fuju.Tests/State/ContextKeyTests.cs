@@ -158,4 +158,29 @@ public sealed class ContextKeyTests
         TextNode text = Text("plain");
         Assert.IsNull(text.Provisions);
     }
+
+    [TestMethod]
+    public void SecondaryWindowOpenedByShowWindowReadsStaticAndReactiveProvidedContextValues()
+    {
+        var secondaryKey = new ContextKey<string>("default");
+        var dynamicValue = new Signal<string>("v1");
+        string? seenStatic = null;
+        TextNode? reactiveLabel = null;
+        using var h = Harness.Open(() => Column(
+            ShowWindow(() => true, new Window("Secondary", new Size(200, 100), () =>
+            {
+                seenStatic = Accent.Get();
+                return reactiveLabel = Text(() => secondaryKey.Get());
+            })))
+            .Provide(Accent, "app-static")
+            .Provide(secondaryKey, () => dynamicValue.Value));
+
+        Assert.AreEqual("app-static", seenStatic);
+        Assert.IsNotNull(reactiveLabel);
+        Assert.AreEqual("v1", reactiveLabel.Content);
+
+        dynamicValue.Value = "v2";
+        h.Settle();
+        Assert.AreEqual("v2", reactiveLabel.Content);
+    }
 }

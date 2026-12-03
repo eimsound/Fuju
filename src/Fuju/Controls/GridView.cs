@@ -215,7 +215,17 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
         this.Focusable(true)
             .TabStop(() => Count == 0);
-        NodeInput.AddBehaviorKeyDown(this, OnKey);
+        NodeInput.AddBehaviorKeyDown(this, e =>
+        {
+            if (e.Target == this)
+                OnKey(e);
+        });
+        // Intercept before _scroll (Scroller) so arrow, page, Home/End, and Space keys navigate tiles instead of scrolling.
+        NodeInput.AddBehaviorKeyDown(_surface, e =>
+        {
+            if (e.Target is GridViewTile tile && tile.Owner == this)
+                OnKey(e);
+        });
 
         new SourceComputation(this).Run();
         new ViewportComputation(this).Run();

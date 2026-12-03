@@ -1,5 +1,7 @@
 using Fuju.Graphics;
+using Fuju.Styling;
 using Fuju.Tests.Fakes;
+using Fuju.Theming;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Graphics;
@@ -206,8 +208,15 @@ public sealed class PaintTests
         CornerRadii scaled = new CornerRadii(10, 4, 2, 2).Clamp(7, 10);
         Assert.AreEqual(new CornerRadii(5, 2, 1, 1), scaled);
 
-        using var ui = Harness.Open(() => Stack(Box(12, 12).Background(Red).CornerRadius(7)));
+        using var ui = Harness.Open(() => Stack(
+            Stack(Box(12, 12).Background(Red).CornerRadius(7))
+                .Width(12).Height(12).CornerRadius(7).Clip()
+                .Style(new Style().Shadow(Elevation.ForDepth(16, false)))));
         Assert.AreEqual(new CornerRadii(6), ui.Scene.Quads[0].CornerRadii,
             "PaintContext.FillQuad clamps oversized corner radii to half the shorter edge");
+        Assert.AreEqual(new CornerRadii(6), ui.Scene.Clips[1].CornerRadii,
+            "PaintContext.PushClip clamps oversized corner radii to half the shorter edge");
+        Assert.AreEqual(new CornerRadii(6), ui.Scene.Shadows[0].CornerRadii,
+            "PaintContext.DrawShadow clamps oversized corner radii to half the shorter edge");
     }
 }

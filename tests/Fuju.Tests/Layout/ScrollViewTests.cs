@@ -480,6 +480,117 @@ public sealed class ScrollViewTests
         Assert.AreEqual(Point.Zero, scroll.ScrollOffset);
     }
 
+    [TestMethod]
+    public void ZoomingPreservesFocalPointClampsBoundsSupportsShortcutsReplaysAndAllocatesZero()
+    {
+        var zoom = new Signal<float>(1f);
+        var zoomEvents = new List<float>();
+        var direction = new Signal<LayoutDirection>(LayoutDirection.LeftToRight);
+
+        ScrollViewNode disabledScroll = null!;
+        using (var offUi = Harness.Open(() => Column(
+            disabledScroll = ScrollView(Box(400, 400).Background(Color.Rgb(200, 50, 50)), ScrollAxes.Both)
+                .Width(200).Height(150)).AlignItems(Align.Start)))
+        {
+            offUi.Window.Events.OnScroll(new ScrollEvent(new Point(80, 60), 0, -240) { Modifiers = KeyModifiers.Control });
+            offUi.Settle();
+            Assert.AreEqual(1f, disabledScroll.ZoomFactor);
+            disabledScroll.Focus();
+            Assert.IsFalse(offUi.Window.KeyDown('+', KeyModifiers.Control));
+            Assert.AreEqual(1f, disabledScroll.ZoomFactor);
+        }
+
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => Column(
+            scroll = ScrollView(
+                    Column(Box(400, 200).Background(Color.Rgb(20, 80, 180)), Box(400, 200).Background(Color.Rgb(80, 180, 20))),
+                    ScrollAxes.Both)
+                .Width(200).Height(150)
+                .ZoomMode(ScrollZoomMode.Enabled)
+                .ZoomRange(0.5f, 3f)
+                .ZoomFactor(() => zoom.Value, z => { zoom.Value = z; zoomEvents.Add(z); }))
+            .Direction(() => direction.Value)
+            .AlignItems(Align.Start), width: 240, height: 200);
+
+        scroll.ScrollTo(40, 20);
+        ui.Settle();
+
+        // LTR Ctrl+wheel keeps content under focal (80, 60) anchored.
+        float oldZoom = scroll.ZoomFactor;
+        Point oldOffset = scroll.ScrollOffset;
+        ui.Window.Events.OnScroll(new ScrollEvent(new Point(80, 60), 0, -160) { Modifiers = KeyModifiers.Control });
+        ui.Settle();
+        float afterWheel = scroll.ZoomFactor;
+        Assert.IsGreaterThan(oldZoom, afterWheel);
+        float expectedX = (oldOffset.X + 80f) * (afterWheel / oldZoom) - 80f;
+        float expectedY = (oldOffset.Y + 60f) * (afterWheel / oldZoom) - 60f;
+        Assert.AreEqual(expectedX, scroll.ScrollOffset.X, 0.1f);
+        Assert.AreEqual(expectedY, scroll.ScrollOffset.Y, 0.1f);
+
+        // Keyboard shortcuts: Ctrl+'+', Ctrl+'=', Ctrl+'-', Ctrl+'0'.
+        scroll.Focus();
+        float beforePlus = scroll.ZoomFactor;
+        Assert.IsTrue(ui.Window.KeyDown('+', KeyModifiers.Control));
+        Assert.AreEqual(Math.Clamp(beforePlus * 1.25f, 0.5f, 3f), scroll.ZoomFactor, 1e-4f);
+        float beforeEq = scroll.ZoomFactor;
+        Assert.IsTrue(ui.Window.KeyDown('=', KeyModifiers.Control));
+        Assert.AreEqual(Math.Clamp(beforeEq * 1.25f, 0.5f, 3f), scroll.ZoomFactor, 1e-4f);
+        float beforeMinus = scroll.ZoomFactor;
+        Assert.IsTrue(ui.Window.KeyDown('-', KeyModifiers.Control));
+        Assert.AreEqual(Math.Clamp(beforeMinus / 1.25f, 0.5f, 3f), scroll.ZoomFactor, 1e-4f);
+        Assert.IsTrue(ui.Window.KeyDown('0', KeyModifiers.Control));
+        Assert.AreEqual(1f, scroll.ZoomFactor, 1e-4f);
+
+        // Clamping to MinZoomFactor..MaxZoomFactor and reactive binding update.
+        zoom.Value = 10f;
+        ui.Settle();
+        Assert.AreEqual(3f, scroll.ZoomFactor, 1e-4f);
+        zoom.Value = 0.1f;
+        ui.Settle();
+        Assert.AreEqual(0.5f, scroll.ZoomFactor, 1e-4f);
+        Assert.IsNotEmpty(zoomEvents);
+
+        // Retained-paint parity under zoom with unscaled scrollbars.
+        scroll.ChangeZoom(1.5f);
+        scroll.ScrollTo(30, 15);
+        ui.Settle();
+        Controls.ControlTestSupport.AssertSameAsFullRepaint(ui, "zoomed scrollview");
+
+        // RTL Ctrl+wheel anchors from viewport right edge.
+        direction.Value = LayoutDirection.RightToLeft;
+        scroll.ChangeZoom(1f);
+        scroll.ScrollTo(50, 20);
+        ui.Settle();
+        float rtlZoomBefore = scroll.ZoomFactor;
+        float rtlOffsetXBefore = scroll.ScrollOffset.X;
+        float focalX = 40f;
+        Point rtlScreenFocal = new(scroll.BoundsInWindow.X + focalX, scroll.BoundsInWindow.Y + 50f);
+        ui.Window.Events.OnScroll(new ScrollEvent(rtlScreenFocal, 0, -160) { Modifiers = KeyModifiers.Control });
+        ui.Settle();
+        float rtlZoomAfter = scroll.ZoomFactor;
+        float startX = scroll.ViewportSize.Width - focalX;
+        float expectedRtlX = Math.Clamp((rtlOffsetXBefore + startX) * (rtlZoomAfter / rtlZoomBefore) - startX, 0f, scroll.MaxScrollOffset.X);
+        Assert.AreEqual(expectedRtlX, scroll.ScrollOffset.X, 0.1f);
+
+        // Steady-state zero allocation while zooming and scrolling after warm-up.
+        scroll.OnZoomChanged = _ => { };
+        void Step()
+        {
+            ui.Window.Events.OnScroll(new ScrollEvent(rtlScreenFocal, 0, -40) { Modifiers = KeyModifiers.Control });
+            ui.Window.Events.OnScroll(new ScrollEvent(rtlScreenFocal, 0, 40) { Modifiers = KeyModifiers.Control });
+            scroll.ScrollTo(20, 10);
+            scroll.ScrollTo(30, 20);
+            ui.Settle();
+        }
+        Step();
+        Step();
+        Step();
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+        Step();
+        Step();
+        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - beforeAlloc);
+    }
+
     /// <summary>A column that counts how often it is arranged.</summary>
     private sealed class CountingColumn : Fuju.Layout
     {

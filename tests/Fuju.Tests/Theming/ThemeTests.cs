@@ -180,4 +180,43 @@ public sealed class ThemeTests
 
         public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX) => default;
     }
+
+    [TestMethod]
+    public void ColorLinksResolveForwardChainsBreakCyclesAndClearLinksWhenAppOverridesWithFixedColor()
+    {
+        ColorToken targetLater = ColorToken.Define(Color.Rgb(10, 20, 30), Color.Rgb(40, 50, 60));
+        ColorToken linkedFirst = ColorToken.Define(Color.Rgb(1, 1, 1), Color.Rgb(2, 2, 2));
+        ColorToken chainHead = ColorToken.Define(Color.Rgb(3, 3, 3), Color.Rgb(4, 4, 4));
+        ColorToken cycleA = ColorToken.Define(Color.Rgb(9, 9, 9), Color.Rgb(9, 9, 9));
+        ColorToken cycleB = ColorToken.Define(Color.Rgb(8, 8, 8), Color.Rgb(8, 8, 8));
+
+        Color overrideColor = Color.Rgb(200, 100, 50);
+        Theme themed = Theme.Light.With(b => b
+            .Set(linkedFirst, targetLater)
+            .Set(chainHead, linkedFirst)
+            .Set(targetLater, overrideColor)
+            .Set(cycleA, cycleB)
+            .Set(cycleB, cycleA));
+
+        Assert.AreEqual(overrideColor, themed.Get(linkedFirst), "forward link resolves dynamically through updated target");
+        Assert.AreEqual(overrideColor, themed.Get(chainHead), "chained links follow transitively");
+        Assert.AreEqual(default, themed.Get(cycleA), "cycle protection breaks loop and returns transparent default");
+        Assert.AreEqual(default, themed.Get(cycleB));
+
+        // Design link + Application fixed color override via ThemeOverrides.Combine / ClearLinksOfColors.
+        var designBuilder = new ThemeBuilder(null);
+        designBuilder.Set(ThemeColors.HoverFill, targetLater);
+        designBuilder.Set(ThemeColors.PressedFill, linkedFirst);
+
+        var fixedOverride = Color.Rgb(123, 45, 67);
+        var appBuilder = new ThemeBuilder(null);
+        appBuilder.Set(ThemeColors.HoverFill, fixedOverride);
+
+        ThemeOverrides? combined = ThemeOverrides.Combine(designBuilder.Build(), appBuilder.Build());
+        Assert.IsNotNull(combined);
+        Assert.IsTrue(combined.ColorLinks.TryGet(ThemeColors.HoverFill.Id, out int clearedLink) && clearedLink == 0,
+            "application fixed color clears design link on the same token");
+        Assert.IsTrue(combined.ColorLinks.TryGet(ThemeColors.PressedFill.Id, out int keptLink) && keptLink == linkedFirst.Id,
+            "unrelated design link remains intact");
+    }
 }
