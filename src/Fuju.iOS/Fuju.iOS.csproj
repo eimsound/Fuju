@@ -8,7 +8,7 @@
     <!-- Msg.Super, from the shared Apple interop, is filled in only by the macOS sources. -->
     <NoWarn>$(NoWarn);CS0649</NoWarn>
     <IsPackable>true</IsPackable>
-    <Description>Fuju on iOS and iPadOS, which Fuju.Sdk references when it builds for iOS: UIKit SceneDelegate, ViewController and CAMetalLayer hosting, the Metal renderer, Core Text, ImageIO, touch and UITextInput, safe-area and keyboard insets, clipboard, AccessKit accessibility and Dynamic Type.</Description>
+    <Description>Fuju on iOS and iPadOS, which Fuju.Sdk references when it builds for iOS: UIKit SceneDelegate, ViewController and CAMetalLayer hosting, the Metal renderer, Core Text, ImageIO, touch and UITextInput, safe-area and keyboard insets, clipboard, settings in the user defaults, notifications, AccessKit accessibility and Dynamic Type.</Description>
     <PackageTags>fuju;ui;gui;native-aot;gpu;mobile;ios;ipados;metal</PackageTags>
   </PropertyGroup>
 

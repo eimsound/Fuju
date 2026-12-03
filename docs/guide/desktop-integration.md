@@ -523,9 +523,9 @@ public sealed partial class Preferences : Component
 - Changes made by another process are not followed. Settings are small values; documents and caches belong in
   files the application manages.
 
-| | Windows | macOS | Linux |
-|---|---|---|---|
-| Where | `REG_SZ` values under `HKCU\Software\<id>\Settings`, beside the remembered placements in `HKCU\Software\<id>\Placements`. | The application's user defaults (`NSUserDefaults`, `~/Library/Preferences/<bundle identifier>.plist`), beside the windows' remembered frames; outside a bundle the domain is the executable's name. | A text file, `$XDG_CONFIG_HOME/<id>/settings` (`~/.config` when `XDG_CONFIG_HOME` is not set), replaced whole on each change. |
+| | Windows | macOS | Linux | iOS | Android |
+|---|---|---|---|---|---|
+| Where | `REG_SZ` values under `HKCU\Software\<id>\Settings`, beside the remembered placements in `HKCU\Software\<id>\Placements`. | The application's user defaults (`NSUserDefaults`, `~/Library/Preferences/<bundle identifier>.plist`), beside the windows' remembered frames; outside a bundle the domain is the executable's name. | A text file, `$XDG_CONFIG_HOME/<id>/settings` (`~/.config` when `XDG_CONFIG_HOME` is not set), replaced whole on each change. | The application's standard user defaults (`NSUserDefaults`, `Library/Preferences/<bundle identifier>.plist` in its container). | The application's default shared preferences (`shared_prefs/<package>_preferences.xml` in its data directory), written in the background, which the system finishes before the activity stops. |
 
 Every place is the application's own, named by its identifier, the one its notifications and its desktop entry carry:
 
@@ -534,6 +534,8 @@ Every place is the application's own, named by its identifier, the one its notif
   (`com.example.<AssemblyName>` when neither is set); on Windows a program that declares none uses its own name.
 - **On macOS** the system names the domain: the bundle identifier for an application bundle, the executable's name for
   a program run outside one.
+- **On iOS and Android** the place is the application's own container or data directory, named by its bundle
+  identifier or package name (`FujuBundleIdentifier`), and goes when the application is deleted or its data cleared.
 - **A program run during development** (`dotnet run`, a test host) keeps its data where the same program would once
   published, since the build passes it the same identifier: a development run of an application that declares
   `org.example.Notes` shares its settings with the installed one on Windows and Linux. Without an identifier, the
@@ -805,8 +807,9 @@ public sealed class HistoryApp : App
 ## System notifications
 
 `SystemNotification.Show` asks the system to show a notification: in Notification Centre on macOS, as a toast in the
-notification centre on Windows, through the desktop's notification service on Linux. It has a title, a text, and an
-action that runs when the user clicks it; `Withdraw()` removes it again.
+notification centre on Windows, through the desktop's notification service on Linux, in the notification centre on
+iOS and in the notification shade on Android. It has a title, a text, and an action that runs when the user clicks or
+taps it; `Withdraw()` removes it again.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Notifications.cs#notification -->
 ```csharp
@@ -834,8 +837,8 @@ public sealed partial class ExportPanel : Component
   that scope has gone, it runs outside every window's code. It runs only while the application runs, and not after
   `Withdraw()`.
 - The system decides how the notification looks, how long it stays on the screen and whether it stays in its list,
-  as for any other application's; the user's settings for the application apply. On macOS a notification also shows
-  while the application is in front.
+  as for any other application's; the user's settings for the application apply. On macOS and iOS a notification
+  also shows while the application is in front.
 - Where nothing can be shown, `Show` returns a notification that does nothing, and `SystemNotification.IsSupported`
   is `false`; read it to offer something else, such as a toast drawn in the window ([Controls](controls/README.md)).
 - `notShown` learns that a notification was not shown and why. It runs once at most, on the UI thread in the scope of
@@ -846,7 +849,11 @@ public sealed partial class ExportPanel : Component
     `Show` has returned, and its own message is the reason;
   - on Windows, when notifications are turned off for the application or for the user, or by policy, before `Show`
     returns;
-  - on Linux, when the notification service or the portal answers with an error, whose name and message are the reason.
+  - on Linux, when the notification service or the portal answers with an error, whose name and message are the reason;
+  - on iOS, when the user has not allowed the application's notifications. The system answers after `Show` has
+    returned;
+  - on Android, when the user refuses the permission the first notification asks for (after `Show` has returned), or
+    has turned the application's notifications off (before `Show` returns).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Notifications.cs#notification-not-shown -->
 ```csharp
@@ -873,6 +880,8 @@ What each system needs for a notification to appear:
 | macOS | To run from an application bundle with a bundle identifier, as a published `.app` is (`dotnet publish -c Release -p:FujuPackage=true`, with `FujuBundleIdentifier`), and the user's permission, which the first notification asks for. A program started with `dotnet run` is no bundle and shows nothing. | Nothing by Fuju; the system keeps the user's choice in its notification settings. | `true` in a bundle, else `false` |
 | Windows | Nothing. The notification carries the application's name (the executable's file description, which the build sets to `FujuAppName`) and its icon. | When the first notification is shown, the key `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` (`DisplayName`, `IconUri`, `CustomActivator`) and the icon as `%LOCALAPPDATA%\<id>\NotificationIcon.png`, where `<id>` is the application's identifier: `FujuApplicationId`, else `FujuBundleIdentifier`, else the program's name. Both are removed, with the folder if nothing else is in it, when the application ends with none of its notifications left in the notification centre. | `true` |
 | Linux | A session bus with a notification service (`org.freedesktop.Notifications`); in a Flatpak sandbox, the desktop portal. The desktop entry named by the application's identifier gives the name and icon. | Nothing. | `true` with a service, else `false` |
+| iOS | The user's permission, which the first notification asks for. The notification carries the application's name and icon. | Nothing by Fuju; the system keeps the user's choice in its notification settings. | `true` |
+| Android | The user's permission (`POST_NOTIFICATIONS`, which Fuju declares in the application's manifest), which the first notification asks for. The notification carries the application's name and its icon as the status bar's small icon, which Android draws as a silhouette. | A notification channel named after the application, created with the first notification, in which the user sets how its notifications appear. | `true` |
 | Web | | Nothing. | `false` |
 
 A notification whose click should bring the application's window forward activates it, which shows it first if it
@@ -898,10 +907,12 @@ foreground while it delivers the click, and the action runs within that time; on
 over an activation token with the click (version 1.2 of the specification), which the window's activation uses, on
 Wayland through `xdg_activation_v1` and on X11 for the time in its startup id. A service that hands over no token
 leaves the decision to the compositor or the window manager, which may only mark the window as wanting attention; so
-does the Flatpak portal.
+does the Flatpak portal. On iOS the system brings the application forward for the tap itself. On Android the tap
+starts the application's activity again with an intent that the running activity receives, so its task comes to the
+front, and the notification goes away.
 
 A click runs the action while the application runs. After it has ended, a click on a notification left in the list
 opens the application bundle on macOS, as the system does, and only dismisses the notification on Windows; on Linux
-it depends on the notification service.
+it depends on the notification service. On iOS and Android it opens the application, which reports nothing.
 
 Next: [Images and icons](images-and-icons.md), [Testing](testing.md).
