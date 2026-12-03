@@ -69,7 +69,8 @@ patch_source() {
         return 0
     fi
     [ -z "$(cd "$dir" && git status --porcelain --untracked-files=no)" ] || die "$dir has local changes"
-    (cd "$dir" && git apply "$patch") || die "cannot apply $(basename "$patch") to $dir"
+    # New files as intent-to-add, so that the check above sees them in git diff.
+    (cd "$dir" && git apply --intent-to-add "$patch") || die "cannot apply $(basename "$patch") to $dir"
 }
 
 set -- $WGPU_NATIVE; git_source "$@"
