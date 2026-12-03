@@ -257,6 +257,22 @@ public sealed class TextTouchTests
     }
 
     [TestMethod]
+    public void AQuickTapAfterTheWindowWasStillIsNoLongPress()
+    {
+        TextNode text = null!;
+        using Harness ui = Harness.Open(() => Column(text = Text("alpha beta gamma").Selectable()), width: 300, height: 200);
+        ui.Window.Wait(TimeSpan.FromSeconds(5)); // No frame: the last one is long past when the finger lands.
+
+        Point beta = new(text.BoundsInWindow.X + (8 * 7), UITest.CenterOf(text).Y);
+        Touch(ui.Window, PointerEventKind.Down, beta);
+        ui.Window.RequestFrame(); // A frame while the finger is down, as a phone draws one for what the press changed.
+        ui.Window.Frame();
+        Touch(ui.Window, PointerEventKind.Up, beta);
+        ui.Settle();
+        Assert.IsFalse(SelectionArea.Of(text)!.HasSelection, "a long press is timed from the moment the finger landed");
+    }
+
+    [TestMethod]
     public void TheKeyboardThatComesUpForATappedBoxLeavesTheBoxInSight()
     {
         TextEditorNode field = null!;

@@ -132,6 +132,10 @@ public partial class TestWindow : IPlatformWindow
     /// </remarks>
     public void RequestFrameAfter(TimeSpan delay) => DelayedFrameAt = Now + (delay < TimeSpan.Zero ? TimeSpan.Zero : delay);
 
+    /// <inheritdoc/>
+    /// <remarks>The test's clock: <see cref="Now"/>, which moves only when the test lets time pass.</remarks>
+    TimeSpan? IPlatformWindow.FrameClockNow => Now;
+
     /// <summary>
     /// Simulates a lost device: the renderer's textures lose their contents (<see cref="TestRenderer.LoseContents"/>) and
     /// the window reports it (<see cref="IWindowEvents.OnRendererReset"/>), as a platform does after its renderer moved

@@ -36,10 +36,10 @@ internal sealed class WindowDelays : WindowDelaysHook
         _host = host;
     }
 
-    /// <summary>Now: the timestamp of the last frame, in ticks.</summary>
-    public long Now => _clock.Now.Ticks;
+    /// <summary>Now, on the clock of frame timestamps, in ticks: not the last frame's, which may be long past (<see cref="WindowHost.FrameClockNow"/>).</summary>
+    public long Now => _host.FrameClockNow().Ticks;
 
-    /// <summary>The moment a delay after the last frame.</summary>
+    /// <summary>The moment a delay from now.</summary>
     public long After(TimeSpan delay) => Now + delay.Ticks;
 
     /// <summary>The number of sleeping animators, for tests.</summary>

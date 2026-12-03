@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Fuju.Animation;
 using Fuju.Graphics;
@@ -77,6 +78,7 @@ public sealed partial class WindowHost : IWindowEvents
     private bool _attached;
     private bool _closed;
     private bool _frameRequested;
+    private long _lastFrameStarted; // Stopwatch.GetTimestamp() when the last frame started; 0 before the first.
     private bool _inFrame;
     private bool _needsPaint = true;
     private bool _repaintAll = true;
@@ -447,6 +449,19 @@ public sealed partial class WindowHost : IWindowEvents
         RequestFrame();
     }
 
+    /// <summary>
+    /// Now, on the clock of frame timestamps: the platform's (<see cref="IPlatformWindow.FrameClockNow"/>), else the last
+    /// frame's timestamp and the time since, by a stopwatch. A wait that starts on an input event counts from it, not
+    /// from the last frame, which may be long past in a window that has been still.
+    /// </summary>
+    internal TimeSpan FrameClockNow()
+    {
+        TimeSpan last = _clock.Now;
+        if (_window?.FrameClockNow is { } now)
+            return now > last ? now : last;
+        return _lastFrameStarted == 0 ? last : last + Stopwatch.GetElapsedTime(_lastFrameStarted);
+    }
+
     private void RequestFrame()
     {
         // Within a frame, before painting, whatever gets dirty is handled by the same frame.
@@ -464,6 +479,7 @@ public sealed partial class WindowHost : IWindowEvents
         _frameRequested = false;
         if (_closed || _root is null)
             return;
+        _lastFrameStarted = Stopwatch.GetTimestamp();
 
         _inFrame = true;
         using HandlingScope handling = Handle(); // Timers, animations' ends and effects are the window's code too.

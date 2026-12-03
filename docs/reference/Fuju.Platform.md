@@ -499,6 +499,7 @@ A native window and the surface inside it.
 - `Point Position { get; }`: Where the content's top-left corner is, in logical pixels from the top-left corner of the primary screen's work area (see `WindowOptions.Position`); moves are reported through `IWindowEvents.OnMoved`.
 - `Rect SystemTitleBarControls { get; }`: With a custom title bar, the part of the content the system's own window controls cover, in logical pixels of the content (macOS's traffic lights), which the application should keep clear of; empty where the application draws every control or the system draws the title bar.
 - `Size Size { get; }`: The content size, in logical pixels.
+- `TimeSpan? FrameClockNow { get; }`: The time now on the clock of the timestamps `IWindowEvents.OnFrame` gives, or `null` to leave it to the core: what a wait that starts between frames counts from (a long press, from the moment the finger landed, however long the window has been still).
 - `WindowState State { get; }`: The window's state now; changes are reported through `IWindowEvents.OnStateChanged`.
 - `bool IsFocused { get; }`: Whether the window has keyboard focus now. Changes are reported through `IWindowEvents.OnFocusChanged`. The default, for platforms that do not track focus, is `true`.
 - `float Scale { get; }`: Device pixels per logical pixel.

@@ -595,6 +595,17 @@ public interface IPlatformWindow : IDisposable
     void RequestFrameAfter(TimeSpan delay) => RequestFrame();
 
     /// <summary>
+    /// The time now on the clock of the timestamps <see cref="IWindowEvents.OnFrame"/> gives, or <see langword="null"/>
+    /// to leave it to the core: what a wait that starts between frames counts from (a long press, from the moment the
+    /// finger landed, however long the window has been still).
+    /// </summary>
+    /// <remarks>
+    /// The default leaves it to the core, which adds what a stopwatch measured since the last frame to that frame's
+    /// timestamp: right for any clock that runs in real time. A platform whose clock does not (a test's) gives its own.
+    /// </remarks>
+    TimeSpan? FrameClockNow => null;
+
+    /// <summary>
     /// Closes the window, without asking (<see cref="IWindowEvents.OnCloseRequested"/> is not called): its popups first,
     /// then the window itself. <see cref="IWindowEvents.OnClosed"/> is called once, before this method returns, after
     /// which no other callback arrives; a second call does nothing. Every platform keeps this guarantee, which the core
