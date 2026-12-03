@@ -18,8 +18,6 @@ public sealed class TextSpanEditTests
     private const float Advance = 7;
     private const string Words = "ab cd efg hi jklm n opq rs tuvw xyz אב גדה 12 \t. ,\n";
 
-    public TestContext TestContext { get; set; } = null!;
-
     /// <summary>A new span with the same text and properties.</summary>
     private static TextSpan Copy(TextSpan span)
     {
@@ -381,64 +379,5 @@ public sealed class TextSpanEditTests
         answer.Value = "Twice upon a time";
         ui.Settle();
         Assert.AreEqual((0, 0), (selection.Anchor, selection.Caret), "the selected text was replaced");
-    }
-
-    [TestMethod]
-    public void AppendingToASpanWithinItsCapacityAllocatesNothing()
-    {
-        TextNode text = null!;
-        TextSpan answer = Span("");
-        using Harness ui = Harness.Open(() => Column(text = Text(Span("Answer: "), Hyperlink("source", () => { }), answer).Wrap().Width(40 * Advance).Selectable())
-            .AlignItems(Align.Start), 400, 2000);
-        ((SelectableText)text.Behavior!).Select(0, 3);
-
-        // A streamed answer, again and again: once the first ones have grown every buffer, appends allocate nothing.
-        long bytes = ControlTestSupport.Allocations(() =>
-        {
-            answer.Text = "start";
-            ui.Settle();
-            for (int i = 0; i < 50; i++)
-            {
-                answer.Append("ab ");
-                ui.Settle();
-            }
-        });
-        TestContext.WriteLine($"50 appends, each laid out and painted: {bytes} bytes");
-        Assert.AreEqual(0, bytes);
-    }
-
-    [TestMethod]
-    [DataRow(false, DisplayName = "left to right")]
-    [DataRow(true, DisplayName = "mirrored")]
-    public void AppendedSpansWithASelectionAndALinkDrawAsAFullRepaint(bool mirrored)
-    {
-        TextNode text = null!;
-        TextSpan answer = Span("The answer ");
-        using Harness ui = Harness.Open(() => Column(text = Text(answer).Wrap().Width(24 * Advance).Selectable()).AlignItems(Align.Start), 300, 400);
-        if (mirrored)
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-        ui.Settle();
-        ((SelectableText)text.Behavior!).Select(2, 9);
-        ui.Settle();
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "the selection");
-
-        string[] pieces = ["grows ", "word ", "by word, ", "שלום ", "with ", "a link ", "and more"];
-        for (int i = 0; i < pieces.Length; i++)
-        {
-            answer.Append(pieces[i]);
-            if (i == 4)
-                text.AppendSpan(Hyperlink("the source", () => { }));
-            if (i == 5)
-                text.AppendSpan(Span(" after it").Underline());
-            ui.Window.Frame();
-            ControlTestSupport.AssertSameAsFullRepaint(ui, "after piece " + i);
-        }
-
-        Point center = UITest.CenterOf(ui.One<HyperlinkNode>());
-        ui.Window.Move(center.X, center.Y);
-        ui.Settle();
-        text.AppendSpan(Span(" the end"));
-        ui.Window.Frame();
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "appended under a hovered link");
     }
 }

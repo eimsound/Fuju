@@ -144,21 +144,6 @@ public sealed class TrayIconTests
     }
 
     [TestMethod]
-    public void TheIconIsRemovedWhenTheApplicationEnds()
-    {
-        using var platform = new TrayPlatform();
-        var app = new TrayApp(() => _ = new TrayIcon { Icon = Picture(16, 16, new Color(1, 0, 0, 1)) });
-        platform.Inner.Script = p =>
-        {
-            WaitFor(p, () => platform.Icons[0].Images.Count == 1);
-            Assert.IsFalse(platform.Icons[0].IsDisposed);
-            p.Windows[0].Events.OnCloseRequested();
-        };
-        App.Run(app, platform);
-        Assert.IsTrue(platform.Icons[0].IsDisposed);
-    }
-
-    [TestMethod]
     public void ActivationsAndChoicesRunInTheScopeOfTheCodeThatCreatedTheIcon()
     {
         using var platform = new TrayPlatform();

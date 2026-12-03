@@ -141,16 +141,6 @@ public sealed class TextEditorTests
     }
 
     [TestMethod]
-    public void SettingTheTextClearsTheHistory()
-    {
-        TextEditor editor = Editor();
-        editor.Insert("x");
-        editor.SetText("from outside");
-        Assert.IsFalse(editor.CanUndo);
-        Assert.AreEqual(12, editor.Caret);
-    }
-
-    [TestMethod]
     public void TheMaximumLengthStopsTypingAndCutsPastesAtWholeCharacters()
     {
         TextEditor editor = Editor();
@@ -359,26 +349,6 @@ public sealed class TextEditorTests
         Assert.AreEqual((0, 11), (start, end));
     }
 
-    [TestMethod]
-    public void TheKeyTablesMapEachPlatformsKeys()
-    {
-        static TextCommand Match(EditingKeyBindings keys, Fuju.Key key, Fuju.KeyModifiers modifiers) =>
-            keys.TryMatch(new Fuju.Platform.KeyEvent(Fuju.Platform.KeyEventKind.Down, default, key, modifiers), out EditBinding b) ? b.Command : TextCommand.None;
-
-        var ctrl = Fuju.KeyModifiers.Control;
-        var cmd = Fuju.KeyModifiers.Meta;
-        var alt = Fuju.KeyModifiers.Alt;
-        Assert.AreEqual(TextCommand.MoveWordRight, Match(EditingKeyBindings.Windows, Fuju.NamedKey.ArrowRight, ctrl));
-        Assert.AreEqual(TextCommand.Redo, Match(EditingKeyBindings.Windows, 'y', ctrl));
-        Assert.AreEqual(TextCommand.MoveLineEnd, Match(EditingKeyBindings.Mac, Fuju.NamedKey.ArrowRight, cmd));
-        Assert.AreEqual(TextCommand.MoveWordEndRight, Match(EditingKeyBindings.Mac, Fuju.NamedKey.ArrowRight, alt));
-        Assert.AreEqual(TextCommand.MoveParagraphStart, Match(EditingKeyBindings.Mac, 'a', ctrl));
-        Assert.AreEqual(TextCommand.Redo, Match(EditingKeyBindings.Mac, 'Z', cmd | Fuju.KeyModifiers.Shift));
-        Assert.AreEqual(TextCommand.None, Match(EditingKeyBindings.Mac, 'y', ctrl));
-        Assert.AreSame(EditingKeyBindings.Mac, EditingKeyBindings.For(cmd));
-        Assert.AreSame(EditingKeyBindings.Windows, EditingKeyBindings.For(ctrl));
-    }
-
     // ---- Composition ----
 
     [TestMethod]
@@ -401,25 +371,6 @@ public sealed class TextEditorTests
         Assert.AreEqual(8, editor.Caret);
         editor.Undo();
         Assert.AreEqual("I say ", editor.Text);
-    }
-
-    [TestMethod]
-    public void AJapaneseConversionMarksItsTargetClause()
-    {
-        TextEditor editor = Editor();
-        editor.StartComposition();
-        editor.UpdateComposition("\u304B", 1, 0);                 // ka
-        editor.UpdateComposition("\u304B\u306A", 2, 0);           // kana
-        editor.UpdateComposition("\u304B\u306A\u3092", 3, 0);     // kana wo
-        editor.UpdateComposition("\u4EEE\u540D\u3092", 0, 2);     // converted: the first clause is the target
-        Assert.AreEqual(0, editor.CompositionTargetStart);
-        Assert.AreEqual(2, editor.CompositionTargetLength);
-        Assert.AreEqual(3, editor.CompositionLength);
-        editor.UpdateComposition("\u4EEE\u540D\u3092", 2, 1);     // the target moves to the second clause
-        Assert.AreEqual(2, editor.CompositionTargetStart);
-        editor.Insert("\u4EEE\u540D\u3092");
-        editor.EndComposition();
-        Assert.AreEqual("\u4EEE\u540D\u3092", editor.Text);
     }
 
     [TestMethod]

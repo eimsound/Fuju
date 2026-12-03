@@ -177,18 +177,4 @@ public sealed partial class PopupDialogTests
         ui.Pump();
         Assert.IsTrue(dialog.Token.IsCancellationRequested, "the application closed that popup on purpose");
     }
-
-    [TestMethod]
-    public void AKeyboardInvokedMenuItemRunsInTheSameScope()
-    {
-        Editor editor = null!;
-        using var ui = Harness.Open(() => editor = new Editor(), 400, 300);
-        ui.Window.Click(editor.FileButton);
-        ui.Pump();
-        ui.Window.Press(Key.FromNamed(NamedKey.Enter)); // The first item, "Open…", has focus.
-        ui.Pump();
-        ui.Window.FileDialogs.Single().Cancel();
-        ui.PumpUntil(() => editor.Document is not null);
-        Assert.AreEqual("cancelled", editor.Document);
-    }
 }

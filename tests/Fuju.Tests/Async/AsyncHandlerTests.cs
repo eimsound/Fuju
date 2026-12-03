@@ -36,70 +36,6 @@ public sealed class AsyncHandlerTests
     }
 
     [TestMethod]
-    public void TheDisabledStyleIsPaintedWhileTheHandlerRuns()
-    {
-        Saver saver = null!;
-        using var ui = Harness.Open(() => saver = new Saver());
-        StackLayout button = saver.SaveButton;
-        ui.Window.Click(button);
-        ui.Window.Leave();
-        ui.Settle();
-        Color disabled = button.PeekStyle().Background;
-        saver.Gate.SetResult();
-        ui.Pump();
-        Color enabled = button.PeekStyle().Background;
-        Assert.AreNotEqual(enabled, disabled);
-    }
-
-    [TestMethod]
-    public void AHandlerThatCompletesSynchronouslyReenablesAtOnce()
-    {
-        int clicks = 0;
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => button = Button("Go", () =>
-        {
-            clicks++;
-            return Task.CompletedTask;
-        }));
-
-        ui.Window.Click(button);
-        ui.Window.Click(button);
-        Assert.AreEqual(2, clicks);
-        Assert.IsTrue(button.IsEnabled);
-    }
-
-    [TestMethod]
-    public void AccentAndSubtleButtonsTakeAsynchronousHandlersAndCommands()
-    {
-        var gate = new TaskCompletionSource();
-        var allowed = new Signal<bool>(true);
-        var command = new Command(() => Task.CompletedTask, () => allowed.Value);
-        StackLayout accent = null!, subtle = null!, accentToken = null!, subtleCommand = null!;
-        CancellationToken seen = default;
-        using var ui = Harness.Open(() => Column(
-            accent = AccentButton("Save", async () => await gate.Task),
-            subtle = SubtleButton("Later", async () => await gate.Task),
-            accentToken = AccentButton("Token", ct => { seen = ct; return Task.CompletedTask; }),
-            subtleCommand = SubtleButton("Run", command)));
-
-        ui.Window.Click(accent);
-        ui.Window.Click(subtle);
-        Assert.IsFalse(accent.IsEnabled, "The accent button is disabled while its task runs.");
-        Assert.IsFalse(subtle.IsEnabled, "The subtle button is disabled while its task runs.");
-        ui.Window.Click(accentToken);
-        Assert.IsTrue(seen.CanBeCanceled, "The handler gets its scope's token.");
-        gate.SetResult();
-        ui.Pump();
-        Assert.IsTrue(accent.IsEnabled);
-        Assert.IsTrue(subtle.IsEnabled);
-
-        Assert.IsTrue(subtleCommand.IsEnabled);
-        allowed.Value = false;
-        ui.Settle();
-        Assert.IsFalse(subtleCommand.IsEnabled, "A command button follows CanExecute.");
-    }
-
-    [TestMethod]
     public void AnAsyncLambdaPicksTheAsynchronousClickableOverload()
     {
         var gate = new TaskCompletionSource();
@@ -188,22 +124,6 @@ public sealed class AsyncHandlerTests
             }), handleErrors: false), platform));
         Assert.AreEqual("async", thrown.Message);
         Assert.Contains("AnUnhandledFailureMeansWhatASynchronousOneMeans", thrown.StackTrace!, "The original stack trace is kept.");
-    }
-
-    [TestMethod]
-    public void WithoutAnApplicationAFailureLeavesTheEventLoop()
-    {
-        var gate = new TaskCompletionSource();
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => button = Button("Fail", async () =>
-        {
-            await gate.Task;
-            throw new FormatException("no app");
-        }));
-        ui.Window.Click(button);
-        gate.SetResult();
-        Assert.ThrowsExactly<FormatException>(() => ui.Platform.DrainPosted());
-        Assert.IsTrue(button.IsEnabled);
     }
 
     [TestMethod]

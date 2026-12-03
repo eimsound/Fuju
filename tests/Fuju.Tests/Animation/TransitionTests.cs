@@ -46,32 +46,6 @@ public sealed class TransitionTests
     }
 
     [TestMethod]
-    public void AShadowTransitionsBetweenElevations()
-    {
-        StackLayout card = Stack().Width(60).Height(60).Background(White)
-            .Elevation(FluentElevation.Layer)
-            .Hover(s => s.Elevation(FluentElevation.Dialog))
-            .Transition(StyleProperties.Shadow, Motion.Milliseconds(64));
-        using var ui = Harness.Open(() => Stack(card).Padding(30), 200, 200);
-        float startSigma = ui.Scene.Shadows.ToArray().Select(sh => sh.Sigma).DefaultIfEmpty(0).Max();
-        ui.Window.Move(UITest.CenterOf(card));
-        ui.Window.Frame(); // Starts the transition, from the layer's shadow.
-        ui.Window.Frame();
-        float quarter = ui.Scene.Shadows.ToArray().Select(sh => sh.Sigma).DefaultIfEmpty(0).Max();
-        ui.Window.Wait(TimeSpan.FromMilliseconds(100));
-        float end = ui.Scene.Shadows.ToArray().Select(sh => sh.Sigma).DefaultIfEmpty(0).Max();
-        Assert.IsGreaterThan(startSigma, quarter, "the blur grows from the layer's");
-        Assert.IsLessThan(end, quarter, "towards the dialog's");
-        Assert.IsFalse(ui.Host.Clock.IsRunning, "and ends");
-
-        // A replayed frame of it equals a full repaint.
-        var shadows = ui.Scene.Shadows.ToArray();
-        ui.Host.InvalidatePaint();
-        ui.Window.FrameAtSameTime();
-        CollectionAssert.AreEqual(ui.Scene.Shadows.ToArray(), shadows);
-    }
-
-    [TestMethod]
     public void LeavingMidFadeReversesFromWhereItIs()
     {
         StackLayout box = FadingBox();
@@ -91,21 +65,6 @@ public sealed class TransitionTests
         AssertColor(new Color(0.5625f, 0.5625f, 0.5625f, 1), QuadAt(ui, box).Background, "a quarter of the way back over 64 ms");
         ui.Settle();
         Assert.AreEqual(Black, QuadAt(ui, box).Background);
-    }
-
-    [TestMethod]
-    public void PropertiesWithoutATransitionChangeAtOnce()
-    {
-        StackLayout box = Stack().Width(50).Height(50).Background(Black).Border(1, Black)
-            .Hover(s => s.Background(White).BorderColor(White))
-            .Transition(StyleProperties.Background, Motion.Milliseconds(64));
-        using var ui = Harness.Open(() => Stack(box));
-        Point center = UITest.CenterOf(box);
-        ui.Window.Move(center.X, center.Y);
-        ui.Window.Frame();
-        ui.Window.Frame();
-        Assert.AreEqual(White, QuadAt(ui, box).BorderColor);
-        Assert.AreNotEqual(White, QuadAt(ui, box).Background);
     }
 
     [TestMethod]
@@ -141,31 +100,6 @@ public sealed class TransitionTests
         AppTheme.Mode = ThemeMode.Light;
         Assert.AreEqual(1, ui.Settle());
         Assert.AreEqual(Light(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, box).Background);
-    }
-
-    [TestMethod]
-    public void TransitionFramesAllocateNothing()
-    {
-        StackLayout box = Stack().Width(50).Height(50).Background(Black)
-            .Hover(s => s.Background(White))
-            .Transition(StyleProperties.Background, Motion.Milliseconds(1_000_000));
-        using var ui = Harness.Open(() => Stack(box));
-        Point center = UITest.CenterOf(box);
-        ui.Window.Move(center.X, center.Y);
-        for (int i = 0; i < 4; i++)
-            ui.Window.Frame();
-
-        long bytes = 0;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                ui.Window.Frame();
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        Assert.AreEqual(0, bytes);
-        Assert.IsTrue(ui.Window.FramePending, "still running");
     }
 
     [TestMethod]

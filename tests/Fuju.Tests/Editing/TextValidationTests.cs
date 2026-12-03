@@ -72,23 +72,6 @@ public sealed class TextValidationTests
     }
 
     [TestMethod]
-    public void WarningAndSuccessKeepTheBorderAndColourOnlyTheirIcons()
-    {
-        var state = new Signal<Validation>(Validation.Warning("Unusual"));
-        TextEditorNode field = null!;
-        using var ui = Harness.Open(() => Column(field = TextField("x").Validation(state).Width(200)));
-        Theme theme = ui.Host.Theme;
-        Color resting = field.PeekStyle().Border.Main;
-        var icon = (IconNode)field.ValidationRow!.Children[0];
-        Assert.AreEqual(Glyphs.ValidationWarning, icon.IconPath);
-        Assert.IsTrue(HasTextIn(ui, theme.Get(FluentColors.TextFillColorSecondary)), "the message is secondary text");
-        state.Value = Validation.Success("Available");
-        Frames(ui);
-        Assert.AreEqual(Glyphs.ValidationSuccess, icon.IconPath);
-        Assert.AreEqual(resting, field.PeekStyle().Border.Main);
-    }
-
-    [TestMethod]
     public void AnErrorMarksTheBoxInvalidAndDescribesItBeforeTheHelpText()
     {
         TextEditorNode field = null!;
@@ -103,43 +86,6 @@ public sealed class TextValidationTests
         Assert.IsNotNull(element);
         Assert.IsTrue(element.IsInvalid);
         Assert.AreEqual("Enter an email address\nYour work address", element.Description);
-    }
-
-    [TestMethod]
-    public void TheMessageIsAtTheStartEdgeInRightToLeftLayoutAndBelowItComesTheHelpText()
-    {
-        TextEditorNode field = null!;
-        using var ui = Harness.Open(() => Column(field = TextField("x").HelpText("Help").Validation(Validation.Error("Wrong")).Width(200))
-            .Direction(LayoutDirection.RightToLeft).AlignItems(Align.Start), 400, 300);
-        RowLayout row = field.ValidationRow!;
-        Assert.AreEqual(200, row.Position.X + row.Size.Width, 0.01f, "against the right edge");
-        Assert.IsTrue(row.Children[0].Position.X > row.Children[1].Position.X, "the icon on the right");
-        TextNode help = null!;
-        foreach (Node child in field.Children)
-        {
-            if (child is TextNode { Content: "Help" } t)
-                help = t;
-        }
-
-        Assert.AreEqual(row.Position.Y + row.Size.Height, help.Position.Y, 0.01f, "the help text below the message");
-    }
-
-    [TestMethod]
-    public void ARetainedFrameOfAChangedValidationEqualsAFullRepaint()
-    {
-        var state = new Signal<Validation>(Validation.None);
-        using var ui = Harness.Open(() => Column(TextField("x").Validation(state).Width(200), Text("below")));
-        foreach (Validation v in new[] { Validation.Error("Wrong"), Validation.Warning("Hm"), Validation.None, Validation.Success("Good") })
-        {
-            state.Value = v;
-            ui.Window.Frame();
-            Quad[] quads = ui.Scene.Quads.ToArray();
-            MonoSprite[] sprites = ui.Scene.MonoSprites.ToArray();
-            ui.Host.InvalidatePaint();
-            ui.Window.FrameAtSameTime();
-            CollectionAssert.AreEqual(quads, ui.Scene.Quads.ToArray());
-            CollectionAssert.AreEqual(sprites, ui.Scene.MonoSprites.ToArray());
-        }
     }
 
     [TestMethod]

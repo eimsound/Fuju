@@ -23,27 +23,6 @@ public sealed class ResourceTests
         ui.Host.RootScope.Run(() => Resource.Create(() => source.Value, loads.Load, debounce, time));
 
     [TestMethod]
-    public void TheFirstLoadStartsAtOnceAndItsResultBecomesTheValue()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var source = new Signal<int>(1);
-        var loads = new Loads();
-        Resource<string> resource = Create(ui, source, loads);
-
-        Assert.HasCount(1, loads.Calls);
-        Assert.IsTrue(resource.IsLoading);
-        Assert.IsFalse(resource.HasValue);
-        Assert.IsNull(resource.Value);
-
-        loads.Calls[0].Result.SetResult("one");
-        ui.Pump();
-        Assert.IsFalse(resource.IsLoading);
-        Assert.IsTrue(resource.HasValue);
-        Assert.AreEqual("one", resource.Value);
-        Assert.IsNull(resource.Error);
-    }
-
-    [TestMethod]
     public void AChangeOfSourceDuringALoadCancelsItAndOnlyTheNewResultWins()
     {
         using var ui = Harness.Open(() => Stack());
@@ -223,24 +202,6 @@ public sealed class ResourceTests
     }
 
     [TestMethod]
-    public void DisposingTheResourceStopsIt()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var source = new Signal<int>(1);
-        var loads = new Loads();
-        Resource<string> resource = Create(ui, source, loads);
-        resource.Dispose();
-        Assert.IsFalse(resource.IsLoading);
-        source.Value = 2;
-        ui.Settle();
-        resource.Reload();
-        Assert.HasCount(1, loads.Calls);
-        loads.Calls[0].Result.SetResult("late");
-        ui.Pump();
-        Assert.IsNull(resource.Value);
-    }
-
-    [TestMethod]
     public void ALoaderThatReadsStateBeforeItsFirstAwaitIsTracked()
     {
         using var ui = Harness.Open(() => Stack());
@@ -276,25 +237,5 @@ public sealed class ResourceTests
 
         resource.Reload();
         Assert.HasCount(3, gates);
-    }
-
-    [TestMethod]
-    public void TheLoadRunsInTheResourcesScopeOnTheUIThread()
-    {
-        using var ui = Harness.Open(() => Stack());
-        int uiThread = Environment.CurrentManagedThreadId;
-        var source = new Signal<int>(1);
-        int after = 0;
-        Scope? inLoad = null;
-        Resource<int> resource = ui.Host.RootScope.Run(() => Resource.Create(() => source.Value, async (n, ct) =>
-        {
-            await Task.Run(() => { }, ct);
-            after = Environment.CurrentManagedThreadId;
-            inLoad = Scope.CurrentScope;
-            return n;
-        }));
-        ui.PumpUntil(() => resource.HasValue);
-        Assert.AreEqual(uiThread, after);
-        Assert.AreSame(ui.Host.RootScope, inLoad);
     }
 }

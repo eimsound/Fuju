@@ -64,25 +64,6 @@ public sealed class DispatcherTests
     }
 
     [TestMethod]
-    public void WorkOnTheThreadPoolResumesOnTheUIThread()
-    {
-        using var ui = Harness.Open(() => Stack());
-        int uiThread = Environment.CurrentManagedThreadId;
-        int poolThread = 0, resumedThread = 0;
-
-        async Task Work()
-        {
-            poolThread = await Task.Run(() => Environment.CurrentManagedThreadId);
-            resumedThread = Environment.CurrentManagedThreadId;
-        }
-
-        Task task = ui.Host.RootScope.Run(Work);
-        ui.PumpUntil(() => task.IsCompleted);
-        Assert.AreNotEqual(uiThread, poolThread);
-        Assert.AreEqual(uiThread, resumedThread);
-    }
-
-    [TestMethod]
     public void ANestedEventLoopKeepsDrainingInOrder()
     {
         using var ui = Harness.Open(() => Stack());

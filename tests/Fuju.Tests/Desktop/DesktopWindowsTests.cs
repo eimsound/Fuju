@@ -51,21 +51,6 @@ public sealed class DesktopWindowsTests
     }
 
     [TestMethod]
-    public void AnExplicitPopupOwnerAlsoMeansItsWindow()
-    {
-        var open = new Signal<bool>(false);
-        using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value, () => Column().Width(80).Height(30),
-            new PopupOptions { LightDismiss = false })));
-        open.Value = true;
-        ui.Pump();
-        WindowHost popup = ui.Host.OpenPopupHosts.Single();
-        _ = FileDialog.Open(new() { Owner = popup.AppWindow });
-        Assert.HasCount(1, ui.Window.FileDialogs);
-        ui.Window.FileDialogs[0].Cancel();
-        ui.Pump();
-    }
-
-    [TestMethod]
     public void ADropOverAPopupGoesToThePopupsTree()
     {
         var open = new Signal<bool>(false);

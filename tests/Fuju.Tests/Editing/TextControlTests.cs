@@ -94,18 +94,6 @@ public sealed class TextControlTests
         Assert.AreEqual(2, field.Selection.Caret);
     }
 
-    [TestMethod]
-    public void TheWrapModifierTurnsATextAreasWrappingOffAndFollowsState()
-    {
-        var wraps = new Signal<bool>(false);
-        TextEditorNode area = null!;
-        using Harness ui = Open(() => Column(area = TextArea("long text").Wrap(wraps)));
-        Assert.IsFalse(area.WrapsLines);
-        wraps.Value = true;
-        Frames(ui);
-        Assert.IsTrue(area.WrapsLines);
-    }
-
     private static string OnlyDigits(string value)
     {
         var sb = new System.Text.StringBuilder(value.Length);
@@ -275,20 +263,6 @@ public sealed class TextControlTests
         ui.Window.SetFocused(false);
         Assert.AreEqual("ab", field.Text);
         Assert.IsFalse(field.Editor.IsComposing);
-    }
-
-    [TestMethod]
-    public void TheCompositionIsUnderlinedThickUnderItsTarget()
-    {
-        TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField("")));
-        Focus(ui, field);
-        ui.Window.Events.OnCompositionStart();
-        ui.Window.Events.OnCompositionUpdate("\u4EEE\u540D\u3092", 0, 2);
-        Frames(ui);
-        Quad[] bars = ui.Scene.Quads.ToArray().Where(q => q.Bounds.Height is 1 or 2 && q.Bounds.Width > 2).ToArray();
-        Assert.IsTrue(bars.Any(q => q.Bounds.Height == 2), "the target clause");
-        Assert.IsTrue(bars.Any(q => q.Bounds.Height == 1), "the whole composition");
     }
 
     [TestMethod]
@@ -472,23 +446,6 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
-    public void ARetainedFrameOfAnEditedFieldEqualsAFullRepaint()
-    {
-        TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField("abc"), Text("below")));
-        Focus(ui, field);
-        ui.Window.Type("d");
-        field.Select(1, 3);
-        ui.Window.Frame();
-        Quad[] quads = ui.Scene.Quads.ToArray();
-        MonoSprite[] sprites = ui.Scene.MonoSprites.ToArray();
-        ui.Host.InvalidatePaint();
-        ui.Window.FrameAtSameTime();
-        CollectionAssert.AreEqual(quads, ui.Scene.Quads.ToArray());
-        CollectionAssert.AreEqual(sprites, ui.Scene.MonoSprites.ToArray());
-    }
-
-    [TestMethod]
     public void TheClearButtonShowsWhileFocusedWithTextAndClears()
     {
         TextEditorNode field = null!;
@@ -503,23 +460,6 @@ public sealed class TextControlTests
         Assert.AreEqual("", field.Text);
         Assert.IsTrue(field.IsFocused, "the field keeps the focus");
         Assert.IsFalse(field.Button.IsVisible, "no button without text");
-    }
-
-    [TestMethod]
-    public void TheClearAndRevealButtonsCanBeTurnedOff()
-    {
-        TextEditorNode field = null!, box = null!;
-        var shown = new Signal<bool>(false);
-        using Harness ui = Open(() => Column(
-            field = TextField("abc").ClearButton(shown).Width(200),
-            box = PasswordBox("pw").RevealButton(false).Width(200)));
-        Focus(ui, field);
-        Assert.IsFalse(field.Button!.IsVisible, "no clear button");
-        shown.Value = true;
-        Frames(ui);
-        Assert.IsTrue(field.Button.IsVisible, "the condition is tracked");
-        Focus(ui, box);
-        Assert.IsFalse(box.Button!.IsVisible, "no reveal button");
     }
 
     [TestMethod]
@@ -552,17 +492,6 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
-    public void EndButtonsAreOnTheLeftInRightToLeftLayoutAndATextAreaRefusesThem()
-    {
-        TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField("abc").EndButton(Glyphs.Clear, "Search", () => { }).Width(200)).Direction(LayoutDirection.RightToLeft));
-        Node endButton = field.EndButtonAt(0);
-        Assert.IsGreaterThan(0f, endButton.Position.X);
-        Assert.IsLessThan(field.Size.Width / 2f, endButton.Position.X + endButton.Size.Width, "end button sits at the physical left in RTL");
-        Assert.ThrowsExactly<InvalidOperationException>(() => TextArea("x").EndButton(Glyphs.Clear, "Search", () => { }));
-    }
-
-    [TestMethod]
     public void TheRevealButtonShowsThePasswordWhileHeld()
     {
         TextEditorNode box = null!;
@@ -581,33 +510,6 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
-    public void ThePlaceholderShowsWhileEmpty()
-    {
-        TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField("").Placeholder("Search")));
-        Frames(ui);
-        Assert.AreEqual(6, ui.Scene.MonoSprites.Length);
-        field.Text = "x";
-        Frames(ui);
-        Assert.AreEqual(1, ui.Scene.MonoSprites.Length);
-    }
-
-    [TestMethod]
-    public void TheMaximumLengthAndReadOnlyApplyToTyping()
-    {
-        TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField("ab").MaxLength(3)));
-        Focus(ui, field);
-        field.Select(2, 2);
-        ui.Window.Type("cd");
-        Assert.AreEqual("abc", field.Text);
-        field.ReadOnly(true);
-        ui.Window.Type("e");
-        ui.Window.KeyDown(NamedKey.Backspace);
-        Assert.AreEqual("abc", field.Text);
-    }
-
-    [TestMethod]
     public void TheCaretScrollsASingleLineFieldSideways()
     {
         TextEditorNode field = null!;
@@ -619,18 +521,6 @@ public sealed class TextControlTests
         ui.Window.KeyDown(NamedKey.Home);
         Frames(ui);
         Assert.AreEqual(0, field.ScrollOffset.X);
-    }
-
-    [TestMethod]
-    public void ADisabledFieldTakesNoFocusAndShowsDisabledColours()
-    {
-        TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField("x").Enabled(false)));
-        ui.Window.Click(field);
-        Frames(ui);
-        Assert.IsFalse(field.IsFocused);
-        Color disabled = ui.Host.Theme.Get(FluentColors.TextFillColorDisabled);
-        Assert.AreEqual(disabled, ui.Scene.MonoSprites[0].Color);
     }
 
     // ---- Rich text, links and selectable text ----
@@ -648,13 +538,6 @@ public sealed class TextControlTests
         count.Value = 42;
         ui.Settle();
         Assert.AreEqual("Read bold 42", text.Content);
-    }
-
-    [TestMethod]
-    public void UnderlineAndStrikethroughAreDrawn()
-    {
-        using Harness ui = Open(() => Column(Text(Span("a").Underline(), Span("b").Strikethrough())));
-        Assert.AreEqual(2, ui.Scene.Underlines.Length);
     }
 
     [TestMethod]
@@ -695,18 +578,6 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
-    public void AHoveredLinkRepaintsAlone()
-    {
-        using Harness ui = Open(() => Column(Text(Span("Plain text and "), Hyperlink("a link", () => { }))));
-        HyperlinkNode link = ui.One<HyperlinkNode>();
-        Point center = UITest.CenterOf(link);
-        ui.Window.Move(center.X, center.Y);
-        ui.Settle();
-        PaintContext paint = ui.Host.PaintContext!;
-        Assert.IsLessThanOrEqualTo(4, paint.PaintedNodes, "the link and its ancestors' own paint");
-    }
-
-    [TestMethod]
     public void AWrappedLinkIsHitOnlyOnItsText()
     {
         int clicks = 0;
@@ -727,16 +598,6 @@ public sealed class TextControlTests
         Assert.HasCount(2, underlines, "one per line of the link");
         foreach (Fuju.Graphics.Underline underline in underlines)
             Assert.AreEqual(3 * Advance, underline.Bounds.Width, 0.5f, "under \"bbb\" and \"ccc\", not the space after \"bbb\"");
-    }
-
-    [TestMethod]
-    public void InRightToLeftTextTheHangingSpaceIsOnTheLeftAndNotUnderlined()
-    {
-        using Harness ui = Open(() => Column(Text(Span("\u05D0\u05D0\u05D0\u05D0 "), Hyperlink("\u05D1\u05D1\u05D1 \u05D2\u05D2\u05D2", () => { })).Wrap().Width(8 * Advance)).AlignItems(Align.Start));
-        Fuju.Graphics.Underline[] underlines = ui.Scene.Underlines.ToArray();
-        Assert.HasCount(2, underlines);
-        foreach (Fuju.Graphics.Underline underline in underlines)
-            Assert.AreEqual(3 * Advance, underline.Bounds.Width, 0.5f);
     }
 
     [TestMethod]

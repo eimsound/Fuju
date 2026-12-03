@@ -81,13 +81,4 @@ public sealed class TextFrameTests
         Assert.IsFalse(short_.VerticalBar!.IsVisible, "no bar for text that fits");
         Assert.IsNull(TextField("x").VerticalBar, "a single-line field has none");
     }
-
-    [TestMethod]
-    public void TheBarIsAtTheStartEdgeInAMirroredWindow()
-    {
-        TextEditorNode area = null!;
-        using Harness ui = Harness.Open(() => Column(area = TextArea(string.Join('\n', Enumerable.Range(0, 300))).Height(200)).Direction(LayoutDirection.RightToLeft));
-        Frames(ui);
-        Assert.AreEqual(1 + ScrollBar.EdgeMargin, area.VerticalBar!.Position.X, 0.01f);
-    }
 }

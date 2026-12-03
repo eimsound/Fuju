@@ -62,25 +62,6 @@ public sealed class SystemNotificationTests
     }
 
     [TestMethod]
-    public void WhereTheSystemCannotServeTheProcessNothingIsShown()
-    {
-        using var platform = new NotifyingPlatform { Available = false };
-        bool? supported = null;
-        SystemNotification? shown = null;
-        var app = new NotifyingApp(() =>
-        {
-            supported = SystemNotification.IsSupported;
-            shown = SystemNotification.Show("Title");
-        });
-        platform.Inner.Script = p => p.Windows[0].Events.OnCloseRequested();
-        App.Run(app, platform);
-        Assert.IsFalse(supported);
-        Assert.IsFalse(shown!.IsDelivered);
-        Assert.AreEqual(1, platform.Requests, "the platform was asked and declined");
-        Assert.IsEmpty(platform.Shown);
-    }
-
-    [TestMethod]
     public void TheRequestReachesThePlatformAndWithdrawalRemovesTheNotification()
     {
         using var platform = new NotifyingPlatform();

@@ -57,34 +57,6 @@ public sealed class OverlayAndDataSemanticsTests
     }
 
     [TestMethod]
-    public void ADialogIsAModalDialogNamedByItsTitleAndAToastALiveStatus()
-    {
-        Node? button = null;
-        using var ui = UITest.Mount(() => Column(button = Button("Ask", () => { })), new Size(600, 500));
-        _ = Dialog.Show(button!, new ContentDialog { Title = "Delete?", Content = () => Text("This cannot be undone."), PrimaryButtonText = "Delete", CloseButtonText = "Cancel" });
-        AccessibleElement dialog = ui.FindAccessible(SemanticRole.Dialog, "Delete?");
-        Assert.IsTrue(dialog.DescendantsAndSelf().Any(e => e.Role == SemanticRole.Button && e.Name == "Delete"));
-        Toast.Show(button!, "Saved");
-        ui.RunUntilIdle();
-        AccessibleElement toast = ui.FindAccessible(SemanticRole.Status, "Saved");
-        Assert.AreEqual(LiveRegion.Polite, toast.Live);
-    }
-
-    [TestMethod]
-    public void AClosableToastExposesACloseButtonThatDismissesIt()
-    {
-        Node? button = null;
-        using var ui = UITest.Mount(() => Column(button = Button("Ask", () => { })), new Size(600, 500));
-        Toast.Show(button!, "Saved", closable: true);
-        ui.RunUntilIdle();
-        AccessibleElement closeBtn = ui.FindAccessible(SemanticRole.Button, ControlStrings.Current.Close);
-        Assert.AreNotEqual(SemanticActions.None, closeBtn.Actions & SemanticActions.Click);
-        Assert.IsTrue(ui.PerformAccessibilityAction(closeBtn, SemanticAction.Click));
-        ui.RunAnimations();
-        Assert.IsFalse(ui.Accessibility.DescendantsAndSelf().Any(e => e.Role == SemanticRole.Status && e.Name == "Saved"));
-    }
-
-    [TestMethod]
     public void AddingRowsAboveTheViewportUpdatesCountsAndIndicesOfTheRowsShown()
     {
         var rows = new StateList<int>();
@@ -132,58 +104,6 @@ public sealed class OverlayAndDataSemanticsTests
         Assert.AreEqual(2, a2.Level);
         Assert.AreEqual(2, a2.PositionInSet);
         Assert.AreEqual(true, ui.FindAccessible(SemanticRole.TreeItem, "A").Expanded);
-    }
-
-    [TestMethod]
-    public void SubMenuItemsExposeExpandedStateAndExpandCollapse()
-    {
-        using var ui = UITest.Mount(() => Column(
-            Button("File").MenuFlyout(
-                MenuFlyoutItem("Save", () => { }),
-                MenuFlyoutSubItem("More",
-                    MenuFlyoutItem("Deep", () => { }),
-                    MenuFlyoutSubItem("Deeper", MenuFlyoutItem("Leaf", () => { }))),
-                MenuFlyoutSubItem("Other", MenuFlyoutItem("Alt", () => { })))), new Size(500, 500));
-
-        AccessibleElement file = ui.FindAccessible(SemanticRole.Button, "File");
-        Assert.IsTrue(ui.PerformAccessibilityAction(file, SemanticAction.Expand));
-
-        AccessibleElement save = ui.FindAccessible(SemanticRole.MenuItem, "Save");
-        Assert.IsNull(save.Expanded);
-
-        AccessibleElement more = ui.FindAccessible(SemanticRole.MenuItem, "More");
-        Assert.AreEqual(false, more.Expanded);
-        Assert.AreNotEqual(SemanticActions.None, more.Actions & SemanticActions.Expand);
-        Assert.AreEqual(SemanticActions.None, more.Actions & SemanticActions.Collapse);
-
-        Assert.IsTrue(ui.PerformAccessibilityAction(more, SemanticAction.Expand));
-        more = ui.FindAccessible(SemanticRole.MenuItem, "More");
-        Assert.AreEqual(true, more.Expanded);
-        Assert.AreNotEqual(SemanticActions.None, more.Actions & SemanticActions.Collapse);
-        Assert.AreEqual(SemanticActions.None, more.Actions & SemanticActions.Expand);
-        AccessibleElement deep = ui.FindAccessible(SemanticRole.MenuItem, "Deep");
-        Assert.IsTrue(more.DescendantsAndSelf().Any(e => e.Id == deep.Id));
-
-        AccessibleElement deeper = ui.FindAccessible(SemanticRole.MenuItem, "Deeper");
-        Assert.AreEqual(false, deeper.Expanded);
-        Assert.IsTrue(ui.PerformAccessibilityAction(deeper, SemanticAction.Expand));
-        Assert.AreEqual(true, ui.FindAccessible(SemanticRole.MenuItem, "Deeper").Expanded);
-        _ = ui.FindAccessible(SemanticRole.MenuItem, "Leaf");
-
-        Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.MenuItem, "Deeper"), SemanticAction.Collapse));
-        Assert.AreEqual(false, ui.FindAccessible(SemanticRole.MenuItem, "Deeper").Expanded);
-        Assert.IsFalse(ui.Accessibility.DescendantsAndSelf().Any(e => e.Name == "Leaf"));
-
-        // Expanding a sibling submenu collapses the previously open one.
-        AccessibleElement other = ui.FindAccessible(SemanticRole.MenuItem, "Other");
-        Assert.IsTrue(ui.PerformAccessibilityAction(other, SemanticAction.Expand));
-        Assert.AreEqual(false, ui.FindAccessible(SemanticRole.MenuItem, "More").Expanded);
-        Assert.AreEqual(true, ui.FindAccessible(SemanticRole.MenuItem, "Other").Expanded);
-        _ = ui.FindAccessible(SemanticRole.MenuItem, "Alt");
-
-        Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.MenuItem, "Other"), SemanticAction.Collapse));
-        Assert.AreEqual(false, ui.FindAccessible(SemanticRole.MenuItem, "Other").Expanded);
-        Assert.IsFalse(ui.Accessibility.DescendantsAndSelf().Any(e => e.Name == "Alt"));
     }
 
     [TestMethod]

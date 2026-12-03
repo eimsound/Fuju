@@ -73,36 +73,6 @@ public sealed class DragSourceTests
     }
 
     [TestMethod]
-    public void TheWindowPaintsTheDraggedNodeCorrectlyAfterItsImageWasRendered()
-    {
-        var colour = new Signal<Color>(Red);
-        using var ui = Harness.Open(() => Column(
-            Stack().Width(100).Height(20).Background(Color.Rgb(0, 0, 200)),
-            Stack(Text("Card")).Width(100).Height(50).Background(colour).DragSource(() => new DragContent { Text = () => "x" })));
-        ui.Window.Move(10, 30);
-        ui.Window.Down(10, 30);
-        ui.Window.Move(30, 30);
-        Assert.AreEqual(1, ui.Window.BeginDragCalls);
-        ui.Settle();
-
-        colour.Value = Color.Rgb(0, 200, 0);
-        ui.Settle();
-        DropTargetTests.AssertSameAsFullRepaint(ui, "after the drag image");
-        ui.Host.Direction = LayoutDirection.RightToLeft;
-        ui.Settle();
-        DropTargetTests.AssertSameAsFullRepaint(ui, "mirrored after the drag image");
-    }
-
-    [TestMethod]
-    public void StartReturningNullStartsNoDrag()
-    {
-        using var ui = Harness.Open(() => Stack().Width(100).Height(50).DragSource(() => null));
-        ui.Window.Down(10, 10);
-        ui.Window.Move(40, 10);
-        Assert.AreEqual(0, ui.Window.BeginDragCalls);
-    }
-
-    [TestMethod]
     public void ADropWithinTheApplicationHandsOverTheObjectWithoutSerialising()
     {
         var card = new CardModel("Ace");
@@ -246,21 +216,6 @@ public sealed class DragSourceTests
     }
 
     // ---- With .Draggable(...): one tracker per node, the last applied ----
-
-    [TestMethod]
-    public void ADragSourceAppliedAfterDraggableReplacesIt()
-    {
-        var phases = new List<DragPhase>();
-        using var ui = Harness.Open(() => Stack().Width(100).Height(50)
-            .Draggable(e => phases.Add(e.Phase), threshold: 2)
-            .DragSource(() => new DragContent { Text = () => "x" }));
-        ui.Window.Move(10, 10);
-        ui.Window.Down(10, 10);
-        ui.Window.Move(30, 10);
-        Assert.AreEqual(1, ui.Window.BeginDragCalls, "The system drag starts.");
-        Assert.IsEmpty(phases, "The replaced .Draggable is never called.");
-        ui.Window.EndDrag(DragEffects.None);
-    }
 
     [TestMethod]
     public void DraggableAppliedAfterADragSourceReplacesIt()

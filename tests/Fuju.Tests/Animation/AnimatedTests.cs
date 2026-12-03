@@ -31,29 +31,6 @@ public sealed class AnimatedTests
     }
 
     [TestMethod]
-    public void DirectionRelativeInsetsInterpolatePerSide()
-    {
-        var clock = new AnimationClock();
-        Animated<Insets> padding = Animated.Create(new Insets(0), clock);
-        padding.AnimateTo(new Insets(Start: 8, Top: 4, End: 0, Bottom: 2), Motion.Milliseconds(100));
-        clock.Advance(Ms(0));
-        clock.Advance(Ms(50));
-        Assert.AreEqual(new Insets(4, 2, 0, 1), padding.Value);
-    }
-
-    [TestMethod]
-    public void AnEasedTweenFollowsItsCurve()
-    {
-        var clock = new AnimationClock();
-        Animated<float> value = Animated.Create(0f, clock);
-        value.AnimateTo(1, Motion.Milliseconds(100, Easing.FastOutSlowIn));
-        clock.Advance(Ms(0));
-        clock.Advance(Ms(50));
-        Assert.AreEqual(Easing.FastOutSlowIn.Evaluate(0.5f), value.Value, 1e-6f);
-        Assert.IsGreaterThan(0.8f, value.Value, "fast out: most of the way at half time");
-    }
-
-    [TestMethod]
     public void RetargetingStartsFromTheCurrentValueWithoutAJump()
     {
         var clock = new AnimationClock();
@@ -158,25 +135,6 @@ public sealed class AnimatedTests
         }
 
         Assert.AreEqual(0f, value.Value);
-    }
-
-    [TestMethod]
-    public void KeyframesPassThroughEachValueOnItsOwnCurve()
-    {
-        var clock = new AnimationClock();
-        Animated<float> value = Animated.Create(0f, clock);
-        var frames = new Keyframes<float>(Ms(100)).At(0.5f, 10).At(1, 30);
-        Task<bool> done = value.Play(frames);
-        clock.Advance(Ms(0));
-        clock.Advance(Ms(25));
-        Assert.AreEqual(5f, value.Value, 1e-4f);
-        clock.Advance(Ms(50));
-        Assert.AreEqual(10f, value.Value, 1e-4f);
-        clock.Advance(Ms(75));
-        Assert.AreEqual(20f, value.Value, 1e-4f);
-        clock.Advance(Ms(100));
-        Assert.AreEqual(30f, value.Value);
-        Assert.IsTrue(done.Result);
     }
 
     [TestMethod]

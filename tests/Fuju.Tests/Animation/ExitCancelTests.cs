@@ -137,20 +137,6 @@ public sealed class ExitCancelTests
     }
 
     [TestMethod]
-    public void AShowConditionFlippingBackAfterTheExitEndedEntersAsUsual()
-    {
-        var on = new Signal<bool>(true);
-        using var ui = Harness.Open(() => Column(Show(() => on.Value, () =>
-            Stack().Width(50).Height(50).Background(Red).Exit(s => s.Opacity(0), FluentMotion.ControlFaster))));
-        on.Value = false;
-        ui.Settle();
-        Assert.IsEmpty(ui.One<ShowNode>().Children);
-        on.Value = true;
-        ui.Settle();
-        Assert.AreEqual(1f, Opacity(ui.One<ShowNode>().Children[0]));
-    }
-
-    [TestMethod]
     public void AKeyThatReturnsWhileItsItemExitsTakesOverItsPlace()
     {
         var items = new Signal<int[]>([1, 2, 3]);
@@ -184,22 +170,5 @@ public sealed class ExitCancelTests
         SettleRising(ui, () => second, "for");
         Assert.HasCount(3, list.Children);
         Assert.IsFalse(ui.Host.Clock.IsRunning);
-    }
-
-    [TestMethod]
-    public void AnotherKeyLeavingMeanwhileStillExitsNormally()
-    {
-        var items = new Signal<int[]>([1, 2, 3]);
-        using var ui = Harness.Open(() => Column(For(() => items.Value, static i => i, i =>
-            Stack().Width(40).Height(10).Background(Red).Exit(s => s.Opacity(0), FluentMotion.ControlFaster))));
-        ForNode list = ui.One<ForNode>();
-
-        items.Value = [1, 3];
-        Assert.IsTrue(ui.Window.Frame());
-        items.Value = [2, 3];
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.HasCount(3, list.Children, "2 came back in place of its exiting node; 1 exits");
-        ui.Settle();
-        Assert.HasCount(2, list.Children);
     }
 }

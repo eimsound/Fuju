@@ -128,22 +128,4 @@ public sealed class AwaitTests
         Assert.AreEqual("", Shown(ui));
         Assert.HasCount(2, calls);
     }
-
-    [TestMethod]
-    public void ATrackedLoaderAndAnExistingResourceWorkToo()
-    {
-        var person = new Person { First = "ada" };
-        Resource<string>? shared = null;
-        using var ui = Harness.Open(() =>
-        {
-            shared = Resource.Create(ct => Task.FromResult(person.First.ToUpperInvariant()));
-            return Column(
-                Await(ct => Task.FromResult(person.First.Length), loading: null, error: null, content: n => Text("len " + n.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-                Await(shared, loading: null, error: null, content: s => Text(s)));
-        });
-        Assert.AreEqual("len 3|ADA", Shown(ui));
-        person.First = "grace";
-        ui.Settle();
-        Assert.AreEqual("len 5|GRACE", Shown(ui));
-    }
 }

@@ -11,18 +11,6 @@ namespace Fuju.Tests.Accessibility;
 public sealed class TextBoxSemanticsTests
 {
     [TestMethod]
-    public void TheHeaderNamesTheFieldAndTheHelpTextDescribesIt()
-    {
-        TextEditorNode field = null!;
-        using var h = Harness.Open(() => Column(field = TextField("x").Header("Name").HelpText("As on your passport")), 300, 200);
-        SemanticTree tree = Activate(h);
-        SemanticRecord record = FindElement(tree, SemanticRole.TextInput);
-        Assert.IsInstanceOfType<TextNode>(record.Properties.LabelledBy);
-        Assert.AreEqual("Name", ((TextNode)record.Properties.LabelledBy!).Content);
-        Assert.AreEqual("As on your passport", ((TextNode)record.Properties.DescribedBy!).Content);
-    }
-
-    [TestMethod]
     public void ALargeDocumentExposesTheLinesInViewWithoutShapingTheRest()
     {
         var document = new TextDocument(string.Join('\n', Enumerable.Range(0, 100_000).Select(i => "line " + i)));

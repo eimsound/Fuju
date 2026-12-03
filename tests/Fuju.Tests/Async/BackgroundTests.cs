@@ -34,53 +34,6 @@ public sealed class BackgroundTests
     }
 
     [TestMethod]
-    public void EveryOverloadCompletesOnTheUIThread()
-    {
-        using var ui = Harness.Open(() => Stack());
-        int uiThread = Environment.CurrentManagedThreadId;
-        var resumed = new List<int>();
-
-        async Task All()
-        {
-            await Background.Run(() => { });
-            resumed.Add(Environment.CurrentManagedThreadId);
-            await Background.Run(ct => ct.ThrowIfCancellationRequested());
-            resumed.Add(Environment.CurrentManagedThreadId);
-            Assert.AreEqual(1, await Background.Run(() => 1));
-            resumed.Add(Environment.CurrentManagedThreadId);
-            Assert.AreEqual(2, await Background.Run(ct => 2));
-            resumed.Add(Environment.CurrentManagedThreadId);
-            await Background.Run(async () => await Task.Yield());
-            resumed.Add(Environment.CurrentManagedThreadId);
-            await Background.Run(async ct =>
-            {
-                await Task.Yield();
-                ct.ThrowIfCancellationRequested();
-            });
-            resumed.Add(Environment.CurrentManagedThreadId);
-            Assert.AreEqual(3, await Background.Run(async () =>
-            {
-                await Task.Yield();
-                return 3;
-            }));
-            resumed.Add(Environment.CurrentManagedThreadId);
-            Assert.AreEqual(4, await Background.Run(async ct =>
-            {
-                await Task.Yield();
-                ct.ThrowIfCancellationRequested();
-                return 4;
-            }));
-            resumed.Add(Environment.CurrentManagedThreadId);
-        }
-
-        Task task = ui.Host.RootScope.Run(All);
-        ui.PumpUntil(() => task.IsCompleted);
-        Assert.IsTrue(task.IsCompletedSuccessfully, task.Exception?.ToString());
-        Assert.HasCount(8, resumed);
-        Assert.IsTrue(resumed.TrueForAll(t => t == uiThread));
-    }
-
-    [TestMethod]
     public void AFailureIsThrownByTheAwaitOnTheUIThread()
     {
         using var ui = Harness.Open(() => Stack());

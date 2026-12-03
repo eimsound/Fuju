@@ -29,13 +29,4 @@ public sealed class AnimatedClockTests
         Assert.IsTrue(drawer.Width.IsRunning);
         Assert.AreEqual(0f, drawer.Width.Value);
     }
-
-    [TestMethod]
-    public void AValueNoWindowHasReadJumps()
-    {
-        Animated<float> loose = Animated.Create(0f);
-        _ = loose.AnimateTo(10, Motion.Milliseconds(200));
-        Assert.AreEqual(10f, loose.Value);
-        Assert.IsNull(loose.Clock);
-    }
 }

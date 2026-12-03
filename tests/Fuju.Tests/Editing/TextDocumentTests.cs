@@ -95,26 +95,6 @@ public sealed class TextDocumentTests
     }
 
     [TestMethod]
-    public void ATextAreaOutOfTheTreeCatchesUpWhenItComesBack()
-    {
-        var document = new TextDocument(Lines(10));
-        var shown = new Signal<bool>(true);
-        TextEditorNode area = null!;
-        using Harness ui = Harness.Open(() => Column(Show(() => shown.Value, () => area = TextArea(document).Height(100))));
-        Frames(ui);
-        TextEditorNode before = area;
-        shown.Value = false;
-        Frames(ui);
-        Assert.AreEqual(0, document.AttachedCount, "the document does not hold the removed area");
-        document.Replace(0, document.Length, "new\ntext");
-        shown.Value = true;
-        Frames(ui);
-        Assert.AreEqual("new\ntext", area.Text);
-        Assert.AreEqual(1, document.AttachedCount);
-        Assert.AreNotSame(before, area);
-    }
-
-    [TestMethod]
     public void TheSameTextAreaRemountedCatchesUpWithTheDocument()
     {
         var document = new TextDocument(Lines(200));

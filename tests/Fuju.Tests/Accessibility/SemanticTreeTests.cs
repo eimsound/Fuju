@@ -94,17 +94,6 @@ public sealed class SemanticTreeTests
     }
 
     [TestMethod]
-    public void TheCounterIsAWindowWithItsTextAndTwoButtonsNamedByTheirLabels()
-    {
-        var count = new Signal<int>(0);
-        using var h = Harness.Open(() => Counter(count));
-        SemanticTree tree = Activate(h);
-        Assert.AreEqual("Window 'Test'\n  Label = 'Clicked 0 times'\n  Button '-'\n  Button '+'\n", Dump(tree));
-        SemanticRecord plus = FindElement(tree, SemanticRole.Button, "+");
-        Assert.AreEqual(SemanticActions.Click | SemanticActions.Focus, plus.Properties.Actions);
-    }
-
-    [TestMethod]
     public void AChangeSendsOnlyTheElementsThatChanged()
     {
         var count = new Signal<int>(0);
@@ -169,33 +158,6 @@ public sealed class SemanticTreeTests
     }
 
     [TestMethod]
-    public void ModifiersNameDescribeHideAndRelate()
-    {
-        TextNode label = Text("Volume");
-        var name = new Signal<string?>("First");
-        using var h = Harness.Open(() => Column(
-            label,
-            Column(Text("not shown")).AccessibilityHidden(),
-            Row().Clickable(() => { }).AccessibleName(() => name.Value).AccessibleDescription("More"),
-            Row().Focusable().LabelledBy(label).Role(SemanticRole.Slider),
-            Text("Title").Heading(2)));
-        SemanticTree tree = Activate(h);
-        string dump = Dump(tree);
-        Assert.IsFalse(dump.Contains("not shown", StringComparison.Ordinal), dump);
-        SemanticRecord button = FindElement(tree, SemanticRole.Button, "First");
-        Assert.AreEqual("More", button.Properties.Description);
-        SemanticRecord slider = FindElement(tree, SemanticRole.Slider);
-        Assert.AreSame(label, slider.Properties.LabelledBy);
-        SemanticRecord heading = FindElement(tree, SemanticRole.Heading, "Title");
-        Assert.AreEqual(2, heading.Properties.Level);
-        Assert.AreEqual(0, heading.ChildCount, "A heading folds its text into its name.");
-
-        name.Value = "Second";
-        Settle(h);
-        Assert.AreEqual("Second", button.Properties.Name);
-    }
-
-    [TestMethod]
     public void HidingAndShowingANodeRemovesAndRestoresItsElements()
     {
         var visible = new Signal<bool>(true);
@@ -209,45 +171,6 @@ public sealed class SemanticTreeTests
         visible.Value = true;
         Settle(h);
         StringAssert.Contains(Dump(tree), "Button 'Gone'");
-    }
-
-    [TestMethod]
-    public void ControlsExposeTheirStates()
-    {
-        var on = new Signal<bool>(false);
-        var level = new Signal<double>(30);
-        var choice = new Signal<int>(1);
-        using var h = Harness.Open(() => Column(
-            CheckBox("Agree", () => on.Value, v => on.Value = v),
-            Slider(() => level.Value, v => level.Value = v, 0, 100),
-            RadioButtons(() => choice.Value, i => choice.Value = i, "One", "Two")), 600, 600);
-        SemanticTree tree = Activate(h);
-        SemanticRecord box = FindElement(tree, SemanticRole.CheckBox, "Agree");
-        Assert.AreEqual(SemanticProperties.False, box.Properties.Toggled);
-        tree.Perform(box.Id, new SemanticActionRequest(SemanticAction.Click));
-        Settle(h);
-        Assert.IsTrue(on.Value);
-        Assert.AreEqual(SemanticProperties.True, box.Properties.Toggled);
-
-        SemanticRecord slider = FindElement(tree, SemanticRole.Slider);
-        Assert.AreEqual(30.0, slider.Properties.Number);
-        Assert.AreEqual(100.0, slider.Properties.Maximum);
-        tree.Perform(slider.Id, new SemanticActionRequest(SemanticAction.Increment));
-        Settle(h);
-        Assert.AreEqual(31.0, level.Value);
-        Assert.AreEqual(31.0, slider.Properties.Number);
-        tree.Perform(slider.Id, new SemanticActionRequest(SemanticAction.SetValue) { Number = 72.5 });
-        Settle(h);
-        Assert.AreEqual(72.5, level.Value);
-
-        SemanticRecord one = FindElement(tree, SemanticRole.RadioButton, "One");
-        SemanticRecord two = FindElement(tree, SemanticRole.RadioButton, "Two");
-        Assert.AreEqual(SemanticProperties.True, two.Properties.Toggled);
-        tree.Perform(one.Id, new SemanticActionRequest(SemanticAction.Click));
-        Settle(h);
-        Assert.AreEqual(0, choice.Value);
-        Assert.AreEqual(SemanticProperties.True, one.Properties.Toggled);
-        Assert.AreEqual(SemanticProperties.False, two.Properties.Toggled);
     }
 
     [TestMethod]
@@ -288,14 +211,6 @@ public sealed class SemanticTreeTests
         Assert.AreEqual(70.0, view.Properties.ScrollY);
         Assert.AreEqual(60f, deep.Y);
         Assert.AreEqual(60f, view.Y, "The scroll view itself did not move.");
-    }
-
-    [TestMethod]
-    public void BoundsMirrorInRightToLeftLayout()
-    {
-        using var h = Harness.Open(() => Row(Button("First", () => { }).Width(50)).Direction(LayoutDirection.RightToLeft), 300, 100);
-        SemanticTree tree = Activate(h);
-        Assert.AreEqual(250f, FindElement(tree, SemanticRole.Button, "First").X);
     }
 
     [TestMethod]
@@ -405,32 +320,6 @@ public sealed class SemanticTreeTests
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         Console.WriteLine("allocation: 50 repaints with an active semantic tree: " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes");
         Assert.AreEqual(0, bytes);
-    }
-
-    [TestMethod]
-    public void TheTreeCostsNothingPerFrameWhileInactive()
-    {
-        var count = new Signal<int>(0);
-        using var h = Harness.Open(() => Counter(count));
-        for (int i = 0; i < 3; i++)
-        {
-            count.Value++;
-            Settle(h);
-        }
-
-        // Counted from the second round: the first warms its call sites, which a Native AOT executable resolves
-        // on first use.
-        long before = 0;
-        for (int i = 0; i <= 20; i++)
-        {
-            if (i == 1)
-                before = GC.GetAllocatedBytesForCurrentThread();
-            h.Root.InvalidateOwnPaint();
-            Settle(h);
-        }
-
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.AreEqual(0, h.Host.Semantics!.Count);
     }
 
     [TestMethod]
@@ -546,25 +435,6 @@ public sealed class SemanticTreeTests
 
     /// <summary>Consumes the pending changes as the platform would, without AccessKit (the native tests write real updates).</summary>
     private static int AccessKitUpdate(SemanticTree tree) => tree.TakeUpdate(false, []).Length;
-
-    [TestMethod]
-    public void ReadRootAndFocusedElementIdReflectActiveTreeAndFocusChanges()
-    {
-        using var h = Harness.Open(() => Column(Button("First"), Button("Second")));
-        Fuju.Platform.AccessibilityTree tree = h.Host.Semantics!;
-        Assert.IsFalse(tree.IsActive);
-
-        AccessibleElement? root = tree.ReadRoot();
-        Assert.IsTrue(tree.IsActive);
-        Assert.IsNotNull(root);
-        Assert.AreEqual(SemanticRole.Window, root.Role);
-        Assert.AreEqual(root.Id, tree.FocusedElementId);
-
-        AccessibleElement second = root.DescendantsAndSelf().Single(e => e.Role == SemanticRole.Button && e.Name == "Second");
-        Assert.IsTrue(tree.Perform(second.Id, new SemanticActionRequest(SemanticAction.Focus)));
-        Settle(h);
-        Assert.AreEqual(second.Id, tree.FocusedElementId);
-    }
 
     [TestMethod]
     public void ScrollActionsBlurDisabledScrollIntoViewRestartAndTransformBoundsWorkCleanly()

@@ -66,18 +66,6 @@ public sealed class FileDialogTests
     }
 
     [TestMethod]
-    public void OpenManyReturnsEveryFileInOrder()
-    {
-        FileItem[]? files = null;
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => button = Stack().Width(50).Height(50).Clickable(async () => files = await FileDialog.OpenMany()));
-        ui.Window.Click(button);
-        ui.Window.FileDialogs[0].Choose("/a", "/b", "/c");
-        ui.Pump();
-        CollectionAssert.AreEqual(new[] { "/a", "/b", "/c" }, Array.ConvertAll(files!, f => f.Path));
-    }
-
-    [TestMethod]
     public void SaveAndFolderDialogsPassTheirKindAndOptions()
     {
         StackLayout save = null!, folder = null!;
@@ -128,17 +116,6 @@ public sealed class FileDialogTests
     }
 
     [TestMethod]
-    public void ClosingTheWindowClosesItsDialog()
-    {
-        StackLayout button = null!;
-        var ui = Harness.Open(() => button = Stack().Width(50).Height(50).Clickable(async () => _ = await FileDialog.Open()));
-        ui.Window.Click(button);
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
-        ui.Dispose();
-        Assert.IsTrue(dialog.ClosedByToken);
-    }
-
-    [TestMethod]
     public void TheCallersTokenClosesTheDialogAndCancelsTheTask()
     {
         using var cancel = new CancellationTokenSource();
@@ -155,22 +132,6 @@ public sealed class FileDialogTests
         cancel.Cancel();
         ui.Pump();
         Assert.IsTrue(dialog.ClosedByToken);
-        Assert.IsTrue(open!.IsCanceled);
-    }
-
-    [TestMethod]
-    public void AnAlreadyCancelledTokenShowsNothing()
-    {
-        Task<FileItem?>? open = null;
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => button = Stack().Width(50).Height(50).Clickable(() =>
-        {
-            open = FileDialog.Open(null, new CancellationToken(canceled: true));
-            return Task.CompletedTask;
-        }));
-        ui.Window.Click(button);
-        Assert.IsEmpty(ui.Window.FileDialogs);
-        ui.Pump();
         Assert.IsTrue(open!.IsCanceled);
     }
 

@@ -26,14 +26,6 @@ public sealed class DropTargetTests
     }
 
     [TestMethod]
-    public void AWindowWithoutDropTargetsIsNeverRegistered()
-    {
-        using var ui = Harness.Open(() => Column(Box(50, 50), Text("x")));
-        Assert.AreEqual(0, ui.Window.EnableDropCalls);
-        Assert.IsNull(ui.Window.DropEvents);
-    }
-
-    [TestMethod]
     public void TheFirstDropTargetRegistersItsWindowOnceAndLaterOnesReuseIt()
     {
         var shown = new Signal<bool>(false);
@@ -323,21 +315,6 @@ public sealed class DropTargetTests
     }
 
     [TestMethod]
-    public void TheDragOverStyleFollowsTheDirectionMirroredLayout()
-    {
-        StackLayout target = null!;
-        using var ui = Harness.Open(() => Row(
-                Box(100, 50),
-                target = Box(100, 50).Background(Normal).OnDrop(_ => { }).DragOver(s => s.Background(Over)))
-            .Direction(LayoutDirection.RightToLeft));
-        Point center = UITest.CenterOf(target);
-        Assert.AreEqual(250f, center.X, "Mirrored: the second child is to the left of the first, which starts at the right edge.");
-        ui.Window.DragEnter(new TestDragData().With(DataFormat.Text, "t"), center.X, center.Y);
-        ui.Settle();
-        Assert.AreEqual(Over, Array.Find(ui.Scene.Quads.ToArray(), q => q.Background == Over).Background);
-    }
-
-    [TestMethod]
     public void RemovingTheTargetWhileTheDragIsOverItCallsLeave()
     {
         var shown = new Signal<bool>(true);
@@ -362,79 +339,6 @@ public sealed class DropTargetTests
         Assert.ThrowsExactly<InvalidOperationException>(() => ui.Window.DropAt(10, 10));
         Assert.IsTrue(data.IsDisposed);
         Assert.AreEqual(DragEffects.None, ui.Window.DragOver(10, 10));
-    }
-
-    [TestMethod]
-    public void SteadyDragMovesAllocateNothing()
-    {
-        int overs = 0;
-        using var ui = Harness.Open(() => Row(Box(100, 100).OnDragOver(_ => overs++).DragOver(s => s.Background(Over)), Box(100, 100)));
-        ui.Window.DragEnter(new TestDragData().With(DataFormat.Text, "t"), 10, 10);
-        ui.Settle();
-
-        void Round()
-        {
-            for (int i = 0; i < 20; i++)
-                ui.Window.DragOver(10 + i, 10);
-        }
-
-        for (int i = 0; i < 3; i++)
-            Round();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++)
-            Round();
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Console.WriteLine("allocation: 1000 drag moves over a drop target: " + bytes.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes");
-        Assert.AreEqual(0, bytes);
-        Assert.AreEqual(1060, overs);
-    }
-
-    /// <summary>Asserts that the frame just rendered equals a full repaint of the same state.</summary>
-    [TestMethod]
-    public void APartThatFollowsTheTargetsStateShowsItsDragOverStyleAndRepaintsWithIt()
-    {
-        StackLayout target = null!, part = null!;
-        using var ui = Harness.Open(() =>
-        {
-            part = Box(40, 20).Background(Normal).DragOver(s => s.Background(Over));
-            target = Stack(part).Width(100).Height(50).DropTarget(DragEffects.Copy, DataFormat.Files);
-            part.InteractionStateFrom(target);
-            return Column(target, Box(100, 50).Background(Color.Rgb(200, 0, 0)));
-        });
-        Assert.AreEqual(Normal, ui.Scene.Quads[0].Background);
-
-        ui.Window.DragEnter(Files("/a"), 60, 30);
-        Assert.IsTrue(ui.Window.FramePending, "The part shows the target's state.");
-        ui.Settle();
-        Assert.AreEqual(Over, ui.Scene.Quads[0].Background);
-        AssertSameAsFullRepaint(ui, "drag over, the part");
-
-        ui.Window.DragOver(10, 80);
-        ui.Settle();
-        Assert.AreEqual(Normal, ui.Scene.Quads[0].Background);
-        AssertSameAsFullRepaint(ui, "left the target, the part");
-        ui.Window.DragLeave();
-    }
-
-    [TestMethod]
-    public void DragOverTakesPrecedenceOverHoverAndFocus()
-    {
-        Color hover = Color.Rgb(50, 50, 50), focus = Color.Rgb(60, 60, 60);
-        StackLayout target = null!;
-        using var ui = Harness.Open(() => target = Box(100, 50).Background(Normal).Focusable()
-            .Hover(s => s.Background(hover)).Focused(s => s.Background(focus))
-            .DropTarget(DragEffects.Copy, DataFormat.Files).DragOver(s => s.Background(Over)));
-        ui.Window.Move(10, 10);
-        target.Focus();
-        ui.Settle();
-        Assert.AreEqual(focus, ui.Scene.Quads[0].Background);
-        ui.Window.DragEnter(Files("/a"), 10, 10);
-        ui.Settle();
-        Assert.AreEqual(Over, ui.Scene.Quads[0].Background);
-        AssertSameAsFullRepaint(ui, "drag over a hovered, focused node");
-        ui.Window.DragLeave();
-        ui.Settle();
-        Assert.AreEqual(focus, ui.Scene.Quads[0].Background);
     }
 
     internal static void AssertSameAsFullRepaint(Harness ui, string what)

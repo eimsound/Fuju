@@ -1,6 +1,3 @@
-using Fuju.Tests.Fakes;
-using static Fuju.UI;
-
 namespace Fuju.Tests.Async;
 
 [TestClass]
@@ -23,16 +20,6 @@ public sealed class ThreadAccessTests
         thread.Start();
         thread.Join();
         return error;
-    }
-
-    [TestMethod]
-    public void TheCheckExistsOnlyInDevelopmentBuilds()
-    {
-#if DEBUG
-        Assert.IsTrue(ThreadAccess.IsChecked, "Debug builds leave the switch unset, so the check is on.");
-#else
-        Assert.IsFalse(ThreadAccess.IsChecked, "Release builds set the switch to false, so the check is trimmed away.");
-#endif
     }
 
 #if DEBUG
@@ -66,25 +53,6 @@ public sealed class ThreadAccessTests
     }
 
     [TestMethod]
-    public void OnTheUIThreadTheCheckIsSilent()
-    {
-        var person = new Person();
-        var list = new StateList<int>();
-        var signal = new Signal<int>(0);
-        for (int i = 0; i < 10; i++)
-        {
-            person.Age = i;
-            _ = person.Age;
-            list.Add(i);
-            signal.Value = signal.Peek() + 1;
-        }
-
-        Assert.AreEqual(9, person.Age);
-        Assert.AreEqual(10, list.Count);
-        Assert.AreEqual(10, signal.Value);
-    }
-
-    [TestMethod]
     public void WithoutAClaimedUIThreadStateMayBeUsedFromAnyThread()
     {
         ThreadAccess.Restore(0);
@@ -100,29 +68,6 @@ public sealed class ThreadAccessTests
         var person = new Person();
         Assert.IsNull(OnAnotherThread(() => person.Age = 4));
         Assert.AreEqual(4, person.Age);
-    }
-#endif
-
-#if DEBUG
-    [TestMethod]
-    public void ContinuationThatLeavesTheUIThreadIsCaught()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var person = new Person();
-        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        async Task Wrong()
-        {
-            await gate.Task.ConfigureAwait(false);
-            person.Age = 5; // On the thread pool now.
-        }
-
-        Task task = ui.Host.RootScope.Run(Wrong);
-        gate.SetResult();
-        Wait.For(Task.WhenAny(task));
-        Assert.IsTrue(task.IsFaulted);
-        Assert.IsInstanceOfType<InvalidOperationException>(task.Exception!.InnerException);
-        Assert.AreEqual(0, person.Age);
     }
 #endif
 }

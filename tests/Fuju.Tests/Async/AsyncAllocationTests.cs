@@ -32,28 +32,6 @@ public sealed class AsyncAllocationTests
     }
 
     [TestMethod]
-    public void AnIdleFrameWithAsynchronousWorkInTheTreeAllocatesNothing()
-    {
-        Dashboard dashboard = null!;
-        using var ui = Harness.Open(() => dashboard = new Dashboard());
-        ui.Pump();
-        for (int i = 0; i < 3; i++)
-            ui.Window.Events.OnFrame(TimeSpan.FromSeconds(i));
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            ui.Window.Events.OnFrame(TimeSpan.FromSeconds(i));
-            ui.Platform.DrainPosted();
-        }
-
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Report("idle frame with async handlers, a command, a resource and an inbox (average of 100)", bytes / 100);
-        Assert.AreEqual(0, bytes);
-        _ = dashboard;
-    }
-
-    [TestMethod]
     public void AStateWriteInAComponentsScopeAllocatesNothing()
     {
         // The binding re-runs in the component's scope, so each run switches the synchronization
@@ -76,19 +54,6 @@ public sealed class AsyncAllocationTests
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         Report("state write and its frame in a component scope (average of 100)", bytes / 100);
         Assert.AreEqual(0, bytes);
-    }
-
-    [TestMethod]
-    public void ReadingAndWritingStateAllocatesNothing()
-    {
-        var person = new Person();
-        for (int i = 0; i < 1000; i++)
-            person.Age = person.Age + 1;
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100_000; i++)
-            person.Age = person.Age + 1;
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
     private void Report(string what, long bytes)

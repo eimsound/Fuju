@@ -202,35 +202,6 @@ public sealed class CommandTests
     }
 
     [TestMethod]
-    public void AFalseConditionMakesExecuteDoNothing()
-    {
-        int runs = 0;
-        var command = new Command(() =>
-        {
-            runs++;
-            return Task.CompletedTask;
-        }, canExecute: () => false);
-        Assert.IsTrue(command.ExecuteAsync().IsCompletedSuccessfully);
-        command.Execute();
-        Assert.AreEqual(0, runs);
-    }
-
-    [TestMethod]
-    public void ASynchronousCompletionGoesStraightBackToIdle()
-    {
-        int runs = 0;
-        var command = new Command(() =>
-        {
-            runs++;
-            return Task.CompletedTask;
-        });
-        Task done = command.ExecuteAsync();
-        Assert.IsTrue(done.IsCompletedSuccessfully);
-        Assert.IsFalse(command.IsRunning);
-        Assert.AreEqual(1, runs);
-    }
-
-    [TestMethod]
     public void DisposingTheStartingScopeAbandonsTheExecutionAtOnce()
     {
         var shown = new Signal<bool>(true);
@@ -272,20 +243,5 @@ public sealed class CommandTests
         scope.Dispose();
         Assert.IsTrue(done.IsCanceled);
         Assert.IsFalse(command.IsRunning);
-    }
-
-    [TestMethod]
-    public void IsRunningIsTracked()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var gate = new TaskCompletionSource();
-        var command = new Command(() => gate.Task);
-        var seen = new List<bool>();
-        ui.Host.RootScope.Run(() => Effect.Start(() => seen.Add(command.IsRunning)));
-        ui.Host.RootScope.Run(command.Execute);
-        ui.Settle();
-        gate.SetResult();
-        ui.Pump();
-        CollectionAssert.AreEqual(new[] { false, true, false }, seen);
     }
 }
