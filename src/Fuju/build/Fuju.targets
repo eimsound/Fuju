@@ -53,6 +53,22 @@
     and that target reads the published files from $(PublishDir), writes the artefact under $(FujuPackageDir)
     and adds it to the FujuPackageOutput item, which FujuPackage lists.
 
+    The kinds of file the application opens, as items of the project (each system's declaration is written by its
+    platform's build file; App.OnOpenFiles receives the files):
+
+      <FujuDocumentType Include="Markdown" Extensions="md;markdown" MediaTypes="text/markdown"
+                        ContentTypes="net.daringfireball.markdown" Role="Editor" />
+
+      Include        the name the system shows for the kind
+      Extensions     file name extensions, without the dot (macOS without ContentTypes, iOS without ContentTypes)
+      MediaTypes     MIME types (Linux, Android; macOS without ContentTypes)
+      ContentTypes   Apple's uniform type identifiers (macOS, iOS)
+      Role           Editor (the default) or Viewer
+
+    With at least one, the feature switch Fuju.OpenFiles.IsSupported is true; without any it is false and trimmed to a
+    constant, so the delivery of open requests and the platforms' code for it are not in the binary. Test projects
+    (FujuTesting) leave it unset, which is true, so that a test can deliver an open request.
+
     Common properties (each platform documents its own):
       FujuPackage            true to package after publishing
       FujuPackageDir         where artefacts go; default: package/ in the output directory
@@ -84,6 +100,16 @@
 
   <!-- How a published executable is optimised: the one place for it (in the repository, Directory.Build.targets imports it). -->
   <Import Project="$(MSBuildThisFileDirectory)Fuju.Publish.targets" Condition="'$(_FujuRepositoryBuild)' != 'true'" />
+
+  <ItemGroup Condition="'$(FujuTesting)' != 'true'">
+    <RuntimeHostConfigurationOption Include="Fuju.OpenFiles.IsSupported" Value="false" Trim="true" Condition="'@(FujuDocumentType)' == ''" />
+    <RuntimeHostConfigurationOption Include="Fuju.OpenFiles.IsSupported" Value="true" Trim="true" Condition="'@(FujuDocumentType)' != ''" />
+  </ItemGroup>
+
+  <!-- Writes Apple's declarations of the document types (Fuju.Apple's packaging, Fuju.iOS's app manifest). -->
+  <UsingTask TaskName="FujuAppleDocumentTypes" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task><Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Fuju.DocumentTypes.cs" /></Task>
+  </UsingTask>
 
   <!--
     Background.PendingCount counts only in test projects, which Fuju.Testing marks with FujuTesting=true and where

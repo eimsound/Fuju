@@ -27,7 +27,12 @@ public sealed class FujuSceneDelegate : UIResponder, IUIWindowSceneDelegate
             return;
 
         StartInScene(windowScene);
+        _platform?.OpenUrlContexts(connectionOptions.UrlContexts); // The document the application was started to open.
     }
+
+    /// <summary>Delivers the documents the system opens in the running application.</summary>
+    [Export("scene:openURLContexts:")]
+    public void OpenUrlContexts(UIScene scene, NSSet<UIOpenUrlContext> urlContexts) => _platform?.OpenUrlContexts(urlContexts);
 
     internal void StartInScene(UIWindowScene windowScene)
     {

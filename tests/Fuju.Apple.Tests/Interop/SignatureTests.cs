@@ -537,6 +537,7 @@ public sealed unsafe partial class SignatureTests
         CheckProtocol(f, MacClasses.ApplicationDelegate, "NSApplicationDelegate"u8, "applicationShouldHandleReopen:hasVisibleWindows:");
         CheckProtocol(f, MacClasses.ApplicationDelegate, "NSApplicationDelegate"u8, "applicationDidBecomeActive:");
         CheckProtocol(f, MacClasses.ApplicationDelegate, "NSApplicationDelegate"u8, "applicationDidResignActive:");
+        CheckProtocol(f, MacClasses.ApplicationDelegate, "NSApplicationDelegate"u8, "application:openURLs:");
         CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowDidBecomeKey:");
         CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowDidResignKey:");
 

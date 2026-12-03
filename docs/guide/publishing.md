@@ -79,6 +79,12 @@ application to users:
 | `FujuBundleIdentifier` | macOS's `CFBundleIdentifier`, which identifies the application to the system (preferences, permissions, notarisation), and the default of the Linux application id. It names what the application keeps on each system ([settings](desktop-integration.md#settings), remembered window placements): the preferences domain on macOS, the registry key `HKCU\Software\<id>`, the folder `%LOCALAPPDATA%\<id>` and the notifications' registration on Windows, `$XDG_CONFIG_HOME/<id>` and `$XDG_STATE_HOME/<id>` on Linux, and the application's own container on iOS and data directory on Android (its bundle identifier and package name); on Windows and Linux `FujuApplicationId` comes first when it is set. Set it to a reverse domain name you own | `com.example.<AssemblyName>` |
 | `FujuIcon` | The application icon: a 1024 x 1024 PNG (on iOS and Android, only that), or an `.icns` (macOS), `.ico` (Windows) or `.svg` (Linux) | none |
 
+The kinds of file the application opens are `FujuDocumentType` items of the project file (see
+[Opening files with the application](desktop-integration.md#opening-files-with-the-application)). Each system's
+declaration is written from them: `CFBundleDocumentTypes` in the macOS bundle's and the iOS application's
+`Info.plist` (and on iOS `UTImportedTypeDeclarations` and `LSSupportsOpeningDocumentsInPlace`), `MimeType` and `%F` in
+the Linux desktop entry, `intent-filter`s on the Android activity; Windows registers nothing.
+
 `Copyright`, `Company`, `Product` and `AssemblyTitle` go into the Windows version resource and, for `Copyright`, the
 macOS bundle. `Product` and `AssemblyTitle` are `FujuAppName` unless you set them. Fuju puts no licence of its own into your application.
 
@@ -113,6 +119,8 @@ the system (`codesign`, `ditto`, `hdiutil`, `sips`, `iconutil`).
   timestamp. `FujuCodesignEntitlements` names an entitlements file; a Native AOT executable needs no JIT entitlement.
 - **Notarisation** is not a step of the packaging command. After signing with a Developer ID, submit the zip or dmg
   with `xcrun notarytool submit` and staple the ticket with `xcrun stapler staple`.
+- The `FujuDocumentType` items become `CFBundleDocumentTypes`: `LSItemContentTypes` where a kind gives
+  `ContentTypes`, else `CFBundleTypeExtensions` and `CFBundleTypeMIMETypes`.
 - `FujuAppCategory` sets `LSApplicationCategoryType` (for example `public.app-category.productivity`), and
   `FujuInfoPlist` names a file of extra key and value elements to insert into the generated `Info.plist`.
 
@@ -149,7 +157,8 @@ for one user (with `~/.local/bin` on `PATH`), `-C /usr/local` for everyone.
 - `FujuIcon` is a square PNG of one of the icon theme's sizes (16 to 512 pixels, or twice one of them, so the
   template's 1024 x 1024 PNG fits) or an SVG; without it, Fuju's default icon.
 - `FujuLinuxCategories` sets the desktop entry's `Categories` (default `Utility;`), and `FujuDesktopEntry` names a
-  file of extra lines for it (`Comment=…`, `MimeType=…`).
+  file of extra lines for it (`Comment=…`, `Actions=…`). The `FujuDocumentType` items give it `MimeType` and an `Exec`
+  with `%F`.
 - The executable needs the glibc of the machine it was published on, or a later one.
 
 Packaging runs only on Linux. The full list is in the header of

@@ -39,6 +39,17 @@ public abstract class FujuActivity : global::Android.App.Activity
 
         _surfaceView.FirstSurfaceReady = OnFirstSurfaceReady;
         SetContentView(_surfaceView);
+        if (savedInstanceState is null)
+            _platform.OpenIntent(Intent); // Held until the application has started.
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>A document another application opens in this one while it runs (the activity is a single task then).</remarks>
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        Intent = intent;
+        _platform?.OpenIntent(intent);
     }
 
     private void OnFirstSurfaceReady(ISurfaceHolder holder, int width, int height)

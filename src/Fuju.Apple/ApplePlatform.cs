@@ -21,7 +21,7 @@ namespace Fuju.Apple;
 /// event loop and is rethrown, with its original stack trace, by <see cref="Run"/>.
 /// </para>
 /// </remarks>
-public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformStorageAccess, IDisposable
+public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformStorageAccess, IPlatformOpenRequests, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private CoreTextSystem? _ownTextSystem;
@@ -175,6 +175,15 @@ public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatfor
     /// <inheritdoc/>
     /// <remarks>A click on the Dock icon (or opening the running application again) while no window of the application is on the screen; see <c>MacApplication.OnReopenRequested</c>.</remarks>
     public void ObserveReopenRequests(Func<bool>? requested) => MacApplication.Instance.ReopenObserver = requested;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The application delegate's <c>application:openURLs:</c>, registered only in an application that declares document
+    /// types: files opened from the Finder, with <c>open</c>, or dropped on the Dock icon. Those the application is
+    /// launched with arrive before <c>applicationDidFinishLaunching:</c> or just after it and are held until the core
+    /// observes. URLs that are not files are ignored. See <c>MacApplication.OnOpenUrls</c>.
+    /// </remarks>
+    public void ObserveOpenRequests(Action<StorageItem[]>? requested) => MacApplication.Instance.OpenRequests.Observe(requested);
 
     /// <inheritdoc />
     /// <remarks>

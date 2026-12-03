@@ -11,12 +11,13 @@
     <PublishAot>true</PublishAot>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <FujuGenerators>false</FujuGenerators>
-    <!-- Fuju.Linux.Packaging.cs without its MSBuild task classes: its writers and PNG code, tested directly. -->
+    <!-- Fuju.Linux.Packaging.cs and Fuju.DocumentTypes.cs without their MSBuild task classes: their writers and PNG code, tested directly. -->
     <DefineConstants>$(DefineConstants);FUJU_PACKAGING_TESTS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="../../src/Fuju.Linux/build/Fuju.Linux.Packaging.cs" Link="Linux/Fuju.Linux.Packaging.cs" />
+    <Compile Include="../../src/Fuju/build/Fuju.DocumentTypes.cs" Link="Core/Fuju.DocumentTypes.cs" />
   </ItemGroup>
 
 </Project>

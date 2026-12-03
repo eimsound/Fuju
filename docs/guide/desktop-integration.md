@@ -1,6 +1,7 @@
 # Desktop integration
 
-This page covers what an application does with the rest of the desktop: the system's file pickers, drag and drop
+This page covers what an application does with the rest of the desktop: the system's file pickers, opening the files
+the system hands the application, drag and drop
 into and out of the application, the clipboard, opening links in the system's programs, settings, the system menu bar,
 tray icons and system notifications. The first three are
 asynchronous, so read [Asynchronous work](async.md) first; [Windows, popups and materials](windows.md) explains the windows and popups
@@ -249,6 +250,81 @@ light-dismissed closes with that popup, as for any other component.
 
 The pickers are asynchronous only. In an application that has no other asynchronous code, the first `await` brings
 in the base library's thread pool and task machinery. An application that never opens a picker carries none of this.
+
+## Opening files with the application
+
+An application that opens documents declares the kinds of file it opens, and the system then offers it for them: a
+double-click in the file manager, "Open with", a file dropped on its Dock icon, a document opened in it from another
+application on iOS and Android. The files reach `OnOpenFiles` of the application as the same `FileItem`s and
+`FolderItem`s a picker gives:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/OpenFiles.cs#open-files -->
+```csharp
+public sealed class MarkdownApp : App
+{
+    public readonly Signal<string> Title = new("Untitled");
+    public readonly Signal<string> Body = new("");
+
+    protected override Window MainWindow() =>
+        new("Markdown", () => Column(
+            Text(() => Title.Value).TestId("title"),
+            Text(() => Body.Value).TestId("body")));
+
+    // The files the application was started with, and those the system gives it while it runs.
+    protected override void OnOpenFiles(StorageItem[] items)
+    {
+        if (items[0] is FileItem file)
+            _ = OpenAsync(file);
+    }
+
+    private async Task OpenAsync(FileItem file)
+    {
+        Title.Value = file.Name;
+        Body.Value = await file.ReadAllTextAsync(); // Resumes in the main window's scope.
+    }
+}
+```
+<!-- endsnippet -->
+
+`OnOpenFiles` is called on the UI thread, in the main window's scope as `OnStarted` is: once, right after
+`OnStarted`, with the files the application was started with, and again for each request while it runs. If the
+application has no window open (on macOS after its last window closed), the main window opens again first, as
+`ShowMainWindow` does, after `OnWindowReopened`. The default does nothing.
+
+The kinds are items in the application's project file, one per kind:
+
+```xml
+<ItemGroup>
+  <FujuDocumentType Include="Markdown" Extensions="md;markdown" MediaTypes="text/markdown"
+                    ContentTypes="net.daringfireball.markdown" />
+  <FujuDocumentType Include="Plain text" Extensions="txt" MediaTypes="text/plain"
+                    ContentTypes="public.plain-text" Role="Viewer" />
+</ItemGroup>
+```
+
+| Metadata | What it is | Used by |
+|---|---|---|
+| `Include` | The name the system shows for the kind | macOS, iOS |
+| `Extensions` | File name extensions, without the dot | macOS and iOS, where no `ContentTypes` are given |
+| `MediaTypes` | MIME types | Linux, Android; macOS where no `ContentTypes` are given |
+| `ContentTypes` | Apple's uniform type identifiers | macOS, iOS |
+| `Role` | `Editor` (the default) or `Viewer` | macOS, iOS |
+
+Give all of them where you can: each system matches files by what it knows. An application without any
+`FujuDocumentType` is never offered for a file, `OnOpenFiles` is never called, and it carries none of the code that
+delivers them (the feature switch `Fuju.OpenFiles.IsSupported` is off).
+
+| | What the system does |
+|---|---|
+| macOS | The bundle's `Info.plist` lists the kinds in `CFBundleDocumentTypes` (by `ContentTypes`, else by extensions and MIME types), and the Finder offers the application for them. Files opened from the Finder, with `open -a`, or dropped on the Dock icon arrive through the application delegate's `application:openURLs:`, at launch and while the application runs, to the running application. |
+| Windows | Nothing is registered: the zip has no installer. "Open with" and a double-click on a file associated with the executable start it with the file's path on its command line, and the arguments that name existing files or folders are the files. Each launch is a process of its own with its own window, as for Windows programs without an installer; nothing is passed to an instance already running. |
+| Linux | The desktop entry gets `MimeType=` with the kinds' `MediaTypes` and `Exec=<executable> %F`, so the file manager offers the application for those types and starts it with the paths; the arguments that name existing files or folders, document portal paths included, are the files. Each launch is a process of its own. A kind without `MediaTypes` is not declared. |
+| iOS | The app manifest lists the kinds in `CFBundleDocumentTypes` by `ContentTypes`; a kind given only by `Extensions` gets a type of the application's own (`<bundle id>.<name>`), declared in `UTImportedTypeDeclarations`, which the system uses only for an extension it does not know (for `txt`, give `public.plain-text`). The application declares that it opens documents in place (`LSSupportsOpeningDocumentsInPlace`): where the system opens one in place (from Files), the item reaches the file where it is, through a security-scoped URL, and can write it; otherwise (a document another application shares) it is the read-only copy iOS put in the application's `Inbox`. A document opened at launch and one opened while the application runs both arrive. |
+| Android | The activity gets `intent-filter`s for `ACTION_VIEW` and `ACTION_SEND` with the kinds' `MediaTypes`, and opens as a single task, so a document opened while the application runs reaches the running one. The items read the `content://` URI through the content resolver; `LocalPath` is null, and `CanWrite` is true only when the sender granted write access. The intent `SEND` carries the file's URI in `EXTRA_STREAM`, which the sender grants as `ClipData`. A kind without `MediaTypes` is not declared. |
+| The web | Nothing: a browser does not hand files to a page this way. |
+
+`TestPlatform.RequestOpenFromSystem` delivers files in a test as the system does: inside `UITest.Run`, at once; on a
+`TestPlatform` before `App.Run`, as the files the application starts with.
 
 ## Drag and drop
 

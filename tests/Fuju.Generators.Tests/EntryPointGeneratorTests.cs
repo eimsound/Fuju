@@ -98,6 +98,15 @@ public sealed class EntryPointGeneratorTests
                     public bool MainLauncher { get; set; }
                     public bool Exported { get; set; }
                     public Android.Content.PM.ConfigChanges ConfigurationChanges { get; set; }
+                    public Android.Content.PM.LaunchMode LaunchMode { get; set; }
+                }
+
+                [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true)]
+                public sealed class IntentFilterAttribute(string[] actions) : System.Attribute
+                {
+                    public string[] Actions { get; } = actions;
+                    public string[]? Categories { get; set; }
+                    public string? DataMimeType { get; set; }
                 }
             }
             namespace Android.Content.PM
@@ -114,6 +123,13 @@ public sealed class EntryPointGeneratorTests
                     Keyboard = 64,
                     KeyboardHidden = 128,
                     FontScale = 256,
+                }
+
+                public enum LaunchMode
+                {
+                    Multiple,
+                    SingleTop,
+                    SingleTask,
                 }
             }
             namespace Fuju.Android
@@ -142,6 +158,21 @@ public sealed class EntryPointGeneratorTests
             }
 
             """.ReplaceLineEndings("\n"), sources[EntryPointGenerator.HintName]);
+        Assert.AreEqual(0, Harness.CompilerProblems(output).Length, string.Join("\n", Harness.CompilerProblems(output)));
+
+        // An application that declares document types: one task, and intent filters with their media types, each once.
+        Dictionary<string, string> documents = Build(rid: "android-arm64", outputType: "Library");
+        documents["build_property._FujuDocumentMediaTypes"] = "text/markdown,text/plain,text/markdown";
+        (output, sources) = Generate(documents, Fakes.App, platform, stubs);
+        string source = sources[EntryPointGenerator.HintName];
+        StringAssert.Contains(source, "FontScale, LaunchMode = global::Android.Content.PM.LaunchMode.SingleTask)]\n");
+        foreach (string type in new[] { "text/markdown", "text/plain" })
+        {
+            StringAssert.Contains(source, "[global::Android.App.IntentFilter(new[] { \"android.intent.action.VIEW\" }, Categories = new[] { \"android.intent.category.DEFAULT\" }, DataMimeType = \"" + type + "\")]\n");
+            StringAssert.Contains(source, "[global::Android.App.IntentFilter(new[] { \"android.intent.action.SEND\", \"android.intent.action.SEND_MULTIPLE\" }, Categories = new[] { \"android.intent.category.DEFAULT\" }, DataMimeType = \"" + type + "\")]\n");
+        }
+
+        Assert.AreEqual(4, source.Split("IntentFilter(").Length - 1, "each media type once");
         Assert.AreEqual(0, Harness.CompilerProblems(output).Length, string.Join("\n", Harness.CompilerProblems(output)));
     }
 

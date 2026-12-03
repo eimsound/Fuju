@@ -1,6 +1,7 @@
 using Android.Content;
 using Android.Content.Res;
 using Android.OS;
+using System.Diagnostics.CodeAnalysis;
 using Android.Views;
 using Fuju.Android.Imaging;
 using Fuju.Android.Typography;
@@ -13,7 +14,7 @@ namespace Fuju.Android;
 /// <summary>
 /// The <see cref="IPlatform"/> for Android, hosted inside a <see cref="FujuActivity"/>.
 /// </summary>
-public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IDisposable
+public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private readonly Handler _handler;
@@ -51,6 +52,59 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatform
     internal FujuActivity? Activity => _activity;
 
     internal AndroidWindow? Window => _window;
+
+    private const string OpenFilesSwitch = "Fuju.OpenFiles.IsSupported";
+
+    /// <summary>Whether the application declares document types (the feature switch <c>Fuju.OpenFiles.IsSupported</c>, true where it is not set).</summary>
+    [FeatureSwitchDefinition(OpenFilesSwitch)]
+    internal static bool OpensFiles => !AppContext.TryGetSwitch(OpenFilesSwitch, out bool on) || on;
+
+    private readonly OpenRequestQueue _openRequests = new();
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The intents the activity is started with and given while it runs (<see cref="FujuActivity"/>'s
+    /// <c>onNewIntent</c>, the activity being a single task in an application that declares document types):
+    /// <c>ACTION_VIEW</c>'s data and <c>ACTION_SEND</c>'s or <c>ACTION_SEND_MULTIPLE</c>'s <c>EXTRA_STREAM</c>, as
+    /// items read and written through the content resolver.
+    /// </remarks>
+    public void ObserveOpenRequests(Action<StorageItem[]>? requested) => _openRequests.Observe(requested);
+
+    /// <summary>The documents an intent hands the application, delivered as one request.</summary>
+    internal void OpenIntent(Intent? intent)
+    {
+        if (!OpensFiles || intent is null || _activity is not { } context)
+            return;
+        bool canWrite = (intent.Flags & ActivityFlags.GrantWriteUriPermission) != 0;
+        List<StorageItem>? items = null;
+        void Add(global::Android.Net.Uri? uri)
+        {
+            if (AndroidOpenedFile.From(context, uri, canWrite) is { } file)
+                (items ??= []).Add(file);
+        }
+
+        switch (intent.Action)
+        {
+            case Intent.ActionView:
+                Add(intent.Data);
+                break;
+            case Intent.ActionSend:
+#pragma warning disable CA1422 // The typed overload is API 33+; the untyped one is what every version answers.
+                Add(intent.GetParcelableExtra(Intent.ExtraStream) as global::Android.Net.Uri);
+                break;
+            case Intent.ActionSendMultiple:
+                if (intent.GetParcelableArrayListExtra(Intent.ExtraStream) is { } uris)
+                {
+                    foreach (Java.Lang.Object uri in uris)
+                        Add(uri as global::Android.Net.Uri);
+                }
+#pragma warning restore CA1422
+                break;
+        }
+
+        if (items is not null)
+            _openRequests.Deliver([.. items]);
+    }
 
     /// <inheritdoc/>
     public ITextSystem TextSystem

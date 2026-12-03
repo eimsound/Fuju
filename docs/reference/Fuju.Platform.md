@@ -27,6 +27,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`IPlatformMenuBar`](#iplatformmenubar) | The system's menu bar, set for the whole application (`Fuju.SystemMenuBar`). A platform implements it alongside `Platform.IPlatform` where the system has one; the core finds it by a type test, so an application that never sets a menu bar keeps none of it. |
 | [`IPlatformNotification`](#iplatformnotification) | A notification shown by `IPlatformNotifications.ShowNotification`. |
 | [`IPlatformNotifications`](#iplatformnotifications) | Notifications shown by the system (`Fuju.SystemNotification`). A platform implements it alongside `Platform.IPlatform` where the system has a notification service; the core finds it by a type test, so an application that never shows a notification keeps none of it. |
+| [`IPlatformOpenRequests`](#iplatformopenrequests) | The system's requests to open files with the application: those it was started with (a double-click in the file manager, "Open with") and those it is given while it runs (a file dropped on its Dock icon, a document opened in it on iOS or Android). A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test. |
 | [`IPlatformPopup`](#iplatformpopup) | A popup: a surface of its own, owned by another window, that never takes keyboard focus from it. Created with `IPlatformWindow.CreatePopup`. |
 | [`IPlatformScrollBarWatch`](#iplatformscrollbarwatch) | Optional for an `Platform.IPlatform` whose "always show scroll bars" setting (`SystemAppearance.ScrollBars`) takes code of its own to read or watch: Windows' registry watcher, macOS's scroller style and its notification. |
 | [`IPlatformSettingsStore`](#iplatformsettingsstore) | Where the system keeps an application's settings (`Fuju.AppSettings`): string values by key, per user and per application, kept across runs. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test the first time a setting is read, so an application without settings keeps none of it. |
@@ -43,6 +44,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`KeyEventKind`](#keyeventkind) | The kind of a key event. |
 | [`MaterialRequest`](#materialrequest) | What the core asks a popup's surface to show behind its content: a backdrop, behind a rounded rectangle, at an opacity. It describes the shape in the surface's own logical pixels, never as a platform mechanism. |
 | [`MaterialSupport`](#materialsupport) | How much of a material a platform draws; what the core paints over it depends on it. |
+| [`OpenRequestQueue`](#openrequestqueue) | Holds a platform's open requests (`Platform.IPlatformOpenRequests`) until the core observes them, and delivers them in order. UI thread only. |
 | [`PointerButton`](#pointerbutton) | A pointer button. |
 | [`PointerEvent`](#pointerevent) | A pointer event delivered to a window. |
 | [`PointerEventKind`](#pointereventkind) | The kind of a pointer event. |
@@ -433,6 +435,17 @@ Notifications shown by the system (`Fuju.SystemNotification`). A platform implem
 **Methods**
 
 - `IPlatformNotification ShowNotification(string title, string body, INotificationEvents events)`: Shows a notification, or returns `null` and shows nothing where `IPlatformNotifications.CanShowNotifications` is `false`. Where the system asks the user's permission first, the notification is shown once the user has allowed it, and never if the user does not.
+
+
+## IPlatformOpenRequests
+
+`interface IPlatformOpenRequests`
+
+The system's requests to open files with the application: those it was started with (a double-click in the file manager, "Open with") and those it is given while it runs (a file dropped on its Dock icon, a document opened in it on iOS or Android). A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test.
+
+**Methods**
+
+- `void ObserveOpenRequests(Action<StorageItem[]> requested)`: Sets the callback the platform calls, on the UI thread, with the files and folders the system asks the application to open (never an empty array), or `null` to stop. Requests that arrived while none was set are delivered to the new callback before this returns.
 
 
 ## IPlatformPopup
@@ -886,6 +899,23 @@ How much of a material a platform draws; what the core paints over it depends on
 - `Blur`: A blur of what is behind the surface only, without a tint (a compositor's blur behind a region). The core paints the tint over it: `MaterialTint.TintColor` at `MaterialTint.LuminosityOpacity`.
 - `Full`: The whole material, as the system's own surfaces show it: the core paints nothing behind the content.
 - `None`: Nothing: the core paints the solid colour (for a popup, its content's own background).
+
+
+## OpenRequestQueue
+
+`sealed class OpenRequestQueue`
+
+Holds a platform's open requests (`Platform.IPlatformOpenRequests`) until the core observes them, and delivers them in order. UI thread only.
+
+**Properties**
+
+- `bool IsObserved { get; }`: Whether the core observes the requests.
+
+**Methods**
+
+- `static StorageItem[] FromArguments(ReadOnlySpan<string> arguments)`: The items a command line names: each argument that is the path of an existing file or folder, absolute or relative to the current directory, in order; the other arguments are left to the application. This is how Windows ("Open with", a double-click) and a Linux desktop entry's `%F` hand an application its files.
+- `void Deliver(StorageItem[] items)`: Delivers a request to the callback, or holds it until one is set. An empty request is dropped.
+- `void Observe(Action<StorageItem[]> requested)`: Sets the callback; what arrived before it is delivered to it now, in order. See `IPlatformOpenRequests.ObserveOpenRequests`.
 
 
 ## PointerButton

@@ -22,6 +22,20 @@
     <AndroidManifestOverlay Include="$(MSBuildThisFileDirectory)Fuju.Android.Icon.xml" />
   </ItemGroup>
 
+  <!--
+    The document types the application declares (FujuDocumentType items, see Fuju.targets): their MediaTypes reach the
+    entry-point generator, which gives the generated activity intent filters for ACTION_VIEW and ACTION_SEND with them
+    and makes it a single task, so that the files reach App.OnOpenFiles. A type without MediaTypes is not declared on
+    Android. Set before the compiler's options are written, since items cannot reach a property at evaluation, and
+    separated by commas, since a semicolon starts a comment in the options file.
+  -->
+  <Target Name="_FujuAndroidDocumentTypes" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun" Condition="'@(FujuDocumentType)' != ''">
+    <PropertyGroup>
+      <_FujuDocumentMediaTypes>@(FujuDocumentType->'%(MediaTypes)', ',')</_FujuDocumentMediaTypes>
+      <_FujuDocumentMediaTypes>$(_FujuDocumentMediaTypes.Replace('%3B', ',').Replace(';', ','))</_FujuDocumentMediaTypes>
+    </PropertyGroup>
+  </Target>
+
   <ItemGroup>
     <DirectPInvoke Include="fuju_native" />
     <DirectPInvoke Include="libc" />

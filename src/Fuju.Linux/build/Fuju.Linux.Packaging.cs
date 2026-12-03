@@ -123,6 +123,8 @@ namespace Fuju.Linux.Packaging
         public string ReleaseDate { get; set; } = "";
         public string DesktopEntryExtra { get; set; } = "";
         public string MetainfoExtra { get; set; } = "";
+        /// <summary>The media types of the declared document types (FujuDocumentType), separated by ';'.</summary>
+        public string MimeTypes { get; set; } = "";
 
         [Output] public string DesktopEntry { get; set; } = "";
         [Output] public string Metainfo { get; set; } = "";
@@ -148,6 +150,7 @@ namespace Fuju.Linux.Packaging
                 ReleaseDate = ReleaseDate.Length != 0 ? ReleaseDate : LinuxAppInfo.Today(Environment.GetEnvironmentVariable("SOURCE_DATE_EPOCH")),
                 DesktopEntryExtra = DesktopEntryExtra.Length == 0 ? "" : File.ReadAllText(DesktopEntryExtra),
                 MetainfoExtra = MetainfoExtra.Length == 0 ? "" : File.ReadAllText(MetainfoExtra),
+                MimeTypes = MimeTypes,
             };
             string? problem = app.Problem();
             if (problem is not null)
@@ -225,6 +228,11 @@ namespace Fuju.Linux.Packaging
         public string DesktopEntryExtra = "";
         /// <summary>XML elements added to the component.</summary>
         public string MetainfoExtra = "";
+        /// <summary>
+        /// The media types the application opens, separated by ';': the desktop entry's MimeType, and %F in its Exec so
+        /// that the files reach the command line. Empty: the application opens none.
+        /// </summary>
+        public string MimeTypes = "";
 
         /// <summary>The release date by default: that of SOURCE_DATE_EPOCH (reproducible builds) where it is set, else today, in UTC.</summary>
         public static string Today(string? sourceDateEpoch)
@@ -259,13 +267,17 @@ namespace Fuju.Linux.Packaging
             text.Append("Name=").Append(EntryString(Name)).Append('\n');
             if (SummaryGiven && !HasKey(extra, "Comment"))
                 text.Append("Comment=").Append(EntryString(Summary)).Append('\n');
-            text.Append("Exec=").Append(Executable.IndexOf(' ') >= 0 || Executable.IndexOf('\'') >= 0 ? "\"" + Executable + "\"" : Executable).Append('\n');
+            string mimeTypes = MimeTypeList();
+            text.Append("Exec=").Append(Executable.IndexOf(' ') >= 0 || Executable.IndexOf('\'') >= 0 ? "\"" + Executable + "\"" : Executable)
+                .Append(mimeTypes.Length != 0 ? " %F" : "").Append('\n');
             text.Append("Icon=").Append(Id).Append('\n');
             text.Append("Terminal=false\n");
             text.Append("Categories=").Append(List(Categories)).Append('\n');
             if (Keywords.Length != 0 && !HasKey(extra, "Keywords"))
                 text.Append("Keywords=").Append(List(Keywords)).Append('\n');
             text.Append("StartupWMClass=").Append(Id).Append('\n');
+            if (mimeTypes.Length != 0 && !HasKey(extra, "MimeType"))
+                text.Append("MimeType=").Append(mimeTypes).Append('\n');
             if (extra.Length != 0)
                 text.Append(extra).Append('\n');
             return text.ToString();
@@ -366,6 +378,20 @@ namespace Fuju.Linux.Packaging
 
         private static string EntryString(string value) =>
             value.Replace("\\", "\\\\").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t");
+
+        /// <summary>MimeTypes as a desktop entry list: each type once, in order, ending with ';'.</summary>
+        private string MimeTypeList()
+        {
+            var types = new List<string>();
+            foreach (string part in MimeTypes.Split(';'))
+            {
+                string type = part.Trim();
+                if (type.Length != 0 && !types.Contains(type))
+                    types.Add(type);
+            }
+
+            return types.Count == 0 ? "" : string.Join(";", types) + ";";
+        }
 
         private static string List(string value)
         {

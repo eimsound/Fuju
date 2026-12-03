@@ -79,7 +79,25 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
                 break;
 
             case EntryKind.AndroidActivity:
-                sb.Append("[global::Android.App.Activity(MainLauncher = true, Exported = true, ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.SmallestScreenSize | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.Keyboard | global::Android.Content.PM.ConfigChanges.KeyboardHidden | global::Android.Content.PM.ConfigChanges.FontScale)]\n");
+                List<string> mediaTypes = MediaTypes(plan.DocumentMediaTypes);
+                sb.Append("[global::Android.App.Activity(MainLauncher = true, Exported = true, ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.SmallestScreenSize | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.Keyboard | global::Android.Content.PM.ConfigChanges.KeyboardHidden | global::Android.Content.PM.ConfigChanges.FontScale");
+                if (mediaTypes.Count > 0)
+                {
+                    // An application that opens documents runs as one task, so that a document opened from another
+                    // application while it runs reaches it through OnNewIntent rather than starting a second activity.
+                    // One filter per media type: the manifest writer takes one type from each.
+                    sb.Append(", LaunchMode = global::Android.Content.PM.LaunchMode.SingleTask)]\n");
+                    foreach (string type in mediaTypes)
+                    {
+                        sb.Append("[global::Android.App.IntentFilter(new[] { \"android.intent.action.VIEW\" }, Categories = new[] { \"android.intent.category.DEFAULT\" }, DataMimeType = ").Append(type).Append(")]\n");
+                        sb.Append("[global::Android.App.IntentFilter(new[] { \"android.intent.action.SEND\", \"android.intent.action.SEND_MULTIPLE\" }, Categories = new[] { \"android.intent.category.DEFAULT\" }, DataMimeType = ").Append(type).Append(")]\n");
+                    }
+                }
+                else
+                {
+                    sb.Append(")]\n");
+                }
+
                 sb.Append("public sealed class MainActivity : global::Fuju.Android.FujuActivity\n{\n");
                 sb.Append("    /// <inheritdoc/>\n");
                 sb.Append("    protected override global::Fuju.App CreateApp() => new ").Append(app.TypeName).Append("();\n");
@@ -102,6 +120,30 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>The media types, separated by commas (or ';'), as C# string literals, each once.</summary>
+    private static List<string> MediaTypes(string mediaTypes)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var literals = new List<string>();
+        foreach (string part in mediaTypes.Split(',', ';'))
+        {
+            string type = part.Trim();
+            if (type.Length == 0 || !seen.Add(type))
+                continue;
+            var literal = new StringBuilder("\"");
+            foreach (char c in type)
+            {
+                if (c is '"' or '\\')
+                    literal.Append('\\');
+                literal.Append(c);
+            }
+
+            literals.Add(literal.Append('"').ToString());
+        }
+
+        return literals;
     }
 }
 

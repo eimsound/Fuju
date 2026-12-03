@@ -292,6 +292,12 @@ public sealed class LinuxPackagingTests
         foreach (string bad in new[] { "a\"b", "a$b", "a%b", "a`b", "a\\b" })
             Assert.IsNotNull(new LinuxAppInfo { Executable = bad }.Problem(), bad);
 
+        // The document types' media types: MimeType, and %F so that the files reach the command line.
+        app.MimeTypes = "text/markdown;text/plain;text/markdown";
+        StringAssert.Contains(app.DesktopEntry(), "Exec=\"My App\" %F\n");
+        StringAssert.Contains(app.DesktopEntry(), "MimeType=text/markdown;text/plain;\n");
+        app.MimeTypes = "";
+
         // A Comment of the application's own lines wins over the summary.
         app.SummaryGiven = true;
         app.DesktopEntryExtra = "Comment=Own\n";

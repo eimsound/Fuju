@@ -18,6 +18,12 @@
       FujuCodesignEntitlements an entitlements file for codesign; default: none
       FujuInfoPlist            extra Info.plist entries: a file whose contents (key/value elements) are inserted
                                into the generated dictionary
+
+    Items:
+      FujuDocumentType         the kinds of file the application opens (see Fuju.targets), as CFBundleDocumentTypes:
+                               LSItemContentTypes where ContentTypes are given, else CFBundleTypeExtensions and
+                               CFBundleTypeMIMETypes; Finder then offers the application for them, and the files
+                               reach App.OnOpenFiles
       FujuMacArchive           zip, dmg, "zip;dmg" or none
 
     What a release additionally needs: a Developer ID Application identity (FujuCodesignIdentity) and
@@ -87,6 +93,10 @@
     <Exec Condition="'$(_FujuIconExtension)' == '.png'"
           Command="iconutil -c icns &quot;$(_FujuIconWork)$(_FujuIconName).iconset&quot; -o &quot;$(_FujuAppContents)Resources/$(_FujuIconName).icns&quot;" />
 
+    <FujuAppleDocumentTypes Condition="'@(FujuDocumentType)' != ''" DocumentTypes="@(FujuDocumentType)" System="macos" BundleIdentifier="$(FujuBundleIdentifier)">
+      <Output TaskParameter="Entries" PropertyName="_FujuPlistDocumentTypes" />
+    </FujuAppleDocumentTypes>
+
     <WriteLinesToFile File="$(_FujuAppContents)PkgInfo" Lines="APPL????" Overwrite="true" />
     <PropertyGroup>
       <_FujuInfoPlistText>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
@@ -119,7 +129,7 @@
 	&lt;true/&gt;
 	&lt;key&gt;NSPrincipalClass&lt;/key&gt;
 	&lt;string&gt;NSApplication&lt;/string&gt;$(_FujuPlistIcon)$(_FujuPlistCategory)$(_FujuPlistCopyright)
-$(_FujuPlistExtra)
+$(_FujuPlistDocumentTypes)$(_FujuPlistExtra)
 &lt;/dict&gt;
 &lt;/plist&gt;</_FujuInfoPlistText>
     </PropertyGroup>

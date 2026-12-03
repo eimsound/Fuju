@@ -10,7 +10,8 @@ internal sealed record BuildSettings(
     string TargetPlatformIdentifier,
     string SdkRuntimeIdentifier,
     string OutputType,
-    bool Generate)
+    bool Generate,
+    string DocumentMediaTypes)
 {
     public static BuildSettings From(AnalyzerConfigOptions options) => new(
         Read(options, KnownNames.Properties.Platform),
@@ -18,7 +19,8 @@ internal sealed record BuildSettings(
         Read(options, KnownNames.Properties.TargetPlatformIdentifier),
         Read(options, KnownNames.Properties.SdkRuntimeIdentifier),
         Read(options, KnownNames.Properties.OutputType),
-        !string.Equals(Read(options, KnownNames.Properties.GenerateEntryPoint), "false", StringComparison.OrdinalIgnoreCase));
+        !string.Equals(Read(options, KnownNames.Properties.GenerateEntryPoint), "false", StringComparison.OrdinalIgnoreCase),
+        Read(options, KnownNames.Properties.DocumentMediaTypes));
 
     /// <summary>Whether the project builds an executable.</summary>
     public bool IsExecutable =>
@@ -38,6 +40,10 @@ internal sealed record BuildSettings(
 /// <param name="Generate">Whether generation is on and the project's output can carry this kind of entry point.</param>
 /// <param name="OutputMismatch">Whether the target needs an executable and the project builds something else.</param>
 /// <param name="OutputType">The project's <c>OutputType</c>, for messages.</param>
+/// <param name="DocumentMediaTypes">
+/// The media types of the application's <c>FujuDocumentType</c> items, separated by commas (empty when it declares none),
+/// which the Android activity's intent filters name.
+/// </param>
 internal sealed record EntryPointPlan(
     PlatformTarget? Target,
     string Source,
@@ -45,13 +51,14 @@ internal sealed record EntryPointPlan(
     bool PlatformIsDisposable,
     bool Generate,
     bool OutputMismatch,
-    string OutputType)
+    string OutputType,
+    string DocumentMediaTypes = "")
 {
     public static EntryPointPlan Resolve(Compilation compilation, BuildSettings settings)
     {
         (PlatformTarget? target, string source) = Select(settings);
         if (target is null)
-            return new EntryPointPlan(null, source, PlatformStatus.Missing, false, false, false, settings.OutputType);
+            return new EntryPointPlan(null, source, PlatformStatus.Missing, false, false, false, settings.OutputType, settings.DocumentMediaTypes);
 
         bool executable = compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication
             && settings.IsExecutable;
@@ -78,7 +85,8 @@ internal sealed record EntryPointPlan(
             }
         }
 
-        return new EntryPointPlan(target, source, status, disposable, settings.Generate && !outputMismatch, outputMismatch, settings.OutputType);
+        return new EntryPointPlan(target, source, status, disposable, settings.Generate && !outputMismatch, outputMismatch, settings.OutputType,
+            settings.DocumentMediaTypes);
     }
 
     /// <summary>

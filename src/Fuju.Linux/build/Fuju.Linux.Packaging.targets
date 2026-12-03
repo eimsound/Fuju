@@ -36,6 +36,10 @@
     Fuju.Linux.DefaultIcon.png). The resizing, the desktop entry, the metainfo and the manifest are written by the
     tasks in Fuju.Linux.Packaging.cs, which MSBuild compiles itself.
 
+    The document types the application declares (FujuDocumentType items, see Fuju.targets) give the desktop entry its
+    MimeType (their MediaTypes) and an Exec with %F, through which the files the user opens with the application reach
+    its command line and App.OnOpenFiles. A type without MediaTypes is not declared on Linux.
+
     Properties (besides the common ones and FujuApplicationId):
       FujuAppSummary       one line for software centres (AppStream summary, the desktop entry's Comment); default:
                            $(Description) where the project sets it, else "An application made with Fuju"
@@ -51,7 +55,7 @@
                            where it is set, else today (UTC)
       FujuLinuxCategories  the desktop entry's Categories, from the freedesktop menu specification; default: Utility;
       FujuLinuxKeywords    the desktop entry's Keywords (a;b;c;); default: none
-      FujuDesktopEntry     extra desktop entry lines (MimeType=..., Actions=...): a file whose lines are added to the
+      FujuDesktopEntry     extra desktop entry lines (Actions=...): a file whose lines are added to the
                            [Desktop Entry] group
       FujuMetainfo         extra metainfo: a file of XML elements (screenshots, branding, keywords, ...) added to the
                            component
@@ -164,7 +168,7 @@
                            Categories="$(FujuLinuxCategories)" Keywords="$(FujuLinuxKeywords)" License="$(FujuAppLicense)"
                            MetadataLicense="$(FujuMetainfoLicense)" Developer="$(FujuAppDeveloper)" DeveloperId="$(FujuAppDeveloperId)"
                            Url="$(FujuAppUrl)" Version="$(FujuAppVersion)" ReleaseDate="$(FujuAppReleaseDate)"
-                           DesktopEntryExtra="$(FujuDesktopEntry)" MetainfoExtra="$(FujuMetainfo)">
+                           DesktopEntryExtra="$(FujuDesktopEntry)" MetainfoExtra="$(FujuMetainfo)" MimeTypes="@(FujuDocumentType->'%(MediaTypes)')">
       <Output TaskParameter="DesktopEntry" PropertyName="_FujuLinuxEntry" />
       <Output TaskParameter="Metainfo" PropertyName="_FujuLinuxMetainfo" />
     </FujuLinuxDesktopFiles>
