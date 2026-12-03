@@ -15,7 +15,7 @@ namespace Fuju.iOS;
 /// The <see cref="IPlatform"/> for iOS, hosted inside a <see cref="UIWindow"/> driven by <see cref="FujuSceneDelegate"/>
 /// and <see cref="FujuAppDelegate"/>.
 /// </summary>
-public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IDisposable
+public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IDisposable
 {
     private static Func<App>? s_pendingAppFactory;
 
@@ -207,12 +207,30 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
     }
 
     /// <inheritdoc/>
+    /// <remarks>Always <see langword="true"/>: every iOS application can ask to notify; see <c>iOSNotifications</c>.</remarks>
+    public bool CanShowNotifications => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// A request to the notification centre (<c>UNUserNotificationCenter</c>), added once the user has allowed the
+    /// application's notifications; the first one asks. See <c>iOSNotifications</c>.
+    /// </remarks>
+    public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(events);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return iOSNotifications.Show(title, body, events);
+    }
+
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed)
             return;
         _disposed = true;
         ObserveAppearance(null);
+        iOSNotifications.ForgetAll();
         _window?.Dispose();
         _window = null;
         _ownTextSystem?.Dispose();

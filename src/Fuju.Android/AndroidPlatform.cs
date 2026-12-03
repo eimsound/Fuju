@@ -13,13 +13,14 @@ namespace Fuju.Android;
 /// <summary>
 /// The <see cref="IPlatform"/> for Android, hosted inside a <see cref="FujuActivity"/>.
 /// </summary>
-public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IDisposable
+public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private readonly Handler _handler;
     private AndroidTextSystem? _ownTextSystem;
     private AndroidClipboard? _clipboard;
     private ISharedPreferences? _settings;
+    private AndroidNotifications? _notifications;
     private FujuActivity? _activity;
     private FujuSurfaceView? _surfaceView;
     private AndroidWindow? _window;
@@ -127,6 +128,29 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatform
     }
 
     /// <inheritdoc/>
+    /// <remarks>Always <see langword="true"/>: every Android application can post notifications; see <c>AndroidNotifications</c>.</remarks>
+    public bool CanShowNotifications => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Posted to the <c>NotificationManager</c> in the application's channel, once the user has given the
+    /// <c>POST_NOTIFICATIONS</c> permission where the system has it; the first notification asks. See
+    /// <c>AndroidNotifications</c>.
+    /// </remarks>
+    public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(events);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _notifications ??= new AndroidNotifications(CurrentContext, () => _activity);
+        return _notifications.Show(title, body, events);
+    }
+
+    internal void OnNotificationPermissionResult(bool granted) => _notifications?.OnPermissionResult(granted);
+
+    internal void OnIntent(Intent intent) => _notifications?.OnIntent(intent);
+
+    /// <inheritdoc/>
     public KeyModifiers PrimaryModifier => KeyModifiers.Control;
 
     /// <inheritdoc/>
@@ -204,6 +228,8 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatform
             return;
         _disposed = true;
         _appearanceChanged = null;
+        _notifications?.ForgetAll();
+        _notifications = null;
         _settings?.Dispose();
         _settings = null;
         _window?.Dispose();

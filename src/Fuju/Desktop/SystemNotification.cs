@@ -4,8 +4,8 @@ namespace Fuju;
 
 /// <summary>
 /// A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on
-/// Windows, by the desktop's notification service on Linux. It has a title, a text, and an action that runs when the
-/// user activates it.
+/// Windows, by the desktop's notification service on Linux, in the notification centre on iOS and the notification shade
+/// on Android. It has a title, a text, and an action that runs when the user activates it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -33,6 +33,11 @@ namespace Fuju;
 /// <item>On Linux the desktop's notification service shows it (<c>org.freedesktop.Notifications</c> on the
 /// session bus), and in a Flatpak sandbox the desktop portal. Without a session bus or a notification service,
 /// <see cref="IsSupported"/> is <see langword="false"/> and <see cref="Show"/> shows nothing.</item>
+/// <item>On iOS the first notification asks the user's permission, and notifications appear once the user has allowed
+/// them, also while the application is in front.</item>
+/// <item>On Android the first notification asks the user's permission where the system has one
+/// (<c>POST_NOTIFICATIONS</c>, which Fuju.Android declares in the manifest), and notifications appear once the user has
+/// allowed them, in a channel named after the application.</item>
 /// <item>On the web nothing is shown and <see cref="IsSupported"/> is <see langword="false"/>.</item>
 /// </list>
 /// Where nothing can be shown, <see cref="Show"/> still returns a notification, which does nothing and raises no
@@ -44,8 +49,10 @@ namespace Fuju;
 /// this one. On macOS the system refuses when the user has not allowed the application's notifications, or does not
 /// allow them for the process at all (an application run from a temporary directory, for example); its answer comes
 /// back after <see cref="Show"/> has returned. On Windows it refuses when notifications are turned off for the
-/// application or for the user, or by policy. On Linux the notification service may answer with an error. The reason
-/// is the system's own message where it gives one.
+/// application or for the user, or by policy. On Linux the notification service may answer with an error. On iOS the
+/// system refuses when the user has not allowed the application's notifications, after <see cref="Show"/> has
+/// returned. On Android it refuses when the user does not give the permission (after <see cref="Show"/> has returned)
+/// or has turned the application's notifications off. The reason is the system's own message where it gives one.
 /// </para>
 /// <para>
 /// Show it on the UI thread while the application runs: in <see cref="App"/>'s <c>OnStarted</c>, or from any
@@ -85,7 +92,7 @@ public sealed class SystemNotification
 
     /// <summary>
     /// Whether the system can show the running application's notifications: on macOS when it runs from an application
-    /// bundle, on Windows always, on Linux when the session bus has a notification service.
+    /// bundle, on Windows, iOS and Android always, on Linux when the session bus has a notification service.
     /// </summary>
     /// <remarks><see langword="false"/> while no application runs.</remarks>
     public static bool IsSupported => Platform is IPlatformNotifications notifications && notifications.CanShowNotifications;
@@ -121,7 +128,8 @@ public sealed class SystemNotification
     /// <param name="notShown">
     /// What runs when the notification is not shown, with the reason: the system's own message where it gives one.
     /// It runs once at most, on the UI thread in the scope of the calling code, before <see cref="Show"/> returns where
-    /// the refusal is known at once and later where the system answers later (macOS); not after <see cref="Withdraw"/>.
+    /// the refusal is known at once and later where the system answers later (macOS, iOS, Android's permission); not
+    /// after <see cref="Withdraw"/>.
     /// <see langword="null"/> for nothing.
     /// </param>
     /// <returns>The notification, to withdraw it later.</returns>

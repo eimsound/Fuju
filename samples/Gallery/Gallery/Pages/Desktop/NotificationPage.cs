@@ -4,15 +4,15 @@ using static Gallery.Examples;
 namespace Gallery.Pages;
 
 [GalleryPage("notifications", "System notifications", PageGroup.Desktop, Icon = nameof(FluentIcons.Alert20Regular),
-    Description = "A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux, with an action that runs when it is clicked.",
-    Keywords = "notification toast notification centre center action center unusernotificationcenter freedesktop alert banner withdraw")]
+    Description = "A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux, in the notification centre on iOS and the notification shade on Android, with an action that runs when it is clicked.",
+    Keywords = "notification toast notification centre center action center unusernotificationcenter freedesktop notificationmanager shade alert banner withdraw")]
 public sealed partial class NotificationPage : Component
 {
     protected override Node Build() => Column(
             Example<NotificationExample>("notifications-shown", "A notification from the system",
                 "Show asks the system to show a notification; click it, on the screen or in the system's list, and the gallery comes forward and the activation shows below with the time. A notification the system does not show says why below. Hide the gallery and notify puts this window away and shows one whose click brings it back. Withdraw takes the last one away again."),
-            SystemNote("macOS, Windows and Linux", SystemNotification.IsSupported,
-                "On macOS notifications need the application to run from a bundle (the published Fuju Gallery.app) and the user's permission, which the first one asks for; under dotnet run nothing is shown. On Windows the toast carries the application's name and icon, and the first one registers the application with the notification centre for the current user. On Linux the desktop's notification service shows it. Where none of this is available, the buttons do nothing."))
+            SystemNote("macOS, Windows, Linux, iOS and Android", SystemNotification.IsSupported,
+                "On macOS notifications need the application to run from a bundle (the published Fuju Gallery.app) and the user's permission, which the first one asks for; under dotnet run nothing is shown. On Windows the toast carries the application's name and icon, and the first one registers the application with the notification centre for the current user. On Linux the desktop's notification service shows it. On iOS and Android the first one asks the user's permission. Where none of this is available, the buttons do nothing."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
