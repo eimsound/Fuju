@@ -43,8 +43,8 @@ with `dotnet run --project samples/Gallery/Gallery`.
 | Packaging | `.app`, zip or dmg | executable and zip | `.tar.gz` with a desktop entry, Flatpak manifest |
 
 iOS and Android run Fuju applications made from the `fuju-mobile` template, less completely than the desktop
-([details](docs/guide/what-is-fuju.md#ios-and-android)); `Fuju.Web` is an experimental backend that runs an
-application in a browser.
+([details](docs/guide/what-is-fuju.md#ios-and-android)), and a browser runs one made from the `fuju-web` template
+([details](docs/guide/what-is-fuju.md#the-web)).
 
 ## Getting started
 

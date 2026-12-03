@@ -1,6 +1,6 @@
 # Getting started
 
-This page takes you from nothing to a running, tested and published application: building Fuju's packages,
+This page takes you from nothing to a running, tested and published application: getting Fuju's packages,
 creating an application from the template, running it, testing it and publishing it. Read [What Fuju
 is](what-is-fuju.md) first if you have not decided whether Fuju fits.
 
@@ -13,14 +13,21 @@ is](what-is-fuju.md) first if you have not decided whether Fuju fits.
   needs to link an executable; to build Fuju's own packages, also the Windows SDK (its shader compiler, `fxc`).
 - On **Linux** (x64 with AVX2, or arm64): clang and lld, which Native AOT needs to link, and the Wayland or X11
   client libraries to run.
-- To build the packages yourself (the only way today, see below): the **Rust toolchain** the
+- To build the packages yourself instead of taking them from nuget.org (see below): the **Rust toolchain** the
   repository pins (`native/rust-toolchain.toml`). Fuju's native library is built by `native/build.sh`.
 
 ## Getting the packages
 
-Fuju is not published on nuget.org yet. You build its packages from a clone of the
-repository and use the directory they are written to as a package source. First build the native library for the
-system you will build applications on:
+Fuju's packages are on nuget.org, as previews. Install the template from there and go on to [Creating an
+application](#creating-an-application):
+
+```sh
+dotnet new install Fuju.Templates
+```
+
+The rest of this section is for building the packages yourself, for a change of your own in Fuju: you build them from
+a clone of the repository and use the directory they are written to as a package source. First build the native
+library for the system you will build applications on:
 
 ```sh
 sh native/build.sh aarch64-apple-darwin        # for macOS (about a minute)

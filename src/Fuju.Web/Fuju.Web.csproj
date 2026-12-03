@@ -11,7 +11,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
-    <Description>Fuju in the browser (WebAssembly), which Fuju.Sdk references when it builds for the browser; experimental. WebGPU and WebGL 2 renderers, HarfRust text shaping with bundled fonts, resvg SVG rendering, async browser image decoding, popups, ARIA accessibility mirror, and static site packaging (dotnet publish -p:FujuPackage=true).</Description>
+    <Description>Fuju in the browser (WebAssembly), which Fuju.Sdk references when it builds for the browser. WebGPU and WebGL 2 renderers, HarfRust text shaping with bundled fonts and the browser's own fonts for what they do not cover, resvg SVG rendering, async browser image decoding, popups, ARIA accessibility mirror, and static site packaging (dotnet publish -p:FujuPackage=true).</Description>
     <PackageTags>fuju;ui;gui;gpu;browser;wasm;webassembly;webgpu;webgl</PackageTags>
   </PropertyGroup>
 

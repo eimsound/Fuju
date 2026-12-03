@@ -60,9 +60,9 @@ These are decisions of the project, and they explain much of what you will meet:
   modifiers and shared `Style` objects; a control with a different structure is built from basic nodes and
   behaviours.
 - **Not yet as complete on phones and the web as on the desktop.** iOS and Android run Fuju applications
-  ([below](#ios-and-android)); the web platform is experimental. The desktop systems are the reference.
-- **Not published.** There are no packages on nuget.org yet; you build them from the repository
-  ([Getting started](getting-started.md)).
+  ([below](#ios-and-android)), and so does a browser ([below](#the-web)). The desktop systems are the reference.
+- **Not a finished release.** The packages on nuget.org are previews (`0.1.0-preview.N`), for every system alike:
+  an interface can still change from one to the next.
 
 ## What works on each system
 
@@ -130,5 +130,26 @@ On both, a long press in a text box selects a word with a handle at each end and
 on-screen keyboard offers no suggestions, corrections or automatic capitals, since it cannot read the text around the
 caret. On iOS, pasting what another application copied asks the user to allow it, as the system does for any
 application that reads the clipboard by itself.
+
+### The web
+
+An application made from the `fuju-web` template runs in a browser, as WebAssembly. The page is its one window;
+popups are drawn inside it.
+
+| | In a browser |
+|---|---|
+| Browsers | Chrome and Safari on macOS and Safari on iOS are checked; Firefox is not yet |
+| Rendering | WebGPU, or WebGL 2 |
+| Text | The fonts the application ships (Roboto unless it says otherwise), HarfRust, Fuju's rasteriser; the browser draws what none of them covers in the user's own fonts |
+| Input methods | The browser's |
+| Images | The browser's decoder |
+| Clipboard | Text, and HTML beside it |
+| Accessibility | A mirror of the interface in the page, with ARIA roles |
+| Follows dark mode, contrast, reduced motion | Yes |
+| File dialogs, drag and drop, tray icons, materials, more windows | No |
+| Packaging | A static site and its zip (`dotnet publish -c Release -p:FujuPackage=true`) |
+
+[Windows](windows.md#the-web-and-mobile-systems) says what a window and full screen are in a page, and
+[Text](text.md) how fonts are added.
 
 Next: [Getting started](getting-started.md).
