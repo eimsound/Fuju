@@ -98,6 +98,17 @@ internal sealed class TrackingRenderer(IRenderer inner, DamageTracker damage, bo
         damage.TextureChanged(texture, default);
     }
 
+    /// <inheritdoc/>
+    public bool SupportsVideoHardwareBuffers => Inner.SupportsVideoHardwareBuffers;
+
+    /// <inheritdoc/>
+    public int UpdateVideoTexture(TextureId texture, nint hardwareBuffer, PixelRect visible, VideoColorimetry colorimetry)
+    {
+        int fence = Inner.UpdateVideoTexture(texture, hardwareBuffer, visible, colorimetry);
+        damage.TextureChanged(texture, default);
+        return fence;
+    }
+
     /// <summary>The renderer belongs to the window: the window disposes it, not its users.</summary>
     public void Dispose()
     {

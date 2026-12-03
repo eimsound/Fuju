@@ -100,6 +100,10 @@ public sealed class ExternalAndVideoTextureTests
         Assert.IsTrue(texture.TryGetDrawable(out TextureId id));
         Assert.AreNotEqual(default, id);
         Assert.AreEqual(1, renderer.VideoUpdates);
+        // A renderer without hardware-buffer import refuses it, which is how a decoder falls back to planes.
+        Assert.IsFalse(registry.IsHardwareBufferSupported);
+        Assert.ThrowsExactly<NotSupportedException>(() =>
+            texture.Update(1, new PixelRect(0, 0, 5, 3), VideoColorimetry.Default(480)));
 
         int resets = 0;
         texture.Reset += () => resets++;
@@ -126,6 +130,7 @@ public sealed class ExternalAndVideoTextureTests
     {
         using var ui = Harness.Open(() => Stack());
         Assert.IsFalse(ui.Host.AppWindow.SupportsVideoTexture);
+        Assert.IsFalse(ui.Host.AppWindow.SupportsVideoHardwareBuffers);
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ui.Host.AppWindow.CreateVideoTexture(0, 4));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ui.Host.AppWindow.CreateVideoTexture(4, 0));
         Assert.ThrowsExactly<NotSupportedException>(() => ui.Host.AppWindow.CreateVideoTexture(4, 4));

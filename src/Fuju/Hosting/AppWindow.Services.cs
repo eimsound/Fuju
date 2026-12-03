@@ -321,8 +321,14 @@ public sealed partial class AppWindow
     public ExternalTexture CreateExternalTexture(in ExternalTextureDescriptor descriptor) =>
         OpenHost.CreateExternalTexture(in descriptor);
 
-    /// <summary>Whether this window's renderer draws <see cref="VideoTexture"/>s (on Linux, wgpu's).</summary>
+    /// <summary>Whether this window's renderer draws <see cref="VideoTexture"/>s (on Linux and Android, wgpu's).</summary>
     public bool SupportsVideoTexture => _host is { IsClosed: false } host && host.SupportsVideoTexture;
+
+    /// <summary>
+    /// Whether this window's <see cref="VideoTexture"/>s also take Android hardware buffers
+    /// (<see cref="VideoTexture.Update(nint, PixelRect, VideoColorimetry)"/>): on Android, where the renderer is on Vulkan.
+    /// </summary>
+    public bool SupportsVideoHardwareBuffers => _host is { IsClosed: false } host && host.SupportsVideoHardwareBuffers;
 
     /// <summary>Creates a texture for video frames written as NV12 planes and turned into RGB on the GPU.</summary>
     /// <param name="width">The width of the frames, in pixels.</param>

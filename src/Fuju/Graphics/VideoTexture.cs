@@ -116,8 +116,10 @@ public readonly struct VideoColorimetry : IEquatable<VideoColorimetry>
 /// <summary>
 /// Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of
 /// interleaved Cb and Cr) and turned into RGB on the GPU: the frames of a decoder that does not hand out GPU surfaces,
-/// drawn without converting their colours on the CPU. Created with <see cref="AppWindow.CreateVideoTexture"/> where
-/// <see cref="AppWindow.SupportsVideoTexture"/>; drawn with <see cref="CanvasContext.DrawVideoTexture(VideoTexture, Rect, CornerRadii, float)"/>.
+/// drawn without converting their colours on the CPU. On Android a decoder's hardware buffers are drawn as they are, on
+/// the GPU (<see cref="Update(nint, PixelRect, VideoColorimetry)"/>). Created with
+/// <see cref="AppWindow.CreateVideoTexture"/> where <see cref="AppWindow.SupportsVideoTexture"/>; drawn with
+/// <see cref="CanvasContext.DrawVideoTexture(VideoTexture, Rect, CornerRadii, float)"/>.
 /// </summary>
 /// <remarks>All members must be called on the UI thread.</remarks>
 public sealed class VideoTexture : IDisposable
@@ -180,6 +182,35 @@ public sealed class VideoTexture : IDisposable
         VideoTextureRegistry registry = _registry ?? throw new ObjectDisposedException(nameof(VideoTexture));
         registry.Update(_textureId, luma, lumaStride, chroma, chromaStride, colorimetry);
         _hasFrame = true;
+    }
+
+    /// <summary>
+    /// Draws the next frame from an Android hardware buffer, on the GPU and without a copy through the CPU, where
+    /// <see cref="AppWindow.SupportsVideoHardwareBuffers"/> is set: a decoder's output through an <c>AImageReader</c>
+    /// made with <c>AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE</c>, in whatever format the decoder chose. The visible part
+    /// is scaled to the texture's size; the window draws the texture again.
+    /// </summary>
+    /// <param name="hardwareBuffer">The <c>AHardwareBuffer*</c>, which must stay valid until this returns.</param>
+    /// <param name="visible">The part of the buffer that is the frame, in the buffer's pixels (a decoder's crop).</param>
+    /// <param name="colorimetry">How the buffer's Y'CbCr samples map to RGB (not used for a buffer of RGB pixels).</param>
+    /// <returns>
+    /// A sync file descriptor, which the caller now owns, that signals when the GPU has finished reading the buffer;
+    /// or -1 when it has already finished. Give it to the producer with the buffer (<c>AImage_deleteAsync</c>), or wait
+    /// for it and close it.
+    /// </returns>
+    /// <exception cref="ObjectDisposedException">The texture has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">The texture was reset with the renderer, or the buffer could not be
+    /// imported.</exception>
+    /// <exception cref="NotSupportedException"><see cref="AppWindow.SupportsVideoHardwareBuffers"/> is not set.</exception>
+    public int Update(nint hardwareBuffer, PixelRect visible, VideoColorimetry colorimetry)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_isReset || !_hasTexture)
+            throw new InvalidOperationException("The video texture was reset with the renderer; create another.");
+        VideoTextureRegistry registry = _registry ?? throw new ObjectDisposedException(nameof(VideoTexture));
+        int fence = registry.Update(_textureId, hardwareBuffer, visible, colorimetry);
+        _hasFrame = true;
+        return fence;
     }
 
     internal bool TryGetDrawable(out TextureId textureId)
@@ -261,6 +292,14 @@ internal sealed class VideoTextureRegistry : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _renderer.UpdateVideoTexture(id, luma, lumaStride, chroma, chromaStride, colorimetry);
+    }
+
+    public bool IsHardwareBufferSupported => !_disposed && _renderer.SupportsVideoHardwareBuffers;
+
+    public int Update(TextureId id, nint hardwareBuffer, PixelRect visible, VideoColorimetry colorimetry)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _renderer.UpdateVideoTexture(id, hardwareBuffer, visible, colorimetry);
     }
 
     public void Release(VideoTexture texture, bool hasTexture, TextureId id)

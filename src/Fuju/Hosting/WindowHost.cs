@@ -176,6 +176,8 @@ public sealed partial class WindowHost : IWindowEvents
 
     internal bool SupportsVideoTexture => _videoTextures?.IsSupported ?? false;
 
+    internal bool SupportsVideoHardwareBuffers => _videoTextures?.IsHardwareBufferSupported ?? false;
+
     internal VideoTexture CreateVideoTexture(int width, int height) =>
         (_videoTextures ?? throw new InvalidOperationException("The window is not open.")).Create(width, height);
 

@@ -122,7 +122,7 @@ public interface IRenderer : IDisposable
 
     /// <summary>
     /// Creates a video texture: drawn like any texture, written as 8-bit NV12 planes with
-    /// <see cref="UpdateVideoTexture"/> and turned into RGB on the GPU before the next frame draws it.
+    /// <see cref="UpdateVideoTexture(TextureId, ReadOnlySpan{byte}, int, ReadOnlySpan{byte}, int, VideoColorimetry)"/> and turned into RGB on the GPU before the next frame draws it.
     /// </summary>
     /// <param name="size">The size of the frames, in pixels.</param>
     /// <exception cref="NotSupportedException"><see cref="SupportsVideoTextures"/> is not set.</exception>
@@ -139,6 +139,29 @@ public interface IRenderer : IDisposable
     /// <exception cref="NotSupportedException"><see cref="SupportsVideoTextures"/> is not set.</exception>
     void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry) =>
         throw new NotSupportedException("This renderer does not draw video textures.");
+
+    /// <summary>
+    /// Whether this renderer draws Android hardware buffers into video textures
+    /// (<see cref="UpdateVideoTexture(TextureId, nint, PixelRect, VideoColorimetry)"/>): on Android with Vulkan.
+    /// </summary>
+    bool SupportsVideoHardwareBuffers => false;
+
+    /// <summary>
+    /// Draws an Android hardware buffer into a video texture on the GPU, converting it to RGB as it reads, without a copy
+    /// through the CPU. The GPU work is submitted before this returns.
+    /// </summary>
+    /// <param name="texture">A texture made by <see cref="CreateVideoTexture"/>.</param>
+    /// <param name="hardwareBuffer">An <c>AHardwareBuffer*</c> the GPU can sample, as an <c>AImageReader</c> made with
+    /// <c>AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE</c> gives; any format the device's Vulkan imports.</param>
+    /// <param name="visible">The part of the buffer that is the frame, in the buffer's pixels (a decoder's crop).</param>
+    /// <param name="colorimetry">How the buffer's Y'CbCr samples map to RGB (not used for a buffer of RGB pixels).</param>
+    /// <returns>
+    /// A sync file descriptor, which the caller now owns, that signals when the GPU has finished reading the buffer (to
+    /// give the producer with it, as <c>AImage_deleteAsync</c> takes); or -1 when it has already finished.
+    /// </returns>
+    /// <exception cref="NotSupportedException"><see cref="SupportsVideoHardwareBuffers"/> is not set.</exception>
+    int UpdateVideoTexture(TextureId texture, nint hardwareBuffer, PixelRect visible, VideoColorimetry colorimetry) =>
+        throw new NotSupportedException("This renderer does not draw hardware buffers.");
 
     /// <summary>Replaces an existing imported external texture slot with a new native surface descriptor.</summary>
     /// <param name="texture">An existing texture handle returned by <see cref="ImportExternalTexture"/>.</param>

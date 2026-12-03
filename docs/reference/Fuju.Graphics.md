@@ -50,7 +50,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`VideoColorMatrix`](#videocolormatrix) | The matrix that turns a video's luma and chroma (Y'CbCr) into RGB. |
 | [`VideoColorRange`](#videocolorrange) | The range of a video's 8-bit samples. |
 | [`VideoColorimetry`](#videocolorimetry) | How a video's Y'CbCr samples map to RGB: the matrix and the range. |
-| [`VideoTexture`](#videotexture) | Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of interleaved Cb and Cr) and turned into RGB on the GPU: the frames of a decoder that does not hand out GPU surfaces, drawn without converting their colours on the CPU. Created with `AppWindow.CreateVideoTexture` where `AppWindow.SupportsVideoTexture`; drawn with `CanvasContext.DrawVideoTexture`. |
+| [`VideoTexture`](#videotexture) | Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of interleaved Cb and Cr) and turned into RGB on the GPU: the frames of a decoder that does not hand out GPU surfaces, drawn without converting their colours on the CPU. On Android a decoder's hardware buffers are drawn as they are, on the GPU (`VideoTexture.Update`). Created with `AppWindow.CreateVideoTexture` where `AppWindow.SupportsVideoTexture`; drawn with `CanvasContext.DrawVideoTexture`. |
 
 ## Batch
 
@@ -327,6 +327,7 @@ Draws scenes to one surface. Each platform supplies its own implementation on it
 
 - `NativeGraphicsDevice NativeDevice { get; }`: The native GPU device handle backing this renderer, or `default` when none is exposed.
 - `bool SupportsMipmaps { get; }`: Whether `IRenderer.CreateTexture` can create textures with mipmaps.
+- `bool SupportsVideoHardwareBuffers { get; }`: Whether this renderer draws Android hardware buffers into video textures (`IRenderer.UpdateVideoTexture`): on Android with Vulkan.
 - `bool SupportsVideoTextures { get; }`: Whether this renderer draws video textures (`IRenderer.CreateVideoTexture`).
 - `int MaxTextureSize { get; }`: The largest texture dimension the device supports.
 
@@ -337,6 +338,7 @@ Draws scenes to one surface. Each platform supplies its own implementation on it
 - `TextureId CreateVideoTexture(PixelSize size)`: Creates a video texture: drawn like any texture, written as 8-bit NV12 planes with `IRenderer.UpdateVideoTexture` and turned into RGB on the GPU before the next frame draws it.
 - `TextureId ImportExternalTexture(ref ExternalTextureDescriptor descriptor)`: Imports a native GPU surface into the renderer as a zero-copy drawable texture.
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: Whether this renderer can import external GPU surfaces of the specified `kind`.
+- `int UpdateVideoTexture(TextureId texture, nint hardwareBuffer, PixelRect visible, VideoColorimetry colorimetry)`: Draws an Android hardware buffer into a video texture on the GPU, converting it to RGB as it reads, without a copy through the CPU. The GPU work is submitted before this returns.
 - `void DestroyTexture(TextureId texture)`: Releases a texture.
 - `void Render(Scene scene, Color clear)`: Draws a finished scene over a cleared surface and presents it.
 - `void Render(Scene scene, Color clear, FrameDamage damage)`: Presents a finished scene of a window with what it changes (`Graphics.FrameDamage`): a renderer that keeps what it drew may draw only the rectangles that changed since what it holds, and draws nothing for an unchanged frame.
@@ -1044,7 +1046,7 @@ How a video's Y'CbCr samples map to RGB: the matrix and the range.
 
 `sealed class VideoTexture : IDisposable`
 
-Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of interleaved Cb and Cr) and turned into RGB on the GPU: the frames of a decoder that does not hand out GPU surfaces, drawn without converting their colours on the CPU. Created with `AppWindow.CreateVideoTexture` where `AppWindow.SupportsVideoTexture`; drawn with `CanvasContext.DrawVideoTexture`.
+Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of interleaved Cb and Cr) and turned into RGB on the GPU: the frames of a decoder that does not hand out GPU surfaces, drawn without converting their colours on the CPU. On Android a decoder's hardware buffers are drawn as they are, on the GPU (`VideoTexture.Update`). Created with `AppWindow.CreateVideoTexture` where `AppWindow.SupportsVideoTexture`; drawn with `CanvasContext.DrawVideoTexture`.
 
 **Properties**
 
@@ -1059,5 +1061,6 @@ Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size 
 
 **Methods**
 
+- `int Update(nint hardwareBuffer, PixelRect visible, VideoColorimetry colorimetry)`: Draws the next frame from an Android hardware buffer, on the GPU and without a copy through the CPU, where `AppWindow.SupportsVideoHardwareBuffers` is set: a decoder's output through an `AImageReader` made with `AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE`, in whatever format the decoder chose. The visible part is scaled to the texture's size; the window draws the texture again.
 - `void Dispose()`: Releases the texture.
 - `void Update(ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)`: Writes the next frame. The planes are copied before this returns; the frame is converted on the GPU before the window next draws, and the window draws the texture again.
