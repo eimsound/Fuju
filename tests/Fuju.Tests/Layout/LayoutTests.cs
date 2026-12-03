@@ -224,6 +224,41 @@ public sealed class LayoutTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ARowTallerThanItsBaselineGroupCentresTheGroupAsAWhole(bool mirrored)
+    {
+        StackLayout fitIcon = null!, fixedIcon = null!, tallerIcon = null!, taller = null!;
+        TextNode fitText = null!, fixedText = null!, tallerText = null!;
+        RowLayout fit = null!, fixedRow = null!, tallerRow = null!;
+        using var ui = Harness.Open(() => Column(
+            fit = Row(fitIcon = Box(16, 16), fitText = Text("a")).AlignItems(Align.Baseline),
+            fixedRow = Row(fixedIcon = Box(16, 16), fixedText = Text("a")).AlignItems(Align.Baseline).Height(41),
+            tallerRow = Row(tallerIcon = Box(16, 16), tallerText = Text("a"), taller = Box(20, 40).AlignSelf(Align.Start))
+                .AlignItems(Align.Baseline)).AlignItems(Align.Start), width: 300, height: 200);
+        if (mirrored)
+        {
+            ui.Host.Direction = LayoutDirection.RightToLeft;
+            ui.Settle();
+        }
+
+        // As tall as the group, the row has it at the top: the icon's centre on the letters' middle (4.34 above the
+        // 11 px baseline) puts the shared baseline at 12.34, rounded to 12, and the group's bottom at 16.
+        Assert.AreEqual(16, fit.Size.Height);
+        Assert.AreEqual(0, fitIcon.Position.Y);
+        float iconToText = fitText.Position.Y - fitIcon.Position.Y;
+
+        // A fixed height and a taller child both leave free space: half of it, rounded once, above the whole group.
+        Assert.AreEqual(13, fixedIcon.Position.Y, "(41 - 16) / 2 = 12.5 rounds to 13");
+        Assert.AreEqual(12, tallerIcon.Position.Y, "(40 - 16) / 2");
+        Assert.AreEqual(0, taller.Position.Y, "a child aligned otherwise is placed as before");
+        Assert.AreEqual(iconToText, fixedText.Position.Y - fixedIcon.Position.Y, "distances inside the group do not change");
+        Assert.AreEqual(iconToText, tallerText.Position.Y - tallerIcon.Position.Y);
+        Assert.AreEqual(tallerText.Position.Y + tallerText.FirstLine.Baseline, tallerRow.FirstLine.Baseline, "the row reports its text where it is placed");
+        Assert.AreEqual(mirrored ? fixedRow.Size.Width - 16 : 0, fixedIcon.Position.X, "the row flows from its start edge");
+    }
+
+    [TestMethod]
     public void WithoutTextBaselineAlignedChildrenAreCentredOnEachOtherAtTheTop()
     {
         StackLayout cell = null!, dot = null!;

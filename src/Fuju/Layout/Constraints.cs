@@ -141,8 +141,9 @@ public enum Align : byte
 
     /// <summary>
     /// By the first line of text (<see cref="Node.FirstLine"/>), across a row: the baselines of the children that show
-    /// text on one line, and a child without text (an icon, a box) centred on the middle of that line's letters. Where a
-    /// container does not align by baselines it is <see cref="Start"/>.
+    /// text on one line, and a child without text (an icon, a box) centred on the middle of that line's letters. The
+    /// group these children form is centred, as a whole, in a row taller than it. Where a container does not align by
+    /// baselines it is <see cref="Start"/>.
     /// </summary>
     Baseline,
 }

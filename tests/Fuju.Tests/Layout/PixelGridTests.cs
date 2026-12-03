@@ -17,7 +17,7 @@ public sealed class PixelGridTests
     /// <summary>
     /// A tree whose inputs are all off the grid: text of natural and fixed line height at sizes whose metrics are
     /// fractional, padding and gaps of fractions of a pixel, a centred child, growing children whose shares do not divide
-    /// evenly, a row aligned by baseline, a grid with star tracks and a wrap.
+    /// evenly, a row aligned by baseline and one taller than its baseline group, a grid with star tracks and a wrap.
     /// </summary>
     private static Node Representative() => Column(
         Text("Natural").FontSize(13.7f),
@@ -26,6 +26,7 @@ public sealed class PixelGridTests
         Row(Box(10, 3).Grow(1), Box(10, 3).Grow(1), Box(10, 3).Grow(1), Box(7.7f, 3)).Gap(1.3f),
         Row(Text("Base").FontSize(13.1f), Box(9.7f, 9.7f), Text("line").FontSize(17.3f).Padding(top: 0.9f))
             .AlignItems(Align.Baseline).Gap(2.1f),
+        Row(Box(9.7f, 9.7f), Text("centred").FontSize(12.7f)).AlignItems(Align.Baseline).Height(27.9f),
         Grid(columns: [Star, 2 * Star, Auto, 21.3f], Box(5, 6.3f), Text("cell").FontSize(11.1f), Box(7.7f, 4), Box(3, 3)).Gap(1.1f, 0.3f),
         Wrap(Box(40.3f, 5.5f), Box(70.1f, 3.3f), Text("wrapped").FontSize(10.9f), Box(90.7f, 4.1f)).Gap(3.3f, 1.7f).Justify(Justify.Center))
         .Padding(3.3f, 1.7f).Gap(0.7f);
