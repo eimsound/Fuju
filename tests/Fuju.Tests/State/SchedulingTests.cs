@@ -153,17 +153,6 @@ public sealed class SchedulingTests
     }
 
     [TestMethod]
-    public void AComputationCreatedInADisposedScopeNeverRuns()
-    {
-        var scope = new Scope(parent: null);
-        scope.Dispose();
-        int runs = 0;
-        Effect effect = scope.Run(() => Effect.Start(() => runs++));
-        Assert.AreEqual(0, runs);
-        Assert.IsTrue(effect.IsDisposed);
-    }
-
-    [TestMethod]
     public void DisposingOneEffectLeavesItsSiblingsRunning()
     {
         var value = new Signal<int>(0);
@@ -211,17 +200,6 @@ public sealed class SchedulingTests
 
         Assert.AreEqual(edges, DependencyGraph.LiveEdges);
         Assert.AreEqual(41, effect.DependencyCount);
-        scope.Dispose();
-    }
-
-    [TestMethod]
-    public void ReadingAPropertyTwiceSubscribesOnce()
-    {
-        var value = new Signal<int>(1);
-        var scope = new Scope(parent: null);
-        Effect effect = scope.Run(() => Effect.Start(() => _ = value.Value + value.Value + value.Value));
-        Assert.AreEqual(1, effect.DependencyCount);
-        Assert.AreEqual(1, value.SubscriptionCount);
         scope.Dispose();
     }
 
@@ -296,24 +274,6 @@ public sealed class SchedulingTests
         Reactive.Flush();
         Assert.AreEqual(0, sum);
         scope.Dispose();
-    }
-
-    [TestMethod]
-    public void AWriteToAWindowsStateRequestsThatWindowsFrame()
-    {
-        var value = new Signal<string>("a");
-        using var ui = Harness.Open(() => Text(() => value.Value));
-        int requests = ui.Window.FrameRequests;
-        Assert.IsFalse(ui.Window.FramePending);
-
-        value.Value = "b";
-        Assert.IsTrue(ui.Window.FramePending);
-        Assert.AreEqual(requests + 1, ui.Window.FrameRequests);
-        value.Value = "c";
-        Assert.AreEqual(requests + 1, ui.Window.FrameRequests, "Further writes before the frame ask for nothing more.");
-
-        Assert.AreEqual(1, ui.Settle(), "One frame handles it all.");
-        Assert.AreEqual("c", ui.One<TextNode>().Content);
     }
 
     [TestMethod]

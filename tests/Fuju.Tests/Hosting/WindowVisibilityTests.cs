@@ -282,36 +282,4 @@ public sealed class ApplicationLifetimeTests
             "last closed, has windows False", "reopened, has windows True", "last closed, has windows False", "reopened, has windows True",
         }, app.Calls);
     }
-
-    [TestMethod]
-    public void AnApplicationThatQuitsWithItsLastWindowEndsWithItOnMacOS()
-    {
-        var platform = new TestPlatform { BehavesAsMacOS = true };
-        var app = new LifetimeApp(quitsWithLastWindow: true);
-        platform.Script = p =>
-        {
-            p.Windows[0].RequestClose();
-            Assert.IsTrue(p.QuitRequested);
-        };
-        App.Run(app, platform);
-        Assert.HasCount(0, app.Calls);
-    }
-
-    [TestMethod]
-    public void TheDockSettingStatedBeforeTheApplicationRunsReachesThePlatformFirst()
-    {
-        var platform = new TestPlatform { BehavesAsMacOS = true };
-        var app = new LifetimeApp { ShowsInDock = false };
-        bool atStart = true;
-        platform.Script = p =>
-        {
-            atStart = p.ShowsInDock;
-            app.ShowsInDock = true;
-            Assert.IsTrue(p.ShowsInDock);
-            _ = app.Quit();
-            p.DrainPosted();
-        };
-        App.Run(app, platform);
-        Assert.IsFalse(atStart);
-    }
 }

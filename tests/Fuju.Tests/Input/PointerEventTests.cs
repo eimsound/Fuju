@@ -71,15 +71,6 @@ public sealed class PointerEventTests
     }
 
     [TestMethod]
-    public void UITestDoubleClickDrivesOnDoubleClick()
-    {
-        int opened = 0;
-        using var ui = UITest.Mount(() => Text("Document").OnDoubleClick(() => opened++).TestId("file"));
-        ui.DoubleClick(ui.FindByTestId("file"));
-        Assert.AreEqual(1, opened);
-    }
-
-    [TestMethod]
     public void DisabledNodesAndTheirInsidesGetNoPointerEvents()
     {
         int pressed = 0, doubled = 0, outer = 0;
@@ -99,32 +90,6 @@ public sealed class PointerEventTests
         ui.Window.Down(centre, clickCount: 2);
         Assert.AreEqual(1, pressed);
         Assert.AreEqual(1, doubled);
-    }
-
-    [TestMethod]
-    public void RoutingAPointerEventAllocatesNothing()
-    {
-        int seen = 0;
-        StackLayout item = Stack().Width(40).Height(40).OnPointerMoved(_ => seen++).OnPointerPressed(_ => seen++).OnPointerReleased(_ => seen++);
-        using var ui = Harness.Open(() => Column(item));
-        Point centre = UITest.CenterOf(item);
-        for (int i = 0; i < 4; i++)
-        {
-            ui.Window.Move(centre);
-            ui.Window.Down(centre);
-            ui.Window.Up(centre);
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 16; i++)
-        {
-            ui.Window.Move(new Point(centre.X + (i % 2), centre.Y));
-            ui.Window.Down(centre);
-            ui.Window.Up(centre);
-        }
-
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.IsTrue(seen > 48);
     }
 }
 

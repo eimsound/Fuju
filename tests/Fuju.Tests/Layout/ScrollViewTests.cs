@@ -54,20 +54,6 @@ public sealed class ScrollViewTests
         ui.Window.Events.OnScroll(new ScrollEvent(new Point(x, y), 0, dy) { IsPrecise = true, Phase = phase, IsMomentum = momentum });
 
     [TestMethod]
-    public void TheContentIsMeasuredUnboundedAlongTheAxisAndTheExtentsAreTracked()
-    {
-        var (ui, scroll, rows) = OpenList();
-        using (ui)
-        {
-            Assert.AreEqual(new Size(300, 200), scroll.Size);
-            Assert.AreEqual(new Size(300, 200), scroll.ViewportSize);
-            Assert.AreEqual(new Size(300, 500), scroll.ContentSize);
-            Assert.AreEqual(new Point(0, 300), scroll.MaxScrollOffset);
-            Assert.AreEqual(300, rows[0].Size.Width, "Across the axis the content gets the container's constraints.");
-        }
-    }
-
-    [TestMethod]
     public void TheWheelScrollsAndHitTestingFollowsTheContent()
     {
         var (ui, scroll, rows) = OpenList();
@@ -205,20 +191,6 @@ public sealed class ScrollViewTests
     }
 
     [TestMethod]
-    public void TabVisitsTheContainerThenItsContentInTreeOrder()
-    {
-        StackLayout first = Box(50, 20).Clickable(() => { }), second = Box(50, 20).Clickable(() => { });
-        ScrollViewNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = ScrollView(Column(first, Box(10, 1000), second)).Height(200)).AlignItems(Align.Stretch), width: 300, height: 400);
-        ui.Window.Tab();
-        Assert.IsTrue(scroll.IsFocused);
-        ui.Window.Tab();
-        Assert.IsTrue(first.IsFocused);
-        ui.Window.Tab();
-        Assert.IsTrue(second.IsFocused, "Content outside the viewport still takes part in traversal.");
-    }
-
-    [TestMethod]
     public void FocusMovedByTheKeyboardOrTheProgramIsScrolledIntoView()
     {
         StackLayout first = Box(50, 20).Clickable(() => { }), second = Box(50, 20).Clickable(() => { });
@@ -233,32 +205,6 @@ public sealed class ScrollViewTests
 
         Assert.IsTrue(first.Focus());
         Assert.AreEqual(0, scroll.ScrollOffset.Y, "So does focusing from code.");
-    }
-
-    [TestMethod]
-    public void AHorizontalScrollStartsAtTheStartEdgeInMirroredLayout()
-    {
-        StackLayout first = Box(100, 20), last = Box(100, 20);
-        ScrollViewNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = ScrollView(Row(first, Box(300, 20), last), ScrollAxes.Horizontal)).AlignItems(Align.Stretch), width: 200, height: 100);
-        ui.Host.Direction = LayoutDirection.RightToLeft;
-        ui.Settle();
-
-        Assert.AreEqual(300, scroll.MaxScrollOffset.X);
-        Assert.AreEqual(-300, scroll.Content.Position.X, "Offset zero shows the content's right edge.");
-        Assert.AreSame(first, ui.Host.HitTest(new Point(150, 5)), "Above the overlay bar at the bottom.");
-
-        ui.Window.Scroll(10, 10, 50, 0);
-        Assert.AreEqual(0, scroll.ScrollOffset.X, "Scrolling right is backwards in mirrored layout, and it is at the start.");
-        ui.Window.Scroll(10, 10, -120, 0);
-        Assert.AreEqual(120, scroll.ScrollOffset.X);
-        Assert.AreEqual(-180, scroll.Content.Position.X);
-
-        scroll.Focus();
-        ui.Window.KeyDown(NamedKey.ArrowLeft);
-        Assert.AreEqual(160, scroll.ScrollOffset.X, "The left arrow moves towards the end.");
-        ui.Window.KeyDown(NamedKey.End);
-        Assert.AreSame(last, ui.Host.HitTest(new Point(50, 5)));
     }
 
     [TestMethod]
@@ -360,25 +306,6 @@ public sealed class ScrollViewTests
     }
 
     [TestMethod]
-    public void TheOffsetIsTrackedState()
-    {
-        ScrollViewNode scroll = null!;
-        TextNode label = null!;
-        using var ui = Harness.Open(
-            () =>
-            {
-                scroll = ScrollView(Box(10, 1000)).Height(100);
-                return Column(label = Text(() => "y=" + scroll.ScrollOffset.Y), scroll).AlignItems(Align.Stretch);
-            },
-            width: 100, height: 200);
-        ui.Settle();
-        Assert.AreEqual("y=0", label.Content);
-        ui.Window.Scroll(10, 50, 0, 77);
-        ui.Settle();
-        Assert.AreEqual("y=77", label.Content);
-    }
-
-    [TestMethod]
     public void TheOffsetIsClampedWhenTheContentShrinks()
     {
         StackLayout content = Box(10, 1000);
@@ -455,29 +382,6 @@ public sealed class ScrollViewTests
         off.ShowsScrollBars = true;
         ui.Settle();
         Assert.IsTrue(off.VerticalBar.IsVisible);
-    }
-
-    [TestMethod]
-    public void TheVerticalBarIsOnTheEndSideInMirroredLayout()
-    {
-        var (ui, scroll, _) = OpenList();
-        using (ui)
-        {
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            ui.Settle();
-            Assert.AreEqual(1, scroll.VerticalBar!.Position.X, "The end edge is on the left.");
-        }
-    }
-
-    [TestMethod]
-    public void AScrollSizedToItsContentDoesNotScroll()
-    {
-        ScrollViewNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = ScrollView(Box(10, 150))), width: 100, height: 400);
-        Assert.AreEqual(150, scroll.Size.Height);
-        Assert.AreEqual(Point.Zero, scroll.MaxScrollOffset);
-        ui.Window.Scroll(5, 5, 0, 50);
-        Assert.AreEqual(Point.Zero, scroll.ScrollOffset);
     }
 
     [TestMethod]

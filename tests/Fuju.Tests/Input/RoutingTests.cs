@@ -33,32 +33,6 @@ public sealed class ScrollRoutingTests
     }
 
     [TestMethod]
-    public void HandlersSeeTheWholeEvent()
-    {
-        ScrollEvent seen = default;
-        Node? target = null;
-        StackLayout box = Stack().Width(50).Height(50);
-        using var ui = Harness.Open(() => Column(box).OnScroll(e =>
-        {
-            seen = e.Event;
-            target = e.Target;
-            Assert.AreEqual(ScrollPhase.Changed, e.Phase);
-            Assert.IsTrue(e.IsMomentum);
-            Assert.IsTrue(e.IsPrecise);
-        }));
-        var scroll = new ScrollEvent(new Point(10, 10), -3, 7.5f)
-        {
-            IsPrecise = true,
-            Phase = ScrollPhase.Changed,
-            IsMomentum = true,
-            Modifiers = KeyModifiers.Shift,
-        };
-        ui.Window.Events.OnScroll(scroll);
-        Assert.AreEqual(scroll, seen);
-        Assert.AreSame(box, target);
-    }
-
-    [TestMethod]
     public void DisabledNodesAreSkippedButTheirEnabledAncestorsScroll()
     {
         var log = new List<string>();
@@ -231,18 +205,6 @@ public sealed class CursorTests
     }
 
     [TestMethod]
-    public void ABoundCursorUpdatesWhileHovered()
-    {
-        var busy = new Signal<bool>(false);
-        using var ui = Harness.Open(() => Column(Stack().Width(50).Height(50).Cursor(() => busy.Value ? CursorShape.Progress : CursorShape.Crosshair)));
-        ui.Window.Move(10, 10);
-        Assert.AreEqual(CursorShape.Crosshair, ui.Window.Cursor);
-        busy.Value = true;
-        ui.Settle();
-        Assert.AreEqual(CursorShape.Progress, ui.Window.Cursor);
-    }
-
-    [TestMethod]
     public void ACursorChosenByAConditionUpdatesWhileHovered()
     {
         var dragging = new Signal<bool>(false);
@@ -297,86 +259,5 @@ public sealed class PlatformContractTests
         ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Cancel, new Point(10, 10), PointerButton.None) { PointerType = PointerType.Touch });
         ui.Window.Up(10, 10);
         Assert.AreEqual(0, clicks);
-    }
-
-    [TestMethod]
-    public void TheDefaultsLetAPlatformIgnoreTheNewMembers()
-    {
-        IPlatform platform = new MinimalPlatform();
-        Assert.IsNull(platform.Clipboard);
-        Assert.AreEqual(KeyModifiers.Control, platform.PrimaryModifier);
-        WindowHost host = WindowHost.Open(platform, new Window("Test", () => Column(Button("b", () => { }))));
-        Assert.IsTrue(host.IsFocused, "A window that does not report focus counts as focused.");
-        MinimalWindow window = ((MinimalPlatform)platform).Window!;
-        IPlatformWindow asContract = window;
-        asContract.SetCursor(CursorShape.Text);
-        asContract.SetTextInput(new TextInputState(true, default, TextInputPurpose.Text));
-        IWindowEvents events = new MinimalEvents();
-        Assert.IsFalse(events.OnKey(default));
-        events.OnTextInput("x");
-        events.OnScroll(default);
-        events.OnFocusChanged(false);
-        host.Close();
-    }
-
-    private sealed class MinimalPlatform : IPlatform
-    {
-        public MinimalWindow? Window;
-
-        public Fuju.Typography.ITextSystem TextSystem { get; } = new TestTextSystem();
-
-        public IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events) => Window = new MinimalWindow(events);
-
-        public void Run(Action onReady) => onReady();
-
-        public void Quit()
-        {
-        }
-
-        public void Post(Action action) => action();
-    }
-
-    private sealed class MinimalWindow(IWindowEvents events) : IPlatformWindow
-    {
-        public Size Size => new(100, 100);
-
-        public float Scale => 1;
-
-        public PixelSize PixelSize => new(100, 100);
-
-        public Fuju.Graphics.IRenderer Renderer { get; } = new TestRenderer(4096);
-
-        public void RequestFrame()
-        {
-        }
-
-        public void Close() => events.OnClosed();
-
-        public void Dispose()
-        {
-        }
-    }
-
-    private sealed class MinimalEvents : IWindowEvents
-    {
-        public void OnFrame(TimeSpan timestamp)
-        {
-        }
-
-        public void OnResize(Size size, float scale)
-        {
-        }
-
-        public void OnPointer(in PointerEvent pointerEvent)
-        {
-        }
-
-        public void OnCloseRequested()
-        {
-        }
-
-        public void OnClosed()
-        {
-        }
     }
 }

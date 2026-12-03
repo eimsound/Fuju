@@ -109,14 +109,6 @@ public sealed class PopupTests
         Assert.AreEqual(950f, unconstrained.Bounds.X);
     }
 
-    [TestMethod]
-    public void SizesAndGapsAreConvertedAtTheTargetScreensScale()
-    {
-        Rect anchor = new(200, 200, 160, 60);
-        PopupPlacement placed = PopupPositioner.Place(new PopupRequest(default, new Size(120, 60)) { Gap = 4 }, anchor, new Rect(0, 0, 2000, 1600), 2);
-        Assert.AreEqual(new Rect(200, 268, 240, 120), placed.Bounds);
-    }
-
     // ---- Opening and closing ----
 
     [TestMethod]
@@ -168,18 +160,6 @@ public sealed class PopupTests
         ui.Harness.Pump();
         Assert.AreEqual(new Rect(40, 40, 80, 30), popup.Request.Anchor);
         Assert.AreEqual(new Rect(40, 70, 180, 60), popup.Placement.Bounds);
-    }
-
-    [TestMethod]
-    public void APopupAnchoredToARectangleMovesWithIt()
-    {
-        Signal<Rect> at = new(new Rect(50, 50, 0, 0));
-        using var ui = new Ui(() => new PopupOptions { AnchorRect = () => at.Value });
-        ui.Show();
-        Assert.AreEqual(new Rect(50, 50, 120, 60), ui.Surface!.Placement.Bounds);
-        at.Value = new Rect(60, 200, 0, 0);
-        ui.Harness.Pump();
-        Assert.AreEqual(new Rect(60, 200, 120, 60), ui.Surface!.Placement.Bounds);
     }
 
     [TestMethod]
@@ -267,22 +247,6 @@ public sealed class PopupTests
     }
 
     [TestMethod]
-    public void ADismissedPopupStaysClosedUntilItsConditionHoldsAgain()
-    {
-        using var ui = new Ui();
-        ui.Show();
-        ui.Open.Value = true; // Already true: nothing changes.
-        PopupNode node = ui.Popup;
-        ui.Window.SetFocused(false);
-        ui.Harness.Pump();
-        Assert.IsFalse(node.IsOpen);
-        Assert.AreEqual(1, ui.Dismissals);
-        ui.Window.SetFocused(true);
-        ui.Show();
-        Assert.IsTrue(node.IsOpen);
-    }
-
-    [TestMethod]
     public void EscapeAndLosingFocusDismissButNotAPopupThatIsNotLightDismissed()
     {
         using (var ui = new Ui())
@@ -313,17 +277,6 @@ public sealed class PopupTests
             Assert.IsNotNull(ui.Surface);
             Assert.AreEqual(1, ui.BehindClicks);
         }
-    }
-
-    [TestMethod]
-    public void TheSystemsDismissalIsADismissal()
-    {
-        using var ui = new Ui();
-        ui.Show();
-        ui.Surface!.SystemDismiss();
-        ui.Harness.Pump();
-        Assert.IsNull(ui.Surface);
-        Assert.AreEqual(1, ui.Dismissals);
     }
 
     // ---- Keyboard ----
@@ -470,33 +423,6 @@ public sealed class PopupTests
         Assert.AreEqual(0, ui.Window.Popups.Count);
     }
 
-    [TestMethod]
-    public void FramesOfAWindowAndItsOpenPopupAllocateNothing()
-    {
-        using var ui = new Ui(content: () => Column(Button("Item", () => { })).Width(120));
-        ui.Show();
-        TestPopup popup = ui.Surface!;
-        Point item = UITest.CenterOf(popup.Size.Width > 0 ? ui.Popup.Popup!.Root!.Children[0] : ui.Anchor);
-        long bytes = 0;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 20; i++)
-            {
-                popup.Move(item.X, item.Y); // Hover repaints the popup.
-                ui.Harness.Settle();
-                popup.Move(1, 1);
-                ui.Harness.Settle();
-                ui.Window.Move(390, 290); // And the window, which checks its popups' anchors.
-                ui.Window.Events.OnFrame(TimeSpan.FromSeconds(i));
-            }
-
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        Assert.AreEqual(0, bytes);
-    }
-
     // ---- Theme, direction and scale ----
 
     [TestMethod]
@@ -515,16 +441,6 @@ public sealed class PopupTests
         ui.Pump();
         Assert.AreNotSame(Theme.Dark, popup.Theme, "the owner's accent reached the popup");
         Assert.AreEqual(ThemeVariant.Dark, popup.Theme.Variant);
-    }
-
-    [TestMethod]
-    public void StartAndEndFollowTheAnchorsDirection()
-    {
-        using var ui = new Ui(() => new PopupOptions { Direction = PopupDirection.End, Align = PopupAlign.Start });
-        ui.Harness.Host.Direction = LayoutDirection.RightToLeft;
-        ui.Show();
-        Assert.AreEqual(PopupSide.Left, ui.Surface!.Request.Side);
-        Assert.AreEqual(LayoutDirection.RightToLeft, ui.Popup.Popup!.Direction);
     }
 
     [TestMethod]

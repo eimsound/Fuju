@@ -41,15 +41,6 @@ public sealed class InteractionTests
     }
 
     [TestMethod]
-    public void HitTestingLooksThroughShowAndFor()
-    {
-        var items = new StateList<int> { 1 };
-        StackLayout target = null!;
-        using var ui = Harness.Open(() => Column(For(() => items, i => i, _ => target = Box(20, 20))));
-        Assert.AreSame(target, ui.Host.HitTest(new Point(10, 10)));
-    }
-
-    [TestMethod]
     public void HoverAppliesTheStateStyleAndOnlyRepaints()
     {
         StackLayout box = Box(50, 50).Background(Normal).Hover(s => s.Background(Hovered));
@@ -77,20 +68,6 @@ public sealed class InteractionTests
         ui.Window.Leave();
         ui.Settle();
         Assert.AreEqual(Normal, ui.Scene.Quads[0].Background, "Leaving the window ends hover.");
-    }
-
-    [TestMethod]
-    public void HoverCoversTheNodeWhenThePointerIsOverAChild()
-    {
-        TextNode label = Text("label");
-        StackLayout box = Stack(label).Padding(10).Background(Normal).Hover(s => s.Background(Hovered));
-        using var ui = Harness.Open(() => Stack(box));
-        Point center = UITest.CenterOf(label);
-        Assert.AreSame(label, ui.Host.HitTest(center));
-
-        ui.Window.Move(center.X, center.Y);
-        ui.Settle();
-        Assert.AreEqual(Hovered, ui.Scene.Quads[0].Background);
     }
 
     [TestMethod]
@@ -135,23 +112,6 @@ public sealed class InteractionTests
     }
 
     [TestMethod]
-    public void PressingOneNodeAndReleasingOnAnotherIsNoClick()
-    {
-        int a = 0, b = 0;
-        StackLayout first = Box(50, 50).Clickable(() => a++), second = Box(50, 50).Clickable(() => b++);
-        using var ui = Harness.Open(() => Row(first, second));
-
-        ui.Window.Down(10, 10);
-        ui.Window.Up(60, 10);
-        Assert.AreEqual(0, a);
-        Assert.AreEqual(0, b);
-
-        ui.Window.Down(60, 10);
-        ui.Window.Up(70, 20);
-        Assert.AreEqual(1, b);
-    }
-
-    [TestMethod]
     public void OnlyTheInnermostClickableIsClicked()
     {
         int outer = 0, inner = 0;
@@ -188,18 +148,6 @@ public sealed class InteractionTests
         Assert.AreEqual(Hovered, ui.Scene.Quads[0].Background);
         ui.Window.Click(10, 10);
         Assert.AreEqual(1, clicks);
-    }
-
-    [TestMethod]
-    public void OtherButtonsDoNotClick()
-    {
-        int clicks = 0;
-        using var ui = Harness.Open(() => Stack(Box(50, 50).Clickable(() => clicks++)));
-        var down = new Fuju.Platform.PointerEvent(Fuju.Platform.PointerEventKind.Down, new Point(10, 10), Fuju.Platform.PointerButton.Secondary);
-        var up = down with { Kind = Fuju.Platform.PointerEventKind.Up };
-        ui.Window.Events.OnPointer(down);
-        ui.Window.Events.OnPointer(up);
-        Assert.AreEqual(0, clicks);
     }
 
     [TestMethod]

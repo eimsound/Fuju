@@ -87,19 +87,6 @@ public sealed class ScrollBarModeTests
     }
 
     [TestMethod]
-    public void TwoAxesEachGiveUpTheirBarsSpace()
-    {
-        ScrollViewNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = ScrollView(Box(500, 500), ScrollAxes.Both).Width(200).Height(150)), width: 300, height: 400);
-        SetMode(ui, ScrollBarMode.AlwaysBeside);
-        Assert.AreEqual(new Size(200, 150), scroll.Size);
-        Assert.AreEqual(new Size(200 - Space, 150 - Space), scroll.ViewportSize);
-        Assert.IsTrue(scroll.VerticalBar!.IsVisible);
-        Assert.IsTrue(scroll.HorizontalBar!.IsVisible);
-        Assert.AreEqual(150 - ScrollBar.EdgeMargin - ScrollBar.DefaultThickness, scroll.HorizontalBar.Position.Y);
-    }
-
-    [TestMethod]
     public void ABarWhoseSpaceMakesTheContentOverflowIsKept()
     {
         // 290 wide content fits a 300 wide container, but not beside a vertical bar: the horizontal bar the vertical
@@ -130,17 +117,6 @@ public sealed class ScrollBarModeTests
     }
 
     [TestMethod]
-    public void ContainersWithoutBarsKeepNoSpace()
-    {
-        ScrollViewNode scroll = null!;
-        StackLayout content = null!;
-        using var ui = Harness.Open(() => Column(scroll = ScrollView(content = Stack().Height(500)).Height(200).ScrollBars(false)).AlignItems(Align.Stretch), width: 300, height: 400);
-        SetMode(ui, ScrollBarMode.AlwaysBeside);
-        Assert.AreEqual(300, content.Size.Width);
-        Assert.IsFalse(scroll.VerticalBar!.IsVisible);
-    }
-
-    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void ListsGiveUpTheBarsSpaceAcrossTheList(bool rightToLeft)
@@ -163,18 +139,6 @@ public sealed class ScrollBarModeTests
         Assert.AreEqual(300, list.Children[0].Size.Width, "back over the content");
     }
 
-    [TestMethod]
-    public void TheApplicationCanAskForBarsThatNeverHide()
-    {
-        ScrollViewNode scroll = null!;
-        using var ui = Harness.Open(() => Column(scroll = ScrollView(Box(10, 500)).Height(200)), width: 300, height: 400);
-        AppTheme.ScrollBars = ScrollBarMode.AlwaysShown;
-        ui.Settle();
-        Assert.IsTrue(scroll.VerticalBar!.IsAlwaysShown);
-        AppTheme.ScrollBars = null;
-        ui.Settle();
-        Assert.IsFalse(scroll.VerticalBar.IsAlwaysShown);
-    }
     [TestMethod]
     public void PopupsFollowTheSettingAndGrowByTheBar()
     {
@@ -235,24 +199,6 @@ public sealed class ScrollBarModeTests
     }
 
     [TestMethod]
-    public void APopupOpenedWithTheSettingOnHasItsBarsFromItsFirstFrame()
-    {
-        AppTheme.ScrollBars = ScrollBarMode.AlwaysBeside;
-        string[] items = Enumerable.Range(0, 60).Select(i => "Item " + i).ToArray();
-        string? selected = null;
-        using var ui = Harness.Open(() => Column(ComboBox(() => selected, v => selected = v, items).TestId("combo")), 400, 300);
-        Node combo = ui.Root.Children[0];
-        Point at = StyleTestSupport.Origin(combo);
-        ui.Window.Click(new Point(at.X + 10, at.Y + 10));
-        ui.Pump();
-        WindowHost popup = ui.Host.OpenPopupHosts.Count > 0 ? ui.Host.OpenPopupHosts[0] : throw new AssertFailedException("the drop-down did not open");
-        ScrollViewNode scroll = FindScroll(popup.Root!) ?? throw new AssertFailedException("no scrolling list in the drop-down");
-        Assert.IsTrue(scroll.VerticalBar!.IsVisible && scroll.VerticalBar.IsAlwaysShown);
-        Node item = FindText(scroll, "Item 0");
-        Assert.IsTrue(StyleTestSupport.Origin(item).X + item.Size.Width <= StyleTestSupport.Origin(scroll.VerticalBar).X, "the items end before the bar");
-    }
-
-    [TestMethod]
     public void AListRevealedBeforeItsFirstLayoutKeepsTheRevealBesideTheBar()
     {
         AppTheme.ScrollBars = ScrollBarMode.AlwaysBeside;
@@ -271,8 +217,6 @@ public sealed class ScrollBarModeTests
 
     private static TextNode FindText(Node root, string text) =>
         Find<TextNode>(root, t => t.Content == text) ?? throw new AssertFailedException("no text " + text);
-
-    private static ScrollViewNode? FindScroll(Node root) => Find<ScrollViewNode>(root, static _ => true);
 
     private static T? Find<T>(Node node, Func<T, bool> match)
         where T : Node

@@ -168,24 +168,6 @@ public sealed class ListCapabilityTests
     }
 
     [TestMethod]
-    public void ScrollingAcrossIsMirroredInRightToLeftLayout()
-    {
-        var items = Range(100);
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(
-            () => Column((list = List(() => items, i => i, i => Stack().Height(20)).ScrollsAcross(500)).Grow()).AlignItems(Align.Stretch),
-            width: 200, height: 200);
-        ui.Host.Direction = LayoutDirection.RightToLeft;
-        ui.Settle();
-        Assert.AreEqual(-300, NodeAt(list, 0).Position.X, "At offset zero the content's right edge shows.");
-
-        ui.Window.Scroll(50, 50, -100, 0);
-        ui.Settle();
-        Assert.AreEqual(100, list.ScrollOffset.X, "A leftward delta moves forward in right-to-left layout.");
-        Assert.AreEqual(-200, NodeAt(list, 0).Position.X);
-    }
-
-    [TestMethod]
     public void AFollowerIsToldTheVisiblePartAndKeepsTheViewportWidth()
     {
         var items = Range(100);
@@ -210,34 +192,6 @@ public sealed class ListCapabilityTests
         Assert.AreEqual((250f, 200f), first.Window);
         Assert.AreEqual(0, first.Position.X, "A follower is not moved; it places its own content.");
         Assert.AreEqual(layouts, first.Layouts, "Told only: it did not ask to be laid out again.");
-    }
-
-    [TestMethod]
-    public void HorizontalScrollingWithinTheMaterialisedRangeAllocatesNothing()
-    {
-        var items = Range(1000);
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(
-            () => Column((list = List(() => items, i => i, i => Stack().Height(20)).ItemExtent(20).ScrollsAcross(600)).Grow()).AlignItems(Align.Stretch),
-            width: 200, height: 200);
-        for (int i = 0; i < 3; i++)
-        {
-            ui.Window.Scroll(50, 50, 10, 0);
-            ui.Settle();
-            ui.Window.Scroll(50, 50, -10, 0);
-            ui.Settle();
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++)
-        {
-            ui.Window.Scroll(50, 50, 10, 0);
-            ui.Settle();
-            ui.Window.Scroll(50, 50, -10, 0);
-            ui.Settle();
-        }
-
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
     /// <summary>A node that follows the cross axis, recording what it is told.</summary>

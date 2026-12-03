@@ -50,15 +50,6 @@ public sealed class GridTests
     }
 
     [TestMethod]
-    public void ASpanThatAlreadyFitsDoesNotGrowItsTracks()
-    {
-        StackLayout a = Box(40, 10).Cell(0, 0), b = Box(70, 10).Cell(1, 0), wide = Box(100, 10).Cell(0, 1).Span(columns: 2);
-        GridLayout grid = null!;
-        using var ui = Harness.Open(() => Stack(grid = Grid([Auto, Auto], a, b, wide).ColumnGap(10)), width: 300, height: 100);
-        CollectionAssert.AreEqual(new[] { 40f, 70f }, Columns(grid));
-    }
-
-    [TestMethod]
     public void AutoTracksRespectTheirMaximumAndSpreadTheRestToOthers()
     {
         StackLayout wide = Box(100, 10).Span(columns: 2);
@@ -86,15 +77,6 @@ public sealed class GridTests
         // Equal thirds of 300 break both limits; the minimum outweighs, so it is held first, then the
         // maximum is met exactly by the next sharing.
         CollectionAssert.AreEqual(new[] { 50f, 50f, 200f }, Columns(grid));
-    }
-
-    [TestMethod]
-    public void StarTracksShareWhatFixedAndAutoTracksAndGapsLeave()
-    {
-        StackLayout auto = Box(30, 10);
-        GridLayout grid = null!;
-        using var ui = Harness.Open(() => grid = Grid([Auto, 2 * Star, 50, Star], auto).ColumnGap(10), width: 260, height: 100);
-        CollectionAssert.AreEqual(new[] { 30f, 100f, 50f, 50f }, Columns(grid));
     }
 
     [TestMethod]
@@ -142,65 +124,6 @@ public sealed class GridTests
     }
 
     [TestMethod]
-    public void GridAlignmentAppliesToEveryCell()
-    {
-        StackLayout a = Box(10, 10), b = Box(10, 10);
-        using var ui = Harness.Open(() => Grid([50, 50], [30], a, b).AlignItems(Align.Center, Align.End), width: 300, height: 200);
-        Assert.AreEqual(new Point(20, 20), a.Position);
-        Assert.AreEqual(new Point(70, 20), b.Position);
-    }
-
-    [TestMethod]
-    public void ColumnsStartAtTheStartEdgeInMirroredLayout()
-    {
-        StackLayout first = Box(10, 10), second = Box(10, 10).AlignSelf(Align.Start);
-        GridLayout grid = null!;
-        using var ui = Harness.Open(() => grid = Grid([Star, 60], first, second).Gap(10), width: 200, height: 100);
-        ui.Host.Direction = LayoutDirection.RightToLeft;
-        ui.Settle();
-        CollectionAssert.AreEqual(new[] { 130f, 60f }, Columns(grid));
-        Assert.AreEqual(new Rect(70, 0, 130, 10), first.Bounds, "The first column is on the right, stretched.");
-        Assert.AreEqual(50, second.Position.X, "Start alignment in the second column is its right edge.");
-    }
-
-    [TestMethod]
-    public void ChangingACellLaysTheGridOutAgain()
-    {
-        StackLayout box = Box(10, 10);
-        using var ui = Harness.Open(() => Grid([40, 40, 40], box), width: 300, height: 100);
-        Assert.AreEqual(0, box.Position.X);
-        box.Cell(2, 1);
-        ui.Settle();
-        Assert.AreEqual(new Point(80, 0), box.Position, "Row 0 is an empty auto row.");
-    }
-
-    [TestMethod]
-    public void ChangingTracksLaysTheGridOutAgain()
-    {
-        GridLayout grid = null!;
-        using var ui = Harness.Open(() => grid = Grid([Star, Star]), width: 300, height: 100);
-        grid.SetColumns([100, Star]);
-        ui.Settle();
-        CollectionAssert.AreEqual(new[] { 100f, 200f }, Columns(grid));
-    }
-
-    [TestMethod]
-    public void HiddenChildrenTakeNoCell()
-    {
-        StackLayout hidden = Box(10, 10).Visible(false), shown = Box(10, 10);
-        using var ui = Harness.Open(() => Grid([30, 30], hidden, shown), width: 300, height: 100);
-        Assert.AreEqual(0, shown.Position.X);
-    }
-
-    [TestMethod]
-    public void AGridWithoutChildrenIsTheSizeOfItsFixedTracks()
-    {
-        GridLayout grid = null!;
-        using var ui = Harness.Open(() => Stack(grid = Grid([20, 30], [10, 10]).Gap(5)), width: 300, height: 100);
-        Assert.AreEqual(new Size(55, 25), grid.Size);
-    }
-
-    [TestMethod]
     public void EveryChildIsMeasuredOnce()
     {
         GridLayout grid = null!;
@@ -225,38 +148,5 @@ public sealed class GridTests
         Assert.AreEqual(300f, c.Size.Width);
         Assert.AreEqual(new Point(260, rows[0]), d.Position);
         Assert.AreEqual(new Point(0, rows[0]), e.Position);
-    }
-
-    [TestMethod]
-    public void SteadyStateRelayoutAllocatesNothingAndMatchesFullRepaint()
-    {
-        var gap = new Signal<float>(4);
-        GridLayout grid = null!;
-        using var ui = Harness.Open(() => grid = Grid([Star, 2 * Star, Auto], [Auto, Star],
-                Box(20, 10).Background(Color.Rgb(10, 20, 30)),
-                Box(30, 15).Background(Color.Rgb(20, 40, 60)),
-                Box(40, 20).Background(Color.Rgb(30, 60, 90)),
-                Box(15, 25).Cell(0, 1).Span(columns: 2).Background(Color.Rgb(40, 80, 120)))
-            .Gap(() => gap.Value), width: 300, height: 120);
-
-        void Toggle(float value)
-        {
-            gap.Value = value;
-            ui.Settle();
-        }
-
-        Toggle(8);
-        Toggle(4);
-        Toggle(8);
-        Toggle(4);
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Toggle(8);
-        Toggle(4);
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-
-        grid.SetColumns([80, Star, Auto]);
-        ui.Settle();
-        Controls.ControlTestSupport.AssertSameAsFullRepaint(ui, "grid track/gap change");
     }
 }

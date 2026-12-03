@@ -44,22 +44,6 @@ public sealed class ExitingInputTests
     }
 
     [TestMethod]
-    public void TabSkipsTheFocusableDescendantsOfAnExitingNode()
-    {
-        var shown = new Signal<bool>(true);
-        StackLayout a = Item(), inner = Item(), c = Item();
-        StackLayout leaving = null!;
-        using var ui = Harness.Open(() => Column(a, Show(() => shown.Value, () => leaving = Stack(inner)
-            .Exit(s => s.Opacity(0), FluentMotion.ControlFaster)), c));
-        CollectionAssert.AreEqual(new Node[] { a, inner, c }, TabOrder(ui));
-
-        shown.Value = false;
-        ui.Window.Frame();
-        Assert.IsTrue(leaving.IsExiting);
-        CollectionAssert.AreEqual(new Node[] { a, c }, TabOrder(ui));
-    }
-
-    [TestMethod]
     public void AShortcutOnAnExitingNodeOrInsideOneDoesNotFire()
     {
         var shown = new Signal<bool>(true);

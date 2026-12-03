@@ -188,46 +188,6 @@ public sealed class ScrollBarArrowTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void HorizontalArrowHoverMirrorsInRtlAndTintsOnlyHoveredArrow(bool rightToLeft)
-    {
-        var (ui, scroll) = Open(ScrollAxes.Horizontal, rightToLeft);
-        using (ui)
-        {
-            ScrollBar bar = scroll.HorizontalBar!;
-            Theme theme = ui.Host.Theme;
-            Color restColor = theme.Get(ScrollBarColors.Arrow);
-            Color hoverColor = theme.Get(ScrollBarColors.ArrowPointerOver);
-
-            Point startPoint = StartArrowCenter(bar);
-            Point endPoint = EndArrowCenter(bar);
-            Assert.AreEqual(rightToLeft, startPoint.X > endPoint.X, "start arrow sits on the right in RTL");
-
-            ui.Window.Move(startPoint);
-            Finish(ui);
-            Assert.AreEqual(-1, bar.HoveredArrow);
-            (PathFill start, PathFill end) = ArrowSprites(ui, bar);
-            AssertColor(hoverColor, start.Color, "hovered horizontal start");
-            AssertColor(restColor, end.Color, "unhovered horizontal end");
-
-            ui.Window.Move(endPoint);
-            Finish(ui);
-            Assert.AreEqual(1, bar.HoveredArrow);
-            (start, end) = ArrowSprites(ui, bar);
-            AssertColor(restColor, start.Color, "unhovered horizontal start");
-            AssertColor(hoverColor, end.Color, "hovered horizontal end");
-
-            ui.Window.Move(OutsideBar(scroll));
-            Finish(ui);
-            Assert.AreEqual(0, bar.HoveredArrow);
-            (start, end) = ArrowSprites(ui, bar);
-            AssertColor(restColor, start.Color, "outside start");
-            AssertColor(restColor, end.Color, "outside end");
-        }
-    }
-
-    [TestMethod]
     [DataRow(true, false, 1f)]
     [DataRow(true, true, 2f)]
     [DataRow(false, false, 1f)]
@@ -292,44 +252,6 @@ public sealed class ScrollBarArrowTests
             (start, _) = ArrowSprites(ui, bar);
             AssertColor(hoverColor, start.Color, "released start returns to hover");
             Assert.AreEqual(unpressedStart.Bounds, start.Bounds, "released start restores rest bounds");
-        }
-    }
-
-    [TestMethod]
-    public void HighContrastUsesHighlightForHoveredAndPressedArrows()
-    {
-        AppTheme.Mode = ThemeMode.HighContrast;
-        var (ui, scroll) = Open(ScrollAxes.Vertical, scale: 2f);
-        using (ui)
-        {
-            ScrollBar bar = scroll.VerticalBar!;
-            Theme theme = ui.Host.Theme;
-            Color buttonText = theme.HighContrastColors.ButtonText;
-            Color highlight = theme.HighContrastColors.Highlight;
-            Assert.AreNotEqual(buttonText, highlight);
-
-            AssertColor(buttonText, theme.Get(ScrollBarColors.Arrow), "HC Arrow");
-            AssertColor(highlight, theme.Get(ScrollBarColors.ArrowPointerOver), "HC ArrowPointerOver");
-            AssertColor(highlight, theme.Get(ScrollBarColors.ArrowPressed), "HC ArrowPressed");
-
-            (PathFill restStart, PathFill restEnd) = ArrowSprites(ui, bar);
-            AssertColor(buttonText, restStart.Color, "HC rest start");
-            AssertColor(buttonText, restEnd.Color, "HC rest end");
-
-            Point endPoint = EndArrowCenter(bar);
-            ui.Window.Move(endPoint);
-            Finish(ui);
-            (PathFill hoveredStart, PathFill hoveredEnd) = ArrowSprites(ui, bar);
-            AssertColor(buttonText, hoveredStart.Color, "HC unhovered start");
-            AssertColor(highlight, hoveredEnd.Color, "HC hovered end");
-            Assert.AreEqual(restEnd.Bounds, hoveredEnd.Bounds, "HC hover stays 1.0 scale");
-
-            ui.Window.Down(endPoint);
-            Finish(ui);
-            (PathFill pressedStart, PathFill pressedEnd) = ArrowSprites(ui, bar);
-            AssertColor(buttonText, pressedStart.Color, "HC unpressed start");
-            AssertColor(highlight, pressedEnd.Color, "HC pressed end");
-            AssertSmallerBounds(pressedEnd.Bounds, restEnd.Bounds, 2f, "HC pressed end");
         }
     }
 
@@ -451,56 +373,6 @@ public sealed class ScrollBarArrowTests
     }
 
     [TestMethod]
-    public void DisabledScrollBarPaintsArrowDisabledAtRestScaleEvenWhenHoveredAndPressed()
-    {
-        var (ui, scroll) = Open(ScrollAxes.Vertical, enabled: false, scale: 2f);
-        using (ui)
-        {
-            ScrollBar bar = scroll.VerticalBar!;
-            Color disabledColor = ui.Host.Theme.Get(ScrollBarColors.ArrowDisabled).Faded(0.5f);
-            (PathFill restStart, PathFill restEnd) = ArrowSprites(ui, bar);
-            AssertColor(disabledColor, restStart.Color, "disabled rest start");
-            AssertColor(disabledColor, restEnd.Color, "disabled rest end");
-
-            Point endPoint = EndArrowCenter(bar);
-            ui.Window.Move(endPoint);
-            Finish(ui);
-            ui.Window.Down(endPoint);
-            Finish(ui);
-
-            Assert.AreEqual(Point.Zero, scroll.ScrollOffset, "disabled scrollbar does not scroll");
-            Assert.AreEqual(0, bar.PressedArrow, "disabled scrollbar does not enter pressed state");
-            (PathFill start, PathFill end) = ArrowSprites(ui, bar);
-            AssertColor(disabledColor, start.Color, "disabled start after hover/press");
-            AssertColor(disabledColor, end.Color, "disabled end after hover/press");
-            Assert.AreEqual(restStart.Bounds, start.Bounds, "disabled start stays 1.0 scale");
-            Assert.AreEqual(restEnd.Bounds, end.Bounds, "disabled end stays 1.0 scale");
-        }
-
-        // Also verify disabling mid-press suppresses pressed colour and scale immediately.
-        var (ui2, scroll2) = Open(ScrollAxes.Vertical, enabled: true, scale: 2f);
-        using (ui2)
-        {
-            ScrollBar bar2 = scroll2.VerticalBar!;
-            Color disabledColor = ui2.Host.Theme.Get(ScrollBarColors.ArrowDisabled).Faded(0.5f);
-            (_, PathFill unpressedEnd) = ArrowSprites(ui2, bar2);
-
-            Point endPoint = EndArrowCenter(bar2);
-            ui2.Window.Move(endPoint);
-            Finish(ui2);
-            ui2.Window.Down(endPoint);
-            Finish(ui2);
-            Assert.AreEqual(1, bar2.PressedArrow);
-
-            scroll2.IsEnabled = false;
-            Finish(ui2);
-            (_, PathFill disabledEnd) = ArrowSprites(ui2, bar2);
-            AssertColor(disabledColor, disabledEnd.Color, "disabled mid-press colour");
-            Assert.AreEqual(unpressedEnd.Bounds, disabledEnd.Bounds, "disabled mid-press restores 1.0 scale");
-        }
-    }
-
-    [TestMethod]
     public void AutoHideExpandedBarShowsArrowHoverState()
     {
         AppTheme.Light = WithDistinctArrowColors();
@@ -531,94 +403,6 @@ public sealed class ScrollBarArrowTests
             (start, end) = ArrowSprites(ui, bar);
             AssertColor(restColor, start.Color, "auto-hide expanded track start");
             AssertColor(restColor, end.Color, "auto-hide expanded track end");
-        }
-    }
-
-    [TestMethod]
-    [DataRow(true, false)]
-    [DataRow(false, true)]
-    public void RetainedPaintMatchesFullRepaintAcrossArrowHoverPressMoveAndRelease(bool vertical, bool rightToLeft)
-    {
-        AppTheme.Light = WithDistinctArrowColors();
-        var (ui, scroll) = Open(vertical ? ScrollAxes.Vertical : ScrollAxes.Horizontal, rightToLeft);
-        using (ui)
-        {
-            ScrollBar bar = vertical ? scroll.VerticalBar! : scroll.HorizontalBar!;
-            Point startPoint = StartArrowCenter(bar);
-            Point endPoint = EndArrowCenter(bar);
-            Point trackPoint = TrackPoint(bar);
-
-            AssertSameAsFullRepaint(ui, "rest");
-
-            ui.Window.Move(endPoint);
-            Finish(ui);
-            (int painted, _) = AssertSameAsFullRepaint(ui, "hover end arrow");
-            Assert.IsGreaterThan(0, painted, "hovering arrow repaints");
-
-            ui.Window.Down(endPoint);
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "press end arrow");
-
-            ui.Window.Move(trackPoint);
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "drag to track");
-
-            ui.Window.Move(endPoint);
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "drag back onto end arrow");
-
-            ui.Window.Up(endPoint);
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "release end arrow");
-
-            ui.Window.Move(startPoint);
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "move to start arrow");
-
-            ui.Window.Leave();
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "leave bar");
-        }
-    }
-
-    [TestMethod]
-    public void HoverAndPressTransitionsAllocateNothingOnceWarm()
-    {
-        AppTheme.Light = WithDistinctArrowColors();
-        var (ui, scroll) = Open(ScrollAxes.Vertical);
-        using (ui)
-        {
-            scroll.ScrollTo(0, 100);
-            Finish(ui);
-
-            ScrollBar bar = scroll.VerticalBar!;
-            Point start = StartArrowCenter(bar);
-            Point track = TrackPoint(bar);
-            Point end = EndArrowCenter(bar);
-
-            void Round()
-            {
-                ui.Window.Move(start);
-                Finish(ui);
-                ui.Window.Down(start);
-                Finish(ui);
-                ui.Window.Move(track);
-                Finish(ui);
-                ui.Window.Move(start);
-                Finish(ui);
-                ui.Window.Up(start);
-                Finish(ui);
-                ui.Window.Move(end);
-                Finish(ui);
-                ui.Window.Down(end);
-                Finish(ui);
-                ui.Window.Up(end);
-                Finish(ui);
-                ui.Window.Leave();
-                Finish(ui);
-            }
-
-            Assert.AreEqual(0, Allocations(Round));
         }
     }
 

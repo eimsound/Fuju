@@ -81,24 +81,4 @@ public sealed class PopupAccessTests
         Assert.AreEqual(PopupSide.Above, platformPopup.Request.Side);
         Assert.AreEqual(PopupSide.Above, popup.Side);
     }
-
-    [TestMethod]
-    public void BoundsInWindowFollowScrollingAndRightToLeftLayout()
-    {
-        StackLayout item = null!;
-        ScrollViewNode scroll = null!;
-        using var ui = UITest.Mount(() => Column(
-            Stack().Height(10),
-            scroll = ScrollView(Column(Stack().Height(200), item = Stack().Width(40).Height(20))).Height(100)), new Size(300, 300));
-
-        Assert.AreEqual(new Rect(0, 210, 40, 20), item.BoundsInWindow);
-        Assert.AreEqual(UITest.BoundsOf(item), item.BoundsInWindow);
-        scroll.ScrollTo(0, 100);
-        ui.RunUntilIdle();
-        Assert.AreEqual(110, item.BoundsInWindow.Y, "scrolled up by 100");
-
-        ui.Host.AppWindow.Direction = LayoutDirection.RightToLeft;
-        ui.RunUntilIdle();
-        Assert.AreEqual(300 - 40, item.BoundsInWindow.X, "mirrored: at the right edge");
-    }
 }

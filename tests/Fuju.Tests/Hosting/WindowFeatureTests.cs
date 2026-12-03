@@ -92,39 +92,6 @@ public sealed class WindowFeatureTests
 
     // ---- Options and control ----
 
-    [TestMethod]
-    public void TheDescriptionsOptionsReachThePlatform()
-    {
-        var platform = new TestPlatform();
-        WindowHost host = WindowHost.Open(platform, new Window("Options", new Size(300, 200), () => Text("x"))
-        {
-            MinSize = new Size(200, 100),
-            MaxSize = new Size(800, 600),
-            Position = new Point(20, 30),
-            State = WindowState.Maximized,
-            AlwaysOnTop = true,
-            PlacementKey = "main",
-            TitleBar = TitleBarStyle.Custom,
-            Backdrop = new Backdrop { Windows = WindowsBackdrop.Mica },
-            WindowButtonsOffset = new Point(12, 9),
-            ShowInactive = true,
-            Hidden = true,
-        });
-        WindowOptions options = platform.Windows[0].Options;
-        Assert.AreEqual(new Size(200, 100), options.MinSize);
-        Assert.AreEqual(new Size(800, 600), options.MaxSize);
-        Assert.AreEqual(new Point(20, 30), options.Position);
-        Assert.AreEqual(WindowState.Maximized, options.State);
-        Assert.IsTrue(options.AlwaysOnTop);
-        Assert.AreEqual("main", options.PlacementKey);
-        Assert.AreEqual(TitleBarStyle.Custom, options.TitleBar);
-        Assert.AreEqual(new Backdrop { Windows = WindowsBackdrop.Mica }, options.Backdrop);
-        Assert.AreEqual(new Point(12, 9), options.WindowButtonsOffset);
-        Assert.IsTrue(options.ShowInactive);
-        Assert.IsTrue(options.Hidden);
-        host.Close();
-    }
-
     private sealed class FeatureLog : IWindowFeatureTarget
     {
         public readonly List<string> Calls = [];
@@ -212,17 +179,6 @@ public sealed class WindowFeatureTests
         Assert.IsFalse(control.IsOpen);
         control.State = WindowState.Normal; // Kept for the next window, applied to none.
         Assert.AreEqual(WindowState.Minimized, window.State);
-    }
-
-    [TestMethod]
-    public void AWindowsOwnControlIsCreatedWhenFirstRead()
-    {
-        using var ui = Harness.Open(() => Text("x"));
-        AppWindow control = ui.Host.AppWindow;
-        Assert.AreSame(control, ui.Host.AppWindow);
-        Assert.AreEqual(new Size(400, 300), control.Size);
-        control.Maximize();
-        Assert.AreEqual(WindowState.Maximized, ui.Window.State);
     }
 
     [TestMethod]

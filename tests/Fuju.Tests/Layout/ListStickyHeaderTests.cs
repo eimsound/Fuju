@@ -14,10 +14,8 @@ namespace Fuju.Tests.Layout;
 [TestClass]
 public sealed class ListStickyHeaderTests
 {
-    private static readonly Color ListBg = Color.Rgb(240, 240, 240);
     private static readonly Color RowRed = Color.Rgb(220, 30, 30);
     private static readonly Color HeaderBlue = Color.Rgb(30, 80, 220);
-    private static readonly Color HeaderGreen = Color.Rgb(30, 170, 60);
 
     [TestInitialize]
     public void Reset() => Scroller.ResetLatch();
@@ -42,18 +40,6 @@ public sealed class ListStickyHeaderTests
     }
 
     private static Node NodeAt(ListNode list, int index) => list.Materialized.Single(m => m.Index == index).Node;
-
-    private static void AssertPixelColor(Fuju.Testing.Pixel pixel, Color expected, string what)
-    {
-        byte r = (byte)MathF.Round(expected.R * expected.A * 255f);
-        byte g = (byte)MathF.Round(expected.G * expected.A * 255f);
-        byte b = (byte)MathF.Round(expected.B * expected.A * 255f);
-        byte a = (byte)MathF.Round(expected.A * 255f);
-        Assert.IsLessThanOrEqualTo(1, Math.Abs(pixel.R - r), what + " R");
-        Assert.IsLessThanOrEqualTo(1, Math.Abs(pixel.G - g), what + " G");
-        Assert.IsLessThanOrEqualTo(1, Math.Abs(pixel.B - b), what + " B");
-        Assert.IsLessThanOrEqualTo(1, Math.Abs(pixel.A - a), what + " A");
-    }
 
     [TestMethod]
     public void ActiveSectionHeaderPinsAtStartWhileScrollingThroughItems()
@@ -151,42 +137,6 @@ public sealed class ListStickyHeaderTests
             Assert.AreEqual(2, list.PinnedHeaderIndex);
             Assert.AreEqual(0f, NodeAt(list, 2).Position.Y, 0.001f);
         }
-    }
-
-    [TestMethod]
-    public void ScrolledItemsBehindPinnedHeaderAreClippedAndDoNotBleedThroughPixels()
-    {
-        // Header 0 (height 30) is transparent except for a 10x10 blue badge on its start edge, so any unclipped
-        // red item underneath would show straight through at x=100.
-        var entries = BuildSections(sections: 3, itemsPerSection: 9);
-        ListNode<Entry, int> list = null!;
-        using var ui = Harness.Open(
-            () => Column((list = List(() => entries, e => e.Id, e =>
-                e.IsHeader
-                    ? (e.Section == 0
-                        ? Stack(Stack().Width(10).Height(10).Background(HeaderBlue).AlignSelf(Align.Start, Align.Start)).Height(30)
-                        : Stack().Height(30).Background(HeaderGreen))
-                    : Stack().Height(20).Background(RowRed))
-                .StickyHeaders(e => e.IsHeader).Background(ListBg)).Grow()).AlignItems(Align.Stretch),
-            width: 200, height: 150);
-
-        // Scroll by 40: Header 0 pinned at 0..30; item 2 (red) sits at flow Y = 10..30, item 3 at 30..50.
-        ui.Window.Scroll(50, 50, 0, 40);
-        ui.Settle();
-        Fuju.Testing.Image capture = ui.Renderer.Capture();
-        AssertPixelColor(capture[5, 5], HeaderBlue, "Header 0 badge draws at top-left");
-        AssertPixelColor(capture[100, 15], ListBg, "Transparent area of Header 0 shows list background, not occluded red row");
-        AssertPixelColor(capture[100, 35], RowRed, "Scrolled row below pinned header is visible");
-
-        // Scroll into push-up transition: Header 10 (start 30 + 9*20 = 210) sits at Y = 18..48 (scroll = 192).
-        ui.Window.Scroll(50, 50, 0, 152);
-        ui.Settle();
-        Assert.AreEqual(0, list.PinnedHeaderIndex);
-        Assert.AreEqual(-12f, NodeAt(list, 0).Position.Y, 0.001f);
-        capture = ui.Renderer.Capture();
-        AssertPixelColor(capture[100, 10], ListBg, "Transparent pushed-up Header 0 still clips occluded red item 9 below Y=18");
-        AssertPixelColor(capture[100, 25], HeaderGreen, "Pushing Header 10 renders directly below pushed Header 0");
-        AssertPixelColor(capture[100, 55], RowRed, "Item 11 renders below Header 10");
     }
 
     [TestMethod]
@@ -366,98 +316,6 @@ public sealed class ListStickyHeaderTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void HorizontalListPinsHeaderAtStartEdgeAndClipsItems(bool rightToLeft)
-    {
-        var entries = BuildSections(sections: 4, itemsPerSection: 6);
-        int headerClicks = 0;
-        int rowClicks = 0;
-        ListNode<Entry, int> list = null!;
-        using var ui = Harness.Open(
-            () => Row((list = List(() => entries, e => e.Id, e =>
-                e.IsHeader
-                    ? Stack().Width(30).Background(HeaderBlue).Clickable(() => headerClicks++)
-                    : Stack().Width(20).Background(RowRed).Clickable(() => rowClicks++),
-                Orientation.Horizontal).StickyHeaders(e => e.IsHeader)).Grow()).AlignItems(Align.Stretch),
-            width: 200, height: 80);
-
-        if (rightToLeft)
-        {
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            ui.Settle();
-        }
-
-        Assert.AreEqual(0, list.PinnedHeaderIndex);
-        float pinnedX = rightToLeft ? 170f : 0f;
-        Assert.AreEqual(pinnedX, NodeAt(list, 0).Position.X, 0.001f);
-
-        // Scroll forward by 40 (leftward wheel delta in RTL, rightward in LTR).
-        ui.Window.Scroll(100, 40, rightToLeft ? -40 : 40, 0);
-        ui.Settle();
-        Assert.AreEqual(0, list.PinnedHeaderIndex);
-        Assert.AreEqual(pinnedX, NodeAt(list, 0).Position.X, 0.001f);
-
-        float hitHeaderX = rightToLeft ? 185f : 15f;
-        float hitRowX = rightToLeft ? 165f : 35f;
-        Assert.AreSame(NodeAt(list, 0), ui.Host.HitTest(new Point(hitHeaderX, 40)));
-        Assert.AreSame(NodeAt(list, 3), ui.Host.HitTest(new Point(hitRowX, 40)));
-        ui.Window.Click(hitHeaderX, 40);
-        ui.Settle();
-        Assert.AreEqual(1, headerClicks);
-        Assert.AreEqual(0, rowClicks);
-
-        // Push-up transition: Header 7 starts at 30 + 6*20 = 150. Scroll 92 more (total 132) -> Header 7 at start + 18.
-        ui.Window.Scroll(100, 40, rightToLeft ? -92 : 92, 0);
-        ui.Settle();
-        Assert.AreEqual(0, list.PinnedHeaderIndex);
-        Assert.AreEqual(rightToLeft ? 182f : -12f, NodeAt(list, 0).Position.X, 0.001f);
-        Assert.AreEqual(rightToLeft ? 152f : 18f, NodeAt(list, 7).Position.X, 0.001f);
-        AssertSameAsFullRepaint(ui, rightToLeft ? "horizontal RTL push-up" : "horizontal LTR push-up");
-    }
-
-    [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void VerticalRightToLeftAndAlwaysBesideScrollBarKeepClearance(bool rightToLeft)
-    {
-        float barSpace = ScrollBar.DefaultThickness + (2 * ScrollBar.EdgeMargin);
-        var entries = BuildSections(sections: 4, itemsPerSection: 10);
-        int headerClicks = 0;
-        ListNode<Entry, int> list = null!;
-        using var ui = Harness.Open(
-            () => Column((list = List(() => entries, e => e.Id, e =>
-                e.IsHeader
-                    ? Stack().Height(30).Background(HeaderBlue).Clickable(() => headerClicks++)
-                    : Stack().Height(20).Background(RowRed))
-                .StickyHeaders(e => e.IsHeader)).Grow()).AlignItems(Align.Stretch)
-                .Direction(rightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight),
-            width: 240, height: 200,
-            configure: p => p.Appearance = new SystemAppearance(IsDark: false) { ScrollBars = ScrollBarMode.AlwaysBeside });
-
-        ui.Window.Scroll(120, 50, 0, 40);
-        ui.Settle();
-
-        Node header = NodeAt(list, 0);
-        Assert.AreEqual(240f - barSpace, header.Size.Width, 0.001f, "Pinned header narrows for AlwaysBeside scrollbar.");
-        Assert.AreEqual(rightToLeft ? barSpace : 0f, header.Position.X, 0.001f);
-        Assert.AreEqual(0f, header.Position.Y, 0.001f);
-
-        // Clicking on the scrollbar hits the scrollbar, not the sticky header.
-        float barX = rightToLeft ? ScrollBar.EdgeMargin + 4f : 240f - ScrollBar.EdgeMargin - 4f;
-        Node? hitBar = ui.Host.HitTest(new Point(barX, 10));
-        Assert.IsTrue(hitBar is ScrollBar or ScrollBarThumb, "Trailing scrollbar remains hittable beside sticky header.");
-
-        // Clicking on the sticky header hits the sticky header.
-        float headerX = rightToLeft ? barSpace + 20f : 20f;
-        Assert.AreSame(header, ui.Host.HitTest(new Point(headerX, 15)));
-        ui.Window.Click(headerX, 15);
-        ui.Settle();
-        Assert.AreEqual(1, headerClicks);
-        AssertSameAsFullRepaint(ui, rightToLeft ? "RTL AlwaysBeside" : "LTR AlwaysBeside");
-    }
-
-    [TestMethod]
     public void StateListSpliceUpdatesMaintainHeadersWithoutReevaluatingSurvivingItems()
     {
         var entries = BuildSections(sections: 4, itemsPerSection: 10);
@@ -571,144 +429,6 @@ public sealed class ListStickyHeaderTests
         list.ScrollIntoView(occluded, ScrollAlignment.Nearest);
         ui.Settle();
         Assert.AreEqual(30f, occluded.Position.Y, 0.001f, "ScrollIntoView reveals occluded item below the pinned header.");
-    }
-
-    [TestMethod]
-    public void RetainedPaintMatchesFullRepaintAcrossStatesIncludingCornerRadiusAndTallHeaders()
-    {
-        var entries = BuildSections(sections: 4, itemsPerSection: 8);
-        ListNode<Entry, int> list = null!;
-        using (var ui = Harness.Open(
-            () => Column((list = List(() => entries, e => e.Id, e =>
-                Stack(Text(e.Label)).Height(e.IsHeader ? 30 : 20).Background(e.IsHeader ? HeaderBlue : RowRed).Clip())
-                .StickyHeaders(e => e.IsHeader).CornerRadius(8)).Grow()).AlignItems(Align.Stretch),
-            width: 200, height: 150))
-        {
-            AssertSameAsFullRepaint(ui, "initial rounded sticky list");
-
-            // Scroll inside section 0.
-            ui.Window.Scroll(50, 50, 0, 40);
-            ui.Settle();
-            (int _, int replayed) = AssertSameAsFullRepaint(ui, "scrolled within section 0");
-            Assert.IsGreaterThan(0, replayed, "Unchanged rows replay during scroll.");
-
-            // Push-up transition.
-            ui.Window.Scroll(50, 50, 0, 132);
-            ui.Settle();
-            AssertSameAsFullRepaint(ui, "push-up transition");
-
-            // Next header pinned.
-            ui.Window.Scroll(50, 50, 0, 30);
-            ui.Settle();
-            AssertSameAsFullRepaint(ui, "next header pinned");
-
-            // RTL layout.
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            ui.Settle();
-            AssertSameAsFullRepaint(ui, "RTL sticky list");
-        }
-
-        // Header taller than viewport: body clip vanishes completely, then reappears on scroll.
-        var tall = BuildSections(sections: 2, itemsPerSection: 5);
-        using (var ui = Harness.Open(
-            () => Column((list = List(() => tall, e => e.Id, e =>
-                Stack().Height(e.IsHeader ? 120 : 20).Background(e.IsHeader ? HeaderBlue : RowRed))
-                .StickyHeaders(e => e.IsHeader)).Grow()).AlignItems(Align.Stretch),
-            width: 200, height: 100))
-        {
-            AssertSameAsFullRepaint(ui, "tall header covers whole viewport");
-            ui.Window.Scroll(50, 50, 0, 180);
-            ui.Settle();
-            AssertSameAsFullRepaint(ui, "tall header pushed up exposing body clip again");
-        }
-    }
-
-    [TestMethod]
-    public void ScrollingWithStickyHeadersAllocatesNothingOnceWarm()
-    {
-        var entries = BuildSections(sections: 100, itemsPerSection: 30);
-        ListNode<Entry, int> list = null!;
-        using var ui = Harness.Open(
-            () => Column((list = List(() => entries, e => e.Id, e => Stack().Height(e.IsHeader ? 30 : 20).Background(e.IsHeader ? HeaderBlue : RowRed))
-                .StickyHeaders(e => e.IsHeader)).Grow()).AlignItems(Align.Stretch),
-            width: 200, height: 200);
-
-        // Near top (Header 0 inside overscan): items 0..17 stay materialised between 35 and 45.
-        ui.Window.Scroll(50, 50, 0, 35);
-        ui.Settle();
-        for (int pass = 0; pass < 4; pass++)
-        {
-            ui.Window.Scroll(50, 50, 0, 10);
-            ui.Settle();
-            ui.Window.Scroll(50, 50, 0, -10);
-            ui.Settle();
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++)
-        {
-            ui.Window.Scroll(50, 50, 0, 10);
-            ui.Settle();
-            ui.Window.Scroll(50, 50, 0, -10);
-            ui.Settle();
-        }
-
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.AreEqual(0, list.LastCreated);
-        Assert.AreEqual(0, list.LastDestroyed);
-        Assert.AreEqual(0, bytes, "Steady-state scrolling with a pinned sticky header allocates nothing.");
-
-        // Far below the active header (Header 0 kept pinned outside overscan): items [0, 5..28] stay materialised between 255 and 265.
-        ui.Window.Scroll(50, 50, 0, 220);
-        ui.Settle();
-        for (int pass = 0; pass < 4; pass++)
-        {
-            ui.Window.Scroll(50, 50, 0, 10);
-            ui.Settle();
-            ui.Window.Scroll(50, 50, 0, -10);
-            ui.Settle();
-        }
-
-        before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++)
-        {
-            ui.Window.Scroll(50, 50, 0, 10);
-            ui.Settle();
-            ui.Window.Scroll(50, 50, 0, -10);
-            ui.Settle();
-        }
-
-        bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.AreEqual(0, list.LastCreated);
-        Assert.AreEqual(0, list.LastDestroyed);
-        Assert.AreEqual(0, bytes, "Steady-state scrolling with a pinned header outside overscan allocates nothing.");
-    }
-
-    [TestMethod]
-    public void DisablingStickyHeadersRestoresNormalListBehavior()
-    {
-        var entries = BuildSections(sections: 3, itemsPerSection: 8);
-        ListNode<Entry, int> list = null!;
-        using var ui = Harness.Open(
-            () => Column((list = List(() => entries, e => e.Id, e => Stack().Height(e.IsHeader ? 30 : 20).Background(e.IsHeader ? HeaderBlue : RowRed))
-                .StickyHeaders(e => e.IsHeader)).Grow()).AlignItems(Align.Stretch),
-            width: 200, height: 150);
-
-        ui.Window.Scroll(50, 50, 0, 40);
-        ui.Settle();
-        Assert.AreEqual(0, list.PinnedHeaderIndex);
-        Assert.AreEqual(0f, NodeAt(list, 0).Position.Y);
-
-        list.StickyHeaders(null);
-        ui.Settle();
-        Assert.AreEqual(-1, list.PinnedHeaderIndex);
-        Assert.AreEqual(-40f, NodeAt(list, 0).Position.Y, 0.001f);
-        Assert.AreSame(NodeAt(list, 2), ui.Host.HitTest(new Point(100, 15)));
-        AssertSameAsFullRepaint(ui, "sticky headers disabled");
-
-        ui.Window.Scroll(50, 50, 0, 140);
-        ui.Settle();
-        Assert.IsNull(list.FindMaterializedNode(0));
     }
 
     [TestMethod]

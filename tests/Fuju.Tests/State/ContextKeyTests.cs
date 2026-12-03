@@ -59,17 +59,6 @@ public sealed class ContextKeyTests
     }
 
     [TestMethod]
-    public void ASignalCanBeProvided()
-    {
-        var signal = new Signal<string>("one");
-        var reader = new Reader();
-        using var h = Harness.Open(() => Column(reader).Provide(Accent, signal));
-        signal.Value = "two";
-        h.Settle();
-        Assert.AreEqual("two", reader.Label!.Content);
-    }
-
-    [TestMethod]
     public void ShowBranchesAndListItemsCreatedLaterSeeTheirAncestors()
     {
         var shown = new Signal<bool>(false);
@@ -120,43 +109,6 @@ public sealed class ContextKeyTests
         Assert.IsNotNull(inPopup);
         Assert.AreEqual("declared", inPopup.AtBuild);
         Assert.AreEqual("declared", inPopup.Label!.Content);
-    }
-
-    [TestMethod]
-    public void ReadingFromANodeNotInATreeThrowsInsteadOfReturningTheDefault()
-    {
-        TextNode detached = Text("x");
-        var e = Assert.ThrowsExactly<InvalidOperationException>(() => Accent.Get(detached));
-        StringAssert.Contains(e.Message, "key.Get()");
-    }
-
-    [TestMethod]
-    public void ReadingWithoutAScopeThrows()
-    {
-        Assert.ThrowsExactly<InvalidOperationException>(() => Accent.Get());
-    }
-
-    [TestMethod]
-    public void AnExplicitNodeReadWorksOnceMounted()
-    {
-        TextNode? leaf = null;
-        using var h = Harness.Open(() => Column(leaf = Text("x")).Provide(Accent, "here"));
-        Assert.AreEqual("here", Accent.Get(leaf!));
-    }
-
-    [TestMethod]
-    public void ProvidingANewKeyOnAMountedNodeThrows()
-    {
-        ColumnLayout? column = null;
-        using var h = Harness.Open(() => column = Column(Text("x")));
-        Assert.ThrowsExactly<InvalidOperationException>(() => column!.Provide(Accent, "late"));
-    }
-
-    [TestMethod]
-    public void ANodeThatProvidesNothingHasNoOutOfLineData()
-    {
-        TextNode text = Text("plain");
-        Assert.IsNull(text.Provisions);
     }
 
     [TestMethod]

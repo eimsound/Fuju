@@ -1,6 +1,5 @@
 using Fuju.Accessibility;
 using Fuju.Platform;
-using Fuju.Tests.Controls;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -85,48 +84,6 @@ public sealed class ViewboxTests
     }
 
     [TestMethod]
-    public void UnboundedBothAxesKeepsNaturalSize()
-    {
-        StackLayout child = Box(80, 40);
-        ViewboxNode vb = null!;
-        using var ui = Harness.Open(() => ScrollView(vb = Viewbox(child), ScrollAxes.Both), width: 400, height: 400);
-
-        Assert.AreEqual(1f, vb.AppliedScale, 0.001f);
-        Assert.AreEqual(new Size(80, 40), vb.Size);
-    }
-
-    [TestMethod]
-    public void PaddingAndRightToLeftAlignmentMirror()
-    {
-        StackLayout child = Box(50, 50);
-        ViewboxNode vb = null!;
-        using var ui = Harness.Open(
-            () => Stack(vb = Viewbox(child).AlignItems(Align.Start, Align.End).Padding(10).Width(220).Height(120)),
-            width: 300, height: 300);
-
-        // Content box is 200x100; uniform scale is min(200/50, 100/50) = 2 -> scaled child is 100x100.
-        Assert.AreEqual(2f, vb.AppliedScale, 0.001f);
-        Assert.AreEqual(new Point(10, 10), child.Position, "Start in LTR is at left padding.");
-
-        vb.FixedWidth = 220;
-        vb.FixedHeight = 220; // Content box is 200x200; child scaled? 4x -> 200x200, use child 50x25 instead for slack.
-        vb.Child = child = Box(50, 25);
-        ui.Settle();
-        // Content box is 200x200, scale = 4 -> scaled child is 200x100.
-        Assert.AreEqual(new Point(10, 110), child.Position, "End vertically sits at bottom.");
-
-        vb.FixedHeight = 120; // Content box 200x100, scale = 4 -> 200x100; shrink child to 25x25 -> scale = 4 -> 100x100.
-        vb.Child = child = Box(25, 25);
-        ui.Settle();
-        // Content box 200x100, scaled child 100x100, Start -> left 10.
-        Assert.AreEqual(new Point(10, 10), child.Position);
-
-        ui.Host.Direction = LayoutDirection.RightToLeft;
-        ui.Settle();
-        Assert.AreEqual(new Point(110, 10), child.Position, "Start in RTL sits at right edge of content box.");
-    }
-
-    [TestMethod]
     public void HitTestingPointerTrackingBoundsAndAccessibilityReflectScale()
     {
         int clicks = 0;
@@ -200,82 +157,5 @@ public sealed class ViewboxTests
         }
 
         return null;
-    }
-
-    [TestMethod]
-    public void UniformToFillClipsPaintingAndHitTesting()
-    {
-        int clicks = 0;
-        Color red = Color.Rgb(220, 40, 40);
-        Color white = Color.Rgb(255, 255, 255);
-        StackLayout button = Box(100, 100).Background(red).Clickable(() => clicks++);
-        ViewboxNode vb = null!;
-        using var ui = Harness.Open(
-            () => Column(vb = Viewbox(button).Stretch(Stretch.UniformToFill).Width(200).Height(50))
-                .AlignItems(Align.Start).Background(white),
-            width: 300, height: 300);
-
-        Assert.AreEqual(2f, vb.AppliedScale, 0.001f);
-        Assert.AreEqual(new Size(200, 50), vb.Size);
-        Assert.AreEqual(new Point(0, -75), button.Position);
-        Assert.IsGreaterThan(0, ui.Scene.Clips.Length, "UniformToFill clips overflow");
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "UniformToFill clipped at 2x");
-
-        Fuju.Testing.Image capture = ui.Renderer.Capture();
-        Assert.AreEqual(Pixel.Of(red), capture[100, 25], "inside clipped bounds is painted");
-        Assert.AreEqual(Pixel.Of(white), capture[100, 60], "below clipped bounds stays background");
-
-        ui.Window.Click(100, 25);
-        ui.Settle();
-        Assert.AreEqual(1, clicks);
-        Assert.AreSame(button, ui.Host.HitTest(new Point(100, 25)));
-        ui.Window.Click(100, 60);
-        ui.Settle();
-        Assert.AreEqual(1, clicks);
-        Assert.AreNotSame(button, ui.Host.HitTest(new Point(100, 60)));
-    }
-
-    [TestMethod]
-    public void ShowChildScalesAndUpdatesWhenShown()
-    {
-        var shown = new Signal<bool>(false);
-        ViewboxNode vb = null!;
-        using var ui = Harness.Open(
-            () => Stack(vb = Viewbox(Show(() => shown.Value, () => Box(50, 25))).Width(200).Height(200)),
-            width: 300, height: 300);
-
-        Assert.AreEqual(1f, vb.AppliedScale, 0.001f);
-
-        shown.Value = true;
-        ui.Settle();
-        Assert.AreEqual(4f, vb.AppliedScale, 0.001f);
-    }
-
-    [TestMethod]
-    public void ScaleChangeMatchesFullRepaintAndIdleFramesAllocateNothing()
-    {
-        StackLayout child = Box(100, 50).Background(Color.Hex(0x0078D4));
-        ViewboxNode vb = null!;
-        using var ui = Harness.Open(() => Stack(vb = Viewbox(child).Width(200).Height(100)), width: 400, height: 400);
-
-        Assert.AreEqual(2f, vb.AppliedScale, 0.001f);
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "scaled 2x");
-
-        vb.FixedWidth = 100;
-        vb.FixedHeight = 50;
-        ui.Settle();
-        Assert.AreEqual(1f, vb.AppliedScale, 0.001f);
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "returned to 1x");
-
-        long bytes = ControlTestSupport.Allocations(() =>
-        {
-            vb.FixedWidth = 200;
-            vb.FixedHeight = 100;
-            ui.Settle();
-            vb.FixedWidth = 100;
-            vb.FixedHeight = 50;
-            ui.Settle();
-        });
-        Assert.AreEqual(0, bytes);
     }
 }

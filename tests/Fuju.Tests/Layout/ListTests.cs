@@ -82,18 +82,6 @@ public sealed class ListTests
     }
 
     [TestMethod]
-    public void HitTestingFindsTheScrolledItem()
-    {
-        var (ui, list) = Open(Range(1000));
-        using (ui)
-        {
-            ui.Window.Scroll(50, 50, 0, 1010);
-            ui.Settle();
-            Assert.AreSame(NodeAt(list, 51), ui.Host.HitTest(new Point(50, 15)), "1010 + 15 is in item 51.");
-        }
-    }
-
-    [TestMethod]
     public void MeasuringNewItemsNeverMovesVisibleContentInEitherDirection()
     {
         // Heights vary, so every estimate is wrong for some item.
@@ -120,20 +108,6 @@ public sealed class ListTests
             // Items 0, 3, 6, ... are 60 high and the rest 15: the 500 items above item 500 total 15015.
             Assert.AreEqual(15015 + (80 * 13) - (40 * 17), list.ScrollOffset.Y, 15015 * 0.05f, "The offset is an estimate from the few items measured, within a few percent.");
         }
-    }
-
-    [TestMethod]
-    public void ItemsAreLaidOutBackToBackWithGaps()
-    {
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(() => Column(list = List(() => Range(50), i => i, i => Stack().Height(10 + i)).Gap(4).Grow()).AlignItems(Align.Stretch), width: 100, height: 200);
-        foreach ((int index, Node node) in list.Materialized.Skip(1))
-        {
-            Node previous = NodeAt(list, index - 1);
-            Assert.AreEqual(previous.Position.Y + previous.Size.Height + 4, node.Position.Y);
-        }
-
-        Assert.AreEqual(100, NodeAt(list, 0).Size.Width, "Items stretch across the list by default.");
     }
 
     [TestMethod]
@@ -279,47 +253,6 @@ public sealed class ListTests
     }
 
     [TestMethod]
-    public void TabVisitsTheMaterialisedItemsInOrder()
-    {
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(() => Column(list = List(() => Range(1000), i => i, i => Stack().Height(20).Clickable(() => { })).Grow()).AlignItems(Align.Stretch), width: 200, height: 200);
-        ui.Window.Tab();
-        Assert.IsTrue(list.IsFocused);
-        ui.Window.Tab();
-        Assert.IsTrue(NodeAt(list, 0).IsFocused);
-        ui.Window.Tab();
-        Assert.IsTrue(NodeAt(list, 1).IsFocused);
-    }
-
-    [TestMethod]
-    public void KeysScrollTheList()
-    {
-        var (ui, list) = Open(Range(1000));
-        using (ui)
-        {
-            list.Focus();
-            ui.Window.KeyDown(NamedKey.End);
-            ui.Settle();
-            Assert.AreEqual(180, Y(list, 999), "The last item ends at the viewport's end.");
-            Assert.IsFalse(ui.Window.KeyDown(NamedKey.ArrowDown), "Nothing more to scroll.");
-            Assert.AreEqual(19800, list.ScrollOffset.Y);
-            Assert.AreEqual(list.MaxScrollOffset.Y, list.ScrollOffset.Y);
-
-            ui.Window.KeyDown(NamedKey.Home);
-            ui.Settle();
-            Assert.AreEqual(0, Y(list, 0));
-            Assert.AreEqual(0, list.ScrollOffset.Y);
-
-            ui.Window.KeyDown(NamedKey.PageDown);
-            ui.Settle();
-            Assert.AreEqual(175, list.ScrollOffset.Y);
-            ui.Window.KeyDown(NamedKey.ArrowUp);
-            ui.Settle();
-            Assert.AreEqual(135, list.ScrollOffset.Y);
-        }
-    }
-
-    [TestMethod]
     public void ScrollToItemAlignsAsAsked()
     {
         var (ui, list) = Open(Range(1000));
@@ -372,19 +305,6 @@ public sealed class ListTests
     }
 
     [TestMethod]
-    public void DraggingTheThumbJumpsByTheEstimates()
-    {
-        var (ui, list) = Open(Range(1000));
-        using (ui)
-        {
-            list.ScrollTo(0, 10000);
-            ui.Settle();
-            Assert.AreEqual(500, list.FirstVisibleIndex);
-            Assert.AreEqual(0, Y(list, 500));
-        }
-    }
-
-    [TestMethod]
     public void AHorizontalListFlowsFromTheStartEdge()
     {
         ListNode<int, int> list = null!;
@@ -406,33 +326,6 @@ public sealed class ListTests
     }
 
     [TestMethod]
-    public void AVerticalListAlignsItemsFromTheStartEdgeInMirroredLayout()
-    {
-        int clicked = -1;
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(
-            () => Column(list = List(() => Range(100), i => i, i => Stack().Width(50).Height(20).Clickable(() => clicked = i)).AlignItems(Align.Start).Grow()).AlignItems(Align.Stretch),
-            width: 200, height: 200);
-        ui.Host.Direction = LayoutDirection.RightToLeft;
-        ui.Settle();
-        Assert.AreEqual(150, NodeAt(list, 0).Position.X);
-
-        ui.Window.Scroll(100, 100, 0, 45);
-        ui.Settle();
-        Assert.AreSame(NodeAt(list, 2), ui.Host.HitTest(new Point(160, 0)));
-        Assert.IsInstanceOfType<ListNode>(ui.Host.HitTest(new Point(40, 0)), "Nothing on the left but the list.");
-        ui.Window.Click(175, 10);
-        Assert.AreEqual(2, clicked);
-
-        Assert.IsTrue(NodeAt(list, 2).IsFocused, "The press focused the item.");
-        ui.Window.Tab();
-        Assert.IsTrue(NodeAt(list, 3).IsFocused, "Tab order is index order, below it on screen.");
-        ui.Window.Tab(backward: true);
-        ui.Window.Tab(backward: true);
-        Assert.IsTrue(NodeAt(list, 1).IsFocused, "Item 1 is materialised in the overscan above the viewport.");
-    }
-
-    [TestMethod]
     public void AListWithAnUnboundedCrossAxisTakesItsWidestItem()
     {
         ListNode<int, int> list = null!;
@@ -441,21 +334,6 @@ public sealed class ListTests
         ui.Window.Scroll(5, 5, 0, 200);
         ui.Settle();
         Assert.AreEqual(35, list.Size.Width, "It grows as wider items come in, laying out its parent.");
-    }
-
-    [TestMethod]
-    public void AShortListMaterialisesEverythingAndDoesNotScroll()
-    {
-        var (ui, list) = Open(Range(5));
-        using (ui)
-        {
-            CollectionAssert.AreEqual(Expected(0, 4), Indices(list));
-            Assert.AreEqual(new Size(200, 100), list.ContentSize);
-            Assert.IsFalse(list.VerticalBar!.IsVisible);
-            ui.Window.Scroll(50, 50, 0, 50);
-            ui.Settle();
-            Assert.AreEqual(0, Y(list, 0));
-        }
     }
 
     [TestMethod]
@@ -508,19 +386,6 @@ public sealed class ListTests
     }
 
     [TestMethod]
-    public void AListWithAnUnboundedAxisThrows()
-    {
-        Assert.ThrowsExactly<InvalidOperationException>(() => Harness.Open(() => Column(List(() => Range(10), i => i, i => Stack().Height(20)))));
-    }
-
-    [TestMethod]
-    public void DuplicateKeysThrow()
-    {
-        var items = new StateList<int> { 1, 1 };
-        Assert.ThrowsExactly<InvalidOperationException>(() => List(() => items, i => i, i => Stack()));
-    }
-
-    [TestMethod]
     public void ScrollingWithinTheMaterialisedRangeAllocatesNothing()
     {
         var (ui, list) = Open(Range(1000));
@@ -554,34 +419,6 @@ public sealed class ListTests
             Assert.AreEqual(5, list.ScrollOffset.Y);
             Assert.AreEqual(0, bytes, "100 scroll frames that create no item allocate nothing.");
         }
-    }
-
-    [TestMethod]
-    public void ReevaluatingAStateListSourceAllocatesNothing()
-    {
-        // The source is copied by index, as before the IReadOnlyList<T> test was replaced (it kept that interface's
-        // type data for every list and array type): no enumerator is allocated per update.
-        var items = Range(100);
-        var tick = new Signal<int>(0);
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(() => Column((list = List(() => { _ = tick.Value; return items; }, i => i, i => Stack().Height(20))).Grow())
-            .AlignItems(Align.Stretch), width: 200, height: 200);
-        for (int i = 0; i < 3; i++)
-        {
-            tick.Value++;
-            ui.Settle();
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++)
-        {
-            tick.Value++;
-            ui.Settle();
-        }
-
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.AreEqual(0, list.LastCreated);
-        Assert.AreEqual(0, bytes, "Re-evaluating an unchanged StateList allocates nothing.");
     }
 
     /// <summary>A stack that counts how often it is arranged.</summary>

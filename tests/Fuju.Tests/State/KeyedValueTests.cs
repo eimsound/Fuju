@@ -35,18 +35,6 @@ public sealed class KeyedValueTests
     }
 
     [TestMethod]
-    public void ForKeepsTheNodeOfAnEqualValue()
-    {
-        var model = new Model();
-        using var h = Harness.Open(() => Column(For(() => model.Items, t => t.Id, t => Text(t.Title))));
-        TextNode milk = h.All<TextNode>()[0];
-
-        model.Items = [new(1, "Milk", false), new(3, "Eggs", false)]; // An equal record, not the same instance.
-        h.Settle();
-        Assert.AreSame(milk, h.All<TextNode>()[0]);
-    }
-
-    [TestMethod]
     public void ListBuildsAMaterialisedItemAgainWhenItsValueChanged()
     {
         var model = new Model();

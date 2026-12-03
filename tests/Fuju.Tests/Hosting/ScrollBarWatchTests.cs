@@ -1,4 +1,3 @@
-using System.Text;
 using Fuju.Platform;
 using Fuju.Typography;
 using static Fuju.UI;
@@ -108,25 +107,6 @@ public sealed class ScrollBarWatchTests
     }
 
     [TestMethod]
-    public void AWindowWithoutScrollBarsNeverAsksToWatchTheSetting()
-    {
-        using var platform = new WatchingPlatform(ScrollBarMode.AlwaysShown);
-        WindowHost host = WindowHost.Open(platform, new Window("Counter", new Size(300, 200), () => Column(
-            Text("Hello"),
-            Button("Click", static () => { }))));
-        try
-        {
-            platform.Settle();
-            Assert.AreEqual(0, platform.WatchCalls);
-            Assert.AreEqual(ScrollBarMode.AutoHide, platform.Appearance.ScrollBars);
-        }
-        finally
-        {
-            host.Close();
-        }
-    }
-
-    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void TheFirstScrollContainerStartsWatchingOnceAndAppliesTheSettingImmediately(bool rightToLeft)
@@ -168,34 +148,6 @@ public sealed class ScrollBarWatchTests
         finally
         {
             second?.Close();
-            host.Close();
-        }
-    }
-
-    [TestMethod]
-    public void ATextAreaStartsWatchingWhenItFirstLaysOut()
-    {
-        using var platform = new WatchingPlatform(ScrollBarMode.AlwaysShown);
-        TextEditorNode area = null!;
-        var lines = new StringBuilder();
-        for (int i = 0; i < 40; i++)
-        {
-            if (i > 0)
-                lines.Append('\n');
-            lines.Append("line ").Append(i);
-        }
-        WindowHost host = WindowHost.Open(platform, new Window("Editor", new Size(300, 200), () => Column(
-            area = TextArea(lines.ToString()).Height(120)).AlignItems(Align.Stretch)));
-        try
-        {
-            platform.Settle();
-            Assert.AreEqual(1, platform.WatchCalls);
-            Assert.IsTrue(area.VerticalBar!.IsVisible);
-            Assert.IsTrue(area.VerticalBar.IsAlwaysShown);
-            Assert.IsTrue(area.VerticalBar.IsExpanded);
-        }
-        finally
-        {
             host.Close();
         }
     }

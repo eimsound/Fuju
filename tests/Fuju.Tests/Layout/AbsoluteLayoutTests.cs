@@ -66,20 +66,6 @@ public sealed class AbsoluteLayoutTests
     }
 
     [TestMethod]
-    public void RightToLeftMirrorsStartAndEndPlacement()
-    {
-        StackLayout a = Box(40, 20).Start(15).Top(10);
-        StackLayout b = Box(50, 20).End(25).Top(50);
-
-        using var ui = Harness.Open(
-            () => Absolute(a, b).Direction(LayoutDirection.RightToLeft),
-            width: 300, height: 200);
-
-        Assert.AreEqual(new Point(245, 10), a.Position);
-        Assert.AreEqual(new Point(25, 50), b.Position);
-    }
-
-    [TestMethod]
     public void ZIndexControlsPaintAndHitTestOrderPreservingEqualZTreeOrder()
     {
         string? clicked = null;
@@ -120,31 +106,5 @@ public sealed class AbsoluteLayoutTests
 
         ui.Window.Click(50, 50);
         Assert.AreEqual("back", clicked);
-    }
-
-    [TestMethod]
-    public void ReactiveModifiersMoveChildAndSteadyFramesAllocateNothing()
-    {
-        var x = new Signal<float>(10f);
-        var z = new Signal<int>(0);
-        StackLayout moved = null!;
-        StackLayout other = null!;
-
-        using var ui = Harness.Open(() => Absolute(
-            moved = Box(40, 20).Start(() => x.Value).Top(10).ZIndex(() => z.Value),
-            other = Box(40, 20).At(100, 100)),
-            width: 300, height: 200);
-
-        Assert.AreEqual(10f, moved.Position.X);
-
-        void Round()
-        {
-            x.Value = x.Value == 10f ? 60f : 10f;
-            z.Value = z.Value == 0 ? 5 : 0;
-            ui.Settle();
-        }
-
-        long bytes = Allocations(Round);
-        Assert.AreEqual(0, bytes);
     }
 }

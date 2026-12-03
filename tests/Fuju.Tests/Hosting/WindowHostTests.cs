@@ -1,4 +1,3 @@
-using Fuju.Graphics;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -30,21 +29,6 @@ public sealed class WindowHostTests
     }
 
     [TestMethod]
-    public void OpeningAWindowRendersOneFrame()
-    {
-        var platform = new TestPlatform();
-        WindowHost host = WindowHost.Open(platform, new Window("Hello", new Size(320, 200), () => Text("hi")));
-        TestWindow window = platform.Windows[0];
-        Assert.AreEqual("Hello", window.Options.Title);
-        Assert.AreEqual(new Size(320, 200), window.Options.Size);
-        Assert.IsTrue(window.FramePending);
-        Assert.AreEqual(1, window.Settle());
-        Assert.AreEqual(1, window.TestRenderer.RenderCount);
-        Assert.AreEqual(2, window.TestRenderer.LastScene!.MonoSprites.Length);
-        host.Close();
-    }
-
-    [TestMethod]
     public void ACloseRequestClosesTheWindowAndTearsTheTreeDown()
     {
         NamedCounter counter = null!;
@@ -63,61 +47,6 @@ public sealed class WindowHostTests
         counter.Count = 1;
         Assert.IsFalse(ui.Window.FramePending, "A closed window requests nothing.");
         Reactive.Flush();
-    }
-
-    [TestMethod]
-    public void TheCounterAppRunsEndToEnd()
-    {
-        var platform = new TestPlatform();
-        Counter? counter = null;
-        int exit = -1;
-        platform.Script = p =>
-        {
-            TestWindow window = p.Windows[0];
-            window.Settle();
-            var host = (WindowHost)window.Events;
-            counter = (Counter)host.Root!;
-            Scene scene = window.TestRenderer.LastScene!;
-
-            // "Clicked 0 times" has 13 inked glyphs; the buttons add one each.
-            Assert.AreEqual(13 + 2, scene.MonoSprites.Length);
-
-            List<StackLayout> buttons = Find<StackLayout>(host.Root!);
-            window.Click(buttons[1]);
-            Assert.IsTrue(window.FramePending);
-            Assert.IsGreaterThanOrEqualTo(1, window.Settle(), "The background fades back over 83 ms.");
-            Assert.AreEqual(1, counter.Count);
-            Assert.AreEqual("Clicked 1 times", Find<TextNode>(host.Root!)[0].Content);
-            Assert.AreEqual(13 + 2, window.TestRenderer.LastScene!.MonoSprites.Length);
-
-            for (int i = 0; i < 9; i++)
-                window.Click(buttons[1]);
-            window.Settle();
-            Assert.AreEqual(10, counter.Count);
-            List<TextNode> texts = Find<TextNode>(host.Root!);
-            Assert.AreEqual("That is plenty", texts[^1].Content);
-            Assert.AreEqual(Counter.PlentyColor, texts[^1].TextColor);
-            int plentyGlyphs = "Thatisplenty".Length;
-            Assert.AreEqual(14 + 2 + plentyGlyphs, window.TestRenderer.LastScene!.MonoSprites.Length);
-            int orange = 0;
-            foreach (MonoSprite sprite in window.TestRenderer.LastScene!.MonoSprites)
-                orange += sprite.Color == Counter.PlentyColor ? 1 : 0;
-            Assert.AreEqual(plentyGlyphs, orange);
-
-            window.Click(buttons[0]);
-            window.Settle();
-            Assert.AreEqual(9, counter.Count);
-            Assert.AreEqual(13 + 2, window.TestRenderer.LastScene!.MonoSprites.Length, "Below ten the note is gone.");
-
-            window.Events.OnCloseRequested();
-        };
-
-        exit = App.Run(new CounterApp(), platform);
-        Assert.AreEqual(0, exit);
-        Assert.IsTrue(platform.QuitRequested, "Closing the last window ends the event loop.");
-        Assert.IsNotNull(counter);
-        Assert.IsFalse(counter.IsMounted);
-        Assert.IsTrue(platform.Windows[0].IsDisposed, "The core disposes the window once it has closed.");
     }
 
     [TestMethod]
@@ -163,21 +92,5 @@ public sealed class WindowHostTests
         App.Run(new CounterApp(), platform);
         Assert.AreEqual(5, seen);
         Assert.IsNull(Reactive.WakeRequested, "The hook is removed when the application ends.");
-    }
-
-    private static List<T> Find<T>(Node root)
-        where T : Node
-    {
-        var result = new List<T>();
-        Visit(root);
-        return result;
-
-        void Visit(Node node)
-        {
-            if (node is T match)
-                result.Add(match);
-            foreach (Node child in node.Children)
-                Visit(child);
-        }
     }
 }

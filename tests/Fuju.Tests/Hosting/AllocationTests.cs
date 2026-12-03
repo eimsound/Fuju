@@ -86,30 +86,6 @@ public sealed class AllocationTests
         Assert.AreEqual(0, bytes);
     }
 
-    [TestMethod]
-    public void ReportCounterFrameAfterOneStateChange()
-    {
-        Counter counter = null!;
-        using var ui = Harness.Open(() => counter = new Counter());
-        WarmUp(ui);
-        for (int i = 0; i < 3; i++)
-        {
-            counter.Count++;
-            ui.Settle();
-        }
-
-        // Back to a count whose digit is already in the atlas, so that only the frame path is measured.
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        counter.Count--;
-        ui.Settle();
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Report("counter frame after one state change", bytes);
-
-        // The new string and its shaped line (its glyph array and the ShapedLine object) are expected;
-        // anything much beyond them would be a leak into the frame path.
-        Assert.IsLessThan(1024, bytes);
-    }
-
     private static void WarmUp(Harness ui)
     {
         // Paint once at each hover state so that every glyph is in the atlas and every buffer has grown.

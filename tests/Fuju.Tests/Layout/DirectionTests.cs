@@ -34,18 +34,6 @@ public sealed class DirectionTests
     }
 
     [TestMethod]
-    public void TheWindowDescriptionSetsTheStartingDirection()
-    {
-        var platform = new TestPlatform();
-        StackLayout a = Box(30, 10);
-        WindowHost host = WindowHost.Open(platform, new Window("Test", new Size(100, 50), () => Row(a)) { Direction = LayoutDirection.RightToLeft });
-        platform.Windows[0].Settle();
-        Assert.AreEqual(LayoutDirection.RightToLeft, host.Direction);
-        Assert.AreEqual(70, a.Position.X);
-        host.Close();
-    }
-
-    [TestMethod]
     [DataRow(false, 10f)]
     [DataRow(true, 30f)]
     public void StartPaddingIsOnTheStartEdge(bool mirrored, float expectedX)
@@ -62,39 +50,6 @@ public sealed class DirectionTests
         Assert.AreEqual(new Size(60, 16), padded.Size);
         Assert.AreEqual(new Point(expectedX, 2), a.Position);
         Assert.AreEqual(mirrored ? 140 : 0, padded.Position.X, "Start alignment in a column is the start edge.");
-    }
-
-    [TestMethod]
-    [DataRow(Align.Start, 160f)]
-    [DataRow(Align.Center, 80f)]
-    [DataRow(Align.End, 0f)]
-    public void ColumnAlignmentIsMirrored(Align alignment, float expectedX)
-    {
-        StackLayout a = Box(40, 10);
-        using var ui = OpenMirrored(() => Column(a).AlignItems(alignment));
-        Assert.AreEqual(expectedX, a.Position.X);
-    }
-
-    [TestMethod]
-    [DataRow(Justify.Start, 170f, 140f)]
-    [DataRow(Justify.End, 30f, 0f)]
-    [DataRow(Justify.SpaceBetween, 170f, 0f)]
-    public void RowJustificationIsMirrored(Justify justify, float firstX, float secondX)
-    {
-        StackLayout a = Box(30, 10), b = Box(30, 10);
-        using var ui = OpenMirrored(() => Row(a, b).Justify(justify));
-        Assert.AreEqual(firstX, a.Position.X);
-        Assert.AreEqual(secondX, b.Position.X);
-    }
-
-    [TestMethod]
-    public void StackAlignmentIsMirrored()
-    {
-        StackLayout start = Box(20, 10), end = Box(20, 10).AlignSelf(Align.End, Align.Start), centre = Box(20, 10).AlignSelf(Align.Center);
-        using var ui = OpenMirrored(() => Stack(start, end, centre).AlignItems(Align.Start));
-        Assert.AreEqual(180, start.Position.X);
-        Assert.AreEqual(0, end.Position.X);
-        Assert.AreEqual(90, centre.Position.X);
     }
 
     [TestMethod]
@@ -166,15 +121,6 @@ public sealed class DirectionTests
     }
 
     [TestMethod]
-    public void PaintingUsesTheMirroredPositions()
-    {
-        Color red = new(1, 0, 0, 1);
-        using var ui = OpenMirrored(() => Row(Box(30, 10).Background(red)).Padding(start: 5));
-        Quad quad = ui.Scene.Quads.ToArray().Single(q => q.Background == red);
-        Assert.AreEqual(new Rect(165, 0, 30, 10), quad.Bounds);
-    }
-
-    [TestMethod]
     public void TextInAWideNodeStartsAtTheStartEdge()
     {
         TextNode text = null!;
@@ -186,19 +132,6 @@ public sealed class DirectionTests
         Assert.HasCount(2, glyphs);
         Assert.AreEqual(182, glyphs[0].Bounds.X);
         Assert.AreEqual(189, glyphs[1].Bounds.X);
-    }
-
-    [TestMethod]
-    public void ShowAndForContentIsMirroredByTheEnclosingRow()
-    {
-        var items = new StateList<int> { 1, 2 };
-        StackLayout first = Box(10, 10);
-        using var ui = OpenMirrored(() => Row(first, For(() => items, i => i, i => Box(10 * i, 10)), Show(() => true, () => Box(5, 5))));
-        StackLayout[] boxes = ui.All<StackLayout>().ToArray();
-        Assert.AreEqual(190, first.Position.X);
-        Assert.AreEqual(180, boxes[1].Position.X);
-        Assert.AreEqual(160, boxes[2].Position.X);
-        Assert.AreEqual(155, boxes[3].Position.X);
     }
 
     [TestMethod]

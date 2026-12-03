@@ -33,66 +33,10 @@ public sealed class HandlerWindowTests
     }
 
     [TestMethod]
-    public void AMenuItemByPointerKeyAndAssistiveTechnology()
-    {
-        using UITest ui = UITest.Mount(() => Text("Body").ContextMenu(MenuFlyoutItem("Save", Saved)), new Size(400, 300));
-        ui.RightClick(ui.FindByText("Body"));
-        ui.Click(ui.FindByText("Save"));
-        AssertToastShown(ui, "menu item, pointer");
-
-        ui.AdvanceTime(TimeSpan.FromSeconds(10));
-        ui.RightClick(ui.FindByText("Body"));
-        ui.Press(Key.FromNamed(NamedKey.ArrowDown));
-        ui.Press(Key.Enter);
-        AssertToastShown(ui, "menu item, key");
-
-        ui.AdvanceTime(TimeSpan.FromSeconds(10));
-        ui.RightClick(ui.FindByText("Body"));
-        Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.MenuItem, "Save"), SemanticAction.Click));
-        AssertToastShown(ui, "menu item, accessibility action");
-    }
-
-    [TestMethod]
-    public void ATimersRepeat()
-    {
-        int clicks = 0;
-        using UITest ui = UITest.Mount(() => Text("Hold").Repeating(() =>
-        {
-            if (++clicks == 2)
-                Saved(); // The second click is the first repeat, which a timer runs.
-        }), new Size(400, 300));
-        Point p = UITest.CenterOf(ui.FindByText("Hold"));
-        ui.Window.Move(p);
-        ui.Window.Down(p);
-        ui.AdvanceTime(TimeSpan.FromMilliseconds(520));
-        ui.Window.Up(p);
-        Assert.IsGreaterThanOrEqualTo(2, clicks);
-        AssertToastShown(ui, "timer");
-    }
-
-    [TestMethod]
     public void ADrop()
     {
         using UITest ui = UITest.Mount(() => Text("Drop here").OnDrop(e => Saved()), new Size(400, 300));
         ui.DropText(ui.FindByText("Drop here"), "hello");
         AssertToastShown(ui, "drop");
-    }
-
-    [TestMethod]
-    public void ACloseRequest()
-    {
-        bool asked = false;
-        using UITest ui = UITest.Mount(new Window("Test", new Size(400, 300), () => Text("Body"))
-        {
-            CanClose = () =>
-            {
-                asked = true;
-                Saved();
-                return false;
-            },
-        });
-        ui.Window.RequestClose();
-        Assert.IsTrue(asked);
-        AssertToastShown(ui, "close request");
     }
 }

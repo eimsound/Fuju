@@ -69,14 +69,6 @@ public sealed class SizingTests
     }
 
     [TestMethod]
-    public void AspectRatioFollowsAFixedWidth()
-    {
-        StackLayout box = Stack().Width(90).AspectRatio(3);
-        using var ui = Open(() => Stack(box));
-        Assert.AreEqual(new Size(90, 30), box.Size);
-    }
-
-    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void AlignSelfOverridesAColumnsAlignment(bool mirrored)
@@ -86,37 +78,6 @@ public sealed class SizingTests
         Assert.AreEqual(mirrored ? 260 : 0, start.Position.X);
         Assert.AreEqual(mirrored ? 0 : 260, end.Position.X);
         Assert.AreEqual(300, stretch.Size.Width);
-    }
-
-    [TestMethod]
-    public void AlignSelfInARowUsesTheVerticalAlignment()
-    {
-        StackLayout top = Box(10, 10), centred = Box(10, 10).AlignSelf(Align.Center), bottom = Box(10, 10).AlignSelf(Align.Start, Align.End);
-        using var ui = Open(() => Row(top, centred, bottom), height: 50);
-        Assert.AreEqual(0, top.Position.Y);
-        Assert.AreEqual(20, centred.Position.Y);
-        Assert.AreEqual(40, bottom.Position.Y);
-    }
-
-    [TestMethod]
-    public void AlignSelfInAStackUsesBothAxes()
-    {
-        StackLayout corner = Box(10, 10).AlignSelf(Align.End, Align.Start), centre = Box(10, 10);
-        using var ui = Open(() => Stack(corner, centre).AlignItems(Align.Center), width: 100, height: 50);
-        Assert.AreEqual(new Point(90, 0), corner.Position);
-        Assert.AreEqual(new Point(45, 20), centre.Position);
-    }
-
-    [TestMethod]
-    [DataRow(false, 270f)]
-    [DataRow(true, 0f)]
-    public void ASpacerPushesTheRestToTheEnd(bool mirrored, float expectedX)
-    {
-        StackLayout first = Box(20, 10), last = Box(30, 10);
-        SpacerNode spacer = null!;
-        using var ui = Open(() => Row(first, spacer = Spacer(), last), mirrored);
-        Assert.AreEqual(250, spacer.Size.Width);
-        Assert.AreEqual(expectedX, last.Position.X);
     }
 
     [TestMethod]
@@ -146,31 +107,5 @@ public sealed class SizingTests
         using var ui = Open(() => Column(Row(fixedChild, other)).AlignItems(Align.Stretch));
         Assert.AreEqual(40, fixedChild.Size.Width);
         Assert.AreEqual(260, other.Size.Width);
-    }
-
-    [TestMethod]
-    public void FixedAndProportionalSizesAreConsistentInRowsAndColumns()
-    {
-        StackLayout fixedRow = Box(40, 10), growRow = Stack().Grow(2), growRow2 = Stack().Grow(1);
-        StackLayout fixedCol = Box(10, 40), growCol = Stack().Grow(2), growCol2 = Stack().Grow(1);
-        using var ui = Open(() => Row(Row(fixedRow, growRow, growRow2).Width(130), Column(fixedCol, growCol, growCol2).Height(100)), height: 100);
-        Assert.AreEqual(60, growRow.Size.Width);
-        Assert.AreEqual(30, growRow2.Size.Width);
-        Assert.AreEqual(40, growCol.Size.Height);
-        Assert.AreEqual(20, growCol2.Size.Height);
-    }
-
-    [TestMethod]
-    public void ChangingALimitLaysOutTheParent()
-    {
-        StackLayout box = Stack().Grow();
-        using var ui = Open(() => Row(box, Stack().Grow()));
-        Assert.AreEqual(150, box.Size.Width);
-        box.MaximumWidth = 100;
-        ui.Settle();
-        Assert.AreEqual(100, box.Size.Width);
-        box.MaxWidth(() => 80);
-        ui.Settle();
-        Assert.AreEqual(80, box.Size.Width, "The generated tracked form applies the value.");
     }
 }

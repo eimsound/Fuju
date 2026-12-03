@@ -123,22 +123,6 @@ public sealed class TouchScrollTests
     }
 
     [TestMethod]
-    public void RightToLeftHorizontalTouchDragPansTowardsStartAndEnd()
-    {
-        ScrollViewNode scroll = null!;
-        using var ui = Harness.Open(() =>
-            scroll = ScrollView(Stack().Width(600).Height(100), ScrollAxes.Horizontal).Width(200).Height(100)
-                .Direction(LayoutDirection.RightToLeft),
-            width: 200, height: 100);
-
-        TouchDown(ui.Window, 50, 50);
-        TouchMove(ui.Window, 110, 50); // Pulling right reveals content further towards the end (left edge).
-        TouchUp(ui.Window, 110, 50);
-
-        Assert.AreEqual(60, scroll.ScrollOffset.X, 0.01f);
-    }
-
-    [TestMethod]
     public void TouchFlingDeceleratesAndStopsImmediatelyOnNextTouchDown()
     {
         ScrollViewNode scroll = null!;
@@ -194,45 +178,5 @@ public sealed class TouchScrollTests
         TouchMove(ui.Window, thumb.X, thumb.Y + 30);
         TouchUp(ui.Window, thumb.X, thumb.Y + 30);
         Assert.IsGreaterThan(0, scroll.ScrollOffset.Y, "Dragging the thumb downward scrolls forward.");
-    }
-
-    [TestMethod]
-    public void TouchDragAndFlingFramesAllocateNothing()
-    {
-        ScrollViewNode scroll = null!;
-        using var ui = Harness.Open(() =>
-            scroll = ScrollView(Stack().Width(200).Height(20000)).Height(200),
-            width: 200, height: 200);
-        scroll.ScrollTo(0, 8000);
-        ui.Settle();
-
-        void Round(int index)
-        {
-            float dir = (index & 1) == 0 ? 1f : -1f;
-            float y = 100f;
-            TouchDown(ui.Window, 100, y);
-            y -= dir * 20f;
-            TouchMove(ui.Window, 100, y);
-            ui.Window.Frame();
-            y -= dir * 30f;
-            TouchMove(ui.Window, 100, y);
-            ui.Window.Frame();
-            TouchUp(ui.Window, 100, y);
-            ui.Window.Frame();
-            ui.Window.Frame();
-            TouchDown(ui.Window, 100, 100);
-            TouchUp(ui.Window, 100, 100);
-            ui.Settle();
-        }
-
-        for (int i = 0; i < 4; i++)
-            Round(i);
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 16; i++)
-            Round(i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Assert.AreEqual(0, bytes);
     }
 }

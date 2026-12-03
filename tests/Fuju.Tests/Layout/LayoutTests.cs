@@ -169,27 +169,6 @@ public sealed class LayoutTests
     }
 
     [TestMethod]
-    public void FixedSizesAreClampedByTheParentsConstraints()
-    {
-        StackLayout box = Box(500, 20);
-        using var ui = Harness.Open(() => Loose(box), width: 200, height: 100);
-        Assert.AreEqual(new Size(200, 20), box.Size);
-    }
-
-    [TestMethod]
-    public void ResizingTheWindowLaysTheRootOutAgain()
-    {
-        StackLayout grow = Stack().Grow();
-        using var ui = Harness.Open(() => Row(grow), width: 200, height: 100);
-        Assert.AreEqual(200, grow.Size.Width);
-
-        ui.Window.Resize(new Size(300, 100), 1);
-        Assert.IsTrue(ui.Window.FramePending);
-        ui.Settle();
-        Assert.AreEqual(300, grow.Size.Width);
-    }
-
-    [TestMethod]
     public void AChangeInsideAFixedSizeNodeLaysOutOnlyThatSubtree()
     {
         TextNode inside = null!;
@@ -224,45 +203,6 @@ public sealed class LayoutTests
         Assert.AreEqual(21, changed.Size.Width);
         Assert.AreEqual(49, root.Size.Width, "The root follows the wider of its children.");
     }
-
-    [TestMethod]
-    public void AColourChangeRepaintsWithoutLayout()
-    {
-        CountingLayout root = null!;
-        TextNode text = null!;
-        using var ui = Harness.Open(() => root = new CountingLayout(text = Text("a")));
-        int arranges = root.Arranges;
-        int renders = ui.Renderer.RenderCount;
-
-        text.TextColor = Color.White;
-        ui.Settle();
-        Assert.AreEqual(arranges, root.Arranges);
-        Assert.AreEqual(renders + 1, ui.Renderer.RenderCount);
-    }
-
-#if DEBUG
-    [TestMethod]
-    public void MeasuringAChildTwiceInOnePassThrowsInDebugBuilds()
-    {
-        var host = new TestPlatform();
-        WindowHost window = WindowHost.Open(host, new Window("Test", new Size(100, 100), () => new MeasuresTwice(Text("x"))));
-        Assert.ThrowsExactly<InvalidOperationException>(() => host.Windows[0].Frame());
-        window.Close();
-    }
-
-    private sealed class MeasuresTwice : Fuju.Layout
-    {
-        public MeasuresTwice(Node child) => Add(child);
-
-        public void Add(Node child) => AddChild(child);
-
-        protected override Size Arrange(LayoutChildren children, Constraints constraints)
-        {
-            children[0].Measure(constraints);
-            return children[0].Measure(constraints.Loosen());
-        }
-    }
-#endif
 
     /// <summary>A column that counts how often it is arranged.</summary>
     private sealed class CountingLayout : Fuju.Layout

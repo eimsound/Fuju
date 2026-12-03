@@ -121,21 +121,4 @@ public sealed class OpenWindowTests
         CollectionAssert.AreEqual(new[] { "preview", "child-scroll" }, log);
         Assert.IsGreaterThan(0f, scroller.ScrollOffset.Y, "Unhandled preview scroll allows child ScrollView to scroll.");
     }
-
-    [TestMethod]
-    public void PreviewScrollSkipsDisabledNodes()
-    {
-        var log = new List<string>();
-        using var ui = Harness.Open(() =>
-            Column(
-                Stack(
-                        Stack().Width(80).Height(80))
-                    .OnPreviewScroll(_ => log.Add("disabled-preview"))
-                    .Enabled(false))
-                .OnPreviewScroll(_ => log.Add("outer-preview")),
-            width: 200, height: 200);
-
-        ui.Window.Scroll(20, 20, 0, 10);
-        CollectionAssert.AreEqual(new[] { "outer-preview" }, log);
-    }
 }

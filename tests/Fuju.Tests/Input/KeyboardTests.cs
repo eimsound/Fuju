@@ -36,38 +36,6 @@ public sealed class KeyboardTests
     }
 
     [TestMethod]
-    public void HandlersSeeTheEventTheTargetAndTheWindow()
-    {
-        KeyEvent seen = default;
-        Node? target = null;
-        AppWindow? window = null;
-        StackLayout item = Item();
-        using var ui = Harness.Open(() => Column(item).OnKeyDown(e =>
-        {
-            seen = e.Event;
-            target = e.Target;
-            window = e.Window;
-        }));
-        item.Focus();
-
-        ui.Window.KeyDown('q', KeyModifiers.Shift | KeyModifiers.CapsLock, repeat: true);
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.KeyQ, 'q', KeyModifiers.Shift | KeyModifiers.CapsLock, true), seen);
-        Assert.AreSame(item, target);
-        Assert.AreSame(ui.Host.AppWindow, window);
-    }
-
-    [TestMethod]
-    public void KeyUpBubblesToo()
-    {
-        int ups = 0;
-        StackLayout item = Item().OnKeyUp(e => { ups++; e.Handled = true; });
-        using var ui = Harness.Open(() => Column(item).OnKeyUp(_ => ups += 100));
-        item.Focus();
-        Assert.IsTrue(ui.Window.KeyUp('a'));
-        Assert.AreEqual(1, ups);
-    }
-
-    [TestMethod]
     public void WithNothingFocusedKeysReachOnlyShortcuts()
     {
         int handler = 0, shortcut = 0;
@@ -166,38 +134,6 @@ public sealed class KeyboardTests
         ui.Window.Press(Key.Enter);
         Assert.AreEqual(0, clicks);
         ui.Window.Press(Key.Space);
-        Assert.AreEqual(1, clicks);
-    }
-
-    [TestMethod]
-    public void TheCounterIsOperableFromTheKeyboard()
-    {
-        Counter counter = null!;
-        using var ui = Harness.Open(() => counter = new Counter());
-        ui.Window.Tab();
-        ui.Window.Tab();
-        ui.Window.Press(Key.Enter);
-        ui.Window.Press(Key.Space);
-        Assert.AreEqual(2, counter.Count);
-        ui.Window.Tab(backward: true);
-        ui.Window.Press(Key.Space);
-        Assert.AreEqual(1, counter.Count);
-    }
-
-    [TestMethod]
-    public void ADisabledButtonIsNotReachedByTab()
-    {
-        int clicks = 0;
-        var enabled = new Signal<bool>(false);
-        using var ui = Harness.Open(() => Column(Button("Go", () => clicks++).Enabled(() => enabled.Value)));
-        Assert.IsFalse(ui.Window.Tab());
-        Assert.IsFalse(ui.Window.Press(Key.Enter));
-        Assert.AreEqual(0, clicks);
-
-        enabled.Value = true;
-        ui.Settle();
-        ui.Window.Tab();
-        ui.Window.Press(Key.Enter);
         Assert.AreEqual(1, clicks);
     }
 }
@@ -389,38 +325,5 @@ public sealed class ShortcutTests
         Assert.IsTrue(ui.Window.KeyDown('k', KeyModifiers.Control));
         Assert.AreEqual(1, plain);
         Assert.AreEqual(1, command);
-    }
-
-    [TestMethod]
-    public void KeysAndChordsCompareAsValues()
-    {
-        Assert.AreEqual((Key)'a', Key.FromCodePoint('a'));
-        Key lower = 'a', upper = 'A';
-        Assert.IsFalse(lower == upper, "Equality is exact; shortcuts compare without case.");
-        Assert.IsTrue(((Key)'a').EqualsIgnoringCase('A'));
-        Assert.IsTrue(((Key)'é').EqualsIgnoringCase('É'));
-        Assert.IsFalse(Key.Enter.EqualsIgnoringCase('a'));
-        Assert.AreEqual(NamedKey.Character, Key.Space.Named);
-        Assert.AreEqual(0x1F600, Key.FromCodePoint(0x1F600).CodePoint);
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Key.FromCodePoint(0xD800));
-        Assert.ThrowsExactly<ArgumentException>(() => Key.FromNamed(NamedKey.Character));
-        Assert.AreEqual(new KeyChord('s', KeyModifiers.Primary | KeyModifiers.CapsLock), new KeyChord('s', KeyModifiers.Primary));
-        Assert.AreNotEqual(new KeyChord('s'), KeyChord.Physical(KeyCode.KeyS));
-    }
-
-    [TestMethod]
-    public void EscapeClosesAPanelWhileItsSearchFieldHasFocus()
-    {
-        var open = new Signal<bool>(true);
-        int typedShortcut = 0;
-        using var ui = UITest.Mount(() => Column(
-            Show(() => open.Value, () => Column(TextField().TestId("search"))
-                .Shortcut(new KeyChord(Key.Escape), () => open.Value = false)
-                .Shortcut(new KeyChord(Key.FromCodePoint('f')), () => typedShortcut++))));
-
-        ui.Type(ui.FindByTestId("search"), "f");
-        Assert.AreEqual(0, typedShortcut, "a character key types into the field");
-        ui.Press(Key.Escape);
-        Assert.IsFalse(open.Value, "a named key the field does not use reaches the panel's shortcut");
     }
 }

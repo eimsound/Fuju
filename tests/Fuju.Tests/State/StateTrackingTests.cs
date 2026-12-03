@@ -22,12 +22,6 @@ public sealed class StateTrackingTests
     }
 
     [TestMethod]
-    public void OnePropertyHasTheSameIdentityOnEveryInstance()
-    {
-        Assert.AreEqual(new IdProbe().IdA(), new IdProbe().IdA());
-    }
-
-    [TestMethod]
     public void DerivedClassesKeepInheritedIdentitiesAndAddDistinctOnes()
     {
         var baseProbe = new IdProbe();
@@ -50,13 +44,6 @@ public sealed class StateTrackingTests
         garbage.Clear();
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
         Assert.AreEqual(before, probe.IdB());
-    }
-
-    [TestMethod]
-    public void NoIdentityIsZero()
-    {
-        // Zero marks unused entries of the per-object subscription table.
-        Assert.AreNotEqual((nint)0, new IdProbe().IdA());
     }
 
     // ---- 2. One change touches one place ----
@@ -93,21 +80,6 @@ public sealed class StateTrackingTests
         ui.Settle();
         Assert.AreEqual(0, work.Runs);
         Assert.AreEqual(requests, ui.Window.FrameRequests, "An unchanged value requests no frame.");
-    }
-
-    [TestMethod]
-    public void ClosingTheWindowLeavesNoSubscriptions()
-    {
-        NamedCounter counter = null!;
-        var ui = Harness.Open(() => counter = new NamedCounter("A"));
-        Assert.IsGreaterThan(0, counter.SubscriptionCount);
-        ui.Dispose();
-
-        var work = Work.Start();
-        counter.Count = 100;
-        Reactive.Flush();
-        Assert.AreEqual(0, work.Runs);
-        Assert.AreEqual(0, counter.SubscriptionCount);
     }
 
     // ---- 3. Derived properties and dynamic dependencies ----

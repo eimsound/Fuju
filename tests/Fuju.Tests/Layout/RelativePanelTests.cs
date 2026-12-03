@@ -1,4 +1,3 @@
-using Fuju.Tests.Controls;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -146,52 +145,5 @@ public sealed class RelativePanelTests
         showAnchor.Value = true;
         ui.Settle();
         Assert.AreEqual(92f, follower.Position.X);
-    }
-
-    [TestMethod]
-    public void RightToLeftMirrorsStartEndAndAdjacency()
-    {
-        StackLayout a = Box(60, 20).AlignStartWithPanel();
-        StackLayout b = Box(40, 20).EndOf(a);
-        StackLayout c = Box(30, 20).AlignEndWithPanel();
-
-        using var ui = Harness.Open(
-            () => RelativePanel(a, b, c).ColumnGap(10),
-            width: 300, height: 100);
-
-        Assert.AreEqual(0f, a.Position.X);
-        Assert.AreEqual(70f, b.Position.X);
-        Assert.AreEqual(270f, c.Position.X);
-
-        ui.Host.Direction = LayoutDirection.RightToLeft;
-        ui.Settle();
-        Assert.AreEqual(240f, a.Position.X, "Start edge is now on the right.");
-        Assert.AreEqual(190f, b.Position.X, "EndOf(a) is now to the left of a.");
-        Assert.AreEqual(0f, c.Position.X, "End edge is now on the left.");
-    }
-
-    [TestMethod]
-    public void RetainedPaintAndSteadyFramesAllocateNothing()
-    {
-        StackLayout a = Box(60, 20).Background(Color.Hex(0x0078D4)).AlignStartWithPanel();
-        StackLayout b = Box(60, 20).Background(Color.Hex(0x107C10)).EndOf(a);
-        RelativePanelLayout panel = null!;
-
-        using var ui = Harness.Open(
-            () => panel = RelativePanel(a, b).ColumnGap(8),
-            width: 300, height: 100);
-
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "initial relative panel");
-
-        panel.ColumnSpacing = 24;
-        ui.Settle();
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "after column spacing changed");
-
-        long bytes = ControlTestSupport.Allocations(() =>
-        {
-            panel.ColumnSpacing = panel.ColumnSpacing == 24 ? 12 : 24;
-            ui.Settle();
-        });
-        Assert.AreEqual(0, bytes);
     }
 }

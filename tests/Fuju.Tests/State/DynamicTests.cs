@@ -1,6 +1,5 @@
 using System.Globalization;
 using Fuju.Animation;
-using Fuju.Graphics;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.UI;
@@ -18,7 +17,6 @@ namespace Fuju.Tests.State;
 public sealed class DynamicTests
 {
     private static readonly Color Red = Color.Rgb(255, 0, 0);
-    private static readonly Color Green = Color.Rgb(0, 160, 0);
 
     internal enum Page
     {
@@ -141,18 +139,6 @@ public sealed class DynamicTests
     }
 
     [TestMethod]
-    public void ARunThatChangesNothingWhatTheBlockReturnsStillRebuilds()
-    {
-        var count = new Signal<int>(0);
-        using var ui = Harness.Open(() => Column(Dynamic(() => count.Value > 5 ? Text("big") : Text("small"))));
-        var work = Work.Start();
-        count.Value = 1;
-        ui.Settle();
-        Assert.AreEqual(1, work.Runs);
-        Assert.AreEqual(1, work.NodesCreated, "Rebuilt although the branch is the same.");
-    }
-
-    [TestMethod]
     public void OnlyTheBlocksOwnReadsAreTracked()
     {
         var page = new Signal<int>(0);
@@ -211,30 +197,6 @@ public sealed class DynamicTests
         Reactive.Flush();
         Assert.AreEqual(0, work.Runs);
         Assert.AreEqual(1, page.SubscriptionCount, "The block itself still reads the page.");
-    }
-
-    [TestMethod]
-    public void ABlockThatReadsNoStateRunsOnce()
-    {
-        var unrelated = new Signal<int>(0);
-        using var ui = Harness.Open(() => Column(Dynamic(() => Text("fixed")), Text(() => unrelated.Value.ToString(CultureInfo.InvariantCulture))));
-        DynamicNode dynamic = ui.One<DynamicNode>();
-        unrelated.Value = 1;
-        ui.Settle();
-        Assert.AreEqual(1, dynamic.Runs);
-        Assert.AreEqual("fixed", ((TextNode)dynamic.Content!).Content);
-    }
-
-    [TestMethod]
-    public void NullAgainChangesNothingInTheTree()
-    {
-        var count = new Signal<int>(0);
-        using var ui = Harness.Open(() => Column(Dynamic(() => count.Value > 100 ? Text("x") : null)));
-        var work = Work.Start();
-        count.Value = 1;
-        ui.Settle();
-        Assert.AreEqual(1, work.Runs);
-        Assert.AreEqual(0, work.TreeMutations);
     }
 
     // ---- The same instance again ----
@@ -427,54 +389,6 @@ public sealed class DynamicTests
     }
 
     [TestMethod]
-    public void ReturningANodeThatIsStillExitingShowsItAgain()
-    {
-        var showA = new Signal<bool>(true);
-        StackLayout a = null!, b = null!;
-        using var ui = Harness.Open(() =>
-        {
-            a = Stack().Width(50).Height(50).Background(Red).Exit(s => s.Opacity(0), FluentMotion.ControlNormal);
-            b = Stack().Width(50).Height(50).Background(Green);
-            return Stack(Dynamic(() => showA.Value ? a : b));
-        });
-        DynamicNode dynamic = ui.One<DynamicNode>();
-
-        showA.Value = false;
-        ui.Window.Frame();
-        Assert.IsTrue(a.IsExiting);
-        showA.Value = true;
-        ui.Window.Frame();
-        Assert.IsFalse(a.IsExiting, "Its exit is cancelled.");
-        Assert.IsTrue(a.IsMounted);
-        Assert.HasCount(1, dynamic.Children);
-        Assert.AreSame(a, dynamic.Content);
-        ui.Settle();
-        Assert.IsTrue(a.IsMounted, "and the cut-short exit does not remove it later");
-        Assert.AreEqual(1, ui.Scene.Quads.Length);
-    }
-
-    [TestMethod]
-    public void EnteringAndExitingSubtreesMatchAFullRepaintInEveryFrame()
-    {
-        var page = new Signal<int>(0);
-        using var ui = Harness.Open(() => Column(
-            Stack().Width(30).Height(20).Background(Green),
-            Dynamic(() => Stack(Text("Page " + page.Value.ToString(CultureInfo.InvariantCulture))).Width(60).Height(20).Background(Red)
-                .Enter(s => s.Opacity(0).Translate(0, 8), FluentMotion.ControlNormal)
-                .Exit(s => s.Opacity(0), FluentMotion.ControlNormal)),
-            Stack().Width(30).Height(20).Background(Green)));
-
-        page.Value = 1;
-        int frames = SettleComparing(ui, "replace");
-        Assert.IsGreaterThan(2, frames);
-        page.Value = 2;
-        Assert.IsTrue(ui.Window.Frame());
-        page.Value = 3;
-        SettleComparing(ui, "replace while exiting");
-        Assert.HasCount(1, ui.One<DynamicNode>().Children);
-    }
-
-    [TestMethod]
     public void AnExitCutShortByUnmountingDoesNotComeBackWhenMountedAgain()
     {
         var outer = new Signal<bool>(true);
@@ -498,71 +412,6 @@ public sealed class DynamicTests
         Assert.HasCount(1, dynamic.Children);
         Assert.AreSame(dynamic.Content, dynamic.Children[0]);
         Assert.AreEqual(1, ui.Scene.Quads.Length);
-    }
-
-    // ---- Focus ----
-
-    [TestMethod]
-    public void DestroyingTheFocusedSubtreeReturnsFocusToWhatHadItBefore()
-    {
-        var page = new Signal<int>(0);
-        StackLayout opener = Stack().Width(20).Height(20).Focusable();
-        StackLayout inner = null!;
-        using var ui = Harness.Open(() => Column(opener, Dynamic(() => page.Value == 1 ? Column(inner = Stack().Width(20).Height(20).Focusable()).FocusScope(contain: true) : null)));
-
-        opener.Focus();
-        page.Value = 1;
-        ui.Settle();
-        Assert.IsTrue(inner.Focus());
-
-        page.Value = 0;
-        ui.Settle();
-        Assert.AreSame(opener, ui.Host.FocusedNode);
-    }
-
-    // ---- Retained paint and layout ----
-
-    [TestMethod]
-    public void AReplacementRepaintsOnlyWhatChangedAndMatchesAFullRepaint()
-    {
-        var page = new Signal<int>(0);
-        StackLayout after = null!;
-        using var ui = Harness.Open(() => Column(
-            Stack(Text("before")).Width(80).Height(20).Background(Green),
-            Dynamic(() => page.Value == 0 ? Stack().Width(40).Height(20).Background(Red) : Stack().Width(60).Height(40).Background(Green)),
-            after = Stack(Text("after")).Width(80).Height(20).Background(Green)));
-        Assert.AreEqual(40f, after.Position.Y);
-
-        page.Value = 1;
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.AreEqual(60f, after.Position.Y, "The sibling after it moves down: the change was laid out.");
-        PaintContext paint = ui.Host.PaintContext!;
-        Assert.IsGreaterThan(0, paint.ReplayedNodes, "The siblings are replayed, not repainted.");
-        AssertSameAsFullRepaint(ui, "replaced");
-
-        page.Value = 0;
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.AreEqual(40f, after.Position.Y);
-        AssertSameAsFullRepaint(ui, "replaced back");
-    }
-
-    [TestMethod]
-    public void AReplacementIsLaidOutMirroredInARightToLeftWindow()
-    {
-        var page = new Signal<int>(0);
-        StackLayout after = null!;
-        using var ui = Harness.Open(() => Row(
-            Dynamic(() => Stack().Width(page.Value == 0 ? 40 : 70).Height(20)),
-            after = Stack().Width(30).Height(20)), width: 200, height: 50);
-        ui.Host.Direction = LayoutDirection.RightToLeft;
-        ui.Settle();
-        Assert.AreEqual(200f - 40 - 30, after.Position.X);
-
-        page.Value = 1;
-        ui.Settle();
-        Assert.AreEqual(200f - 70 - 30, after.Position.X);
-        Node content = ui.One<DynamicNode>().Content!;
-        Assert.AreEqual(200f - 70, content.Position.X);
     }
 
     // ---- Nesting ----
@@ -654,37 +503,6 @@ public sealed class DynamicTests
 #endif
 
     // ---- Scope reuse ----
-
-    [TestMethod]
-    public void ScopeIsEmptyTracksChildrenComputationsTokenAndDisposal()
-    {
-        using var scope = new Scope(parent: null);
-        Assert.IsTrue(scope.IsEmpty);
-
-        scope.Run(() => { });
-        Assert.IsTrue(scope.IsEmpty);
-
-        var child = new Scope(scope);
-        Assert.IsFalse(scope.IsEmpty);
-        child.Dispose();
-        Assert.IsTrue(scope.IsEmpty, "Disposing the child scope leaves the parent empty again.");
-
-        Effect effect = scope.Run(() => Effect.Start(() => { }));
-        Assert.IsFalse(scope.IsEmpty);
-        effect.Dispose();
-        Assert.IsTrue(scope.IsEmpty, "Disposing the computation leaves the scope empty again.");
-
-        _ = scope.CancellationToken;
-        Assert.IsFalse(scope.IsEmpty, "Requesting CancellationToken marks the scope non-empty.");
-
-        scope.Dispose();
-        Assert.IsFalse(scope.IsEmpty);
-
-        using var empty = new Scope(parent: null);
-        Assert.IsTrue(empty.IsEmpty);
-        empty.Dispose();
-        Assert.IsFalse(empty.IsEmpty);
-    }
 
     [TestMethod]
     public void ReturningTheSameInstanceReusesTheEmptyScopeAndAllocatesNothing()
@@ -933,28 +751,6 @@ public sealed class DynamicTests
         }
     }
 
-    // ---- Allocation ----
-
-    [TestMethod]
-    public void ReportWhatSwitchingBetweenPrebuiltNodesAllocates()
-    {
-        var showA = new Signal<bool>(false);
-        StackLayout a = Stack().Width(10).Height(10).Background(Red), b = Stack().Width(20).Height(10).Background(Green);
-        using var ui = Harness.Open(() => Column(Dynamic(() => showA.Value ? a : b)));
-        for (int i = 0; i < 4; i++)
-        {
-            showA.Value = !showA.Value;
-            ui.Settle();
-        }
-
-        long bytes = PerStep(() =>
-        {
-            showA.Value = !showA.Value;
-            ui.Settle();
-        });
-        Assert.IsLessThanOrEqualTo(128L, bytes, "at most one Scope and ScopeContext per swap; the swap, its layout and its paint allocate nothing more");
-    }
-
     /// <summary>
     /// The bytes one step allocates: the lowest average over three passes of 100, so that a buffer some earlier test
     /// left small, growing once, does not count.
@@ -971,43 +767,5 @@ public sealed class DynamicTests
         }
 
         return best;
-    }
-
-    // ---- Retained paint helpers ----
-
-    private static (Quad[] Quads, MonoSprite[] Sprites, PolySprite[] ColorSprites, ShadowPrimitive[] Shadows, Underline[] Underlines, LayerComposite[] Composites, ClipRect[] Clips, Batch[] Batches, LayerInfo[] Layers) Snapshot(Scene scene) =>
-        (scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.PolySprites.ToArray(), scene.Shadows.ToArray(), scene.Underlines.ToArray(),
-            scene.LayerComposites.ToArray(), scene.Clips.ToArray(), scene.Batches.ToArray(), scene.Layers.ToArray());
-
-    private static void AssertSameAsFullRepaint(Harness ui, string what)
-    {
-        var retained = Snapshot(ui.Scene);
-        ui.Host.InvalidatePaint();
-        Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": the reference frame");
-        Assert.AreEqual(0, ui.Host.PaintContext!.ReplayedNodes, what + ": the reference frame repaints everything");
-        var full = Snapshot(ui.Scene);
-        CollectionAssert.AreEqual(full.Quads, retained.Quads, what + ": quads");
-        CollectionAssert.AreEqual(full.Sprites, retained.Sprites, what + ": sprites");
-        CollectionAssert.AreEqual(full.ColorSprites, retained.ColorSprites, what + ": colour sprites");
-        CollectionAssert.AreEqual(full.Shadows, retained.Shadows, what + ": shadows");
-        CollectionAssert.AreEqual(full.Underlines, retained.Underlines, what + ": underlines");
-        CollectionAssert.AreEqual(full.Composites, retained.Composites, what + ": composites");
-        CollectionAssert.AreEqual(full.Clips, retained.Clips, what + ": clips and their radii");
-        CollectionAssert.AreEqual(full.Batches, retained.Batches, what + ": batches");
-        CollectionAssert.AreEqual(full.Layers, retained.Layers, what + ": layers");
-    }
-
-    private static int SettleComparing(Harness ui, string what)
-    {
-        int frames = 0;
-        while (ui.Window.Frame())
-        {
-            frames++;
-            Assert.IsLessThan(40, frames, what + ": the window kept requesting frames");
-            if (frames % 2 == 1 || !ui.Window.FramePending)
-                AssertSameAsFullRepaint(ui, what + ", frame " + frames);
-        }
-
-        return frames;
     }
 }

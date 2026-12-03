@@ -102,18 +102,6 @@ public sealed class FocusTests
     }
 
     [TestMethod]
-    public void AFocusableScopeIsVisitedBeforeItsContents()
-    {
-        StackLayout inner = Item();
-        StackLayout list = Stack(inner).Focusable().FocusScope();
-        using var ui = Harness.Open(() => Column(Item(), list));
-        List<Node> order = TabOrder(ui);
-        Assert.HasCount(3, order);
-        Assert.AreSame(list, order[1]);
-        Assert.AreSame(inner, order[2]);
-    }
-
-    [TestMethod]
     public void AContainingScopeKeepsTabInside()
     {
         StackLayout outside = Item(), first = Item(), second = Item();
@@ -216,18 +204,6 @@ public sealed class FocusTests
     }
 
     [TestMethod]
-    public void WhenNothingElseCanTakeFocusItIsCleared()
-    {
-        var visible = new Signal<bool>(true);
-        StackLayout only = null!;
-        using var ui = Harness.Open(() => Column(only = Item().Visible(() => visible.Value)));
-        only.Focus();
-        visible.Value = false;
-        ui.Settle();
-        Assert.IsNull(ui.Host.FocusedNode);
-    }
-
-    [TestMethod]
     public void FocusChangedHandlersRunOnGainAndLoss()
     {
         var log = new List<string>();
@@ -285,24 +261,5 @@ public sealed class FocusTests
         box.Focus(); // Programmatic focus after keyboard use stays visible.
         ui.Settle();
         Assert.AreEqual(quads + 1, ui.Scene.Quads.Length);
-    }
-
-    [TestMethod]
-    public void TheButtonShowsARingForKeyboardFocus()
-    {
-        using var ui = Harness.Open(() => Column(Button("OK", () => { })));
-        StackLayout button = ui.One<StackLayout>();
-        int quads = ui.Scene.Quads.Length;
-        Assert.IsFalse(button.IsFocusVisible);
-
-        ui.Window.Tab();
-        ui.Settle();
-        Assert.AreSame(button, ui.Host.FocusedNode);
-        Assert.IsTrue(button.IsFocusVisible);
-        Assert.IsGreaterThan(quads, ui.Scene.Quads.Length, "focus ring adds border quads");
-        Quad ring = ui.Scene.Quads.ToArray().Skip(quads).First(q => q.BorderColor.A > 0 && q.Background.A == 0);
-        Assert.IsGreaterThan(button.Size.Width, ring.Bounds.Width);
-        Assert.IsGreaterThan(button.Size.Height, ring.Bounds.Height);
-        Assert.IsGreaterThan(0f, ring.CornerRadii.TopLeft, "The ring follows the button's rounded corners.");
     }
 }

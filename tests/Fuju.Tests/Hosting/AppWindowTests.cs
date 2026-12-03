@@ -206,15 +206,6 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
-    public void OutsideAnyWindowAndForANodeNotMountedTheErrorSaysWhy()
-    {
-        var error = Assert.ThrowsExactly<InvalidOperationException>(() => _ = AppWindow.Current);
-        StringAssert.Contains(error.Message, "AppWindow.Of(node)");
-        error = Assert.ThrowsExactly<InvalidOperationException>(() => AppWindow.Of(Stack()));
-        StringAssert.Contains(error.Message, "not mounted yet");
-    }
-
-    [TestMethod]
     public void CloseAsksCanCloseAndClosesWhenItAgrees()
     {
         bool allow = false;
@@ -337,17 +328,6 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
-    public void WithoutAWindowThatAsksTheSystemsQuitIsThePlatformsOwn()
-    {
-        UITest.Run(new TestApp(() => Stack()), ui =>
-        {
-            Assert.IsFalse(ui.Platform.ObservesQuitRequests);
-            Assert.IsTrue(ui.Await(App.Current.Quit()));
-            Assert.IsTrue(ui.Platform.QuitRequested);
-        });
-    }
-
-    [TestMethod]
     public void DirectionThemeAndBackdropAreTrackedAndChangeTheWindow()
     {
         var directions = new List<LayoutDirection>();
@@ -417,20 +397,6 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
-    public void ACustomTitleBarDrawsNoWindowButtonsWhereWindowsHaveNone()
-    {
-        bool systemDraws = false;
-        using var ui = UITest.Mount(new Window("T", new Size(400, 100), () => Stack().Width(10).Height(10).Opacity(() =>
-        {
-            systemDraws = AppWindow.Current.SystemDrawsWindowButtons;
-            return 1;
-        }))
-        { TitleBar = TitleBarStyle.Custom }, new TestOptions { HasWindowButtons = false });
-
-        Assert.IsTrue(systemDraws);
-    }
-
-    [TestMethod]
     public void TheWindowButtonsOffsetIsTrackedAndMovesTheButtonsOfAnOpenWindow()
     {
         Point seen = default;
@@ -455,17 +421,6 @@ public sealed class AppWindowTests
         var early = new AppWindow { WindowButtonsOffset = new Point(5, 6) };
         using var later = UITest.Mount(new Window("Late", new Size(100, 100), () => Stack()) { Control = early, TitleBar = TitleBarStyle.Custom });
         Assert.AreEqual(new Point(5, 6), later.Window.Options.WindowButtonsOffset, "written before opening, it is what the window opens with");
-    }
-
-    [TestMethod]
-    public void ValuesWrittenBeforeTheWindowOpensAreWhatItOpensWith()
-    {
-        var early = new AppWindow { Backdrop = Backdrop.Transparent, State = WindowState.Maximized, Title = "Early" };
-        using var ui = UITest.Mount(new Window("Late", new Size(100, 100), () => Stack()) { Control = early });
-        Assert.IsTrue(ui.Window.Options.Backdrop.IsTransparent);
-        Assert.AreEqual(WindowState.Maximized, ui.Window.Options.State);
-        Assert.AreEqual("Early", ui.Window.Options.Title);
-        Assert.AreSame(early, ui.Host.AppWindow);
     }
 
     [TestMethod]

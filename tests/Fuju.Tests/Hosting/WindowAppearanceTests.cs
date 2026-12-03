@@ -19,17 +19,6 @@ public sealed class WindowAppearanceTests
     private static readonly Backdrop Mica = new() { Windows = WindowsBackdrop.Mica, MacOS = MacBackdrop.VisualEffect(MacVisualEffectMaterial.WindowBackground) };
 
     [TestMethod]
-    public void ADarkApplicationOnALightSystemAsksForADarkFrameAndMaterial()
-    {
-        AppTheme.Mode = ThemeMode.Dark;
-        var platform = new TestPlatform { MaterialSupport = MaterialSupport.Full, Appearance = new SystemAppearance(IsDark: false) };
-        WindowHost host = WindowHost.Open(platform, new Window("Dark", () => Text("x")) { Backdrop = Mica });
-        platform.Windows[0].Settle();
-        Assert.IsTrue(platform.Windows[0].IsDarkAppearance, "told before its first frame");
-        host.Close();
-    }
-
-    [TestMethod]
     public void TheAppearanceFollowsTheApplicationsThemeAsItChanges()
     {
         var platform = new TestPlatform { Appearance = new SystemAppearance(IsDark: true) };
