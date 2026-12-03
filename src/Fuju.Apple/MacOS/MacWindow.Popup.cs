@@ -273,17 +273,31 @@ internal sealed unsafe partial class MacWindow : IPlatformPopup
         return _textInputPopup is not null;
     }
 
+    /// <summary>
+    /// Where the content of the popup whose text input this window shows starts, in this window's logical coordinates, to
+    /// which the popup's text geometry is moved; zero while the window shows its own.
+    /// </summary>
+    private Point TextInputOrigin
+    {
+        get
+        {
+            if (_textInputPopup is not { } popup)
+                return default;
+            float margin = Math.Max(0, popup._popupRequest.Margin);
+            Rect content = popup._placement.Bounds;
+            return new Point(content.X - margin, content.Y - margin);
+        }
+    }
+
     private void OnPopupTextInput(MacWindow popup, in TextInputState state)
     {
         if (_closed)
             return;
         if (state.IsActive)
         {
-            float margin = Math.Max(0, popup._popupRequest.Margin);
-            Rect content = popup._placement.Bounds;
-            Rect caret = state.CaretBounds;
             _textInputPopup = popup;
-            ApplyTextInput(state with { CaretBounds = new Rect(content.X - margin + caret.X, content.Y - margin + caret.Y, caret.Width, caret.Height) });
+            Point origin = TextInputOrigin;
+            ApplyTextInput(state with { CaretBounds = state.CaretBounds.Offset(origin.X, origin.Y) });
         }
         else if (_textInputPopup == popup)
         {

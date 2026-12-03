@@ -349,12 +349,12 @@ with a key is decided by the system, as described above.
 
 Text from an input method (Chinese, Japanese, Korean, and dead keys) arrives as a composition: the text being
 composed sits in the box, underlined (each clause thin, the clause being converted thick), and is replaced by the
-accepted text when the composition ends. The system's candidate window is placed at the caret. Losing focus cancels
-a composition.
+accepted text when the composition ends. The system's candidate window is placed at the caret (on macOS, at the
+text being converted). Losing focus cancels a composition.
 
 | System | Through |
 |---|---|
-| macOS | `NSTextInputClient`, with the clauses the input method marks |
+| macOS | `NSTextInputClient`, with the clauses the input method marks. The input method reads the text around the caret, so reconversion (a Japanese or Chinese input method converting text already in the box again) and the accent menu that holding a letter opens replace text in the box; a password box gives it nothing |
 | Windows | IMM32 messages, which Windows 11's input methods (Text Services Framework services) reach through TSF's compatibility layer, with their clauses |
 | iOS | `UITextInput`. The keyboard reads the text around the caret, so its suggestions, autocorrection and automatic capitals work as in a system text field (a search box gets no capitals; addresses, numbers and passwords none of them) |
 | Android | `InputConnection`, as an `EditText` offers it: the keyboard reads the text around the caret, so its suggestions, autocorrection and automatic capitals work, with the same exceptions as on iOS, and no corrections in a search box |
@@ -363,8 +363,8 @@ a composition.
 In a document-bound text area, composed text is in the document while it is composed, and `TextChanged` reports it
 with `IsComposition` set.
 
-Reconversion of text already in the box is not available on macOS or Linux: Fuju does not give the input method
-the text around the composition.
+Reconversion of text already in the box is not available on Windows or Linux: Fuju does not give the input method
+the text around the composition there.
 
 ## Buttons inside a field
 

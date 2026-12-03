@@ -7,8 +7,8 @@ using static Fuju.UI;
 namespace Fuju.Apple.Tests.MacOS;
 
 /// <summary>
-/// A text field on the real view: AppKit system key bindings, unhandled command routing, and marked-text clauses
-/// scripted through <c>NSTextInputClient</c>.
+/// A text field on the real view: AppKit system key bindings, unhandled command routing, and marked-text clauses and
+/// the input method's view of the text scripted through <c>NSTextInputClient</c>.
 /// </summary>
 [TestClass]
 public sealed unsafe class TextFieldInputTests
@@ -205,6 +205,98 @@ public sealed unsafe class TextFieldInputTests
         Assert.AreEqual("0+2! 2+2", clauses);
     }
 
+    [TestMethod]
+    public void TheInputMethodsDocumentIsTheFieldsTextAndItsRangesReplaceText()
+    {
+        string read = "", accented = "", reconverting = "", cancelled = "", reconverted = "", undone = "", secret = "";
+        NSRange readRange = default, selected = default, marked = default;
+        nuint under = 0;
+        double secondLeft = 0, firstLeft = 0;
+        ApplePlatform platform = new();
+        MainThread.Invoke(() =>
+        {
+            platform.Run(() =>
+            {
+                TextEditorNode field = null!, password = null!;
+                WindowHost host = WindowHost.Open(platform, new Window("Fuju text field test", new Size(240, 80),
+                    () => Column(field = TextField(""), password = PasswordBox(""))));
+                try
+                {
+                    Assert.IsTrue(field.Focus());
+                    nint view = ((MacWindow)host.Window).NativeView;
+                    InsertText(view, "cafe");
+                    read = Substring(view, new NSRange(1, 10), out readRange);
+                    selected = Range(view, "selectedRange"u8);
+
+                    // The accent menu: the letter before the caret is replaced by the one chosen.
+                    InsertText(view, "é", new NSRange(3, 1));
+                    accented = field.Text;
+
+                    // Where the characters are shown, and which is under a point (in a box laid out by a frame).
+                    host.OnFrame(TimeSpan.Zero);
+                    CGRect first = FirstRect(view, new NSRange(0, 1)), second = FirstRect(view, new NSRange(1, 1));
+                    (firstLeft, secondLeft) = (first.Origin.X, second.Origin.X);
+                    var index = (delegate* unmanaged<nint, nint, CGPoint, nuint>)LibSystem.Symbol("objc_msgSend"u8);
+                    under = index(view, ObjC.Sel("characterIndexForPoint:"u8),
+                        new CGPoint(second.Origin.X + (second.Size.Width / 2), second.Origin.Y + (second.Size.Height / 2)));
+
+                    // Reconversion: committed text becomes marked text in its place; cancelled, it is back as it was.
+                    SetMarkedText(view, "カフェ", new NSRange(3, 0), new NSRange(0, 4));
+                    reconverting = field.Text;
+                    marked = Range(view, "markedRange"u8);
+                    SetMarkedText(view, "", new NSRange(0, 0));
+                    cancelled = field.Text;
+                    SetMarkedText(view, "カフェ", new NSRange(3, 0), new NSRange(0, 4));
+                    InsertText(view, "カフェ");
+                    reconverted = field.Text;
+                    Msg.Void(view, ObjC.Sel("undo:"u8), 0); // As the Edit menu sends it.
+                    undone = field.Text;
+
+                    Assert.IsTrue(password.Focus());
+                    InsertText(view, "pw");
+                    secret = Substring(view, new NSRange(0, 2), out _);
+                }
+                finally
+                {
+                    host.Close();
+                    platform.Quit();
+                }
+            });
+        }, TestTimeout);
+        platform.Dispose();
+        Assert.AreEqual(("afe", 1u, 3u), (read, readRange.Location, readRange.Length), "a range past the end is cut to it");
+        Assert.AreEqual((4u, 0u), (selected.Location, selected.Length));
+        Assert.AreEqual("café", accented);
+        Assert.IsGreaterThan(firstLeft, secondLeft, "each range has its own place");
+        Assert.AreEqual(1u, under);
+        Assert.AreEqual(("カフェ", 0u, 3u), (reconverting, marked.Location, marked.Length));
+        Assert.AreEqual("café", cancelled);
+        Assert.AreEqual("カフェ", reconverted);
+        Assert.AreEqual("café", undone, "the reconversion is one undo step");
+        Assert.AreEqual("", secret, "a password's text is not given");
+    }
+
+    private static string Substring(nint view, NSRange range, out NSRange actual)
+    {
+        NSRange result = default;
+        var send = (delegate* unmanaged<nint, nint, NSRange, NSRange*, nint>)LibSystem.Symbol("objc_msgSend"u8);
+        nint attributed = send(view, ObjC.Sel("attributedSubstringForProposedRange:actualRange:"u8), range, &result);
+        actual = result;
+        return attributed == 0 ? "" : Foundation.ToManaged(Msg.Id(attributed, ObjC.Sel("string"u8))) ?? "";
+    }
+
+    private static NSRange Range(nint view, ReadOnlySpan<byte> selector)
+    {
+        var send = (delegate* unmanaged<nint, nint, NSRange>)LibSystem.Symbol("objc_msgSend"u8);
+        return send(view, ObjC.Sel(selector));
+    }
+
+    private static CGRect FirstRect(nint view, NSRange range)
+    {
+        var send = (delegate* unmanaged<nint, nint, NSRange, NSRange*, CGRect>)LibSystem.Symbol("objc_msgSend"u8);
+        return send(view, ObjC.Sel("firstRectForCharacterRange:actualRange:"u8), range, null);
+    }
+
     private static void AddAttribute(nint attributed, string name, nint value, NSRange range)
     {
         nint key = Foundation.NewString(name);
@@ -214,19 +306,19 @@ public sealed unsafe class TextFieldInputTests
         ObjC.Release(key);
     }
 
-    private static void SetMarkedText(nint view, string text, NSRange selection)
+    private static void SetMarkedText(nint view, string text, NSRange selection, NSRange? replacement = null)
     {
         nint value = Foundation.NewString(text);
         var send = (delegate* unmanaged<nint, nint, nint, NSRange, NSRange, void>)LibSystem.Symbol("objc_msgSend"u8);
-        send(view, ObjC.Sel("setMarkedText:selectedRange:replacementRange:"u8), value, selection, new NSRange(NSRange.NotFound, 0));
+        send(view, ObjC.Sel("setMarkedText:selectedRange:replacementRange:"u8), value, selection, replacement ?? new NSRange(NSRange.NotFound, 0));
         ObjC.Release(value);
     }
 
-    private static void InsertText(nint view, string text)
+    private static void InsertText(nint view, string text, NSRange? replacement = null)
     {
         nint value = Foundation.NewString(text);
         var send = (delegate* unmanaged<nint, nint, nint, NSRange, void>)LibSystem.Symbol("objc_msgSend"u8);
-        send(view, ObjC.Sel("insertText:replacementRange:"u8), value, new NSRange(NSRange.NotFound, 0));
+        send(view, ObjC.Sel("insertText:replacementRange:"u8), value, replacement ?? new NSRange(NSRange.NotFound, 0));
         ObjC.Release(value);
     }
 }

@@ -269,6 +269,8 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSString", str, "getCharacters:range:", "v@:^S" + Range);
         Check(f, "NSObject", ObjC.Class("NSObject"u8), "isKindOfClass:", "B@:#");
         Check(f, "NSAttributedString", ObjC.Class("NSAttributedString"u8), "string", "@@:");
+        nint allocated = Msg.Id(ObjC.Class("NSAttributedString"u8), ObjC.Sel("alloc"u8)); // A class cluster: the concrete class has it.
+        Check(f, "NSAttributedString", ObjC.object_getClass(allocated), "initWithString:", "@@:@");
         Check(f, "NSArray", ObjC.Class("NSArray"u8), "array", "@@:", classMethod: true);
 
         Check(f, "NSView", view, "inputContext", "@@:");
@@ -281,6 +283,7 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSWindow", window, "makeFirstResponder:", "B@:@");
         Check(f, "NSWindow", window, "isKeyWindow", "B@:");
         Check(f, "NSWindow", window, "convertRectToScreen:", Rect + "@:" + Rect);
+        Check(f, "NSWindow", window, "convertRectFromScreen:", Rect + "@:" + Rect);
         Check(f, "NSWindow", window, "mouseLocationOutsideOfEventStream", PointType + "@:");
         Check(f, "NSApplication", ObjC.Class("NSApplication"u8), "isActive", "B@:");
 

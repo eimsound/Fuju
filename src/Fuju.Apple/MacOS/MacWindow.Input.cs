@@ -21,9 +21,13 @@ namespace Fuju.Apple.MacOS;
 /// item's standard action (<c>copy:</c>, <c>paste:</c>, <c>undo:</c>...) reaches the text box through the view.
 /// </para>
 /// <para>
-/// The text input client presents a document that consists of the marked text alone: the input method
-/// sees the composition and the caret rectangle the core reported, but not the surrounding text, so
-/// reconversion of already committed text is not available.
+/// The text input client's document is the text box's text (<see cref="TextInputContent"/>), its offsets the core's
+/// UTF-16 ones, read when the input method asks (<c>attributedSubstringForProposedRange:actualRange:</c>), with the
+/// marked text in it where the composition is. So the input method sees the selection and the text around the caret,
+/// finds where any range is shown and which character is under a point, and replaces ranges: the accent menu's
+/// choice replaces the letter before the caret, and reconversion turns committed text back into a composition in its
+/// place. A text box that keeps its text to itself (a password box) shows the input method its marked text alone and
+/// the caret rectangle.
 /// </para>
 /// <para>
 /// <b>Focus</b> is the window being key in the active application; it is re-read when the window
@@ -43,6 +47,7 @@ internal sealed unsafe partial class MacWindow
     private char[] _marked = new char[32];
     private int _markedLength;
     private NSRange _markedSelection;
+    private int _inputMethodCalls;
 
     /// <inheritdoc />
     public bool IsFocused => _focused;
@@ -110,6 +115,23 @@ internal sealed unsafe partial class MacWindow
             _events.OnKey(keyEvent with { Kind = KeyEventKind.Up });
     }
 
+    /// <summary>
+    /// A click on the marked text goes to the input method first, as a text view's does: it may move among the clauses
+    /// (<c>characterIndexForPoint:</c>). A click it does not take, and any click elsewhere, goes on to the core.
+    /// </summary>
+    private bool InputMethodTakesClick(nint ev, Point inView)
+    {
+        if (!ShowsText || _markedLength == 0)
+            return false;
+        NSRange marked = MarkedRange;
+        Point origin = TextInputOrigin;
+        int index = _events.HitTestText(new Point(inView.X - origin.X, inView.Y - origin.Y));
+        if (marked.Location == NSRange.NotFound || index < 0 || (nuint)index < marked.Location || (nuint)index >= marked.Location + marked.Length)
+            return false;
+        nint context = Msg.Id(_view, AppKit.Sel.InputContext);
+        return context != 0 && (Msg.Bool(context, AppKit.Sel.HandleEvent, ev) != 0 || _closed);
+    }
+
     private void SendToInputContext(nint ev)
     {
         nint context = Msg.Id(_view, AppKit.Sel.InputContext);
@@ -117,14 +139,34 @@ internal sealed unsafe partial class MacWindow
             Msg.Bool(context, AppKit.Sel.HandleEvent, ev);
     }
 
-    // ---- NSTextInputClient ----
+    // ---- NSTextInputClient: the document is the text box's text (or, without it, the marked text) ----
 
-    /// <summary><c>insertText:replacementRange:</c>: committed text.</summary>
-    internal void InsertText(nint text)
+    /// <summary>
+    /// Whether the input method sees the text box's text: its document is then the whole text, offsets the core's UTF-16
+    /// ones. Otherwise (a password box) the document is the marked text alone.
+    /// </summary>
+    private bool ShowsText => _textInput.IsActive && _textInput.Content.IsAvailable;
+
+    /// <summary>The length of the input method's document.</summary>
+    private int DocumentLength => ShowsText ? _textInput.Content.Length : _markedLength;
+
+    /// <summary><c>insertText:replacementRange:</c>: committed text, in place of a range when one is given.</summary>
+    internal void InsertText(nint text, NSRange replacement)
     {
         if (_closed)
             return;
+        using InputMethodCall call = new(this);
         int length = Foundation.ReadCharacters(text, ref _text);
+        if (ShowsText && replacement.Location != NSRange.NotFound && !IsMarkedRange(replacement))
+        {
+            // The accent menu's choice for the letter before the caret, a reconverted or corrected word.
+            CommitMarkedText();
+            (int start, int end) = Clamp(replacement);
+            if (!_closed)
+                _events.OnTextReplace(start, end - start, _text.AsSpan(0, length));
+            return;
+        }
+
         bool composing = _markedLength > 0;
         _markedLength = 0;
         if (length > 0)
@@ -133,11 +175,32 @@ internal sealed unsafe partial class MacWindow
             _events.OnCompositionEnd();
     }
 
-    /// <summary><c>setMarkedText:selectedRange:replacementRange:</c>: the composition changed.</summary>
-    internal void SetMarkedText(nint text, NSRange selection)
+    /// <summary>
+    /// <c>setMarkedText:selectedRange:replacementRange:</c>: the composition changed. With a range in the text, the
+    /// composition takes that range's place (reconversion: the input method converts committed text again).
+    /// </summary>
+    internal void SetMarkedText(nint text, NSRange selection, NSRange replacement)
     {
         if (_closed)
             return;
+        using InputMethodCall call = new(this);
+        if (ShowsText && replacement.Location != NSRange.NotFound && !IsMarkedRange(replacement))
+        {
+            CommitMarkedText();
+            (int start, int end) = Clamp(replacement);
+            if (_closed)
+                return;
+            if (Foundation.ReadCharacters(text, ref _marked) == 0)
+            {
+                _events.OnTextReplace(start, end - start, default);
+                return;
+            }
+
+            _events.OnTextSelect(start, end); // The composition starts in place of the selection, which it restores if cancelled.
+            if (_closed)
+                return;
+        }
+
         bool composing = _markedLength > 0;
         int length = Foundation.ReadCharacters(text, ref _marked);
         _markedLength = length;
@@ -148,19 +211,28 @@ internal sealed unsafe partial class MacWindow
             return;
         }
 
-        int start = (int)Math.Min(selection.Location, (nuint)length);
-        int selected = (int)Math.Min(selection.Length, (nuint)(length - start));
-        _markedSelection = new NSRange((nuint)start, (nuint)selected);
+        int first = (int)Math.Min(selection.Location, (nuint)length);
+        int selected = (int)Math.Min(selection.Length, (nuint)(length - first));
+        _markedSelection = new NSRange((nuint)first, (nuint)selected);
         if (!composing)
             _events.OnCompositionStart();
         if (!_closed)
-            _events.OnCompositionUpdate(_marked.AsSpan(0, length), start, selected, ReadClauses(text, length));
+            _events.OnCompositionUpdate(_marked.AsSpan(0, length), first, selected, ReadClauses(text, length));
     }
 
     /// <summary><c>unmarkText</c>: the input method accepts the composition as it stands.</summary>
     internal void UnmarkText()
     {
         if (_closed || _markedLength == 0)
+            return;
+        using InputMethodCall call = new(this);
+        CommitMarkedText();
+    }
+
+    /// <summary>The marked text, as it stands, becomes text.</summary>
+    private void CommitMarkedText()
+    {
+        if (_markedLength == 0)
             return;
         int length = _markedLength;
         _markedLength = 0;
@@ -169,21 +241,125 @@ internal sealed unsafe partial class MacWindow
             _events.OnCompositionEnd();
     }
 
-    /// <summary><c>selectedRange</c>, in the document of the marked text alone.</summary>
-    internal NSRange SelectedRange => _markedLength > 0 ? _markedSelection : new NSRange(0, 0);
+    /// <summary><c>selectedRange</c>: inside marked text, the input method's own selection there.</summary>
+    internal NSRange SelectedRange
+    {
+        get
+        {
+            if (!ShowsText)
+                return _markedLength > 0 ? _markedSelection : new NSRange(0, 0);
+            TextInputContent content = _textInput.Content;
+            if (_markedLength > 0 && content.CompositionLength > 0)
+            {
+                nuint first = Math.Min(_markedSelection.Location, (nuint)content.CompositionLength);
+                nuint length = Math.Min(_markedSelection.Length, (nuint)content.CompositionLength - first);
+                return new NSRange((nuint)content.CompositionStart + first, length);
+            }
+
+            return new NSRange((nuint)content.SelectionStart, (nuint)(content.SelectionEnd - content.SelectionStart));
+        }
+    }
 
     /// <summary><c>markedRange</c>.</summary>
-    internal NSRange MarkedRange => _markedLength > 0 ? new NSRange(0, (nuint)_markedLength) : new NSRange(NSRange.NotFound, 0);
+    internal NSRange MarkedRange
+    {
+        get
+        {
+            if (_markedLength == 0)
+                return new NSRange(NSRange.NotFound, 0);
+            if (!ShowsText)
+                return new NSRange(0, (nuint)_markedLength);
+            TextInputContent content = _textInput.Content;
+            return content.CompositionLength > 0
+                ? new NSRange((nuint)content.CompositionStart, (nuint)content.CompositionLength)
+                : new NSRange(NSRange.NotFound, 0);
+        }
+    }
 
-    /// <summary><c>firstRectForCharacterRange:actualRange:</c>: the caret, in screen coordinates.</summary>
-    internal CGRect FirstRect()
+    /// <summary>
+    /// <c>attributedSubstringForProposedRange:actualRange:</c>: the characters of a range of the document, as a plain
+    /// attributed string (autoreleased), or nil for a range that starts past its end.
+    /// </summary>
+    internal nint AttributedSubstring(NSRange range, NSRange* actualRange)
+    {
+        if (_closed || range.Location == NSRange.NotFound || range.Location > (nuint)DocumentLength)
+            return 0;
+        (int start, int end) = Clamp(range);
+        string text = ShowsText ? _events.ReadText(start, end - start) : new string(_marked, start, end - start);
+        if (actualRange != null)
+            *actualRange = new NSRange((nuint)start, (nuint)text.Length);
+        nint characters = Foundation.NewString(text);
+        nint attributed = Msg.Id(Msg.Id(ObjC.Class("NSAttributedString"u8), Foundation.Sel.Alloc), AppKit.Sel.InitWithString, characters);
+        ObjC.Release(characters);
+        return Msg.Id(attributed, AppKit.Sel.Autorelease);
+    }
+
+    /// <summary>
+    /// <c>firstRectForCharacterRange:actualRange:</c>, in screen coordinates: where the range's first line is shown, for
+    /// the candidate window and the accent menu. Without the text it is the caret.
+    /// </summary>
+    internal CGRect FirstRect(NSRange range, NSRange* actualRange)
     {
         if (_closed)
             return default;
-        Rect caret = _textInput.CaretBounds;
-        CGRect inView = new(caret.X, caret.Y, Math.Max(caret.Width, 1), caret.Height);
+        Rect bounds = default;
+        if (ShowsText && range.Location != NSRange.NotFound)
+        {
+            (int start, int end) = Clamp(range);
+            range = new NSRange((nuint)start, (nuint)(end - start));
+            bounds = _events.ReadTextBounds(start, end - start);
+            Point origin = TextInputOrigin;
+            bounds = bounds.Offset(origin.X, origin.Y);
+        }
+
+        if (actualRange != null)
+            *actualRange = range;
+        if (bounds.Height <= 0)
+            bounds = _textInput.CaretBounds;
+        CGRect inView = new(bounds.X, bounds.Y, Math.Max(bounds.Width, 1), bounds.Height);
         CGRect inWindow = Msg.Rect(_view, AppKit.Sel.ConvertRectToView, inView, 0);
         return Msg.Rect(_window, AppKit.Sel.ConvertRectToScreen, inWindow);
+    }
+
+    /// <summary><c>characterIndexForPoint:</c>: the character under a point on the screen, or none.</summary>
+    internal nuint CharacterIndex(CGPoint point)
+    {
+        if (_closed || !ShowsText)
+            return NSRange.NotFound;
+        CGRect inWindow = Msg.Rect(_window, AppKit.Sel.ConvertRectFromScreen, new CGRect(point.X, point.Y, 0, 0));
+        CGPoint inView = Msg.Point(_view, AppKit.Sel.ConvertPointFromView, inWindow.Origin, 0);
+        Point origin = TextInputOrigin;
+        int index = _events.HitTestText(new Point((float)inView.X - origin.X, (float)inView.Y - origin.Y));
+        return index < 0 ? NSRange.NotFound : (nuint)index;
+    }
+
+    /// <summary>Whether a range is the marked text's: replacing it is the composition's own business.</summary>
+    private bool IsMarkedRange(NSRange range)
+    {
+        NSRange marked = MarkedRange;
+        return _markedLength > 0 && range.Location == marked.Location && range.Length == marked.Length;
+    }
+
+    /// <summary>A range of the document, clamped to it.</summary>
+    private (int Start, int End) Clamp(NSRange range)
+    {
+        int length = DocumentLength;
+        int start = (int)Math.Min(range.Location, (nuint)length);
+        return (start, (int)Math.Min(range.Length, (nuint)(length - start)) + start);
+    }
+
+    /// <summary>Marks a call from the input method: what the core reports during it is the input method's own doing.</summary>
+    private readonly ref struct InputMethodCall
+    {
+        private readonly MacWindow _window;
+
+        public InputMethodCall(MacWindow window)
+        {
+            _window = window;
+            window._inputMethodCalls++;
+        }
+
+        public void Dispose() => _window._inputMethodCalls--;
     }
 
     /// <inheritdoc />
@@ -194,17 +370,23 @@ internal sealed unsafe partial class MacWindow
         ApplyTextInput(state);
     }
 
-    /// <summary>Applies a text-input state: this window's own, or that of the popup whose keyboard input it receives.</summary>
+    /// <summary>
+    /// Applies a text-input state: this window's own, or that of the popup whose keyboard input it receives. What the
+    /// input method did not do itself it is told: a composition the core ended (focus moved to another text box) is
+    /// discarded, and any change of the text, the selection or the caret's place invalidates the character coordinates,
+    /// so that it reads them again.
+    /// </summary>
     private void ApplyTextInput(in TextInputState state)
     {
         if (_closed)
             return;
-        bool wasActive = _textInput.IsActive;
+        TextInputState previous = _textInput;
         _textInput = state;
         nint context = Msg.Id(_view, AppKit.Sel.InputContext);
         if (context == 0)
             return;
-        if (wasActive && !state.IsActive && _markedLength > 0)
+        bool ended = !state.IsActive || (state.Content.IsAvailable ? state.Content.CompositionLength == 0 : previous.Content.IsAvailable);
+        if (_markedLength > 0 && _inputMethodCalls == 0 && previous.IsActive && ended)
         {
             // The core has already ended the composition on its side.
             _markedLength = 0;

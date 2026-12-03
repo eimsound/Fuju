@@ -638,7 +638,7 @@ internal static unsafe class MacClasses
     {
         try
         {
-            WindowOfView(self)?.InsertText(text);
+            WindowOfView(self)?.InsertText(text, replacementRange);
         }
         catch (Exception e)
         {
@@ -701,7 +701,7 @@ internal static unsafe class MacClasses
     {
         try
         {
-            WindowOfView(self)?.SetMarkedText(text, selectedRange);
+            WindowOfView(self)?.SetMarkedText(text, selectedRange, replacementRange);
         }
         catch (Exception e)
         {
@@ -764,9 +764,19 @@ internal static unsafe class MacClasses
         }
     }
 
-    /// <summary>The surrounding text is the core's, which the client does not have: nil.</summary>
     [UnmanagedCallersOnly]
-    private static nint AttributedSubstring(nint self, nint cmd, NSRange range, NSRange* actualRange) => 0;
+    private static nint AttributedSubstring(nint self, nint cmd, NSRange range, NSRange* actualRange)
+    {
+        try
+        {
+            return WindowOfView(self)?.AttributedSubstring(range, actualRange) ?? 0;
+        }
+        catch (Exception e)
+        {
+            CallbackErrors.Report(e);
+            return 0;
+        }
+    }
 
     [UnmanagedCallersOnly]
     private static nint ValidAttributesForMarkedText(nint self, nint cmd)
@@ -787,9 +797,7 @@ internal static unsafe class MacClasses
     {
         try
         {
-            if (actualRange != null)
-                *actualRange = range;
-            return WindowOfView(self)?.FirstRect() ?? default;
+            return WindowOfView(self)?.FirstRect(range, actualRange) ?? default;
         }
         catch (Exception e)
         {
@@ -799,7 +807,18 @@ internal static unsafe class MacClasses
     }
 
     [UnmanagedCallersOnly]
-    private static nuint CharacterIndexForPoint(nint self, nint cmd, CGPoint point) => NSRange.NotFound;
+    private static nuint CharacterIndexForPoint(nint self, nint cmd, CGPoint point)
+    {
+        try
+        {
+            return WindowOfView(self)?.CharacterIndex(point) ?? NSRange.NotFound;
+        }
+        catch (Exception e)
+        {
+            CallbackErrors.Report(e);
+            return NSRange.NotFound;
+        }
+    }
 
     private static void OtherButton(nint self, nint ev, PointerEventKind kind)
     {

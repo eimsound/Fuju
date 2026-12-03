@@ -100,6 +100,7 @@ internal static class AppKit
         internal static readonly nint InvalidateCharacterCoordinates = ObjC.Sel("invalidateCharacterCoordinates"u8);
         internal static readonly nint MakeFirstResponder = ObjC.Sel("makeFirstResponder:"u8);
         internal static readonly nint Array = ObjC.Sel("array"u8);
+        internal static readonly nint InitWithString = ObjC.Sel("initWithString:"u8);
 
         // Mouse and scroll: NSEvent
         internal static readonly nint ClickCount = ObjC.Sel("clickCount"u8);
@@ -114,6 +115,7 @@ internal static class AppKit
         internal static readonly nint IsActive = ObjC.Sel("isActive"u8);
         internal static readonly nint ConvertRectToView = ObjC.Sel("convertRect:toView:"u8);
         internal static readonly nint ConvertRectToScreen = ObjC.Sel("convertRectToScreen:"u8);
+        internal static readonly nint ConvertRectFromScreen = ObjC.Sel("convertRectFromScreen:"u8);
         internal static readonly nint MouseLocationOutsideOfEventStream = ObjC.Sel("mouseLocationOutsideOfEventStream"u8);
 
         // NSCursor

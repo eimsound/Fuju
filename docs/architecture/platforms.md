@@ -289,11 +289,20 @@ part, so one source states them all without conditional compilation.
   every text, composition, command, replacement or selection callback the core calls `SetTextInput` again before it
   returns, so the input method reads the state its edit left; a platform tells the input method only of changes it did
   not make itself. A password box gives no content (`IsAvailable` false) and reads as empty; the platform then turns off
-  whatever would act on text it cannot see. iOS (`UITextInput`: the document is the core's text, `replaceRange:` and
-  `selectedTextRange` write through) and Android (`InputConnection`: reads bounded to 2048 characters, Android's
-  `MEMORY_EFFICIENT_TEXT_LENGTH`, `setComposingRegion`, `replaceText`, `takeSnapshot`, extracted text,
-  `updateSelection`, and the initial selection and surrounding text in `EditorInfo`) read it; macOS, Windows and Linux
-  do not yet (reconversion, `NSTextInputClient`'s attributed substrings, Wayland's surrounding text).
+  whatever would act on text it cannot see. `IWindowEvents.ReadTextBounds(start, length)` gives where a range is shown
+  (its first line, in window coordinates; the caret for a password box) and `HitTestText(point)` the character under a
+  point (-1 for none), for an input method that places its windows beside the text it works on. iOS (`UITextInput`:
+  the document is the core's text, `replaceRange:` and `selectedTextRange` write through; every range's rectangle is
+  the caret's), Android (`InputConnection`: reads bounded to 2048 characters, Android's `MEMORY_EFFICIENT_TEXT_LENGTH`,
+  `setComposingRegion`, `replaceText`, `takeSnapshot`, extracted text, `updateSelection`, and the initial selection and
+  surrounding text in `EditorInfo`) and macOS (`NSTextInputClient`: the document is the core's text with the marked
+  text in it; `attributedSubstringForProposedRange:actualRange:`, `selectedRange`, `markedRange`,
+  `firstRectForCharacterRange:actualRange:` and `characterIndexForPoint:` read it; `insertText:replacementRange:` and
+  `setMarkedText:selectedRange:replacementRange:` with a range replace it, so the accent menu replaces the letter
+  before the caret and reconversion turns committed text back into marked text in its place; a click on the marked
+  text goes to the input context first; `invalidateCharacterCoordinates` after every change, and
+  `discardMarkedText` when the core ended the composition) read it; Windows and Linux do not yet (reconversion,
+  Wayland's surrounding text).
 - **The edit menu.** A platform whose system draws the text edit menu implements `IPlatformEditMenu`
   (`src/Fuju/Platform/EditMenu.cs`); the text's edit bar then shows it instead of drawing its own, with the same
   commands from an `IEditMenuSource`. iOS shows `UIEditMenuInteraction` with the system's own Cut, Copy, Paste and
@@ -491,7 +500,7 @@ Members added after the first platform have default implementations, so a platfo
 | `IPlatformSettingsStore` (optional interface) | not implemented: settings are kept for the run only | none |
 | `IPlatformNotifications` (optional interface) | not implemented: `SystemNotification.IsSupported` is false | the web |
 | `IPlatformEditMenu` (optional interface) | not implemented (the core draws the edit bar) | all but iOS |
-| `TextInputState.Content` (read by the platform) | not read: the input method sees no text | macOS, Windows, Linux |
+| `TextInputState.Content` (read by the platform) | not read: the input method sees no text | Windows, Linux |
 | `IPlatformOpenRequests` (optional interface) | not implemented: the application is never asked to open files | the web |
 
 ### Constraints the contracts must not deepen

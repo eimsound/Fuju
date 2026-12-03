@@ -314,6 +314,8 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         CGPoint inView = Msg.Point(_view, AppKit.Sel.ConvertPointFromView, inWindow, 0);
         if (_frame is not null && kind is PointerEventKind.Down or PointerEventKind.Up && _frame.Handle(ev, kind, button, new Point((float)inView.X, (float)inView.Y)))
             return;
+        if (kind is PointerEventKind.Down or PointerEventKind.Up && button == PointerButton.Primary && InputMethodTakesClick(ev, new Point((float)inView.X, (float)inView.Y)))
+            return;
         PointerEvent pointerEvent = new(kind, new Point((float)inView.X, (float)inView.Y), button)
         {
             // clickCount is only defined for button events; asking an exit event for it raises.

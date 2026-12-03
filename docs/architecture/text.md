@@ -468,7 +468,8 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
 
 - Marked text replaces the selection, sits in the document outside the undo history, and is committed as one undo
   step; cancelling restores the selection; losing focus cancels it. The candidate window is anchored at the caret
-  through the reported caret bounds.
+  through the reported caret bounds, or, where the platform asks for it (macOS), at the range the input method works
+  on.
 - **Clauses.** `OnCompositionUpdate` has an overload carrying `ReadOnlySpan<CompositionClause>`; each clause is
   underlined thin and the target clause thick, with a gap between clauses. macOS reads them from the marked text's
   attributes (`MacWindow.Clauses.cs`), Windows from `GCS_COMPCLAUSE` and `GCS_COMPATTR` (`InputMethodContext.cs`).
@@ -478,11 +479,14 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
   reports its length, selection, composition and the document's version as `ITextInputTarget.Content`, reads ranges
   for the input method and applies its replacements and selection moves: a replacement commits the composition as it
   stands, is one undo step, puts the caret after the new text when the selection was inside the range and otherwise
-  moves each end of the selection with the text. A password box reports nothing and reads as empty. iOS and Android
-  give it to the keyboard, whose suggestions, autocorrection and automatic capitals therefore work as in a system text
-  field, per purpose (free text gets all three; a search box gets no capitals, and on Android no corrections;
-  addresses and numbers none); iOS's inline predictions stay off. macOS, Windows and Linux do not read it yet, so
-  reconversion is not offered.
+  moves each end of the selection with the text. It also gives where a range is shown (the part on its first line,
+  `ITextInputTarget.TextBounds`) and which character is under a point (`HitTestText`, -1 past a line's end). A
+  password box reports nothing, reads as empty, shows only its caret and has no character under any point. iOS and
+  Android give it to the keyboard, whose suggestions, autocorrection and automatic capitals therefore work as in a
+  system text field, per purpose (free text gets all three; a search box gets no capitals, and on Android no
+  corrections; addresses and numbers none); iOS's inline predictions stay off. macOS gives it to the input method
+  through `NSTextInputClient`, so reconversion and the accent menu replace text in the box. Windows and Linux do not
+  read it yet, so reconversion is not offered there.
 
 ## Unicode algorithms
 
