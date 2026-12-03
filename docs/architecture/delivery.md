@@ -197,8 +197,9 @@ target reads `$(PublishDir)`, writes under `$(FujuPackageDir)` and adds the arte
 - **The bundle.** `<FujuAppName>.app` holds `Contents/MacOS/<executable>`, `Contents/PkgInfo`, an `.icns` (a PNG icon is
   resized to every size of an icon set with `sips` and converted with `iconutil`) and a generated `Info.plist`, checked
   with `plutil -lint`. The plist has the bundle id, name, version, `LSMinimumSystemVersion` (from `AppleMinOSVersion`,
-  else 27.0), `NSHighResolutionCapable`, `NSSupportsAutomaticGraphicsSwitching` and `NSPrincipalClass`, plus the entries
-  of `FujuInfoPlist`.
+  else 27.0), `NSHighResolutionCapable`, `NSSupportsAutomaticGraphicsSwitching` and `NSPrincipalClass`, the
+  `CFBundleDocumentTypes` of the project's `FujuDocumentType` items (written by the core's task
+  `FujuAppleDocumentTypes`, `src/Fuju/build/Fuju.DocumentTypes.cs`), plus the entries of `FujuInfoPlist`.
 - **The name at run time.** `Fuju.Apple.targets` compiles `FujuAppName`, where the project sets it, into the
   executable as the runtime configuration option `Fuju.Apple.AppName`. The application menu's Quit item names the
   bundle's `CFBundleDisplayName` (else `CFBundleName`) when the program runs from an `.app`, else that option, else the
@@ -241,7 +242,8 @@ executable is published, using `tar`, `od` and `sh`.
 - **`<id>`** is the executable's name. It is also the Wayland `app_id` and the X11 `WM_CLASS` that the platform gives
   its windows, so the entry's `StartupWMClass` matches the windows to the entry and its icon.
 - **The desktop entry** has `Name`, `Exec` (the executable without a directory, so the tree can be unpacked anywhere),
-  `Icon`, `Categories` (`FujuLinuxCategories`, default `Utility;`) and the extra lines of `FujuDesktopEntry`. It is
+  `Icon`, `Categories` (`FujuLinuxCategories`, default `Utility;`), `MimeType` from the `FujuDocumentType` items'
+  `MediaTypes` (with `%F` after the executable in `Exec`) and the extra lines of `FujuDesktopEntry`. It is
   checked with `desktop-file-validate` where that tool is installed. An executable name containing `"`, `$`, `%`, `\`
   or `` ` `` is refused, because `Exec` cannot hold it.
 - **The icon** (`Fuju.Linux.Icon.sh`) is not resized, because Linux has no image tool that every system carries.
@@ -259,9 +261,17 @@ the declarations every Fuju application needs.
   `FujuSceneDelegate` runs, iPhone and iPad, every orientation and a launch screen. A PNG `FujuIcon` becomes the app
   icon of a generated asset catalog (`AppIcon`, one 1024 × 1024 image the system scales), unless the project sets
   `AppIcon` itself.
+  The `FujuDocumentType` items become a partial app manifest (target `FujuIosDocumentTypes`, through
+  `CollectAppManifestsDependsOn`): `CFBundleDocumentTypes`, `UTImportedTypeDeclarations` for kinds given only by
+  extensions, and `LSSupportsOpeningDocumentsInPlace`.
 - **Android** (`src/Fuju.Android/build/Fuju.Android.targets`). A PNG `FujuIcon` becomes the mipmap `fuju_icon` for the
   densest screens, which Android scales for the others, and `Fuju.Android.Icon.xml` makes it the application's icon in
   the manifest.
+  The `FujuDocumentType` items' `MediaTypes` reach the entry-point generator as the property `_FujuDocumentMediaTypes`
+  (target `_FujuAndroidDocumentTypes`, comma-separated because `;` starts a comment in the editorconfig the compiler
+  reads). The generated activity then has `LaunchMode = SingleTask`, so that a file opened while the application runs
+  comes to the running activity, and per media type one intent filter for `VIEW` and one for `SEND` and
+  `SEND_MULTIPLE`.
 
 ## Release optimisation
 

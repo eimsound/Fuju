@@ -1,8 +1,8 @@
 # Platforms
 
 This file covers the boundary between the core and the operating systems: the platform contract in
-`src/Fuju/Platform/` (windows, frames, input, popups, materials, file pickers, drag and drop, the clipboard, the system
-appearance, accessibility adapters), the three desktop bindings that implement it (`Fuju.Apple`, `Fuju.Windows`,
+`src/Fuju/Platform/` (windows, frames, input, popups, materials, file pickers, drag and drop, files the system asks the
+application to open, the clipboard, the system appearance, accessibility adapters), the three desktop bindings that implement it (`Fuju.Apple`, `Fuju.Windows`,
 `Fuju.Linux`), and what each platform takes from the native library. The
 principles, the layers and the coding rules are in [the architecture document](../architecture.md); the renderer
 contract is in [graphics.md](graphics.md) and the text system contract in [text.md](text.md).
@@ -297,6 +297,36 @@ uses only when an application asks, so an application without them keeps none of
 - **Windows needs a single-threaded apartment** for OLE: the entry-point generator puts `[STAThread]` on the generated
   `Main` for Windows (`src/Fuju.Generators/EntryPoint/EntryPointGenerator.cs`).
 
+### Files the system asks the application to open
+
+`IPlatformOpenRequests` (`src/Fuju/Platform/OpenRequests.cs`), implemented beside `IPlatform`, delivers the files the
+system asks the application to open: those it was started with and those it is given while it runs. The core
+(`App.OpenFiles.cs`) calls `ObserveOpenRequests` once the main window has opened and `App.OnStarted` has run, and stops
+when the application ends; it runs `App.OnOpenFiles` in the main window's scope, opening the main window again first
+when none is open. A platform holds what arrives before the core observes and delivers it, in order, from inside that
+call; `OpenRequestQueue` does both and turns a command line into items (`FromArguments`: the arguments that name
+existing files or folders). Only an application that declares document types (`FujuDocumentType` items, which set the
+feature switch `Fuju.OpenFiles.IsSupported`; test projects leave it unset, which is true) observes, so the others carry
+none of it. Test: `OpenFilesTests` (core).
+
+- **macOS**: the application delegate's `application:openURLs:` (`MacApplication.OpenFiles.cs`), added to the delegate
+  class only while the switch is on, so that AppKit answers an application without document types as it answers any.
+  Files given at launch arrive before `applicationDidFinishLaunching:` or just after; later ones (Finder, `open -a`,
+  the Dock icon) go to the running application.
+- **Windows** and **Linux**: the command line, read when the core first observes. Every launch is a process of its own;
+  nothing is forwarded to a running instance.
+- **iOS**: the scene's URL contexts (`FujuSceneDelegate`): those of `scene:willConnectToSession:options:` at launch and
+  `scene:openURLContexts:` while it runs, read by `iOSPlatform.OpenUrlContexts`. Each becomes an `iOSOpenedFile`: the
+  document itself where the context says it opens in place (the application declares
+  `LSSupportsOpeningDocumentsInPlace`), its security scope held while a stream is open, else the copy iOS made in the
+  application's Inbox, read only.
+- **Android**: the activity's intent, at creation (not when it is recreated with saved state) and in `OnNewIntent`, read
+  by `AndroidPlatform.OpenIntent`: the data of `VIEW`, the `EXTRA_STREAM` of `SEND` and `SEND_MULTIPLE`. Each URI
+  becomes an `AndroidOpenedFile`, read and written through the `ContentResolver`; it can be written when the intent
+  grants that. The generated activity is `singleTask` in an application that declares document types, so that a file
+  opened while it runs comes to it rather than to a new activity.
+- **The web**: not implemented: a browser does not hand files to a page this way.
+
 ### The system appearance and its settings
 
 `IPlatform.Appearance` returns a `SystemAppearance` (`src/Fuju/Platform/SystemAppearance*.cs`) and
@@ -370,6 +400,7 @@ Members added after the first platform have default implementations, so a platfo
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `IPlatformScrollBarWatch` (optional interface) | not implemented | Linux (it needs none) |
 | `IPlatformFilePicker`, `IPlatformDragDrop` (optional interfaces) | not implemented | iOS, Android, the web |
+| `IPlatformOpenRequests` (optional interface) | not implemented: the application is never asked to open files | the web |
 
 ### Constraints the contracts must not deepen
 

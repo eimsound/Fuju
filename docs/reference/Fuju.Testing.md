@@ -375,7 +375,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 
 ## TestPlatform
 
-`sealed class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable, IPlatformSettingsStore`
+`sealed class TestPlatform : IPlatform, IPlatformUriLauncher, IDisposable, IPlatformOpenRequests, IPlatformSettingsStore`
 
 A platform without an operating system: windows are `Testing.TestWindow`s that a test drives, posted work waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets.
 
@@ -398,6 +398,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `bool CanOpenUris { get; set; }`: (Inherited documentation.)
 - `bool HasDock { get; }`: (Inherited documentation.)
 - `bool HasWindowButtons { get; }`: (Inherited documentation.)
+- `bool ObservesOpenRequests { get; }`: Whether the core is routing the system's requests to open files to the application (it has started).
 - `bool ObservesQuitRequests { get; }`: Whether the core is routing the system's quit requests to the application (a window that asks before closing is open).
 - `bool ObservesReopenRequests { get; }`: Whether the core is routing the system's requests to show the application to its hidden windows (a window has been hidden).
 - `bool OpensContextMenuOnRelease { get; set; }`: (Inherited documentation.)
@@ -423,10 +424,12 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 - `string ReadSetting(string key)`: (Inherited documentation.)
 - `void Dispose()`: Disposes the windows' renderers.
 - `void ObserveAppearance(Action changed)`: (Inherited documentation.)
+- `void ObserveOpenRequests(Action<StorageItem[]> requested)`: (Inherited documentation.)
 - `void ObserveQuitRequests(Action requested)`: (Inherited documentation.)
 - `void ObserveReopenRequests(Func<bool> requested)`: (Inherited documentation.)
 - `void Post(Action action)`: (Inherited documentation.)
 - `void Quit()`: (Inherited documentation.)
+- `void RequestOpenFromSystem(params StorageItem[] items)`: Asks the application to open files as the system does (a double-click in the file manager, a file dropped on the Dock icon): delivered to `App.OnOpenFiles` at once while the application runs, or held, as a platform holds the files it was started with, until it has started. Call it before `App.Run` for the files the application starts with.
 - `void RequestQuitFromSystem()`: Asks the application to quit as the system would (Cmd+Q on macOS, a log-off on Windows): through the core while it observes quit requests, otherwise by ending the event loop as a platform does on its own.
 - `void Run(Action onReady)`: (Inherited documentation.)
 - `void SetShowsInDock(bool shows)`: (Inherited documentation.)
