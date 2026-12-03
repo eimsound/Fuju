@@ -1,4 +1,5 @@
 using Fuju.Graphics;
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Web.Graphics.WebGl;
 using Fuju.Web.Graphics.WebGpu;
@@ -28,7 +29,7 @@ internal sealed unsafe class WebPopup : IPlatformPopup, IWebSurface, IWebPopupOw
     private bool _closed;
     private bool _disposed;
     private Point _pointer;
-    private ClickCounter _clicks;
+    private TapCounter _clicks;
     private CursorShape _cursor;
 
     public WebPopup(WebPlatform platform, IWebPopupOwner owner, int id, in PopupRequest request, IWindowEvents events)
@@ -215,10 +216,14 @@ internal sealed unsafe class WebPopup : IPlatformPopup, IWebSurface, IWebPopupOw
         else if (pointerKind == PointerEventKind.Up)
         {
             if (clickCount <= 0)
-                clickCount = Math.Max(1, _clicks.Release(pointerType, pointerButton));
+                clickCount = Math.Max(1, _clicks.Release(TimeSpan.FromMilliseconds(Environment.TickCount64), pointerType, pointerButton));
         }
         else
         {
+            if (pointerKind == PointerEventKind.Move)
+                _clicks.Move(position);
+            else if (pointerKind == PointerEventKind.Cancel)
+                _clicks.Cancel();
             clickCount = 0;
             pointerButton = PointerButton.None;
         }

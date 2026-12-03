@@ -22,6 +22,7 @@
   <ItemGroup>
     <Compile Remove="build/**" />
     <Compile Include="../Shared/Typography/**/*.cs" Exclude="../Shared/Typography/NativeFileMap.cs" Link="Shared/Typography/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Input/**/*.cs" Link="Shared/Input/%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="build/**" />
     <None Include="host/**" Pack="true" PackagePath="host/%(RecursiveDir)" Visible="false" />
     <None Include="js/**" Pack="true" PackagePath="js/%(RecursiveDir)" Visible="false" />

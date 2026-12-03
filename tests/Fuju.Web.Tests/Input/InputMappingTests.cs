@@ -1,3 +1,4 @@
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Web.Input;
 
@@ -69,17 +70,32 @@ public sealed class InputMappingTests
     }
 
     [TestMethod]
-    public void TouchPressesAreCountedWithinTimeAndDistance()
+    public void TapsAreCountedAsAPhoneCountsADoubleTap()
     {
-        var counter = new ClickCounter();
+        var taps = new TapCounter();
         TimeSpan t = TimeSpan.FromSeconds(10);
-        Assert.AreEqual(1, counter.Press(t, new Point(10, 10), PointerType.Touch, PointerButton.Primary));
-        Assert.AreEqual(1, counter.Release(PointerType.Touch, PointerButton.Primary));
-        Assert.AreEqual(2, counter.Press(t + TimeSpan.FromMilliseconds(300), new Point(14, 13), PointerType.Touch, PointerButton.Primary));
-        Assert.AreEqual(3, counter.Press(t + TimeSpan.FromMilliseconds(600), new Point(14, 13), PointerType.Touch, PointerButton.Primary));
-        Assert.AreEqual(1, counter.Press(t + TimeSpan.FromMilliseconds(1200), new Point(14, 13), PointerType.Touch, PointerButton.Primary), "too late");
-        Assert.AreEqual(1, counter.Press(t + TimeSpan.FromMilliseconds(1300), new Point(14 + ClickCounter.Slop + 1, 13), PointerType.Touch, PointerButton.Primary), "too far");
-        Assert.AreEqual(1, counter.Press(t + TimeSpan.FromMilliseconds(1400), new Point(14 + ClickCounter.Slop + 1, 13), PointerType.Pen, PointerButton.Primary), "another device");
-        Assert.AreEqual(0, counter.Release(PointerType.Touch, PointerButton.Primary), "a release of another device");
+        TimeSpan Ms(int ms) => t + TimeSpan.FromMilliseconds(ms);
+        const PointerType touch = PointerType.Touch;
+        const PointerButton primary = PointerButton.Primary;
+
+        Assert.AreEqual(1, taps.Press(Ms(0), new Point(10, 10), touch, primary));
+        Assert.AreEqual(1, taps.Release(Ms(80), touch, primary));
+        Assert.AreEqual(2, taps.Press(Ms(300), new Point(40, 30), touch, primary), "a tap 220 ms after the last lifted, near it");
+        Assert.AreEqual(2, taps.Release(Ms(380), touch, primary));
+        Assert.AreEqual(3, taps.Press(Ms(500), new Point(40, 30), touch, primary));
+        taps.Release(Ms(560), touch, primary);
+
+        Assert.AreEqual(1, taps.Press(Ms(900), new Point(40, 30), touch, primary), "340 ms after the lift: too late");
+        taps.Release(Ms(950), touch, primary);
+        Assert.AreEqual(1, taps.Press(Ms(1100), new Point(40 + TapCounter.DoubleTapSlop + 1, 30), touch, primary), "too far");
+        taps.Release(Ms(1150), touch, primary);
+        Assert.AreEqual(1, taps.Press(Ms(1300), new Point(141, 30), PointerType.Pen, primary), "another device");
+
+        Assert.AreEqual(1, taps.Release(Ms(1800), PointerType.Pen, primary));
+        Assert.AreEqual(1, taps.Press(Ms(1900), new Point(141, 30), PointerType.Pen, primary), "after a press held as a long press");
+        taps.Move(new Point(141, 30 + TapCounter.TouchSlop + 1));
+        taps.Release(Ms(1950), PointerType.Pen, primary);
+        Assert.AreEqual(1, taps.Press(Ms(2050), new Point(141, 30), PointerType.Pen, primary), "after a press that dragged");
+        Assert.AreEqual(0, taps.Release(Ms(2100), touch, primary), "a release of another device");
     }
 }

@@ -8,6 +8,7 @@ using Android.Views.InputMethods;
 using Fuju.Android.Input;
 using Fuju.Android.Interop;
 using Fuju.Graphics;
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Wgpu;
 using Fuju.Wgpu.Interop;
@@ -52,7 +53,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     private TextInputState _textInput;
     private FujuInputConnection? _inputConnection;
     private AndroidAccessibility? _accessibility;
-    private ClickCounter _clickCounter;
+    private TapCounter _clickCounter;
 
     public AndroidWindow(AndroidPlatform platform, FujuSurfaceView view, ISurfaceHolder holder, int widthPx, int heightPx, IWindowEvents events)
     {
@@ -492,12 +493,22 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
                 : PointerButton.Primary;
         }
 
-        int clickCount = kind switch
+        int clickCount = 0;
+        switch (kind)
         {
-            PointerEventKind.Down => _clickCounter.Press(time, position, pointerType, button),
-            PointerEventKind.Up => _clickCounter.Release(pointerType, button),
-            _ => 0,
-        };
+            case PointerEventKind.Down:
+                clickCount = _clickCounter.Press(time, position, pointerType, button);
+                break;
+            case PointerEventKind.Move:
+                _clickCounter.Move(position);
+                break;
+            case PointerEventKind.Up:
+                clickCount = Math.Max(1, _clickCounter.Release(time, pointerType, button));
+                break;
+            case PointerEventKind.Cancel:
+                _clickCounter.Cancel();
+                break;
+        }
 
         PointerEvent pointerEvent = new(kind, position, button)
         {

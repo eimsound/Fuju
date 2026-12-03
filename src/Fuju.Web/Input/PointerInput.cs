@@ -2,49 +2,6 @@ using Fuju.Platform;
 
 namespace Fuju.Web.Input;
 
-/// <summary>
-/// Counts presses in quick succession for touch and pen, where the browser does not: pointer events carry no
-/// click count, and only mouse events have one (<c>UIEvent.detail</c>, which follows the system's double-click
-/// rules and which <c>fuju_web.lib.js</c> passes on for the mouse).
-/// </summary>
-/// <remarks>
-/// A press continues a series when it comes from the same kind of device with the same button, within
-/// <see cref="Interval"/> of the previous press and within <see cref="Slop"/> logical pixels of it. Pages cannot
-/// read the system's double-tap interval; 500 ms is the value Windows and the browsers' own defaults use.
-/// </remarks>
-internal struct ClickCounter
-{
-    /// <summary>The longest pause between presses of one series.</summary>
-    // Source: Windows default double-click time (GetDoubleClickTime, 500 ms); browsers expose no system double-tap interval to pages.
-    public static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(500);
-
-    /// <summary>How far, in logical pixels, a press may land from the previous one and still continue its series.</summary>
-    public const float Slop = 8;
-
-    private TimeSpan _time;
-    private Point _position;
-    private PointerType _type;
-    private PointerButton _button;
-    private int _count;
-
-    /// <summary>The count of a press at <paramref name="time"/>.</summary>
-    public int Press(TimeSpan time, Point position, PointerType type, PointerButton button)
-    {
-        bool continues = _count > 0 && type == _type && button == _button && time - _time <= Interval &&
-                         MathF.Abs(position.X - _position.X) <= Slop && MathF.Abs(position.Y - _position.Y) <= Slop;
-        _count = continues ? _count + 1 : 1;
-        _time = time;
-        _position = position;
-        _type = type;
-        _button = button;
-        return _count;
-    }
-
-    /// <summary>The count of the press a release ends; zero when no press is known.</summary>
-    public readonly int Release(PointerType type, PointerButton button) =>
-        _count > 0 && type == _type && button == _button ? _count : 0;
-}
-
 /// <summary>Maps a browser <c>wheel</c> event onto <see cref="ScrollEvent"/>.</summary>
 internal static class WheelMapping
 {

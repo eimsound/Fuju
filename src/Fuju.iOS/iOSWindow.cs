@@ -5,6 +5,7 @@ using ios::CoreGraphics;
 using ios::Foundation;
 using Fuju.Apple.Metal;
 using Fuju.Graphics;
+using Fuju.Input;
 using Fuju.iOS.Input;
 using Fuju.Platform;
 using ios::UIKit;
@@ -43,6 +44,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
     private int _markedSelectionStart;
     private int _markedSelectionLength;
     private uint _nextTouchId = 1;
+    private TapCounter _taps;
     private bool _focused;
     private bool _frameRequested;
     private bool _closed;
@@ -429,8 +431,33 @@ internal sealed partial class iOSWindow : IPlatformWindow
                 ? PointerButton.Primary
                 : PointerButton.None;
 
-            // UIKit counts a series of taps (and of clicks with a pointer) the system's way.
-            int clickCount = kind is PointerEventKind.Down or PointerEventKind.Up ? (int)touch.TapCount : 0;
+            // A pointer's clicks are counted the system's way; a finger's and a pencil's taps as a phone counts them
+            // (TapCounter), which UITouch.tapCount does not: it takes a touch after a held or dragged one as a second tap.
+            int clickCount = 0;
+            if (pointerType == PointerType.Mouse)
+            {
+                if (kind is PointerEventKind.Down or PointerEventKind.Up)
+                    clickCount = (int)touch.TapCount;
+            }
+            else
+            {
+                TimeSpan time = TimeSpan.FromSeconds(touch.Timestamp);
+                switch (kind)
+                {
+                    case PointerEventKind.Down:
+                        clickCount = _taps.Press(time, position, pointerType, button);
+                        break;
+                    case PointerEventKind.Move:
+                        _taps.Move(position);
+                        break;
+                    case PointerEventKind.Up:
+                        clickCount = Math.Max(1, _taps.Release(time, pointerType, button));
+                        break;
+                    case PointerEventKind.Cancel:
+                        _taps.Cancel();
+                        break;
+                }
+            }
 
             PointerEvent pointerEvent = new(kind, position, button)
             {

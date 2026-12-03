@@ -38,6 +38,7 @@
     <Compile Remove="build/**" />
     <Compile Include="../Fuju.Apple/Interop/**/*.cs" Link="Apple/Interop/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Fuju.Apple/Metal/**/*.cs" Link="Apple/Metal/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Input/**/*.cs" Link="Shared/Input/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Fuju.Apple/Typography/**/*.cs" Link="Apple/Typography/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Fuju.Apple/Imaging/**/*.cs" Link="Apple/Imaging/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
