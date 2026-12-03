@@ -3,6 +3,7 @@ extern alias ios;
 using ios::CoreAnimation;
 using ios::CoreGraphics;
 using ios::Foundation;
+using ios::ObjCRuntime;
 using Fuju.Apple.Metal;
 using Fuju.Graphics;
 using Fuju.Input;
@@ -58,6 +59,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
     private int _markedSelectionStart;
     private int _markedSelectionLength;
     private uint _nextTouchId = 1;
+    private nint _systemPastePress; // The ⌘V press left to the system (IsSystemPaste).
     private TapCounter _taps;
     private bool _focused;
     private bool _frameRequested;
@@ -284,6 +286,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
         if (_popupOwner is not null)
         {
             DetachFromOwner();
+            RemoveMaterial();
             _view.RemoveFromSuperview();
         }
         else
@@ -578,7 +581,10 @@ internal sealed partial class iOSWindow : IPlatformWindow
         double timestamp = _displayLink?.TargetTimestamp ?? CAAnimation.CurrentMediaTime();
         _events.OnFrame(TimeSpan.FromSeconds(timestamp));
         if (_popupOwner is not null && _view.Hidden && !_closed)
-            _view.Hidden = false; // A popup shows once it has drawn its first frame.
+        {
+            _view.Hidden = false; // A popup shows once it has drawn its first frame, and its material with it.
+            _material?.OnPopupShown();
+        }
         if (!_frameRequested && _displayLink is not null)
             _displayLink.Paused = true;
     }
@@ -726,10 +732,37 @@ internal sealed partial class iOSWindow : IPlatformWindow
                 continue;
 
             FujuKeyEvent keyEvent = iOSKeyMap.Translate(uiKey, kind);
+            if (IsSystemPaste(press, keyEvent))
+                continue;
             bool handled = _events.OnKey(keyEvent);
             anyHandled |= handled;
         }
         return anyHandled;
+    }
+
+    /// <summary>
+    /// Whether a press is ⌘V left to the system, which turns it into its <c>paste:</c> action and sends that to the
+    /// view (<see cref="PerformEditAction"/>), as it does for a text field: the paste is then the system's own, not one
+    /// the application made from a key. It applies while the view can paste (<see cref="CanPerformEditAction"/>);
+    /// otherwise ⌘V goes to the core as any other key. Its release goes the same way as its press.
+    /// </summary>
+    private bool IsSystemPaste(UIPress press, in FujuKeyEvent keyEvent)
+    {
+        nint handle = press.Handle;
+        if (keyEvent.Kind != KeyEventKind.Down)
+        {
+            if (handle != _systemPastePress)
+                return false;
+            _systemPastePress = 0;
+            return true;
+        }
+
+        const KeyModifiers Chord = KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta;
+        if (keyEvent.Key != Key.FromCodePoint('v') || (keyEvent.Modifiers & Chord) != KeyModifiers.Meta ||
+            CanPerformEditAction(new Selector("paste:")) != true)
+            return false;
+        _systemPastePress = handle;
+        return true;
     }
 
     // ---- Text and input methods (UITextInput) ----

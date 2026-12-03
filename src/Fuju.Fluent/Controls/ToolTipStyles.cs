@@ -19,13 +19,16 @@ public static class ToolTipStyles
     /// What shows behind a tooltip, each system's material for tooltips. Windows: acrylic (Source:
     /// <c>ToolTip_themeresources.xaml</c>, <c>ToolTipBackgroundBrush</c> = <c>AcrylicInAppFillColorDefaultBrush</c>).
     /// macOS: <c>NSVisualEffectMaterialToolTip</c>, "the material used as the background of tool tips" (Source:
-    /// <c>NSVisualEffectView.h</c>, macOS 27.2 SDK), blended behind the window and always active. Linux: the compositor's blur.
+    /// <c>NSVisualEffectView.h</c>, macOS 27.2 SDK), blended behind the window and always active. iOS: regular Liquid
+    /// Glass (ours: UIKit names no material for tooltips; a tooltip floats over the content as its menus and popovers do,
+    /// which adopt Liquid Glass). Linux: the compositor's blur.
     /// </summary>
     public static readonly Backdrop Backdrop = new()
     {
         Windows = WindowsBackdrop.Acrylic,
         MacOS = MacBackdrop.VisualEffect(MacVisualEffectMaterial.ToolTip, MacBlendingMode.BehindWindow, MacVisualEffectState.Active),
         Linux = LinuxBackdrop.Blur,
+        IOS = IOSBackdrop.Glass(IOSGlassStyle.Regular),
     };
 
     /// <summary><c>ToolTipBorderBrush</c>: <c>SurfaceStrokeColorFlyout</c>, WindowText in high contrast.</summary>

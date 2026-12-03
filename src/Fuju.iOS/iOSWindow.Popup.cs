@@ -15,7 +15,8 @@ namespace Fuju.iOS;
 /// <b>The view.</b> A popup is a <see cref="FujuMetalView"/> of its own, with its own Metal layer, renderer and display
 /// link, added above the main window's view (every popup of a window, a submenu's too, is a subview of that one view,
 /// in the order they open). It is hidden until it has drawn its first frame. Unless the request is opaque its layer is
-/// transparent: the core draws the content's shadow in the margin.
+/// transparent: the core draws the content's shadow in the margin, and a material may show behind the content
+/// (<c>iOSWindow.Material.cs</c>).
 /// </para>
 /// <para>
 /// <b>Placement</b> follows <see cref="PopupPositioner"/> in points of the main window's view (one point is one logical
@@ -122,7 +123,7 @@ internal sealed partial class iOSWindow : IPlatformPopup
             return;
         _popupRequest = request;
         Resolve(request, out CGRect frame, out _placement);
-        _view.Frame = frame;
+        SetPopupFrame(frame);
         OnGeometryChanged();
     }
 
@@ -165,7 +166,7 @@ internal sealed partial class iOSWindow : IPlatformPopup
             popup.Resolve(popup._popupRequest, out CGRect next, out popup._placement);
             if (next != frame)
             {
-                popup._view.Frame = next;
+                popup.SetPopupFrame(next);
                 popup.OnGeometryChanged();
             }
             if (!popup._placement.Equals(placement) && !popup._closed)

@@ -38,6 +38,7 @@ public sealed partial class Palette : Component
                         Windows = WindowsBackdrop.Acrylic,
                         MacOS = MacBackdrop.Glass(MacGlassStyle.Regular),
                         Linux = LinuxBackdrop.Blur,
+                        IOS = IOSBackdrop.Glass(IOSGlassStyle.Regular),
                     },
                 })
         );

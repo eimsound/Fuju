@@ -48,5 +48,6 @@ and the Android emulator. Remaining work:
 - VoiceOver and TalkBack used through their gestures, on a device. The trees have been read in the Simulator (through
   its accessibility API) and on the emulator (with TalkBack's touch exploration and `uiautomator`). AccessKit's iOS
   adapter reads radio buttons as switches and gives text fields, combo boxes and date pickers no text-field trait.
-- `⌘V` from a hardware keyboard on iOS pasting what another application copied: it reads the clipboard itself, which
-  iOS answers with its permission prompt or with nothing (the edit menu's Paste does not ask).
+- `⌘V` from a hardware keyboard on iOS pasting what another application copied, seen with a real keyboard. The key is
+  left to the system, which sends the view its `paste:` as it does to a text field; in the Simulator, with keys sent
+  by `idb`, that paste reads only what the application itself copied, and a `UITextField`'s reads no more.

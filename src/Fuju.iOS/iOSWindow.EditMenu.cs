@@ -15,8 +15,10 @@ namespace Fuju.iOS;
 /// </summary>
 /// <remarks>
 /// Paste goes through the system's own <c>paste:</c> item, so that reading what another application copied asks for no
-/// permission: the system grants it to a paste the user made with its menu, a keyboard shortcut or the keyboard's
-/// paste button. A paste that comes from anywhere else (a drawn menu, the application's own code) still prompts.
+/// permission: the system grants it to a paste the user made with its menu or the keyboard's paste button. A hardware
+/// keyboard's ⌘V is left to the system as well, which sends <c>paste:</c> for it as it does to a text field
+/// (<c>IsSystemPaste</c> in <c>iOSWindow.cs</c>). A paste that comes from anywhere else (a drawn menu, the application's
+/// own code) still prompts.
 /// </remarks>
 internal sealed partial class iOSWindow : IPlatformEditMenu
 {

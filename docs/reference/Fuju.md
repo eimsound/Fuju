@@ -59,6 +59,10 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`HierarchyEntry<T>`](#hierarchyentryt) | One row of a `Fuju.HierarchyListNode`: an item at a depth, or the placeholder shown under an item whose children are loading. |
 | [`HierarchyListNode<T, TKey>`](#hierarchylistnodet-tkey) | A lazy list over a hierarchy flattened to its visible rows: the roots, and under each expanded item its children, recursively. Only rows in or near the viewport get nodes, as with `List`. Created with `UI.HierarchyList`; the tree control is built on it. |
 | [`HyperlinkSpan`](#hyperlinkspan) | A span that is a hyperlink: Fluent's hyperlink colours in every state, underlined, the pointing-hand cursor, a `Tab` stop, activated with a click, `Enter` or `Space`. Created with `UI.Hyperlink`. |
+| [`IOSBackdrop`](#iosbackdrop) | A material on iOS and iPadOS, in UIKit's vocabulary: a blur of a system material or Liquid Glass, with its options. |
+| [`IOSBackdropKind`](#iosbackdropkind) | Which kind of iOS material an `Fuju.IOSBackdrop` is. |
+| [`IOSBlurStyle`](#iosblurstyle) | `UIBlurEffectStyle`'s system materials, by Apple's names and values (iOS 27 SDK, `UIBlurEffect.h`): the styles that adapt to light and dark, from the thinnest to the thickest. The traditional styles and the always-light and always-dark variants are left out: the material takes the content's theme. |
+| [`IOSGlassStyle`](#iosglassstyle) | `UIGlassEffectStyle`. |
 | [`ISelectionParticipant`](#iselectionparticipant) | Content of a node of one's own that takes part in the selection of the `Fuju.SelectionArea` around it, as text does: an image, a formula, a chart with a caption. Attach it with `.SelectionParticipant(participant)`. |
 | [`IconNode`](#iconnode) | A vector icon: a `Fuju.VectorPath` filled with one colour or its own embedded colours and gradients. Created with `UI.Icon`. |
 | [`ImageLoadState`](#imageloadstate) | Where an image node is in loading its source. |
@@ -397,6 +401,7 @@ What shows behind a window's content, or behind a popup's content shape: the sol
 
 **Properties**
 
+- `IOSBackdrop IOS { get; init; }`: The material on iOS and iPadOS; none (the solid colour) by default.
 - `LinuxBackdrop Linux { get; init; }`: The material on Linux; none (the solid colour) by default.
 - `MacBackdrop MacOS { get; init; }`: The material on macOS; none (the solid colour) by default.
 - `WindowsBackdrop Windows { get; init; }`: The material on Windows; none (the solid colour) by default.
@@ -1351,6 +1356,73 @@ A span that is a hyperlink: Fluent's hyperlink colours in every state, underline
 **Properties**
 
 - `Action OnClick { get; }`: What activating the link does.
+
+
+## IOSBackdrop
+
+`readonly struct IOSBackdrop : IEquatable<IOSBackdrop>`
+
+A material on iOS and iPadOS, in UIKit's vocabulary: a blur of a system material or Liquid Glass, with its options.
+
+**Properties**
+
+- `Color? GlassTint { get; init; }`: For `IOSBackdropKind.Glass`, the colour the glass is tinted towards, if any.
+- `IOSBackdropKind Kind { get; init; }`: Which kind of material, or none.
+- `IOSBlurStyle BlurStyle { get; init; }`: For `IOSBackdropKind.Blur`, the style.
+- `IOSGlassStyle GlassStyle { get; init; }`: For `IOSBackdropKind.Glass`, the style.
+
+**Methods**
+
+- `bool Equals(IOSBackdrop other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `static IOSBackdrop Blur(IOSBlurStyle style)`: A `UIBlurEffect` of `style`.
+- `static IOSBackdrop Glass(IOSGlassStyle style, Color? tint)`: Liquid Glass, a `UIGlassEffect` of `style`, optionally tinted towards `tint` (`tintColor`). The glass takes the shape's corner radii.
+
+**Operators**
+
+- `static bool operator !=(IOSBackdrop left, IOSBackdrop right)`: Whether two backdrops differ.
+- `static bool operator ==(IOSBackdrop left, IOSBackdrop right)`: Whether two backdrops are equal.
+
+
+## IOSBackdropKind
+
+`enum IOSBackdropKind`
+
+Which kind of iOS material an `Fuju.IOSBackdrop` is.
+
+**Fields**
+
+- `Blur`: A `UIVisualEffectView` with a `UIBlurEffect` of a system material.
+- `Glass`: Liquid Glass: a `UIVisualEffectView` with a `UIGlassEffect`, where the system has it.
+- `None`: None: the solid colour.
+
+
+## IOSBlurStyle
+
+`enum IOSBlurStyle`
+
+`UIBlurEffectStyle`'s system materials, by Apple's names and values (iOS 27 SDK, `UIBlurEffect.h`): the styles that adapt to light and dark, from the thinnest to the thickest. The traditional styles and the always-light and always-dark variants are left out: the material takes the content's theme.
+
+**Fields**
+
+- `SystemChromeMaterial`: `UIBlurEffectStyleSystemChromeMaterial`: the thickest.
+- `SystemMaterial`: `UIBlurEffectStyleSystemMaterial`.
+- `SystemThickMaterial`: `UIBlurEffectStyleSystemThickMaterial`.
+- `SystemThinMaterial`: `UIBlurEffectStyleSystemThinMaterial`.
+- `SystemUltraThinMaterial`: `UIBlurEffectStyleSystemUltraThinMaterial`: the most translucent.
+
+
+## IOSGlassStyle
+
+`enum IOSGlassStyle`
+
+`UIGlassEffectStyle`.
+
+**Fields**
+
+- `Clear`: Clear glass (`UIGlassEffectStyleClear`): highly translucent; only over visually rich backgrounds (photos, video).
+- `Regular`: Standard glass (`UIGlassEffectStyleRegular`): for surfaces with text, such as menus and popovers.
 
 
 ## ISelectionParticipant

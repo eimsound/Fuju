@@ -586,7 +586,8 @@ manager's title bar does not close them there.
 ## Materials
 
 A material is a translucent surface a system draws behind a window or a popup: Mica and acrylic on Windows 11,
-vibrancy materials and Liquid Glass on macOS, a compositor's blur on Linux. The systems' materials have their own
+vibrancy materials and Liquid Glass on macOS, a compositor's blur on Linux, blur materials and Liquid Glass behind
+popups on iOS. The systems' materials have their own
 names and their own intended uses, and do not correspond one to one, so Fuju does not offer one set of names that
 it maps onto each system. A `Backdrop` states, for each system separately, which of that system's materials the
 application wants, in that system's own vocabulary:
@@ -606,7 +607,7 @@ new Window("Notes", () => new Editor())
 
 - **A system for which nothing is stated shows the solid colour.** In the example, Linux shows the window's
   background colour.
-- The description is plain data: one source states all three systems without conditional compilation, and each
+- The description is plain data: one source states every system without conditional compilation, and each
   system's platform reads only its own part.
 - `Backdrop.Solid` (the default) and `Backdrop.Transparent` are the only values that mean the same on every system.
 - Where a material shows, the window is cleared to transparent so that the material shows wherever the content does
@@ -676,6 +677,18 @@ compositing manager: without one, the transparent parts show black.
 | cosmic-comp | epoch-1.3.0 |
 | sway 1.12, SwayFX, Weston, labwc, Wayfire | None: the solid colour. |
 
+### iOS
+
+`IOSBackdrop` names UIKit's materials. They show behind popups: an application's window fills the screen with nothing
+of the system's behind it, so a window's backdrop shows its solid colour.
+
+| Value | What it is |
+|---|---|
+| `IOSBackdrop.Blur(style)` | A `UIVisualEffectView` with a `UIBlurEffect`. `IOSBlurStyle` has UIKit's system materials by Apple's names, from the thinnest to the thickest: `SystemUltraThinMaterial`, `SystemThinMaterial`, `SystemMaterial`, `SystemThickMaterial`, `SystemChromeMaterial`. Each follows the content's light or dark theme. |
+| `IOSBackdrop.Glass(style, tint)` | Liquid Glass, a `UIGlassEffect`: `IOSGlassStyle.Regular` (for surfaces with text) or `Clear` (only over visually rich backgrounds such as photos), optionally tinted. It takes the surface's corner radii. Where the system has no Liquid Glass, the popup shows its solid colour. |
+
+With Reduce Transparency on, a popup shows its solid colour.
+
 ### Materials behind popups
 
 A popup states its material in `PopupOptions.Backdrop`, in the same per-system form. The material fills the shape
@@ -702,6 +715,7 @@ public sealed partial class Palette : Component
                         Windows = WindowsBackdrop.Acrylic,
                         MacOS = MacBackdrop.Glass(MacGlassStyle.Regular),
                         Linux = LinuxBackdrop.Blur,
+                        IOS = IOSBackdrop.Glass(IOSGlassStyle.Regular),
                     },
                 })
         );
@@ -710,7 +724,8 @@ public sealed partial class Palette : Component
 <!-- endsnippet -->
 
 The built-in flyouts, menus and drop-down lists use `FlyoutStyles.FlyoutBackdrop` and `FlyoutStyles.MenuBackdrop`
-(acrylic on Windows, regular Liquid Glass on macOS, the blur on Linux), and tooltips use `ToolTipStyles.Backdrop`.
+(acrylic on Windows, regular Liquid Glass on macOS and iOS, the blur on Linux), and tooltips use
+`ToolTipStyles.Backdrop`.
 A popup with `Opaque = true` shows no material.
 
 In tests, `UITest.MaterialSupport` (or `TestOptions.MaterialSupport`) says how much of a material the test platform
@@ -735,8 +750,8 @@ On Android this changes while the application runs, as the user enters or leaves
 what a second window would show (a page, a dialog).
 
 Popups are views over their window, placed inside its safe area and above the on-screen keyboard, and moved when the
-keyboard comes or goes. Title bars, materials, always-on-top and remembered placements have no meaning on these
-systems. On the web, which
+keyboard comes or goes. Title bars, a window's material, always-on-top and remembered placements have no meaning on
+these systems; on iOS a popup shows the material its backdrop states ([iOS](#ios)). On the web, which
 is experimental, the same holds inside the page; do not rely on a second window being a system window if your
 application is meant to reach those systems. Full screen on the web is the page's: `ToggleFullScreen()` in answer to a
 click or a key press makes the application area cover the screen (the browser refuses it otherwise, and an iPhone
