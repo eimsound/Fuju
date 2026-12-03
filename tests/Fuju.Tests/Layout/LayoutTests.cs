@@ -31,11 +31,12 @@ public sealed class LayoutTests
         RowLayout row = null!;
         using var ui = Harness.Open(() => row = Row(a, grow1, grow3, b).Gap(10), width: 300, height: 100);
 
-        // 300 wide, minus 80 of fixed children and 30 of gaps, leaves 190: a quarter and three quarters.
+        // 300 wide, minus 80 of fixed children and 30 of gaps, leaves 190: a quarter and three quarters, on whole pixels
+        // that still add up to it (the quarter's 47.5 rounds up, and the rest is the remainder).
         Assert.AreEqual(new Size(300, 100), row.Size);
         Assert.AreEqual(0, a.Position.X);
-        Assert.AreEqual(new Rect(60, 0, 47.5f, 0), grow1.Bounds);
-        Assert.AreEqual(new Rect(117.5f, 0, 142.5f, 0), grow3.Bounds);
+        Assert.AreEqual(new Rect(60, 0, 48, 0), grow1.Bounds);
+        Assert.AreEqual(new Rect(118, 0, 142, 0), grow3.Bounds);
         Assert.AreEqual(270, b.Position.X);
     }
 
@@ -184,6 +185,115 @@ public sealed class LayoutTests
         Assert.AreEqual(siblingArranges, sibling.Arranges);
         Assert.AreEqual(boundaryArranges + 1, boundary.Arranges);
         Assert.AreEqual(21, inside.Size.Width);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ARowAlignedByBaselineLinesUpFirstLinesAndCentresTheRestOnTheLetters(bool mirrored)
+    {
+        // The test text system: baseline at 0.8 of the size, the letters' middle 0.31 of the size above it.
+        TextNode small = null!, large = null!, wrapped = null!;
+        StackLayout padded = null!, cell = null!, atTop = null!;
+        RowLayout row = null!;
+        using var ui = Harness.Open(() => Loose(row = Row(
+            small = Text("a"),
+            large = Text("b").FontSize(20),
+            padded = Stack(Text("c")).Padding(top: 4),
+            cell = Box(16, 32),
+            wrapped = Text("aa bb").Wrap().Width(30),
+            atTop = Box(10, 20).AlignSelf(Align.Start)).AlignItems(Align.Baseline)), width: 300, height: 100);
+        if (mirrored)
+        {
+            ui.Host.Direction = LayoutDirection.RightToLeft;
+            ui.Settle();
+        }
+
+        // The cell's centre goes on the middle of the tallest letters (20 px: 6.2 above the baseline), which puts the
+        // shared baseline 16 + 6.2 down, rounded to the pixel: 22. Every first line sits on it, each baseline a whole
+        // pixel down its text (a 14 px text's ascent of 11.2 is 11, a 20 px one's 16).
+        Assert.AreEqual(0, cell.Position.Y, 1e-4f);
+        Assert.AreEqual(22 - 11, small.Position.Y, 1e-4f);
+        Assert.AreEqual(22 - 16, large.Position.Y, 1e-4f);
+        Assert.AreEqual(22 - 4 - 11, padded.Position.Y, 1e-4f, "a stack forwards its text's line, below its padding");
+        Assert.AreEqual(2, wrapped.LineCount);
+        Assert.AreEqual(22 - 11, wrapped.Position.Y, 1e-4f, "a wrapped text aligns by its first line and grows downwards");
+        Assert.AreEqual(0, atTop.Position.Y, "a child aligned otherwise is placed as before");
+        Assert.AreEqual(11 + 28, row.Size.Height, 1e-4f, "as tall as the group: down to the wrapped text's last line");
+        Assert.AreEqual(mirrored ? row.Size.Width - 7 : 0, small.Position.X, "the row flows from its start edge");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ARowTallerThanItsBaselineGroupCentresTheGroupAsAWhole(bool mirrored)
+    {
+        StackLayout fitIcon = null!, fixedIcon = null!, tallerIcon = null!, taller = null!;
+        TextNode fitText = null!, fixedText = null!, tallerText = null!;
+        RowLayout fit = null!, fixedRow = null!, tallerRow = null!;
+        using var ui = Harness.Open(() => Column(
+            fit = Row(fitIcon = Box(16, 16), fitText = Text("a")).AlignItems(Align.Baseline),
+            fixedRow = Row(fixedIcon = Box(16, 16), fixedText = Text("a")).AlignItems(Align.Baseline).Height(41),
+            tallerRow = Row(tallerIcon = Box(16, 16), tallerText = Text("a"), taller = Box(20, 40).AlignSelf(Align.Start))
+                .AlignItems(Align.Baseline)).AlignItems(Align.Start), width: 300, height: 200);
+        if (mirrored)
+        {
+            ui.Host.Direction = LayoutDirection.RightToLeft;
+            ui.Settle();
+        }
+
+        // As tall as the group, the row has it at the top: the icon's centre on the letters' middle (4.34 above the
+        // 11 px baseline) puts the shared baseline at 12.34, rounded to 12, and the group's bottom at 16.
+        Assert.AreEqual(16, fit.Size.Height);
+        Assert.AreEqual(0, fitIcon.Position.Y);
+        float iconToText = fitText.Position.Y - fitIcon.Position.Y;
+
+        // A fixed height and a taller child both leave free space: half of it, rounded once, above the whole group.
+        Assert.AreEqual(13, fixedIcon.Position.Y, "(41 - 16) / 2 = 12.5 rounds to 13");
+        Assert.AreEqual(12, tallerIcon.Position.Y, "(40 - 16) / 2");
+        Assert.AreEqual(0, taller.Position.Y, "a child aligned otherwise is placed as before");
+        Assert.AreEqual(iconToText, fixedText.Position.Y - fixedIcon.Position.Y, "distances inside the group do not change");
+        Assert.AreEqual(iconToText, tallerText.Position.Y - tallerIcon.Position.Y);
+        Assert.AreEqual(tallerText.Position.Y + tallerText.FirstLine.Baseline, tallerRow.FirstLine.Baseline, "the row reports its text where it is placed");
+        Assert.AreEqual(mirrored ? fixedRow.Size.Width - 16 : 0, fixedIcon.Position.X, "the row flows from its start edge");
+    }
+
+    [TestMethod]
+    public void WithoutTextBaselineAlignedChildrenAreCentredOnEachOtherAtTheTop()
+    {
+        StackLayout cell = null!, dot = null!;
+        ScrollViewNode scroller = null!;
+        RowLayout row = null!;
+        using var ui = Harness.Open(() => Loose(row = Row(
+            cell = Box(20, 32),
+            dot = Box(8, 8),
+            scroller = ScrollView(Text("scrolls")).Width(40).Height(12)).AlignItems(Align.Baseline)), width: 300, height: 100);
+
+        Assert.AreEqual(0, cell.Position.Y);
+        Assert.AreEqual(12, dot.Position.Y);
+        Assert.AreEqual(10, scroller.Position.Y, "a scrolling container has no line of its own: its text moves");
+        Assert.AreEqual(32, row.Size.Height);
+    }
+
+    [TestMethod]
+    public void ARowAlignedByBaselineFollowsAFontChangeInsideAFixedSizeChild()
+    {
+        TextNode inside = null!, beside = null!;
+        StackLayout box = null!;
+        using var ui = Harness.Open(() => Loose(Row(
+            box = Stack(inside = Text("a")).Width(40).Height(40),
+            beside = Text("b")).AlignItems(Align.Baseline)), width: 300, height: 100);
+        Assert.AreEqual(0, beside.Position.Y);
+
+        // The box's size cannot change, so it is a relayout boundary; its first line can, and the row read it.
+        inside.FontSize(28);
+        ui.Settle();
+        Assert.AreEqual(0, box.Position.Y);
+        Assert.AreEqual(22 - 11, beside.Position.Y, 1e-4f, "the baselines, a whole pixel down each text: 22.4 rounds to 22 and 11.2 to 11");
+
+        inside.FontSize(14);
+        ui.Settle();
+        Assert.AreEqual(0, beside.Position.Y, 1e-4f, "the row read the line again and follows the next change too");
     }
 
     [TestMethod]

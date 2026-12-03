@@ -197,7 +197,7 @@ public static partial class FluentUI
     {
         ArgumentNullException.ThrowIfNull(label);
         var row = new RowLayout();
-        row.AlignItems(Align.Center).Gap(4).MinHeight(TagStyles.MinHeight);
+        row.AlignItems(Align.Baseline).Gap(4).MinHeight(TagStyles.MinHeight); // The icon centred on the label's letters.
         if (icon is not null)
             row.Add(Icon(icon).Width(TagStyles.IconSize).Height(TagStyles.IconSize));
         row.Add(Text(label).FontSize(12).MaxLines(1));
@@ -211,7 +211,7 @@ public static partial class FluentUI
                 .Clickable(onDismiss)
                 .Semantics(static s => s.Name(ControlStrings.Current.Close));
             dismiss.ContentPadding = default;
-            row.Add(dismiss);
+            row.Add(dismiss.AlignSelf(Align.Center)); // A button centred in the tag.
         }
 
         row.Style(TagStyles.For(appearance));
@@ -236,7 +236,7 @@ public static partial class FluentUI
         ArgumentNullException.ThrowIfNull(isChecked);
         ArgumentNullException.ThrowIfNull(setChecked);
         var row = new RowLayout();
-        row.AlignItems(Align.Center).Gap(4).MinHeight(TagStyles.MinHeight);
+        row.AlignItems(Align.Baseline).Gap(4).MinHeight(TagStyles.MinHeight); // The icon centred on the label's letters.
         if (icon is not null)
             row.Add(Icon(icon).Width(TagStyles.IconSize).Height(TagStyles.IconSize));
         row.Add(Text(label).FontSize(12).MaxLines(1));

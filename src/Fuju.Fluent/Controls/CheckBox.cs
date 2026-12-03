@@ -69,15 +69,17 @@ public static partial class FluentUI
             .Width(CheckBoxStyles.BoxSize)
             .Height(CheckBoxStyles.BoxSize)
             .CornerRadius(FluentMetrics.ControlCornerRadius)
-            .AlignSelf(Align.Center)
             .Style(() => state() switch
             {
                 true => CheckBoxStyles.Checked,
                 false => CheckBoxStyles.Unchecked,
                 null => CheckBoxStyles.Indeterminate,
             });
-        RowLayout row = label is null ? Row(box) : Row(box, Text(label).Padding(start: 8, top: 5).AlignSelf(Align.Start));
-        row.MinHeight(CheckBoxStyles.MinHeight).Style(CheckBoxStyles.Root);
+
+        // WinUI's 32 px high cell keeps the box at the top beside a label that wraps, centred on its first line's letters.
+        StackLayout cell = Stack(box).AlignItems(Align.Center).Width(CheckBoxStyles.BoxSize).Height(CheckBoxStyles.MinHeight);
+        RowLayout row = label is null ? Row(cell) : Row(cell, Text(label).Padding(start: 8)).AlignItems(Align.Baseline);
+        row.Style(CheckBoxStyles.Root);
         if (label is not null)
             row.MinWidth(CheckBoxStyles.MinWidth);
         box.BorderWidths = new Insets(1); // The colours come from the picked style.

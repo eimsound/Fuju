@@ -94,6 +94,16 @@ not public.
   `ALineLimitAcrossParagraphsCutsTheLastShownOne`). `TextNode.IsTrimmed` and `LineCount` report the result.
 - **Line height** is each line's natural height (ascent, descent and line gap of every face on it, fallback faces
   included) or a fixed height whose extra space is shared above and below (`LineOptions.LineHeight`).
+- **Lines on the device pixel grid.** Laid out for a node (`LineOptions.Scale`, the window's scale; zero for text a
+  canvas draws), a line's extent above and below its baseline is whole device pixels, as browsers make a font's ascent
+  and descent: the largest ascent and descent are each rounded to the nearest device pixel, a fixed line height too,
+  and the half-leading between them; a line with inline objects rounds what they need above and below up. Line heights,
+  line tops and baselines, and so `TextNode.FirstLine`, are then on the grid, and a text's baseline lands on the same
+  device pixel row wherever the text is placed (see "Layout" in [`layout-and-input.md`](layout-and-input.md)). The lazy
+  layout's estimate is a line's rounded height, and a change of scale or of the fixed line height takes the paragraphs
+  afresh (`TextLayout.Lazy`), so estimated paragraph tops stay on the grid; the editor's caret, selection and inline
+  object boxes come from the same line tops and heights. `TextNode` rounds its measured width up, and the editor its
+  field's size and the offset that centres a single line.
 - **Tabs** advance to stops four times the paragraph's first font size apart, measured from the line's logical
   start, as DirectWrite's default (`TabsAdvanceToStopsFourFontSizesApart`).
 - **Alignment** (`TextAlignment`, `.TextAlign(...)`): `Start`, `Center`, `End`, relative to the node's layout
@@ -142,7 +152,9 @@ not public.
   U+FFFC with no glyphs and the object's width; it is never shaped, U+FFFC does not make a paragraph need bidi, and
   `SameRun` compares its size, baseline and alignment. Line breaking treats it as class CB, with a break allowed on
   both sides. A line with object runs takes its height from the objects as well as its fonts (`FitObject`): one on
-  the baseline or centred extends the space above and below the baseline, one at the top or bottom makes the line at
+  the baseline or centred extends the space above and below the baseline (a centred one is centred on the middle of
+  the span font's letters, `FontMetrics.LetterMiddle`: `(cap + x) / 4` above the baseline, estimated from the size
+  where a font gives neither height), one at the top or bottom makes the line at
   least as tall as itself, and a fixed line height still grows to fit. `TryGetObjectBox` gives where an object is
   drawn. `TextLayoutEditTests.RandomEditsOfPaddedSpansAndInlineObjectsLayOutAsAFreshLayout` covers both.
 - **What changed.** `TextLayout.ChangedTop` is the top of the first line the last layout built or moved; a layer
@@ -197,7 +209,8 @@ not public.
 - **Inline objects** (`InlineObjectSpan`, `UI.InlineObject`; `src/Fuju/Nodes/TextNode.Objects.cs`). The span's text
   is one U+FFFC and cannot be changed. Its node is held by an `InlineObjectNode`, a child of the text node kept among
   the link nodes in reading order. The text measures each holder before it lays out (the text's width, no height
-  limit) and passes the size and baseline (the bottom, or a text node's first baseline) to the layout through its
+  limit) and passes the size and baseline (the holder's `FirstLine`, which any node with text has, else the bottom)
+  to the layout through its
   style span; a size change marks that one character edited, so only its paragraph is laid out again from there.
   Arrange places each holder at `TryGetObjectBox` and hides one whose character a line limit left out
   (`InlineObjectNode.IsCut`: not drawn, not hit). The holder is never hit itself, and `SelectionArea` treats it as a

@@ -23,6 +23,25 @@ public static class Basics
         ).Gap(12).Padding(16).AlignItems(Align.Stretch);
     // endsnippet: form
 
+    // snippet: baseline
+    public static Node NameRow() =>
+        Row(
+            Icon(Glyphs.Search).Width(16).Height(16).TestId("icon"),
+            Text("Name").TestId("label"),
+            TextField("Ada").TestId("field"),
+            Button("Save", () => { }).TestId("save")
+        ).Gap(8).AlignItems(Align.Baseline);
+    // endsnippet: baseline
+
+    // snippet: header
+    public static Node Header(Action close) =>
+        Row(
+            Row(Icon(Glyphs.InfoBadge).Width(16).Height(16).TestId("header-icon"), Text("Saved").TestId("header-title"))
+                .Gap(12).AlignItems(Align.Baseline).AlignSelf(Align.Start).Grow(),
+            Stack(Icon(Glyphs.Close)).AlignItems(Align.Center).Width(32).Height(32).Clickable(close).TestId("close")
+        ).AlignItems(Align.Baseline);
+    // endsnippet: header
+
     // snippet: justify
     public static Node Pager() =>
         Column(

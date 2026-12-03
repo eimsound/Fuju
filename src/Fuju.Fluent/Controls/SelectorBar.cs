@@ -191,7 +191,7 @@ public sealed partial class SelectorBarNode : Layout
     private RowLayout CreateButton(int index, SelectorBarItem item)
     {
         var button = new RowLayout();
-        button.AlignItems(Align.Center).Justify(Justify.Center).Gap(SelectorBarStyles.IconSpacing);
+        button.AlignItems(Align.Baseline).Justify(Justify.Center).Gap(SelectorBarStyles.IconSpacing); // The icon centred on the text's letters.
         if (item.Icon is not null)
             button.Add(UI.Icon(item.Icon).Width(SelectorBarStyles.IconSize).Height(SelectorBarStyles.IconSize));
         button.Add(UI.Text(item.Text).MaxLines(1));

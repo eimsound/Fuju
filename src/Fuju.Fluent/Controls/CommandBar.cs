@@ -393,7 +393,7 @@ public sealed partial class CommandBarNode : Layout
             body = icon is not null
                 ? UI.Row(UI.Icon(icon).Width(CommandBarStyles.IconSize).Height(CommandBarStyles.IconSize), labelNode)
                     .Gap(CommandBarStyles.RightIconLabelSpacing)
-                    .AlignItems(Align.Center)
+                    .AlignItems(Align.Baseline) // The icon centred on the label's letters; the button centres the row.
                 : labelNode;
             padding = CommandBarStyles.RightLabelPadding;
         }

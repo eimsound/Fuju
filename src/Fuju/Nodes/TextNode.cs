@@ -59,6 +59,7 @@ public sealed partial class TextNode : Node
     private bool _contentDirty = true;
     private float _resolvedSize = DefaultFontSize;
     private float _resolvedLineHeight = float.NaN;
+    private float _letterMiddle; // Of the default font at its size, above the baseline, as of the last layout.
     private string? _resolvedLanguage;
     private ResolvedRunStyle[] _styles = new ResolvedRunStyle[1];
     private StyleSpan[] _spanScratch = [];
@@ -229,9 +230,17 @@ public sealed partial class TextNode : Node
     /// <summary>The layout as of the last measure, or null before.</summary>
     internal TextLayout? Layout => _layout;
 
-    /// <summary>The first line's baseline, relative to the content's top, as of the last layout.</summary>
-    internal float FirstBaseline =>
-        _layout is { ParagraphCount: > 0 } layout && layout.Paragraph(0).LineCount > 0 ? layout.Paragraph(0).LineAt(0).Baseline : 0;
+    /// <summary>
+    /// The first line as laid out (its baseline includes the half-leading of a line height the style fixes), inside the
+    /// padding; the middle of its letters is the default font's at its size.
+    /// </summary>
+    protected override TextLine GetFirstLine()
+    {
+        if (_layout is not { ParagraphCount: > 0 } layout || layout.Paragraph(0).LineCount == 0)
+            return TextLine.None;
+        float baseline = ResolvedPadding.Top + layout.Paragraph(0).LineAt(0).Baseline;
+        return new TextLine(baseline, baseline - _letterMiddle);
+    }
 
     /// <summary>The text's part in selection, installed by <c>.Selectable()</c> or by the selection area it is in, if any.</summary>
     internal TextBehavior? Behavior
@@ -349,6 +358,7 @@ public sealed partial class TextNode : Node
             InlineObjects.Instance!.Measure(this, pass, constraints); // Their sizes first: the text lays them out as boxes.
         TextLayout layout = EnsureLayout(pass.TextSystem);
         bool widthMatters = _wrapping != TextWrapping.NoWrap || _maxLines > 0;
+        PixelGrid grid = pass.Grid;
         var parameters = new TextLayoutParams
         {
             Direction = _direction,
@@ -359,7 +369,9 @@ public sealed partial class TextNode : Node
             Language = _resolvedLanguage,
             Lines = new LineOptions
             {
-                MaxWidth = widthMatters ? constraints.MaxWidth : float.PositiveInfinity,
+                // With the float error a grid value carries allowed for: a text measured unbounded and given the width it
+                // was rounded up to fits it again.
+                MaxWidth = widthMatters ? constraints.MaxWidth + grid.Slack(constraints.MaxWidth) : float.PositiveInfinity,
                 Wrapping = _wrapping,
                 Breaker = _wrapping != TextWrapping.NoWrap ? _behavior?.Breaker ?? WrappingBreaker : _behavior?.Breaker ?? _effects?.Breaker,
                 MaxLines = _maxLines,
@@ -367,14 +379,16 @@ public sealed partial class TextNode : Node
                 LineHeight = _resolvedLineHeight,
                 TabWidth = float.NaN,
                 Justifier = _justifier,
+                Scale = grid.Scale,
             },
         };
+        _letterMiddle = ParagraphLayout.MiddleAboveBaseline(pass.TextSystem, _styles[0].Font, _styles[0].Size);
         if (layout.Layout(pass.TextSystem, parameters))
         {
             InvalidateTextPaint();
             _effects?.LaidOut();
         }
-        Size size = constraints.Constrain(new Size(layout.Width, layout.Height));
+        Size size = constraints.Constrain(grid.RoundUp(new Size(layout.Width, layout.Height)));
         layout.AlignWidth = size.Width;
         layout.Alignment = _alignment;
         ArrangeChildren(pass, padding, size);

@@ -75,6 +75,12 @@ internal struct LineOptions : IEquatable<LineOptions>
     public float TabWidth;
 
     /// <summary>
+    /// The device pixels per logical pixel whose grid each line's extent above and below its baseline is rounded to, so
+    /// that line heights and baselines are whole device pixels; 0 for none (text drawn at paint time, outside layout).
+    /// </summary>
+    public float Scale;
+
+    /// <summary>
     /// Stretches wrapped lines to <see cref="MaxWidth"/> (<see cref="TextAlignment.Justify"/>), or null. Only code that
     /// justifies creates one (<see cref="ParagraphLayout.Justifier"/>), so that other programs carry none of it.
     /// </summary>
@@ -83,11 +89,11 @@ internal struct LineOptions : IEquatable<LineOptions>
     public readonly bool Equals(LineOptions other) =>
         MaxWidth.Equals(other.MaxWidth) && Wrapping == other.Wrapping && ReferenceEquals(Breaker, other.Breaker) && MaxLines == other.MaxLines &&
         Ellipsis == other.Ellipsis && MoreFollows == other.MoreFollows && LineHeight.Equals(other.LineHeight) && TabWidth.Equals(other.TabWidth) &&
-        ReferenceEquals(Justifier, other.Justifier);
+        ReferenceEquals(Justifier, other.Justifier) && Scale.Equals(other.Scale);
 
     public override readonly bool Equals(object? obj) => obj is LineOptions other && Equals(other);
 
-    public override readonly int GetHashCode() => HashCode.Combine(MaxWidth, (int)Wrapping, MaxLines, Ellipsis, LineHeight, TabWidth);
+    public override readonly int GetHashCode() => HashCode.Combine(MaxWidth, (int)Wrapping, MaxLines, Ellipsis, LineHeight, TabWidth, Scale);
 }
 
 /// <summary>One laid-out line of a paragraph. Indices are relative to the paragraph.</summary>
@@ -1535,14 +1541,28 @@ internal sealed partial class ParagraphLayout
             }
         }
 
-        float natural = ascent + descent;
-        float height = float.IsNaN(options.LineHeight) || !(options.LineHeight > 0) ? natural : options.LineHeight;
         line.Ascent = ascent;
         line.Descent = descent;
         line.Top = top;
 
+        // On the device pixel grid, the ascent, the descent, a fixed height and the half-leading are each whole device
+        // pixels, so that the line's height and its baseline are too.
+        bool snap = options.Scale > 0;
+        var grid = new PixelGrid(options.Scale);
+        if (snap)
+        {
+            ascent = grid.Round(ascent);
+            descent = grid.Round(descent);
+        }
+
+        float natural = ascent + descent;
+        float height = float.IsNaN(options.LineHeight) || !(options.LineHeight > 0) ? natural : options.LineHeight;
+        if (snap)
+            height = grid.Round(height);
+
         // The text's part of the line above and below the baseline; inline objects may make either larger.
-        float above = (height - natural) / 2 + ascent;
+        float halfLeading = (height - natural) / 2;
+        float above = (snap ? grid.Round(halfLeading) : halfLeading) + ascent;
         float below = height - above;
         float boxTop = 0, boxBottom = 0;
         bool objects = false;
@@ -1556,6 +1576,12 @@ internal sealed partial class ParagraphLayout
 
         if (objects)
         {
+            if (snap)
+            {
+                above = grid.RoundUp(above);
+                below = grid.RoundUp(below);
+            }
+
             if (above + below < boxTop)
                 below = boxTop - above;
             if (above + below < boxBottom)
@@ -1598,12 +1624,12 @@ internal sealed partial class ParagraphLayout
         }
     }
 
-    /// <summary>The middle of a font's box (ascent and descent) above the baseline, where a centred object's middle goes.</summary>
-    private static float MiddleAboveBaseline(ITextSystem textSystem, FontId font, float size)
-    {
-        FontMetrics metrics = Metrics(textSystem, font, size);
-        return (metrics.Ascent - metrics.Descent) / 2;
-    }
+    /// <summary>
+    /// The middle of a font's letters above the baseline (<see cref="FontMetrics.LetterMiddle"/>), where a centred
+    /// object's middle goes: the line a row centres an icon on beside a text.
+    /// </summary>
+    internal static float MiddleAboveBaseline(ITextSystem textSystem, FontId font, float size) =>
+        Metrics(textSystem, font, size).LetterMiddle(size);
 
     /// <summary>
     /// Where an inline object at a character index is drawn: its line, the left edge of its box relative to the line's

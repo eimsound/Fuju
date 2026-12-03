@@ -18,6 +18,41 @@ size clamped to them; the parent positions the child. Sizes and positions are in
 `LayoutPass` (`src/Fuju/Layout/LayoutPass.cs`); the window runs it (step 5 of "One frame" in
 [`ui-model.md`](ui-model.md)).
 
+**Layout results lie on the device pixel grid.** Every node's size and its position relative to its parent are whole
+numbers of device pixels in each axis, multiples of `1 / scale` (`PixelGrid`, `src/Fuju/Layout/PixelGrid.cs`; the pass's
+`LayoutPass.Grid`, a container's `LayoutChildren.Grid`, from `WindowHost.Scale`). Painting rounds every edge and baseline
+by its absolute position (see "Painting and retained paint" in [`graphics.md`](graphics.md)), so with layout on the grid
+a subtree paints the same pixels wherever it is placed, and things that share an edge in layout share it on screen.
+Rounding happens at two choke points, so that every container and every node that measures itself is covered:
+
+- `Node.Measure` rounds the constraints (after the node's limits, fixed size and aspect ratio) and the padding to the
+  nearest grid value, and the content's size plus padding up, then clamps: a grid value between grid values. A text is
+  therefore never given less width than it asked for; `TextNode` breaks lines at its width plus the float error a grid
+  value carries (`PixelGrid.Slack`), so a text measured unbounded fits the width it was rounded up to.
+- `Node.SetPosition` rounds to the nearest grid value (`LayoutChild.Place` and `LayoutPass.Mirror` go through it), which
+  takes care of centring offsets, baseline offsets and scroll offsets: a scroller keeps the offset it is given, and its
+  content is placed at the offset rounded.
+
+What a container must do itself is keep parts adding up to the whole: the free space a row shares between its growing
+children and a grid between its star tracks (`Distribution.Share`) is rounded by running totals, so that the shares
+are on the grid and still sum to the space, and a share held at a limit stays at it; gaps, grid tracks (fixed, auto
+spreads, star tracks sized to content), a list's gap and fixed item extent, scroll bar arrows and thumb, and the text
+editor's centring and bands are rounded where they are computed; `Layout` rounds the content size `Arrange` returns
+before mirroring. Halfway goes to the larger value. Grid values are inexact in floats at fractional scales
+(`27 / 1.25`), so every rounding allows a tolerance of 1/1024 of a device pixel plus about eight units in the last place
+(`PixelGrid.Tolerance`): a value already on the grid stays where it is, and a half rounds the same way everywhere. Tests:
+`PixelGridTests.EveryPositionAndSizeIsWholeDevicePixelsAndAScaleChangeLaysOutAgain`,
+`PixelGridTests.TheSameSubtreeAtTwoPlacesShowsTheSameDevicePixelDistances`.
+
+- **A change of scale lays everything out again** (`WindowHost.OnScaleChanged`): every node of the window and its
+  overlays is marked, since a measurement cached under the same constraints was rounded to the old grid. A popup is
+  measured on its owner's grid until its own window reports its scale.
+- **Inside a `ViewboxNode`** the grid is the window's, in the child's own coordinates: the child is measured unbounded,
+  before its scale is known, and the scale is a paint-time transform painted without snapping (`subpixel`). The
+  viewbox's own size, and the scaled child's box it aligns, are on the window's grid, so the viewbox as a whole paints
+  the same wherever it is. A `ScrollViewNode`'s zoomed extent is rounded up the same way.
+- **Text lines** are on the grid too: see "Paragraph layout" in [`text.md`](text.md).
+
 A container derives from `Layout` (`src/Fuju/Layout/Layout.cs`) and implements one function that measures and places
 its children:
 
@@ -34,6 +69,15 @@ protected override Size Arrange(LayoutChildren children, Constraints constraints
   under the same constraints and direction returns its cached size, but the call still counts as its one
   measurement. `Grid` (`EveryChildIsMeasuredOnce`), `Wrap` and `List` are written to this rule; see each below.
 - `Place(x, y)` is relative to the content's *start* edge (see "Direction").
+- **A node reports its first line of text** (`Node.FirstLine`, a `TextLine`: the baseline and the middle of the
+  letters, down from the node's top; `src/Fuju/Layout/TextLine.cs`), as of its last layout, for a parent to align by
+  (`LayoutChild.FirstLine`, read after measuring the child). The protected virtual `GetFirstLine` finds it: by default
+  the first visible child that has one (looking through fragments, as `LayoutPass.Gather` does), moved by the child's
+  position and scaled as the node shows it (`ScaleOfChild`). `TextNode` gives its first laid-out line inside its padding
+  (its `Baseline` includes the half-leading of a fixed line height), with the letters' middle of its default font at
+  its size (`FontMetrics.LetterMiddle`). `TextEditorNode` gives its text's first line where it is unscrolled (below the
+  header, centred in a single-line field), so a label beside a field aligns with the typed text and the placeholder
+  alike. A `Scroller` (`ScrollViewNode`, the lists) gives none: its content moves.
 - Internal nodes that are not containers in this sense (`ScrollViewNode`, `ListNode`, `ScrollBar`, `TextNode`,
   `IconNode`, `ImageNode`, `ProgressRing`) override the internal `Node.MeasureContent` instead of `Arrange`; a node
   that places children this way must mirror its placements itself.
@@ -54,7 +98,15 @@ goes, so content overlaps a border unless padding makes room for it.
   change its size, so the window re-runs it alone with its last constraints (`WindowHost.Layout`). Tests:
   `AChangeInsideAFixedSizeNodeLaysOutOnlyThatSubtree`, `AChangeThatResizesANodeLaysOutItsAncestorsButNotCleanSiblings`,
   `ARelayoutBoundaryKeepsTheInheritedDirection`.
-- `InvalidateOwnLayout` (internal) schedules a node alone, for changes that cannot alter its size (list scrolling).
+- **The exception: a first line that was read.** A parent that aligned by a child's first line depends on something
+  that can change while the child's size cannot (a font size inside a box of fixed size). Reading `Node.FirstLine`
+  sets `FirstLineRead` on the node, and the default search sets it on every node it visits; `Propagate` does not stop
+  at a boundary that carries it, and clears it on every node it passes, so the change lays the reader out again and the
+  reader, reading anew, sets it again. The flag outlives the node's own measurements (which set `LayoutBoundary`
+  afresh), so a boundary laid out alone in between still passes the next change on. Test:
+  `ARowAlignedByBaselineFollowsAFontChangeInsideAFixedSizeChild`.
+- `InvalidateOwnLayout` (internal) schedules a node alone, for changes that can alter neither its size nor its first
+  line (list scrolling, the text editor's caret).
 - While a node's content is measured it counts as needing layout, so mutations made during layout (the lazy list
   creating items) do not propagate upward.
 - A node measured again is marked for paint; a paint-only change (a colour) does not lay out
@@ -105,6 +157,23 @@ axis; if the axis is bounded, the growing children then share the free space in 
 child gets the container's maximum, forced to it when the alignment is `Stretch`. The container fills its axis when
 anything grows and fits its content otherwise. `.Justify` distributes along the axis (`Start`, `Center`, `End`,
 `SpaceBetween`), `.AlignItems` across it, and a child's `.AlignSelf` overrides it. `Spacer()` grows with factor 1.
+Across a row, the children aligned `Align.Baseline` form one group (`BaselineGroup`,
+`src/Fuju/Layout/BaselineGroup.cs`, public so that a container outside the core places children the same way; the
+wrap's lines and the grid's rows use it too): the children with a first line have their baselines on one line, and one
+without has its centre on the letters' middle of the child whose letters are tallest (largest `Baseline - Middle`); the
+shared baseline is as low as the deepest first baseline, or as a child without text needs to keep its top in the group,
+rounded to the nearest device pixel; first lines are on the grid already, so the baselines meet exactly. With no text
+among them the children are centred on each other, which puts the tallest at the top. The group's height
+(`BaselineGroup.Height`) is the lowest bottom of its members, computed from the extremes it keeps without storing
+them. The row is as tall as the group, or as its constraints or a taller child aligned otherwise make it; such children
+are never stretched. In a row taller than the group the group is centred as a whole (`BaselineGroup.OffsetIn`): half the
+free space, rounded to the grid once and added to every member's top, so distances inside the group stay as they are and
+`Baseline` serves wherever `Center` would beside text. The row's own first line is still found by the default search,
+from where its children are placed, and the dependency on its children's lines is the one described under "The
+exception: a first line that was read". Elsewhere (a column's cross axis, `Stack`, a vertical `Wrap`, a `Grid`'s
+columns, the lists, `Viewbox`, `RelativePanel`, image alignment) `Baseline` is `Start`. Tests:
+`ARowAlignedByBaselineLinesUpFirstLinesAndCentresTheRestOnTheLetters`, `ARowTallerThanItsBaselineGroupCentresTheGroupAsAWhole`,
+`WithoutTextBaselineAlignedChildrenAreCentredOnEachOtherAtTheTop`.
 `Stack` (`StackLayout`) measures every child with its maximum and aligns each per axis; it is as large as its largest
 child.
 
@@ -120,15 +189,26 @@ To measure each child once, tracks are sized in a fixed order (`GridLayout.cs`):
 children that span no `Star` column; `Star` columns share what is left; the remaining children outside `Star` rows
 are measured with their final widths and size the `Auto` rows; `Star` rows share the height and their children are
 measured last. A child stretches only along axes whose tracks were final when it was measured; otherwise it sits at
-the start of its cell, which is why children of `Auto` tracks keep their content size. Tests:
-`tests/Fuju.Tests/Layout/GridTests.cs`.
+the start of its cell, which is why children of `Auto` tracks keep their content size.
+
+Vertically, the children aligned `Align.Baseline` whose cells start in a row form that row's `BaselineGroup`; a child
+spanning several rows joins the group of its first row (CSS Grid's start-most row). Their first lines are read once, when
+the children that size `Auto` rows have all been measured; a member then needs its top in the group plus its height,
+which `Auto` rows grow to (a spanning member spreads it as any spanning child does), and so do `Star` rows sized to
+content. Members that also span a `Star` row of a bounded grid are measured last and join their group at placement,
+growing no `Auto` row. Each group is centred in its row by the members that end there, the offset limited so that no
+member spanning further rows passes the end of its area; a row whose members all span further keeps its group at the
+top. Tests: `tests/Fuju.Tests/Layout/GridTests.cs`, `GridTests.EachRowAlignsItsChildrenByBaselineSizedAndCentredAsAGroup`.
 
 ### Wrap
 
 `WrapLayout` flows children along an axis and starts a new line when the next one does not fit
 (`src/Fuju/Layout/WrapLayout.cs`). Each child is measured once, with at most the main-axis maximum; a child too long
 for any line gets a line of its own; an unbounded axis gives one line. `Stretch` acts as `Start`, because a line's
-thickness is known only after its children are measured, and grow factors are ignored. Tests: `WrapTests.cs`.
+thickness is known only after its children are measured, and grow factors are ignored. In a horizontal flow, the
+children of a line aligned `Align.Baseline` form a `BaselineGroup` once the line's children are known; the line is at
+least as thick as the group, which is centred in a thicker line as in a row. Tests: `WrapTests.cs`,
+`WrapTests.EachLineAlignsItsChildrenByBaselineAndCentresTheGroupInATallerLine`.
 
 ### ScrollView
 
@@ -139,8 +219,8 @@ overscroll.
 - `ScrollViewNode` measures its content unbounded along the scrolling axes and takes the content size clamped to its own
   constraints, so it scrolls only where its size is limited (`AScrollSizedToItsContentDoesNotScroll`). Its padding
   scrolls with the content.
-- **Scrolling never lays out.** It moves the content and repaints; retained paint replays the content moved by whole
-  device pixels (`ScrollingRepaintsWithoutLayout`, `RetainedPaintTests.ScrollingByWholePixelsReplaysTheContentMoved`).
+- **Scrolling never lays out.** It moves the content and repaints; the content's position is the offset rounded to
+  the device pixel grid, so retained paint replays the content moved by whole device pixels (`ScrollingRepaintsWithoutLayout`, `RetainedPaintTests.ScrollingByWholePixelsReplaysTheContentMoved`).
   The bars are laid out again only when the extents change.
 - **Wheel and trackpad** events are taken only if the container can move in that direction, else they go to the outer
   container; a trackpad gesture and its momentum stay with the container that took it

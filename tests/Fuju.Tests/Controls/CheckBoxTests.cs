@@ -35,7 +35,7 @@ public sealed class CheckBoxTests
         return (ui, box, model);
     }
 
-    private static StackLayout BoxOf(RowLayout row) => (StackLayout)row.Children[0];
+    private static StackLayout BoxOf(RowLayout row) => (StackLayout)row.Children[0].Children[0];
 
     [TestMethod]
     public void SpaceTogglesOnReleaseEnterDoesNothingAndTheKeypadSetsTheValue()

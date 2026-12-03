@@ -1342,7 +1342,7 @@ public sealed partial class CalendarDatePickerNode : Layout
         RowLayout row = UI.Row(
                 UI.Stack(_label).Grow().Padding(start: 12, top: 5, bottom: 7),
                 UI.Stack(icon).Padding(start: 12, end: 10))
-            .AlignItems(Align.Center)
+            .AlignItems(Align.Baseline) // The icon centred on the date's letters.
             .MinHeight(CalendarDatePickerStyles.MinHeight);
 
         AddChild(row);
@@ -1795,8 +1795,8 @@ public sealed partial class TimePickerNode : Layout
             row.Add(UI.Row(periodText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44));
         }
 
-        row.Add(UI.Stack(clockIcon).Padding(start: 4, end: 10).AlignSelf(Align.Center));
-        row.AlignItems(Align.Center).MinHeight(TimePickerStyles.MinHeight);
+        row.Add(UI.Stack(clockIcon).Padding(start: 4, end: 10));
+        row.AlignItems(Align.Baseline).MinHeight(TimePickerStyles.MinHeight); // The clock centred on the time's letters.
 
         AddChild(row);
         this.Style(ButtonStyles.Standard)

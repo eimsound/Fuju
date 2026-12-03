@@ -18,6 +18,17 @@ namespace Fuju;
 /// axis when its own alignment stretches.
 /// </para>
 /// <para>
+/// Across a row, the children aligned by <see cref="Align.Baseline"/> form one group (<see cref="BaselineGroup"/>):
+/// those with a first line of text (<see cref="Node.FirstLine"/>) have their baselines on one line, and one without (an
+/// icon, a box) has its centre on the middle of the letters of the child with the tallest ones, or, with no text among
+/// them, on the others' centres. The group is as tall as its largest extent above the shared baseline and below it;
+/// such children are never stretched, and a text that wraps grows downwards while what is beside it stays with its
+/// first line. A row as tall as the group has it at the top; a taller row (a fixed or minimum height, a tight height
+/// from the parent, a taller child aligned otherwise) centres the group as a whole, every member moved alike, so
+/// <see cref="Align.Baseline"/> serves wherever <see cref="Align.Center"/> would. Across a column,
+/// <see cref="Align.Baseline"/> is <see cref="Align.Start"/>.
+/// </para>
+/// <para>
 /// A row flows from the start edge: left to right, or right to left in mirrored layout. Placements
 /// are made from the start edge and mirrored by <see cref="Layout"/>.
 /// </para>
@@ -39,6 +50,9 @@ public abstract class LinearLayout : Layout
     private float[] _maxs = [];
     private float[] _shares = [];
     private bool[] _frozen = [];
+
+    // Scratch for the first lines of the children a row aligns by baseline; grows as needed and is reused.
+    private TextLine[] _lines = [];
 
     private protected LinearLayout(bool horizontal)
     {
@@ -96,7 +110,9 @@ public abstract class LinearLayout : Layout
         bool canGrow = float.IsFinite(maxMain);
 
         int count = children.Count;
-        float used = count > 1 ? _gap * (count - 1) : 0;
+        PixelGrid grid = children.Grid;
+        float gap = grid.Round(_gap);
+        float used = count > 1 ? gap * (count - 1) : 0;
         int growing = 0;
         float cross = 0;
 
@@ -131,7 +147,7 @@ public abstract class LinearLayout : Layout
             }
 
             float free = MathF.Max(0, maxMain - used);
-            Distribution.Share(_weights.AsSpan(0, growing), _mins.AsSpan(0, growing), _maxs.AsSpan(0, growing), free, _shares, _frozen);
+            Distribution.Share(_weights.AsSpan(0, growing), _mins.AsSpan(0, growing), _maxs.AsSpan(0, growing), free, _shares, _frozen, grid);
 
             k = 0;
             for (int i = 0; i < count; i++)
@@ -147,12 +163,33 @@ public abstract class LinearLayout : Layout
             }
         }
 
+        // Across a row, the children aligned by baseline form one group, as tall as they need.
+        BaselineGroup group = new(grid);
+        if (row)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                LayoutChild child = children[i];
+                if (CrossAlignment(child.Node) != Align.Baseline)
+                    continue;
+                if (group.IsEmpty && _lines.Length < count)
+                    _lines = new TextLine[Math.Max(count, _lines.Length * 2)];
+                TextLine line = _lines[i] = child.FirstLine;
+                group.Add(line, child.Size.Height);
+            }
+
+            cross = MathF.Max(cross, group.Height);
+        }
+
+        bool baselines = !group.IsEmpty;
         float main = growing > 0 ? maxMain : Clamp(used, minMain, maxMain);
         float crossSize = _alignItems == Align.Stretch && crossBounded ? maxCross : Clamp(cross, minCross, maxCross);
 
+        // A row taller than the group (a fixed or minimum height, a taller child) centres the group as a whole.
+        float groupTop = baselines ? group.OffsetIn(crossSize) : 0;
         float leftover = MathF.Max(0, main - used);
         float position = 0;
-        float between = _gap;
+        float between = gap;
         switch (_justify)
         {
             case Justify.Center:
@@ -172,7 +209,10 @@ public abstract class LinearLayout : Layout
             Size size = child.Size;
             float childMain = row ? size.Width : size.Height;
             float childCross = row ? size.Height : size.Width;
-            float offset = AlignOffset(CrossAlignment(child.Node), crossSize, childCross);
+            Align alignment = CrossAlignment(child.Node);
+            float offset = baselines && alignment == Align.Baseline
+                ? groupTop + group.TopOf(_lines[i], childCross)
+                : AlignOffset(alignment, crossSize, childCross);
 
             if (row)
                 child.Place(position, offset);
@@ -209,6 +249,7 @@ public abstract class LinearLayout : Layout
         _frozen = new bool[size];
     }
 
+    /// <summary>Where a child goes across an extent; <see cref="Align.Stretch"/> and <see cref="Align.Baseline"/> at the start.</summary>
     internal static float AlignOffset(Align alignment, float available, float size) => alignment switch
     {
         Align.Center => (available - size) / 2,

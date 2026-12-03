@@ -157,7 +157,10 @@ public static partial class Modifiers
 
     // ---- Alignment ----
 
-    /// <summary>Sets how a row's or column's children are placed across its axis.</summary>
+    /// <summary>
+    /// Sets how a row's or column's children are placed across its axis. <see cref="Align.Baseline"/> lines a row's
+    /// children up by their first line of text.
+    /// </summary>
     [Modifier]
     public static T AlignItems<T>(this T node, Align alignment)
         where T : LinearLayout
@@ -267,7 +270,10 @@ public static partial class Modifiers
         return node;
     }
 
-    /// <summary>Sets how a grid's children are placed in their cells, per axis.</summary>
+    /// <summary>
+    /// Sets how a grid's children are placed in their cells, per axis. Vertically, <see cref="Align.Baseline"/> lines up
+    /// the children of each row by their first line of text.
+    /// </summary>
     public static GridLayout AlignItems(this GridLayout node, Align horizontal, Align vertical)
     {
         node.HorizontalItemAlignment = horizontal;
@@ -302,7 +308,10 @@ public static partial class Modifiers
         return node;
     }
 
-    /// <summary>Sets how a wrapping container's children are placed across their line.</summary>
+    /// <summary>
+    /// Sets how a wrapping container's children are placed across their line. In a horizontal flow,
+    /// <see cref="Align.Baseline"/> lines up the children of each line by their first line of text.
+    /// </summary>
     [Modifier]
     public static WrapLayout AlignItems(this WrapLayout node, Align alignment)
     {

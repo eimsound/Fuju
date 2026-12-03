@@ -308,6 +308,9 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
     private protected abstract void RevealCore(Node descendant, ScrollAlignment alignment);
 
+    /// <summary>None: what is in view moves as it scrolls, so a scrolling container has no line for others to align by.</summary>
+    protected sealed override TextLine GetFirstLine() => TextLine.None;
+
     // ---- Smooth scrolling ----
 
     /// <summary>What the running glide has still to move.</summary>
@@ -678,7 +681,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     /// window's setting is <see cref="ScrollBarMode.AlwaysBeside"/> and the container shows that bar; else zero.
     /// </summary>
     private protected float BesideSpace(ScrollBar? bar) =>
-        bar is not null && _showsBars && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } ? bar.Thickness + (2 * ScrollBar.EdgeMargin) : 0;
+        bar is not null && _showsBars && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } ? LayoutGrid.Round(bar.Thickness + (2 * ScrollBar.EdgeMargin)) : 0;
 
     /// <summary>
     /// Measures and places the scroll bars over a box of the container's full size, and applies the window's

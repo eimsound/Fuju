@@ -271,6 +271,9 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
         private float[] _itemWidths = [];
         private float[] _sepWidths = [];
 
+        // The nodes shown in the last measure, in flow order, with their distance from the flow's start.
+        private readonly List<(Node Node, float X)> _shown = [];
+
         /// <inheritdoc/>
         protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
         {
@@ -296,9 +299,9 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
                 Node only = owner._itemNodes[0];
                 only.IsVisible = true;
                 Size onlySize = only.Measure(pass, new Constraints(0, availableWidth, 0, maxHeight));
-                Size ownSingle = constraints.Constrain(onlySize);
-                Place(only, 0, ownSingle.Width, ownSingle.Height, padding, rtl);
-                return ownSingle;
+                _shown.Clear();
+                _shown.Add((only, 0));
+                return PlaceShown(pass, constraints, onlySize.Width, padding, rtl);
             }
 
             EnsureScratch(count);
@@ -332,28 +335,20 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
                 owner._ellipsisSeparator.IsVisible = false;
                 owner.CollapsedCount = 0;
 
-                float rowHeight = lastSize.Height;
-                for (int i = 0; i < last; i++)
-                {
-                    rowHeight = MathF.Max(rowHeight, MathF.Max(owner._itemNodes[i].Bounds.Size.Height, owner._separators[i].Bounds.Size.Height));
-                }
-
-                Size ownAll = constraints.Constrain(new Size(totalWidth, rowHeight));
+                _shown.Clear();
                 float flowX = 0;
                 for (int i = 0; i < count; i++)
                 {
-                    Node item = owner._itemNodes[i];
-                    Place(item, flowX, ownAll.Width, ownAll.Height, padding, rtl);
+                    _shown.Add((owner._itemNodes[i], flowX));
                     flowX += _itemWidths[i];
                     if (i < last)
                     {
-                        Node sep = owner._separators[i];
-                        Place(sep, flowX, ownAll.Width, ownAll.Height, padding, rtl);
+                        _shown.Add((owner._separators[i], flowX));
                         flowX += _sepWidths[i];
                     }
                 }
 
-                return ownAll;
+                return PlaceShown(pass, constraints, totalWidth, padding, rtl);
             }
 
             // Overflow: show ellipsis + separator at the start and greedily keep trailing items.
@@ -391,40 +386,46 @@ public sealed partial class BreadcrumbBarNode<T> : Layout
 
             owner.CollapsedCount = firstVisible;
 
-            float visibleHeight = MathF.Max(MathF.Max(ellipsisSize.Height, ellipsisSepSize.Height), lastSize.Height);
-            for (int i = firstVisible; i < last; i++)
-            {
-                visibleHeight = MathF.Max(visibleHeight, MathF.Max(owner._itemNodes[i].Bounds.Size.Height, owner._separators[i].Bounds.Size.Height));
-            }
-
-            Size ownOverflow = constraints.Constrain(new Size(used, visibleHeight));
+            _shown.Clear();
             float x = 0;
-            Place(owner._ellipsisButton, x, ownOverflow.Width, ownOverflow.Height, padding, rtl);
+            _shown.Add((owner._ellipsisButton, x));
             x += ellipsisSize.Width;
-            Place(owner._ellipsisSeparator, x, ownOverflow.Width, ownOverflow.Height, padding, rtl);
+            _shown.Add((owner._ellipsisSeparator, x));
             x += ellipsisSepSize.Width;
-
             for (int i = firstVisible; i < count; i++)
             {
-                Node item = owner._itemNodes[i];
-                Place(item, x, ownOverflow.Width, ownOverflow.Height, padding, rtl);
+                _shown.Add((owner._itemNodes[i], x));
                 x += _itemWidths[i];
                 if (i < last)
                 {
-                    Node sep = owner._separators[i];
-                    Place(sep, x, ownOverflow.Width, ownOverflow.Height, padding, rtl);
+                    _shown.Add((owner._separators[i], x));
                     x += _sepWidths[i];
                 }
             }
 
-            return ownOverflow;
+            return PlaceShown(pass, constraints, used, padding, rtl);
         }
 
-        private static void Place(Node node, float flowX, float totalWidth, float rowHeight, in Edges padding, bool rtl)
+        /// <summary>
+        /// Places the shown nodes by baseline: the items' text on one baseline, the separators and the ellipsis centred
+        /// on its letters, the whole centred when the strip is taller.
+        /// </summary>
+        private Size PlaceShown(LayoutPass pass, in Constraints constraints, float width, in Edges padding, bool rtl)
         {
-            float x = rtl ? padding.Left + totalWidth - flowX - node.Bounds.Size.Width : padding.Left + flowX;
-            float y = padding.Top + ((rowHeight - node.Bounds.Size.Height) / 2);
-            node.SetPosition(new Point(x, y));
+            var group = new BaselineGroup(pass.Grid);
+            foreach ((Node node, _) in _shown)
+                group.Add(node.FirstLine, node.Bounds.Size.Height);
+
+            Size own = constraints.Constrain(new Size(width, group.Height));
+            float top = padding.Top + group.OffsetIn(own.Height);
+            foreach ((Node node, float flowX) in _shown)
+            {
+                Size size = node.Bounds.Size;
+                float x = rtl ? padding.Left + own.Width - flowX - size.Width : padding.Left + flowX;
+                node.SetPosition(new Point(x, top + group.TopOf(node.FirstLine, size.Height)));
+            }
+
+            return own;
         }
 
         private void EnsureScratch(int count)

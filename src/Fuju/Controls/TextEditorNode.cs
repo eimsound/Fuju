@@ -309,7 +309,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             DefaultFont = _font,
             DefaultSize = _size,
             Language = _language,
-            Lines = new LineOptions { MaxWidth = float.PositiveInfinity, Breaker = _editor.Breaker, LineHeight = _lineHeight, TabWidth = float.NaN },
+            Lines = new LineOptions { MaxWidth = float.PositiveInfinity, Breaker = _editor.Breaker, LineHeight = _lineHeight, TabWidth = float.NaN, Scale = host.Scale },
         });
     }
 
@@ -561,6 +561,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _lastFieldMaxWidth = constraints.MaxWidth;
 
         bool wrap = _editor.IsMultiline && _wraps && float.IsFinite(constraints.MaxWidth);
+        PixelGrid grid = pass.Grid;
         _editor.KeyBindings = EditingKeyBindings.For(Host?.Input.PrimaryModifier ?? KeyModifiers.Control);
         TextLayout layout = _editor.Layout;
         if (_editor.IsMultiline && float.IsFinite(constraints.MaxHeight) && !layout.IsLazy)
@@ -575,7 +576,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         Size size, view;
         for (int attempt = 0; ; attempt++)
         {
-            reserve = buttonReserve + (beside ? barSpace : 0);
+            reserve = grid.Round(buttonReserve + (beside ? barSpace : 0));
             var parameters = new TextLayoutParams
             {
                 Direction = TextDirection.Auto,
@@ -590,6 +591,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                     Breaker = _editor.Breaker,
                     LineHeight = _lineHeight,
                     TabWidth = float.NaN,
+                    Scale = grid.Scale,
                 },
             };
             int anchor = -1;
@@ -611,7 +613,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             // takes the width it is given, which it wraps at.
             float width = _editor.IsMultiline && float.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : layout.Width + CaretWidth + reserve;
             float height = _editor.IsMultiline ? Math.Max((float)Math.Min(layout.TotalHeight, float.MaxValue), lineHeight) : lineHeight;
-            size = constraints.Constrain(new Size(width, height));
+            size = constraints.Constrain(grid.RoundUp(new Size(width, height)));
             // The clear or reveal button, or a beside scroll bar, takes the end of the field.
             view = new Size(Math.Max(0, size.Width - reserve), size.Height);
             if (barSpace <= 0)
@@ -634,7 +636,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _contentSize = view;
         // A single line is centred in a box taller than it (the least height is the design's, made for Segoe UI's taller
         // line; other faces' lines are shorter), as the button's label is, rather than left at the top.
-        _lineOffset = _editor.IsMultiline ? 0 : Math.Max(0, (view.Height - lineHeight) / 2);
+        _lineOffset = _editor.IsMultiline ? 0 : Math.Max(0, grid.Round((view.Height - lineHeight) / 2));
         layout.AlignWidth = _editor.IsMultiline ? view.Width - CaretWidth : Math.Max(view.Width - CaretWidth, layout.Width);
         layout.Alignment = TextAlignment.Start;
 
@@ -751,6 +753,19 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     /// <summary>Where the text starts down the node: below the header and the padding, and centred if it is one line.</summary>
     private float TextTop(in Edges padding) => FrameTop + padding.Top + _lineOffset;
+
+    /// <summary>
+    /// The text's first line where it is when the text is not scrolled (below the header, centred in a single-line field),
+    /// so that a label and a button beside a field align with its text, the placeholder's or the typed one's alike.
+    /// </summary>
+    protected override TextLine GetFirstLine()
+    {
+        TextLayout layout = _editor.Layout;
+        if (_textSystem is not { } textSystem || layout.ParagraphCount == 0 || layout.Paragraph(0).LineCount == 0)
+            return TextLine.None;
+        float baseline = TextTop(ResolvedPadding) + layout.Paragraph(0).LineAt(0).Baseline;
+        return new TextLine(baseline, baseline - ParagraphLayout.MiddleAboveBaseline(textSystem, _font, _size));
+    }
 
     internal float ViewportLeft(in Edges padding, bool rightToLeft) => padding.Left + (rightToLeft ? _reservedEnd : 0);
 
@@ -908,7 +923,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         PaintEnvironment environment = Host!.PaintEnvironment;
         Theme theme = environment.Theme;
         _placeholderLayout ??= new PlaceholderLayout();
-        TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _lineHeight, IsRightToLeft, _contentSize.Width);
+        TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _lineHeight, IsRightToLeft, _contentSize.Width, LayoutGrid.Scale);
         Color color = theme.Get(environment.DisabledDepth > 0 ? ThemeColors.ForegroundDisabled : ThemeColors.ForegroundSecondary);
         Edges padding = ResolvedPadding;
         TextPainter.Paint(context, layout, new Point(ViewportLeft(padding, IsRightToLeft), TextTop(padding)), color, default, -1, -1, default, -1, -1, -1, 0);
@@ -1399,7 +1414,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
         public PlaceholderLayout() => _layout = new TextLayout(_source);
 
-        public TextLayout Layout(ITextSystem textSystem, string text, FontId font, float size, float lineHeight, bool rightToLeft, float width)
+        public TextLayout Layout(ITextSystem textSystem, string text, FontId font, float size, float lineHeight, bool rightToLeft, float width, float scale)
         {
             if (!ReferenceEquals(text, _text))
             {
@@ -1414,7 +1429,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 RightToLeft = rightToLeft,
                 DefaultFont = font,
                 DefaultSize = size,
-                Lines = new LineOptions { MaxWidth = width, MaxLines = 1, Ellipsis = true, LineHeight = lineHeight, TabWidth = float.NaN },
+                Lines = new LineOptions { MaxWidth = width, MaxLines = 1, Ellipsis = true, LineHeight = lineHeight, TabWidth = float.NaN, Scale = scale },
             });
             _layout.AlignWidth = width;
             return _layout;

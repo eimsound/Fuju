@@ -751,8 +751,8 @@ what a second window would show (a page, a dialog).
 
 Popups are views over their window, placed inside its safe area and above the on-screen keyboard, and moved when the
 keyboard comes or goes. Title bars, a window's material, always-on-top and remembered placements have no meaning on
-these systems; on iOS a popup shows the material its backdrop states ([iOS](#ios)). On the web, which
-is experimental, the same holds inside the page; do not rely on a second window being a system window if your
+these systems; on iOS a popup shows the material its backdrop states ([iOS](#ios)). On the web the same holds inside
+the page; do not rely on a second window being a system window if your
 application is meant to reach those systems. Full screen on the web is the page's: `ToggleFullScreen()` in answer to a
 click or a key press makes the application area cover the screen (the browser refuses it otherwise, and an iPhone
 always does), `Esc` leaves it, and `AppWindow.State` follows either way; maximising and minimising change nothing.

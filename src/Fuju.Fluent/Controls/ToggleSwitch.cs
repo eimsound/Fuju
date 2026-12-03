@@ -55,7 +55,7 @@ public static partial class FluentUI
         track.BorderWidths = new Insets(1);
 
         RowLayout area = Row(track, Text(() => isOn() ? (onContent ?? ControlStrings.Current.ToggleOn) : (offContent ?? ControlStrings.Current.ToggleOff)).Padding(start: 12))
-            .AlignItems(Align.Center)
+            .AlignItems(Align.Baseline) // The track centred on the letters of the On/Off text.
             .Padding(0, 10)
             .MinWidth(ToggleSwitchStyles.MinWidth)
             .Style(ToggleSwitchStyles.Area)

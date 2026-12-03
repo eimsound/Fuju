@@ -498,7 +498,7 @@ public sealed partial class ImageNode : Node
 
         static float Fraction(Align align) => align switch
         {
-            Align.Start => 0,
+            Align.Start or Align.Baseline => 0,
             Align.End => 1,
             _ => 0.5f,
         };

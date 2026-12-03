@@ -205,7 +205,7 @@ public sealed partial class TitleBarNode : Layout
         if (icon is not null)
         {
             StackLayout iconSlot = UI.Stack(icon).AlignItems(Align.Center).Width(16).Height(16);
-            dragStrip.Add(UI.Stack(iconSlot).Padding(start: hasNavButtons ? 8 : 0, end: 8));
+            dragStrip.Add(UI.Stack(iconSlot).Padding(start: hasNavButtons ? 8 : 0, end: 8).AlignSelf(Align.Baseline)); // On the title's letters.
         }
 
         TextNode? titleNode = titleProvider is not null
@@ -215,7 +215,7 @@ public sealed partial class TitleBarNode : Layout
         if (titleNode is not null || !string.IsNullOrEmpty(subtitle))
         {
             var titleGroup = new RowLayout();
-            titleGroup.Gap(8).AlignItems(Align.Center);
+            titleGroup.Gap(8).AlignItems(Align.Baseline).AlignSelf(Align.Baseline);
             if (titleNode is not null)
             {
                 titleNode.TextStyle(FluentTextStyles.Caption).Foreground(TitleBarStyles.Foreground).MaxLines(1);

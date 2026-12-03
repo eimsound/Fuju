@@ -28,6 +28,30 @@ public sealed class LayoutTests
     }
 
     [TestMethod]
+    public void BaselineAlignmentPutsTheTextsOnOneLineAndTheIconOnTheLetters()
+    {
+        using var ui = UITest.Mount(() => Column(Basics.NameRow()).AlignItems(Align.Start), new Size(400, 100));
+        Node label = ui.FindByTestId("label");
+        float baseline = Bounds(ui, "label").Top + label.FirstLine.Baseline;
+        foreach (string id in new[] { "field", "save" })
+            Assert.AreEqual(baseline, Bounds(ui, id).Top + ui.FindByTestId(id).FirstLine.Baseline, 0.01f, id);
+        Rect icon = Bounds(ui, "icon");
+        Assert.AreEqual(Bounds(ui, "label").Top + label.FirstLine.Middle, icon.Top + (icon.Height / 2), 0.5f, "on the letters' middle, to the nearest pixel");
+    }
+
+    [TestMethod]
+    public void AGroupInARowOfItsOwnStaysAtTheTopBesideSomethingTaller()
+    {
+        using var ui = UITest.Mount(() => Column(Basics.Header(() => { })).AlignItems(Align.Stretch), new Size(300, 100));
+        Rect title = Bounds(ui, "header-title");
+        Rect icon = Bounds(ui, "header-icon");
+        Assert.AreEqual(0, Math.Min(title.Top, icon.Top), 0.01f, "the title and its icon at the top");
+        Assert.AreEqual(title.Top + ui.FindByTestId("header-title").FirstLine.Middle, icon.Top + (icon.Height / 2), 0.5f);
+        Assert.AreEqual(0, Bounds(ui, "close").Top, 0.01f);
+        Assert.IsGreaterThan(title.Bottom, Bounds(ui, "close").Bottom, "the close button is taller");
+    }
+
+    [TestMethod]
     public void SpaceBetweenPutsTheFirstAndLastChildrenAtTheEdges()
     {
         using var ui = UITest.Mount(() => Basics.Pager(), new Size(400, 100));
@@ -95,9 +119,10 @@ public sealed class LayoutTests
         float auto = Bounds(ui, "auto").Width;
         Assert.AreEqual(ui.FindByText("Name").Bounds.Size.Width, auto, 0.01f, "Auto sizes to the content");
         float star = Bounds(ui, "star").Width;
-        Assert.AreEqual(2 * star, Bounds(ui, "two-stars").Width, 0.01f);
+        float twoStars = Bounds(ui, "two-stars").Width;
+        Assert.AreEqual(2 * star, twoStars, 1, "twice as wide, to the pixel: the shares are whole pixels");
         Assert.AreEqual(120, Bounds(ui, "fixed").Width, 0.01f);
-        Assert.AreEqual(600, auto + star * 3 + 120, 0.01f);
+        Assert.AreEqual(600, auto + star + twoStars + 120, 0.01f, "and add up to the width");
     }
 
     [TestMethod]
@@ -112,6 +137,20 @@ public sealed class LayoutTests
         Assert.AreEqual(labelColumn + 12, name.Left, 0.01f, "the first column is as wide as its widest label");
         Assert.IsLessThan(name.Top, title.Bottom + 0.01f);
         Assert.AreEqual(name.Bottom + 8, mail.Top, 0.01f);
+    }
+
+    [TestMethod]
+    public void AGridAlignsEachRowsLabelAndFieldOnTheirText()
+    {
+        using var ui = UITest.Mount(() => Column(Grids.Profile()), new Size(400, 300));
+        foreach ((string label, string field) in new[] { ("name-label", "name"), ("mail-label", "mail") })
+        {
+            Assert.AreEqual(
+                Bounds(ui, field).Top + ui.FindByTestId(field).FirstLine.Baseline,
+                Bounds(ui, label).Top + ui.FindByTestId(label).FirstLine.Baseline, 0.01f, label);
+        }
+
+        Assert.IsGreaterThan(Bounds(ui, "name").Bottom, Bounds(ui, "mail").Top, "each row is as tall as its group");
     }
 
     [TestMethod]
@@ -304,6 +343,16 @@ public sealed class LayoutTests
         ui.Direction = LayoutDirection.RightToLeft;
         Assert.AreEqual(400, Bounds(ui, "yes").Right, 0.01f, "the first child is at the start edge, now the right");
         Assert.AreEqual(100, Bounds(ui, "not-now").Left, 0.01f);
+    }
+
+    [TestMethod]
+    public void ABaselineGroupPlacesAContainersChildrenAsARowAlignedByBaselineDoes()
+    {
+        using var ui = UITest.Mount(() => BaselineStrips.Item(), new Size(300, 100));
+        Rect stripIcon = Bounds(ui, "strip-icon"), rowIcon = Bounds(ui, "row-icon");
+        Assert.AreEqual(rowIcon.Top - 36, stripIcon.Top, 0.01f, "centred in 36 pixels as the row centres it");
+        Assert.AreEqual(Bounds(ui, "row-label").Top - 36, Bounds(ui, "strip-label").Top, 0.01f);
+        Assert.IsGreaterThan(0f, stripIcon.Top);
     }
 
     [TestMethod]

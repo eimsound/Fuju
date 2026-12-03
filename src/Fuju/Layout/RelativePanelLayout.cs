@@ -367,6 +367,7 @@ public sealed class RelativePanelLayout : Layout
                 switch (selfAlign ?? Align.Center)
                 {
                     case Align.Start:
+                    case Align.Baseline: // A relative panel does not align by baselines.
                         placedStart = start;
                         placedEnd = start.Shift(childSize);
                         break;

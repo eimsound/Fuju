@@ -138,6 +138,15 @@ public enum Align : byte
     /// measured (each container says when that is).
     /// </summary>
     Stretch,
+
+    /// <summary>
+    /// By the first line of text (<see cref="Node.FirstLine"/>), across a row, a line of a horizontal wrap and a row of
+    /// a grid: the baselines of the children that show text on one line, and a child without text (an icon, a box)
+    /// centred on the middle of that line's letters. The group these children form (<see cref="BaselineGroup"/>) is
+    /// centred, as a whole, in a row, line or grid row taller than it. Where a container does not align by baselines
+    /// (a column, a stack, horizontally in a grid) it is <see cref="Start"/>.
+    /// </summary>
+    Baseline,
 }
 
 /// <summary>How a container distributes the space its children leave free along its axis.</summary>

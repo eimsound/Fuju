@@ -14,6 +14,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`AwaitNode<T>`](#awaitnodet) | Shows the state of a `Fuju.Resource` as UI structure: one subtree while it loads, one when it failed, one for its value. Created with `UI.Await`. |
 | [`Backdrop`](#backdrop) | What shows behind a window's content, or behind a popup's content shape: the solid colour, nothing (transparent), or a material of a particular system, stated for each system in that system's own vocabulary. |
 | [`Background`](#background) | Runs work on the thread pool: `var result = await Background.Run(() => Compute(input));`. The code after the `await` is back on the UI thread. |
+| [`BaselineGroup`](#baselinegroup) | Children placed side by side that align by their first line of text (`Align.Baseline`), gathered to find where each one goes: what a row, a line of a wrap and a row of a grid use, for a container of one's own to place children the same way. The group's top is at zero. |
 | [`Binding<T>`](#bindingt) | Writes the value of a tracked function into a node, again whenever what it reads changes: what every `Func` form of a modifier is made of, for a node of one's own. The value and the write are given separately so that the write can be a static lambda and nothing is captured. |
 | [`CanvasNode`](#canvasnode) | A node the application paints itself, with a callback that draws through a `Graphics.CanvasContext`: a chart, a gauge, a custom shape. Created with `UI.Canvas`. |
 | [`CheckableBehaviour`](#checkablebehaviour) | What a checkable node is, for accessibility and tests: its current state and how it changes. Attached by `.Checkable(...)`, which keeps it in the node's interaction data (`Interaction.Semantics`). |
@@ -80,7 +81,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`LayoutChild`](#layoutchild) | One child being laid out by its container. |
 | [`LayoutChildren`](#layoutchildren) | The children a container lays out during one call of `Arrange`. |
 | [`LayoutDirection`](#layoutdirection) | The direction content flows in horizontally. Layout is written in terms of a start and an end edge; the direction decides which physical edge each one is. |
-| [`LayoutPass`](#layoutpass) | One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in. |
+| [`LayoutPass`](#layoutpass) | One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in and the device pixel grid its results lie on (`LayoutPass.Grid`). |
 | [`LinearLayout`](#linearlayout) | A container that places its children one after another along an axis. |
 | [`LinuxBackdrop`](#linuxbackdrop) | A material on Linux, in the compositors' vocabulary: the background effect of `ext-background-effect-v1` (Wayland) or KWin's blur behind a window (`_KDE_NET_WM_BLUR_BEHIND_REGION`, X11). Neither has a tint; Fuju paints the acrylic tint over the blur. |
 | [`ListNode`](#listnode) | A lazily materialising, keyed, scrolling list: like `For`, it maps a tracked sequence to one node per item matched by key, but it creates only the items in or near its viewport. Created with `UI.List(source, key, template)`. |
@@ -117,6 +118,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Observable`](#observable) | The base class of every object with tracked state. A state property is written as `public int Count { get => Get(ref field); set => Set(ref field, value); }`. |
 | [`Orientation`](#orientation) | The axis a wrapping container or a lazy list flows along. |
 | [`PathBuilder`](#pathbuilder) | Builds a `Fuju.VectorPath` command by command. Coordinates are absolute, in path units, x to the right and y down. |
+| [`PixelGrid`](#pixelgrid) | The device pixel grid of a window in logical pixels: the multiples of `1 / ``PixelGrid.Scale`. Layout results lie on it: every node's size and its position relative to its parent are whole numbers of device pixels. |
 | [`PixelRect`](#pixelrect) | A rectangle of whole device pixels, given by its top-left corner and its size. |
 | [`PixelSize`](#pixelsize) | A size in whole device pixels. |
 | [`Point`](#point) | A point in two-dimensional space. |
@@ -192,6 +194,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TextEffectUnit`](#texteffectunit) | What a `Fuju.TextEffect` staggers by: each cluster, each word or each line of a range. |
 | [`TextEffects`](#texteffects) | The built-in `Fuju.TextEffect`s, made from a motion and the distances you choose. |
 | [`TextFieldPresenter`](#textfieldpresenter) | How the core's text fields look (`TextField`, `TextArea`, `PasswordBox`): the frame around the text, the header above it and the description below, a validation message, and the buttons inside the frame's end (clear, reveal, `EndButton`). The core keeps the editing: the caret and selection, input methods, the keyboard and the clipboard, undo, scrolling, what assistive technology is told. |
+| [`TextLine`](#textline) | Where a node's first line of text is, as distances down from the node's top edge, in logical pixels: what a container aligns by (`Align.Baseline`) and what an inline object sits on. `TextLine.None` for a node without text. |
 | [`TextModifiers`](#textmodifiers) | The modifiers of text nodes and text fields. |
 | [`TextNode`](#textnode) | Text: one or more paragraphs, plain or with styled spans and links. Created with `UI.Text`. |
 | [`TextSpan`](#textspan) | A stretch of a rich text paragraph with its own weight, slant, size, colour or decorations. Created with `UI.Span` and passed to `UI.Text(params TextSpan[])`; what it does not set it takes from the text node. |
@@ -245,6 +248,7 @@ How children are placed across a container's axis, on both axes of a `Fuju.Stack
 
 **Fields**
 
+- `Baseline`: By the first line of text (`Node.FirstLine`), across a row, a line of a horizontal wrap and a row of a grid: the baselines of the children that show text on one line, and a child without text (an icon, a box) centred on the middle of that line's letters. The group these children form (`Fuju.BaselineGroup`) is centred, as a whole, in a row, line or grid row taller than it. Where a container does not align by baselines (a column, a stack, horizontally in a grid) it is `Align.Start`.
 - `Center`: Centred.
 - `End`: At the end: the bottom, or horizontally the end edge (right, or left in mirrored layout).
 - `Start`: At the start: the top, or horizontally the start edge (left, or right in mirrored layout).
@@ -446,6 +450,25 @@ Runs work on the thread pool: `var result = await Background.Run(() => Compute(i
 - `static Task<T> Run<T>(Func<CancellationToken, Task<T>> work)`: Runs asynchronous work on the thread pool, passing it the current scope's cancellation token.
 - `static Task<T> Run<T>(Func<T> work)`: Runs a function on the thread pool and returns its result.
 - `static Task<T> Run<T>(Func<Task<T>> work)`: Runs asynchronous work on the thread pool and returns its result.
+
+
+## BaselineGroup
+
+`struct BaselineGroup`
+
+Children placed side by side that align by their first line of text (`Align.Baseline`), gathered to find where each one goes: what a row, a line of a wrap and a row of a grid use, for a container of one's own to place children the same way. The group's top is at zero.
+
+**Properties**
+
+- `bool IsEmpty { get; }`: Whether no child has been added.
+- `float Baseline { get; }`: The shared baseline, down from the group's top.
+- `float Height { get; }`: The group's height: the lowest bottom of its children where `BaselineGroup.TopOf` puts them; zero when it is empty. Children whose heights are on the grid (every measured node's is) end exactly there.
+
+**Methods**
+
+- `float OffsetIn(float extent)`: How far down the group's top goes to centre the group in an extent taller than it: half the free space, rounded to the grid once, so that every child moves alike and distances inside the group do not change; zero when the extent is not taller than the group, which then stays at the top.
+- `float TopOf(TextLine line, float height)`: Where the top of a child added with this line and height goes, down from the group's top.
+- `void Add(TextLine line, float height)`: Adds a child, measured.
 
 
 ## Binding<T>
@@ -1724,13 +1747,14 @@ One child being laid out by its container.
 
 - `Node Node { get; }`: The child node, for reading the properties that concern its parent's layout.
 - `Size Size { get; }`: The child's size as of its last measurement.
+- `TextLine FirstLine { get; }`: The child's first line of text as of its measurement, from its top edge, or `TextLine.None`: what to align it by. Read it after `LayoutChild.Measure`; the container is then laid out again whenever the line can have moved (see `Node.FirstLine`).
 - `float Grow { get; }`: The child's grow factor.
 
 **Methods**
 
-- `Size Measure(Constraints constraints)`: Measures the child under constraints, laying out its subtree, and returns its size.
+- `Size Measure(Constraints constraints)`: Measures the child under constraints, laying out its subtree, and returns its size, which is on the device pixel grid (`LayoutChildren.Grid`); the constraints are rounded to it first.
 - `void Place(Point position)`: (Inherited documentation.)
-- `void Place(float x, float y)`: Places the child's start-top corner relative to the content's start-top corner: `x` is the distance from the start edge (see `Fuju.Layout` on direction).
+- `void Place(float x, float y)`: Places the child's start-top corner relative to the content's start-top corner: `x` is the distance from the start edge (see `Fuju.Layout` on direction). The position is rounded to the nearest device pixel (`LayoutChildren.Grid`).
 
 
 ## LayoutChildren
@@ -1743,6 +1767,7 @@ The children a container lays out during one call of `Arrange`.
 
 - `LayoutChild this[int index] { get; }`: The child at an index.
 - `LayoutDirection Direction { get; }`: The direction the container lays out in. Placements are mirrored for `LayoutDirection.RightToLeft` after `Arrange` returns.
+- `PixelGrid Grid { get; }`: The window's device pixel grid, which the children's sizes and positions lie on: `LayoutChild.Measure` and `LayoutChild.Place` round to it. Use it to divide space between children (`PixelGrid.Share`) so that the parts still add up to the whole.
 - `int Count { get; }`: The number of children.
 
 
@@ -1763,10 +1788,11 @@ The direction content flows in horizontally. Layout is written in terms of a sta
 
 `sealed class LayoutPass`
 
-One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in.
+One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in and the device pixel grid its results lie on (`LayoutPass.Grid`).
 
 **Properties**
 
+- `PixelGrid Grid { get; }`: The window's device pixel grid, which every size and position this pass produces lies on (see `Fuju.PixelGrid`). Inside a `Fuju.ViewboxNode` it is the same grid, in the scaled content's own coordinates.
 - `bool IsRightToLeft { get; }`: Whether the node being measured lays out right to left: start is on the right.
 
 **Methods**
@@ -2338,7 +2364,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `Color BackgroundColor { get; set; }`: The fill colour behind the node's content, as last set as a fixed value (a token reads as transparent).
 - `Color BorderColor { get; set; }`: The colour of the border, as last set as a fixed value (a token reads as transparent).
 - `CornerRadii CornerRadii { get; set; }`: The radii of the background's and border's corners, and of the clip if the node clips, as last set as values: physical corners. Radii set in start/end terms (`Fuju.RelativeCornerRadii`) read as they resolve in the node's direction; setting this property makes them physical.
-- `Edges ResolvedPadding { get; }`: The padding as physical edges, in the direction of the last layout.
+- `Edges ResolvedPadding { get; }`: The padding as physical edges, in the direction of the last layout, rounded to device pixels as layout rounds it.
 - `ISemanticBehaviour SemanticBehaviour { get; set; }`: The behaviour that makes the node a control for assistive technology: the one `.Checkable`, `.Selectable`, `.Adjustable`, `.Flyout` and the others attach, or a control's own. It describes the node after the node describes itself and acts for it when the node's own handling leaves a request; a behaviour attached later with `??=` semantics (a tooltip's, a flyout's) does not replace one that is set.
 - `Insets BorderWidths { get; set; }`: The border width on each side, in direction-relative terms (the start width is on the left in left-to-right layout, on the right in right-to-left layout). The border is drawn inside the node's bounds and takes no layout space.
 - `Insets ContentPadding { get; set; }`: Space between the node's edges and its content, in direction-relative terms: the start inset is on the left in left-to-right layout and on the right in right-to-left layout.
@@ -2362,6 +2388,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `Rect BoundsInWindow { get; }`: The node's rectangle in logical pixels of its window's content, as of the last layout: where a popup anchored to it opens (`PopupOptions.AnchorRect`), where to show something beside it. Not tracked, and it does not include a paint-time transform (`.Translate`, `.Scale`); a node in a popup's content is measured in the popup's own content, and a node in no window has its position in the tree it is in.
 - `Rect FrameBounds { get; }`: Where the node's style draws its frame (shadow, background, border, focus ring): its whole bounds, except in a control that puts something outside its frame, as a text box puts its header above it.
 - `SemanticRole SemanticRoleHint { get; }`: Whether the node is exposed on its own by what it is, without modifiers: text, images with names, scroll containers, text fields.
+- `TextLine FirstLine { get; }`: The node's first line of text as of its last layout, from its top edge; `TextLine.None` when it shows no text. A text reports its own first line; another node reports that of its first visible child that has one, where the child is placed, so a button or a stack around a text forwards the text's line. A scrolling container reports none.
 - `WindowHost WindowHost { get; }`: The window the node is in while it is mounted, null otherwise: its clock (`WindowHost.Clock`), theme, focus and overlays, for a node of one's own.
 - `bool ClipsContent { get; set; }`: Whether descendants are confined to this node's bounds, for painting and for hit testing.
 - `bool IsEffectivelyEnabled { get; }`: Whether this node and all its ancestors are enabled.
@@ -2415,6 +2442,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `int IndexOfChild(Node child)`: The index of a child, or -1.
 - `protected virtual Node HitTestChildren(float lx, float ly)`: Finds the deepest child under a point in the node's own coordinates, in reverse paint order.
 - `protected virtual Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: Measures and places the content inside the padding. The default overlays the children at the content's start-top corner, giving each the same constraints, which makes a single-child node transparent.
+- `protected virtual TextLine GetFirstLine()`: Finds the node's first line of text as of its last layout, for `Node.FirstLine`. The default returns the `Node.FirstLine` of the first visible child that has one (looking through `Show` and `For`), moved by where the child is placed. A node that draws text itself, or that shows its children somewhere other than where they are placed, overrides it.
 - `protected virtual bool HitsContent(float x, float y)`: Whether a point inside the node's bounds, in its own coordinates, hits the node itself: a link that wraps over two lines covers only its text, and a layer that only draws is never hit. Children are tested regardless.
 - `protected virtual bool PerformSemanticAction(ref SemanticActionRequest request)`: Carries out an assistive technology's request that the built-in node type handles itself; whether it did.
 - `protected virtual void DescribeSemantics(SemanticsBuilder semantics)`: Describes what the built-in node type exposes; the behaviour and the application's modifiers describe after it.
@@ -2427,7 +2455,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `protected void AddChild(Node child)`: Appends a child.
 - `protected void InsertChild(int index, Node child)`: Inserts a child at an index.
 - `protected void InvalidateLayout()`: Marks the node as needing layout because what it contains or how it arranges it changed. Also repaints.
-- `protected void InvalidateOwnLayout()`: Marks the node as needing layout and has the window lay it out again on its own, with its last constraints and at its position, without visiting its ancestors. Only for a change that cannot alter the node's size, such as scrolling a list whose size its constraints fix; a node that has never been laid out, or a root, is invalidated normally.
+- `protected void InvalidateOwnLayout()`: Marks the node as needing layout and has the window lay it out again on its own, with its last constraints and at its position, without visiting its ancestors. Only for a change that cannot alter the node's size or its `Node.FirstLine`, such as scrolling a list whose size its constraints fix; a node that has never been laid out, or a root, is invalidated normally.
 - `protected void MarkAsFragment()`: Marks the node as a fragment: transparent to layout, painting and hit testing.
 - `protected void RemoveChildAt(int index)`: Removes the child at an index, unmounting it.
 - `void AddInteractionFollower(Node follower)`: Has `follower` hear about this node's interaction state (hover, press, focus, drag-over): its `Node.OnStateSourceChanged` runs whenever the state changes, as for a part that follows this node with `.InteractionStateFrom(...)`, without taking the state as its own. For a control that draws something for several of its parts.
@@ -2436,7 +2464,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `void InvalidatePaint()`: Marks the node as needing paint.
 - `void InvalidateSemantics()`: Tells assistive technologies that something this node exposes changed in a way the semantic tree cannot see: a value a describer reads that is not tracked state. Tracked state, text, visibility, the enabled state, layout and focus are followed without it. Does nothing while no assistive technology is attached.
 - `void ReplaceChildren(ReadOnlySpan<Node> children)`: Replaces the children with a new sequence in one step. Every node in it must be a current child or have no parent; current children left out must already have been detached with `Node.Detach`.
-- `void SetPosition(Point position)`
+- `void SetPosition(Point position)`: Sets the node's position relative to its parent's top-left corner, rounded to the nearest device pixel of its window (`PixelGrid.Round`), so that what the node paints is the same wherever it is placed.
 
 
 ## NodeColors
@@ -2541,6 +2569,37 @@ Builds a `Fuju.VectorPath` command by command. Coordinates are absolute, in path
 - `PathBuilder MoveTo(float x, float y)`: Starts a new contour at a point.
 - `PathBuilder QuadTo(float cx, float cy, float x, float y)`: Adds a quadratic Bézier curve from the current point.
 - `VectorPath ToPath()`: Creates a path from the commands so far. The builder keeps them.
+
+
+## PixelGrid
+
+`readonly struct PixelGrid : IEquatable<PixelGrid>`
+
+The device pixel grid of a window in logical pixels: the multiples of `1 / ``PixelGrid.Scale`. Layout results lie on it: every node's size and its position relative to its parent are whole numbers of device pixels.
+
+**Properties**
+
+- `float Scale { get; }`: Device pixels per logical pixel.
+
+**Methods**
+
+- `Constraints Round(ref Constraints constraints)`: Each bound rounded to the nearest grid value, which keeps tight constraints tight and unbounded ones unbounded.
+- `Edges Round(ref Edges edges)`: Each edge rounded to the nearest grid value.
+- `Point Round(Point point)`: The nearest point on the grid, each coordinate rounded as `PixelGrid.Round` does.
+- `Size RoundUp(Size size)`: The smallest size on the grid that holds `size`.
+- `bool Contains(float value)`: Whether a value is on the grid, allowing for float error.
+- `bool Equals(PixelGrid other)`: (Inherited documentation.)
+- `float Round(float value)`: The nearest grid value; halfway goes to the larger. Infinities and `Single.NaN` are kept.
+- `float RoundDown(float value)`: The largest grid value not greater than `value` (allowing for float error).
+- `float RoundUp(float value)`: The smallest grid value not less than `value` (allowing for float error).
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `void Share(float space, ReadOnlySpan<float> weights, Span<float> parts)`: Divides `space` (rounded to the grid) into parts on the grid in proportion to the weights, so that the parts add up to it exactly: each part ends where the running total of the exact parts, rounded, ends.
+
+**Operators**
+
+- `static bool operator !=(PixelGrid left, PixelGrid right)`: Whether two grids differ.
+- `static bool operator ==(PixelGrid left, PixelGrid right)`: Whether two grids are equal.
 
 
 ## PixelRect
@@ -3148,6 +3207,7 @@ The base of scrolling containers: `Fuju.ScrollViewNode` and the lazy list (`Fuju
 
 **Methods**
 
+- `protected TextLine GetFirstLine()`: None: what is in view moves as it scrolls, so a scrolling container has no line for others to align by.
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `static TimeSpan SmoothScrollDuration(float distance)`: How long a glide over a distance takes: WinUI's `ScrollPresenter` default for an animated scroll, 5 ms per pixel, at least 50 ms and at most one second. A retarget starts a glide again from the current position, timed by the distance left.
@@ -3839,6 +3899,7 @@ An editable plain-text area: the node behind `UI.TextField`, `UI.TextArea` and `
 
 - `Node EndButtonAt(int index)`: The button added at the field's end with `.EndButton(...)` at an index, from the first added.
 - `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
+- `protected override TextLine GetFirstLine()`: The text's first line where it is when the text is not scrolled (below the header, centred in a single-line field), so that a label and a button beside a field align with its text, the placeholder's or the typed one's alike.
 - `protected override bool PerformSemanticAction(ref SemanticActionRequest request)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnInheritedTextChanged()`: An inherited font, size, line height, text style or theme metric changed: lay out and paint every chunk again.
@@ -4003,6 +4064,33 @@ How the core's text fields look (`TextField`, `TextArea`, `PasswordBox`): the fr
 - `virtual ColorToken ValidationMessageColor(ValidationState state)`: The colour of a validation message of a state.
 
 
+## TextLine
+
+`readonly struct TextLine : IEquatable<TextLine>`
+
+Where a node's first line of text is, as distances down from the node's top edge, in logical pixels: what a container aligns by (`Align.Baseline`) and what an inline object sits on. `TextLine.None` for a node without text.
+
+**Properties**
+
+- `bool IsNone { get; }`: Whether there is no line.
+- `float Baseline { get; init; }`: The baseline's distance from the node's top edge; `Single.NaN` for `TextLine.None`.
+- `float LetterMiddle { get; }`: The height of the line's letters' middle above its baseline.
+- `float Middle { get; init; }`: The distance from the node's top edge to the middle of the line's letters: halfway between half the capital height and half the x-height above the baseline, where a line of mixed-case text looks centred and where an icon beside it is centred. `Single.NaN` for `TextLine.None`.
+- `static TextLine None { get; }`: No line: the node holds no text.
+
+**Methods**
+
+- `TextLine Offset(float y)`: The same line seen from a box whose top is `y` above this one's; `TextLine.None` stays none.
+- `bool Equals(TextLine other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(TextLine left, TextLine right)`: Whether two lines differ.
+- `static bool operator ==(TextLine left, TextLine right)`: Whether two lines are equal.
+
+
 ## TextModifiers
 
 `static class TextModifiers`
@@ -4089,6 +4177,7 @@ Text: one or more paragraphs, plain or with styled spans and links. Created with
 **Methods**
 
 - `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
+- `protected override TextLine GetFirstLine()`: The first line as laid out (its baseline includes the half-leading of a line height the style fixes), inside the padding; the middle of its letters is the default font's at its size.
 - `protected override bool PerformSemanticAction(ref SemanticActionRequest request)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnInheritedTextChanged()`: (Inherited documentation.)
@@ -4519,8 +4608,8 @@ A container that scales its single child uniformly to the space it is given. Cre
 
 **Properties**
 
-- `Align HorizontalContentAlignment { get; set; }`: How the scaled child is placed horizontally in the content box: start, centre or end, following the layout direction. `Align.Center` by default; `Align.Stretch` centres.
-- `Align VerticalContentAlignment { get; set; }`: How the scaled child is placed vertically in the content box. `Align.Center` by default; `Align.Stretch` centres.
+- `Align HorizontalContentAlignment { get; set; }`: How the scaled child is placed horizontally in the content box: start, centre or end, following the layout direction. `Align.Center` by default; `Align.Stretch` centres and `Align.Baseline` is the start.
+- `Align VerticalContentAlignment { get; set; }`: How the scaled child is placed vertically in the content box. `Align.Center` by default; `Align.Stretch` centres and `Align.Baseline` is the start.
 - `Node Child { get; set; }`: The single child scaled by this viewbox, or `null` for none.
 - `Stretch StretchMode { get; set; }`: How the child is scaled to the available space. `Stretch.Uniform` by default; `Stretch.Fill` is not supported because a viewbox scales uniformly.
 - `StretchDirection StretchDirectionMode { get; set; }`: Whether the child may scale up, down, or both. `StretchDirection.Both` by default.

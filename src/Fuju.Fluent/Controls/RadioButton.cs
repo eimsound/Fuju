@@ -103,9 +103,9 @@ public static partial class FluentUI
             .Style(() => isSelected() ? RadioButtonStyles.CheckedCircle : RadioButtonStyles.UncheckedCircle);
         circle.BorderWidths = new Insets(1);
 
-        // WinUI's 32 px high cell keeps the circle at the top beside a label that wraps.
-        StackLayout cell = Stack(circle).AlignItems(Align.Center).Width(RadioButtonStyles.CircleSize).Height(RadioButtonStyles.MinHeight).AlignSelf(Align.Start);
-        RowLayout row = label is null ? Row(cell) : Row(cell, Text(label).Padding(start: 8, top: 6).AlignSelf(Align.Start));
+        // WinUI's 32 px high cell keeps the circle at the top beside a label that wraps, centred on its first line's letters.
+        StackLayout cell = Stack(circle).AlignItems(Align.Center).Width(RadioButtonStyles.CircleSize).Height(RadioButtonStyles.MinHeight);
+        RowLayout row = label is null ? Row(cell) : Row(cell, Text(label).Padding(start: 8)).AlignItems(Align.Baseline);
         row.Style(RadioButtonStyles.Root).Selectable(isSelected, select);
         if (label is not null)
             row.MinWidth(RadioButtonStyles.MinWidth);

@@ -99,7 +99,8 @@ public sealed class ViewboxNode : Node
 
     /// <summary>
     /// How the scaled child is placed horizontally in the content box: start, centre or end, following the layout
-    /// direction. <see cref="Align.Center"/> by default; <see cref="Align.Stretch"/> centres.
+    /// direction. <see cref="Align.Center"/> by default; <see cref="Align.Stretch"/> centres and
+    /// <see cref="Align.Baseline"/> is the start.
     /// </summary>
     public Align HorizontalContentAlignment
     {
@@ -115,7 +116,8 @@ public sealed class ViewboxNode : Node
 
     /// <summary>
     /// How the scaled child is placed vertically in the content box. <see cref="Align.Center"/> by default;
-    /// <see cref="Align.Stretch"/> centres.
+    /// <see cref="Align.Stretch"/> centres and
+    /// <see cref="Align.Baseline"/> is the start.
     /// </summary>
     public Align VerticalContentAlignment
     {
@@ -158,7 +160,9 @@ public sealed class ViewboxNode : Node
             _activeChild = child;
             Size natural = child.Measure(pass, Constraints.Unbounded);
             float newScale = ComputeScale(natural, constraints);
-            Size scaled = new(natural.Width * newScale, natural.Height * newScale);
+            // The scaled box rounded up to the device pixel grid, as a content size is: the child inside is laid out on
+            // the grid in its own coordinates, and its scale is a transform applied when it is painted.
+            Size scaled = pass.Grid.RoundUp(new Size(natural.Width * newScale, natural.Height * newScale));
             Size content = constraints.Constrain(scaled);
 
             float x = AlignOffset(_alignX, content.Width, scaled.Width, pass.RightToLeft);
@@ -226,6 +230,8 @@ public sealed class ViewboxNode : Node
 
     private static float AlignOffset(Align align, float available, float child, bool mirror)
     {
+        if (align == Align.Baseline)
+            align = Align.Start; // The content has no baseline to align by in a viewbox.
         if (mirror)
         {
             align = align switch

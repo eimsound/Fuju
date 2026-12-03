@@ -243,7 +243,7 @@ public sealed class TabViewNode : Layout
         // TabWidthMode.Equal: the strip's width shared out, between 100 and 240 px; the 4 px header and footer of the
         // strip's list take their share.
         int count = Math.Max(1, _tabs.Length);
-        float tabWidth = Math.Clamp((width - 8) / count, 100, 240);
+        float tabWidth = Math.Clamp(children.Grid.RoundDown((width - 8) / count), 100, 240); // On the grid, so that the tabs still fit.
         for (int i = 0; i < _headers.Length; i++)
             _headers[i].FixedWidth = tabWidth;
         bool overflow = (tabWidth * _tabs.Length) + 8 > width;

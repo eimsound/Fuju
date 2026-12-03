@@ -71,9 +71,8 @@ internal abstract class InlineObjects
                 if (spans[i] is not InlineObjectSpan { Holder: { } holder } span)
                     continue;
                 Size size = holder.Measure(pass, own);
-                float baseline = span.ObjectNode is TextNode text && text.LineCount > 0
-                    ? text.ResolvedPadding.Top + text.FirstBaseline
-                    : size.Height;
+                TextLine line = holder.FirstLine; // The object's text, any node's: an inline button sits on its label.
+                float baseline = line.IsNone ? size.Height : line.Baseline;
                 if (size != span.MeasuredSize || !baseline.Equals(span.MeasuredBaseline))
                 {
                     span.MeasuredSize = size;

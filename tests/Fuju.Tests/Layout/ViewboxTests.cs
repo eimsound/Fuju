@@ -32,7 +32,7 @@ public sealed class ViewboxTests
         vb.FixedHeight = 50;
         ui.Settle();
         Assert.AreEqual(0.5f, vb.AppliedScale, 0.001f);
-        Assert.AreEqual(new Point(0, 12.5f), child.Position);
+        Assert.AreEqual(new Point(0, 13), child.Position, "12.5 down, rounded to the pixel (halfway goes down)");
     }
 
     [TestMethod]
