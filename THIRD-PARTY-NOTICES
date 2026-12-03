@@ -4992,40 +4992,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-----------------------------------------------------------------------------------------------------
-resvg test files v0.50.0
-Licence: Apache-2.0 OR MIT (used under MIT)
-Source: https://github.com/linebender/resvg/tree/v0.50.0/crates/resvg/tests
-
-The SVG files and reference images in tests/data/resvg/ (chosen by tools/images/resvg-selection.sh), and image.jpg,
-image.webp and image.gif in native/tests/data/.
-
-Copyright 2017 the Resvg Authors
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
 
 ====================================================================================================
 Licence texts
@@ -5347,14 +5313,12 @@ a87d73555bb2bfd90875188f01368727ebab5ad219a616ec9747cef01e515c22  native/Cargo.l
 f5d934dc281b44e0003ee461ac740b18b6629a454decd872c774d34e4ee0b21d  native/include/resvg/LICENSE
 c7fea58d1cfe49634cd92e54fc10a9d871f4b275321a4cd8c09e449122caaeb4  native/include/wgpu/LICENSE
 71e1f5bf865131b5d9996e76a78372146283e5089e50f900ae927a6458b62101  tests/data/pngsuite/PngSuite.LICENSE
-f5d934dc281b44e0003ee461ac740b18b6629a454decd872c774d34e4ee0b21d  tests/data/resvg/LICENSE-MIT
 1a0cfd76aadb5467f85e401ad882ebec055d23f1fc1a22d199023ecc9757fa4e  tools/licenses/ThirdPartyNotices.cs
 5441223442491aabd41e6d9d40d6d2297db990e6aa6058b931b765f6750b8003  tools/licenses/components/accesskit-c.txt
 c861b59764ece20d5d2e4960723d41defda2a2dc7ec820b755438c20f200ae98  tools/licenses/components/fluent-system-icons.txt
 db1f2bfcc2e9b8be86cfc0d4f0c2d35727c75d26727baedb7217571b1f317bc5  tools/licenses/components/harfrust-capi.txt
 0f0eae9421b987a0507688e47838bc4ae86621eb97d475e10a822a72166e8e94  tools/licenses/components/harfrust-test-font.txt
 585396e822a86508c626a7e225b274aebc24da2b6156a125eb5198fd44f214b7  tools/licenses/components/pngsuite.txt
-4aff2a2ddce854629a51e39a14f30315cc19a1fe525203fcce1de770da9329c3  tools/licenses/components/resvg-tests.txt
 6ce845ee98f5703636d3fe08f077a709cb86719f2fa69bd7b5e1719837904f94  tools/licenses/components/resvg.txt
 9494386b14d983b9f3a56c966a23789478a840a4553c6002c32e3f5074880992  tools/licenses/components/roboto.txt
 5598ef58b28324537a379e593dbb1a029b3bf75e954f2c9ca9d7e87af4a86fe8  tools/licenses/components/rust-std.txt
@@ -5382,4 +5346,4 @@ dcb12279a03746301fe490aaed4b38a403485a925abfce2ccfceb644e104fe71  tools/linux/wa
 cc860987e54f8d85c940e97fa1270c69b6e4ad31fbcf5a7f00107ce1157f5e07  tools/linux/wayland/protocols/wayland.xml
 68753c4a85a28659e3aa1fe0f138329a8bf3dff0b4789f4663a2c7fedbfecf2f  tools/linux/wayland/protocols/xdg-decoration-unstable-v1.xml
 8cd3980d0783e1f55d12901ac51533204af71487cc4dc69ee00bb7096647d9de  tools/linux/wayland/protocols/xdg-shell.xml
-7962501739466b1589d9e6cae7677d7ceb083c466ce4d12c41e3221bce38a32a  (this file above the inputs)
+899eb694662cf0bf31159a4d091fa78573e6fcc28bf18424b6bbb3f55316aa5c  (this file above the inputs)

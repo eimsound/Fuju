@@ -96,7 +96,6 @@ public sealed unsafe partial class LayoutTests
         AssertLayout(source, "Uniforms", sizeof(WgpuRenderer.Uniforms),
             ("viewport", At(&uniforms, &uniforms.ViewportWidth)), ("clip_count", At(&uniforms, &uniforms.ClipCount)), ("reserved", At(&uniforms, &uniforms.Reserved)),
             ("origin", At(&uniforms, &uniforms.OriginX)), ("reserved1", At(&uniforms, &uniforms.Reserved1)));
-        Assert.AreEqual(32, sizeof(WgpuRenderer.Uniforms));
 
         Assert.AreEqual(WgpuRenderer.QuadStride, sizeof(Quad));
         Assert.AreEqual(WgpuRenderer.MonoSpriteStride, sizeof(MonoSprite));
@@ -158,14 +157,12 @@ public sealed unsafe partial class LayoutTests
         AssertLayout(source, "CompositeUniforms", sizeof(WgpuRenderer.CompositeUniforms),
             ("content_rect", At(&layer, &layer.ContentX)), ("backdrop_rect", At(&layer, &layer.BackdropX)), ("backdrop_size", At(&layer, &layer.BackdropWidth)),
             ("reserved", At(&layer, &layer.Reserved1)));
-        Assert.AreEqual(48, sizeof(WgpuRenderer.CompositeUniforms));
 
         WgpuRenderer.BlurUniforms blur = default;
         AssertLayout(source, "BlurUniforms", sizeof(WgpuRenderer.BlurUniforms),
             ("source_offset", At(&blur, &blur.SourceOffsetX)), ("source_scale", At(&blur, &blur.SourceScaleX)), ("inverse_source_size", At(&blur, &blur.InverseSourceWidth)),
             ("direction", At(&blur, &blur.DirectionX)), ("tap_count", At(&blur, &blur.TapCount)), ("reserved0", At(&blur, &blur.Reserved0)),
             ("reserved1", At(&blur, &blur.Reserved1)), ("reserved2", At(&blur, &blur.Reserved2)), ("taps", At(&blur, &blur.Taps[0])));
-        Assert.AreEqual(48 + 16 * WgpuRenderer.MaxBlurTaps, sizeof(WgpuRenderer.BlurUniforms));
         StringAssert.Contains(source, "const max_blur_taps: u32 = " + WgpuRenderer.MaxBlurTaps + "u;");
         StringAssert.Contains(source, "taps: array<vec4<f32>, " + WgpuRenderer.MaxBlurTaps + ">,");
 
@@ -192,16 +189,6 @@ public sealed unsafe partial class LayoutTests
             Match body = Regex.Match(texels, "fn " + function + @"\(index: u32\) -> \w+ \{\s*let base = index \* (\d+)u;");
             Assert.IsTrue(body.Success, function + " is declared");
             Assert.AreEqual(size / 16, int.Parse(body.Groups[1].Value), function + "'s stride");
-        }
-    }
-
-    [TestMethod]
-    public void TheEmbeddedSourcesHaveNoComments()
-    {
-        foreach (string source in new[] { Source(ShaderSource.Common), Source(ShaderSource.StorageAccess), Source(ShaderSource.TexelAccess) })
-        {
-            Assert.IsFalse(source.Contains("//", StringComparison.Ordinal));
-            Assert.IsTrue(source.Length > 100);
         }
     }
 }

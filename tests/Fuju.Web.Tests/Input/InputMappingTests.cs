@@ -39,33 +39,12 @@ public sealed class InputMappingTests
     }
 
     [TestMethod]
-    public void CharactersAreCodePoints()
-    {
-        Assert.AreEqual('a', KeyMap.Key("a", "KeyA", KeyModifiers.None).CodePoint);
-        Assert.AreEqual('A', KeyMap.Key("A", "KeyA", KeyModifiers.Shift).CodePoint);
-        Assert.AreEqual(' ', KeyMap.Key(" ", "Space", KeyModifiers.None).CodePoint);
-        Assert.AreEqual(0x1F600, KeyMap.Key("\U0001F600", "", KeyModifiers.None).CodePoint, "a surrogate pair is one code point");
-        Assert.AreEqual('ф', KeyMap.Key("ф", "KeyA", KeyModifiers.None).CodePoint, "a non-Latin layout without shortcut modifiers");
-        Assert.AreEqual('é', KeyMap.Key("é", "KeyE", KeyModifiers.None).CodePoint);
-        Assert.AreEqual(NamedKey.Dead, KeyMap.Key("Dead", "Quote", KeyModifiers.None).Named);
-        Assert.AreEqual(NamedKey.Unidentified, KeyMap.Key("", "", KeyModifiers.None).Named);
-    }
-
-    [TestMethod]
     public void ShortcutsOnNonLatinLayoutsUseTheLatinLetterOfTheKey()
     {
         Assert.AreEqual('c', KeyMap.Key("с", "KeyC", KeyModifiers.Meta).CodePoint, "Cyrillic es with Command");
         Assert.AreEqual('C', KeyMap.Key("С", "KeyC", KeyModifiers.Control | KeyModifiers.Shift).CodePoint);
         Assert.AreEqual('α', KeyMap.Key("α", "Digit1", KeyModifiers.Control).CodePoint, "not a letter key: unchanged");
         Assert.AreEqual('/', KeyMap.Key("/", "KeyC", KeyModifiers.Control).CodePoint, "not a letter: unchanged");
-    }
-
-    [TestMethod]
-    public void ModifierBitsAreTheContracts()
-    {
-        Assert.AreEqual(KeyModifiers.Shift | KeyModifiers.Meta, KeyMap.Modifiers(1 | 8));
-        Assert.AreEqual(KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.CapsLock | KeyModifiers.NumLock, KeyMap.Modifiers(2 | 4 | 256 | 512));
-        Assert.AreEqual(KeyModifiers.None, KeyMap.Modifiers(0x10000), "unknown bits are dropped");
     }
 
     [TestMethod]

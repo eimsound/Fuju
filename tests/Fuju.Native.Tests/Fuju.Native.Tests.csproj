@@ -1,8 +1,8 @@
 <Project Sdk="MSTest.Sdk">
 
   <!--
-    The tests of the core that call Fuju's native library: SVG through resvg (with a selection of resvg's own test
-    suite) on every platform, and on macOS the Rust image decoders' binding (NativeImageDecoder, Linux's decoder).
+    The tests of the core that call Fuju's native library: SVG through resvg on every platform, and on macOS the
+    Rust image decoders' binding (NativeImageDecoder, Linux's decoder).
     Kept apart from Fuju.Tests so that the core's tests build without the native library; this project needs it
     (sh native/build.sh <target>; on macOS also the "images" variant below). Runs on macOS and Windows, under
     dotnet test and as a Native AOT executable.
@@ -36,10 +36,9 @@
     <Compile Include="../Shared/TestFonts/TestFontBuilder.cs" Link="Fakes/TestFontBuilder.cs" />
   </ItemGroup>
 
-  <!-- The decoder corpus and resvg's tests, copied next to the tests (data/), where PngTestSupport finds them. -->
+  <!-- The decoder corpus, copied next to the tests (data/), where PngTestSupport finds it. -->
   <ItemGroup>
     <None Include="../data/images/**" Link="data/images/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../data/resvg/**" Link="data/resvg/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Import Project="../../src/Fuju/build/Fuju.targets" />

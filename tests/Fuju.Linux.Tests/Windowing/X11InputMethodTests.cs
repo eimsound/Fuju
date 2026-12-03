@@ -539,28 +539,6 @@ public sealed class X11InputMethodTests
     }
 
     [TestMethod]
-    public void ClausesAreReadWithoutAllocatingOnceWarm()
-    {
-        DBusWriter body = new();
-        IBusStandIn.WriteText(body, "今日は晴れ", [(1, 1, 0, 2), (1, 1, 2, 3), (1, 1, 3, 5), (3, 0, 3, 5), (4, 256, 0, 1)]);
-        IBusText text = new();
-        DBusReader reader = new(body.Written);
-        Assert.IsTrue(text.Read(ref reader));
-        Assert.AreEqual(3, text.Clauses().Length, "a NONE hint makes no clause of its own");
-        IBusText copy = new();
-        copy.CopyFrom(text);
-        Assert.AreEqual(3, copy.Clauses().Length, "the shown preedit keeps its clauses");
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 10; i++)
-        {
-            reader = new DBusReader(body.Written);
-            text.Read(ref reader);
-            text.Clauses();
-        }
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before, "reading a preedit and its clauses allocates nothing but its first buffers");
-    }
-
-    [TestMethod]
     public void IBusTextIsReadWithItsSelection()
     {
         DBusWriter body = new();

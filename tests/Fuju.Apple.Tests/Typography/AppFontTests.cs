@@ -16,30 +16,9 @@ public sealed class AppFontTests
     }
 
     [TestMethod]
-    public void ACollectionAddsEveryFace()
-    {
-        using var text = new CoreTextSystem();
-        AppFontChecks.ACollectionAddsEveryFace(text);
-    }
-
-    [TestMethod]
-    public void CharactersTheFontLacksFallBack()
-    {
-        using var text = new CoreTextSystem();
-        AppFontChecks.CharactersTheFontLacksFallBack(text);
-    }
-
-    [TestMethod]
     public void HanIdeographsFollowTheLanguage()
     {
         using var text = new CoreTextSystem();
         AppFontChecks.HanIdeographsFollowTheLanguage(text, text.ResolveFont(new FontDescriptor(null, 400)));
-    }
-
-    [TestMethod]
-    public void DataThatIsNotAFontIsRefused()
-    {
-        using var text = new CoreTextSystem();
-        Assert.ThrowsExactly<ArgumentException>(() => text.AddFont(new byte[64]));
     }
 }

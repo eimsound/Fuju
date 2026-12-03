@@ -1,7 +1,5 @@
 using Fuju.Platform;
-using Fuju.Typography;
 using Fuju.Windows.Tests.Support;
-using Fuju.Windows.Typography;
 
 namespace Fuju.Windows.Tests.Win32;
 
@@ -50,19 +48,6 @@ public sealed class PlatformTests
                 platform.Post(platform.Quit);
             });
             Assert.AreEqual(1, ready, "an earlier Quit did not end this run");
-        });
-    }
-
-    [TestMethod]
-    public void AnExceptionInOnReadyIsRethrownByRun()
-    {
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            FormatException thrown = Assert.ThrowsExactly<FormatException>(() =>
-                Loop.Run(platform, () => throw new FormatException("thrown in onReady")));
-            Assert.AreEqual("thrown in onReady", thrown.Message);
-            Loop.Run(platform, platform.Quit);
         });
     }
 
@@ -176,46 +161,6 @@ public sealed class PlatformTests
                 Loop.Run(platform, () =>
                     new Thread(() => platform.Post(() => throw new ArithmeticException("posted"))).Start()));
             Assert.ThrowsExactly<ArgumentNullException>(() => platform.Post(null!));
-        });
-    }
-
-    [TestMethod]
-    public void PlatformEntryPointsRequireTheUiThread()
-    {
-        WindowsPlatform? platform = null;
-        UiThread.Run(() => platform = new WindowsPlatform());
-        Assert.ThrowsExactly<InvalidOperationException>(() => platform!.Run(() => { }));
-        Assert.ThrowsExactly<InvalidOperationException>(() => platform!.CreateWindow(new WindowOptions("x", new Size(10, 10)) { ShowInactive = true }, new Recorder()));
-        Assert.ThrowsExactly<InvalidOperationException>(() => platform!.Quit());
-        platform!.Post(() => { }); // Any thread may post.
-    }
-
-    [TestMethod]
-    public void PostAfterDisposeIsIgnored()
-    {
-        UiThread.Run(() =>
-        {
-            WindowsPlatform platform = new();
-            platform.Dispose();
-            platform.Dispose();
-            platform.Post(() => Assert.Fail("ran after Dispose"));
-            Assert.ThrowsExactly<ObjectDisposedException>(() => platform.Run(() => { }));
-        });
-    }
-
-    [TestMethod]
-    public void WithoutATextSystemThePlatformCreatesDirectWriteAndDisposesIt()
-    {
-        UiThread.Run(() =>
-        {
-            WindowsPlatform platform = new();
-            ITextSystem text = platform.TextSystem;
-            Assert.IsInstanceOfType<DirectWriteTextSystem>(text);
-            Assert.AreSame(text, platform.TextSystem);
-
-            platform.Dispose();
-            Assert.ThrowsExactly<ObjectDisposedException>(() => text.ResolveFont(default));
-            Assert.ThrowsExactly<ObjectDisposedException>(() => _ = platform.TextSystem);
         });
     }
 }

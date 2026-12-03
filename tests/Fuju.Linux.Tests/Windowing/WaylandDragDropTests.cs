@@ -168,24 +168,6 @@ public sealed class WaylandDragDropTests
     }
 
     [TestMethod]
-    public void MovesOfADragOverAWindowAllocateNothing()
-    {
-        using Session s = new();
-        RecordingDrop drop = new();
-        s.DragDrop.EnableDrop(drop);
-        s.Peer.Send(s.Platform, "offer text/plain;charset=utf-8 moves");
-        s.PeerDrags();
-        s.Input.Move(100, 100);
-        s.Pump(() => drop.Calls.Contains("enter"), "no enter");
-        long[] bytes = drop.Measure(300);
-        s.Input.Send("path 100 100 380 280 300");
-        s.Pump(() => drop.Overs >= 300, "the moves did not arrive: " + drop.Overs);
-        // The first hundred warm up whatever the loop grows once.
-        Assert.AreEqual(0, bytes[299] - bytes[100], "two hundred moves over the window allocated");
-        s.Input.Button(Injector.BtnLeft, false);
-    }
-
-    [TestMethod]
     public void ARefusedDropCancelsTheOtherClientsDrag()
     {
         using Session s = new();

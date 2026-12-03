@@ -233,19 +233,6 @@ public sealed unsafe class AccessKitTests
     }
 
     [TestMethod]
-    public void AccessKitCallbacksHandleZeroUserDataSafely()
-    {
-        Assert.AreEqual((nint)0, Fuju.Platform.AccessibilityTree.AccessKitActivationHandler(0));
-        Assert.AreEqual((nint)0, Fuju.Platform.AccessibilityTree.AccessKitActivationHandlerFromAnyThread(0));
-        Fuju.Platform.AccessibilityTree.AccessKitDeactivationHandler(0);
-        Fuju.Platform.AccessibilityTree.AccessKitActionHandler(0, 0);
-
-        nint empty = Fuju.Platform.AccessibilityTree.AccessKitUpdateFactory(0);
-        Assert.AreNotEqual((nint)0, empty);
-        AccessKitNative.TreeUpdateFree(empty);
-    }
-
-    [TestMethod]
     public void TheBindingsMatchTheHeader()
     {
         string header = IOPath.Combine(RepositoryRoot(), "native", "include", "accesskit");

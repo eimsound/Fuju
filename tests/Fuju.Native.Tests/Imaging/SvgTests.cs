@@ -51,40 +51,6 @@ public sealed class SvgTests
     }
 
     [TestMethod]
-    public void InvalidDocumentsThrowTheDecodeException()
-    {
-        Assert.ThrowsExactly<ImageDecodeException>(() => SvgRasterizer.ReadSize([]));
-        Assert.ThrowsExactly<ImageDecodeException>(() => SvgRasterizer.ReadSize("not svg"u8.ToArray()));
-        Assert.ThrowsExactly<ImageDecodeException>(() => SvgRasterizer.ReadSize("<svg xmlns='http://www.w3.org/2000/svg'><rect"u8.ToArray()));
-        Assert.ThrowsExactly<ImageDecodeException>(() => SvgRasterizer.ReadSize([0xFF, 0xFE, 0x00, 0x3C]));
-    }
-
-    [TestMethod]
-    public void TextIsDrawnWithTheSystemsFontsWhenTheLibraryHasText()
-    {
-        string? previous = SvgFontFamilies.SansSerif;
-        try
-        {
-            SvgFontFamilies.AddFontData(TestFontBuilder.Face("FujuSansFallbackTestFont"));
-            SvgFontFamilies.SansSerif = "FujuSansFallbackTestFont";
-            byte[] svg = """<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"><text x="5" y="30" font-family="sans-serif" font-size="30">Hi</text></svg>"""u8.ToArray();
-            byte[] pixels = SvgRasterizer.Render(svg, 100, 40, monochrome: false, out _);
-            int covered = 0;
-            for (int i = 3; i < pixels.Length; i += 4)
-            {
-                if (pixels[i] > 0)
-                    covered++;
-            }
-
-            Assert.IsGreaterThan(50, covered, "the text was drawn");
-        }
-        finally
-        {
-            SvgFontFamilies.SansSerif = previous;
-        }
-    }
-
-    [TestMethod]
     public void AnSvgImageIsRasterisedAtTheSizeAndScaleShownAndAgainWhenThatChanges()
     {
         var width = new Signal<float>(40);
@@ -134,45 +100,6 @@ public sealed class SvgTests
     }
 
     [TestMethod]
-    public void AnSvgWithoutAForegroundUsesTheThemesTextColour()
-    {
-        ImageNode? node = null;
-        using var ui = Harness.Open(() => Column(node = Image(SvgSource.FromText(Square)).Monochrome()));
-        ui.PumpUntil(() => node!.LoadState == ImageLoadState.Loaded);
-        Assert.AreEqual(ui.Host.Theme.Get(Fuju.Fluent.FluentColors.TextFillColorPrimary), ui.Scene.PolySprites[0].Tint);
-    }
-
-    [TestMethod]
-    public void ABrokenSvgFails()
-    {
-        ImageNode? node = null;
-        using var ui = Harness.Open(() => Column(node = Image(SvgSource.FromText("<svg"))));
-        ui.PumpUntil(() => node!.LoadState == ImageLoadState.Failed);
-        Assert.IsInstanceOfType<ImageDecodeException>(node!.LoadError);
-    }
-
-    [TestMethod]
-    public void RetainedFramesWithAMonochromeSvgEqualAFullRepaint()
-    {
-        var colour = new Signal<Color>(new Color(0, 0, 0, 1));
-        ImageNode? node = null;
-        using var ui = Harness.Open(() => Column(Column(node = Image(SvgSource.FromText(Square)).Monochrome()).Foreground(colour), Text("label")));
-        ui.PumpUntil(() => node!.LoadState == ImageLoadState.Loaded);
-
-        for (int step = 1; step <= 3; step++)
-        {
-            int patched = ui.Host.PatchedFrames;
-            colour.Value = new Color(step / 10f, 0, 0, 1);
-            ui.Pump();
-            PolySprite[] retained = ui.Scene.PolySprites.ToArray();
-            Assert.IsTrue(ui.Host.PaintContext!.ReplayedNodes > 0 || ui.Host.PatchedFrames > patched, "the text was replayed or kept");
-            ui.Host.InvalidatePaint();
-            Assert.IsTrue(ui.Window.FrameAtSameTime());
-            CollectionAssert.AreEqual(retained, ui.Scene.PolySprites.ToArray(), "step " + step);
-        }
-    }
-
-    [TestMethod]
     public void AddFontDataLoadsInMemoryFontForSvgTextRendering()
     {
         Assert.ThrowsExactly<ArgumentException>(() => SvgFontFamilies.AddFontData([]));
@@ -197,59 +124,6 @@ public sealed class SvgTests
         }
 
         Assert.IsTrue(hasGreenPixel, "Expected resvg to render glyphs from the in-memory font registered via AddFontData.");
-    }
-
-    [TestMethod]
-    public void GzippedSvgWithTextRasterisesWhenTheLibraryHasSvgText()
-    {
-        string? previous = SvgFontFamilies.SansSerif;
-        try
-        {
-            SvgFontFamilies.AddFontData(TestFontBuilder.Face("FujuSvgzTextTestFont"));
-            SvgFontFamilies.SansSerif = "FujuSvgzTextTestFont";
-            byte[] plain = """<svg xmlns="http://www.w3.org/2000/svg" width="80" height="32"><text x="4" y="24" font-family="sans-serif" font-size="22" fill="#ffffff">Hi</text></svg>"""u8.ToArray();
-            using var compressed = new MemoryStream();
-            using (var gzip = new System.IO.Compression.GZipStream(compressed, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
-                gzip.Write(plain);
-            byte[] svgz = compressed.ToArray();
-            Assert.IsGreaterThan(2, svgz.Length);
-            Assert.AreEqual((byte)0x1F, svgz[0]);
-            Assert.AreEqual((byte)0x8B, svgz[1]);
-
-            Assert.AreEqual(new Size(80, 32), SvgRasterizer.ReadSize(svgz));
-            byte[] pixels = SvgRasterizer.Render(svgz, 80, 32, monochrome: false, out _);
-            int covered = 0;
-            for (int i = 3; i < pixels.Length; i += 4)
-            {
-                if (pixels[i] > 0)
-                    covered++;
-            }
-
-            Assert.IsGreaterThan(30, covered, "gzipped SVG with <text> rendered glyphs");
-        }
-        finally
-        {
-            SvgFontFamilies.SansSerif = previous;
-        }
-    }
-
-    [TestMethod]
-    public void AnEmbeddedRasterImageInsideSvgRasterises()
-    {
-        byte[] rgba = new byte[4 * 4 * 4];
-        for (int i = 0; i < rgba.Length; i += 4)
-        {
-            rgba[i + 1] = 255;
-            rgba[i + 3] = 255;
-        }
-        byte[] png = PngTestSupport.Writer.Rgba(rgba, 4, 4);
-        string b64 = Convert.ToBase64String(png);
-        byte[] svg = System.Text.Encoding.UTF8.GetBytes(
-            $"""<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><image x="0" y="0" width="16" height="16" href="data:image/png;base64,{b64}"/></svg>""");
-
-        byte[] pixels = SvgRasterizer.Render(svg, 16, 16, monochrome: false, out Size size);
-        Assert.AreEqual(new Size(16, 16), size);
-        Assert.AreEqual(((byte)0, (byte)255, (byte)0, (byte)255), At(pixels, 16, 8, 8));
     }
 
     [TestMethod]

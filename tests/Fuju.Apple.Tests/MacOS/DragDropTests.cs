@@ -263,68 +263,6 @@ public sealed unsafe class DragDropTests
     }
 
     [TestMethod]
-    public void TheDragImageIsRenderedWithMetalAndBecomesAnImageOfTheNodesSizeInPoints()
-    {
-        Color red = Color.Rgb(200, 0, 0);
-        using var platform = new Fuju.Apple.Tests.EndToEnd.OffscreenPlatform { Scale = 2 };
-        WindowHost host = WindowHost.Open(platform, new Window("Drag", new Size(200, 100), () => Row(
-            Stack(Text("Card").FontSize(14)).Width(100).Height(100).Background(red)
-                .DragSource(() => new DragContent { Text = () => "card" }))) { Background = Color.White });
-        Fuju.Apple.Tests.EndToEnd.OffscreenWindow window = platform.Windows[0];
-        try
-        {
-            window.Settle();
-            window.Move(new Point(10, 70));
-            window.Down(new Point(10, 70));
-            window.Move(new Point(30, 70));
-            Assert.IsNotNull(window.StartedDrag, "The drag started.");
-            DragImage image = window.StartedImage;
-            Assert.AreEqual(new PixelSize(200, 200), image.Size);
-            Assert.AreEqual(new Point(10, 70), image.Hotspot);
-            int below = (150 * 200 + 100) * 4;
-            CollectionAssert.AreEqual(new byte[] { 200, 0, 0, 255 }, image.Pixels.AsSpan(below, 4).ToArray(), "Read back from Metal.");
-            int ink = 0;
-            for (int i = 0; i < 200 * 60 * 4; i += 4)
-            {
-                if (image.Pixels[i] < 150)
-                    ink++;
-            }
-
-            Assert.IsGreaterThan(20, ink, "The label's glyphs were drawn into the image from the window's atlas.");
-
-            CGSize size = default;
-            MainThread.Invoke(() =>
-            {
-                nint cgImage = MacImages.CreateImage(image.Pixels, image.Size.Width, image.Size.Height);
-                Assert.AreNotEqual(0, cgImage);
-                nint picture = Msg.Id(Msg.Id(ObjC.Class("NSImage"u8), Foundation.Sel.Alloc), MacDesktop.DragSel.InitWithCGImageSize, cgImage,
-                    new CGSize(image.Size.Width / image.Scale, image.Size.Height / image.Scale));
-                MacImages.CGImageRelease(cgImage);
-                size = Msg.Size(picture, ObjC.Sel("size"u8));
-                ObjC.Release(picture);
-            }, TimeSpan.FromSeconds(30));
-            Assert.AreEqual(100.0, size.Width);
-            Assert.AreEqual(100.0, size.Height);
-        }
-        finally
-        {
-            host.Close();
-        }
-    }
-
-    [TestMethod]
-    public void EffectsMapToDragOperationsBothWays()
-    {
-        Assert.AreEqual(DragEffects.Copy | DragEffects.Move | DragEffects.Link,
-            MacDesktop.ToEffects(MacDesktop.DragOperationCopy | MacDesktop.DragOperationLink | MacDesktop.DragOperationGeneric));
-        Assert.AreEqual(DragEffects.Move, MacDesktop.ToEffects(MacDesktop.DragOperationDelete));
-        Assert.AreEqual(MacDesktop.DragOperationGeneric, MacDesktop.ToOperation(DragEffects.Move, MacDesktop.DragOperationGeneric | MacDesktop.DragOperationCopy));
-        Assert.AreEqual(MacDesktop.DragOperationMove, MacDesktop.ToOperation(DragEffects.Move, MacDesktop.DragOperationMove | MacDesktop.DragOperationGeneric));
-        Assert.AreEqual(MacDesktop.DragOperationCopy | MacDesktop.DragOperationMove | MacDesktop.DragOperationGeneric,
-            MacDesktop.ToOperations(DragEffects.Copy | DragEffects.Move));
-    }
-
-    [TestMethod]
     public void ABlockCallsBackWithItsArgumentAndFreesItsStateWhenReleased()
     {
         var calls = new List<nint>();

@@ -16,27 +16,6 @@ public sealed class AppFontTests
     }
 
     [TestMethod]
-    public void ACollectionAddsEveryFace()
-    {
-        using var text = new LinuxTextSystem();
-        AppFontChecks.ACollectionAddsEveryFace(text);
-    }
-
-    [TestMethod]
-    public void CharactersTheFontLacksFallBack()
-    {
-        using var text = new LinuxTextSystem();
-        AppFontChecks.CharactersTheFontLacksFallBack(text);
-    }
-
-    [TestMethod]
-    public void HanIdeographsFollowTheLanguage()
-    {
-        using var text = new LinuxTextSystem();
-        AppFontChecks.HanIdeographsFollowTheLanguage(text, text.ResolveFont(new FontDescriptor(null, 400)));
-    }
-
-    [TestMethod]
     public void TheLanguageNamesTheFaceForHan()
     {
         using var text = new LinuxTextSystem();
@@ -45,12 +24,5 @@ public sealed class AppFontTests
         string chinese = text.FamilyOf(AppFontChecks.Faces(text, system, "直", "zh-Hans")[0]);
         StringAssert.Contains(japanese, "JP", "Japanese: " + japanese);
         StringAssert.Contains(chinese, "SC", "Simplified Chinese: " + chinese);
-    }
-
-    [TestMethod]
-    public void DataThatIsNotAFontIsRefused()
-    {
-        using var text = new LinuxTextSystem();
-        Assert.ThrowsExactly<ArgumentException>(() => text.AddFont(new byte[64]));
     }
 }

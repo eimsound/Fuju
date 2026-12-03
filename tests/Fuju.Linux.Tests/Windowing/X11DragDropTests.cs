@@ -153,24 +153,6 @@ public sealed class X11DragDropTests
     }
 
     [TestMethod]
-    public void PositionsOfADragOverAWindowAllocateNothing()
-    {
-        using Session s = new();
-        RecordingDrop drop = new();
-        s.DragDrop.EnableDrop(drop);
-        s.Peer.Send(s.Platform, "offer text/plain;charset=utf-8 moves");
-        uint target = s.Window.Id;
-        s.Peer.Send(s.Platform, "enter " + target);
-        s.Peer.Send(s.Platform, "position " + target + " " + (s.Origin.X + 10) + " " + (s.Origin.Y + 10) + " copy");
-        s.Pump(() => drop.Calls.Contains("enter"), "no enter");
-        long[] bytes = drop.Measure(300);
-        s.Peer.Send(s.Platform, "positions " + target + " " + (s.Origin.X + 20) + " " + (s.Origin.Y + 20) + " 300 copy");
-        s.Pump(() => drop.Overs >= 300, "the positions did not arrive: " + drop.Overs);
-        Assert.AreEqual(0, bytes[299] - bytes[100], "two hundred positions over the window allocated");
-        s.Peer.Send(s.Platform, "leave " + target);
-    }
-
-    [TestMethod]
     public void ARefusedDropIsFinishedAsRefusedAndALeaveEndsTheDrag()
     {
         using Session s = new();

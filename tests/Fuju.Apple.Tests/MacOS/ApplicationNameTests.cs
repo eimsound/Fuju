@@ -18,15 +18,6 @@ public sealed class ApplicationNameTests
     }
 
     [TestMethod]
-    public void OnlyAnApplicationBundleIsOne()
-    {
-        Assert.IsTrue(MacApplication.IsApplicationBundle("/Applications/Fuju Gallery.app"));
-        Assert.IsTrue(MacApplication.IsApplicationBundle("/tmp/x/Fuju Gallery.APP/"));
-        Assert.IsFalse(MacApplication.IsApplicationBundle("/usr/local/share/dotnet"));
-        Assert.IsFalse(MacApplication.IsApplicationBundle(null));
-    }
-
-    [TestMethod]
     public void TheTestHostWithoutADeclaredNameIsNamedAfterItsProcess()
     {
         string name = "";

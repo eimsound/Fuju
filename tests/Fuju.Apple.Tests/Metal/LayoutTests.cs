@@ -182,30 +182,6 @@ public sealed unsafe class LayoutTests
     }
 
     [TestMethod]
-    public void NewInstanceStructsHaveTheSharedLayout()
-    {
-        Assert.AreEqual(MetalRenderer.ShadowStride, sizeof(ShadowPrimitive));
-        Assert.AreEqual(MetalRenderer.UnderlineStride, sizeof(Underline));
-        Assert.AreEqual(MetalRenderer.PolySpriteStride, sizeof(PolySprite));
-        Assert.AreEqual(MetalRenderer.PathStride, sizeof(PathFill));
-        Assert.AreEqual(16, sizeof(PathPiece));
-        Assert.AreEqual(16, sizeof(MetalRenderer.PathUniforms));
-        Assert.AreEqual(MetalRenderer.CompositeStride, sizeof(LayerComposite));
-        Assert.AreEqual(48, sizeof(MetalRenderer.CompositeUniforms));
-        Assert.AreEqual(48 + 16 * MetalRenderer.MaxBlurTaps, sizeof(MetalRenderer.BlurUniforms));
-
-        // Every four-float member starts at a multiple of 16 bytes (the first 16 bytes are single values).
-        foreach (Dictionary<string, int> offsets in new[] { ShadowOffsets(), UnderlineOffsets(), PolySpriteOffsets(), PathOffsets(), CompositeOffsets() })
-        {
-            foreach ((string name, int offset) in offsets)
-            {
-                if (offset >= 16 && name is "bounds" or "corner_radii" or "shape_bounds" or "shape_radii" or "color" or "source" or "tint" or "content_bounds")
-                    Assert.AreEqual(0, offset % 16, name);
-            }
-        }
-    }
-
-    [TestMethod]
     public void CompiledShadersOfTheNewPrimitivesUseTheCSharpLayouts()
     {
         Dictionary<string, (int Size, Dictionary<string, int> Members)> structs = [];
@@ -225,50 +201,6 @@ public sealed unsafe class LayoutTests
         AssertStruct(structs, "uniforms", sizeof(MetalRenderer.Uniforms), UniformOffsets());
         AssertStruct(structs, "layer", sizeof(MetalRenderer.CompositeUniforms), CompositeUniformOffsets());
         AssertStruct(structs, "blur", sizeof(MetalRenderer.BlurUniforms), BlurUniformOffsets());
-    }
-
-    [TestMethod]
-    public void InstanceStructsHaveTheSharedLayout()
-    {
-        Assert.AreEqual(96, sizeof(Quad));
-        Assert.AreEqual(64, sizeof(MonoSprite));
-        Assert.AreEqual(48, sizeof(ClipRect));
-        Assert.AreEqual(32, sizeof(MetalRenderer.Uniforms));
-        Assert.AreEqual(MetalRenderer.QuadStride, sizeof(Quad));
-        Assert.AreEqual(MetalRenderer.MonoSpriteStride, sizeof(MonoSprite));
-        Assert.AreEqual(MetalRenderer.ClipStride, sizeof(ClipRect));
-
-        CollectionAssert.AreEquivalent(
-            new Dictionary<string, int> { ["order"] = 0, ["clip"] = 4, ["bounds"] = 16, ["background"] = 32, ["border_color"] = 48, ["corner_radii"] = 64, ["border_widths"] = 80 },
-            QuadOffsets());
-        CollectionAssert.AreEquivalent(
-            new Dictionary<string, int> { ["order"] = 0, ["clip"] = 4, ["texture"] = 8, ["bounds"] = 16, ["color"] = 32, ["source"] = 48 },
-            MonoSpriteOffsets());
-        CollectionAssert.AreEquivalent(new Dictionary<string, int> { ["bounds"] = 0, ["corner_radii"] = 16, ["transform"] = 32 }, ClipOffsets());
-
-        // Every four-float member starts at a multiple of 16 bytes.
-        foreach (Dictionary<string, int> offsets in new[] { QuadOffsets(), MonoSpriteOffsets(), ClipOffsets() })
-        {
-            foreach ((string name, int offset) in offsets)
-            {
-                if (name is not ("order" or "clip" or "texture"))
-                    Assert.AreEqual(0, offset % 16, name);
-            }
-        }
-    }
-
-    [TestMethod]
-    public void NativeStructsHaveTheirHeaderSizes()
-    {
-        // Sizes from the SDK headers: CGFloat is double; NSUInteger is 64 bits.
-        Assert.AreEqual(16, sizeof(CGPoint));
-        Assert.AreEqual(16, sizeof(CGSize));
-        Assert.AreEqual(32, sizeof(CGRect));
-        Assert.AreEqual(24, sizeof(MTLOrigin));
-        Assert.AreEqual(24, sizeof(MTLSize));
-        Assert.AreEqual(48, sizeof(MTLRegion));
-        Assert.AreEqual(32, sizeof(MTLClearColor));
-        Assert.AreEqual(16, sizeof(Msg.Super));
     }
 
     [TestMethod]

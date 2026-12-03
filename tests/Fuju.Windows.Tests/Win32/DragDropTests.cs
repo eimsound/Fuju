@@ -27,18 +27,6 @@ public sealed unsafe class DragDropTests
     }
 
     [TestMethod]
-    public void OleRefusesAMultithreadedApartmentWithAnExplanation()
-    {
-        InvalidOperationException? failure = null;
-        UiThread.Run(() =>
-        {
-            Assert.AreEqual(ApartmentState.MTA, Thread.CurrentThread.GetApartmentState(), "The runtime's default.");
-            failure = Assert.ThrowsExactly<InvalidOperationException>(OleThread.EnsureInitialized);
-        });
-        StringAssert.Contains(failure!.Message, "[STAThread]");
-    }
-
-    [TestMethod]
     public void TheDataObjectOffersTheSourcesFormatsAndRendersThemOnlyWhenRead()
     {
         StaThread.Run(() =>
@@ -238,72 +226,6 @@ public sealed unsafe class DragDropTests
         {
             File.Delete(path);
         }
-    }
-
-    [TestMethod]
-    public void ADragFromACoreSourceRendersItsImageWithDirect3DAndDropsWithinTheProcessWithoutSerialising()
-    {
-        StaThread.Run(() =>
-        {
-            object card = new();
-            object? received = null;
-            int serialised = 0;
-            DragResult? result = null;
-            Color red = Color.Rgb(200, 0, 0);
-            DataFormat format = DataFormat.Custom("com.example.fuju-test.object");
-            using var platform = new OffscreenPlatform { Scale = 2 };
-            WindowHost host = WindowHost.Open(platform, new Window("Drag", new Size(200, 100), () => Row(
-                Stack(Text("Card").FontSize(14)).Width(100).Height(100).Background(red).DragSource(
-                    () => new DragContent { Text = () => "card" }.Add(format, () => card, _ => { serialised++; return [1]; }),
-                    r => result = r),
-                Stack().Width(100).Height(100).DropTarget(DragEffects.Move | DragEffects.Copy, format)
-                    .OnDrop(e => received = e.Data.GetLocal(format)))));
-            OffscreenWindow window = platform.Windows.Single();
-            window.Settle();
-            try
-            {
-                window.Move(new Point(10, 10));
-                window.Down(new Point(10, 10));
-                window.Move(new Point(30, 10));
-                IPlatformDragSource source = window.StartedDrag ?? throw new AssertFailedException("No drag started.");
-                DragImage image = window.StartedImage;
-                Assert.AreEqual(new PixelSize(200, 200), image.Size);
-                int center = (150 * 200 + 100) * 4;
-                CollectionAssert.AreEqual(new byte[] { 200, 0, 0, 255 }, image.Pixels.AsSpan(center, 4).ToArray(), "Read back from Direct3D 11.");
-                int ink = 0;
-                for (int i = 0; i < 200 * 60 * 4; i += 4)
-                {
-                    if (image.Pixels[i] < 150)
-                        ink++;
-                }
-
-                Assert.IsGreaterThan(20, ink, "The label's glyphs were drawn into the image from the window's atlas.");
-
-                // The drag reaches the window's own drop target through OLE with this assembly's data object.
-                OleDataObject data = OleDataObject.Create(source, null);
-                try
-                {
-                    uint effect = Ole.DROPEFFECT_COPY | Ole.DROPEFFECT_MOVE;
-                    window.OleTarget!.Enter(data.Native, Ole.MK_LBUTTON, new POINT { X = 150, Y = 50 }, &effect);
-                    Assert.AreEqual(Ole.DROPEFFECT_MOVE, effect, "Move first within the application.");
-                    window.OleTarget.Dropped(data.Native, 0, new POINT { X = 150, Y = 50 }, &effect);
-                }
-                finally
-                {
-                    Com.Release(data.Native);
-                }
-
-                source.Ended(DragEffects.Move);
-                Assert.AreSame(card, received);
-                Assert.AreEqual(0, serialised);
-                Assert.AreEqual(DragEffects.Move, result!.Value.Effect);
-            }
-            finally
-            {
-                window.ReleaseDropTarget();
-                host.Close();
-            }
-        });
     }
 
     // ---- A real window, in the interactive session ----

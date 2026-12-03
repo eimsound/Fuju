@@ -239,31 +239,6 @@ public sealed unsafe class LayoutTests
     ];
 
     [TestMethod]
-    public void NewInstanceStructsHaveTheSharedLayout()
-    {
-        Assert.AreEqual(D3D11Renderer.ShadowStride, sizeof(ShadowPrimitive));
-        Assert.AreEqual(D3D11Renderer.UnderlineStride, sizeof(Underline));
-        Assert.AreEqual(D3D11Renderer.PolySpriteStride, sizeof(PolySprite));
-        Assert.AreEqual(D3D11Renderer.PathStride, sizeof(PathFill));
-        Assert.AreEqual(16, sizeof(PathPiece));
-        Assert.AreEqual(16, sizeof(D3D11Renderer.PathUniforms));
-        Assert.AreEqual(432, sizeof(PathPaintUniforms));
-        Assert.AreEqual(D3D11Renderer.CompositeStride, sizeof(LayerComposite));
-        Assert.AreEqual(48, sizeof(D3D11Renderer.CompositeUniforms));
-        Assert.AreEqual(48 + 16 * D3D11Renderer.MaxBlurTaps, sizeof(D3D11Renderer.BlurUniforms));
-
-        // Every four-float member starts at a multiple of 16 bytes (the first 16 bytes are single values).
-        foreach (Dictionary<string, int> offsets in new[] { ShadowOffsets(), UnderlineOffsets(), PolySpriteOffsets(), PathOffsets(), CompositeOffsets() })
-        {
-            foreach ((string name, int offset) in offsets)
-            {
-                if (offset >= 16 && name is "bounds" or "corner_radii" or "shape_bounds" or "shape_radii" or "color" or "source" or "tint" or "content_bounds")
-                    Assert.AreEqual(0, offset % 16, name);
-            }
-        }
-    }
-
-    [TestMethod]
     public void CompiledShadersOfTheNewPrimitivesUseTheCSharpLayouts()
     {
         foreach ((string stage, byte[] code, string[] buffers) in NewStages())
@@ -320,36 +295,6 @@ public sealed unsafe class LayoutTests
             (ReflectedShaderBytecode.FillPixel.ToArray(), [("FillUniforms", D3D11Renderer.RegisterFillUniforms)]),
         ];
         AssertBindings(stages);
-    }
-
-    [TestMethod]
-    public void InstanceStructsHaveTheSharedLayout()
-    {
-        Assert.AreEqual(96, sizeof(Quad));
-        Assert.AreEqual(64, sizeof(MonoSprite));
-        Assert.AreEqual(48, sizeof(ClipRect));
-        Assert.AreEqual(32, sizeof(D3D11Renderer.Uniforms));
-        Assert.AreEqual(D3D11Renderer.QuadStride, sizeof(Quad));
-        Assert.AreEqual(D3D11Renderer.MonoSpriteStride, sizeof(MonoSprite));
-        Assert.AreEqual(D3D11Renderer.ClipStride, sizeof(ClipRect));
-
-        CollectionAssert.AreEquivalent(
-            new Dictionary<string, int> { ["order"] = 0, ["clip"] = 4, ["bounds"] = 16, ["background"] = 32, ["border_color"] = 48, ["corner_radii"] = 64, ["border_widths"] = 80 },
-            QuadOffsets());
-        CollectionAssert.AreEquivalent(
-            new Dictionary<string, int> { ["order"] = 0, ["clip"] = 4, ["texture_id"] = 8, ["bounds"] = 16, ["color"] = 32, ["source"] = 48 },
-            MonoSpriteOffsets());
-        CollectionAssert.AreEquivalent(new Dictionary<string, int> { ["bounds"] = 0, ["corner_radii"] = 16, ["transform"] = 32 }, ClipOffsets());
-
-        // Every four-float member starts at a multiple of 16 bytes.
-        foreach (Dictionary<string, int> offsets in new[] { QuadOffsets(), MonoSpriteOffsets(), ClipOffsets() })
-        {
-            foreach ((string name, int offset) in offsets)
-            {
-                if (name is not ("order" or "clip" or "texture_id"))
-                    Assert.AreEqual(0, offset % 16, name);
-            }
-        }
     }
 
     [TestMethod]

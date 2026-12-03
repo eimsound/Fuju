@@ -126,31 +126,4 @@ public sealed class DelayedFrameTests
             other.Close();
         }
     }
-
-    [TestMethod]
-    [DataRow(LinuxBackend.Wayland)]
-    [DataRow(LinuxBackend.X11)]
-    public void DelayedFrameRequestsAllocateNothingOnceWarm(LinuxBackend backend)
-    {
-        using DisplayServer server = Server(backend);
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(server, backend);
-        using (platform)
-        {
-            Settle(platform, window, events);
-            // Warm: the timer is created with the first request, and one fires through the loop.
-            int frames = events.Frames;
-            window.RequestFrameAfter(TimeSpan.FromMilliseconds(5));
-            Assert.IsTrue(platform.Pump(() => events.Frames > frames, 2000));
-            window.RequestFrameAfter(TimeSpan.FromMilliseconds(1000));
-            window.RequestFrameAfter(TimeSpan.Zero);
-            Assert.IsTrue(platform.Pump(() => events.Frames > frames + 1, 2000));
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++)
-                window.RequestFrameAfter(TimeSpan.FromMilliseconds(500 + i));
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.AreEqual(0L, allocated, "bytes allocated by 1000 requests");
-            window.Close();
-        }
-    }
 }

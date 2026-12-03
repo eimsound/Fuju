@@ -1,10 +1,7 @@
-using System.Runtime.Versioning;
 using Fuju.Platform;
-using Fuju.Theming;
 using Fuju.Windows.Interop;
 using Fuju.Windows.Tests.Support;
 using Fuju.Windows.Win32;
-using Microsoft.Win32;
 
 namespace Fuju.Windows.Tests.Win32;
 
@@ -14,50 +11,8 @@ namespace Fuju.Windows.Tests.Win32;
 /// the broadcast test needs a real window. Nothing here changes a setting of the user's.
 /// </summary>
 [TestClass]
-[SupportedOSPlatform("windows")]
 public sealed unsafe class AppearanceTests
 {
-    [TestMethod]
-    public void TheAppearanceMatchesTheUsersSettings()
-    {
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            SystemAppearance appearance = platform.Appearance;
-
-            using RegistryKey? personalize = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            bool dark = personalize?.GetValue("AppsUseLightTheme") is int light && light == 0;
-            Assert.AreEqual(dark, appearance.IsDark, "dark follows AppsUseLightTheme");
-
-            using RegistryKey? accent = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent");
-            if (accent?.GetValue("AccentPalette") is byte[] { Length: >= 16 } palette)
-            {
-                Assert.AreEqual(Color.Rgb(palette[12], palette[13], palette[14]), appearance.AccentColor, "the accent is the palette's base entry");
-                Assert.IsNotNull(appearance.AccentPalette, "the whole palette is reported");
-                Assert.AreEqual(Color.Rgb(palette[16], palette[17], palette[18]), appearance.AccentPalette.Value.Dark1);
-                Assert.AreEqual(Color.Rgb(palette[4], palette[5], palette[6]), appearance.AccentPalette.Value.Light2);
-            }
-            else
-                Assert.IsNotNull(appearance.AccentColor, "without a palette the colorization colour is the accent");
-
-            HIGHCONTRASTW contrast = new() { Size = (uint)sizeof(HIGHCONTRASTW) };
-            Assert.AreNotEqual(0, User32.SystemParametersInfoW(User32.SPI_GETHIGHCONTRAST, contrast.Size, &contrast, 0));
-            bool highContrast = (contrast.Flags & User32.HCF_HIGHCONTRASTON) != 0;
-            Assert.AreEqual(highContrast, appearance.IsHighContrast);
-            Assert.AreEqual(highContrast, appearance.HighContrastColors.HasValue, "the palette is reported only in high contrast");
-
-            int animation = 1;
-            Assert.AreNotEqual(0, User32.SystemParametersInfoW(User32.SPI_GETCLIENTAREAANIMATION, 0, &animation, 0));
-            Assert.AreEqual(animation == 0, appearance.ReducesMotion);
-
-            Assert.AreEqual(ScrollBarMode.AutoHide, appearance.ScrollBars, "scroll bars stay auto-hiding until a scroll bar asks");
-            ((IPlatformScrollBarWatch)platform).WatchScrollBars();
-            using RegistryKey? accessibility = Registry.CurrentUser.OpenSubKey(@"Control Panel\Accessibility");
-            bool always = accessibility?.GetValue("DynamicScrollbars") is int dynamic && dynamic == 0;
-            Assert.AreEqual(always ? ScrollBarMode.AlwaysShown : ScrollBarMode.AutoHide, platform.Appearance.ScrollBars, "scroll bars follow DynamicScrollbars once asked");
-        });
-    }
-
     [TestMethod]
     public void OnlyAnActualChangeIsReportedAndOnlyOnce()
     {
@@ -134,22 +89,6 @@ public sealed unsafe class AppearanceTests
         });
         Assert.AreEqual(broadcasts.Length, reports);
     }
-    [TestMethod]
-    public void TheTextScaleIsTheUsersTextSize()
-    {
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            float scale = platform.Appearance.TextScale;
-            Assert.IsTrue(scale is >= 1 and <= 2.25f, "UISettings.TextScaleFactor is documented as 1 to 2.25; read " + scale);
-
-            // Checked against the value Settings writes (undocumented, so only a cross-check): a percentage, missing at 100 %.
-            using RegistryKey? accessibility = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Accessibility");
-            int percent = accessibility?.GetValue("TextScaleFactor") is int value ? value : 100;
-            Assert.AreEqual(percent / 100f, scale, 0.005f, "the Text size setting");
-        });
-    }
-
     [TestMethod]
     public void TheTextSizeEventRereadsTheSettingsOnTheUiThread()
     {

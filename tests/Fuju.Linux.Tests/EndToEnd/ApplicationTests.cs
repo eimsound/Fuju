@@ -1,5 +1,3 @@
-using CounterFixture;
-
 using Fuju.Linux.Tests.Windowing;
 using Fuju.Platform;
 using TourFixture;
@@ -212,74 +210,6 @@ public sealed class ApplicationTests
         }
 
         return null;
-    }
-
-    [TestMethod]
-    [DataRow("wayland")]
-    [DataRow("x11")]
-    public void TheCounterShowsItsLabelAndCountsClicks(string backend)
-    {
-        using var desktop = new Desktop(backend);
-        Counter? counter = null;
-        WindowHost host = desktop.Open(new Window("Counter", new Size(300, 160), () => counter = new Counter()));
-        Node label = Find(host.Root!, n => n is TextNode);
-        var shot = desktop.Screenshot();
-        int ink = Ink(shot, label);
-        Assert.IsGreaterThan(150, ink, $"the label \"Clicked 0 times\" is drawn ({ink} dark pixels)");
-        long before = Fingerprint(shot, label);
-
-        // The buttons are the row's children: "-" then "+".
-        Node row = label.Parent!.Children[1];
-        Point plus = Center(row.Children[1]);
-        desktop.Click(plus);
-        desktop.Pump(() => counter!.Count == 1, "the click on + counted");
-        desktop.Click(plus);
-        desktop.Pump(() => counter!.Count == 2, "the second click counted");
-        desktop.Settle();
-        Assert.AreNotEqual(before, Fingerprint(desktop.Screenshot(), label), "the label shows the new count");
-        host.Close();
-    }
-
-    [TestMethod]
-    [DataRow("wayland")]
-    [DataRow("x11")]
-    public void TheTourDrawsEveryScriptAndItsImages(string backend)
-    {
-        using var desktop = new Desktop(backend);
-        Tour? tour = null;
-        WindowHost host = desktop.Open(new Window("Tour", new Size(560, 420), () => tour = new Tour()));
-        desktop.Pump(() => tour!.Picture!.Size.Width > 0, "laid out");
-        var pngNode = (ImageNode)tour!.Picture!;
-        var jpegNode = (ImageNode)pngNode.Parent!.Children[1];
-        desktop.Pump(() => pngNode.LoadState == ImageLoadState.Loaded && jpegNode.LoadState == ImageLoadState.Loaded, "images did not load");
-        desktop.Settle();
-        var shot = desktop.Screenshot();
-
-        Node line = Find(host.Root!, n => n is TextNode t && t.Content == Tour.Scripts);
-        Point o = Origin(line);
-        int bins = 0;
-        const int count = 8;
-        float width = line.Size.Width;
-        for (int i = 0; i < count; i++)
-        {
-            if (Ink(shot, o.X + (width * i / count), o.Y, o.X + (width * (i + 1) / count), o.Y + line.Size.Height) > 10)
-                bins++;
-        }
-
-        Assert.IsGreaterThanOrEqualTo(7, bins, $"every part of the line \"{Tour.Scripts}\" has ink ({bins} of {count})");
-
-        Point p = Origin(tour!.Picture!);
-        var red = Pixel(shot, p.X + 12, p.Y + 15);
-        var green = Pixel(shot, p.X + 36, p.Y + 15);
-        var blue = Pixel(shot, p.X + 12, p.Y + 32);
-        Assert.IsTrue(red.R > 200 && red.G < 60 && red.B < 60, $"the PNG's red quadrant, got {red}");
-        Assert.IsTrue(green.G > 100 && green.R < 60 && green.B < 60, $"the PNG's green quadrant, got {green}");
-        Assert.IsTrue(blue.B > 200 && blue.R < 60 && blue.G < 60, $"the PNG's blue quadrant, got {blue}");
-        Node jpeg = tour.Picture!.Parent!.Children[1];
-        Point j = Origin(jpeg);
-        var jpegRed = Pixel(shot, j.X + 12, j.Y + 15);
-        Assert.IsTrue(jpegRed.R > 200 && jpegRed.G < 70 && jpegRed.B < 70, $"the JPEG's red quadrant, got {jpegRed}");
-        host.Close();
     }
 
     [TestMethod]

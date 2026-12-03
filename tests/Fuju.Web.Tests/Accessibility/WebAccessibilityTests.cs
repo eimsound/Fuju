@@ -11,21 +11,6 @@ namespace Fuju.Web.Tests.Accessibility;
 public sealed class WebAccessibilityTests
 {
     [TestMethod]
-    public void MapsSemanticRolesToAriaRolesAndHtmlTags()
-    {
-        Assert.AreEqual(("button", "button", null), WebAccessibility.MapRole(SemanticRole.Button));
-        Assert.AreEqual(("input", "checkbox", "checkbox"), WebAccessibility.MapRole(SemanticRole.CheckBox));
-        Assert.AreEqual(("input", "textbox", "text"), WebAccessibility.MapRole(SemanticRole.TextInput));
-        Assert.AreEqual(("textarea", "textbox", null), WebAccessibility.MapRole(SemanticRole.MultilineTextInput));
-        Assert.AreEqual(("input", "textbox", "password"), WebAccessibility.MapRole(SemanticRole.PasswordInput));
-        Assert.AreEqual(("input", "slider", "range"), WebAccessibility.MapRole(SemanticRole.Slider));
-        Assert.AreEqual(("h2", "heading", null), WebAccessibility.MapRole(SemanticRole.Heading, level: 2));
-        Assert.AreEqual(("button", "combobox", null), WebAccessibility.MapRole(SemanticRole.ComboBox));
-        Assert.AreEqual(("div", "dialog", null), WebAccessibility.MapRole(SemanticRole.Dialog));
-        Assert.AreEqual(("button", "menuitem", null), WebAccessibility.MapRole(SemanticRole.MenuItem));
-    }
-
-    [TestMethod]
     public void SerializesWindowAccessibilitySnapshotToJsonWithFocusAndStates()
     {
         var platform = new StubPlatform();

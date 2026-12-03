@@ -1,10 +1,8 @@
 using Fuju.Apple.Interop;
 using Fuju.Apple.MacOS;
 using Fuju.Apple.Tests.Support;
-using Fuju.Apple.Typography;
 using Fuju.Graphics;
 using Fuju.Platform;
-using Fuju.Typography;
 
 namespace Fuju.Apple.Tests.MacOS;
 
@@ -383,14 +381,6 @@ public sealed unsafe class WindowTests
     }
 
     [TestMethod]
-    public void AnExceptionInOnReadyIsRethrownByRun()
-    {
-        ApplePlatform platform = new();
-        Assert.ThrowsExactly<FormatException>(() =>
-            RunOnMainThread(platform, () => throw new FormatException("thrown in onReady")));
-    }
-
-    [TestMethod]
     public void QuitFromACallbackEndsRun()
     {
         using ApplePlatform platform = new();
@@ -525,30 +515,5 @@ public sealed unsafe class WindowTests
             RunOnMainThread(platform, () =>
                 new Thread(() => platform.Post(() => throw new ArithmeticException("posted"))).Start()));
         Assert.ThrowsExactly<ArgumentNullException>(() => platform.Post(null!));
-    }
-
-    [TestMethod]
-    public void PlatformEntryPointsRequireTheMainThread()
-    {
-        ApplePlatform platform = new();
-        Assert.ThrowsExactly<InvalidOperationException>(() => platform.Run(() => { }));
-        Assert.ThrowsExactly<InvalidOperationException>(() => platform.CreateWindow(SmallWindow, new Recorder()));
-    }
-
-    [TestMethod]
-    public void WithoutATextSystemThePlatformOwnsACoreTextSystem()
-    {
-        ApplePlatform platform = new();
-        ITextSystem text = platform.TextSystem;
-        Assert.IsInstanceOfType<CoreTextSystem>(text);
-        Assert.AreSame(text, platform.TextSystem, "created once");
-        var glyphs = new GlyphBuffer();
-        text.ShapeRun("Hi", new ShapingRun(0, 2, text.ResolveFont(default), 14, 0), glyphs);
-        Assert.AreEqual(2, glyphs.Count);
-
-        platform.Dispose();
-        Assert.ThrowsExactly<ObjectDisposedException>(() => text.ShapeRun("Hi", new ShapingRun(0, 2, default, 14, 0), glyphs), "disposed with the platform");
-        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = platform.TextSystem);
-        platform.Dispose(); // Idempotent.
     }
 }

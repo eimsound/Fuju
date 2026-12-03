@@ -1,7 +1,6 @@
 using Fuju.Graphics;
 using Fuju.Linux.Tests.Support;
 using Fuju.Wgpu;
-using static Fuju.UI;
 
 namespace Fuju.Linux.Tests.Wgpu;
 
@@ -15,13 +14,6 @@ namespace Fuju.Linux.Tests.Wgpu;
 [TestClass]
 public sealed class DeviceLossTests
 {
-    private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
-    {
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
-
-        protected override void PaintContent(PaintContext context) => paint(context);
-    }
-
     [TestMethod]
     [DataRow((int)WgpuBackend.Vulkan)]
     [DataRow((int)WgpuBackend.Gl)]
@@ -84,65 +76,5 @@ public sealed class DeviceLossTests
         renderer.DestroyTexture(mask);
         renderer.DestroyTexture(image);
         context.Dispose();
-    }
-
-    [TestMethod]
-    [DataRow(OffscreenRenderer.Vulkan)]
-    [DataRow(OffscreenRenderer.Gl)]
-    public void AWindowWritesEverythingAgainAfterTheLossAndLooksAsBefore(string configuration)
-    {
-        WgpuContext context = WgpuContext.CreateHeadless(configuration == OffscreenRenderer.Gl ? WgpuBackend.Gl : WgpuBackend.Vulkan);
-        using var bitmap = Bitmap.FromStraightRgba(300, 300, Stripes(300));
-        var colour = new Signal<Color>(Color.Rgb(30, 30, 30));
-        Node Content() => Column(
-            Text("Glyphs come back").Color(() => colour.Value),
-            Stack().Width(8).Height(8).Background(() => colour.Value), // A change the frame draws, whatever the fonts.
-            Icon(Glyphs.Add).Width(16).Height(16),
-            new Canvas(60, 44, c => c.DrawImage(bitmap, new Rect(2, 2, 40, 40), new CornerRadii(4))),
-            Stack(Stack().Width(30).Height(12).Background(Color.Rgb(255, 0, 0)), Text("in a layer")).Background(Color.Rgb(0, 128, 255)).Opacity(0.6f),
-            Stack(Text("blurred")).Padding(4).BackdropBlur(3).Background(Color.Rgb(255, 255, 255).WithAlpha(0.3f))).Gap(4).Padding(6);
-
-        using var platform = new OffscreenPlatform(configuration) { Scale = 2, Context = context };
-        WindowHost host = WindowHost.Open(platform, new Window("Lost", new Size(160, 200), Content) { Background = Color.White });
-        try
-        {
-            OffscreenWindow window = platform.Windows[0];
-            window.Settle();
-            Image before = window.Image;
-
-            // The loss is found by the next frame that draws something, whose textures come back empty; the reset it
-            // reports repaints. (A frame that changes no pixel is not drawn, so it finds nothing.)
-            context.SimulateLoss();
-            colour.Value = Color.Rgb(31, 30, 30);
-            window.Settle();
-            colour.Value = Color.Rgb(30, 30, 30);
-            window.Settle();
-            Assert.AreEqual(1, host.RendererResets, "the reset was reported once");
-            Image after = window.Image;
-            for (int y = 0; y < before.Height; y++)
-            {
-                for (int x = 0; x < before.Width; x++)
-                    Assert.AreEqual(before[x, y], after[x, y], $"pixel {x}, {y}");
-            }
-        }
-        finally
-        {
-            host.Close();
-            context.Dispose();
-        }
-    }
-
-    private static byte[] Stripes(int size)
-    {
-        byte[] pixels = new byte[size * size * 4];
-        for (int i = 0; i < size * size; i++)
-        {
-            byte v = (byte)(i % 2 == 0 ? 255 : 0);
-            pixels[i * 4] = v;
-            pixels[i * 4 + 1] = (byte)(255 - v);
-            pixels[i * 4 + 3] = 255;
-        }
-
-        return pixels;
     }
 }

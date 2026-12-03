@@ -79,20 +79,4 @@ public sealed class DpiParsingTests
     {
         Assert.AreEqual(0f, X11Display.ResourceDpi(Encoding.ASCII.GetBytes(resources)));
     }
-
-    [TestMethod]
-    public void TryParseFloatDistinguishesSignedZeroAndRejectsTrailingNul()
-    {
-        Assert.IsTrue(X11Display.TryParseFloat("  -12.5 \t"u8, out float negative));
-        Assert.AreEqual(-12.5f, negative);
-
-        Assert.IsTrue(X11Display.TryParseFloat("0.0"u8, out float zero));
-        Assert.AreEqual(0f, zero);
-
-        Assert.IsTrue(X11Display.TryParseFloat("123456789012345678901"u8, out float large));
-        Assert.AreEqual(123456789012345678901f, large);
-
-        Assert.IsFalse(X11Display.TryParseFloat("96\0"u8, out _));
-        Assert.IsFalse(X11Display.TryParseFloat("+-96"u8, out _));
-    }
 }

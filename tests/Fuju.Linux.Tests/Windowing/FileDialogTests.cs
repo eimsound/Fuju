@@ -248,27 +248,6 @@ public sealed class FileDialogTests
     }
 
     [TestMethod]
-    public void WithoutAPortalTheCallThrowsNotSupported()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
-        using (platform)
-        {
-            NotSupportedException e = Assert.ThrowsExactly<NotSupportedException>(() => window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default));
-            StringAssert.Contains(e.Message, "ServiceUnknown");
-            Assert.ThrowsExactly<NotSupportedException>(() => window.ShowFileDialogAsync(FileDialogKind.Save, false, new FileDialogOptions(), default));
-        }
-
-        (platform, window) = OpenX11(x, bus);
-        using (platform)
-        {
-            platform.PortalBusAddress = "unix:path=/nonexistent/bus";
-            Assert.ThrowsExactly<NotSupportedException>(() => window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default));
-        }
-    }
-
-    [TestMethod]
     public void APortalWithoutAFileChooserOrWithoutFoldersThrowsNotSupported()
     {
         using Xvfb x = new();

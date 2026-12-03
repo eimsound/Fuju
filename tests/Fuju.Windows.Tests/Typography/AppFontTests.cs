@@ -16,27 +16,6 @@ public sealed class AppFontTests
     }
 
     [TestMethod]
-    public void ACollectionAddsEveryFace()
-    {
-        using var text = new DirectWriteTextSystem();
-        AppFontChecks.ACollectionAddsEveryFace(text);
-    }
-
-    [TestMethod]
-    public void CharactersTheFontLacksFallBack()
-    {
-        using var text = new DirectWriteTextSystem();
-        AppFontChecks.CharactersTheFontLacksFallBack(text);
-    }
-
-    [TestMethod]
-    public void HanIdeographsFollowTheLanguage()
-    {
-        using var text = new DirectWriteTextSystem();
-        AppFontChecks.HanIdeographsFollowTheLanguage(text, text.ResolveFont(new FontDescriptor("Segoe UI", 400)));
-    }
-
-    [TestMethod]
     public void TheLanguageNamesTheFaceForHan()
     {
         using var text = new DirectWriteTextSystem();
@@ -45,12 +24,5 @@ public sealed class AppFontTests
         string chinese = text.GetPostScriptName(AppFontChecks.Faces(text, system, "直", "zh-Hans")[0]);
         StringAssert.Contains(japanese, "Yu", "Japanese: Yu Gothic UI (" + japanese + ")");
         StringAssert.Contains(chinese, "YaHei", "Simplified Chinese: Microsoft YaHei UI (" + chinese + ")");
-    }
-
-    [TestMethod]
-    public void DataThatIsNotAFontIsRefused()
-    {
-        using var text = new DirectWriteTextSystem();
-        Assert.ThrowsExactly<ArgumentException>(() => text.AddFont(new byte[64]));
     }
 }

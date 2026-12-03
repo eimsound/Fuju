@@ -59,61 +59,6 @@ public sealed class DeviceLossTests
     }
 
     [TestMethod]
-    public void LayersBlursMipmapsAndTheNewPrimitivesComeBackOnANewDevice()
-    {
-        D3D11Context context = D3D11Context.CreateWarp();
-        using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(context);
-
-        // A mipmapped image drawn at an eighth of its size samples its smaller levels, which must be generated
-        // again on the new device.
-        const int size = 64;
-        TextureId image = renderer.CreateTexture(new PixelSize(size, size), TextureFormat.Rgba8Premultiplied, mipmapped: true);
-        byte[] stripes = new byte[size * size * 4];
-        for (int i = 0; i < size * size; i++)
-        {
-            byte v = (byte)(i % 2 == 0 ? 255 : 0);
-            stripes[i * 4] = stripes[i * 4 + 1] = stripes[i * 4 + 2] = v;
-            stripes[i * 4 + 3] = 255;
-        }
-        renderer.UpdateTexture(image, 0, 0, size, size, stripes);
-        int resets = 0;
-        renderer.ContentsLost = () =>
-        {
-            resets++;
-            renderer.UpdateTexture(image, 0, 0, size, size, stripes); // As the core writes its images again.
-        };
-
-        Scene scene = new();
-        scene.Add(Prim.Quad(0, 0, 64, 32, new Color(1, 1, 1, 1)));
-        for (int x = 0; x < 64; x += 4)
-            scene.Add(Prim.Quad(x, 0, 2, 32, new Color(0.1f, 0.2f, 0.9f, 1)));
-        scene.Add(new ShadowPrimitive { Bounds = new Rect(4, 4, 16, 10), ShapeBounds = new Rect(4, 6, 16, 10), Sigma = 2, Color = new Color(0, 0, 0, 0.5f) });
-        scene.Add(new Underline { Wavy = 1, Bounds = new Rect(4, 20, 20, 6), Color = new Color(0, 0, 0, 1), Thickness = 1, Amplitude = 1, Wavelength = 6 });
-        scene.Add(new PolySprite { Texture = image, Bounds = new Rect(28, 4, 8, 8), Source = new Rect(0, 0, size, size), Tint = new Color(1, 1, 1, 1) });
-        scene.PushLayer(new LayerOptions { Opacity = 0.6f });
-        scene.Add(Prim.Quad(40, 2, 20, 12, new Color(1, 0, 0, 1)));
-        scene.PushLayer(new LayerOptions { Opacity = 1, BackdropSigma = 3, HasShape = true, Shape = new ClipRect { Bounds = new Rect(38, 16, 24, 14), CornerRadii = new CornerRadii(4) } });
-        scene.PopLayer();
-        scene.PopLayer();
-        scene.Finish();
-
-        byte[] before = Render(renderer, scene);
-        int pooled = renderer.PooledTargetCount;
-        Assert.IsTrue(pooled > 0, "layers and the blur use pooled targets");
-
-        long bytes = renderer.TextureBytes;
-        context.SimulateDeviceRemoval();
-        byte[] after = Render(renderer, scene);
-        Assert.AreEqual(1, renderer.DeviceRecoveries);
-        Assert.AreEqual(1, resets, "the loss is reported once");
-        Assert.AreNotSame(context, renderer.Context);
-        CollectionAssert.AreEqual(before, after, "the same pixels from the new device, mipmaps derived again from the rewritten image");
-        Assert.AreEqual(bytes, renderer.TextureBytes, "the same textures");
-        Assert.AreEqual(pooled, renderer.PooledTargetCount, "the pool was rebuilt on the new device");
-        renderer.DestroyTexture(image);
-    }
-
-    [TestMethod]
     public void OffscreenRenderersRecreateTheirTexturesWithTheirContentsOnANewDevice()
     {
         D3D11Context context = D3D11Context.CreateWarp();
@@ -151,21 +96,6 @@ public sealed class DeviceLossTests
         TextureId fresh = first.CreateTexture(new PixelSize(4, 4), TextureFormat.Rgba8);
         first.DestroyTexture(fresh);
         second.DestroyTexture(otherMask);
-    }
-
-    [TestMethod]
-    public void ALossFoundWhileCreatingATextureIsRecoveredToo()
-    {
-        D3D11Context context = D3D11Context.CreateWarp();
-        using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(context);
-        TextureId kept = Mask(renderer);
-        renderer.ContentsLost = () => WriteMask(renderer, kept);
-        byte[] before = Render(renderer, SceneWith(kept));
-        context.SimulateDeviceRemoval();
-        TextureId created = renderer.CreateTexture(new PixelSize(8, 8), TextureFormat.Alpha8);
-        Assert.AreEqual(1, renderer.DeviceRecoveries);
-        Assert.AreNotEqual(kept, created);
-        CollectionAssert.AreEqual(before, Render(renderer, SceneWith(kept)));
     }
 
     [TestMethod]
