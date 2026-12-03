@@ -64,9 +64,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
         _renderer.ContentsLost = () => _events.OnRendererReset();
         _renderer.Resize(_pixelSize);
 
-        _displayLink = CADisplayLink.Create(OnDisplayLink);
-        _displayLink.Paused = true;
-        _displayLink.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
+        _displayLink = CreateDisplayLink(OnDisplayLink, uiWindow.Screen);
 
         _kbWillChangeObserver = UIKeyboard.Notifications.ObserveWillChangeFrame(OnKeyboardFrameChanged);
         _kbWillHideObserver = UIKeyboard.Notifications.ObserveWillHide(OnKeyboardHidden);
@@ -99,6 +97,21 @@ internal sealed partial class iOSWindow : IPlatformWindow
 
     /// <inheritdoc/>
     public Edges KeyboardInsets => _keyboardInsets;
+
+    /// <summary>
+    /// A paused display link on the main run loop that asks for the screen's highest rate: 120 frames a second on a
+    /// ProMotion display, which an iPhone gives an application only with <c>CADisableMinimumFrameDurationOnPhone</c> in
+    /// its Info.plist (build/Fuju.iOS.Scene.plist). It runs only while a frame is wanted.
+    /// </summary>
+    internal static CADisplayLink CreateDisplayLink(Action onFrame, UIScreen screen)
+    {
+        var link = CADisplayLink.Create(onFrame);
+        float highest = Math.Max(60, screen.MaximumFramesPerSecond);
+        link.PreferredFrameRateRange = CAFrameRateRange.Create(Math.Min(80, highest), highest, highest);
+        link.Paused = true;
+        link.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
+        return link;
+    }
 
     /// <inheritdoc/>
     public void RequestFrame()
