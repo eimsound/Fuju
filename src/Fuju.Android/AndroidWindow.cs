@@ -387,7 +387,9 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         if (!IsPopup)
             _platform.OnWindowDisposed(this); // The last window to go takes the device every window draws with.
 
-        _inputConnection?.Dispose();
+        // Not disposed: the input method may still call the connection as it lets it go (finishComposingText), and a
+        // call to a disposed peer recurses until the stack overflows. A closed window ignores what it is told; the
+        // collector takes the connection once the input method has let it go.
         _inputConnection = null;
         _frameCallback.Dispose();
         _delayedFrame?.Dispose();
