@@ -15,7 +15,7 @@ namespace Fuju.iOS;
 /// The <see cref="IPlatform"/> for iOS, hosted inside a <see cref="UIWindow"/> driven by <see cref="FujuSceneDelegate"/>
 /// and <see cref="FujuAppDelegate"/>.
 /// </summary>
-public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IDisposable
+public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformStorageAccess, IDisposable
 {
     private static Func<App>? s_pendingAppFactory;
 
@@ -187,6 +187,20 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IDisposable
         var opened = new TaskCompletionSource<bool>();
         UIApplication.SharedApplication.OpenUrl(url, new UIApplicationOpenUrlOptions(), opened.SetResult);
         return opened.Task;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The tokens of files and folders the document picker or a drop gave are bookmarks; one that no longer resolves, or
+    /// whose item has gone, gives <see langword="null"/>. A bookmark the system reports stale still resolves, and the
+    /// restored item's <see cref="StorageItem.Remember"/> gives a fresh one.
+    /// </remarks>
+    public Task<StorageItem?> RestoreAsync(string token, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<StorageItem?>(cancellationToken);
+        return Task.FromResult(iOSStorage.Restore(token));
     }
 
     /// <inheritdoc/>
