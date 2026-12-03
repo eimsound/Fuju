@@ -57,6 +57,28 @@ public sealed class AppSessionTests
     }
 
     [TestMethod]
+    public void AWindowTheSystemAsksForOpensFromTheMainWindowsDescriptionAndTheLastToCloseEndsTheApplication()
+    {
+        var app = new TestApp(() => Text("Main"));
+        var platform = new TestPlatform();
+        using AppSession session = App.Start(app, platform);
+
+        session.OpenNewWindow();
+        Assert.HasCount(1, platform.Windows, "before the main window, the system's new window is the main window");
+        session.OpenMainWindow();
+        Assert.HasCount(1, platform.Windows);
+
+        session.OpenNewWindow();
+        Assert.HasCount(2, platform.Windows);
+        Assert.AreEqual(platform.Windows[0].Title, platform.Windows[1].Title);
+
+        platform.Windows[0].Close();
+        Assert.IsFalse(platform.QuitRequested, "the application runs while a window is open");
+        platform.Windows[1].Close();
+        Assert.IsTrue(platform.QuitRequested);
+    }
+
+    [TestMethod]
     public void TwoSessionsCannotRunAtOnceUntilDisposed()
     {
         var firstPlatform = new TestPlatform();

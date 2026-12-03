@@ -31,6 +31,20 @@ public sealed class AppSession : IDisposable
         _session.OnReady();
     }
 
+    /// <summary>
+    /// Opens another window from <see cref="App.MainWindow"/>, beside the windows already open, for a system that asks
+    /// the application for a new window of its own accord: the user opens a new window of the application from iPadOS's
+    /// menus, or the system brings back a window the application did not ask for. Before the main window has opened it
+    /// opens the main window, as <see cref="OpenMainWindow"/> does. The window is one of the application's windows like
+    /// any other: the application ends when the last of them closes.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
+    public void OpenNewWindow()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _session.OpenNewWindow();
+    }
+
     /// <summary>Ends the session, tears down any open windows and restores process-wide state.</summary>
     public void Dispose()
     {
