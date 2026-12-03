@@ -32,6 +32,9 @@ internal sealed unsafe partial class iOSAccessibility : IPlatformAccessibility
         _tree = tree;
         _view = view;
         _tree.CoordinateScale = scale;
+        // VoiceOver has no keyboard focus to move, and AccessKit's iOS adapter makes an element with the focus action a
+        // leaf: a focusable scroll viewer or list would read as one element, its content out of reach.
+        _tree.DescribesFocusAction = false;
         if (IsSupported)
         {
             _adapter = accesskit_ios_adapter_new(

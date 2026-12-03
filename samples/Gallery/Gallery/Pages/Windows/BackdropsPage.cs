@@ -13,7 +13,7 @@ public sealed partial class BackdropsPage : Component
             SystemNote(SystemName, true, "Each backdrop states a material per system, and only this system's part applies here: "
                 + (OperatingSystem.IsWindows() ? "Mica, Mica Alt and Acrylic with its tint."
                     : OperatingSystem.IsMacOS() ? "the vibrancy materials and Liquid Glass."
-                    : IsMobile ? "none yet, and the window backdrops open no second window."
+                    : IsMobile ? "none yet."
                     : "the compositor's blur, where it offers one, with Fuju's acrylic tint painted over it.")
                 + " The other systems' materials show the solid colour."),
             Example<WindowBackdrops>("backdrops-window", "Window backdrops",

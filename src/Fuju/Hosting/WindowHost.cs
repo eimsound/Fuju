@@ -286,9 +286,10 @@ public sealed partial class WindowHost : IWindowEvents
     internal IPlatform Platform => _platform;
 
     /// <summary>
-    /// Whether the application can open more windows than its main one: <see langword="false"/> on Android and iOS,
-    /// where its one window fills the screen. There a window declared with <see cref="UI.ShowWindow"/> does not open and
-    /// <see cref="OpenWindow"/> throws, so an application offers another way to what such a window shows.
+    /// Whether the application can open another window now (<see cref="Platform.IPlatform.SupportsMultipleWindows"/>):
+    /// <see langword="false"/> on an iPhone and on an Android phone showing one application, where the window fills the
+    /// screen. There a window declared with <see cref="UI.ShowWindow"/> does not open and <see cref="OpenWindow"/>
+    /// throws, so an application offers another way to what such a window shows.
     /// </summary>
     public bool CanOpenWindows => _platform.SupportsMultipleWindows;
 

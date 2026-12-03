@@ -375,6 +375,20 @@ public abstract partial class App
             ObserveOpenRequests();
         }
 
+        /// <summary>Opens another window from the main window's description, at the system's request.</summary>
+        public void OpenNewWindow()
+        {
+            if (_stopping)
+                return;
+            if (!_mainWindowOpened)
+            {
+                OnReady();
+                return;
+            }
+
+            OpenMain();
+        }
+
         /// <summary>Opens the main window from the application's description.</summary>
         private WindowHost OpenMain()
         {

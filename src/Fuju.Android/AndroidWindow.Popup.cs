@@ -64,7 +64,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
         _renderer = WgpuRenderer.ForPendingSurface(_context, _pixelSize, WGPUPresentMode.Fifo, transparent: !request.Opaque);
         _renderer.ContentsLost = () => _events.OnRendererReset();
 
-        FujuSurfaceView main = Root._view;
+        FujuSurfaceView main = Root._view!; // A window without its activity yet opens no popup (CreatePopup).
         _view = new FujuSurfaceView(main.Context!)
         {
             Focusable = false,
@@ -113,7 +113,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
     public IPlatformPopup? CreatePopup(in PopupRequest request, IWindowEvents events)
     {
         ArgumentNullException.ThrowIfNull(events);
-        return _closed ? null : new AndroidWindow(this, request, events);
+        return _closed || Root._view is null ? null : new AndroidWindow(this, request, events);
     }
 
     /// <inheritdoc/>
@@ -123,7 +123,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
             return;
         _popupRequest = request;
         Resolve(request, out _popupFrame, out _placement);
-        _view.LayoutParameters = LayoutFor(_popupFrame);
+        _view!.LayoutParameters = LayoutFor(_popupFrame);
         UpdateGeometry(_popupFrame.Width, _popupFrame.Height, _scale);
     }
 
@@ -180,7 +180,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
             popup.Resolve(popup._popupRequest, out popup._popupFrame, out popup._placement);
             if (!popup._popupFrame.Equals(frame))
             {
-                popup._view.LayoutParameters = LayoutFor(popup._popupFrame);
+                popup._view!.LayoutParameters = LayoutFor(popup._popupFrame);
                 popup.UpdateGeometry(popup._popupFrame.Width, popup._popupFrame.Height, popup._scale);
             }
             if (!popup._placement.Equals(placement) && !popup._closed)
@@ -208,7 +208,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
     /// </summary>
     internal void OnActivityTouch(MotionEvent ev)
     {
-        if (_closed || ev.ActionMasked != MotionEventActions.Down || _popups is not { Count: > 0 } || _view.Parent is not ViewGroup parent)
+        if (_closed || ev.ActionMasked != MotionEventActions.Down || _popups is not { Count: > 0 } || _view?.Parent is not ViewGroup parent)
             return;
         if (!TouchStartsOnFuju(parent, ev.GetX(), ev.GetY()))
             RequestPopupsClose();
@@ -261,7 +261,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
             return;
         _renderer.ReleaseSurface();
         ReleaseNativeWindow();
-        (_view.Parent as ViewGroup)?.RemoveView(_view);
+        (_view?.Parent as ViewGroup)?.RemoveView(_view);
 
         owner._popups?.Remove(this);
         if (owner._textInputPopup == this)
@@ -302,7 +302,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
     private void UpdateBackCallback()
     {
         if (!OperatingSystem.IsAndroidVersionAtLeast(33) || _popupOwner is not null ||
-            _platform.Activity?.OnBackInvokedDispatcher is not { } dispatcher)
+            _activity?.OnBackInvokedDispatcher is not { } dispatcher)
             return;
         bool wanted = !_closed && _popups is { Count: > 0 };
         if (wanted && _backCallback is null)

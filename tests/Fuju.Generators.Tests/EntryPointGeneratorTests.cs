@@ -137,6 +137,7 @@ public sealed class EntryPointGeneratorTests
                 public abstract class FujuActivity
                 {
                     protected abstract Fuju.App CreateApp();
+                    protected virtual System.Type WindowActivity => GetType();
                 }
             }
             """;
@@ -160,7 +161,7 @@ public sealed class EntryPointGeneratorTests
             """.ReplaceLineEndings("\n"), sources[EntryPointGenerator.HintName]);
         Assert.AreEqual(0, Harness.CompilerProblems(output).Length, string.Join("\n", Harness.CompilerProblems(output)));
 
-        // An application that declares document types: one task, and intent filters with their media types, each once.
+        // An application that declares document types: one task, an activity for its other windows, and intent filters with their media types, each once.
         Dictionary<string, string> documents = Build(rid: "android-arm64", outputType: "Library");
         documents["build_property._FujuDocumentMediaTypes"] = "text/markdown,text/plain,text/markdown";
         (output, sources) = Generate(documents, Fakes.App, platform, stubs);
@@ -173,6 +174,10 @@ public sealed class EntryPointGeneratorTests
         }
 
         Assert.AreEqual(4, source.Split("IntentFilter(").Length - 1, "each media type once");
+        // One instance of a single task: the other windows start an activity of their own.
+        StringAssert.Contains(source, "    protected override global::System.Type WindowActivity => typeof(WindowActivity);\n");
+        StringAssert.Contains(source, "[global::Android.App.Activity(Exported = false, ConfigurationChanges = ");
+        StringAssert.Contains(source, "public sealed class WindowActivity : global::Fuju.Android.FujuActivity\n");
         Assert.AreEqual(0, Harness.CompilerProblems(output).Length, string.Join("\n", Harness.CompilerProblems(output)));
     }
 

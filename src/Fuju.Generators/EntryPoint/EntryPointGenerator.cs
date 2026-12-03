@@ -80,7 +80,8 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
 
             case EntryKind.AndroidActivity:
                 List<string> mediaTypes = MediaTypes(plan.DocumentMediaTypes);
-                sb.Append("[global::Android.App.Activity(MainLauncher = true, Exported = true, ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.SmallestScreenSize | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.Keyboard | global::Android.Content.PM.ConfigChanges.KeyboardHidden | global::Android.Content.PM.ConfigChanges.FontScale");
+                const string configChanges = "ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize | global::Android.Content.PM.ConfigChanges.ScreenLayout | global::Android.Content.PM.ConfigChanges.SmallestScreenSize | global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.Density | global::Android.Content.PM.ConfigChanges.Keyboard | global::Android.Content.PM.ConfigChanges.KeyboardHidden | global::Android.Content.PM.ConfigChanges.FontScale";
+                sb.Append("[global::Android.App.Activity(MainLauncher = true, Exported = true, ").Append(configChanges);
                 if (mediaTypes.Count > 0)
                 {
                     // An application that opens documents runs as one task, so that a document opened from another
@@ -101,7 +102,25 @@ public sealed class EntryPointGenerator : IIncrementalGenerator
                 sb.Append("public sealed class MainActivity : global::Fuju.Android.FujuActivity\n{\n");
                 sb.Append("    /// <inheritdoc/>\n");
                 sb.Append("    protected override global::Fuju.App CreateApp() => new ").Append(app.TypeName).Append("();\n");
+                if (mediaTypes.Count > 0)
+                {
+                    sb.Append("\n    /// <inheritdoc/>\n");
+                    sb.Append("    protected override global::System.Type WindowActivity => typeof(WindowActivity);\n");
+                }
+
                 sb.Append("}\n");
+                if (mediaTypes.Count > 0)
+                {
+                    // A single task has one instance of its activity: the application's other windows start this one,
+                    // which the system can start as often as there are windows.
+                    sb.Append("\n/// <summary>The activity of <c>").Append(app.DisplayName).Append("</c>'s other windows, generated from its <c>[Main]</c> attribute.</summary>\n");
+                    sb.Append("[global::Android.App.Activity(Exported = false, ").Append(configChanges).Append(")]\n");
+                    sb.Append("public sealed class WindowActivity : global::Fuju.Android.FujuActivity\n{\n");
+                    sb.Append("    /// <inheritdoc/>\n");
+                    sb.Append("    protected override global::Fuju.App CreateApp() => new ").Append(app.TypeName).Append("();\n");
+                    sb.Append("}\n");
+                }
+
                 break;
 
             case EntryKind.IosApp:

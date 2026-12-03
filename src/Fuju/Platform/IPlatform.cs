@@ -1017,16 +1017,18 @@ public interface IPlatform
 
     /// <summary>
     /// Whether windows have buttons (close, minimise, maximise): <see langword="true"/>, the default, on desktop systems;
-    /// <see langword="false"/> on Android and iOS, where a window fills its screen and the system closes it. Without
+    /// <see langword="false"/> on Android and iOS, where the system sizes, places and closes windows. Without
     /// them, <see cref="AppWindow.SystemDrawsWindowButtons"/> is <see langword="true"/>, so that a custom title bar draws
     /// none.
     /// </summary>
     bool HasWindowButtons => true;
 
     /// <summary>
-    /// Whether the application may have more than its main window: <see langword="true"/>, the default, on desktop
-    /// systems; <see langword="false"/> on Android and iOS, where its one window fills the screen. Without it, a window
-    /// declared with <see cref="UI.ShowWindow"/> does not open and <see cref="WindowHost.OpenWindow"/> throws; see
+    /// Whether the application may open a window besides those it has, at the time it is asked:
+    /// <see langword="true"/>, the default, on desktop systems, on an iPad, and on Android where the system shows
+    /// applications side by side; <see langword="false"/> on an iPhone and on an Android phone showing one application,
+    /// where the window fills the screen. On Android it changes as the user enters or leaves split screen. Without it, a
+    /// window declared with <see cref="UI.ShowWindow"/> does not open and <see cref="WindowHost.OpenWindow"/> throws; see
     /// <see cref="WindowHost.CanOpenWindows"/>.
     /// </summary>
     bool SupportsMultipleWindows => true;

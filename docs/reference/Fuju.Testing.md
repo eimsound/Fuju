@@ -368,7 +368,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 - `TimeSpan FrameInterval { get; init; }`: The time between display refreshes: between the frames `UITest.AdvanceTime` delivers and the step of `TestWindow.Frame`. 16 ms by default, about 60 Hz and a whole number of milliseconds, so that animation values at each frame come out exact.
 - `TimeSpan Timeout { get; init; }`: How long `UITest.RunUntilIdle` and `UITest.RunUntil` wait for work on other threads before they fail; 10 seconds by default. Only a broken test reaches it.
 - `bool HasWindowButtons { get; init; }`: Whether the platform's windows have buttons (`IPlatform.HasWindowButtons`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
-- `bool SupportsMultipleWindows { get; init; }`: Whether the application may have more than its main window (`IPlatform.SupportsMultipleWindows`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
+- `bool SupportsMultipleWindows { get; init; }`: Whether the application may have more than its main window (`IPlatform.SupportsMultipleWindows`): `true` by default, as on a desktop system; `false` to test as on an iPhone or an Android phone.
 - `float Scale { get; init; }`: Device pixels per logical pixel of the windows; 1 by default.
 - `int MaxTextureSize { get; init; }`: The largest texture size of the default software renderer; 8192 by default.
 

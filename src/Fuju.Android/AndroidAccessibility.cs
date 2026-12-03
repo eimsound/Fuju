@@ -24,12 +24,13 @@ internal sealed unsafe partial class AndroidAccessibility : IPlatformAccessibili
     internal static bool IsSupported => AppContext.TryGetSwitch(SwitchName, out bool enabled) ? enabled : true;
 
     private readonly AccessibilityTree _tree;
-    private readonly FujuSurfaceView _view;
+    private FujuSurfaceView? _view;
     private FujuAccessibilityNodeProvider? _provider;
     private nint _adapter;
     private bool _disposed;
 
-    internal AndroidAccessibility(AccessibilityTree tree, FujuSurfaceView view, float scale)
+    /// <summary>Connects the tree; a window still without its activity gives its view later (<see cref="AttachView"/>).</summary>
+    internal AndroidAccessibility(AccessibilityTree tree, FujuSurfaceView? view, float scale)
     {
         _tree = tree;
         _view = view;
@@ -39,6 +40,9 @@ internal sealed unsafe partial class AndroidAccessibility : IPlatformAccessibili
     }
 
     internal void OnScaleChanged(float scale) => _tree.CoordinateScale = scale;
+
+    /// <summary>The window has its activity: the view that answers TalkBack.</summary>
+    internal void AttachView(FujuSurfaceView view) => _view = view;
 
     internal AccessibilityNodeProvider? Provider
     {
@@ -78,7 +82,7 @@ internal sealed unsafe partial class AndroidAccessibility : IPlatformAccessibili
 
     internal AccessibilityNodeInfo? CreateNodeInfo(int virtualViewId)
     {
-        if (_disposed || !IsSupported || _adapter == 0 || !_view.IsAttachedToWindow)
+        if (_disposed || !IsSupported || _adapter == 0 || _view is not { IsAttachedToWindow: true } view)
             return null;
 
         nint env = JniEnvironment.EnvironmentPointer;
@@ -87,14 +91,14 @@ internal sealed unsafe partial class AndroidAccessibility : IPlatformAccessibili
             AccessibilityTree.AccessKitActivationHandler,
             _tree.AccessKitUserData,
             env,
-            _view.Handle,
+            view.Handle,
             virtualViewId);
         return info == 0 ? null : global::Java.Lang.Object.GetObject<AccessibilityNodeInfo>(info, JniHandleOwnership.TransferLocalRef);
     }
 
     internal AccessibilityNodeInfo? FindFocus(NodeFocus focus)
     {
-        if (_disposed || !IsSupported || _adapter == 0 || !_view.IsAttachedToWindow)
+        if (_disposed || !IsSupported || _adapter == 0 || _view is not { IsAttachedToWindow: true } view)
             return null;
 
         nint env = JniEnvironment.EnvironmentPointer;
@@ -103,14 +107,14 @@ internal sealed unsafe partial class AndroidAccessibility : IPlatformAccessibili
             AccessibilityTree.AccessKitActivationHandler,
             _tree.AccessKitUserData,
             env,
-            _view.Handle,
+            view.Handle,
             (int)focus);
         return info == 0 ? null : global::Java.Lang.Object.GetObject<AccessibilityNodeInfo>(info, JniHandleOwnership.TransferLocalRef);
     }
 
     internal bool PerformAction(int virtualViewId, global::Android.Views.Accessibility.Action action, Bundle? arguments)
     {
-        if (_disposed || !IsSupported || _adapter == 0 || !_view.IsAttachedToWindow)
+        if (_disposed || !IsSupported || _adapter == 0 || _view is not { IsAttachedToWindow: true } view)
             return false;
 
         nint env = JniEnvironment.EnvironmentPointer;
@@ -144,8 +148,8 @@ internal sealed unsafe partial class AndroidAccessibility : IPlatformAccessibili
     {
         if (queuedEvents == 0)
             return;
-        if (_view.Handle != 0)
-            accesskit_android_queued_events_raise(queuedEvents, JniEnvironment.EnvironmentPointer, _view.Handle);
+        if (_view is { Handle: not 0 } view)
+            accesskit_android_queued_events_raise(queuedEvents, JniEnvironment.EnvironmentPointer, view.Handle);
     }
 
     /// <inheritdoc/>
@@ -154,7 +158,7 @@ internal sealed unsafe partial class AndroidAccessibility : IPlatformAccessibili
         if (_disposed)
             return;
         _disposed = true;
-        _view.DetachAccessibility();
+        _view?.DetachAccessibility();
         _provider?.Dispose();
         _provider = null;
         if (!IsSupported || _adapter == 0)

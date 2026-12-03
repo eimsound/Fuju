@@ -718,11 +718,25 @@ draws, and `UITest.MaterialOf(popup)` returns the material the popup asked for; 
 
 ## The web and mobile systems
 
-On iOS and Android an application has one window, which fills the screen: `WindowHost.CanOpenWindows` is false, a
-window declared with `ShowWindow` does not open, `OpenWindow` throws `NotSupportedException` and a tab view's tabs do
-not tear out into windows. Offer another way to what a second window would show (a page, a dialog). Popups are
-views over that window, placed inside its safe area and above the on-screen keyboard, and moved when the keyboard
-comes or goes. Title bars, materials, always-on-top and remembered placements have no meaning there. On the web, which
+On an iPad, and on Android where the system shows applications side by side (a tablet, a foldable, split screen), each
+window the application opens is shown by the system in a window scene or an activity of its own, beside the others.
+The window exists at once and appears when the system has made room for it. The user moves, sizes and closes it with
+the system's controls. Closing it there (in the app switcher, or among Android's recent tasks) closes the window, as
+its close button would. Such a window cannot be hidden: hiding one that is on the screen leaves it there.
+
+On an iPhone, and on an Android phone showing one application, an application has one window, which fills the screen:
+
+- `WindowHost.CanOpenWindows` is false;
+- a window declared with `ShowWindow` does not open;
+- `OpenWindow` throws `NotSupportedException`;
+- a tab view's tabs do not tear out into windows.
+
+On Android this changes while the application runs, as the user enters or leaves split screen. Offer another way to
+what a second window would show (a page, a dialog).
+
+Popups are views over their window, placed inside its safe area and above the on-screen keyboard, and moved when the
+keyboard comes or goes. Title bars, materials, always-on-top and remembered placements have no meaning on these
+systems. On the web, which
 is experimental, the same holds inside the page; do not rely on a second window being a system window if your
 application is meant to reach those systems. Full screen on the web is the page's: `ToggleFullScreen()` in answer to a
 click or a key press makes the application area cover the screen (the browser refuses it otherwise, and an iPhone

@@ -389,7 +389,10 @@ public sealed class PackagingTests
         Assert.AreEqual("", AppIcon("IosNoIconApp", ""));
 
         // Every Fuju application runs on iPad as well: a window lays out at any size.
-        StringAssert.Contains(File.ReadAllText(Src("Fuju.iOS/build/Fuju.iOS.Scene.plist")), "<key>UIDeviceFamily</key>\n\t<array>\n\t\t<integer>1</integer>\n\t\t<integer>2</integer>");
+        string scenePlist = File.ReadAllText(Src("Fuju.iOS/build/Fuju.iOS.Scene.plist"));
+        StringAssert.Contains(scenePlist, "<key>UIDeviceFamily</key>\n\t<array>\n\t\t<integer>1</integer>\n\t\t<integer>2</integer>");
+        // On iPad each further window is a scene of its own, which the system gives only an application that declares it.
+        StringAssert.Contains(scenePlist, "<key>UIApplicationSupportsMultipleScenes</key>\n\t\t<true/>");
     }
 
     [TestMethod]

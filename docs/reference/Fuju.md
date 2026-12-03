@@ -290,6 +290,7 @@ A running application session started by `App.Start`, for platforms whose event 
 
 - `void Dispose()`: Ends the session, tears down any open windows and restores process-wide state.
 - `void OpenMainWindow()`: Opens the application's main window from `App.MainWindow` and calls `App.OnStarted` once the platform is ready. Calling it again after the main window has opened does nothing.
+- `void OpenNewWindow()`: Opens another window from `App.MainWindow`, beside the windows already open, for a system that asks the application for a new window of its own accord: the user opens a new window of the application from iPadOS's menus, or the system brings back a window the application did not ask for. Before the main window has opened it opens the main window, as `AppSession.OpenMainWindow` does. The window is one of the application's windows like any other: the application ends when the last of them closes.
 
 
 ## AppSettings
@@ -4550,7 +4551,7 @@ The window's semantic tree: connecting it to the platform, flushing it after fra
 - `Theme Theme { get; }`: The theme of the window: `Theming.AppTheme`'s choice for the system's appearance. Subtrees can use another with the `.Theme(...)` modifier.
 - `WindowHost Owner { get; }`: For a popup, the window that opened it (a window or another popup); otherwise `null`.
 - `WindowHost TopLevel { get; }`: The top-level window this one belongs to: itself, or for a popup the window its chain of owners starts at.
-- `bool CanOpenWindows { get; }`: Whether the application can open more windows than its main one: `false` on Android and iOS, where its one window fills the screen. There a window declared with `UI.ShowWindow` does not open and `WindowHost.OpenWindow` throws, so an application offers another way to what such a window shows.
+- `bool CanOpenWindows { get; }`: Whether the application can open another window now (`IPlatform.SupportsMultipleWindows`): `false` on an iPhone and on an Android phone showing one application, where the window fills the screen. There a window declared with `UI.ShowWindow` does not open and `WindowHost.OpenWindow` throws, so an application offers another way to what such a window shows.
 - `bool IsClosed { get; }`: Whether the window has closed.
 - `bool IsFocused { get; }`: Whether the window has keyboard focus: it is the window that receives key presses.
 - `bool IsPopup { get; }`: Whether this window is a popup.

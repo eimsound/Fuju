@@ -13,21 +13,40 @@ using ios::UIKit;
 namespace Fuju.iOS;
 
 /// <summary>
-/// The <see cref="IPlatform"/> for iOS, hosted inside a <see cref="UIWindow"/> driven by <see cref="FujuSceneDelegate"/>
-/// and <see cref="FujuAppDelegate"/>.
+/// The <see cref="IPlatform"/> for iOS: one for the application's process, whose windows are shown each in a window
+/// scene of its own, driven by <see cref="FujuSceneDelegate"/> and <see cref="FujuAppDelegate"/>.
 /// </summary>
+/// <remarks>
+/// <para>
+/// <b>Scenes and windows.</b> The first scene that connects starts the application and shows its main window. Where the
+/// system shows several scenes of an application (an iPad; <see cref="SupportsMultipleWindows"/>), another window asks
+/// the system for a scene of its own (<c>activateSceneSessionForRequest:</c>, with a user activity that names the
+/// window), and appears once the scene connects; until then it is open but not on the screen, its size the one it was
+/// described with. A scene the system opens of its own accord shows another window from the main window's description
+/// (<see cref="AppSession.OpenNewWindow"/>). A scene the user closes closes its window; a window the application closes
+/// asks the system to destroy its scene. On an iPhone an application has one scene, and the calls that would open
+/// another window open nothing.
+/// </para>
+/// <para>
+/// <b>The application's lifetime.</b> The application ends when its last window closes (<see cref="Quit"/>); a scene
+/// that connects later starts it again.
+/// </para>
+/// </remarks>
 public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IDisposable
 {
     private static Func<App>? s_pendingAppFactory;
+    private static iOSPlatform? s_shared;
 
     private readonly ITextSystem? _givenTextSystem;
-    private readonly UIWindow? _uiWindow;
+    private readonly List<iOSWindow> _windows = [];
     private CoreTextSystem? _ownTextSystem;
     private iOSClipboard? _clipboard;
-    private FujuViewController? _viewController;
-    private iOSWindow? _window;
+    private AppSession? _session;
+    private (FujuSceneDelegate Delegate, UIWindowScene Scene)? _connecting;
     private Action? _appearanceChanged;
     private IDisposable[]? _appearanceObservers;
+    private int _nextWindowId;
+    private bool _quitting;
     private bool _disposed;
 
     /// <summary>Creates the iOS platform.</summary>
@@ -40,21 +59,16 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         _givenTextSystem = textSystem;
     }
 
-    internal iOSPlatform(UIWindow uiWindow, ITextSystem? textSystem = null)
-        : this(textSystem)
-    {
-        _uiWindow = uiWindow;
-        _viewController = new FujuViewController(this);
-        _uiWindow.RootViewController = _viewController;
-    }
+    /// <summary>The type of the user activity with which a window asks for its scene; its user info names the window.</summary>
+    internal static string WindowActivityType => (NSBundle.MainBundle.BundleIdentifier ?? "application") + ".window";
 
-    internal static Func<App>? PendingAppFactory => s_pendingAppFactory;
-
-    internal iOSWindow? Window => _window;
+    /// <summary>The key of the window's number in the user activity's user info.</summary>
+    internal const string WindowIdKey = "window";
 
     /// <summary>
     /// Enters UIKit's event loop (<see cref="UIApplication.Main(string[], Type?, Type?)"/>) with
-    /// <see cref="FujuAppDelegate"/> and creates the application from <paramref name="createApp"/> once the scene connects.
+    /// <see cref="FujuAppDelegate"/> and creates the application from <paramref name="createApp"/> once the first scene
+    /// connects.
     /// </summary>
     /// <param name="args">Command-line arguments passed to <c>Main</c>.</param>
     /// <param name="createApp">Factory creating the application instance.</param>
@@ -76,16 +90,16 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The URL contexts UIKit hands the scene: those it connects with (the application was started to open a document)
+    /// The URL contexts UIKit hands a scene: those it connects with (the application was started to open a document)
     /// and <c>scene:openURLContexts:</c> while it runs. A document opened in place is read and written through its
     /// security-scoped URL; a copy in the application's Inbox is read only. See <see cref="FujuSceneDelegate"/>.
     /// </remarks>
     public void ObserveOpenRequests(Action<StorageItem[]>? requested) => _openRequests.Observe(requested);
 
-    /// <summary>The files among URL contexts UIKit handed the scene, delivered as one request.</summary>
-    internal void OpenUrlContexts(NSSet<UIOpenUrlContext>? contexts)
+    /// <summary>The files among URL contexts UIKit handed a scene, delivered as one request to the running application.</summary>
+    internal static void OpenUrlContexts(NSSet<UIOpenUrlContext>? contexts)
     {
-        if (!OpensFiles || contexts is null || contexts.Count == 0)
+        if (!OpensFiles || contexts is null || contexts.Count == 0 || s_shared is not { _disposed: false } platform)
             return;
         List<StorageItem>? items = null;
         foreach (UIOpenUrlContext context in contexts)
@@ -95,7 +109,79 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         }
 
         if (items is not null)
-            _openRequests.Deliver([.. items]);
+            platform._openRequests.Deliver([.. items]);
+    }
+
+    /// <summary>A window scene connected: it shows the window that asked for it, the main window, or another one.</summary>
+    internal static void ConnectScene(FujuSceneDelegate sceneDelegate, UIWindowScene scene, UISceneConnectionOptions options)
+    {
+        if (s_pendingAppFactory is not { } factory)
+            return;
+        (s_shared ??= new iOSPlatform()).Connect(sceneDelegate, scene, options, factory);
+    }
+
+    private void Connect(FujuSceneDelegate sceneDelegate, UIWindowScene scene, UISceneConnectionOptions options, Func<App> factory)
+    {
+        if (_disposed)
+            return;
+        if (RequestedWindowId(options) is { } id)
+        {
+            foreach (iOSWindow window in _windows)
+            {
+                if (window.SceneRequestId == id && !window.HasScene)
+                {
+                    window.AttachScene(sceneDelegate, scene);
+                    return;
+                }
+            }
+
+            if (_session is not null)
+            {
+                // The window that asked for the scene closed before the scene came.
+                UIApplication.SharedApplication.RequestSceneSessionDestruction(scene.Session, null, null);
+                return;
+            }
+        }
+
+        _connecting = (sceneDelegate, scene);
+        try
+        {
+            if (_session is null)
+            {
+                _session = App.Start(factory(), this);
+                _session.OpenMainWindow();
+            }
+            else
+            {
+                _session.OpenNewWindow();
+            }
+        }
+        catch (Exception e)
+        {
+            // UIKit drops an exception thrown out of connecting a scene and leaves an empty window on the screen; an
+            // application that cannot start or open its window ends, with the exception in the crash report and the
+            // device log.
+            Environment.FailFast("The application failed to open a window.", e);
+        }
+        finally
+        {
+            _connecting = null;
+        }
+    }
+
+    /// <summary>The number of the window that asked for a scene, from the scene's connection options.</summary>
+    private static int? RequestedWindowId(UISceneConnectionOptions options)
+    {
+        if (options.UserActivities is not { } activities)
+            return null;
+        string type = WindowActivityType;
+        foreach (NSUserActivity activity in activities)
+        {
+            if (activity.ActivityType == type && activity.UserInfo?[WindowIdKey] is NSNumber number)
+                return number.Int32Value;
+        }
+
+        return null;
     }
 
     /// <inheritdoc/>
@@ -128,18 +214,38 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
     public bool HasWindowButtons => false;
 
     /// <inheritdoc/>
-    public bool SupportsMultipleWindows => false;
+    /// <remarks>
+    /// Whether the system shows several scenes of the application (<c>UIApplication.supportsMultipleScenes</c>): on an
+    /// iPad, not on an iPhone. Every Fuju application declares that it supports them (<c>Fuju.iOS.Scene.plist</c>).
+    /// </remarks>
+    public bool SupportsMultipleWindows => UIApplication.SharedApplication.SupportsMultipleScenes;
 
     /// <inheritdoc/>
     public ScrollProfile WheelScrollProfile => ScrollProfile.MacOS;
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The system's light or dark style comes from the window scene, not the window: <c>SetAppearance</c> overrides the
-    /// window's style (and so its view controller's) to match the application's theme.
+    /// The system's light or dark style comes from a window scene, not a window: <c>SetAppearance</c> overrides each
+    /// window's style (and so its view controller's) to match the application's theme. Every window watches its scene's
+    /// style and reports a change here.
     /// </remarks>
-    public SystemAppearance Appearance =>
-        iOSAppearance.Read(_uiWindow?.WindowScene?.TraitCollection ?? _viewController?.TraitCollection, _uiWindow);
+    public SystemAppearance Appearance
+    {
+        get
+        {
+            iOSWindow? shown = null;
+            foreach (iOSWindow window in _windows)
+            {
+                if (window.HasScene)
+                {
+                    shown = window;
+                    break;
+                }
+            }
+
+            return iOSAppearance.Read(shown?.SceneTraits, shown?.UIWindow);
+        }
+    }
 
     /// <inheritdoc/>
     public void ObserveAppearance(Action? changed)
@@ -147,7 +253,7 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         _appearanceChanged = changed;
         if (changed is not null && _appearanceObservers is null)
         {
-            _appearanceObservers = iOSAppearance.Observe(NotifyAppearanceChanged, _uiWindow?.WindowScene);
+            _appearanceObservers = iOSAppearance.Observe(NotifyAppearanceChanged);
         }
         else if (changed is null && _appearanceObservers is not null)
         {
@@ -159,25 +265,55 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
 
     internal void NotifyAppearanceChanged() => _appearanceChanged?.Invoke();
 
-    internal void OnWindowClosed(iOSWindow window)
+    /// <summary>The scale of a screen the application shows on, for a window that has no scene yet.</summary>
+    internal float AnyScreenScale
     {
-        if (ReferenceEquals(_window, window))
-            _window = null;
+        get
+        {
+            foreach (iOSWindow window in _windows)
+            {
+                if (window.UIWindow is { } shown && shown.Screen.Scale > 0)
+                    return (float)shown.Screen.Scale;
+            }
+
+            return 2; // Ours: every iPhone and iPad this release runs on has a scale of 2 or 3; corrected when the scene comes.
+        }
     }
 
+    internal int NextWindowId() => ++_nextWindowId;
+
+    internal void OnWindowClosed(iOSWindow window) => _windows.Remove(window);
+
     /// <inheritdoc/>
+    /// <remarks>
+    /// The window that is being opened for a scene that has connected takes that scene. Any other window asks the system
+    /// for a scene of its own where the system shows several (<see cref="SupportsMultipleWindows"/>), unless it opens
+    /// hidden, in which case it asks when it is first shown.
+    /// </remarks>
     public IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events)
     {
         ArgumentNullException.ThrowIfNull(events);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_window is not null)
-            throw new InvalidOperationException("iOS hosts a single main window per scene.");
-        if (_uiWindow is null || _viewController is null)
-            throw new InvalidOperationException("Cannot create an iOS window without an active UIWindow scene.");
 
-        _uiWindow.MakeKeyAndVisible();
-        _window = new iOSWindow(this, _uiWindow, _viewController, _viewController.MetalView, options, events);
-        return _window;
+        iOSWindow window;
+        if (_connecting is { } connecting)
+        {
+            _connecting = null;
+            window = new iOSWindow(this, connecting.Delegate, connecting.Scene, options, events);
+        }
+        else if (SupportsMultipleWindows)
+        {
+            window = new iOSWindow(this, null, null, options, events);
+            if (!options.Hidden)
+                window.RequestScene();
+        }
+        else
+        {
+            throw new InvalidOperationException("An iPhone shows one scene of an application: check WindowHost.CanOpenWindows before opening another window.");
+        }
+
+        _windows.Add(window);
+        return window;
     }
 
     /// <inheritdoc/>
@@ -193,10 +329,33 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Closes every window, each taking its scene with it where the system shows several, and then ends the session, so
+    /// that the next scene to connect starts the application again.
+    /// </remarks>
     public void Quit()
     {
-        if (_window is not null)
-            _window.Close();
+        if (_quitting)
+            return;
+        _quitting = true;
+        try
+        {
+            iOSWindow[] windows = _windows.ToArray();
+            for (int i = windows.Length - 1; i >= 0; i--)
+                windows[i].Close();
+        }
+        finally
+        {
+            _quitting = false;
+        }
+
+        Post(() =>
+        {
+            if (_windows.Count > 0 || _session is not { } session)
+                return; // A window has opened since: the application runs on.
+            _session = null;
+            session.Dispose();
+        });
     }
 
     /// <inheritdoc/>
@@ -264,11 +423,12 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         _disposed = true;
         ObserveAppearance(null);
         iOSNotifications.ForgetAll();
-        _window?.Dispose();
-        _window = null;
+        foreach (iOSWindow window in _windows.ToArray())
+            window.Dispose();
+        _windows.Clear();
         _ownTextSystem?.Dispose();
         _ownTextSystem = null;
-        _viewController?.Dispose();
-        _viewController = null;
+        if (ReferenceEquals(s_shared, this))
+            s_shared = null;
     }
 }

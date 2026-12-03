@@ -45,9 +45,8 @@ Applications run on both (`net11.0-ios`, `net11.0-android`, the `fuju-mobile` te
 and the Android emulator. Remaining work:
 
 - A release build run on a real phone and tablet of each system, with the time of a cold start measured there.
-- VoiceOver and TalkBack: the accessibility tree reaches both systems, and neither screen reader has been used with it.
-- Rotation on iOS checked on screen (the surface is made again at the new size).
+- VoiceOver and TalkBack used through their gestures, on a device. The trees have been read in the Simulator (through
+  its accessibility API) and on the emulator (with TalkBack's touch exploration and `uiautomator`). AccessKit's iOS
+  adapter reads radio buttons as switches and gives text fields, combo boxes and date pickers no text-field trait.
 - `⌘V` from a hardware keyboard on iOS pasting what another application copied: it reads the clipboard itself, which
   iOS answers with its permission prompt or with nothing (the edit menu's Paste does not ask).
-- Second windows: an application has one, and on iPad and in Android's multi-window mode the calls that open another
-  open nothing.

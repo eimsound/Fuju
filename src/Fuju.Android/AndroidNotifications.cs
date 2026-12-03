@@ -30,8 +30,8 @@ namespace Fuju.Android;
 /// </para>
 /// <para>
 /// <b>Content and activation.</b> A notification has the title, the text (expandable when it is long), the
-/// application's icon as its small icon, and a <see cref="PendingIntent"/> that starts the activity's own class with
-/// <c>FLAG_ACTIVITY_SINGLE_TOP | FLAG_ACTIVITY_CLEAR_TOP</c>: a tap brings the running activity's task to the front and
+/// application's icon as its small icon, and a <see cref="PendingIntent"/> that starts the application's launcher
+/// activity with <c>FLAG_ACTIVITY_SINGLE_TOP | FLAG_ACTIVITY_CLEAR_TOP</c>: a tap brings the running activity's task to the front and
 /// delivers the intent to it (<see cref="FujuActivity.OnNewIntent"/>), which reports
 /// <see cref="INotificationEvents.OnActivated"/>; the notification then goes away, as tapped notifications do. Each
 /// notification is posted under this session's tag and a number of its own, which the intent carries, so a tap on a
@@ -191,10 +191,9 @@ internal sealed class AndroidNotifications
         public void Post()
         {
             Context context = owner._context;
-            Activity? activity = owner._activity();
-            Intent intent = activity is not null
-                ? new Intent(context, activity.Class)
-                : context.PackageManager!.GetLaunchIntentForPackage(context.PackageName!) ?? new Intent();
+            // The launcher activity, whichever window is in front: an activity of another window is in a task of its
+            // own, and a tap that reached its class would start another window.
+            Intent intent = context.PackageManager!.GetLaunchIntentForPackage(context.PackageName!) ?? new Intent();
             intent.AddFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop | ActivityFlags.ClearTop);
             intent.PutExtra(owner.ExtraKey, owner._tag + ":" + id.ToString(System.Globalization.CultureInfo.InvariantCulture));
             PendingIntent? tap = PendingIntent.GetActivity(context, id, intent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
