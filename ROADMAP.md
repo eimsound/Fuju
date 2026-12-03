@@ -47,8 +47,7 @@ and the Android emulator. Remaining work:
 - A release build run on a real phone and tablet of each system, with the time of a cold start measured there.
 - VoiceOver and TalkBack: the accessibility tree reaches both systems, and neither screen reader has been used with it.
 - Rotation on iOS checked on screen (the surface is made again at the new size).
-- Text entry: the input method is given no text around the caret, so suggestions, autocorrection and automatic
-  capitals are off.
-- Pasting on iOS what another application copied without the system's permission prompt (a paste control).
+- `⌘V` from a hardware keyboard on iOS pasting what another application copied: it reads the clipboard itself, which
+  iOS answers with its permission prompt or with nothing (the edit menu's Paste does not ask).
 - Second windows: an application has one, and on iPad and in Android's multi-window mode the calls that open another
   open nothing.
