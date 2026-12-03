@@ -112,6 +112,7 @@ start=$(date +%s)
 build_app Debug iossimulator-arm64
 [ "$(plist "$app" UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication.0.UISceneDelegateClassName)" = FujuSceneDelegate ] || fail "Info.plist lacks the FujuSceneDelegate scene"
 [ "$(plist "$app" UIDeviceFamily.1)" = 2 ] || fail "Info.plist lacks iPad in UIDeviceFamily"
+[ "$(plist "$app" UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes)" = true ] || fail "Info.plist does not declare multiple scenes"
 [ "$(plist "$app" CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName)" = AppIcon ] || fail "Info.plist lacks the AppIcon from FujuIcon"
 [ -f "$app/Assets.car" ] || fail "no compiled asset catalog (the icon)"
 ok "$(( $(date +%s) - start )) s"
