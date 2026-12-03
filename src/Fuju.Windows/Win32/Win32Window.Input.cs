@@ -60,7 +60,8 @@ namespace Fuju.Windows.Win32;
 /// <c>WM_IME_ENDCOMPOSITION</c>, end it. Presses the input method takes arrive as <c>VK_PROCESSKEY</c>: the first
 /// is reported as <see cref="NamedKey.Process"/>, those during a composition are not reported. When the window
 /// loses focus or text input becomes inactive, the composition is cancelled in the input method
-/// (<c>CPS_CANCEL</c>) without being reported, as the contract asks.
+/// (<c>CPS_CANCEL</c>) without being reported, as the contract asks. The input method reads the text around the
+/// caret through <c>WM_IME_REQUEST</c> (reconversion and document feed, <c>Win32Window.Reconversion.cs</c>).
 /// </para>
 /// <para>
 /// <b>Scrolling.</b> <c>WM_MOUSEWHEEL</c> and <c>WM_MOUSEHWHEEL</c> deltas are in 120ths of a notch. They are
@@ -243,7 +244,7 @@ internal sealed unsafe partial class Win32Window
                     result = 1;
                     return true;
                 }
-                return false;
+                return AnswerTextRequest(wParam, lParam, out result);
         }
 
         return false;
@@ -554,7 +555,10 @@ internal sealed unsafe partial class Win32Window
         bool wasActive = _textInput.IsActive;
         _textInput = state;
         if (wasActive && !state.IsActive)
+        {
             DiscardCompositions();
+            ForgetReconversion();
+        }
 
         bool enable = state.IsActive && state.Purpose != TextInputPurpose.Password;
         if (enable != _inputMethodEnabled)

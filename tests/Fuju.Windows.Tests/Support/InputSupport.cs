@@ -12,7 +12,7 @@ internal sealed class InputRecorder : IWindowEvents
     public readonly List<ScrollEvent> Scrolls = [];
     public readonly List<PointerEvent> Pointers = [];
 
-    /// <summary>Everything in order: keys, text and composition callbacks, focus changes.</summary>
+    /// <summary>Everything in order: keys, text and composition callbacks, the input method's edits, focus changes.</summary>
     public readonly List<string> Log = [];
 
     public int CloseRequests;
@@ -65,6 +65,19 @@ internal sealed class InputRecorder : IWindowEvents
         Text.Add("end");
         Log.Add("end");
     }
+
+    /// <summary>The focused element's text, as <see cref="ReadText"/> gives it to the input method.</summary>
+    public string Document = "";
+
+    public string ReadText(int start, int length)
+    {
+        start = Math.Clamp(start, 0, Document.Length);
+        return Document.Substring(start, Math.Clamp(length, 0, Document.Length - start));
+    }
+
+    public void OnTextReplace(int start, int length, ReadOnlySpan<char> text) => Log.Add("replace " + start + "+" + length + " " + text.ToString());
+
+    public void OnTextSelect(int anchor, int caret) => Log.Add("select " + anchor + " " + caret);
 
     public void OnScroll(in ScrollEvent scrollEvent) => Scrolls.Add(scrollEvent);
 
