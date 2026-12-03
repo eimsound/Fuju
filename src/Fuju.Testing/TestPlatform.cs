@@ -82,6 +82,9 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
     /// <inheritdoc/>
     public bool HasWindowButtons => _options.HasWindowButtons;
 
+    /// <summary>Whether the windows' drags start with the system's gesture (<see cref="TestOptions.DragGesture"/>).</summary>
+    internal bool DragGesture => _options.DragGesture;
+
     /// <inheritdoc/>
     /// <remarks>From <see cref="TestOptions.SupportsMultipleWindows"/>; a test may change it, to test as on Android and iOS.</remarks>
     public bool SupportsMultipleWindows { get; set; }

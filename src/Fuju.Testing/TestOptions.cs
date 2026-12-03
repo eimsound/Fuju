@@ -42,6 +42,13 @@ public sealed class TestOptions
     /// </summary>
     public MaterialSupport MaterialSupport { get; init; }
 
+    /// <summary>
+    /// Whether drags start with the system's own gesture, as iOS's long press starts them, instead of when a press moves
+    /// past the drag threshold (<see cref="Platform.IPlatformDragDrop.EnableDragGesture"/>); <see langword="false"/> by
+    /// default. <see cref="TestWindow.RecogniseDragGesture"/> plays the gesture.
+    /// </summary>
+    public bool DragGesture { get; init; }
+
     /// <summary>The modifier of standard shortcuts (<c>Ctrl</c> by default; <c>Meta</c> to test as on macOS).</summary>
     public KeyModifiers PrimaryModifier { get; init; } = KeyModifiers.Control;
 

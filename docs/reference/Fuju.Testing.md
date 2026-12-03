@@ -367,6 +367,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 - `SystemAppearance Appearance { get; init; }`: The system appearance the platform reports at start (light by default); see `UITest.Appearance`.
 - `TimeSpan FrameInterval { get; init; }`: The time between display refreshes: between the frames `UITest.AdvanceTime` delivers and the step of `TestWindow.Frame`. 16 ms by default, about 60 Hz and a whole number of milliseconds, so that animation values at each frame come out exact.
 - `TimeSpan Timeout { get; init; }`: How long `UITest.RunUntilIdle` and `UITest.RunUntil` wait for work on other threads before they fail; 10 seconds by default. Only a broken test reaches it.
+- `bool DragGesture { get; init; }`: Whether drags start with the system's own gesture, as iOS's long press starts them, instead of when a press moves past the drag threshold (`IPlatformDragDrop.EnableDragGesture`); `false` by default. `TestWindow.RecogniseDragGesture` plays the gesture.
 - `bool HasWindowButtons { get; init; }`: Whether the platform's windows have buttons (`IPlatform.HasWindowButtons`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
 - `bool SupportsMultipleWindows { get; init; }`: Whether the application may have more than its main window (`IPlatform.SupportsMultipleWindows`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
 - `float Scale { get; init; }`: Device pixels per logical pixel of the windows; 1 by default.
@@ -641,6 +642,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `MaterialSupport GetMaterialSupport(ref Backdrop backdrop)`: (Inherited documentation.)
 - `Point ToScreen(Point logical)`: A point of the content in screen units.
 - `Task<StorageItem[]> PickAsync(FilePickerRequest request, CancellationToken cancellationToken)`: (Inherited documentation.)
+- `bool EnableDragGesture(Action<Point> start)`: (Inherited documentation.)
 - `bool Frame()`: Delivers the pending frame, if there is one, as the next display refresh: `TestWindow.FrameInterval` after the last. Returns whether one was delivered (time does not move otherwise).
 - `bool Frame(TimeSpan advance)`: Moves `TestWindow.Now` forward and delivers the pending frame, if there is one.
 - `bool FrameAtSameTime()`: Delivers the pending frame, if there is one, at the time of the last, so that running animations do not advance: for comparing a frame with a full repaint of the same state.
@@ -667,6 +669,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `void Move(Point point, KeyModifiers modifiers)`: Moves the pointer to a point in logical window coordinates.
 - `void PerformLongPressFeedback()`: (Inherited documentation.)
 - `void Pointer(ref PointerEvent pointerEvent)`: Delivers a pointer event.
+- `void RecogniseDragGesture(Point point)`: The system recognises its drag gesture during the press at a point, as iOS's long press does, on a platform created with `TestOptions.DragGesture`: the drag source pressed starts its drag.
 - `void RequestClose()`: The user asks to close the window (its close button).
 - `void RequestFrame()`: (Inherited documentation.)
 - `void RequestFrameAfter(TimeSpan delay)`: (Inherited documentation.)

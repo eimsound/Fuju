@@ -10,6 +10,7 @@ namespace Fuju.Testing;
 public partial class TestWindow : IPlatformDragDrop, IPlatformFilePicker
 {
     private readonly List<TestFilePicker> _filePickers = [];
+    private Action<Point>? _dragGesture;
 
     // ---- Drag and drop ----
 
@@ -38,6 +39,25 @@ public partial class TestWindow : IPlatformDragDrop, IPlatformFilePicker
         DropEvents = events;
         EnableDropCalls++;
     }
+
+    /// <inheritdoc/>
+    /// <remarks>Readies the gesture when the platform was created with <see cref="TestOptions.DragGesture"/>.</remarks>
+    public bool EnableDragGesture(Action<Point> start)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        if (Platform is not { DragGesture: true })
+            return false;
+        _dragGesture = start;
+        return true;
+    }
+
+    /// <summary>
+    /// The system recognises its drag gesture during the press at a point, as iOS's long press does, on a platform created
+    /// with <see cref="TestOptions.DragGesture"/>: the drag source pressed starts its drag.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The window starts no drags by a gesture, or no drag source has mounted in it.</exception>
+    public void RecogniseDragGesture(Point point) =>
+        (_dragGesture ?? throw new InvalidOperationException("The window has no drag gesture: create the platform with TestOptions.DragGesture and mount a drag source.")).Invoke(point);
 
     /// <inheritdoc/>
     public void BeginDrag(IPlatformDragSource source, in DragImage image)

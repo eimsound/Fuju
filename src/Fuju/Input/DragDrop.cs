@@ -92,7 +92,7 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
     public override void Mounted(Node node, WindowHost host)
     {
         _host = host;
-        if (!IsDropTarget)
+        if (!IsDropTarget && Start is null)
             return;
         if (host.WindowIfCreated is null)
         {
@@ -102,17 +102,26 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
             return;
         }
 
-        DropRouter.For(host);
-        RegisterFormats();
+        Register(host);
     }
 
     private void RegisterIfMounted()
     {
         if (_host is { IsClosed: false, WindowIfCreated: not null } host && _node.IsMounted && _node.Host == host)
+            Register(host);
+    }
+
+    /// <summary>Registers the window as a drop target, or readies the system's drag gesture, as the node needs.</summary>
+    private void Register(WindowHost host)
+    {
+        if (IsDropTarget)
         {
             DropRouter.For(host);
             RegisterFormats();
         }
+
+        if (Start is not null)
+            DragGesture.For(host);
     }
 
     /// <summary>Tells the platform the formats this target accepts, for systems that deliver drags by registered type.</summary>
@@ -147,7 +156,7 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
 
     void IPointerTracker.PointerMoved(Point position)
     {
-        if (!_armed || _host is not { } host || host.Window is not IPlatformDragDrop platform)
+        if (!_armed || _host is not { } host || host.Window is not IPlatformDragDrop platform || DragGesture.Find(host) is { IsEnabled: true })
             return;
         float dx = position.X - _pressedAt.X;
         float dy = position.Y - _pressedAt.Y;
@@ -165,6 +174,15 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
     }
 
     void IPointerTracker.PointerCancelled() => _armed = false;
+
+    /// <summary>The system recognised its drag gesture during this node's press: starts the drag as the threshold would.</summary>
+    internal void StartFromGesture(Point position)
+    {
+        if (!_armed || _host is not { } host || host.Window is not IPlatformDragDrop platform)
+            return;
+        _armed = false;
+        BeginDrag(host, platform, position);
+    }
 
     private void BeginDrag(WindowHost host, IPlatformDragDrop platform, Point position)
     {
@@ -199,6 +217,45 @@ internal sealed class DragDropBehavior : NodeBehavior, IPointerTracker
             DragSession.Active = null;
             throw;
         }
+    }
+}
+
+/// <summary>
+/// The system's own gesture for starting drags in one window, where it has one (<see cref="IPlatformDragDrop.EnableDragGesture"/>):
+/// readied when the window's first drag source mounts; when the system recognises it, the drag source pressed starts its
+/// drag.
+/// </summary>
+internal sealed class DragGesture : WindowExtension
+{
+    private static readonly WindowExtensionSlot<DragGesture> s_slot = new();
+
+    private readonly WindowHost _host;
+
+    private DragGesture(WindowHost host)
+    {
+        _host = host;
+    }
+
+    /// <summary>Whether the platform starts this window's drags with its own gesture, not past the drag threshold.</summary>
+    public bool IsEnabled { get; private set; }
+
+    /// <summary>The window's gesture, if a drag source has mounted in it.</summary>
+    public static DragGesture? Find(WindowHost host) => host.GetExtension(s_slot);
+
+    /// <summary>The window's gesture, readied with the platform on first use.</summary>
+    public static void For(WindowHost host)
+    {
+        if (Find(host) is not null || host.IsClosed || host.WindowIfCreated is not IPlatformDragDrop platform)
+            return;
+        var gesture = new DragGesture(host);
+        host.SetExtension(s_slot, gesture);
+        gesture.IsEnabled = platform.EnableDragGesture(gesture.Recognised);
+    }
+
+    private void Recognised(Point position)
+    {
+        if (!_host.IsClosed && _host.PressTracker(out Node? owner) is DragDropBehavior behavior)
+            _host.RunAsHandler(owner!, () => behavior.StartFromGesture(position));
     }
 }
 
