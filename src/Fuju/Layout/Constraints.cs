@@ -140,10 +140,11 @@ public enum Align : byte
     Stretch,
 
     /// <summary>
-    /// By the first line of text (<see cref="Node.FirstLine"/>), across a row: the baselines of the children that show
-    /// text on one line, and a child without text (an icon, a box) centred on the middle of that line's letters. The
-    /// group these children form is centred, as a whole, in a row taller than it. Where a container does not align by
-    /// baselines it is <see cref="Start"/>.
+    /// By the first line of text (<see cref="Node.FirstLine"/>), across a row, a line of a horizontal wrap and a row of
+    /// a grid: the baselines of the children that show text on one line, and a child without text (an icon, a box)
+    /// centred on the middle of that line's letters. The group these children form (<see cref="BaselineGroup"/>) is
+    /// centred, as a whole, in a row, line or grid row taller than it. Where a container does not align by baselines
+    /// (a column, a stack, horizontally in a grid) it is <see cref="Start"/>.
     /// </summary>
     Baseline,
 }

@@ -47,6 +47,18 @@ namespace Fuju;
 /// which they size. Alignment is the child's own (<c>.AlignSelf</c>) else the grid's (<c>.AlignItems</c>).
 /// </para>
 /// <para>
+/// <b>Baseline.</b> Vertically, the children aligned by <see cref="Align.Baseline"/> whose cells start in the same row
+/// form one group (<see cref="BaselineGroup"/>), as in a row: their first lines of text share a baseline and a child
+/// without text is centred on the letters. A child spanning several rows joins the group of its first row, as in CSS
+/// Grid. When Auto rows are sized (and Star rows sized to content), a member needs its top in the group plus its height,
+/// so an Auto row is at least as tall as the group of the members that end in it; a member spanning several rows spreads
+/// that need over them as any spanning child does. A member that also spans a Star row in a bounded grid is measured
+/// after the Auto rows are sized, as any such child is: it joins its group then and no Auto row grows for it. The group
+/// is centred in its row by the members that end there, every member moved alike, but never so far that a member
+/// spanning further rows passes the end of its area; a row whose members all span further keeps its group at the top.
+/// Horizontally <see cref="Align.Baseline"/> is <see cref="Align.Start"/>.
+/// </para>
+/// <para>
 /// The grid's size is the sum of its tracks and gaps, clamped to its constraints. With a bounded width
 /// and at least one Star column it fills the width; likewise for height.
 /// </para>
@@ -62,6 +74,8 @@ public sealed class GridLayout : Layout
     private const byte SpansAutoRow = 1 << 2;
     private const byte SpansStarRow = 1 << 3;
     private const byte Measured = 1 << 4;
+    private const byte AlignsBaseline = 1 << 5;
+    private const byte Grouped = 1 << 6;
 
     private GridTrack[] _columns;
     private GridTrack[] _rows;
@@ -91,6 +105,13 @@ public sealed class GridLayout : Layout
     private float[] _maxs = [];
     private float[] _shares = [];
     private bool[] _frozen = [];
+
+    // Baseline alignment: per child, the first line it joined its row's group with; per row, the group, how far down
+    // the group goes and how low its members that end in the row reach.
+    private TextLine[] _lines = [];
+    private BaselineGroup[] _groups = [];
+    private float[] _groupTops = [];
+    private float[] _groupBottoms = [];
 
     /// <summary>Creates an empty grid.</summary>
     /// <param name="columns">The columns, from the start edge.</param>
@@ -219,7 +240,9 @@ public sealed class GridLayout : Layout
         Span<float> rowSizes = _rowSizes.AsSpan(0, rows);
         InitialSizes(_columns, columnSizes, _grid);
         InitialSizes(_rows, rowSizes, _grid);
-        Classify(count);
+        bool baselines = Classify(count);
+        if (baselines)
+            EnsureBaselineScratch(count, rows);
 
         float width = constraints.MaxWidth;
         float height = constraints.MaxHeight;
@@ -258,6 +281,9 @@ public sealed class GridLayout : Layout
                 MeasureChild(children[i], i, constraints, columnsFinal: true, rowsFinal: RowsFixed(i));
         }
 
+        // Every child that sizes Auto rows is measured now: each row's baseline group gives its members' needs.
+        if (baselines)
+            GroupBaselines(children, count);
         GrowAutoTracks(horizontal: false, count);
 
         if (HasStar(_rows, rows))
@@ -273,11 +299,21 @@ public sealed class GridLayout : Layout
             }
 
             if (!bounded)
+            {
+                if (baselines)
+                    GroupBaselines(children, count);
                 SizeStarsToContent(horizontal: false, count);
+            }
         }
 
         float contentWidth = Total(columnSizes, _cgap, skipStars: null);
         float contentHeight = Total(rowSizes, _rgap, skipStars: null);
+
+        if (baselines)
+        {
+            GroupBaselines(children, count); // The children of Star rows, measured last.
+            CentreGroups(count, rows);
+        }
 
         for (int i = 0; i < count; i++)
         {
@@ -288,9 +324,10 @@ public sealed class GridLayout : Layout
             float cellWidth = Span(columnSizes, _cgap, _cellColumn[i], _columnSpan[i]);
             float cellHeight = Span(rowSizes, _rgap, _cellRow[i], _rowSpan[i]);
             Size size = child.Size;
-            child.Place(
-                x + LinearLayout.AlignOffset(node.HorizontalSelfAlignment ?? _alignX, cellWidth, size.Width),
-                y + LinearLayout.AlignOffset(node.VerticalSelfAlignment ?? _alignY, cellHeight, size.Height));
+            float top = (_state[i] & AlignsBaseline) != 0
+                ? _groupTops[_cellRow[i]] + _groups[_cellRow[i]].TopOf(_lines[i], size.Height)
+                : LinearLayout.AlignOffset(node.VerticalSelfAlignment ?? _alignY, cellHeight, size.Height);
+            child.Place(x + LinearLayout.AlignOffset(node.HorizontalSelfAlignment ?? _alignX, cellWidth, size.Width), y + top);
         }
 
         return new Size(contentWidth, contentHeight);
@@ -432,11 +469,19 @@ public sealed class GridLayout : Layout
         }
     }
 
-    private void Classify(int count)
+    /// <summary>Records which kinds of track each child spans and whether it aligns by baseline; returns whether any does.</summary>
+    private bool Classify(int count)
     {
+        bool baselines = false;
         for (int i = 0; i < count; i++)
         {
             byte state = 0;
+            if ((ChildNode(i).VerticalSelfAlignment ?? _alignY) == Align.Baseline)
+            {
+                state |= AlignsBaseline;
+                baselines = true;
+            }
+
             for (int c = _cellColumn[i]; c < _cellColumn[i] + _columnSpan[i]; c++)
             {
                 GridTrackKind kind = TrackAt(_columns, c).Kind;
@@ -456,6 +501,56 @@ public sealed class GridLayout : Layout
             }
 
             _state[i] = state;
+        }
+
+        return baselines;
+    }
+
+    /// <summary>
+    /// Adds the measured children aligned by baseline that are not in a group yet to the group of the row their cell
+    /// starts in, reading each one's first line once.
+    /// </summary>
+    private void GroupBaselines(LayoutChildren children, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if ((_state[i] & (AlignsBaseline | Measured | Grouped)) != (AlignsBaseline | Measured))
+                continue;
+            LayoutChild child = children[i];
+            TextLine line = _lines[i] = child.FirstLine;
+            _groups[_cellRow[i]].Add(line, child.Size.Height);
+            _state[i] |= Grouped;
+        }
+    }
+
+    /// <summary>
+    /// How far down each row's group goes: centred in the row by the members that end in it, and never so far that a
+    /// member spanning further rows passes the end of its area. A row whose members all span further keeps its group
+    /// at the top.
+    /// </summary>
+    private void CentreGroups(int count, int rows)
+    {
+        Array.Fill(_groupBottoms, float.NaN, 0, rows);
+        for (int i = 0; i < count; i++)
+        {
+            if ((_state[i] & AlignsBaseline) == 0 || _rowSpan[i] != 1)
+                continue;
+            int r = _cellRow[i];
+            float bottom = _groups[r].TopOf(_lines[i], ChildNode(i).Size.Height) + ChildNode(i).Size.Height;
+            _groupBottoms[r] = float.IsNaN(_groupBottoms[r]) ? bottom : MathF.Max(_groupBottoms[r], bottom);
+        }
+
+        for (int r = 0; r < rows; r++)
+            _groupTops[r] = float.IsNaN(_groupBottoms[r]) ? 0 : _grid.Round(MathF.Max(0, (_rowSizes[r] - _groupBottoms[r]) / 2));
+
+        for (int i = 0; i < count; i++)
+        {
+            if ((_state[i] & AlignsBaseline) == 0 || _rowSpan[i] == 1)
+                continue;
+            int r = _cellRow[i];
+            float height = ChildNode(i).Size.Height;
+            float room = Span(_rowSizes, _rgap, r, _rowSpan[i]) - _groups[r].TopOf(_lines[i], height) - height;
+            _groupTops[r] = MathF.Max(0, MathF.Min(_groupTops[r], room));
         }
     }
 
@@ -550,6 +645,8 @@ public sealed class GridLayout : Layout
                     continue;
                 Node node = ChildNode(i);
                 float needed = horizontal ? node.Size.Width : node.Size.Height;
+                if (!horizontal && (state & Grouped) != 0)
+                    needed += _groups[starts[i]].TopOf(_lines[i], node.Size.Height); // Its place in the row's group.
                 Spread(tracks, sizes, starts[i], span, needed - Span(sizes, gap, starts[i], span), _grid);
             }
 
@@ -648,6 +745,8 @@ public sealed class GridLayout : Layout
 
             Node node = ChildNode(i);
             float needed = (horizontal ? node.Size.Width : node.Size.Height) - other;
+            if (!horizontal && (_state[i] & Grouped) != 0)
+                needed += _groups[starts[i]].TopOf(_lines[i], node.Size.Height);
             perWeight = MathF.Max(perWeight, needed / weight);
         }
 
@@ -713,6 +812,23 @@ public sealed class GridLayout : Layout
             _columnSizes = new float[Math.Max(columns, _columnSizes.Length * 2)];
         if (_rowSizes.Length < rows)
             _rowSizes = new float[Math.Max(rows, _rowSizes.Length * 2)];
+    }
+
+    private void EnsureBaselineScratch(int children, int rows)
+    {
+        if (_lines.Length < children)
+            _lines = new TextLine[Math.Max(children, _lines.Length * 2)];
+        if (_groups.Length < rows)
+        {
+            int size = Math.Max(rows, _groups.Length * 2);
+            _groups = new BaselineGroup[size];
+            _groupTops = new float[size];
+            _groupBottoms = new float[size];
+        }
+
+        BaselineGroup empty = new(_grid);
+        for (int r = 0; r < rows; r++)
+            _groups[r] = empty;
     }
 
     private void EnsureShareScratch(int count)

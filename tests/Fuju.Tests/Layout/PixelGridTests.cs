@@ -17,7 +17,8 @@ public sealed class PixelGridTests
     /// <summary>
     /// A tree whose inputs are all off the grid: text of natural and fixed line height at sizes whose metrics are
     /// fractional, padding and gaps of fractions of a pixel, a centred child, growing children whose shares do not divide
-    /// evenly, a row aligned by baseline and one taller than its baseline group, a grid with star tracks and a wrap.
+    /// evenly, a row aligned by baseline and one taller than its baseline group, a grid with star tracks, a grid's rows
+    /// and a wrap's line aligned by baseline, and a wrap.
     /// </summary>
     private static Node Representative() => Column(
         Text("Natural").FontSize(13.7f),
@@ -28,6 +29,10 @@ public sealed class PixelGridTests
             .AlignItems(Align.Baseline).Gap(2.1f),
         Row(Box(9.7f, 9.7f), Text("centred").FontSize(12.7f)).AlignItems(Align.Baseline).Height(27.9f),
         Grid(columns: [Star, 2 * Star, Auto, 21.3f], Box(5, 6.3f), Text("cell").FontSize(11.1f), Box(7.7f, 4), Box(3, 3)).Gap(1.1f, 0.3f),
+        Grid([Auto, Star], [Auto, 23.7f],
+                Text("Label").FontSize(11.3f), Stack(Text("field").FontSize(13.9f)).Padding(2.3f), Box(7.3f, 7.3f), Text("x").FontSize(12.1f))
+            .AlignItems(Align.Start, Align.Baseline).Gap(1.3f, 0.7f),
+        Wrap(Box(9.1f, 9.1f), Text("flow").FontSize(12.9f), Box(12.3f, 31.1f).AlignSelf(Align.Start)).AlignItems(Align.Baseline).Gap(2.7f, 1.1f),
         Wrap(Box(40.3f, 5.5f), Box(70.1f, 3.3f), Text("wrapped").FontSize(10.9f), Box(90.7f, 4.1f)).Gap(3.3f, 1.7f).Justify(Justify.Center))
         .Padding(3.3f, 1.7f).Gap(0.7f);
 
