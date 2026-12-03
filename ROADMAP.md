@@ -47,7 +47,8 @@ and the Android emulator. Remaining work:
 - A release build run on a real phone and tablet of each system, with the time of a cold start measured there.
 - VoiceOver and TalkBack: the accessibility tree reaches both systems, and neither screen reader has been used with it.
 - Rotation on iOS checked on screen (the surface is made again at the new size).
-- `⌘V` from a hardware keyboard on iOS pasting what another application copied: it reads the clipboard itself, which
-  iOS answers with its permission prompt or with nothing (the edit menu's Paste does not ask).
+- `⌘V` from a hardware keyboard on iOS pasting what another application copied, seen with a real keyboard. The key is
+  left to the system, which sends the view its `paste:` as it does to a text field; in the Simulator, with keys sent
+  by `idb`, that paste reads only what the application itself copied, and a `UITextField`'s reads no more.
 - Second windows: an application has one, and on iPad and in Android's multi-window mode the calls that open another
   open nothing.

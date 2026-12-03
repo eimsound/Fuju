@@ -259,7 +259,8 @@ part, so one source states them all without conditional compilation.
   (`src/Fuju/Platform/EditMenu.cs`); the text's edit bar then shows it instead of drawing its own, with the same
   commands from an `IEditMenuSource`. iOS shows `UIEditMenuInteraction` with the system's own Cut, Copy, Paste and
   Select All commands; its Paste is what lets the application read another application's text without the permission
-  prompt (`iOSWindow.EditMenu.cs`). The other platforms draw the bar.
+  prompt (`iOSWindow.EditMenu.cs`). A hardware keyboard's `⌘V` is left to the system while the view can paste, so that
+  it arrives as the system's `paste:` too, as it does in a text field. The other platforms draw the bar.
 - **Scrolling** (`src/Fuju/Platform/Scroll.cs`): deltas in logical pixels with the W3C sign (positive scrolls toward
   the end), the natural-scrolling preference already applied; `IsPrecise` for trackpads and free wheels, line deltas
   already converted with the platform's line height; gesture phases and momentum where the system has them (macOS
