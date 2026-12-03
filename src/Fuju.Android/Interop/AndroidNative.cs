@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 namespace Fuju.Android.Interop;
 
 /// <summary>
-/// Android NDK logging (<c>liblog.so</c>) and <c>ANativeWindow</c> entry points resolved once from
-/// <c>libandroid.so</c> through <c>libdl.so</c>, avoiding a link-time dependency on NDK sysroot libraries.
+/// Android NDK logging (<c>liblog.so</c>), and <c>ANativeWindow</c> and <c>AHardwareBuffer</c> entry points resolved
+/// once from <c>libandroid.so</c> through <c>libdl.so</c>, avoiding a link-time dependency on NDK sysroot libraries.
 /// </summary>
 internal static unsafe partial class AndroidNative
 {
@@ -23,6 +23,17 @@ internal static unsafe partial class AndroidNative
     private static nint s_libAndroid;
     private static delegate* unmanaged<nint, nint, nint> s_fromSurface;
     private static delegate* unmanaged<nint, void> s_release;
+    private static delegate* unmanaged<nint, HardwareBufferDesc*, void> s_describe;
+
+    /// <summary><c>AHardwareBuffer_Desc</c>.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct HardwareBufferDesc
+    {
+        public uint Width, Height, Layers, Format;
+        public ulong Usage;
+        public uint Stride, Reserved0;
+        public ulong Reserved1;
+    }
 
     public static nint ANativeWindow_fromSurface(nint env, nint surface)
     {
@@ -39,6 +50,18 @@ internal static unsafe partial class AndroidNative
             EnsureLibAndroid();
         if (s_release != null)
             s_release(window);
+    }
+
+    /// <summary>The size of an <c>AHardwareBuffer</c>, or 0 by 0 (Android 8 and later have the function).</summary>
+    public static void AHardwareBuffer_describe(nint buffer, out uint width, out uint height)
+    {
+        if (s_describe == null)
+            EnsureLibAndroid();
+        HardwareBufferDesc desc = default;
+        if (s_describe != null && buffer != 0)
+            s_describe(buffer, &desc);
+        width = desc.Width;
+        height = desc.Height;
     }
 
     private static void EnsureLibAndroid()
@@ -61,6 +84,12 @@ internal static unsafe partial class AndroidNative
         {
             fixed (byte* sym = "ANativeWindow_release\0"u8)
                 s_release = (delegate* unmanaged<nint, void>)dlsym(s_libAndroid, sym);
+        }
+
+        if (s_describe == null)
+        {
+            fixed (byte* sym = "AHardwareBuffer_describe\0"u8)
+                s_describe = (delegate* unmanaged<nint, HardwareBufferDesc*, void>)dlsym(s_libAndroid, sym);
         }
     }
 

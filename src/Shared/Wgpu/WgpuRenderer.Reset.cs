@@ -39,6 +39,7 @@ public sealed unsafe partial class WgpuRenderer
     /// </summary>
     private void MoveToNewDevice()
     {
+        ReleaseHardwareBuffers(deviceLost: true);
         for (int kind = 0; kind < WgpuContext.KindCount; kind++)
         {
             ReleaseGroup(ref _kindGroups[kind]);

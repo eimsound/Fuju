@@ -826,6 +826,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
     {
         ThrowIfDisposed();
         ref TextureEntry entry = ref GetTexture(texture);
+        ReleaseHardwareBufferTarget((int)texture.Value);
         ReleaseTexture(ref entry);
 
         if (_freeTextureIdCount == _freeTextureIds.Length)
@@ -870,6 +871,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             return;
         _disposed = true;
         ReleaseSurface();
+        ReleaseHardwareBuffers(deviceLost: false);
         for (int kind = 0; kind < WgpuContext.KindCount; kind++)
         {
             ReleaseGroup(ref _kindGroups[kind]);
@@ -902,6 +904,12 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         if (_ownsContext)
             _context.Dispose();
     }
+
+    /// <summary>Releases what drawing hardware buffers made for a texture (Android; WgpuRenderer.HardwareBuffer.cs).</summary>
+    partial void ReleaseHardwareBufferTarget(int texture);
+
+    /// <summary>Releases what drawing hardware buffers made on the device (Android; WgpuRenderer.HardwareBuffer.cs).</summary>
+    partial void ReleaseHardwareBuffers(bool deviceLost);
 
     // ---- Drawing ----
 
