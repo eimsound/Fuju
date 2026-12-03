@@ -342,9 +342,15 @@ uses only when an application asks, so an application without them keeps none of
   (`IFileOpenDialog`, `IFileSaveDialog`), modal to the owner. Linux: the desktop portal's FileChooser
   (`src/Fuju.Linux/Portal/`), with the parent window given as `x11:<XID>` or, on Wayland, an xdg-foreign v2 export;
   responses 1 and 2 are both a cancel, `Request.Close` cancels, and the portal's document paths give access to the
-  files. The web: the File System Access API's pickers where the browser has them, else an `<input type="file">` and a
-  download (`WebWindow.FilePicker.cs`, under "Constraints" below). The only API is asynchronous: an application
-  without other async code pays for the first `Task` (see the constructs table in the architecture document).
+  files. iOS: `UIDocumentPickerViewController` with security-scoped URLs, read and written under `NSFileCoordinator`
+  (`src/Fuju.iOS/iOSStorage.cs`); a save writes a temporary file and exports a copy (`SaveAsync` overridden); tokens are
+  bookmarks. Android: `ACTION_OPEN_DOCUMENT`, `ACTION_CREATE_DOCUMENT` and `ACTION_OPEN_DOCUMENT_TREE` through
+  `FujuActivity.StartForResult` (cancelling finishes the picker activity), documents over the `ContentResolver`
+  (`src/Fuju.Android/AndroidStorage.cs`), tokens are URIs whose permission was persisted; a failed save deletes the
+  document it created empty. The manifest's `<queries>` (`build/Fuju.Android.Queries.xml`) lets `SupportsFilePicker`
+  resolve the pickers. The web: the File System Access API's pickers where the browser has them, else an
+  `<input type="file">` and a download (`WebWindow.FilePicker.cs`, under "Constraints" below). The only API is asynchronous: an application without other async code pays for the first `Task` (see the
+  constructs table in the architecture document).
 - **Drag and drop** (`IPlatformDragDrop`, `IDropEvents`, `IPlatformDragData`, `IPlatformDragSource`,
   `src/Fuju/Platform/DragDrop.cs`). Nothing happens before the first call: the platform registers the window with the
   system in `EnableDrop` and initialises what it needs (OLE on Windows) on first use. The core answers enter, over and
@@ -357,7 +363,11 @@ uses only when an application asks, so an application without them keeps none of
   reverse-DNS names, passed as they are on macOS and Windows and as `application/x-<name>` on Linux
   (`src/Fuju.Linux/Platform/DragFormats.cs`). The threshold is the system's (`SM_CXDRAG` on Windows, XSETTINGS'
   `Net/DndDragThreshold` on X11), else 4 points on macOS and 8 logical pixels on Wayland (GTK's default,
-  `LinuxDragThreshold`). Effects: Windows applies the shell's modifier rule, macOS has the system mask them, Wayland has
+  `LinuxDragThreshold`). iOS and Android start drags with their own gesture instead (`EnableDragGesture`): the platform
+  calls back when the system recognises it during a press (UIKit's drag interaction; on Android a long press of a
+  finger, or a mouse press past the touch slop), and the core starts the pressed source's drag; no move past the
+  threshold starts one there. iOS uses `UIDropInteraction` and `UIDragInteraction`; Android an `OnDragListener` on the
+  view and `startDragAndDrop`, with `requestDragAndDropPermissions` for dropped `content://` URIs. Effects: Windows applies the shell's modifier rule, macOS has the system mask them, Wayland has
   no link and does not know the modifiers of another client's drag. Tests: `DragDropTests` (macOS, Windows),
   `WaylandDragDropTests`, `X11DragDropTests`, `DragDropApplicationTests` (Linux), `DragSourceTests`, `DropTargetTests`
   (core).
@@ -383,14 +393,15 @@ none of it. Test: `OpenFilesTests` (core).
 - **Windows** and **Linux**: the command line, read when the core first observes. Every launch is a process of its own;
   nothing is forwarded to a running instance.
 - **iOS**: the scene's URL contexts (`FujuSceneDelegate`): those of `scene:willConnectToSession:options:` at launch and
-  `scene:openURLContexts:` while it runs, read by `iOSPlatform.OpenUrlContexts`. Each becomes an `iOSOpenedFile`: the
-  document itself where the context says it opens in place (the application declares
+  `scene:openURLContexts:` while it runs, read by `iOSPlatform.OpenUrlContexts`. Each becomes an `iOSFileItem`, as the document picker
+  gives (`iOSStorage.cs`): the document itself where the context says it opens in place (the application declares
   `LSSupportsOpeningDocumentsInPlace`), its security scope held while a stream is open, else the copy iOS made in the
-  application's Inbox, read only.
+  application's Inbox, read only. `Remember` gives a bookmark of either.
 - **Android**: the activity's intent, at creation (not when it is recreated with saved state) and in `OnNewIntent`, read
-  by `AndroidPlatform.OpenIntent`: the data of `VIEW`, the `EXTRA_STREAM` of `SEND` and `SEND_MULTIPLE`. Each URI
-  becomes an `AndroidOpenedFile`, read and written through the `ContentResolver`; it can be written when the intent
-  grants that. The generated activity is `singleTask` in an application that declares document types, so that a file
+  by `AndroidPlatform.OpenIntent`: the data of `VIEW`, the `EXTRA_STREAM` of `SEND` and `SEND_MULTIPLE`. Each `content://`
+  URI becomes an `AndroidFileItem`, as the pickers give (`AndroidStorage.cs`), read and written through the
+  `ContentResolver`; it can be written when the intent grants that, and `Remember` keeps it where the sender made the
+  grant persistable. The generated activity is `singleTask` in an application that declares document types, so that a file
   opened while it runs comes to it rather than to a new activity; a single task has one instance, so the generator
   adds a `WindowActivity` that the application's other windows start (`FujuActivity.WindowActivity`).
 - **The web**: not implemented: a browser does not hand files to a page this way.
@@ -476,7 +487,7 @@ Members added after the first platform have default implementations, so a platfo
 | `OpensContextMenuOnRelease` | false | macOS, Linux |
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `IPlatformScrollBarWatch` (optional interface) | not implemented | Linux (it needs none) |
-| `IPlatformFilePicker`, `IPlatformDragDrop` (optional interfaces) | not implemented | iOS, Android; the web for drag and drop |
+| `IPlatformFilePicker`, `IPlatformDragDrop` (optional interfaces) | not implemented | none |
 | `IPlatformSettingsStore` (optional interface) | not implemented: settings are kept for the run only | none |
 | `IPlatformNotifications` (optional interface) | not implemented: `SystemNotification.IsSupported` is false | the web |
 | `IPlatformEditMenu` (optional interface) | not implemented (the core draws the edit bar) | all but iOS |

@@ -73,6 +73,30 @@ public sealed class DragSourceTests
     }
 
     [TestMethod]
+    public void WhereTheSystemStartsDragsWithAGestureAMoveStartsNoneAndTheGestureStartsThePressedOne()
+    {
+        int clicks = 0;
+        using var ui = Harness.Open(new TestOptions { DragGesture = true }, () => Column(
+            Stack().Width(100).Height(50).Clickable(() => clicks++).DragSource(() => new DragContent { Text = () => "x" }),
+            Stack().Width(100).Height(50)));
+
+        ui.Window.Down(10, 10);
+        ui.Window.Move(40, 10);
+        Assert.AreEqual(0, ui.Window.BeginDragCalls, "Past the threshold, but the system's gesture starts drags.");
+        ui.Window.RecogniseDragGesture(new Point(40, 10));
+        Assert.AreEqual(1, ui.Window.BeginDragCalls, "The gesture during the press starts the drag.");
+        Assert.AreEqual(new Point(10, 10), ui.Window.LastDragImage.Hotspot, "Drawn from where the press was.");
+        ui.Window.Up(40, 10);
+        Assert.AreEqual(0, clicks, "The press ended when the drag started.");
+        ui.Window.EndDrag(DragEffects.None);
+
+        ui.Window.Down(10, 70);
+        ui.Window.RecogniseDragGesture(new Point(10, 70));
+        Assert.AreEqual(1, ui.Window.BeginDragCalls, "A press on no drag source starts nothing.");
+        ui.Window.Up(10, 70);
+    }
+
+    [TestMethod]
     public void ADropWithinTheApplicationHandsOverTheObjectWithoutSerialising()
     {
         var card = new CardModel("Ace");

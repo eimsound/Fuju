@@ -19,6 +19,27 @@ public sealed partial class WindowHost
         }
     }
 
+    /// <summary>What follows the pointer during the current press, and its node; null when nothing does.</summary>
+    internal IPointerTracker? PressTracker(out Node? owner)
+    {
+        owner = _trackerNode;
+        return owner is null ? null : _tracker;
+    }
+
+    /// <summary>Runs <paramref name="action"/> as a handler of <paramref name="owner"/> is run, in its scope and window.</summary>
+    internal void RunAsHandler(Node owner, Action action)
+    {
+        Handlers.Entered entered = Handlers.Enter(owner);
+        try
+        {
+            action();
+        }
+        finally
+        {
+            Handlers.Exit(entered);
+        }
+    }
+
     private void TrackerMoved(Point position)
     {
         if (_tracker is not { } tracker || _trackerNode is not { } owner)

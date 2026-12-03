@@ -12,7 +12,7 @@ namespace Fuju.Android;
 /// its own accord shows another window from the main window's description. Finishing the activity closes its window.
 /// Subclasses generated from <c>[Main]</c> override <see cref="CreateApp"/>.
 /// </summary>
-public abstract class FujuActivity : global::Android.App.Activity
+public abstract partial class FujuActivity : global::Android.App.Activity
 {
     private FujuSurfaceView? _surfaceView;
 
@@ -55,7 +55,7 @@ public abstract class FujuActivity : global::Android.App.Activity
             _surfaceView.FirstSurfaceReady = OnFirstSurfaceReady;
         SetContentView(_surfaceView);
         if (savedInstanceState is null)
-            AndroidPlatform.Shared.OpenIntent(this, Intent); // Held until the application has started.
+            AndroidPlatform.Shared.OpenIntent(Intent); // Held until the application has started.
     }
 
     /// <inheritdoc/>
@@ -69,7 +69,7 @@ public abstract class FujuActivity : global::Android.App.Activity
         if (intent is null)
             return;
         Intent = intent;
-        AndroidPlatform.Shared.OpenIntent(this, intent);
+        AndroidPlatform.Shared.OpenIntent(intent);
         AndroidPlatform.Shared.OnIntent(intent);
     }
 
@@ -117,6 +117,7 @@ public abstract class FujuActivity : global::Android.App.Activity
     /// <inheritdoc/>
     protected override void OnDestroy()
     {
+        CancelPendingResults();
         if (_surfaceView is not null)
             _surfaceView.FirstSurfaceReady = null;
         AndroidWindow? window = FujuWindow;

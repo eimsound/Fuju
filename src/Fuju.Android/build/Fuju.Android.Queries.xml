@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Merged into every application's manifest by Fuju.Android.targets: the system's document pickers, which package
+  visibility otherwise hides from the application, so that it can ask whether the device has them
+  (FilePicker.IsSupported, FilePicker.CanPickFolder).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.OPEN_DOCUMENT" />
+      <data android:mimeType="*/*" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.CREATE_DOCUMENT" />
+      <data android:mimeType="*/*" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
+    </intent>
+  </queries>
+</manifest>

@@ -12,7 +12,8 @@ namespace Gallery.Pages;
 public sealed partial class DragDropPage : Component
 {
     protected override Node Build() => Column(
-            SystemNote("macOS, Windows and Linux", !IsMobile, "System drag and drop is on macOS, Windows and Linux; on iOS and Android these targets receive nothing and the second window does not open."),
+            SystemNote("Desktop, iPad and multi-window Android", WindowHost.Current?.CanOpenWindows ?? !IsMobile,
+                "The second window opens where this system opens second windows: macOS, Windows, Linux, an iPad, and Android showing applications side by side. On iOS and Android a long press lifts a drag source."),
             Example<DropZone>("drag-drop-target", "A drop target", "Drag files from Finder, Explorer or the file manager, text from an editor, or a link from a browser. Hold Option or Ctrl to change copy into move or link where the source allows."),
             Example<Sources>("drag-drop-source", "Drag sources", "Drag the text into an editor or onto the drop target above; drag a card onto the drop zone of the second window, or back."),
             Example<TwoWindows>("drag-drop-windows", "Between two windows", "Open the second window and drag cards between it and this page: a drop within the application reads the object directly."))

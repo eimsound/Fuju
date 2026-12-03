@@ -18,6 +18,12 @@ a path: `OpenReadAsync` and `OpenWriteAsync` give streams, and `ReadAllTextAsync
 that give no path (Android, the web). `Name` is what the user sees; `LocalPath` is the path where the system gives one
 (always on macOS, Windows and Linux), for code that must hand a path to something else.
 
+On iOS the picker is the document picker, and its files are the originals behind security-scoped URLs. On Android the
+pickers are the Storage Access Framework's (`ACTION_OPEN_DOCUMENT`, `ACTION_CREATE_DOCUMENT`,
+`ACTION_OPEN_DOCUMENT_TREE`), and their files are documents behind `content://` URIs. Neither shows a title. `Remember`
+keeps a bookmark on iOS and the persisted URI permission the picker granted on Android; a file given without a
+persistable grant (most drops on Android) gives `null`.
+
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FilePickers.cs#open -->
 ```csharp
 public sealed partial class Opener : Component
@@ -334,7 +340,10 @@ gives), or a format the application defines,
 `DataFormat.Custom("com.example.card")`. A drop's effect (`DragEffects`) says what it did: `Copy`, `Move` (the
 source removes the original), or `Link`.
 
-Drag and drop works on Windows, macOS and Linux (Wayland's data devices and X11's XDND, as source and as target).
+Drag and drop works on Windows, macOS and Linux (Wayland's data devices and X11's XDND, as source and as target), and
+on iOS and Android. There a drag starts as the system's own do: a long press of a finger lifts the drag source, and so
+does a press of a pointer or mouse that moves; a finger that moves at once scrolls. Text and URLs leave the application;
+custom formats and, on Android, files stay within it.
 
 ### Dropping onto the application
 

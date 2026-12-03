@@ -267,7 +267,8 @@ public readonly struct DragImage
 /// </para>
 /// <para>
 /// <b>Starting a drag.</b> The core calls <see cref="BeginDrag"/> from inside <see cref="IWindowEvents.OnPointer"/>,
-/// while it handles the move that took a primary press past <see cref="DragThreshold"/>, and has already ended the
+/// while it handles the move that took a primary press past <see cref="DragThreshold"/> (or, where the system starts
+/// drags with a gesture of its own, from the callback <see cref="EnableDragGesture"/> was given), and has already ended the
 /// press on its side (it reported a <see cref="PointerEventKind.Cancel"/> to itself, so no click follows). The
 /// platform starts the system's drag from that press. It may return before the drag ends (macOS's dragging sessions
 /// do) or run the system's modal drag loop later, from its own message loop (Windows' <c>DoDragDrop</c>, which the
@@ -296,6 +297,17 @@ public interface IPlatformDragDrop
     void AddDropFormats(ReadOnlySpan<DataFormat> formats)
     {
     }
+
+    /// <summary>
+    /// Readies the system's own gesture for starting a drag, on a system that has one instead of a distance: iOS's drag
+    /// interaction lifts what is under a long press of a finger, or under a press that moves with a pointer. The core
+    /// calls it when the first drag source mounts in the window. A platform that readies one returns true and, when the
+    /// system recognises the gesture during a primary press, calls <paramref name="start"/> with the press's position:
+    /// the core then starts the drag of the drag source pressed, calling <see cref="BeginDrag"/> before
+    /// <paramref name="start"/> returns, or does nothing when no drag source is pressed. In such a window a press that
+    /// moves past <see cref="DragThreshold"/> starts no drag. The default returns false.
+    /// </summary>
+    bool EnableDragGesture(Action<Point> start) => false;
 
     /// <summary>Starts a system drag from the primary press in progress.</summary>
     /// <param name="source">What is dragged; also the object a drop in this process gets back as <see cref="IPlatformDragData.LocalSource"/>.</param>

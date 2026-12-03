@@ -50,6 +50,15 @@ internal sealed class Harness : IDisposable
         return harness;
     }
 
+    /// <summary>Opens a window on content on a platform set up with <paramref name="options"/>, and delivers frames until it is idle.</summary>
+    public static Harness Open(TestOptions options, Func<Node> content)
+    {
+        var platform = new TestPlatform(options);
+        var harness = new Harness(platform, WindowHost.Open(platform, new Window("Test", new Size(400, 300), content)));
+        harness.Settle();
+        return harness;
+    }
+
     /// <summary>Opens a window from a description and delivers frames until it is idle.</summary>
     public static Harness Open(Window window, Action<TestPlatform>? configure = null)
     {

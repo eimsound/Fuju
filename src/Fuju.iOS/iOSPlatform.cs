@@ -32,7 +32,7 @@ namespace Fuju.iOS;
 /// that connects later starts it again.
 /// </para>
 /// </remarks>
-public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IDisposable
+public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IPlatformStorageAccess, IDisposable
 {
     private static Func<App>? s_pendingAppFactory;
     private static iOSPlatform? s_shared;
@@ -104,8 +104,10 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         List<StorageItem>? items = null;
         foreach (UIOpenUrlContext context in contexts)
         {
-            if (iOSOpenedFile.From(context.Url, context.Options?.OpenInPlace ?? false) is { } file)
-                (items ??= []).Add(file);
+            // Opened in place: the document itself, through its security scope. Otherwise the copy iOS made in the
+            // application's Inbox, which is not written back.
+            if (context.Url is { IsFileUrl: true, Path.Length: > 0 } url)
+                (items ??= []).Add(new iOSFileItem(url, url, context.Options?.OpenInPlace == true ? null : false));
         }
 
         if (items is not null)
@@ -413,6 +415,20 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         ArgumentNullException.ThrowIfNull(events);
         ObjectDisposedException.ThrowIf(_disposed, this);
         return iOSNotifications.Show(title, body, events);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The tokens of files and folders the document picker or a drop gave are bookmarks; one that no longer resolves, or
+    /// whose item has gone, gives <see langword="null"/>. A bookmark the system reports stale still resolves, and the
+    /// restored item's <see cref="StorageItem.Remember"/> gives a fresh one.
+    /// </remarks>
+    public Task<StorageItem?> RestoreAsync(string token, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<StorageItem?>(cancellationToken);
+        return Task.FromResult(iOSStorage.Restore(token));
     }
 
     /// <inheritdoc/>

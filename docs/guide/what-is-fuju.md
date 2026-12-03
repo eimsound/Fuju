@@ -125,13 +125,14 @@ window.
 | Accessibility | AccessKit (VoiceOver) | AccessKit (TalkBack) |
 | Follows dark mode and text size | Yes (Dynamic Type) | Yes (font scale) |
 | More windows | On iPad | Where applications are shown side by side (a tablet, a foldable, split screen) |
-| File dialogs, drag and drop, materials | No | No |
+| File pickers, drag and drop | The document picker; UIKit's drag and drop | The Storage Access Framework's pickers; the view's drag and drop |
+| Materials | Behind popups: UIKit's blur materials and Liquid Glass | No |
 | Packaging | The iOS SDK's `.app`; `FujuIcon` is its icon | The Android SDK's `.apk`; `FujuIcon` is its icon |
 | Display refresh rate | 80–120 Hz while a finger moves something, 30–60 for other animations, a video's own rate; frames stop when nothing moves | The display's highest while a finger moves something, 60 for other animations, a video's own rate; no vote when nothing moves |
 
-On both, a long press in a text box selects a word with a handle at each end and shows the edit bar above it. The
-on-screen keyboard offers no suggestions, corrections or automatic capitals, since it cannot read the text around the
-caret. On iOS, pasting what another application copied asks the user to allow it, as the system does for any
-application that reads the clipboard by itself.
+On both, a long press in a text box selects a word with a handle at each end and shows the edit bar above it; on iOS
+that bar is the system's edit menu, whose Paste reads what another application copied without asking. The on-screen
+keyboard reads the text around the caret, so it offers suggestions, corrections and automatic capitals; a password box
+gives it nothing.
 
 Next: [Getting started](getting-started.md).

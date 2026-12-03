@@ -120,7 +120,8 @@ public static class DragDropModifiers
     }
 
     /// <summary>
-    /// Makes the node a drag source: when a primary press on it moves beyond the system's drag threshold,
+    /// Makes the node a drag source: when a primary press on it moves beyond the system's drag threshold (on iOS, when
+    /// the system's drag gesture lifts it: a long press of a finger, or a press that moves with a pointer),
     /// <paramref name="start"/> is called for what to drag (or <see langword="null"/> not to drag), and a system drag
     /// starts with the node drawn under the pointer.
     /// </summary>

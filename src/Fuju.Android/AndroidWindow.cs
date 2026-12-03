@@ -162,6 +162,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         _view = view;
         activity.FujuWindow = this;
         view.AttachWindow(this);
+        AttachDragListener(view);
         view.RequestFocus();
         if (_isDark is { } isDark)
             SetAppearance(isDark);
@@ -674,6 +675,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     {
         if (_closed)
             return false;
+        _dragGesture?.Observe(ev);
 
         int action = (int)ev.ActionMasked;
         int actionIndex = ev.ActionIndex;

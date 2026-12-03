@@ -35,7 +35,7 @@ namespace Fuju.Android;
 /// activity that starts later starts it again.
 /// </para>
 /// </remarks>
-public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IDisposable
+public sealed partial class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IPlatformOpenRequests, IDisposable
 {
     /// <summary>The intent extra with the number of the window an activity was started for.</summary>
     internal const string WindowIdExtra = "fuju.window";
@@ -179,15 +179,15 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatform
     public void ObserveOpenRequests(Action<StorageItem[]>? requested) => _openRequests.Observe(requested);
 
     /// <summary>The documents an intent an activity was given hands the application, delivered as one request.</summary>
-    internal void OpenIntent(Context context, Intent? intent)
+    internal void OpenIntent(Intent? intent)
     {
         if (!OpensFiles || intent is null || _disposed)
             return;
-        bool canWrite = (intent.Flags & ActivityFlags.GrantWriteUriPermission) != 0;
         List<StorageItem>? items = null;
         void Add(global::Android.Net.Uri? uri)
         {
-            if (AndroidOpenedFile.From(context, uri, canWrite) is { } file)
+            // The items the pickers give: writable where the intent granted it, kept across runs where the grant persists.
+            if (uri is { Scheme: ContentResolver.SchemeContent } && AndroidStorage.ItemFor(uri) is FileItem file)
                 (items ??= []).Add(file);
         }
 
