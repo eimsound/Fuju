@@ -420,6 +420,14 @@ addToLibrary({
       FujuWeb.deliver(() => FujuWeb.call(FujuWeb.POINTER, w.id, kind, id, type, button, clicks, x, y, FujuWeb.modifiers(e)));
     },
 
+    // When the last touch or pen press or release was, and whether a mouse press now is the compatibility event a
+    // browser sends after one (at once in practice; a second is generous and loses only a real mouse press made
+    // within it of a touch).
+    touchAt: -Infinity,
+    followsTouch() {
+      return performance.now() - FujuWeb.touchAt < 1000;
+    },
+
     // Pointer kinds and buttons as the C# enumerations number them.
     MOVE: 0, DOWN: 1, UP: 2, LEAVE: 3, CANCEL: 4,
     button(b) { return b === 0 ? 1 : b === 2 ? 2 : b === 1 ? 3 : -1; },
@@ -432,11 +440,13 @@ addToLibrary({
       // the system's double-click rules). Touch and pen presses come from pointer events, and C# counts them.
       on('mousedown', (e) => {
         e.preventDefault(); // keeps the focus in the text input element and stops text selection
+        if (FujuWeb.followsTouch()) return;
         if (!w.isPopup) FujuWeb.focusInput(w);
         const b = FujuWeb.button(e.button);
         if (b > 0) FujuWeb.pointer(w, e, FujuWeb.DOWN, b, e.detail);
       });
       on('mouseup', (e) => {
+        if (FujuWeb.followsTouch()) return;
         const b = FujuWeb.button(e.button);
         if (b > 0) FujuWeb.pointer(w, e, FujuWeb.UP, b, e.detail);
         if (!w.isPopup && w.textInput && w.textInput.active) FujuWeb.focusInput(w);
@@ -445,14 +455,17 @@ addToLibrary({
         try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* the pointer is already gone */ }
         if (e.pointerType === 'mouse') return;
         // Suppresses the compatibility mouse events (mousedown, mouseup) the browser would send after a touch or
-        // pen press, which would arrive as a second press of the mouse.
+        // pen press, which would arrive as a second press of the mouse. Safari on iOS sends them anyway, so
+        // followsTouch drops them too.
         e.preventDefault();
+        FujuWeb.touchAt = performance.now();
         if (!w.isPopup) FujuWeb.focusInput(w);
         const b = FujuWeb.button(e.button);
         if (b > 0) FujuWeb.pointer(w, e, FujuWeb.DOWN, b, 0);
       });
       on('pointerup', (e) => {
         if (e.pointerType === 'mouse') return;
+        FujuWeb.touchAt = performance.now();
         const b = FujuWeb.button(e.button);
         if (b > 0) FujuWeb.pointer(w, e, FujuWeb.UP, b, 0);
         if (!w.isPopup && w.textInput && w.textInput.active) FujuWeb.focusInput(w);
