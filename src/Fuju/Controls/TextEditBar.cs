@@ -12,10 +12,11 @@ namespace Fuju;
 /// area's Copy and Select All), short buttons in a row above the selection, as phones show them; only those that apply
 /// now are shown. It takes neither the focus nor the keyboard, so the text keeps both. While a finger is on the window
 /// or the selection moves (a scroll, a handle's drag) it hides, and it comes back once both have been still a moment,
-/// as Android's floating toolbar does. A mouse and the keyboard keep the context menu.
+/// as Android's floating toolbar does. A mouse and the keyboard keep the context menu. Where the system shows the edit
+/// menu itself (<see cref="IPlatformEditMenu"/>, iOS), the bar is that menu, shown and hidden at the same moments.
 /// </summary>
 /// <remarks>Accessibility: the popup's root is a horizontal menu; each command is a menu item (role menu item; Invoke).</remarks>
-internal sealed class TextEditBar : IAnimator, ISemanticBehaviour
+internal sealed class TextEditBar : IAnimator, ISemanticBehaviour, IEditMenuSource
 {
     /// <summary>How long the finger and the selection stay still before the bar shows.</summary>
     internal static readonly TimeSpan ShowDelay = TimeSpan.FromMilliseconds(300); // Source: Android's Editor.showFloatingToolbar waits ViewConfiguration.getDoubleTapTimeout().
@@ -30,6 +31,9 @@ internal sealed class TextEditBar : IAnimator, ISemanticBehaviour
     private bool _open;
     private bool _moved;
     private Rect? _bounds;
+    private IPlatformEditMenu? _system;
+    private bool _systemShown;
+    private TextCommand[] _systemCommands = [];
 
     /// <param name="owner">The text box or selection area the bar belongs to.</param>
     /// <param name="commands">Its commands; those whose <see cref="MenuEntry.IsEnabled"/> is false when the bar shows are left out.</param>
@@ -80,7 +84,9 @@ internal sealed class TextEditBar : IAnimator, ISemanticBehaviour
         if (_host != host)
         {
             Stop();
+            Show(false);
             _host = host;
+            _system = host.PlatformWindow as IPlatformEditMenu;
         }
 
         Tracker.Of(host).Attach(this);
@@ -88,7 +94,7 @@ internal sealed class TextEditBar : IAnimator, ISemanticBehaviour
         _bounds = _selectionBounds();
         if (_bounds is { } bounds)
             _around.Value = bounds;
-        _shown.Value = false;
+        Show(false);
         _moved = false;
         Wait();
     }
@@ -99,7 +105,7 @@ internal sealed class TextEditBar : IAnimator, ISemanticBehaviour
         if (!_open)
             return;
         _open = false;
-        _shown.Value = false;
+        Show(false);
         Stop();
         if (_host is { } host)
             Tracker.Find(host)?.Detach(this);
@@ -122,7 +128,7 @@ internal sealed class TextEditBar : IAnimator, ISemanticBehaviour
         _bounds = bounds;
         if (bounds is { } moved)
             _around.Value = moved;
-        _shown.Value = false;
+        Show(false);
         _moved = true;
         Wait();
     }
@@ -152,8 +158,68 @@ internal sealed class TextEditBar : IAnimator, ISemanticBehaviour
             return false;
         }
 
-        _shown.Value = _bounds is not null; // Out of sight, it waits for the selection to come back.
+        Show(_bounds is not null); // Out of sight, it waits for the selection to come back.
         return false;
+    }
+
+    /// <summary>Shows or hides the bar: the drawn one, or the system's edit menu where there is one.</summary>
+    private void Show(bool shown)
+    {
+        if (_system is not { } system)
+        {
+            _shown.Value = shown;
+            return;
+        }
+
+        if (shown && _bounds is { } bounds)
+        {
+            List<MenuEntry> applicable = Applicable();
+            var commands = new List<TextCommand>(applicable.Count);
+            foreach (MenuEntry entry in applicable)
+            {
+                if (entry.StandardCommand != TextCommand.None)
+                    commands.Add(entry.StandardCommand);
+            }
+
+            _systemCommands = [.. commands];
+            _systemShown = true;
+            system.ShowEditMenu(bounds, this);
+        }
+        else if (_systemShown)
+        {
+            _systemShown = false; // Before hiding: the menu reports its dismissal, which is not the user's.
+            system.HideEditMenu();
+        }
+    }
+
+    ReadOnlySpan<TextCommand> IEditMenuSource.EditCommands => _systemCommands;
+
+    string IEditMenuSource.TitleOf(TextCommand command) => Find(command)?.Text ?? "";
+
+    void IEditMenuSource.Perform(TextCommand command)
+    {
+        _systemShown = false;
+        if (Find(command) is { } entry)
+            Invoke(entry);
+    }
+
+    void IEditMenuSource.OnDismissed()
+    {
+        if (!_systemShown)
+            return;
+        _systemShown = false;
+        Close();
+    }
+
+    private MenuEntry? Find(TextCommand command)
+    {
+        foreach (MenuEntry entry in Applicable())
+        {
+            if (entry.StandardCommand == command)
+                return entry;
+        }
+
+        return null;
     }
 
     private List<MenuEntry> Applicable()

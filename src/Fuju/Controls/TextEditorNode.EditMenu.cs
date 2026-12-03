@@ -103,11 +103,11 @@ public sealed partial class TextEditorNode
         bool readOnly = _editor.IsReadOnly;
         return
         [
-            UI.MenuFlyoutItem(strings.Cut, () => PerformCommand(TextCommand.Cut, false), isEnabled: () => _editor.HasSelection && !secret && !readOnly),
-            UI.MenuFlyoutItem(strings.Copy, () => PerformCommand(TextCommand.Copy, false), isEnabled: () => _editor.HasSelection && !secret),
-            UI.MenuFlyoutItem(strings.Paste, () => PerformCommand(TextCommand.Paste, false), isEnabled: () => !readOnly),
+            UI.MenuFlyoutItem(strings.Cut, () => PerformCommand(TextCommand.Cut, false), isEnabled: () => _editor.HasSelection && !secret && !readOnly).As(TextCommand.Cut),
+            UI.MenuFlyoutItem(strings.Copy, () => PerformCommand(TextCommand.Copy, false), isEnabled: () => _editor.HasSelection && !secret).As(TextCommand.Copy),
+            UI.MenuFlyoutItem(strings.Paste, () => PerformCommand(TextCommand.Paste, false), isEnabled: () => !readOnly).As(TextCommand.Paste),
             UI.MenuFlyoutItem(strings.SelectAll, SelectAllByFinger, isEnabled: () => _editor.Document.Length > 0 &&
-                (_editor.SelectionStart > 0 || _editor.SelectionEnd < _editor.Document.Length)),
+                (_editor.SelectionStart > 0 || _editor.SelectionEnd < _editor.Document.Length)).As(TextCommand.SelectAll),
         ];
     }
 
