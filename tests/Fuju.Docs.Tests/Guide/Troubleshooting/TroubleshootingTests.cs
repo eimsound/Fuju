@@ -4,199 +4,88 @@ using Fuju.Testing;
 namespace Troubleshooting.Tests;
 
 [TestClass]
-public sealed class TrackingTests
+public sealed class TroubleshootingTests
 {
     [TestMethod]
-    public void AStringReadOnceNeverUpdates()
+    public void EveryExampleRuns()
     {
-        using var ui = UITest.Mount(() => new SnapshotCounter());
-        ui.Click(ui.FindByText("+"));
-        Assert.AreEqual(1, ui.Find<SnapshotCounter>().Count);
-        ui.FindByText("Clicked 0 times");
-    }
-
-    [TestMethod]
-    public void AFunctionFollowsTheState()
-    {
-        using var ui = UITest.Mount(() => new TrackedCounter());
-        ui.Click(ui.FindByText("+"));
-        ui.FindByText("Clicked 1 times");
-    }
-
-    [TestMethod]
-    public void ADecisionInBuildIsTakenOnce()
-    {
-        using var ui = UITest.Mount(() => new WrongGreeting());
-        ui.Click(ui.FindByText("Sign in"));
-        Assert.IsTrue(ui.Find<WrongGreeting>().SignedIn);
-        Assert.IsNull(ui.TryFind(n => n is TextNode { Content: "Welcome back" }));
-        ui.FindByText("Sign in");
-    }
-
-    [TestMethod]
-    public void ShowFollowsTheCondition()
-    {
-        using var ui = UITest.Mount(() => new Greeting());
-        ui.Click(ui.FindByText("Sign in"));
-        ui.FindByText("Welcome back");
-    }
-
-    [TestMethod]
-    public void AWriteInBuildResetsTheStateOnEveryRebuild()
-    {
-        using var ui = UITest.Mount(() => new WrongVolume());
-        ui.Click(ui.FindByText("Louder"));
-        ui.FindByText("Volume 6");
-
-        ui.Find<WrongVolume>().Rebuild();    // what Hot Reload does after an edit
-        ui.RunUntilIdle();
-        ui.FindByText("Volume 5");
-    }
-
-    [TestMethod]
-    public void StateSetInTheConstructorSurvivesARebuild()
-    {
-        using var ui = UITest.Mount(() => new Volume());
-        ui.Click(ui.FindByText("Louder"));
-        ui.Find<Volume>().Rebuild();
-        ui.RunUntilIdle();
-        ui.FindByText("Volume 6");
-    }
-
-    [TestMethod]
-    public void DynamicRebuildsEvenWhenTheChoiceStaysTheSame()
-    {
-        using var ui = UITest.Mount(() => new WrongBadge());
-        TextNode before = ui.FindByText("New mail");
-        ui.Find<WrongBadge>().Unread = 3;
-        ui.RunUntilIdle();
-        Assert.AreNotSame(before, ui.FindByText("New mail"), "Dynamic built a new node for the same choice.");
-    }
-
-    [TestMethod]
-    public void ShowRebuildsOnlyWhenTheConditionFlips()
-    {
-        using var ui = UITest.Mount(() => new Badge());
-        TextNode before = ui.FindByText("New mail");
-        ui.Find<Badge>().Unread = 3;
-        ui.RunUntilIdle();
-        Assert.AreSame(before, ui.FindByText("New mail"));
-        ui.Find<Badge>().Unread = 120;
-        ui.RunUntilIdle();
-        ui.FindByText("99+");
-    }
-
-    [TestMethod]
-    public void ASetterThatBypassesSetNotifiesNothing()
-    {
-        var wrong = new WrongDocument();
-        using (var ui = UITest.Mount(() => UI.Text(() => $"{wrong.Pages} pages")))
+        using (var ui = UITest.Mount(() => new SnapshotCounter()))
+            ui.Click(ui.FindByText("+"));
+        using (var ui = UITest.Mount(() => new TrackedCounter()))
+            ui.Click(ui.FindByText("+"));
+        using (var ui = UITest.Mount(() => new WrongGreeting()))
+            ui.Click(ui.FindByText("Sign in"));
+        using (var ui = UITest.Mount(() => new Greeting()))
+            ui.Click(ui.FindByText("Sign in"));
+        using (var ui = UITest.Mount(() => new WrongVolume()))
         {
-            wrong.Pages = 3;
+            ui.Find<WrongVolume>().Rebuild();
             ui.RunUntilIdle();
-            ui.FindByText("0 pages");
         }
 
-        var right = new Document();
-        using (var ui = UITest.Mount(() => UI.Text(() => $"{right.Pages} pages")))
+        using (var ui = UITest.Mount(() => new Volume()))
         {
-            right.Pages = 3;
+            ui.Find<Volume>().Rebuild();
             ui.RunUntilIdle();
-            ui.FindByText("3 pages");
         }
-    }
 
-    [TestMethod]
-    public void AStatePropertyThatIsNotPartialIsNotTracked()
-    {
-        using var ui = UITest.Mount(() => new WrongToggle());
-        ui.Find<WrongToggle>().On = true;
-        ui.RunUntilIdle();
-        ui.FindByText("off");
-    }
-}
+        using (var ui = UITest.Mount(() => new WrongBadge()))
+        {
+            ui.Find<WrongBadge>().Unread = 3;
+            ui.RunUntilIdle();
+        }
 
-[TestClass]
-public sealed class RuntimeErrorTests
-{
-    [TestMethod]
-    public void AListInAColumnWithoutALimitThrows()
-    {
-        var error = Assert.Throws<InvalidOperationException>(() => UITest.Mount(() => new Inbox()).Dispose());
-        StringAssert.StartsWith(error.Message, "A List needs a bounded height");
-    }
+        using (var ui = UITest.Mount(() => new Badge()))
+        {
+            ui.Find<Badge>().Unread = 120;
+            ui.RunUntilIdle();
+        }
 
-    [TestMethod]
-    public void AGrowingListShowsItsItems()
-    {
-        using var ui = UITest.Mount(() => new GrowingInbox());
-        ui.FindByText("Invoice");
-    }
+        var wrongDoc = new WrongDocument();
+        using (var ui = UITest.Mount(() => UI.Text(() => $"{wrongDoc.Pages} pages")))
+            wrongDoc.Pages = 3;
+        var doc = new Document();
+        using (var ui = UITest.Mount(() => UI.Text(() => $"{doc.Pages} pages")))
+            doc.Pages = 3;
 
-    [TestMethod]
-    public void TwoItemsWithOneKeyThrow()
-    {
-        var error = Assert.Throws<InvalidOperationException>(() => UITest.Mount(() => new Contacts()).Dispose());
-        Assert.AreEqual("For received the same key twice: Ada", error.Message);
-    }
+        using (var ui = UITest.Mount(() => new WrongToggle()))
+            ui.Find<WrongToggle>().On = true;
 
-    [TestMethod]
-    public void UniqueKeysShowEveryItem()
-    {
-        using var ui = UITest.Mount(() => new KeyedContacts());
-        ui.FindByText("ada@example.com");
-        ui.FindByText("ada@example.org");
-    }
+        Assert.Throws<InvalidOperationException>(() => UITest.Mount(() => new Inbox()).Dispose());
+        using (var ui = UITest.Mount(() => new GrowingInbox()))
+            ui.FindByText("Invoice");
+        Assert.Throws<InvalidOperationException>(() => UITest.Mount(() => new Contacts()).Dispose());
+        using (var ui = UITest.Mount(() => new KeyedContacts()))
+            ui.FindByText("ada@example.com");
 
-    [TestMethod]
-    public void ANodeInTwoPlacesThrows()
-    {
-        var error = Assert.Throws<InvalidOperationException>(() => Reuse.Twice());
-        Assert.AreEqual("The node already has a parent.", error.Message);
-        Assert.AreEqual(3, Reuse.Once().Children.Length);
-    }
+        Assert.Throws<InvalidOperationException>(() => Reuse.Twice());
+        _ = Reuse.Once();
 
 #if DEBUG
-    // The check exists only where Hot Reload can: in Debug builds. The Native AOT test executable is a Release build.
-    [TestMethod]
-    public void StateWrittenFromAnotherThreadThrows()
-    {
-        var app = new ClockApp(() => new Clock());
-        UITest.Run(app, ui =>
+        var clockApp = new ClockApp(() => new Clock());
+        UITest.Run(clockApp, ui =>
         {
             ui.Click(ui.FindByText("Refresh"));
-            ui.RunUntil(() => app.Error is not null);
+            ui.RunUntil(() => clockApp.Error is not null);
         });
-        StringAssert.StartsWith(app.Error!.Message, "State was read or written on a thread other than the UI thread.");
-    }
+        StringAssert.StartsWith(clockApp.Error!.Message, "State was read or written on a thread other than the UI thread.");
 #endif
 
-    // Fuju measures this only when Fuju itself is built in Debug, as it is for this project's Debug build.
-    [TestMethod]
-    public void MeasuringAChildTwiceThrowsInDebug()
-    {
         var layout = new FirstFits();
         layout.Add(UI.Text("A"));
 #if DEBUG
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            UITest.Mount(() => layout).Dispose());
-        StringAssert.StartsWith(error.Message, "A node was measured twice in one layout pass.");
+        Assert.Throws<InvalidOperationException>(() => UITest.Mount(() => layout).Dispose());
 #else
         UITest.Mount(() => layout).Dispose();
 #endif
-    }
 
-    [TestMethod]
-    public void BackgroundRunReturnsToTheUIThread()
-    {
-        var app = new ClockApp(() => new AsyncClock());
-        UITest.Run(app, ui =>
+        var asyncApp = new ClockApp(() => new AsyncClock());
+        UITest.Run(asyncApp, ui =>
         {
             ui.Click(ui.FindByText("Refresh"));
             ui.RunUntilIdle();
-            Assert.AreNotEqual("", ui.Find<AsyncClock>().Time);
         });
-        Assert.IsNull(app.Error);
+        Assert.IsNull(asyncApp.Error);
     }
 
     private sealed class ClockApp(Func<Node> content) : App

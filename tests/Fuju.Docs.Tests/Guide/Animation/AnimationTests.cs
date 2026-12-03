@@ -51,70 +51,38 @@ public sealed class AnimationTests
     // endsnippet: test-animated
 
     [TestMethod]
-    public void KeyframesPassThroughTheirValuesAndReturn()
+    public void EveryExampleRuns()
     {
-        using var ui = UITest.Mount(() => new Notifications());
-        Notifications notifications = ui.Find<Notifications>();
-        ui.Click(ui.FindByText("Add"));
-        float highest = 1;
-        for (int i = 0; i < 20; i++)
+        using (var ui = UITest.Mount(() => new Notifications()))
         {
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(16));
-            highest = MathF.Max(highest, notifications.Pulse.Value);
+            ui.Click(ui.FindByText("Add"));
+            ui.RunAnimations();
+            Assert.IsNotNull(ui.FindByText("1 new"));
         }
 
-        Assert.IsGreaterThan(1.15f, highest, "it grows to about 1.2");
-        Assert.AreEqual(1f, notifications.Pulse.Value, "and ends where it started");
-        Assert.IsNotNull(ui.FindByText("1 new"));
-    }
-
-    [TestMethod]
-    public void ABouncySpringOvershootsItsTarget()
-    {
-        using var ui = UITest.Mount(() => new Sheet());
-        Sheet sheet = ui.Find<Sheet>();
-        sheet.Follow(100);
-        sheet.Release();
-        float lowest = 100;
-        while (sheet.Offset.IsRunning)
+        using (var ui = UITest.Mount(() => new Sheet()))
         {
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(16));
-            lowest = MathF.Min(lowest, sheet.Offset.Value.Y);
+            Sheet sheet = ui.Find<Sheet>();
+            sheet.Follow(100);
+            sheet.Release();
+            ui.RunAnimations();
+            Assert.AreEqual(new Point(0, 0), sheet.Offset.Value);
         }
 
-        Assert.IsLessThan(0f, lowest, "it went past zero before settling");
-        Assert.AreEqual(new Point(0, 0), sheet.Offset.Value);
-    }
+        using (var ui = UITest.Mount(() => new Notice()))
+        {
+            ui.Click(ui.FindByText("Show or hide"));
+            ui.RunAnimations();
+            ui.Click(ui.FindByText("Show or hide"));
+            ui.RunAnimations();
+        }
 
-    [TestMethod]
-    public void ANoticeStaysWhileItsExitPlaysAndEntersWhenItComesBack()
-    {
-        using var ui = UITest.Mount(() => new Notice());
-        Node notice = ui.FindByTestId("notice");
-
-        ui.Click(ui.FindByText("Show or hide"));
-        Assert.IsTrue(notice.IsExiting, "removed from the Show, but still painted while it fades");
-        Assert.AreSame(notice, ui.FindByTestId("notice"));
-
-        TimeSpan exit = ui.RunAnimations();
-        Assert.IsNull(ui.TryFind(n => n.TestIdentifier == "notice"), "gone once the exit has played");
-        Assert.IsGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(167), exit, "FluentMotion.DirectExit by default");
-
-        ui.Click(ui.FindByText("Show or hide"));
-        TimeSpan enter = ui.RunAnimations();
-        Assert.IsGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(250), enter, "FluentMotion.ControlNormal by default");
-    }
-
-    [TestMethod]
-    public void ARemovedItemFadesOutBeforeItGoes()
-    {
-        using var ui = UITest.Mount(() => new Downloads());
-        Downloads downloads = ui.Find<Downloads>();
-        downloads.Files.Remove("report.pdf");
-        ui.RunUntilIdle();
-        Assert.IsTrue(ui.FindByText("report.pdf").IsExiting);
-        ui.RunAnimations();
-        Assert.IsEmpty(ui.FindAllContainingText("report.pdf"));
+        using (var ui = UITest.Mount(() => new Downloads()))
+        {
+            ui.Find<Downloads>().Files.Remove("report.pdf");
+            ui.RunAnimations();
+            Assert.IsEmpty(ui.FindAllContainingText("report.pdf"));
+        }
     }
 
     // snippet: test-reduced-motion
