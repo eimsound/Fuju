@@ -1,5 +1,10 @@
 using Fuju.Animation;
+using Fuju.Graphics;
+using Fuju.Platform;
+using Fuju.Testing;
 using Fuju.Tests.Fakes;
+using Fuju.Theming;
+using Fuju.Typography;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Hosting;
@@ -51,6 +56,83 @@ public sealed class WindowDelaysTests
 
         ui.Window.Close();
         Assert.AreEqual(0, delays.SleeperCount);
+    }
+
+    [TestMethod]
+    public void AWaitAskedForAgainAsAFrameStartsCountsFromThatFrameWhereThePlatformHasNoClock()
+    {
+        // Every real platform leaves the frame clock to the core (IPlatformWindow.FrameClockNow is null). A frame after a
+        // long stillness wakes the delays before the clock advances; a wait not yet due asks for its frame again then,
+        // counted from this frame's timestamp, not from the last frame's: a tooltip's 800 ms became seconds.
+        using var platform = new ClocklessPlatform();
+        WindowHost host = WindowHost.Open(platform, new Window("Test", new Size(200, 100), () => Stack()));
+        TestWindow inner = platform.Inner.Windows[0];
+        inner.Settle();
+        WindowDelays delays = host.Delays;
+        var sleeper = new TestSleeper();
+
+        TimeSpan still = TimeSpan.FromSeconds(10);
+        TimeSpan wait = TimeSpan.FromMilliseconds(800);
+        TimeSpan frame = inner.Now + still;
+        delays.WakeAt(sleeper, (frame + wait).Ticks); // As an input at that moment asks, on a clock that runs.
+        inner.RequestFrame();
+        inner.Frame(still);
+        Assert.AreEqual(0, sleeper.Ticks);
+        Assert.IsLessThanOrEqualTo(wait, platform.Window!.LastDelay, "counted from the frame, not from the one 10 s before");
+        host.Close();
+    }
+
+    /// <summary>The test platform, its windows leaving the frame clock to the core as a real platform's do.</summary>
+    private sealed class ClocklessPlatform : IPlatform, IDisposable
+    {
+        public TestPlatform Inner { get; } = new();
+
+        public ClocklessWindow? Window { get; private set; }
+
+        public ITextSystem TextSystem => Inner.TextSystem;
+
+        public IClipboard? Clipboard => Inner.Clipboard;
+
+        public KeyModifiers PrimaryModifier => Inner.PrimaryModifier;
+
+        public SystemAppearance Appearance => Inner.Appearance;
+
+        public IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events) =>
+            Window = new ClocklessWindow((TestWindow)Inner.CreateWindow(options, events));
+
+        public void Run(Action onReady) => Inner.Run(onReady);
+
+        public void Quit() => Inner.Quit();
+
+        public void Post(Action action) => Inner.Post(action);
+
+        public void ObserveAppearance(Action? changed) => Inner.ObserveAppearance(changed);
+
+        public void Dispose() => Inner.Dispose();
+    }
+
+    /// <summary>A test window without <see cref="IPlatformWindow.FrameClockNow"/>, recording the delayed frames asked of it.</summary>
+    private sealed class ClocklessWindow(TestWindow inner) : IPlatformWindow
+    {
+        public TimeSpan LastDelay { get; private set; }
+
+        public Size Size => inner.Size;
+
+        public float Scale => inner.Scale;
+
+        public PixelSize PixelSize => inner.PixelSize;
+
+        public IRenderer Renderer => inner.Renderer;
+
+        public bool IsFocused => inner.IsFocused;
+
+        public void RequestFrame() => inner.RequestFrame();
+
+        public void RequestFrameAfter(TimeSpan delay) => LastDelay = delay;
+
+        public void Close() => inner.Close();
+
+        public void Dispose() => inner.Dispose();
     }
 
     private sealed class TestSleeper : ISlottedAnimator

@@ -40,6 +40,9 @@ internal interface IWebPopupOwner
 
     int ZIndex { get; }
 
+    /// <summary>The page's device pixels per CSS pixel, which a popup's placement is rounded to.</summary>
+    float Scale { get; }
+
     bool IsClosed { get; }
 
     void RegisterPopup(WebPopup popup);

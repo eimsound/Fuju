@@ -371,6 +371,24 @@ public sealed class PopupTests
     }
 
     [TestMethod]
+    public void PlacedInPointsAPopupKeepsTheSizeItsContentWasMeasuredAt()
+    {
+        // A tooltip measured on a 3x screen is a whole number of device pixels, a third of a point here and there; a
+        // popup a third of a point narrower than its content wraps the content's last word onto a second line.
+        var size = new Size(217 / 3f, 50 / 3f);
+        var anchor = new Rect(100, 200, 40, 36);
+        var work = new Rect(0, 0, 400, 800);
+        PopupPlacement placed = PopupPositioner.Place(new PopupRequest(anchor, size, PopupSide.Above, PopupAlignment.Center), anchor, work, 1, 3);
+        Assert.AreEqual(size, placed.Bounds.Size, "exactly the measured size, in points on the 3x grid");
+        Assert.AreEqual(Math.Round(placed.Bounds.X * 3), placed.Bounds.X * 3, 1e-3, "on the device pixel grid");
+
+        // Where the units are coarser than the content's grid, the content still gets at least what it needs.
+        PopupPlacement whole = PopupPositioner.Place(new PopupRequest(anchor, size, PopupSide.Above, PopupAlignment.Center), anchor, work, 1);
+        Assert.IsGreaterThanOrEqualTo(size.Width, whole.Bounds.Width);
+        Assert.IsGreaterThanOrEqualTo(size.Height, whole.Bounds.Height);
+    }
+
+    [TestMethod]
     public void APopupOnAScreenWithAnotherScaleTakesThatScale()
     {
         using var ui = new Ui();

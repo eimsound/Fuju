@@ -79,6 +79,7 @@ public sealed partial class WindowHost : IWindowEvents
     private bool _closed;
     private bool _frameRequested;
     private long _lastFrameStarted; // Stopwatch.GetTimestamp() when the last frame started; 0 before the first.
+    private TimeSpan _lastFrameTimestamp; // That frame's timestamp, which the clock has not reached until the frame advances it.
     private long _delayedFrameAt = long.MaxValue; // The delayed frame asked for since the last frame (RequestFrameAt).
     private bool _inputSinceFrame; // A pointer or scroll event arrived since the last frame: the user is moving something.
     private FrameRateCategory _frameRateCategory; // What the platform was last told (IPlatformWindow.SetFrameRateHint),
@@ -467,11 +468,13 @@ public sealed partial class WindowHost : IWindowEvents
     /// <summary>
     /// Now, on the clock of frame timestamps: the platform's (<see cref="IPlatformWindow.FrameClockNow"/>), else the last
     /// frame's timestamp and the time since, by a stopwatch. A wait that starts on an input event counts from it, not
-    /// from the last frame, which may be long past in a window that has been still.
+    /// from the last frame, which may be long past in a window that has been still. Within a frame it is never earlier
+    /// than the frame's timestamp, also before the clock has advanced to it: a wait asked for again as the frame starts
+    /// (<see cref="WindowDelays.Wake"/>) counts from this frame, not from the one before, which may be long past.
     /// </summary>
     internal TimeSpan FrameClockNow()
     {
-        TimeSpan last = _clock.Now;
+        TimeSpan last = _clock.Now > _lastFrameTimestamp ? _clock.Now : _lastFrameTimestamp;
         if (_window?.FrameClockNow is { } now)
             return now > last ? now : last;
         return _lastFrameStarted == 0 ? last : last + Stopwatch.GetElapsedTime(_lastFrameStarted);
@@ -498,6 +501,7 @@ public sealed partial class WindowHost : IWindowEvents
         if (_closed || _root is null)
             return;
         _lastFrameStarted = Stopwatch.GetTimestamp();
+        _lastFrameTimestamp = timestamp;
         _delayedFrameAt = long.MaxValue;
 
         _inFrame = true;

@@ -20,7 +20,8 @@ namespace Fuju.Apple.MacOS;
 /// the top of the primary screen) for the rule and back for AppKit; one point is one logical pixel on every screen. The
 /// work area is the <c>visibleFrame</c> (without the menu bar and the Dock) of the screen that contains the anchor's
 /// centre, or of the nearest one; the popup's scale is that screen's <c>backingScaleFactor</c>, which AppKit reports
-/// through the view's backing properties.
+/// through the view's backing properties. The frame is in whole points, as AppKit keeps every window's frame, the
+/// content's size rounded up to them.
 /// </para>
 /// <para>
 /// <b>Input and dismissal.</b> Mouse events reach the panel's own view. Its text-input state is moved into the owner's

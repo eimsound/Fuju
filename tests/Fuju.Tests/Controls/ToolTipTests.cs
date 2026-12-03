@@ -91,4 +91,17 @@ public sealed class ToolTipTests
         ui.Pump();
         Assert.IsFalse(ToolTipBehaviour.Of(a)!.IsOpen);
     }
+
+    [TestMethod]
+    public void AKeyboardTooltipIsAnchoredWhereItsOwnerIsShownInsideAScalingContainer()
+    {
+        StackLayout a = null!;
+        using Harness ui = Harness.Open(() => Column(Spacer().Height(100),
+            Viewbox(a = Button("A", () => { }).ToolTip("Tip A")).Width(120).Height(60)), 400, 300);
+        ui.Window.Tab();
+        ui.Window.Wait(TimeSpan.FromMilliseconds(850));
+        ui.Pump();
+        Rect owner = UITest.BoundsOf(a);
+        Assert.AreEqual(new Rect(owner.X - 12, owner.Y - 12, owner.Width + 24, owner.Height + 24), ui.Window.Popups[0].Request.Anchor);
+    }
 }

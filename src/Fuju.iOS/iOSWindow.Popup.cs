@@ -20,7 +20,7 @@ namespace Fuju.iOS;
 /// </para>
 /// <para>
 /// <b>Placement</b> follows <see cref="PopupPositioner"/> in points of the main window's view (one point is one logical
-/// pixel). The work area is that view inside its safe area, above the on-screen keyboard: a popup never goes under the
+/// pixel), on the screen's device pixel grid. The work area is that view inside its safe area, above the on-screen keyboard: a popup never goes under the
 /// notch, the home indicator or the keyboard, and never past the screen.
 /// </para>
 /// <para>
@@ -142,7 +142,7 @@ internal sealed partial class iOSWindow : IPlatformPopup
             Math.Max(0, (float)bounds.Width - safe.Left - safe.Right),
             Math.Max(0, (float)bounds.Height - safe.Top - bottom));
 
-        PopupPlacement placed = PopupPositioner.Place(request, anchor, work, 1);
+        PopupPlacement placed = PopupPositioner.Place(request, anchor, work, 1, root._scale);
         float margin = Math.Max(0, request.Margin);
         frame = new CGRect(placed.Bounds.X - margin, placed.Bounds.Y - margin, placed.Bounds.Width + 2 * margin, placed.Bounds.Height + 2 * margin);
         placement = new PopupPlacement(

@@ -1087,7 +1087,7 @@ The placement rule every platform with screen coordinates applies (Windows, macO
 
 **Methods**
 
-- `static PopupPlacement Place(ref PopupRequest request, Rect anchor, Rect workArea, float unitsPerLogicalPixel)`: Places a popup's content next to an anchor inside a work area. All rectangles are in one unit, the platform's screen units (device pixels on Windows, points on macOS); `unitsPerLogicalPixel` converts the request's logical sizes and distances into it, at the scale of the screen the popup goes on: the screen that contains the centre of the anchor, or else the one nearest to it.
+- `static PopupPlacement Place(ref PopupRequest request, Rect anchor, Rect workArea, float unitsPerLogicalPixel, float stepsPerUnit)`: Places a popup's content next to an anchor inside a work area. All rectangles are in one unit, the platform's screen units (device pixels on Windows, points on macOS); `unitsPerLogicalPixel` converts the request's logical sizes and distances into it, at the scale of the screen the popup goes on: the screen that contains the centre of the anchor, or else the one nearest to it.
 - `static PopupSide Opposite(PopupSide side)`: The opposite side.
 
 

@@ -255,7 +255,16 @@ public static class PopupPositioner
     /// <param name="anchor">The anchor, in screen units.</param>
     /// <param name="workArea">The work area of the screen the popup goes on (the screen without task bars, docks and menu bars).</param>
     /// <param name="unitsPerLogicalPixel">Screen units per logical pixel on that screen.</param>
-    /// <returns>The content's bounds in screen units, rounded to whole units, and the side it ended up on.</returns>
+    /// <param name="stepsPerUnit">
+    /// The grid the bounds are put on, in steps per screen unit: 1 for whole units (device pixels on Windows and X11,
+    /// points on macOS, where AppKit keeps window frames in whole points); the screen's scale for its device pixels where
+    /// the units are larger and a surface may lie between them (iOS, Android, the web).
+    /// </param>
+    /// <returns>
+    /// The content's bounds in screen units, on that grid, and the side it ended up on. The size is rounded up to it, so
+    /// that the content is never given less room than it was measured to need (a size on the grid stays as it is); the
+    /// position goes to the nearest step.
+    /// </returns>
     /// <remarks>
     /// The rule: the content goes on the requested side at <see cref="PopupRequest.Gap"/> from the anchor, aligned as
     /// asked. If it does not fit between the anchor and the work area's edge on that side, it flips to the opposite
@@ -265,11 +274,12 @@ public static class PopupPositioner
     /// both axes into the work area (<see cref="PopupAdjustments.Slide"/>), which makes it cover the anchor only when it
     /// fits on neither side. <see cref="PopupRequest.Offset"/> moves the content after it is aligned and before it slides.
     /// </remarks>
-    public static PopupPlacement Place(in PopupRequest request, Rect anchor, Rect workArea, float unitsPerLogicalPixel)
+    public static PopupPlacement Place(in PopupRequest request, Rect anchor, Rect workArea, float unitsPerLogicalPixel, float stepsPerUnit = 1)
     {
         float k = unitsPerLogicalPixel > 0 ? unitsPerLogicalPixel : 1;
-        float width = MathF.Round(Math.Max(0, request.Size.Width) * k);
-        float height = MathF.Round(Math.Max(0, request.Size.Height) * k);
+        var grid = new PixelGrid(stepsPerUnit);
+        float width = grid.RoundUp(Math.Max(0, request.Size.Width) * k);
+        float height = grid.RoundUp(Math.Max(0, request.Size.Height) * k);
         float gap = request.Gap * k;
         PopupAdjustments allowed = request.Adjustments;
         PopupSide side = request.Side;
@@ -287,8 +297,8 @@ public static class PopupPositioner
 
         if ((allowed & PopupAdjustments.Shrink) != 0)
         {
-            width = Math.Min(width, MathF.Floor(Math.Max(0, workArea.Width)));
-            height = Math.Min(height, MathF.Floor(Math.Max(0, workArea.Height)));
+            width = Math.Min(width, grid.RoundDown(Math.Max(0, workArea.Width)));
+            height = Math.Min(height, grid.RoundDown(Math.Max(0, workArea.Height)));
         }
 
         float x, y;
@@ -320,7 +330,7 @@ public static class PopupPositioner
             y = Clamp(y, workArea.Y, workArea.Bottom - height);
         }
 
-        return new PopupPlacement(new Rect(MathF.Round(x), MathF.Round(y), width, height), side);
+        return new PopupPlacement(new Rect(grid.Round(x), grid.Round(y), width, height), side);
     }
 
     /// <summary>The opposite side.</summary>
