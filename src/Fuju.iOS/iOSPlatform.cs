@@ -6,6 +6,7 @@ using Fuju.Apple.Typography;
 using Fuju.Imaging;
 using Fuju.Platform;
 using Fuju.Typography;
+using System.Diagnostics.CodeAnalysis;
 using ios::Foundation;
 using ios::UIKit;
 
@@ -15,7 +16,7 @@ namespace Fuju.iOS;
 /// The <see cref="IPlatform"/> for iOS, hosted inside a <see cref="UIWindow"/> driven by <see cref="FujuSceneDelegate"/>
 /// and <see cref="FujuAppDelegate"/>.
 /// </summary>
-public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IDisposable
+public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IPlatformOpenRequests, IDisposable
 {
     private static Func<App>? s_pendingAppFactory;
 
@@ -63,6 +64,38 @@ public sealed class iOSPlatform : IPlatform, IPlatformUriLauncher, IDisposable
         ArgumentNullException.ThrowIfNull(createApp);
         s_pendingAppFactory = createApp;
         UIApplication.Main(args, null, typeof(FujuAppDelegate));
+    }
+
+    private const string OpenFilesSwitch = "Fuju.OpenFiles.IsSupported";
+
+    /// <summary>Whether the application declares document types (the feature switch <c>Fuju.OpenFiles.IsSupported</c>, true where it is not set).</summary>
+    [FeatureSwitchDefinition(OpenFilesSwitch)]
+    internal static bool OpensFiles => !AppContext.TryGetSwitch(OpenFilesSwitch, out bool on) || on;
+
+    private readonly OpenRequestQueue _openRequests = new();
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The URL contexts UIKit hands the scene: those it connects with (the application was started to open a document)
+    /// and <c>scene:openURLContexts:</c> while it runs. A document opened in place is read and written through its
+    /// security-scoped URL; a copy in the application's Inbox is read only. See <see cref="FujuSceneDelegate"/>.
+    /// </remarks>
+    public void ObserveOpenRequests(Action<StorageItem[]>? requested) => _openRequests.Observe(requested);
+
+    /// <summary>The files among URL contexts UIKit handed the scene, delivered as one request.</summary>
+    internal void OpenUrlContexts(NSSet<UIOpenUrlContext>? contexts)
+    {
+        if (!OpensFiles || contexts is null || contexts.Count == 0)
+            return;
+        List<StorageItem>? items = null;
+        foreach (UIOpenUrlContext context in contexts)
+        {
+            if (iOSOpenedFile.From(context.Url, context.Options?.OpenInPlace ?? false) is { } file)
+                (items ??= []).Add(file);
+        }
+
+        if (items is not null)
+            _openRequests.Deliver([.. items]);
     }
 
     /// <inheritdoc/>
