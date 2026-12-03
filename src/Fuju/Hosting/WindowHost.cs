@@ -99,6 +99,9 @@ public sealed partial class WindowHost : IWindowEvents
 
     internal KeyModifiers PressModifiers => _pressModifiers;
 
+    /// <summary>Whether a finger is on the window, whatever it presses or scrolls: from a touch's press to its lift or cancel.</summary>
+    internal bool IsTouchDown { get; private set; }
+
     internal int PressClickCount => _pressClickCount;
 
     private WindowHost(IPlatform platform, Window description, Scope? parentScope = null)
@@ -649,6 +652,7 @@ public sealed partial class WindowHost : IWindowEvents
 
                 if (isTouch)
                 {
+                    IsTouchDown = true;
                     _touchFocusPending = true;
                     _touchFocusTarget = hit;
                     Input.OnTouchDown();
@@ -670,6 +674,8 @@ public sealed partial class WindowHost : IWindowEvents
 
             case PointerEventKind.Up when pointerEvent.Button == PointerButton.Primary:
             {
+                if (isTouch)
+                    IsTouchDown = false;
                 if (_captured is not null && !IsCapturedPointer(pointerEvent))
                     break;
                 if (isTouch && _touchFocusPending)
@@ -736,6 +742,7 @@ public sealed partial class WindowHost : IWindowEvents
 
                 _touchFocusPending = false;
                 _touchFocusTarget = null;
+                IsTouchDown = false;
 
                 UpdatePressed(null);
                 _captured = null;
@@ -877,6 +884,7 @@ public sealed partial class WindowHost : IWindowEvents
         Node? root = _root;
         _root = null;
         _hovered = _captured = null;
+        IsTouchDown = false;
         _capturedPointerId = 0;
         _capturedPointerType = 0;
         _tracker = null;

@@ -2089,6 +2089,9 @@ How the core's drawn menus look: a menu's surface, its items and separators, whe
 **Methods**
 
 - `virtual MenuFlyoutItemNodes Item(MenuEntry entry, bool checkColumn, bool iconColumn)`: The nodes of an entry that is not a separator: the row the pointer and keyboard act on, which the core makes clickable and enables or disables, and the node placed in the menu, which may be the row or contain it.
+- `virtual Node EditBarItem(MenuEntry entry)`: A command of a text's edit bar: its text as a button, the node the core makes clickable.
+- `virtual Node EditBarSeparator()`: The divider between two commands of a text's edit bar.
+- `virtual Node EditBarSurface(RowLayout commands)`: The surface of a text's edit bar: the menu a finger opens on text (a text box's or a selection area's), its commands short buttons in a row, as phones show it. `commands` is the row; the default pads it and puts it in `PopupPresenter.Surface`.
 - `virtual Node Separator()`: A separator between groups of entries.
 - `virtual Node Surface(ScrollViewNode scroll, ColumnLayout entries)`: A menu's surface around its entries. `entries` is the column of entries, inside `scroll`, which takes no focus; the default pads the column and puts the scroll view in `PopupPresenter.Surface`.
 - `virtual Style BarItem(bool open)`: The style of a menu bar's item: closed, or while its menu is open.

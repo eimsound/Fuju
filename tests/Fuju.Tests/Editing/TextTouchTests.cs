@@ -101,10 +101,10 @@ public sealed class TextTouchTests
     }
 
     [TestMethod]
-    public void ALongPressSelectsTheWordAndOpensTheEditMenu()
+    public void ALongPressSelectsTheWordAndShowsTheEditBarAboveItOnceTheFingerLifts()
     {
         TextEditorNode field = null!;
-        using Harness ui = Harness.Open(() => Column(field = TextField("hello world").Width(200)), width: 300, height: 200);
+        using Harness ui = Harness.Open(() => Column(Stack().Height(80), field = TextField("hello world").Width(200)), width: 300, height: 250);
         Rect box = field.BoundsInWindow;
         var at = new Point(box.X + field.ResolvedPadding.Left + (8 * 7), box.Y + (box.Height / 2));
 
@@ -113,18 +113,25 @@ public sealed class TextTouchTests
         ui.Pump();
         Assert.IsTrue(field.IsFocused);
         Assert.AreEqual((6, 11), field.Selection, "the word under the finger");
-        Assert.HasCount(1, ui.Window.Popups, "the edit menu");
-        Rect anchor = ui.Window.Popups[0].Request.Anchor;
-        Assert.IsGreaterThanOrEqualTo(UITest.CenterOf(field.Handles!.Value.End).Y, anchor.Y, "the menu opens below the handles, which it leaves free");
-        Assert.IsLessThan(box.Bottom + 40, anchor.Y, "and no lower");
+        Assert.IsNotNull(field.Handles);
+        Assert.IsEmpty(ui.Window.Popups, "nothing shows under the finger");
         Touch(ui.Window, PointerEventKind.Up, at);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(400));
         ui.Settle();
         Assert.AreEqual((6, 11), field.Selection, "lifting the finger keeps the selection");
+        Assert.HasCount(1, ui.Window.Popups, "the edit bar, once the finger lifted");
+        Assert.IsTrue(field.IsFocused, "the box keeps the focus");
+        Assert.AreEqual(PopupSide.Above, ui.Window.Popups[0].Request.Side, "above the selection, clear of the handles");
+        Assert.IsGreaterThanOrEqualTo(box.Y, ui.Window.Popups[0].Request.Anchor.Y, "its anchor is the selection, inside the box");
+        CollectionAssert.AreEqual(new[] { "Cut", "Copy", "Paste", "Select All" }, field.EditBar!.ShownCommands, "a finger's commands, without Undo");
 
-        MenuEntry[] items = MenuBehaviour.Of(field)!.Items;
-        CollectionAssert.AreEqual(new[] { "Cut", "Copy", "Paste", "Undo", "Select All" }, items.Select(i => i.Text).ToArray());
-        Assert.IsTrue(items[1].IsEnabled!(), "Copy, with a selection");
-        Assert.IsFalse(items[3].IsEnabled!(), "Undo, with nothing to undo");
+        // A tap on the selection hides the bar and keeps the selection; a tap elsewhere puts the caret there.
+        Tap(ui, at);
+        Assert.IsFalse(field.EditBar.Popup.IsOpen);
+        Assert.AreEqual((6, 11), field.Selection);
+        Tap(ui, new Point(box.X + field.ResolvedPadding.Left + 2, at.Y));
+        Assert.AreEqual((0, 0), field.Selection);
+        Assert.IsTrue(field.IsFocused);
     }
 
     [TestMethod]
@@ -142,8 +149,10 @@ public sealed class TextTouchTests
         ui.Window.Wait(TimeSpan.FromMilliseconds(600));
         ui.Pump();
         Touch(ui.Window, PointerEventKind.Up, new Point(left + (8 * 7), middle));
+        ui.Window.Wait(TimeSpan.FromMilliseconds(400));
         ui.Settle();
         Assert.AreEqual((6, 11), field.Selection);
+        Assert.IsTrue(field.EditBar!.Popup.IsOpen);
         (Node start, Node end) = field.Handles!.Value;
         Assert.IsGreaterThan(middle, start.BoundsInWindow.Y, "below the line");
         Assert.AreEqual(left + (6 * 7), start.BoundsInWindow.X + ((start.Size.Width + 22) / 2), 0.5f, "its point at the selection's start");
@@ -155,21 +164,63 @@ public sealed class TextTouchTests
         Touch(ui.Window, PointerEventKind.Down, grab);
         Touch(ui.Window, PointerEventKind.Move, new Point(grab.X + 20, grab.Y + 30));
         Touch(ui.Window, PointerEventKind.Move, new Point(left + (17 * 7) + 2, grab.Y + 30));
-        Assert.AreEqual((6, 17), field.Selection, "the press reached the handle through the open edit menu");
+        Assert.AreEqual((6, 17), field.Selection);
         Assert.AreEqual(0, scroll.ScrollOffset.Y, "the drag moved the handle, not the page");
 
         // A handle never passes the other: dragged far to the start, the end keeps one character.
         Touch(ui.Window, PointerEventKind.Move, new Point(box.X, grab.Y));
         Assert.AreEqual((6, 7), field.Selection);
-        Touch(ui.Window, PointerEventKind.Up, new Point(box.X, grab.Y));
         ui.Settle();
-        Assert.IsTrue(MenuBehaviour.Of(field)!.IsOpen, "the edit menu comes back when the handle is let go");
+        Assert.IsFalse(field.EditBar.Popup.IsOpen, "the edit bar hides while the selection moves");
+        Touch(ui.Window, PointerEventKind.Up, new Point(box.X, grab.Y));
+        ui.Window.Wait(TimeSpan.FromMilliseconds(400));
+        ui.Settle();
+        Assert.IsTrue(field.EditBar.Popup.IsOpen, "and comes back when the handle is let go");
         Assert.IsTrue(field.IsFocused, "and the box keeps focus");
 
         // A key press is not a finger: the handles go.
         ui.Window.Press(Key.FromNamed(NamedKey.ArrowRight));
         ui.Settle();
         Assert.IsNull(field.Handles);
+    }
+
+    [TestMethod]
+    public void AFingerScrollsOverSelectedTextWithoutChangingTheSelection()
+    {
+        TextNode text = null!;
+        ScrollViewNode scroll = null!;
+        using Harness ui = Harness.Open(
+            () => Column(scroll = ScrollView(Column(text = Text("alpha beta gamma"), Stack().Height(600)).SelectionArea()).Height(150)),
+            width: 300, height: 300);
+        SelectionArea area = SelectionArea.Of(text)!;
+        area.SelectAll();
+        ui.Settle();
+
+        Point from = UITest.CenterOf(text);
+        Touch(ui.Window, PointerEventKind.Down, from);
+        Assert.IsTrue(area.HasSelection, "a finger landing on the text leaves the selection: it may be a scroll");
+        Touch(ui.Window, PointerEventKind.Move, new Point(from.X, from.Y - 20));
+        Touch(ui.Window, PointerEventKind.Move, new Point(from.X, from.Y - 40));
+        Touch(ui.Window, PointerEventKind.Up, new Point(from.X, from.Y - 40));
+        ui.Settle();
+        Assert.IsGreaterThan(0, scroll.ScrollOffset.Y, "the finger scrolled the page");
+        Assert.IsTrue(area.HasSelection, "and the selection is still there");
+
+        // A tap clears it; a long press selects the word under the finger.
+        scroll.ScrollTo(new Point(0, 0));
+        ui.Settle();
+        Tap(ui, UITest.CenterOf(text));
+        Assert.IsFalse(area.HasSelection, "a tap");
+        Point beta = new(text.BoundsInWindow.X + (8 * 7), UITest.CenterOf(text).Y);
+        Touch(ui.Window, PointerEventKind.Down, beta);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(600));
+        ui.Pump();
+        Touch(ui.Window, PointerEventKind.Up, beta);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(400));
+        ui.Settle();
+        Assert.AreEqual("beta", area.GetText(), "a long press");
+        CollectionAssert.AreEqual(new[] { "Copy", "Select All" }, area.EditBar!.ShownCommands);
+        Assert.IsTrue(area.EditBar.Popup.IsOpen, "and its edit bar");
     }
 
     [TestMethod]

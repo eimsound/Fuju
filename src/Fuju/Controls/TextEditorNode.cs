@@ -442,6 +442,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     {
         if (!_editor.HasSelection)
             HideHandles();
+        if (_draggedHandle is null)
+            _editBar?.Close(); // A finger's command opens it again.
         _blinker.Restart();
         _revealCaret = true;
         InvalidateSelectionChunks();
@@ -1099,6 +1101,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             return;
         PrepareForInput();
         _touchPress = pointerEvent.PointerType == PointerType.Touch;
+        _focusedAtPress = IsFocused;
         if (_touchPress && pointerEvent.ClickCount < 2)
             return; // A touch places the caret when it lifts as a tap; one that becomes a scroll changes nothing.
         HideHandles();
@@ -1121,8 +1124,11 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _editor.Select(start, end);
         if (_touchPress)
         {
-            _dragging = false; // A finger's double tap selects the word; its handles, not the finger, change that.
+            // A finger's double tap selects the word; its handles, not the finger, change that.
+            _dragging = false;
+            _touchPress = false;
             ShowHandles();
+            OpenEditBar();
         }
     }
 
@@ -1148,7 +1154,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     bool IPointerTracker.PointerReleased(Point position)
     {
         if (_touchPress && !_dragging)
-            PlaceCaretAt(position);
+            TapAt(position);
         _touchPress = false;
         _dragging = false;
         return false; // A selection drag still lets the release click, as before.

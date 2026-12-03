@@ -250,6 +250,36 @@ public class MenuPresenter
         ? _openBarItem ??= BuildBarItem(open: true)
         : _barItem ??= BuildBarItem(open: false);
 
+    /// <summary>
+    /// The surface of a text's edit bar: the menu a finger opens on text (a text box's or a selection area's), its
+    /// commands short buttons in a row, as phones show it. <paramref name="commands"/> is the row; the default pads it
+    /// and puts it in <see cref="PopupPresenter.Surface"/>.
+    /// </summary>
+    /// <param name="commands">The row of commands and the dividers between them.</param>
+    /// <returns>The surface, the root of the bar's popup.</returns>
+    public virtual Node EditBarSurface(RowLayout commands)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        commands.Padding(4, 4, 4, 4).AlignItems(Align.Stretch); // Ours: as much air as around a menu's items.
+        return UI.Stack(commands).Style(AppTheme.Design.Popups.Surface);
+    }
+
+    /// <summary>A command of a text's edit bar: its text as a button, the node the core makes clickable.</summary>
+    /// <param name="entry">The command.</param>
+    /// <returns>The button.</returns>
+    public virtual Node EditBarItem(MenuEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var row = new RowLayout();
+        row.Add(UI.Text(entry.Text).FontSize(TextSize));
+        return row.AlignItems(Align.Center).Padding(12, 0, 12, 0).MinHeight(40).Style(ItemStyle); // Ours: room for a fingertip; with the surface's padding the bar is 48 high, Material's touch target.
+    }
+
+    /// <summary>The divider between two commands of a text's edit bar.</summary>
+    /// <returns>The divider, as high as the bar.</returns>
+    public virtual Node EditBarSeparator() =>
+        UI.Stack(UI.Stack().Width(1).Grow().Style(SeparatorStyle)).Padding(2, 10, 2, 10).AlignItems(Align.Stretch); // Ours: a hairline, shorter than the buttons.
+
     private static Style BuildBarItem(bool open)
     {
         Style style = new Style()

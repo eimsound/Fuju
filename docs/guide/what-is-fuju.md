@@ -125,9 +125,9 @@ popups (menus, flyouts, the text box's edit menu) are views over it.
 | File dialogs, drag and drop, materials, more windows | No | No |
 | Packaging | The iOS SDK's `.app`; `FujuIcon` is its icon | The Android SDK's `.apk`; `FujuIcon` is its icon |
 
-On both, a long press in a text box selects a word with a handle at each end and opens the edit menu. The on-screen
-keyboard offers no suggestions, corrections or automatic capitals, since it cannot read the text around the caret.
-On iOS, pasting what another application copied from that edit menu asks the user to allow it, as the system does for
-any application that reads the clipboard by itself.
+On both, a long press in a text box selects a word with a handle at each end and shows the edit bar above it. The
+on-screen keyboard offers no suggestions, corrections or automatic capitals, since it cannot read the text around the
+caret. On iOS, pasting what another application copied asks the user to allow it, as the system does for any
+application that reads the clipboard by itself.
 
 Next: [Getting started](getting-started.md).

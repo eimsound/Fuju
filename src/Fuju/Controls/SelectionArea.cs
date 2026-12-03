@@ -104,6 +104,7 @@ public sealed partial class SelectionArea
     {
         if (_focus.Node is null)
             return;
+        _editBar?.Close();
         SelectionEndpoint start = _start, end = _end;
         _anchor = _focus = _start = _end = default;
         _forward = true;
@@ -149,6 +150,7 @@ public sealed partial class SelectionArea
 
         if (anchor.Equals(_anchor) && focus.Equals(_focus))
             return;
+        _editBar?.Close(); // A finger's command opens it again.
         bool had = _focus.Node is not null;
         SelectionEndpoint oldStart = _start, oldEnd = _end;
         bool oldValid = had && Contains(oldStart.Node!) && Contains(oldEnd.Node!);

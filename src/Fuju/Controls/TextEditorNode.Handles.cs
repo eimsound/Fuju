@@ -31,6 +31,7 @@ public sealed partial class TextEditorNode
     /// <summary>The selection changed some other way (a key, a mouse, an edit) or the box lost focus: the handles go.</summary>
     private void HideHandles()
     {
+        _editBar?.Close(); // As does the edit bar.
         if (!_handlesShown)
             return;
         _handlesShown = false;
@@ -103,11 +104,7 @@ public sealed partial class TextEditorNode
             return;
         _draggedHandle = null;
 
-        // The edit menu comes back below the handle where the selection ends, as after the long press.
-        if (!TryGetHandleTip(start: false, out Point tip))
-            return;
-        _editMenu ??= CreateEditMenu();
-        _editMenu.OpenAt(new Point(tip.X, tip.Y + SelectionHandle.DropSize));
+        OpenEditBar(); // It comes back once the finger has lifted, if it had been closed.
     }
 
     private float ScaleToWindow() => Size.Height > 0 ? BoundsInWindow.Height / Size.Height : 1f;

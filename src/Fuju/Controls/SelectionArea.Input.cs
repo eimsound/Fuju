@@ -6,7 +6,9 @@ using Fuju.Platform;
 namespace Fuju;
 
 // The pointer and the keyboard: a press, a drag (scrolling a container whose edge the pointer is held beyond), double
-// and triple clicks, Shift with a click or the movement keys, select-all and copy.
+// and triple clicks, Shift with a click or the movement keys, select-all and copy. A finger selects as on a phone: its
+// press may be a scroll and changes nothing; a tap clears the selection, a double tap or a long press selects a word
+// and opens the edit bar (Copy, Select All) above it.
 public sealed partial class SelectionArea : IPointerTracker
 {
     private SelectionEndpoint _dragStart;
@@ -17,6 +19,11 @@ public sealed partial class SelectionArea : IPointerTracker
     private Point _pointer;
     private SelectionArea? _pressedFor;
     private EdgeScroller? _edgeScroller;
+    private bool _touchTap;
+    private TextEditBar? _editBar;
+
+    /// <summary>The edit bar, once a finger has opened it; for tests.</summary>
+    internal TextEditBar? EditBar => _editBar;
 
     /// <summary>Sets up the area's node: focusable but no Tab stop, the text cursor over its text, its keys, presses and Copy action.</summary>
     internal void Install()
@@ -33,7 +40,77 @@ public sealed partial class SelectionArea : IPointerTracker
         input.CursorCondition = TextCursor.Instance;
         _node.Interaction.Tracker = this;
         _node.AccessibleAction("Copy", CopyFromAction); // Kept only where accessibility is (a trimmed switch).
+        input.ContextRequested += OnContextRequested;
+        input.FocusChanged += focused =>
+        {
+            if (!focused)
+                _editBar?.Close();
+        };
+        ContextRequests.Install();
     }
+
+    /// <summary>A long press selects the word under the finger.</summary>
+    private void OnContextRequested(ContextRequestedEventArgs e)
+    {
+        if (e.Source != ContextRequestSource.Hold || e.Position is not { } at || _node.Host is not { } host)
+            return;
+        SelectionArea area = Effective;
+        if (area.SelectWordAt(host, at))
+            e.Handled = true;
+    }
+
+    /// <summary>Selects the word at a window position, as a finger does; false where there is no text.</summary>
+    private bool SelectWordAt(WindowHost host, Point position)
+    {
+        if (!Locate(position, out Node participant, out int offset) || !PositionOf(participant, offset, out SelectionEndpoint at))
+            return false;
+        host.Input.FocusFromPointer(_node);
+        _granularity = 2;
+        (int start, int end) = GranuleAt(participant, offset);
+        SetEndpoints(at.WithOffset(start), at.WithOffset(end));
+        _dragging = false;
+        _touchTap = false; // The finger that held lifts without clearing what it selected.
+        OpenEditBar();
+        return true;
+    }
+
+    /// <summary>Opens the edit bar above the selection; it shows once the finger has lifted.</summary>
+    private void OpenEditBar()
+    {
+        _editBar ??= new TextEditBar(_node, EditBarCommands, SelectionInWindow);
+        _editBar.Open();
+    }
+
+    private MenuEntry[] EditBarCommands()
+    {
+        ControlStrings strings = ControlStrings.CurrentUntracked;
+        return
+        [
+            UI.MenuFlyoutItem(strings.Copy, () => Copy(), isEnabled: () => HasSelection),
+            UI.MenuFlyoutItem(strings.SelectAll, () =>
+            {
+                SelectAll();
+                OpenEditBar();
+            }),
+        ];
+    }
+
+    /// <summary>The selection in the window, the part of it in sight; <see langword="null"/> when none of it is.</summary>
+    private Rect? SelectionInWindow()
+    {
+        if (!HasSelection)
+            return null;
+        Rect? start = EndInWindow(_start), end = EndInWindow(_end);
+        if (start is not { } a)
+            return end;
+        if (end is not { } b)
+            return a;
+        float left = Math.Min(a.X, b.X), top = Math.Min(a.Y, b.Y);
+        return new Rect(left, top, Math.Max(a.Right, b.Right) - left, Math.Max(a.Bottom, b.Bottom) - top);
+    }
+
+    private Rect? EndInWindow(in SelectionEndpoint end) =>
+        ResolveLive(end, out Node node, out int offset) && node.Host is not null ? TextEditBar.InWindow(node, CaretOf(node, offset)) : null;
 
     /// <summary>Sets whether the area makes way for one around it; see <see cref="Joins"/>.</summary>
     internal void SetJoins(bool joins) => _joins = joins;
@@ -62,11 +139,27 @@ public sealed partial class SelectionArea : IPointerTracker
     {
         SelectionArea? area = _pressedFor;
         _pressedFor = null;
+        if (area is not null && area._touchTap)
+        {
+            // A finger that lifted as a tap, not a scroll: the selection goes, as a click's would.
+            area._touchTap = false;
+            if (area._node.Host is { } host && area.Locate(position, out Node participant, out int offset) &&
+                area.PositionOf(participant, offset, out SelectionEndpoint at))
+            {
+                host.Input.FocusFromPointer(area._node);
+                area.SetEndpoints(at, at);
+            }
+
+            return false;
+        }
+
         return area is not null && area.Release();
     }
 
     void IPointerTracker.PointerCancelled()
     {
+        if (_pressedFor is { } area)
+            area._touchTap = false;
         _pressedFor?.Release();
         _pressedFor = null;
     }
@@ -81,6 +174,18 @@ public sealed partial class SelectionArea : IPointerTracker
         {
             if (TakesPresses(n) || n.SelectionMarker is NodeSelection { Excluded: true })
                 return;
+        }
+
+        _touchTap = false;
+        if (pointerEvent.PointerType == PointerType.Touch)
+        {
+            // A finger landing may be a scroll, so it changes nothing; it lifts as a tap (PointerReleased) or is taken
+            // by a scroll (PointerCancelled). A second tap selects the word, which the finger then does not drag.
+            if (pointerEvent.ClickCount < 2)
+                _touchTap = true;
+            else
+                SelectWordAt(host, pointerEvent.Position);
+            return;
         }
 
         if (!Locate(pointerEvent.Position, out Node participant, out int offset) || !PositionOf(participant, offset, out SelectionEndpoint at))
