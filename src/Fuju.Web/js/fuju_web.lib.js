@@ -865,6 +865,7 @@ addToLibrary({
     nextFile: 1,
     // The file requests C# still waits for. One it cancelled is no longer here, and its late answer is dropped.
     fileRequests: new Set(),
+    fileDatabase: null,
 
     keepFile(value) {
       const id = FujuWeb.nextFile++;
@@ -937,6 +938,30 @@ addToLibrary({
       }
       FujuWeb.fileRequests.add(request);
       promise.then(() => FujuWeb.fileResult(request, 0), (e) => FujuWeb.fileError(request, e));
+    },
+
+    // The application's database of remembered handles, opened once.
+    openFileDatabase(name) {
+      if (!FujuWeb.fileDatabase) {
+        FujuWeb.fileDatabase = new Promise((resolve, reject) => {
+          const open = indexedDB.open(name, 1);
+          open.onupgradeneeded = () => open.result.createObjectStore('handles');
+          open.onsuccess = () => resolve(open.result);
+          open.onerror = () => reject(open.error);
+        });
+        FujuWeb.fileDatabase.catch(() => { FujuWeb.fileDatabase = null; });
+      }
+      return FujuWeb.fileDatabase;
+    },
+
+    fileStore(database, mode, act) {
+      return new Promise((resolve, reject) => {
+        const transaction = database.transaction('handles', mode);
+        const request = act(transaction.objectStore('handles'));
+        transaction.oncomplete = () => resolve(request.result);
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
     },
   },
 
@@ -1813,6 +1838,48 @@ addToLibrary({
     await FujuWeb.permit(folder, 'readwrite');
     FujuWeb.fileItems(request, [await folder.getFileHandle(fileName, { create: true })]);
   }),
+
+  // Stores a handle in the application's database under a key. 1 when it is being stored, 0 when there is nothing to
+  // store (not a handle, no IndexedDB).
+  fuju_web_file_remember__deps: ['$FujuWeb'],
+  fuju_web_file_remember: (id, key, keyLength, database, databaseLength) => {
+    const handle = FujuWeb.files.get(id);
+    if (!handle || !handle.kind || !globalThis.indexedDB) return 0;
+    const k = FujuWeb.text(key, keyLength);
+    FujuWeb.openFileDatabase(FujuWeb.text(database, databaseLength))
+      .then((db) => FujuWeb.fileStore(db, 'readwrite', (store) => store.put(handle, k)))
+      .catch((e) => console.warn('A file could not be remembered: ' + ((e && e.message) || e)));
+    return 1;
+  },
+
+  // Answers with the handle stored under a key, or with nothing when there is none, the user has refused access, or a
+  // handle the page may read no longer exists. A handle whose access the browser would ask for again is answered:
+  // its first read or write asks.
+  fuju_web_file_restore__deps: ['$FujuWeb'],
+  fuju_web_file_restore: (request, key, keyLength, database, databaseLength) => {
+    FujuWeb.fileRequests.add(request);
+    const k = FujuWeb.text(key, keyLength);
+    const name = FujuWeb.text(database, databaseLength);
+    (async () => {
+      if (!globalThis.indexedDB) return null;
+      const db = await FujuWeb.openFileDatabase(name);
+      const handle = await FujuWeb.fileStore(db, 'readonly', (store) => store.get(k));
+      if (!handle || !handle.kind) return null;
+      const state = handle.queryPermission ? await handle.queryPermission({ mode: 'read' }) : 'granted';
+      if (state === 'denied') return null;
+      if (state === 'granted') {
+        try {
+          if (handle.kind === 'file') await handle.getFile();
+          else for await (const _ of handle.keys()) break;
+        } catch (e) {
+          if (e && e.name === 'NotFoundError') return null;
+        }
+      }
+      return handle;
+    })().then(
+      (handle) => (handle ? FujuWeb.fileItems(request, [handle]) : FujuWeb.fileResult(request, 1)),
+      () => FujuWeb.fileResult(request, 1));
+  },
 
   // Offers bytes as a download under a name, the browser's way of saving without a save picker. The object URL is
   // revoked a minute later: no event says when the browser has read it.

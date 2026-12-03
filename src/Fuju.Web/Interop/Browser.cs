@@ -273,6 +273,14 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_folder_create_file(int request, int id, char* name, int nameLength);
 
+    /// <summary>Stores a handle in the IndexedDB database <paramref name="database"/> under <paramref name="key"/>: 1 being stored, 0 nothing to store.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_file_remember(int id, char* key, int keyLength, char* database, int databaseLength);
+
+    /// <summary>Answers with the handle stored under <paramref name="key"/> as an item, or with nothing.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_file_restore(int request, char* key, int keyLength, char* database, int databaseLength);
+
     /// <summary>Offers bytes as a download named <paramref name="name"/>.</summary>
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_file_download(char* name, int nameLength, byte* data, int length);

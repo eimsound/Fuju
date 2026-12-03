@@ -3,8 +3,8 @@ using Fuju.Web.Interop;
 namespace Fuju.Web;
 
 /// <summary>
-/// The page's side of files: requests to <c>fuju_web.lib.js</c> (pickers, reads, writes, folder listings)
-/// and their answers, which arrive through <see cref="Browser.Callbacks.File"/>.
+/// The page's side of files: requests to <c>fuju_web.lib.js</c> (pickers, reads, writes, folder listings, remembered
+/// handles) and their answers, which arrive through <see cref="Browser.Callbacks.File"/>.
 /// </summary>
 /// <remarks>
 /// The page holds the browser's objects (a <c>FileSystemHandle</c>, a <c>File</c> from an <c>&lt;input&gt;</c>, an open
@@ -13,6 +13,9 @@ namespace Fuju.Web;
 /// </remarks>
 internal sealed class WebFiles
 {
+    /// <summary>The start of the tokens of <see cref="StorageItem.Remember"/> that name a stored handle.</summary>
+    internal const string TokenPrefix = "browser-handle:";
+
     private readonly WebPlatform _platform;
     private readonly Dictionary<int, Pending> _pending = [];
     private int _nextRequest;
@@ -32,6 +35,9 @@ internal sealed class WebFiles
 
     /// <summary>What the page offers, asked once: it does not change while the page runs.</summary>
     public Features Supported => _features ??= (Features)Browser.fuju_web_file_features();
+
+    /// <summary>The IndexedDB database the application's remembered handles are kept in, named after the application.</summary>
+    internal string Database => _platform.StorageName("files");
 
     /// <summary>An answer of the page.</summary>
     internal readonly struct Answer(int status, int handle, double number, string text)
@@ -176,6 +182,46 @@ internal sealed class WebFiles
         return items.Length == 0 ? null : items;
     }
 
+    /// <summary>
+    /// A token for a handle: stored in the application's IndexedDB database under a new key, which the token carries.
+    /// Null when the page cannot store it.
+    /// </summary>
+    internal unsafe string? Remember(int id)
+    {
+        if (_platform.IsDisconnected)
+            return null;
+        string key = Guid.NewGuid().ToString("N");
+        string database = Database;
+        int stored;
+        fixed (char* k = key)
+        fixed (char* d = database)
+            stored = Browser.fuju_web_file_remember(id, k, key.Length, d, database.Length);
+        return stored != 0 ? TokenPrefix + key : null;
+    }
+
+    /// <summary>The item a token of <see cref="Remember"/> names, or null.</summary>
+    internal async Task<StorageItem?> RestoreAsync(string token, CancellationToken cancellationToken)
+    {
+        if (!token.StartsWith(TokenPrefix, StringComparison.Ordinal) || _platform.IsDisconnected)
+            return null;
+        cancellationToken.ThrowIfCancellationRequested();
+        Answer answer = await Restore(token[TokenPrefix.Length..], cancellationToken).ConfigureAwait(true);
+        if (answer.Status != 0 || Items(answer.Text) is not [IWebHandleItem item and StorageItem restored])
+            return null;
+        item.Token = token;
+        return restored;
+    }
+
+    private unsafe Task<Answer> Restore(string key, CancellationToken cancellationToken)
+    {
+        string database = Database;
+        int request = Begin(cancellationToken, out Task<Answer> task);
+        fixed (char* k = key)
+        fixed (char* d = database)
+            Browser.fuju_web_file_restore(request, k, key.Length, d, database.Length);
+        return task;
+    }
+
     private sealed class Pending(TaskCompletionSource<Answer> completion)
     {
         public TaskCompletionSource<Answer> Completion { get; } = completion;
@@ -197,11 +243,14 @@ internal sealed class BrowserObject(WebPlatform platform, int id)
     }
 }
 
-/// <summary>An item over a <c>FileSystemHandle</c>, which a picker can start in.</summary>
+/// <summary>An item over a <c>FileSystemHandle</c>, which can be remembered and started in.</summary>
 internal interface IWebHandleItem
 {
     /// <summary>The page's number for the handle.</summary>
     int HandleId { get; }
+
+    /// <summary>The token <see cref="StorageItem.Remember"/> gave or the item was restored from, if any.</summary>
+    string? Token { get; set; }
 }
 
 /// <summary>
@@ -222,12 +271,15 @@ internal interface IWebHandleItem
 /// <para>
 /// A file that was opened (not saved) has read access only: its first write asks the user, which the browser allows
 /// only shortly after a click or a key press, so write it from an input handler. Outside one the write throws
-/// <see cref="UnauthorizedAccessException"/>.
+/// <see cref="UnauthorizedAccessException"/>. A remembered item restored in a later run asks the same way on its first
+/// read or write.
 /// </para>
 /// </remarks>
 internal sealed class WebHandleFileItem(WebFiles files, BrowserObject handle, string name) : FileItem(name, null), IWebHandleItem
 {
     public int HandleId => handle.Id;
+
+    public string? Token { get; set; }
 
     public override bool CanWrite => true;
 
@@ -250,6 +302,8 @@ internal sealed class WebHandleFileItem(WebFiles files, BrowserObject handle, st
         GC.KeepAlive(handle);
         return new WebWriteStream(files, answer.Handle);
     }
+
+    public override string? Remember() => Token ??= files.Remember(handle.Id);
 }
 
 /// <summary>
@@ -298,6 +352,8 @@ internal sealed class WebFolderItem(WebFiles files, BrowserObject handle, string
 {
     public int HandleId => handle.Id;
 
+    public string? Token { get; set; }
+
     public override async IAsyncEnumerable<StorageItem> GetItemsAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -328,6 +384,8 @@ internal sealed class WebFolderItem(WebFiles files, BrowserObject handle, string
             Browser.fuju_web_folder_create_file(request, handle.Id, text, name.Length);
         return task;
     }
+
+    public override string? Remember() => Token ??= files.Remember(handle.Id);
 }
 
 /// <summary>

@@ -11,9 +11,10 @@ namespace Fuju.Web;
 /// <para>
 /// <b>With the File System Access API</b> (<c>showOpenFilePicker</c>, <c>showSaveFilePicker</c>,
 /// <c>showDirectoryPicker</c>), the items wrap the browser's handles: files read and write, folders list their entries
-/// and create files.
+/// and create files, and all of them can be remembered (<see cref="WebPlatform"/> keeps them in IndexedDB).
 /// <see cref="FilePickerRequest.StartIn"/> is passed when it is such an item. Without it, the open picker is a hidden
-/// <c>&lt;input type="file"&gt;</c> (with <c>accept</c> and <c>multiple</c>) whose files are read only; saving offers the content as a download (<see cref="SaveAsync"/>); there is no folder picker.
+/// <c>&lt;input type="file"&gt;</c> (with <c>accept</c> and <c>multiple</c>) whose files are read only and cannot be
+/// remembered; saving offers the content as a download (<see cref="SaveAsync"/>); there is no folder picker.
 /// </para>
 /// <para>
 /// <b>When.</b> A browser shows a picker only while the page handles a click or a key press. The core asks for it
