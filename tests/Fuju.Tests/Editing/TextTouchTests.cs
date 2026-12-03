@@ -224,6 +224,22 @@ public sealed class TextTouchTests
     }
 
     [TestMethod]
+    public void TheKeyboardThatComesUpForATappedBoxLeavesTheBoxInSight()
+    {
+        TextEditorNode field = null!;
+        using Harness ui = Harness.Open(
+            () => ScrollView(Column(Stack().Height(240), field = TextField("hello"), Stack().Height(400))),
+            width: 300, height: 300);
+        Tap(ui, UITest.CenterOf(field));
+        Assert.IsTrue(field.IsFocused);
+
+        ui.Window.SetKeyboardInsets(new Edges(0, 0, 0, 200));
+        ui.Settle();
+        Assert.IsLessThanOrEqualTo(100f, field.BoundsInWindow.Bottom, "the box is above the keyboard, which covers the bottom 200");
+        Assert.IsGreaterThanOrEqualTo(0f, field.BoundsInWindow.Y);
+    }
+
+    [TestMethod]
     public void ASecondaryClickOpensTheEditMenuAndAnApplicationsOwnMenuReplacesIt()
     {
         TextEditorNode plain = null!, custom = null!;

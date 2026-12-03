@@ -80,6 +80,8 @@ public sealed partial class WindowHost
         if (_closed)
             return;
         _extensions?.OnSafeAreaChanged();
+        if (Input.Focused is TextEditorNode editor)
+            editor.RevealCaretAfterLayout(); // What is being typed stays in sight above a keyboard that came up.
         _rootNeedsLayout = true;
         _damage.InvalidateAll();
         _needsPaint = true;

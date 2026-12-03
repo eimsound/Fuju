@@ -75,6 +75,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private List<TextFieldButton>? _endButtons;
     private bool _innerButtonHidden;
     private bool _revealInAncestors;
+    private bool _revealBoxInAncestors;
     private float _reservedEnd;
     private float _lineOffset;
     private bool _besideKept;
@@ -455,6 +456,17 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _revealInAncestors |= IsFocused;
     }
 
+    /// <summary>
+    /// The window's insets changed (an on-screen keyboard came up, the content shrank above it): once layout has placed
+    /// the caret, the scrolling containers around the box bring it into sight.
+    /// </summary>
+    internal void RevealCaretAfterLayout()
+    {
+        _revealInAncestors = true;
+        _revealBoxInAncestors = true;
+        InvalidateOwnLayout();
+    }
+
     /// <summary>Repaints the chunks whose selected or composing range changed.</summary>
     private void InvalidateSelectionChunks()
     {
@@ -785,8 +797,13 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         if (_revealInAncestors)
         {
             _revealInAncestors = false;
-            Scroller.BringIntoView(_caret);
+            if (_revealBoxInAncestors && !_editor.IsMultiline)
+                Scroller.BringIntoView(this); // The whole of a one-line box, as a phone shows it above its keyboard.
+            else
+                Scroller.BringIntoView(_caret);
         }
+
+        _revealBoxInAncestors = false;
 
     }
 
