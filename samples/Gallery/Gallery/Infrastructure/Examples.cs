@@ -62,10 +62,14 @@ public static class Examples
     public static string SystemName => OperatingSystem.IsMacOS() ? "macOS" : OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsLinux() ? "Linux"
         : OperatingSystem.IsIOS() ? "iOS" : OperatingSystem.IsAndroid() ? "Android" : "this system";
 
-    /// <summary>Whether the gallery runs on a phone or tablet system, where an application has one window.</summary>
+    /// <summary>Whether the gallery runs on a phone or tablet system.</summary>
     public static bool IsMobile => OperatingSystem.IsIOS() || OperatingSystem.IsAndroid();
 
-    /// <summary>The note on a page whose examples open second windows, which iOS and Android do not have.</summary>
+    /// <summary>
+    /// The note on a page whose examples open second windows: emphasised where this window's system opens none
+    /// (<see cref="WindowHost.CanOpenWindows"/>).
+    /// </summary>
     public static Node SecondWindowsNote() =>
-        SystemNote("macOS, Windows and Linux", !IsMobile, "Second windows open on macOS, Windows and Linux. On iOS and Android an application has one window, so the examples here that open one open nothing.");
+        SystemNote("Desktop, iPad and multi-window Android", WindowHost.Current?.CanOpenWindows ?? !IsMobile,
+            "Second windows open on macOS, Windows and Linux; on an iPad, each in a window scene of its own; and on Android where the system shows applications side by side (a tablet, a foldable, split screen), each in a task of its own beside this one. On an iPhone, and on an Android phone showing one application, an application has one window, so the examples here that open one open nothing.");
 }
