@@ -17,8 +17,9 @@ namespace Fuju.Input;
 /// <c>Control</c> or <c>Meta</c> are not matched, so typing is never taken for a shortcut.
 /// </para>
 /// <para>
-/// The window reads <see cref="CaretBounds"/> and <see cref="Purpose"/> when focus arrives and after
-/// every frame, and passes changes on to the platform, so a caret that moves only needs a repaint.
+/// The window reads <see cref="CaretBounds"/>, <see cref="Purpose"/> and <see cref="Content"/> when focus arrives,
+/// after every frame and after every input-method callback, and passes changes on to the platform, so a caret that
+/// moves only needs a repaint.
 /// </para>
 /// </remarks>
 public interface ITextInputTarget
@@ -61,4 +62,27 @@ public interface ITextInputTarget
     /// </summary>
     /// <returns>Whether the node performed it; one it did not leaves the key press unhandled, to go on up the tree.</returns>
     bool OnTextCommand(TextCommand command, bool extendSelection) => false;
+
+    /// <summary>
+    /// The node's text as the input method may see it (see <see cref="TextInputContent"/>): read with
+    /// <see cref="CaretBounds"/> and passed on to the platform when it changes. The default is not available: the input
+    /// method sees only its composition, and the platform turns off suggestions, autocorrection and automatic capitals.
+    /// </summary>
+    TextInputContent Content => default;
+
+    /// <summary>The characters of a range of the text, clamped to it, for the input method. The default gives none.</summary>
+    string ReadText(int start, int length) => "";
+
+    /// <summary>
+    /// The input method replaces a range of the text (see <see cref="IWindowEvents.OnTextReplace"/>). The default does
+    /// nothing.
+    /// </summary>
+    void ReplaceText(int start, int length, ReadOnlySpan<char> text)
+    {
+    }
+
+    /// <summary>The input method moves the selection. The default does nothing.</summary>
+    void SelectText(int anchor, int caret)
+    {
+    }
 }

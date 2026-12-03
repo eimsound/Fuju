@@ -915,6 +915,25 @@ public sealed partial class WindowHost : IWindowEvents
         return !_closed && KeyboardTarget().Input.OnTextCommand(command, extendSelection);
     }
 
+    /// <inheritdoc/>
+    public string ReadText(int start, int length) => _closed ? "" : KeyboardTarget().Input.ReadText(start, length);
+
+    /// <inheritdoc/>
+    public void OnTextReplace(int start, int length, ReadOnlySpan<char> text)
+    {
+        using HandlingScope handling = Handle();
+        if (!_closed)
+            KeyboardTarget().Input.OnTextReplace(start, length, text);
+    }
+
+    /// <inheritdoc/>
+    public void OnTextSelect(int anchor, int caret)
+    {
+        using HandlingScope handling = Handle();
+        if (!_closed)
+            KeyboardTarget().Input.OnTextSelect(anchor, caret);
+    }
+
     /// <summary>
     /// Has the platform window that delivered the key press being handled (this one, or the owner of this popup)
     /// interpret it now; see <see cref="IPlatformWindow.InterpretKey"/>.

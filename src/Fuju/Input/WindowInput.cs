@@ -709,6 +709,8 @@ internal sealed class WindowInput
         {
             Handlers.Exit(entered);
         }
+
+        UpdateTextInput();
     }
 
     public void OnCompositionStart()
@@ -718,6 +720,7 @@ internal sealed class WindowInput
         EndComposition();
         _composing = target;
         target.OnCompositionStart();
+        UpdateTextInput();
     }
 
     public void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength) =>
@@ -734,24 +737,63 @@ internal sealed class WindowInput
             target.OnCompositionUpdate(text, selectionStart, selectionLength);
         else
             target.OnCompositionUpdate(text, selectionStart, selectionLength, clauses);
+        UpdateTextInput();
     }
 
-    public void OnCompositionEnd() => EndComposition();
+    public void OnCompositionEnd()
+    {
+        EndComposition();
+        UpdateTextInput();
+    }
 
     /// <summary>An editing command from the system (macOS's key bindings or a menu's standard action), for the focused text target.</summary>
     public bool OnTextCommand(TextCommand command, bool extendSelection)
     {
         if (TextTarget is not { } target)
             return false;
+        bool performed;
         Handlers.Entered entered = Handlers.Enter((Node)target);
         try
         {
-            return target.OnTextCommand(command, extendSelection);
+            performed = target.OnTextCommand(command, extendSelection);
         }
         finally
         {
             Handlers.Exit(entered);
         }
+
+        UpdateTextInput();
+        return performed;
+    }
+
+    /// <summary>The input method reads the focused text target's text.</summary>
+    public string ReadText(int start, int length) => TextTarget is { } target && length > 0 ? target.ReadText(start, length) : "";
+
+    /// <summary>The input method replaces a range of the focused text target's text.</summary>
+    public void OnTextReplace(int start, int length, ReadOnlySpan<char> text)
+    {
+        if (TextTarget is not { } target)
+            return;
+        Handlers.Entered entered = Handlers.Enter((Node)target);
+        try
+        {
+            target.ReplaceText(start, length, text);
+        }
+        finally
+        {
+            Handlers.Exit(entered);
+        }
+
+        UpdateTextInput();
+    }
+
+    /// <summary>The input method moves the focused text target's selection.</summary>
+    public void OnTextSelect(int anchor, int caret)
+    {
+        if (TextTarget is not { } target)
+            return;
+        target.SelectText(anchor, caret);
+        UpdateTextInput();
     }
 
     /// <summary>Whether a composition is in progress, for tests.</summary>
@@ -789,7 +831,7 @@ internal sealed class WindowInput
             Rect caret = target.CaretBounds;
             for (Node? node = _focused; node is not null; node = node.Parent)
                 caret = caret.Offset(node.Position.X, node.Position.Y);
-            state = new TextInputState(true, caret, target.Purpose);
+            state = new TextInputState(true, caret, target.Purpose) { Content = target.Content };
         }
 
         if (state == _textState)

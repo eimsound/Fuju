@@ -66,9 +66,107 @@ public readonly struct CompositionClause
 }
 
 /// <summary>
+/// The text of the element that takes text, as an input method sees it: its length, the selection, the composition and
+/// a version that changes with every edit. The characters themselves are read when the input method asks, through
+/// <see cref="IWindowEvents.ReadText"/>; changes the input method makes come back through
+/// <see cref="IWindowEvents.OnTextReplace"/> and <see cref="IWindowEvents.OnTextSelect"/>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Offsets are in UTF-16 code units from the start of the element's text, line breaks counting as one <c>\n</c>. A
+/// composition in progress is part of the text, between <see cref="CompositionStart"/> and <see cref="CompositionEnd"/>,
+/// as the systems' own text views keep their marked text.
+/// </para>
+/// <para>
+/// This is what each system's input method asks of a text view: UIKit's <c>UITextInput</c> (<c>textInRange:</c>,
+/// <c>selectedTextRange</c>, <c>replaceRange:withText:</c>), Android's <c>InputConnection</c>
+/// (<c>getTextBeforeCursor</c>, <c>setComposingRegion</c>, <c>commitCorrection</c>, <c>InputMethodManager.updateSelection</c>),
+/// AppKit's <c>NSTextInputClient</c> (<c>attributedSubstringForProposedRange:</c>, <c>selectedRange</c>,
+/// <c>insertText:replacementRange:</c>), Windows' reconversion (<c>IMR_RECONVERTSTRING</c>) and text services, and
+/// Wayland's <c>text-input-v3</c> (<c>set_surrounding_text</c>, <c>delete_surrounding_text</c>).
+/// </para>
+/// <para>
+/// The default value is not available (<see cref="IsAvailable"/> is false): the element keeps its text to itself, as a
+/// password box does, and the input method sees nothing but its own composition. A platform then turns off what would
+/// act on text it cannot see (suggestions, autocorrection, automatic capitals).
+/// </para>
+/// </remarks>
+public readonly struct TextInputContent : IEquatable<TextInputContent>
+{
+    /// <summary>Creates the content of an element that shows its text to input methods.</summary>
+    /// <param name="length">The length of the text.</param>
+    /// <param name="anchor">The selection's fixed end: where it started.</param>
+    /// <param name="caret">The selection's moving end, where the caret is; equal to <paramref name="anchor"/> for a caret.</param>
+    /// <param name="compositionStart">Where the composition starts, or -1 while there is none.</param>
+    /// <param name="compositionLength">The composition's length; zero while there is none.</param>
+    /// <param name="version">A number that changes whenever the text changes.</param>
+    public TextInputContent(int length, int anchor, int caret, int compositionStart, int compositionLength, int version)
+    {
+        IsAvailable = true;
+        Length = length;
+        Anchor = anchor;
+        Caret = caret;
+        CompositionStart = compositionLength > 0 ? compositionStart : -1;
+        CompositionLength = compositionLength > 0 ? compositionLength : 0;
+        Version = version;
+    }
+
+    /// <summary>Whether the element shows its text to input methods.</summary>
+    public bool IsAvailable { get; }
+
+    /// <summary>The length of the text, in UTF-16 code units.</summary>
+    public int Length { get; }
+
+    /// <summary>The selection's fixed end.</summary>
+    public int Anchor { get; }
+
+    /// <summary>The selection's moving end, where the caret is.</summary>
+    public int Caret { get; }
+
+    /// <summary>The start of the selection: the lesser of <see cref="Anchor"/> and <see cref="Caret"/>.</summary>
+    public int SelectionStart => Math.Min(Anchor, Caret);
+
+    /// <summary>The end of the selection: the greater of <see cref="Anchor"/> and <see cref="Caret"/>.</summary>
+    public int SelectionEnd => Math.Max(Anchor, Caret);
+
+    /// <summary>Where the composition starts, or -1 while there is none.</summary>
+    public int CompositionStart { get; }
+
+    /// <summary>The composition's length; zero while there is none.</summary>
+    public int CompositionLength { get; }
+
+    /// <summary>Where the composition ends, or -1 while there is none.</summary>
+    public int CompositionEnd => CompositionLength > 0 ? CompositionStart + CompositionLength : -1;
+
+    /// <summary>
+    /// A number that changes whenever the text changes, whoever changed it, so that a platform can tell an edit that
+    /// leaves the length and the selection as they were (a word replaced by one as long) from no edit.
+    /// </summary>
+    public int Version { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(TextInputContent other) =>
+        IsAvailable == other.IsAvailable && Length == other.Length && Anchor == other.Anchor && Caret == other.Caret &&
+        CompositionStart == other.CompositionStart && CompositionLength == other.CompositionLength && Version == other.Version;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is TextInputContent other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(IsAvailable, Length, Anchor, Caret, CompositionStart, CompositionLength, Version);
+
+    /// <summary>Whether two contents are equal.</summary>
+    public static bool operator ==(TextInputContent left, TextInputContent right) => left.Equals(right);
+
+    /// <summary>Whether two contents differ.</summary>
+    public static bool operator !=(TextInputContent left, TextInputContent right) => !left.Equals(right);
+}
+
+/// <summary>
 /// What the core tells a window about text input: whether the focused element takes text and, if so,
 /// where its caret is, so that the platform can enable its input method, show an on-screen keyboard and
-/// place an input method's candidate window next to the caret.
+/// place an input method's candidate window next to the caret, and what of its text the input method may see
+/// (<see cref="Content"/>).
 /// </summary>
 public readonly struct TextInputState : IEquatable<TextInputState>
 {
@@ -102,14 +200,21 @@ public readonly struct TextInputState : IEquatable<TextInputState>
     /// <summary>What kind of text the element takes.</summary>
     public TextInputPurpose Purpose { get; init; }
 
+    /// <summary>
+    /// The element's text as the input method sees it: its length, selection, composition and version. Not available
+    /// (the default) for an element that keeps its text to itself, a password box among them.
+    /// </summary>
+    public TextInputContent Content { get; init; }
+
     /// <inheritdoc/>
-    public bool Equals(TextInputState other) => IsActive == other.IsActive && CaretBounds.Equals(other.CaretBounds) && Purpose == other.Purpose;
+    public bool Equals(TextInputState other) =>
+        IsActive == other.IsActive && CaretBounds.Equals(other.CaretBounds) && Purpose == other.Purpose && Content == other.Content;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is TextInputState other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(IsActive, CaretBounds, (int)Purpose);
+    public override int GetHashCode() => HashCode.Combine(IsActive, CaretBounds, (int)Purpose, Content);
 
     /// <summary>Whether two states are equal.</summary>
     public static bool operator ==(TextInputState left, TextInputState right) => left.Equals(right);
