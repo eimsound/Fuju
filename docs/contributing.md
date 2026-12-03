@@ -245,8 +245,8 @@ primitive kind, or a change to an existing one, touches every renderer at once:
   it.
 - **Test it.**
   - The layout tests: `SceneTests.PrimitiveLayoutsMatchTheShaderContract`,
-    `SceneOrderingTests.NewPrimitiveLayoutsMatchTheShaderContract`, and each renderer's `LayoutTests` (Metal,
-    Direct3D, wgpu).
+    `SceneOrderingTests.NewPrimitiveLayoutsMatchTheShaderContract`, each renderer's `LayoutTests` (Metal, Direct3D,
+    wgpu), and `WebGraphicsSupportTests`.
   - Pixel tests that mirror each other between the renderers, with a tolerance of 1 per channel.
   - `SoftwareVersusGpuTests` for the software renderer.
   - `RetainedRenderingTests` (a replayed frame renders the same pixels as a full repaint).
@@ -303,6 +303,8 @@ that part.
 | Pixel tolerance of 1 per channel between renderers | The renderer suites' pixel tests compare with that tolerance; `ImageComparison` and `UITest.AssertMatchesReference` default to it; `SoftwareVersusGpuTests` bounds the software renderer against Metal and Direct3D 11. Rendering is checked from read-back pixels, never by eye: reviewers check new tests for it |
 | Hand-written native signatures and tables match what they call | macOS: `SignatureTests` (Objective-C type encodings, against the runtime). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). Shader structs: each renderer's `LayoutTests` |
 | Tests pass under the JIT and inside a Native AOT executable | CI runs the core's tests as a Native AOT executable on every system and under the JIT on Linux and Windows, and every other test project under the JIT on its systems, for every push (`.github/workflows/build.yml`) |
+| Every test runs and passes; zero skipped tests | CI streams each test log cleanly and fails if any test is skipped or zero tests run (`.github/actions/run-tests`, `.github/actions/core-tests`, and `.github/workflows/build.yml`) |
+| Native static library links cleanly and exercises each target's components | `.github/actions/native/action.yml` runs `sh native/tests/run.sh <target>` after building each desktop, mobile and WebAssembly target |
 | The core's internals are seen only by the framework's own tests | `InternalsAccessTests` (`Fuju.Testing` and every package an application uses get no `InternalsVisibleTo`) |
 | Third-party licences are on the allow-list and the notices are current | `LicenceTests.TheThirdPartyNoticesAreCurrent`, `TheGeneratorRejectsLicencesOutsideTheAllowList`; `ThirdPartyNotices.cs -- --check` in `e2e-macos.sh` |
 | Documentation examples match their sources and run | `SnippetTests.EveryPageMatchesItsSources` (`sh tools/docs/snippets.sh --check`); the other tests of `tests/Fuju.Docs.Tests` run the examples |

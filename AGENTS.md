@@ -14,9 +14,8 @@ Everything else is **development activity**: do it, use what it tells you, leave
   belongs (the code, a test, the guide), and delete the instrument and its output.
 - **A test earns its place as a regression guard**: it can fail because of a later change somewhere else in the
   product. A check that could only fail when its own subject is edited did its work the first time it passed.
-  The tests written before this rule have not all been judged by it. The aim is a suite of regression guards only;
-  how and when the rest is taken out is the owner's to decide. Until then, add only regression guards, and when a
-  change removes or rewrites what a one-time check was about, remove the check with it instead of carrying it over.
+  The suite holds regression guards only; add only regression guards, and remove obsolete tests rather than
+  skipping them (CI fails when any test is skipped).
 - **CI is the environment.** A script, a path or a setting that only works on one person's machines (a host name, a
   user directory, a desktop session, containers driven from a laptop) is that person's tool; keep it outside the
   repository.
