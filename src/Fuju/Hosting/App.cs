@@ -355,6 +355,7 @@ public abstract partial class App
             _dispatcher?.Uninstall();
             _dispatcher = null;
             StopObservingQuit();
+            StopObservingOpenRequests();
             if (ReferenceEquals(s_session, this))
                 s_session = null;
             AsyncErrors.Handler = _previousErrorHandler;
@@ -371,6 +372,7 @@ public abstract partial class App
             _opened = true;
             ObserveReopenFromStart();
             Started(host);
+            ObserveOpenRequests();
         }
 
         /// <summary>Opens the main window from the application's description.</summary>
