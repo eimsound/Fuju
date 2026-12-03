@@ -1,3 +1,5 @@
+using Android.Content;
+using Android.Content.PM;
 using Android.Content.Res;
 using Android.OS;
 using Android.Views;
@@ -69,6 +71,27 @@ public abstract class FujuActivity : global::Android.App.Activity
         base.OnConfigurationChanged(newConfig);
         _platform?.NotifyAppearanceChanged();
         _platform?.Window?.OnDensityChanged();
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>A tap on one of the application's notifications arrives here (see <c>AndroidNotifications</c>).</remarks>
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        if (intent is not null)
+        {
+            Intent = intent;
+            _platform?.OnIntent(intent);
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The answer to the notification permission's request (see <c>AndroidNotifications</c>).</remarks>
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == AndroidNotifications.PermissionRequestCode)
+            _platform?.OnNotificationPermissionResult(grantResults.Length > 0 && grantResults[0] == Permission.Granted);
     }
 
     /// <inheritdoc/>

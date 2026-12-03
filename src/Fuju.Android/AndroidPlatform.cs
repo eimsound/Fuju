@@ -13,12 +13,14 @@ namespace Fuju.Android;
 /// <summary>
 /// The <see cref="IPlatform"/> for Android, hosted inside a <see cref="FujuActivity"/>.
 /// </summary>
-public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposable
+public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IPlatformSettingsStore, IPlatformNotifications, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private readonly Handler _handler;
     private AndroidTextSystem? _ownTextSystem;
     private AndroidClipboard? _clipboard;
+    private ISharedPreferences? _settings;
+    private AndroidNotifications? _notifications;
     private FujuActivity? _activity;
     private FujuSurfaceView? _surfaceView;
     private AndroidWindow? _window;
@@ -94,6 +96,59 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposab
             return Task.FromResult(false); // No application takes the URI's scheme.
         }
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The application's default shared preferences (<c>&lt;package&gt;_preferences</c>, private to the application in its
+    /// data directory, kept until it is uninstalled or its data cleared); a write is applied at once in memory and
+    /// written to disk in the background, which the system finishes before the activity stops.
+    /// </remarks>
+    public string? ReadSetting(string key) => Settings.GetString(key, null);
+
+    /// <inheritdoc/>
+    public void WriteSetting(string key, string? value)
+    {
+        using ISharedPreferencesEditor editor = Settings.Edit()!;
+        if (value is null)
+            editor.Remove(key);
+        else
+            editor.PutString(key, value);
+        editor.Apply();
+    }
+
+    private ISharedPreferences Settings
+    {
+        get
+        {
+            if (_settings is not null)
+                return _settings;
+            Context context = CurrentContext.ApplicationContext ?? CurrentContext;
+            return _settings = context.GetSharedPreferences(context.PackageName + "_preferences", FileCreationMode.Private)!;
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Always <see langword="true"/>: every Android application can post notifications; see <c>AndroidNotifications</c>.</remarks>
+    public bool CanShowNotifications => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Posted to the <c>NotificationManager</c> in the application's channel, once the user has given the
+    /// <c>POST_NOTIFICATIONS</c> permission where the system has it; the first notification asks. See
+    /// <c>AndroidNotifications</c>.
+    /// </remarks>
+    public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(events);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _notifications ??= new AndroidNotifications(CurrentContext, () => _activity);
+        return _notifications.Show(title, body, events);
+    }
+
+    internal void OnNotificationPermissionResult(bool granted) => _notifications?.OnPermissionResult(granted);
+
+    internal void OnIntent(Intent intent) => _notifications?.OnIntent(intent);
 
     /// <inheritdoc/>
     public KeyModifiers PrimaryModifier => KeyModifiers.Control;
@@ -173,6 +228,10 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposab
             return;
         _disposed = true;
         _appearanceChanged = null;
+        _notifications?.ForgetAll();
+        _notifications = null;
+        _settings?.Dispose();
+        _settings = null;
         _window?.Dispose();
         _window = null;
         _ownTextSystem?.Dispose();

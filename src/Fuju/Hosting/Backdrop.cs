@@ -10,7 +10,8 @@ namespace Fuju;
 /// <para>
 /// Each system's materials have their own names and their own situations, and do not correspond one to one, so an
 /// application states, per system, which of that system's materials it wants: <see cref="Windows"/>,
-/// <see cref="MacOS"/>, <see cref="Linux"/>. A system for which nothing is stated shows the solid colour. Only
+/// <see cref="MacOS"/>, <see cref="Linux"/>. A system for which nothing is stated shows the solid colour; so do iOS and
+/// Android, which have no part here (their platforms report <see cref="MaterialSupport.None"/>). Only
 /// <see cref="Solid"/> and <see cref="Transparent"/> mean the same everywhere. The descriptions are plain data in the
 /// core; only the named system's platform acts on its part, so one application source states all three without
 /// conditional compilation:

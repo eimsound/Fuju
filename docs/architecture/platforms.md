@@ -157,7 +157,8 @@ and closes with it.
   when the keyboard comes or goes, the platform places its popups again and reports it with `OnPlacementChanged`, so a
   flyout whose field brought up the keyboard moves above it. A popup's view never takes focus: keys and the input
   method stay with the main view. A touch in the margin around a popup's content (the shadow's) goes to the view
-  beneath, as one outside the popup does. On Android the back gesture closes the last popup opened.
+  beneath, as one outside the popup does. On Android the back gesture closes the last popup opened. A popup shows no
+  material there (see "Materials and backdrops").
 - **Without popups.** The default `CreatePopup` returns null; the core then keeps the popup closed and sets
   `PopupNode.IsUnavailable` (`src/Fuju/Hosting/Popup.cs`, test `WithoutPopupsOnThePlatformNothingOpens`).
 - **Popup-only code is reached through roles.** The core reaches what only popups do through an abstract role whose one
@@ -198,7 +199,9 @@ its own part, so one source states all three without conditional compilation.
   `ext-background-effect-v1` on Wayland and KWin's `_KDE_NET_WM_BLUR_BEHIND_REGION` on X11, with no tint and no
   radius, so the core paints the tint and the region approximates the corners with one-unit rows
   (`LinuxWindow.Material.cs`, `MaterialRegion.cs`). A compositor cannot fade its blur, so the region appears at once.
-  Tests: `MaterialTests` (Linux).
+  Tests: `MaterialTests` (Linux). iOS and Android leave both members at their defaults: a `Backdrop` states no material
+  for them, so a window or popup shows its solid colour. Android has no system blur of what lies behind a view
+  (`RenderEffect` blurs the view's own content).
 
 ### Input
 
@@ -361,7 +364,7 @@ Members added after the first platform have default implementations, so a platfo
 | `CreatePopup` | null (no popups) | none |
 | `ConnectAccessibility` | null (invisible to assistive technologies) | none |
 | State, geometry and title members | a window that cannot change | Wayland for position and always on top |
-| `GetMaterialSupport`, `SetMaterial` | `None`, nothing | none (Linux reports `None` where the compositor does not blur) |
+| `GetMaterialSupport`, `SetMaterial` | `None`, nothing | iOS, Android, the web (Linux reports `None` where the compositor does not blur) |
 | `SystemTitleBarControls` | empty | Windows, Linux |
 | `IPlatform.Clipboard` | null | none |
 | `ImageDecoder` | null | none |
@@ -370,6 +373,8 @@ Members added after the first platform have default implementations, so a platfo
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `IPlatformScrollBarWatch` (optional interface) | not implemented | Linux (it needs none) |
 | `IPlatformFilePicker`, `IPlatformDragDrop` (optional interfaces) | not implemented | iOS, Android, the web |
+| `IPlatformSettingsStore` (optional interface) | not implemented: settings are kept for the run only | none |
+| `IPlatformNotifications` (optional interface) | not implemented: `SystemNotification.IsSupported` is false | the web |
 
 ### Constraints the contracts must not deepen
 
@@ -403,6 +408,14 @@ mobile cannot meet:
   reason, and file pickers avoid posting before user-activated browser calls.
 - **Settings and safe areas.** `WebPlatform` persists settings per declared application identifier in `localStorage`
   via `IPlatformSettingsStore` and tracks browser viewport insets via `visualViewport`.
+- **Settings and notifications on iOS and Android.** `iOSPlatform` keeps settings in the standard user defaults and
+  `AndroidPlatform` in the default shared preferences (`<package>_preferences`). Notifications go through
+  `UNUserNotificationCenter` (`iOSNotifications.cs`: authorisation asked by the first notification, a delegate that
+  shows them while the application is in front and reports taps) and the `NotificationManager`
+  (`AndroidNotifications.cs`: one channel named after the application, the `POST_NOTIFICATIONS` permission asked
+  through the activity, a `PendingIntent` that starts the activity's own class with `SINGLE_TOP | CLEAR_TOP`, so the
+  running activity receives the tap in `OnNewIntent`). The permission is declared by an assembly attribute of
+  `Fuju.Android`, which the Android build merges into the application's manifest.
 - **Drag and drop.** A browser decides when a drag starts and wants every format in `dragstart`, so formats are
   provided upfront and drop data is read eagerly inside `Drop`.
 - **Clipboard** is asynchronous and called from input handlers for the same reasons (see "Input"). `Fuju.Web` writes
