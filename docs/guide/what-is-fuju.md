@@ -124,6 +124,7 @@ popups (menus, flyouts, the text box's edit menu) are views over it.
 | Follows dark mode and text size | Yes (Dynamic Type) | Yes (font scale) |
 | File dialogs, drag and drop, materials, more windows | No | No |
 | Packaging | The iOS SDK's `.app`; `FujuIcon` is its icon | The Android SDK's `.apk`; `FujuIcon` is its icon |
+| Display refresh rate | 80–120 Hz while a finger moves something, 30–60 for other animations, a video's own rate; frames stop when nothing moves | The display's highest while a finger moves something, 60 for other animations, a video's own rate; no vote when nothing moves |
 
 On both, a long press in a text box selects a word with a handle at each end and shows the edit bar above it. The
 on-screen keyboard offers no suggestions, corrections or automatic capitals, since it cannot read the text around the

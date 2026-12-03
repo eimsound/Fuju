@@ -351,4 +351,15 @@ public sealed partial class AppWindow
     /// </param>
     /// <returns>A handle that unregisters the callback when disposed.</returns>
     public IDisposable OnFrameTick(Func<long, bool> callback) => OpenHost.OnFrameTick(callback);
+
+    /// <summary>
+    /// Registers a frame-tick callback for content that changes at a rate of its own (a video): while it is all that
+    /// moves, the window asks the display for that many frames a second and no more, and a display that adapts its
+    /// refresh rate slows down to match (see <see cref="Platform.IPlatformWindow.SetFrameRateHint"/>). While anything else
+    /// moves too, the rate is what that needs, if more.
+    /// </summary>
+    /// <param name="callback">As for <see cref="OnFrameTick(Func{long, bool})"/>.</param>
+    /// <param name="framesPerSecond">The frames a second the content changes at: a video's frame rate.</param>
+    /// <returns>A handle that unregisters the callback when disposed.</returns>
+    public IDisposable OnFrameTick(Func<long, bool> callback, float framesPerSecond) => OpenHost.OnFrameTick(callback, framesPerSecond);
 }

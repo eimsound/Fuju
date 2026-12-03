@@ -142,6 +142,19 @@ public partial class TestWindow : IPlatformWindow
     /// <inheritdoc/>
     public void PerformLongPressFeedback() => LongPressFeedbacks++;
 
+    /// <summary>What the core last said the content needs from the display (<see cref="IPlatformWindow.SetFrameRateHint"/>).</summary>
+    public FrameRateCategory FrameRateCategory { get; private set; }
+
+    /// <summary>The content's frames a second with <see cref="FrameRateCategory"/> <see cref="FrameRateCategory.Content"/>.</summary>
+    public float FrameRateFps { get; private set; }
+
+    /// <inheritdoc/>
+    public void SetFrameRateHint(FrameRateCategory category, float framesPerSecond)
+    {
+        FrameRateCategory = category;
+        FrameRateFps = framesPerSecond;
+    }
+
     /// <summary>
     /// Simulates a lost device: the renderer's textures lose their contents (<see cref="TestRenderer.LoseContents"/>) and
     /// the window reports it (<see cref="IWindowEvents.OnRendererReset"/>), as a platform does after its renderer moved

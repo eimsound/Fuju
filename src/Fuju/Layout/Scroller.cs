@@ -83,7 +83,7 @@ public enum ScrollAlignment : byte
 /// theme tokens of <see cref="ScrollBarColors"/>; <see cref="ScrollBar"/> describes their behaviour.
 /// </para>
 /// </remarks>
-public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSource, ITouchScrollable
+public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSource, ITouchScrollable, IFrameRateHint
 {
     /// <summary>How far an arrow key scrolls, in logical pixels.</summary>
     public const float LineStep = 40;
@@ -920,6 +920,11 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     }
 
     Node ITouchScrollable.TouchScrollNode => this;
+
+    // Its animations (a fling, a smooth wheel scroll, an animated reveal) move the content fast: the display's full rate.
+    FrameRateCategory IFrameRateHint.FrameRateCategory => FrameRateCategory.High;
+
+    float IFrameRateHint.FramesPerSecond => 0;
 
     bool ITouchScrollable.CanScrollTouch(float scrollDx, float scrollDy, bool requirePrimaryAxis) => CanScrollTouch(scrollDx, scrollDy, requirePrimaryAxis);
 

@@ -1,3 +1,4 @@
+using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -6,6 +7,42 @@ namespace Fuju.Tests.Hosting;
 [TestClass]
 public sealed class WindowHostTests
 {
+    [TestMethod]
+    public void TheDisplayIsToldWhatMovesAtOnceAndThatItSlowedOnlyASecondLater()
+    {
+        using var ui = Harness.Open(() => Column(Stack().Height(10)));
+        void Frames(int count)
+        {
+            for (int i = 0; i < count; i++)
+                ui.Window.Frame();
+        }
+
+        Assert.AreEqual(FrameRateCategory.None, ui.Window.FrameRateCategory, "nothing moves");
+
+        // A video alone: its own rate, at once.
+        IDisposable video = ui.Host.AppWindow.OnFrameTick(_ => true, 29.97f);
+        Frames(1);
+        Assert.AreEqual(FrameRateCategory.Content, ui.Window.FrameRateCategory);
+        Assert.AreEqual(29.97f, ui.Window.FrameRateFps);
+
+        // A finger moving something: the display's full rate, at once; the video's again a second after it stopped.
+        ui.Window.Pointer(new PointerEvent(PointerEventKind.Move, new Point(5, 5), PointerButton.None) { PointerType = PointerType.Touch, PointerId = 1 });
+        Frames(1);
+        Assert.AreEqual(FrameRateCategory.High, ui.Window.FrameRateCategory);
+        Frames(30);
+        Assert.AreEqual(FrameRateCategory.High, ui.Window.FrameRateCategory, "half a second later, still");
+        Frames(40);
+        Assert.AreEqual(FrameRateCategory.Content, ui.Window.FrameRateCategory);
+
+        // The video stopped: nothing, a second later, in a window that has no frame to draw by then.
+        video.Dispose();
+        Frames(1);
+        int requests = ui.Window.FrameRequests;
+        ui.Window.Wait(TimeSpan.FromSeconds(1.1));
+        Assert.AreEqual(FrameRateCategory.None, ui.Window.FrameRateCategory);
+        Assert.AreEqual(requests, ui.Window.FrameRequests, "it waited without frames");
+    }
+
     [TestMethod]
     public void AnIdleWindowRequestsNoFrames()
     {

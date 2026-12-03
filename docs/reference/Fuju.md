@@ -341,6 +341,7 @@ An open window as application code sees it: its title, size, position and state 
 - `AccessibleElement ReadAccessibility()`: The window's semantic tree as assistive technologies see it; see `WindowHost.ReadAccessibility`.
 - `ExternalTexture CreateExternalTexture(ref ExternalTextureDescriptor descriptor)`: Imports a native GPU surface into this window's renderer for zero-copy drawing.
 - `IDisposable OnFrameTick(Func<long, bool> callback)`: Registers a frame-tick callback driven by the window's VSync animation loop.
+- `IDisposable OnFrameTick(Func<long, bool> callback, float framesPerSecond)`: Registers a frame-tick callback for content that changes at a rate of its own (a video): while it is all that moves, the window asks the display for that many frames a second and no more, and a display that adapts its refresh rate slows down to match (see `IPlatformWindow.SetFrameRateHint`). While anything else moves too, the rate is what that needs, if more.
 - `Task<bool> Close()`: Closes the window as its close button would: asks `Window.CanClose` or `Window.CanCloseAsync` first, and closes it if the answer is yes. The window's tree is torn down once the platform reports it closed.
 - `VideoTexture CreateVideoTexture(int width, int height)`: Creates a texture for video frames written as NV12 planes and turned into RGB on the GPU.
 - `bool MoveFocus(bool backward)`: Moves focus to the next (or previous) focusable node in traversal order, as `Tab` does.

@@ -540,6 +540,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `DragImage LastDragImage { get; }`: The picture of the last drag the core started.
 - `Edges KeyboardInsets { get; }`: (Inherited documentation.)
 - `Edges SafeAreaInsets { get; }`: (Inherited documentation.)
+- `FrameRateCategory FrameRateCategory { get; }`: What the core last said the content needs from the display (`IPlatformWindow.SetFrameRateHint`).
 - `IDropEvents DropEvents { get; }`: The core's drop events, once a drop target has mounted in the window; `null` before.
 - `IPlatformDragSource ActiveDrag { get; }`: The drag the core started last, until `TestWindow.EndDrag` ends it.
 - `IReadOnlyList<TestFileDialog> FileDialogs { get; }`: The file dialogs the window was asked to show, oldest first, open or not.
@@ -572,6 +573,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `bool IsVisible { get; }`: Whether the window is shown: as it opened (hidden with `WindowOptions.Hidden`), then as the core last asked through `TestWindow.SetVisible` or `TestWindow.Activate`.
 - `bool? IsDarkAppearance { get; }`: Whether the core last said the window's theme is dark (`IPlatformWindow.SetAppearance`): the appearance a platform would draw the window's frame and material in. `null` before the core said.
 - `float DragThreshold { get; set; }`: (Inherited documentation.)
+- `float FrameRateFps { get; }`: The content's frames a second with `TestWindow.FrameRateCategory``FrameRateCategory.Content`.
 - `float Scale { get; }`: (Inherited documentation.)
 - `int Activations { get; }`: How many times the core asked to bring the window to the front (`TestWindow.Activate`).
 - `int AppearanceRequests { get; }`: How many times the core told the window its appearance.
@@ -635,6 +637,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `void SetContentSize(Size size)`: (Inherited documentation.)
 - `void SetCursor(CursorShape cursor)`: (Inherited documentation.)
 - `void SetFocused(bool focused)`: The window gains or loses keyboard focus.
+- `void SetFrameRateHint(FrameRateCategory category, float framesPerSecond)`: (Inherited documentation.)
 - `void SetKeyboardInsets(Edges insets)`: Updates `TestWindow.KeyboardInsets` and raises `IWindowEvents.OnSafeAreaChanged` when changed.
 - `void SetMaterial(ref MaterialRequest request)`: (Inherited documentation.)
 - `void SetPosition(Point position)`: (Inherited documentation.)

@@ -1,3 +1,5 @@
+using Fuju.Platform;
+
 namespace Fuju.Animation;
 
 /// <summary>
@@ -11,6 +13,19 @@ public interface IAnimator
     /// <param name="now">The frame's timestamp, monotonic.</param>
     /// <param name="reduceMotion">Whether animations should jump to their end (<see cref="AnimationClock.ReducesMotion"/>).</param>
     bool Tick(TimeSpan now, bool reduceMotion);
+}
+
+/// <summary>
+/// An animator that says what frame rate it needs (<see cref="FrameRateCategory"/>); one that does not is an ordinary
+/// animation (<see cref="FrameRateCategory.Normal"/>).
+/// </summary>
+internal interface IFrameRateHint
+{
+    /// <summary>What it needs.</summary>
+    FrameRateCategory FrameRateCategory { get; }
+
+    /// <summary>For <see cref="FrameRateCategory.Content"/>, the content's frames a second.</summary>
+    float FramesPerSecond { get; }
 }
 
 /// <summary>An animator that keeps its position in its clock's list, so that adding and removing it take constant time.</summary>
@@ -110,6 +125,42 @@ public sealed class AnimationClock
         _animators[_count++] = animator;
         if (wasIdle && !_advancing)
             FrameNeeded?.Invoke();
+    }
+
+    /// <summary>The frames a second of an ordinary animation (<see cref="FrameRateCategory.Normal"/>).</summary>
+    internal const float NormalFramesPerSecond = 60; // Source: Android's adaptive refresh rate guide, whose "Normal" rate "is often set to 60 Hz".
+
+    /// <summary>
+    /// What the running animators need together: the highest category among them, where content of a fixed rate
+    /// faster than an ordinary animation's (a 120 fps video) wins over it. <paramref name="framesPerSecond"/> is the
+    /// content's rate for <see cref="FrameRateCategory.Content"/>, else 0.
+    /// </summary>
+    internal FrameRateCategory NeededFrameRate(out float framesPerSecond)
+    {
+        framesPerSecond = 0;
+        bool normal = false;
+        for (int i = 0; i < _count; i++)
+        {
+            FrameRateCategory category = _animators[i] is IFrameRateHint hint ? hint.FrameRateCategory : FrameRateCategory.Normal;
+            if (category == FrameRateCategory.High)
+            {
+                framesPerSecond = 0;
+                return FrameRateCategory.High;
+            }
+
+            if (category == FrameRateCategory.Content)
+                framesPerSecond = Math.Max(framesPerSecond, ((IFrameRateHint)_animators[i]).FramesPerSecond);
+            else if (category == FrameRateCategory.Normal)
+                normal = true;
+        }
+
+        if (normal && framesPerSecond <= NormalFramesPerSecond)
+        {
+            framesPerSecond = 0;
+            return FrameRateCategory.Normal;
+        }
+
+        return framesPerSecond > 0 ? FrameRateCategory.Content : FrameRateCategory.None;
     }
 
     /// <summary>Stops advancing an animator, if it was running.</summary>

@@ -163,11 +163,17 @@ public sealed partial class WindowHost
     /// <summary>The window's waits, created on first use; see <see cref="WindowDelays"/>.</summary>
     internal WindowDelays Delays => (WindowDelays)(EnsureExtensions().Delays ??= new WindowDelays(_clock, this));
 
-    /// <summary>Asks the platform for a frame after a delay in ticks, for <see cref="WindowDelays"/>.</summary>
-    internal void RequestDelayedFrame(long ticks)
+    /// <summary>
+    /// Asks the platform for a frame at a moment on <see cref="FrameClockNow"/> (<see cref="IPlatformWindow.RequestFrameAfter"/>,
+    /// which keeps one request), unless one no later is asked for already. A frame forgets what was asked: whoever still
+    /// waits asks again in it.
+    /// </summary>
+    internal void RequestFrameAt(long due)
     {
-        if (!_closed)
-            _window?.RequestFrameAfter(TimeSpan.FromTicks(ticks));
+        if (_closed || due >= _delayedFrameAt)
+            return;
+        _delayedFrameAt = due;
+        _window?.RequestFrameAfter(TimeSpan.FromTicks(Math.Max(0, due - FrameClockNow().Ticks)));
     }
 
     private WindowExtensions EnsureExtensions() => _extensions ??= new HostExtensions(this);

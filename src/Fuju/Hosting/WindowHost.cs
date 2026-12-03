@@ -79,6 +79,11 @@ public sealed partial class WindowHost : IWindowEvents
     private bool _closed;
     private bool _frameRequested;
     private long _lastFrameStarted; // Stopwatch.GetTimestamp() when the last frame started; 0 before the first.
+    private long _delayedFrameAt = long.MaxValue; // The delayed frame asked for since the last frame (RequestFrameAt).
+    private bool _inputSinceFrame; // A pointer or scroll event arrived since the last frame: the user is moving something.
+    private FrameRateCategory _frameRateCategory; // What the platform was last told (IPlatformWindow.SetFrameRateHint),
+    private float _frameRateFps; // with the content's rate.
+    private long _frameRateLowersAt; // When a lower need is passed on, on FrameClockNow; 0 while none waits.
     private bool _inFrame;
     private bool _needsPaint = true;
     private bool _repaintAll = true;
@@ -186,26 +191,35 @@ public sealed partial class WindowHost : IWindowEvents
     internal VideoTexture CreateVideoTexture(int width, int height) =>
         (_videoTextures ?? throw new InvalidOperationException("The window is not open.")).Create(width, height);
 
-    internal IDisposable OnFrameTick(Func<long, bool> callback)
+    internal IDisposable OnFrameTick(Func<long, bool> callback, float framesPerSecond = float.PositiveInfinity)
     {
         ArgumentNullException.ThrowIfNull(callback);
-        var subscription = new FrameTickSubscription(_clock, callback);
+        if (!(framesPerSecond > 0))
+            throw new ArgumentOutOfRangeException(nameof(framesPerSecond), framesPerSecond, "A rate of frames a second is positive.");
+
+        var subscription = new FrameTickSubscription(_clock, callback, framesPerSecond);
         _clock.Add(subscription);
         return subscription;
     }
 
-    private sealed class FrameTickSubscription : ISlottedAnimator, IDisposable
+    private sealed class FrameTickSubscription : ISlottedAnimator, IFrameRateHint, IDisposable
     {
         private readonly AnimationClock _clock;
         private readonly Func<long, bool> _callback;
         private bool _active = true;
         private bool _inTick;
 
-        public FrameTickSubscription(AnimationClock clock, Func<long, bool> callback)
+        public FrameTickSubscription(AnimationClock clock, Func<long, bool> callback, float framesPerSecond)
         {
             _clock = clock;
             _callback = callback;
+            FramesPerSecond = framesPerSecond;
         }
+
+        public float FramesPerSecond { get; }
+
+        // Without a rate of its own, it is as fast as the display goes, as it always was.
+        public FrameRateCategory FrameRateCategory => float.IsPositiveInfinity(FramesPerSecond) ? FrameRateCategory.High : FrameRateCategory.Content;
 
         public int ClockSlot { get; set; } = -1;
 
@@ -483,6 +497,7 @@ public sealed partial class WindowHost : IWindowEvents
         if (_closed || _root is null)
             return;
         _lastFrameStarted = Stopwatch.GetTimestamp();
+        _delayedFrameAt = long.MaxValue;
 
         _inFrame = true;
         using HandlingScope handling = Handle(); // Timers, animations' ends and effects are the window's code too.
@@ -509,7 +524,56 @@ public sealed partial class WindowHost : IWindowEvents
         // Anything made dirty after the point where this frame would have handled it.
         if (Reactive.HasPendingWork || _needsPaint || _rootNeedsLayout || _layoutRoots.Count > 0 || _clock.IsRunning)
             RequestFrame();
+        UpdateFrameRateHint();
     }
+
+    /// <summary>How long a lower frame rate need lasts before the platform hears of it.</summary>
+    internal static readonly TimeSpan FrameRateLowerDelay = TimeSpan.FromSeconds(1); // Ours: Android asks apps not to change a surface's frame rate "multiple times per second".
+
+    /// <summary>
+    /// Tells the platform what the content needs (<see cref="IPlatformWindow.SetFrameRateHint"/>): the display's full
+    /// rate while the user's input moves it, else what the running animations need, which is nothing once all is
+    /// still. A higher need is passed on at once, a lower one once it has lasted <see cref="FrameRateLowerDelay"/>, so a
+    /// pause between a finger's moves does not slow the display, and the rate changes about once a second at most.
+    /// </summary>
+    private void UpdateFrameRateHint()
+    {
+        float fps = 0;
+        FrameRateCategory needed = _inputSinceFrame ? FrameRateCategory.High : _clock.NeededFrameRate(out fps);
+        _inputSinceFrame = false;
+        if (_window is not { } window || _closed)
+            return;
+        if (needed == _frameRateCategory && fps == _frameRateFps)
+        {
+            _frameRateLowersAt = 0;
+            return;
+        }
+
+        if (RateOf(needed, fps) < RateOf(_frameRateCategory, _frameRateFps))
+        {
+            long now = FrameClockNow().Ticks;
+            if (_frameRateLowersAt == 0)
+                _frameRateLowersAt = now + FrameRateLowerDelay.Ticks;
+            if (now < _frameRateLowersAt)
+            {
+                RequestFrameAt(_frameRateLowersAt); // A frame then, in a window that may have none to draw by then.
+                return;
+            }
+        }
+
+        _frameRateLowersAt = 0;
+        _frameRateCategory = needed;
+        _frameRateFps = fps;
+        window.SetFrameRateHint(needed, fps);
+    }
+
+    private static float RateOf(FrameRateCategory category, float fps) => category switch
+    {
+        FrameRateCategory.High => float.PositiveInfinity,
+        FrameRateCategory.Normal => AnimationClock.NormalFramesPerSecond,
+        FrameRateCategory.Content => fps,
+        _ => 0,
+    };
 
     /// <inheritdoc/>
     public void OnResize(Size size, float scale)
@@ -536,6 +600,7 @@ public sealed partial class WindowHost : IWindowEvents
     /// <inheritdoc/>
     public void OnPointer(in PointerEvent pointerEvent)
     {
+        _inputSinceFrame = true;
         _extensions?.ClearPointerForwarded();
         using HandlingScope handling = Handle();
         HandlePointer(pointerEvent);
@@ -859,6 +924,7 @@ public sealed partial class WindowHost : IWindowEvents
     /// <inheritdoc/>
     public void OnScroll(in ScrollEvent scrollEvent)
     {
+        _inputSinceFrame = true;
         using HandlingScope handling = Handle();
         if (!_closed && _root is not null)
             Input.OnScroll(scrollEvent);

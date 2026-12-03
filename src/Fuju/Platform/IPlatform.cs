@@ -589,8 +589,8 @@ public interface IPlatformWindow : IDisposable
     /// The default asks for a frame at once, so the core waits frame by frame: correct, but the window wakes at every
     /// display refresh while it waits. A platform implements it with a one-shot system timer that calls
     /// <see cref="RequestFrame()"/> when it fires (a run-loop timer on macOS, <c>SetTimer</c> or a waitable timer on
-    /// Windows, a one-shot <c>timerfd</c> on the event loop on Linux, <c>setTimeout</c> on the web), so that a waiting
-    /// window asks for nothing until then.
+    /// Windows, a one-shot <c>timerfd</c> on the event loop on Linux, <c>setTimeout</c> on the web, an <c>NSTimer</c> on
+    /// iOS, a delayed runnable on Android), so that a waiting window asks for nothing until then.
     /// </remarks>
     void RequestFrameAfter(TimeSpan delay) => RequestFrame();
 
@@ -610,6 +610,25 @@ public interface IPlatformWindow : IDisposable
     /// menu about to open): a short vibration. The default does nothing, as on a desktop.
     /// </summary>
     void PerformLongPressFeedback()
+    {
+    }
+
+    /// <summary>
+    /// What the window's content needs from the display from now on: <see cref="FrameRateCategory.High"/> while the
+    /// user's input moves it or it scrolls, <see cref="FrameRateCategory.Normal"/> for ordinary animations,
+    /// <see cref="FrameRateCategory.Content"/> with <paramref name="framesPerSecond"/> while only content of a fixed rate
+    /// moves (a video), <see cref="FrameRateCategory.None"/> once nothing does. The core says it when it changes: at once
+    /// when the need rises, and when it falls only after it has stayed lower for a second, so it changes about once a
+    /// second at most.
+    /// </summary>
+    /// <param name="category">What moves.</param>
+    /// <param name="framesPerSecond">The content's frames a second for <see cref="FrameRateCategory.Content"/> (29.97, not 30); else 0.</param>
+    /// <remarks>
+    /// The default ignores it: frames come at whatever rate the system gives. A platform whose display adapts its
+    /// refresh rate passes it on (a display link's preferred frame rate range on iOS, the surface's frame rate vote on
+    /// Android), so that the display runs no faster than the content needs.
+    /// </remarks>
+    void SetFrameRateHint(FrameRateCategory category, float framesPerSecond)
     {
     }
 

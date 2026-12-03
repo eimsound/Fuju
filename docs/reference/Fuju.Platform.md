@@ -12,6 +12,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`DragEffects`](#drageffects) | What dropping does with the dragged data, as the source allows it and the target chooses it. |
 | [`DragImage`](#dragimage) | The picture that follows the pointer during a drag: a rendered node. |
 | [`FileDialogKind`](#filedialogkind) | Which file dialog to show. |
+| [`FrameRateCategory`](#frameratecategory) | What a window's content needs from the display (`IPlatformWindow.SetFrameRateHint`), from least to most: the choice of a rate the system makes on a display that adapts its refresh rate (ProMotion on iOS, Android's adaptive refresh rate), which picks the lowest rate that fits what moves. |
 | [`IClipboard`](#iclipboard) | The system clipboard, as a platform provides it through `IPlatform.Clipboard`. |
 | [`IDropEvents`](#idropevents) | A window's drop targets as the platform sees them: the core implements it and passes it to `IPlatformDragDrop.EnableDrop`. All calls arrive on the UI thread. |
 | [`INotificationEvents`](#inotificationevents) | What a notification reports to the core. Called on the UI thread. |
@@ -201,6 +202,20 @@ Which file dialog to show.
 - `Folder`: Choose one or several existing folders.
 - `Open`: Choose one or several existing files to open.
 - `Save`: Choose where to save a file, possibly over an existing one.
+
+
+## FrameRateCategory
+
+`enum FrameRateCategory`
+
+What a window's content needs from the display (`IPlatformWindow.SetFrameRateHint`), from least to most: the choice of a rate the system makes on a display that adapts its refresh rate (ProMotion on iOS, Android's adaptive refresh rate), which picks the lowest rate that fits what moves.
+
+**Fields**
+
+- `Content`: Only content of a fixed rate moves (a video): it needs that many frames a second, and no more.
+- `High`: Fast motion: what the user's finger or pointer moves, a scroll, a fling. As many frames as the display gives.
+- `None`: Nothing moves: the display may slow down as far as it goes.
+- `Normal`: Ordinary animations (a fade, a control's transition): about 60 frames a second.
 
 
 ## IClipboard
@@ -521,6 +536,7 @@ A native window and the surface inside it.
 - `void SetBackdrop(ref Backdrop backdrop)`: Changes what shows behind the content; see `WindowOptions.Backdrop`.
 - `void SetContentSize(Size size)`: Resizes the content, in logical pixels, keeping the top-left corner; the change is reported through `IWindowEvents.OnResize`. A window that is not normal is restored first.
 - `void SetCursor(CursorShape cursor)`: Sets the cursor shown while the pointer is over the window's content. The platform keeps the shape and shows it again whenever the pointer comes back, until it is set again. The default does nothing.
+- `void SetFrameRateHint(FrameRateCategory category, float framesPerSecond)`: What the window's content needs from the display from now on: `FrameRateCategory.High` while the user's input moves it or it scrolls, `FrameRateCategory.Normal` for ordinary animations, `FrameRateCategory.Content` with `framesPerSecond` while only content of a fixed rate moves (a video), `FrameRateCategory.None` once nothing does. The core says it when it changes: at once when the need rises, and when it falls only after it has stayed lower for a second, so it changes about once a second at most.
 - `void SetMaterial(ref MaterialRequest request)`: For a popup: shows this system's part of the request's backdrop behind a rounded rectangle of the surface, or takes it away (a solid backdrop), with the frame being presented; a later request replaces the earlier one. The core asks only for a material whose `IPlatformWindow.GetMaterialSupport` is not `MaterialSupport.None`, and only on a surface with alpha (a popup that is not opaque). Where the support is `MaterialSupport.None`, the platform draws nothing. The default does nothing.
 - `void SetPosition(Point position)`: Moves the content's top-left corner, in the coordinates of `IPlatformWindow.Position`.
 - `void SetSizeLimits(Size minimum, Size maximum)`: The content sizes the user may resize to, in logical pixels; zero in a direction for no limit. A window outside them is resized into them.

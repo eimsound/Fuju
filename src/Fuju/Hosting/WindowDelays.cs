@@ -88,7 +88,7 @@ internal sealed class WindowDelays : WindowDelaysHook
         }
 
         if (_sleepers.Count > 0)
-            Request(ticks);
+            Request();
     }
 
     public override void Clear()
@@ -98,9 +98,7 @@ internal sealed class WindowDelays : WindowDelaysHook
         _requested = long.MaxValue;
     }
 
-    private void Request() => Request(Now);
-
-    private void Request(long now)
+    private void Request()
     {
         long earliest = long.MaxValue;
         for (int i = 0; i < _due.Count; i++)
@@ -108,6 +106,6 @@ internal sealed class WindowDelays : WindowDelaysHook
         if (earliest == long.MaxValue || earliest >= _requested)
             return;
         _requested = earliest;
-        _host.RequestDelayedFrame(Math.Max(0, earliest - now));
+        _host.RequestFrameAt(earliest);
     }
 }

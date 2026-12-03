@@ -1,4 +1,5 @@
 using Fuju.Animation;
+using Fuju.Platform;
 
 namespace Fuju;
 
@@ -67,8 +68,12 @@ public sealed partial class TextEditorNode : ITouchScrollable
     }
 
     /// <summary>Advances the fling each frame, until it slows to a stop or reaches an end.</summary>
-    private sealed class FlingAnimator(TextEditorNode owner) : IAnimator
+    private sealed class FlingAnimator(TextEditorNode owner) : IAnimator, IFrameRateHint
     {
+        FrameRateCategory IFrameRateHint.FrameRateCategory => FrameRateCategory.High;
+
+        float IFrameRateHint.FramesPerSecond => 0;
+
         bool IAnimator.Tick(TimeSpan now, bool reduceMotion)
         {
             bool running = owner._fling.Advance(now, reduceMotion, out System.Numerics.Vector2 step);
