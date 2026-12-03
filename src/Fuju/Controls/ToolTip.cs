@@ -182,7 +182,7 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
         Rect anchor;
         if (keyboard)
         {
-            Rect bounds = Bounds(_owner);
+            Rect bounds = _owner.BoundsInWindow;
             anchor = new Rect(bounds.X - KeyboardOffset, bounds.Y - KeyboardOffset, bounds.Width + 2 * KeyboardOffset, bounds.Height + 2 * KeyboardOffset);
         }
         else
@@ -210,18 +210,6 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
                 service.Current = null;
             service.LastClosed = host.Delays.Now;
         }
-    }
-
-    private static Rect Bounds(Node node)
-    {
-        float x = 0, y = 0;
-        for (Node? n = node; n is not null; n = n.Parent)
-        {
-            x += n.Position.X;
-            y += n.Position.Y;
-        }
-
-        return new Rect(x, y, node.Size.Width, node.Size.Height);
     }
 
     /// <summary>A window's one open tooltip and when the last one closed.</summary>
