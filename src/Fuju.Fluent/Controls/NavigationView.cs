@@ -838,7 +838,7 @@ public sealed partial class NavigationViewNode : Layout
 
         float startPadding = depth == 0 ? 12 : 12 + (28 * depth);
         row.Gap(12)
-            .AlignItems(Align.Center)
+            .AlignItems(Align.Baseline) // The icon and chevron centred on the label's letters; the badge centred in the item.
             .Padding(start: startPadding, top: 0, end: 12, bottom: 0)
             .Height(NavigationViewStyles.ItemHeight);
 
@@ -893,7 +893,7 @@ public sealed partial class NavigationViewNode : Layout
             .Visible(() => IsPaneVisualExpanded);
         RowLayout row = UI.Row(UI.Icon(Glyphs.Settings).Width(16).Height(16), label)
             .Gap(12)
-            .AlignItems(Align.Center)
+            .AlignItems(Align.Baseline) // The icon centred on the label's letters.
             .Padding(start: 12, top: 0, end: 12, bottom: 0)
             .Height(NavigationViewStyles.ItemHeight);
 
@@ -1006,7 +1006,7 @@ public sealed partial class NavigationViewNode : Layout
             row.Add(UI.Icon(Glyphs.ChevronDown).Width(12).Height(12));
 
         row.Gap(8)
-            .AlignItems(Align.Center)
+            .AlignItems(Align.Baseline) // The icon and chevron centred on the label's letters; the badge centred in the item.
             .Padding(12, 0, 12, 0)
             .Height(NavigationViewStyles.ItemHeight);
 

@@ -177,7 +177,7 @@ public sealed class NavigationPane(AppState state, Func<float> paneWidth) : Comp
                         .Opacity(LabelOpacity)
                         .Visible(ShowLabels))
                 .Gap(12)
-                .AlignItems(Align.Center)
+                .AlignItems(Align.Baseline) // The icon centred on the title's letters.
                 .Padding(12, 0, 12, 0))
             .Height(36)
             .AlignItems(Align.Stretch)
