@@ -124,6 +124,13 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_window_set_title(int id, char* title, int titleLength);
 
+    /// <summary>
+    /// Makes the main window full screen (<see cref="WindowState.FullScreen"/>) or leaves full screen (any other state);
+    /// the state the window ends up in arrives through <see cref="Callbacks.State"/>.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_window_set_state(int id, int state);
+
     /// <summary>Sets the CSS cursor, by <see cref="CursorShape"/> value.</summary>
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_window_set_cursor(int id, int shape);
@@ -226,6 +233,7 @@ internal static unsafe class Browser
         public const int CloseRequested = 14;
         public const int SafeArea = 15;
         public const int Accessibility = 16;
-        public const int Count = 17;
+        public const int State = 17;
+        public const int Count = 18;
     }
 }

@@ -32,6 +32,7 @@ internal sealed unsafe class WebWindow : IPlatformWindow, IWebSurface, IWebPopup
     private CursorShape _cursor;
     private Edges _safeAreaInsets;
     private Edges _keyboardInsets;
+    private WindowState _state;
     private WebAccessibility? _accessibility;
 
     public WebWindow(WebPlatform platform, int id, in WindowOptions options, IWindowEvents events, bool isMain)
@@ -155,6 +156,22 @@ internal sealed unsafe class WebWindow : IPlatformWindow, IWebSurface, IWebPopup
             return null;
         _accessibility = new WebAccessibility(this, tree);
         return _accessibility;
+    }
+
+    /// <inheritdoc />
+    /// <remarks><see cref="WindowState.FullScreen"/> while the host element is the page's full-screen element; otherwise normal.</remarks>
+    public WindowState State => _state;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Full screen is the host element's, through the page's Fullscreen API, which allows it only after a click or a key
+    /// press; any other state leaves full screen, and only the main window has one. The state the window ends up in
+    /// is reported in every case, so a refused request puts the core's state back.
+    /// </remarks>
+    public void SetState(WindowState state)
+    {
+        if (!_closed)
+            Browser.fuju_web_window_set_state(Id, (int)state);
     }
 
     /// <inheritdoc />
@@ -421,6 +438,15 @@ internal sealed unsafe class WebWindow : IPlatformWindow, IWebSurface, IWebPopup
     {
         if (!_closed)
             _events.OnCloseRequested();
+    }
+
+    /// <summary>The page reported the window's state: after a request, or when the user left full screen.</summary>
+    internal void DeliverState(WindowState state)
+    {
+        if (_closed)
+            return;
+        _state = state;
+        _events.OnStateChanged(state);
     }
 
     internal void DeliverSafeArea(Edges safeArea, Edges keyboard)

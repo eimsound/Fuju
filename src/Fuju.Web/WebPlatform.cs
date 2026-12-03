@@ -689,6 +689,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         callbacks[Browser.Callbacks.CloseRequested] = (delegate* unmanaged<int, void>)&OnCloseRequested;
         callbacks[Browser.Callbacks.SafeArea] = (delegate* unmanaged<int, double, double, double, double, double, double, double, double, void>)&OnSafeArea;
         callbacks[Browser.Callbacks.Accessibility] = (delegate* unmanaged<int, int, int, int, int, void>)&OnAccessibility;
+        callbacks[Browser.Callbacks.State] = (delegate* unmanaged<int, int, void>)&OnState;
         _page = Browser.fuju_web_init(callbacks, Browser.Callbacks.Count, _scratch, _scratchChars);
         _clipboard = new WebClipboard(this);
         if (_appearanceChanged is not null)
@@ -921,6 +922,19 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
             Window(id)?.DeliverSafeArea(
                 new Edges((float)sLeft, (float)sTop, (float)sRight, (float)sBottom),
                 new Edges((float)kLeft, (float)kTop, (float)kRight, (float)kBottom));
+        }
+        catch (Exception e)
+        {
+            ReportCallbackError(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnState(int id, int state)
+    {
+        try
+        {
+            Window(id)?.DeliverState((WindowState)state);
         }
         catch (Exception e)
         {

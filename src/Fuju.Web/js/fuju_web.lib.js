@@ -60,7 +60,7 @@ addToLibrary({
     // Callback slots; the order matches Browser.Callbacks in C#.
     FRAME: 0, RESIZE: 1, POINTER: 2, WHEEL: 3, KEY: 4, TEXT: 5, FOCUS: 6, CLIPBOARD: 7, POSTED: 8,
     CONTEXT: 9, SCRATCH: 10, APPEARANCE: 11, FETCH: 12, IMAGE: 13, CLOSE_REQUESTED: 14,
-    SAFE_AREA: 15, ACCESSIBILITY: 16,
+    SAFE_AREA: 15, ACCESSIBILITY: 16, STATE: 17,
 
     call(slot, ...args) {
       return FujuWeb.callbacks[slot](...args);
@@ -270,6 +270,35 @@ addToLibrary({
       if (FujuWeb.host) return FujuWeb.host;
       FujuWeb.host = document.getElementById('fuju') || document.querySelector('[data-fuju]') || document.body;
       return FujuWeb.host;
+    },
+
+    // The main window is full screen while the host element is the page's full-screen element.
+    isFullScreen() {
+      return (document.fullscreenElement || document.webkitFullscreenElement || null) === FujuWeb.hostElement();
+    },
+
+    // Where secondary windows and popups go: the body, or the host element while it is full screen, since only
+    // the full-screen element's subtree is shown then.
+    layer() {
+      return FujuWeb.isFullScreen() ? FujuWeb.hostElement() : document.body;
+    },
+
+    // Reports a window's state (WindowState: 0 normal, 3 full screen) as it is, also after a request that changed
+    // nothing (refused, or a state a page cannot have), so that the core does not keep the state it asked for.
+    reportState(w) {
+      if (!w || w.closed) return;
+      const state = w.main && FujuWeb.isFullScreen() ? 3 : 0;
+      FujuWeb.deliver(() => FujuWeb.call(FujuWeb.STATE, w.id, state));
+    },
+
+    onFullScreenChange() {
+      const layer = FujuWeb.layer();
+      for (const w of FujuWeb.windows.values()) {
+        if (!w.main && w.element.parentNode !== layer) layer.appendChild(w.element);
+      }
+      for (const w of FujuWeb.windows.values()) {
+        if (w.main) FujuWeb.reportState(w);
+      }
     },
 
     modifiers(e) {
@@ -811,6 +840,9 @@ addToLibrary({
       window.visualViewport.addEventListener('scroll', () => FujuWeb.pushAllInsets());
     }
     window.addEventListener('pointerdown', (e) => FujuWeb.handleGlobalPointerDown(e), true);
+    for (const name of ['fullscreenchange', 'webkitfullscreenchange', 'fullscreenerror', 'webkitfullscreenerror']) {
+      document.addEventListener(name, () => FujuWeb.onFullScreenChange());
+    }
     window.addEventListener('blur', () => { for (const w of FujuWeb.windows.values()) FujuWeb.setFocus(w, false); });
     window.addEventListener('focus', () => {
       for (const w of FujuWeb.windows.values()) {
@@ -867,10 +899,10 @@ addToLibrary({
         'width:' + width + 'px;height:' + height + 'px;max-width:100vw;max-height:100vh;' +
         'box-shadow:0 8px 32px rgba(0,0,0,.35);z-index:' + (1000 + id) + ';';
       element.setAttribute('aria-label', FujuWeb.text(title, titleLength));
-      document.body.appendChild(element);
+      FujuWeb.layer().appendChild(element);
     }
     const w = {
-      id, element, canvas: null, closed: false, isPopup: false, cursor: 0, frameRequested: false, frameHandle: 0, delayTimer: 0, metrics: null,
+      id, element, canvas: null, closed: false, isPopup: false, main, cursor: 0, frameRequested: false, frameHandle: 0, delayTimer: 0, metrics: null,
       focused: false, composing: false, discardComposition: false, compositionJustEnded: false,
       lastComposition: null, lastSelection: 0, lastSelectionLength: 0, lastDeleteKeyAt: 0,
       textInput: { active: false, purpose: 0 }, lastInsets: null, a11yRoot: null,
@@ -972,7 +1004,7 @@ addToLibrary({
     element.setAttribute('data-fuju-popup-id', String(id));
     element.style.cssText = 'position:fixed;left:' + left + 'px;top:' + top + 'px;width:' + width + 'px;height:' + height + 'px;' +
       'overflow:hidden;visibility:hidden;z-index:' + (2000 + zIndex) + ';';
-    document.body.appendChild(element);
+    FujuWeb.layer().appendChild(element);
     const w = {
       id, ownerId, element, canvas: null, closed: false, isPopup: true, cursor: 0,
       frameRequested: false, frameHandle: 0, delayTimer: 0, metrics: null,
@@ -1146,6 +1178,35 @@ addToLibrary({
     if (w.element.classList.contains('fuju-main-window')) document.title = text;
     else w.element.setAttribute('aria-label', text);
   },
+
+  // Makes the main window full screen (WindowState 3), or leaves full screen for any other state. The browser
+  // allows full screen only after a click or a key press, and not at all on an iPhone; the state the window ends up
+  // in is reported through the STATE callback either way. Other windows are never full screen.
+  fuju_web_window_set_state__deps: ['$FujuWeb'],
+  fuju_web_window_set_state: (id, state) => FujuWeb.guard(() => {
+    const w = FujuWeb.windows.get(id);
+    if (!w || w.closed) return;
+    const host = FujuWeb.hostElement();
+    const full = FujuWeb.isFullScreen();
+    let change = null;
+    if (w.main && state === 3 && !full) {
+      change = host.requestFullscreen ? () => host.requestFullscreen()
+        : host.webkitRequestFullscreen ? () => host.webkitRequestFullscreen() : null;
+    } else if (w.main && state !== 3 && full) {
+      change = document.exitFullscreen ? () => document.exitFullscreen()
+        : document.webkitExitFullscreen ? () => document.webkitExitFullscreen() : null;
+    }
+    if (!change) {
+      FujuWeb.reportState(w);
+      return;
+    }
+    try {
+      const done = change();
+      if (done && done.catch) done.catch(() => FujuWeb.reportState(w));
+    } catch {
+      FujuWeb.reportState(w);
+    }
+  }),
 
   fuju_web_window_set_cursor__deps: ['$FujuWeb'],
   fuju_web_window_set_cursor: (id, shape) => {
