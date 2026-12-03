@@ -157,13 +157,13 @@ public class MenuPresenter
                 RadioMenuFlyoutItemEntry radio => UI.Icon(Glyphs.Dot).Width(12).Height(12).Opacity(() => radio.IsSelected() ? 1 : 0),
                 _ => UI.Spacer().Width(12).Height(12),
             };
-            row.Add(UI.Stack(mark).Padding(end: CheckGap).AlignSelf(Align.Center));
+            row.Add(UI.Stack(mark).Padding(end: CheckGap));
         }
 
         if (iconColumn)
         {
             Node icon = entry.Icon is { } path ? UI.Icon(path) : UI.Spacer().Width(16).Height(16);
-            row.Add(UI.Stack(icon).Padding(end: IconGap).AlignSelf(Align.Center));
+            row.Add(UI.Stack(icon).Padding(end: IconGap));
         }
 
         row.Add(UI.Text(entry.Text).FontSize(TextSize).Grow());
@@ -171,17 +171,18 @@ public class MenuPresenter
         {
             TextNode accel = UI.Text(accelerator).FontSize(AcceleratorSize).Style(SecondaryStyle);
             accel.InteractionStateFrom(row);
-            row.Add(UI.Stack(accel).Padding(start: TrailingGap).AlignSelf(Align.Center));
+            row.Add(UI.Stack(accel).Padding(start: TrailingGap));
         }
 
         if (entry is MenuFlyoutSubItemEntry)
         {
             IconNode arrow = UI.Icon(Glyphs.ChevronEnd).Width(12).Height(12).Style(SecondaryStyle);
             arrow.InteractionStateFrom(row);
-            row.Add(UI.Stack(arrow).Padding(start: TrailingGap).AlignSelf(Align.Center));
+            row.Add(UI.Stack(arrow).Padding(start: TrailingGap));
         }
 
-        row.AlignItems(Align.Center).Padding(ItemPadding).Style(ItemStyle).MinHeight(ItemMinHeight);
+        // The marks, icon and arrow centred on the label's letters, the accelerator on its baseline, the whole centred in the item.
+        row.AlignItems(Align.Baseline).Padding(ItemPadding).Style(ItemStyle).MinHeight(ItemMinHeight);
         return new MenuFlyoutItemNodes(row, UI.Stack(row).Padding(ItemMargin).AlignItems(Align.Stretch));
     }
 
