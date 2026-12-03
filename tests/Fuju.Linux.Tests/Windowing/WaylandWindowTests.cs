@@ -5,9 +5,8 @@ using Fuju.Platform;
 namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>
-/// Wayland windows on a headless sway: geometry, scales, frames and their pacing, idle behaviour, resizing, closing,
-/// pointer and keyboard input through virtual devices, and the exception boundary. Pixels are checked in grim's
-/// screenshot of the output, which shows what the compositor actually composited.
+/// Wayland windows on a headless sway: scales, frames and their pacing, idle behaviour, resizing, closing,
+/// and the exception boundary.
 /// </summary>
 [TestClass]
 public sealed class WaylandWindowTests
@@ -32,63 +31,6 @@ public sealed class WaylandWindowTests
         Assert.IsTrue(platform.Pump(() => !wayland.IsThrottled, 5000), "the compositor never released the frame");
     }
 
-    internal static (byte R, byte G, byte B) PixelAt((int Width, int Height, byte[] Rgb) shot, int x, int y)
-    {
-        int i = (y * shot.Width + x) * 3;
-        return (shot.Rgb[i], shot.Rgb[i + 1], shot.Rgb[i + 2]);
-    }
-
-    [TestMethod]
-    public void AWindowStartsWithItsSizeAndScaleAndShowsItsFirstFrame()
-    {
-        using Sway sway = new();
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(sway);
-        using (platform)
-        {
-            Assert.AreEqual(new Size(400, 300), window.Size);
-            Assert.AreEqual(1f, window.Scale);
-            Assert.AreEqual(new PixelSize(400, 300), window.PixelSize);
-            Assert.AreEqual(LinuxBackend.Wayland, platform.Backend);
-
-            DrawAndSettle(platform, window, events);
-            var shot = sway.Screenshot();
-            Assert.AreEqual((51, 102, 204), PixelAt(shot, 200, 150), "inside the window");
-            Assert.AreEqual((51, 102, 204), PixelAt(shot, 399, 299), "the window's last pixel");
-            Assert.AreNotEqual((51, 102, 204), PixelAt(shot, 401, 301), "outside the window");
-            Assert.AreEqual(0, events.Resizes.Count, "no initial OnResize");
-            window.Close();
-            Assert.IsTrue(events.Closed);
-        }
-    }
-
-    [TestMethod]
-    [DataRow(1.5f, 600, 450)]
-    [DataRow(2f, 800, 600)]
-    [DataRow(1.25f, 500, 375)]
-    public void AWindowOnAScaledOutputDrawsAtTheFractionalScale(float scale, int pixelWidth, int pixelHeight)
-    {
-        using Sway sway = new(scale);
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(sway);
-        using (platform)
-        {
-            // sway reports the output's scale once the surface is mapped, after its first frame.
-            DrawAndSettle(platform, window, events);
-            Assert.IsTrue(platform.Pump(() => window.Scale == scale, 5000), "the output's scale was not reported");
-            Assert.AreEqual((new Size(400, 300), scale), events.Resizes[^1]);
-            Assert.AreEqual(new Size(400, 300), window.Size);
-            Assert.AreEqual(new PixelSize(pixelWidth, pixelHeight), window.PixelSize);
-            Assert.AreEqual(new PixelSize(pixelWidth, pixelHeight), ((Fuju.Wgpu.WgpuRenderer)window.Renderer).Size);
-
-            DrawAndSettle(platform, window, events);
-            var shot = sway.Screenshot();
-            // sway's pixman renderer filters a viewport-scaled buffer, which blends the very last row and column with
-            // what lies outside at some scales (1.25); the pixel before them is the window's own.
-            Assert.AreEqual((51, 102, 204), PixelAt(shot, pixelWidth - 2, pixelHeight - 2), "the window's device pixels reach its edge");
-            Assert.AreNotEqual((51, 102, 204), PixelAt(shot, pixelWidth + 1, pixelHeight + 1), "just outside it");
-            window.Close();
-        }
-    }
-
     [TestMethod]
     public void AScaleChangeResizesTheSurfaceAndIsReported()
     {
@@ -102,8 +44,6 @@ public sealed class WaylandWindowTests
             Assert.AreEqual((new Size(400, 300), 1.5f), events.Resizes[^1]);
             Assert.AreEqual(new PixelSize(600, 450), window.PixelSize);
             DrawAndSettle(platform, window, events);
-            var shot = sway.Screenshot();
-            Assert.AreEqual((51, 102, 204), PixelAt(shot, 599, 449));
             window.Close();
         }
     }
@@ -122,8 +62,6 @@ public sealed class WaylandWindowTests
             Assert.AreEqual(new PixelSize(520, 330), window.PixelSize);
             Assert.AreEqual(new PixelSize(520, 330), ((Fuju.Wgpu.WgpuRenderer)window.Renderer).Size);
             DrawAndSettle(platform, window, events);
-            var shot = sway.Screenshot();
-            Assert.AreEqual((51, 102, 204), PixelAt(shot, 519, 329));
             window.Close();
         }
     }

@@ -11,7 +11,6 @@ internal sealed class InputRecorder : IWindowEvents
     public readonly List<string> Text = [];
     public readonly List<ScrollEvent> Scrolls = [];
     public readonly List<PointerEvent> Pointers = [];
-    public readonly List<bool> Focus = [];
 
     /// <summary>Everything in order: keys, text and composition callbacks, focus changes.</summary>
     public readonly List<string> Log = [];
@@ -69,11 +68,7 @@ internal sealed class InputRecorder : IWindowEvents
 
     public void OnScroll(in ScrollEvent scrollEvent) => Scrolls.Add(scrollEvent);
 
-    public void OnFocusChanged(bool focused)
-    {
-        Focus.Add(focused);
-        Log.Add(focused ? "focus" : "blur");
-    }
+    public void OnFocusChanged(bool focused) => Log.Add(focused ? "focus" : "blur");
 }
 
 /// <summary>

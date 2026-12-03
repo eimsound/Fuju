@@ -9,8 +9,6 @@ namespace Fuju.Apple.Tests.Support;
 internal static unsafe class NativeEvents
 {
     // NSEventType values.
-    public const nuint LeftMouseDown = 1;
-    public const nuint LeftMouseUp = 2;
     public const nuint MouseMoved = 5;
     public const nuint MouseExited = 9;
 

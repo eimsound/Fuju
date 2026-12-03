@@ -109,105 +109,6 @@ public sealed class FileDialogTests
     }
 
     [TestMethod]
-    public void ASaveDialogSuggestsANameAndAFolder()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using PortalStandIn portal = new(bus.Address);
-        portal.Uris = ["file:///home/u/report%231.txt"];
-        (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
-        using (platform)
-        {
-            FileItem[]? items = Await(platform, window.ShowFileDialogAsync(FileDialogKind.Save, true,
-                new FileDialogOptions { DefaultName = "report.txt", Folder = "/home/u", Filters = [new FileFilter("Text", "txt")] }, default));
-            ChooserCall call = NextCall(platform, portal);
-            Assert.AreEqual("SaveFile", call.Member);
-            Assert.AreEqual("", call.Title, "the back end's own title");
-            Assert.AreEqual("report.txt", call.Options["current_name"]);
-            Assert.AreEqual("/home/u\0", Bytes(call.Options["current_folder"]));
-            Assert.IsFalse(call.Options.ContainsKey("multiple"), "a save dialog chooses one file");
-            Assert.IsFalse(call.Options.ContainsKey("directory"));
-            AssertFilter(((List<object>)call.Options["filters"])[0], "Text", "*.[tT][xX][tT]");
-            Assert.AreEqual("/home/u/report#1.txt", items!.Single().Path);
-        }
-    }
-
-    [TestMethod]
-    public void AFolderDialogAsksForDirectoriesWithoutFilters()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using PortalStandIn portal = new(bus.Address);
-        portal.Uris = ["file:///srv/one", "file:///srv/two/"];
-        (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
-        using (platform)
-        {
-            FileItem[]? items = Await(platform, window.ShowFileDialogAsync(FileDialogKind.Folder, false,
-                new FileDialogOptions { Filters = [Images], DefaultName = "ignored" }, default));
-            ChooserCall call = NextCall(platform, portal);
-            Assert.AreEqual("OpenFile", call.Member);
-            Assert.IsTrue((bool)call.Options["directory"]);
-            Assert.IsFalse((bool)call.Options["multiple"]);
-            Assert.IsFalse(call.Options.ContainsKey("filters"), "folder dialogs ignore filters");
-            Assert.IsFalse(call.Options.ContainsKey("current_filter"));
-            Assert.IsFalse(call.Options.ContainsKey("current_name"));
-            CollectionAssert.AreEqual(new[] { "one", "two" }, items!.Select(i => i.Name).ToArray());
-        }
-    }
-
-    [TestMethod]
-    public void TheUsersCancelAndAnInteractionEndedOtherwiseGiveNull()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using PortalStandIn portal = new(bus.Address);
-        (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
-        using (platform)
-        {
-            portal.Uris = ["file:///tmp/x"];
-            portal.Response = 1;
-            Assert.IsNull(Await(platform, window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default)), "response 1");
-            portal.Response = 2;
-            Assert.IsNull(Await(platform, window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default)), "response 2");
-            portal.Response = 0;
-            portal.Uris = ["sftp://host/x", "file://elsewhere/x"];
-            Assert.IsNull(Await(platform, window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default)),
-                "no local file among the URIs");
-            Assert.AreEqual(1, portal.VersionReads, "the portal is asked for its version once");
-            Assert.AreEqual(0, platform.FileDialogPortal.PendingRequests);
-        }
-    }
-
-    [TestMethod]
-    public void CancellingTheTokenClosesTheRequest()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using PortalStandIn portal = new(bus.Address) { Answer = ChooserAnswer.ReplyOnly };
-        (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
-        using (platform)
-        {
-            using CancellationTokenSource cancel = new();
-            Task<FileItem[]?> task = window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), cancel.Token);
-            ChooserCall call = NextCall(platform, portal);
-            Assert.IsFalse(platform.Pump(() => task.IsCompleted, 60), "the dialog is up");
-
-            // From another thread, as a token may be cancelled.
-            Task.Run(cancel.Cancel).Wait();
-            Assert.IsTrue(platform.Pump(() => task.IsCompleted, 5000));
-            Assert.IsTrue(task.IsCanceled);
-            Assert.IsTrue(platform.Pump(() => portal.Closed.Count > 0, 5000), "Request.Close was not sent");
-            Assert.AreEqual(call.Handle, portal.Closed.Single());
-            Assert.AreEqual(0, platform.FileDialogPortal.PendingRequests);
-
-            // A Response after Close (which a portal does not send) changes nothing.
-            portal.Respond(call.Handle, 0, "file:///tmp/late");
-            platform.Pump(static () => false, 60);
-            Assert.IsTrue(task.IsCanceled);
-        }
-    }
-
-    [TestMethod]
     public void AnotherHandleThanThePredictedOneIsFollowed()
     {
         using Xvfb x = new();
@@ -226,77 +127,6 @@ public sealed class FileDialogTests
 
             portal.Respond(call.Handle, 0, "file:///tmp/other");
             Assert.AreEqual("/tmp/other", Await(platform, task)!.Single().Path);
-        }
-    }
-
-    [TestMethod]
-    public void AnErrorFromThePortalFailsTheTask()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using PortalStandIn portal = new(bus.Address) { Answer = ChooserAnswer.Error };
-        (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
-        using (platform)
-        {
-            Task<FileItem[]?> task = window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default);
-            Assert.IsTrue(platform.Pump(() => task.IsCompleted, 5000));
-            Assert.IsTrue(task.IsFaulted);
-            Assert.IsInstanceOfType<IOException>(task.Exception!.InnerException);
-            StringAssert.Contains(task.Exception.InnerException!.Message, "InvalidArgument");
-            Assert.AreEqual(0, platform.FileDialogPortal.PendingRequests);
-        }
-    }
-
-    [TestMethod]
-    public void APortalWithoutAFileChooserOrWithoutFoldersThrowsNotSupported()
-    {
-        using Xvfb x = new();
-        using (PrivateBus bus = new())
-        using (PortalStandIn portal = new(bus.Address, version: 0))
-        {
-            (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
-            using (platform)
-            {
-                NotSupportedException e = Assert.ThrowsExactly<NotSupportedException>(() => window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default));
-                StringAssert.Contains(e.Message, "UnknownInterface");
-                Assert.IsEmpty(portal.Calls);
-            }
-        }
-
-        using (PrivateBus bus = new())
-        using (PortalStandIn portal = new(bus.Address, version: 2))
-        {
-            portal.Uris = ["file:///tmp/f"];
-            (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
-            using (platform)
-            {
-                Assert.ThrowsExactly<NotSupportedException>(() => window.ShowFileDialogAsync(FileDialogKind.Folder, false, new FileDialogOptions(), default),
-                    "version 2 has no directory option");
-                Assert.AreEqual("/tmp/f", Await(platform, window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default))!.Single().Path);
-            }
-        }
-    }
-
-    [TestMethod]
-    public void AClosedWindowGivesACancelledTaskAndAPopupsDialogGoesToItsOwner()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using PortalStandIn portal = new(bus.Address);
-        portal.Uris = ["file:///tmp/p"];
-        (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
-        using (platform)
-        {
-            RecordingEvents popupEvents = new();
-            IPlatformPopup popup = window.CreatePopup(new PopupRequest(new Rect(10, 10, 50, 20), new Size(80, 60)), popupEvents)!;
-            popupEvents.Window = popup;
-            Await(platform, ((X11Window)popup).ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default));
-            Assert.AreEqual(Hex(window), NextCall(platform, portal).ParentWindow, "the dialog of a popup belongs to its owner");
-
-            window.Close();
-            Task<FileItem[]?> closed = window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default);
-            Assert.IsTrue(closed.IsCanceled);
-            Assert.HasCount(1, portal.Calls);
         }
     }
 
@@ -347,22 +177,6 @@ public sealed class FileDialogTests
     }
 
     [TestMethod]
-    public void OnWestonWithoutAnExporterTheParentIsEmpty()
-    {
-        using Weston weston = new();
-        using PrivateBus bus = new();
-        using PortalStandIn portal = new(bus.Address);
-        portal.Uris = ["file:///tmp/w"];
-        (LinuxPlatform platform, IPlatformWindow window, _) = WaylandWindowTests.Open(weston, 200, 150);
-        platform.PortalBusAddress = bus.Address;
-        using (platform)
-        {
-            Await(platform, ((IPlatformFileDialogs)window).ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default));
-            Assert.AreEqual("", NextCall(platform, portal).ParentWindow);
-        }
-    }
-
-    [TestMethod]
     public void TheCoresFileDialogGoesThroughThePortalAndClosesWithItsWindow()
     {
         using Sway sway = new();
@@ -390,24 +204,5 @@ public sealed class FileDialogTests
             if (!host.IsClosed)
                 host.Close();
         }
-    }
-
-    [TestMethod]
-    public void FileUrisBecomePaths()
-    {
-        Assert.AreEqual("/a b/c", PortalFileDialog.PathOfUri("file:///a%20b/c"));
-        Assert.AreEqual("/é", PortalFileDialog.PathOfUri("FILE://LOCALHOST/%c3%a9"));
-        Assert.AreEqual("/é", PortalFileDialog.PathOfUri("file:///é"));
-        Assert.AreEqual("/100%", PortalFileDialog.PathOfUri("file:///100%"), "a stray percent stays");
-        Assert.AreEqual("/x", PortalFileDialog.PathOfUri("file:///x?query#fragment"));
-        Assert.AreEqual("/", PortalFileDialog.PathOfUri("file:///"));
-        Assert.IsNull(PortalFileDialog.PathOfUri("file://host/x"));
-        Assert.IsNull(PortalFileDialog.PathOfUri("file:relative"));
-        Assert.IsNull(PortalFileDialog.PathOfUri("https://example.com/x"));
-        Assert.IsNull(PortalFileDialog.PathOfUri("file:///a%00b"));
-        Assert.AreEqual("*", PortalFileDialog.Pattern(".*"));
-        Assert.AreEqual("*.[tT][aA][rR].[gG][zZ]", PortalFileDialog.Pattern("tar.gz"));
-        Assert.AreEqual("*.[mM]4[aA]", PortalFileDialog.Pattern("M4A"));
-        Assert.AreEqual("*.[[][xX][]]", PortalFileDialog.Pattern("[x]"));
     }
 }

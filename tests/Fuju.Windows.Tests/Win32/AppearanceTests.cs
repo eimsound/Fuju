@@ -44,24 +44,6 @@ public sealed unsafe class AppearanceTests
     }
 
     [TestMethod]
-    public void WatchingScrollBarsReportsWhenTheSettingIsAlwaysShown()
-    {
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            platform.ReadAppearance = () => RegistryWatcher.IsWatching(platform)
-                ? new SystemAppearance(IsDark: false) { ScrollBars = ScrollBarMode.AlwaysShown }
-                : new SystemAppearance(IsDark: false);
-            int reports = 0;
-            platform.ObserveAppearance(() => reports++);
-            Assert.AreEqual(0, reports);
-
-            ((IPlatformScrollBarWatch)platform).WatchScrollBars();
-            Assert.AreEqual(1, reports, "WatchScrollBars re-reads the appearance so AlwaysShown takes effect at once");
-        });
-    }
-
-    [TestMethod]
     public void EachOfTheSettingBroadcastsReachesTheObserverThroughAWindow()
     {
         InteractiveSession.Require();

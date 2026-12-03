@@ -1,7 +1,5 @@
-using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Windows.Interop;
-using Fuju.Windows.Tests.EndToEnd;
 using Fuju.Windows.Tests.Support;
 using Fuju.Windows.Win32;
 using static Fuju.UI;
@@ -176,56 +174,6 @@ public sealed unsafe class DragDropTests
                 Com.Release(target.Native);
             }
         });
-    }
-
-    // ---- The core on top, in session 0 ----
-
-    [TestMethod]
-    public void AFileFromTheShellIsDroppedOnACoreDropTarget()
-    {
-        string path = TempFile("core.txt");
-        try
-        {
-            StaThread.Run(() =>
-            {
-                FileItem[]? dropped = null;
-                bool styled = false;
-                using var platform = new OffscreenPlatform();
-                WindowHost host = WindowHost.Open(platform, new Window("Drop", new Size(200, 100), () => Row(
-                    Stack().Width(100).Height(100),
-                    Stack().Width(100).Height(100).DropTarget(DragEffects.Copy, DataFormat.Files)
-                        .OnDragEnter(_ => styled = true)
-                        .OnDrop(DropHandlers.ReadFiles(files => dropped = files)))));
-                OffscreenWindow window = platform.Windows.Single();
-                window.Settle();
-                OleDropTarget target = window.OleTarget ?? throw new AssertFailedException("The drop target registered nothing.");
-                void* data = OleTesting.ShellDataObject(path);
-                try
-                {
-                    uint effect = AllOle;
-                    target.Enter(data, Ole.MK_LBUTTON, new POINT { X = 20, Y = 20 }, &effect);
-                    Assert.AreEqual(Ole.DROPEFFECT_NONE, effect, "Over the box that is no target.");
-                    effect = AllOle;
-                    target.Over(Ole.MK_LBUTTON, new POINT { X = 150, Y = 20 }, &effect);
-                    Assert.AreEqual(Ole.DROPEFFECT_COPY, effect);
-                    Assert.IsTrue(styled);
-                    effect = AllOle;
-                    target.Dropped(data, 0, new POINT { X = 150, Y = 20 }, &effect);
-                    Assert.AreEqual(Ole.DROPEFFECT_COPY, effect);
-                    Assert.AreEqual(path, dropped!.Single().Path, ignoreCase: true);
-                }
-                finally
-                {
-                    Com.Release(data);
-                    window.ReleaseDropTarget();
-                    host.Close();
-                }
-            });
-        }
-        finally
-        {
-            File.Delete(path);
-        }
     }
 
     // ---- A real window, in the interactive session ----

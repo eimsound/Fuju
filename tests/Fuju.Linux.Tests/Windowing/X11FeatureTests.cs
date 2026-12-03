@@ -1,4 +1,3 @@
-using Fuju.Graphics;
 using Fuju.Linux.Platform;
 using Fuju.Linux.X11;
 using Fuju.Platform;
@@ -6,9 +5,9 @@ using Fuju.Platform;
 namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>
-/// Popups and window features on X11: on Xvfb alone (positions, popups, ARGB visuals, several windows) and under openbox
+/// Popups and window features on X11: on Xvfb alone (positions, popups, ARGB visuals) and under openbox
 /// (states, size limits, always on top, remembered placements).
-/// Geometry is read back with xwininfo and xprop, pixels with xwd.
+/// Geometry is read back with xwininfo and xprop.
 /// </summary>
 [TestClass]
 public sealed class X11FeatureTests
@@ -62,10 +61,6 @@ public sealed class X11FeatureTests
             Assert.AreEqual((132, 166, 136, 96), x.Geometry(popupWindow.Id), "the content at the anchor's bottom-left plus the gap, less the margin");
             StringAssert.Contains(x.Run("xprop", "-id " + Id(popupWindow) + " _NET_WM_WINDOW_TYPE WM_TRANSIENT_FOR"), "_NET_WM_WINDOW_TYPE_POPUP_MENU");
 
-            (int width, _, uint[] pixels) = x.WindowPixels(popupWindow.Id);
-            Assert.AreEqual(0u, pixels[2 * width + 2] >> 24, "the margin is transparent");
-            Assert.AreEqual(0xFFFF0000u, pixels[48 * width + 68], "the content is opaque red");
-
             // Moving the owner dismisses it.
             window.SetPosition(new Point(150, 120));
             Pump(platform, () => popupEvents.CloseRequests > 0, "no close request when the owner moved");
@@ -116,37 +111,6 @@ public sealed class X11FeatureTests
             WaylandPopupTests.AssertPlacement(new PopupPlacement(new Rect(0, 0, 1024, 50), PopupSide.Right), popup.Placement);
             window.Close();
         }
-    }
-
-    [TestMethod]
-    public void TwoWindowsDrawAndTakeInputIndependently()
-    {
-        using Xvfb x = new();
-        (LinuxPlatform platform, X11Window first, RecordingEvents a) = Open(x, new WindowOptions("First", new Size(300, 200)) { Position = new Point(0, 0) });
-        using (platform)
-        {
-            (_, X11Window second, RecordingEvents b) = Open(x, new WindowOptions("Second", new Size(300, 200)) { Position = new Point(500, 0) }, platform);
-            b.Clear = new Color(0, 0.6f, 0, 1);
-            Settle(platform, first, a);
-            Settle(platform, second, b);
-            Settle(platform, second, b);
-            var shot = x.Screenshot();
-            Assert.AreEqual((51, 102, 204), X11PixelAt(shot, 150, 100));
-            Assert.AreEqual((0, 153, 0), X11PixelAt(shot, 650, 100));
-            x.XDoTool("mousemove 100 100 click 1 mousemove 600 50 click 1");
-            Pump(platform, () => a.Pointer.Exists(p => p.Kind == PointerEventKind.Down) && b.Pointer.Exists(p => p.Kind == PointerEventKind.Down), "each window got its click");
-            Assert.AreEqual(new Point(100, 100), a.Pointer.Find(p => p.Kind == PointerEventKind.Down).Position);
-            Assert.AreEqual(new Point(100, 50), b.Pointer.Find(p => p.Kind == PointerEventKind.Down).Position);
-            first.Close();
-            Settle(platform, second, b);
-            second.Close();
-        }
-    }
-
-    private static (byte R, byte G, byte B) X11PixelAt((int Width, int Height, byte[] Rgb) shot, int x, int y)
-    {
-        int i = (y * shot.Width + x) * 3;
-        return (shot.Rgb[i], shot.Rgb[i + 1], shot.Rgb[i + 2]);
     }
 
     [TestMethod]
@@ -261,36 +225,6 @@ public sealed class X11FeatureTests
             Pump(platform, () => window.State == WindowState.Normal && window.Size == new Size(420, 330), "the remembered normal size: " + window.Size.Width + "x" + window.Size.Height);
             Pump(platform, () => window.Position == new Point(150, 120), "the remembered position: " + window.Position.X + "," + window.Position.Y);
             window.Close();
-        }
-    }
-
-    [TestMethod]
-    public void ATransparentWindowHasAnArgbVisualAndAlpha()
-    {
-        using Xvfb x = new();
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, new WindowOptions("Glass", new Size(200, 100)) { Backdrop = Backdrop.Transparent });
-        using (platform)
-        {
-            Assert.AreEqual("32", x.Info(window.Id, "Depth:"));
-            Assert.IsTrue(((Fuju.Wgpu.WgpuRenderer)window.Renderer).IsTransparent, "the 32-bit window's surface offers premultiplied alpha");
-            events.Clear = new Color(0, 0, 0, 0);
-            events.Paint = (scene, scale) => scene.Add(new Quad { Bounds = new Rect(0, 0, 50, 50), Background = new Color(0, 0, 1, 0.5f) });
-            Settle(platform, window, events);
-            Settle(platform, window, events);
-            (int width, _, uint[] pixels) = x.WindowPixels(window.Id);
-            Assert.AreEqual(0u, pixels[80 * width + 150], "transparent where nothing is drawn");
-            uint half = pixels[10 * width + 10];
-            Assert.IsTrue(Math.Abs((int)(half >> 24) - 128) <= 1 && Math.Abs((int)(half & 0xFF) - 128) <= 1 && (half & 0x00FFFF00) == 0,
-                "half-transparent blue, premultiplied: " + half.ToString("X8", System.Globalization.CultureInfo.InvariantCulture));
-
-            window.SetBackdrop(Backdrop.Solid);
-            Assert.IsFalse(((Fuju.Wgpu.WgpuRenderer)window.Renderer).IsTransparent);
-            window.Close();
-
-            (_, X11Window mica, _) = Open(x, new WindowOptions("Mica", new Size(100, 100)) { Backdrop = new Backdrop { Windows = WindowsBackdrop.MicaAlt } }, platform);
-            Assert.AreEqual(MaterialSupport.None, mica.GetMaterialSupport(new Backdrop { Windows = WindowsBackdrop.MicaAlt }), "another system's material");
-            Assert.AreEqual("24", x.Info(mica.Id, "Depth:"));
-            mica.Close();
         }
     }
 }

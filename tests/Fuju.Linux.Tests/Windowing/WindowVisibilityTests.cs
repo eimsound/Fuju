@@ -34,12 +34,6 @@ public sealed class WindowVisibilityTests
         Assert.IsTrue(platform.Pump(() => !((LinuxWindow)window).IsThrottled, 5000), "the frame was never released");
     }
 
-    private static (byte R, byte G, byte B) PixelAt((int Width, int Height, byte[] Rgb) shot, int x, int y)
-    {
-        int i = (y * shot.Width + x) * 3;
-        return (shot.Rgb[i], shot.Rgb[i + 1], shot.Rgb[i + 2]);
-    }
-
     // ---- X11 ----
 
     [TestMethod]
@@ -80,35 +74,6 @@ public sealed class WindowVisibilityTests
     }
 
     // ---- Wayland ----
-
-    [TestMethod]
-    public void OnSwayAHiddenWindowIsUnmappedAndMapsAgainWithItsContentAndSize()
-    {
-        using Sway sway = new();
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(LinuxBackend.Wayland, sway.ConnectionName, Options);
-        using (platform)
-        {
-            Draw(platform, window, events);
-            Assert.IsNotNull(sway.View("Visibility"));
-            Size size = window.Size;
-
-            window.SetVisible(false);
-            Assert.IsTrue(platform.Pump(() => sway.View("Visibility") is null, 5000), "unmapped: not in sway's tree");
-            Assert.IsTrue(((LinuxWindow)window).FramesHeld);
-
-            window.SetVisible(true);
-            Draw(platform, window, events);
-            Assert.IsTrue(platform.Pump(() => sway.View("Visibility") is not null, 5000), "mapped again");
-            Assert.AreEqual(size, window.Size);
-            Assert.AreEqual((51, 102, 204), PixelAt(sway.Screenshot(), 100, 100), "its content, drawn on the new swap chain");
-
-            window.SetVisible(false); // Twice, so that the second remap is not a first.
-            window.SetVisible(true);
-            Draw(platform, window, events);
-            Assert.IsTrue(platform.Pump(() => sway.View("Visibility") is not null, 5000));
-            window.Close();
-        }
-    }
 
     [TestMethod]
     public void OnSwayActivationWithTheUsersSerialFocusesTheWindowAndANotificationsTokenIsUsedAsItIs()

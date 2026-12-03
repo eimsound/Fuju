@@ -210,14 +210,6 @@ internal sealed class Sway : DisplayServer
         }
     }
 
-    /// <summary>Takes a screenshot of the output with grim, as RGB rows top to bottom.</summary>
-    public (int Width, int Height, byte[] Rgb) Screenshot()
-    {
-        string file = Path.Combine(RuntimeDirectory, "shot.ppm");
-        Run("grim", "-t ppm " + file);
-        return Ppm.Read(File.ReadAllBytes(file));
-    }
-
     private string? FindIpc()
     {
         if (_ipc is not null)
@@ -269,45 +261,7 @@ internal sealed class NestedWeston : DisplayServer
     public override (string Name, string Value)[] ClientEnvironment() => [("WAYLAND_DISPLAY", _socket)];
 }
 
-/// <summary>Reads binary PPM (P6) images.</summary>
-internal static class Ppm
-{
-    public static (int Width, int Height, byte[] Rgb) Read(byte[] data)
-    {
-        int position = 0;
-        string magic = Token(data, ref position);
-        if (magic != "P6")
-            throw new InvalidDataException("Not a binary PPM.");
-        int width = int.Parse(Token(data, ref position), System.Globalization.CultureInfo.InvariantCulture);
-        int height = int.Parse(Token(data, ref position), System.Globalization.CultureInfo.InvariantCulture);
-        int max = int.Parse(Token(data, ref position), System.Globalization.CultureInfo.InvariantCulture);
-        if (max != 255)
-            throw new InvalidDataException("Only 8-bit PPM is supported.");
-        position++; // One whitespace byte after the header.
-        byte[] rgb = new byte[width * height * 3];
-        Array.Copy(data, position, rgb, 0, rgb.Length);
-        return (width, height, rgb);
-    }
-
-    private static string Token(byte[] data, ref int position)
-    {
-        while (position < data.Length && (char.IsWhiteSpace((char)data[position]) || data[position] == '#'))
-        {
-            if (data[position] == '#')
-            {
-                while (position < data.Length && data[position] != '\n')
-                    position++;
-            }
-            position++;
-        }
-        int start = position;
-        while (position < data.Length && !char.IsWhiteSpace((char)data[position]))
-            position++;
-        return Encoding.ASCII.GetString(data, start, position - start);
-    }
-}
-
-/// <summary>Xvfb (X11) without a window manager; xdotool (XTEST) for input, xclip for the clipboard, xwd for pixels.</summary>
+/// <summary>Xvfb (X11) without a window manager; xdotool (XTEST) for input, xclip for the clipboard.</summary>
 internal sealed class Xvfb : DisplayServer
 {
     private readonly string _display;
@@ -369,37 +323,6 @@ internal sealed class Xvfb : DisplayServer
         return info.Substring(i + field.Length, (end < 0 ? info.Length : end) - i - field.Length).Trim();
     }
 
-    /// <summary>The pixels of one window with xwd, as 32-bit values (alpha in the top byte for a 32-bit visual).</summary>
-    public (int Width, int Height, uint[] Pixels) WindowPixels(uint window)
-    {
-        string file = System.IO.Path.Combine(RuntimeDirectory, "window.xwd");
-        Run("sh", "-c \"xwd -id " + window.ToString(System.Globalization.CultureInfo.InvariantCulture) + " -silent > " + file + "\"");
-        byte[] data = File.ReadAllBytes(file);
-        uint Field(int index) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(index * 4));
-        int headerSize = (int)Field(0);
-        int width = (int)Field(4);
-        int height = (int)Field(5);
-        bool lsbFirst = Field(7) == 0;
-        int bitsPerPixel = (int)Field(11);
-        int bytesPerLine = (int)Field(12);
-        int colors = (int)Field(19);
-        if (bitsPerPixel != 32)
-            throw new InvalidDataException("xwd wrote " + bitsPerPixel + " bits per pixel.");
-        int start = headerSize + colors * 12;
-        uint[] pixels = new uint[width * height];
-        for (int y = 0; y < height; y++)
-        {
-            for (int x = 0; x < width; x++)
-            {
-                int i = start + y * bytesPerLine + x * 4;
-                pixels[y * width + x] = lsbFirst
-                    ? System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(i))
-                    : System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(i));
-            }
-        }
-        return (width, height, pixels);
-    }
-
     /// <summary>The screen's size.</summary>
     public const int Width = 1024;
 
@@ -428,47 +351,6 @@ internal sealed class Xvfb : DisplayServer
             "  xkb_geometry { include \"pc(pc105)\" };\n" +
             "};\n");
         Run("xkbcomp", "-w0 " + file + " " + _display);
-    }
-
-    /// <summary>A screenshot of the root window, as RGB rows top to bottom (xwd's ZPixmap, 32 bits per pixel).</summary>
-    public (int Width, int Height, byte[] Rgb) Screenshot()
-    {
-        string file = Path.Combine(RuntimeDirectory, "shot.xwd");
-        Run("sh", "-c \"xwd -root -silent > " + file + "\"");
-        byte[] data = File.ReadAllBytes(file);
-        uint Field(int index) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(index * 4));
-        int headerSize = (int)Field(0);
-        int width = (int)Field(4);
-        int height = (int)Field(5);
-        bool lsbFirst = Field(7) == 0;
-        int bitsPerPixel = (int)Field(11);
-        int bytesPerLine = (int)Field(12);
-        int colors = (int)Field(19);
-        // 32 bits per pixel usually; 24 (packed) has been seen while a depth-32 window (an ARGB popup) is mapped.
-        if (bitsPerPixel != 32 && bitsPerPixel != 24)
-            throw new InvalidDataException("xwd wrote " + bitsPerPixel + " bits per pixel.");
-        int bytesPerPixel = bitsPerPixel / 8;
-        int start = headerSize + colors * 12;
-        byte[] rgb = new byte[width * height * 3];
-        for (int y = 0; y < height; y++)
-        {
-            for (int x = 0; x < width; x++)
-            {
-                int i = start + y * bytesPerLine + x * bytesPerPixel;
-                uint pixel = bytesPerPixel == 4
-                    ? (lsbFirst
-                        ? System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(i))
-                        : System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(i)))
-                    : (lsbFirst
-                        ? (uint)(data[i] | (data[i + 1] << 8) | (data[i + 2] << 16))
-                        : (uint)((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]));
-                int o = (y * width + x) * 3;
-                rgb[o] = (byte)(pixel >> 16);
-                rgb[o + 1] = (byte)(pixel >> 8);
-                rgb[o + 2] = (byte)pixel;
-            }
-        }
-        return (width, height, rgb);
     }
 
     private bool TryRun(string file, string arguments)

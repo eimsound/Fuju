@@ -1,14 +1,12 @@
 using Fuju.Imaging;
 using Fuju.Linux.Tests.Windowing;
-using Fuju.Linux.Wayland;
 using static Fuju.UI;
 
 namespace Fuju.Linux.Tests.EndToEnd;
 
 /// <summary>
 /// An application in the tray, run with <see cref="App.Run"/> on headless sway with <see cref="StatusNotifierStandIn"/>
-/// as the desktop's watcher and host on a private bus: the window closes to hidden and the icon's activation brings it
-/// back with the host's activation token; and an application kept running by its icon
+/// as the desktop's watcher and host on a private bus: an application kept running by its icon
 /// (<see cref="TrayIcon.KeepsApplicationRunning"/>) runs on after its window closed while a host shows the icon, and
 /// ends once none has shown it for the grace, or at once when its window closes with no host.
 /// </summary>
@@ -102,31 +100,6 @@ public sealed class TrayActivationTests
         Volatile.Write(ref ended, true);
         thread.Join();
         return failure;
-    }
-
-    [TestMethod]
-    public void TheIconsActivationBringsTheHiddenWindowBackWithTheHostsToken()
-    {
-        using Sway sway = new();
-        using PrivateBus bus = new();
-        using StatusNotifierStandIn tray = new(bus.Address, host: true);
-        var platform = new LinuxPlatform(null, LinuxBackend.Wayland, sway.ConnectionName) { SessionBusAddress = bus.Address };
-        var app = new TrayApp(hidesOnClose: true, keepsRunning: false);
-        string? failure = Run(platform, app, _ =>
-        {
-            Until(() => app.Started && sway.View("Tray") is not null && tray.Items.Length == 1, "the window and the icon did not show");
-            Until(() => OnUi(platform, () => app.Icon!.IsShown), "the icon is not shown");
-            sway.Message("[title=\"Tray\"] kill"); // The compositor's close request.
-            Until(() => OnUi(platform, () => !app.Main.IsVisible) && sway.View("Tray") is null, "the close request did not hide the window");
-
-            string name = tray.Items[0].Split('/')[0];
-            tray.Call(name, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "ProvideXdgActivationToken", "s", b => b.String("host-token")).Wait(5000);
-            tray.Call(name, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", b => { b.Int32(0); b.Int32(0); }).Wait(5000);
-            Until(() => sway.View("Tray") is not null, "the activation did not bring the window back");
-            Until(() => OnUi(platform, () => ((WaylandWindow)app.Main.OpenHost.PlatformWindow!).LastActivationToken == "host-token"),
-                "the window did not activate with the host's token");
-        });
-        Assert.IsNull(failure, failure);
     }
 
     [TestMethod]

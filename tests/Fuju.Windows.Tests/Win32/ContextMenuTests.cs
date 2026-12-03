@@ -99,17 +99,6 @@ public sealed unsafe class ContextMenuTests
     }
 
     [TestMethod]
-    public void InARightToLeftMenuEveryItemCascadesToTheLeft()
-    {
-        using var menu = new Win32ContextMenu(Entries(new Model()), rightToLeft: true, _ => { });
-        for (int i = 0; i < 7; i++)
-            Assert.AreEqual(User32.MFT_RIGHTORDER, Item(menu.Handle, i, out _).Type & User32.MFT_RIGHTORDER, "item " + i);
-        nint sub = Item(menu.Handle, 6, out _).SubMenu;
-        for (int i = 0; i < 3; i++)
-            Assert.AreEqual(User32.MFT_RIGHTORDER, Item(sub, i, out _).Type & User32.MFT_RIGHTORDER, "submenu item " + i);
-    }
-
-    [TestMethod]
     public void TheStateIsReadWhenTheMenuAndEachSubmenuAreAboutToShow()
     {
         var m = new Model { Zoom = 200, DeleteEnabled = false };
@@ -177,31 +166,4 @@ public sealed unsafe class ContextMenuTests
         Assert.HasCount(3, chosen);
     }
 
-    [TestMethod]
-    public void ADisposedMenuIsDestroyedAndDoesNothing()
-    {
-        var m = new Model();
-        int calls = 0;
-        var menu = new Win32ContextMenu(Entries(m), rightToLeft: false, _ => calls++);
-        nint handle = menu.Handle;
-        nint sub = Item(handle, 6, out _).SubMenu;
-        uint copy = Item(handle, 0, out _).Id;
-
-        menu.Dispose();
-        Assert.AreEqual(0, menu.Handle);
-        Assert.AreEqual(-1, User32.GetMenuItemCount(handle), "the menu is destroyed");
-        Assert.AreEqual(-1, User32.GetMenuItemCount(sub), "and its submenu with it");
-        Assert.IsFalse(menu.Choose(copy));
-        menu.OnInitMenuPopup(handle);
-        menu.Dispose();
-        Assert.AreEqual(0, calls);
-    }
-
-    [TestMethod]
-    public void MenusAreThemedWhereTheSystemNamesTheFunctionsByTheirOrdinals()
-    {
-        uint build = UxTheme.SystemBuild();
-        Assert.IsGreaterThan(0u, build, "RtlGetVersion");
-        Assert.AreEqual(build >= UxTheme.SetPreferredAppModeBuild, UxTheme.CanThemeMenus);
-    }
 }

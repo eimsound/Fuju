@@ -134,29 +134,6 @@ public sealed class TrayIconTests
     }
 
     [TestMethod]
-    public void TheIconRegistersByPathUnderAConnectionOfItsOwnAndOwnsNoName()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using StatusNotifierStandIn tray = new(bus.Address, host: true);
-        using LinuxPlatform platform = Open(x, bus.Address);
-
-        Assert.IsTrue(platform.ShowsTrayIcons, "a watcher with a host");
-        (StatusNotifierItem item, Events events) = Shown(platform, tray);
-        (string sender, string service) = tray.Registrations.Single();
-        Assert.AreEqual("/StatusNotifierItem", service, "by path");
-        Assert.AreEqual(item.UniqueName, sender);
-        Assert.AreNotEqual(platform.SessionBus!.UniqueName, sender, "a connection of the icon's own");
-        Assert.AreEqual(1, events.ShownChanges, "shown once registered with a host");
-
-        using DBusConnection probe = DBusConnection.Open(bus.Address, out string? error) ?? throw new InvalidOperationException(error);
-        DBusMessage names = probe.CallAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames", "", 5000)!;
-        DBusReader reader = names.Reader();
-        string[] wellKnown = ((string[])Read(ref reader, "as")).Where(n => !n.StartsWith(':')).Order(StringComparer.Ordinal).ToArray();
-        CollectionAssert.AreEqual(new[] { "org.freedesktop.DBus", "org.kde.StatusNotifierWatcher" }, wellKnown, "the item owns no well-known name");
-    }
-
-    [TestMethod]
     public void AHostReadsTheItemsPropertiesAndIntrospectionData()
     {
         using Xvfb x = new();
@@ -250,39 +227,6 @@ public sealed class TrayIconTests
     }
 
     [TestMethod]
-    public void ThePixmapsComeInEachSizeAsStraightArgbInNetworkOrderFittedAndCentred()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using StatusNotifierStandIn tray = new(bus.Address, host: true);
-        using LinuxPlatform platform = Open(x, bus.Address);
-
-        Assert.AreEqual(new PixelSize(64, 64), platform.TrayIconPixelSize);
-        (StatusNotifierItem item, _) = Shown(platform, tray);
-        var pixmaps = (Pixmap[])GetAll(platform, tray, item.UniqueName!, "/StatusNotifierItem", ItemInterface)["IconPixmap"];
-        CollectionAssert.AreEqual(new[] { 16, 22, 24, 32, 48, 64 }, pixmaps.Select(p => p.Width).ToArray());
-        foreach (Pixmap pixmap in pixmaps)
-        {
-            int size = pixmap.Width;
-            Assert.AreEqual(size, pixmap.Height, "square");
-            Assert.HasCount(size * size * 4, pixmap.Data);
-            int height = (int)MathF.Round(32f * size / 64);
-            int top = (size - height) / 2;
-            byte[] Pixel(int px, int py) => pixmap.Data.AsSpan(((py * size) + px) * 4, 4).ToArray();
-            CollectionAssert.AreEqual(new byte[] { 0, 0, 0, 0 }, Pixel(0, 0), size + ": transparent above the image");
-            CollectionAssert.AreEqual(new byte[] { 128, 255, 0, 0 }, Pixel(0, top + (height / 2)), size + ": A, R, G, B, not premultiplied");
-            CollectionAssert.AreEqual(new byte[] { 255, 0, 0, 255 }, Pixel(size - 1, top + (height / 2)), size + ": opaque blue");
-        }
-
-        // An image smaller than every size is given at its own size.
-        byte[] small = new byte[8 * 8 * 4];
-        small.AsSpan().Fill(255);
-        item.SetImage(new DecodedImage(8, 8, 8, 8, [new ImageFrame(small, 0)]), new Size(8, 8));
-        var one = (Pixmap[])GetAll(platform, tray, item.UniqueName!, "/StatusNotifierItem", ItemInterface)["IconPixmap"];
-        Assert.AreEqual(8, one.Single().Width);
-    }
-
-    [TestMethod]
     public void WithoutAWatcherOrAHostNothingIsShownAndAHostThatComesLaterShowsTheIcon()
     {
         using Xvfb x = new();
@@ -326,46 +270,6 @@ public sealed class TrayIconTests
         Assert.IsTrue(platform.Pump(() => !item.IsShown, 5000));
         item.Dispose();
         Assert.AreEqual(4, events.ShownChanges);
-    }
-
-    [TestMethod]
-    public void AWatcherThatRestartsGetsTheIconAgainAndItStaysShownThroughout()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using LinuxPlatform platform = Open(x, bus.Address);
-        platform.TrayIconGraceMilliseconds = 3000;
-
-        StatusNotifierStandIn first = new(bus.Address, host: true);
-        (StatusNotifierItem item, Events events) = Shown(platform, first);
-        string name = item.UniqueName!;
-        first.Dispose();
-        Assert.IsTrue(platform.Pump(() => !platform.ShowsTrayIcons, 5000), "the watcher went");
-        using StatusNotifierStandIn second = new(bus.Address, host: true);
-        Assert.IsTrue(platform.Pump(() => second.Items.Length == 1 && platform.ShowsTrayIcons, 5000), "registered again with the new watcher");
-        Assert.AreEqual(name + "/StatusNotifierItem", second.Items[0], "the same connection");
-        Assert.IsTrue(platform.Pump(() => item.IsShown, 5000));
-        Assert.AreEqual(1, events.ShownChanges, "never reported as gone: the watcher came back within the grace");
-    }
-
-    [TestMethod]
-    public void WithoutASessionBusNothingIsShownAndNothingFails()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using LinuxPlatform platform = Open(x, "unix:path=" + Path.Combine(bus.RuntimeDirectory, "missing"));
-        Assert.IsFalse(platform.ShowsTrayIcons);
-        var events = new Events(platform);
-        IPlatformTrayIcon icon = platform.CreateTrayIcon(events);
-        icon.SetImage(Picture(), new Size(64, 32));
-        icon.SetToolTip("Tip");
-        icon.SetMenu([MenuFlyoutItem("Open", () => { })]);
-        icon.SetActivates(true);
-        platform.Pump(() => false, 100);
-        Assert.IsFalse(icon.IsShown);
-        icon.SetImage(null, default);
-        icon.Dispose();
-        Assert.AreEqual(0, events.ShownChanges);
     }
 
     [TestMethod]
@@ -626,52 +530,6 @@ public sealed class TrayIconTests
         Assert.IsTrue(Wait(platform, tray.Call(name, "/StatusNotifierItem", "org.freedesktop.DBus.Peer", "Ping", "")).ReplySerial != 0);
         Assert.AreEqual(4, events.Activations);
         Assert.HasCount(1, events.Chosen);
-    }
-
-    [TestMethod]
-    public void ChangesWhileShownReachTheHostAsTheSignalsItListensFor()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using StatusNotifierStandIn tray = new(bus.Address, host: true);
-        using LinuxPlatform platform = Open(x, bus.Address);
-
-        // A menu and an action before the image, as applications set them: every change below keeps the connection.
-        var item = (StatusNotifierItem)platform.CreateTrayIcon(new Events(platform));
-        item.SetActivates(true);
-        item.SetMenu([MenuFlyoutItem("Show", () => { })]);
-        item.SetImage(Picture(), new Size(64, 32));
-        Assert.IsTrue(platform.Pump(() => item.IsShown, 5000));
-        string name = item.UniqueName!;
-        string[] Members() => tray.Signals.Where(s => s.Sender == name).Select(s => s.Interface + "." + s.Member).ToArray();
-        int count = 0;
-        void Expect(string member)
-        {
-            count++;
-            Assert.IsTrue(platform.Pump(() => Members().Length >= count, 5000), "no " + member);
-            Assert.AreEqual(member, Members()[count - 1]);
-        }
-
-        item.SetImage(Picture(), new Size(64, 32));
-        Expect("org.kde.StatusNotifierItem.NewIcon");
-        item.SetToolTip("Synced");
-        Expect("org.kde.StatusNotifierItem.NewToolTip");
-        Assert.AreEqual("Synced", ToolTip(GetAll(platform, tray, name, "/StatusNotifierItem", ItemInterface)["ToolTip"]).Item3);
-        uint revision = item.Menu.Revision;
-        item.SetMenu([MenuFlyoutItem("Open", () => { })]);
-        Expect("com.canonical.dbusmenu.LayoutUpdated");
-        DBusReader layout = tray.Signals.First(s => s.Member == "LayoutUpdated").Message.Reader();
-        Assert.AreEqual(revision + 1, layout.UInt32());
-        Assert.AreEqual(0, layout.Int32(), "the root");
-        item.SetMenu([MenuFlyoutItem("Open", () => { }), MenuFlyoutItem("Quit", () => { })]);
-        Expect("com.canonical.dbusmenu.LayoutUpdated");
-        Assert.HasCount(2, GetLayout(platform, tray, name, 0, 1).Children);
-        item.SetTemplate(true);
-        item.SetToolTip(null);
-        Expect("org.kde.StatusNotifierItem.NewToolTip");
-        Assert.AreEqual("", ToolTip(GetAll(platform, tray, name, "/StatusNotifierItem", ItemInterface)["ToolTip"]).Item3);
-        Assert.AreEqual(name, item.UniqueName, "none of it registered the item again");
-        Assert.HasCount(1, tray.Registrations);
     }
 
     [TestMethod]

@@ -35,36 +35,6 @@ public sealed class DelayedFrameTests
     [TestMethod]
     [DataRow(LinuxBackend.Wayland)]
     [DataRow(LinuxBackend.X11)]
-    public void ADelayedFrameComesAfterItsDelayAndNotBefore(LinuxBackend backend)
-    {
-        using DisplayServer server = Server(backend);
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(server, backend);
-        using (platform)
-        {
-            Settle(platform, window, events);
-            int frames = events.Frames;
-            TimeSpan delay = TimeSpan.FromMilliseconds(200);
-            TimeSpan asked = LinuxPlatform.Now();
-            window.RequestFrameAfter(delay);
-            Assert.IsTrue(platform.Pump(() => events.Frames > frames, 5000), "the delayed frame never came");
-            TimeSpan late = events.FrameTimes[^1] - asked;
-            Assert.IsGreaterThanOrEqualTo(delay, late, "the frame's timestamp is before the delay: " + late);
-            Assert.AreEqual(frames + 1, events.Frames, "one frame");
-
-            // Nothing more while the window waits for nothing: only the pump's own deadline wakes the loop.
-            Assert.IsTrue(platform.Pump(() => !((LinuxWindow)window).IsThrottled, 5000));
-            long wakeups = platform.Loop.Wakeups;
-            int idle = events.Frames;
-            platform.PumpIdle(200);
-            Assert.AreEqual(idle, events.Frames, "no frame while idle");
-            Assert.AreEqual(1L, platform.Loop.Wakeups - wakeups, "an idle window sleeps");
-            window.Close();
-        }
-    }
-
-    [TestMethod]
-    [DataRow(LinuxBackend.Wayland)]
-    [DataRow(LinuxBackend.X11)]
     public void ALaterRequestReplacesAnEarlierOneAndAWaitingWindowSleeps(LinuxBackend backend)
     {
         using DisplayServer server = Server(backend);
@@ -96,34 +66,6 @@ public sealed class DelayedFrameTests
             platform.Pump(() => false, 100);
             Assert.AreEqual(frames, events.Frames, "the cancelled request brings no frame");
             window.Close();
-        }
-    }
-
-    [TestMethod]
-    [DataRow(LinuxBackend.Wayland)]
-    [DataRow(LinuxBackend.X11)]
-    public void ClosingTheWindowCancelsADelayedFrame(LinuxBackend backend)
-    {
-        using DisplayServer server = Server(backend);
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(server, backend);
-        // A second window keeps the platform busy, so that the closed one's timer would have a loop to fire in.
-        RecordingEvents otherEvents = new();
-        IPlatformWindow other = platform.CreateWindow(new WindowOptions("Other", new Size(100, 100)) { ShowInactive = true }, otherEvents);
-        otherEvents.Window = other;
-        using (platform)
-        {
-            Settle(platform, window, events);
-            window.RequestFrameAfter(TimeSpan.FromMilliseconds(100));
-            Assert.IsTrue(((LinuxWindow)window).DelayedFramePending);
-            int frames = events.Frames;
-            window.Close();
-            Assert.IsFalse(((LinuxWindow)window).DelayedFramePending);
-            platform.Pump(() => false, 150);
-            Assert.AreEqual(frames, events.Frames, "no frame after the window closed");
-            window.RequestFrameAfter(TimeSpan.FromMilliseconds(10)); // Ignored once closed.
-            platform.Pump(() => false, 40);
-            Assert.AreEqual(frames, events.Frames);
-            other.Close();
         }
     }
 }

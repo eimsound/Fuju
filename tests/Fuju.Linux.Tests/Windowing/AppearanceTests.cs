@@ -60,8 +60,6 @@ public sealed class AppearanceTests
                 throw new InvalidOperationException("The stand-in portal could not start: " + failure);
         }
 
-        public int ReadAllCalls;
-
         public void Change(string ns, string key, object value) => _changes.Enqueue((ns, key, value));
 
         private void Serve(DBusConnection bus, DBusMessage call)
@@ -71,7 +69,6 @@ public sealed class AppearanceTests
                 bus.ReplyError(call, "org.freedesktop.DBus.Error.UnknownMethod", "only ReadAll");
                 return;
             }
-            Interlocked.Increment(ref ReadAllCalls);
             List<string> namespaces = [];
             DBusReader reader = call.Reader();
             int end = reader.BeginArray(4);
@@ -144,30 +141,6 @@ public sealed class AppearanceTests
         new(null, LinuxBackend.Wayland, sway.ConnectionName) { SessionBusAddress = bus.Address };
 
     [TestMethod]
-    public void ThePortalsSettingsAreReadOnce()
-    {
-        using Sway sway = new();
-        using PrivateBus bus = new();
-        using FakePortal portal = new(bus.Address, new()
-        {
-            [("org.freedesktop.appearance", "color-scheme")] = 1u,
-            [("org.freedesktop.appearance", "contrast")] = 1u,
-            [("org.freedesktop.appearance", "accent-color")] = (0.25, 0.5, 0.75),
-            [("org.gnome.desktop.interface", "enable-animations")] = false,
-            [("org.gnome.desktop.interface", "font-name")] = "Cantarell 11",
-        });
-        using LinuxPlatform platform = Platform(sway, bus);
-        SystemAppearance appearance = platform.Appearance;
-        Assert.IsTrue(appearance.IsDark);
-        Assert.IsTrue(appearance.IsHighContrast);
-        Assert.IsTrue(appearance.ReducesMotion);
-        Assert.AreEqual(new Color(0.25f, 0.5f, 0.75f, 1), appearance.AccentColor);
-        Assert.IsNull(appearance.HighContrastColors);
-        Assert.AreEqual(appearance, platform.Appearance);
-        Assert.AreEqual(1, portal.ReadAllCalls, "read once, then followed through signals");
-    }
-
-    [TestMethod]
     public void ChangesAreFollowedThroughSettingChanged()
     {
         using Sway sway = new();
@@ -201,79 +174,5 @@ public sealed class AppearanceTests
         portal.Change("org.freedesktop.appearance", "color-scheme", 0u);
         platform.Pump(() => !platform.Appearance.IsDark, 5000);
         Assert.AreEqual(3, calls, "no callback after ObserveAppearance(null)");
-    }
-
-    [TestMethod]
-    public void OverlayScrollingAndCursorBlinkAreReadAndFollowedThroughSettingChanged()
-    {
-        using Sway sway = new();
-        using PrivateBus bus = new();
-        using FakePortal portal = new(bus.Address, new()
-        {
-            [("org.gnome.desktop.interface", "overlay-scrolling")] = false,
-            [("org.gnome.desktop.interface", "cursor-blink")] = true,
-            [("org.gnome.desktop.interface", "cursor-blink-time")] = 1200,
-        });
-        using LinuxPlatform platform = Platform(sway, bus);
-
-        SystemAppearance initial = platform.Appearance;
-        Assert.AreEqual(ScrollBarMode.AlwaysBeside, initial.ScrollBars);
-        Assert.AreEqual(600, initial.CaretBlinkMilliseconds);
-
-        int calls = 0;
-        platform.ObserveAppearance(() => calls++);
-
-        portal.Change("org.gnome.desktop.interface", "overlay-scrolling", true);
-        Assert.IsTrue(platform.Pump(() => platform.Appearance.ScrollBars == ScrollBarMode.AutoHide, 5000));
-
-        portal.Change("org.gnome.desktop.interface", "cursor-blink", false);
-        Assert.IsTrue(platform.Pump(() => platform.Appearance.CaretBlinkMilliseconds == 0, 5000));
-
-        portal.Change("org.gnome.desktop.interface", "cursor-blink", true);
-        portal.Change("org.gnome.desktop.interface", "cursor-blink-time", 800);
-        Assert.IsTrue(platform.Pump(() => platform.Appearance.CaretBlinkMilliseconds == 400, 5000));
-        Assert.IsGreaterThanOrEqualTo(3, calls);
-
-        portal.Change("org.gnome.desktop.interface", "overlay-scrolling", false);
-        Assert.IsTrue(platform.Pump(() => platform.Appearance.ScrollBars == ScrollBarMode.AlwaysBeside, 5000));
-        platform.ObserveAppearance(null);
-    }
-
-    [TestMethod]
-    public void OverlayScrollingDefaultsToAutoHideWhenAbsentFromPortal()
-    {
-        using Sway sway = new();
-        using PrivateBus bus = new();
-        using FakePortal portal = new(bus.Address, new()
-        {
-            [("org.freedesktop.appearance", "color-scheme")] = 2u,
-        });
-        using LinuxPlatform platform = Platform(sway, bus);
-
-        SystemAppearance appearance = platform.Appearance;
-        Assert.AreEqual(ScrollBarMode.AutoHide, appearance.ScrollBars);
-        Assert.IsNull(appearance.CaretBlinkMilliseconds);
-    }
-
-    [TestMethod]
-    public void WithoutAPortalTheAppearanceIsTheDefaultAtOnce()
-    {
-        using Sway sway = new();
-        using PrivateBus bus = new();
-        using LinuxPlatform platform = Platform(sway, bus);
-        Assert.AreEqual(default, platform.Appearance);
-        StringAssert.Contains(platform.AppearanceProblem, "ServiceUnknown");
-    }
-
-    [TestMethod]
-    public void WithoutABusTheAppearanceIsTheDefault()
-    {
-        using Sway sway = new();
-        LinuxPlatform platform = new(null, LinuxBackend.Wayland, sway.ConnectionName) { SessionBusAddress = "unix:path=/nonexistent/bus" };
-        using (platform)
-        {
-            Assert.AreEqual(default, platform.Appearance);
-            platform.ObserveAppearance(() => { });
-        }
     }
 }

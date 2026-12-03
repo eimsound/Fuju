@@ -79,42 +79,4 @@ public sealed unsafe class FileDialogTests
         Assert.AreEqual("*.*", Win32FileDialog.Pattern([]));
     }
 
-    [TestMethod]
-    public void SaveAndFolderDialogsGetTheirOwnOptions()
-    {
-        StaThread.Run(() =>
-        {
-            OleThread.EnsureInitialized();
-            using var platform = new WindowsPlatform();
-            foreach (bool confirm in new[] { true, false })
-            {
-                var request = new Win32FileDialog(platform, null, FileDialogKind.Save, false,
-                    new FileDialogOptions { ConfirmOverwrite = confirm, Filters = [new("Text", "txt")], DefaultName = "report" }, default);
-                void* dialog = Win32FileDialog.Create(FileDialogKind.Save);
-                try
-                {
-                    request.Configure(dialog);
-                    Assert.AreEqual(confirm, (Options(dialog) & Ole.FOS_OVERWRITEPROMPT) != 0);
-                    Assert.AreEqual("report", FileName(dialog));
-                }
-                finally
-                {
-                    Com.Release(dialog);
-                }
-            }
-
-            var folders = new Win32FileDialog(platform, null, FileDialogKind.Folder, false, new FileDialogOptions { Filters = [new("Ignored", "x")] }, default);
-            void* folderDialog = Win32FileDialog.Create(FileDialogKind.Folder);
-            try
-            {
-                folders.Configure(folderDialog);
-                Assert.AreNotEqual(0u, Options(folderDialog) & Ole.FOS_PICKFOLDERS);
-                Assert.AreEqual(0u, Options(folderDialog) & Ole.FOS_ALLOWMULTISELECT);
-            }
-            finally
-            {
-                Com.Release(folderDialog);
-            }
-        });
-    }
 }

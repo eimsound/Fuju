@@ -8,20 +8,16 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- The samples' [Main] would generate a second entry point. -->
     <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
-    <!-- A declared name, so that the tests see it reach the program (DesktopApplicationIdTests) and the tray's title. -->
+    <!-- A declared name, so that the tests see it reach the tray's title. -->
     <FujuAppName>Fuju Linux Tests</FujuAppName>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/Fuju.Linux/Fuju.Linux.csproj" />
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
-    <!-- The end-to-end tests run the counter shared with the other platforms' suites, and the tour (EndToEnd/Tour/). -->
+    <!-- The end-to-end tests run the counter shared with the other platforms' suites. -->
     <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="EndToEnd/Tour/quadrants.png" LogicalName="TourFixture.quadrants.png" />
-    <EmbeddedResource Include="EndToEnd/Tour/quadrants.jpg" LogicalName="TourFixture.quadrants.jpg" />
-    <!-- COLR version 1 and sbix test fonts for the colour glyph painter (Typography/ColorFonts/README.md). -->
-    <EmbeddedResource Include="Typography/ColorFonts/*.ttf" LogicalName="ColorFonts.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <Import Project="../../src/Fuju.Linux/build/Fuju.Linux.targets" />

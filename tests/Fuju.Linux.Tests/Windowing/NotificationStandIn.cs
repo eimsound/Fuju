@@ -64,12 +64,6 @@ internal sealed unsafe class NotificationStandIn : IDisposable
     /// <summary>The keys removed with the portal's <c>RemoveNotification</c>.</summary>
     public ConcurrentQueue<string> Removed { get; } = new();
 
-    /// <summary>How often the capabilities (or the portal's version) were asked for.</summary>
-    public int Probes;
-
-    /// <summary>When set, <c>Notify</c> and <c>AddNotification</c> answer with this error message (a service that refuses).</summary>
-    public volatile string? Refusal;
-
     /// <summary>Emits <c>ActionInvoked</c> for a notification of the service.</summary>
     public void InvokeAction(uint id, string action) => _emits.Enqueue(bus =>
     {
@@ -113,7 +107,6 @@ internal sealed unsafe class NotificationStandIn : IDisposable
         {
             case ("org.freedesktop.Notifications", "GetCapabilities") when !_portal:
             {
-                Interlocked.Increment(ref Probes);
                 DBusWriter body = bus.Body();
                 var list = body.BeginArray(4);
                 body.String("actions");
@@ -136,11 +129,6 @@ internal sealed unsafe class NotificationStandIn : IDisposable
                     actions.Add(reader.String());
                 Dictionary<string, string> hints = ReadStringEntries(ref reader);
                 int timeout = reader.Int32();
-                if (Refusal is { } refusal)
-                {
-                    bus.ReplyError(call, "org.freedesktop.Notifications.Error.Refused", refusal);
-                    return;
-                }
 
                 uint id = ++_nextId;
                 Calls.Enqueue(new NotificationCall(application, replaces, icon, title, text, [.. actions], hints, timeout, id, ""));
@@ -166,7 +154,6 @@ internal sealed unsafe class NotificationStandIn : IDisposable
                     bus.ReplyError(call, "org.freedesktop.DBus.Error.UnknownInterface", "No such interface " + iface);
                     return;
                 }
-                Interlocked.Increment(ref Probes);
                 DBusWriter body = bus.Body();
                 body.Variant("u");
                 body.UInt32(2);
@@ -178,11 +165,6 @@ internal sealed unsafe class NotificationStandIn : IDisposable
                 DBusReader reader = call.Reader();
                 string key = reader.String();
                 Dictionary<string, string> entries = ReadStringEntries(ref reader);
-                if (Refusal is { } refusal)
-                {
-                    bus.ReplyError(call, "org.freedesktop.portal.Error.NotAllowed", refusal);
-                    return;
-                }
 
                 Calls.Enqueue(new NotificationCall("", 0, "", entries.GetValueOrDefault("title", ""), entries.GetValueOrDefault("body", ""),
                     [], entries, 0, 0, key));

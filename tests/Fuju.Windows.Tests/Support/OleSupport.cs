@@ -35,12 +35,6 @@ internal static class StaThread
     }
 }
 
-/// <summary>Asynchronous drop handlers, outside the unsafe test classes (an async lambda may not be written in an unsafe context).</summary>
-internal static class DropHandlers
-{
-    public static Func<Fuju.Input.DropEventArgs, Task> ReadFiles(Action<FileItem[]?> store) => async e => store(await e.Data.GetFilesAsync());
-}
-
 /// <summary>OLE and shell functions only the tests use.</summary>
 internal static unsafe partial class OleTesting
 {

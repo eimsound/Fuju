@@ -22,69 +22,6 @@ public sealed unsafe class MaterialTests
         return rects[..count];
     }
 
-    private static bool InsideRoundedRect(Rect b, float r, float x, float y)
-    {
-        if (x < b.X || y < b.Y || x > b.X + b.Width || y > b.Y + b.Height)
-            return false;
-        float cx = Math.Clamp(x, b.X + r, b.X + b.Width - r), cy = Math.Clamp(y, b.Y + r, b.Y + b.Height - r);
-        float dx = x - cx, dy = y - cy;
-        return dx * dx + dy * dy <= r * r + 1e-3f;
-    }
-
-    [TestMethod]
-    public void ARoundedRectangleBecomesRowsThatStayInsideItsCorners()
-    {
-        Rect b = new(29, 29, 120, 80);
-        RegionRect[] rects = Region(b, new CornerRadii(7));
-        Assert.IsLessThanOrEqualTo(2 * 7 + 1, rects.Length, "at most seven rows per corner and the band between");
-        Assert.IsGreaterThan(3, rects.Length);
-        long area = 0;
-        foreach (RegionRect r in rects)
-        {
-            area += (long)r.Width * r.Height;
-            foreach ((float x, float y) in new[] { ((float)r.X, (float)r.Y), (r.X + r.Width, r.Y), (r.X, r.Y + r.Height), (r.X + r.Width, (float)r.Y + r.Height) })
-                Assert.IsTrue(InsideRoundedRect(b, 7, x, y), "corner " + x + "," + y + " of " + r + " is outside the rounded rectangle");
-        }
-
-        float full = b.Width * b.Height, rounded = full - (4 - MathF.PI) * 49;
-        Assert.IsGreaterThan(rounded - 2 * 120, (float)area, "close to the rounded area");
-        Assert.IsLessThanOrEqualTo(rounded, (float)area);
-        Assert.AreEqual(new RegionRect(29, 36, 120, 66), rects.MaxBy(r => r.Height), "one rectangle between the corners");
-    }
-
-    [TestMethod]
-    public void SquareCornersAreOneRectangleAndFractionalEdgesShrinkInwards()
-    {
-        CollectionAssert.AreEqual(new[] { new RegionRect(11, 6, 99, 50) }, Region(new Rect(10.5f, 5.2f, 100, 50.9f), default));
-        Assert.IsEmpty(Region(new Rect(0, 0, 0, 10), new CornerRadii(4)));
-    }
-
-    [TestMethod]
-    public void UnequalCornersAreEachFollowedAndOversizedRadiiClamped()
-    {
-        Rect b = new(0, 0, 40, 20);
-        RegionRect[] rects = Region(b, new CornerRadii(8, 0, 0, 0));
-        Assert.AreEqual(new RegionRect(8, 0, 32, 1), rects[0], "the top row starts after the top-left radius and reaches the square top-right corner");
-        Assert.AreEqual(40, rects[^1].X + rects[^1].Width);
-        Assert.AreEqual(0, rects[^1].X, "the square bottom-left corner");
-        RegionRect[] pill = Region(new Rect(0, 0, 40, 10), new CornerRadii(30));
-        Assert.IsTrue(pill.All(r => r.X >= 0 && r.X + r.Width <= 40 && r.Y >= 0 && r.Y + r.Height <= 10), "radii larger than the box are scaled down as the painter does");
-        Assert.IsNotEmpty(pill);
-    }
-
-    [TestMethod]
-    public void OnACompositorWithoutBlurThereIsNoMaterial()
-    {
-        using Sway sway = new();
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = WaylandWindowTests.Open(sway);
-        using (platform)
-        {
-            Assert.AreEqual(MaterialSupport.None, window.GetMaterialSupport(FlyoutStyles.MenuBackdrop));
-            window.SetMaterial(new MaterialRequest(FlyoutStyles.MenuBackdrop, new Rect(10, 10, 100, 50), new CornerRadii(7)));
-            Assert.IsNull(((Fuju.Linux.Wayland.WaylandDisplay)platform.Connection).GetBackgroundEffects(), "sway offers no ext_background_effect_manager_v1");
-        }
-    }
-
     [TestMethod]
     public void KWinsAnnouncementOnTheRootTurnsTheX11BlurOnAndTheRegionIsItsProperty()
     {

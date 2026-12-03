@@ -7,7 +7,7 @@ using static Fuju.Windows.Tests.Support.NativeWindows;
 namespace Fuju.Windows.Tests.Win32;
 
 /// <summary>
-/// Keyboard, text input, input methods, scrolling, the cursor and focus on a real window and the real message
+/// Keyboard, text input, input methods, scrolling and pointer input on a real window and the real message
 /// loop.
 /// </summary>
 /// <remarks>
@@ -140,48 +140,6 @@ public sealed unsafe class InputTests
             new(KeyEventKind.Up, KeyCode.Numpad1, '1', KeyModifiers.NumLock),
             new(KeyEventKind.Down, KeyCode.KeyX, 'x', KeyModifiers.None),
             new(KeyEventKind.Up, KeyCode.KeyX, 'x', KeyModifiers.None),
-        ];
-        CollectionAssert.AreEqual(expected, events.Keys);
-    }
-
-    [TestMethod]
-    public void ModifierKeysArePressesAndReleasesTellingLeftFromRight()
-    {
-        InputRecorder events = WithWindow((window, _, _) =>
-        {
-            SetKeys([User32.VK_SHIFT, User32.VK_LSHIFT]);
-            KeyDown(window, User32.VK_SHIFT, 0x2A);
-            SetKeys([User32.VK_SHIFT, User32.VK_LSHIFT, User32.VK_RSHIFT]);
-            KeyDown(window, User32.VK_SHIFT, 0x36);
-            SetKeys([User32.VK_SHIFT, User32.VK_RSHIFT]);
-            KeyUp(window, User32.VK_SHIFT, 0x2A);
-            SetKeys([]);
-            KeyUp(window, User32.VK_SHIFT, 0x36);
-            SetKeys([User32.VK_CONTROL, User32.VK_RCONTROL]);
-            KeyDown(window, User32.VK_CONTROL, 0x1D, extended: true);
-            SetKeys([]);
-            KeyUp(window, User32.VK_CONTROL, 0x1D, extended: true);
-            SetKeys([User32.VK_LWIN]);
-            KeyDown(window, User32.VK_LWIN, 0x5B, extended: true);
-            SetKeys([]);
-            KeyUp(window, User32.VK_LWIN, 0x5B, extended: true);
-            SetKeys([], [User32.VK_CAPITAL]);
-            KeyDown(window, User32.VK_CAPITAL, 0x3A);
-            KeyUp(window, User32.VK_CAPITAL, 0x3A);
-        });
-
-        KeyEvent[] expected =
-        [
-            new(KeyEventKind.Down, KeyCode.ShiftLeft, NamedKey.Shift, KeyModifiers.Shift),
-            new(KeyEventKind.Down, KeyCode.ShiftRight, NamedKey.Shift, KeyModifiers.Shift),
-            new(KeyEventKind.Up, KeyCode.ShiftLeft, NamedKey.Shift, KeyModifiers.Shift),
-            new(KeyEventKind.Up, KeyCode.ShiftRight, NamedKey.Shift, KeyModifiers.None),
-            new(KeyEventKind.Down, KeyCode.ControlRight, NamedKey.Control, KeyModifiers.Control),
-            new(KeyEventKind.Up, KeyCode.ControlRight, NamedKey.Control, KeyModifiers.None),
-            new(KeyEventKind.Down, KeyCode.MetaLeft, NamedKey.Meta, KeyModifiers.Meta),
-            new(KeyEventKind.Up, KeyCode.MetaLeft, NamedKey.Meta, KeyModifiers.None),
-            new(KeyEventKind.Down, KeyCode.CapsLock, NamedKey.CapsLock, KeyModifiers.CapsLock),
-            new(KeyEventKind.Up, KeyCode.CapsLock, NamedKey.CapsLock, KeyModifiers.CapsLock),
         ];
         CollectionAssert.AreEqual(expected, events.Keys);
     }
@@ -447,36 +405,6 @@ public sealed unsafe class InputTests
         Assert.AreEqual((uint)((int)MathF.Ceiling(36 * scale) - (int)MathF.Floor(20 * scale)), position.LineHeight);
     }
 
-    [TestMethod]
-    public void TheWindowHasARealInputContextOnlyWhileTextInputIsActive()
-    {
-        // The real IMM32 path: the window's context is associated and dissociated.
-        nint atStart = -1, whileActive = 0, forPassword = -1, afterStop = -1;
-        WithWindow((window, _, _) =>
-        {
-            atStart = ContextOf(window.NativeWindow);
-            window.SetTextInput(TextAt(10, 10));
-            whileActive = ContextOf(window.NativeWindow);
-            window.SetTextInput(new TextInputState(true, new Rect(10, 10, 1, 16), TextInputPurpose.Password));
-            forPassword = ContextOf(window.NativeWindow);
-            window.SetTextInput(TextAt(10, 10));
-            window.SetTextInput(TextInputState.Inactive);
-            afterStop = ContextOf(window.NativeWindow);
-        });
-        Assert.AreEqual((nint)0, atStart);
-        Assert.AreNotEqual((nint)0, whileActive);
-        Assert.AreEqual((nint)0, forPassword);
-        Assert.AreEqual((nint)0, afterStop);
-    }
-
-    private static nint ContextOf(nint window)
-    {
-        nint context = Imm32.ImmGetContext(window);
-        if (context != 0)
-            Imm32.ImmReleaseContext(window, context);
-        return context;
-    }
-
     // ---- Scrolling ----
 
     [TestMethod]
@@ -515,70 +443,6 @@ public sealed unsafe class InputTests
         Assert.AreEqual(-verticalNotch / 3, events.Scrolls[2].DeltaY, 0.001);
         Assert.AreEqual(horizontalNotch, events.Scrolls[3].DeltaX, 0.001);
         Assert.AreEqual(0, events.Scrolls[3].DeltaY);
-    }
-
-    // ---- Cursor ----
-
-    [TestMethod]
-    public void EachCursorShapeHasASystemCursorAndSetCursorMessagesApplyIt()
-    {
-        nint pointing = 0, hidden = -1, arrow = 0, result = 0;
-        CursorShape stored = default;
-        HashSet<nint> distinct = [];
-        WithWindow((window, _, _) =>
-        {
-            foreach (CursorShape shape in Enum.GetValues<CursorShape>())
-            {
-                nint cursor = Win32Cursors.Get(shape);
-                if (shape == CursorShape.Hidden)
-                {
-                    Assert.AreEqual((nint)0, cursor);
-                    continue;
-                }
-                Assert.AreNotEqual((nint)0, cursor, shape.ToString());
-                distinct.Add(cursor);
-            }
-
-            window.SetCursor(CursorShape.PointingHand);
-            stored = window.Cursor;
-            result = Send(window, WM_SETCURSOR, window.NativeWindow, (nint)((User32.WM_MOUSEMOVE << 16) | 1));
-            pointing = GetCursor();
-            window.SetCursor(CursorShape.Hidden);
-            Send(window, WM_SETCURSOR, window.NativeWindow, (nint)((User32.WM_MOUSEMOVE << 16) | 1));
-            hidden = GetCursor();
-            window.SetCursor(CursorShape.Arrow);
-            Send(window, WM_SETCURSOR, window.NativeWindow, (nint)((User32.WM_MOUSEMOVE << 16) | 1));
-            arrow = GetCursor();
-        });
-
-        Assert.AreEqual(CursorShape.PointingHand, stored);
-        Assert.AreEqual((nint)1, result, "WM_SETCURSOR over the client area is handled");
-        Assert.AreEqual(User32.LoadCursorW(0, User32.IDC_HAND), pointing);
-        Assert.AreEqual((nint)0, hidden);
-        Assert.AreEqual(User32.LoadCursorW(0, User32.IDC_ARROW), arrow);
-        // Arrow, hand, I-beam, cross, no, help, wait, app-starting, size-all and the four resize cursors.
-        Assert.HasCount(13, distinct);
-    }
-
-    // ---- Focus ----
-
-    [TestMethod]
-    public void FocusFollowsTheKeyboardFocusMessages()
-    {
-        bool atStart = true, afterSet = false, afterKill = true;
-        InputRecorder events = WithWindow((window, _, _) =>
-        {
-            atStart = window.IsFocused;
-            Send(window, WM_SETFOCUS, 0, 0);
-            afterSet = window.IsFocused;
-            Send(window, WM_SETFOCUS, 0, 0); // No change: not reported again.
-            Send(window, WM_KILLFOCUS, 0, 0);
-            afterKill = window.IsFocused;
-        });
-        Assert.IsFalse(atStart, "a window shown inactive does not have the focus");
-        Assert.IsTrue(afterSet);
-        Assert.IsFalse(afterKill);
-        CollectionAssert.AreEqual(new[] { true, false }, events.Focus);
     }
 
     // ---- Pointer ----

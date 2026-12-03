@@ -108,11 +108,7 @@ internal sealed class RecordingEvents : IWindowEvents
             Window?.Close();
     }
 
-    public void OnClosed()
-    {
-        Closed = true;
-        ClosedCallback?.Invoke();
-    }
+    public void OnClosed() => Closed = true;
 
     public bool OnKey(in KeyEvent keyEvent)
     {
@@ -164,9 +160,6 @@ internal sealed class RecordingEvents : IWindowEvents
     public int Moves { get; private set; }
 
     public int PlacementChanges { get; private set; }
-
-    /// <summary>Called when the window closes, for tests of the order in which windows close.</summary>
-    public Action? ClosedCallback { get; set; }
 
     public FrameHit HitTestFrame(Point position) => HitTest?.Invoke(position) ?? FrameHit.Client;
 

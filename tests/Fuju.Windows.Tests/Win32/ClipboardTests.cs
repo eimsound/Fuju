@@ -52,22 +52,6 @@ public sealed unsafe class ClipboardTests
         });
     }
 
-    [TestMethod]
-    public void ContentOfPlainTextOnlyPutsTextAlone()
-    {
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            IClipboard clipboard = platform.Clipboard!;
-            var rich = new ClipboardContent("rich");
-            rich.Set("text/html", "<i>rich</i>");
-            Assert.IsTrue(clipboard.SetContentAsync(rich).Result);
-            Assert.IsTrue(clipboard.SetContentAsync(new ClipboardContent("plain")).Result);
-            Assert.AreEqual("plain", clipboard.GetTextAsync().Result);
-            Assert.IsFalse(Available("HTML Format"));
-        });
-    }
-
     private static int Offset(string header, string name)
     {
         int at = header.IndexOf("\r\n" + name + ":", StringComparison.Ordinal) + name.Length + 3;

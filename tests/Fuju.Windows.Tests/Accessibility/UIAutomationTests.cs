@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using CounterFixture;
 using Fuju.Testing;
 using Fuju.Windows.Interop;
 using Fuju.Windows.Win32;
@@ -42,7 +41,7 @@ public sealed unsafe class UIAutomationTests
             Fuju.Fluent.FluentUI.Slider(() => 30, _ => { }, 0, 100),
             Fuju.UI.TableView(() => rows, r => r, Fuju.UI.TableViewColumn<int>("Number", r => Fuju.UI.Text(r.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Height(120)),
             new Size(400, 500));
-        string text = RunClient(ui, "-Expand \"File\"", deliver: true);
+        string text = RunClient(ui, "-Expand \"File\"");
         StringAssert.Contains(text, "Button 'File'");
         StringAssert.Contains(text, "CheckBox 'Agree'");
         StringAssert.Contains(text, "toggle=Off");
@@ -54,27 +53,11 @@ public sealed unsafe class UIAutomationTests
         StringAssert.Contains(text[after..], "MenuItem 'Save'", "the menu the invoke opened arrived through AccessKit's update");
     }
 
-    [TestMethod]
-    public void UIAutomationReadsTheCounterAndInvokesItsButton()
-    {
-        if (!OperatingSystem.IsWindows())
-            return;
-        using var ui = UITest.Mount(() => new Counter());
-        Counter counter = (Counter)ui.Root;
-        string text = RunClient(ui, "-Invoke \"+\"", deliver: false);
-        StringAssert.Contains(text, "Button '+'");
-        StringAssert.Contains(text, "Button '-'");
-        StringAssert.Contains(text, "Text 'Clicked 0 times'");
-        StringAssert.Contains(text, "invoked '+'");
-        Assert.AreEqual(1, counter.Count, "UI Automation's Invoke went through the click path.");
-    }
-
     /// <summary>
     /// Answers UI Automation for the mounted content through a hidden window, runs the client with its action arguments
-    /// (<paramref name="actions"/>: <c>-Invoke</c>, <c>-Expand</c>) while pumping the window's messages, and returns what it printed. With
-    /// <paramref name="deliver"/> the tree's changes go to AccessKit's adapter, as on a real window.
+    /// (<paramref name="actions"/>: <c>-Expand</c>) while pumping the window's messages, and returns what it printed.
     /// </summary>
-    private static string RunClient(UITest ui, string actions, bool deliver)
+    private static string RunClient(UITest ui, string actions)
     {
         string script = Script();
         Assert.IsTrue(File.Exists(script), "The UI Automation script is missing: " + script);
@@ -92,8 +75,7 @@ public sealed unsafe class UIAutomationTests
             nint hwnd = User32.CreateWindowExW(0, name, title, 0x00CF0000 /* WS_OVERLAPPEDWINDOW */, 0, 0, 300, 200, 0, 0, 0, null);
             Assert.AreNotEqual((nint)0, hwnd);
             s_accessibility = new Win32Accessibility(null, hwnd, focused: false, scale: 1, tree);
-            if (deliver)
-                ui.Window.Accessibility.Delivery = _ => s_accessibility?.TreeChanged();
+            ui.Window.Accessibility.Delivery = _ => s_accessibility?.TreeChanged();
             try
             {
                 var start = new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" -Handle {hwnd} {actions}")

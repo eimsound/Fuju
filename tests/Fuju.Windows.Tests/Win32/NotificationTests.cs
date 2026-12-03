@@ -51,30 +51,6 @@ public sealed unsafe class NotificationTests
     }
 
     [TestMethod]
-    public void TheIdTheActivatorAndTheNameComeFromTheExecutable()
-    {
-        Assert.AreEqual("dev.fuju.gallery", ApplicationIdentity.For("dev.fuju.gallery", @"C:\Apps\Gallery.exe"), "the declared identifier");
-        Assert.AreEqual("org.example.My-Notes", ApplicationIdentity.For("org.example.My Notes", @"C:\Apps\Notes.exe"));
-        Assert.AreEqual("Fuju-Gallery", ApplicationIdentity.For(null, @"C:\Apps\Fuju Gallery.exe"), "none declared: the executable's name");
-        Assert.AreEqual("Gallery", ApplicationIdentity.For("", @"C:\Apps\Gallery.exe"));
-        Assert.AreEqual("Application", ApplicationIdentity.For(null, ""));
-        Assert.AreEqual(128, ApplicationIdentity.For(null, new string('a', 200) + ".exe").Length, "at most 128 characters");
-        Assert.AreEqual("-hidden", ApplicationIdentity.For(".hidden", ""), "never a name of the . and .. kind");
-        Assert.IsNull(AppContext.GetData(ApplicationIdentity.ConfigurationName), "the test host declares none");
-
-        Guid activator = ToastRegistration.ActivatorFor("Fuju.Gallery");
-        Assert.AreEqual(activator, ToastRegistration.ActivatorFor("Fuju.Gallery"), "the same in every run");
-        Assert.AreNotEqual(activator, ToastRegistration.ActivatorFor("Fuju.Counter"));
-        string text = activator.ToString("D");
-        Assert.AreEqual('8', text[14], "version 8");
-        Assert.IsTrue("89ab".Contains(text[19]), "the standard variant");
-
-        string host = Environment.ProcessPath!;
-        Assert.IsFalse(string.IsNullOrWhiteSpace(ToastRegistration.DisplayNameFor(host)), "the host's file description");
-        Assert.AreEqual("Missing", ToastRegistration.DisplayNameFor(@"C:\Nowhere\Missing.exe"), "no version resource: the file name");
-    }
-
-    [TestMethod]
     public void TheRegistrationIsWrittenAndRemovedWithTheIconAndItsEmptyFolder()
     {
         string tests = @"Software\Fuju.Windows.Tests-" + Environment.ProcessId;

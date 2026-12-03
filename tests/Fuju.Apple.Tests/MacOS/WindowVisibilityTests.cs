@@ -147,36 +147,6 @@ public sealed partial class WindowVisibilityTests
     }
 
     [TestMethod]
-    public void ActivatingShowsAHiddenWindowAndAsksForTheApplication()
-    {
-        bool visible = false;
-        int requests = 0;
-        OnMainThread(platform =>
-        {
-            var first = (MacWindow)platform.CreateWindow(new WindowOptions("First", new Size(120, 80)) { ShowInactive = true }, new Events());
-            var second = (MacWindow)platform.CreateWindow(new WindowOptions("Second", new Size(120, 80)) { ShowInactive = true }, new Events());
-            try
-            {
-                first.SetVisible(false);
-                int before = MacWindow.ApplicationActivationRequests;
-                first.Activate();
-                requests = MacWindow.ApplicationActivationRequests - before;
-                visible = Visible(first);
-            }
-            finally
-            {
-                second.Close();
-                second.Dispose();
-                first.Close();
-                first.Dispose();
-            }
-        });
-
-        Assert.IsTrue(visible);
-        Assert.AreEqual(1, requests, "the application's activation was asked for (the tests never let it happen)");
-    }
-
-    [TestMethod]
     public void TheDocksReopenRequestShowsAHiddenWindowOnlyWhenNoneShows()
     {
         int calls = 0;

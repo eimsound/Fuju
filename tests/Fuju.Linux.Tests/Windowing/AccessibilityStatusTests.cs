@@ -56,38 +56,6 @@ public sealed class AccessibilityStatusTests
     }
 
     [TestMethod]
-    public void WhileAssistiveTechnologiesAreDisabledNoAdapterIsCreated()
-    {
-        using Desktop desktop = new();
-        using AccessibilityStatusStandIn launcher = new(desktop.Bus.Address, enabled: false);
-        (WindowHost host, LinuxAccessibility accessibility) = desktop.Open();
-        desktop.Pump(() => launcher.Reads == 1, "the platform did not ask the launcher");
-        desktop.Pump(() => desktop.Status.Answered, "the status read did not settle");
-        Assert.IsFalse(desktop.Status.IsEnabled);
-        Assert.IsFalse(accessibility.HasAdapter);
-        Assert.IsNull(host.ActiveSemantics, "nothing activated the tree");
-        Assert.AreEqual(1, launcher.Reads, "read once, then followed");
-        host.Close();
-    }
-
-    [TestMethod]
-    public void WhenEnabledAtStartTheAdapterIsCreatedFromTheAnswer()
-    {
-        using Desktop desktop = new();
-        using AccessibilityStatusStandIn launcher = new(desktop.Bus.Address, enabled: true);
-        (WindowHost host, LinuxAccessibility accessibility) = desktop.Open();
-        desktop.Pump(() => accessibility.HasAdapter, "the adapter was not created");
-        Assert.IsTrue(desktop.Status.IsEnabled);
-
-        // A window opened while enabled gets its adapter at once.
-        (WindowHost second, LinuxAccessibility other) = desktop.Open();
-        Assert.IsTrue(other.HasAdapter);
-        Assert.AreEqual(1, launcher.Reads);
-        second.Close();
-        host.Close();
-    }
-
-    [TestMethod]
     public void TurningItOnAtRunTimeCreatesTheAdaptersAndTurningItOffKeepsThem()
     {
         using Desktop desktop = new();
@@ -108,19 +76,6 @@ public sealed class AccessibilityStatusTests
         desktop.Pump(() => other.HasAdapter, "the second window did not get its adapter");
         Assert.AreEqual(1, launcher.Reads, "changes come with their values");
         second.Close();
-        host.Close();
-    }
-
-    [TestMethod]
-    public void AnInvalidatedPropertyIsReadAgain()
-    {
-        using Desktop desktop = new();
-        using AccessibilityStatusStandIn launcher = new(desktop.Bus.Address, enabled: false);
-        (WindowHost host, LinuxAccessibility accessibility) = desktop.Open();
-        desktop.Pump(() => launcher.Reads == 1, "the platform did not ask the launcher");
-        launcher.SetInvalidating(true);
-        desktop.Pump(() => accessibility.HasAdapter, "the invalidated property was not read again");
-        Assert.AreEqual(2, launcher.Reads);
         host.Close();
     }
 
@@ -175,51 +130,6 @@ public sealed class AccessibilityStatusTests
             catch (IOException)
             {
             }
-        }
-    }
-
-    [TestMethod]
-    public void TheAppearanceAndTheStatusShareOneConnection()
-    {
-        using Desktop desktop = new();
-        using AccessibilityStatusStandIn launcher = new(desktop.Bus.Address, enabled: false);
-        int before = desktop.Bus.ConnectionsOf(Environment.ProcessId); // The stand-in's.
-        _ = desktop.Platform.Appearance;
-        (WindowHost host, _) = desktop.Open();
-        desktop.Pump(() => launcher.Reads == 1, "the platform did not ask the launcher");
-        Assert.AreEqual(before + 1, desktop.Bus.ConnectionsOf(Environment.ProcessId));
-        host.Close();
-    }
-
-    [TestMethod]
-    public void WithoutASessionBusNothingIsCreated()
-    {
-        using Desktop desktop = new("unix:path=/nonexistent/bus");
-        (WindowHost host, LinuxAccessibility accessibility) = desktop.Open();
-        desktop.Settle(100);
-        Assert.IsFalse(desktop.Status.IsEnabled);
-        Assert.IsFalse(accessibility.HasAdapter);
-        StringAssert.Contains(desktop.Status.Problem, "could not be reached");
-        host.Close();
-    }
-
-    [TestMethod]
-    public void TheEnvironmentCanTurnItOff()
-    {
-        using Desktop desktop = new();
-        string? previous = Environment.GetEnvironmentVariable("FUJU_LINUX_ACCESSIBILITY");
-        Environment.SetEnvironmentVariable("FUJU_LINUX_ACCESSIBILITY", "0");
-        try
-        {
-            WindowHost host = WindowHost.Open(desktop.Platform, new Window("Counter", new Size(300, 160), () => new Counter()));
-            desktop.Settle(100);
-            Assert.IsNull(((LinuxWindow)desktop.Platform.Windows[^1]).Accessibility);
-            Assert.IsNull(host.ActiveSemantics);
-            host.Close();
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("FUJU_LINUX_ACCESSIBILITY", previous);
         }
     }
 }

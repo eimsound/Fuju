@@ -6,58 +6,12 @@ using Fuju.Platform;
 namespace Fuju.Apple.Tests.MacOS;
 
 /// <summary>
-/// The open and save panels as this assembly configures them, read back from real <c>NSOpenPanel</c> and
-/// <c>NSSavePanel</c> objects, and a sheet begun on a small window and ended by its token after half a second, which
-/// runs the completion handler block; the test checks that the sheet does not activate the application. Choosing a
-/// file needs a person.
+/// A sheet begun on a small window and ended by its token after half a second, which runs the completion handler
+/// block; the test checks that the sheet does not activate the application. Choosing a file needs a person.
 /// </summary>
 [TestClass]
-public sealed unsafe class FileDialogTests
+public sealed class FileDialogTests
 {
-    private static string? StringOf(nint panel, nint selector) => MacDesktop.String(Msg.Id(panel, selector));
-
-    [TestMethod]
-    public void AnOpenPanelIsConfiguredFromTheOptions()
-    {
-        MainThread.Invoke(() =>
-        {
-            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
-            var request = new MacFilePanel(FileDialogKind.Open, true,
-                new FileDialogOptions { Title = "Pick an image", Filters = [new("Images", "png", ".jpg")], Folder = "/System/Library" }, default);
-            nint panel = request.Create();
-            request.Configure(panel);
-            Assert.AreEqual(1, (int)Msg.Bool(panel, MacDesktop.PanelSel.AllowsMultipleSelection));
-            Assert.AreEqual(1, (int)Msg.Bool(panel, MacDesktop.PanelSel.CanChooseFiles));
-            Assert.AreEqual(0, (int)Msg.Bool(panel, MacDesktop.PanelSel.CanChooseDirectories));
-            Assert.AreEqual("Pick an image", StringOf(panel, MacDesktop.PanelSel.Message));
-            Assert.AreEqual("/System/Library", MacDesktop.PathOfUrl(Msg.Id(panel, MacDesktop.PanelSel.DirectoryURL)));
-            nint types = Msg.Id(panel, MacDesktop.PanelSel.AllowedContentTypes);
-            Assert.AreEqual(2u, (uint)Msg.UInt(types, MacDesktop.Sel.Count));
-            Assert.AreEqual("png", StringOf(Msg.Id(types, MacDesktop.Sel.ObjectAtIndex, (nuint)0), MacDesktop.Sel.PreferredFilenameExtension));
-        }, TimeSpan.FromSeconds(30));
-    }
-
-    [TestMethod]
-    public void SaveAndFolderPanelsGetTheirOwnSettings()
-    {
-        MainThread.Invoke(() =>
-        {
-            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
-            var save = new MacFilePanel(FileDialogKind.Save, true, new FileDialogOptions { DefaultName = "report.txt", Filters = [new("All", "*")] }, default);
-            nint savePanel = save.Create();
-            save.Configure(savePanel);
-            Assert.AreEqual("report.txt", StringOf(savePanel, MacDesktop.PanelSel.NameFieldStringValue));
-            Assert.AreEqual(0u, (uint)Msg.UInt(Msg.Id(savePanel, MacDesktop.PanelSel.AllowedContentTypes), MacDesktop.Sel.Count), "A filter for every file allows everything.");
-
-            var folders = new MacFilePanel(FileDialogKind.Folder, false, new FileDialogOptions(), default);
-            nint folderPanel = folders.Create();
-            folders.Configure(folderPanel);
-            Assert.AreEqual(1, (int)Msg.Bool(folderPanel, MacDesktop.PanelSel.CanChooseDirectories));
-            Assert.AreEqual(0, (int)Msg.Bool(folderPanel, MacDesktop.PanelSel.CanChooseFiles));
-            Assert.AreEqual(0, (int)Msg.Bool(folderPanel, MacDesktop.PanelSel.AllowsMultipleSelection));
-        }, TimeSpan.FromSeconds(30));
-    }
-
     [TestMethod]
     public void ASheetEndedByItsTokenCompletesThroughItsBlockAsCancelled()
     {

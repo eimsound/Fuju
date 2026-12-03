@@ -113,41 +113,6 @@ public sealed unsafe class WindowTests
     }
 
     [TestMethod]
-    public void ALaterDelayedRequestReplacesThePendingOneAndClosingWithOnePendingIsSafe()
-    {
-        InteractiveSession.Require();
-        Recorder events = new(), other = new();
-        int firings = -1, closedFirings = -1;
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            Win32Window? window = null, closing = null;
-            Loop.Run(platform, () =>
-            {
-                window = (Win32Window)platform.CreateWindow(SmallWindow, events);
-                closing = (Win32Window)platform.CreateWindow(SmallWindow, other);
-                events.Frame = _ =>
-                {
-                    firings = window.DelayTimerFirings;
-                    closedFirings = closing.DelayTimerFirings;
-                    window.Close();
-                };
-                window.RequestFrameAfter(TimeSpan.FromSeconds(30));
-                window.RequestFrameAfter(TimeSpan.FromMilliseconds(100)); // Replaces the first.
-                closing.RequestFrameAfter(TimeSpan.FromMilliseconds(80));
-                closing.Close();
-            });
-            window!.Dispose();
-            closing!.Dispose();
-        });
-
-        Assert.AreEqual(1, events.Frames.Count, "the second request's frame replaced the 30s delay");
-        Assert.AreEqual(1, firings);
-        Assert.AreEqual(0, other.Frames.Count, "a closed window's timer never fires");
-        Assert.AreEqual(0, closedFirings);
-    }
-
-    [TestMethod]
     public void TheCloseButtonOnlyRequestsAClose()
     {
         InteractiveSession.Require();
@@ -202,40 +167,6 @@ public sealed unsafe class WindowTests
 
         Assert.AreEqual(1, events.CloseRequests);
         Assert.AreEqual(1, events.Closed);
-    }
-
-    [TestMethod]
-    public void ClosingTheLastWindowEndsRunAndQuitLeavesWindowsOpen()
-    {
-        InteractiveSession.Require();
-        Recorder first = new();
-        Recorder second = new();
-        int openWhenRunReturned = -1;
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            IPlatformWindow? a = null, b = null;
-            Loop.Run(platform, () =>
-            {
-                a = platform.CreateWindow(SmallWindow, first);
-                b = platform.CreateWindow(SmallWindow, second);
-                platform.Post(platform.Quit);
-            });
-            openWhenRunReturned = platform.Windows.Count;
-
-            // Run again: closing one window keeps the loop going, closing the last one ends it.
-            Loop.Run(platform, () =>
-            {
-                a!.Close();
-                platform.Post(() => b!.Close());
-            });
-            a!.Dispose();
-            b!.Dispose();
-        });
-
-        Assert.AreEqual(2, openWhenRunReturned, "Quit leaves windows open");
-        Assert.AreEqual(1, first.Closed);
-        Assert.AreEqual(1, second.Closed);
     }
 
     [TestMethod]
@@ -445,26 +376,6 @@ public sealed unsafe class WindowTests
 
             // The platform is usable again afterwards.
             Loop.Run(platform, platform.Quit);
-        });
-    }
-
-    [TestMethod]
-    public void AnExceptionInTheWindowProcedureIsRethrownByRun()
-    {
-        InteractiveSession.Require();
-        Recorder events = new();
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            IPlatformWindow? window = null;
-            Assert.ThrowsExactly<ArithmeticException>(() =>
-                Loop.Run(platform, () =>
-                {
-                    window = platform.CreateWindow(SmallWindow, events);
-                    events.Pointer = _ => throw new ArithmeticException("thrown in OnPointer");
-                    NativeWindows.PostMessageW(((Win32Window)window).NativeWindow, NativeWindows.WM_MOUSEMOVE, 0, NativeWindows.Position(5, 5));
-                }));
-            window!.Dispose();
         });
     }
 

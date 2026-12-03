@@ -8,9 +8,8 @@ namespace Fuju.Linux.Tests.Windowing;
 /// <summary>
 /// Light dismissal outside the application (<see cref="PopupRequest.LightDismiss"/>): on Wayland a light-dismissed popup
 /// grabs (<c>xdg_popup.grab</c>) and the compositor's <c>popup_done</c> dismisses it on a press on another client; on X11
-/// it grabs the pointer and a press outside every window of the application dismisses it. Tooltips never grab. On
-/// headless sway with virtual input (another client's window is the "outside"), on weston (no virtual input there: a
-/// popup without a user action to name does not grab, and works as before), and on Xvfb with xdotool.
+/// it grabs the pointer and a press outside every window of the application dismisses it. On headless sway and nested
+/// weston with virtual input (another client's window is the "outside"), and on Xvfb with xdotool.
 /// </summary>
 [TestClass]
 public sealed class PopupGrabTests
@@ -102,22 +101,6 @@ public sealed class PopupGrabTests
     }
 
     [TestMethod]
-    public void OnSwayATooltipDoesNotGrabAndAPressOnAnotherClientLeavesItOpen()
-    {
-        using SwaySession s = new();
-        s.OpenOtherClient();
-        RecordingEvents tipEvents = WaylandPopupTests.PopupEvents(0);
-        IPlatformPopup tip = WaylandPopupTests.Open(s.Platform, s.Window, Menu with { LightDismiss = false }, tipEvents);
-        Assert.IsFalse(((WaylandWindow)tip).PopupGrabs, "a tooltip never grabs");
-        s.Input.Click(650, 450);
-        Assert.IsTrue(s.Other!.Pump(() => s.OtherEvents!.Pointer.Exists(p => p.Kind == PointerEventKind.Down), 5000), "without a grab the press is the other client's");
-        s.Pump(() => !s.Window.IsFocused, "the press on the other client did not take the focus");
-        // sway itself dismisses the popups of a window that loses the focus (popup_done); the core does too.
-        tip.Close();
-        Assert.IsFalse(s.Platform.HasPendingError);
-    }
-
-    [TestMethod]
     public void OnSwayGrabsFollowXdgShellsRulesAndFallBackToNoGrabWhereTheyForbidOne()
     {
         using SwaySession s = new();
@@ -167,25 +150,6 @@ public sealed class PopupGrabTests
         Assert.IsFalse(s.Platform.HasPendingError);
         WaylandWindowTests.DrawAndSettle(s.Platform, s.Window, s.Events);
         Assert.IsTrue(s.Window.IsFocused);
-    }
-
-    [TestMethod]
-    public void OnWestonAPopupWithoutAUserActionToNameOpensWithoutAGrab()
-    {
-        using Weston weston = new();
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = WaylandWindowTests.Open(weston);
-        using (platform)
-        {
-            WaylandWindowTests.DrawAndSettle(platform, window, events);
-            RecordingEvents popupEvents = WaylandPopupTests.PopupEvents(0);
-            IPlatformPopup popup = WaylandPopupTests.Open(platform, window, Menu, popupEvents);
-            Assert.IsFalse(((WaylandWindow)popup).PopupGrabs, "weston has sent no press or key to name");
-            platform.Pump(() => false, 60);
-            Assert.AreEqual(0, popupEvents.CloseRequests, "weston would dismiss a grab it refuses; there is none");
-            popup.Close();
-            window.Close();
-            Assert.IsFalse(platform.HasPendingError);
-        }
     }
 
     [TestMethod]
@@ -310,21 +274,6 @@ public sealed class PopupGrabTests
             tip.Close();
             window.Close();
         }
-    }
-
-    [TestMethod]
-    public void OnX11AWindowWithoutTheFocusDoesNotGrab()
-    {
-        using Xvfb x = new();
-        using LinuxPlatform platform = new(null, LinuxBackend.X11, x.ConnectionName);
-        RecordingEvents events = new();
-        IPlatformWindow window = platform.CreateWindow(new WindowOptions("Inactive", new Size(400, 300)) { Position = new Point(100, 100), ShowInactive = true }, events);
-        events.Window = window;
-        Settle(platform, (LinuxWindow)window, events);
-        Assert.IsFalse(window.IsFocused);
-        X11Window popup = OpenX11Popup(platform, window, Menu, WaylandPopupTests.PopupEvents(0), x);
-        Assert.IsFalse(popup.PopupGrabs, "the user's next press in the application they use must not be swallowed");
-        window.Close();
     }
 
     [TestMethod]

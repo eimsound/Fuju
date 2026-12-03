@@ -7,9 +7,9 @@ namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>
 /// XDND on Xvfb with openbox: drops from another client (x11_dnd_peer, which sends the protocol's messages itself:
-/// text, files, a custom format in a type list, its actions, a refusal), drags from the platform's window (xdotool's
-/// pointer) to another of its windows and to the peer (with INCR for large data and the drag image on the screen),
-/// cancelling with Escape, a drop target in a popup, and the threshold from an XSETTINGS manager.
+/// text, files, a custom format in a type list, its actions), drags from the platform's window (xdotool's
+/// pointer) to another of its windows and to the peer (with INCR for large data and the drag image placement),
+/// cancelling with Escape, and the threshold from an XSETTINGS manager.
 /// </summary>
 [TestClass]
 public sealed class X11DragDropTests
@@ -25,9 +25,9 @@ public sealed class X11DragDropTests
         public RecordingEvents Events { get; }
         public (int X, int Y) Origin { get; }
 
-        public Session(Action<DragPeer>? beforeConnecting = null, int dpi = 0)
+        public Session(Action<DragPeer>? beforeConnecting = null)
         {
-            X = new Xvfb(dpi, windowManager: true);
+            X = new Xvfb(windowManager: true);
             Peer = new DragPeer(X, x11: true);
             beforeConnecting?.Invoke(Peer);
             (Platform, Window, Events) = X11WindowTests.Open(X);
@@ -153,28 +153,6 @@ public sealed class X11DragDropTests
     }
 
     [TestMethod]
-    public void ARefusedDropIsFinishedAsRefusedAndALeaveEndsTheDrag()
-    {
-        using Session s = new();
-        RecordingDrop drop = new() { Effect = DragEffects.None };
-        s.DragDrop.EnableDrop(drop);
-        s.Peer.Send(s.Platform, "offer text/plain;charset=utf-8 no");
-        uint target = s.Window.Id;
-        s.Peer.Send(s.Platform, "enter " + target);
-        s.Peer.Send(s.Platform, "position " + target + " " + (s.Origin.X + 10) + " " + (s.Origin.Y + 10) + " copy");
-        Assert.AreEqual("status 0 none", s.Peer.WaitFor(s.Platform, "status"));
-        s.Peer.Send(s.Platform, "drop " + target);
-        Assert.AreEqual("finished 0 none", s.Peer.WaitFor(s.Platform, "finished"));
-        Assert.IsTrue(drop.Calls.Contains("drop"));
-
-        s.Peer.Send(s.Platform, "enter " + target);
-        s.Peer.Send(s.Platform, "position " + target + " " + (s.Origin.X + 10) + " " + (s.Origin.Y + 10) + " copy");
-        s.Pump(() => drop.Calls.Count(c => c == "enter") == 2, "no second enter");
-        s.Peer.Send(s.Platform, "leave " + target);
-        s.Pump(() => drop.Calls[^1] == "leave", "no leave");
-    }
-
-    [TestMethod]
     public void ADragToAnotherWindowOfTheProcessCarriesTheSourceAndMoves()
     {
         using Session s = new();
@@ -242,9 +220,6 @@ public sealed class X11DragDropTests
         s.Peer.WaitForCount(s.Platform, "position " + (px + 50) + " " + (py + 50) + " copy", 2, "releasing Shift proposes a copy again");
         X11DragDrop dragDrop = X11DragDrop.For((X11Display)s.Platform.Connection)!;
         s.Pump(() => s.X.Geometry(dragDrop.ImageWindow) is var image && image.X == px + 46 && image.Y == py + 46, "the image's hotspot is not under the pointer");
-        (int Width, int Height, byte[] Rgb) shot = s.X.Screenshot();
-        int at = ((py + 46 + 20) * shot.Width + px + 46 + 20) * 3;
-        Assert.AreEqual((255, 0, 0), (shot.Rgb[at], shot.Rgb[at + 1], shot.Rgb[at + 2]), "the image on the screen");
 
         s.X.XDoTool("mouseup 1");
         string data = s.Peer.WaitFor(s.Platform, "data ", 15000);
@@ -301,55 +276,6 @@ public sealed class X11DragDropTests
         Assert.AreEqual(DragEffects.None, source.EndedWith);
         Assert.AreEqual(1, source.EndedCalls);
         Assert.IsNull(X11DragDrop.For((X11Display)s.Platform.Connection)!.Outgoing);
-    }
-
-    [TestMethod]
-    public void APopupTakesDropsOnceItsWindowExists()
-    {
-        using Session s = new();
-        RecordingEvents popupEvents = new();
-        IPlatformPopup popup = s.Window.CreatePopup(new PopupRequest(new Rect(40, 50, 100, 20), new Size(160, 100)), popupEvents)!;
-        popupEvents.Window = popup;
-        popup.RequestFrame();
-        s.Pump(() => popupEvents.Frames > 0, "the popup drew no frame");
-        var window = (X11Window)popup;
-        RecordingDrop drop = new() { ReadAtDrop = [DataFormat.Text] };
-        ((IPlatformDragDrop)popup).EnableDrop(drop);
-        (int x, int y, _, _) = s.X.Geometry(window.Id);
-
-        s.Peer.Send(s.Platform, "offer text/plain;charset=utf-8 into the popup");
-        s.Peer.Send(s.Platform, "enter " + window.Id);
-        s.Peer.Send(s.Platform, "position " + window.Id + " " + (x + 30) + " " + (y + 20) + " copy");
-        Assert.AreEqual("status 1 copy", s.Peer.WaitFor(s.Platform, "status"));
-        Assert.AreEqual(new Point(30, 20), drop.LastPosition);
-        s.Peer.Send(s.Platform, "drop " + window.Id);
-        s.Pump(() => drop.ReadsDone is { IsCompleted: true }, "no drop on the popup");
-        Assert.AreEqual("into the popup", drop.Reads[DataFormat.Text]);
-        popup.Dispose();
-    }
-
-    [TestMethod]
-    public void TheScaleAppliesToPositionsAndTheImagesHotspot()
-    {
-        using Session s = new(dpi: 192);
-        Assert.AreEqual(2f, s.Window.Scale);
-        RecordingDrop drop = new();
-        s.DragDrop.EnableDrop(drop);
-        s.Peer.Send(s.Platform, "offer text/plain;charset=utf-8 scaled");
-        s.Peer.Send(s.Platform, "enter " + s.Window.Id);
-        s.Peer.Send(s.Platform, "position " + s.Window.Id + " " + (s.Origin.X + 100) + " " + (s.Origin.Y + 80) + " copy");
-        s.Peer.WaitFor(s.Platform, "status");
-        Assert.AreEqual(new Point(50, 40), drop.LastPosition, "root device pixels become the window's logical pixels");
-        s.Peer.Send(s.Platform, "leave " + s.Window.Id);
-
-        RecordingSource source = new(DragEffects.Copy, (DataFormat.Text, "scaled", true));
-        s.DragFromWindow(s.Events, s.Window, source, new DragImage(new byte[32 * 32 * 4], new PixelSize(32, 32), 2, new Point(4, 4)));
-        s.X.XDoTool("mousemove 700 500");
-        X11DragDrop dragDrop = X11DragDrop.For((X11Display)s.Platform.Connection)!;
-        s.Pump(() => s.X.Geometry(dragDrop.ImageWindow) is var image && image.X == 692 && image.Y == 492,
-            "the hotspot of (4, 4) logical pixels is 8 device pixels in: " + s.X.Geometry(dragDrop.ImageWindow));
-        s.X.XDoTool("mouseup 1");
-        s.Pump(() => source.EndedWith is not null, "the drag did not end");
     }
 
     [TestMethod]

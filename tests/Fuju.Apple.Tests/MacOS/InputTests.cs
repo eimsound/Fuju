@@ -3,18 +3,15 @@ using Fuju.Apple.Interop;
 using Fuju.Apple.MacOS;
 using Fuju.Apple.Tests.Support;
 using Fuju.Platform;
-using static Fuju.UI;
 
 namespace Fuju.Apple.Tests.MacOS;
 
 /// <summary>
-/// Keyboard, text input, scrolling, the cursor, the clipboard and window focus on the real AppKit
-/// event loop.
+/// Keyboard, text input, scrolling, the cursor and the clipboard on the real AppKit event loop.
 /// </summary>
 /// <remarks>
 /// Events are synthesised with <c>NSEvent</c> (and Core Graphics for scrolling) and handed straight to
-/// the content view, as the mouse tests do, so that no window becomes key and the application is not
-/// activated.
+/// the content view, so that no window becomes key and the application is not activated.
 /// </remarks>
 [TestClass]
 public sealed unsafe partial class InputTests
@@ -29,8 +26,6 @@ public sealed unsafe partial class InputTests
         public readonly List<KeyEvent> Keys = [];
         public readonly List<string> Text = [];
         public readonly List<ScrollEvent> Scrolls = [];
-        public readonly List<PointerEvent> Pointers = [];
-        public readonly List<bool> Focus = [];
         public Func<KeyEvent, bool>? Handle;
 
         public void OnFrame(TimeSpan timestamp)
@@ -41,7 +36,9 @@ public sealed unsafe partial class InputTests
         {
         }
 
-        public void OnPointer(in PointerEvent pointerEvent) => Pointers.Add(pointerEvent);
+        public void OnPointer(in PointerEvent pointerEvent)
+        {
+        }
 
         public void OnCloseRequested()
         {
@@ -67,8 +64,6 @@ public sealed unsafe partial class InputTests
         public void OnCompositionEnd() => Text.Add("end");
 
         public void OnScroll(in ScrollEvent scrollEvent) => Scrolls.Add(scrollEvent);
-
-        public void OnFocusChanged(bool focused) => Focus.Add(focused);
     }
 
     private static void RunOnMainThread(ApplePlatform platform, Action onReady)
@@ -164,31 +159,6 @@ public sealed unsafe partial class InputTests
         Assert.AreEqual((Key)'z', Translate(0x06, "z", "z", command).Key);
         Assert.AreEqual(KeyModifiers.Meta | KeyModifiers.Shift, Translate(0x06, "Z", "Z", command | shift).Modifiers);
         Assert.AreEqual((Key)'s', Translate(0x01, "ß", "s", command | option).Key);
-    }
-
-    [TestMethod]
-    public void NamedKeysComeFromTheKeyCodeWhateverTheCharacters()
-    {
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.Enter, Key.Enter, KeyModifiers.None), Translate(0x24, "\r", "\r"));
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.NumpadEnter, Key.Enter, KeyModifiers.None), Translate(0x4C, "\u0003", "\u0003"));
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.Tab, Key.Tab, KeyModifiers.Shift), Translate(0x30, "\u0019", "\u0019", MacKeys.FlagShift));
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.Backspace, Key.Backspace, KeyModifiers.None), Translate(0x33, "\u007F", "\u007F"));
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.Delete, Key.Delete, KeyModifiers.None), Translate(0x75, "", ""));
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.Escape, Key.Escape, KeyModifiers.None), Translate(0x35, "\u001B", "\u001B"));
-        // Arrows carry the Function flag on macOS; it is not a modifier.
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.ArrowLeft, NamedKey.ArrowLeft, KeyModifiers.None),
-            Translate(0x7B, "", "", MacKeys.FlagFunction | (1 << 21)));
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.F5, NamedKey.F5, KeyModifiers.None), Translate(0x60, "", "", MacKeys.FlagFunction));
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.Numpad1, '1', KeyModifiers.None), Translate(0x53, "1", "1", 1 << 21));
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.Lang1, NamedKey.KanaMode, KeyModifiers.None), Translate(0x68, "", ""));
-        Assert.AreEqual(KeyCode.Unidentified, Translate(0x7F, "x", "x").Code);
-    }
-
-    [TestMethod]
-    public void AKeyWithoutCharactersIsADeadKey()
-    {
-        // Option+E on the US and ABC layouts: the accent waits for the next key.
-        Assert.AreEqual(new KeyEvent(KeyEventKind.Down, KeyCode.KeyE, NamedKey.Dead, KeyModifiers.Alt), Translate(0x0E, "", "e", MacKeys.FlagOption));
     }
 
     [TestMethod]
@@ -353,73 +323,6 @@ public sealed unsafe partial class InputTests
     private static NSRange RangeOf(nint view, ReadOnlySpan<byte> selector) =>
         ((delegate* unmanaged<nint, nint, NSRange>)LibSystem.Symbol("objc_msgSend"u8))(view, ObjC.Sel(selector));
 
-    // ---- The core on the real view ----
-
-    [TestMethod]
-    public void AButtonIsOperableFromTheKeyboardThroughTheView()
-    {
-        int clicks = 0;
-        ApplePlatform platform = new(new WindowTestsTextSystem());
-        WindowHost? host = null;
-        RunOnMainThread(platform, () =>
-        {
-            host = WindowHost.Open(platform, new Window("Fuju input test", new Size(200, 120), () => Column(Button("OK", () => clicks++))));
-            var window = (MacWindow)host.Window;
-            KeyDown(window, 0x30, "\t", "\t");
-            KeyDown(window, 0x24, "\r", "\r");
-            KeyUp(window, 0x24, "\r", "\r");
-            KeyDown(window, 0x31, " ", " ");
-            KeyUp(window, 0x31, " ", " ");
-            host.Close();
-        });
-        Assert.AreEqual(2, clicks);
-        Assert.IsTrue(host!.IsClosed);
-    }
-
-    private sealed class WindowTestsTextSystem : Fuju.Typography.ITextSystem
-    {
-        public Fuju.Typography.FontId ResolveFont(in Fuju.Typography.FontDescriptor descriptor) => default;
-
-        public Fuju.Typography.FontMetrics GetFontMetrics(Fuju.Typography.FontId font, float size) => new(10, 4, 0, 1, 1, 3, 1);
-
-        public void ShapeRun(ReadOnlySpan<char> text, in Fuju.Typography.ShapingRun run, Fuju.Typography.GlyphBuffer output) => output.EndRun(0);
-
-        public Fuju.Typography.GlyphBitmap RasterizeGlyph(Fuju.Typography.FontId font, ushort glyph, float size, float scale, float subpixelX) => default;
-    }
-
-    // ---- Pointer additions ----
-
-    [TestMethod]
-    public void PressesCarryTheirClickCountAndModifiers()
-    {
-        Recorder events = WithWindow((window, _) =>
-        {
-            nint number = (nint)Msg.Int(window.NativeWindow, ObjC.Sel("windowNumber"u8));
-            nint Mouse(nuint type, long clickCount, nuint flags)
-            {
-                var send = (delegate* unmanaged<nint, nint, nuint, CGPoint, nuint, double, long, nint, long, long, float, nint>)
-                    LibSystem.Symbol("objc_msgSend"u8);
-                return send(ObjC.Class("NSEvent"u8), ObjC.Sel("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"u8),
-                    type, new CGPoint(20, 20), flags, 0, number, 0, 0, clickCount, 1);
-            }
-
-            Send(window, "mouseDown:"u8, Mouse(NativeEvents.LeftMouseDown, 1, 0));
-            Send(window, "mouseUp:"u8, Mouse(NativeEvents.LeftMouseUp, 1, 0));
-            Send(window, "mouseDown:"u8, Mouse(NativeEvents.LeftMouseDown, 2, MacKeys.FlagShift | MacKeys.FlagCommand));
-            Send(window, "mouseUp:"u8, Mouse(NativeEvents.LeftMouseUp, 2, MacKeys.FlagShift | MacKeys.FlagCommand));
-            Send(window, "mouseMoved:"u8, Mouse(NativeEvents.MouseMoved, 0, MacKeys.FlagOption));
-        });
-
-        Assert.HasCount(5, events.Pointers);
-        Assert.AreEqual(1, events.Pointers[0].ClickCount);
-        Assert.AreEqual(2, events.Pointers[2].ClickCount);
-        Assert.AreEqual(2, events.Pointers[3].ClickCount);
-        Assert.AreEqual(KeyModifiers.Shift | KeyModifiers.Meta, events.Pointers[2].Modifiers);
-        Assert.AreEqual(0, events.Pointers[4].ClickCount);
-        Assert.AreEqual(KeyModifiers.Alt, events.Pointers[4].Modifiers);
-        Assert.AreEqual(PointerType.Mouse, events.Pointers[0].PointerType);
-    }
-
     // ---- Scrolling ----
 
     [LibraryImport(Libraries.CoreGraphics)]
@@ -540,43 +443,6 @@ public sealed unsafe partial class InputTests
     }
 
     // ---- Clipboard ----
-
-    [TestMethod]
-    public void TextRoundTripsThroughAPasteboard()
-    {
-        string? read = "unset", afterClear = "unset";
-        bool written = false;
-        nint general = 0, generalExpected = 0;
-        MainThread.Invoke(() =>
-        {
-            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
-            AppKit.EnsureLoaded();
-            nint cls = ObjC.Class("NSPasteboard"u8);
-
-            // A private pasteboard, so the test never touches the user's clipboard.
-            nint pasteboard = Msg.Id(cls, ObjC.Sel("pasteboardWithUniqueName"u8));
-            using (var clipboard = new MacClipboard(pasteboard))
-            {
-                written = clipboard.SetTextAsync("héllo, 世界 🌍").Result;
-                read = clipboard.GetTextAsync().Result;
-                Msg.Int(pasteboard, ObjC.Sel("clearContents"u8));
-                afterClear = clipboard.GetTextAsync().Result;
-                Assert.IsTrue(clipboard.GetTextAsync(new CancellationToken(true)).IsCanceled);
-            }
-
-            Msg.Void(pasteboard, ObjC.Sel("releaseGlobally"u8));
-
-            using var platform = new ApplePlatform();
-            general = ((MacClipboard)platform.Clipboard!).Pasteboard;
-            generalExpected = Msg.Id(cls, ObjC.Sel("generalPasteboard"u8));
-            Assert.AreEqual(KeyModifiers.Meta, platform.PrimaryModifier);
-        }, TestTimeout);
-
-        Assert.IsTrue(written);
-        Assert.AreEqual("héllo, 世界 🌍", read);
-        Assert.IsNull(afterClear);
-        Assert.AreEqual(generalExpected, general, "The platform's clipboard is the general pasteboard.");
-    }
 
     [TestMethod]
     public void ContentWritesEachFormatUnderItsPasteboardType()

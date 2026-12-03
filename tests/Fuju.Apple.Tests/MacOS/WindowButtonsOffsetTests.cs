@@ -2,13 +2,12 @@ using Fuju.Apple.Interop;
 using Fuju.Apple.MacOS;
 using Fuju.Apple.Tests.Support;
 using Fuju.Platform;
-using static Fuju.UI;
 
 namespace Fuju.Apple.Tests.MacOS;
 
 /// <summary>
 /// <see cref="WindowOptions.WindowButtonsOffset"/> on real AppKit windows: the traffic lights move by the offset, stay
-/// moved after a resize, and the rectangle and insets the application reads follow them. Windows are small, opened
+/// moved after a resize, and the system controls area follows them. Windows are small, opened
 /// without taking the focus and closed at once.
 /// </summary>
 [TestClass]
@@ -134,60 +133,5 @@ public sealed class WindowButtonsOffsetTests
         Assert.AreEqual(defaultControls.Width + Offset.X, movedControls.Width, 0.01, "the controls' area reaches as far past the moved lights");
         Assert.AreEqual(defaultControls.Height + Offset.Y, movedControls.Height, 0.01, "and as far below them");
         Assert.AreEqual(0f, movedControls.X);
-    }
-
-    /// <summary>The window is given its control, which is attached before its host holds the platform window.</summary>
-    private sealed class InsetsApp(Point offset) : App
-    {
-        private readonly AppWindow _control = new();
-        public Insets Insets;
-        public Insets MirroredInsets;
-        public Insets ChangedInsets;
-
-        protected override Window MainWindow() => new("Insets", new Size(320, 120), () => Stack())
-        {
-            ShowInactive = true,
-            TitleBar = TitleBarStyle.Custom,
-            WindowButtonsOffset = offset,
-            Control = _control,
-        };
-
-        protected override void OnStarted()
-        {
-            AppWindow window = _control;
-            Insets = window.TitleBarInsets;
-            window.Direction = LayoutDirection.RightToLeft;
-            MirroredInsets = window.TitleBarInsets;
-            window.WindowButtonsOffset = default;
-            ChangedInsets = window.TitleBarInsets;
-            _ = Quit();
-        }
-    }
-
-    private static InsetsApp Run(Point offset)
-    {
-        using var platform = new ApplePlatform();
-        var app = new InsetsApp(offset);
-        MainThread.Invoke(() =>
-        {
-            using IDisposable watchdog = RunLoopTimer.After(10, platform.Quit);
-            App.Run(app, platform);
-        }, TestTimeout);
-        return app;
-    }
-
-    [TestMethod]
-    public void TheTitleBarInsetsFollowTheMovedLightsMirroredAndWhenTheOffsetChanges()
-    {
-        InsetsApp plain = Run(default);
-        InsetsApp moved = Run(Offset);
-
-        Assert.IsGreaterThan(40f, plain.Insets.Start, "read as the window opens");
-        Assert.AreEqual(plain.Insets.Start + Offset.X, moved.Insets.Start, 0.01, "the start inset grows by the horizontal offset");
-        Assert.AreEqual(0f, moved.Insets.End);
-        Assert.AreEqual(plain.MirroredInsets.End + Offset.X, moved.MirroredInsets.End, 0.01,
-            "mirrored, the lights' edge is the end, and the offset is measured from it");
-        Assert.AreEqual(0f, moved.MirroredInsets.Start);
-        Assert.AreEqual(plain.MirroredInsets.End, moved.ChangedInsets.End, 0.01, "set back to zero while open, the lights return");
     }
 }

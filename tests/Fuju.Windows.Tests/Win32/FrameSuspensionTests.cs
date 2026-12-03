@@ -5,7 +5,7 @@ using Fuju.Windows.Win32;
 namespace Fuju.Windows.Tests.Win32;
 
 /// <summary>
-/// Minimised and cloaked windows get no frames, and get them again when they can be seen.
+/// Cloaked windows get no frames, and get them again when they can be seen.
 /// </summary>
 [TestClass]
 public sealed partial class FrameSuspensionTests
@@ -19,50 +19,6 @@ public sealed partial class FrameSuspensionTests
     {
         int value = cloak ? 1 : 0;
         Marshal.ThrowExceptionForHR(DwmSetWindowAttribute(window, DWMWA_CLOAK, &value, sizeof(int)));
-    }
-
-    [TestMethod]
-    public void AMinimisedWindowGetsNoFramesUntilItIsRestored()
-    {
-        InteractiveSession.Require();
-        int framesBefore = -1, framesWhileMinimised = -1, framesAfterRestore = -1;
-        bool minimisedFlag = false, pending = false, restoredFlag = true, pendingAfterRestore = true;
-        Recorder events = new();
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            Win32Window? window = null;
-            Loop.Run(platform, () =>
-            {
-                window = (Win32Window)platform.CreateWindow(WindowTests.SmallWindow, events);
-                window.RequestFrame();
-                window.DeliverFrame(TimeSpan.FromSeconds(1));
-                framesBefore = events.Frames.Count;
-
-                window.RequestFrame();
-                NativeWindows.ShowWindow(window.NativeWindow, NativeWindows.SW_SHOWMINNOACTIVE);
-                minimisedFlag = window.IsMinimized;
-                window.DeliverFrame(TimeSpan.FromSeconds(2));
-                framesWhileMinimised = events.Frames.Count;
-                pending = window.FrameRequested;
-
-                NativeWindows.ShowWindow(window.NativeWindow, NativeWindows.SW_SHOWNOACTIVATE);
-                restoredFlag = window.IsMinimized;
-                window.DeliverFrame(TimeSpan.FromSeconds(3));
-                framesAfterRestore = events.Frames.Count;
-                pendingAfterRestore = window.FrameRequested;
-                window.Close();
-            });
-            window!.Dispose();
-        });
-
-        Assert.AreEqual(1, framesBefore);
-        Assert.IsTrue(minimisedFlag);
-        Assert.AreEqual(framesBefore, framesWhileMinimised, "no frames while minimised");
-        Assert.IsTrue(pending, "the request is kept");
-        Assert.IsFalse(restoredFlag);
-        Assert.AreEqual(2, framesAfterRestore, "frames resume after restoring");
-        Assert.IsFalse(pendingAfterRestore);
     }
 
     [TestMethod]

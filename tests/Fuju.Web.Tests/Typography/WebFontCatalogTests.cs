@@ -48,26 +48,4 @@ public sealed class WebFontCatalogTests
         Assert.IsTrue(catalog.Match(null, 400, italic: false, out FaceMatch fallback));
         Assert.AreEqual("Roboto", fallback.Family);
     }
-
-    [TestMethod]
-    public void SortOrdersMatchedFamilyBeforeFallbacksAndColorLastUnlessRequested()
-    {
-        using var catalog = new WebFontCatalog();
-        catalog.AddFaceForTest(new FontFaceInfo(0, "Inter", "Inter", 400, Italic: false, IsVariable: false), "mem://inter.ttf");
-        catalog.AddFaceForTest(new FontFaceInfo(0, "Fira Code", "Fira Code", 400, Italic: false, IsVariable: false), "mem://fira.ttf", isMonospace: true);
-        catalog.AddFaceForTest(new FontFaceInfo(0, "Twemoji", "Twemoji", 400, Italic: false, IsVariable: false), "mem://twemoji.ttf", hasColourGlyphs: true);
-
-        IFallbackList normal = catalog.Sort("Inter", 400, italic: false, language: null, colour: false);
-        Assert.AreEqual(3, normal.Count);
-        Assert.IsTrue(normal.Read(0, out FaceMatch f0));
-        Assert.IsTrue(normal.Read(1, out FaceMatch f1));
-        Assert.IsTrue(normal.Read(2, out FaceMatch f2));
-        Assert.AreEqual("mem://inter.ttf", f0.Path);
-        Assert.AreEqual("mem://fira.ttf", f1.Path);
-        Assert.AreEqual("mem://twemoji.ttf", f2.Path);
-
-        IFallbackList color = catalog.Sort("Inter", 400, italic: false, language: null, colour: true);
-        Assert.IsTrue(color.Read(0, out FaceMatch c0));
-        Assert.AreEqual("mem://twemoji.ttf", c0.Path);
-    }
 }

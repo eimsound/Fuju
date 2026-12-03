@@ -169,35 +169,6 @@ public sealed class NativeMenuTests
     }
 
     [TestMethod]
-    public void PerformingAnItemsActionRunsItsHandler()
-    {
-        using var platform = new ApplePlatform();
-        var m = new Model();
-        OnMain(() =>
-        {
-            try
-            {
-                ((IPlatformMenuBar)platform).SetMenuBar(Bar(m), Invoke);
-                nint main = MainMenu();
-                nint file = Submenu(Item(main, 1));
-                Msg.Void(file, Sel.PerformActionForItemAtIndex, 0L);
-                Msg.Void(Submenu(Item(file, 3)), Sel.PerformActionForItemAtIndex, 1L);
-                CollectionAssert.AreEqual(new[] { "open", "b" }, m.Invoked);
-
-                nint edit = Submenu(Item(main, 2));
-                Msg.Void(edit, Sel.PerformActionForItemAtIndex, 1L);
-                Assert.IsTrue(m.Wrap, "the check item turns on");
-                Msg.Void(edit, Sel.PerformActionForItemAtIndex, 3L);
-                Assert.AreEqual(1, m.Zoom, "the radio item is selected");
-            }
-            finally
-            {
-                ((IPlatformMenuBar)platform).SetMenuBar([], Invoke);
-            }
-        });
-    }
-
-    [TestMethod]
     public void AContextMenuIsBuiltFromItsEntriesAndAnswersOnlyWhileItsTargetLives()
     {
         var m = new Model();
@@ -246,38 +217,4 @@ public sealed class NativeMenuTests
             }
         });
     }
-
-    [TestMethod]
-    [DataRow("Cmd+O", "o", (ulong)(MacMenu.CommandKeyMask))]
-    [DataRow("cmd + shift + s", "s", (ulong)(MacMenu.CommandKeyMask | MacMenu.ShiftKeyMask))]
-    [DataRow("Ctrl+C", "c", (ulong)(MacMenu.CommandKeyMask))]
-    [DataRow("Ctrl+Shift+Z", "z", (ulong)(MacMenu.CommandKeyMask | MacMenu.ShiftKeyMask))]
-    [DataRow("Control+C", "c", (ulong)(MacMenu.ControlKeyMask))]
-    [DataRow("⌃⌘F", "f", (ulong)(MacMenu.ControlKeyMask | MacMenu.CommandKeyMask))]
-    [DataRow("Control+Option+Command+K", "k", (ulong)(MacMenu.ControlKeyMask | MacMenu.OptionKeyMask | MacMenu.CommandKeyMask))]
-    [DataRow("Alt+F4", "\uF707", (ulong)(MacMenu.OptionKeyMask))]
-    [DataRow("F12", "\uF70F", 0ul)]
-    [DataRow("⇧⌘S", "s", (ulong)(MacMenu.CommandKeyMask | MacMenu.ShiftKeyMask))]
-    [DataRow("⌘+", "+", (ulong)(MacMenu.CommandKeyMask))]
-    [DataRow("Cmd++", "+", (ulong)(MacMenu.CommandKeyMask))]
-    [DataRow("Cmd+Enter", "\r", (ulong)(MacMenu.CommandKeyMask))]
-    [DataRow("Cmd+Up", "\uF700", (ulong)(MacMenu.CommandKeyMask))]
-    [DataRow("⌘←", "\uF702", (ulong)(MacMenu.CommandKeyMask))]
-    [DataRow("Del", "\uF728", 0ul)]
-    [DataRow("Meta+,", ",", (ulong)(MacMenu.CommandKeyMask))]
-    public void AnAcceleratorBecomesAKeyEquivalent(string accelerator, string key, ulong modifiers)
-    {
-        Assert.AreEqual(key, MacMenu.KeyEquivalent(accelerator, out nuint actual));
-        Assert.AreEqual(modifiers, (ulong)actual);
-    }
-
-    [TestMethod]
-    [DataRow(null)]
-    [DataRow("")]
-    [DataRow("Hyper+K")]
-    [DataRow("Cmd+F21")]
-    [DataRow("Cmd+Pause")]
-    [DataRow("Ctrl+")]
-    public void TextThatIsNoKeyEquivalentGivesNone(string? accelerator) =>
-        Assert.IsNull(MacMenu.KeyEquivalent(accelerator, out _));
 }

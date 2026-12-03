@@ -74,9 +74,6 @@ internal static unsafe partial class NativeWindows
     public static partial int SetKeyboardState(byte* state);
 
     [LibraryImport("user32")]
-    public static partial nint GetCursor();
-
-    [LibraryImport("user32")]
     public static partial nint SetCapture(nint window);
 
     [LibraryImport("user32")]
@@ -128,7 +125,6 @@ internal static unsafe partial class NativeWindows
     public const uint WM_SETFOCUS = 0x0007;
     public const uint WM_KILLFOCUS = 0x0008;
     public const uint WM_CANCELMODE = 0x001F;
-    public const uint WM_SETCURSOR = 0x0020;
     public const uint WM_KEYDOWN = 0x0100;
     public const uint WM_KEYUP = 0x0101;
     public const uint WM_CHAR = 0x0102;
@@ -205,7 +201,6 @@ internal sealed class Recorder : IWindowEvents
     public Action<TimeSpan>? Frame;
     public Action? Resized;
     public Action? CloseRequested;
-    public Action<PointerEvent>? Pointer;
     public Action? RendererReset;
 
     public void OnFrame(TimeSpan timestamp)
@@ -220,11 +215,7 @@ internal sealed class Recorder : IWindowEvents
         Resized?.Invoke();
     }
 
-    public void OnPointer(in PointerEvent pointerEvent)
-    {
-        Pointers.Add(pointerEvent);
-        Pointer?.Invoke(pointerEvent);
-    }
+    public void OnPointer(in PointerEvent pointerEvent) => Pointers.Add(pointerEvent);
 
     public void OnCloseRequested()
     {

@@ -40,11 +40,9 @@ internal sealed unsafe class PortalStandIn : IDisposable
     private volatile bool _stop;
 
     /// <param name="address">The bus.</param>
-    /// <param name="version">The FileChooser version it reports; 0 for a portal without a FileChooser.</param>
     /// <param name="openUri">Whether it has OpenURI.</param>
-    public PortalStandIn(string address, uint version = 4, bool openUri = true)
+    public PortalStandIn(string address, bool openUri = true)
     {
-        Version = version;
         HasOpenUri = openUri;
         using ManualResetEventSlim ready = new();
         string? failure = null;
@@ -75,8 +73,6 @@ internal sealed unsafe class PortalStandIn : IDisposable
             throw new InvalidOperationException("The stand-in portal could not start: " + failure);
     }
 
-    public uint Version { get; }
-
     public bool HasOpenUri { get; }
 
     /// <summary>How the next calls are answered.</summary>
@@ -97,9 +93,6 @@ internal sealed unsafe class PortalStandIn : IDisposable
     /// <summary>The request paths closed with <c>Request.Close</c>.</summary>
     public ConcurrentQueue<string> Closed { get; } = new();
 
-    /// <summary>How often the version was asked for.</summary>
-    public int VersionReads;
-
     /// <summary>Emits a Response on <paramref name="path"/>, from the stand-in's thread.</summary>
     public void Respond(string path, uint response, params string[] uris) => _responses.Enqueue((path, response, uris));
 
@@ -118,7 +111,7 @@ internal sealed unsafe class PortalStandIn : IDisposable
                 string property = reader.String();
                 uint version = (iface, property) switch
                 {
-                    ("org.freedesktop.portal.FileChooser", "version") => Version,
+                    ("org.freedesktop.portal.FileChooser", "version") => 4,
                     ("org.freedesktop.portal.OpenURI", "version") when HasOpenUri => 4,
                     _ => 0,
                 };
@@ -127,15 +120,13 @@ internal sealed unsafe class PortalStandIn : IDisposable
                     bus.ReplyError(call, "org.freedesktop.DBus.Error.UnknownInterface", "No such interface " + iface);
                     return;
                 }
-                if (iface == "org.freedesktop.portal.FileChooser")
-                    Interlocked.Increment(ref VersionReads);
                 DBusWriter body = bus.Body();
                 body.Variant("u");
                 body.UInt32(version);
                 bus.Reply(call, "v");
                 return;
             }
-            case ("org.freedesktop.portal.FileChooser", "OpenFile" or "SaveFile") when Version > 0:
+            case ("org.freedesktop.portal.FileChooser", "OpenFile" or "SaveFile"):
                 Choose(bus, call);
                 return;
             case ("org.freedesktop.portal.OpenURI", "OpenURI") when HasOpenUri:

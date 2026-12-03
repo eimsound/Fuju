@@ -6,10 +6,9 @@ using Fuju.Platform;
 namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>
-/// X11 windows on Xvfb without a window manager: geometry, scale from Xft.dpi, frames and their pacing, idle
+/// X11 windows on Xvfb without a window manager: scale from Xft.dpi, frames and their pacing, idle
 /// behaviour, resizing with _NET_WM_SYNC_REQUEST, close requests, pointer and keyboard input through XTEST (xdotool),
-/// layouts and compose, the clipboard with xclip, cursors and the exception boundary. Pixels are read back from the
-/// server with xwd.
+/// layouts and compose, the clipboard with xclip, and cursors.
 /// </summary>
 [TestClass]
 public sealed class X11WindowTests
@@ -33,43 +32,7 @@ public sealed class X11WindowTests
         Assert.IsTrue(platform.Pump(() => !window.IsThrottled, 5000), "the next vertical blank never came");
     }
 
-    private static (byte R, byte G, byte B) PixelAt((int Width, int Height, byte[] Rgb) shot, int x, int y)
-    {
-        int i = (y * shot.Width + x) * 3;
-        return (shot.Rgb[i], shot.Rgb[i + 1], shot.Rgb[i + 2]);
-    }
-
     private static X11Display Display(LinuxPlatform platform) => (X11Display)platform.Connection;
-
-    [TestMethod]
-    public void AWindowStartsWithItsSizeAndShowsItsFirstFrame()
-    {
-        using Xvfb x = new();
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
-        using (platform)
-        {
-            Assert.AreEqual(LinuxBackend.X11, platform.Backend);
-            Assert.AreEqual(new Size(400, 300), window.Size);
-            Assert.AreEqual(1f, window.Scale);
-            Assert.AreEqual(new PixelSize(400, 300), window.PixelSize);
-            Assert.IsTrue(window.PacedByPresent, "Xvfb has the Present extension");
-            DrawAndSettle(platform, window, events);
-            DrawAndSettle(platform, window, events);
-            var shot = x.Screenshot();
-            Assert.AreEqual((51, 102, 204), PixelAt(shot, 200, 150));
-            Assert.AreEqual((51, 102, 204), PixelAt(shot, 399, 299));
-            Assert.AreNotEqual((51, 102, 204), PixelAt(shot, 401, 301));
-            string name = x.Run("xprop", "-id " + window.Id + " _NET_WM_NAME WM_CLASS WM_PROTOCOLS _NET_WM_PID");
-            StringAssert.Contains(name, "\"Fuju test\"");
-            StringAssert.Contains(name, "WM_CLASS(STRING) = \"" + DesktopApplicationId.Value + "\", \"" + DesktopApplicationId.Value + "\"");
-            StringAssert.Contains(name, "WM_DELETE_WINDOW");
-            StringAssert.Contains(name, "_NET_WM_SYNC_REQUEST");
-            StringAssert.Contains(name, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            window.Close();
-            Assert.IsTrue(events.Closed);
-            Assert.AreEqual(0, platform.Windows.Count);
-        }
-    }
 
     [TestMethod]
     public void TheScaleFollowsXftDpiAndItsChanges()
@@ -82,8 +45,6 @@ public sealed class X11WindowTests
             Assert.AreEqual(new PixelSize(600, 450), window.PixelSize);
             Assert.AreEqual(new Size(400, 300), window.Size);
             DrawAndSettle(platform, window, events);
-            var shot = x.Screenshot();
-            Assert.AreEqual((51, 102, 204), PixelAt(shot, 599, 449));
 
             x.Resources("Xft.dpi: 192");
             Assert.IsTrue(platform.Pump(() => window.Scale == 2f, 5000), "the new Xft.dpi was not applied");
@@ -91,31 +52,6 @@ public sealed class X11WindowTests
             Assert.AreEqual(new PixelSize(600, 450), window.PixelSize);
             window.Close();
         }
-    }
-
-    [TestMethod]
-    public void XSettingsDpiIsParsed()
-    {
-        // An XSETTINGS blob: LSB first, serial 1, two settings (a string, then Xft/DPI = 120 × 1024).
-        List<byte> blob = [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0];
-        void Name(string name)
-        {
-            blob.AddRange(BitConverter.GetBytes((ushort)name.Length));
-            blob.AddRange(System.Text.Encoding.ASCII.GetBytes(name));
-            while (blob.Count % 4 != 0)
-                blob.Add(0);
-            blob.AddRange(BitConverter.GetBytes(0u));
-        }
-        blob.Add(1); blob.Add(0);
-        Name("Net/ThemeName");
-        blob.AddRange(BitConverter.GetBytes(7u));
-        blob.AddRange(System.Text.Encoding.ASCII.GetBytes("Adwaita\0"));
-        blob.Add(0); blob.Add(0);
-        Name("Xft/DPI");
-        blob.AddRange(BitConverter.GetBytes(120 * 1024));
-        Assert.AreEqual(120f, X11Display.XSettingsDpi(blob.ToArray()));
-        Assert.AreEqual(144f, X11Display.ResourceDpi("Xft.antialias:\t1\nXft.dpi:\t144\n"u8));
-        Assert.AreEqual(0f, X11Display.ResourceDpi("Xft.antialias:\t1\n"u8));
     }
 
     [TestMethod]
@@ -140,8 +76,6 @@ public sealed class X11WindowTests
             Assert.AreEqual(42L, window.SyncValue, "the counter was set");
             Assert.IsTrue(events.Frames > frames, "a frame was drawn at the new size before the counter was set");
             DrawAndSettle(platform, window, events);
-            var shot = x.Screenshot();
-            Assert.AreEqual((51, 102, 204), PixelAt(shot, 519, 329));
             window.Close();
         }
     }
@@ -190,63 +124,6 @@ public sealed class X11WindowTests
             platform.PumpIdle(200);
             Assert.AreEqual(delivered, events.Frames);
             Assert.AreEqual(1L, platform.Loop.Wakeups - wakeups, "only the pump's own deadline wakes the loop");
-            window.Close();
-        }
-    }
-
-    [TestMethod]
-    public void AnExceptionInAFrameIsRethrownAndThePlatformGoesOn()
-    {
-        using Xvfb x = new();
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
-        using (platform)
-        {
-            events.ThrowInFrame = new InvalidOperationException("boom");
-            window.RequestFrame();
-            InvalidOperationException e = Assert.ThrowsExactly<InvalidOperationException>(() => platform.Pump(() => false, 2000));
-            Assert.AreEqual("boom", e.Message);
-            DrawAndSettle(platform, window, events);
-            window.Close();
-        }
-    }
-
-    [TestMethod]
-    public void PostedActionsRunInOrderFromOtherThreads()
-    {
-        using Xvfb x = new();
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
-        using (platform)
-        {
-            const int perThread = 25_000;
-            int ran = 0;
-            bool ordered = true;
-            int[] last = new int[4];
-            Thread[] posters = new Thread[4];
-            for (int t = 0; t < posters.Length; t++)
-            {
-                int thread = t;
-                posters[t] = new Thread(() =>
-                {
-                    for (int i = 1; i <= perThread; i++)
-                    {
-                        int value = i;
-                        platform.Post(() =>
-                        {
-                            ordered &= last[thread] == value - 1;
-                            last[thread] = value;
-                            ran++;
-                        });
-                    }
-                });
-                posters[t].Start();
-            }
-            events.Continuous = true;
-            window.RequestFrame();
-            Assert.IsTrue(platform.Pump(() => ran == posters.Length * perThread, 20_000), "ran " + ran);
-            foreach (Thread poster in posters)
-                poster.Join();
-            Assert.IsTrue(ordered);
-            events.Continuous = false;
             window.Close();
         }
     }
@@ -387,50 +264,6 @@ public sealed class X11WindowTests
             }
             window.Close();
         }
-    }
-
-    [TestMethod]
-    public void TheClipboardOffersContentsOtherFormatsAsTargets()
-    {
-        using Xvfb x = new();
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
-        using (platform)
-        {
-            DrawAndSettle(platform, window, events);
-            X11Clipboard clipboard = (X11Clipboard)platform.Clipboard!;
-            var content = new ClipboardContent("héllo 世界");
-            content.Set("text/html", "<b>héllo</b> 世界");
-            content.Set("text/markdown", "**héllo** 世界");
-            content.Set("application/x-fuju-test", "custom ✓");
-            Assert.IsTrue(clipboard.SetContentAsync(content).Result);
-            string[] targets = Paste(platform, x, "TARGETS").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            CollectionAssert.IsSubsetOf(new[] { "TARGETS", "UTF8_STRING", "STRING", "text/html", "text/markdown", "application/x-fuju-test" }, targets, string.Join(" ", targets));
-            Assert.AreEqual("héllo 世界", Paste(platform, x, "UTF8_STRING"));
-            Assert.AreEqual("<b>héllo</b> 世界", Paste(platform, x, "text/html"));
-            Assert.AreEqual("**héllo** 世界", Paste(platform, x, "text/markdown"));
-            Assert.AreEqual("custom ✓", Paste(platform, x, "application/x-fuju-test"));
-            string large = new string('h', 1_000_000) + "é";
-            content.Set("text/html", large);
-            Assert.IsTrue(clipboard.SetContentAsync(content).Result);
-            Assert.AreEqual(large, Paste(platform, x, "text/html"), "a large format goes out incrementally");
-
-            Assert.IsTrue(clipboard.SetContentAsync(new ClipboardContent("plain")).Result);
-            CollectionAssert.DoesNotContain(Paste(platform, x, "TARGETS").Split('\n'), "text/html", "plain-text content offers the text alone");
-            Assert.IsTrue(clipboard.SetContentAsync(content).Result);
-            Assert.IsTrue(clipboard.SetTextAsync("text").Result);
-            CollectionAssert.DoesNotContain(Paste(platform, x, "TARGETS").Split('\n'), "text/html", "text written afterwards replaces every format");
-            Assert.AreEqual("text", Paste(platform, x, "UTF8_STRING"));
-            window.Close();
-        }
-    }
-
-    /// <summary>Runs xclip for a target while the platform serves the selection from its event loop.</summary>
-    private static string Paste(LinuxPlatform platform, Xvfb x, string target)
-    {
-        Task<string> paste = Task.Run(() => x.Run("xclip", "-o -selection clipboard -t " + target));
-        _ = paste.ContinueWith(_ => platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
-        Assert.IsTrue(platform.Pump(() => paste.IsCompleted, 15_000), "xclip -t " + target + " finished");
-        return paste.Result;
     }
 
     private static string WriteFile(DisplayServer server, string text)

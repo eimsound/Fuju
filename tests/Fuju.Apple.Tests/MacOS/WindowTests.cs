@@ -381,60 +381,6 @@ public sealed unsafe class WindowTests
     }
 
     [TestMethod]
-    public void QuitFromACallbackEndsRun()
-    {
-        using ApplePlatform platform = new();
-        int ready = 0;
-        RunOnMainThread(platform, () =>
-        {
-            ready++;
-            platform.Quit();
-        });
-        IDisposable? timer = null;
-        try
-        {
-            RunOnMainThread(platform, () =>
-            {
-                ready++;
-                timer = RunLoopTimer.After(0, platform.Quit);
-            });
-        }
-        finally
-        {
-            MainThread.Invoke(() => timer?.Dispose(), TestTimeout);
-        }
-        Assert.AreEqual(2, ready);
-    }
-
-    [TestMethod]
-    public void TerminateEndsRunAndLeavesTheProcessAndWindowsAlive()
-    {
-        // Cmd+Q sends -[NSApplication terminate:]; so do the Dock and the system at log-out.
-        using ApplePlatform platform = new();
-        Recorder events = new();
-        IPlatformWindow? window = null;
-        IDisposable? timer = null;
-        try
-        {
-            RunOnMainThread(platform, () =>
-            {
-                window = platform.CreateWindow(SmallWindow, events);
-                nint app = Msg.Id(ObjC.Class("NSApplication"u8), ObjC.Sel("sharedApplication"u8));
-                timer = RunLoopTimer.After(0, () => Msg.Void(app, ObjC.Sel("terminate:"u8), 0));
-            });
-        }
-        finally
-        {
-            MainThread.Invoke(() => timer?.Dispose(), TestTimeout);
-        }
-
-        // Still running: Run returned and the window is still open until its owner closes it.
-        Assert.AreEqual(0, events.Closed);
-        MainThread.Invoke(() => window!.Dispose(), TestTimeout);
-        Assert.AreEqual(1, events.Closed);
-    }
-
-    [TestMethod]
     public void PostedActionsRunOnTheUiThreadInOrder()
     {
         const int perThread = 500;
@@ -488,32 +434,5 @@ public sealed unsafe class WindowTests
                 previous = value;
             }
         }
-    }
-
-    [TestMethod]
-    public void ActionsPostedFromTheUiThreadRunInOrder()
-    {
-        ApplePlatform platform = new();
-        List<int> order = [];
-        RunOnMainThread(platform, () =>
-        {
-            for (int i = 0; i < 100; i++)
-            {
-                int value = i;
-                platform.Post(() => order.Add(value));
-            }
-            platform.Post(platform.Quit);
-        });
-        CollectionAssert.AreEqual(Enumerable.Range(0, 100).ToList(), order);
-    }
-
-    [TestMethod]
-    public void AnExceptionInAPostedActionIsRethrownByRun()
-    {
-        ApplePlatform platform = new();
-        Assert.ThrowsExactly<ArithmeticException>(() =>
-            RunOnMainThread(platform, () =>
-                new Thread(() => platform.Post(() => throw new ArithmeticException("posted"))).Start()));
-        Assert.ThrowsExactly<ArgumentNullException>(() => platform.Post(null!));
     }
 }

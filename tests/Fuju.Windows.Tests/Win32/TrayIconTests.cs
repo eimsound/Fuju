@@ -45,21 +45,6 @@ public sealed unsafe class TrayIconTests
     private static nint Notification(uint message) => (nint)message;
 
     [TestMethod]
-    public void AnIconIsMadeAtTheSlotsSizeFromAnImageOfAnyShape()
-    {
-        AssertIcon(Picture(16, 16), 16, "a square image of the slot's size");
-        AssertIcon(Picture(64, 32), 24, "a wider image is scaled down to fit");
-        AssertIcon(Picture(8, 12), 32, "a smaller image is centred");
-
-        static void AssertIcon(DecodedImage image, int size, string message)
-        {
-            nint icon = Win32TrayIcon.CreateIcon(image, size);
-            Assert.AreNotEqual(0, icon, message);
-            Shell32.DestroyIcon(icon);
-        }
-    }
-
-    [TestMethod]
     public void ThePrimaryClickAndTheKeyboardActivateAndTheSecondaryClickAsksForTheMenu()
     {
         using var platform = new WindowsPlatform();

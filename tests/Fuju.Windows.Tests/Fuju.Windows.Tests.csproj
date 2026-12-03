@@ -6,8 +6,6 @@
     <!-- No background GC: it makes GC.GetAllocatedBytesForCurrentThread count the rest of a retired allocation buffer (see tests/Fuju.Tests/Fuju.Tests.csproj). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <!-- The shared test counter's [Main] would generate a second entry point. -->
-    <FujuGenerateEntryPoint>false</FujuGenerateEntryPoint>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,8 +13,6 @@
     <ProjectReference Include="../../src/Fuju.Fluent/Fuju.Fluent.csproj" />
     <!-- The UI Automation read-back drives a semantic tree from Fuju.Testing's platform. -->
     <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
-    <!-- The end-to-end tests run the shared test counter's component. -->
-    <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
   </ItemGroup>
 

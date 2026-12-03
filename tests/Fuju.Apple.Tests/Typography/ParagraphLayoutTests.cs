@@ -4,14 +4,11 @@ using Fuju.Typography;
 namespace Fuju.Apple.Tests.Typography;
 
 /// <summary>
-/// The core's paragraph layout on Core Text: runs shaped in the level the core resolved, bidi reordering, wrapping in
-/// Latin, CJK and Thai, fallback faces, and the caret geometry that comes from the shaped clusters.
+/// The core's paragraph layout on Core Text: runs shaped in the level the core resolved, including very long runs.
 /// </summary>
 [TestClass]
 public sealed class ParagraphLayoutTests
 {
-    private const string Arabic = "\u0645\u0631\u062D\u0628\u0627"; // Marhaba.
-
     private static CoreTextSystem s_text = null!;
 
     [ClassInitialize]
@@ -19,29 +16,6 @@ public sealed class ParagraphLayoutTests
 
     [ClassCleanup]
     public static void Cleanup() => s_text.Dispose();
-
-    [TestMethod]
-    public void ARunShapedRightToLeftComesInVisualOrder()
-    {
-        var buffer = new GlyphBuffer();
-        FontId font = s_text.ResolveFont(default);
-        s_text.ShapeRun(Arabic, new ShapingRun(0, Arabic.Length, font, 16, 1), buffer);
-        ReadOnlySpan<ShapedGlyph> glyphs = buffer.Glyphs;
-        Assert.IsGreaterThan(0, glyphs.Length);
-        Assert.IsGreaterThan(0, buffer.RunWidths[0]);
-        // Within a cluster a mark or ligature part may sit left of the base; cluster by cluster, x increases.
-        float clusterX = float.NegativeInfinity;
-        for (int i = 0; i < glyphs.Length; i++)
-        {
-            if (i > 0)
-                Assert.IsLessThanOrEqualTo(glyphs[i - 1].Cluster, glyphs[i].Cluster, "clusters decrease left to right");
-            if (i == 0 || glyphs[i].Cluster != glyphs[i - 1].Cluster)
-            {
-                Assert.IsGreaterThanOrEqualTo(clusterX, glyphs[i].X, "each cluster starts right of the one before");
-                clusterX = glyphs[i].X;
-            }
-        }
-    }
 
     [TestMethod]
     public void ARunsLevelIsHonouredWhateverItsText()

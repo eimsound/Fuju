@@ -1,11 +1,9 @@
 <Project Sdk="MSTest.Sdk">
 
   <!--
-    The tests of the core that call Fuju's native library: SVG through resvg on every platform, and on macOS the
-    Rust image decoders' binding (NativeImageDecoder, Linux's decoder).
+    The tests of the core that call Fuju's native library: SVG through resvg and AccessKit bindings.
     Kept apart from Fuju.Tests so that the core's tests build without the native library; this project needs it
-    (sh native/build.sh <target>; on macOS also the "images" variant below). Runs on macOS and Windows, under
-    dotnet test and as a Native AOT executable.
+    (sh native/build.sh <target>). Runs under dotnet test and as a Native AOT executable.
   -->
 
   <PropertyGroup>
@@ -14,14 +12,6 @@
     <FujuGenerators>false</FujuGenerators>
     <RootNamespace>Fuju.Tests</RootNamespace>
     <FujuNativeRequired>true</FujuNativeRequired>
-    <_FujuNativeTestsMac Condition="$([MSBuild]::IsOSPlatform('OSX'))">true</_FujuNativeTestsMac>
-    <!--
-      On macOS: the macOS set plus the Linux image decoders, so that their binding is tested here:
-      FEATURES=macos,image-jpeg,image-webp,image-gif OUT=native/out/variants/aarch64-apple-darwin-images sh native/build.sh aarch64-apple-darwin
-    -->
-    <FujuNativeVariant Condition="'$(_FujuNativeTestsMac)' == 'true'">images</FujuNativeVariant>
-    <!-- The Rust image decoders are in the library on Linux (its set has them) and in macOS's "images" variant. -->
-    <DefineConstants Condition="'$(_FujuNativeTestsMac)' == 'true' or $([MSBuild]::IsOSPlatform('Linux'))">$(DefineConstants);FUJU_NATIVE_IMAGE_DECODERS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -32,13 +22,6 @@
     <!-- The core tests' fake platform and their fixture. -->
     <Compile Include="../Fuju.Tests/Fakes/*.cs" Link="Fakes/%(Filename)%(Extension)" />
     <Compile Include="../Fuju.Tests/Async/TestFixture.cs" Link="Fakes/TestFixture.cs" />
-    <Compile Include="../Fuju.Tests/Imaging/PngTestSupport.cs" Link="Fakes/PngTestSupport.cs" />
-    <Compile Include="../Shared/TestFonts/TestFontBuilder.cs" Link="Fakes/TestFontBuilder.cs" />
-  </ItemGroup>
-
-  <!-- The decoder corpus, copied next to the tests (data/), where PngTestSupport finds it. -->
-  <ItemGroup>
-    <None Include="../data/images/**" Link="data/images/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Import Project="../../src/Fuju/build/Fuju.targets" />

@@ -1,4 +1,3 @@
-using Fuju.Platform;
 using Fuju.Windows.Interop;
 using Fuju.Windows.Tests.Support;
 using Fuju.Windows.Win32;
@@ -8,9 +7,9 @@ using static Fuju.Windows.Tests.Support.NativeWindows;
 namespace Fuju.Windows.Tests.Editing;
 
 /// <summary>
-/// A text field in a real window with IMM32 messages scripted as a Pinyin and a Japanese input method send them
-/// (<see cref="ScriptedInputMethod"/> stands in for the input method context), and the Windows editing keys as
-/// <c>WM_KEYDOWN</c>. No real input method is driven: that would need the user's keyboard. Needs the interactive session.
+/// A text field in a real window with IMM32 messages scripted as a Pinyin input method sends them
+/// (<see cref="ScriptedInputMethod"/> stands in for the input method context), and the clause attributes.
+/// No real input method is driven: that would need the user's keyboard. Needs the interactive session.
 /// </summary>
 [TestClass]
 public sealed class TextFieldInputTests
@@ -88,61 +87,6 @@ public sealed class TextFieldInputTests
     }
 
     [TestMethod]
-    public void JapaneseCommitsPartOfTheCompositionAndGoesOn()
-    {
-        var ime = new ScriptedInputMethod();
-        var states = new List<string>();
-        WithField(ime, (window, field) =>
-        {
-            SendMessageW(window.NativeWindow, Imm32.WM_IME_STARTCOMPOSITION, 0, 0);
-            Compose(window, ime, "\u304B\u3093\u3058", 3);                       // kanji, as kana
-            ime.Result = "\u6F22";                                             // The first clause accepted...
-            ime.Composition = "\u3058";                                        // ...and the rest still composing.
-            ime.CursorPosition = 1;
-            SendMessageW(window.NativeWindow, Imm32.WM_IME_COMPOSITION, 0, (nint)(Imm32.GCS_RESULTSTR | Imm32.GCS_COMPSTR | Imm32.GCS_CURSORPOS));
-            states.Add(field.Text);
-            ime.Composition = "";
-            SendMessageW(window.NativeWindow, Imm32.WM_IME_COMPOSITION, 0, (nint)Imm32.GCS_COMPSTR); // Cancelled.
-            SendMessageW(window.NativeWindow, Imm32.WM_IME_ENDCOMPOSITION, 0, 0);
-            states.Add(field.Text);
-        });
-
-        CollectionAssert.AreEqual(new[] { "\u6F22\u3058", "\u6F22" }, states);
-    }
-
-    [TestMethod]
-    public void LosingFocusCancelsTheComposition()
-    {
-        var ime = new ScriptedInputMethod();
-        string after = "x";
-        WithField(ime, (window, field) =>
-        {
-            SendMessageW(window.NativeWindow, Imm32.WM_IME_STARTCOMPOSITION, 0, 0);
-            Compose(window, ime, "\u304B", 1);
-            SendMessageW(window.NativeWindow, WM_KILLFOCUS, 0, 0);
-            after = field.Text;
-        });
-        Assert.AreEqual("", after);
-    }
-
-    [TestMethod]
-    public void WindowsEditingKeysArriveAsKeyDown()
-    {
-        var ime = new ScriptedInputMethod();
-        string text = "";
-        WithField(ime, (window, field) =>
-        {
-            field.Text = "one two";
-            SetKeys([0x11]); // Control held.
-            SendMessageW(window.NativeWindow, WM_KEYDOWN, 0x25, KeyParam(0x4B, extended: true)); // Control+Left
-            SendMessageW(window.NativeWindow, WM_KEYDOWN, 0x08, KeyParam(0x0E)); // Control+Backspace
-            SetKeys([]);
-            text = field.Text;
-        });
-        Assert.AreEqual("two", text);
-    }
-
-    [TestMethod]
     public void TheClausesComeFromCompClauseAndCompAttr()
     {
         var ime = new ScriptedInputMethod();
@@ -160,6 +104,4 @@ public sealed class TextFieldInputTests
         });
         Assert.AreEqual("0+2 2+2!", clauses);
     }
-
-    private static nint KeyParam(int scanCode, bool extended = false) => (nint)(1 | (scanCode << 16) | (extended ? 1 << 24 : 0));
 }

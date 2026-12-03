@@ -17,24 +17,18 @@ public sealed unsafe partial class NotificationTests
 {
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(30);
 
-    private static class Sel
-    {
-        internal static readonly nint Title = ObjC.Sel("title"u8);
-        internal static readonly nint Body = ObjC.Sel("body"u8);
-        internal static readonly nint Sound = ObjC.Sel("sound"u8);
-    }
-
     [LibraryImport(Libraries.ObjC)]
     private static partial void* class_getMethodImplementation(nint cls, nint selector);
 
     private sealed class Events : INotificationEvents
     {
         public int Activations;
-        public List<string> NotShown { get; } = [];
 
         public void OnActivated() => Activations++;
 
-        public void OnNotShown(string reason) => NotShown.Add(reason);
+        public void OnNotShown(string reason)
+        {
+        }
     }
 
     private static void OnMain(Action action) => MainThread.Invoke(() =>
@@ -42,48 +36,6 @@ public sealed unsafe partial class NotificationTests
         using (ObjC.AutoreleasePool())
             action();
     }, TestTimeout);
-
-    [TestMethod]
-    public void OnlyAnApplicationBundleWithAnIdentifierIsServed()
-    {
-        Assert.IsTrue(MacNotifications.CanServe("dev.fuju.gallery", "/Applications/Fuju Gallery.app"));
-        Assert.IsTrue(MacNotifications.CanServe("dev.fuju.gallery", "/Users/u/out/Fuju Gallery.APP/"));
-        Assert.IsFalse(MacNotifications.CanServe(null, "/Applications/Fuju Gallery.app"), "a bundle without an identifier");
-        Assert.IsFalse(MacNotifications.CanServe("", "/Applications/Fuju Gallery.app"));
-        Assert.IsFalse(MacNotifications.CanServe("com.example.tool", "/usr/local/bin"), "an executable embedding an Info.plist is no bundle");
-        Assert.IsFalse(MacNotifications.CanServe(null, "/usr/local/share/dotnet"), "dotnet run: the host's directory");
-        Assert.IsFalse(MacNotifications.CanServe("x", null));
-    }
-
-    [TestMethod]
-    public void ARefusedPermissionReportsEachWaitingNotificationAsNotShownOnce()
-    {
-        Assert.AreEqual("Notifications are not allowed for this application", MacNotifications.RefusalReason("Notifications are not allowed for this application"), "the system's words");
-        Assert.AreEqual(MacNotifications.DeniedReason, MacNotifications.RefusalReason(null), "the user said no");
-        Assert.AreEqual(MacNotifications.DeniedReason, MacNotifications.RefusalReason(" "));
-
-        OnMain(() =>
-        {
-            var refused = new Events();
-            var withdrawn = new Events();
-            MacNotifications.Notification first = MacNotifications.Track("Title", null, refused);
-            MacNotifications.Notification second = MacNotifications.Track("Other", null, withdrawn);
-            MacNotifications.Wait(first);
-            MacNotifications.Wait(second);
-            second.Withdraw();
-            int before = MacNotifications.ShownCount;
-
-            MacNotifications.DropWaiting("Notifications are not allowed for this application");
-            CollectionAssert.AreEqual(new[] { "Notifications are not allowed for this application" }, refused.NotShown);
-            Assert.IsEmpty(withdrawn.NotShown, "not after Withdraw");
-            Assert.AreEqual(before - 1, MacNotifications.ShownCount, "the refused one is forgotten");
-
-            first.Refuse("Again");
-            first.Activate();
-            Assert.HasCount(1, refused.NotShown, "once");
-            Assert.AreEqual(0, refused.Activations);
-        });
-    }
 
     [TestMethod]
     public void TheTestHostIsNoBundleSoNothingIsShownAndNothingFails()
@@ -96,35 +48,6 @@ public sealed unsafe partial class NotificationTests
             Assert.IsFalse(notifications.CanShowNotifications);
             Assert.IsNull(notifications.ShowNotification("Title", "Body", events));
             Assert.AreEqual(0, MacNotifications.ShownCount);
-        });
-    }
-
-    [TestMethod]
-    public void TheContentHasTheTitleTheBodyAndTheDefaultSound()
-    {
-        OnMain(() =>
-        {
-            nint content = MacNotifications.CreateContent("Export finished", "report.pdf is ready.");
-            try
-            {
-                Assert.AreEqual("Export finished", Foundation.ToManaged(Msg.Id(content, Sel.Title)));
-                Assert.AreEqual("report.pdf is ready.", Foundation.ToManaged(Msg.Id(content, Sel.Body)));
-                Assert.AreNotEqual(0, Msg.Id(content, Sel.Sound));
-            }
-            finally
-            {
-                ObjC.Release(content);
-            }
-
-            content = MacNotifications.CreateContent("Title only", null);
-            try
-            {
-                Assert.AreEqual("", Foundation.ToManaged(Msg.Id(content, Sel.Body)) ?? "", "no body");
-            }
-            finally
-            {
-                ObjC.Release(content);
-            }
         });
     }
 

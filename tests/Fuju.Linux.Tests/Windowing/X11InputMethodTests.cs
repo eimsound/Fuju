@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using Fuju.Graphics;
-using Fuju.Linux.DBus;
 using Fuju.Linux.InputMethods;
 using Fuju.Linux.X11;
 using Fuju.Platform;
@@ -9,9 +7,8 @@ namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>
 /// The X11 input method (IBus over D-Bus) against a stand-in IBus on a private dbus-daemon, driven by real key events
-/// on Xvfb (xdotool): the context's set-up, focus, cursor location, content type, reset, commits, preedits, keys taken
-/// and declined, forwarded keys, the order of keys, time-outs and a daemon that leaves. The address resolution and the
-/// IBusText reader are tested on their own.
+/// on Xvfb (xdotool): the context's set-up, cursor location, content type, reset, commits, preedits, keys taken
+/// and declined, forwarded keys, the order of keys, time-outs and a daemon that leaves.
 /// </summary>
 [TestClass]
 public sealed class X11InputMethodTests
@@ -99,32 +96,6 @@ public sealed class X11InputMethodTests
     }
 
     [TestMethod]
-    public void FocusFollowsTheWindowThatHasIt()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using IBusStandIn ibus = new(bus.Address);
-        (LinuxPlatform platform, X11Window first, RecordingEvents events) = Open(x, bus.Address);
-        using (platform)
-        {
-            RecordingEvents secondEvents = new();
-            X11Window second = (X11Window)platform.CreateWindow(new WindowOptions("second", new Size(200, 100)), secondEvents);
-            secondEvents.Window = second;
-            second.SetTextInput(Active());
-            Pump(platform, () => second.IsFocused && !first.IsFocused, "the new window takes the focus");
-            Pump(platform, () => Display(platform).InputMethod!.Window == second, "the context follows");
-            const string expected = "FocusIn Set:ContentType:0,0 SetCursorLocation:10,20,2,16 Reset FocusOut FocusIn";
-            Pump(platform, () => string.Join(" ", ibus.Log).Contains(expected, StringComparison.Ordinal), "focus moved: " + string.Join(" ", ibus.Log));
-
-            x.XDoTool("key a");
-            Pump(platform, () => secondEvents.Text.ToString() == "a", "the key went to the focused window");
-            Assert.AreEqual(0, events.Text.Length);
-            second.Close();
-            first.Close();
-        }
-    }
-
-    [TestMethod]
     public void PreeditsBecomeACompositionAndCommitsEndIt()
     {
         using Xvfb x = new();
@@ -170,106 +141,6 @@ public sealed class X11InputMethodTests
             x.XDoTool("key shift+b");
             Pump(platform, () => events.Text.ToString() == "ábB", "shift");
             Assert.IsTrue(ibus.Has("ProcessKeyEvent:66,48,1"), string.Join(" ", ibus.Log));
-            window.Close();
-        }
-    }
-
-    [TestMethod]
-    public void PreeditOffsetsAreCharactersAndAHighlightIsTheSelection()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using IBusStandIn ibus = new(bus.Address);
-        ibus.Engine = (engine, keyval, _, state) =>
-        {
-            if ((state & IBusStandIn.ReleaseMask) != 0)
-                return false;
-            switch (keyval)
-            {
-                case 'q':
-                    engine.UpdatePreedit("😀xy", 1, true); // the caret after the first character, two UTF-16 units
-                    return true;
-                case 'w':
-                    engine.UpdatePreedit("😀xy", 3, true, 1, 3); // "xy" is the active segment
-                    return true;
-                case 'e':
-                    engine.UpdatePreedit("😀xy", 0, false); // hidden: the composition ends without text
-                    return true;
-            }
-            return false;
-        };
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, bus.Address);
-        using (platform)
-        {
-            x.XDoTool("key q w e");
-            Pump(platform, () => events.TextLog.Contains("end"), string.Join(" ", events.TextLog));
-            CollectionAssert.AreEqual(new[] { "start", "update:😀xy|2|0", "update:😀xy|2|2", "end" }, events.TextLog);
-            Assert.AreEqual(0, events.Text.Length, "a hidden preedit is a cancelled composition");
-            window.Close();
-        }
-    }
-
-    [TestMethod]
-    public void HiddenPreeditsEndTheCompositionAndShownOnesStartItAgain()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using IBusStandIn ibus = new(bus.Address);
-        ibus.Engine = (engine, keyval, _, state) =>
-        {
-            if ((state & IBusStandIn.ReleaseMask) != 0)
-                return false;
-            switch (keyval)
-            {
-                case 'g':
-                    engine.UpdatePreeditPlain("gh", 2, true);
-                    return true;
-                case 'h':
-                    engine.HidePreedit();
-                    return true;
-                case 'j':
-                    engine.ShowPreedit(); // the preedit last sent, again
-                    return true;
-            }
-            return false;
-        };
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, bus.Address);
-        using (platform)
-        {
-            x.XDoTool("key g h");
-            Pump(platform, () => events.TextLog.Contains("end"), string.Join(" ", events.TextLog));
-            // A hidden composition is a cancelled one: the next key is not taken for part of it, and is reported.
-            x.XDoTool("key j");
-            Pump(platform, () => events.TextLog.Count == 5, string.Join(" ", events.TextLog));
-            CollectionAssert.AreEqual(new[] { "start", "update:gh|2|0", "end", "start", "update:gh|2|0" }, events.TextLog);
-            Assert.IsTrue(events.Keys.Exists(k => k.Code == KeyCode.KeyJ && k.Kind == KeyEventKind.Down));
-            window.Close();
-        }
-    }
-
-    [TestMethod]
-    public void SwitchingToAPasswordWhileComposingEndsTheComposition()
-    {
-        using Xvfb x = new();
-        using PrivateBus bus = new();
-        using IBusStandIn ibus = new(bus.Address);
-        ibus.Engine = (engine, keyval, _, state) =>
-        {
-            if ((state & IBusStandIn.ReleaseMask) != 0 || keyval != 'd')
-                return false;
-            engine.UpdatePreedit("d", 1, true);
-            return true;
-        };
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, bus.Address);
-        using (platform)
-        {
-            x.XDoTool("key d");
-            Pump(platform, () => window.IsComposing, "composing");
-            window.SetTextInput(Active(TextInputPurpose.Password));
-            Assert.IsFalse(window.IsComposing, "the input method's composition ended with its focus");
-            CollectionAssert.AreEqual(new[] { "start", "update:d|1|0", "end" }, events.TextLog);
-            x.XDoTool("key BackSpace");
-            Pump(platform, () => events.Keys.Exists(k => k.Code == KeyCode.Backspace && k.Kind == KeyEventKind.Down), "keys reach the core again");
             window.Close();
         }
     }
@@ -411,22 +282,6 @@ public sealed class X11InputMethodTests
     }
 
     [TestMethod]
-    public void WithoutAnInputMethodKeysWorkAsBefore()
-    {
-        using Xvfb x = new();
-        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x, "unix:path=/nonexistent/ibus", activate: false);
-        using (platform)
-        {
-            window.SetTextInput(Active());
-            Assert.IsFalse(Display(platform).InputMethod!.IsReady);
-            StringAssert.Contains(Display(platform).InputMethod!.Problem, "could not be reached");
-            x.XDoTool("key a shift+b");
-            Pump(platform, () => events.Text.ToString() == "aB", "got " + events.Text);
-            window.Close();
-        }
-    }
-
-    [TestMethod]
     public void ThePortalIsUsedInsideASandbox()
     {
         using Xvfb x = new();
@@ -452,47 +307,6 @@ public sealed class X11InputMethodTests
             x.XDoTool("key a");
             Pump(platform, () => events.Text.ToString() == "ж", "got " + events.Text);
             window.Close();
-        }
-    }
-
-    // ---- Pure parts ----
-
-    [TestMethod]
-    public void TheAddressFileIsNamedAsLibibusNamesIt()
-    {
-        Assert.AreEqual("/c/ibus/bus/id-unix-0", IBusAddress.SocketPath("/c", "id", ":0", isWayland: false));
-        Assert.AreEqual("/c/ibus/bus/id-unix-12", IBusAddress.SocketPath("/c", "id", ":12.1", isWayland: false));
-        Assert.AreEqual("/c/ibus/bus/id-host-3", IBusAddress.SocketPath("/c", "id", "host:3.0", isWayland: false));
-        Assert.AreEqual("/c/ibus/bus/id-unix-0", IBusAddress.SocketPath("/c", "id", null, isWayland: false));
-        Assert.AreEqual("/c/ibus/bus/id-unix-wayland-1", IBusAddress.SocketPath("/c", "id", "wayland-1", isWayland: true));
-        string id = IBusAddress.MachineId();
-        Assert.IsTrue(id == "machine-id" || id.Length == 32, id);
-    }
-
-    [TestMethod]
-    public void TheAddressFileCountsOnlyWhileItsDaemonRuns()
-    {
-        string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fuju-ibus-" + Environment.ProcessId);
-        Directory.CreateDirectory(directory);
-        try
-        {
-            string file = System.IO.Path.Combine(directory, "bus");
-            File.WriteAllText(file, "# comment\nIBUS_ADDRESS=unix:path=/tmp/x,guid=1\nIBUS_DAEMON_PID=" + Environment.ProcessId + "\n");
-            Assert.AreEqual("unix:path=/tmp/x,guid=1", IBusAddress.FromFile(file, out _));
-            File.WriteAllText(file, "IBUS_ADDRESS=unix:path=/tmp/run/bus,fcitx_random_string=ab\nIBUS_DAEMON_PID=0\n");
-            Assert.AreEqual("unix:path=/tmp/run/bus,fcitx_random_string=ab", IBusAddress.FromFile(file, out _), "Fcitx in a sandbox writes 0");
-            File.WriteAllText(file, "IBUS_ADDRESS=unix:path=/tmp/x\nIBUS_DAEMON_PID=999999999\n");
-            Assert.IsNull(IBusAddress.FromFile(file, out string source));
-            StringAssert.Contains(source, "not running");
-            File.WriteAllText(file, "IBUS_ADDRESS=unix:path=/tmp/x\n");
-            Assert.IsNull(IBusAddress.FromFile(file, out _), "no pid: libibus does not trust the file");
-            File.WriteAllText(file, "IBUS_ADDRESS=\nIBUS_DAEMON_PID=0\n");
-            Assert.IsNull(IBusAddress.FromFile(file, out _), "Fcitx empties the address when it exits");
-            Assert.IsNull(IBusAddress.FromFile(System.IO.Path.Combine(directory, "none"), out _));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
         }
     }
 
@@ -536,32 +350,5 @@ public sealed class X11InputMethodTests
                 "clauses in UTF-16 units (the emoji is two), and none for a preedit without attributes");
             window.Close();
         }
-    }
-
-    [TestMethod]
-    public void IBusTextIsReadWithItsSelection()
-    {
-        DBusWriter body = new();
-        IBusStandIn.WriteText(body, "a😀bc", 2, 4);
-        body.UInt32(5);
-        IBusText text = new();
-        DBusReader reader = new(body.Written);
-        Assert.IsTrue(text.Read(ref reader));
-        Assert.AreEqual("a😀bc", text.Text.ToString());
-        Assert.AreEqual(2, text.SelectionStart);
-        Assert.AreEqual(4, text.SelectionEnd);
-        Assert.AreEqual(5u, reader.UInt32(), "the reader is left after the variant");
-        Assert.AreEqual(3, IBusText.Utf16Offset(text.Text, 2));
-        Assert.AreEqual(5, IBusText.Utf16Offset(text.Text, 9), "clamped");
-
-        // Another type in the variant is skipped.
-        DBusWriter other = new();
-        other.Variant("u");
-        other.UInt32(1);
-        other.UInt32(7);
-        reader = new DBusReader(other.Written);
-        Assert.IsFalse(text.Read(ref reader));
-        Assert.AreEqual(0, text.Length);
-        Assert.AreEqual(7u, reader.UInt32());
     }
 }

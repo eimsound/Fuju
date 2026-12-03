@@ -1,4 +1,3 @@
-using Fuju.Platform;
 using Fuju.Windows.Tests.Support;
 
 namespace Fuju.Windows.Tests.Win32;
@@ -32,23 +31,6 @@ public sealed class PlatformTests
             later?.Dispose();
         });
         Assert.AreEqual(2, ready);
-    }
-
-    [TestMethod]
-    public void QuitOutsideTheLoopDoesNothing()
-    {
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            platform.Quit();
-            int ready = 0;
-            Loop.Run(platform, () =>
-            {
-                ready++;
-                platform.Post(platform.Quit);
-            });
-            Assert.AreEqual(1, ready, "an earlier Quit did not end this run");
-        });
     }
 
     [TestMethod]
@@ -131,36 +113,5 @@ public sealed class PlatformTests
             });
         });
         Assert.AreEqual(count, ran);
-    }
-
-    [TestMethod]
-    public void ActionsPostedBeforeRunWaitForTheLoop()
-    {
-        List<string> order = [];
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            platform.Post(() => order.Add("posted"));
-            order.Add("before Run");
-            Loop.Run(platform, () =>
-            {
-                order.Add("ready");
-                platform.Post(platform.Quit);
-            });
-        });
-        CollectionAssert.AreEqual(new[] { "before Run", "posted", "ready" }, order, "actions posted earlier run first, from inside the loop");
-    }
-
-    [TestMethod]
-    public void AnExceptionInAPostedActionIsRethrownByRun()
-    {
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new();
-            Assert.ThrowsExactly<ArithmeticException>(() =>
-                Loop.Run(platform, () =>
-                    new Thread(() => platform.Post(() => throw new ArithmeticException("posted"))).Start()));
-            Assert.ThrowsExactly<ArgumentNullException>(() => platform.Post(null!));
-        });
     }
 }

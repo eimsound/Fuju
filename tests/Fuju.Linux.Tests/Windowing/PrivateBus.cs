@@ -76,32 +76,4 @@ internal sealed class PrivateBus : DisplayServer
         DBusReader reader = reply.Reader();
         return reply.Type == DBusMessageType.MethodReturn && reader.Boolean();
     }
-
-    /// <summary>The unique names on the bus whose connection belongs to the process <paramref name="pid"/>.</summary>
-    public int ConnectionsOf(int pid)
-    {
-        using DBusConnection bus = DBusConnection.Open(Address, out string? error) ?? throw new InvalidOperationException(error);
-        DBusMessage? names = bus.CallAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames", "", 5000)
-            ?? throw new TimeoutException("ListNames");
-        List<string> unique = [];
-        DBusReader reader = names.Reader();
-        int end = reader.BeginArray(4);
-        while (reader.Position < end)
-        {
-            string name = reader.String();
-            if (name.StartsWith(':') && name != bus.UniqueName)
-                unique.Add(name);
-        }
-        int count = 0;
-        foreach (string name in unique)
-        {
-            DBusMessage reply = Ask(bus, "GetConnectionUnixProcessID", name);
-            if (reply.Type != DBusMessageType.MethodReturn)
-                continue;
-            DBusReader r = reply.Reader();
-            if (r.UInt32() == (uint)pid)
-                count++;
-        }
-        return count;
-    }
 }

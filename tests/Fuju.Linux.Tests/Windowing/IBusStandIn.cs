@@ -139,23 +139,6 @@ internal sealed unsafe class IBusStandIn : IDisposable
         body.EndArray(array);
     }
 
-    /// <summary>UpdatePreeditText (without a mode), as daemons send it to clients that did not set ClientCommitPreedit.</summary>
-    public void UpdatePreeditPlain(string text, uint cursor, bool visible)
-    {
-        Preedit = visible ? text : "";
-        DBusWriter body = _bus!.Body();
-        WriteText(body, text, -1, -1);
-        body.UInt32(cursor);
-        body.Boolean(visible);
-        _bus.Emit(ContextPath, "org.freedesktop.IBus.InputContext", "UpdatePreeditText", "vub", _client!);
-    }
-
-    public void ShowPreedit()
-    {
-        _bus!.Body();
-        _bus.Emit(ContextPath, "org.freedesktop.IBus.InputContext", "ShowPreeditText", "", _client!);
-    }
-
     public void HidePreedit()
     {
         Preedit = "";

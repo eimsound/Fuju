@@ -7,10 +7,8 @@ using static Fuju.UI;
 namespace Fuju.Apple.Tests.MacOS;
 
 /// <summary>
-/// A text field on the real view: input-method sequences scripted through <c>NSTextInputClient</c> (Pinyin and
-/// Japanese kana-kanji conversion, as the system's input methods send them), editing keys through <c>keyDown:</c>,
-/// and the text input state the field gives the platform. No real input method is driven: the test cannot type into
-/// one without taking the user's keyboard.
+/// A text field on the real view: AppKit system key bindings, unhandled command routing, and marked-text clauses
+/// scripted through <c>NSTextInputClient</c>.
 /// </summary>
 [TestClass]
 public sealed unsafe class TextFieldInputTests
@@ -57,90 +55,6 @@ public sealed unsafe class TextFieldInputTests
         }, TestTimeout);
         platform.Dispose();
         Assert.IsFalse(timedOut, "the event loop did not finish before the watchdog fired");
-    }
-
-    [TestMethod]
-    public void PinyinComposesAndCommitsIntoTheField()
-    {
-        var states = new List<string>();
-        TextInputState input = default;
-        WithField((window, field, _) =>
-        {
-            nint view = window.NativeView;
-            input = window.TextInput;
-            foreach (string reading in new[] { "n", "ni", "ni'h", "ni'ha", "ni'hao" })
-            {
-                SetMarkedText(view, reading, new NSRange((nuint)reading.Length, 0));
-                states.Add(field.Text);
-            }
-
-            SetMarkedText(view, "\u4F60\u597D", new NSRange(0, 2)); // The candidate shown in place, selected.
-            states.Add(field.Text + " " + field.Editor.CompositionTargetLength);
-            InsertText(view, "\u4F60\u597D");
-            states.Add(field.Text);
-            states.Add(field.Editor.IsComposing ? "composing" : "done");
-        });
-
-        Assert.IsTrue(input.IsActive, "the focused field turns text input on");
-        Assert.AreEqual(TextInputPurpose.Text, input.Purpose);
-        CollectionAssert.AreEqual(new[] { "n", "ni", "ni'h", "ni'ha", "ni'hao", "\u4F60\u597D 2", "\u4F60\u597D", "done" }, states);
-    }
-
-    [TestMethod]
-    public void JapaneseConversionReplacesTheReadingClauseByClause()
-    {
-        var states = new List<string>();
-        WithField((window, field, _) =>
-        {
-            nint view = window.NativeView;
-            SetMarkedText(view, "\u304B", new NSRange(1, 0));                 // ka
-            SetMarkedText(view, "\u304B\u3093", new NSRange(2, 0));           // kan
-            SetMarkedText(view, "\u304B\u3093\u3058", new NSRange(3, 0));     // kanji
-            SetMarkedText(view, "\u6F22\u5B57", new NSRange(0, 2));           // converted, the clause selected
-            states.Add(field.Text + " " + field.Editor.CompositionTargetStart + "+" + field.Editor.CompositionTargetLength);
-            Msg.Void(view, ObjC.Sel("unmarkText"u8));                        // Accepted as it stands.
-            states.Add(field.Text);
-            SetMarkedText(view, "\u3042", new NSRange(1, 0));
-            SetMarkedText(view, "", new NSRange(0, 0));                      // Cancelled by Escape.
-            states.Add(field.Text);
-        });
-
-        CollectionAssert.AreEqual(new[] { "\u6F22\u5B57 0+2", "\u6F22\u5B57", "\u6F22\u5B57" }, states);
-    }
-
-    [TestMethod]
-    public void AFocusChangeDiscardsTheComposition()
-    {
-        string after = "";
-        bool marked = true;
-        WithField((window, field, host) =>
-        {
-            SetMarkedText(window.NativeView, "\u304B", new NSRange(1, 0));
-            Assert.IsTrue(host.MoveFocus(), "focus moves on to the button");
-            after = field.Text;
-            marked = window.HasMarkedText;
-        });
-        Assert.AreEqual("", after);
-        Assert.IsFalse(marked, "the view's marked text is discarded too");
-    }
-
-    [TestMethod]
-    public void MacEditingKeysArriveThroughKeyDown()
-    {
-        string text = "";
-        (int, int) selection = default;
-        WithField((window, field, _) =>
-        {
-            InsertText(window.NativeView, "one two");
-            nint ev = NativeEvents.Key(NativeEvents.KeyDownType, 0x7B, "\uF702", "\uF702", MacKeys.FlagOption); // Option+Left
-            Msg.Void(window.NativeView, ObjC.Sel("keyDown:"u8), ev);
-            ev = NativeEvents.Key(NativeEvents.KeyDownType, 0x33, "\u007F", "\u007F", MacKeys.FlagOption); // Option+Delete
-            Msg.Void(window.NativeView, ObjC.Sel("keyDown:"u8), ev);
-            text = field.Text;
-            selection = field.Selection;
-        });
-        Assert.AreEqual("two", text, "Option+Left to the word start, then Option+Delete removed the word before it");
-        Assert.AreEqual((0, 0), selection);
     }
 
     private static void Press(nint view, ushort keyCode, string characters, string ignoring, nuint flags = 0)

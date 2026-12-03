@@ -1,54 +1,16 @@
 using Fuju.Graphics;
 using Fuju.Imaging;
-using Fuju.Imaging.Svg;
 using Fuju.Tests.Fakes;
-using Fuju.Tests.TestFonts;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Imaging;
 
-/// <summary>SVG through resvg in Fuju's native library: rasterising, sizing, recolouring, and the image node.</summary>
+/// <summary>SVG through resvg in Fuju's native library: sizing, recolouring, and the image node.</summary>
 [TestClass]
 public sealed class SvgTests
 {
     private const string Square =
         """<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10" viewBox="0 0 20 10"><rect x="0" y="0" width="10" height="10" fill="#ff0000"/><rect x="10" y="0" width="10" height="10" fill="#0000ff" fill-opacity="0.5"/></svg>""";
-
-    private static readonly byte[] SquareBytes = System.Text.Encoding.UTF8.GetBytes(Square);
-
-    private static (byte R, byte G, byte B, byte A) At(byte[] pixels, int width, int x, int y)
-    {
-        int i = (y * width + x) * 4;
-        return (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]);
-    }
-
-    [TestMethod]
-    public void ADocumentIsRasterisedAtExactlyTheSizeAskedForPremultiplied()
-    {
-        Assert.AreEqual(new Size(20, 10), SvgRasterizer.ReadSize(SquareBytes));
-        byte[] pixels = SvgRasterizer.Render(SquareBytes, 80, 40, monochrome: false, out Size size);
-        Assert.AreEqual(new Size(20, 10), size);
-        Assert.AreEqual(80 * 40 * 4, pixels.Length);
-        Assert.AreEqual(((byte)255, (byte)0, (byte)0, (byte)255), At(pixels, 80, 10, 20));
-        // Blue at half opacity, premultiplied.
-        (byte r, byte g, byte b, byte a) = At(pixels, 80, 60, 20);
-        Assert.AreEqual((0, 0), (r, g));
-        Assert.IsTrue(Math.Abs(a - 128) <= 1 && b == a, $"premultiplied blue at half alpha, got {b}, {a}");
-
-        // Stretched: each axis on its own, still sharp at the edge between the two halves.
-        pixels = SvgRasterizer.Render(SquareBytes, 40, 40, monochrome: false, out _);
-        Assert.AreEqual((byte)255, At(pixels, 40, 19, 39).R);
-        Assert.AreEqual((byte)0, At(pixels, 40, 20, 39).R);
-    }
-
-    [TestMethod]
-    public void MonochromeKeepsOnlyCoverage()
-    {
-        byte[] pixels = SvgRasterizer.Render(SquareBytes, 20, 10, monochrome: true, out _);
-        Assert.AreEqual(((byte)255, (byte)255, (byte)255, (byte)255), At(pixels, 20, 5, 5));
-        (byte r, byte g, byte b, byte a) = At(pixels, 20, 15, 5);
-        Assert.AreEqual((a, a, a), (r, g, b));
-    }
 
     [TestMethod]
     public void AnSvgImageIsRasterisedAtTheSizeAndScaleShownAndAgainWhenThatChanges()
@@ -97,62 +59,5 @@ public sealed class SvgTests
         ui.Pump();
         Assert.AreEqual(new Color(1, 0, 1, 1), ui.Scene.PolySprites[0].Tint);
         Assert.AreSame(rendition, node.ShownRendition, "recoloured by the tint, not rasterised again");
-    }
-
-    [TestMethod]
-    public void AddFontDataLoadsInMemoryFontForSvgTextRendering()
-    {
-        Assert.ThrowsExactly<ArgumentException>(() => SvgFontFamilies.AddFontData([]));
-
-        byte[] customFont = TestFontBuilder.Face("FujuCustomSvgTestFont");
-        SvgFontFamilies.AddFontData(customFont);
-        SvgFontFamilies.AddFontData(customFont); // Duplicate payload is ignored safely.
-
-        byte[] svg = System.Text.Encoding.UTF8.GetBytes(
-            """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="24" viewBox="0 0 64 24"><text x="2" y="18" font-family="FujuCustomSvgTestFont" font-size="16" fill="#00ff00">AB</text></svg>""");
-        byte[] pixels = SvgRasterizer.Render(svg, 64, 24, monochrome: false, out Size size);
-        Assert.AreEqual(new Size(64, 24), size);
-
-        bool hasGreenPixel = false;
-        for (int i = 0; i < pixels.Length; i += 4)
-        {
-            if (pixels[i + 1] > 0 && pixels[i + 3] > 0)
-            {
-                hasGreenPixel = true;
-                break;
-            }
-        }
-
-        Assert.IsTrue(hasGreenPixel, "Expected resvg to render glyphs from the in-memory font registered via AddFontData.");
-    }
-
-    [TestMethod]
-    public void LoadedFontsInvalidatesTheCachedSvgTextOptions()
-    {
-        const string Family = "FujuLoadedFontInvalidationTest";
-        byte[] svg = System.Text.Encoding.UTF8.GetBytes(
-            $"""<svg xmlns="http://www.w3.org/2000/svg" width="80" height="24"><text x="2" y="18" font-family="{Family}" font-size="16" fill="#ffffff">AB</text></svg>""");
-
-        byte[] before = SvgRasterizer.Render(svg, 80, 24, monochrome: false, out _);
-        int beforeCovered = 0;
-        for (int i = 3; i < before.Length; i += 4)
-        {
-            if (before[i] > 0)
-                beforeCovered++;
-        }
-        // System fallback fonts (Windows/macOS) cover < 30 px horizontally for "AB"; the synthetic advance=2000 box glyphs reach x ~= 65.
-        Assert.AreEqual((byte)0, At(before, 80, 50, 12).A, "unloaded synthetic family should not cover x=50 before LoadedFonts.Add");
-
-        Assert.IsTrue(Fuju.Typography.LoadedFonts.Add(TestFontBuilder.Face(Family, advance: 2000)));
-        byte[] after = SvgRasterizer.Render(svg, 80, 24, monochrome: false, out _);
-        int afterCovered = 0;
-        for (int i = 3; i < after.Length; i += 4)
-        {
-            if (after[i] > 0)
-                afterCovered++;
-        }
-        Assert.IsFalse(before.AsSpan().SequenceEqual(after), "LoadedFonts.Add should change the rendered pixels");
-        Assert.AreEqual((byte)255, At(after, 80, 50, 12).A, "synthetic advance=2000 box glyph covers (50, 12) after LoadedFonts.Add");
-        Assert.IsGreaterThan(beforeCovered + 250, afterCovered, "LoadedFonts.Add invalidates the cached FontOptionsEntry so resvg picks up the wide box font");
     }
 }

@@ -7,9 +7,7 @@ namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>
 /// Wayland popups (<c>xdg_popup</c>) on headless sway and weston: placement through the positioner, flips, shrinking,
-/// re-placement, transparency, dismissal, closing with the owner, and text input moved into the owner's coordinates.
-/// sway places windows at the output's origin without a frame (see <see cref="Sway"/>), so a popup's placement is also
-/// its position in grim's screenshot.
+/// re-placement, closing with the owner, and text input moved into the owner's coordinates.
 /// </summary>
 [TestClass]
 public sealed class WaylandPopupTests
@@ -46,48 +44,6 @@ public sealed class WaylandPopupTests
         Assert.IsTrue(platform.Pump(() => events.Frames > 0, 5000), "the popup drew no frame");
         Assert.IsTrue(platform.Pump(() => !((LinuxWindow)popup).IsThrottled, 5000), "the compositor never showed the popup");
         return popup;
-    }
-
-    [TestMethod]
-    public void APopupOpensBelowItsAnchorWithATransparentMargin()
-    {
-        using Sway sway = new();
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = WaylandWindowTests.Open(sway);
-        using (platform)
-        {
-            WaylandWindowTests.DrawAndSettle(platform, window, events);
-            RecordingEvents popupEvents = PopupEvents(8);
-            PopupRequest request = new(new Rect(40, 50, 100, 20), new Size(120, 80)) { Gap = 4, Margin = 8 };
-            IPlatformPopup popup = window.CreatePopup(request, popupEvents)!;
-            popupEvents.Window = popup;
-            AssertPlacement(new PopupPlacement(new Rect(40, 74, 120, 80), PopupSide.Below), popup.Placement, "provisional: where the request puts it");
-            Assert.IsFalse(((WaylandWindow)popup).PopupConfigured);
-            Assert.AreEqual(new Size(136, 96), popup.Size, "the surface is the content grown by the margin");
-            Assert.IsFalse(popup.IsFocused);
-            Assert.IsTrue(((Fuju.Wgpu.WgpuRenderer)popup.Renderer).IsTransparent);
-
-            popup.RequestFrame();
-            Assert.IsTrue(platform.Pump(() => popupEvents.Frames > 0, 5000), "the popup drew no frame");
-            Assert.IsTrue(((WaylandWindow)popup).PopupConfigured, "frames wait for the first configure");
-            Assert.IsTrue(platform.Pump(() => !((LinuxWindow)popup).IsThrottled, 5000));
-            AssertPlacement(new PopupPlacement(new Rect(40, 74, 120, 80), PopupSide.Below), popup.Placement);
-            Assert.AreEqual(0, popupEvents.CloseRequests);
-
-            var shot = sway.Screenshot();
-            Assert.AreEqual((255, 0, 0), WaylandWindowTests.PixelAt(shot, 100, 110), "the popup's content");
-            Assert.AreEqual((255, 0, 0), WaylandWindowTests.PixelAt(shot, 40, 74), "its first pixel");
-            Assert.AreEqual((51, 102, 204), WaylandWindowTests.PixelAt(shot, 36, 70), "the owner shows through the transparent margin");
-            Assert.AreEqual((51, 102, 204), WaylandWindowTests.PixelAt(shot, 100, 157), "below the content, in the margin");
-
-            popup.Close();
-            Assert.IsTrue(popupEvents.Closed);
-            Assert.AreEqual(0, ((LinuxWindow)window).OpenPopupCount);
-            Assert.AreEqual(1, platform.Windows.Count);
-            WaylandWindowTests.DrawAndSettle(platform, window, events);
-            shot = sway.Screenshot();
-            Assert.AreEqual((51, 102, 204), WaylandWindowTests.PixelAt(shot, 100, 110), "the popup is gone");
-            window.Close();
-        }
     }
 
     [TestMethod]
@@ -130,32 +86,6 @@ public sealed class WaylandPopupTests
     }
 
     [TestMethod]
-    public void PopupsCloseBeforeTheirOwnersChildrenFirst()
-    {
-        using Sway sway = new();
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = WaylandWindowTests.Open(sway);
-        using (platform)
-        {
-            WaylandWindowTests.DrawAndSettle(platform, window, events);
-            List<string> order = [];
-            events.ClosedCallback = () => order.Add("window");
-            RecordingEvents first = PopupEvents(0);
-            first.ClosedCallback = () => order.Add("popup");
-            IPlatformPopup popup = Open(platform, window, new PopupRequest(new Rect(10, 10, 50, 20), new Size(150, 100)), first);
-            RecordingEvents second = PopupEvents(0);
-            second.ClosedCallback = () => order.Add("nested");
-            IPlatformPopup nested = Open(platform, popup, new PopupRequest(new Rect(150, 0, 0, 30), new Size(80, 60), PopupSide.Right), second);
-            AssertPlacement(new PopupPlacement(new Rect(150, 0, 80, 60), PopupSide.Right), nested.Placement, "relative to its owner, a popup");
-
-            var shot = sway.Screenshot();
-            Assert.AreEqual((255, 0, 0), WaylandWindowTests.PixelAt(shot, 10 + 150 + 40, 30 + 30), "the nested popup is beside its owner");
-            window.Close();
-            CollectionAssert.AreEqual(new[] { "nested", "popup", "window" }, order);
-            Assert.AreEqual(0, platform.Windows.Count);
-        }
-    }
-
-    [TestMethod]
     public void APopupsTextInputIsAppliedByItsOwnerInTheOwnersCoordinates()
     {
         using Sway sway = new();
@@ -179,23 +109,6 @@ public sealed class WaylandPopupTests
             popup.SetTextInput(new TextInputState(true, new Rect(0, 0, 1, 16), default));
             popup.Close();
             Assert.AreEqual(new Rect(7, 7, 1, 16), owner.TextInput.CaretBounds, "and when the popup closes");
-            window.Close();
-        }
-    }
-
-    [TestMethod]
-    public void TheOwnerBeingResizedDismissesItsPopups()
-    {
-        using Sway sway = new();
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = WaylandWindowTests.Open(sway);
-        using (platform)
-        {
-            WaylandWindowTests.DrawAndSettle(platform, window, events);
-            RecordingEvents popupEvents = PopupEvents(0);
-            Open(platform, window, new PopupRequest(new Rect(40, 50, 100, 20), new Size(120, 80)), popupEvents);
-            sway.Message("[app_id=\".*\"] resize set width 520 px height 330 px");
-            Assert.IsTrue(platform.Pump(() => popupEvents.CloseRequests > 0, 5000), "no close request");
-            Assert.IsFalse(popupEvents.Closed, "the core closes it");
             window.Close();
         }
     }

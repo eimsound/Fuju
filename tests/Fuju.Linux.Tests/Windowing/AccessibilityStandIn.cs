@@ -12,7 +12,7 @@ namespace Fuju.Linux.Tests.Windowing;
 internal sealed unsafe class AccessibilityStatusStandIn : IDisposable
 {
     private readonly Thread _thread;
-    private readonly ConcurrentQueue<(bool Value, bool Invalidate)> _changes = new();
+    private readonly ConcurrentQueue<bool> _changes = new();
     private volatile bool _enabled;
     private volatile bool _stop;
     private int _reads;
@@ -39,23 +39,17 @@ internal sealed unsafe class AccessibilityStatusStandIn : IDisposable
                 PollFd poll = new() { Fd = bus.Fd, Events = Libc.POLLIN };
                 if (Libc.poll(&poll, 1, 5) > 0)
                     bus.OnReady(poll.Revents);
-                while (_changes.TryDequeue(out var change))
+                while (_changes.TryDequeue(out bool value))
                 {
                     DBusWriter body = bus.Body();
                     body.String("org.a11y.Status");
                     var changed = body.BeginArray(8);
-                    if (!change.Invalidate)
-                    {
-                        body.BeginStruct();
-                        body.String("IsEnabled");
-                        body.Variant("b");
-                        body.Boolean(change.Value);
-                    }
+                    body.BeginStruct();
+                    body.String("IsEnabled");
+                    body.Variant("b");
+                    body.Boolean(value);
                     body.EndArray(changed);
-                    var invalidated = body.BeginArray(4);
-                    if (change.Invalidate)
-                        body.String("IsEnabled");
-                    body.EndArray(invalidated);
+                    body.EndArray(body.BeginArray(4));
                     bus.Emit("/org/a11y/bus", "org.freedesktop.DBus.Properties", "PropertiesChanged", "sa{sv}as");
                 }
             }
@@ -77,14 +71,7 @@ internal sealed unsafe class AccessibilityStatusStandIn : IDisposable
     public void Set(bool enabled)
     {
         _enabled = enabled;
-        _changes.Enqueue((enabled, false));
-    }
-
-    /// <summary>Changes the property and announces only that it changed (in the invalidated list).</summary>
-    public void SetInvalidating(bool enabled)
-    {
-        _enabled = enabled;
-        _changes.Enqueue((enabled, true));
+        _changes.Enqueue(enabled);
     }
 
     private void Serve(DBusConnection bus, DBusMessage call)

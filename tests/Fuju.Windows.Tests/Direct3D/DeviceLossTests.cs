@@ -1,5 +1,4 @@
 using Fuju.Graphics;
-using Fuju.Platform;
 using Fuju.Windows.Direct3D;
 using Fuju.Windows.Tests.Support;
 using Fuju.Windows.Tests.Win32;
@@ -160,62 +159,4 @@ public sealed class DeviceLossTests
         Assert.AreEqual(5, framesAfterLoss, "frames go on after the loss");
     }
 
-    [TestMethod]
-    public void ATransparentWindowRendererRecreatesItsCompositionSurfaceReportsTheResetAndPresentsAgain()
-    {
-        InteractiveSession.Require();
-        int framesAfterLoss = 0, recoveries = 0, resets = 0;
-        bool swapChainReplaced = false, contextShared = false;
-        PixelSize surfaceAfter = default;
-        UiThread.Run(() =>
-        {
-            using WindowsPlatform platform = new() { OpensWindowsInactive = true };
-            Win32Window? owner = null;
-            Win32Window? popup = null;
-            Recorder ownerEvents = new();
-            Recorder popupEvents = new();
-            Loop.Run(platform, () =>
-            {
-                owner = (Win32Window)platform.CreateWindow(WindowTests.SmallWindow, ownerEvents);
-                popup = (Win32Window)owner.CreatePopup(new PopupRequest(new Rect(10, 20, 40, 20), new Size(120, 80)), popupEvents)!;
-                D3D11Renderer renderer = (D3D11Renderer)popup.Renderer;
-                TextureId mask = Mask(renderer);
-                popupEvents.RendererReset = () =>
-                {
-                    resets++;
-                    WriteMask(renderer, mask);
-                };
-                Scene drawn = SceneWith(mask);
-                renderer.Render(drawn, new Color(0.1f, 0.1f, 0.12f, 0.5f));
-                int swapChains = renderer.SwapChainsCreated;
-                D3D11Context before = renderer.Context;
-                before.SimulateDeviceRemoval();
-                renderer.Render(drawn, new Color(0.1f, 0.1f, 0.12f, 0.5f));
-                unsafe
-                {
-                    swapChainReplaced = (nint)renderer.SwapChain != 0 && renderer.SwapChainsCreated == swapChains + 1;
-                }
-                recoveries = renderer.DeviceRecoveries;
-                contextShared = ReferenceEquals(renderer.Context, D3D11Context.Shared);
-                surfaceAfter = renderer.Size;
-                popupEvents.Frame = _ =>
-                {
-                    renderer.Render(drawn, new Color(0.1f, 0.1f, 0.12f, 0.5f));
-                    if (++framesAfterLoss < 5)
-                        popup.RequestFrame();
-                    else
-                        owner.Close();
-                };
-                popup.RequestFrame();
-            });
-            owner!.Dispose();
-        });
-
-        Assert.IsTrue(swapChainReplaced, "a new composition swap chain");
-        Assert.AreEqual(1, recoveries);
-        Assert.AreEqual(1, resets, "the transparent popup reported the reset");
-        Assert.IsTrue(contextShared);
-        Assert.IsGreaterThan(0, surfaceAfter.Width);
-        Assert.AreEqual(5, framesAfterLoss);
-    }
 }

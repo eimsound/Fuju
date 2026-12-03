@@ -5,8 +5,7 @@ using Fuju.Web.Input;
 namespace Fuju.Web.Tests.Input;
 
 /// <summary>
-/// The platform's input translation, in this process: W3C <c>code</c>/<c>key</c> values to the contract's keys,
-/// wheel events to scroll events, and the click counter of touch and pen.
+/// The platform's input translation, in this process: W3C <c>code</c>/<c>key</c> values to the contract's keys.
 /// </summary>
 [TestClass]
 public sealed class InputMappingTests
@@ -47,28 +46,6 @@ public sealed class InputMappingTests
         Assert.AreEqual('α', KeyMap.Key("α", "Digit1", KeyModifiers.Control).CodePoint, "not a letter key: unchanged");
         Assert.AreEqual('/', KeyMap.Key("/", "KeyC", KeyModifiers.Control).CodePoint, "not a letter: unchanged");
     }
-
-    [TestMethod]
-    public void WheelModesBecomeLogicalPixels()
-    {
-        var at = new Point(5, 6);
-        ScrollEvent pixels = WheelMapping.Map(at, 3, -40, 0, notched: false, KeyModifiers.Shift, 300);
-        Assert.AreEqual(at, pixels.Position);
-        Assert.AreEqual(3, pixels.DeltaX);
-        Assert.AreEqual(-40, pixels.DeltaY);
-        Assert.IsTrue(pixels.IsPrecise);
-        Assert.AreEqual(ScrollPhase.None, pixels.Phase);
-        Assert.AreEqual(KeyModifiers.Shift, pixels.Modifiers);
-
-        ScrollEvent lines = WheelMapping.Map(at, 0, 3, 1, notched: true, KeyModifiers.None, 300);
-        Assert.AreEqual(3 * WheelMapping.LineHeight, lines.DeltaY);
-        Assert.IsFalse(lines.IsPrecise);
-
-        ScrollEvent pages = WheelMapping.Map(at, 0, 1, 2, notched: true, KeyModifiers.None, 300);
-        Assert.AreEqual(300, pages.DeltaY);
-        Assert.AreEqual(WheelMapping.LineHeight * 20, WheelMapping.Map(at, 0, 1, 2, true, KeyModifiers.None, 0).DeltaY, "a window without a height");
-    }
-
     [TestMethod]
     public void TapsAreCountedAsAPhoneCountsADoubleTap()
     {

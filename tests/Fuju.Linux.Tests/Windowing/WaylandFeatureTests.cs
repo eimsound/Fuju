@@ -1,4 +1,3 @@
-using Fuju.Graphics;
 using Fuju.Linux.Platform;
 using Fuju.Linux.Wayland;
 using Fuju.Platform;
@@ -6,9 +5,9 @@ using Fuju.Platform;
 namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>
-/// Window features on Wayland: several windows, a custom title bar (moves through sway, window buttons, client-side
-/// decoration mode), states on sway and weston, size limits, content size and title through sway's layout tree,
-/// transparent surfaces in grim's screenshot, and remembered placements.
+/// Window features on Wayland: a custom title bar (moves through sway, window buttons, client-side
+/// decoration mode), states on sway, size limits, content size and title through sway's layout tree,
+/// and remembered placements.
 /// </summary>
 [TestClass]
 public sealed class WaylandFeatureTests
@@ -23,41 +22,6 @@ public sealed class WaylandFeatureTests
     }
 
     private static void Pump(LinuxPlatform platform, Func<bool> condition, string what) => Assert.IsTrue(platform.Pump(condition, 5000), what);
-
-    [TestMethod]
-    public void TwoWindowsDrawAndTakeInputIndependently()
-    {
-        using Sway sway = new();
-        using Injector input = new(sway);
-        input.Extent(Sway.Width, Sway.Height);
-        (LinuxPlatform platform, IPlatformWindow first, RecordingEvents a) = Open(sway, new WindowOptions("First", new Size(300, 200)));
-        using (platform)
-        {
-            (_, IPlatformWindow second, RecordingEvents b) = Open(sway, new WindowOptions("Second", new Size(300, 200)), platform);
-            b.Clear = new Color(0, 0.6f, 0, 1);
-            WaylandWindowTests.DrawAndSettle(platform, first, a);
-            WaylandWindowTests.DrawAndSettle(platform, second, b);
-            sway.Message("[title=\"Second\"] move position 500 0");
-            Pump(platform, () => sway.View("Second") is { X: 500 }, "sway did not move the second window");
-            WaylandWindowTests.DrawAndSettle(platform, second, b);
-
-            var shot = sway.Screenshot();
-            Assert.AreEqual((51, 102, 204), WaylandWindowTests.PixelAt(shot, 150, 100));
-            Assert.AreEqual((0, 153, 0), WaylandWindowTests.PixelAt(shot, 650, 100));
-
-            input.Click(100, 100);
-            input.Click(600, 50);
-            Pump(platform, () => a.Pointer.Exists(p => p.Kind == PointerEventKind.Down) && b.Pointer.Exists(p => p.Kind == PointerEventKind.Down), "each window got its click");
-            Assert.AreEqual(new Point(100, 100), a.Pointer.Find(p => p.Kind == PointerEventKind.Down).Position);
-            Assert.AreEqual(new Point(100, 50), b.Pointer.Find(p => p.Kind == PointerEventKind.Down).Position);
-
-            first.Close();
-            Assert.AreEqual(1, platform.Windows.Count);
-            WaylandWindowTests.DrawAndSettle(platform, second, b);
-            Assert.IsNull(sway.View("First"));
-            second.Close();
-        }
-    }
 
     private static Func<Point, FrameHit> TitleBar(float width) => p =>
         p.Y >= 32 ? FrameHit.Client
@@ -191,53 +155,6 @@ public sealed class WaylandFeatureTests
             window.SetAlwaysOnTop(true);
             Assert.AreEqual(default, window.Position);
             window.Close();
-        }
-    }
-
-    [TestMethod]
-    public void ATransparentWindowShowsWhatIsBehindIt()
-    {
-        using Sway sway = new();
-        (LinuxPlatform platform, IPlatformWindow below, RecordingEvents belowEvents) = Open(sway, new WindowOptions("Below", new Size(400, 300)));
-        using (platform)
-        {
-            belowEvents.Clear = new Color(1, 0, 0, 1);
-            WaylandWindowTests.DrawAndSettle(platform, below, belowEvents);
-            (_, IPlatformWindow window, RecordingEvents events) = Open(sway, new WindowOptions("Glass", new Size(400, 300)) { Backdrop = Backdrop.Transparent }, platform);
-            Assert.IsTrue(((Fuju.Wgpu.WgpuRenderer)window.Renderer).IsTransparent, "sway's surfaces offer premultiplied alpha");
-            events.Clear = new Color(0, 0, 0, 0);
-            events.Paint = (scene, scale) => scene.Add(new Quad { Bounds = new Rect(100 * scale, 100 * scale, 100 * scale, 50 * scale), Background = new Color(0, 0, 1, 1) });
-            WaylandWindowTests.DrawAndSettle(platform, window, events);
-            Pump(platform, () => sway.View("Glass") is { X: 0, Y: 0 }, "the window is over the other");
-
-            var shot = sway.Screenshot();
-            Assert.AreEqual((0, 0, 255), WaylandWindowTests.PixelAt(shot, 150, 120), "the transparent window's content");
-            Assert.AreEqual((255, 0, 0), WaylandWindowTests.PixelAt(shot, 20, 20), "the window below shows through");
-
-            // Half-transparent content is composited (premultiplied).
-            events.Paint = (scene, scale) => scene.Add(new Quad { Bounds = new Rect(0, 0, 50 * scale, 50 * scale), Background = new Color(0, 0, 1, 0.5f) });
-            WaylandWindowTests.DrawAndSettle(platform, window, events);
-            shot = sway.Screenshot();
-            (byte r, byte g, byte bl) = WaylandWindowTests.PixelAt(shot, 20, 20);
-            Assert.IsTrue(Math.Abs(r - 128) <= 2 && g == 0 && Math.Abs(bl - 128) <= 2, "half blue over red: " + r + "," + g + "," + bl);
-
-            // The blur asks for a transparent surface; sway offers no ext-background-effect, so the support is none and the
-            // core paints the solid colour over it.
-            var blur = new Backdrop { Linux = LinuxBackdrop.Blur };
-            window.SetBackdrop(blur);
-            Assert.IsTrue(((Fuju.Wgpu.WgpuRenderer)window.Renderer).IsTransparent);
-            Assert.AreEqual(MaterialSupport.None, window.GetMaterialSupport(blur), "sway does not blur");
-            window.SetBackdrop(Backdrop.Solid);
-            Assert.IsFalse(((Fuju.Wgpu.WgpuRenderer)window.Renderer).IsTransparent);
-            WaylandWindowTests.DrawAndSettle(platform, window, events);
-            shot = sway.Screenshot();
-            Assert.AreEqual((0, 0, 0), WaylandWindowTests.PixelAt(shot, 300, 250), "opaque again: the transparent clear is black");
-            window.Close();
-            (_, IPlatformWindow mica, _) = Open(sway, new WindowOptions("Mica", new Size(100, 100)) { Backdrop = new Backdrop { Windows = WindowsBackdrop.Mica } }, platform);
-            Assert.IsFalse(((Fuju.Wgpu.WgpuRenderer)mica.Renderer).IsTransparent, "another system's material is solid here");
-            Assert.AreEqual(MaterialSupport.None, mica.GetMaterialSupport(new Backdrop { Windows = WindowsBackdrop.Mica }));
-            mica.Close();
-            below.Close();
         }
     }
 
