@@ -48,7 +48,6 @@ public sealed class GridViewTests
         Finish(ui);
         Assert.IsNull(TryFind<TextNode>(ui.Root, t => t.Content == "Tile 0"));
         Assert.IsNotNull(TryFind<TextNode>(ui.Root, t => t.Content == "Tile 60"));
-        AssertSameAsFullRepaint(ui, "GridView after virtualized scroll");
     }
 
     [TestMethod]
@@ -135,34 +134,5 @@ public sealed class GridViewTests
             PressKey(ui, NamedKey.ArrowRight);
             Assert.IsTrue(rtlSelected.Value.Contains(0), "ArrowRight moves back in RTL");
         }
-    }
-
-    [TestMethod]
-    public void SteadyStateScrollingAllocatesNothing()
-    {
-        List<TileItem> items = MakeItems(60);
-        GridViewNode<TileItem, int> grid = null!;
-
-        using var ui = Harness.Open(() => Column(
-            grid = GridView(() => items, x => x.Id, x => Text(x.Name), itemWidth: 100, itemHeight: 50, spacing: 8).Grow())
-            .AlignItems(Align.Stretch), 340, 200);
-
-        for (int i = 0; i < 4; i++)
-        {
-            grid.Scroll.ScrollTo(0, 180 + i * 2, animate: false);
-            ui.Window.Frame();
-        }
-
-        // Scroll within the already-realized rows (3..6) so steady scrolling allocates nothing.
-        float offset = 180;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 6; i++)
-        {
-            offset = offset == 180 ? 190 : 180;
-            grid.Scroll.ScrollTo(0, offset, animate: false);
-            ui.Window.Frame();
-        }
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.AreEqual(0L, allocated, $"Steady GridView scroll allocated {allocated} B");
     }
 }

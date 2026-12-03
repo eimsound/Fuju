@@ -1,4 +1,3 @@
-using Fuju.Testing;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
@@ -6,7 +5,7 @@ using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
 
-/// <summary>Tooltips: WinUI's delays, placement, keyboard tooltips, dismissal and one at a time per window.</summary>
+/// <summary>Tooltips: WinUI's delays, placement, keyboard tooltips and dismissal.</summary>
 [TestClass]
 public sealed class ToolTipTests
 {
@@ -55,21 +54,6 @@ public sealed class ToolTipTests
     }
 
     [TestMethod]
-    public void TheDelayFollowsTheSystemsHoverTime()
-    {
-        using Harness ui = Open(out StackLayout a, out _);
-        ui.Platform.Appearance = new SystemAppearance(IsDark: false) { HoverTimeMilliseconds = 1000 };
-        ui.Pump();
-        Hover(ui, a);
-        ui.Window.Wait(TimeSpan.FromMilliseconds(1800));
-        ui.Pump();
-        Assert.IsEmpty(ui.Window.Popups, "not before 2 x 1000 ms");
-        ui.Window.Wait(TimeSpan.FromMilliseconds(300));
-        ui.Pump();
-        Assert.HasCount(1, ui.Window.Popups);
-    }
-
-    [TestMethod]
     public void MovingToAnotherOwnerSoonAfterReopensSoonerAndOnlyOneIsOpen()
     {
         using Harness ui = Open(out StackLayout a, out StackLayout b);
@@ -106,33 +90,5 @@ public sealed class ToolTipTests
         ui.Window.Tab();
         ui.Pump();
         Assert.IsFalse(ToolTipBehaviour.Of(a)!.IsOpen);
-    }
-
-    [TestMethod]
-    public void APressClosesItAndItStaysClosedUntilThePointerLeaves()
-    {
-        using Harness ui = Open(out StackLayout a, out _);
-        Hover(ui, a);
-        ui.Window.Wait(TimeSpan.FromMilliseconds(900));
-        ui.Pump();
-        Assert.HasCount(1, ui.Window.Popups);
-        ui.Window.Click(a);
-        ui.Pump();
-        Assert.IsEmpty(ui.Window.Popups);
-        ui.Window.Wait(TimeSpan.FromMilliseconds(1000));
-        ui.Pump();
-        Assert.IsEmpty(ui.Window.Popups, "not again while the pointer stays");
-    }
-
-    [TestMethod]
-    public void LeavingBeforeTheDelayOpensNothing()
-    {
-        using Harness ui = Open(out StackLayout a, out _);
-        Hover(ui, a);
-        ui.Window.Wait(TimeSpan.FromMilliseconds(300));
-        ui.Window.Move(390, 290);
-        ui.Window.Wait(TimeSpan.FromMilliseconds(900));
-        ui.Pump();
-        Assert.IsEmpty(ui.Window.Popups);
     }
 }

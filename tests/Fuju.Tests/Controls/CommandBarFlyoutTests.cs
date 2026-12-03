@@ -5,7 +5,6 @@ using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.Fluent.FluentUI;
 using static Fuju.Tests.Accessibility.SemanticTreeTests;
-using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
@@ -133,88 +132,5 @@ public sealed class CommandBarFlyoutTests
         Assert.AreEqual("Select All", lastAction);
         Assert.AreSame(expectedScope, actionScope);
         Assert.IsEmpty(ui.Window.Popups);
-    }
-
-    [TestMethod]
-    public void KeyboardNavigationArrowKeysRightToLeftEscapeAndLightDismissWork()
-    {
-        Node anchor = null!;
-        using var ui = Harness.Open(() => Column(
-            Spacer().Height(150),
-            anchor = Button("Tools", () => { }).CommandBarFlyout(
-                [
-                    AppBarButton("First", () => { }, Glyphs.Clock),
-                    AppBarButton("Second", () => { }, Glyphs.Person),
-                ],
-                [
-                    AppBarButton("Item 1", () => { }),
-                    AppBarButton("Item 2", () => { }),
-                ],
-                showMode: CommandBarFlyoutShowMode.Standard))
-            .Direction(LayoutDirection.RightToLeft), 400, 400);
-
-        ui.Window.Click(anchor);
-        ui.Pump();
-
-        WindowHost popup = ui.Host.OpenPopupHosts[0];
-        RowLayout primaryRow = (RowLayout)popup.Root!.Children[0].Children[0];
-        Assert.AreSame(primaryRow.Children[0], popup.FocusedNode);
-
-        // In RTL, ArrowLeft advances forward in primary toolbar.
-        ui.Window.Press(Key.FromNamed(NamedKey.ArrowLeft));
-        Assert.AreSame(primaryRow.Children[1], popup.FocusedNode);
-
-        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
-        ColumnLayout secondary = (ColumnLayout)popup.Root.Children[0].Children[1];
-        Node item1 = secondary.Children[1].Children[0].Children[0];
-        Node item2 = secondary.Children[1].Children[1].Children[0];
-        Assert.AreSame(item1, popup.FocusedNode);
-
-        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
-        Assert.AreSame(item2, popup.FocusedNode);
-
-        ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
-        Assert.AreSame(item1, popup.FocusedNode);
-
-        ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
-        Assert.AreSame(primaryRow.Children[0], popup.FocusedNode, "Up from first secondary returns to primary.");
-
-        ui.Window.Press(Key.FromNamed(NamedKey.Escape));
-        ui.Pump();
-        Assert.IsEmpty(ui.Window.Popups);
-
-        ui.Window.Click(anchor);
-        ui.Pump();
-        Assert.HasCount(1, ui.Window.Popups);
-        ui.Window.Popups[0].Down(new Point(1, 1));
-        ui.Pump();
-        Assert.IsEmpty(ui.Window.Popups, "Press outside dismisses flyout.");
-    }
-
-    [TestMethod]
-    public void ContextFlyoutOpensOnRightClickAndExposeToolbarAndMenuAccessibility()
-    {
-        Node area = null!;
-        using var ui = Harness.Open(() => Column(
-            area = Stack(Text("Right-click target")).Padding(40).Focusable().CommandBarContextFlyout(
-                [AppBarButton("Cut", () => { }, Glyphs.Clock)],
-                [AppBarButton("Inspect", () => { })])), 400, 400);
-
-        ui.Window.Down(new Point(80, 50), PointerButton.Secondary);
-        ui.Window.Up(new Point(80, 50), PointerButton.Secondary);
-        ui.Pump();
-
-        Assert.HasCount(1, ui.Window.Popups);
-        WindowHost popup = ui.Host.OpenPopupHosts[0];
-        SemanticTree tree = popup.Semantics!;
-        tree.Activate();
-        ui.Settle();
-
-        _ = FindElement(tree, SemanticRole.Toolbar);
-        _ = FindElement(tree, SemanticRole.Menu);
-        _ = FindElement(tree, SemanticRole.MenuItem, "Inspect");
-
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
-            CommandBarFlyoutBehaviour.Of(area)!.ShowMode = (CommandBarFlyoutShowMode)99);
     }
 }

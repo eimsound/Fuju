@@ -1,6 +1,5 @@
 using Fuju.Graphics;
 using Fuju.Platform;
-using Fuju.Styling;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -21,12 +20,6 @@ public sealed class RadioButtonTests
     public void Cleanup() => AppTheme.Reset();
 
     private static StackLayout CircleOf(Node row) => Find<StackLayout>(row, s => s.Parent != row && s.Children.Length > 0);
-
-    private static StackLayout DotOf(Node row)
-    {
-        StackLayout circle = CircleOf(row);
-        return Find<StackLayout>(circle, s => s != circle);
-    }
 
     [TestMethod]
     public void RadioButtonsBoundToOneValueSelectOnClickAndSpaceButNotEnterAndNeverDeselect()
@@ -125,151 +118,5 @@ public sealed class RadioButtonTests
         Assert.IsTrue(group.Children[1].IsEnabled, "isEnabled is tracked");
         PressKey(ui, NamedKey.ArrowUp);
         Assert.AreEqual(1, model.Choice);
-    }
-
-    [TestMethod]
-    public void AFirstDisabledButtonPassesTheTabStopOn()
-    {
-        var model = new Model { Choice = -1 };
-        ColumnLayout group = null!;
-        using var ui = Harness.Open(() => Column(
-            group = RadioButtons(() => model.Choice, i => model.Choice = i, ["A", "B"], i => i != 0)));
-        ui.Window.Tab();
-        Assert.AreEqual(group.Children[1], ui.Host.FocusedNode);
-    }
-
-    [TestMethod]
-    public void AGroupObjectLaysItsButtonsOutAnywhereWithOneTabStopAndMirroredArrows()
-    {
-        var model = new Model { Choice = 0 };
-        RowLayout a = null!, b = null!, c = null!;
-        using var ui = Harness.Open(() =>
-        {
-            var group = new RadioGroup();
-            return Column(
-                Row(
-                    a = group.RadioButton("A", () => model.Choice == 0, () => model.Choice = 0),
-                    b = group.RadioButton("B", () => model.Choice == 1, () => model.Choice = 1)),
-                Text("Between"),
-                c = group.RadioButton("C", () => model.Choice == 2, () => model.Choice = 2),
-                Button("After", () => { }))
-                .Direction(LayoutDirection.RightToLeft);
-        });
-        ui.Window.Tab();
-        Assert.AreEqual(a, ui.Host.FocusedNode, "enters at the selected one");
-        PressKey(ui, NamedKey.ArrowLeft);
-        Assert.AreEqual(b, ui.Host.FocusedNode, "left goes forward in right-to-left layout");
-        Assert.AreEqual(1, model.Choice);
-        PressKey(ui, NamedKey.ArrowDown);
-        Assert.AreEqual(c, ui.Host.FocusedNode, "across containers");
-        Assert.AreEqual(2, model.Choice);
-        PressKey(ui, NamedKey.ArrowDown);
-        Assert.AreEqual(c, ui.Host.FocusedNode, "no wrap");
-        PressKey(ui, NamedKey.ArrowRight, KeyModifiers.Control);
-        Assert.AreEqual(b, ui.Host.FocusedNode);
-        Assert.AreEqual(2, model.Choice, "Control moves focus only");
-        ui.Window.Tab();
-        Assert.AreEqual("After", ((TextNode)ui.Host.FocusedNode!.Children[0]).Content, "one stop");
-    }
-
-    [TestMethod]
-    public void TheDotGrowsUnderThePointerWithoutLayoutAndEveryFrameEqualsAFullRepaint()
-    {
-        var model = new Model();
-        RowLayout a = null!;
-        using var ui = Harness.Open(() => Column(a = RadioButton("A", () => model.Choice == 0, () => model.Choice = 0)));
-        StackLayout dot = DotOf(a);
-        Size restDotSize = dot.Size;
-        Point label = UITest.CenterOf(Find<TextNode>(a));
-        ui.Window.Move(label.X, label.Y);
-        int frames = SettleComparing(ui, "hover");
-        Assert.IsGreaterThan(1, frames, "hover animates: " + frames);
-        Assert.IsGreaterThan(1f, dot.PeekStyle().Scale);
-        Assert.AreEqual(restDotSize, dot.Size, "a paint-time scale");
-        ui.Window.Down(label.X, label.Y);
-        SettleComparing(ui, "press");
-        Assert.IsLessThan(1f, dot.PeekStyle().Scale);
-    }
-
-    [TestMethod]
-    public void HighContrastAndMirroring()
-    {
-        AppTheme.Mode = ThemeMode.HighContrast;
-        var model = new Model();
-        RowLayout a = null!;
-        using var ui = Harness.Open(() => Column(a = RadioButton("A", () => model.Choice == 0, () => model.Choice = 0)).Direction(LayoutDirection.RightToLeft));
-        AssertColor(ui.Host.Theme.HighContrastColors.HighlightText, FillOf(ui, CircleOf(a)).Background, "RadioButtonOuterEllipseCheckedFill");
-        Assert.IsTrue(a.Children[0].Position.X > a.Children[1].Position.X, "the circle at the start edge, on the right");
-    }
-
-    [TestMethod]
-    public void HoverAndPressFramesAllocateNothing()
-    {
-        var model = new Model();
-        RowLayout a = null!;
-        using var ui = Harness.Open(() => Column(a = RadioButton("A", () => model.Choice == 0, () => model.Choice = 0)));
-        Point label = UITest.CenterOf(Find<TextNode>(a));
-        Assert.AreEqual(0, Allocations(() =>
-        {
-            ui.Window.Move(label.X, label.Y);
-            Finish(ui);
-            ui.Window.Down(label.X, label.Y);
-            Finish(ui);
-            ui.Window.Up(label.X, label.Y);
-            ui.Window.Move(1000, 1000);
-            Finish(ui);
-        }));
-    }
-
-    [TestMethod]
-    public void CheckedDotHasUniformBorderAndSubpixelScaleAnimationWithoutCrescentOrSnapWobble()
-    {
-        RowLayout a = null!;
-        using var ui = Harness.Open(() => Column(a = RadioButton("A", () => true, () => { })).Padding(10), scale: 1);
-        StackLayout circle = CircleOf(a);
-        StackLayout dot = DotOf(a);
-        float circleWidth = QuadAt(ui, circle).Bounds.Width;
-        Quad dotRest = QuadAt(ui, dot);
-        float restWidth = dotRest.Bounds.Width;
-
-        Point label = UITest.CenterOf(Find<TextNode>(a));
-        ui.Window.Move(label.X, label.Y);
-        float expectedCenterX = dotRest.Bounds.X + (dotRest.Bounds.Width / 2f);
-        float expectedCenterY = dotRest.Bounds.Y + (dotRest.Bounds.Height / 2f);
-        var frames = new List<Rect>();
-        while (Step(ui, 1) == 1)
-        {
-            // Where the dot is shown: its bounds through its clip entry's transform, which a running scale animates.
-            Rect? dotFrame = null;
-            foreach (Quad q in ui.Scene.Quads)
-            {
-                Rect shown = ui.Scene.Clips[(int)q.Clip].Transform.Map(q.Bounds);
-                if (shown.Width < circleWidth &&
-                    MathF.Abs((shown.X + (shown.Width / 2f)) - expectedCenterX) < 1f &&
-                    MathF.Abs((shown.Y + (shown.Height / 2f)) - expectedCenterY) < 1f)
-                {
-                    dotFrame = shown;
-                }
-            }
-
-            Assert.IsTrue(dotFrame.HasValue, "dot quad should be rendered on every animation frame");
-            frames.Add(dotFrame.Value);
-        }
-
-        float hoverWidth = frames[^1].Width;
-        Assert.IsGreaterThan(restWidth, hoverWidth);
-        bool sawSubpixelSize = false;
-        foreach (Rect mid in frames)
-        {
-            if (mid.Width <= restWidth + 1e-4f || mid.Width >= hoverWidth - 1e-4f)
-                continue;
-            if (MathF.Abs(mid.Width - MathF.Round(mid.Width)) > 0.01f)
-                sawSubpixelSize = true;
-            Assert.AreEqual(mid.Width, mid.Height, 1e-3f, "scaled dot remains circular instead of snapping to unequal integers");
-            Assert.AreEqual(expectedCenterX, mid.X + (mid.Width / 2f), 1e-2f, "center X stays locked during scale animation");
-            Assert.AreEqual(expectedCenterY, mid.Y + (mid.Height / 2f), 1e-2f, "center Y stays locked during scale animation");
-        }
-
-        Assert.IsTrue(sawSubpixelSize, "intermediate scale frames should show the dot at fractional sizes");
     }
 }

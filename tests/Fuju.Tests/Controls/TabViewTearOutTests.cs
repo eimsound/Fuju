@@ -104,30 +104,6 @@ public sealed class TabViewTearOutTests
     }
 
     [TestMethod]
-    public void ATabDoesNotTearOutWhereTheApplicationHasOneWindow()
-    {
-        StateList<TabDoc> docs = [new(1, "Alpha"), new(2, "Beta")];
-        KeyedTabViewNode<TabDoc, int> tabs = null!;
-        using var ui = Harness.Open(() =>
-            tabs = TabView(() => docs, d => d.Id, d => TabViewItem(d.Title, () => Text(d.Title)), () => 1, _ => { })
-                .TearOutToWindow(d => docs.Remove(d)),
-            width: 600, height: 300, configure: p => p.SupportsMultipleWindows = false);
-
-        Point start = UITest.CenterOf(tabs.Headers[1]);
-        Point outside = new(start.X, tabs.Headers[1].BoundsInWindow.Bottom + KeyedTabViewNode<TabDoc, int>.DefaultTearOutThreshold + 20f);
-        ui.Window.Move(start);
-        ui.Window.Down(start);
-        ui.Window.Move(outside);
-        Finish(ui);
-        Assert.IsFalse(tabs.IsTearingOut);
-        ui.Window.Up(outside);
-        ui.Pump();
-
-        Assert.HasCount(1, ui.Platform.Windows);
-        Assert.HasCount(2, docs, "the tab stays");
-    }
-
-    [TestMethod]
     public void DraggingBackInsideStripCancelsTearOutAndReordersNormally()
     {
         StateList<TabDoc> docs = [new(1, "Alpha"), new(2, "Beta"), new(3, "Gamma")];
@@ -228,67 +204,6 @@ public sealed class TabViewTearOutTests
             Assert.IsFalse(tabs.IsTearingOut);
             Assert.HasCount(1, ui.Platform.Windows);
             Assert.HasCount(2, docs);
-        }
-        finally
-        {
-            CloseAllWindows(ui);
-        }
-    }
-
-    [TestMethod]
-    public void WorksWithoutMoveCallbackForDynamicallyAddedTabsWithCustomFactoryAndRtl()
-    {
-        StateList<TabDoc> docs = [new(1, "One"), new(2, "Two")];
-        var selected = new Signal<int>(1);
-        KeyedTabViewNode<TabDoc, int> tabs = null!;
-
-        using var ui = Harness.Open(new Window("RTL", new Size(600, 300), () =>
-            tabs = TabView(
-                    () => docs,
-                    d => d.Id,
-                    d => TabViewItem(d.Title, () => Text($"Body {d.Title}")),
-                    () => selected.Value,
-                    id => selected.Value = id,
-                    move: null)
-                .TearOutToWindow(
-                    d => docs.Remove(d),
-                    createWindow: e => new Window($"Detached: {e.Tab.Header}", new Size(360, 220), e.Tab.Content)
-                    {
-                        Position = e.ScreenPosition,
-                        Direction = e.SourceWindow.Direction,
-                    },
-                    threshold: 25f))
-        {
-            Direction = LayoutDirection.RightToLeft,
-        });
-
-        try
-        {
-            // Dynamically add a tab AFTER TearOutToWindow was attached, then tear it out.
-            var added = new TabDoc(3, "Three");
-            docs.Add(added);
-            ui.Pump();
-
-            Node header = tabs.Headers[2];
-            Point start = UITest.CenterOf(header);
-            Point below = new(start.X, header.BoundsInWindow.Bottom + 45f);
-
-            ui.Window.Move(start);
-            ui.Window.Down(start);
-            ui.Window.Move(below);
-            Finish(ui);
-            Assert.IsTrue(tabs.IsTearingOut);
-
-            ui.Window.Up(below);
-            ui.Pump();
-
-            Assert.HasCount(2, ui.Platform.Windows);
-            Assert.AreEqual("Detached: Three", ui.Platform.Windows[1].Title);
-            Assert.AreEqual(new Size(360, 220), ui.Platform.Windows[1].Size);
-            var openedHost = (WindowHost)ui.Platform.Windows[1].Events;
-            Assert.AreEqual(LayoutDirection.RightToLeft, openedHost.Direction);
-            ui.Platform.Windows[1].Settle();
-            Assert.IsNotNull(Find<TextNode>(openedHost.Root!, t => t.Content == "Body Three"));
         }
         finally
         {

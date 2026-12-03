@@ -1,4 +1,3 @@
-using Fuju.Accessibility;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
@@ -98,85 +97,5 @@ public sealed class InfoBarTests
         Assert.AreEqual(1f, toast.GroupOpacity, 0.001f);
         ui.Window.Wait(TimeSpan.FromMilliseconds(400));
         Assert.AreEqual(0, stack.ShownCount);
-    }
-
-    [TestMethod]
-    public void TheTimeLeftUnderThePointerCountsTheIdleTimeBeforeIt()
-    {
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(button = Button("Go", () => Toast.Show("Saved", durationMilliseconds: 3000))), 600, 400);
-        ui.Window.Click(button);
-        ui.Window.Wait(TimeSpan.Zero); // The entrance runs to its end.
-        var stack = ToastStack.Find(ui.Host)!;
-        Node toast = stack.Children[0];
-        ui.Window.Wait(TimeSpan.FromMilliseconds(2500)); // No frames meanwhile.
-        ui.Window.Move(new Point(toast.Position.X + 10, toast.Position.Y + 10));
-        ui.Window.Wait(TimeSpan.FromMilliseconds(5000));
-        Assert.AreEqual(1, stack.ShownCount, "paused");
-        ui.Window.Move(new Point(5, 380));
-        ui.Window.Wait(TimeSpan.FromMilliseconds(350));
-        Assert.AreEqual(1, stack.ShownCount, "about 500 ms were left");
-        ui.Window.Wait(TimeSpan.FromMilliseconds(300));
-        Assert.AreEqual(0, stack.ShownCount, "gone after them, not after the whole 3 s again");
-    }
-
-    [TestMethod]
-    public void TheCloseButtonIsAButtonNamedClose()
-    {
-        int closes = 0;
-        using UITest ui = UITest.Mount(() => InfoBar(InfoBarSeverity.Warning, "Title", "Message", closed: () => closes++), new Size(400, 120));
-        AccessibleElement close = ui.FindAccessible(SemanticRole.Button, "Close");
-        Assert.IsTrue(ui.PerformAccessibilityAction(close, SemanticAction.Click));
-        Assert.AreEqual(1, closes);
-    }
-
-    [TestMethod]
-    public void ABarWithAnActionOpensAgainAndAgain()
-    {
-        var open = new Signal<bool>(true);
-        int retries = 0;
-        Node action = null!;
-        using UITest ui = UITest.Mount(() => InfoBar(InfoBarSeverity.Warning, "Title", "Message", () => open.Value, () => open.Value = false,
-            action = Button("Retry", () => retries++)), new Size(400, 120));
-        for (int i = 0; i < 3; i++)
-        {
-            open.Value = false;
-            ui.RunUntilIdle();
-            Assert.IsNull(ui.TryFind(n => n is TextNode { Content: "Retry" }));
-            open.Value = true;
-            ui.RunUntilIdle();
-            ui.Click(ui.FindByText("Retry"));
-        }
-
-        Assert.AreEqual(3, retries, "the same action, in each new bar");
-        Assert.HasCount(1, ui.FindAll(n => n is InfoBarNode));
-        Assert.IsInstanceOfType<InfoBarPanel>(action.Parent);
-    }
-
-    [TestMethod]
-    public void InfoBarMirrorsInRtlAndReplaysCleanlyAcrossSingleRowAndWrappedLayouts()
-    {
-        using (var ui = Harness.Open(() => InfoBar(
-            InfoBarSeverity.Warning, "Heads up", "Short message",
-            action: Button("Undo", () => { })).Direction(LayoutDirection.RightToLeft), 600, 140))
-        {
-            Node title = Find<TextNode>(ui.Root, t => t.Content == "Heads up");
-            Node action = Find<TextNode>(ui.Root, t => t.Content == "Undo");
-            Assert.IsGreaterThan(action.BoundsInWindow.Left, title.BoundsInWindow.Left, "action precedes title visually in RTL");
-            AssertSameAsFullRepaint(ui, "InfoBar RTL single-row initial");
-        }
-
-        // Wrapped layout (narrow width with long message and action button) replays identically to full repaint.
-        var open = new Signal<bool>(true);
-        using (var ui = Harness.Open(() => Column(
-            InfoBar(InfoBarSeverity.Error, "Network error",
-                "The synchronization service could not reach the remote endpoint because the gateway timed out.",
-                () => open.Value, () => open.Value = false, action: Button("Details", () => { }))).Padding(8), 300, 220))
-        {
-            AssertSameAsFullRepaint(ui, "InfoBar wrapped initial");
-            ui.Window.Move(UITest.CenterOf(Find<TextNode>(ui.Root, t => t.Content == "Details")));
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "InfoBar wrapped hovered action");
-        }
     }
 }

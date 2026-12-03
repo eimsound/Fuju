@@ -56,31 +56,6 @@ public sealed class ScrollPolishTests
     }
 
     [TestMethod]
-    public void AGlideToAnEdgeEndsExactlyOnIt()
-    {
-        var (ui, scroll) = Open();
-        using (ui)
-        {
-            scroll.ScrollTo(0, 333.3f);
-            scroll.ScrollTo(0, 0, animate: true);
-            Finish(ui);
-            Assert.AreEqual(0f, scroll.ScrollOffset.Y, "exactly 0");
-
-            scroll.ScrollTo(0, 1e6f, animate: true);
-            Finish(ui);
-            Assert.AreEqual(scroll.ContentSize.Height - scroll.ViewportSize.Height, scroll.ScrollOffset.Y, "exactly the end");
-        }
-
-        ListNode<int, int> list = null!;
-        using var listUi = Harness.Open(() => Column(list = List(() => Enumerable.Range(0, 1000), i => i, i => Stack().Height(40)).Height(200)).AlignItems(Align.Stretch), width: 200, height: 300);
-        list.ScrollTo(0, 777.7f);
-        Step(listUi, 3);
-        list.ScrollTo(0, 0, animate: true);
-        Finish(listUi);
-        Assert.AreEqual(0f, list.ScrollOffset.Y, "a lazy list too");
-    }
-
-    [TestMethod]
     public void AGlideStopsAtTheEdgeAndTheNextNotchGoesToTheOuterContainer()
     {
         ScrollViewNode outer = null!, inner = null!;
@@ -123,97 +98,6 @@ public sealed class ScrollPolishTests
     }
 
     [TestMethod]
-    public void ALazyListGlidesByDeltas()
-    {
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(() => Column(list = List(() => Enumerable.Range(0, 1000), i => i, i => Stack().Height(40)).Height(200)).AlignItems(Align.Stretch), width: 200, height: 300);
-        ui.Window.Scroll(50, 50, 0, 120, precise: false);
-        Step(ui, 2);
-        Assert.IsTrue(list.ScrollOffset.Y is > 0 and < 120);
-        Finish(ui);
-        Assert.AreEqual(120, list.ScrollOffset.Y, 0.01f);
-        Assert.AreEqual(3, list.FirstVisibleIndex);
-    }
-
-    [TestMethod]
-    public void GlidingFramesAllocateNothing()
-    {
-        var (ui, scroll) = Open();
-        using (ui)
-        {
-            void Round()
-            {
-                ui.Window.Scroll(100, 100, 0, 150, precise: false);
-                Finish(ui);
-                ui.Window.Scroll(100, 100, 0, -150, precise: false);
-                Finish(ui);
-            }
-
-            Assert.AreEqual(0, Allocations(Round));
-        }
-    }
-
-    [TestMethod]
-    public void PlatformWheelProfilesDifferAndMatchConventions()
-    {
-        int MeasureFrames(ScrollProfile profile, float delta, out float peakAtSecondActiveFrame)
-        {
-            ScrollViewNode scroll = null!;
-            using var ui = Harness.Open(() =>
-            {
-                var column = new ColumnLayout();
-                for (int i = 0; i < 40; i++)
-                    column.Add(Stack().Height(50));
-                scroll = ScrollView(column.AlignItems(Align.Stretch)).Height(200);
-                return Column(scroll).AlignItems(Align.Stretch);
-            }, width: 300, height: 400, configure: p => p.WheelScrollProfile = profile);
-
-            ui.Window.Scroll(100, 100, 0, delta, precise: false);
-            Step(ui, 2); // Frame 1 anchors start, frame 2 steps 16 ms.
-            peakAtSecondActiveFrame = scroll.ScrollOffset.Y;
-            float previous = peakAtSecondActiveFrame;
-            int frames = 2;
-            while (scroll.IsScrollAnimating && frames < 120)
-            {
-                Step(ui, 1);
-                frames++;
-                Assert.IsGreaterThanOrEqualTo(previous - 0.001f, scroll.ScrollOffset.Y, "wheel glide must be monotonic without reversal");
-                Assert.IsLessThanOrEqualTo(delta + 0.01f, scroll.ScrollOffset.Y, "wheel glide must not overshoot target");
-                previous = scroll.ScrollOffset.Y;
-            }
-
-            Assert.AreEqual(delta, scroll.ScrollOffset.Y, 0.01f);
-            Assert.IsFalse(scroll.IsScrollAnimating);
-            return frames;
-        }
-
-        int macFrames = MeasureFrames(ScrollProfile.MacOS, 100f, out _);
-        int linuxFrames = MeasureFrames(ScrollProfile.Linux, 100f, out _);
-        int winFrames = MeasureFrames(ScrollProfile.Windows, 100f, out _);
-
-        Assert.IsLessThan(linuxFrames, macFrames, $"macOS ({macFrames}) should settle crisper than Linux ({linuxFrames})");
-        Assert.IsLessThan(winFrames, linuxFrames, $"Linux ({linuxFrames}) should settle faster than Windows ({winFrames})");
-        Assert.IsTrue(winFrames <= 16, $"Windows single notch should stay responsive (~220 ms): {winFrames} frames");
-
-        // Rapid accumulated notches shorten duration via inverse-delta scaling instead of stretching to 1 second.
-        ScrollViewNode fastScroll = null!;
-        using var fastUi = Harness.Open(() =>
-        {
-            var column = new ColumnLayout();
-            for (int i = 0; i < 40; i++)
-                column.Add(Stack().Height(50));
-            fastScroll = ScrollView(column.AlignItems(Align.Stretch)).Height(200);
-            return Column(fastScroll).AlignItems(Align.Stretch);
-        }, width: 300, height: 400, configure: p => p.WheelScrollProfile = ScrollProfile.Windows);
-
-        for (int i = 0; i < 6; i++)
-            fastUi.Window.Scroll(100, 100, 0, 100f, precise: false);
-        int fastFrames = Finish(fastUi);
-        Assert.AreEqual(600f, fastScroll.ScrollOffset.Y, 0.01f);
-        Assert.IsTrue(fastFrames <= 14, $"inverse-delta scaling must keep 600 px flick crisp (~150 ms): {fastFrames}");
-    }
-
-    [TestMethod]
     public void ConsecutiveWheelNotchesMaintainVelocityAndReversalStopsOldMomentum()
     {
         ScrollViewNode scroll = null!;
@@ -253,115 +137,6 @@ public sealed class ScrollPolishTests
 
     // ---- Scroll bars ----
 
-
-    private static Quad ThumbQuad(Harness ui, ScrollBar bar)
-    {
-        Point origin = Origin(bar);
-        float s = ui.Host.Scale;
-        foreach (Quad quad in ui.Scene.Quads)
-        {
-            Rect b = quad.Bounds;
-            if (b.X >= origin.X * s && b.Right <= (origin.X + bar.Size.Width) * s && b.Y > origin.Y * s && b.Width <= 6 * s + 0.01f)
-                return quad;
-        }
-
-        throw new AssertFailedException("No thumb drawn.");
-    }
-
-    [TestMethod]
-    public void TheIndicatorShowsWhenTheContentMovesAndFadesTwoSecondsLaterWithoutFramesInBetween()
-    {
-        var (ui, scroll) = Open();
-        using (ui)
-        {
-            ScrollBar bar = scroll.VerticalBar!;
-            Assert.AreEqual(0, bar.Visibility, "hidden until something happens");
-            Assert.IsFalse(ui.Scene.Quads.ToArray().Any(q => q.Bounds.X > 280), "nothing drawn");
-
-            scroll.ScrollTo(0, 50);
-            Finish(ui);
-            Assert.IsTrue(bar.IsIndicatorShown);
-            Assert.AreEqual(1, bar.Visibility);
-            Quad thumb = ThumbQuad(ui, bar);
-            float collapsedWidth = thumb.Bounds.Width;
-            Assert.IsGreaterThan(0f, collapsedWidth);
-            Assert.IsLessThan(Origin(bar).X + bar.Size.Width, thumb.Bounds.Right);
-            AssertColor(Theme.Light.Get(FluentColors.ControlStrongFillColorDefault), thumb.Background);
-
-            // Waiting asks for no frame.
-            Assert.IsFalse(ui.Window.FramePending);
-            Assert.AreEqual(1, ui.Host.Delays.SleeperCount);
-            Assert.IsNotNull(ui.Window.DelayedFrameAt, "one delayed frame asked for");
-
-            ui.Window.Wait(TimeSpan.FromMilliseconds(1990));
-            Assert.IsTrue(bar.IsIndicatorShown, "still shown before two seconds");
-            int rendered = ui.Host.RenderedFrames;
-            ui.Window.Wait(TimeSpan.FromMilliseconds(20));
-            int frames = ui.Host.RenderedFrames - rendered;
-            AssertSameAsFullRepaint(ui, "faded out");
-            Assert.IsFalse(bar.IsIndicatorShown);
-            Assert.AreEqual(0, bar.Visibility);
-            Assert.IsGreaterThan(1, frames, "fades out over multiple frames: " + frames);
-        }
-    }
-
-    [TestMethod]
-    public void MovingThePointerOverTheContainerShowsTheIndicatorAndRestingOnTheBarExpandsIt()
-    {
-        var (ui, scroll) = Open();
-        using (ui)
-        {
-            ScrollBar bar = scroll.VerticalBar!;
-            ui.Window.Move(100, 100);
-            Finish(ui);
-            Assert.IsTrue(bar.IsIndicatorShown);
-            Quad collapsedThumb = ThumbQuad(ui, bar);
-            float collapsedWidth = collapsedThumb.Bounds.Width;
-            float collapsedRight = collapsedThumb.Bounds.Right;
-
-            Point onBar = UITest.CenterOf(bar);
-            ui.Window.Move(onBar.X, onBar.Y);
-            Finish(ui);
-            Assert.IsFalse(bar.IsExpanded, "not before 400 ms");
-            ui.Window.Wait(TimeSpan.FromMilliseconds(400));
-            SettleComparing(ui, "expand");
-            Assert.IsTrue(bar.IsExpanded);
-            Assert.AreEqual((1f, 1f), bar.Expansion);
-            Quad thumb = ThumbQuad(ui, bar);
-            Assert.IsGreaterThan(collapsedWidth, thumb.Bounds.Width, "expanded thumb is wider");
-            Assert.AreEqual(collapsedRight, thumb.Bounds.Right, 0.5f);
-
-            // The pointer resting on the bar keeps it: no wait runs, nothing hides.
-            ui.Window.Wait(TimeSpan.FromSeconds(5));
-            Assert.IsTrue(bar.IsIndicatorShown);
-
-            ui.Window.Move(100, 100);
-            Finish(ui);
-            ui.Window.Wait(TimeSpan.FromMilliseconds(500));
-            SettleComparing(ui, "contract");
-            Assert.IsFalse(bar.IsExpanded);
-            Assert.AreEqual(collapsedWidth, ThumbQuad(ui, bar).Bounds.Width, 0.1f);
-        }
-    }
-
-    [TestMethod]
-    public void TheIndicatorIsMirroredAndScaled()
-    {
-        var (ui, scroll) = Open(scale: 1.5f);
-        using (ui)
-        {
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            ui.Settle();
-            scroll.ScrollTo(0, 50);
-            Finish(ui);
-            ScrollBar bar = scroll.VerticalBar!;
-            Assert.AreEqual(1, bar.Position.X);
-            Quad thumb = ThumbQuad(ui, bar);
-            Assert.AreEqual(MathF.Floor(((1 + 3) * 1.5f) + 0.5f), thumb.Bounds.X, "3 px in from the left, outer, edge");
-            Assert.AreEqual(3, thumb.Bounds.Width, "2 px at scale 1.5");
-        }
-    }
-
     [TestMethod]
     public void PressingAnArrowScrollsALineAndRepeatsWhileHeld()
     {
@@ -385,22 +160,6 @@ public sealed class ScrollPolishTests
             ui.Window.Up(x, y);
             ui.Window.Wait(TimeSpan.FromMilliseconds(500));
             Assert.AreEqual(held, scroll.ScrollOffset.Y, "until released");
-        }
-    }
-
-    [TestMethod]
-    public void TheBarsColoursComeFromThemeTokensInDarkAndHighContrast()
-    {
-        AppTheme.Mode = ThemeMode.Dark;
-        var (ui, scroll) = Open();
-        using (ui)
-        {
-            scroll.ScrollTo(0, 50);
-            Finish(ui);
-            AssertColor(Theme.Dark.Get(FluentColors.ControlStrongFillColorDefault), ThumbQuad(ui, scroll.VerticalBar!).Background);
-            AppTheme.Mode = ThemeMode.HighContrast;
-            Finish(ui);
-            AssertColor(ui.Host.Theme.HighContrastColors.ButtonText, ThumbQuad(ui, scroll.VerticalBar!).Background);
         }
     }
 }

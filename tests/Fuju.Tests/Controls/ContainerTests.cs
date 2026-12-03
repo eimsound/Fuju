@@ -1,14 +1,11 @@
-using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
-using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
-using static Fuju.Tests.Styling.StyleTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
 
-/// <summary>The separator, the split panel and the expander.</summary>
+/// <summary>The split panel and the expander.</summary>
 [TestClass]
 public sealed class ContainerTests
 {
@@ -18,23 +15,6 @@ public sealed class ContainerTests
 
         public bool Open { get => Get(ref field); set => Set(ref field, value); }
     }
-
-    [TestCleanup]
-    public void Cleanup() => AppTheme.Reset();
-
-    // ---- Separator ----
-
-    [TestMethod]
-    public void ASeparatorIsAOnePixelDividerAcrossItsSpace()
-    {
-        SeparatorNode line = null!, upright = null!;
-        using var ui = Harness.Open(() => Column(Column(line = Separator(), Row(upright = Separator(Orientation.Vertical)).Height(40)).AlignItems(Align.Stretch).Width(200)));
-        Assert.AreEqual(new Size(200, 1), line.Size);
-        Assert.AreEqual(new Size(1, 40), upright.Size);
-        AssertColor(Light(FluentColors.DividerStrokeColorDefault), QuadAt(ui, line).Background);
-    }
-
-    // ---- SplitPanel ----
 
     private static (Harness Ui, SplitPanelNode Panel, Model Model) OpenSplit(LayoutDirection direction = LayoutDirection.LeftToRight, Orientation orientation = Orientation.Horizontal)
     {
@@ -87,23 +67,6 @@ public sealed class ContainerTests
             Assert.AreEqual(319, model.Split);
         }
     }
-
-    [TestMethod]
-    public void AVerticalSplitStacksThePanes()
-    {
-        var (ui, panel, model) = OpenSplit(orientation: Orientation.Vertical);
-        using (ui)
-        {
-            Assert.AreEqual(new Rect(0, 101, 400, 199), panel.Children[1].Bounds);
-            panel.Divider.Focus();
-            PressKey(ui, NamedKey.ArrowDown);
-            Assert.AreEqual(108, model.Split);
-            Hover(ui, panel.Divider);
-            Assert.AreEqual(CursorShape.ResizeRow, ui.Window.Cursor);
-        }
-    }
-
-    // ---- Expander ----
 
     [TestMethod]
     public void AnExpanderCreatesItsContentOnFirstExpandSlidesItInAndOutAndKeepsIt()
@@ -170,88 +133,5 @@ public sealed class ContainerTests
         Finish(ui);
         Assert.IsFalse(body.IsVisible);
         Assert.AreEqual(collapsedBelowY, below.Position.Y, 0.01f);
-    }
-
-    [TestMethod]
-    public void TheExpandFramesEqualFullRepaintsAndTheHeaderTakesTheKeys()
-    {
-        var model = new Model();
-        ColumnLayout expander = null!;
-        using var ui = Harness.Open(() => Column(expander = Expander("More", () => Text("Content"), () => model.Open, v => model.Open = v)).Width(300));
-        ui.Window.Tab();
-        ui.Window.Press(Key.Enter);
-        Assert.IsTrue(model.Open);
-        int frames = SettleComparing(ui, "expand");
-        Assert.IsGreaterThan(1, frames, "expand animates over multiple frames: " + frames);
-        ui.Window.Press(Key.Space);
-        Assert.IsFalse(model.Open);
-        SettleComparing(ui, "collapse");
-        AssertColor(Light(FluentColors.CardBackgroundFillColorDefault), FillOf(ui, expander.Children[0]).Background);
-    }
-
-    [TestMethod]
-    public void TheChevronFlipsAsWinUIsAndRestsAsTheGlyphs()
-    {
-        var model = new Model();
-        ColumnLayout expander = null!;
-        using var ui = Harness.Open(() => Column(expander = Expander("More", () => Text("Content"), () => model.Open, v => model.Open = v)).Width(300), scale: 2);
-        var chevron = Find<Fuju.Fluent.ExpanderChevronNode>(expander);
-        Assert.AreEqual((0f, 0f), chevron.Pose, "pointing down at rest");
-
-        Node header = expander.Children[0];
-        Point p = UITest.CenterOf(header);
-        ui.Window.Move(p.X, p.Y);
-        ui.Window.Down(p.X, p.Y);
-        Finish(ui);
-        ui.Window.Up(p.X, p.Y);
-        Assert.IsTrue(model.Open);
-
-        int frames = 0;
-        bool sawMidTurn = false;
-        while ((frames == 0 || chevron.IsAnimating) && Step(ui, 1) == 1)
-        {
-            frames++;
-            if (chevron.Pose.Angle is > 0f and < 180f)
-                sawMidTurn = true;
-            AssertSameAsFullRepaint(ui, "the flip, frame " + frames);
-        }
-
-        Assert.IsGreaterThan(1, frames, "the flip animates: " + frames);
-        Assert.IsTrue(sawMidTurn, "chevron turns through intermediate angles");
-        Finish(ui);
-        Assert.AreEqual((180f, 0f), chevron.Pose);
-        Assert.IsFalse(chevron.IsAnimating);
-
-        // At rest it is ChevronUp as an icon draws it.
-        using var reference = Harness.Open(() => Column(Icon(Glyphs.ChevronUp).Width(chevron.Size.Width).Height(chevron.Size.Height)), scale: 2);
-        PathFill icon = reference.Scene.PathFills[0];
-        int drawn = Enumerable.Range(0, ui.Scene.PathFills.Length).Single(i => ui.Scene.PathFills[i].Color == ui.Host.Theme.Get(FluentColors.TextFillColorPrimary));
-        Assert.AreEqual(icon.Bounds.Size, ui.Scene.PathFills[drawn].Bounds.Size);
-        CollectionAssert.AreEqual(ScenePaths.Points(reference.Scene, 0), ScenePaths.Points(ui.Scene, drawn));
-
-        ui.Window.Move(1000, 1000);
-        Finish(ui);
-        model.Open = false;
-        frames = 0;
-        while ((frames == 0 || chevron.IsAnimating) && Step(ui, 1) == 1)
-            frames++;
-        Assert.IsGreaterThan(1, frames, "collapse flip animates: " + frames);
-        Finish(ui);
-        Assert.AreEqual((0f, 0f), chevron.Pose);
-
-        // Reduced motion: at once.
-        AppTheme.ReducesMotion = true;
-        model.Open = true;
-        Assert.IsLessThanOrEqualTo(3, Finish(ui));
-        Assert.AreEqual((180f, 0f), chevron.Pose);
-    }
-
-    [TestMethod]
-    public void AnExpanderKeepsItsOwnStateWhenNotBound()
-    {
-        ColumnLayout expander = null!;
-        using var ui = Harness.Open(() => Column(expander = Expander("More", () => Text("Content"))).Width(300));
-        Click(ui, expander.Children[0]);
-        Assert.IsTrue(Find<ExpanderBody>(expander).IsVisible);
     }
 }

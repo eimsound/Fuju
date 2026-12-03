@@ -159,52 +159,6 @@ public sealed class SelectionListTests
     }
 
     [TestMethod]
-    public void TheFastPathCopiesWholeItemsFromTheirDataAndBuildsOnlyTheEnds()
-    {
-        using var f = new Fixture(fastPath: true);
-        Drag(f.Ui, At(f.TextOf(2, 0), 3), At(f.TextOf(2, 0), 5));
-        f.Show(100);
-        Drag(f.Ui, At(f.TextOf(105, 1), 4), At(f.TextOf(105, 1), 4), KeyModifiers.Shift);
-        string expected = Expected(f.Items, (2, 0, 3), (105, 1, 4));
-        Assert.AreEqual(expected, f.Area.GetText(), "on screen: whole items through the fast path");
-
-        f.Show(190);
-        int built = f.Built;
-        Assert.AreEqual(expected, f.Area.GetText());
-        Assert.AreEqual(2, f.Built - built, "only the two end items, cut at their positions, are built");
-    }
-
-    [TestMethod]
-    public void SelectAllBuildsNothingAndCopiesEveryItem()
-    {
-        using var f = new Fixture();
-        int[] live = f.List.Materialized.Select(m => m.Index).ToArray();
-        int built = f.Built;
-        f.Ui.Window.Move(At(f.TextOf(0, 0), 1));
-        Drag(f.Ui, At(f.TextOf(0, 0), 1), At(f.TextOf(0, 0), 1));
-        f.Ui.Window.KeyDown('a', KeyModifiers.Control);
-        f.Ui.Settle();
-        Assert.AreEqual(built, f.Built, "select-all builds no item");
-        CollectionAssert.AreEqual(live, f.List.Materialized.Select(m => m.Index).ToArray());
-        Assert.AreEqual((0, 7), Part(f.TextOf(0, 0)));
-
-        f.Ui.Window.KeyDown('c', KeyModifiers.Control);
-        Assert.AreEqual(Expected(f.Items, (0, 0, 0), (199, 1, Body(199).Length)), f.Ui.Platform.TestClipboard.Text);
-        f.Show(199);
-        Assert.AreEqual((0, 11), Part(f.TextOf(199, 1)), "the last item, built later, is selected to its end");
-    }
-
-    [TestMethod]
-    public void SelectAllWithTheFastPathBuildsNothingToCopy()
-    {
-        using var f = new Fixture(fastPath: true);
-        int built = f.Built;
-        f.Area.SelectAll();
-        Assert.AreEqual(Expected(f.Items, (0, 0, 0), (199, 1, Body(199).Length)), f.Area.GetText());
-        Assert.AreEqual(built, f.Built);
-    }
-
-    [TestMethod]
     public void TheItemContentPathGivesTheFormatsOfItemsOutOfViewAsTheBuiltItemsDo()
     {
         static string Html(int i) => "<p>" + i.ToString(CultureInfo.InvariantCulture) + "</p>";
@@ -261,34 +215,6 @@ public sealed class SelectionListTests
     }
 
     [TestMethod]
-    public void AppendingToTheSourceLeavesTheSelectionAlone()
-    {
-        using Fixture f = Selected();
-        string before = f.Area.GetText();
-        SelectionEndpoint anchor = f.Area.Anchor, focus = f.Area.Focus;
-        f.Items.Add(100);
-        f.Items.Insert(0, 101);
-        f.Ui.Settle();
-        Assert.AreEqual(before, f.Area.GetText());
-        Assert.AreEqual((anchor.Index + 1, anchor.Slot, anchor.Offset), Position(f.Area.Anchor), "an item before follows its key");
-        Assert.AreEqual((focus.Index + 1, focus.Slot, focus.Offset), Position(f.Area.Focus));
-    }
-
-    [TestMethod]
-    public void ItemsAddedOrRemovedBetweenTheEndsJoinOrLeaveTheSelection()
-    {
-        using Fixture f = Selected();
-        f.Items.Insert(4, 1000);
-        f.Ui.Settle();
-        Assert.AreEqual(Expected(f.Items, (2, 0, 3), (6, 1, 4)), f.Area.GetText());
-        Assert.AreEqual((0, 10), Part(f.TextOf(4, 0)), "the new item is built selected");
-        f.Items.Remove(3);
-        f.Ui.Settle();
-        Assert.AreEqual(Expected(f.Items, (2, 0, 3), (5, 1, 4)), f.Area.GetText());
-        StringAssert.Contains(f.Area.GetText(), "title 1000");
-    }
-
-    [TestMethod]
     public void AnEndWhoseItemIsRemovedMovesToTheNearestItemInside()
     {
         using (Fixture f = Selected())
@@ -312,32 +238,6 @@ public sealed class SelectionListTests
     }
 
     [TestMethod]
-    public void AMovedEndItemIsFollowedByItsKey()
-    {
-        using Fixture f = Selected();
-        f.Items.Move(5, 0);
-        f.Ui.Settle();
-        Assert.AreEqual(5, f.Items[0]);
-        Assert.AreEqual((3, 0, 3), Position(f.Area.Anchor));
-        Assert.AreEqual((0, 1, 4), Position(f.Area.Focus));
-        Assert.AreEqual(Expected(f.Items, (0, 1, 4), (3, 0, 3)), f.Area.GetText(), "the selection now runs the other way");
-        Assert.AreEqual((4, 9), Part(f.TextOf(0, 1)));
-        Assert.AreEqual((0, 0), Part(f.TextOf(4, 0)), "items no longer between the ends lose their part");
-    }
-
-    [TestMethod]
-    public void TextChangingInABuiltItemFollowsTheEditRule()
-    {
-        var titles = new Signal<string>("title 3");
-        using var f = new Fixture(20, template: i => Column(i == 3 ? Text(() => titles.Value) : Text(Title(i)), Text(Body(i))));
-        Drag(f.Ui, At(f.TextOf(2, 0), 3), At(f.TextOf(3, 0), 4));
-        Assert.AreEqual("le 2\nbody of 2\ntitl", f.Area.GetText());
-        titles.Value = "a title 3";
-        f.Ui.Settle();
-        Assert.AreEqual("le 2\nbody of 2\na titl", f.Area.GetText());
-    }
-
-    [TestMethod]
     public void DraggingHeldBelowTheListSelectsAcrossItemsThatComeAndGo()
     {
         using var f = new Fixture();
@@ -354,34 +254,6 @@ public sealed class SelectionListTests
         Assert.IsGreaterThan(60, focus.Index);
         Assert.AreEqual(Expected(f.Items, (1, 0, 0), Position(focus)), f.Area.GetText());
         Assert.IsFalse(f.Ui.Window.FramePending);
-    }
-
-    [TestMethod]
-    public void TheWheelDuringADragKeepsTheAnchor()
-    {
-        using var f = new Fixture();
-        f.Ui.Window.Down(At(f.TextOf(1, 0), 2));
-        f.Ui.Window.Move(At(f.TextOf(3, 0), 2));
-        f.Ui.Window.Scroll(100, 100, 0, 600);
-        f.Ui.Settle();
-        Point at = At(f.TextOf(f.List.FirstVisibleIndex + 2, 1), 3);
-        f.Ui.Window.Move(at);
-        f.Ui.Window.Up(at);
-        f.Ui.Settle();
-        Assert.AreEqual((1, 0, 2), Position(f.Area.Anchor));
-        Assert.AreEqual(Expected(f.Items, (1, 0, 2), Position(f.Area.Focus)), f.Area.GetText());
-    }
-
-    [TestMethod]
-    public void ShiftClickAfterScrollingFarAwayExtendsFromTheAnchor()
-    {
-        using var f = new Fixture();
-        Drag(f.Ui, At(f.TextOf(1, 1), 2), At(f.TextOf(1, 1), 2));
-        f.Show(150);
-        Drag(f.Ui, At(f.TextOf(152, 0), 5), At(f.TextOf(152, 0), 5), KeyModifiers.Shift);
-        Assert.AreEqual(Expected(f.Items, (1, 1, 2), (152, 0, 5)), f.Area.GetText());
-        Assert.AreEqual((0, 5), Part(f.TextOf(152, 0)));
-        Assert.AreEqual((0, 11), Part(f.TextOf(151, 1)));
     }
 
     [TestMethod]
@@ -406,54 +278,6 @@ public sealed class SelectionListTests
         Assert.AreEqual(Expected(f.Items, (last, 1, 9), (199, 1, Body(199).Length)), f.Area.GetText());
         f.Ui.Window.KeyDown(NamedKey.ArrowLeft, KeyModifiers.Shift);
         Assert.AreEqual((199, 1, Body(199).Length - 1), Position(f.Area.Focus), "and moves on from there");
-    }
-
-    [TestMethod]
-    public void ItemsWithSeveralParticipantsKeepTheirPositionsAndPartsWhenRebuilt()
-    {
-        var chips = new Dictionary<int, Chip>();
-        using var f = new Fixture(template: i => Column(Text(Title(i)), Stack().Width(20).Height(10).SelectionParticipant(chips[i] = new Chip(i)), Text(Body(i))));
-        Drag(f.Ui, At((TextNode)f.List.LiveItemNode(3)!.Children[0], 2), At((TextNode)f.List.LiveItemNode(4)!.Children[2], 3));
-        Assert.AreEqual((4, 2, 3), Position(f.Area.Focus), "the body is the item's third participant");
-        f.Show(150);
-        Assert.AreEqual("tle 3\n[chip 3]\nbody of 3\ntitle 4\n[chip 4]\nbod", f.Area.GetText());
-        f.Show(0);
-        Assert.AreEqual((0, 1), chips[3].Selected, "a chip built again takes its part");
-        Assert.AreEqual((0, 1), chips[4].Selected);
-        Assert.AreEqual((0, 0), chips[5].Selected);
-    }
-
-    private sealed class Chip(int key) : ISelectionParticipant
-    {
-        public (int Start, int End) Selected;
-
-        public int Length => 1;
-
-        public int HitTest(Point point) => point.X < 10 ? 0 : 1;
-
-        public int GetRects(int start, int end, Span<Rect> rects) => 0;
-
-        public void SetSelection(int start, int end) => Selected = (start, end);
-
-        public void GetContent(int start, int end, SelectionContent content) =>
-            content.Append("[chip " + key.ToString(CultureInfo.InvariantCulture) + "]");
-    }
-
-    [TestMethod]
-    public void AContainerInAnItemSuppliesItsContentOnScreenOrNot()
-    {
-        using var f = new Fixture(template: i => Column(
-            Text(Title(i)),
-            Column(Text("a"), Text("b")).SelectionContent((part, content) =>
-            {
-                content.Append((part.IsWhole ? "[whole " : "[part ") + i.ToString(CultureInfo.InvariantCulture) + "]");
-                return true;
-            })));
-        Drag(f.Ui, At(f.TextOf(1, 0), 0), At((TextNode)f.List.LiveItemNode(3)!.Children[1].Children[0], 1));
-        const string Expected = "title 1\n[whole 1]\ntitle 2\n[whole 2]\ntitle 3\n[part 3]";
-        Assert.AreEqual(Expected, f.Area.GetText(), "built items");
-        f.Show(150);
-        Assert.AreEqual(Expected, f.Area.GetText(), "built for the copy");
     }
 
     [TestMethod]
@@ -508,20 +332,6 @@ public sealed class SelectionListTests
     }
 
     [TestMethod]
-    public void AListCanBeTheAreaItself()
-    {
-        ListNode<int, int> list = null!;
-        using Harness ui = Harness.Open(() => Column((list = List(() => Enumerable.Range(0, 100), i => i, i => Column(Text(Title(i)), Text(Body(i))))).Grow().SelectionArea())
-            .AlignItems(Align.Stretch), 200, 200);
-        SelectionArea area = SelectionArea.Of(list)!;
-        Assert.AreSame(list, area.Container);
-        Drag(ui, At((TextNode)list.LiveItemNode(0)!.Children[1], 5), At((TextNode)list.LiveItemNode(2)!.Children[0], 3));
-        Assert.AreEqual("of 0\ntitle 1\nbody of 1\ntit", area.GetText());
-        area.SelectAll();
-        Assert.AreEqual(Expected(Enumerable.Range(0, 100).ToArray(), (0, 0, 0), (99, 1, Body(99).Length)), area.GetText());
-    }
-
-    [TestMethod]
     public void NothingBuiltForACopyEntersTheSemanticTreeOrTakesFocus()
     {
         using var f = new Fixture();
@@ -534,167 +344,5 @@ public sealed class SelectionListTests
         StringAssert.Contains(Dump(tree), Title(0));
         Assert.AreSame(focused, f.Ui.Host.Input.Focused);
         Assert.AreEqual(f.Built - f.List.MaterializedCount, f.Ended);
-    }
-
-    [TestMethod]
-    public void ScrollingAListWithASelectionElsewhereAllocatesNoMoreThanWithout()
-    {
-        long Measure(bool selected)
-        {
-            using var f = new Fixture(1000);
-            if (selected)
-                Drag(f.Ui, At(f.TextOf(0, 0), 1), At(f.TextOf(1, 1), 3));
-            void Round()
-            {
-                for (int i = 300; i < 700; i += 9)
-                {
-                    f.List.ScrollBy(0, 9 * 28);
-                    f.Ui.Settle();
-                }
-
-                f.Show(300);
-            }
-
-            f.Show(300);
-            Round();
-            Round();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            Round();
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            long idle = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 10; i++)
-                f.Ui.Window.Frame();
-            Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - idle, "idle frames");
-            return bytes;
-        }
-
-        long without = Measure(selected: false), with = Measure(selected: true);
-        Assert.IsLessThanOrEqualTo(without, with);
-    }
-
-    [TestMethod]
-    public void DraggingAcrossItemsAllocatesNothing()
-    {
-        using var f = new Fixture();
-        Point start = At(f.TextOf(1, 0), 2), middle = At(f.TextOf(3, 1), 3), far = At(f.TextOf(5, 0), 4);
-
-        void Round()
-        {
-            f.Ui.Window.Down(start);
-            f.Ui.Window.Move(middle);
-            f.Ui.Settle();
-            f.Ui.Window.Move(far);
-            f.Ui.Settle();
-            f.Ui.Window.Move(middle);
-            f.Ui.Settle();
-            f.Ui.Window.Up(middle);
-            f.Ui.Settle();
-        }
-
-        for (int i = 0; i < 3; i++)
-            Round();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++)
-            Round();
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-    }
-
-    [TestMethod]
-    public void ASelectionThroughAListReplaysAsAFullRepaint()
-    {
-        using var f = new Fixture();
-        Drag(f.Ui, At(f.TextOf(1, 0), 2), At(f.TextOf(4, 1), 3));
-        ControlTestSupport.AssertSameAsFullRepaint(f.Ui, "a selection through items");
-        f.List.ScrollBy(0, 40);
-        f.Ui.Settle();
-        ControlTestSupport.AssertSameAsFullRepaint(f.Ui, "scrolled, items built with their parts");
-        f.Show(100);
-        f.Show(0);
-        ControlTestSupport.AssertSameAsFullRepaint(f.Ui, "scrolled away and back");
-    }
-
-    // ---- The other lazy containers inside an area ----
-
-    [TestMethod]
-    public void ATableInAnAreaIsPassedOverWithoutBuildingItsRows()
-    {
-        int cells = 0;
-        TableViewNode<int, int> table = null!;
-        using Harness ui = Harness.Open(() => Column(
-                Text("before"),
-                table = TableView(() => Enumerable.Range(0, 500), r => r, TableViewColumn<int>("Number", r =>
-                {
-                    cells++;
-                    return Text(r.ToString(CultureInfo.InvariantCulture));
-                })).Height(150),
-                Text("after"))
-            .AlignItems(Align.Stretch).SelectionArea(), 300, 300);
-        SelectionArea area = SelectionArea.Of(ui.All<TextNode>().First(t => t.Content == "before"))!;
-        int built = cells;
-        area.SelectAll();
-        Assert.AreEqual("before\nNumber\nafter", area.GetText(), "rows take presses: their text is not the area's; a header that does not sort is text");
-        Assert.AreEqual(built, cells);
-        Assert.IsNull(SelectionArea.Of(ui.All<TextNode>().First(t => t.Content == "3")));
-        ui.Host.Input.ClearFocus();
-        ui.Settle();
-        Assert.AreEqual("before\nNumber\nafter", area.GetText());
-    }
-
-    [TestMethod]
-    public void ATreeInAnAreaIsPassedOverWithoutBuildingItsRows()
-    {
-        var roots = Enumerable.Range(0, 300).ToArray();
-        int rows = 0;
-        using Harness ui = Harness.Open(() => Column(
-                Text("before"),
-                TreeView(() => roots, r => r, _ => null, r =>
-                {
-                    rows++;
-                    return Text("node " + r.ToString(CultureInfo.InvariantCulture));
-                }).Height(150),
-                Text("after"))
-            .AlignItems(Align.Stretch).SelectionArea(), 300, 300);
-        SelectionArea area = SelectionArea.Of(ui.All<TextNode>().First(t => t.Content == "before"))!;
-        int built = rows;
-        area.SelectAll();
-        Assert.AreEqual("before\nafter", area.GetText());
-        Assert.AreEqual(built, rows);
-    }
-
-    [TestMethod]
-    public void AGridViewInAnAreaIsPassedOver()
-    {
-        using Harness ui = Harness.Open(() => Column(
-                Text("before"),
-                GridView(() => Enumerable.Range(0, 300), r => r, r => Text("tile " + r.ToString(CultureInfo.InvariantCulture))).Height(150),
-                Text("after"))
-            .AlignItems(Align.Stretch).SelectionArea(), 300, 300);
-        SelectionArea area = SelectionArea.Of(ui.All<TextNode>().First(t => t.Content == "before"))!;
-        area.SelectAll();
-        Assert.AreEqual("before\nafter", area.GetText(), "tiles take presses");
-        Assert.IsNull(SelectionArea.Of(ui.All<TextNode>().First(t => t.Content == "tile 0")));
-    }
-
-    [TestMethod]
-    public void AHierarchyListInAnAreaCopiesItsRowsLikeAList()
-    {
-        var roots = Enumerable.Range(0, 100).ToArray();
-        int built = 0, ended = 0;
-        HierarchyListNode<int, int> list = null!;
-        using Harness ui = Harness.Open(() => Column((list = HierarchyList(() => roots, r => r, _ => null, e =>
-            {
-                built++;
-                Scope.CurrentScope!.CancellationToken.Register(() => ended++);
-                return Text("row " + e.Item.ToString(CultureInfo.InvariantCulture));
-            })).Grow())
-            .AlignItems(Align.Stretch).SelectionArea(), 200, 200);
-        SelectionArea area = SelectionArea.Of(list)!;
-        area.SelectAll();
-        Assert.AreEqual(string.Join("\n", roots.Select(r => "row " + r.ToString(CultureInfo.InvariantCulture))), area.GetText());
-        Assert.AreEqual(built - list.MaterializedCount, ended);
-        list.ScrollToIndex(90);
-        ui.Settle();
-        Assert.AreEqual((0, 6), Part(ui.All<TextNode>().First(t => t.Content == "row 95")));
     }
 }

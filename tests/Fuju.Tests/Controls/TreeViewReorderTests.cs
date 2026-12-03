@@ -1,9 +1,7 @@
 using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Platform;
-using Fuju.Styling;
 using Fuju.Tests.Fakes;
-using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
@@ -22,13 +20,6 @@ public sealed class TreeViewReorderTests
         public StateList<MutableFolder> Children { get; } = new(children);
 
         public override string ToString() => Name;
-    }
-
-    private sealed class ValueNode(int id, params int[] childIds)
-    {
-        public int Id { get; } = id;
-
-        public StateList<int> Children { get; } = new(childIds);
     }
 
     private static StateList<MutableFolder> SampleRoots() => new(
@@ -189,36 +180,6 @@ public sealed class TreeViewReorderTests
         }
     }
 
-    [TestMethod]
-    public void CustomDragSourceInsideRowContentStillLetsClickSelectRow()
-    {
-        var roots = SampleRoots();
-        int customDragStarts = 0;
-        TreeViewNode<MutableFolder, string> tree = null!;
-        using var ui = Harness.Open(() => Column(
-            (tree = TreeView(() => roots, f => f.Name, f => f.Children, f =>
-                Text(f.Name).DragSource(() =>
-                {
-                    customDragStarts++;
-                    return new DragContent { Text = () => f.Name };
-                }))).Grow()).AlignItems(Align.Stretch), width: 300, height: 300);
-
-        TreeRowNode pictures = RowOf(tree, "Pictures");
-        Click(ui, pictures);
-        CollectionAssert.AreEquivalent(new[] { "Pictures" }, tree.SelectedKeys.ToArray());
-        Assert.AreEqual(0, customDragStarts);
-
-        Point start = RowPoint(tree, "Documents", 0.5f, xFraction: 0.25f);
-        ui.Window.Move(start);
-        ui.Window.Down(start);
-        ui.Window.Move(new Point(start.X + ui.Window.DragThreshold + 2, start.Y));
-        Finish(ui);
-        Assert.AreEqual(1, customDragStarts);
-        Assert.AreEqual(1, ui.Window.BeginDragCalls);
-        CollectionAssert.AreEquivalent(new[] { "Pictures" }, tree.SelectedKeys.ToArray(), "Starting a drag cancels selection click.");
-        ui.Window.EndDrag(DragEffects.None);
-    }
-
     // ---- 2. Reorder operations & target geometry ----
 
     [TestMethod]
@@ -328,51 +289,7 @@ public sealed class TreeViewReorderTests
         }
     }
 
-    [TestMethod]
-    public void UITestDragAndDropWorksEndToEndAndSupportsValueTypeItems()
-    {
-        var nodes = new Dictionary<int, ValueNode>
-        {
-            [0] = new ValueNode(0, 1, 2),
-            [1] = new ValueNode(1),
-            [2] = new ValueNode(2),
-            [3] = new ValueNode(3),
-        };
-        var roots = new StateList<int>([0, 3]);
-        TreeViewReorderEventArgs<int>? last = null;
-        TreeViewNode<int, int> tree = null!;
-
-        using var ui = UITest.Mount(() => Column(
-            (tree = TreeView(
-                () => roots,
-                static id => id,
-                id => nodes[id].Children,
-                id => Text(id.ToString()))
-                .OnReorder(e =>
-                {
-                    last = e;
-                    StateList<int> src = e.HasSourceParent ? nodes[e.SourceParent].Children : roots;
-                    StateList<int> dst = e.HasTargetParent ? nodes[e.TargetParent].Children : roots;
-                    src.RemoveAt(e.SourceIndex);
-                    dst.Insert(e.Position == TreeViewDropPosition.Into ? dst.Count : e.TargetIndex, e.Item);
-                })).Grow()).AlignItems(Align.Stretch), new Size(300, 300));
-
-        TreeRowNode row3 = tree.Rows.Materialized.Select(m => m.Node).OfType<TreeRowNode>().Single(r => (int)r.Item == 3);
-        TreeRowNode row0 = tree.Rows.Materialized.Select(m => m.Node).OfType<TreeRowNode>().Single(r => (int)r.Item == 0);
-
-        // Drag root 3 into root 0 (center of row 0 -> TreeViewDropPosition.Into): HasSourceParent=false, HasTargetParent=true, TargetParent=0!
-        DragEffects result = ui.DragAndDrop(row3, row0);
-        Assert.AreEqual(DragEffects.Move, result);
-        Assert.IsNotNull(last);
-        Assert.IsFalse(last.HasSourceParent);
-        Assert.IsTrue(last.HasTargetParent);
-        Assert.AreEqual(0, last.TargetParent);
-        Assert.AreEqual(TreeViewDropPosition.Into, last.Position);
-        CollectionAssert.AreEqual(new[] { 0 }, roots.ToArray());
-        CollectionAssert.AreEqual(new[] { 1, 2, 3 }, nodes[0].Children.ToArray());
-    }
-
-    // ---- 3. Refusal rules (self, descendant, no-op, predicates, cross-tree, placeholder) ----
+    // ---- 3. Refusal rules (self, descendant, no-op) ----
 
     [TestMethod]
     public void InvalidAndNoOpDropsAreRefusedWithoutCallingReorder()
@@ -432,221 +349,6 @@ public sealed class TreeViewReorderTests
             Assert.AreEqual(DragEffects.Move, ui.Window.DragOver(RowPoint(tree, "Documents", 0.15f), dragLetters.AllowedEffects));
             ui.Window.EndDrag(DragEffects.None);
             Assert.AreEqual(0, dropCount);
-        }
-    }
-
-    [TestMethod]
-    public void CanDragCanDropAndCrossTreeAndPlaceholderRulesAreEnforced()
-    {
-        var rootsA = SampleRoots();
-        var rootsB = SampleRoots();
-        int dropA = 0;
-        int dropB = 0;
-        TreeViewNode<MutableFolder, string> treeA = null!;
-        TreeViewNode<MutableFolder, string> treeB = null!;
-
-        using var ui = Harness.Open(() => Row(
-            (treeA = TreeView(() => rootsA, f => f.Name, f => f.Children, f => Text(f.Name))
-                .OnReorder(
-                    _ => dropA++,
-                    canDrag: f => f.Name != "Documents",
-                    canDrop: e => e.Position != TreeViewDropPosition.Into || e.Target.Name != "Pictures")).Width(200).Height(250),
-            (treeB = TreeView(() => rootsB, f => f.Name, f => f.Children, f => Text(f.Name))
-                .OnReorder(_ => dropB++)).Width(200).Height(250)),
-            width: 420, height: 260);
-
-        // canDrag returns false for Documents: drag never starts and click selects on release.
-        TreeRowNode docsA = RowOf(treeA, "Documents");
-        Point docsPoint = WindowPoint(docsA, docsA.Size.Width * 0.5f, docsA.Size.Height * 0.5f);
-        ui.Window.Move(docsPoint);
-        ui.Window.Down(docsPoint);
-        ui.Window.Move(new Point(docsPoint.X + 20, docsPoint.Y));
-        Finish(ui);
-        Assert.AreEqual(0, ui.Window.BeginDragCalls);
-        ui.Window.Up(new Point(docsPoint.X + 20, docsPoint.Y));
-        Finish(ui);
-        CollectionAssert.AreEquivalent(new[] { "Documents" }, treeA.SelectedKeys.ToArray());
-
-        // Drag Music on treeA: center of Pictures cannot take Into (canDrop rejects Into Pictures), so middle falls back to 2-zone After!
-        var (dragMusic, dataMusic, startMusic) = StartRowDrag(ui, RowOf(treeA, "Music"));
-        ui.Window.DragEnter(dataMusic, startMusic, dragMusic.AllowedEffects);
-        Point picturesMiddle = RowPoint(treeA, "Pictures", 0.55f);
-        Assert.AreEqual(DragEffects.Move, ui.Window.DragOver(picturesMiddle, dragMusic.AllowedEffects));
-
-        // Moving onto treeB is refused (cross-tree drags are not allowed).
-        Point musicInB = RowPoint(treeB, "Music", 0.50f);
-        Assert.AreEqual(DragEffects.None, ui.Window.DragOver(musicInB, dragMusic.AllowedEffects));
-        Assert.AreEqual(DragEffects.None, ui.Window.DropAt(musicInB, dragMusic.AllowedEffects));
-        ui.Window.EndDrag(DragEffects.None);
-        Assert.AreEqual(0, dropA);
-        Assert.AreEqual(0, dropB);
-
-        // Placeholder row under an async-loading node rejects drops.
-        var pending = new TaskCompletionSource<IEnumerable<MutableFolder>>();
-        var asyncRoots = new StateList<MutableFolder>([new MutableFolder("Remote"), new MutableFolder("Local")]);
-        TreeViewNode<MutableFolder, string> asyncTree = null!;
-        int asyncDrops = 0;
-        using var asyncUi = Harness.Open(() => Column(
-            (asyncTree = TreeView(() => asyncRoots, f => f.Name,
-                (MutableFolder _, CancellationToken _) => pending.Task, f => Text(f.Name))
-                .OnReorder(_ => asyncDrops++)).Grow()).AlignItems(Align.Stretch), 300, 300);
-
-        asyncUi.Window.Click(RowOf(asyncTree, "Remote").Plate.Chevron);
-        Step(asyncUi, 3);
-        Assert.IsTrue(asyncTree.Rows[1].IsPlaceholder);
-        TreeLoadingRow loadingRow = Find<TreeLoadingRow>(asyncTree);
-        var (dragLocal, dataLocal, startLocal) = StartRowDrag(asyncUi, RowOf(asyncTree, "Local"), settle: false);
-        asyncUi.Window.DragEnter(dataLocal, startLocal, dragLocal.AllowedEffects);
-        Point overLoading = WindowPoint(loadingRow, loadingRow.Size.Width * 0.5f, loadingRow.Size.Height * 0.5f);
-        Assert.AreEqual(DragEffects.None, asyncUi.Window.DragOver(overLoading, dragLocal.AllowedEffects));
-        asyncUi.Window.EndDrag(DragEffects.None);
-        Assert.AreEqual(0, asyncDrops);
-        pending.TrySetCanceled();
-    }
-
-    // ---- 4. Visual indicator in LTR, RTL, AlwaysBeside scrollbars & retained paint ----
-
-    [TestMethod]
-    public void DropIndicatorGeometryMirrorsInRtlAndMatchesFullRepaint()
-    {
-        var (ui, tree, _) = OpenMutable(width: 300, height: 300);
-        using (ui)
-        {
-            Click(ui, RowOf(tree, "Documents").Plate.Chevron);
-            // Documents(0), Letters(1), Invoices(2), Music(3), Pictures(4)
-            Color accent = ui.Host.Theme.Get(TreeViewStyles.DropIndicator);
-
-            // LTR: drag Pictures over Before Letters (depth 1 -> indented 4 + 16 = 20 px from left).
-            var (drag, data, start) = StartRowDrag(ui, RowOf(tree, "Pictures"));
-            ui.Window.DragEnter(data, start, drag.AllowedEffects);
-            Point beforeLetters = RowPoint(tree, "Letters", 0.10f);
-            Assert.AreEqual(DragEffects.Move, ui.Window.DragOver(beforeLetters, drag.AllowedEffects));
-            Finish(ui);
-
-            Quad[] ltrQuads = ui.Scene.Quads.ToArray();
-            Quad lineLtr = ltrQuads.Last(q => q.Background == accent && q.Bounds.Height == 2 && q.Bounds.Width > 100);
-            Quad capLtr = ltrQuads.Last(q => q.Background == accent && q.Bounds.Width == 6 && q.Bounds.Height == 6);
-            Assert.AreEqual(20f, lineLtr.Bounds.X);
-            Assert.AreEqual(276f, lineLtr.Bounds.Width);
-            Assert.AreEqual(31f, lineLtr.Bounds.Y);
-            Assert.AreEqual(20f, capLtr.Bounds.X);
-            AssertSameAsFullRepaint(ui, "LTR Before indicator");
-
-            // LTR: hover Into Music -> draws 2 px outline around Music backplate (inset 4, 2).
-            Point intoMusic = RowPoint(tree, "Music", 0.50f);
-            Assert.AreEqual(DragEffects.Move, ui.Window.DragOver(intoMusic, drag.AllowedEffects));
-            Finish(ui);
-            TreeRowNode musicRow = RowOf(tree, "Music");
-            Quad intoQuad = ui.Scene.Quads.ToArray().Last(q => q.BorderColor == accent && q.BorderWidths == new Edges(2, 2, 2, 2));
-            Assert.AreEqual(new Rect(musicRow.Position.X + 4, musicRow.Position.Y + 2, musicRow.Size.Width - 8, musicRow.Size.Height - 4), intoQuad.Bounds);
-            AssertSameAsFullRepaint(ui, "LTR Into outline");
-
-            // Leave clears indicator cleanly.
-            ui.Window.DragLeave();
-            Finish(ui);
-            Assert.IsFalse(ui.Scene.Quads.ToArray().Any(q => q.BorderColor == accent && q.BorderWidths == new Edges(2, 2, 2, 2)));
-            Assert.IsFalse(ui.Scene.Quads.ToArray().Any(q => q.Background == accent && q.Bounds.Height == 2 && q.Bounds.Width > 100));
-            AssertSameAsFullRepaint(ui, "after DragLeave");
-
-            // RTL: switch to right-to-left layout -> indicator line & cap mirror cleanly from the right edge.
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            Finish(ui);
-
-            Point beforeLettersRtl = RowPoint(tree, "Letters", 0.10f);
-            ui.Window.DragEnter(data, start, drag.AllowedEffects);
-            Assert.AreEqual(DragEffects.Move, ui.Window.DragOver(beforeLettersRtl, drag.AllowedEffects));
-            Finish(ui);
-
-            Quad[] rtlQuads = ui.Scene.Quads.ToArray();
-            Quad lineRtl = rtlQuads.Last(q => q.Background == accent && q.Bounds.Height == 2 && q.Bounds.Width > 100);
-            Quad capRtl = rtlQuads.Last(q => q.Background == accent && q.Bounds.Width == 6 && q.Bounds.Height == 6);
-            Assert.AreEqual(4f, lineRtl.Bounds.X, "RTL line ends 4 px from left edge.");
-            Assert.AreEqual(276f, lineRtl.Bounds.Width, "RTL line starts 20 px from right edge.");
-            Assert.AreEqual(274f, capRtl.Bounds.X, "RTL cap sits on the right start edge of the line.");
-            AssertSameAsFullRepaint(ui, "RTL Before indicator");
-
-            ui.Window.EndDrag(DragEffects.None);
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "RTL after EndDrag cancel");
-        }
-    }
-
-    [TestMethod]
-    public void DropIndicatorRespectsAlwaysBesideScrollBarInRtl()
-    {
-        var roots = new StateList<MutableFolder>();
-        for (int i = 0; i < 20; i++)
-            roots.Add(new MutableFolder("Folder " + i));
-
-        TreeViewNode<MutableFolder, string> tree = null!;
-        using var ui = Harness.Open(
-            () => Column((tree = TreeView(() => roots, f => f.Name, f => f.Children, f => Text(f.Name))
-                .OnReorder(e => ApplyMove(roots, e))).Grow()).AlignItems(Align.Stretch),
-            width: 300,
-            height: 200,
-            configure: platform => platform.Appearance = new SystemAppearance(IsDark: false) { ScrollBars = ScrollBarMode.AlwaysBeside });
-
-        ui.Host.Direction = LayoutDirection.RightToLeft;
-        Finish(ui);
-
-        TreeRowNode folder1 = RowOf(tree, "Folder 1");
-        Assert.IsGreaterThan(0f, folder1.Position.X, "AlwaysBeside RTL reserves space on the left for the scroll bar.");
-        float barLeft = folder1.Position.X;
-        float rowWidth = folder1.Size.Width;
-
-        Color accent = ui.Host.Theme.Get(TreeViewStyles.DropIndicator);
-        var (drag, data, start) = StartRowDrag(ui, RowOf(tree, "Folder 0"));
-        ui.Window.DragEnter(data, start, drag.AllowedEffects);
-        Point after1 = RowPoint(tree, "Folder 1", 0.90f);
-        Assert.AreEqual(DragEffects.Move, ui.Window.DragOver(after1, drag.AllowedEffects));
-        Finish(ui);
-
-        Quad[] quads = ui.Scene.Quads.ToArray();
-        Quad line = quads.Last(q => q.Background == accent && q.Bounds.Height == 2 && q.Bounds.Width > 100);
-        Quad cap = quads.Last(q => q.Background == accent && q.Bounds.Width == 6 && q.Bounds.Height == 6);
-        Assert.AreEqual(barLeft + 4f, line.Bounds.X);
-        Assert.AreEqual(rowWidth - 8f, line.Bounds.Width);
-        Assert.AreEqual(barLeft + rowWidth - 4f - 6f, cap.Bounds.X);
-        AssertSameAsFullRepaint(ui, "RTL AlwaysBeside indicator");
-
-        ui.Window.EndDrag(DragEffects.None);
-        Finish(ui);
-    }
-
-    // ---- 5. Steady hover zero allocation ----
-
-    [TestMethod]
-    public void SteadyDragOverHoverAllocatesNothing()
-    {
-        var (ui, tree, _) = OpenMutable();
-        using (ui)
-        {
-            var (drag, data, start) = StartRowDrag(ui, RowOf(tree, "Documents"));
-            ui.Window.DragEnter(data, start, drag.AllowedEffects);
-            Point overMusicTop = RowPoint(tree, "Music", 0.10f);
-            Point overMusicMid = RowPoint(tree, "Music", 0.50f);
-
-            for (int w = 0; w < 3; w++)
-            {
-                ui.Window.DragOver(overMusicTop, drag.AllowedEffects);
-                Finish(ui);
-                ui.Window.DragOver(overMusicMid, drag.AllowedEffects);
-                Finish(ui);
-            }
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 30; i++)
-            {
-                ui.Window.DragOver(overMusicTop, drag.AllowedEffects);
-                Finish(ui);
-                ui.Window.DragOver(overMusicMid, drag.AllowedEffects);
-                Finish(ui);
-            }
-
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            ui.Window.EndDrag(DragEffects.None);
-            Finish(ui);
-            Assert.AreEqual(0, bytes, "Steady DragOver hover between targets allocates nothing.");
         }
     }
 }

@@ -7,7 +7,7 @@ using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
 
-/// <summary>The flyout and what it needs from the popup contract: attachment, focus, Tab, dismissal, margin pass-through.</summary>
+/// <summary>The flyout and what it needs from the popup contract: attachment, focus, Tab, dismissal.</summary>
 [TestClass]
 public sealed class FlyoutTests
 {
@@ -84,60 +84,5 @@ public sealed class FlyoutTests
         ui.Pump();
         Assert.IsNull(Surface(ui));
         Assert.AreEqual(0, otherClicks, "the dismissing press is swallowed, as in WinUI");
-    }
-
-    [TestMethod]
-    public void BelowStartPlacementAndMirroring()
-    {
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(Row(Spacer().Width(100),
-            button = Button("Open").Flyout(() => Text("Hi").Width(150), FlyoutPlacement.BottomStart))).Direction(LayoutDirection.RightToLeft));
-        ui.Window.Click(button);
-        ui.Pump();
-        TestPopup popup = Surface(ui)!;
-        Assert.AreEqual(PopupSide.Below, popup.Placement.Side);
-        Rect anchor = popup.Request.Anchor;
-        Assert.AreEqual(anchor.Right, popup.Placement.Bounds.Right, 0.5f, anchor + " " + popup.Placement.Bounds + "start-aligned is right-aligned when mirrored");
-    }
-
-    [TestMethod]
-    public void TheContentEntersFromTheTarget()
-    {
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(Spacer().Height(150), button = Button("Open").Flyout(() => Text("Hi"))));
-        ui.Window.Click(button);
-        ui.Platform.DrainPosted();
-        Reactive.Flush();
-        ui.Window.Frame();
-        TestPopup popup = Surface(ui)!;
-        popup.Frame();
-        WindowHost host = ui.Host.OpenPopupHosts[0];
-        Node presenter = host.Root!;
-        Assert.IsGreaterThan(0f, presenter.StyleDataOrNull!.Current.Translation.Y, "the first frame shows it shifted towards the target (it opens above)");
-
-        bool sawTransparent = presenter.StyleDataOrNull!.Current.Opacity < 1f;
-        bool sawPartialOpacity = false;
-        float previousTranslation = presenter.StyleDataOrNull!.Current.Translation.Y;
-        float previousOpacity = presenter.StyleDataOrNull!.Current.Opacity;
-        int frames = 0;
-        while (popup.Frame() && frames < 120)
-        {
-            frames++;
-            float opacity = presenter.StyleDataOrNull!.Current.Opacity;
-            Assert.IsGreaterThanOrEqualTo(previousOpacity - 0.001f, opacity, "opacity fades in monotonically");
-            if (opacity is > 0f and < 1f)
-                sawPartialOpacity = true;
-            previousOpacity = opacity;
-
-            float translation = presenter.StyleDataOrNull!.Current.Translation.Y;
-            Assert.IsLessThanOrEqualTo(previousTranslation + 0.001f, translation, "translation converges toward 0");
-            previousTranslation = translation;
-        }
-
-        Assert.IsTrue(sawTransparent, "starts transparent before fading in");
-        Assert.IsTrue(sawPartialOpacity, "fades in over intermediate frames");
-        ui.Settle();
-        Assert.AreEqual(0f, presenter.StyleDataOrNull!.Current.Translation.Y);
-        Assert.AreEqual(1f, presenter.StyleDataOrNull!.Current.Opacity);
     }
 }

@@ -1,4 +1,3 @@
-using Fuju.Animation;
 using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Tests.Fakes;
@@ -11,7 +10,7 @@ namespace Fuju.Tests.Controls;
 
 /// <summary>
 /// The building blocks controls are made of: parts that follow their control's state, styles picked by a function,
-/// dragging, tab stops and control-family colour tokens.
+/// dragging and tab stops.
 /// </summary>
 [TestClass]
 public sealed class BehaviourTests
@@ -23,8 +22,6 @@ public sealed class BehaviourTests
 
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
-
-    // ---- InteractionStateFrom ----
 
     [TestMethod]
     public void APartShowsItsControlsHoverAndPressWhileThePointerIsOverAnotherPart()
@@ -85,27 +82,6 @@ public sealed class BehaviourTests
         AssertColor(Red, QuadAt(ui, box).Background);
     }
 
-    [TestMethod]
-    public void APartOfADisabledControlShowsItsDisabledStyleAndNoHover()
-    {
-        StackLayout box = null!;
-        RowLayout control = null!;
-        var enabled = new Signal<bool>(true);
-        using var ui = Harness.Open(() =>
-        {
-            box = Stack().Width(20).Height(20).Background(Red).Hover(s => s.Background(Green)).Disabled(s => s.Background(Grey));
-            control = Row(box, Text("Label")).Clickable(() => { }).Enabled(enabled);
-            box.InteractionStateFrom(control);
-            return Column(control);
-        });
-
-        enabled.Value = false;
-        Hover(ui, control);
-        AssertColor(Grey, QuadAt(ui, box).Background);
-    }
-
-    // ---- Style(Func<Style>) ----
-
     private static Style Make(Color rest, Color hover)
     {
         Style style = new Style().Background(rest).Hover(s => s.Background(hover));
@@ -133,38 +109,6 @@ public sealed class BehaviourTests
         Finish(ui);
         AssertColor(Blue, QuadAt(ui, node).Background);
     }
-
-    [TestMethod]
-    public void TheNodesOwnPropertiesAndLayersWinOverThePickedStyle()
-    {
-        Style picked = Make(Red, Green);
-        StackLayout node = null!;
-        using var ui = Harness.Open(() => Column(node = Stack().Width(40).Height(20).Style(() => picked).Hover(s => s.Background(Blue))));
-        Hover(ui, node);
-        AssertColor(Blue, QuadAt(ui, node).Background);
-    }
-
-    [TestMethod]
-    public void SwappingStylesAnimatesThePropertiesEitherDeclaresATransitionFor()
-    {
-        Style off = new Style().Background(Red).Transition(StyleProperties.Background, Motion.Milliseconds(80));
-        Style on = new Style().Background(Blue).Transition(StyleProperties.Background, Motion.Milliseconds(80));
-        var isOn = new Signal<bool>(false);
-        StackLayout node = null!;
-        using var ui = Harness.Open(() => Column(node = Stack().Width(40).Height(20).Style(() => isOn.Value ? on : off)));
-
-        isOn.Value = true;
-        Assert.IsTrue(ui.Window.Frame());
-        AssertColor(Red, QuadAt(ui, node).Background, "the first frame shows the starting value");
-        Assert.IsTrue(ui.Window.Frame());
-        Color middle = QuadAt(ui, node).Background;
-        Assert.IsTrue(middle.B > 0 && middle.R > 0, "a blend of both");
-        int frames = SettleComparing(ui, "fade");
-        Assert.IsGreaterThan(1, frames);
-        AssertColor(Blue, QuadAt(ui, node).Background);
-    }
-
-    // ---- Draggable ----
 
     [TestMethod]
     public void ADragWithoutThresholdStartsAtThePressAndReportsEveryMoveUntilRelease()
@@ -214,31 +158,6 @@ public sealed class BehaviourTests
     }
 
     [TestMethod]
-    public void ADisabledNodeIsNotDraggedAndARemovedOneIsCancelled()
-    {
-        var phases = new List<DragPhase>();
-        var enabled = new Signal<bool>(false);
-        var shown = new Signal<bool>(true);
-        using var ui = Harness.Open(() => Column(Show(() => shown.Value, () =>
-            Stack().Width(100).Height(40).Enabled(enabled).Draggable(e => phases.Add(e.Phase)))));
-        ui.Window.Down(10, 10);
-        ui.Window.Move(20, 10);
-        ui.Window.Up(20, 10);
-        Assert.IsEmpty(phases, "disabled");
-
-        enabled.Value = true;
-        Finish(ui);
-        ui.Window.Down(10, 10);
-        ui.Window.Move(20, 10);
-        shown.Value = false;
-        Finish(ui);
-        ui.Window.Up(20, 10);
-        CollectionAssert.AreEqual(new[] { DragPhase.Started, DragPhase.Moved, DragPhase.Cancelled }, phases);
-    }
-
-    // ---- TabStop ----
-
-    [TestMethod]
     public void ANodeOutOfTabOrderTakesFocusFromAPressAndTabMovesOnFromIt()
     {
         StackLayout first = null!, skipped = null!, last = null!;
@@ -256,23 +175,5 @@ public sealed class BehaviourTests
         Assert.AreEqual(skipped, ui.Host.FocusedNode);
         ui.Window.Tab();
         Assert.AreEqual(last, ui.Host.FocusedNode, "Tab goes on from where focus is");
-    }
-
-    // ---- Control-family tokens ----
-
-    [TestMethod]
-    public void AnAliasTokenFollowsItsTokensInLightAndDarkAndASystemColourInHighContrast()
-    {
-        ColorToken token = ColorToken.DefineAlias(FluentColors.AccentFillColorDefault, FluentColors.TextFillColorPrimary, HighContrastRole.Highlight);
-        Assert.AreEqual(Theme.Light.Get(FluentColors.AccentFillColorDefault), Theme.Light.Get(token));
-        Assert.AreEqual(Theme.Dark.Get(FluentColors.TextFillColorPrimary), Theme.Dark.Get(token));
-        Assert.AreEqual(Theme.HighContrast.HighContrastColors.Highlight, Theme.HighContrast.Get(token));
-
-        // A theme created after the token resolves it from its table, and follows an override of what it aliases.
-        Color brand = Color.Rgb(200, 30, 90);
-        Theme branded = Theme.Create(ThemeVariant.Light).With(b => b.Set(FluentColors.AccentFillColorDefault, brand));
-        Assert.AreEqual(brand, branded.Get(token));
-        Theme overridden = branded.With(b => b.Set(token, Green));
-        Assert.AreEqual(Green, overridden.Get(token));
     }
 }

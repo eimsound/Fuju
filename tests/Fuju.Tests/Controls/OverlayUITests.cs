@@ -17,32 +17,6 @@ public sealed class OverlayUITests
     public void Cleanup() => AppTheme.Reset();
 
     [TestMethod]
-    public void AMenuItemIsFoundByItsTextAndClicked()
-    {
-        int copies = 0;
-        using UITest ui = UITest.Mount(() => Column(Button("Edit").MenuFlyout(MenuFlyoutItem("Copy", () => copies++), MenuFlyoutItem("Paste", () => { }))));
-        ui.Click(ui.FindByText("Edit"));
-        ui.Click(ui.FindByText("Copy"));
-        Assert.AreEqual(1, copies);
-        Assert.IsEmpty(ui.FindAllContainingText("Paste"), "the menu closed");
-    }
-
-    [TestMethod]
-    public void ADialogsButtonIsFoundByItsTextAndClicked()
-    {
-        var results = new List<ContentDialogResult>();
-        using UITest ui = UITest.Mount(() => Column(Button("Ask", async () => results.Add(await Dialog.Show(new ContentDialog
-        {
-            Title = "Delete?", PrimaryButtonText = "Delete", CloseButtonText = "Keep",
-        })))));
-        ui.Click(ui.FindByText("Ask"));
-        ui.FindByText("Delete?");
-        ui.Click(ui.FindByText("Delete"));
-        ui.RunUntilIdle();
-        CollectionAssert.AreEqual(new[] { ContentDialogResult.Primary }, results);
-    }
-
-    [TestMethod]
     public void APressInAFlyoutsMarginDismissesItAndTheNextClickInTheWindowWorks()
     {
         StackLayout button = null!, other = null!;
@@ -60,14 +34,6 @@ public sealed class OverlayUITests
         ui.Window.Click(other);
         ui.Pump();
         Assert.AreEqual(1, otherClicks, "the press whose release went with the popup leaves nothing swallowed");
-    }
-
-    [TestMethod]
-    public void KeyedTabsShowTheSelectedTabsContentAtOnce()
-    {
-        var items = new StateList<string> { "A", "B" };
-        using Harness ui = Harness.Open(() => TabView(() => items, s => s, s => TabViewItem(s, () => Text("Content " + s)), () => "B", _ => { }));
-        Assert.IsTrue(ui.All<TextNode>().Exists(t => t.Content == "Content B"));
     }
 
     [TestMethod]

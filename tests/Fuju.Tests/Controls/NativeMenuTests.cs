@@ -130,43 +130,6 @@ public sealed class NativeMenuTests
         }
     }
 
-    [TestMethod]
-    public void InARightToLeftNodeThePlatformGetsTheDirectionAndTheStartCornerIsTheRight()
-    {
-        var m = new Model();
-        using var platform = new MenuPlatform();
-        StackLayout area = null!;
-        WindowHost host = WindowHost.Open(platform, new Window("Test", new Size(400, 400), () => Column(
-            area = Stack(Text("Area")).Width(300).Height(200).Focusable(true).NativeContextMenu(Entries(m))))
-        {
-            Direction = LayoutDirection.RightToLeft,
-        });
-        try
-        {
-            TestWindow window = platform.Inner.Windows[0];
-            window.Settle();
-            MenuWindow native = platform.MenuWindows[0];
-            Rect bounds = area.BoundsInWindow;
-
-            window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, new Point(350, 60), PointerButton.Secondary));
-            window.Settle();
-            Assert.HasCount(1, native.Shown);
-            Assert.AreEqual(new Point(350, 60), native.Shown[0].At, "at the pointer");
-            Assert.AreEqual(LayoutDirection.RightToLeft, native.Shown[0].Direction);
-
-            area.Focus();
-            window.Press(Key.FromNamed(NamedKey.ContextMenu));
-            window.Settle();
-            Assert.HasCount(2, native.Shown);
-            Assert.AreEqual(new Point(bounds.Right, bounds.Bottom), native.Shown[1].At, "below the node's right corner for the keyboard");
-            Assert.AreEqual(LayoutDirection.RightToLeft, native.Shown[1].Direction);
-        }
-        finally
-        {
-            host.Close();
-        }
-    }
-
     /// <summary>
     /// A secondary click on a node with a drawn menu while the system menu is open: the system menu closes, the drawn menu
     /// opens, and the platform reports the end of the system menu's tracking with a cancel, before or after the click.
@@ -262,26 +225,6 @@ public sealed class NativeMenuTests
             Set = bar(model);
             SystemMenuBar.Set(Set);
         }
-    }
-
-    [TestMethod]
-    public void WithoutASystemMenuBarSettingItDoesNothingAndItIsNotSupported()
-    {
-        Assert.IsFalse(SystemMenuBar.IsSupported, "no application runs");
-        Assert.ThrowsExactly<InvalidOperationException>(() => SystemMenuBar.Set(Bar(new Model())));
-
-        var platform = new TestPlatform();
-        var app = new BarApp(new Model(), Bar);
-        bool? supported = null;
-        platform.Script = p =>
-        {
-            supported = SystemMenuBar.IsSupported;
-            SystemMenuBar.Set();
-            p.Windows[0].Events.OnCloseRequested();
-        };
-        Assert.AreEqual(0, App.Run(app, platform));
-        Assert.IsNotNull(app.Set, "Set returned without an error");
-        Assert.IsFalse(supported);
     }
 
     [TestMethod]

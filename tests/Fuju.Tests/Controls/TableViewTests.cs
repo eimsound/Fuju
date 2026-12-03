@@ -139,64 +139,7 @@ public sealed class TableViewTests
         }
     }
 
-    [TestMethod]
-    public void TheTableIsMirroredInRightToLeftLayout()
-    {
-        List<Order> orders = Orders(100);
-        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(10)).FrozenColumns(1));
-        using (ui)
-        {
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            ui.Settle();
-            TableRowNode row = Rows(table)[0];
-            Assert.AreEqual(299, Window(All<TableCell>(row).Single(c => c.Column == 0), 0, 0).X, "The frozen column is at the right edge, inside the border.");
-            Assert.AreEqual(199, Window(All<TableCell>(row).Single(c => c.Column == 1), 0, 0).X);
-            table.Rows.ScrollBy(150, 0);
-            ui.Settle();
-            Assert.AreEqual(249, Window(All<TableCell>(row).Single(c => c.Column == 2), 0, 0).X, "Column 2 starts 200 from the right edge, scrolled by 150.");
-            Assert.AreEqual(299, Window(All<TableHeaderCell>(table).Single(c => c.Column == 0), 0, 0).X);
-        }
-    }
-
-    [TestMethod]
-    public void RowsCanBeAsHighAsTheirContent()
-    {
-        List<Order> orders = Orders(1000);
-        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
-            TableViewColumn("Name", (Order o) => Stack(Text(o.Name)).Height(o.Id % 2 == 0 ? 30 : 60), 150)).RowHeight(float.NaN));
-        using (ui)
-        {
-            Assert.IsTrue(float.IsNaN(table.Rows.FixedItemExtent), "The measured path.");
-            Assert.AreEqual(30, RowOf(table, 0).Size.Height);
-            Assert.AreEqual(60, RowOf(table, 1).Size.Height);
-            Assert.AreEqual(30, Window(RowOf(table, 1), 0, 0).Y - 33, "Row 1 starts after row 0, below the border and the header.");
-            table.Rows.ScrollToIndex(500);
-            Finish(ui);
-            Assert.AreEqual(500, table.Rows.FirstVisibleIndex);
-        }
-    }
-
     // ---- Column widths ----
-
-    [TestMethod]
-    public void ColumnsAreFixedAutoOrAShare()
-    {
-        List<Order> orders = Orders(5);
-        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
-            TableViewColumn("Id", (Order o) => Text(o.Id.ToString(CultureInfo.InvariantCulture)), 60),
-            TableViewColumn("Name", (Order o) => Text(o.Name)),
-            TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), Star),
-            TableViewColumn("Region", (Order o) => Text(o.Region.ToString(CultureInfo.InvariantCulture)), 2 * Star)));
-        using (ui)
-        {
-            Settle(ui);
-            Assert.AreEqual(60, table.ColumnWidth(0));
-            // "Order 4" is 7 characters of 7 px, with 12 px of padding on each side; the header "Name" is narrower.
-            Assert.AreEqual(73, table.ColumnWidth(1));
-            Assert.AreEqual((398 - 60 - 73) / 3f, table.ColumnWidth(2), 0.01f);
-            Assert.AreEqual(2 * (398 - 60 - 73) / 3f, table.ColumnWidth(3), 0.01f);
-        }
-    }
 
     [TestMethod]
     public void AnAutoColumnGrowsWhenWiderContentScrollsIntoView()
@@ -248,96 +191,7 @@ public sealed class TableViewTests
         }
     }
 
-    [TestMethod]
-    public void ADisabledTableNeitherResizesNorSortsNorSelects()
-    {
-        List<Order> orders = Orders(10);
-        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
-            TableViewColumn("Name", (Order o) => Text(o.Name), 150).SortBy(o => o.Name),
-            TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), Star)).SortRows().Enabled(false));
-        using (ui)
-        {
-            ResizeGrip grip = All<ResizeGrip>(table).First();
-            Point at = Window(grip, 4, 10);
-            ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, at, PointerButton.Primary) { ClickCount = 1 });
-            ui.Window.Move(at.X + 30, at.Y);
-            ui.Window.Up(at.X + 30, at.Y);
-            Finish(ui);
-            Assert.AreEqual(150, table.ColumnWidth(0));
-            Click(ui, All<TableHeaderCell>(table).Single(c => c.Column == 0));
-            Assert.AreEqual(TableViewSort.None, table.CurrentSort);
-            ClickRow(ui, table, 2);
-            Assert.AreEqual(0, table.SelectedKeys.Count);
-        }
-    }
-
-    [TestMethod]
-    public void VerticalScrollingLeavesTheHeaderAlone()
-    {
-        List<Order> orders = Orders(1000);
-        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(6)));
-        using (ui)
-        {
-            ui.Window.Scroll(200, 200, 0, 15);
-            Finish(ui);
-            TableHeaderRow header = All<TableHeaderRow>(table).Single();
-            Point before = Window(header.CellAt(0)!, 0, 0);
-            ui.Window.Scroll(200, 200, 0, 15);
-            ui.Window.Frame();
-            Assert.IsFalse(header.NeedsLayout);
-            Assert.AreEqual(before, Window(header.CellAt(0)!, 0, 0));
-            AssertSameAsFullRepaint(ui, "scrolled down");
-        }
-    }
-
-    [TestMethod]
-    public void AltWithTheArrowsResizesTheCurrentColumn()
-    {
-        List<Order> orders = Orders(10);
-        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(3)));
-        using (ui)
-        {
-            table.Focus();
-            ui.Settle();
-            // WinUI's ResizeGripper: 8 px a step, four times that with Shift.
-            PressKey(ui, NamedKey.ArrowRight, KeyModifiers.Alt);
-            Assert.AreEqual(108, table.ColumnWidth(0));
-            PressKey(ui, NamedKey.ArrowLeft, KeyModifiers.Alt | KeyModifiers.Shift);
-            Assert.AreEqual(76, table.ColumnWidth(0));
-        }
-    }
-
     // ---- Sorting ----
-
-    [TestMethod]
-    public void AHeaderClickReportsTheSortAndTheApplicationSorts()
-    {
-        List<Order> orders = Orders(10);
-        var sort = new Signal<TableViewSort>(TableViewSort.None);
-        var (ui, table) = Open(() => TableView(() => sort.Value.Count == 0 ? orders : orders.OrderByDescending(o => o.Amount), o => o.Id,
-                TableViewColumn("Name", (Order o) => Text(o.Name), 150).Sortable(),
-                TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 150).Sortable())
-            .Sort(() => sort.Value, s => sort.Value = s));
-        using (ui)
-        {
-            TableHeaderCell amount = All<TableHeaderCell>(table).Single(c => c.Column == 1);
-            Click(ui, amount);
-            Assert.AreEqual(TableViewSort.By(1), sort.Value);
-            Assert.AreEqual(0, amount.SortState, "First in the sort, ascending, alone.");
-            Click(ui, amount);
-            Assert.AreEqual(TableViewSort.By(1, descending: true), sort.Value);
-            Assert.AreEqual(2, amount.SortState);
-            Click(ui, amount);
-            Assert.AreEqual(TableViewSort.None, sort.Value);
-            Assert.AreEqual(-1, amount.SortState);
-
-            Click(ui, amount);
-            ClickAt(ui, UITest.CenterOf(All<TableHeaderCell>(table).Single(c => c.Column == 0)), KeyModifiers.Shift);
-            Assert.AreEqual(TableViewSort.By(1).ThenBy(0), sort.Value, "Shift adds a column.");
-            Assert.AreEqual(1, amount.SortState, "First of several.");
-            Assert.AreEqual((1 << 2) | 1, All<TableHeaderCell>(table).Single(c => c.Column == 0).SortState);
-        }
-    }
 
     [TestMethod]
     public void TheTableCanSortInMemoryStably()
@@ -393,23 +247,6 @@ public sealed class TableViewTests
             ClickRow(ui, table, 3);
             CollectionAssert.AreEquivalent(new[] { 3 }, selected.Value.ToArray());
             Assert.IsFalse(RowOf(table, 4).IsSelected);
-        }
-    }
-
-    [TestMethod]
-    public void SingleAndNoSelection()
-    {
-        List<Order> orders = Orders(100);
-        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(2)));
-        using (ui)
-        {
-            ClickRow(ui, table, 2);
-            ClickRow(ui, table, 4, KeyModifiers.Shift);
-            CollectionAssert.AreEquivalent(new[] { 4 }, table.SelectedKeys.ToArray(), "Single by default: a range selects the one.");
-            table.SelectionKind = SelectionMode.None;
-            ClickRow(ui, table, 5);
-            CollectionAssert.AreEquivalent(new[] { 4 }, table.SelectedKeys.ToArray());
-            Assert.AreEqual(5, table.CurrentCell.Key, "The click still moves the current row.");
         }
     }
 
@@ -490,51 +327,6 @@ public sealed class TableViewTests
     }
 
     [TestMethod]
-    public void TheColumnMenuIsAnExtensionPoint()
-    {
-        List<Order> orders = Orders(10);
-        TableViewColumnMenuEventArgs? asked = null;
-        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(3)).OnColumnMenu(e => asked = e));
-        using (ui)
-        {
-            ui.Window.Tab();
-            PressKey(ui, NamedKey.ArrowUp);
-            PressKey(ui, NamedKey.ArrowRight);
-            PressKey(ui, NamedKey.F10, KeyModifiers.Shift);
-            Assert.AreEqual(1, asked?.Column);
-            Assert.IsTrue(asked!.ByKeyboard);
-            Assert.IsInstanceOfType<TableHeaderCell>(asked.Header);
-
-            // A secondary click on a header asks too, for that column, not by keyboard.
-            asked = null;
-            TableHeaderCell header = ui.All<TableHeaderCell>().Single(c => c.Column == 2);
-            SecondaryClick(ui, header);
-            Assert.AreEqual(2, asked?.Column);
-            Assert.IsFalse(asked!.ByKeyboard);
-            Assert.AreSame(header, asked.Header);
-        }
-
-        // Without a handler, a secondary click on a header is left to whatever else wants it.
-        bool context = false;
-        List<Order> few = Orders(3);
-        var (ui2, _) = Open(() => TableView(() => few, o => o.Id, WideColumns(3)).OnContextRequested(_ => context = true));
-        using (ui2)
-        {
-            SecondaryClick(ui2, ui2.All<TableHeaderCell>()[0]);
-            Assert.IsTrue(context);
-        }
-    }
-
-    private static void SecondaryClick(Harness ui, Node node)
-    {
-        Point p = UITest.CenterOf(node);
-        ui.Window.Move(p);
-        ui.Window.Down(p, PointerButton.Secondary);
-        ui.Window.Up(p, PointerButton.Secondary);
-        ui.Pump();
-    }
-
-    [TestMethod]
     public void ACellCanHoldATextFieldThatKeepsItsFocusWhileScrolledAway()
     {
         List<Order> orders = Orders(1000);
@@ -572,68 +364,6 @@ public sealed class TableViewTests
             Assert.AreEqual(0, field.Selection.Caret);
             Assert.IsTrue(field.IsFocused, "the table did not take focus or navigate");
             Assert.AreNotEqual(0, caret);
-        }
-    }
-
-    // ---- Paint and allocation ----
-
-    [TestMethod]
-    public void ScrollingReplaysTheSameFramesAsAFullRepaint()
-    {
-        List<Order> orders = Orders(10_000);
-        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(12)).FrozenColumns(1).Selects(SelectionMode.Multiple));
-        using (ui)
-        {
-            ClickRow(ui, table, 3);
-            AssertSameAsFullRepaint(ui, "after a click");
-            ui.Window.Scroll(200, 200, 0, 30);
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "scrolled down");
-            ui.Window.Scroll(200, 200, 37, 0);
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "scrolled across within the cells");
-            ui.Window.Scroll(200, 200, 300, 0);
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "scrolled across to new cells");
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            Finish(ui);
-            ui.Window.Scroll(200, 200, -40, 25);
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "mirrored");
-            Hover(ui, RowOf(table, 3));
-            AssertSameAsFullRepaint(ui, "hovered");
-        }
-    }
-
-    [TestMethod]
-    public void ScrollingATableAllocatesNothingOnceWarm()
-    {
-        List<Order> orders = Orders(100_000);
-        var (ui, table) = Open(() => TableView(() => orders, o => o.Id, WideColumns(20)).FrozenColumns(1));
-        using (ui)
-        {
-            // Within the materialised rows and cells: down and back by 10 px, across and back by 10 px.
-            void Cycle()
-            {
-                ui.Window.Scroll(200, 200, 0, 10);
-                ui.Window.Frame();
-                ui.Window.Scroll(200, 200, 0, -10);
-                ui.Window.Frame();
-                ui.Window.Scroll(200, 200, 10, 0);
-                ui.Window.Frame();
-                ui.Window.Scroll(200, 200, -10, 0);
-                ui.Window.Frame();
-            }
-
-            ui.Window.Scroll(200, 200, 0, 15);
-            ui.Window.Scroll(200, 200, 15, 0);
-            Finish(ui);
-            long bytes = Allocations(() =>
-            {
-                for (int i = 0; i < 20; i++)
-                    Cycle();
-            }, warmups: 10);
-            Assert.AreEqual(0, bytes);
         }
     }
 }

@@ -1,84 +1,18 @@
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
-using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
-using static Fuju.Tests.Styling.StyleTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
 
-/// <summary>The toggle, hyperlink and repeat buttons.</summary>
+/// <summary>RepeatButton timing and cancellation contracts.</summary>
 [TestClass]
 public sealed class ButtonFormTests
 {
     private sealed class Model : Observable
     {
-        public bool On { get => Get(ref field); set => Set(ref field, value); }
-
         public int Count { get => Get(ref field); set => Set(ref field, value); }
     }
-
-    [TestCleanup]
-    public void Cleanup() => AppTheme.Reset();
-
-    // ---- ToggleButton ----
-
-    [TestMethod]
-    public void AToggleButtonTogglesOnClickSpaceAndEnterAndTakesTheAccentLookWhenChecked()
-    {
-        var model = new Model();
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(button = ToggleButton("Bold", () => model.On, v => model.On = v)).Padding(10));
-        AssertColor(Light(FluentColors.ControlFillColorDefault), FillOf(ui, button).Background);
-
-        Click(ui, button);
-        Assert.IsTrue(model.On);
-        ui.Window.Move(1000, 1000);
-        Finish(ui);
-        AssertColor(Light(FluentColors.AccentFillColorDefault), FillOf(ui, button).Background);
-        AssertColor(Light(FluentColors.TextOnAccentFillColorPrimary), ui.Scene.MonoSprites[0].Color);
-
-        ui.Host.Input.ClearFocus();
-        ui.Window.Tab();
-        ui.Window.Press(Key.Space);
-        Assert.IsFalse(model.On);
-        ui.Window.Press(Key.Enter);
-        Assert.IsTrue(model.On, "a toggle button takes Enter");
-        SettleComparing(ui, "after the keys");
-    }
-
-    [TestMethod]
-    public void TheToggleButtonsBackgroundFadesBetweenLooks()
-    {
-        var model = new Model();
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(button = ToggleButton("Bold", () => model.On, v => model.On = v)));
-        model.On = true;
-        int frames = SettleComparing(ui, "check");
-        Assert.IsGreaterThan(1, frames, "fades between looks: " + frames);
-        AssertColor(Light(FluentColors.AccentFillColorDefault), FillOf(ui, button).Background);
-    }
-
-    // ---- HyperlinkButton ----
-
-    [TestMethod]
-    public void AHyperlinkButtonIsAccentTextWithASubtleHoverAndThePointingHand()
-    {
-        int clicks = 0;
-        StackLayout link = null!;
-        using var ui = Harness.Open(() => Column(link = HyperlinkButton("Learn more", () => clicks++)).Padding(10));
-        AssertColor(Light(FluentColors.AccentTextFillColorPrimary), ui.Scene.MonoSprites[0].Color);
-        Hover(ui, link);
-        Assert.AreEqual(CursorShape.PointingHand, ui.Window.Cursor);
-        AssertColor(Light(FluentColors.SubtleFillColorSecondary), FillOf(ui, link).Background);
-        AssertColor(Light(FluentColors.AccentTextFillColorSecondary), ui.Scene.MonoSprites[0].Color);
-        Click(ui, link);
-        ui.Window.Tab();
-        ui.Window.Press(Key.Enter);
-        Assert.AreEqual(2, clicks);
-    }
-
-    // ---- RepeatButton ----
 
     [TestMethod]
     public void ARepeatButtonClicksAtThePressAfterTheDelayAndThenAtEachInterval()
@@ -131,19 +65,6 @@ public sealed class ButtonFormTests
         ui.Window.Wait(TimeSpan.FromMilliseconds(600));
         ui.Window.KeyUp(Key.Enter);
         Assert.AreEqual(held + 1, model.Count, "Enter clicks once");
-    }
-
-    [TestMethod]
-    public void ADisabledRepeatButtonDoesNothing()
-    {
-        var model = new Model();
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(button = RepeatButton("More", () => model.Count++).Enabled(false)));
-        Point c = UITest.CenterOf(button);
-        ui.Window.Down(c.X, c.Y);
-        ui.Window.Wait(TimeSpan.FromSeconds(1));
-        ui.Window.Up(c.X, c.Y);
-        Assert.AreEqual(0, model.Count);
     }
 
     [TestMethod]

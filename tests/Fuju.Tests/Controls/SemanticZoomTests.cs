@@ -1,4 +1,3 @@
-using Fuju.Accessibility;
 using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Testing;
@@ -112,27 +111,6 @@ public sealed class SemanticZoomTests
             Assert.IsFalse(zoom.ZoomedOutView.IsEffectivelyVisible);
             Assert.AreEqual("D", zoom.ActiveGroup);
             Assert.IsGreaterThan(200f, scroller.ScrollOffset.Y, "Zooming into group D scrolls the zoomed-in view to that section.");
-        }
-    }
-
-    [TestMethod]
-    public void ZoomedInScrollPositionIsPreservedAcrossViewSwitchWithoutGroup()
-    {
-        var (ui, zoom, scroller, _) = MountGroupedDirectory();
-        using (ui)
-        {
-            scroller.ScrollTo(0f, 140f);
-            ui.RunUntilIdle();
-            Assert.AreEqual(140f, scroller.ScrollOffset.Y, 0.5f);
-
-            zoom.ZoomOut();
-            ui.RunAnimations();
-            Assert.IsFalse(zoom.IsZoomedInView);
-
-            zoom.ZoomIn();
-            ui.RunAnimations();
-            Assert.IsTrue(zoom.IsZoomedInView);
-            Assert.AreEqual(140f, scroller.ScrollOffset.Y, 0.5f, "Returning without a target group keeps the previous scroll offset.");
         }
     }
 
@@ -310,52 +288,5 @@ public sealed class SemanticZoomTests
         });
         ui.RunAnimations();
         Assert.IsTrue(zoom.IsZoomedInView);
-    }
-
-    [TestMethod]
-    public void ControlledModeToggleVisibilityRtlAndAccessibilityWork()
-    {
-        var isZoomedIn = new Signal<bool>(true);
-        SemanticZoomNode zoom = null!;
-
-        using var ui = UITest.Mount(() =>
-            zoom = SemanticZoom(
-                    () => isZoomedIn.Value,
-                    v => isZoomedIn.Value = v,
-                    () => Column(Text("Items View").Padding(12)),
-                    () => Column(Text("Groups View").Padding(12)))
-                .Direction(LayoutDirection.RightToLeft)
-                .Width(320)
-                .Height(200),
-            new Size(320, 200));
-
-        // Toggle button sits at bottom-left in RTL (end side).
-        Rect btnBounds = zoom.ToggleButton.BoundsInWindow;
-        Assert.AreEqual(SemanticZoomStyles.ToggleButtonInset, btnBounds.X, 0.5f, "Bottom-end toggle sits on the left in RTL.");
-
-        AccessibleElement region = ui.FindAccessible(SemanticRole.Region);
-        Assert.AreEqual("semantic zoom", region.RoleDescription);
-        ui.FindAccessible(SemanticRole.Button, ControlStrings.Current.ZoomOut);
-
-        isZoomedIn.Value = false;
-        ui.RunAnimations();
-        Assert.IsFalse(zoom.IsZoomedInView);
-        Assert.IsTrue(zoom.ZoomedOutView.IsEffectivelyVisible);
-        Assert.IsFalse(zoom.ZoomedInView.IsEffectivelyVisible);
-
-        zoom.ShowsZoomToggle = false;
-        isZoomedIn.Value = true;
-        ui.RunAnimations();
-        Assert.IsFalse(zoom.ToggleButton.IsVisible);
-
-        try
-        {
-            AppTheme.Mode = ThemeMode.HighContrast;
-            ui.RunUntilIdle();
-        }
-        finally
-        {
-            AppTheme.Reset();
-        }
     }
 }

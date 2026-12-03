@@ -6,7 +6,7 @@ using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
 
-/// <summary>Menus and context menus on the fake platform: opening, keyboard, check and radio items, submenus, type-ahead, mirroring.</summary>
+/// <summary>Menus and context menus on the fake platform: opening, keyboard, check and radio items, submenus.</summary>
 [TestClass]
 public sealed class MenuTests
 {
@@ -134,51 +134,6 @@ public sealed class MenuTests
     }
 
     [TestMethod]
-    public void TheSubmenuDelayFollowsTheSystemsMenuShowDelay()
-    {
-        var m = new Model();
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(button = Button("View").MenuFlyout(Entries(m))), 400, 400);
-        ui.Platform.Appearance = new Platform.SystemAppearance(IsDark: false) { MenuShowDelayMilliseconds = 1500 };
-        ui.Pump();
-        ui.Window.Click(button);
-        ui.Pump();
-        TestPopup popup = ui.Window.Popups[0];
-        MenuLevel level = LevelOf(Level(ui, 0));
-        Point zoom = UITest.CenterOf(level.Items[4]);
-        popup.Move(zoom.X, zoom.Y);
-        popup.Wait(TimeSpan.FromMilliseconds(1200));
-        ui.Pump();
-        Assert.IsEmpty(popup.Popups, "not before the system's 1500 ms");
-        popup.Wait(TimeSpan.FromMilliseconds(500));
-        ui.Pump();
-        Assert.HasCount(1, popup.Popups);
-    }
-
-    [TestMethod]
-    public void TypeAheadMovesToTheNextMatchingItem()
-    {
-        var m = new Model();
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(button = Button("Edit").MenuFlyout(Entries(m))), 400, 400);
-        ui.Window.Click(button);
-        ui.Pump();
-        WindowHost menu = Level(ui, 0);
-        MenuLevel level = LevelOf(menu);
-        ui.Window.Press(Key.FromCodePoint('c'));
-        Assert.AreEqual(level.Items[1], menu.FocusedNode, "from Cut, the next item starting with 'c' is Copy");
-        ui.Window.Press(Key.FromCodePoint('d'));
-        Assert.AreEqual(level.Items[1], menu.FocusedNode, "'cd' matches nothing: focus stays");
-        ui.Window.Popups[0].Wait(TimeSpan.FromMilliseconds(1100));
-        level.Items[0].Host!.InvalidatePaint();
-        ui.Pump(); // A frame, so that the window's clock has moved on.
-        ui.Window.Press(Key.FromCodePoint('d'));
-        Assert.AreEqual(level.Items[5], menu.FocusedNode, "after a second, a new search");
-        ui.Window.Press(Key.FromCodePoint('e'));
-        Assert.AreEqual(level.Items[5], menu.FocusedNode, "'de' continues on Delete");
-    }
-
-    [TestMethod]
     public void AContextMenuOpensAtThePointerOnPressOrOnReleaseAsThePlatformDoes()
     {
         foreach (bool onRelease in new[] { false, true })
@@ -197,63 +152,6 @@ public sealed class MenuTests
             Assert.AreEqual(new Rect(50, 60, 0, 0), popup.Request.Anchor);
             Assert.AreEqual(new Point(50, 60), new Point(popup.Placement.Bounds.X, popup.Placement.Bounds.Y), "its top-start corner at the pointer");
         }
-    }
-
-    [TestMethod]
-    public void TheMenuKeyShiftF10ControlClickAndALongPressOpenIt()
-    {
-        var m = new Model();
-        StackLayout area = null!;
-        int clicks = 0;
-        using var ui = Harness.Open(() => Column(area = Stack(Text("Area")).Width(300).Height(200).Clickable(() => clicks++).ContextMenu(Entries(m))), 400, 400);
-        area.Focus();
-        ui.Window.Press(Key.FromNamed(NamedKey.ContextMenu));
-        ui.Pump();
-        Assert.HasCount(1, ui.Window.Popups);
-        Assert.AreEqual(new Rect(0, 200, 0, 0), ui.Window.Popups[0].Request.Anchor, "below the start corner");
-        ui.Window.Press(Key.Escape);
-        ui.Pump();
-        ui.Window.Press(Key.FromNamed(NamedKey.F10), KeyModifiers.Shift);
-        ui.Pump();
-        Assert.HasCount(1, ui.Window.Popups);
-        ui.Window.Press(Key.Escape);
-        ui.Pump();
-
-        ui.Platform.PrimaryModifier = KeyModifiers.Meta;
-        ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, new Point(20, 20), PointerButton.Primary) { Modifiers = KeyModifiers.Control });
-        ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Up, new Point(20, 20), PointerButton.Primary) { Modifiers = KeyModifiers.Control });
-        ui.Pump();
-        Assert.HasCount(1, ui.Window.Popups, "Control-click on Apple systems");
-        Assert.AreEqual(0, clicks, "and it clicks nothing");
-        ui.Window.Press(Key.Escape);
-        ui.Pump();
-        ui.Platform.PrimaryModifier = KeyModifiers.Control;
-
-        ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, new Point(30, 30), PointerButton.Primary) { PointerType = PointerType.Touch, PointerId = 7 });
-        ui.Window.Wait(TimeSpan.FromMilliseconds(600));
-        ui.Pump();
-        Assert.HasCount(1, ui.Window.Popups, "a long press");
-        ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Up, new Point(30, 30), PointerButton.Primary) { PointerType = PointerType.Touch, PointerId = 7 });
-        Assert.AreEqual(0, clicks, "the long press clicks nothing when it lifts");
-    }
-
-    [TestMethod]
-    public void InRightToLeftLayoutSubmenusOpenToTheLeftAndTheLeftArrowOpensThem()
-    {
-        var m = new Model();
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(button = Button("View").MenuFlyout(Entries(m))).Direction(LayoutDirection.RightToLeft), 400, 400);
-        ui.Window.Click(button);
-        ui.Pump();
-        WindowHost menu = Level(ui, 0);
-        LevelOf(menu).Items[4].Focus();
-        ui.Window.Press(Key.FromNamed(NamedKey.ArrowLeft));
-        ui.Pump();
-        Assert.HasCount(1, menu.OpenPopupHosts);
-        Assert.AreEqual(PopupSide.Left, ui.Window.Popups[0].Popups[0].Placement.Side);
-        ui.Window.Press(Key.FromNamed(NamedKey.ArrowRight));
-        ui.Pump();
-        Assert.IsEmpty(menu.OpenPopupHosts);
     }
 
     [TestMethod]

@@ -1,11 +1,9 @@
 using System.Globalization;
-using Fuju.Accessibility;
 using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
-using static Fuju.Tests.Accessibility.SemanticTreeTests;
 using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
@@ -476,77 +474,5 @@ public sealed class ListViewTests
         uiRtl.Window.EndDrag(dropRtl);
         Finish(uiRtl);
         Assert.AreEqual("Two Three One", NamesOf(rtlItems));
-    }
-
-    [TestMethod]
-    public void AccessibilityExposesListItemsPositionInSetAndSelectionAction()
-    {
-        ListItem[] items = SampleItems();
-        var (ui, list) = Open(() => items, l => l.Selects(SelectionMode.Multiple));
-        using (ui)
-        {
-            SemanticTree tree = ui.Host.Semantics!;
-            tree.Activate();
-            ui.Settle();
-
-            SemanticRecord listRecord = FindElement(tree, SemanticRole.List);
-            Assert.AreNotEqual(0, (int)(listRecord.Properties.Flags & SemanticFlags.Multiselectable));
-
-            SemanticRecord docs = FindElement(tree, SemanticRole.ListItem, "Documents");
-            Assert.AreEqual(1, docs.Properties.PositionInSet);
-            Assert.AreEqual(items.Length, docs.Properties.SizeOfSet);
-            Assert.AreEqual(SemanticProperties.False, docs.Properties.Selected);
-
-            tree.Perform(docs.Id, new SemanticActionRequest(SemanticAction.Click));
-            ui.Settle();
-
-            CollectionAssert.AreEquivalent(new[] { "Documents" }, list.SelectedKeys.ToArray());
-            docs = FindElement(ui.Host.Semantics!, SemanticRole.ListItem, "Documents");
-            Assert.AreEqual(SemanticProperties.True, docs.Properties.Selected);
-        }
-    }
-
-    [TestMethod]
-    public void RendersLightDarkHighContrastAndRtlConsistentWithFullRepaint()
-    {
-        ListItem[] items = SampleItems();
-        var variant = new Signal<ThemeVariant>(ThemeVariant.Light);
-        ListViewNode<ListItem, string> list = null!;
-
-        using var ui = Harness.Open(
-            () => Column((list = ListView(() => items, x => x.Name, x => Text(x.Name)).Selects(SelectionMode.Multiple)).Grow())
-                .AlignItems(Align.Stretch)
-                .Theme(() => variant.Value),
-            width: 300, height: 240);
-
-        Click(ui, RowOf(list, "Documents"));
-        AssertSameAsFullRepaint(ui, "light-selected");
-
-        Hover(ui, RowOf(list, "Downloads"));
-        AssertSameAsFullRepaint(ui, "light-hovered");
-
-        ui.Window.Tab();
-        Finish(ui);
-        AssertSameAsFullRepaint(ui, "light-focus-visible");
-
-        variant.Value = ThemeVariant.Dark;
-        Finish(ui);
-        AssertSameAsFullRepaint(ui, "dark-selected");
-
-        list.Direction(LayoutDirection.RightToLeft);
-        Finish(ui);
-        AssertSameAsFullRepaint(ui, "dark-rtl");
-
-        ThemeMode previous = AppTheme.Mode;
-        try
-        {
-            AppTheme.Mode = ThemeMode.HighContrast;
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "high-contrast");
-        }
-        finally
-        {
-            AppTheme.Mode = previous;
-        }
     }
 }

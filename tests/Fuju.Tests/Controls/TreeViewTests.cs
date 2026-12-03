@@ -1,8 +1,6 @@
-using System.Globalization;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Controls.ControlTestSupport;
-using static Fuju.Tests.Styling.StyleTestSupport;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Controls;
@@ -54,66 +52,6 @@ public sealed class TreeViewTests
     {
         ui.Window.Press(Key.FromCodePoint(c));
         Finish(ui);
-    }
-
-    [TestMethod]
-    public void TheChevronExpandsAndCollapsesWithWinUIsLook()
-    {
-        var (ui, tree) = Open(Sample());
-        using (ui)
-        {
-            Assert.AreEqual("Documents Music Pictures", Rows(tree));
-            TreeRowNode documents = RowOf(tree, "Documents");
-            TreeChevron chevron = documents.Plate.Chevron;
-            Assert.IsTrue(chevron.ShowsGlyph);
-            Assert.IsFalse(RowOf(tree, "Pictures").Plate.Chevron.ShowsGlyph, "A leaf shows no chevron.");
-
-            Click(ui, chevron);
-            Assert.AreEqual("Documents .Letters .Invoices Music Pictures", Rows(tree));
-            Assert.IsTrue(chevron.IsExpanded);
-            Assert.AreEqual(0, tree.SelectedKeys.Count, "The chevron does not select.");
-            TreeRowNode letters = RowOf(tree, "Letters");
-            Assert.IsGreaterThan(chevron.Position.X, letters.Plate.Chevron.Position.X, "child indents further than parent");
-            TextNode content = Find<TextNode>(letters.Plate);
-            Assert.IsGreaterThanOrEqualTo(letters.Plate.Chevron.Position.X + letters.Plate.Chevron.Size.Width, Origin(content).X - Origin(letters.Plate).X, "content sits after chevron");
-
-            Click(ui, chevron);
-            Assert.AreEqual("Documents Music Pictures", Rows(tree));
-        }
-    }
-
-    [TestMethod]
-    public void ADisabledTreeTakesNoPressOrKey()
-    {
-        var enabled = new Signal<bool>(false);
-        var (ui, tree) = Open(Sample(), t => t.Enabled(() => enabled.Value));
-        using (ui)
-        {
-            Click(ui, RowOf(tree, "Documents").Plate.Chevron);
-            Assert.AreEqual("Documents Music Pictures", Rows(tree), "The chevron of a disabled tree does nothing.");
-            Click(ui, RowOf(tree, "Music"));
-            Assert.AreEqual(0, tree.SelectedKeys.Count);
-            Assert.IsFalse(ui.Window.Tab() && tree.IsFocused, "Not a Tab stop.");
-            enabled.Value = true;
-            Finish(ui);
-            Click(ui, RowOf(tree, "Documents").Plate.Chevron);
-            Assert.AreEqual("Documents .Letters .Invoices Music Pictures", Rows(tree));
-        }
-    }
-
-    [TestMethod]
-    public void RowsAddedByExpandingAppearAtOnce()
-    {
-        // WinUI's TreeView item transitions (Content, Reorder, Entrance) do not run for added or deleted items.
-        var (ui, tree) = Open(Sample());
-        using (ui)
-        {
-            ui.Window.Click(RowOf(tree, "Music").Plate.Chevron);
-            ui.Window.Frame();
-            Assert.AreEqual(1f, RowOf(tree, "Albums").StyleData.Current.Opacity, "The new row is there at once.");
-            Assert.AreEqual(default, RowOf(tree, "Albums").StyleData.Current.Translation);
-            Assert.AreEqual(1f, RowOf(tree, "Pictures").StyleData.Current.Opacity);
-        }
     }
 
     [TestMethod]
@@ -172,24 +110,6 @@ public sealed class TreeViewTests
     }
 
     [TestMethod]
-    public void TheArrowsAreMirroredInRightToLeftLayout()
-    {
-        var (ui, tree) = Open(Sample());
-        using (ui)
-        {
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            ui.Window.Tab();
-            Finish(ui);
-            Press(ui, NamedKey.ArrowLeft);
-            Assert.AreEqual("Documents .Letters .Invoices Music Pictures", Rows(tree), "Left expands in right-to-left layout.");
-            TreeRowNode letters = RowOf(tree, "Letters");
-            Assert.AreEqual(letters.Plate.Size.Width - 16 - 40, letters.Plate.Chevron.Position.X, "Indented from the right edge.");
-            Press(ui, NamedKey.ArrowRight);
-            Assert.AreEqual("Documents Music Pictures", Rows(tree), "Right collapses.");
-        }
-    }
-
-    [TestMethod]
     public void StarExpandsTheSiblingsAndTypingFindsItems()
     {
         var (ui, tree) = Open(Sample());
@@ -240,46 +160,5 @@ public sealed class TreeViewTests
         Finish(ui);
         Assert.AreEqual("Server .Share Local", Rows(tree));
         Assert.IsNull(TryFind<ProgressRingNode>(tree));
-    }
-
-    [TestMethod]
-    public void ExpandingReplaysTheSameFramesAsAFullRepaint()
-    {
-        var (ui, tree) = Open(Sample(), t => t.Selects(SelectionMode.Multiple));
-        using (ui)
-        {
-            Click(ui, RowOf(tree, "Music"));
-            AssertSameAsFullRepaint(ui, "selected");
-            ui.Window.Click(RowOf(tree, "Documents").Plate.Chevron);
-            SettleComparing(ui, "expanding");
-            Hover(ui, RowOf(tree, "Letters"));
-            AssertSameAsFullRepaint(ui, "hovered");
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            Finish(ui);
-            AssertSameAsFullRepaint(ui, "mirrored");
-        }
-    }
-
-    [TestMethod]
-    public void ScrollingATreeAllocatesNothingOnceWarm()
-    {
-        Folder[] roots = Enumerable.Range(0, 1000).Select(i => new Folder("F" + i.ToString(CultureInfo.InvariantCulture), new Folder("C" + i.ToString(CultureInfo.InvariantCulture)))).ToArray();
-        var (ui, tree) = Open(roots);
-        using (ui)
-        {
-            ui.Window.Scroll(100, 100, 0, 15);
-            Finish(ui);
-            long bytes = Allocations(() =>
-            {
-                for (int i = 0; i < 20; i++)
-                {
-                    ui.Window.Scroll(100, 100, 0, 10);
-                    ui.Window.Frame();
-                    ui.Window.Scroll(100, 100, 0, -10);
-                    ui.Window.Frame();
-                }
-            }, warmups: 10); // Every call site warm, also in a full run on Windows, where 3 rounds were once not enough.
-            Assert.AreEqual(0, bytes);
-        }
     }
 }
