@@ -135,16 +135,20 @@ Implemented by a node that takes typed text, such as a text field. While such a 
 **Properties**
 
 - `Rect CaretBounds { get; }`: The caret, or the first line of the selection, in the node's own logical coordinates.
+- `TextInputContent Content { get; }`: The node's text as the input method may see it (see `Platform.TextInputContent`): read with `ITextInputTarget.CaretBounds` and passed on to the platform when it changes. The default is not available: the input method sees only its composition, and the platform turns off suggestions, autocorrection and automatic capitals.
 - `TextInputPurpose Purpose { get; }`: What kind of text the node takes.
 
 **Methods**
 
 - `bool OnTextCommand(TextCommand command, bool extendSelection)`: The system turned a key press or a menu action into an editing command (macOS: `doCommandBySelector:`, the `copy:` family). The default performs nothing.
+- `string ReadText(int start, int length)`: The characters of a range of the text, clamped to it, for the input method. The default gives none.
 - `void OnCompositionEnd()`: The composition ended. Remove the provisional text; if the input method accepted it, the accepted text has just arrived through `ITextInputTarget.OnTextInput`.
 - `void OnCompositionStart()`: An input method started a composition at the caret.
 - `void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength)`: The composition changed. Show it in place of the previous one, marked as provisional.
 - `void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses)`: The composition changed, with the clauses the input method marks (see `Platform.CompositionClause`). The default ignores the clauses.
 - `void OnTextInput(ReadOnlySpan<char> text)`: Text was entered. Insert it at the caret, replacing the selection and any composition.
+- `void ReplaceText(int start, int length, ReadOnlySpan<char> text)`: The input method replaces a range of the text (see `IWindowEvents.OnTextReplace`). The default does nothing.
+- `void SelectText(int anchor, int caret)`: The input method moves the selection. The default does nothing.
 
 
 ## KeyChord
