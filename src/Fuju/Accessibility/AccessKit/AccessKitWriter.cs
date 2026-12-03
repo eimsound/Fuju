@@ -37,13 +37,13 @@ internal static unsafe class AccessKitWriter
         }
 
         foreach (SemanticRecord record in update)
-            TreeUpdatePushNode(result, record.Id, WriteNode(record, tree.CoordinateScale));
+            TreeUpdatePushNode(result, record.Id, WriteNode(record, tree.CoordinateScale, tree.DescribesFocusAction));
         records.Clear();
         return result;
     }
 
     /// <summary>Makes the AccessKit node of one element.</summary>
-    private static nint WriteNode(SemanticRecord record, float coordinateScale)
+    private static nint WriteNode(SemanticRecord record, float coordinateScale, bool describesFocusAction)
     {
         SemanticProperties p = record.Properties;
         nint node = NodeNew(Role(record.Kind == SemanticRecordKind.TextRun ? SemanticRole.TextRun : p.Role));
@@ -148,6 +148,8 @@ internal static unsafe class AccessKitWriter
         }
 
         SemanticActions actions = p.Actions;
+        if (!describesFocusAction)
+            actions &= ~SemanticActions.Focus;
         for (int bit = 0; actions != 0; bit++, actions = (SemanticActions)((uint)actions >> 1))
         {
             if (((uint)actions & 1) != 0)

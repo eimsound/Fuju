@@ -75,6 +75,27 @@ public sealed unsafe class AccessKitTests
     }
 
     [TestMethod]
+    public void WithoutTheFocusActionNoElementCarriesItAndEveryOtherActionStays()
+    {
+        SemanticTree tree = Open(() => ScrollView(Column(Button("+", () => { }), Button("-", () => { }))).Height(100), out Harness h);
+        using (h)
+        {
+            nint update = AccessKitWriter.Write(tree, full: true);
+            string text = Debug(update);
+            AccessKitNative.TreeUpdateFree(update);
+            StringAssert.Contains(text, "Focus", "a focusable button carries the focus action by default: " + text);
+
+            tree.DescribesFocusAction = false; // As the iOS platform sets it.
+            update = AccessKitWriter.Write(tree, full: true);
+            text = Debug(update);
+            AccessKitNative.TreeUpdateFree(update);
+            Assert.IsFalse(text.Replace("focus: ", "", StringComparison.Ordinal).Contains("Focus", StringComparison.Ordinal), text);
+            StringAssert.Contains(text, "Click");
+            StringAssert.Contains(text, "ScrollDown");
+        }
+    }
+
+    [TestMethod]
     public void AnActionRequestIsReadAndCarriedOutOnTheUIThread()
     {
         var count = new Signal<int>(0);

@@ -45,6 +45,14 @@ public abstract unsafe class AccessibilityTree
     /// <summary>What the platform's coordinates are per logical pixel; see the remarks. Setting it sends the change.</summary>
     public abstract float CoordinateScale { get; set; }
 
+    /// <summary>
+    /// Whether an element that takes the keyboard focus carries AccessKit's focus action: <see langword="true"/>, the
+    /// default. A platform whose adapter never performs that action and takes it as making an element a leaf whose
+    /// content is not exposed (AccessKit's iOS adapter, which would hide a focusable scroll viewer's or list's content
+    /// from VoiceOver) sets it to <see langword="false"/> when it connects, before the tree is first sent.
+    /// </summary>
+    public bool DescribesFocusAction { get; set; } = true;
+
     /// <summary>Builds the tree now, on the UI thread, if it is not active yet.</summary>
     public abstract void Activate();
 
