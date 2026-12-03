@@ -224,6 +224,39 @@ public sealed class TextTouchTests
     }
 
     [TestMethod]
+    public void AFingerThatGoesOnAfterALongPressExtendsTheSelectionByWordsWithoutScrolling()
+    {
+        TextEditorNode field = null!;
+        TextNode text = null!;
+        ScrollViewNode scroll = null!;
+        using Harness ui = Harness.Open(
+            () => scroll = ScrollView(Column(field = TextField("hello brave world").Width(260), Stack().Height(60), Column(text = Text("alpha beta gamma")).SelectionArea(), Stack().Height(600))).Height(200),
+            width: 300, height: 300);
+
+        void LongPressAndDrag(Point from, Point to)
+        {
+            Touch(ui.Window, PointerEventKind.Down, from);
+            ui.Window.Wait(TimeSpan.FromMilliseconds(600));
+            ui.Pump();
+            Touch(ui.Window, PointerEventKind.Move, new Point(from.X + 10, from.Y + 2));
+            Touch(ui.Window, PointerEventKind.Move, to);
+            Touch(ui.Window, PointerEventKind.Up, to);
+            ui.Settle();
+        }
+
+        Rect box = field.BoundsInWindow;
+        float left = box.X + field.ResolvedPadding.Left, middle = box.Y + (box.Height / 2);
+        LongPressAndDrag(new Point(left + (8 * 7), middle), new Point(left + (15 * 7), middle + 3));
+        Assert.AreEqual((6, 17), field.Selection, "from \"brave\" to the end of \"world\", whole words");
+        Assert.AreEqual(0, scroll.ScrollOffset.Y, "the finger selected, it did not scroll");
+
+        Point beta = new(text.BoundsInWindow.X + (8 * 7), UITest.CenterOf(text).Y);
+        LongPressAndDrag(beta, new Point(text.BoundsInWindow.X + (13 * 7), beta.Y));
+        Assert.AreEqual("beta gamma", SelectionArea.Of(text)!.GetText());
+        Assert.AreEqual(0, scroll.ScrollOffset.Y);
+    }
+
+    [TestMethod]
     public void TheKeyboardThatComesUpForATappedBoxLeavesTheBoxInSight()
     {
         TextEditorNode field = null!;

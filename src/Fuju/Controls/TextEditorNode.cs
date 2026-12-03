@@ -1168,18 +1168,21 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             _editor.Select(_dragAnchorStart, Math.Max(end, _dragAnchorEnd));
     }
 
+    bool IPointerTracker.PreventsTouchScroll => _fingerDrags;
+
     bool IPointerTracker.PointerReleased(Point position)
     {
         if (_touchPress && !_dragging)
             TapAt(position);
-        _touchPress = false;
+        bool fingerDragged = _fingerDrags;
+        _touchPress = _fingerDrags = false;
         _dragging = false;
-        return false; // A selection drag still lets the release click, as before.
+        return fingerDragged; // A mouse's selection drag still lets the release click, as before; a finger's long press clicks nothing.
     }
 
     void IPointerTracker.PointerCancelled()
     {
-        _touchPress = false;
+        _touchPress = _fingerDrags = false;
         _dragging = false;
     }
 

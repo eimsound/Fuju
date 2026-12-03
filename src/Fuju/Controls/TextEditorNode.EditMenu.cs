@@ -12,6 +12,7 @@ public sealed partial class TextEditorNode
     private TextEditBar? _editBar;
     private bool _touchPress;
     private bool _focusedAtPress;
+    private bool _fingerDrags; // A long press goes on as a drag that selects (and no scroll).
 
     /// <summary>The edit bar, once a finger has opened it; for tests.</summary>
     internal TextEditBar? EditBar => _editBar;
@@ -51,6 +52,17 @@ public sealed partial class TextEditorNode
                 ShowHandles();
                 OpenEditBar();
                 e.Handled = true;
+                if (_touchPress && _editor.HasSelection)
+                {
+                    // The finger goes on: dragging it extends the selection by words, as on a phone.
+                    _touchPress = false;
+                    _dragging = _fingerDrags = true;
+                    _granularity = 2;
+                    _dragAnchorStart = _editor.SelectionStart;
+                    _dragAnchorEnd = _editor.SelectionEnd;
+                    e.KeepsPress = true;
+                }
+
                 return;
             }
 

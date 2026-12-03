@@ -49,12 +49,19 @@ public sealed class ContextRequestedEventArgs
     /// <summary>Set it to stop the request from reaching the ancestors.</summary>
     public bool Handled { get; set; }
 
+    /// <summary>
+    /// For a long press it handled: the finger's press goes on, so that dragging it extends the selection the long press
+    /// made, as on a phone. Otherwise a handled long press ends the press, which then clicks nothing when it lifts.
+    /// </summary>
+    internal bool KeepsPress { get; set; }
+
     internal void Reset(Node? target, ContextRequestSource source, Point? position)
     {
         Target = target;
         Source = source;
         Position = position;
         Handled = false;
+        KeepsPress = false;
     }
 }
 
@@ -158,8 +165,12 @@ internal sealed class ContextRequests : ContextRouting
     public override void CancelHold(WindowHost host) => HostState.Find(host)?.CancelHold();
 
     /// <summary>Sends a request from a node up to the root; returns whether a handler took it.</summary>
-    internal static bool Raise(WindowHost host, Node? target, ContextRequestSource source, Point? position)
+    internal static bool Raise(WindowHost host, Node? target, ContextRequestSource source, Point? position) =>
+        Raise(host, target, source, position, out _);
+
+    internal static bool Raise(WindowHost host, Node? target, ContextRequestSource source, Point? position, out bool keepsPress)
     {
+        keepsPress = false;
         if (target is null)
             return false;
 
@@ -189,7 +200,10 @@ internal sealed class ContextRequests : ContextRouting
 
                     Handlers.Invoke(node, handler, args);
                     if (args.Handled)
+                    {
+                        keepsPress = args.KeepsPress;
                         return true;
+                    }
                 }
 
                 if (node == topDisabled)
@@ -283,7 +297,7 @@ internal sealed class ContextRequests : ContextRouting
             Holding = false;
             Point at = _holdStart;
             Node? target = host.HitTest(at);
-            if (Raise(host, target, ContextRequestSource.Hold, at))
+            if (Raise(host, target, ContextRequestSource.Hold, at, out bool keepsPress) && !keepsPress)
                 host.CancelPress(); // The touch that asked for the menu clicks nothing when it lifts.
             return false;
         }

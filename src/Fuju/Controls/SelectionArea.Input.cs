@@ -55,8 +55,16 @@ public sealed partial class SelectionArea : IPointerTracker
         if (e.Source != ContextRequestSource.Hold || e.Position is not { } at || _node.Host is not { } host)
             return;
         SelectionArea area = Effective;
-        if (area.SelectWordAt(host, at))
-            e.Handled = true;
+        if (!area.SelectWordAt(host, at))
+            return;
+        e.Handled = true;
+        if (_pressedFor == area)
+        {
+            // The finger goes on: dragging it extends the selection by words, as on a phone.
+            area._dragging = true;
+            area._dragMoved = false;
+            e.KeepsPress = true;
+        }
     }
 
     /// <summary>Selects the word at a window position, as a finger does; false where there is no text.</summary>
@@ -67,7 +75,9 @@ public sealed partial class SelectionArea : IPointerTracker
         host.Input.FocusFromPointer(_node);
         _granularity = 2;
         (int start, int end) = GranuleAt(participant, offset);
-        SetEndpoints(at.WithOffset(start), at.WithOffset(end));
+        _dragStart = at.WithOffset(start);
+        _dragEnd = at.WithOffset(end);
+        SetEndpoints(_dragStart, _dragEnd);
         _dragging = false;
         _touchTap = false; // The finger that held lifts without clearing what it selected.
         OpenEditBar();
@@ -120,6 +130,8 @@ public sealed partial class SelectionArea : IPointerTracker
     // ---- The pointer ----
 
     bool IPointerTracker.TracksPointer => true;
+
+    bool IPointerTracker.PreventsTouchScroll => _pressedFor is { _dragging: true };
 
     void IPointerTracker.PointerPressed(Point position)
     {
