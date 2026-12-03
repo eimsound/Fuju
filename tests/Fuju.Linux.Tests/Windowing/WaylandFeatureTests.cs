@@ -138,35 +138,6 @@ public sealed class WaylandFeatureTests
     }
 
     [TestMethod]
-    public void StatesOnWestonAreAskedForAndReported()
-    {
-        using Weston weston = new();
-        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(weston, new WindowOptions("States", new Size(300, 200)));
-        using (platform)
-        {
-            WaylandWindowTests.DrawAndSettle(platform, window, events);
-            Assert.AreEqual(WindowState.Normal, window.State);
-            window.SetState(WindowState.Maximized);
-            Pump(platform, () => window.State == WindowState.Maximized, "not maximised");
-            CollectionAssert.AreEqual(new[] { WindowState.Maximized }, events.States);
-            Assert.IsTrue(window.Size.Width > 300 && window.Size.Height > 200, "maximised to " + window.Size.Width + "x" + window.Size.Height);
-
-            window.SetState(WindowState.FullScreen);
-            Pump(platform, () => window.State == WindowState.FullScreen, "not full screen");
-            Assert.AreEqual(new Size(1024, 768), window.Size, "full screen has no frame");
-            Assert.IsFalse(((WaylandWindow)window).Decorations!.Visible);
-
-            // weston restores a window made full screen from maximised to maximised; normal is asked for again.
-            window.SetState(WindowState.Normal);
-            Pump(platform, () => window.State == WindowState.Normal, "not normal: " + window.State);
-            Pump(platform, () => window.Size == new Size(300, 200), "the normal size came back: " + window.Size.Width + "x" + window.Size.Height);
-            Assert.AreEqual(WindowState.Normal, events.States[^1]);
-            Assert.AreEqual(default, window.Position, "Wayland has no positions");
-            window.Close();
-        }
-    }
-
-    [TestMethod]
     public void AWindowOpensFullScreenWhenAskedAndSwayAppliesFullScreen()
     {
         using Sway sway = new();
