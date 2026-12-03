@@ -23,6 +23,7 @@
     <!-- AccessKit's Windows adapter, in Fuju's native library (Fuju.Native.targets links it); only with accessibility. -->
     <DirectPInvoke Include="fuju_native" />
     <DirectPInvoke Include="shell32" />
+    <DirectPInvoke Include="shlwapi" />
     <DirectPInvoke Include="combase" />
     <DirectPInvoke Include="coremessaging" />
 
@@ -37,6 +38,7 @@
     <NativeLibrary Include="d2d1.lib" />
     <NativeLibrary Include="dcomp.lib" />
     <NativeLibrary Include="shell32.lib" />
+    <NativeLibrary Include="shlwapi.lib" />
     <NativeLibrary Include="runtimeobject.lib" />
     <NativeLibrary Include="CoreMessaging.lib" />
   </ItemGroup>

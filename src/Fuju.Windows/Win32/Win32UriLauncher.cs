@@ -28,6 +28,9 @@ internal static unsafe class Win32UriLauncher
     /// <returns>A task that is already complete.</returns>
     internal static Task<bool> Open(Uri uri, nint owner)
     {
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase) && !HasProtocolHandler(uri.Scheme))
+            return s_refused;
+
         fixed (char* verb = "open")
         fixed (char* file = uri.AbsoluteUri)
         {
@@ -42,5 +45,25 @@ internal static unsafe class Win32UriLauncher
             };
             return Shell32.ShellExecuteExW(&info) != 0 ? s_opened : s_refused;
         }
+    }
+
+    internal static bool HasProtocolHandler(string scheme)
+    {
+        if (string.IsNullOrEmpty(scheme))
+            return false;
+        const uint flags = Shell32.ASSOCF_INIT_IGNOREUNKNOWN | Shell32.ASSOCF_IS_PROTOCOL;
+        fixed (char* assoc = scheme)
+        {
+            return QueryAssociation(flags, Shell32.ASSOCSTR_COMMAND, assoc)
+                || QueryAssociation(flags, Shell32.ASSOCSTR_DELEGATEEXECUTE, assoc)
+                || QueryAssociation(flags, Shell32.ASSOCSTR_APPID, assoc);
+        }
+    }
+
+    private static bool QueryAssociation(uint flags, uint str, char* assoc)
+    {
+        uint length = 0;
+        int hr = Shell32.AssocQueryStringW(flags, str, assoc, null, null, &length);
+        return hr >= 0 && length > 1;
     }
 }

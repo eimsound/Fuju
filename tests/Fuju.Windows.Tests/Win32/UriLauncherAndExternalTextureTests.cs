@@ -19,16 +19,21 @@ public sealed unsafe class UriLauncherAndExternalTextureTests
     public void PlatformSupportsOpeningUrisAndUnregisteredSchemeReturnsFalseWithoutThrowing()
     {
         bool canOpen = false;
-        bool opened = true;
+        bool openedSlashes = true;
+        bool openedOpaque = true;
         UiThread.Run(() =>
         {
             using WindowsPlatform platform = new();
             canOpen = platform.CanOpenUris;
-            opened = platform.OpenUriAsync(new Uri("fuju-unregistered-test-scheme://invalid"), owner: null).GetAwaiter().GetResult();
+            openedSlashes = platform.OpenUriAsync(new Uri("fuju-unregistered-test-scheme://invalid"), owner: null).GetAwaiter().GetResult();
+            openedOpaque = platform.OpenUriAsync(new Uri("fuju-unregistered-test-scheme:nothing"), owner: null).GetAwaiter().GetResult();
         });
 
         Assert.IsTrue(canOpen);
-        Assert.IsFalse(opened);
+        Assert.IsTrue(Win32UriLauncher.HasProtocolHandler("https"));
+        Assert.IsFalse(Win32UriLauncher.HasProtocolHandler("fuju-unregistered-test-scheme"));
+        Assert.IsFalse(openedSlashes);
+        Assert.IsFalse(openedOpaque);
     }
 
     [TestMethod]
