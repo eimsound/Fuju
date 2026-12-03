@@ -17,6 +17,8 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
     private const float LargestBelowOne = 0.99999994f;
 
     private readonly IFontCatalog? _catalog;
+    private readonly IFallbackGlyphSource? _fallbackGlyphs;
+    private readonly Dictionary<FallbackFont, int> _fallbackFaces = [];
     private readonly List<FontEntry> _fonts = [];
     private readonly Dictionary<FontDescriptor, int> _byDescriptor = [];
     private readonly Dictionary<EntryKey, int> _byKey = [];
@@ -40,9 +42,16 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
     private bool _disposed;
 
     /// <summary>Creates a text system over <paramref name="catalog"/>.</summary>
-    public HarfRustTextSystem(IFontCatalog? catalog, string? unavailableReason)
+    /// <param name="catalog">The faces it can open.</param>
+    /// <param name="unavailableReason">Why the system's fonts are not available, or null when they are.</param>
+    /// <param name="fallbackGlyphs">
+    /// The platform's own text drawing, for the characters no face covers; null where there is none, and those characters
+    /// show the requested face's missing-glyph box.
+    /// </param>
+    public HarfRustTextSystem(IFontCatalog? catalog, string? unavailableReason, IFallbackGlyphSource? fallbackGlyphs = null)
     {
         _catalog = catalog;
+        _fallbackGlyphs = fallbackGlyphs;
         UnavailableReason = unavailableReason;
         _sink = new OutlineSink(_rasterizer);
         _drawFuncs = OutlineSink.CreateDrawFuncs();
@@ -127,6 +136,8 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         ValidatePositive(size, nameof(size));
         FontEntry entry = Entry(font);
         FontFace? face = entry.Face;
+        if (entry.Fallback is { } fallback)
+            return _fallbackGlyphs!.Metrics(fallback.Font, size);
         if (face is null)
             return new FontMetrics(size * 0.8f, size * 0.2f, 0, size / 10, Math.Max(size / 14, 0.5f), size / 4, Math.Max(size / 14, 0.5f));
         float k = size / face.UnitsPerEm;
@@ -175,6 +186,8 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         ValidatePositive(scale, nameof(scale));
         FontEntry entry = Entry(font);
         FontFace? face = entry.Face;
+        if (entry.Fallback is { } fallback)
+            return glyph < fallback.Glyphs.Count ? _fallbackGlyphs!.Rasterize(fallback.Glyphs[glyph], size, scale, subpixelX) : Empty;
         if (face is null || glyph >= face.GlyphCount)
             return Empty;
         if (face.HasColourGlyphs && face.IsDrawnInColour(glyph))
@@ -208,6 +221,8 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         ValidatePositive(size, nameof(size));
         ValidatePositive(scale, nameof(scale));
         FontEntry entry = Entry(font);
+        if (entry.Fallback is { } fallback)
+            return glyph < fallback.Glyphs.Count ? _fallbackGlyphs!.RasterizeColor(fallback.Glyphs[glyph], size, scale, subpixelX) : default;
         if (entry.Face is not { } face || glyph >= face.GlyphCount || !face.IsDrawnInColour(glyph))
             return default;
         subpixelX = float.IsNaN(subpixelX) ? 0 : Math.Clamp(subpixelX, 0, LargestBelowOne);
@@ -419,10 +434,13 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
             int e = s + scriptRun.Length;
             byte language = scriptRun.Script == UnicodeScript.Han && _runHan != Languages.None ? _runHan : Languages.For(scriptRun.Script, text);
             uint script = Scripts.ToHarfRust(scriptRun.Script);
+            bool words = JoinsAcrossClusters(scriptRun.Script);
             for (int i = s; i < e;)
             {
                 int clusterEnd = Clusters.Next(text, i, e);
-                int font = primary.Face is null ? primaryId : Pick(text, i, clusterEnd, primary, primaryId, language);
+                int font = primary.Face is null
+                    ? _fallbackGlyphs is null ? primaryId : FallbackFaceFor(primary, language)
+                    : Pick(text, i, clusterEnd, primary, primaryId, language);
                 if (count > 0)
                 {
                     ref Piece last = ref _pieces[count - 1];
@@ -436,7 +454,7 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
 
                 if (count == _pieces.Length)
                     Array.Resize(ref _pieces, count * 2);
-                _pieces[count++] = new Piece { Start = i, Length = clusterEnd - i, Font = font, Script = script, Language = language };
+                _pieces[count++] = new Piece { Start = i, Length = clusterEnd - i, Font = font, Script = script, Language = language, Words = words };
                 i = clusterEnd;
             }
         }
@@ -463,7 +481,7 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
 
         int chosen = FindFallback(text, start, end, first, primary, language, emoji);
         if (chosen < 0)
-            chosen = primaryId;
+            chosen = _fallbackGlyphs is null ? primaryId : FallbackFaceFor(primary, language);
         _fallbackByCodePoint[cacheKey] = chosen;
         return chosen;
     }
@@ -501,6 +519,31 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         return emoji && Covers(primary.Face!, text, start, end) ? IdOf(primary) : -1;
     }
 
+    // The platform's face for what no face covers, one per requested family, weight, slant and language.
+    private int FallbackFaceFor(FontEntry primary, byte language)
+    {
+        string? tag = language is Languages.None or Languages.Emoji ? null : Languages.Tag(language);
+        var font = new FallbackFont(primary.Family, (int)primary.Weight, primary.Italic, tag);
+        return _fallbackFaces.TryGetValue(font, out int id) && _fonts[id].Fallback!.Glyphs.Count < ushort.MaxValue ? id : NewFallbackFace(font);
+    }
+
+    // A face holds 65,535 glyphs; past that the same font continues in a new one.
+    private int NewFallbackFace(FallbackFont font)
+    {
+        int id = _fonts.Count;
+        _fonts.Add(new FontEntry { Id = id, Family = font.Family, Weight = font.Weight, Italic = font.Italic, Fallback = new FallbackFace(font) });
+        _fallbackFaces[font] = id;
+        return id;
+    }
+
+    // Scripts whose letters change shape with their neighbours across grapheme clusters (joining, conjuncts, reordered
+    // vowels): the platform draws them a word at a time, so that it shapes them, rather than a cluster at a time.
+    private static bool JoinsAcrossClusters(UnicodeScript script) => script is UnicodeScript.Arabic or UnicodeScript.Syriac
+        or UnicodeScript.Mongolian or UnicodeScript.Nko or UnicodeScript.Mandaic or UnicodeScript.Adlam or UnicodeScript.HanifiRohingya
+        or UnicodeScript.Devanagari or UnicodeScript.Bengali or UnicodeScript.Gurmukhi or UnicodeScript.Gujarati or UnicodeScript.Oriya
+        or UnicodeScript.Tamil or UnicodeScript.Telugu or UnicodeScript.Kannada or UnicodeScript.Malayalam or UnicodeScript.Sinhala
+        or UnicodeScript.Myanmar or UnicodeScript.Khmer or UnicodeScript.Tibetan or UnicodeScript.Javanese or UnicodeScript.Balinese;
+
     private static bool Covers(FontFace face, ReadOnlySpan<char> text, int start, int end)
     {
         for (int i = start; i < end;)
@@ -530,6 +573,8 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
     {
         FontEntry entry = _fonts[piece.Font];
         FontFace? face = entry.Face;
+        if (entry.Fallback is not null)
+            return ShapeFallback(text, piece, rtl, size, pen, output);
         if (face is null)
         {
             for (int i = piece.Start; i < piece.Start + piece.Length; i++)
@@ -586,8 +631,81 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         return pen;
     }
 
+    // A glyph per grapheme cluster, or per word where the script joins across clusters (a space is a glyph of its own),
+    // each measured by the platform; in visual order, so the last cluster first in a right-to-left piece.
+    private float ShapeFallback(ReadOnlySpan<char> text, in Piece piece, bool rtl, float size, float pen, GlyphBuffer output)
+    {
+        int end = piece.Start + piece.Length;
+        int count = 0;
+        Span<int> starts = piece.Length <= 256 ? stackalloc int[piece.Length + 1] : new int[piece.Length + 1];
+        for (int i = piece.Start; i < end;)
+        {
+            starts[count++] = i;
+            int next = Clusters.Next(text, i, end);
+            if (piece.Words && !char.IsWhiteSpace(text[i]))
+            {
+                while (next < end && !char.IsWhiteSpace(text[next]))
+                    next = Clusters.Next(text, next, end);
+            }
+
+            i = next;
+        }
+
+        starts[count] = end;
+        for (int n = 0; n < count; n++)
+        {
+            int k = rtl ? count - 1 - n : n;
+            int start = starts[k];
+            (int font, ushort glyph) = FallbackGlyphFor(piece.Font, text[start..starts[k + 1]], rtl);
+            output.Add(new ShapedGlyph { Font = new FontId(font), Glyph = glyph, X = pen, Y = 0, Cluster = start });
+            pen += _fonts[font].Fallback!.Advance(_fallbackGlyphs!, glyph, size);
+        }
+
+        return pen;
+    }
+
+    private (int Font, ushort Glyph) FallbackGlyphFor(int font, ReadOnlySpan<char> text, bool rtl)
+    {
+        FallbackFace face = _fonts[font].Fallback!;
+        var key = new FallbackGlyph(face.Font, text.ToString(), rtl);
+        if (face.Index.TryGetValue(key, out ushort glyph))
+            return (font, glyph);
+        if (face.Glyphs.Count == ushort.MaxValue)
+        {
+            font = _fallbackFaces[face.Font] is int latest && _fonts[latest].Fallback!.Glyphs.Count < ushort.MaxValue ? latest : NewFallbackFace(face.Font);
+            return FallbackGlyphFor(font, text, rtl);
+        }
+
+        glyph = (ushort)face.Glyphs.Count;
+        face.Glyphs.Add(key);
+        face.Index[key] = glyph;
+        return (font, glyph);
+    }
+
+    // A face of the platform's own text drawing: its glyphs are the pieces of text it has been asked for so far.
+    private sealed class FallbackFace(FallbackFont font)
+    {
+        private readonly Dictionary<(ushort Glyph, float Size), float> _advances = [];
+
+        public FallbackFont Font { get; } = font;
+        public List<FallbackGlyph> Glyphs { get; } = [];
+        public Dictionary<FallbackGlyph, ushort> Index { get; } = [];
+
+        public float Advance(IFallbackGlyphSource source, ushort glyph, float size)
+        {
+            if (!_advances.TryGetValue((glyph, size), out float advance))
+            {
+                advance = source.Advance(Glyphs[glyph], size);
+                _advances[(glyph, size)] = advance;
+            }
+
+            return advance;
+        }
+    }
+
     private sealed class FontEntry
     {
+        public FallbackFace? Fallback;
         public int Id;
         public FontFace? Face;
         public nint Font;
@@ -640,6 +758,7 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         public int Font;
         public uint Script;
         public byte Language;
+        public bool Words;
     }
 
     private sealed class OutlineSink

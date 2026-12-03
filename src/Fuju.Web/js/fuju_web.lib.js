@@ -262,6 +262,36 @@ addToLibrary({
       }
     },
 
+    // The 2D context that measures and draws text in the browser's fonts, set to a font. The canvas is in the page,
+    // hidden, so that its lang attribute chooses regional forms (which Han glyphs) where the context has no lang.
+    textCanvas: null,
+    textFont: null,
+    textContext(family, language, weight, italic, rtl, size) {
+      if (!FujuWeb.textCanvas) {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 64;
+        canvas.setAttribute('aria-hidden', 'true');
+        canvas.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none;';
+        document.body.appendChild(canvas);
+        FujuWeb.textCanvas = canvas.getContext('2d', { willReadFrequently: true });
+      }
+      const ctx = FujuWeb.textCanvas;
+      const lang = language || navigator.language || '';
+      const font = (italic ? 'italic ' : '') + weight + ' ' + size + 'px ' + (family ? JSON.stringify(family) + ', ' : '') + 'sans-serif';
+      const key = font + '|' + lang + '|' + rtl;
+      if (FujuWeb.textFont !== key) {
+        FujuWeb.textFont = key;
+        if (ctx.canvas.lang !== lang) ctx.canvas.lang = lang;
+        if ('lang' in ctx) ctx.lang = lang;
+        ctx.font = font;
+        ctx.direction = rtl ? 'rtl' : 'ltr';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#000';
+      }
+      return ctx;
+    },
+
     text(pointer, length) {
       return length > 0 ? UTF16ToString(pointer, length * 2) : '';
     },
@@ -1500,6 +1530,35 @@ addToLibrary({
   fuju_web_image_decode: (request, dataPtr, length, desiredWidth, desiredHeight) => {
     const copy = HEAPU8.slice(dataPtr, dataPtr + length);
     FujuWeb.decodeImage(request, copy, true, desiredWidth, desiredHeight).catch((e) => FujuWeb.imageError(request, e && e.message ? e.message : e));
+  },
+
+  // Text no font of the application covers, in the browser's own fonts (Shared/Typography/IFallbackGlyphSource.cs).
+  // Measures text at a size in CSS pixels into out: the advance, the font's ascent and descent, and how far the ink
+  // reaches left of the origin, right of it, above the baseline and below it.
+  fuju_web_text_measure__deps: ['$FujuWeb'],
+  fuju_web_text_measure: (text, length, family, familyLength, language, languageLength, weight, italic, rtl, size, out) => {
+    const ctx = FujuWeb.textContext(FujuWeb.text(family, familyLength), FujuWeb.text(language, languageLength), weight, italic, rtl, size);
+    const m = ctx.measureText(FujuWeb.text(text, length));
+    const ascent = m.fontBoundingBoxAscent, descent = m.fontBoundingBoxDescent;
+    HEAPF64.set([m.width, ascent >= 0 ? ascent : size * 0.8, descent >= 0 ? descent : size * 0.2,
+      m.actualBoundingBoxLeft, m.actualBoundingBoxRight, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent], out >> 3);
+  },
+
+  // Draws text in black with its origin at (x, y) of a width by height canvas and copies the pixels, unpremultiplied
+  // RGBA, to pixels.
+  fuju_web_text_draw__deps: ['$FujuWeb'],
+  fuju_web_text_draw: (text, length, family, familyLength, language, languageLength, weight, italic, rtl, size, x, y, width, height, pixels) => {
+    const ctx = FujuWeb.textContext(FujuWeb.text(family, familyLength), FujuWeb.text(language, languageLength), weight, italic, rtl, size);
+    const canvas = ctx.canvas;
+    if (canvas.width < width || canvas.height < height) {
+      canvas.width = Math.max(canvas.width, width);
+      canvas.height = Math.max(canvas.height, height);
+      FujuWeb.textFont = null; // resizing resets the context's state
+      FujuWeb.textContext(FujuWeb.text(family, familyLength), FujuWeb.text(language, languageLength), weight, italic, rtl, size);
+    }
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillText(FujuWeb.text(text, length), x, y);
+    HEAPU8.set(ctx.getImageData(0, 0, width, height).data, pixels);
   },
 
   fuju_web_log__deps: ['$FujuWeb'],

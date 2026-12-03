@@ -6,7 +6,8 @@ namespace Fuju.Web.Typography;
 
 /// <summary>
 /// The browser text system: shapes text with HarfRust using in-memory fonts loaded via
-/// <see cref="ITextSystem.AddFont"/> and rasterises glyph outlines and colour glyphs in C#.
+/// <see cref="ITextSystem.AddFont"/> and rasterises glyph outlines and colour glyphs in C#; text none of those fonts
+/// covers is measured and drawn by the browser in the user's own fonts (<see cref="BrowserFallbackGlyphs"/>).
 /// </summary>
 public sealed class WebTextSystem : ITextSystem, IDisposable
 {
@@ -15,7 +16,7 @@ public sealed class WebTextSystem : ITextSystem, IDisposable
     /// <summary>Creates a browser text system backed by an in-memory <see cref="WebFontCatalog"/>.</summary>
     public WebTextSystem()
     {
-        _inner = new HarfRustTextSystem(new WebFontCatalog(), unavailableReason: null);
+        _inner = new HarfRustTextSystem(new WebFontCatalog(), unavailableReason: null, new BrowserFallbackGlyphs());
     }
 
     /// <summary>Overrides the default interface font family if a matching font has been loaded.</summary>

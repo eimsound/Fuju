@@ -386,8 +386,11 @@ mobile cannot meet:
   effect; `AppWindow.NativeHandle` carries the browser host window id.
 - **Files, fonts and images.** There is no local file system or OS font enumeration: `WebTextSystem` and
   `WebFontCatalog` load `./fuju-fonts.json` plus a bundled default font and feed font bytes into both HarfRust and
-  `SvgFontFamilies.AddFontData`, while `WebImageDecoder` uses a synchronous C# PNG fast-path and asynchronous browser
-  `ImageDecoder` / `createImageBitmap` decoding (`IImageDecoder.IsAsynchronous`). `FileItem.Path` is nullable for this
+  `SvgFontFamilies.AddFontData`; characters none of those fonts covers become glyphs of a fallback face that
+  `BrowserFallbackGlyphs` measures and draws with a 2D canvas in the browser's fonts (the shared
+  `HarfRustTextSystem` makes one glyph per grapheme cluster, or per word in a joining script, and asks its
+  `IFallbackGlyphSource` for advances, metrics and bitmaps). `WebImageDecoder` uses a synchronous C# PNG fast-path
+  and asynchronous browser `ImageDecoder` / `createImageBitmap` decoding (`IImageDecoder.IsAsynchronous`). `FileItem.Path` is nullable for this
   reason, and file pickers avoid posting before user-activated browser calls.
 - **Settings and safe areas.** `WebPlatform` persists settings per declared application identifier in `localStorage`
   via `IPlatformSettingsStore` and tracks browser viewport insets via `visualViewport`.

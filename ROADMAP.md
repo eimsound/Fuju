@@ -36,8 +36,6 @@ builds a native engine.
 
 - A run on physical phones and tablets, with their on-screen keyboards. Chrome and Safari on macOS and Safari in the
   iOS Simulator are checked; Firefox is not.
-- Text in a script the bundled fonts do not cover (Chinese, Japanese and Korean with the default font) shows as empty
-  boxes: the browser's own fonts are not used as a fallback.
 - A first-class asynchronous run entry point on `App`/`IPlatform` if core initialisation beyond `App.Start`/`AppSession`
   requires awaiting before any window is created.
 

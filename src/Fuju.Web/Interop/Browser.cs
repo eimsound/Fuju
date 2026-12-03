@@ -92,6 +92,23 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_popup_destroy(int id);
 
+    /// <summary>
+    /// Measures text in the browser's fonts at <paramref name="size"/> CSS pixels; <paramref name="metrics"/> receives the
+    /// advance, the font's ascent and descent, and how far the ink reaches left of the origin, right of it, above the
+    /// baseline and below it.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_text_measure(char* text, int length, char* family, int familyLength, char* language, int languageLength,
+        int weight, int italic, int rightToLeft, double size, double* metrics);
+
+    /// <summary>
+    /// Draws text in black in the browser's fonts, its origin at (<paramref name="x"/>, <paramref name="y"/>) of a
+    /// <paramref name="width"/> by <paramref name="height"/> image, into <paramref name="pixels"/> as unpremultiplied RGBA.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_text_draw(char* text, int length, char* family, int familyLength, char* language, int languageLength,
+        int weight, int italic, int rightToLeft, double size, double x, double y, int width, int height, byte* pixels);
+
     /// <summary>Reads a setting from <c>localStorage</c> into scratch; returns char length or <c>-1</c>.</summary>
     [DllImport(Libraries.Browser)]
     public static extern int fuju_web_storage_get(char* key, int keyLength);
