@@ -405,6 +405,100 @@ public sealed unsafe class InputTests
         Assert.AreEqual((uint)((int)MathF.Ceiling(36 * scale) - (int)MathF.Floor(20 * scale)), position.LineHeight);
     }
 
+    [TestMethod]
+    public void TheInputMethodReadsTheTextAroundTheCaretForReconversionAndPrediction()
+    {
+        const string text = "今日は漢字を書く";
+        // 1000 emoji, then x漢字: 1024 code units before 漢字 starts inside a surrogate pair.
+        string far = string.Concat(Enumerable.Repeat("😀", 1000)) + "x漢字";
+        static TextInputState At(string document, int anchor, int caret, int compositionStart = -1, int compositionLength = 0, int version = 1) =>
+            TextAt(20, 10) with { Content = new TextInputContent(document.Length, anchor, caret, compositionStart, compositionLength, version) };
+        string reconversion = "", feed = "", caretFeed = "", selectionFeed = "", bounded = "";
+        nint confirmed = 0, refusedDuringComposition = -1, stale = -1, hidden = -1, hiddenFeed = -1;
+        InputRecorder events = WithWindow((window, events, _) =>
+        {
+            events.Document = text;
+            Send(window, WM_SETFOCUS, 0, 0);
+
+            // The selection 漢字 is reconverted; the input method widens it to 漢字を and confirms.
+            window.SetTextInput(At(text, 3, 5));
+            reconversion = RequestText(window, Imm32.IMR_RECONVERTSTRING);
+            confirmed = ConfirmReconversion(window, text.Length, 3, 3);
+            selectionFeed = RequestText(window, Imm32.IMR_DOCUMENTFEED);
+
+            // During a composition (書く), the feed marks it, and reconversion is refused.
+            window.SetTextInput(At(text, 8, 8, 6, 2));
+            feed = RequestText(window, Imm32.IMR_DOCUMENTFEED);
+            refusedDuringComposition = Send(window, Imm32.WM_IME_REQUEST, Imm32.IMR_RECONVERTSTRING, 0);
+
+            window.SetTextInput(At(text, 5, 5));
+            caretFeed = RequestText(window, Imm32.IMR_DOCUMENTFEED);
+
+            // The text changed between the read and the confirmation: refused.
+            RequestText(window, Imm32.IMR_RECONVERTSTRING);
+            window.SetTextInput(At(text, 5, 5, version: 2));
+            stale = ConfirmReconversion(window, text.Length, 3, 3);
+
+            // A long text: a bounded window, without the half of a surrogate pair at its start.
+            events.Document = far;
+            window.SetTextInput(At(far, 2001, 2003));
+            bounded = RequestText(window, Imm32.IMR_RECONVERTSTRING);
+
+            // An element that keeps its text to itself is answered nothing.
+            window.SetTextInput(TextAt(20, 10));
+            hidden = Send(window, Imm32.WM_IME_REQUEST, Imm32.IMR_RECONVERTSTRING, 0);
+            hiddenFeed = Send(window, Imm32.WM_IME_REQUEST, Imm32.IMR_DOCUMENTFEED, 0);
+        }, inputMethod: new ScriptedInputMethod());
+
+        Assert.AreEqual(text + "|3+2|3+2", reconversion, "the selection is the composition and the target");
+        Assert.AreEqual((nint)1, confirmed);
+        Assert.AreEqual(text + "|3+0|3+2", selectionFeed, "no composition: an empty one at the selection, which is the target");
+        Assert.AreEqual(text + "|6+2|6+2", feed);
+        Assert.AreEqual((nint)0, refusedDuringComposition);
+        Assert.AreEqual(text + "|5+0|5+0", caretFeed);
+        Assert.AreEqual((nint)0, stale);
+        Assert.AreEqual(far[978..] + "|1023+2|1023+2", bounded);
+        Assert.AreEqual((nint)0, hidden);
+        Assert.AreEqual((nint)0, hiddenFeed);
+        CollectionAssert.AreEqual(new[] { "focus", "select 3 6" }, events.Log, "only the confirmation of the unchanged text selects");
+    }
+
+    /// <summary>
+    /// Asks for a <see cref="RECONVERTSTRING"/> as an input method does, its size first; describes the answer as
+    /// "text|composition start+length|target start+length" in UTF-16 code units of the text, or "none".
+    /// </summary>
+    private static string RequestText(Win32Window window, nint request)
+    {
+        nint size = Send(window, Imm32.WM_IME_REQUEST, request, 0);
+        if (size == 0)
+            return "none";
+        byte[] buffer = new byte[(int)size];
+        fixed (byte* bytes = buffer)
+        {
+            RECONVERTSTRING* answer = (RECONVERTSTRING*)bytes;
+            answer->Size = (uint)size;
+            Assert.AreEqual(size, Send(window, Imm32.WM_IME_REQUEST, request, (nint)answer), "the filled answer's size");
+            string text = new((char*)(bytes + answer->StrOffset), 0, (int)answer->StrLen);
+            return text + "|" + answer->CompStrOffset / 2 + "+" + answer->CompStrLen + "|" + answer->TargetStrOffset / 2 + "+" + answer->TargetStrLen;
+        }
+    }
+
+    /// <summary>Confirms a reconversion range, in UTF-16 code units of the text last given, as an input method does.</summary>
+    private static nint ConfirmReconversion(Win32Window window, int textLength, int start, int length)
+    {
+        RECONVERTSTRING range = new()
+        {
+            Size = (uint)sizeof(RECONVERTSTRING),
+            StrLen = (uint)textLength,
+            StrOffset = (uint)sizeof(RECONVERTSTRING),
+            CompStrLen = (uint)length,
+            CompStrOffset = (uint)(start * 2),
+            TargetStrLen = (uint)length,
+            TargetStrOffset = (uint)(start * 2),
+        };
+        return Send(window, Imm32.WM_IME_REQUEST, Imm32.IMR_CONFIRMRECONVERTSTRING, (nint)(&range));
+    }
+
     // ---- Scrolling ----
 
     [TestMethod]

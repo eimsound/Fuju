@@ -14,11 +14,13 @@
 //   frame
 //   preedit BEGIN END TEXT...        input method: pending preedit (UTF-8 byte offsets)
 //   commit TEXT...                   input method: pending commit string
+//   delete BEFORE AFTER              input method: pending deletion of surrounding text (UTF-8 bytes)
 //   done                             input method: zwp_input_method_v2.commit
 //   sync                             nothing but the round trip
 //
 // After each command it makes a round trip and prints "ok". Input method events are printed as they arrive, as
-// "event activate", "event deactivate", "event content_type HINT PURPOSE", "event done". Compiled and run by the tests
+// "event activate", "event deactivate", "event surrounding CURSOR ANCHOR TEXT", "event cause CAUSE",
+// "event content_type HINT PURPOSE", "event done". Compiled and run by the tests
 // (Wayland/Injector.targets); not part of any product.
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -74,9 +76,10 @@ static void im_activate(void *data, struct zwp_input_method_v2 *m) { (void)data;
 static void im_deactivate(void *data, struct zwp_input_method_v2 *m) { (void)data; (void)m; printf("event deactivate\n"); }
 static void im_surrounding(void *data, struct zwp_input_method_v2 *m, const char *text, uint32_t cursor, uint32_t anchor)
 {
-    (void)data; (void)m; (void)text; (void)cursor; (void)anchor;
+    (void)data; (void)m;
+    printf("event surrounding %u %u %s\n", cursor, anchor, text);
 }
-static void im_cause(void *data, struct zwp_input_method_v2 *m, uint32_t cause) { (void)data; (void)m; (void)cause; }
+static void im_cause(void *data, struct zwp_input_method_v2 *m, uint32_t cause) { (void)data; (void)m; printf("event cause %u\n", cause); }
 static void im_content_type(void *data, struct zwp_input_method_v2 *m, uint32_t hint, uint32_t purpose)
 {
     (void)data; (void)m;
@@ -244,6 +247,12 @@ int main(int argc, char **argv)
         else if (strcmp(command, "commit") == 0 && im)
         {
             zwp_input_method_v2_commit_string(im, rest ? rest : "");
+        }
+        else if (strcmp(command, "delete") == 0 && im)
+        {
+            uint32_t before = (uint32_t)atoi(strtok_r(NULL, " ", &rest));
+            uint32_t after = (uint32_t)atoi(strtok_r(NULL, " ", &rest));
+            zwp_input_method_v2_delete_surrounding_text(im, before, after);
         }
         else if (strcmp(command, "done") == 0 && im)
         {

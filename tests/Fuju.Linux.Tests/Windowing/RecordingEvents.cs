@@ -55,7 +55,7 @@ internal sealed class RecordingEvents : IWindowEvents
 
     public StringBuilder Text { get; } = new();
 
-    /// <summary>Everything about text in order: "text:…", "start", "update:…|start|length", "end".</summary>
+    /// <summary>Everything about text in order: "text:…", "start", "update:…|start|length", "end", "replace:start|length|text".</summary>
     public List<string> TextLog { get; } = [];
 
     public List<bool> Focus { get; } = [];
@@ -141,6 +141,24 @@ internal sealed class RecordingEvents : IWindowEvents
     }
 
     public void OnCompositionEnd() => Log("end");
+
+    /// <summary>The focused element's text, as <see cref="ReadText"/> gives it to the input method.</summary>
+    public string Document { get; set; } = "";
+
+    public string ReadText(int start, int length)
+    {
+        start = Math.Clamp(start, 0, Document.Length);
+        return Document.Substring(start, Math.Clamp(length, 0, Document.Length - start));
+    }
+
+    /// <summary>Called with each replacement after it is recorded (a test applies it and reports the new state from here, as the core does).</summary>
+    public Action<int, int, string>? Replaced { get; set; }
+
+    public void OnTextReplace(int start, int length, ReadOnlySpan<char> text)
+    {
+        Log("replace:" + start + "|" + length + "|" + text.ToString());
+        Replaced?.Invoke(start, length, text.ToString());
+    }
 
     private void Log(string entry)
     {

@@ -32,6 +32,25 @@ internal struct IMECHARPOSITION
     public RECT Document;
 }
 
+/// <summary>
+/// <c>RECONVERTSTRING</c>: the answer to <c>IMR_RECONVERTSTRING</c> and <c>IMR_DOCUMENTFEED</c>, and the range an input
+/// method confirms with <c>IMR_CONFIRMRECONVERTSTRING</c>. The string follows the structure in the same buffer,
+/// <see cref="StrOffset"/> bytes from its start; the composition and target offsets are in bytes from the string's start,
+/// the lengths in UTF-16 code units.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct RECONVERTSTRING
+{
+    public uint Size;
+    public uint Version;
+    public uint StrLen;
+    public uint StrOffset;
+    public uint CompStrLen;
+    public uint CompStrOffset;
+    public uint TargetStrLen;
+    public uint TargetStrOffset;
+}
+
 /// <summary>The IMM32 functions and constants used by this assembly (<c>imm.h</c>, <c>winuser.h</c>).</summary>
 internal static unsafe partial class Imm32
 {
@@ -58,7 +77,10 @@ internal static unsafe partial class Imm32
     internal const uint CFS_EXCLUDE = 0x0080;
     internal const uint NI_COMPOSITIONSTR = 0x0015;
     internal const uint CPS_CANCEL = 0x0004;
+    internal const nint IMR_RECONVERTSTRING = 0x0004;
+    internal const nint IMR_CONFIRMRECONVERTSTRING = 0x0005;
     internal const nint IMR_QUERYCHARPOSITION = 0x0006;
+    internal const nint IMR_DOCUMENTFEED = 0x0007;
 
     [LibraryImport(Libraries.Imm32)]
     internal static partial nint ImmGetContext(nint window);

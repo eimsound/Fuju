@@ -472,9 +472,9 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
   on.
 - **Clauses.** `OnCompositionUpdate` has an overload carrying `ReadOnlySpan<CompositionClause>`; each clause is
   underlined thin and the target clause thick, with a gap between clauses. macOS reads them from the marked text's
-  attributes (`MacWindow.Clauses.cs`), Windows from `GCS_COMPCLAUSE` and `GCS_COMPATTR` (`InputMethodContext.cs`).
-  Without clauses (Wayland's text-input-v3, IBus on X11, whose preedit attributes are not read) the underline is
-  derived from the composition's selection.
+  attributes (`MacWindow.Clauses.cs`), Windows from `GCS_COMPCLAUSE` and `GCS_COMPATTR` (`InputMethodContext.cs`),
+  IBus on X11 from where its preedit attributes begin and end (`IBusText.cs`). Without clauses (Wayland's
+  text-input-v3) the underline is derived from the composition's selection.
 - **The text around the caret** (`TextEditor.InputMethod.cs`, `TextEditorNode.InputMethod.cs`). The text box
   reports its length, selection, composition and the document's version as `ITextInputTarget.Content`, reads ranges
   for the input method and applies its replacements and selection moves: a replacement commits the composition as it
@@ -485,8 +485,9 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
   Android give it to the keyboard, whose suggestions, autocorrection and automatic capitals therefore work as in a
   system text field, per purpose (free text gets all three; a search box gets no capitals, and on Android no
   corrections; addresses and numbers none); iOS's inline predictions stay off. macOS gives it to the input method
-  through `NSTextInputClient`, so reconversion and the accent menu replace text in the box. Windows and Linux do not
-  read it yet, so reconversion is not offered there.
+  through `NSTextInputClient`, so reconversion and the accent menu replace text in the box. On Windows the input method
+  reads it for reconversion and for the context of its predictions; on Linux (Wayland and IBus) it is told it as the
+  surrounding text and deletes around the caret through it.
 
 ## Unicode algorithms
 

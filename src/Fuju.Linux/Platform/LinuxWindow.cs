@@ -1,4 +1,5 @@
 using Fuju.Graphics;
+using Fuju.Linux.InputMethods;
 using Fuju.Linux.Xkb;
 using Fuju.Platform;
 using Fuju.Wgpu;
@@ -32,7 +33,7 @@ namespace Fuju.Linux.Platform;
 /// become compositions, and otherwise the key's own text arrives through <see cref="IWindowEvents.OnTextInput"/>.
 /// </para>
 /// </remarks>
-internal abstract partial class LinuxWindow : IPlatformWindow
+internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
 {
     private bool _frameRequested;
     private bool _throttled;
@@ -668,6 +669,40 @@ internal abstract partial class LinuxWindow : IPlatformWindow
         try
         {
             Events.OnTextInput(text);
+        }
+        catch (Exception e)
+        {
+            Platform.ReportCallbackError(e);
+        }
+    }
+
+    /// <summary>Reads the focused element's text for the input method (<see cref="IWindowEvents.ReadText"/>); empty once closed.</summary>
+    public string ReadText(int start, int length)
+    {
+        if (_closed || Platform.HasPendingError || length <= 0)
+            return "";
+        try
+        {
+            return Events.ReadText(start, length);
+        }
+        catch (Exception e)
+        {
+            Platform.ReportCallbackError(e);
+            return "";
+        }
+    }
+
+    /// <summary>
+    /// The input method deletes or replaces a range of the focused element's text (<see cref="IWindowEvents.OnTextReplace"/>).
+    /// The caller has ended its composition first.
+    /// </summary>
+    internal void ReplaceText(int start, int length, ReadOnlySpan<char> text)
+    {
+        if (_closed || Platform.HasPendingError)
+            return;
+        try
+        {
+            Events.OnTextReplace(start, length, text);
         }
         catch (Exception e)
         {

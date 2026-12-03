@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Fuju.Linux.DBus;
+using Fuju.Linux.InputMethods;
 using Fuju.Linux.Interop;
 
 namespace Fuju.Linux.Tests.Windowing;
@@ -155,6 +156,22 @@ internal sealed unsafe class IBusStandIn : IDisposable
         _bus.Emit(ContextPath, "org.freedesktop.IBus.InputContext", "ForwardKeyEvent", "uuu", _client!);
     }
 
+    /// <summary>DeleteSurroundingText: <paramref name="count"/> characters from <paramref name="offset"/> characters after the caret.</summary>
+    public void DeleteSurrounding(int offset, uint count)
+    {
+        DBusWriter body = _bus!.Body();
+        body.Int32(offset);
+        body.UInt32(count);
+        _bus.Emit(ContextPath, "org.freedesktop.IBus.InputContext", "DeleteSurroundingText", "iu", _client!);
+    }
+
+    /// <summary>RequireSurroundingText: the engine asks for the text around the caret.</summary>
+    public void RequireSurrounding()
+    {
+        _bus!.Body();
+        _bus.Emit(ContextPath, "org.freedesktop.IBus.InputContext", "RequireSurroundingText", "", _client!);
+    }
+
     /// <summary>Writes an IBusText variant, with one background attribute over [start, end) characters if start is not negative.</summary>
     public static void WriteText(DBusWriter body, string text, int highlightStart, int highlightEnd)
     {
@@ -224,6 +241,13 @@ internal sealed unsafe class IBusStandIn : IDisposable
             case "SetCapabilities":
                 entry += ":" + reader.UInt32();
                 break;
+            case "SetSurroundingText":
+            {
+                IBusText surrounding = new();
+                surrounding.Read(ref reader);
+                entry += ":" + surrounding.Text.ToString() + "," + reader.UInt32() + "," + reader.UInt32();
+                break;
+            }
             case "SetCursorLocation":
                 entry += ":" + reader.Int32() + "," + reader.Int32() + "," + reader.Int32() + "," + reader.Int32();
                 break;

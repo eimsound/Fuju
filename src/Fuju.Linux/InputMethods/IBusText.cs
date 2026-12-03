@@ -6,7 +6,7 @@ namespace Fuju.Linux.InputMethods;
 
 /// <summary>
 /// Reads IBus's serialised <c>IBusText</c> (<c>src/ibustext.c</c>, <c>src/ibusserializable.c</c>,
-/// <c>src/ibusattrlist.c</c>, <c>src/ibusattribute.c</c>) into a reusable buffer.
+/// <c>src/ibusattrlist.c</c>, <c>src/ibusattribute.c</c>) into a reusable buffer, and writes a plain one.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -131,6 +131,21 @@ internal sealed class IBusText
             AddBound((int)Math.Min(stop, int.MaxValue));
         }
         return true;
+    }
+
+    /// <summary>Writes <paramref name="text"/> as a variant holding an <c>IBusText</c> without attributes, as <c>SetSurroundingText</c> takes it.</summary>
+    public static void Write(DBusWriter body, string text)
+    {
+        body.Variant("(sa{sv}sv)");
+        body.BeginStruct();
+        body.String("IBusText");
+        body.EndArray(body.BeginArray(8));
+        body.String(text);
+        body.Variant("(sa{sv}av)");
+        body.BeginStruct();
+        body.String("IBusAttrList");
+        body.EndArray(body.BeginArray(8));
+        body.EndArray(body.BeginArray(1));
     }
 
     /// <summary>

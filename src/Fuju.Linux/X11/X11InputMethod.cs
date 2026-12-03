@@ -24,12 +24,20 @@ namespace Fuju.Linux.X11;
 /// <b>One context for the display.</b> The context follows the keyboard focus: <c>FocusIn</c> when a window that has the
 /// focus takes text, <c>FocusOut</c> when it loses the focus or stops taking text. A password field
 /// (<see cref="TextInputPurpose.Password"/>) is treated as not taking text, as the contract has it: input methods are off
-/// there. The context asks for <c>IBUS_CAP_PREEDIT_TEXT | IBUS_CAP_FOCUS</c> (no surrounding text: the core has no way
-/// to provide it, so <c>DeleteSurroundingText</c> is never asked for and is ignored), sets <c>ClientCommitPreedit</c>, so
-/// that the daemon does not commit a preedit when the focus leaves or the context is reset (the contract discards it),
-/// and sets <c>ContentType</c> from the purpose. <c>SetCursorLocation</c> gets the caret in screen pixels: the window's
-/// origin on the root window (one <c>TranslateCoordinates</c> round trip after the window was configured) plus the
-/// caret bounds times the scale.
+/// there. The context asks for <c>IBUS_CAP_PREEDIT_TEXT | IBUS_CAP_FOCUS | IBUS_CAP_SURROUNDING_TEXT</c>, sets
+/// <c>ClientCommitPreedit</c>, so that the daemon does not commit a preedit when the focus leaves or the context is reset
+/// (the contract discards it), and sets <c>ContentType</c> from the purpose. <c>SetCursorLocation</c> gets the caret in
+/// screen pixels: the window's origin on the root window (one <c>TranslateCoordinates</c> round trip after the window was
+/// configured) plus the caret bounds times the scale.
+/// </para>
+/// <para>
+/// <b>The text around the caret.</b> While the element shows its text (<see cref="TextInputState.Content"/>),
+/// <c>SetSurroundingText</c> gets a window of at most 4000 bytes of UTF-8 around the selection, without the composition,
+/// with the caret and the anchor counted in characters (<see cref="SurroundingText"/>): after <c>FocusIn</c>, whenever it
+/// changes, and again when the engine asks with <c>RequireSurroundingText</c>. An element that stops showing it is sent
+/// an empty text. <c>DeleteSurroundingText</c> (an offset from the caret and a count, in characters) ends the composition,
+/// replaces the range through <see cref="IWindowEvents.OnTextReplace"/>, and shows the preedit again if the engine still
+/// shows one, since IBus keeps it apart from the text.
 /// </para>
 /// <para>
 /// <b>Keys.</b> A press the core leaves unhandled goes to <c>ProcessKeyEvent(keyval, keycode - 8, state)</c> with the X
@@ -45,6 +53,7 @@ namespace Fuju.Linux.X11;
 /// <b>Signals.</b> <c>CommitText</c> types its text (ending a composition); <c>UpdatePreeditText</c> (and
 /// <c>UpdatePreeditTextWithMode</c>), <c>ShowPreeditText</c> and <c>HidePreeditText</c> start, update and end the
 /// composition, with the IBus cursor (or the highlighted segment) converted from characters to UTF-16 offsets;
+/// <c>DeleteSurroundingText</c> and <c>RequireSurroundingText</c> are described above;
 /// <c>ForwardKeyEvent</c> reports the key it carries through the window's forwarded-key path, which does not send it back
 /// here. Signals are taken only for the context's own object path, and only while a window is focused in; what arrives
 /// after a <c>FocusOut</c> belongs to a composition already discarded.
@@ -77,6 +86,7 @@ internal sealed unsafe class X11InputMethod : IDisposable
 
     private const uint CapPreeditText = 1 << 0;
     private const uint CapFocus = 1 << 3;
+    private const uint CapSurroundingText = 1 << 5;
     private const uint ShiftMask = 1 << 0;
     private const uint LockMask = 1 << 1;
     private const uint ControlMask = 1 << 2;
@@ -93,6 +103,8 @@ internal sealed unsafe class X11InputMethod : IDisposable
     private readonly Action _onDisconnected;
     private readonly IBusText _preedit = new();
     private readonly IBusText _received = new();
+    private readonly SurroundingText _surrounding = new();
+    private bool _surroundingSent;
     private readonly char[] _keyText = new char[2];
 
     private DBusConnection? _bus;
@@ -178,10 +190,13 @@ internal sealed unsafe class X11InputMethod : IDisposable
                 _haveOrigin = false;
                 _preedit.Clear();
                 _preeditVisible = false;
+                _surrounding.Clear();
+                _surroundingSent = false;
                 CallNoReply("FocusIn", "");
             }
             SendContentType(state.Purpose);
             SendCursor(window, state.CaretBounds);
+            SendSurroundingText(window, state.Content);
         }
         catch (Exception e) when (e is IOException or InvalidDataException)
         {
@@ -358,7 +373,7 @@ internal sealed unsafe class X11InputMethod : IDisposable
             _context = path;
             Problem = null;
             bus.AddMatch("type='signal',interface='" + ContextInterface + "',path='" + path + "'");
-            bus.Body().UInt32(CapPreeditText | CapFocus);
+            bus.Body().UInt32(CapPreeditText | CapFocus | CapSurroundingText);
             CallNoReply("SetCapabilities", "u");
             DBusWriter body = bus.Body();
             body.String(ContextInterface);
@@ -492,6 +507,22 @@ internal sealed unsafe class X11InputMethod : IDisposable
         (_cursorX, _cursorY, _cursorWidth, _cursorHeight) = (x, y, width, height);
     }
 
+    /// <summary>Sends the text around the caret if it changed (and an empty one once the element stops showing it).</summary>
+    private void SendSurroundingText(X11Window window, in TextInputContent content)
+    {
+        DBusConnection? bus = _bus;
+        if (bus is null || _context is null || !_surrounding.Update(window, content) || _bus != bus || !_focusedIn)
+            return;
+        if (!_surrounding.IsAvailable && !_surroundingSent)
+            return;
+        DBusWriter body = bus.Body();
+        IBusText.Write(body, _surrounding.Text);
+        body.UInt32((uint)_surrounding.CursorCharacters);
+        body.UInt32((uint)_surrounding.AnchorCharacters);
+        bus.Call(_service, _context, ContextInterface, "SetSurroundingText", "vuu", null);
+        _surroundingSent = _surrounding.IsAvailable;
+    }
+
     /// <summary>The cursor location last sent, in screen pixels; for tests.</summary>
     internal (int X, int Y, int Width, int Height)? CursorLocation => _cursorSent ? (_cursorX, _cursorY, _cursorWidth, _cursorHeight) : null;
 
@@ -553,6 +584,20 @@ internal sealed unsafe class X11InputMethod : IDisposable
                     _preeditVisible = false;
                     ShowPreedit(window);
                     return;
+                case "DeleteSurroundingText" when signal.Signature == "iu":
+                    DeleteSurroundingText(window, reader.Int32(), reader.UInt32());
+                    return;
+                case "RequireSurroundingText":
+                    _surrounding.Clear();
+                    try
+                    {
+                        SendSurroundingText(window, window.TextInput.Content);
+                    }
+                    catch (IOException e)
+                    {
+                        Drop("the input method's bus failed: " + e.Message);
+                    }
+                    return;
                 case "ForwardKeyEvent" when signal.Signature == "uuu":
                 {
                     uint keyval = reader.UInt32();
@@ -583,6 +628,21 @@ internal sealed unsafe class X11InputMethod : IDisposable
         catch (InvalidDataException)
         {
         }
+    }
+
+    private void DeleteSurroundingText(X11Window window, int offset, uint count)
+    {
+        if (!_surrounding.IsAvailable || count == 0)
+            return;
+        (int start, int length) = _surrounding.CharactersAroundCursor(offset, count);
+        if (length == 0)
+            return;
+        // The composition is part of the element's text; it goes while the range is replaced, and comes back after.
+        if (window.IsInputMethodComposing)
+            window.OnInputMethodPreedit(default, 0, 0);
+        window.ReplaceText(start, length, default);
+        if (_focusedIn && _window == window && !window.IsClosed && _preeditVisible && _preedit.Length > 0)
+            ShowPreedit(window);
     }
 
     private void ShowPreedit(X11Window window)

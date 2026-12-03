@@ -178,6 +178,72 @@ public sealed class WaylandInputTests
     }
 
     [TestMethod]
+    public void TheInputMethodIsToldTheTextAroundTheCaretAndDeletesThroughIt()
+    {
+        using Session s = new(inputMethod: true);
+        Rect caret = new(30, 40, 1, 18);
+        int version = 1;
+        TextInputState At(int position) =>
+            new(true, caret, TextInputPurpose.Text) { Content = new TextInputContent(s.Events.Document.Length, position, position, -1, 0, version++) };
+        // The core applies a replacement and reports the new state before it returns.
+        s.Events.Replaced = (start, length, text) =>
+        {
+            s.Events.Document = s.Events.Document.Remove(start, length).Insert(start, text);
+            s.Window.SetTextInput(At(start + text.Length));
+        };
+        // The compositor passes a commit on to the input method once it has read it, which may take more than one sync.
+        void Await(params string[] entries)
+        {
+            for (int i = 0; i < 100 && !entries.All(s.Input.Events.Contains); i++)
+            {
+                s.Platform.Pump(() => false, 20);
+                s.Input.Send("sync");
+            }
+            CollectionAssert.IsSubsetOf(entries, s.Input.Events, string.Join(", ", s.Input.Events));
+            s.Input.Events.Clear();
+        }
+
+        s.Events.Document = "añ漢😀b";
+        s.Window.SetTextInput(At(5));
+        // Byte offsets: a 1, ñ 2, 漢 3, 😀 4; a change the input method did not make has the cause "other".
+        Await("surrounding 10 10 añ漢😀b", "cause 1");
+
+        // 漢😀 before the caret and b after it, in bytes; the change it causes is the input method's.
+        s.Input.Send("delete 7 1");
+        s.Input.Send("done");
+        s.Pump(() => s.Events.TextLog.Count >= 1, "the deletion");
+        CollectionAssert.AreEqual(new[] { "replace:2|4|" }, s.Events.TextLog);
+        Await("surrounding 3 3 añ", "cause 0");
+
+        // During a composition the surrounding text leaves the preedit out; a deletion ends it, and the preedit sent
+        // with the deletion starts the next.
+        s.Input.Send("preedit 2 2 ka");
+        s.Input.Send("done");
+        s.Pump(() => s.Events.TextLog.Count >= 3, "a composition");
+        s.Input.Send("delete 2 0");
+        s.Input.Send("preedit 2 2 ka");
+        s.Input.Send("done");
+        s.Pump(() => s.Events.TextLog.Count >= 7, "the deletion during the composition");
+        CollectionAssert.AreEqual(new[] { "replace:2|4|", "start", "update:ka|2|0", "end", "replace:1|1|", "start", "update:ka|2|0" },
+            s.Events.TextLog, string.Join(" ", s.Events.TextLog));
+        Await("surrounding 1 1 a");
+
+        // A password box shows nothing: what the input method is told with its content type holds no text.
+        s.Window.SetTextInput(new TextInputState(true, caret, TextInputPurpose.Password));
+        List<string> told = [];
+        for (int i = 0; i < 100 && !told.Exists(e => e.StartsWith("content_type ", StringComparison.Ordinal)); i++)
+        {
+            s.Platform.Pump(() => false, 20);
+            s.Input.Send("sync");
+            told.AddRange(s.Input.Events);
+            s.Input.Events.Clear();
+        }
+        Assert.IsTrue(told.Exists(e => e.StartsWith("content_type ", StringComparison.Ordinal)), string.Join(", ", told));
+        Assert.IsFalse(told.Exists(e => e.StartsWith("surrounding ", StringComparison.Ordinal) && e != "surrounding 0 0 "),
+            "surrounding text for a password box: " + string.Join(", ", told));
+    }
+
+    [TestMethod]
     public void TheClipboardRoundTripsTextWithOtherClients()
     {
         using Session s = new();
