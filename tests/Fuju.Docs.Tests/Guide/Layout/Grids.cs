@@ -26,6 +26,16 @@ public static class Grids
         ).Gap(columns: 12, rows: 8).AlignItems(Align.Start, Align.Center);
     // endsnippet: cells
 
+    // snippet: form
+    public static Node Profile() =>
+        Grid(columns: [Auto, Star],
+            Text("Name").FontSize(12).TestId("name-label"),
+            TextField("Ada").FontSize(16).TestId("name"),
+            Text("E-mail address").FontSize(12).TestId("mail-label"),
+            TextField("ada@example.com").FontSize(16).TestId("mail")
+        ).Gap(columns: 12, rows: 8).AlignItems(Align.Stretch, Align.Baseline);
+    // endsnippet: form
+
     // snippet: wrap
     public static Node Tags(string[] tags) =>
         Wrap(

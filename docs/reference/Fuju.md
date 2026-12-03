@@ -14,6 +14,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`AwaitNode<T>`](#awaitnodet) | Shows the state of a `Fuju.Resource` as UI structure: one subtree while it loads, one when it failed, one for its value. Created with `UI.Await`. |
 | [`Backdrop`](#backdrop) | What shows behind a window's content, or behind a popup's content shape: the solid colour, nothing (transparent), or a material of a particular system, stated for each system in that system's own vocabulary. |
 | [`Background`](#background) | Runs work on the thread pool: `var result = await Background.Run(() => Compute(input));`. The code after the `await` is back on the UI thread. |
+| [`BaselineGroup`](#baselinegroup) | Children placed side by side that align by their first line of text (`Align.Baseline`), gathered to find where each one goes: what a row, a line of a wrap and a row of a grid use, for a container of one's own to place children the same way. The group's top is at zero. |
 | [`Binding<T>`](#bindingt) | Writes the value of a tracked function into a node, again whenever what it reads changes: what every `Func` form of a modifier is made of, for a node of one's own. The value and the write are given separately so that the write can be a static lambda and nothing is captured. |
 | [`CanvasNode`](#canvasnode) | A node the application paints itself, with a callback that draws through a `Graphics.CanvasContext`: a chart, a gauge, a custom shape. Created with `UI.Canvas`. |
 | [`CheckableBehaviour`](#checkablebehaviour) | What a checkable node is, for accessibility and tests: its current state and how it changes. Attached by `.Checkable(...)`, which keeps it in the node's interaction data (`Interaction.Semantics`). |
@@ -239,7 +240,7 @@ How children are placed across a container's axis, on both axes of a `Fuju.Stack
 
 **Fields**
 
-- `Baseline`: By the first line of text (`Node.FirstLine`), across a row: the baselines of the children that show text on one line, and a child without text (an icon, a box) centred on the middle of that line's letters. Where a container does not align by baselines it is `Align.Start`.
+- `Baseline`: By the first line of text (`Node.FirstLine`), across a row, a line of a horizontal wrap and a row of a grid: the baselines of the children that show text on one line, and a child without text (an icon, a box) centred on the middle of that line's letters. The group these children form (`Fuju.BaselineGroup`) is centred, as a whole, in a row, line or grid row taller than it. Where a container does not align by baselines (a column, a stack, horizontally in a grid) it is `Align.Start`.
 - `Center`: Centred.
 - `End`: At the end: the bottom, or horizontally the end edge (right, or left in mirrored layout).
 - `Start`: At the start: the top, or horizontally the start edge (left, or right in mirrored layout).
@@ -438,6 +439,25 @@ Runs work on the thread pool: `var result = await Background.Run(() => Compute(i
 - `static Task<T> Run<T>(Func<CancellationToken, Task<T>> work)`: Runs asynchronous work on the thread pool, passing it the current scope's cancellation token.
 - `static Task<T> Run<T>(Func<T> work)`: Runs a function on the thread pool and returns its result.
 - `static Task<T> Run<T>(Func<Task<T>> work)`: Runs asynchronous work on the thread pool and returns its result.
+
+
+## BaselineGroup
+
+`struct BaselineGroup`
+
+Children placed side by side that align by their first line of text (`Align.Baseline`), gathered to find where each one goes: what a row, a line of a wrap and a row of a grid use, for a container of one's own to place children the same way. The group's top is at zero.
+
+**Properties**
+
+- `bool IsEmpty { get; }`: Whether no child has been added.
+- `float Baseline { get; }`: The shared baseline, down from the group's top.
+- `float Height { get; }`: The group's height: the lowest bottom of its children where `BaselineGroup.TopOf` puts them; zero when it is empty. Children whose heights are on the grid (every measured node's is) end exactly there.
+
+**Methods**
+
+- `float OffsetIn(float extent)`: How far down the group's top goes to centre the group in an extent taller than it: half the free space, rounded to the grid once, so that every child moves alike and distances inside the group do not change; zero when the extent is not taller than the group, which then stays at the top.
+- `float TopOf(TextLine line, float height)`: Where the top of a child added with this line and height goes, down from the group's top.
+- `void Add(TextLine line, float height)`: Adds a child, measured.
 
 
 ## Binding<T>

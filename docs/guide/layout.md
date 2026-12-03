@@ -109,15 +109,35 @@ public static Node NameRow() =>
 - **A node passes on the first line of its first visible child that has one**, from where that child is placed, so a
   button, or a stack with padding around a label, aligns by its label, and a text field by the line of its text.
   A scrolling container has none: its content moves.
-- **The group sits at the top of the row**, which is as tall as the group needs above the shared baseline and below
-  it (or as its tallest other child). These children are never stretched. A label that wraps grows downwards while
-  what is beside it stays with its first line.
+- **The children form one group.** The row is as tall as the group needs above the shared baseline and below it, or
+  as its tallest other child. These children are never stretched. A label that wraps grows downwards while what is
+  beside it stays with its first line.
+- **A row taller than the group centres it as a whole**: a fixed or minimum height, a tight height from the parent or
+  a taller child aligned otherwise leaves free space, and half of it, rounded to the device pixel once, goes above the
+  group, so the distances inside it do not change. A row of an icon and one line of text in a 36-pixel item therefore
+  looks as `Align.Center` makes it, with the icon on the letters instead of the middle of the line box; write
+  `Baseline` wherever you would write `Center` beside text. A row exactly as tall as the group has it at the top.
 - **Without any text** among them, the children are centred on each other: a lone 32-pixel box gives a row 32 pixels
   high with the box at its top.
 
+A group that must stay at the top beside something taller, as a title and its icon beside a close button in the
+corner, is a row of its own placed with `.AlignSelf(Align.Start)`:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Basics.cs#header -->
+```csharp
+public static Node Header(Action close) =>
+    Row(
+        Row(Icon(Glyphs.InfoBadge).Width(16).Height(16).TestId("header-icon"), Text("Saved").TestId("header-title"))
+            .Gap(12).AlignItems(Align.Baseline).AlignSelf(Align.Start).Grow(),
+        Stack(Icon(Glyphs.Close)).AlignItems(Align.Center).Width(32).Height(32).Clickable(close).TestId("close")
+    ).AlignItems(Align.Baseline);
+```
+<!-- endsnippet -->
+
 `node.FirstLine` says where a node's first line is, from its top (`TextLine.None` for a node without text); a
-container you write reads it as `children[i].FirstLine` after measuring the child. Across a column, and in a stack,
-grid, wrap, list, viewbox or relative panel, `Baseline` is `Start`.
+container you write reads it as `children[i].FirstLine` after measuring the child. A line of a horizontal
+[wrap](#wrapping) and a row of a [grid](#grids) align by baseline the same way; across a column, and in a stack, a
+vertical wrap, horizontally in a grid, a list, a viewbox or a relative panel, `Baseline` is `Start`.
 
 ### Distributing space along the axis
 
@@ -268,6 +288,31 @@ stretched only along an axis whose tracks were already sized when it was measure
 across `Star` and fixed tracks and keep their own size in `Auto` tracks, which they size. The order in which a grid
 resolves its tracks is described on `GridLayout` (`src/Fuju/Layout/GridLayout.cs`).
 
+Vertically, `Align.Baseline` lines up each row's children by their first line of text, as a
+[row](#aligning-by-the-first-line-of-text) does: a form whose labels and fields have different font sizes has each
+label on its field's text.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Grids.cs#form -->
+```csharp
+public static Node Profile() =>
+    Grid(columns: [Auto, Star],
+        Text("Name").FontSize(12).TestId("name-label"),
+        TextField("Ada").FontSize(16).TestId("name"),
+        Text("E-mail address").FontSize(12).TestId("mail-label"),
+        TextField("ada@example.com").FontSize(16).TestId("mail")
+    ).Gap(columns: 12, rows: 8).AlignItems(Align.Stretch, Align.Baseline);
+```
+<!-- endsnippet -->
+
+- **The children whose cells start in a row form its group**; a child spanning several rows joins the group of its
+  first row, as in CSS Grid.
+- **An `Auto` row is at least as tall as its group** (the members that end in it, each from its place in the group);
+  a member spanning several rows spreads what it needs over them like any spanning child.
+- **A row taller than its group** (a fixed or `Star` row, or a taller child aligned otherwise) centres the group as a
+  whole, but never so far that a member spanning further rows passes the end of its area.
+- A member that also spans a `Star` row in a grid of bounded height is measured after the `Auto` rows are sized, as
+  any such child is, so no `Auto` row grows for it. Horizontally, `Baseline` is `Start`.
+
 ## Wrapping
 
 `Wrap` places its children one after another and starts a new line when the next one does not fit.
@@ -285,7 +330,9 @@ public static Node Tags(string[] tags) =>
 
 A wrapping container needs a bounded width to wrap at; with an unbounded one everything stays on one line.
 `Align.Stretch` acts as `Start` across a line, because a line's height is known only after its children are
-measured. Grow factors are not used.
+measured. Grow factors are not used. In a horizontal flow, `Align.Baseline` aligns the children of each line as a
+[row](#aligning-by-the-first-line-of-text) does: the line is at least as tall as the group, and a line made taller by
+another child centres it.
 
 ## Scaling with Viewbox
 
@@ -650,7 +697,49 @@ The rules:
 - A property that changes the arrangement calls `InvalidateLayout()`, as `Spacing` does above. `child.Node` gives
   you a child's own modifiers (`GrowFactor`, `HorizontalSelfAlignment`, ...) to honour.
 - **To align by text**, read `children[i].FirstLine` after measuring the child. Your container is then laid out
-  again whenever that line moves, even where the child's size cannot change.
+  again whenever that line moves, even where the child's size cannot change. `BaselineGroup` places the children the
+  way a row aligned by baseline does, centred when the container is taller:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Containers.cs#baseline -->
+```csharp
+/// <summary>Children side by side, aligned by their first line of text as a row aligned by baseline places them.</summary>
+public sealed class BaselineStrip : Layout
+{
+    private TextLine[] _lines = [];
+
+    public void Add(Node child) => AddChild(child);
+
+    protected override Size Arrange(LayoutChildren children, Constraints constraints)
+    {
+        int count = children.Count;
+        if (_lines.Length < count)
+            _lines = new TextLine[count];
+
+        var group = new BaselineGroup(children.Grid);
+        float width = 0;
+        for (int i = 0; i < count; i++)
+        {
+            Size size = children[i].Measure(new Constraints(0, float.PositiveInfinity, 0, constraints.MaxHeight));
+            _lines[i] = children[i].FirstLine;
+            group.Add(_lines[i], size.Height);
+            width += size.Width;
+        }
+
+        // As tall as the group, unless the constraints make it taller: then the group is centred.
+        Size own = constraints.Constrain(new Size(width, group.Height));
+        float top = group.OffsetIn(own.Height);
+        float x = 0;
+        for (int i = 0; i < count; i++)
+        {
+            children[i].Place(x, top + group.TopOf(_lines[i], children[i].Size.Height));
+            x += children[i].Size.Width;
+        }
+
+        return own;
+    }
+}
+```
+<!-- endsnippet -->
 
 This is the mistake the first rule forbids:
 

@@ -157,16 +157,23 @@ axis; if the axis is bounded, the growing children then share the free space in 
 child gets the container's maximum, forced to it when the alignment is `Stretch`. The container fills its axis when
 anything grows and fits its content otherwise. `.Justify` distributes along the axis (`Start`, `Center`, `End`,
 `SpaceBetween`), `.AlignItems` across it, and a child's `.AlignSelf` overrides it. `Spacer()` grows with factor 1.
-Across a row, the children aligned `Align.Baseline` form one group at the top of the row (`BaselineGroup`,
-`src/Fuju/Layout/BaselineGroup.cs`, written for a line of children so that a wrap's line or a grid row can use it):
-the children with a first line have their baselines on one line, and one without has its centre on the letters' middle
-of the child whose letters are tallest (largest `Baseline - Middle`); the shared baseline is as low as the deepest first
-baseline, or as a child without text needs to keep its top in the group, rounded to the nearest device pixel; first
-lines are on the grid already, so the baselines meet exactly. With no text among them the children are
-centred on each other, which puts the tallest at the top. The row is as tall as the group, or as a taller child aligned
-otherwise; such children are never stretched. Everywhere else (a column's cross axis, `Stack`, `Grid`, `Wrap`, the lists,
-`Viewbox`, `RelativePanel`, image alignment) `Baseline` is `Start`. Tests:
-`ARowAlignedByBaselineLinesUpFirstLinesAndCentresTheRestOnTheLetters`, `WithoutTextBaselineAlignedChildrenAreCentredOnEachOtherAtTheTop`.
+Across a row, the children aligned `Align.Baseline` form one group (`BaselineGroup`,
+`src/Fuju/Layout/BaselineGroup.cs`, public so that a container outside the core places children the same way; the
+wrap's lines and the grid's rows use it too): the children with a first line have their baselines on one line, and one
+without has its centre on the letters' middle of the child whose letters are tallest (largest `Baseline - Middle`); the
+shared baseline is as low as the deepest first baseline, or as a child without text needs to keep its top in the group,
+rounded to the nearest device pixel; first lines are on the grid already, so the baselines meet exactly. With no text
+among them the children are centred on each other, which puts the tallest at the top. The group's height
+(`BaselineGroup.Height`) is the lowest bottom of its members, computed from the extremes it keeps without storing
+them. The row is as tall as the group, or as its constraints or a taller child aligned otherwise make it; such children
+are never stretched. In a row taller than the group the group is centred as a whole (`BaselineGroup.OffsetIn`): half the
+free space, rounded to the grid once and added to every member's top, so distances inside the group stay as they are and
+`Baseline` serves wherever `Center` would beside text. The row's own first line is still found by the default search,
+from where its children are placed, and the dependency on its children's lines is the one described under "The
+exception: a first line that was read". Elsewhere (a column's cross axis, `Stack`, a vertical `Wrap`, a `Grid`'s
+columns, the lists, `Viewbox`, `RelativePanel`, image alignment) `Baseline` is `Start`. Tests:
+`ARowAlignedByBaselineLinesUpFirstLinesAndCentresTheRestOnTheLetters`, `ARowTallerThanItsBaselineGroupCentresTheGroupAsAWhole`,
+`WithoutTextBaselineAlignedChildrenAreCentredOnEachOtherAtTheTop`.
 `Stack` (`StackLayout`) measures every child with its maximum and aligns each per axis; it is as large as its largest
 child.
 
@@ -182,15 +189,26 @@ To measure each child once, tracks are sized in a fixed order (`GridLayout.cs`):
 children that span no `Star` column; `Star` columns share what is left; the remaining children outside `Star` rows
 are measured with their final widths and size the `Auto` rows; `Star` rows share the height and their children are
 measured last. A child stretches only along axes whose tracks were final when it was measured; otherwise it sits at
-the start of its cell, which is why children of `Auto` tracks keep their content size. Tests:
-`tests/Fuju.Tests/Layout/GridTests.cs`.
+the start of its cell, which is why children of `Auto` tracks keep their content size.
+
+Vertically, the children aligned `Align.Baseline` whose cells start in a row form that row's `BaselineGroup`; a child
+spanning several rows joins the group of its first row (CSS Grid's start-most row). Their first lines are read once, when
+the children that size `Auto` rows have all been measured; a member then needs its top in the group plus its height,
+which `Auto` rows grow to (a spanning member spreads it as any spanning child does), and so do `Star` rows sized to
+content. Members that also span a `Star` row of a bounded grid are measured last and join their group at placement,
+growing no `Auto` row. Each group is centred in its row by the members that end there, the offset limited so that no
+member spanning further rows passes the end of its area; a row whose members all span further keeps its group at the
+top. Tests: `tests/Fuju.Tests/Layout/GridTests.cs`, `GridTests.EachRowAlignsItsChildrenByBaselineSizedAndCentredAsAGroup`.
 
 ### Wrap
 
 `WrapLayout` flows children along an axis and starts a new line when the next one does not fit
 (`src/Fuju/Layout/WrapLayout.cs`). Each child is measured once, with at most the main-axis maximum; a child too long
 for any line gets a line of its own; an unbounded axis gives one line. `Stretch` acts as `Start`, because a line's
-thickness is known only after its children are measured, and grow factors are ignored. Tests: `WrapTests.cs`.
+thickness is known only after its children are measured, and grow factors are ignored. In a horizontal flow, the
+children of a line aligned `Align.Baseline` form a `BaselineGroup` once the line's children are known; the line is at
+least as thick as the group, which is centred in a thicker line as in a row. Tests: `WrapTests.cs`,
+`WrapTests.EachLineAlignsItsChildrenByBaselineAndCentresTheGroupInATallerLine`.
 
 ### ScrollView
 

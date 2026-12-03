@@ -64,6 +64,60 @@ public static class EqualRows
     // endsnippet: use
 }
 
+// snippet: baseline
+/// <summary>Children side by side, aligned by their first line of text as a row aligned by baseline places them.</summary>
+public sealed class BaselineStrip : Layout
+{
+    private TextLine[] _lines = [];
+
+    public void Add(Node child) => AddChild(child);
+
+    protected override Size Arrange(LayoutChildren children, Constraints constraints)
+    {
+        int count = children.Count;
+        if (_lines.Length < count)
+            _lines = new TextLine[count];
+
+        var group = new BaselineGroup(children.Grid);
+        float width = 0;
+        for (int i = 0; i < count; i++)
+        {
+            Size size = children[i].Measure(new Constraints(0, float.PositiveInfinity, 0, constraints.MaxHeight));
+            _lines[i] = children[i].FirstLine;
+            group.Add(_lines[i], size.Height);
+            width += size.Width;
+        }
+
+        // As tall as the group, unless the constraints make it taller: then the group is centred.
+        Size own = constraints.Constrain(new Size(width, group.Height));
+        float top = group.OffsetIn(own.Height);
+        float x = 0;
+        for (int i = 0; i < count; i++)
+        {
+            children[i].Place(x, top + group.TopOf(_lines[i], children[i].Size.Height));
+            x += children[i].Size.Width;
+        }
+
+        return own;
+    }
+}
+// endsnippet: baseline
+
+public static class BaselineStrips
+{
+    public static Node Item()
+    {
+        var strip = new BaselineStrip();
+        strip.Add(Icon(Glyphs.Search).Width(16).Height(16).TestId("strip-icon"));
+        strip.Add(Text("Search").TestId("strip-label"));
+        return Column(
+            strip.Height(36),
+            Row(Icon(Glyphs.Search).Width(16).Height(16).TestId("row-icon"), Text("Search").TestId("row-label"))
+                .AlignItems(Align.Baseline).Height(36)
+        ).AlignItems(Align.Start);
+    }
+}
+
 // snippet: twice
 // Wrong: a container may measure each child once per layout. A Debug build of Fuju throws here.
 public sealed class TwiceMeasuringRow : Layout
