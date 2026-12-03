@@ -60,7 +60,7 @@ addToLibrary({
     // Callback slots; the order matches Browser.Callbacks in C#.
     FRAME: 0, RESIZE: 1, POINTER: 2, WHEEL: 3, KEY: 4, TEXT: 5, FOCUS: 6, CLIPBOARD: 7, POSTED: 8,
     CONTEXT: 9, SCRATCH: 10, APPEARANCE: 11, FETCH: 12, IMAGE: 13, CLOSE_REQUESTED: 14,
-    SAFE_AREA: 15, ACCESSIBILITY: 16, STATE: 17,
+    SAFE_AREA: 15, ACCESSIBILITY: 16, STATE: 17, FILE: 18,
 
     call(slot, ...args) {
       return FujuWeb.callbacks[slot](...args);
@@ -856,6 +856,88 @@ addToLibrary({
       }
       return el;
     },
+
+    // ---- Files: the pickers, the items' handles and File objects, their reads and writes ----
+
+    // What C# holds by number: a FileSystemFileHandle or FileSystemDirectoryHandle, a File from an <input>, the bytes
+    // of a read waiting to be taken, or an open writable ({ stream, chain }).
+    files: new Map(),
+    nextFile: 1,
+    // The file requests C# still waits for. One it cancelled is no longer here, and its late answer is dropped.
+    fileRequests: new Set(),
+
+    keepFile(value) {
+      const id = FujuWeb.nextFile++;
+      FujuWeb.files.set(id, value);
+      return id;
+    },
+
+    // Answers a file request: status 0 done, 1 nothing (cancelled, gone), below 0 an error (fileError). make() runs only
+    // if C# still waits, and returns { handle, number, text }; drop() runs instead when it no longer does.
+    fileResult(request, status, make, drop) {
+      FujuWeb.deliver(() => {
+        if (!FujuWeb.fileRequests.delete(request)) {
+          if (drop) drop();
+          return;
+        }
+        let handle = 0, number = 0, text = '';
+        if (make) ({ handle = 0, number = 0, text = '' } = make());
+        if (text && !FujuWeb.writeStrings(text)) {
+          status = -1;
+          text = '';
+        }
+        FujuWeb.call(FujuWeb.FILE, request, status, handle, number, text.length);
+      });
+    },
+
+    // Errors as C# maps them: -2 access refused, -3 not found, -4 a file where a folder was expected or the reverse,
+    // -1 anything else. The message goes with it.
+    fileError(request, e) {
+      const name = e && e.name;
+      const status = name === 'NotAllowedError' || name === 'SecurityError' ? -2
+        : name === 'NotFoundError' ? -3 : name === 'TypeMismatchError' ? -4 : -1;
+      const message = String((e && e.message) || e || 'The file could not be used.');
+      FujuWeb.fileResult(request, status, () => ({ text: message }));
+    },
+
+    // Items for C#, one per value, separated by NUL: a kind ('f' a file handle, 'd' a folder handle, 'b' a File
+    // without a handle), the number C# holds it by, '/', and the name (which has no '/').
+    fileItems(request, values) {
+      FujuWeb.fileResult(request, 0, () => ({
+        text: values.map((v) => (v.kind === 'directory' ? 'd' : v.kind === 'file' ? 'f' : 'b') + FujuWeb.keepFile(v) + '/' + v.name).join('\0'),
+      }));
+    },
+
+    // Runs an asynchronous step for a request and answers with its error if it fails.
+    fileTask(request, step) {
+      FujuWeb.fileRequests.add(request);
+      Promise.resolve().then(step).catch((e) => FujuWeb.fileError(request, e));
+    },
+
+    fileHandle(id, kind) {
+      const value = FujuWeb.files.get(id);
+      if (!value || value.kind !== kind) throw new DOMException('The ' + kind + ' is no longer available.', 'NotFoundError');
+      return value;
+    },
+
+    // Asks for access to a handle in a mode ('read' or 'readwrite') unless the page has it. The browser shows its
+    // prompt only shortly after a click or key press; otherwise requestPermission throws.
+    async permit(handle, mode) {
+      if (!handle.queryPermission || (await handle.queryPermission({ mode })) === 'granted') return;
+      if ((await handle.requestPermission({ mode })) !== 'granted') {
+        throw new DOMException('The user did not allow access to ' + handle.name + '.', 'NotAllowedError');
+      }
+    },
+
+    // Settles a request when a writable's queued writes have: request 0 asks for no answer (a synchronous Write).
+    fileSettle(request, promise) {
+      if (!request) {
+        promise.catch(() => {});
+        return;
+      }
+      FujuWeb.fileRequests.add(request);
+      promise.then(() => FujuWeb.fileResult(request, 0), (e) => FujuWeb.fileError(request, e));
+    },
   },
 
   fuju_web_init__deps: ['$FujuWeb'],
@@ -1560,6 +1642,192 @@ addToLibrary({
     ctx.fillText(FujuWeb.text(text, length), x, y);
     HEAPU8.set(ctx.getImageData(0, 0, width, height).data, pixels);
   },
+
+  // What the page offers for files: 1 showOpenFilePicker, 2 showSaveFilePicker, 4 showDirectoryPicker (the File
+  // System Access API, in secure contexts of the browsers that have it).
+  fuju_web_file_features__deps: ['$FujuWeb'],
+  fuju_web_file_features: () =>
+    (typeof globalThis.showOpenFilePicker === 'function' ? 1 : 0) |
+    (typeof globalThis.showSaveFilePicker === 'function' ? 2 : 0) |
+    (typeof globalThis.showDirectoryPicker === 'function' ? 4 : 0),
+
+  // Shows a picker (kind 0 open, 1 save, 2 folder) and answers with its items. With the File System Access API the
+  // options are its own (JSON from C#), and startIn names a handle to start in; without it, an open picker is a hidden
+  // <input type="file"> with accept and multiple, and the others answer nothing. The picker is asked for before this
+  // returns, while the page still handles the input event that made C# ask: browsers show one only then.
+  fuju_web_file_pick__deps: ['$FujuWeb'],
+  fuju_web_file_pick: (request, kind, multiple, options, optionsLength, accept, acceptLength, startIn) => FujuWeb.guard(() => {
+    FujuWeb.fileRequests.add(request);
+    const refused = () => {
+      console.warn('A file picker opens only while the page handles a click or a key press; this one was asked for at another time.');
+      FujuWeb.fileResult(request, 1);
+    };
+    if (navigator.userActivation && !navigator.userActivation.isActive) {
+      refused();
+      return;
+    }
+    const picker = kind === 0 ? globalThis.showOpenFilePicker : kind === 1 ? globalThis.showSaveFilePicker : globalThis.showDirectoryPicker;
+    if (typeof picker === 'function') {
+      let shown;
+      try {
+        const o = JSON.parse(FujuWeb.text(options, optionsLength));
+        const start = startIn ? FujuWeb.files.get(startIn) : null;
+        if (start && start.kind) o.startIn = start;
+        shown = picker.call(globalThis, o);
+      } catch (e) {
+        shown = Promise.reject(e);
+      }
+      shown.then(
+        (chosen) => FujuWeb.fileItems(request, Array.isArray(chosen) ? chosen : [chosen]),
+        (e) => {
+          if (e && e.name === 'AbortError') FujuWeb.fileResult(request, 1);
+          else if (e && e.name === 'SecurityError') refused();
+          else FujuWeb.fileError(request, e);
+        });
+      return;
+    }
+    if (kind !== 0) {
+      FujuWeb.fileResult(request, 1);
+      return;
+    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = multiple !== 0;
+    const types = FujuWeb.text(accept, acceptLength);
+    if (types) input.accept = types;
+    input.tabIndex = -1;
+    input.setAttribute('aria-hidden', 'true');
+    input.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+    let answered = false;
+    const answer = (files) => {
+      if (answered) return;
+      answered = true;
+      input.remove();
+      if (files && files.length > 0) FujuWeb.fileItems(request, Array.from(files));
+      else FujuWeb.fileResult(request, 1);
+    };
+    // Browsers without the cancel event leave a cancelled picker unanswered.
+    input.addEventListener('change', () => answer(input.files));
+    input.addEventListener('cancel', () => answer(null));
+    document.body.appendChild(input);
+    input.click();
+  }),
+
+  // Forgets a request C# no longer waits for; its answer is dropped.
+  fuju_web_file_cancel__deps: ['$FujuWeb'],
+  fuju_web_file_cancel: (request) => {
+    FujuWeb.fileRequests.delete(request);
+  },
+
+  // Lets go of what C# held by number.
+  fuju_web_file_release__deps: ['$FujuWeb'],
+  fuju_web_file_release: (id) => {
+    const value = FujuWeb.files.get(id);
+    FujuWeb.files.delete(id);
+    if (value && value.stream) value.chain.then(() => value.stream.close()).catch(() => value.stream.abort().catch(() => {}));
+  },
+
+  // Reads a file (a handle, after asking for read access if needed, or a File) into memory; answers with the bytes'
+  // number and their length, for fuju_web_file_take.
+  fuju_web_file_read__deps: ['$FujuWeb'],
+  fuju_web_file_read: (request, id) => FujuWeb.fileTask(request, async () => {
+    let file = FujuWeb.files.get(id);
+    if (file && file.kind === 'file') {
+      await FujuWeb.permit(file, 'read');
+      file = await file.getFile();
+    }
+    if (!(file instanceof Blob)) throw new DOMException('The file is no longer available.', 'NotFoundError');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    FujuWeb.fileResult(request, 0, () => ({ handle: FujuWeb.keepFile(bytes), number: bytes.length }));
+  }),
+
+  // Copies bytes a read left into C#'s memory and lets go of them.
+  fuju_web_file_take__deps: ['$FujuWeb'],
+  fuju_web_file_take: (id, destination, length) => {
+    const bytes = FujuWeb.files.get(id);
+    FujuWeb.files.delete(id);
+    if (bytes instanceof Uint8Array) HEAPU8.set(bytes.subarray(0, length), destination);
+  },
+
+  // Opens a file handle for writing (createWritable, after asking for write access if needed); answers with the
+  // writable's number.
+  fuju_web_file_write_open__deps: ['$FujuWeb'],
+  fuju_web_file_write_open: (request, id) => FujuWeb.fileTask(request, async () => {
+    const handle = FujuWeb.fileHandle(id, 'file');
+    await FujuWeb.permit(handle, 'readwrite');
+    const stream = await handle.createWritable();
+    FujuWeb.fileResult(request, 0, () => ({ handle: FujuWeb.keepFile({ stream, chain: Promise.resolve() }) }),
+      () => stream.abort().catch(() => {}));
+  }),
+
+  // Queues bytes, copied now, to be written after those before them; request 0 asks for no answer.
+  fuju_web_writable_write__deps: ['$FujuWeb'],
+  fuju_web_writable_write: (request, id, data, length) => {
+    const w = FujuWeb.files.get(id);
+    if (!w || !w.stream) {
+      FujuWeb.fileSettle(request, Promise.reject(new DOMException('The file is closed.', 'InvalidStateError')));
+      return;
+    }
+    const chunk = HEAPU8.slice(data, data + length);
+    w.chain = w.chain.then(() => w.stream.write(chunk));
+    FujuWeb.fileSettle(request, w.chain);
+  },
+
+  // Answers once every queued write is done, or with the first that failed.
+  fuju_web_writable_flush__deps: ['$FujuWeb'],
+  fuju_web_writable_flush: (request, id) => {
+    const w = FujuWeb.files.get(id);
+    FujuWeb.fileSettle(request, w && w.stream ? w.chain : Promise.resolve());
+  },
+
+  // Closes a writable after its queued writes, which saves what they wrote; after a failed write it is discarded.
+  fuju_web_writable_close__deps: ['$FujuWeb'],
+  fuju_web_writable_close: (request, id) => {
+    const w = FujuWeb.files.get(id);
+    FujuWeb.files.delete(id);
+    if (!w || !w.stream) {
+      FujuWeb.fileSettle(request, Promise.resolve());
+      return;
+    }
+    FujuWeb.fileSettle(request, w.chain.then(() => w.stream.close(), (e) => {
+      w.stream.abort().catch(() => {});
+      throw e;
+    }));
+  },
+
+  // Lists a folder handle's entries, after asking for read access if needed.
+  fuju_web_folder_list__deps: ['$FujuWeb'],
+  fuju_web_folder_list: (request, id) => FujuWeb.fileTask(request, async () => {
+    const folder = FujuWeb.fileHandle(id, 'directory');
+    await FujuWeb.permit(folder, 'read');
+    const entries = [];
+    for await (const entry of folder.values()) entries.push(entry);
+    FujuWeb.fileItems(request, entries);
+  }),
+
+  // Gets or creates (empty) a file of a folder handle, after asking for write access if needed.
+  fuju_web_folder_create_file__deps: ['$FujuWeb'],
+  fuju_web_folder_create_file: (request, id, name, nameLength) => FujuWeb.fileTask(request, async () => {
+    const folder = FujuWeb.fileHandle(id, 'directory');
+    const fileName = FujuWeb.text(name, nameLength);
+    await FujuWeb.permit(folder, 'readwrite');
+    FujuWeb.fileItems(request, [await folder.getFileHandle(fileName, { create: true })]);
+  }),
+
+  // Offers bytes as a download under a name, the browser's way of saving without a save picker. The object URL is
+  // revoked a minute later: no event says when the browser has read it.
+  fuju_web_file_download__deps: ['$FujuWeb'],
+  fuju_web_file_download: (name, nameLength, data, length) => FujuWeb.guard(() => {
+    const url = URL.createObjectURL(new Blob([HEAPU8.slice(data, data + length)], { type: 'application/octet-stream' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = FujuWeb.text(name, nameLength);
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }),
 
   fuju_web_log__deps: ['$FujuWeb'],
   fuju_web_log: (level, text, length) => {

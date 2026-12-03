@@ -12,7 +12,7 @@ namespace Fuju.Web;
 /// A window of <see cref="WebPlatform"/>: a canvas (the main window fills the host element; others float over the
 /// page), the hidden text input elements at the caret, and the renderer that draws into the canvas.
 /// </summary>
-internal sealed unsafe class WebWindow : IPlatformWindow, IWebSurface, IWebPopupOwner
+internal sealed unsafe partial class WebWindow : IPlatformWindow, IWebSurface, IWebPopupOwner
 {
     private readonly WebPlatform _platform;
     private readonly IWindowEvents _events;

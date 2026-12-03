@@ -77,6 +77,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
     private readonly Queue<Action> _posted = new();
     private readonly TaskCompletionSource<int> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private WebClipboard? _clipboard;
+    private readonly WebFiles _files;
     private Browser.PageFlags _page;
     private unsafe char* _scratch;
     private int _scratchChars;
@@ -108,6 +109,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         _textSystem = textSystem;
         _preferredBackend = backend;
         _imageDecoder = new WebImageDecoder(this);
+        _files = new WebFiles(this);
         s_current = this;
     }
 
@@ -515,6 +517,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         foreach (PendingImageDecode pending in _pendingImages.Values)
             pending.Cancel();
         _pendingImages.Clear();
+        _files.CancelAll();
         _ownedTextSystem?.Dispose();
         _ownedTextSystem = null;
         Gpu?.Dispose();
@@ -534,6 +537,12 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
     internal static TimeSpan PageTime(double milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
 
     internal bool IsStopped => _stopped;
+
+    /// <summary>Whether the page cannot be called: before <see cref="StartAsync"/> or after <see cref="Dispose"/>.</summary>
+    internal unsafe bool IsDisconnected => _scratch == null || _disposed;
+
+    /// <summary>The page's files: pickers, reads and writes.</summary>
+    internal WebFiles Files => _files;
 
     internal int NextCanvasId() => ++_nextCanvasId;
 
@@ -690,6 +699,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         callbacks[Browser.Callbacks.SafeArea] = (delegate* unmanaged<int, double, double, double, double, double, double, double, double, void>)&OnSafeArea;
         callbacks[Browser.Callbacks.Accessibility] = (delegate* unmanaged<int, int, int, int, int, void>)&OnAccessibility;
         callbacks[Browser.Callbacks.State] = (delegate* unmanaged<int, int, void>)&OnState;
+        callbacks[Browser.Callbacks.File] = (delegate* unmanaged<int, int, int, double, int, void>)&OnFile;
         _page = Browser.fuju_web_init(callbacks, Browser.Callbacks.Count, _scratch, _scratchChars);
         _clipboard = new WebClipboard(this);
         if (_appearanceChanged is not null)
@@ -953,6 +963,20 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
             WebPlatform platform = s_current!;
             ulong elementId = ((ulong)(uint)idHigh << 32) | (uint)idLow;
             window.DeliverAccessibilityAction(elementId, actionKind, payloadLength > 0 ? platform.Scratch(0, payloadLength) : default);
+        }
+        catch (Exception e)
+        {
+            ReportCallbackError(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnFile(int request, int status, int handle, double number, int length)
+    {
+        try
+        {
+            WebPlatform? platform = s_current;
+            platform?._files.Complete(request, status, handle, number, length > 0 ? platform.Scratch(0, length) : default);
         }
         catch (Exception e)
         {

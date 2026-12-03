@@ -219,6 +219,64 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_image_decode(int request, byte* data, int length, int desiredWidth, int desiredHeight);
 
+    /// <summary>What the page offers for files: 1 <c>showOpenFilePicker</c>, 2 <c>showSaveFilePicker</c>, 4 <c>showDirectoryPicker</c>.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_file_features();
+
+    /// <summary>
+    /// Shows a file picker (<paramref name="kind"/> 0 open, 1 save, 2 folder) before returning; the items arrive through
+    /// <see cref="Callbacks.File"/>. <paramref name="options"/> are the File System Access API's, as JSON;
+    /// <paramref name="accept"/> is the <c>accept</c> of the <c>&lt;input type="file"&gt;</c> used without it;
+    /// <paramref name="startIn"/> is a handle's number, or 0.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_file_pick(int request, int kind, int multiple, char* options, int optionsLength,
+        char* accept, int acceptLength, int startIn);
+
+    /// <summary>Forgets a file request: its answer is dropped.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_file_cancel(int request);
+
+    /// <summary>Lets go of a handle, a file or a writable held by number.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_file_release(int id);
+
+    /// <summary>Reads a file into the page's memory; answers with the bytes' number and length, for <see cref="fuju_web_file_take"/>.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_file_read(int request, int id);
+
+    /// <summary>Copies the bytes of a read into <paramref name="destination"/> and lets go of them.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_file_take(int id, byte* destination, int length);
+
+    /// <summary>Opens a file handle for writing; answers with the writable's number.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_file_write_open(int request, int id);
+
+    /// <summary>Queues a copy of bytes to be written; request 0 asks for no answer.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_writable_write(int request, int id, byte* data, int length);
+
+    /// <summary>Answers when every queued write is done.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_writable_flush(int request, int id);
+
+    /// <summary>Closes a writable after its queued writes, saving the file; request 0 asks for no answer.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_writable_close(int request, int id);
+
+    /// <summary>Lists a folder handle's entries; they arrive as items.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_folder_list(int request, int id);
+
+    /// <summary>Gets or creates a file in a folder handle; it arrives as an item.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_folder_create_file(int request, int id, char* name, int nameLength);
+
+    /// <summary>Offers bytes as a download named <paramref name="name"/>.</summary>
+    [DllImport(Libraries.Browser)]
+    public static extern void fuju_web_file_download(char* name, int nameLength, byte* data, int length);
+
     /// <summary>Writes to the browser console: 0 log, 1 warning, 2 error.</summary>
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_log(int level, char* text, int length);
@@ -251,6 +309,7 @@ internal static unsafe class Browser
         public const int SafeArea = 15;
         public const int Accessibility = 16;
         public const int State = 17;
-        public const int Count = 18;
+        public const int File = 18;
+        public const int Count = 19;
     }
 }
