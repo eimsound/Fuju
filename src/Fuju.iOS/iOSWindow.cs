@@ -30,6 +30,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
     private readonly Dictionary<nint, uint> _touchIds = new();
 
     private CADisplayLink? _displayLink;
+    private float _highestFrameRate = 60; // The screen's, for FrameRateCategory.High.
     private NSObject? _kbWillChangeObserver;
     private NSObject? _kbWillHideObserver;
     private iOSAccessibility? _accessibility;
@@ -66,7 +67,8 @@ internal sealed partial class iOSWindow : IPlatformWindow
         _renderer.ContentsLost = () => _events.OnRendererReset();
         _renderer.Resize(_pixelSize);
 
-        _displayLink = CreateDisplayLink(OnDisplayLink, uiWindow.Screen);
+        _highestFrameRate = Math.Max(60, uiWindow.Screen.MaximumFramesPerSecond);
+        _displayLink = CreateDisplayLink(OnDisplayLink);
 
         _kbWillChangeObserver = UIKeyboard.Notifications.ObserveWillChangeFrame(OnKeyboardFrameChanged);
         _kbWillHideObserver = UIKeyboard.Notifications.ObserveWillHide(OnKeyboardHidden);
@@ -101,19 +103,36 @@ internal sealed partial class iOSWindow : IPlatformWindow
     public Edges KeyboardInsets => _keyboardInsets;
 
     /// <summary>
-    /// A paused display link on the main run loop that asks for the screen's highest rate: 120 frames a second on a
-    /// ProMotion display, which an iPhone gives an application only with <c>CADisableMinimumFrameDurationOnPhone</c> in
-    /// its Info.plist (build/Fuju.iOS.Scene.plist). It runs only while a frame is wanted.
+    /// A paused display link on the main run loop, which runs only while a frame is wanted, so that a still window lets
+    /// a ProMotion display slow down. It starts at an ordinary animation's rate (<see cref="SetFrameRateHint"/>).
     /// </summary>
-    internal static CADisplayLink CreateDisplayLink(Action onFrame, UIScreen screen)
+    internal static CADisplayLink CreateDisplayLink(Action onFrame)
     {
         var link = CADisplayLink.Create(onFrame);
-        float highest = Math.Max(60, screen.MaximumFramesPerSecond);
-        link.PreferredFrameRateRange = CAFrameRateRange.Create(Math.Min(80, highest), highest, highest);
+        link.PreferredFrameRateRange = FrameRateRange(FrameRateCategory.Normal, 0, 60);
         link.Paused = true;
         link.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
         return link;
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The display link's preferred frame rate range. Rates above 60 need <c>CADisableMinimumFrameDurationOnPhone</c> in
+    /// the Info.plist (build/Fuju.iOS.Scene.plist); Core Animation takes the range as a hint and decides.
+    /// </remarks>
+    public void SetFrameRateHint(FrameRateCategory category, float framesPerSecond)
+    {
+        if (_displayLink is not null)
+            _displayLink.PreferredFrameRateRange = FrameRateRange(category, framesPerSecond, _highestFrameRate);
+    }
+
+    /// <summary>The range to ask for, from Apple's "Optimizing iPhone and iPad apps to support ProMotion displays".</summary>
+    private static CAFrameRateRange FrameRateRange(FrameRateCategory category, float framesPerSecond, float highest) => category switch
+    {
+        FrameRateCategory.High => CAFrameRateRange.Create(Math.Min(80, highest), highest, highest), // Source: Apple's range for high-impact animations, "minimum:80, maximum:120, preferred:120".
+        FrameRateCategory.Content => CAFrameRateRange.Create(framesPerSecond, framesPerSecond, framesPerSecond), // Ours: the content's own rate; Apple asks for "the best possible frame rate for your content".
+        _ => CAFrameRateRange.Create(30, 60, 60), // Ours: an ordinary animation at 60, Android's "Normal", no lower than 30; Apple: "choose the lowest frame rate that achieve's your desired visual flow".
+    };
 
     /// <inheritdoc/>
     /// <remarks>A medium impact, what UIKit's context menus give when a long press opens them.</remarks>
@@ -142,6 +161,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
         _frameRequested = false;
         ClosePopups();
         StopDisplayLink();
+        StopDelayTimer();
         _view.DetachWindow();
         if (_popupOwner is not null)
         {

@@ -73,7 +73,8 @@ internal sealed partial class iOSWindow : IPlatformPopup
         _renderer.ContentsLost = () => _events.OnRendererReset();
         _renderer.Resize(_pixelSize);
 
-        _displayLink = CreateDisplayLink(OnDisplayLink, owner._uiWindow.Screen);
+        _highestFrameRate = owner._highestFrameRate;
+        _displayLink = CreateDisplayLink(OnDisplayLink);
 
         _view.AttachWindow(this);
         (owner._popups ??= []).Add(this);
