@@ -23,7 +23,6 @@ internal static class Libraries
     public const string D2D1 = "d2d1";              // Colour glyphs only (Typography/ColorGlyphRasterizer.cs).
     public const string DComp = "dcomp";
     public const string Shell32 = "shell32";
-    public const string Shlwapi = "shlwapi";
     public const string Combase = "combase";            // Linked through runtimeobject.lib (the SDK has no combase.lib).
     public const string CoreMessaging = "coremessaging";
 }

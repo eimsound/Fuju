@@ -84,20 +84,12 @@ internal static unsafe partial class Shell32
     internal const int SM_MENUDROPALIGNMENT = 40;
     internal const uint SEE_MASK_FLAG_NO_UI = 0x00000400;
     internal const int SW_SHOWNORMAL = 1;
-    internal const uint ASSOCF_INIT_IGNOREUNKNOWN = 0x00000400;
-    internal const uint ASSOCF_IS_PROTOCOL = 0x00001000;
-    internal const uint ASSOCSTR_COMMAND = 1;
-    internal const uint ASSOCSTR_DELEGATEEXECUTE = 18;
-    internal const uint ASSOCSTR_APPID = 21;
 
     [LibraryImport(Libraries.Shell32)]
     internal static partial int Shell_NotifyIconW(uint message, NOTIFYICONDATAW* data);
 
     [LibraryImport(Libraries.Shell32)]
     internal static partial int ShellExecuteExW(SHELLEXECUTEINFOW* info);
-
-    [LibraryImport(Libraries.Shlwapi)]
-    internal static partial int AssocQueryStringW(uint flags, uint str, char* assoc, char* extra, char* output, uint* outLength);
 
     [LibraryImport(Libraries.User32)]
     internal static partial uint RegisterWindowMessageW(char* name);
