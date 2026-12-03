@@ -85,4 +85,17 @@ public interface ITextInputTarget
     void SelectText(int anchor, int caret)
     {
     }
+
+    /// <summary>
+    /// Where a range of the text is shown, in the node's own logical coordinates (as <see cref="CaretBounds"/>): the part
+    /// of it on its first line, or the caret at its start when it is empty, so that the input method can put its windows
+    /// beside the text it works on. The default is <see cref="CaretBounds"/>.
+    /// </summary>
+    Rect TextBounds(int start, int length) => CaretBounds;
+
+    /// <summary>
+    /// The offset of the character under a point in the node's own logical coordinates, for the input method; -1 where
+    /// there is none (past a line's end, outside the text). The default is -1.
+    /// </summary>
+    int HitTestText(Point point) => -1;
 }

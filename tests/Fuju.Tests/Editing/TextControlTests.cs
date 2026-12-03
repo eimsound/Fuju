@@ -237,6 +237,30 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
+    public void TheInputMethodFindsWhereARangeIsShownAndWhichCharacterIsUnderAPoint()
+    {
+        TextEditorNode area = null!, password = null!;
+        using Harness ui = Open(() => Column(area = TextArea("Hello world\nsecond"), password = PasswordBox("secret")));
+        Focus(ui, area);
+        Point origin = Origin(area);
+        Rect world = ui.Window.Events.ReadTextBounds(6, 5);
+        Assert.AreEqual((origin.X + (6 * Advance), 5 * Advance), (world.X, world.Width), "in window coordinates");
+        Rect across = ui.Window.Events.ReadTextBounds(9, 6);
+        Assert.AreEqual((origin.X + (9 * Advance), world.Y), (across.X, across.Y), "a range over a line break: its first line");
+        Rect caret = ui.Window.Events.ReadTextBounds(14, 0);
+        Assert.AreEqual(origin.X + (2 * Advance), caret.X, "an empty range is the caret there");
+        Assert.IsGreaterThanOrEqualTo(world.Bottom, caret.Y, "on the second line");
+
+        Assert.AreEqual(3, ui.Window.Events.HitTestText(new Point(origin.X + (3 * Advance) + 5, origin.Y + 5)), "the character, not the nearest caret position");
+        Assert.AreEqual(13, ui.Window.Events.HitTestText(new Point(caret.X - 1, caret.Y + 5)));
+        Assert.AreEqual(-1, ui.Window.Events.HitTestText(new Point(origin.X + (30 * Advance), origin.Y + 5)), "past the line's end");
+
+        Focus(ui, password);
+        Assert.AreEqual(ui.Window.TextInput.CaretBounds, ui.Window.Events.ReadTextBounds(0, 3), "a password shows only its caret");
+        Assert.AreEqual(-1, ui.Window.Events.HitTestText(new Point(Origin(password).X + 1, Origin(password).Y + 5)));
+    }
+
+    [TestMethod]
     public void AReplacementFromTheInputMethodIsOneUndoStepAndTheSelectionMovesWithTheText()
     {
         TextEditorNode field = null!;

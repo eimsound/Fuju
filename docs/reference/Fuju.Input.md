@@ -140,7 +140,9 @@ Implemented by a node that takes typed text, such as a text field. While such a 
 
 **Methods**
 
+- `Rect TextBounds(int start, int length)`: Where a range of the text is shown, in the node's own logical coordinates (as `ITextInputTarget.CaretBounds`): the part of it on its first line, or the caret at its start when it is empty, so that the input method can put its windows beside the text it works on. The default is `ITextInputTarget.CaretBounds`.
 - `bool OnTextCommand(TextCommand command, bool extendSelection)`: The system turned a key press or a menu action into an editing command (macOS: `doCommandBySelector:`, the `copy:` family). The default performs nothing.
+- `int HitTestText(Point point)`: The offset of the character under a point in the node's own logical coordinates, for the input method; -1 where there is none (past a line's end, outside the text). The default is -1.
 - `string ReadText(int start, int length)`: The characters of a range of the text, clamped to it, for the input method. The default gives none.
 - `void OnCompositionEnd()`: The composition ended. Remove the provisional text; if the input method accepted it, the accepted text has just arrived through `ITextInputTarget.OnTextInput`.
 - `void OnCompositionStart()`: An input method started a composition at the caret.

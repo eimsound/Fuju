@@ -29,6 +29,27 @@ public sealed partial class TextEditorNode
         _editor.ReplaceFromInputMethod(start, (int)Math.Min((long)start + Math.Max(0, length), int.MaxValue), text);
     }
 
+    // A password shows the input method its caret and nothing of where its characters are.
+    Rect ITextInputTarget.TextBounds(int start, int length)
+    {
+        if (_editor.IsPassword)
+            return ((ITextInputTarget)this).CaretBounds;
+        PrepareForInput();
+        start = Math.Max(0, start);
+        Rect range = _editor.FirstLineBounds(start, (int)Math.Min((long)start + Math.Max(0, length), int.MaxValue), _scrollY);
+        Edges padding = ResolvedPadding;
+        return new Rect(ViewportLeft(padding, IsRightToLeft) - _scrollX + range.X, TextTop(padding) + range.Y, Math.Max(1, range.Width), range.Height);
+    }
+
+    int ITextInputTarget.HitTestText(Point point)
+    {
+        if (_editor.IsPassword || point.X < 0 || point.Y < 0 || point.X >= Size.Width || point.Y >= Size.Height)
+            return -1;
+        PrepareForInput();
+        Edges padding = ResolvedPadding;
+        return _editor.CharacterAt(new Point(point.X - ViewportLeft(padding, IsRightToLeft) + _scrollX, point.Y - TextTop(padding)), _scrollY);
+    }
+
     void ITextInputTarget.SelectText(int anchor, int caret)
     {
         _interpretPerformed = true;

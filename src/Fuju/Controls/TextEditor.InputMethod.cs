@@ -38,6 +38,57 @@ internal sealed partial class TextEditor
         Select(anchor, caret);
     }
 
+    /// <summary>
+    /// The part of a range on its first line, in layout coordinates with y relative to <paramref name="originY"/>; the
+    /// caret at <paramref name="start"/> for an empty range.
+    /// </summary>
+    public Rect FirstLineBounds(int start, int end, double originY = 0)
+    {
+        EnsureLayout();
+        start = Math.Clamp(start, 0, _document.Length);
+        end = Math.Clamp(end, start, _document.Length);
+        Span<Rect> rects = stackalloc Rect[8];
+        int count = end > start ? _layout.GetRangeRects(start, end, rects) : 0;
+        if (count == 0)
+            return _layout.CaretRect(start, upstream: false, originY);
+        float left = rects[0].X, right = rects[0].Right;
+        for (int i = 1; i < count && rects[i].Y == rects[0].Y; i++)
+        {
+            left = Math.Min(left, rects[i].X);
+            right = Math.Max(right, rects[i].Right);
+        }
+
+        return new Rect(left, (float)(rects[0].Y - originY), right - left, rects[0].Height);
+    }
+
+    /// <summary>
+    /// The start of the grapheme whose box holds a point in layout coordinates (its y relative to
+    /// <paramref name="originY"/>), or -1 where none does: past a line's end, above or below the text.
+    /// </summary>
+    public int CharacterAt(Point point, double originY = 0)
+    {
+        int index = HitTest(point, out _, originY);
+        Point at = new(point.X, (float)(point.Y + originY));
+        int next = TextBoundaries.NextGrapheme(_document, Breaker, index);
+        if (next > index && Holds(index, next))
+            return index;
+        int previous = TextBoundaries.PreviousGrapheme(_document, Breaker, index);
+        return previous < index && Holds(previous, index) ? previous : -1;
+
+        bool Holds(int start, int end)
+        {
+            Span<Rect> rects = stackalloc Rect[4];
+            int count = _layout.GetRangeRects(start, end, rects);
+            for (int i = 0; i < count; i++)
+            {
+                if (rects[i].Contains(at))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
     private void CommitCompositionAsItStands()
     {
         if (IsComposing)

@@ -379,7 +379,8 @@ public readonly struct PointerEvent : IEquatable<PointerEvent>
 /// <para>
 /// <b>The text around the caret.</b> An element that shows its text to input methods reports its length, selection,
 /// composition and version in <see cref="TextInputState.Content"/>; the input method reads the characters through
-/// <see cref="ReadText"/> and edits them through <see cref="OnTextReplace"/> and <see cref="OnTextSelect"/>. After every
+/// <see cref="ReadText"/>, finds where they are shown through <see cref="ReadTextBounds"/> and <see cref="HitTestText"/>,
+/// and edits them through <see cref="OnTextReplace"/> and <see cref="OnTextSelect"/>. After every
 /// text, composition, command, replacement or selection callback the core reports the new state through
 /// <see cref="IPlatformWindow.SetTextInput"/> before the callback returns, so that the input method, which asks again
 /// at once, reads the text as it now is; a platform tells its input method about the changes it did not make itself
@@ -502,6 +503,25 @@ public interface IWindowEvents
     void OnTextSelect(int anchor, int caret)
     {
     }
+
+    /// <summary>
+    /// Where a range of the focused element's text is shown, in logical window coordinates (as
+    /// <see cref="TextInputState.CaretBounds"/>): the part of it on its first line, or the caret at its start when it is
+    /// empty, so that the input method can put its windows beside the text it works on. An element that keeps its text
+    /// to itself gives its caret; with none focused, and by default, the rectangle is empty, and the platform uses the
+    /// caret bounds.
+    /// </summary>
+    /// <param name="start">Where the range starts, in UTF-16 code units.</param>
+    /// <param name="length">How long it is.</param>
+    Rect ReadTextBounds(int start, int length) => default;
+
+    /// <summary>
+    /// The offset of the character of the focused element's text under a point in logical window coordinates, in UTF-16
+    /// code units; -1 where there is none (past a line's end, outside the element, an element that keeps its text to
+    /// itself), and by default.
+    /// </summary>
+    /// <param name="point">The point, in logical pixels from the top-left of the window's content.</param>
+    int HitTestText(Point point) => -1;
 
     /// <summary>A wheel or trackpad scrolled over the window.</summary>
     void OnScroll(in ScrollEvent scrollEvent)

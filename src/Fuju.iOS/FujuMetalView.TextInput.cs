@@ -17,7 +17,7 @@ namespace Fuju.iOS;
 /// when the keyboard asks: so it suggests, corrects, capitalises the start of a sentence and replaces words through
 /// <c>replaceRange:withText:</c>, as in a <c>UITextField</c>. A text box that keeps its text to itself (a password box)
 /// shows the keyboard its marked text alone, and what would act on the text it cannot see is off. Every range's
-/// rectangle is the caret's: the core reports no other geometry.
+/// rectangle is the caret's.
 /// </remarks>
 internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
 {

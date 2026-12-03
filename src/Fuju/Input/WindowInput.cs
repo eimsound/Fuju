@@ -796,6 +796,21 @@ internal sealed class WindowInput
         UpdateTextInput();
     }
 
+    /// <summary>Where a range of the focused text target's text is shown, in window coordinates, as its caret is reported.</summary>
+    public Rect ReadTextBounds(int start, int length)
+    {
+        if (TextTarget is not { } target)
+            return default;
+        Rect bounds = target.TextBounds(start, Math.Max(0, length));
+        for (Node? node = _focused; node is not null; node = node.Parent)
+            bounds = bounds.Offset(node.Position.X, node.Position.Y);
+        return bounds;
+    }
+
+    /// <summary>The offset of the character of the focused text target's text under a point in the window, or -1.</summary>
+    public int HitTestText(Point point) =>
+        TextTarget is { } target && _focused is { } node ? target.HitTestText(PointerTracking.ToLocal(node, point)) : -1;
+
     /// <summary>Whether a composition is in progress, for tests.</summary>
     internal bool IsComposing => _composing is not null;
 

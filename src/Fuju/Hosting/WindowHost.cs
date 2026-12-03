@@ -956,6 +956,12 @@ public sealed partial class WindowHost : IWindowEvents
             KeyboardTarget().Input.OnTextSelect(anchor, caret);
     }
 
+    /// <inheritdoc/>
+    public Rect ReadTextBounds(int start, int length) => _closed ? default : KeyboardTarget().Input.ReadTextBounds(start, length);
+
+    /// <inheritdoc/>
+    public int HitTestText(Point point) => _closed ? -1 : KeyboardTarget().Input.HitTestText(point);
+
     /// <summary>
     /// Has the platform window that delivered the key press being handled (this one, or the owner of this popup)
     /// interpret it now; see <see cref="IPlatformWindow.InterpretKey"/>.

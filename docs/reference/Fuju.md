@@ -4729,6 +4729,7 @@ The window's semantic tree: connecting it to the platform, flushing it after fra
 - `AccessibleElement ReadAccessibility()`: Reads the window's semantic tree as assistive technologies see it, activating it if no assistive technology has yet: for testing an application's accessibility without one (Fuju.Testing's `UITest.Accessibility`). Returns `null` when the application does not keep accessibility or the platform has none. Once activated, the tree is kept current as if an assistive technology were attached.
 - `FrameHit HitTestFrame(Point position)`: (Inherited documentation.)
 - `Node HitTest(Point point)`: The deepest visible node under a point in logical window coordinates, if any.
+- `Rect ReadTextBounds(int start, int length)`: (Inherited documentation.)
 - `T GetExtension<T>(WindowExtensionSlot<T> slot)`: Returns what is kept in `slot` for this window, or `null` if nothing is yet.
 - `T GetOrCreateExtension<T>(WindowExtensionSlot<T> slot, Func<T> factory)`: Returns what is kept in `slot` for this window, making it with `factory` on first use.
 - `T GetOrCreateExtension<T>(WindowExtensionSlot<T> slot, Func<WindowHost, T> factory)`: Returns what is kept in `slot` for this window, making it with `factory` on first use.
@@ -4737,6 +4738,7 @@ The window's semantic tree: connecting it to the platform, flushing it after fra
 - `bool OnKey(ref KeyEvent keyEvent)`: (Inherited documentation.)
 - `bool OnTextCommand(TextCommand command, bool extendSelection)`: (Inherited documentation.)
 - `bool PerformAccessibilityAction(AccessibleElement element, ref SemanticActionRequest request)`: Asks an element to perform an action as an assistive technology would (through the same paths as the pointer and the keyboard); whether the element still exists and handled it.
+- `int HitTestText(Point point)`: (Inherited documentation.)
 - `static WindowHost Open(IPlatform platform, Window description)`: Opens a window and builds its content.
 - `string ReadText(int start, int length)`: (Inherited documentation.)
 - `void Announce(string message, LiveRegion urgency)`: Announces a message to assistive technologies (a screen reader reads it) without moving focus: "Saved", "3 results". Does nothing while no assistive technology is attached.
