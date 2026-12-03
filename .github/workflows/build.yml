@@ -445,6 +445,42 @@ jobs:
           save: true
           save-packages: true
 
+  # What otherwise only a release builds: the native library for an iOS device and for the Simulator, Fuju.iOS, and
+  # (the delivery check) an application made from the template, built for the Simulator and linked for a device.
+  ios:
+    name: iOS arm64
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install the Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+
+      - name: Install the .NET iOS workload
+        run: dotnet workload install ios
+
+      - uses: ./.github/actions/native
+        with:
+          target: aarch64-apple-ios
+
+      - uses: ./.github/actions/native
+        with:
+          target: aarch64-apple-ios-sim
+
+      - name: Build
+        env:
+          IncludeSourceRevisionInInformationalVersion: false
+          EnableSourceLink: false
+        run: dotnet build Fuju.iOS.slnx
+
+      - name: Delivery check
+        run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-ios.sh
+
   android:
     name: Android arm64
     runs-on: ubuntu-24.04
