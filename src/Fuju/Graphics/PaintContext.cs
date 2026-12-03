@@ -13,7 +13,9 @@ namespace Fuju.Graphics;
 /// <list type="bullet">
 /// <item>
 /// Translations accumulate unrounded in logical pixels; rounding happens only when a primitive is
-/// emitted, so it never compounds down the tree.
+/// emitted, so it never compounds down the tree. Layout puts every node's position on the device pixel grid
+/// (<see cref="PixelGrid"/>), so a node's origin is a whole device pixel; a translation within float error of a
+/// whole number of device pixels is taken as that number, so that float error never flips a rounding.
 /// </item>
 /// <item>
 /// A rectangle's left and right edges, and its top and bottom edges, are each rounded to the nearest
@@ -993,12 +995,28 @@ public sealed partial class PaintContext
     }
 
     /// <summary>Adds a distance in device pixels to an origin kept as whole pixels and a fraction (see <see cref="_ix"/>).</summary>
+    /// <remarks>
+    /// A distance within float error of a whole number of pixels (a layout position, which lies on the device pixel grid
+    /// but is inexact in floats at a fractional scale: <c>27 / 1.25 * 1.25</c>) is that whole number, and a fraction
+    /// within float error of 0 or 1 is 0: otherwise a fraction of 0.99999 carried down a tree would round an edge meant to
+    /// be at a half pixel one way at one place and the other way at another.
+    /// </remarks>
     private static void Advance(float distance, ref float whole, ref float fraction)
     {
+        float nearest = MathF.Round(distance);
+        if (MathF.Abs(distance - nearest) <= PixelGrid.Tolerance(distance))
+            distance = nearest;
         float w = MathF.Floor(distance);
         float f = fraction + (distance - w);
         float carry = MathF.Floor(f);
-        fraction = f - carry;
+        f -= carry;
+        if (f >= 1 - PixelGrid.Tolerance(1) || (f > 0 && f <= PixelGrid.Tolerance(1)))
+        {
+            carry += MathF.Round(f);
+            f = 0;
+        }
+
+        fraction = f;
         whole += w + carry;
     }
 
