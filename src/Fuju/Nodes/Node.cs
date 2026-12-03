@@ -82,6 +82,10 @@ public abstract partial class Node : Observable
         // Laid out again, or its children moved, since it last painted: its paint likely takes another shape, which a
         // patched frame does not try to write in place (Node.CollectPatch).
         LaidOut = 1 << 13,
+
+        // Its first line was read (Node.FirstLine), so its parent's layout depends on it: a change inside does not stop at
+        // it as a relayout boundary. Cleared when a change passes it on; the reader sets it again when it reads anew.
+        FirstLineRead = 1 << 14,
     }
 
     /// <summary>How many <c>Dynamic</c> blocks are running now; nodes created meanwhile belong to a block's run.</summary>
@@ -564,7 +568,7 @@ public abstract partial class Node : Observable
         _extras?.Selection?.Unmounted(this);
         if (_extras?.Interaction is { } interaction)
             interaction.IsHovered = interaction.IsPressed = interaction.IsKeyPressed = interaction.IsFocused = interaction.IsFocusVisible = false; // IsDragOver: the drag-and-drop behaviour clears it (DragDropBehavior.Unmounted).
-        _flags &= ~(NodeFlags.Mounted | NodeFlags.LayoutBoundary);
+        _flags &= ~(NodeFlags.Mounted | NodeFlags.LayoutBoundary | NodeFlags.FirstLineRead);
         _host = null;
     }
 
@@ -649,7 +653,7 @@ public abstract partial class Node : Observable
     /// <summary>
     /// Marks the node as needing layout and has the window lay it out again on its own, with its last
     /// constraints and at its position, without visiting its ancestors. Only for a change that cannot
-    /// alter the node's size, such as scrolling a list whose size its constraints fix; a node that has
+    /// alter the node's size or its <see cref="FirstLine"/>, such as scrolling a list whose size its constraints fix; a node that has
     /// never been laid out, or a root, is invalidated normally.
     /// </summary>
     protected internal void InvalidateOwnLayout()
@@ -666,12 +670,17 @@ public abstract partial class Node : Observable
         _host?.ScheduleLayout(this);
     }
 
-    /// <summary>Walks up from a node that has just been marked, to its relayout boundary.</summary>
+    /// <summary>
+    /// Walks up from a node that has just been marked, to its relayout boundary. A boundary whose first line a parent
+    /// read is passed: what changes inside it can move its first line without changing its size.
+    /// </summary>
     private static void Propagate(Node node)
     {
         while (true)
         {
-            if ((node._flags & NodeFlags.LayoutBoundary) != 0 || node._parent is null)
+            NodeFlags flags = node._flags;
+            node._flags = flags & ~NodeFlags.FirstLineRead;
+            if ((flags & (NodeFlags.LayoutBoundary | NodeFlags.FirstLineRead)) == NodeFlags.LayoutBoundary || node._parent is null)
             {
                 node._host?.ScheduleLayout(node);
                 return;

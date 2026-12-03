@@ -138,6 +138,13 @@ public enum Align : byte
     /// measured (each container says when that is).
     /// </summary>
     Stretch,
+
+    /// <summary>
+    /// By the first line of text (<see cref="Node.FirstLine"/>), across a row: the baselines of the children that show
+    /// text on one line, and a child without text (an icon, a box) centred on the middle of that line's letters. Where a
+    /// container does not align by baselines it is <see cref="Start"/>.
+    /// </summary>
+    Baseline,
 }
 
 /// <summary>How a container distributes the space its children leave free along its axis.</summary>

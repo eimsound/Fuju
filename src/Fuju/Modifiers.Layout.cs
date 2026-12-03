@@ -157,7 +157,10 @@ public static partial class Modifiers
 
     // ---- Alignment ----
 
-    /// <summary>Sets how a row's or column's children are placed across its axis.</summary>
+    /// <summary>
+    /// Sets how a row's or column's children are placed across its axis. <see cref="Align.Baseline"/> lines a row's
+    /// children up by their first line of text.
+    /// </summary>
     [Modifier]
     public static T AlignItems<T>(this T node, Align alignment)
         where T : LinearLayout

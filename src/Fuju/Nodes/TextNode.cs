@@ -59,6 +59,7 @@ public sealed partial class TextNode : Node
     private bool _contentDirty = true;
     private float _resolvedSize = DefaultFontSize;
     private float _resolvedLineHeight = float.NaN;
+    private float _letterMiddle; // Of the default font at its size, above the baseline, as of the last layout.
     private string? _resolvedLanguage;
     private ResolvedRunStyle[] _styles = new ResolvedRunStyle[1];
     private StyleSpan[] _spanScratch = [];
@@ -229,9 +230,17 @@ public sealed partial class TextNode : Node
     /// <summary>The layout as of the last measure, or null before.</summary>
     internal TextLayout? Layout => _layout;
 
-    /// <summary>The first line's baseline, relative to the content's top, as of the last layout.</summary>
-    internal float FirstBaseline =>
-        _layout is { ParagraphCount: > 0 } layout && layout.Paragraph(0).LineCount > 0 ? layout.Paragraph(0).LineAt(0).Baseline : 0;
+    /// <summary>
+    /// The first line as laid out (its baseline includes the half-leading of a line height the style fixes), inside the
+    /// padding; the middle of its letters is the default font's at its size.
+    /// </summary>
+    protected override TextLine GetFirstLine()
+    {
+        if (_layout is not { ParagraphCount: > 0 } layout || layout.Paragraph(0).LineCount == 0)
+            return TextLine.None;
+        float baseline = ResolvedPadding.Top + layout.Paragraph(0).LineAt(0).Baseline;
+        return new TextLine(baseline, baseline - _letterMiddle);
+    }
 
     /// <summary>The text's part in selection, installed by <c>.Selectable()</c> or by the selection area it is in, if any.</summary>
     internal TextBehavior? Behavior
@@ -369,6 +378,7 @@ public sealed partial class TextNode : Node
                 Justifier = _justifier,
             },
         };
+        _letterMiddle = ParagraphLayout.MiddleAboveBaseline(pass.TextSystem, _styles[0].Font, _styles[0].Size);
         if (layout.Layout(pass.TextSystem, parameters))
         {
             InvalidateTextPaint();

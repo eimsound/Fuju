@@ -104,6 +104,24 @@ public sealed class InlineObjectTests
     }
 
     [TestMethod]
+    public void AnObjectSitsOnTheBaselineByItsOwnTextAndACentredOneOnTheLettersMiddle()
+    {
+        Node labelled = null!, icon = null!;
+        TextNode text = null!, label = null!;
+        using Harness ui = Harness.Open(() => Column(text = Text(
+            Span("a"),
+            InlineObject(labelled = Stack(label = Text("b")).Padding(top: 4)),
+            Span("c"),
+            InlineObject(icon = Box(10, 10)).Alignment(InlineAlignment.Center))).AlignItems(Align.Start));
+
+        // The labelled object's first baseline is 4 + 11.2 down; it sets the line's baseline.
+        float baseline = text.Layout!.Paragraph(0).LineAt(0).Baseline;
+        Assert.AreEqual(15.2f, baseline, 1e-4f);
+        Assert.AreEqual(baseline, In(text, label).Y + 11.2f, 1e-4f, "any node with text sits on its text's baseline, not on its bottom edge");
+        Assert.AreEqual(baseline - (14 * 0.31f) - 5, In(text, icon).Y, 1e-4f, "centred on the middle of the letters: (cap + x) / 4 above the baseline");
+    }
+
+    [TestMethod]
     public void ALineLimitHidesAnObjectLeftOut()
     {
         Node box = null!;

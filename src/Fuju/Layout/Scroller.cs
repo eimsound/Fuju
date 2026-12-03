@@ -308,6 +308,9 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
 
     private protected abstract void RevealCore(Node descendant, ScrollAlignment alignment);
 
+    /// <summary>None: what is in view moves as it scrolls, so a scrolling container has no line for others to align by.</summary>
+    protected sealed override TextLine GetFirstLine() => TextLine.None;
+
     // ---- Smooth scrolling ----
 
     /// <summary>What the running glide has still to move.</summary>

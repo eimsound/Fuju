@@ -437,6 +437,54 @@ public abstract partial class Node
     /// <summary>The padding as physical edges, in the direction of the last layout.</summary>
     protected internal Edges ResolvedPadding => (_extras?.Padding ?? default).Resolve(IsRightToLeft);
 
+    /// <summary>
+    /// The node's first line of text as of its last layout, from its top edge; <see cref="TextLine.None"/> when it shows
+    /// no text. A text reports its own first line; another node reports that of its first visible child that has one,
+    /// where the child is placed, so a button or a stack around a text forwards the text's line. A scrolling container
+    /// reports none.
+    /// </summary>
+    /// <remarks>
+    /// A container reads it during its own layout, after measuring the child, to align by it
+    /// (<see cref="Align.Baseline"/>). Reading it makes the container depend on the line: a later change inside the
+    /// node lays the container out again even where it cannot change the node's size (a font size inside a box of fixed
+    /// size), which would otherwise stop at the node.
+    /// </remarks>
+    public TextLine FirstLine
+    {
+        get
+        {
+            _flags |= NodeFlags.FirstLineRead;
+            return GetFirstLine();
+        }
+    }
+
+    /// <summary>
+    /// Finds the node's first line of text as of its last layout, for <see cref="FirstLine"/>. The default returns the
+    /// <see cref="FirstLine"/> of the first visible child that has one (looking through <c>Show</c> and <c>For</c>),
+    /// moved by where the child is placed. A node that draws text itself, or that shows its children somewhere other
+    /// than where they are placed, overrides it.
+    /// </summary>
+    /// <returns>The line, from the node's top edge, or <see cref="TextLine.None"/>.</returns>
+    protected virtual TextLine GetFirstLine()
+    {
+        ReadOnlySpan<Node> children = Children;
+        for (int i = 0; i < children.Length; i++)
+        {
+            Node child = children[i];
+            if (!child.IsVisible)
+                continue;
+            TextLine line = child.FirstLine;
+            if (line.IsNone)
+                continue;
+            float scale = ScaleOfChild(child);
+            if (scale != 1f)
+                line = new TextLine(line.Baseline * scale, line.Middle * scale);
+            return line.Offset(child.Position.Y);
+        }
+
+        return TextLine.None;
+    }
+
     internal RelativePlacement? RelativePlacementOrNull => _extras?.Layout?.Relative;
 
     internal AbsolutePlacement? AbsolutePlacementOrNull => _extras?.Layout?.Absolute;

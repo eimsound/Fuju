@@ -752,6 +752,19 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     /// <summary>Where the text starts down the node: below the header and the padding, and centred if it is one line.</summary>
     private float TextTop(in Edges padding) => FrameTop + padding.Top + _lineOffset;
 
+    /// <summary>
+    /// The text's first line where it is when the text is not scrolled (below the header, centred in a single-line field),
+    /// so that a label and a button beside a field align with its text, the placeholder's or the typed one's alike.
+    /// </summary>
+    protected override TextLine GetFirstLine()
+    {
+        TextLayout layout = _editor.Layout;
+        if (_textSystem is not { } textSystem || layout.ParagraphCount == 0 || layout.Paragraph(0).LineCount == 0)
+            return TextLine.None;
+        float baseline = TextTop(ResolvedPadding) + layout.Paragraph(0).LineAt(0).Baseline;
+        return new TextLine(baseline, baseline - ParagraphLayout.MiddleAboveBaseline(textSystem, _font, _size));
+    }
+
     internal float ViewportLeft(in Edges padding, bool rightToLeft) => padding.Left + (rightToLeft ? _reservedEnd : 0);
 
     private void ArrangeLayers(LayoutPass pass, in Edges padding, Size viewport)

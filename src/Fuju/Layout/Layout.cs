@@ -113,6 +113,13 @@ public readonly ref struct LayoutChild
     /// <summary>The child's size as of its last measurement.</summary>
     public Size Size => Node.Size;
 
+    /// <summary>
+    /// The child's first line of text as of its measurement, from its top edge, or <see cref="TextLine.None"/>: what to
+    /// align it by. Read it after <see cref="Measure"/>; the container is then laid out again whenever the line can
+    /// have moved (see <see cref="Fuju.Node.FirstLine"/>).
+    /// </summary>
+    public TextLine FirstLine => Node.FirstLine;
+
     /// <summary>Measures the child under constraints, laying out its subtree, and returns its size.</summary>
     public Size Measure(Constraints constraints) => Node.Measure(_pass, constraints);
 
