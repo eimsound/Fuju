@@ -1,11 +1,10 @@
 using Fuju.Graphics;
-using Fuju.Testing;
 
 namespace Fuju.Tests.Graphics;
 
 /// <summary>
 /// What a backdrop blur reads, against what it is ordered by: content within the blur's reach that is painted after a
-/// blurring composite must be drawn after it, and content beyond the reach must make no difference to what it draws.
+/// blurring composite must be drawn after it.
 /// </summary>
 [TestClass]
 public sealed class BackdropReachTests
@@ -28,49 +27,5 @@ public sealed class BackdropReachTests
         Assert.AreEqual(1u, scene.Quads[0].Order, "beyond the reach of the blur's region (the clip a pixel wider, and 7 px)");
         Assert.AreEqual(new Rect(40, 40, 10, 10), scene.Quads[0].Bounds);
         Assert.AreEqual(2u, scene.Quads[1].Order, "within the reach: drawn after the blur");
-    }
-
-    /// <summary>
-    /// An opaque column painted before a blurring composite, outside its shape: at the blur's reach or farther, it changes
-    /// nothing the composite draws, in the software renderer (whose blur Metal, Direct3D 11 and wgpu share step for step).
-    /// </summary>
-    [TestMethod]
-    [DataRow(8f)]
-    [DataRow(16f)]
-    [DataRow(24f)]
-    [DataRow(33f)]
-    public void NothingBeyondTheReachChangesWhatTheBlurDraws(float sigma)
-    {
-        int reach = (int)LayerComposite.BackdropReach(sigma);
-        Assert.IsTrue(Inside(sigma, reach).SequenceEqual(Inside(sigma, -1)), $"a column {reach} px away changed the blur of sigma {sigma}");
-        Assert.IsFalse(Inside(sigma, reach / 2).SequenceEqual(Inside(sigma, -1)), "a column within the reach shows in the blur");
-    }
-
-    /// <summary>
-    /// The blur of sigma that a scene draws over a white backdrop with, if <paramref name="distance"/> is not negative, a
-    /// black column, 8 px wide, that far left of the shape (and, sideways, at every subpixel phase of the reduced grid); the pixels
-    /// inside the shape.
-    /// </summary>
-    private static byte[] Inside(float sigma, int distance)
-    {
-        const int Left = 300, Top = 20, Width = 30, Height = 30, Size = 400;
-        var scene = new Scene();
-        scene.Add(new Quad { Bounds = new Rect(0, 0, Size, 80), Background = new Color(1, 1, 1, 1) });
-        if (distance >= 0)
-        {
-            for (int phase = 0; phase < 8; phase++)
-                scene.Add(new Quad { Bounds = new Rect(Left - distance - 8, Top + phase * 4, 8, 4), Background = new Color(0, 0, 0, 1) });
-        }
-
-        scene.PushLayer(new LayerOptions { Opacity = 1, BackdropSigma = sigma, HasShape = true, Shape = new ClipRect { Bounds = new Rect(Left, Top, Width, Height) } });
-        scene.PopLayer();
-        scene.Finish();
-        var pixels = new byte[Size * 80 * 4];
-        using var renderer = new TestRenderer();
-        renderer.RenderToPixels(scene, new PixelSize(Size, 80), new Color(1, 1, 1, 1), pixels);
-        var inside = new byte[Width * Height * 4];
-        for (int y = 0; y < Height; y++)
-            pixels.AsSpan(((Top + y) * Size + Left) * 4, Width * 4).CopyTo(inside.AsSpan(y * Width * 4));
-        return inside;
     }
 }

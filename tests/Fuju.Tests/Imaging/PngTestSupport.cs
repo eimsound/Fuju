@@ -15,67 +15,12 @@ internal static class PngTestSupport
     /// </summary>
     public static string DataDirectory => s_data ??= Find();
 
-    public static byte[] Read(string relative) => File.ReadAllBytes(System.IO.Path.Combine(DataDirectory, relative));
-
     private static string Find()
     {
         string directory = System.IO.Path.Combine(AppContext.BaseDirectory, "data");
         if (!Directory.Exists(directory))
             throw new DirectoryNotFoundException($"The test data was not found at {directory}; the test project copies it there when it builds.");
         return directory;
-    }
-
-    /// <summary>One reference image: a name and 8-bit RGBA pixels.</summary>
-    public sealed class Reference(string name, int width, int height, byte[] pixels)
-    {
-        public string Name { get; } = name;
-
-        public int Width { get; } = width;
-
-        public int Height { get; } = height;
-
-        public byte[] Pixels { get; } = pixels;
-    }
-
-    /// <summary>Reads a gzipped reference-pixels file from tests/data/pngsuite.</summary>
-    public static List<Reference> ReadReferences(string file)
-    {
-        using var gzip = new GZipStream(File.OpenRead(System.IO.Path.Combine(DataDirectory, "pngsuite", file)), CompressionMode.Decompress);
-        using var all = new MemoryStream();
-        gzip.CopyTo(all);
-        byte[] data = all.ToArray();
-        var result = new List<Reference>();
-        int at = 0;
-        while (at < data.Length)
-        {
-            int end = Array.IndexOf(data, (byte)0, at);
-            string name = System.Text.Encoding.ASCII.GetString(data, at, end - at);
-            int width = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(end + 1));
-            int height = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(end + 5));
-            int length = width * height * 4;
-            result.Add(new Reference(name, width, height, data.AsSpan(end + 9, length).ToArray()));
-            at = end + 9 + length;
-        }
-
-        return result;
-    }
-
-    public static byte[] Premultiplied(byte[] straight)
-    {
-        byte[] copy = (byte[])straight.Clone();
-        Fuju.Imaging.ImagePixels.Premultiply(copy);
-        return copy;
-    }
-
-    /// <summary>The largest difference between two pixel arrays, channel by channel; int.MaxValue if their lengths differ.</summary>
-    public static int MaxDifference(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
-    {
-        if (a.Length != b.Length)
-            return int.MaxValue;
-        int max = 0;
-        for (int i = 0; i < a.Length; i++)
-            max = Math.Max(max, Math.Abs(a[i] - b[i]));
-        return max;
     }
 
     /// <summary>Writes PNG files: IHDR, optional chunks, image data filtered with one filter type, IEND.</summary>
@@ -168,32 +113,4 @@ internal static class PngTestSupport
         public static byte[] Rgb(byte[] pixels, int width, int height, int filter = 4, CompressionLevel level = CompressionLevel.Optimal) =>
             new Writer().Header(width, height, 8, 2).Data(Compress(pixels, width, height, 3, filter, level)).End();
     }
-
-    /// <summary>
-    /// Photograph-like content: smooth gradients with some fine detail and noise, so that it compresses about as well
-    /// as a real photograph does (neither flat colour nor pure noise).
-    /// </summary>
-    public static byte[] Photograph(int width, int height, int channels, int seed = 7)
-    {
-        var random = new Random(seed);
-        var pixels = new byte[width * height * channels];
-        for (int y = 0; y < height; y++)
-        {
-            for (int x = 0; x < width; x++)
-            {
-                int i = (y * width + x) * channels;
-                double u = (double)x / width, v = (double)y / height;
-                double detail = Math.Sin(x * 0.21) * Math.Cos(y * 0.17) * 18;
-                pixels[i] = Clamp(255 * u + detail + random.Next(-6, 7));
-                pixels[i + 1] = Clamp(200 * v + 40 * Math.Sin(u * 9) + random.Next(-6, 7));
-                pixels[i + 2] = Clamp(128 + 100 * Math.Cos((u + v) * 5) - detail + random.Next(-6, 7));
-                if (channels == 4)
-                    pixels[i + 3] = Clamp(255 - 60 * u * v + random.Next(-2, 3));
-            }
-        }
-
-        return pixels;
-    }
-
-    private static byte Clamp(double v) => (byte)Math.Clamp((int)Math.Round(v), 0, 255);
 }

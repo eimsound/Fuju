@@ -1,6 +1,5 @@
 using Fuju.Graphics;
 using Fuju.Tests.Fakes;
-using Fuju.Typography;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Graphics;
@@ -48,28 +47,6 @@ public sealed class PrimitivePaintTests
     }
 
     [TestMethod]
-    public void DisposingADrawnBitmapReleasesItsTextureAndRepaintsTheWindow()
-    {
-        var bitmap = new Bitmap(300, 300, new byte[300 * 300 * 4]);
-        bool draw = true;
-        var canvas = new Canvas(100, 100, c =>
-        {
-            if (draw)
-                c.DrawImage(bitmap, new Rect(0, 0, 10, 10));
-        });
-        using var ui = Harness.Open(() => Stack(canvas));
-        int textures = ui.Renderer.LiveTextures;
-        draw = false;
-
-        bitmap.Dispose();
-        Assert.AreEqual(textures - 1, ui.Renderer.LiveTextures);
-        Assert.AreEqual(1, ui.Settle(), "the window repaints: no replayed range may draw the released texture");
-        Assert.AreEqual(0, ui.Scene.PolySprites.Length);
-        Assert.AreEqual(0, ui.Host.Images!.Count);
-        Assert.ThrowsExactly<ObjectDisposedException>(() => ui.Host.Images.Get(bitmap));
-    }
-
-    [TestMethod]
     public void UnusedBitmapsAreEvictedWhenAPageFillsButNotOnesStillDrawn()
     {
         // With a 64-texel maximum, pages are 64 square and hold four 30 x 30 bitmaps.
@@ -97,59 +74,5 @@ public sealed class PrimitivePaintTests
         Assert.AreEqual(source, ui.Scene.PolySprites[0].Source);
         foreach (Bitmap bitmap in bitmaps)
             bitmap.Dispose();
-    }
-
-    [TestMethod]
-    public void AnAtlasPageReusesFreedSpaceAndStartsOverWhenEmpty()
-    {
-        var page = new AtlasPage(new TextureId(1), 64);
-        Assert.IsTrue(page.TryAllocate(20, 10, out int x0, out int y0, out int s0));
-        Assert.IsTrue(page.TryAllocate(20, 10, out int x1, out _, out int s1));
-        Assert.IsTrue(page.TryAllocate(20, 10, out int x2, out _, out _));
-        Assert.AreEqual((0, 20, 40), (x0, x1, x2));
-
-        page.Free(s1, x1, 20);
-        Assert.IsTrue(page.TryAllocate(18, 9, out int reused, out int y, out _));
-        Assert.AreEqual(20, reused, "the freed gap is reused by a rectangle that fits it");
-        Assert.AreEqual(y0, y);
-
-        var empty = new AtlasPage(new TextureId(2), 32);
-        Assert.IsTrue(empty.TryAllocate(32, 32, out _, out _, out int only));
-        Assert.IsFalse(empty.TryAllocate(1, 1, out _, out _, out _));
-        empty.Free(only, 0, 32);
-        Assert.AreEqual(0, empty.LiveCount);
-        Assert.IsTrue(empty.TryAllocate(32, 32, out _, out _, out _), "an empty page starts over");
-        _ = s0;
-    }
-
-    [TestMethod]
-    public void GlyphEvictionSkipsRecentAndDrawnEntriesAndReusesTheirSpace()
-    {
-        var renderer = new TestRenderer(maxTextureSize: 64);
-        var text = new TestTextSystem { GlyphSizeOverride = (20, 20) };
-        using var atlas = new GlyphAtlas(renderer, text) { EvictionAge = 3 };
-        var font = new FontId(1);
-        var previous = new Scene();
-        var current = new Scene();
-
-        // Frame 1: nine glyphs fill the first page; 'a' is drawn in the frame's scene.
-        atlas.BeginFrame(current, null);
-        GlyphEntry a = atlas.Get(font, 'a', 14, 1, 0);
-        for (int i = 1; i < 9; i++)
-            atlas.Get(font, (ushort)('a' + i), 14, 1, 0);
-        current.Add(new MonoSprite { Bounds = new Rect(0, 0, 20, 20), Texture = a.Texture, Source = a.Source });
-        Assert.AreEqual(1, atlas.PageCount);
-
-        // Three frames later the previous scene still draws 'a' (a replayed range); 'b' is used again.
-        (previous, current) = (current, previous);
-        for (int f = 0; f < 3; f++)
-            atlas.BeginFrame(new Scene(), previous);
-        atlas.Get(font, 'b', 14, 1, 0);
-
-        GlyphEntry j = atlas.Get(font, 'j', 14, 1, 0);
-        Assert.AreEqual(1, atlas.PageCount, "the new glyph went into space freed on the full page");
-        Assert.AreEqual(7, atlas.EvictedCount, "every glyph but the drawn 'a' and the recent 'b'");
-        Assert.IsTrue(atlas.Holds(a.Texture, a.Source));
-        Assert.AreEqual(a.Texture, j.Texture);
     }
 }

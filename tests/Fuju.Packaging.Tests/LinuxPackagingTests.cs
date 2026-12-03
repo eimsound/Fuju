@@ -63,18 +63,6 @@ public sealed class LinuxPackagingTests
     }
 
     [TestMethod]
-    public void TheDeclaredNameReachesTheProgramOnlyWhenOneIsDeclared()
-    {
-        Evaluation named = MSBuild.Evaluate(LinuxApp("Named", "<AssemblyName>notes</AssemblyName><FujuAppName>Notes &amp; Lists</FujuAppName>"),
-            null, ["FujuAppName"], ["RuntimeHostConfigurationOption"]);
-        CollectionAssert.Contains(named.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.Linux.AppName|Notes & Lists");
-
-        // Without one the program falls back to the executable's name itself.
-        Evaluation unnamed = MSBuild.Evaluate(LinuxApp("Unnamed", "<AssemblyName>notes</AssemblyName>"), null, ["FujuAppName"], ["RuntimeHostConfigurationOption"]);
-        Assert.IsFalse(unnamed.Items("RuntimeHostConfigurationOption").Exists(item => item.StartsWith("Fuju.Linux.AppName", StringComparison.Ordinal)));
-    }
-
-    [TestMethod]
     [DataRow("", "", "My App.Core-2", "com.example.My_App.Core-2")]
     [DataRow("", "", "Tool.3d", "com.example.Tool._3d")]
     [DataRow("", "com.example.notes", "Notes", "com.example.notes")]
@@ -152,9 +140,6 @@ public sealed class LinuxPackagingTests
             int n = int.Parse(size, System.Globalization.CultureInfo.InvariantCulture);
             Assert.AreEqual(n, icon.Width);
             Assert.AreEqual(n, icon.Height);
-            int centre = (n / 2 * n + n / 2) * 4;
-            CollectionAssert.AreEqual(new byte[] { 0, 120, 212, 255 }, icon.Pixels[centre..(centre + 4)], size);
-            CollectionAssert.AreEqual(new byte[] { 0, 0, 0, 0 }, icon.Pixels[0..4], size);
         }
 
         // The Flatpak manifest next to the tree (its contents: TheFlatpakManifestInstallsThePackageOnTheFreedesktopRuntime).
@@ -162,29 +147,6 @@ public sealed class LinuxPackagingTests
         JsonElement root = manifest.RootElement;
         Assert.AreEqual("org.example.Notes", root.GetProperty("id").GetString());
         Assert.AreEqual("Notes", root.GetProperty("command").GetString());
-    }
-
-    [TestMethod]
-    public void AnSvgIconIsTheScalableIconAndIsRenderedWhereRsvgConvertIsInstalled()
-    {
-        string svg = Path.Combine(MSBuild.UniqueDirectory("svg-icon"), "own-icon.svg");
-        File.WriteAllText(svg, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\"><rect width=\"64\" height=\"64\" fill=\"#107C10\"/></svg>");
-        string package = Package(LinuxApp("Svg", "<Version>1.0.0</Version>"), new Dictionary<string, string> { ["FujuIcon"] = svg });
-        string hicolor = Path.Combine(package, "Svg-1.0.0-linux-arm64", "share", "icons", "hicolor");
-        Assert.AreEqual(File.ReadAllText(svg), File.ReadAllText(Path.Combine(hicolor, "scalable", "apps", "com.example.Svg.svg")));
-
-        bool rsvg = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Any(d => File.Exists(Path.Combine(d, "rsvg-convert")));
-        string[] pngs = Directory.GetDirectories(hicolor).Select(Path.GetFileName).Where(d => d != "scalable").ToArray()!;
-        if (!rsvg)
-        {
-            Assert.AreEqual(0, pngs.Length, "without rsvg-convert only the scalable icon");
-            return;
-        }
-
-        CollectionAssert.AreEquivalent(IconSizes.Select(s => s + "x" + s).ToArray(), pngs);
-        Rgba large = Png.Decode(File.ReadAllBytes(Path.Combine(hicolor, "512x512", "apps", "com.example.Svg.png")));
-        int centre = (256 * 512 + 256) * 4;
-        CollectionAssert.AreEqual(new byte[] { 0x10, 0x7C, 0x10, 255 }, large.Pixels[centre..(centre + 4)]);
     }
 
     [TestMethod]

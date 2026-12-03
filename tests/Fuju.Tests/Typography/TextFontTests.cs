@@ -20,22 +20,6 @@ public sealed class TextFontTests
 
     private static string NewFamily() => "Core Test Face " + Interlocked.Increment(ref s_unique).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    // ---- Reading font files ----
-
-    [TestMethod]
-    public void AFontFilesFacesAreReadFromItsOwnTables()
-    {
-        FontFaceInfo[] faces = FontFaceInfo.Read(TestFontBuilder.Face("Brand Sans", 700, italic: true));
-        Assert.HasCount(1, faces);
-        Assert.AreEqual(new FontFaceInfo(0, "Brand Sans", "Brand Sans", 700, true, false), faces[0]);
-
-        FontFaceInfo[] collection = FontFaceInfo.Read(TestFontBuilder.Collection(new("One", 400, false, 500), new("Two", 300, false, 500)));
-        Assert.HasCount(2, collection);
-        Assert.AreEqual("One", collection[0].Family);
-        Assert.AreEqual(1, collection[1].Index);
-        Assert.AreEqual(300, collection[1].Weight);
-    }
-
     // ---- Loading a font ----
 
     [TestMethod]

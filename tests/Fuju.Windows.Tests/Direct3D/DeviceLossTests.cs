@@ -9,8 +9,7 @@ namespace Fuju.Windows.Tests.Direct3D;
 /// <summary>
 /// Recovery from a lost device: every renderer of the device moves to a new one and recreates what it owns, the swap
 /// chain and every texture (same identifiers, sizes and mipmaps, but undefined contents: no copy is kept), and reports
-/// it through <see cref="D3D11Renderer.ContentsLost"/>, where its owner writes the textures again. The window-level
-/// path (the core rewriting its atlases on <c>IWindowEvents.OnRendererReset</c>) is in RendererResetTests.
+/// it through <see cref="D3D11Renderer.ContentsLost"/>, where its owner writes the textures again.
 /// </summary>
 /// <remarks>
 /// A real device removal cannot be caused without disturbing the machine: <c>dxcap -forcetdr</c> (not installed

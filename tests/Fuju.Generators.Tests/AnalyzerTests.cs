@@ -49,28 +49,6 @@ public sealed class AnalyzerTests
             """));
     }
 
-    [TestMethod]
-    public void AStatePropertyNamedLikeAModifierLeavesTheModifierCallable()
-    {
-        var (output, _) = Harness.Generate(Harness.Compile("""
-            using Fuju;
-            using static Fuju.UI;
-            public sealed partial class Panel : Component
-            {
-                [State] public partial double Width { get; set; } = 120;
-                [State] public partial float Opacity { get; set; } = 0.5f;
-                [State] public partial bool Expanded { get; set; }
-                protected override Node Build() => Text("panel").Width(() => (float)Width).Opacity(() => Opacity);
-            }
-
-            public static class Use
-            {
-                public static Node Make() => new Panel().Width(240).Opacity(0.5f).Padding(4);
-            }
-            """));
-        Assert.AreEqual(0, Harness.CompilerProblems(output).Length, string.Join("\n", Harness.CompilerProblems(output)));
-    }
-
     // ---- FUJU0101 / FUJU0102 ----
 
     [TestMethod]

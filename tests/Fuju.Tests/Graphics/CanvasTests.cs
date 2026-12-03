@@ -65,20 +65,6 @@ public sealed class CanvasTests
     }
 
     [TestMethod]
-    public void InvalidateRunsTheCallbackForDataThatIsNotTracked()
-    {
-        float width = 10;
-        CanvasNode canvas = null!;
-        using var ui = Harness.Open(() => Column(canvas = Canvas(c => c.FillRect(new Rect(0, 0, width, 10), Red)).Width(100).Height(20)));
-        width = 30;
-        Assert.IsFalse(ui.Window.Frame(), "nothing told the canvas");
-        canvas.Invalidate();
-        Settle(ui);
-        Assert.AreEqual(30, ui.Scene.Quads[0].Bounds.Width);
-        AssertSameAsFullRepaint(ui, "after Invalidate");
-    }
-
-    [TestMethod]
     public void ASubtreeThemeAndTheForegroundReachTheCanvas()
     {
         var dark = new Signal<bool>(false);

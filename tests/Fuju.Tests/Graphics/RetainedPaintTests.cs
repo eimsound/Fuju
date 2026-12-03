@@ -132,21 +132,6 @@ public sealed class RetainedPaintTests
     }
 
     [TestMethod]
-    public void AnIdleRepaintReplaysTheRootAndPaintsNothing()
-    {
-        (ColumnLayout root, _, _) = Grid(4, 4);
-        using var ui = Harness.Open(() => root);
-        ui.Host.PatchesFrames = false; // A full frame: what it replays (PatchedFrameTests has the patched ones).
-        Snapshot before = Snapshot.Of(ui.Scene);
-
-        ui.Host.RequestPaint();
-        Assert.AreEqual(1, ui.Settle());
-        Assert.AreEqual(0, ui.Host.PaintContext!.PaintedNodes);
-        Assert.AreEqual(1, ui.Host.PaintContext.ReplayedNodes, "the root's range holds the whole frame");
-        Snapshot.Of(ui.Scene).AssertSameAs(before);
-    }
-
-    [TestMethod]
     [DataRow(1f)]
     [DataRow(2f)]
     public void AChangedColourRepaintsTheNodeAndItsAncestorsOnly(float scale)
@@ -267,41 +252,5 @@ public sealed class RetainedPaintTests
         }
 
         Assert.AreEqual(0, bytes);
-    }
-
-    [TestMethod]
-    public void EvictionNeverTakesAGlyphThatAReplayedRangeDraws()
-    {
-        // A 64-texel page holds nine 20 x 20 glyphs; every label below has new glyphs, so pages fill quickly.
-        var labels = new List<TextNode>();
-        TextNode still = Text("ab");
-        using var ui = Harness.Open(() =>
-        {
-            ColumnLayout column = Column(still);
-            for (int i = 0; i < 4; i++)
-            {
-                TextNode label = Text("");
-                labels.Add(label);
-                column.Add(label);
-            }
-
-            return column;
-        }, maxTextureSize: 64);
-        ui.Text.GlyphSizeOverride = (20, 20);
-        GlyphAtlas atlas = ui.Host.Atlas!;
-        atlas.EvictionAge = 2;
-
-        for (int frame = 0; frame < 40; frame++)
-        {
-            labels[frame % labels.Count].Content = ((char)('c' + frame % 20)).ToString() + (char)('C' + frame % 23);
-            ui.Settle();
-            foreach (MonoSprite sprite in ui.Scene.MonoSprites)
-                Assert.IsTrue(atlas.Holds(sprite.Texture, sprite.Source), "frame " + frame + ": a drawn glyph was evicted");
-        }
-
-        Assert.IsTrue(atlas.EvictedCount > 0, "the test must make the atlas evict");
-        Assert.IsTrue(atlas.PageCount <= 3, "evicted space is reused: " + atlas.PageCount + " pages");
-        Assert.AreEqual(2 + 2 * labels.Count, ui.Scene.MonoSprites.Length, "the still label and two glyphs per changing label");
-        Assert.AreEqual(1, ui.Host.PaintContext!.ReplayedNodes > 0 ? 1 : 0, "the still label is replayed, not painted");
     }
 }

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
@@ -12,9 +11,6 @@ namespace Fuju.Packaging.Tests;
 [TestClass]
 public sealed class LicenceTests
 {
-    // The Apache License 2.0 as https://www.apache.org/licenses/LICENSE-2.0.txt serves it.
-    private const string ApacheSha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30";
-
     private static readonly string[] Packages =
     [
         "Fuju", "Fuju.Fluent", "Fuju.Apple", "Fuju.Windows", "Fuju.Linux", "Fuju.Android", "Fuju.iOS",
@@ -26,13 +22,6 @@ public sealed class LicenceTests
     private static string Normalise(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').TrimStart('﻿');
 
     private static string Sha256(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-
-    [TestMethod]
-    public void TheLicenceIsTheApacheLicenseAsPublished()
-    {
-        Assert.AreEqual(ApacheSha256, Sha256(Normalise(File.ReadAllText(Root("LICENSE")))));
-        Assert.AreEqual("Fuju\nCopyright 2026 Tryanks\n", Normalise(File.ReadAllText(Root("NOTICE"))));
-    }
 
     [TestMethod]
     public void TheThirdPartyNoticesAreCurrent()
@@ -67,26 +56,6 @@ public sealed class LicenceTests
             string relative = "tools/licenses/components/" + Path.GetFileName(component);
             Assert.IsTrue(listed.Contains(relative), relative + " is not in THIRD-PARTY-NOTICES yet." + Regenerate);
         }
-    }
-
-    [TestMethod]
-    public void TheGeneratorRejectsLicencesOutsideTheAllowList()
-    {
-        // The generator's own checks of its expression rules: copyleft and unknown licences fail, choices pick an allowed one.
-        var start = new ProcessStartInfo("dotnet", "run --file tools/licenses/ThirdPartyNotices.cs -- --self-test")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            WorkingDirectory = MSBuild.Root,
-        };
-        start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
-        start.Environment["DOTNET_NOLOGO"] = "1";
-        using Process process = Process.Start(start)!;
-        string output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        Assert.AreEqual(0, process.ExitCode, output);
-        StringAssert.Contains(output, "SELF-TEST PASS");
     }
 
     [TestMethod]

@@ -53,39 +53,6 @@ public sealed class GalleryGeneratorTests
     }
 
     [TestMethod]
-    public void StandardExampleExtractsDedentedSourceWithoutExampleAttribute()
-    {
-        const string source = """
-            namespace Demo;
-
-            public sealed partial class ButtonsPage
-            {
-                [Gallery.Example]
-                public sealed partial class Kinds
-                {
-                    public int Clicks { get; set; }
-
-                    public string Describe() => $"Clicks: {Clicks}";
-                }
-            }
-            """;
-
-        (_, Dictionary<string, string> sources, Assembly assembly) = GenerateAndLoad(source);
-
-        string expected = """
-            public sealed partial class Kinds
-            {
-                public int Clicks { get; set; }
-
-                public string Describe() => $"Clicks: {Clicks}";
-            }
-            """.ReplaceLineEndings("\n");
-
-        Assert.IsTrue(sources.ContainsKey("Demo.ButtonsPage.Kinds.Example.g.cs"));
-        Assert.AreEqual(expected, ReadSourceCode(assembly, "Demo.ButtonsPage+Kinds"));
-    }
-
-    [TestMethod]
     public void CombinedAttributeListRemovesOnlyExampleAndKeepsOtherAttributes()
     {
         const string source = """

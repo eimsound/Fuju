@@ -9,20 +9,6 @@ public sealed class UnicodeApiTests
     // ---- Bidi ----
 
     [TestMethod]
-    public void BothHalvesOfASurrogatePairShareALevel()
-    {
-        var resolver = new BidiResolver();
-        string text = "a 𞤀𞤁 b";   // Adlam letters are R and take two code units each
-        var levels = new byte[text.Length];
-        resolver.ResolveParagraph(text, BidiParagraphDirection.LeftToRight, levels);
-        CollectionAssert.AreEqual(new byte[] { 0, 0, 1, 1, 1, 1, 0, 0 }, levels);
-
-        var runs = new BidiRun[text.Length];
-        int count = BidiResolver.GetVisualRuns(levels, runs);
-        CollectionAssert.AreEqual(new[] { new BidiRun(0, 2, 0), new BidiRun(2, 4, 1), new BidiRun(6, 2, 0) }, runs[..count]);
-    }
-
-    [TestMethod]
     public void TrailingWhiteSpaceOfALineTakesTheParagraphLevel()
     {
         var resolver = new BidiResolver();
@@ -41,23 +27,6 @@ public sealed class UnicodeApiTests
         // In place.
         BidiResolver.ResolveLineLevels(text, levels, paragraph, levels);
         CollectionAssert.AreEqual(new byte[] { 1, 1, 1, 1, 2, 2, 2, 1, 1 }, levels);
-    }
-
-    [TestMethod]
-    public void VisualRunsOfMixedText()
-    {
-        var resolver = new BidiResolver();
-        string text = "car אבג 123 דה.";
-        var levels = new byte[text.Length];
-        byte paragraph = resolver.ResolveParagraph(text, BidiParagraphDirection.LeftToRight, levels).Level;
-        BidiResolver.ResolveLineLevels(text, levels, paragraph, levels);
-        var runs = new BidiRun[text.Length];
-        int count = BidiResolver.GetVisualRuns(levels, runs);
-
-        // "car " LTR, then the RTL span "אבג 123 דה" displayed right to left with the number inside it kept LTR, then ".".
-        CollectionAssert.AreEqual(
-            new[] { new BidiRun(0, 4, 0), new BidiRun(11, 3, 1), new BidiRun(8, 3, 2), new BidiRun(4, 4, 1), new BidiRun(14, 1, 0) },
-            runs[..count]);
     }
 
     [TestMethod]

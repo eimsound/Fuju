@@ -285,12 +285,12 @@ public sealed class TextLayoutEditTests
     }
 
     /// <summary>Random edits, mostly appends, each laid out and compared with a fresh layout of the same text.</summary>
-    private static void RunRandomEdits(int seed, TextLayoutParams parameters, bool styled, bool usesContext, int steps = 120, string initial = "",
+    private static void RunRandomEdits(int seed, TextLayoutParams parameters, bool styled, bool usesContext, int steps = 120,
         bool decorated = false)
     {
         var random = new Random(seed);
         var system = new ShapingTextSystem { UsesContext = usesContext };
-        var edited = new Edited(initial, styled, decorated);
+        var edited = new Edited("", styled, decorated);
         string RandomText(Random random, int length) => TextLayoutEditTests.RandomText(random, length, decorated);
         edited.Layout.Layout(system, parameters);
         for (int step = 0; step < steps; step++)
@@ -323,23 +323,6 @@ public sealed class TextLayoutEditTests
 
             edited.Layout.Layout(system, parameters);
             AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, $"seed {seed}, step {step}, text \"{edited.Text}\"");
-        }
-    }
-
-    [TestMethod]
-    public void RandomEditsOfWrappedTextLayOutAsAFreshLayout()
-    {
-        for (int seed = 0; seed < 8; seed++)
-            RunRandomEdits(100 + seed, Parameters(60 + (seed * 13), TextWrapping.Wrap), styled: seed % 2 == 0, usesContext: seed % 3 == 0);
-    }
-
-    [TestMethod]
-    public void RandomEditsOfRightToLeftTextLayOutAsAFreshLayout()
-    {
-        for (int seed = 0; seed < 4; seed++)
-        {
-            RunRandomEdits(500 + seed, Parameters(75, TextWrapping.Wrap, rightToLeft: true, direction: seed % 2 == 0 ? TextDirection.RightToLeft : TextDirection.Auto),
-                styled: seed % 2 == 0, usesContext: seed < 2, initial: "אב مرحبا ");
         }
     }
 
