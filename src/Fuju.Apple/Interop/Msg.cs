@@ -75,6 +75,21 @@ internal static unsafe partial class Msg
     internal static nint Id(nint self, nint sel, nuint a) =>
         ((delegate* unmanaged<nint, nint, nuint, nint>)s_send)(self, sel, a);
 
+    /// <summary><c>id (id, NSUInteger)</c> — <c>@@:@Q</c> (<c>initWithBase64EncodedString:options:</c>).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static nint Id(nint self, nint sel, nint a, nuint b) =>
+        ((delegate* unmanaged<nint, nint, nint, nuint, nint>)s_send)(self, sel, a, b);
+
+    /// <summary><c>id (NSUInteger, id, id, id *)</c> — <c>@@:Q@@^@</c> (<c>bookmarkDataWithOptions:includingResourceValuesForKeys:relativeToURL:error:</c>).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static nint Id(nint self, nint sel, nuint a, nint b, nint c, nint* d) =>
+        ((delegate* unmanaged<nint, nint, nuint, nint, nint, nint*, nint>)s_send)(self, sel, a, b, c, d);
+
+    /// <summary><c>id (id, NSUInteger, id, BOOL *, id *)</c> — <c>@@:@Q@^B^@</c> (<c>URLByResolvingBookmarkData:options:relativeToURL:bookmarkDataIsStale:error:</c>).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static nint Id(nint self, nint sel, nint a, nuint b, nint c, byte* d, nint* e) =>
+        ((delegate* unmanaged<nint, nint, nint, nuint, nint, byte*, nint*, nint>)s_send)(self, sel, a, b, c, d, e);
+
     /// <summary><c>id (NSUInteger, NSUInteger)</c> — <c>@@:QQ</c>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static nint Id(nint self, nint sel, nuint a, nuint b) =>

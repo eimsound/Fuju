@@ -135,8 +135,10 @@ public sealed partial class RecentDocument : Component
 ```
 <!-- endsnippet -->
 
-On macOS, Windows and Linux the token names the path. A sandboxed macOS application keeps access to a chosen file only
-while it runs, so its token restores a file it may no longer open.
+On Windows, Linux and an unsandboxed macOS application the token names the path. In the macOS App Sandbox it holds a
+security-scoped bookmark, which needs the `com.apple.security.files.bookmarks.app-scope` entitlement besides
+`com.apple.security.files.user-selected.read-write` (pass an entitlements file with `FujuCodesignEntitlements`; see
+[Publishing](publishing.md)); without it the token is the path, which restores a file the application may not open.
 
 ### Which window owns a picker
 

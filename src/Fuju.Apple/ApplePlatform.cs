@@ -21,7 +21,7 @@ namespace Fuju.Apple;
 /// event loop and is rethrown, with its original stack trace, by <see cref="Run"/>.
 /// </para>
 /// </remarks>
-public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IDisposable
+public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformMenuBar, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformStorageAccess, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private CoreTextSystem? _ownTextSystem;
@@ -200,6 +200,14 @@ public sealed class ApplePlatform : IPlatform, IPlatformScrollBarWatch, IPlatfor
         ArgumentNullException.ThrowIfNull(uri);
         return MacUriLauncher.Open(uri);
     }
+
+    /// <inheritdoc />
+    /// <remarks>In the App Sandbox, a security-scoped bookmark (<see cref="MacBookmarks"/>); outside it, the path.</remarks>
+    public string? RememberPath(string path) => MacBookmarks.IsSandboxed ? MacBookmarks.Create(path) : null;
+
+    /// <inheritdoc />
+    public Task<StorageItem?> RestoreAsync(string token, CancellationToken cancellationToken) =>
+        Task.FromResult(MacBookmarks.Resolve(token) is { } path && Path.Exists(path) ? StorageItem.FromPath(path) : null);
 
     /// <inheritdoc />
     /// <remarks>The general <c>NSPasteboard</c>. Both operations complete synchronously.</remarks>

@@ -54,10 +54,14 @@ public abstract class StorageItem
         ArgumentNullException.ThrowIfNull(token);
         if (PathStorage.TryRestore(token, out StorageItem? restored))
             return restored;
-        if ((App.RunningPlatform ?? WindowHost.Ambient?.Platform ?? UIDispatcher.Current?.Platform) is IPlatformStorageAccess access)
+        if (StorageAccess is { } access)
             return await access.RestoreAsync(token, cancellationToken).ConfigureAwait(true);
         return null;
     }
+
+    /// <summary>The storage access of the platform the running application (or the window whose code runs) is on.</summary>
+    internal static IPlatformStorageAccess? StorageAccess =>
+        (App.RunningPlatform ?? WindowHost.Ambient?.Platform ?? UIDispatcher.Current?.Platform) as IPlatformStorageAccess;
 
     /// <summary>
     /// An item for a path in the local file system: a <see cref="FolderItem"/> when a folder exists there, otherwise a
@@ -220,7 +224,12 @@ internal static class PathStorage
         return true;
     }
 
-    private static string Token(string path) => new Uri(Path.GetFullPath(path)).AbsoluteUri;
+    /// <summary>The platform's token for a path where it has one (a sandboxed macOS bookmark), else a <c>file:</c> URI.</summary>
+    private static string Token(string path)
+    {
+        string full = Path.GetFullPath(path);
+        return StorageItem.StorageAccess?.RememberPath(full) ?? new Uri(full).AbsoluteUri;
+    }
 
     public sealed class File(string path) : FileItem(NameOfPath(path), path)
     {

@@ -126,6 +126,13 @@ public interface IPlatformFilePicker
 /// </summary>
 public interface IPlatformStorageAccess
 {
+    /// <summary>
+    /// A token for a path-backed item (<see cref="StorageItem.FromPath"/>) where a path alone would not give access in a
+    /// later run (a sandboxed macOS application's security-scoped bookmark); <see langword="null"/> to let the core
+    /// use the path. The default is <see langword="null"/>.
+    /// </summary>
+    string? RememberPath(string path) => null;
+
     /// <summary>The item a token from one of this platform's items' <see cref="StorageItem.Remember"/> names.</summary>
     /// <returns>The item, or <see langword="null"/> when the token is not this platform's or access is gone.</returns>
     Task<StorageItem?> RestoreAsync(string token, CancellationToken cancellationToken);
