@@ -109,20 +109,23 @@ guarantee, and leaves out what only Windows 11 has:
 
 ### iOS and Android
 
-An application made from the `fuju-mobile` template builds for both, beside the desktop. One window fills the screen;
-popups (menus, flyouts, the text box's edit menu) are views over it.
+An application made from the `fuju-mobile` template builds for both, beside the desktop. On a phone, one window fills
+the screen. On an iPad, and on Android where applications are shown side by side, each further window the application
+opens gets a scene or an activity of its own. Popups (menus, flyouts, the text box's edit menu) are views over their
+window.
 
 | | iOS | Android |
 |---|---|---|
 | Versions | iOS and iPadOS 27, iPhone and iPad | Android 11 (API 30) or later, arm64 or x64 |
-| Windows and input | UIKit: one window scene; touch, a keyboard, a pointer | One activity with a `SurfaceView`; touch, a keyboard, a mouse; the back gesture closes popups |
+| Windows and input | UIKit: a window scene per window; touch, a keyboard, a pointer | An activity with a `SurfaceView` per window; touch, a keyboard, a mouse; the back gesture closes popups |
 | Rendering | Metal | wgpu: Vulkan, or OpenGL ES where Vulkan cannot present |
 | Text | Core Text | The system's fonts, HarfRust, Fuju's rasteriser |
 | Input methods | The system's (`UITextInput`) | The system's (`InputConnection`) |
 | Images | ImageIO | The system's decoder; PNG animations from Fuju's decoder |
 | Accessibility | AccessKit (VoiceOver) | AccessKit (TalkBack) |
 | Follows dark mode and text size | Yes (Dynamic Type) | Yes (font scale) |
-| File dialogs, drag and drop, materials, more windows | No | No |
+| More windows | On iPad | Where applications are shown side by side (a tablet, a foldable, split screen) |
+| File dialogs, drag and drop, materials | No | No |
 | Packaging | The iOS SDK's `.app`; `FujuIcon` is its icon | The Android SDK's `.apk`; `FujuIcon` is its icon |
 | Display refresh rate | 80–120 Hz while a finger moves something, 30–60 for other animations, a video's own rate; frames stop when nothing moves | The display's highest while a finger moves something, 60 for other animations, a video's own rate; no vote when nothing moves |
 

@@ -18,8 +18,8 @@ namespace Fuju;
 /// holding and holds again, it stays closed.
 /// </para>
 /// <para>
-/// On a system that gives an application one window (Android, iOS: <see cref="WindowHost.CanOpenWindows"/> is
-/// <see langword="false"/>) it never opens.
+/// Where the system gives the application one window (an iPhone, an Android phone showing one application:
+/// <see cref="WindowHost.CanOpenWindows"/> is <see langword="false"/>) it does not open.
 /// </para>
 /// </remarks>
 public sealed class WindowNode : Node

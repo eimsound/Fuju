@@ -255,8 +255,8 @@ executable is published, using `tar`, `od` and `sh`.
 No packaging target: the platform SDK builds and signs the `.app` or `.apk`. Fuju's build files give it the icon and
 the declarations every Fuju application needs.
 
-- **iOS** (`src/Fuju.iOS/build/Fuju.iOS.targets`). `Fuju.iOS.Scene.plist` is merged into `Info.plist`: the window scene
-  `FujuSceneDelegate` runs, iPhone and iPad, every orientation and a launch screen. A PNG `FujuIcon` becomes the app
+- **iOS** (`src/Fuju.iOS/build/Fuju.iOS.targets`). `Fuju.iOS.Scene.plist` is merged into `Info.plist`: the window scenes
+  `FujuSceneDelegate` runs (several, one per window, where the system allows it), iPhone and iPad, every orientation and a launch screen. A PNG `FujuIcon` becomes the app
   icon of a generated asset catalog (`AppIcon`, one 1024 × 1024 image the system scales), unless the project sets
   `AppIcon` itself.
 - **Android** (`src/Fuju.Android/build/Fuju.Android.targets`). A PNG `FujuIcon` becomes the mipmap `fuju_icon` for the

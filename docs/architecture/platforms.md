@@ -117,6 +117,43 @@ What the window systems allow differs; the contract's defaults cover the gaps:
 | Material support | `Full` | `Full` (acrylic only behind popups) | `Blur` on KWin | `Blur` where `ext-background-effect-v1` blurs |
 | Composition clauses | yes | yes | no | no |
 
+**Windows on iOS and Android.** Each window is shown by a system container of its own: a window scene on iOS
+(`FujuSceneDelegate`, `iOSPlatform.ConnectScene`) and an activity in a task of its own on Android (`FujuActivity`,
+`AndroidPlatform.ConnectActivity`). Each window has its own view, renderer, input, popups, accessibility tree, safe area
+and keyboard insets; on Android the windows draw with one shared wgpu device. The first container starts the
+application and shows the main window.
+
+`CreateWindow` cannot wait for the system. A further window is therefore created at once, without a container and at
+the size it was described with, and then asks for one:
+
+- on iOS through `UIApplication.ActivateSceneSession`, with an `NSUserActivity` of type `<bundle id>.window` that
+  carries the window's number;
+- on Android through an intent for the same activity, with the window's number in the extra `fuju.window` and
+  `FLAG_ACTIVITY_LAUNCH_ADJACENT | NEW_TASK | MULTIPLE_TASK | NEW_DOCUMENT`, so the system shows it beside the activity
+  in front and lists it as a recent task of its own.
+
+When the container connects, the window attaches to it and draws from its first surface. A window opened hidden asks
+for its container when it is shown or activated. A container cannot be hidden, so hiding a window that has one leaves it
+on the screen. A refused request closes the window. A container the system opens
+by itself (a new window from iPadOS's menus, for example) shows another window from the main window's description
+(`AppSession.OpenNewWindow`). One that carries the number of a window that has since closed is let go.
+
+Closing a window destroys its scene (`RequestSceneSessionDestruction`), or finishes its activity and removes its task.
+When the system disconnects the scene or destroys the activity, the window closes: this is what happens when the user
+closes it in the app switcher or among the recent tasks. Dragging Android's split-screen divider to the edge only stops
+the task, which stays among the recent ones, so the window stays open. State is not restored: after the application
+has ended, the first scene or task to come back starts it with the main window, and the others are let go.
+
+`SupportsMultipleWindows` is read each time it is asked:
+
+- on iOS it is `UIApplication.SupportsMultipleScenes`: true on iPad and false on iPhone (the package's scene manifest
+  declares multiple scenes);
+- on Android it is true while a window's activity is in multi-window mode, on a screen at least 600 dp wide at its
+  narrowest, or where the system has freeform windows.
+
+Where it is false, the core opens no further window. The members for position, minimising, always on top and titles
+keep their defaults, because the system owns those.
+
 ### Popups
 
 A popup is a surface of its own owned by a window (or by another popup), opened with
@@ -150,10 +187,11 @@ and closes with it.
 - **Asynchronous answers.** `IPlatformPopup.Placement` says where the content went. `OnPlacementChanged` reports a
   placement the platform changed by itself (Wayland's `configure`, which arrives after a round trip; a DPI change on
   Windows), and a change of size comes through `OnResize`.
-- **On iOS and Android** the application has one window, and a popup is a view of its own over that window's view, in
-  the same activity or view controller: a `FujuMetalView` with its own layer and display link (`iOSWindow.Popup.cs`), a
-  `FujuSurfaceView` whose surface lies over the main one and draws with the main window's device
-  (`AndroidWindow.Popup.cs`). The work area is the main view inside its safe area and above the on-screen keyboard;
+- **On iOS and Android** a popup is a view of its own over its window's view, in the same view controller or
+  activity: a `FujuMetalView` with its own layer and display link (`iOSWindow.Popup.cs`), or a `FujuSurfaceView` whose
+  surface lies over the window's and draws with the device the windows share (`AndroidWindow.Popup.cs`). An Android
+  window that is still waiting for its activity opens none. The work area is the window's view inside its safe area and
+  above the on-screen keyboard;
   when the keyboard comes or goes, the platform places its popups again and reports it with `OnPlacementChanged`, so a
   flyout whose field brought up the keyboard moves above it. A popup's view never takes focus: keys and the input
   method stay with the main view. A touch in the margin around a popup's content (the shadow's) goes to the view
@@ -336,6 +374,14 @@ input. A platform without AccessKit (the web, later) reads the same tree through
   neither. `FUJU_LINUX_ACCESSIBILITY=0` leaves windows unconnected. Wayland does not tell a window where it is, so only
   window-relative positions are right there. Test against the real AT-SPI registry:
   `TheRegistrySeesTheWindowOnlyOnceEnabled`.
+- **iOS** (`iOSAccessibility.cs`): AccessKit's iOS adapter, on each window's `FujuMetalView`, created when the window
+  connects. VoiceOver has no keyboard focus to move, and the adapter makes any element that has the focus action a
+  leaf. A focusable scroll viewer or list would then read as one element, with its content out of reach. The tree
+  therefore leaves the focus action out (`AccessibilityTree.DescribesFocusAction`, test
+  `WithoutTheFocusActionNoElementCarriesItAndEveryOtherActionStays`).
+- **Android** (`AndroidAccessibility.cs`): AccessKit's Android adapter, answering through an
+  `AccessibilityNodeProvider` on each window's `FujuSurfaceView`. A window that is still waiting for its activity is
+  given the view when the activity comes.
 
 ### Optional members
 
@@ -351,6 +397,7 @@ Members added after the first platform have default implementations, so a platfo
 | `InterpretKey` | false | Windows, Linux |
 | `CreatePopup` | null (no popups) | none |
 | `ConnectAccessibility` | null (invisible to assistive technologies) | none |
+| `IPlatform.SupportsMultipleWindows` | true | macOS, Windows, Linux, the web (iOS and Android report what the device allows at the time) |
 | State, geometry and title members | a window that cannot change | Wayland for position and always on top |
 | `GetMaterialSupport`, `SetMaterial` | `None`, nothing | none (Linux reports `None` where the compositor does not blur) |
 | `SystemTitleBarControls` | empty | Windows, Linux |

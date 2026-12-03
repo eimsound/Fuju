@@ -837,8 +837,8 @@ public static partial class FluentModifiers
     /// <summary>
     /// Configures a <see cref="KeyedTabViewNode{T, TKey}"/> so dragging a tab outside the strip removes it from the
     /// source collection via <paramref name="removeFromSource"/> and opens it in a new top-level window via
-    /// <see cref="WindowHost.OpenWindow"/>. Where the application has one window (<see cref="WindowHost.CanOpenWindows"/>,
-    /// on Android and iOS) no tab tears out.
+    /// <see cref="WindowHost.OpenWindow"/>. Where the application can open no other window (<see cref="WindowHost.CanOpenWindows"/>:
+    /// an iPhone, an Android phone showing one application) no tab tears out.
     /// </summary>
     public static KeyedTabViewNode<T, TKey> TearOutToWindow<T, TKey>(
         this KeyedTabViewNode<T, TKey> tabs,

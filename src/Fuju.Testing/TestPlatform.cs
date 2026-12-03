@@ -83,7 +83,7 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
     public bool HasWindowButtons => _options.HasWindowButtons;
 
     /// <inheritdoc/>
-    /// <remarks>From <see cref="TestOptions.SupportsMultipleWindows"/>; a test may change it, to test as on Android and iOS.</remarks>
+    /// <remarks>From <see cref="TestOptions.SupportsMultipleWindows"/>; a test may change it, to test as on an iPhone or an Android phone.</remarks>
     public bool SupportsMultipleWindows { get; set; }
 
     /// <inheritdoc/>

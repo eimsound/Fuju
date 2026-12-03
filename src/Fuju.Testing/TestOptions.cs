@@ -53,7 +53,8 @@ public sealed class TestOptions
 
     /// <summary>
     /// Whether the application may have more than its main window (<see cref="Platform.IPlatform.SupportsMultipleWindows"/>):
-    /// <see langword="true"/> by default, as on a desktop system; <see langword="false"/> to test as on Android and iOS.
+    /// <see langword="true"/> by default, as on a desktop system; <see langword="false"/> to test as on an iPhone or an
+    /// Android phone.
     /// </summary>
     public bool SupportsMultipleWindows { get; init; } = true;
 
