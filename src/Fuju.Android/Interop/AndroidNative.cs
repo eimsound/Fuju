@@ -24,6 +24,12 @@ internal static unsafe partial class AndroidNative
     private static delegate* unmanaged<nint, nint, nint> s_fromSurface;
     private static delegate* unmanaged<nint, void> s_release;
     private static delegate* unmanaged<nint, HardwareBufferDesc*, void> s_describe;
+    private static delegate* unmanaged<nint, float, sbyte, int> s_setFrameRate;
+
+    // ANativeWindow_setFrameRate's compatibility (<android/native_window.h>).
+    internal const sbyte FrameRateCompatibilityDefault = 0;
+    internal const sbyte FrameRateCompatibilityFixedSource = 1;
+    internal const sbyte FrameRateCompatibilityAtLeast = 2; // Android 16 (API 36) and later.
 
     /// <summary><c>AHardwareBuffer_Desc</c>.</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -50,6 +56,19 @@ internal static unsafe partial class AndroidNative
             EnsureLibAndroid();
         if (s_release != null)
             s_release(window);
+    }
+
+    /// <summary>
+    /// The frame rate a surface's content needs (Android 11, API 30): the display's refresh rate is chosen from every
+    /// visible surface's. 0 takes the vote back, leaving the choice to the system. Returns 0 on success.
+    /// </summary>
+    public static int ANativeWindow_setFrameRate(nint window, float frameRate, sbyte compatibility)
+    {
+        if (window == 0)
+            return -1;
+        if (s_setFrameRate == null)
+            EnsureLibAndroid();
+        return s_setFrameRate != null ? s_setFrameRate(window, frameRate, compatibility) : -1;
     }
 
     /// <summary>The size of an <c>AHardwareBuffer</c>, or 0 by 0 (Android 8 and later have the function).</summary>
@@ -84,6 +103,12 @@ internal static unsafe partial class AndroidNative
         {
             fixed (byte* sym = "ANativeWindow_release\0"u8)
                 s_release = (delegate* unmanaged<nint, void>)dlsym(s_libAndroid, sym);
+        }
+
+        if (s_setFrameRate == null)
+        {
+            fixed (byte* sym = "ANativeWindow_setFrameRate\0"u8)
+                s_setFrameRate = (delegate* unmanaged<nint, float, sbyte, int>)dlsym(s_libAndroid, sym);
         }
 
         if (s_describe == null)

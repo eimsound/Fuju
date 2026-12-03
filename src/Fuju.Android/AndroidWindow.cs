@@ -36,8 +36,12 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     private readonly WgpuContext _context;
     private readonly WgpuRenderer _renderer;
     private readonly FrameCallback _frameCallback;
+    private Java.Lang.Runnable? _delayedFrame; // Posted to the main looper for RequestFrameAfter.
 
     private nint _nativeWindow;
+    private FrameRateCategory _frameRateCategory; // What the core last said the content needs (SetFrameRateHint),
+    private float _frameRateFps; // with the content's rate.
+    private float _highestRefreshRate; // The display's, at the current resolution; 0 until first needed.
     private PixelSize _pixelSize;
     private Size _size;
     private float _scale;
@@ -106,6 +110,54 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     internal bool IsTextInputActive => _textInput.IsActive;
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The surface's frame rate vote (<c>ANativeWindow_setFrameRate</c>), from which the system picks the display's
+    /// refresh rate: the display's highest for fast motion, 60 for ordinary animations, the content's rate with
+    /// fixed-source compatibility for a video, and no vote once nothing moves, which Android asks of a visible surface
+    /// that is not being drawn to.
+    /// </remarks>
+    public void SetFrameRateHint(FrameRateCategory category, float framesPerSecond)
+    {
+        _frameRateCategory = category;
+        _frameRateFps = framesPerSecond;
+        ApplyFrameRate();
+    }
+
+    private void ApplyFrameRate()
+    {
+        if (_nativeWindow == 0 || _closed)
+            return;
+        bool atLeast = OperatingSystem.IsAndroidVersionAtLeast(36); // FRAME_RATE_COMPATIBILITY_AT_LEAST: "for UIs, animations, scrolling and fling".
+        sbyte ui = atLeast ? AndroidNative.FrameRateCompatibilityAtLeast : AndroidNative.FrameRateCompatibilityDefault;
+        (float rate, sbyte compatibility) = _frameRateCategory switch
+        {
+            FrameRateCategory.High => (HighestRefreshRate(), ui),
+            FrameRateCategory.Normal => (60f, ui), // Source: Android's adaptive refresh rate guide: "Normal", "often set to 60 Hz".
+            FrameRateCategory.Content => (_frameRateFps, AndroidNative.FrameRateCompatibilityFixedSource), // Source: the frame rate guide, for video.
+            _ => (0f, AndroidNative.FrameRateCompatibilityDefault),
+        };
+        AndroidNative.ANativeWindow_setFrameRate(_nativeWindow, rate, compatibility);
+    }
+
+    /// <summary>The highest refresh rate the display offers at its current resolution.</summary>
+    private float HighestRefreshRate()
+    {
+        if (_highestRefreshRate > 0)
+            return _highestRefreshRate;
+        float highest = 60;
+        if (_view.Display is { } display && display.GetMode() is { } current)
+        {
+            foreach (Display.Mode mode in display.GetSupportedModes() ?? [])
+            {
+                if (mode.PhysicalWidth == current.PhysicalWidth && mode.PhysicalHeight == current.PhysicalHeight)
+                    highest = Math.Max(highest, mode.RefreshRate);
+            }
+        }
+
+        return _highestRefreshRate = highest;
+    }
+
+    /// <inheritdoc/>
     /// <remarks>The view's long-press haptic, as a long click gives, subject to the user's touch-feedback setting.</remarks>
     public void PerformLongPressFeedback() => _view.PerformHapticFeedback(FeedbackConstants.LongPress);
 
@@ -120,6 +172,27 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// A runnable posted to the main looper with the delay (on the uptime clock the choreographer's frame times are on),
+    /// replaced by each later request, that asks for a frame when it runs. Until then no frame callback is posted.
+    /// </remarks>
+    public void RequestFrameAfter(TimeSpan delay)
+    {
+        if (_closed)
+            return;
+        Handler? handler = _view.Handler;
+        if (delay <= TimeSpan.Zero || handler is null)
+        {
+            RequestFrame();
+            return;
+        }
+
+        _delayedFrame ??= new Java.Lang.Runnable(RequestFrame);
+        handler.RemoveCallbacks(_delayedFrame);
+        handler.PostDelayed(_delayedFrame, (long)Math.Ceiling(delay.TotalMilliseconds));
+    }
+
+    /// <inheritdoc/>
     public void Close()
     {
         if (_closed)
@@ -129,6 +202,8 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         _frameRequested = false;
         _surfaceReady = false;
         CancelFrame();
+        if (_delayedFrame is not null)
+            _view.Handler?.RemoveCallbacks(_delayedFrame);
         _inputConnection?.ResetComposition();
         _view.DetachWindow();
         if (IsPopup)
@@ -166,6 +241,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         _inputConnection?.Dispose();
         _inputConnection = null;
         _frameCallback.Dispose();
+        _delayedFrame?.Dispose();
     }
 
     /// <inheritdoc/>
@@ -276,6 +352,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         }
 
         _nativeWindow = nativeWindow;
+        ApplyFrameRate(); // A new surface has no vote of its own yet.
         _renderer.AttachSurface(wgpuSurface);
         _surfaceReady = true;
         _renderer.Resize(_pixelSize);
