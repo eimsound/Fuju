@@ -893,13 +893,15 @@ Fuju lays text out itself: paragraphs, the bidirectional algorithm, line breakin
 the same code on every system. A text system per platform finds fonts, shapes runs of one font and direction
 (ligatures, kerning, marks, font fallback for characters the font lacks) and draws glyphs. On macOS and Windows it is
 the system's own text stack. On Linux, fonts and fallback come from the system's fontconfig, while shaping
-(HarfRust) and drawing (Fuju's own rasteriser) are in Fuju.
+(HarfRust) and drawing (Fuju's own rasteriser) are in Fuju. On the web all of it is in Fuju, with only the fonts the
+application ships.
 
 | System | Text system | Notes |
 |---|---|---|
 | macOS | Core Text | Interface font San Francisco. Grayscale anti-aliasing, with the system's font smoothing (which the user can turn off with `defaults write -g AppleFontSmoothing -int 0`). |
 | Windows | DirectWrite | Interface font as Windows reports it for dialogs: Segoe UI on English Windows 11, Microsoft YaHei UI with a Simplified Chinese display language. Fallback follows the user's locale. |
 | Linux | fontconfig and HarfRust | Interface font fontconfig's `sans-serif`. Fallback through fontconfig's sorted lists, with the language taken from the script. Outlines are drawn by Fuju's own rasteriser, grayscale and with no hinting, so small text on a low-resolution screen is softer than in applications that use FreeType's hinting. |
+| Web | HarfRust, with the application's fonts | Interface font Roboto, bundled, which covers Latin, Greek and Cyrillic. Each `<FujuWebFont Include="font.ttf" />` item in the project is bundled too and joins the fallback; `<FujuWebDefaultFont>false</FujuWebDefaultFont>` leaves Roboto out. The browser's own fonts are not used: text in a script no bundled font covers (Chinese, Japanese, Korean, Arabic, …) shows as empty boxes until a font for it is bundled. Outlines are drawn by Fuju's own rasteriser. |
 
 Because fonts, shaping and fallback differ per system, the same text can be a slightly different width on macOS,
 Windows and Linux. Do not size layouts to the pixel around text.
