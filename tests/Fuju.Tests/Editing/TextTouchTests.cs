@@ -308,6 +308,34 @@ public sealed class TextTouchTests
     }
 
     [TestMethod]
+    public void AFingerScrollsTheTextInsideABoxBeforeThePageAroundIt()
+    {
+        TextEditorNode area = null!, field = null!;
+        ScrollViewNode page = null!;
+        string lines = string.Join("\n", Enumerable.Range(1, 40).Select(i => $"line {i}"));
+        using Harness ui = Harness.Open(
+            () => page = ScrollView(Column(area = TextArea(lines).Height(100).Width(200), field = TextField(new string('x', 80)).Width(120), Stack().Height(600))),
+            width: 300, height: 300);
+
+        void Drag(Point from, float dx, float dy)
+        {
+            Touch(ui.Window, PointerEventKind.Down, from);
+            for (int i = 1; i <= 4; i++)
+                Touch(ui.Window, PointerEventKind.Move, new Point(from.X + (dx * i / 4), from.Y + (dy * i / 4)));
+            Touch(ui.Window, PointerEventKind.Up, new Point(from.X + dx, from.Y + dy));
+            ui.Settle();
+        }
+
+        Drag(UITest.CenterOf(area), 0, -40);
+        Assert.AreEqual(40, area.ScrollOffset.Y, 1, "the text area's lines moved under the finger");
+        Assert.AreEqual(0, page.ScrollOffset.Y, "and the page did not");
+        Assert.IsFalse(area.IsFocused, "a scroll focuses nothing");
+
+        Drag(UITest.CenterOf(field), -50, 0);
+        Assert.AreEqual(50, field.ScrollOffset.X, 1, "a one-line box's text moves sideways");
+    }
+
+    [TestMethod]
     public void AQuickTapAfterTheWindowWasStillIsNoLongPress()
     {
         TextNode text = null!;

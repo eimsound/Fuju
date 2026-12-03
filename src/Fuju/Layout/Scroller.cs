@@ -83,7 +83,7 @@ public enum ScrollAlignment : byte
 /// theme tokens of <see cref="ScrollBarColors"/>; <see cref="ScrollBar"/> describes their behaviour.
 /// </para>
 /// </remarks>
-public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSource
+public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSource, ITouchScrollable
 {
     /// <summary>How far an arrow key scrolls, in logical pixels.</summary>
     public const float LineStep = 40;
@@ -919,6 +919,16 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
             dx = -dx;
     }
 
+    Node ITouchScrollable.TouchScrollNode => this;
+
+    bool ITouchScrollable.CanScrollTouch(float scrollDx, float scrollDy, bool requirePrimaryAxis) => CanScrollTouch(scrollDx, scrollDy, requirePrimaryAxis);
+
+    void ITouchScrollable.ApplyTouchDrag(float scrollDx, float scrollDy) => ApplyTouchDrag(scrollDx, scrollDy);
+
+    void ITouchScrollable.StartTouchFling(float velocityX, float velocityY) => StartTouchFling(velocityX, velocityY);
+
+    void ITouchScrollable.StopTouchAnimation() => StopTouchAnimation();
+
     internal bool CanScrollTouch(float scrollDx, float scrollDy, bool requirePrimaryAxis)
     {
         float rawDx = scrollDx;
@@ -963,7 +973,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     internal void StopTouchAnimation() => StopAnimation();
 
     /// <summary>Exponential deceleration inertial fling after a touch drag lifts. Zero allocations.</summary>
-    private struct TouchFling
+    internal struct TouchFling
     {
         private const float Deceleration = 4.2f;
         private const float StopSpeed = 10f;

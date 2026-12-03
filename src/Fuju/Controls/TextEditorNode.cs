@@ -114,6 +114,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         input.HasCursor = true;
         input.Cursor = CursorShape.Text;
         input.Scroll += OnScrollWheel;
+        TouchScroll.Install(); // A finger scrolls the text too.
         _ownerScope = Scope.Current;
         _editMenuHandler = OnContextRequested;
         input.ContextRequested += _editMenuHandler;

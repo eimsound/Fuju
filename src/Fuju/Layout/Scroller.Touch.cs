@@ -16,6 +16,25 @@ internal abstract class TouchScrollRouting
     public abstract bool OnPointer(WindowHost host, in PointerEvent pointerEvent);
 }
 
+/// <summary>What a finger's drag scrolls: a <see cref="Scroller"/>, or a text box's own text.</summary>
+internal interface ITouchScrollable
+{
+    /// <summary>The node that scrolls.</summary>
+    Node TouchScrollNode { get; }
+
+    /// <summary>Whether a drag by this much (in content terms: positive scrolls toward the end) moves anything; with <paramref name="requirePrimaryAxis"/>, only along the axis it scrolls on.</summary>
+    bool CanScrollTouch(float scrollDx, float scrollDy, bool requirePrimaryAxis);
+
+    /// <summary>Scrolls by a drag's step.</summary>
+    void ApplyTouchDrag(float scrollDx, float scrollDy);
+
+    /// <summary>Goes on scrolling, slowing down, after the finger lifted at a velocity.</summary>
+    void StartTouchFling(float velocityX, float velocityY);
+
+    /// <summary>Stops a fling: a finger landed.</summary>
+    void StopTouchAnimation();
+}
+
 /// <summary>The one implementation of <see cref="TouchScrollRouting"/>.</summary>
 internal sealed class TouchScroll : TouchScrollRouting
 {
@@ -69,8 +88,8 @@ internal sealed class TouchScroll : TouchScrollRouting
     {
         for (Node? node = hit; node is not null; node = node.Parent)
         {
-            if (node is Scroller scroller)
-                scroller.StopTouchAnimation();
+            if (node is ITouchScrollable scrollable)
+                scrollable.StopTouchAnimation();
         }
     }
 
@@ -80,7 +99,7 @@ internal sealed class TouchScroll : TouchScrollRouting
         {
             if (IsBlockingTracker(node))
                 return false;
-            if (node is Scroller scroller && scroller.IsEffectivelyVisible && scroller.IsEffectivelyEnabled)
+            if (node is ITouchScrollable && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
                 return true;
         }
 
@@ -94,14 +113,14 @@ internal sealed class TouchScroll : TouchScrollRouting
         return node.InteractionState?.Tracker is { TracksPointer: true, PreventsTouchScroll: true } && node.IsEffectivelyEnabled;
     }
 
-    private static Scroller? FindScroller(Node? target, float totalDx, float totalDy)
+    private static ITouchScrollable? FindScroller(Node? target, float totalDx, float totalDy)
     {
-        Scroller? fallback = null;
+        ITouchScrollable? fallback = null;
         for (Node? node = target; node is not null; node = node.Parent)
         {
             if (IsBlockingTracker(node))
                 return null;
-            if (node is Scroller scroller && scroller.IsEffectivelyVisible && scroller.IsEffectivelyEnabled)
+            if (node is ITouchScrollable scroller && node.IsEffectivelyVisible && node.IsEffectivelyEnabled)
             {
                 if (scroller.CanScrollTouch(totalDx, totalDy, requirePrimaryAxis: true))
                     return scroller;
@@ -130,7 +149,7 @@ internal sealed class TouchScroll : TouchScrollRouting
         private Point _start;
         private Point _last;
         private Node? _target;
-        private Scroller? _scroller;
+        private ITouchScrollable? _scroller;
         private bool _dragging;
 
         public bool Active { get; private set; }
@@ -169,7 +188,7 @@ internal sealed class TouchScroll : TouchScrollRouting
                     return false;
                 }
 
-                Scroller? scroller = FindScroller(_target, totalDx, totalDy);
+                ITouchScrollable? scroller = FindScroller(_target, totalDx, totalDy);
                 if (scroller is null)
                 {
                     Reset();
@@ -181,7 +200,7 @@ internal sealed class TouchScroll : TouchScrollRouting
                 host.CancelPress();
                 ContextRouting.Installed?.CancelHold(host);
             }
-            else if (_scroller is null || !_scroller.IsMounted)
+            else if (_scroller is null || !_scroller.TouchScrollNode.IsMounted)
             {
                 Reset();
                 return false;
@@ -203,11 +222,11 @@ internal sealed class TouchScroll : TouchScrollRouting
                 return false;
             }
 
-            Scroller? scroller = _scroller;
+            ITouchScrollable? scroller = _scroller;
             EstimateVelocity(host.Clock.Now.Ticks, position, out float vx, out float vy);
             Reset();
             host.UpdateHover(null);
-            if (scroller is { IsMounted: true } && ((vx * vx) + (vy * vy)) >= MinFlingVelocity * MinFlingVelocity)
+            if (scroller is { TouchScrollNode.IsMounted: true } && ((vx * vx) + (vy * vy)) >= MinFlingVelocity * MinFlingVelocity)
                 scroller.StartTouchFling(vx, vy);
             return true;
         }
