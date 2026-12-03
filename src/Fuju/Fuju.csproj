@@ -8,6 +8,11 @@
     <FujuPackageReadmeSummary>The core of Fuju: state tracking, components, layout, input, styling and themes, animation, and the source generators and analyzers. An application does not reference it itself: its project SDK, Fuju.Sdk, references this package and the one of the system the build targets.</FujuPackageReadmeSummary>
   </PropertyGroup>
 
+  <!-- build/ holds the package's build files; Fuju.DocumentTypes.cs is the source of an MSBuild task, not of this assembly. -->
+  <ItemGroup>
+    <Compile Remove="build/**" />
+  </ItemGroup>
+
   <!--
     The framework's own test projects see the core's internals. Nothing an application uses does: not Fuju.Testing or
     the platform assemblies, and not the projects that stand in for an application (Fuju.Testing.Tests) or test

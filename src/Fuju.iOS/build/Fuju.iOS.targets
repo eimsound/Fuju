@@ -20,6 +20,27 @@
   </ItemGroup>
 
   <!--
+    The document types the application declares (FujuDocumentType items, see Fuju.targets), as CFBundleDocumentTypes in
+    a partial app manifest: LSItemContentTypes from ContentTypes, or for a kind given only by Extensions a type of the
+    application's own declared in UTImportedTypeDeclarations; and LSSupportsOpeningDocumentsInPlace, so that a document
+    opened from Files is opened where it is, through a security-scoped URL. The files reach App.OnOpenFiles.
+  -->
+  <PropertyGroup>
+    <CollectAppManifestsDependsOn>$(CollectAppManifestsDependsOn);FujuIosDocumentTypes</CollectAppManifestsDependsOn>
+  </PropertyGroup>
+
+  <Target Name="FujuIosDocumentTypes" Condition="'@(FujuDocumentType)' != ''">
+    <PropertyGroup>
+      <_FujuIosDocumentTypes>$(IntermediateOutputPath)fuju-document-types.plist</_FujuIosDocumentTypes>
+    </PropertyGroup>
+    <FujuAppleDocumentTypes DocumentTypes="@(FujuDocumentType)" System="ios" BundleIdentifier="$(ApplicationId)" File="$(_FujuIosDocumentTypes)" />
+    <ItemGroup>
+      <PartialAppManifest Include="$(_FujuIosDocumentTypes)" />
+      <FileWrites Include="$(_FujuIosDocumentTypes)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
     The application icon (FujuIcon, a 1024 x 1024 PNG) as the asset catalog's app icon, which the system scales to every
     size it shows, unless the project names one of its own (AppIcon).
   -->
