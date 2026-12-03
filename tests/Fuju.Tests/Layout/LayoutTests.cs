@@ -31,11 +31,12 @@ public sealed class LayoutTests
         RowLayout row = null!;
         using var ui = Harness.Open(() => row = Row(a, grow1, grow3, b).Gap(10), width: 300, height: 100);
 
-        // 300 wide, minus 80 of fixed children and 30 of gaps, leaves 190: a quarter and three quarters.
+        // 300 wide, minus 80 of fixed children and 30 of gaps, leaves 190: a quarter and three quarters, on whole pixels
+        // that still add up to it (the quarter's 47.5 rounds up, and the rest is the remainder).
         Assert.AreEqual(new Size(300, 100), row.Size);
         Assert.AreEqual(0, a.Position.X);
-        Assert.AreEqual(new Rect(60, 0, 47.5f, 0), grow1.Bounds);
-        Assert.AreEqual(new Rect(117.5f, 0, 142.5f, 0), grow3.Bounds);
+        Assert.AreEqual(new Rect(60, 0, 48, 0), grow1.Bounds);
+        Assert.AreEqual(new Rect(118, 0, 142, 0), grow3.Bounds);
         Assert.AreEqual(270, b.Position.X);
     }
 
@@ -209,13 +210,14 @@ public sealed class LayoutTests
         }
 
         // The cell's centre goes on the middle of the tallest letters (20 px: 6.2 above the baseline), which puts the
-        // shared baseline 16 + 6.2 down; every first line sits on it.
+        // shared baseline 16 + 6.2 down, rounded to the pixel: 22. Every first line sits on it, each baseline a whole
+        // pixel down its text (a 14 px text's ascent of 11.2 is 11, a 20 px one's 16).
         Assert.AreEqual(0, cell.Position.Y, 1e-4f);
-        Assert.AreEqual(22.2f - 11.2f, small.Position.Y, 1e-4f);
-        Assert.AreEqual(22.2f - 16, large.Position.Y, 1e-4f);
-        Assert.AreEqual(22.2f - 4 - 11.2f, padded.Position.Y, 1e-4f, "a stack forwards its text's line, below its padding");
+        Assert.AreEqual(22 - 11, small.Position.Y, 1e-4f);
+        Assert.AreEqual(22 - 16, large.Position.Y, 1e-4f);
+        Assert.AreEqual(22 - 4 - 11, padded.Position.Y, 1e-4f, "a stack forwards its text's line, below its padding");
         Assert.AreEqual(2, wrapped.LineCount);
-        Assert.AreEqual(22.2f - 11.2f, wrapped.Position.Y, 1e-4f, "a wrapped text aligns by its first line and grows downwards");
+        Assert.AreEqual(22 - 11, wrapped.Position.Y, 1e-4f, "a wrapped text aligns by its first line and grows downwards");
         Assert.AreEqual(0, atTop.Position.Y, "a child aligned otherwise is placed as before");
         Assert.AreEqual(11 + 28, row.Size.Height, 1e-4f, "as tall as the group: down to the wrapped text's last line");
         Assert.AreEqual(mirrored ? row.Size.Width - 7 : 0, small.Position.X, "the row flows from its start edge");
@@ -252,7 +254,7 @@ public sealed class LayoutTests
         inside.FontSize(28);
         ui.Settle();
         Assert.AreEqual(0, box.Position.Y);
-        Assert.AreEqual(22.4f - 11.2f, beside.Position.Y, 1e-4f);
+        Assert.AreEqual(22 - 11, beside.Position.Y, 1e-4f, "the baselines, a whole pixel down each text: 22.4 rounds to 22 and 11.2 to 11");
 
         inside.FontSize(14);
         ui.Settle();

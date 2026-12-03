@@ -358,6 +358,7 @@ public sealed partial class TextNode : Node
             InlineObjects.Instance!.Measure(this, pass, constraints); // Their sizes first: the text lays them out as boxes.
         TextLayout layout = EnsureLayout(pass.TextSystem);
         bool widthMatters = _wrapping != TextWrapping.NoWrap || _maxLines > 0;
+        PixelGrid grid = pass.Grid;
         var parameters = new TextLayoutParams
         {
             Direction = _direction,
@@ -368,7 +369,9 @@ public sealed partial class TextNode : Node
             Language = _resolvedLanguage,
             Lines = new LineOptions
             {
-                MaxWidth = widthMatters ? constraints.MaxWidth : float.PositiveInfinity,
+                // With the float error a grid value carries allowed for: a text measured unbounded and given the width it
+                // was rounded up to fits it again.
+                MaxWidth = widthMatters ? constraints.MaxWidth + grid.Slack(constraints.MaxWidth) : float.PositiveInfinity,
                 Wrapping = _wrapping,
                 Breaker = _wrapping != TextWrapping.NoWrap ? _behavior?.Breaker ?? WrappingBreaker : _behavior?.Breaker ?? _effects?.Breaker,
                 MaxLines = _maxLines,
@@ -376,6 +379,7 @@ public sealed partial class TextNode : Node
                 LineHeight = _resolvedLineHeight,
                 TabWidth = float.NaN,
                 Justifier = _justifier,
+                Scale = grid.Scale,
             },
         };
         _letterMiddle = ParagraphLayout.MiddleAboveBaseline(pass.TextSystem, _styles[0].Font, _styles[0].Size);
@@ -384,7 +388,7 @@ public sealed partial class TextNode : Node
             InvalidateTextPaint();
             _effects?.LaidOut();
         }
-        Size size = constraints.Constrain(new Size(layout.Width, layout.Height));
+        Size size = constraints.Constrain(grid.RoundUp(new Size(layout.Width, layout.Height)));
         layout.AlignWidth = size.Width;
         layout.Alignment = _alignment;
         ArrangeChildren(pass, padding, size);

@@ -81,7 +81,7 @@ public sealed partial class TextEditorNode : IScrollBarSource
         // The frame keeps the box's least height; the header and description come on top of it.
         float minHeight = Math.Max(Math.Max(0, constraints.MinHeight - bands), Math.Max(0, MinimumHeight - padding.Vertical));
         float maxHeight = Math.Max(0, constraints.MaxHeight - bands);
-        return new Constraints(constraints.MinWidth, constraints.MaxWidth, Math.Min(minHeight, maxHeight), maxHeight);
+        return pass.Grid.Round(new Constraints(constraints.MinWidth, constraints.MaxWidth, Math.Min(minHeight, maxHeight), maxHeight));
     }
 
     private static float Band(LayoutPass pass, Node? node, float width, float gap, ref float naturalWidth)
@@ -90,7 +90,7 @@ public sealed partial class TextEditorNode : IScrollBarSource
             return 0;
         node.Measure(pass, new Constraints(0, width, 0, float.PositiveInfinity));
         naturalWidth = Math.Max(naturalWidth, node.Size.Width);
-        return node.Size.Height + gap;
+        return node.Size.Height + pass.Grid.Round(gap);
     }
 
     /// <summary>Places the header, the description and the scroll bar once the field has its size.</summary>
