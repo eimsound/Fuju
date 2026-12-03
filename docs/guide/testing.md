@@ -604,9 +604,7 @@ static TestOptions CaptureWith(Func<IRenderer> offscreenRenderer) => new()
 The factories are `MetalRenderer.CreateOffscreen` (in `Fuju.Apple`), `D3D11Renderer.CreateOffscreen` (in
 `Fuju.Windows`) and `WgpuRenderer.CreateOffscreen` (in `Fuju.Linux`); the platform's text systems are
 `CoreTextSystem`, `DirectWriteTextSystem` and `LinuxTextSystem`. A test project that uses them references the
-platform package, and runs only on that system and on a machine with that GPU. Fuju's own comparison of the software
-renderer with Metal and Direct3D 11 is in
-[`tests/Fuju.Testing.Gpu.Tests`](../../tests/Fuju.Testing.Gpu.Tests). The example above is not run on a GPU by this
+platform package, and runs only on that system and on a machine with that GPU. The example above is not run on a GPU by this
 guide's tests, which pass the software renderer to it.
 
 ## Running the tests as a Native AOT executable
