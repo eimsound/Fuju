@@ -401,14 +401,13 @@ public sealed partial class TeachingTipNode : Node
         if (_icon is not null || hasTitle || hasSubtitle || showHeaderClose)
         {
             var headerRow = new RowLayout();
-            headerRow.Gap(12).AlignItems(Align.Start);
+            headerRow.Gap(12).AlignItems(Align.Baseline); // The icon centred on the title's first line.
 
             if (_icon is not null)
             {
-                headerRow.Add(UI.Stack(UI.Icon(_icon)
-                        .Width(TeachingTipStyles.IconSize)
-                        .Height(TeachingTipStyles.IconSize))
-                    .Padding(top: 2));
+                headerRow.Add(UI.Icon(_icon)
+                    .Width(TeachingTipStyles.IconSize)
+                    .Height(TeachingTipStyles.IconSize));
             }
 
             var textCol = new ColumnLayout();
@@ -429,7 +428,7 @@ public sealed partial class TeachingTipNode : Node
                     .Clickable(OnCloseButtonClicked)
                     .Semantics(static s => s.Name(ControlStrings.Current.Close));
                 closeButton.ContentPadding = default;
-                headerRow.Add(closeButton);
+                headerRow.Add(closeButton.AlignSelf(Align.Start)); // In the corner, not on the title's line.
             }
 
             body.Add(headerRow);

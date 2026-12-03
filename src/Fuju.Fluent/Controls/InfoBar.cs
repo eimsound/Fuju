@@ -148,10 +148,11 @@ public sealed partial class InfoBarNode : Layout
             StackLayout button = UI.Stack(UI.Icon(Glyphs.Close)).AlignItems(Align.Center).Width(38).Height(38)
                 .Style(InfoBarStyles.CloseButton).Clickable(close).Semantics(static s => s.Name(ControlStrings.Current.Close));
             button.ContentPadding = default;
-            row.Add(UI.Stack(button).Padding(5));
+            row.Add(UI.Stack(button).Padding(5).AlignSelf(Align.Start)); // In the corner, not on the title's line.
         }
 
-        row.AlignItems(Align.Start).Padding(start: 16).MinHeight(48);
+        // The icon's 48 px cell centred on the first line of the title or message.
+        row.AlignItems(Align.Baseline).Padding(start: 16).MinHeight(48);
         AddChild(row);
         this.Background(InfoBarStyles.Background(severity)).Border(1, InfoBarStyles.Border).CornerRadius(FluentMetrics.ControlCornerRadius)
             .Foreground(InfoBarStyles.Foreground).FontSize(14);

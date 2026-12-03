@@ -145,7 +145,7 @@ internal sealed class ToastNode : Layout
         // resizable icons are), their cut-outs showing the toast's surface.
         IconNode circle = UI.Icon(ToastGlyph(severity)).Width(16).Height(16).Color(ToastStyles.Icon(severity));
         var row = new RowLayout();
-        row.Add(UI.Stack(circle).Padding(top: 2, end: 8));
+        row.Add(UI.Stack(circle).Padding(end: 8));
         row.Add(UI.Text(message).TextStyle(FluentTextStyles.BodyStrong).Wrap().Grow());
         if (close is not null)
         {
@@ -159,7 +159,7 @@ internal sealed class ToastNode : Layout
             row.Add(UI.Stack(button).Padding(start: 12));
         }
 
-        row.AlignItems(Align.Start).Padding(12);
+        row.AlignItems(Align.Baseline).Padding(12); // The icon and the close glyph centred on the title's first line.
         AddChild(row);
         this.Background(ToastStyles.Background).Border(1, ToastStyles.Border).CornerRadius(FluentMetrics.ControlCornerRadius)
             .Elevation(FluentElevation.Card).Foreground(ToastStyles.Foreground);
