@@ -92,13 +92,24 @@ by default), `SuggestedName` for `Save`, and `Owner`. A `FileType` is a name and
 (`new FileType("Text", "txt", "md")`), with media types (`MediaTypes = ["image/*"]`) where a whole family is meant;
 `FileType.Images`, `Audio`, `Video`, `Text`, `Pdf` and `AnyFile` are predefined.
 
-| | Windows | macOS | Linux |
-|---|---|---|---|
-| Picker | The common item dialogs (`IFileOpenDialog`, `IFileSaveDialog`), which disable the owner window. | `NSOpenPanel` and `NSSavePanel`, shown as sheets on the owner window. | The desktop portal's file chooser (`org.freedesktop.portal.FileChooser`), asked to be modal over the owner window; the dialog is drawn by the portal's back end, which the desktop provides. Tested against a stand-in portal and once against the real portal with its GTK back end, only in a container with a headless display and software rendering; nothing on Linux has run on a real GPU or on a real GNOME or KDE session. |
-| File types | A list the user picks one from; the first is selected. Matched by extension; a type with only media types shows every file. | No list: the open panel shows every file any type allows; the save panel uses the first type's first extension. | A list the user picks one from; the first is selected. Extensions match in either case; media types are passed to the portal. |
-| Without the picker | Always has it. | Always has it. | Without a session bus or the portal's file chooser (`FilePicker.IsSupported` is false), the calls show nothing and return as cancelled. |
+| | Windows | macOS | Linux | Web |
+|---|---|---|---|---|
+| Picker | The common item dialogs (`IFileOpenDialog`, `IFileSaveDialog`), which disable the owner window. | `NSOpenPanel` and `NSSavePanel`, shown as sheets on the owner window. | The desktop portal's file chooser (`org.freedesktop.portal.FileChooser`), asked to be modal over the owner window; the dialog is drawn by the portal's back end, which the desktop provides. Tested against a stand-in portal and once against the real portal with its GTK back end, only in a container with a headless display and software rendering; nothing on Linux has run on a real GPU or on a real GNOME or KDE session. | The File System Access API's pickers (`showOpenFilePicker`, `showSaveFilePicker`, `showDirectoryPicker`) where the browser has them (Chrome, Edge); elsewhere a hidden `<input type="file">` to open, and saving offers the content as a download. No title is shown. |
+| File types | A list the user picks one from; the first is selected. Matched by extension; a type with only media types shows every file. | No list: the open panel shows every file any type allows; the save panel uses the first type's first extension. | A list the user picks one from; the first is selected. Extensions match in either case; media types are passed to the portal. | The files any type allows, extensions and media types alike; the File System Access API's pickers keep their "All files" choice only when a type allows every file. |
+| Without the picker | Always has it. | Always has it. | Without a session bus or the portal's file chooser (`FilePicker.IsSupported` is false), the calls show nothing and return as cancelled. | Open and save always work. Without `showDirectoryPicker` (Firefox, Safari) `FilePicker.CanPickFolder` is false and `PickFolder` shows nothing and returns as cancelled. |
 
 While a picker is up, the application's frames, posted work and timers keep running.
+
+On the web a browser shows a picker only while the page handles a click or a key press, so ask for it from an input
+handler, before any `await`; a picker asked for at another time shows nothing and returns as cancelled, with a warning
+in the browser's console. Files from the File System Access API can be read and written again (`CanWrite` is true):
+one that was opened, not saved, asks the user for write access on its first write, which also needs a click or a key
+press. Files from the `<input>` are read only (`CanWrite` is false). Where saving is a download, `Save` returns a read
+only file holding what was written, and never `null`: the browser does not tell the page whether the user kept the
+download. Reading loads the whole file into memory; write with the asynchronous `Stream` methods, which complete when
+the browser has written (`WriteAllTextAsync` and `WriteAllBytesAsync` do), since the page cannot wait for the browser.
+The browser's pickers cannot be closed from the page: a cancelled token completes the task at once, and what the user
+chooses afterwards is ignored.
 
 ### Keeping files across runs
 
@@ -137,6 +148,12 @@ public sealed partial class RecentDocument : Component
 
 On macOS, Windows and Linux the token names the path. A sandboxed macOS application keeps access to a chosen file only
 while it runs, so its token restores a file it may no longer open.
+
+On the web the token names a handle of the File System Access API, which the browser keeps in the application's
+IndexedDB database. `RestoreAsync` gives the item back unless the user has refused access or the page may read it and it
+has gone; a browser usually asks the user again in a later visit, and the item's first read or write asks, so use it from
+a click or a key press. Clearing the site's data forgets every handle. Files from the `<input>` and downloads give no
+token (`Remember()` is `null`).
 
 ### Which window owns a picker
 
