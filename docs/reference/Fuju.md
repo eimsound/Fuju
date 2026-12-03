@@ -59,6 +59,10 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`HierarchyEntry<T>`](#hierarchyentryt) | One row of a `Fuju.HierarchyListNode`: an item at a depth, or the placeholder shown under an item whose children are loading. |
 | [`HierarchyListNode<T, TKey>`](#hierarchylistnodet-tkey) | A lazy list over a hierarchy flattened to its visible rows: the roots, and under each expanded item its children, recursively. Only rows in or near the viewport get nodes, as with `List`. Created with `UI.HierarchyList`; the tree control is built on it. |
 | [`HyperlinkSpan`](#hyperlinkspan) | A span that is a hyperlink: Fluent's hyperlink colours in every state, underlined, the pointing-hand cursor, a `Tab` stop, activated with a click, `Enter` or `Space`. Created with `UI.Hyperlink`. |
+| [`IOSBackdrop`](#iosbackdrop) | A material on iOS and iPadOS, in UIKit's vocabulary: a blur of a system material or Liquid Glass, with its options. |
+| [`IOSBackdropKind`](#iosbackdropkind) | Which kind of iOS material an `Fuju.IOSBackdrop` is. |
+| [`IOSBlurStyle`](#iosblurstyle) | `UIBlurEffectStyle`'s system materials, by Apple's names and values (iOS 27 SDK, `UIBlurEffect.h`): the styles that adapt to light and dark, from the thinnest to the thickest. The traditional styles and the always-light and always-dark variants are left out: the material takes the content's theme. |
+| [`IOSGlassStyle`](#iosglassstyle) | `UIGlassEffectStyle`. |
 | [`ISelectionParticipant`](#iselectionparticipant) | Content of a node of one's own that takes part in the selection of the `Fuju.SelectionArea` around it, as text does: an image, a formula, a chart with a caption. Attach it with `.SelectionParticipant(participant)`. |
 | [`IconNode`](#iconnode) | A vector icon: a `Fuju.VectorPath` filled with one colour or its own embedded colours and gradients. Created with `UI.Icon`. |
 | [`ImageLoadState`](#imageloadstate) | Where an image node is in loading its source. |
@@ -165,7 +169,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Stretch`](#stretch) | How an image fills its node's content box. The names and meanings are WinUI's `Stretch`. |
 | [`StretchDirection`](#stretchdirection) | Which way a `Fuju.ViewboxNode` may scale its child relative to its natural size. |
 | [`SystemMenuBar`](#systemmenubar) | The application's menus in the system's menu bar: on macOS, the menu bar at the top of the screen. |
-| [`SystemNotification`](#systemnotification) | A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux. It has a title, a text, and an action that runs when the user activates it. |
+| [`SystemNotification`](#systemnotification) | A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux, in the notification centre on iOS and the notification shade on Android. It has a title, a text, and an action that runs when the user activates it. |
 | [`TableViewColumn<T>`](#tableviewcolumnt) | A column of a table; see `UI.TableViewColumn`. |
 | [`TableViewColumnHeaderSemantics`](#tableviewcolumnheadersemantics) | What a table's header cell is: a column header (UI Automation HeaderItem, ARIA `columnheader`) with Invoke when the column sorts, and its sort state (`aria-sort`). |
 | [`TableViewColumnMenuEventArgs`](#tableviewcolumnmenueventargs) | What a request for a column's menu carries; see `.OnColumnMenu(…)`. |
@@ -395,6 +399,7 @@ What shows behind a window's content, or behind a popup's content shape: the sol
 
 **Properties**
 
+- `IOSBackdrop IOS { get; init; }`: The material on iOS and iPadOS; none (the solid colour) by default.
 - `LinuxBackdrop Linux { get; init; }`: The material on Linux; none (the solid colour) by default.
 - `MacBackdrop MacOS { get; init; }`: The material on macOS; none (the solid colour) by default.
 - `WindowsBackdrop Windows { get; init; }`: The material on Windows; none (the solid colour) by default.
@@ -1349,6 +1354,73 @@ A span that is a hyperlink: Fluent's hyperlink colours in every state, underline
 **Properties**
 
 - `Action OnClick { get; }`: What activating the link does.
+
+
+## IOSBackdrop
+
+`readonly struct IOSBackdrop : IEquatable<IOSBackdrop>`
+
+A material on iOS and iPadOS, in UIKit's vocabulary: a blur of a system material or Liquid Glass, with its options.
+
+**Properties**
+
+- `Color? GlassTint { get; init; }`: For `IOSBackdropKind.Glass`, the colour the glass is tinted towards, if any.
+- `IOSBackdropKind Kind { get; init; }`: Which kind of material, or none.
+- `IOSBlurStyle BlurStyle { get; init; }`: For `IOSBackdropKind.Blur`, the style.
+- `IOSGlassStyle GlassStyle { get; init; }`: For `IOSBackdropKind.Glass`, the style.
+
+**Methods**
+
+- `bool Equals(IOSBackdrop other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `static IOSBackdrop Blur(IOSBlurStyle style)`: A `UIBlurEffect` of `style`.
+- `static IOSBackdrop Glass(IOSGlassStyle style, Color? tint)`: Liquid Glass, a `UIGlassEffect` of `style`, optionally tinted towards `tint` (`tintColor`). The glass takes the shape's corner radii.
+
+**Operators**
+
+- `static bool operator !=(IOSBackdrop left, IOSBackdrop right)`: Whether two backdrops differ.
+- `static bool operator ==(IOSBackdrop left, IOSBackdrop right)`: Whether two backdrops are equal.
+
+
+## IOSBackdropKind
+
+`enum IOSBackdropKind`
+
+Which kind of iOS material an `Fuju.IOSBackdrop` is.
+
+**Fields**
+
+- `Blur`: A `UIVisualEffectView` with a `UIBlurEffect` of a system material.
+- `Glass`: Liquid Glass: a `UIVisualEffectView` with a `UIGlassEffect`, where the system has it.
+- `None`: None: the solid colour.
+
+
+## IOSBlurStyle
+
+`enum IOSBlurStyle`
+
+`UIBlurEffectStyle`'s system materials, by Apple's names and values (iOS 27 SDK, `UIBlurEffect.h`): the styles that adapt to light and dark, from the thinnest to the thickest. The traditional styles and the always-light and always-dark variants are left out: the material takes the content's theme.
+
+**Fields**
+
+- `SystemChromeMaterial`: `UIBlurEffectStyleSystemChromeMaterial`: the thickest.
+- `SystemMaterial`: `UIBlurEffectStyleSystemMaterial`.
+- `SystemThickMaterial`: `UIBlurEffectStyleSystemThickMaterial`.
+- `SystemThinMaterial`: `UIBlurEffectStyleSystemThinMaterial`.
+- `SystemUltraThinMaterial`: `UIBlurEffectStyleSystemUltraThinMaterial`: the most translucent.
+
+
+## IOSGlassStyle
+
+`enum IOSGlassStyle`
+
+`UIGlassEffectStyle`.
+
+**Fields**
+
+- `Clear`: Clear glass (`UIGlassEffectStyleClear`): highly translucent; only over visually rich backgrounds (photos, video).
+- `Regular`: Standard glass (`UIGlassEffectStyleRegular`): for surfaces with text, such as menus and popovers.
 
 
 ## ISelectionParticipant
@@ -3439,14 +3511,14 @@ The application's menus in the system's menu bar: on macOS, the menu bar at the 
 
 `sealed class SystemNotification`
 
-A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux. It has a title, a text, and an action that runs when the user activates it.
+A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux, in the notification centre on iOS and the notification shade on Android. It has a title, a text, and an action that runs when the user activates it.
 
 **Properties**
 
 - `Action Activated { get; }`: What runs when the user activates the notification; `null` for nothing.
 - `Action<string> NotShown { get; }`: What runs when the notification is not shown, with the reason; `null` for nothing. See the remarks of `Fuju.SystemNotification` for when each system refuses.
 - `bool IsWithdrawn { get; }`: Whether `SystemNotification.Withdraw` has been called.
-- `static bool IsSupported { get; }`: Whether the system can show the running application's notifications: on macOS when it runs from an application bundle, on Windows always, on Linux when the session bus has a notification service.
+- `static bool IsSupported { get; }`: Whether the system can show the running application's notifications: on macOS when it runs from an application bundle, on Windows, iOS and Android always, on Linux when the session bus has a notification service.
 - `string Body { get; }`: The text below the title, or `null`.
 - `string Title { get; }`: The title.
 
@@ -4575,6 +4647,7 @@ The window's semantic tree: connecting it to the platform, flushing it after fra
 - `bool OnTextCommand(TextCommand command, bool extendSelection)`: (Inherited documentation.)
 - `bool PerformAccessibilityAction(AccessibleElement element, ref SemanticActionRequest request)`: Asks an element to perform an action as an assistive technology would (through the same paths as the pointer and the keyboard); whether the element still exists and handled it.
 - `static WindowHost Open(IPlatform platform, Window description)`: Opens a window and builds its content.
+- `string ReadText(int start, int length)`: (Inherited documentation.)
 - `void Announce(string message, LiveRegion urgency)`: Announces a message to assistive technologies (a screen reader reads it) without moving focus: "Saved", "3 results". Does nothing while no assistive technology is attached.
 - `void CancelPress()`: Ends the current press as if the platform had cancelled it: nothing is clicked when it is released.
 - `void CancelWake(IAnimator animator)`: Forgets a wait that `WindowHost.WakeAt` started.
@@ -4597,6 +4670,8 @@ The window's semantic tree: connecting it to the platform, flushing it after fra
 - `void OnScroll(ref ScrollEvent scrollEvent)`: (Inherited documentation.)
 - `void OnStateChanged(WindowState state)`: (Inherited documentation.)
 - `void OnTextInput(ReadOnlySpan<char> text)`: (Inherited documentation.)
+- `void OnTextReplace(int start, int length, ReadOnlySpan<char> text)`: (Inherited documentation.)
+- `void OnTextSelect(int anchor, int caret)`: (Inherited documentation.)
 - `void ReleaseSubtree(Node subtree, Node parent)`: Tells the window that a mounted subtree is about to be removed, so that nothing keeps pointing into it: focus leaves it (for `parent`, or where it was before), and so do a press and the pointer. Removing a child does this itself; a control that takes nodes out in its own way calls it first.
 - `void RemoveOverlay(Node root)`: Removes an overlay: unmounts its tree; focus inside it goes back to where it was before.
 - `void SetExtension<T>(WindowExtensionSlot<T> slot, T value)`: Keeps `value` in `slot` for this window, or clears the slot for `null`.

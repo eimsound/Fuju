@@ -16,6 +16,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`FrameRateCategory`](#frameratecategory) | What a window's content needs from the display (`IPlatformWindow.SetFrameRateHint`), from least to most: the choice of a rate the system makes on a display that adapts its refresh rate (ProMotion on iOS, Android's adaptive refresh rate), which picks the lowest rate that fits what moves. |
 | [`IClipboard`](#iclipboard) | The system clipboard, as a platform provides it through `IPlatform.Clipboard`. |
 | [`IDropEvents`](#idropevents) | A window's drop targets as the platform sees them: the core implements it and passes it to `IPlatformDragDrop.EnableDrop`. All calls arrive on the UI thread. |
+| [`IEditMenuSource`](#ieditmenusource) | What a system edit menu shows and where its commands go (see `Platform.IPlatformEditMenu`). |
 | [`INotificationEvents`](#inotificationevents) | What a notification reports to the core. Called on the UI thread. |
 | [`IPlatform`](#iplatform) | The operating system as the core sees it. |
 | [`IPlatformAccessibility`](#iplatformaccessibility) | The platform's side of a window's accessibility, created by `IPlatformWindow.ConnectAccessibility`. |
@@ -23,6 +24,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`IPlatformDragData`](#iplatformdragdata) | The data of a drag that is over a window, as the platform gives it to the core. One object per drag over a window: it lives from `IDropEvents.DragEnter` until the core disposes it, after the drag has left or the drop handler has finished. |
 | [`IPlatformDragDrop`](#iplatformdragdrop) | The system's drag and drop for one window. A platform window implements it alongside `Platform.IPlatformWindow`; the core finds it by a type test and uses nothing of it unless the application has a drop target or a drag source in that window. |
 | [`IPlatformDragSource`](#iplatformdragsource) | A drag this process started, as the platform sees it: the core implements it and passes it to `IPlatformDragDrop.BeginDrag`. All calls arrive on the UI thread. |
+| [`IPlatformEditMenu`](#iplatformeditmenu) | Implemented by a platform window whose system shows the edit menu over text itself (iOS's `UIEditMenuInteraction`). A text's edit bar, the commands a finger gets on a selection, is then that menu instead of a drawn one: it looks and behaves as the system's own text views' does, and its Paste reads the clipboard without the system's permission prompt, which a drawn Paste cannot. The core finds it by a type test; a platform without it keeps the drawn bar. |
 | [`IPlatformFilePicker`](#iplatformfilepicker) | The system's file pickers, shown on behalf of one window. A platform window implements it alongside `Platform.IPlatformWindow`; `Fuju.FilePicker` finds it by a type test. |
 | [`IPlatformMenuBar`](#iplatformmenubar) | The system's menu bar, set for the whole application (`Fuju.SystemMenuBar`). A platform implements it alongside `Platform.IPlatform` where the system has one; the core finds it by a type test, so an application that never sets a menu bar keeps none of it. |
 | [`IPlatformNotification`](#iplatformnotification) | A notification shown by `IPlatformNotifications.ShowNotification`. |
@@ -58,8 +60,9 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ScrollProfile`](#scrollprofile) | Parameters that shape the smooth glide of discrete mouse-wheel notches on a platform: base and minimum durations (shorter on fast repeated flicks via inverse-delta scaling), launch slope of the monotonic cubic Hermite easing (0 to 3, where 3 is cubic ease-out), and the minimum slope kept when continuing in the same direction. |
 | [`SystemAppearance`](#systemappearance) | The user's appearance settings as the system reports them: light or dark, high contrast and its colours, the accent colour and its palette, whether to reduce motion and transparency, how scroll bars show, and the hover, menu and caret blink times. Read through `IPlatform.Appearance`; the default theme follows it. |
 | [`TextCommand`](#textcommand) | A text editing command: what an editing key does in a text box. The core's key tables (Windows', which Linux shares, and macOS's) map key presses to these; on macOS the system decides instead, through its key bindings (the user's `DefaultKeyBinding.dict` included), and the platform reports the commands it sends (`doCommandBySelector:`) through `IWindowEvents.OnTextCommand`. |
+| [`TextInputContent`](#textinputcontent) | The text of the element that takes text, as an input method sees it: its length, the selection, the composition and a version that changes with every edit. The characters themselves are read when the input method asks, through `IWindowEvents.ReadText`; changes the input method makes come back through `IWindowEvents.OnTextReplace` and `IWindowEvents.OnTextSelect`. |
 | [`TextInputPurpose`](#textinputpurpose) | What kind of text the focused element takes, for on-screen keyboards and input methods to adapt to. |
-| [`TextInputState`](#textinputstate) | What the core tells a window about text input: whether the focused element takes text and, if so, where its caret is, so that the platform can enable its input method, show an on-screen keyboard and place an input method's candidate window next to the caret. |
+| [`TextInputState`](#textinputstate) | What the core tells a window about text input: whether the focused element takes text and, if so, where its caret is, so that the platform can enable its input method, show an on-screen keyboard and place an input method's candidate window next to the caret, and what of its text the input method may see (`TextInputState.Content`). |
 | [`WindowFeature`](#windowfeature) | A window feature that `Platform.WindowOptions` asks a platform for; see `WindowOptions.ApplyFeatures`. |
 | [`WindowOptions`](#windowoptions) | What an application asks for when it opens a window. |
 
@@ -268,6 +271,23 @@ A window's drop targets as the platform sees them: the core implements it and pa
 - `void DragLeave()`: The drag left the window, or was cancelled over it.
 
 
+## IEditMenuSource
+
+`interface IEditMenuSource`
+
+What a system edit menu shows and where its commands go (see `Platform.IPlatformEditMenu`).
+
+**Properties**
+
+- `ReadOnlySpan<TextCommand> EditCommands { get; }`: The commands that apply now, in order: `TextCommand.Cut`, `TextCommand.Copy`, `TextCommand.Paste` and `TextCommand.SelectAll`, which the system shows as its own items.
+
+**Methods**
+
+- `string TitleOf(TextCommand command)`: The command's title, for a system that does not name it itself.
+- `void OnDismissed()`: The menu went by itself: the user tapped elsewhere.
+- `void Perform(TextCommand command)`: Runs a command the user picked. The menu has closed.
+
+
 ## INotificationEvents
 
 `interface INotificationEvents`
@@ -277,7 +297,7 @@ What a notification reports to the core. Called on the UI thread.
 **Methods**
 
 - `void OnActivated()`: The user activated the notification (clicked it, by the system's convention).
-- `void OnNotShown(string reason)`: The system refused the notification and does not show it: on macOS the user has not allowed notifications or the system does not allow them for the process, on Windows they are turned off for the application, on Linux the notification service answered with an error. Reported at most once, during `IPlatformNotifications.ShowNotification` (which then returns `null`) or later.
+- `void OnNotShown(string reason)`: The system refused the notification and does not show it: on macOS the user has not allowed notifications or the system does not allow them for the process, on Windows they are turned off for the application, on Linux the notification service answered with an error, on iOS the user has not allowed notifications, on Android the user did not give the permission or turned the application's notifications off. Reported at most once, during `IPlatformNotifications.ShowNotification` (which then returns `null`) or later.
 
 
 ## IPlatform
@@ -385,6 +405,18 @@ A drag this process started, as the platform sees it: the core implements it and
 - `void Ended(DragEffects effect)`: The drag ended: dropped with `effect`, or cancelled (or refused by the target) with `DragEffects.None`. Called once; after it the platform drops its references to this object.
 
 
+## IPlatformEditMenu
+
+`interface IPlatformEditMenu`
+
+Implemented by a platform window whose system shows the edit menu over text itself (iOS's `UIEditMenuInteraction`). A text's edit bar, the commands a finger gets on a selection, is then that menu instead of a drawn one: it looks and behaves as the system's own text views' does, and its Paste reads the clipboard without the system's permission prompt, which a drawn Paste cannot. The core finds it by a type test; a platform without it keeps the drawn bar.
+
+**Methods**
+
+- `void HideEditMenu()`: Hides the edit menu, if shown, without reporting it to its source.
+- `void ShowEditMenu(Rect around, IEditMenuSource source)`: Shows the system's edit menu beside a selection, with the source's commands, replacing one already shown. The menu runs the command the user picks through `IEditMenuSource.Perform` and reports through `IEditMenuSource.OnDismissed` when it goes by itself (a tap elsewhere).
+
+
 ## IPlatformFilePicker
 
 `interface IPlatformFilePicker`
@@ -482,6 +514,7 @@ Keeps access to files and folders across runs where the system ties access to a 
 **Methods**
 
 - `Task<StorageItem> RestoreAsync(string token, CancellationToken cancellationToken)`: The item a token from one of this platform's items' `StorageItem.Remember` names.
+- `string RememberPath(string path)`: A token for a path-backed item (`StorageItem.FromPath`) where a path alone would not give access in a later run (a sandboxed macOS application's security-scoped bookmark); `null` to let the core use the path. The default is `null`.
 
 
 ## IPlatformTrayIcon
@@ -577,7 +610,7 @@ A native window and the surface inside it.
 - `void SetPosition(Point position)`: Moves the content's top-left corner, in the coordinates of `IPlatformWindow.Position`.
 - `void SetSizeLimits(Size minimum, Size maximum)`: The content sizes the user may resize to, in logical pixels; zero in a direction for no limit. A window outside them is resized into them.
 - `void SetState(WindowState state)`: Maximises, minimises, restores or makes the window full screen. A change is reported through `IWindowEvents.OnStateChanged` once it has happened.
-- `void SetTextInput(ref TextInputState state)`: Tells the platform whether the focused element takes text, and where its caret is. The core calls it when focus moves and whenever the caret moves. The default does nothing.
+- `void SetTextInput(ref TextInputState state)`: Tells the platform whether the focused element takes text, where its caret is and what of its text the input method may see. The core calls it when focus moves, whenever the caret, the selection or the text changes, and before an input method's callback returns. The default does nothing.
 - `void SetTitle(string title)`: Changes the title.
 - `void SetVisible(bool visible)`: Hides the window or shows it again. A hidden window stays open: it keeps its content, size, position and state, receives no input, and is neither on the screen nor in the system's lists of windows (the taskbar, the window switcher, the Dock's window list). Showing does not take the keyboard focus: the window comes back where it was, in the state it was in, as the system orders a window it shows without activating it. The core calls it only with a change, and asks for no state change while the window is hidden. The default does nothing: the platform cannot hide its windows (the web), and the window stays shown.
 - `void SetWindowButtonsOffset(Point offset)`: Moves the system's own window buttons of a custom title bar by an offset from where the system puts them; see `WindowOptions.WindowButtonsOffset`. The default does nothing: a platform whose custom title bar has no buttons of the system's ignores it.
@@ -609,6 +642,7 @@ The callbacks through which a platform drives a window. The core implements this
 - `FrameHit HitTestFrame(Point position)`: With a custom title bar (`WindowOptions.TitleBar`), what a point of the content is to the system: the drag area, a window button or ordinary content. The platform asks while the pointer moves over the window and before it handles a press; the answer must come from the last layout, without running any of the application's code. The default is `FrameHit.Client` everywhere.
 - `bool OnKey(ref KeyEvent keyEvent)`: A key was pressed, repeated or released.
 - `bool OnTextCommand(TextCommand command, bool extendSelection)`: The system's text handling turned a key press, or a menu item's standard action (`copy:`), into an editing command for the focused text-taking element: on macOS, a selector sent through `doCommandBySelector:` or to the first responder. Only platforms that interpret keys themselves (see `IPlatformWindow.InterpretKey`) send these; elsewhere the core's own key tables decide.
+- `string ReadText(int start, int length)`: The input method reads the focused element's text: the characters of a range, while `TextInputState.Content` is available. The range is clamped to the text; an element that keeps its text to itself, or none, gives the empty string.
 - `void OnCloseRequested()`: The user asked to close the window. The window stays open unless the core closes it.
 - `void OnClosed()`: The window is gone. No further callbacks arrive. The receiver owns the window from here on and disposes it.
 - `void OnCompositionEnd()`: The composition ended, accepted (its text has just arrived through `IWindowEvents.OnTextInput`) or cancelled.
@@ -627,6 +661,8 @@ The callbacks through which a platform drives a window. The core implements this
 - `void OnScroll(ref ScrollEvent scrollEvent)`: A wheel or trackpad scrolled over the window.
 - `void OnStateChanged(WindowState state)`: The window's state changed (the user maximised or restored it, say). The value it starts with is `IPlatformWindow.State`.
 - `void OnTextInput(ReadOnlySpan<char> text)`: Text was entered: typed characters, a dead-key sequence's result, or an input method's accepted text.
+- `void OnTextReplace(int start, int length, ReadOnlySpan<char> text)`: The input method replaces a range of the focused element's text: an autocorrection, an accepted suggestion, the deletion of the text around the caret. It is one edit, undone in one step, filtered as typed text is (a single-line field turns line breaks into spaces, the maximum length cuts it). A selection after the range moves with the text; one inside it, or a range that holds the selection, leaves the caret after the new text. A platform ends its composition before it replaces text outside it.
+- `void OnTextSelect(int anchor, int caret)`: The input method moves the focused element's selection (or caret, when both ends are equal).
 
 
 ## IWindowFeatureTarget
@@ -1240,6 +1276,37 @@ A text editing command: what an editing key does in a text box. The core's key t
 - `Yank`: Inserts the text the last deletion to a line or paragraph edge removed (the kill buffer).
 
 
+## TextInputContent
+
+`readonly struct TextInputContent : IEquatable<TextInputContent>`
+
+The text of the element that takes text, as an input method sees it: its length, the selection, the composition and a version that changes with every edit. The characters themselves are read when the input method asks, through `IWindowEvents.ReadText`; changes the input method makes come back through `IWindowEvents.OnTextReplace` and `IWindowEvents.OnTextSelect`.
+
+**Properties**
+
+- `bool IsAvailable { get; }`: Whether the element shows its text to input methods.
+- `int Anchor { get; }`: The selection's fixed end.
+- `int Caret { get; }`: The selection's moving end, where the caret is.
+- `int CompositionEnd { get; }`: Where the composition ends, or -1 while there is none.
+- `int CompositionLength { get; }`: The composition's length; zero while there is none.
+- `int CompositionStart { get; }`: Where the composition starts, or -1 while there is none.
+- `int Length { get; }`: The length of the text, in UTF-16 code units.
+- `int SelectionEnd { get; }`: The end of the selection: the greater of `TextInputContent.Anchor` and `TextInputContent.Caret`.
+- `int SelectionStart { get; }`: The start of the selection: the lesser of `TextInputContent.Anchor` and `TextInputContent.Caret`.
+- `int Version { get; }`: A number that changes whenever the text changes, whoever changed it, so that a platform can tell an edit that leaves the length and the selection as they were (a word replaced by one as long) from no edit.
+
+**Methods**
+
+- `bool Equals(TextInputContent other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(TextInputContent left, TextInputContent right)`: Whether two contents differ.
+- `static bool operator ==(TextInputContent left, TextInputContent right)`: Whether two contents are equal.
+
+
 ## TextInputPurpose
 
 `enum TextInputPurpose`
@@ -1262,11 +1329,12 @@ What kind of text the focused element takes, for on-screen keyboards and input m
 
 `readonly struct TextInputState : IEquatable<TextInputState>`
 
-What the core tells a window about text input: whether the focused element takes text and, if so, where its caret is, so that the platform can enable its input method, show an on-screen keyboard and place an input method's candidate window next to the caret.
+What the core tells a window about text input: whether the focused element takes text and, if so, where its caret is, so that the platform can enable its input method, show an on-screen keyboard and place an input method's candidate window next to the caret, and what of its text the input method may see (`TextInputState.Content`).
 
 **Properties**
 
 - `Rect CaretBounds { get; init; }`: The caret, or the first line of the selection, in logical pixels relative to the top-left of the window's content. Candidate windows are placed next to it.
+- `TextInputContent Content { get; init; }`: The element's text as the input method sees it: its length, selection, composition and version. Not available (the default) for an element that keeps its text to itself, a password box among them.
 - `TextInputPurpose Purpose { get; init; }`: What kind of text the element takes.
 - `bool IsActive { get; init; }`: Whether the focused element takes text. While it does not, the platform keeps its input method out of the way: key presses are reported through `IWindowEvents.OnKey` only, and no text or composition is reported.
 - `static TextInputState Inactive { get; }`: The state while nothing takes text.
