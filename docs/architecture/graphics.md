@@ -101,7 +101,7 @@ A frame that changes a few pixels (a spinning progress ring, a blinking caret, a
 - **Patched frames** (see "Patched frames") report what they wrote instead of being hashed: `ComputePatched`.
 - On Metal and Direct3D 11 nothing else is drawn: the frame goes straight into the surface's own buffer.
 
-**Rule:** anything that changes pixels without changing the scene must tell the window's tracker, and a renderer that draws only the damage must be held to drawing everything. The tests: `DamageTests` (the tracker on hand-built scenes, and what changed since earlier frames; a spinning ring, a caret and an unchanged frame in a window; and random trees changed frame after frame, each frame drawn by the software renderer into one of one, two or three buffers in turn, only where it differs from what that buffer holds, and compared, pixel for pixel, with the frame drawn whole: `TestRenderer.KeepsPresentedFrame`, `PresentedBufferCount`, `CapturePresented`).
+**Rule:** anything that changes pixels without changing the scene must tell the window's tracker, and a renderer that draws only the damage must be held to drawing everything. The tests: `DamageTests` (the tracker on hand-built scenes, texture updates, backdrop blur reach, and what changed since earlier frames).
 
 ## Textures, atlases and images
 
