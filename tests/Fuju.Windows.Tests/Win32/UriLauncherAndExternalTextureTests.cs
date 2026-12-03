@@ -42,8 +42,8 @@ public sealed unsafe class UriLauncherAndExternalTextureTests
         Assert.IsFalse(renderer.SupportsExternalTexture(ExternalTextureKind.IOSurface));
 
         const int size = 4;
-        (void* texA, nint handleA) = CreateSharedBgraTexture(context, size, size, b: 40, g: 80, r: 220, a: 255);
-        (void* texB, nint handleB) = CreateSharedBgraTexture(context, size, size, b: 220, g: 140, r: 30, a: 255);
+        (nint texA, nint handleA) = CreateSharedBgraTexture(context, size, size, b: 40, g: 80, r: 220, a: 255);
+        (nint texB, nint handleB) = CreateSharedBgraTexture(context, size, size, b: 220, g: 140, r: 30, a: 255);
         try
         {
             var descA = new ExternalTextureDescriptor(ExternalTextureKind.D3D11SharedHandle, handleA, size, size, ExternalTexturePixelFormat.Bgra8Unorm);
@@ -93,12 +93,12 @@ public sealed unsafe class UriLauncherAndExternalTextureTests
         }
         finally
         {
-            Com.Release(texB);
-            Com.Release(texA);
+            Com.Release((void*)texB);
+            Com.Release((void*)texA);
         }
     }
 
-    private static (void* Texture, nint SharedHandle) CreateSharedBgraTexture(D3D11Context context, int width, int height, byte b, byte g, byte r, byte a)
+    private static (nint Texture, nint SharedHandle) CreateSharedBgraTexture(D3D11Context context, int width, int height, byte b, byte g, byte r, byte a)
     {
         byte[] texels = new byte[width * height * 4];
         for (int i = 0; i < texels.Length; i += 4)
@@ -139,7 +139,7 @@ public sealed unsafe class UriLauncherAndExternalTextureTests
             nint sharedHandle = 0;
             int hr = ((delegate* unmanaged[Stdcall]<void*, nint*, int>)Com.Slot(dxgiResource, IdxgiResourceGetSharedHandle))(dxgiResource, &sharedHandle);
             Com.Check(hr, "IDXGIResource::GetSharedHandle");
-            return (nativeTexture, sharedHandle);
+            return ((nint)nativeTexture, sharedHandle);
         }
         finally
         {

@@ -257,25 +257,28 @@ public sealed class SvgTests
     {
         const string Family = "FujuLoadedFontInvalidationTest";
         byte[] svg = System.Text.Encoding.UTF8.GetBytes(
-            $"""<svg xmlns="http://www.w3.org/2000/svg" width="64" height="24"><text x="2" y="18" font-family="{Family}" font-size="16" fill="#ffffff">AB</text></svg>""");
+            $"""<svg xmlns="http://www.w3.org/2000/svg" width="80" height="24"><text x="2" y="18" font-family="{Family}" font-size="16" fill="#ffffff">AB</text></svg>""");
 
-        byte[] before = SvgRasterizer.Render(svg, 64, 24, monochrome: false, out _);
+        byte[] before = SvgRasterizer.Render(svg, 80, 24, monochrome: false, out _);
         int beforeCovered = 0;
         for (int i = 3; i < before.Length; i += 4)
         {
             if (before[i] > 0)
                 beforeCovered++;
         }
-        Assert.AreEqual(0, beforeCovered, "unloaded synthetic family renders no glyphs before LoadedFonts.Add");
+        // System fallback fonts (Windows/macOS) cover < 30 px horizontally for "AB"; the synthetic advance=2000 box glyphs reach x ~= 65.
+        Assert.AreEqual((byte)0, At(before, 80, 50, 12).A, "unloaded synthetic family should not cover x=50 before LoadedFonts.Add");
 
-        Assert.IsTrue(Fuju.Typography.LoadedFonts.Add(TestFontBuilder.Face(Family)));
-        byte[] after = SvgRasterizer.Render(svg, 64, 24, monochrome: false, out _);
+        Assert.IsTrue(Fuju.Typography.LoadedFonts.Add(TestFontBuilder.Face(Family, advance: 2000)));
+        byte[] after = SvgRasterizer.Render(svg, 80, 24, monochrome: false, out _);
         int afterCovered = 0;
         for (int i = 3; i < after.Length; i += 4)
         {
             if (after[i] > 0)
                 afterCovered++;
         }
-        Assert.IsGreaterThan(30, afterCovered, "LoadedFonts.Add invalidates the cached FontOptionsEntry so resvg picks up the new font");
+        Assert.IsFalse(before.AsSpan().SequenceEqual(after), "LoadedFonts.Add should change the rendered pixels");
+        Assert.AreEqual((byte)255, At(after, 80, 50, 12).A, "synthetic advance=2000 box glyph covers (50, 12) after LoadedFonts.Add");
+        Assert.IsGreaterThan(beforeCovered + 250, afterCovered, "LoadedFonts.Add invalidates the cached FontOptionsEntry so resvg picks up the wide box font");
     }
 }
