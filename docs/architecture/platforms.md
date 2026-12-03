@@ -157,8 +157,8 @@ and closes with it.
   when the keyboard comes or goes, the platform places its popups again and reports it with `OnPlacementChanged`, so a
   flyout whose field brought up the keyboard moves above it. A popup's view never takes focus: keys and the input
   method stay with the main view. A touch in the margin around a popup's content (the shadow's) goes to the view
-  beneath, as one outside the popup does. On Android the back gesture closes the last popup opened. A popup shows no
-  material there (see "Materials and backdrops").
+  beneath, as one outside the popup does. On Android the back gesture closes the last popup opened. On iOS a material
+  can show behind a popup's content; on Android none does (see "Materials and backdrops").
 - **Without popups.** The default `CreatePopup` returns null; the core then keeps the popup closed and sets
   `PopupNode.IsUnavailable` (`src/Fuju/Hosting/Popup.cs`, test `WithoutPopupsOnThePlatformNothingOpens`).
 - **Popup-only code is reached through roles.** The core reaches what only popups do through an abstract role whose one
@@ -172,9 +172,10 @@ What shows behind a window's content, or behind a popup's content shape, is a `B
 system in that system's own vocabulary. Each system's materials have
 their own names and situations, so an application states `Windows` (`WindowsBackdrop`: Mica, Mica Alt, Acrylic with an
 optional `MaterialTint`), `MacOS` (`MacBackdrop.VisualEffect` with an `NSVisualEffectMaterial`, blending mode and
-state, or `MacBackdrop.Glass` for Liquid Glass) and `Linux` (`LinuxBackdrop.Blur`). A system for which nothing is
-stated shows the solid colour. The core keeps the three parts as plain data; only the named system's platform reads
-its own part, so one source states all three without conditional compilation.
+state, or `MacBackdrop.Glass` for Liquid Glass), `Linux` (`LinuxBackdrop.Blur`) and `IOS` (`IOSBackdrop.Blur` with one
+of `UIBlurEffectStyle`'s system materials, or `IOSBackdrop.Glass` for Liquid Glass). A system for which nothing is
+stated shows the solid colour. The core keeps the parts as plain data; only the named system's platform reads its own
+part, so one source states them all without conditional compilation.
 
 - **Support.** `IPlatformWindow.GetMaterialSupport(in Backdrop)` says how much of its part the platform draws now:
   `None` (the core paints the solid colour), `Blur` (a bare blur, over which the core paints the acrylic tint) or
@@ -199,9 +200,13 @@ its own part, so one source states all three without conditional compilation.
   `ext-background-effect-v1` on Wayland and KWin's `_KDE_NET_WM_BLUR_BEHIND_REGION` on X11, with no tint and no
   radius, so the core paints the tint and the region approximates the corners with one-unit rows
   (`LinuxWindow.Material.cs`, `MaterialRegion.cs`). A compositor cannot fade its blur, so the region appears at once.
-  Tests: `MaterialTests` (Linux). iOS and Android leave both members at their defaults: a `Backdrop` states no material
-  for them, so a window or popup shows its solid colour. Android has no system blur of what lies behind a view
-  (`RenderEffect` blurs the view's own content).
+  Tests: `MaterialTests` (Linux). iOS: behind a popup, a `UIVisualEffectView` with a `UIBlurEffect` or, where the
+  system has `UIGlassEffect` (looked for at run time), Liquid Glass, in a view that clips to the popup's view and lies
+  just below it in the main window's view; each corner takes its own radius (`cornerConfiguration`). With Reduce
+  Transparency on, the popup shows its solid colour. The main window fills the screen with nothing of the system's
+  behind it, so its backdrop reports `None` and it shows its solid colour (`iOSWindow.Material.cs`). Android leaves both
+  members at their defaults: a `Backdrop` states no material for it, so a window or popup shows its solid colour.
+  Android has no system blur of what lies behind a view (`RenderEffect` blurs the view's own content).
 
 ### Input
 
@@ -383,7 +388,7 @@ Members added after the first platform have default implementations, so a platfo
 | `CreatePopup` | null (no popups) | none |
 | `ConnectAccessibility` | null (invisible to assistive technologies) | none |
 | State, geometry and title members | a window that cannot change | Wayland for position and always on top |
-| `GetMaterialSupport`, `SetMaterial` | `None`, nothing | iOS, Android, the web (Linux reports `None` where the compositor does not blur) |
+| `GetMaterialSupport`, `SetMaterial` | `None`, nothing | Android, the web (Linux reports `None` where the compositor does not blur, iOS for its window) |
 | `SystemTitleBarControls` | empty | Windows, Linux |
 | `IPlatform.Clipboard` | null | none |
 | `ImageDecoder` | null | none |
