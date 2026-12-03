@@ -29,7 +29,7 @@ public sealed partial class Counter : Component
 The [Gallery](samples/Gallery) shows every control and capability beside the code that produces it; run it from a clone
 with `dotnet run --project samples/Gallery/Gallery`.
 
-![The Fuju Gallery on macOS, showing the Fluent buttons beside the code that makes them](docs/images/gallery.png)
+![The Fuju Gallery on macOS: its home page of controls to try: buttons, choices, a slider, text fields, a list, an info bar, icons and menus](docs/images/gallery.png)
 
 ## Where it runs
 

@@ -29,7 +29,7 @@ public sealed partial class Counter : Component
 ```
 <!-- endsnippet -->
 
-![The Fuju Gallery on macOS, showing the Fluent buttons beside the code that makes them](https://raw.githubusercontent.com/eimsound/Fuju/main/docs/images/gallery.png)
+![The Fuju Gallery on macOS: its home page of controls to try: buttons, choices, a slider, text fields, a list, an info bar, icons and menus](https://raw.githubusercontent.com/eimsound/Fuju/main/docs/images/gallery.png)
 
 ## Getting started
 
