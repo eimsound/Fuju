@@ -4,6 +4,10 @@ members = ["fuju-native"]
 exclude = ["third_party"]
 resolver = "3"
 
+# wgpu-hal with the one change in patches/wgpu-hal.patch (fetch.sh).
+[patch.crates-io]
+wgpu-hal = { path = "third_party/wgpu-hal-29.0.4" }
+
 # One profile for every target. Why each line: README.md, "Profile".
 [profile.release]
 opt-level = 3

@@ -235,6 +235,7 @@ if [ "$preset" = android ]; then
 {
   global:
     wgpu*;
+    fuju*;
     hr_*;
     accesskit_*;
     resvg_*;

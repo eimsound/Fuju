@@ -1,0 +1,17 @@
+diff --git a/src/vulkan/adapter.rs b/src/vulkan/adapter.rs
+index 7e8182c..c1cfa8d 100644
+--- a/src/vulkan/adapter.rs
++++ b/src/vulkan/adapter.rs
+@@ -415,7 +415,11 @@ impl PhysicalDeviceFeatures {
+                 || enabled_extensions.contains(&khr::sampler_ycbcr_conversion::NAME)
+             {
+                 Some(
+-                    vk::PhysicalDeviceSamplerYcbcrConversionFeatures::default(), // .sampler_ycbcr_conversion(requested_features.contains(wgt::Features::TEXTURE_FORMAT_NV12))
++                    vk::PhysicalDeviceSamplerYcbcrConversionFeatures::default().sampler_ycbcr_conversion(
++                        phd_features
++                            .sampler_ycbcr_conversion
++                            .is_some_and(|f| f.sampler_ycbcr_conversion != 0),
++                    ),
+                 )
+             } else {
+                 None

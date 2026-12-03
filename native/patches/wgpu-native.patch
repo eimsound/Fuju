@@ -1,5 +1,5 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index dde9a8c..7ae4545 100644
+index dde9a8c..00ddf7f 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -39,7 +39,7 @@ package = "naga"
@@ -11,3 +11,196 @@ index dde9a8c..7ae4545 100644
  
  [features]
  default = ["wgsl", "spirv", "glsl", "dx12", "metal", "vulkan", "gles"]
+@@ -105,6 +105,9 @@ workspace = true
+ [dependencies.hal]
+ workspace = true
+ 
++[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
++ash = { version = "0.38", default-features = false }
++
+ [target.'cfg(all(unix, not(target_os = "ios"), not(target_os = "macos")))'.dependencies]
+ hal = { workspace = true, features = ["renderdoc"] }
+ 
+diff --git a/src/fuju_vulkan.rs b/src/fuju_vulkan.rs
+new file mode 100644
+index 0000000..defd4cf
+--- /dev/null
++++ b/src/fuju_vulkan.rs
+@@ -0,0 +1,154 @@
++//! Fuju: the Vulkan objects under wgpu's, so that an application can import an Android hardware buffer and draw it
++//! into a wgpu texture with commands of its own. Not part of wgpu-native; added by Fuju's patch.
++
++use std::ffi::{c_void, CStr};
++
++use ash::vk::{self, Handle};
++
++use crate::{native, Context};
++use wgc::id;
++
++/// The Vulkan objects of a wgpu device (`FujuVulkanDevice` in `fuju_vulkan.h`).
++#[repr(C)]
++pub struct FujuVulkanDevice {
++    pub get_instance_proc_addr: *const c_void,
++    pub instance: *mut c_void,
++    pub physical_device: *mut c_void,
++    pub device: *mut c_void,
++    pub queue: *mut c_void,
++    pub queue_family_index: u32,
++    /// Whether the device was made with the extensions that import Android hardware buffers (1) or not (0).
++    pub android_hardware_buffer: u32,
++}
++
++/// The extensions that import an Android hardware buffer and hand it back with a sync file; with Vulkan 1.1 they
++/// need no others.
++const ANDROID_HARDWARE_BUFFER_EXTENSIONS: [&CStr; 3] = [
++    ash::android::external_memory_android_hardware_buffer::NAME,
++    ash::ext::queue_family_foreign::NAME,
++    ash::khr::external_semaphore_fd::NAME,
++];
++
++/// Opens a device as `wgpuAdapterRequestDevice` does, on Android with the extensions that import hardware buffers
++/// where the Vulkan device has them.
++pub(crate) fn request_device(
++    context: &Context,
++    adapter_id: id::AdapterId,
++    desc: &wgc::device::DeviceDescriptor,
++) -> Result<(id::DeviceId, id::QueueId), wgc::instance::RequestDeviceError> {
++    #[cfg(target_os = "android")]
++    if let Some(open) = unsafe { open_with_android_hardware_buffers(context, adapter_id, desc) } {
++        return unsafe { context.create_device_from_hal(adapter_id, open.into(), desc, None, None) };
++    }
++    context.adapter_request_device(adapter_id, desc, None, None)
++}
++
++#[cfg(target_os = "android")]
++unsafe fn open_with_android_hardware_buffers(
++    context: &Context,
++    adapter_id: id::AdapterId,
++    desc: &wgc::device::DeviceDescriptor,
++) -> Option<hal::OpenDevice<hal::api::Vulkan>> {
++    // A request wgpu-core refuses goes the usual way, so that it is refused the usual way.
++    if !context.adapter_features(adapter_id).contains(desc.required_features) {
++        return None;
++    }
++    let adapter = unsafe { context.adapter_as_hal::<hal::api::Vulkan>(adapter_id) }?;
++    let capabilities = adapter.physical_device_capabilities();
++    if !ANDROID_HARDWARE_BUFFER_EXTENSIONS.iter().all(|name| capabilities.supports_extension(name)) {
++        return None;
++    }
++    let properties = unsafe {
++        adapter
++            .shared_instance()
++            .raw_instance()
++            .get_physical_device_properties(adapter.raw_physical_device())
++    };
++    if properties.api_version < vk::API_VERSION_1_1 {
++        return None;
++    }
++    let callback = Box::new(|args: hal::vulkan::CreateDeviceCallbackArgs| {
++        for name in ANDROID_HARDWARE_BUFFER_EXTENSIONS {
++            if !args.extensions.contains(&name) {
++                args.extensions.push(name);
++            }
++        }
++    });
++    unsafe { adapter.open_with_callback(desc.required_features, &desc.required_limits, &desc.memory_hints, Some(callback)) }
++        .ok()
++}
++
++/// Fills `out` with the device's Vulkan objects; false (and `out` untouched) when the device is not a Vulkan one.
++#[no_mangle]
++pub unsafe extern "C" fn fujuDeviceGetVulkan(device: native::WGPUDevice, out: *mut FujuVulkanDevice) -> bool {
++    let (Some(device), Some(out)) = (unsafe { device.as_ref() }, unsafe { out.as_mut() }) else {
++        return false;
++    };
++    let Some(raw) = (unsafe { device.context.device_as_hal::<hal::api::Vulkan>(device.id) }) else {
++        return false;
++    };
++    let shared = raw.shared_instance();
++    let extensions = raw.enabled_device_extensions();
++    *out = FujuVulkanDevice {
++        get_instance_proc_addr: shared.entry().static_fn().get_instance_proc_addr as *const c_void,
++        instance: shared.raw_instance().handle().as_raw() as *mut c_void,
++        physical_device: raw.raw_physical_device().as_raw() as *mut c_void,
++        device: raw.raw_device().handle().as_raw() as *mut c_void,
++        queue: raw.raw_queue().as_raw() as *mut c_void,
++        queue_family_index: raw.queue_family_index(),
++        android_hardware_buffer: ANDROID_HARDWARE_BUFFER_EXTENSIONS.iter().all(|name| extensions.contains(name)) as u32,
++    };
++    true
++}
++
++/// The `VkImage` of a texture, or 0 when it is not a Vulkan texture or has been destroyed.
++#[no_mangle]
++pub unsafe extern "C" fn fujuTextureGetVulkanImage(texture: native::WGPUTexture) -> u64 {
++    let Some(texture) = (unsafe { texture.as_ref() }) else {
++        return 0;
++    };
++    match unsafe { texture.context.texture_as_hal::<hal::api::Vulkan>(texture.id) } {
++        Some(raw) => unsafe { raw.raw_handle() }.as_raw(),
++        None => 0,
++    }
++}
++
++/// Calls `record` with the encoder's `VkCommandBuffer`, recording, for commands of the caller's own. The encoder
++/// must not have been used, and is then only finished: wgpu tracks nothing those commands do. False when the encoder
++/// is not a new Vulkan one, without calling `record`.
++#[no_mangle]
++pub unsafe extern "C" fn fujuCommandEncoderRecordVulkan(
++    encoder: native::WGPUCommandEncoder,
++    record: Option<unsafe extern "C" fn(userdata: *mut c_void, command_buffer: *mut c_void)>,
++    userdata: *mut c_void,
++) -> bool {
++    let (Some(encoder), Some(record)) = (unsafe { encoder.as_ref() }, record) else {
++        return false;
++    };
++    unsafe {
++        encoder
++            .context
++            .command_encoder_as_hal_mut::<hal::api::Vulkan, _, _>(encoder.id, |raw| match raw {
++                Some(raw) => {
++                    record(userdata, raw.raw_handle().as_raw() as *mut c_void);
++                    true
++                }
++                None => false,
++            })
++    }
++}
++
++/// Has the queue's next submission signal a binary `VkSemaphore` as well. False when the queue is not a Vulkan one.
++#[no_mangle]
++pub unsafe extern "C" fn fujuQueueAddVulkanSignalSemaphore(queue: native::WGPUQueue, semaphore: u64) -> bool {
++    let Some(queue) = (unsafe { queue.as_ref() }) else {
++        return false;
++    };
++    match unsafe { queue.queue.context.queue_as_hal::<hal::api::Vulkan>(queue.queue.id) } {
++        Some(raw) => {
++            raw.add_signal_semaphore(vk::Semaphore::from_raw(semaphore), None);
++            true
++        }
++        None => false,
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index ba92673..07a39ca 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -31,6 +31,8 @@ use wgc::{
+ use crate::conv::map_primitive_state;
+ 
+ pub mod conv;
++#[cfg(all(feature = "vulkan", any(target_os = "linux", target_os = "android")))]
++mod fuju_vulkan;
+ pub mod logging;
+ pub mod unimplemented;
+ pub mod utils;
+@@ -857,6 +859,9 @@ pub unsafe extern "C" fn wgpuAdapterRequestDevice(
+         ),
+     };
+ 
++    #[cfg(all(feature = "vulkan", any(target_os = "linux", target_os = "android")))]
++    let result = fuju_vulkan::request_device(context, adapter_id, &desc);
++    #[cfg(not(all(feature = "vulkan", any(target_os = "linux", target_os = "android"))))]
+     let result = context.adapter_request_device(adapter_id, &desc, None, None);
+     match result {
+         Ok((device_id, queue_id)) => {

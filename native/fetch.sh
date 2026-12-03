@@ -8,9 +8,10 @@
 #   crates.io     the sha256 of the .crate file, as published in the crates.io index
 #
 # Why a fetch step at all: each of these crates declares `crate-type = ["cdylib", "staticlib"]` (no rlib),
-# so Cargo cannot link it into another crate. The only change made to them is that one line, set to
-# ["rlib"]; see patches/README.md. Everything else (their dependency lists, features, build scripts) is
-# used exactly as published. All other crates come from crates.io through Cargo.lock.
+# so Cargo cannot link it into another crate. The change made to them is that one line, set to ["rlib"],
+# and, in wgpu-native and wgpu-hal (which Cargo.toml's [patch.crates-io] puts in place of the crates.io
+# copy), Fuju's Vulkan interop; see patches/README.md. Everything else (their dependency lists, features,
+# build scripts) is used exactly as published. All other crates come from crates.io through Cargo.lock.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -24,6 +25,7 @@ ACCESSKIT_C="accesskit-c https://github.com/AccessKit/accesskit-c.git 0.23.2 990
 RESVG="resvg https://github.com/linebender/resvg.git v0.50.0 5bdbae64eefadc4bf0caa56dcf91702037929086"
 # name | version | sha256 of the .crate file
 HARFRUST_CAPI="harfrust_capi 0.16.2 539e2386261d977b85c8e11c2fb5b847964c3ed07ecdbcf600e851345ea4eee8"
+WGPU_HAL="wgpu-hal 29.0.4 97ace1c17727311c22a46e4e3faf56ea6de81af99dcc839bdfb54857b94d448d"
 
 die() { echo "fetch.sh: $*" >&2; exit 1; }
 
@@ -83,3 +85,6 @@ patch_source "$tp/resvg" "$here/patches/resvg.patch"
 
 set -- $HARFRUST_CAPI; crate_source "$@"
 patch_source "$tp/harfrust_capi-0.16.2" "$here/patches/harfrust_capi.patch"
+
+set -- $WGPU_HAL; crate_source "$@"
+patch_source "$tp/wgpu-hal-29.0.4" "$here/patches/wgpu-hal.patch"

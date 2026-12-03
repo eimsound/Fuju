@@ -174,6 +174,7 @@ static void test_paint(void) {
 /* ------------------------------------------------------------------ wgpu-native */
 #ifdef FUJU_TEST_WGPU
 #include "wgpu/wgpu.h"
+#include "wgpu/fuju_vulkan.h"
 
 static void test_wgpu(void) {
     uint32_t v = wgpuGetVersion();
@@ -182,6 +183,8 @@ static void test_wgpu(void) {
     WGPUInstance instance = wgpuCreateInstance(NULL);
     CHECK(instance != NULL, "wgpu: create instance");
     if (instance) wgpuInstanceRelease(instance);
+    FujuVulkanDevice vulkan = {0};
+    CHECK(!fujuDeviceGetVulkan(NULL, &vulkan), "wgpu: fuju_vulkan.h is linked (no device, no Vulkan objects)");
 }
 #endif
 

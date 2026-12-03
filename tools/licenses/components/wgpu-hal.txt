@@ -1,0 +1,9 @@
+Name: wgpu-hal
+Version: 29.0.4
+License: MIT OR Apache-2.0
+Source: https://crates.io/crates/wgpu-hal/29.0.4
+Section: native
+Crates: wgpu-hal 29.0.4
+Notice: tools/licenses/texts/wgpu-hal.LICENSE-MIT
+
+Patched by native/patches/wgpu-hal.patch, which enables samplerYcbcrConversion where the device supports it.

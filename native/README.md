@@ -14,7 +14,7 @@ sh native/tests/run.sh aarch64-apple-darwin  # link a C program against it, call
 
 | Component | C API (header) | macOS, iOS | Windows | Linux | Android | Web |
 |---|---|:-:|:-:|:-:|:-:|:-:|
-| wgpu-native v29.0.1.1 (WGSL front end; Vulkan + GLES) | `include/wgpu/webgpu.h`, `wgpu.h` | | | ✓ | ✓ | |
+| wgpu-native v29.0.1.1 (WGSL front end; Vulkan + GLES), with Fuju's Vulkan interop | `include/wgpu/webgpu.h`, `wgpu.h`, `fuju_vulkan.h` | | | ✓ | ✓ | |
 | HarfRust 0.16.2 via `harfrust_capi`, with Skrifa outline export (`draw`) | `include/harfrust/hr.h`, `hr-draw.h` | | | ✓ | ✓ | ✓ |
 | HarfRust's colour glyph painting (`paint`: COLRv0/v1 paint graphs, CBDT and sbix PNG strikes, SVG documents) | `include/harfrust/hr-paint.h` | | | ✓ | | ✓ |
 | AccessKit via `accesskit-c` 0.23.2 (the target's adapter) | `include/accesskit/accesskit.h` | ✓ | ✓ | ✓ (AT-SPI) | ✓ | |
@@ -23,6 +23,13 @@ sh native/tests/run.sh aarch64-apple-darwin  # link a C program against it, call
 
 The sets are Cargo features of `fuju-native/Cargo.toml` (`macos`, `ios`, `windows`, `linux`, `android`, `web`);
 `build.sh` picks the set from the target. Every symbol is reached with the module name `fuju_native`.
+
+`fuju_vulkan.h` is Fuju's own, added to wgpu-native by its patch: the Vulkan objects under a wgpu device, texture and
+command encoder, and a semaphore a submission signals, so that the Android renderer imports a video decoder's hardware
+buffers and draws them with Vulkan commands of its own (`src/Shared/Wgpu/WgpuRenderer.HardwareBuffer.cs`). On Android
+the patched `wgpuAdapterRequestDevice` also enables the extensions that import those buffers where the device has
+them, and a patch to wgpu-hal enables the `samplerYcbcrConversion` feature wherever it is supported (wgpu 29 enables
+it nowhere). The Android shared library exports `fuju*` with `wgpu*`.
 
 The image decoders have no C API upstream, so `fuju-native/src/image.rs` is a thin one (header info and
 decode into a caller's buffer; GIF frames are returned uncomposited, WebP animation frames composited, as each
@@ -46,7 +53,7 @@ dependency's crate type. `fetch.sh` therefore fetches each at a pinned identity 
 lists, features, build scripts) is used as published. `patches/README.md` lists the patches, including one
 real backport: resvg's upstream commit `1938e970a6` (harfrust 0.15 → 0.16, skrifa 0.49 → 0.50, manifest
 only), without which SVG text would link a second HarfRust, Skrifa and read-fonts wherever HarfRust is also
-exported. The wrapper crate names each dependency with `extern crate` (an unreferenced dependency is not
+exported. wgpu-native and wgpu-hal also carry Fuju's Vulkan interop (above). The wrapper crate names each dependency with `extern crate` (an unreferenced dependency is not
 linked); their `#[no_mangle]` functions are then exported from the static library.
 
 | Source | Pinned by |
@@ -55,6 +62,7 @@ linked); their `#[no_mangle]` functions are then exported from the static librar
 | accesskit-c 0.23.2 | commit `99023c87…` |
 | resvg v0.50.0 | commit `5bdbae64…` |
 | harfrust_capi 0.16.2 | crates.io file, sha256 `539e2386…` |
+| wgpu-hal 29.0.4 (the version `Cargo.lock` holds, replaced by `[patch.crates-io]`) | crates.io file, sha256 `97ace1c1…` |
 | all other crates | `Cargo.lock` (committed; `--locked`) |
 | Rust 1.100.1 | `rust-toolchain.toml`; `build.sh` sets `RUSTUP_TOOLCHAIN` from it, because an exported `RUSTUP_TOOLCHAIN` would otherwise win |
 
