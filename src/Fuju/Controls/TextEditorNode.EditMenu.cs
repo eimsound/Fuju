@@ -174,16 +174,14 @@ public sealed partial class TextEditorNode
     }
 
     /// <summary>
-    /// A tap: the caret goes where the finger lifted. On the selection, or on the caret of a box that had the focus
-    /// already, it shows or hides the edit bar instead, as a phone does.
+    /// A tap: the caret goes where the finger lifted, and a selection goes, as on Android. On the caret of a box that had
+    /// the focus already it shows or hides the edit bar instead (Paste, Select All).
     /// </summary>
     private void TapAt(Point window)
     {
         Point local = ToView(window);
         int index = _editor.HitTest(local, out bool upstream, _scrollY);
-        int start = _editor.SelectionStart, end = _editor.SelectionEnd;
-        bool onSelection = start != end ? index >= start && index <= end : _focusedAtPress && index == start;
-        if (!onSelection)
+        if (_editor.HasSelection || !_focusedAtPress || index != _editor.Caret)
         {
             _editor.Select(index, index, upstream);
             return;

@@ -371,8 +371,10 @@ Rich text is for display only. Text boxes edit plain text; there is no rich text
 `.Selectable()` lets the user select a text node's text and copy it. The user can drag, double-click a word,
 triple-click a paragraph (and drag on by words or paragraphs after either), shift-click to extend, use `Shift` with
 the arrow keys and the word, line and document movements, select all and copy with the system's keys. With a finger,
-a touch that moves on scrolls and leaves the selection as it is, a tap clears it, and a long press or a double tap
-selects a word and shows the edit bar (Copy, Select All) above it, as in a [text box](controls/text-input.md#the-edit-menu-and-the-edit-bar).
+a touch that moves on scrolls and leaves the selection as it is, and a long press or a double tap selects a word with
+a handle at each end and shows the edit bar (Copy, Select All) above it, as in a
+[text box](controls/text-input.md#the-edit-menu-and-the-edit-bar). A tap, on the text or anywhere else in the window,
+clears it.
 The selection uses the theme's selected-text colours (`ThemeColors.SelectionBackground` and `SelectionForeground`).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/RichText.cs#selectable -->

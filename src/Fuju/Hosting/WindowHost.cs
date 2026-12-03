@@ -699,6 +699,7 @@ public sealed partial class WindowHost : IWindowEvents
                     Node? target = _touchFocusTarget;
                     _touchFocusPending = false;
                     _touchFocusTarget = null;
+                    SelectionHandleLayer.Find(this)?.OnTap(target); // A tap elsewhere lets a finger's selection go.
                     Input.OnPointerPressed(target);
                 }
 

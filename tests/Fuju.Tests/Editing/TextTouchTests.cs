@@ -125,12 +125,11 @@ public sealed class TextTouchTests
         Assert.IsGreaterThanOrEqualTo(box.Y, ui.Window.Popups[0].Request.Anchor.Y, "its anchor is the selection, inside the box");
         CollectionAssert.AreEqual(new[] { "Cut", "Copy", "Paste", "Select All" }, field.EditBar!.ShownCommands, "a finger's commands, without Undo");
 
-        // A tap on the selection hides the bar and keeps the selection; a tap elsewhere puts the caret there.
+        // A tap, on the selection or not, puts the caret there and lets the selection, its handles and the bar go.
         Tap(ui, at);
         Assert.IsFalse(field.EditBar.Popup.IsOpen);
-        Assert.AreEqual((6, 11), field.Selection);
-        Tap(ui, new Point(box.X + field.ResolvedPadding.Left + 2, at.Y));
-        Assert.AreEqual((0, 0), field.Selection);
+        Assert.AreEqual((8, 8), field.Selection);
+        Assert.IsNull(field.Handles);
         Assert.IsTrue(field.IsFocused);
     }
 
@@ -254,6 +253,58 @@ public sealed class TextTouchTests
         LongPressAndDrag(beta, new Point(text.BoundsInWindow.X + (13 * 7), beta.Y));
         Assert.AreEqual("beta gamma", SelectionArea.Of(text)!.GetText());
         Assert.AreEqual(0, scroll.ScrollOffset.Y);
+    }
+
+    [TestMethod]
+    public void SelectableTextGetsHandlesFromAFingerAndATapElsewhereLetsAnySelectionGo()
+    {
+        TextEditorNode field = null!;
+        TextNode text = null!;
+        Node below = null!;
+        using Harness ui = Harness.Open(
+            () => Column(field = TextField("hello brave world").Width(260), Stack().Height(60), Column(text = Text("alpha beta gamma")).SelectionArea(), below = Stack().Height(100)),
+            width: 300, height: 300);
+        SelectionArea area = SelectionArea.Of(text)!;
+
+        void LongPress(Point at)
+        {
+            Touch(ui.Window, PointerEventKind.Down, at);
+            ui.Window.Wait(TimeSpan.FromMilliseconds(600));
+            ui.Pump();
+            Touch(ui.Window, PointerEventKind.Up, at);
+            ui.Window.Wait(TimeSpan.FromMilliseconds(400));
+            ui.Settle();
+        }
+
+        // A long press on "beta" selects it with a handle at each end; dragging the end's handle to "gamma" extends it.
+        float left = text.BoundsInWindow.X, middle = UITest.CenterOf(text).Y;
+        LongPress(new Point(left + (8 * 7), middle));
+        Assert.AreEqual("beta", area.GetText());
+        (Node start, Node end) = area.Handles!.Value;
+        Assert.IsGreaterThan(middle, start.BoundsInWindow.Y, "below the line");
+        Assert.AreEqual(left + (6 * 7), start.BoundsInWindow.X + ((start.Size.Width + 22) / 2), 0.5f, "its point at the selection's start");
+        Assert.IsTrue(area.EditBar!.Popup.IsOpen);
+        Point grab = UITest.CenterOf(end);
+        Touch(ui.Window, PointerEventKind.Down, grab);
+        Touch(ui.Window, PointerEventKind.Move, new Point(grab.X + 20, grab.Y));
+        Touch(ui.Window, PointerEventKind.Move, new Point(left + (16 * 7) + 2, grab.Y));
+        Touch(ui.Window, PointerEventKind.Up, new Point(left + (16 * 7) + 2, grab.Y));
+        ui.Settle();
+        Assert.AreEqual("beta gamma", area.GetText());
+        Assert.IsNotNull(area.Handles, "the handles stay");
+
+        // A tap below the text lets the selection go, its handles with it.
+        Tap(ui, UITest.CenterOf(below));
+        Assert.IsFalse(area.HasSelection);
+        Assert.IsNull(area.Handles);
+
+        // So for a text box: the caret stays where the selection ended.
+        Rect box = field.BoundsInWindow;
+        LongPress(new Point(box.X + field.ResolvedPadding.Left + (8 * 7), box.Y + (box.Height / 2)));
+        Assert.AreEqual((6, 11), field.Selection);
+        Tap(ui, UITest.CenterOf(below));
+        Assert.AreEqual((11, 11), field.Selection);
+        Assert.IsNull(field.Handles);
     }
 
     [TestMethod]

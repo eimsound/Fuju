@@ -8,7 +8,7 @@ namespace Fuju;
 // The pointer and the keyboard: a press, a drag (scrolling a container whose edge the pointer is held beyond), double
 // and triple clicks, Shift with a click or the movement keys, select-all and copy. A finger selects as on a phone: its
 // press may be a scroll and changes nothing; a tap clears the selection, a double tap or a long press selects a word
-// and opens the edit bar (Copy, Select All) above it.
+// with a handle at each end and opens the edit bar (Copy, Select All) above it (SelectionArea.Finger.cs).
 public sealed partial class SelectionArea : IPointerTracker
 {
     private SelectionEndpoint _dragStart;
@@ -20,10 +20,6 @@ public sealed partial class SelectionArea : IPointerTracker
     private SelectionArea? _pressedFor;
     private EdgeScroller? _edgeScroller;
     private bool _touchTap;
-    private TextEditBar? _editBar;
-
-    /// <summary>The edit bar, once a finger has opened it; for tests.</summary>
-    internal TextEditBar? EditBar => _editBar;
 
     /// <summary>Sets up the area's node: focusable but no Tab stop, the text cursor over its text, its keys, presses and Copy action.</summary>
     internal void Install()
@@ -44,7 +40,7 @@ public sealed partial class SelectionArea : IPointerTracker
         input.FocusChanged += focused =>
         {
             if (!focused)
-                _editBar?.Close();
+                HideHandles();
         };
         ContextRequests.Install();
     }
@@ -61,7 +57,7 @@ public sealed partial class SelectionArea : IPointerTracker
         if (_pressedFor == area)
         {
             // The finger goes on: dragging it extends the selection by words, as on a phone.
-            area._dragging = true;
+            area._dragging = area._byFinger = true;
             area._dragMoved = false;
             e.KeepsPress = true;
         }
@@ -77,50 +73,15 @@ public sealed partial class SelectionArea : IPointerTracker
         (int start, int end) = GranuleAt(participant, offset);
         _dragStart = at.WithOffset(start);
         _dragEnd = at.WithOffset(end);
+        _byFinger = true;
         SetEndpoints(_dragStart, _dragEnd);
+        _byFinger = false;
         _dragging = false;
         _touchTap = false; // The finger that held lifts without clearing what it selected.
+        ShowHandles();
         OpenEditBar();
         return true;
     }
-
-    /// <summary>Opens the edit bar above the selection; it shows once the finger has lifted.</summary>
-    private void OpenEditBar()
-    {
-        _editBar ??= new TextEditBar(_node, EditBarCommands, SelectionInWindow);
-        _editBar.Open();
-    }
-
-    private MenuEntry[] EditBarCommands()
-    {
-        ControlStrings strings = ControlStrings.CurrentUntracked;
-        return
-        [
-            UI.MenuFlyoutItem(strings.Copy, () => Copy(), isEnabled: () => HasSelection),
-            UI.MenuFlyoutItem(strings.SelectAll, () =>
-            {
-                SelectAll();
-                OpenEditBar();
-            }),
-        ];
-    }
-
-    /// <summary>The selection in the window, the part of it in sight; <see langword="null"/> when none of it is.</summary>
-    private Rect? SelectionInWindow()
-    {
-        if (!HasSelection)
-            return null;
-        Rect? start = EndInWindow(_start), end = EndInWindow(_end);
-        if (start is not { } a)
-            return end;
-        if (end is not { } b)
-            return a;
-        float left = Math.Min(a.X, b.X), top = Math.Min(a.Y, b.Y);
-        return new Rect(left, top, Math.Max(a.Right, b.Right) - left, Math.Max(a.Bottom, b.Bottom) - top);
-    }
-
-    private Rect? EndInWindow(in SelectionEndpoint end) =>
-        ResolveLive(end, out Node node, out int offset) && node.Host is not null ? TextEditBar.InWindow(node, CaretOf(node, offset)) : null;
 
     /// <summary>Sets whether the area makes way for one around it; see <see cref="Joins"/>.</summary>
     internal void SetJoins(bool joins) => _joins = joins;
@@ -151,6 +112,8 @@ public sealed partial class SelectionArea : IPointerTracker
     {
         SelectionArea? area = _pressedFor;
         _pressedFor = null;
+        if (area is not null)
+            area._byFinger = false;
         if (area is not null && area._touchTap)
         {
             // A finger that lifted as a tap, not a scroll: the selection goes, as a click's would.
@@ -171,7 +134,7 @@ public sealed partial class SelectionArea : IPointerTracker
     void IPointerTracker.PointerCancelled()
     {
         if (_pressedFor is { } area)
-            area._touchTap = false;
+            area._touchTap = area._byFinger = false;
         _pressedFor?.Release();
         _pressedFor = null;
     }
@@ -253,6 +216,8 @@ public sealed partial class SelectionArea : IPointerTracker
         SelectionEndpoint focus = _focus;
         if (_granularity == 1)
         {
+            if (_draggedHandle is not null && at.Equals(_dragStart))
+                return; // A handle keeps the selection from closing up: it stops at the other end.
             SetEndpoints(_dragStart, at);
         }
         else
