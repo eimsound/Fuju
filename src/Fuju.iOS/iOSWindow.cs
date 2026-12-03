@@ -801,6 +801,35 @@ internal sealed partial class iOSWindow : IPlatformWindow
     /// <summary>The caret the core reported, in the view's coordinates (logical pixels from the window's top-left).</summary>
     internal Rect CaretBounds => _textInput.CaretBounds;
 
+    /// <summary>
+    /// <c>firstRectForRange:</c>: where a range of the keyboard's document is shown (its first line), in the view's
+    /// coordinates; the caret without the text, or where the core gives no place.
+    /// </summary>
+    internal Rect TextBounds(int start, int end)
+    {
+        if (_closed || !ShowsText)
+            return CaretBounds;
+        Rect bounds = _events.ReadTextBounds(start, Math.Max(0, end - start));
+        if (bounds.Height <= 0)
+            return CaretBounds;
+        Point origin = TextInputOrigin;
+        return bounds.Offset(origin.X, origin.Y);
+    }
+
+    /// <summary><c>closestPositionToPoint:</c>: the character under a point of the view, or none.</summary>
+    internal int? TextIndexAt(CGPoint point)
+    {
+        if (_closed || !ShowsText)
+            return null;
+        Point origin = TextInputOrigin;
+        int index = _events.HitTestText(new Point((float)point.X - origin.X, (float)point.Y - origin.Y));
+        return index < 0 ? null : index;
+    }
+
+    /// <summary>Where the content of the popup whose text input this window shows starts in the view; zero for its own.</summary>
+    private Point TextInputOrigin =>
+        _textInputPopup is { } popup ? new Point((float)popup._view.Frame.X, (float)popup._view.Frame.Y) : default;
+
     /// <summary><c>textInRange:</c>: the characters of a range of the keyboard's document.</summary>
     internal string TextIn(int start, int end)
     {

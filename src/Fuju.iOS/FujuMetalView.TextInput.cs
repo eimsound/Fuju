@@ -16,8 +16,9 @@ namespace Fuju.iOS;
 /// The keyboard's document is the text box's text (<see cref="TextInputContent"/>), offsets the core's UTF-16 ones, read
 /// when the keyboard asks: so it suggests, corrects, capitalises the start of a sentence and replaces words through
 /// <c>replaceRange:withText:</c>, as in a <c>UITextField</c>. A text box that keeps its text to itself (a password box)
-/// shows the keyboard its marked text alone, and what would act on the text it cannot see is off. Every range's
-/// rectangle is the caret's.
+/// shows the keyboard its marked text alone, and what would act on the text it cannot see is off. A range's rectangle
+/// is where its first line is shown and a point's position the character under it (<see cref="IWindowEvents.ReadTextBounds"/>,
+/// <see cref="IWindowEvents.HitTestText"/>); the caret's rectangle is the caret.
 /// </remarks>
 internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
 {
@@ -253,7 +254,8 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
     }
 
     [Export("firstRectForRange:")]
-    public CGRect GetFirstRectForRange(UITextRange range) => CaretRect();
+    public CGRect GetFirstRectForRange(UITextRange range) =>
+        range is FujuTextRange r && _window is { } window ? Visible(window.TextBounds(r.StartOffset, r.EndOffset)) : CaretRect();
 
     [Export("caretRectForPosition:")]
     public CGRect GetCaretRectForPosition(UITextPosition? position) => CaretRect();
@@ -262,23 +264,29 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
     public UITextSelectionRect[] GetSelectionRects(UITextRange range) => [];
 
     [Export("closestPositionToPoint:")]
-    public UITextPosition GetClosestPositionToPoint(CGPoint point) => new FujuTextPosition(_window?.SelectedRange.End ?? 0);
+    public UITextPosition GetClosestPositionToPoint(CGPoint point) =>
+        new FujuTextPosition(_window?.TextIndexAt(point) ?? _window?.SelectedRange.End ?? 0);
 
     [Export("closestPositionToPoint:withinRange:")]
-    public UITextPosition GetClosestPositionToPoint(CGPoint point, UITextRange withinRange) => withinRange.End;
+    public UITextPosition GetClosestPositionToPoint(CGPoint point, UITextRange withinRange)
+    {
+        if (withinRange is not FujuTextRange r || _window?.TextIndexAt(point) is not { } at)
+            return withinRange.End;
+        return new FujuTextPosition(Math.Clamp(at, r.StartOffset, r.EndOffset));
+    }
 
     [Export("characterRangeAtPoint:")]
     public UITextRange GetCharacterRangeAtPoint(CGPoint point)
     {
-        int at = _window?.SelectedRange.End ?? 0;
-        return new FujuTextRange(at, at);
+        if (_window?.TextIndexAt(point) is { } at)
+            return new FujuTextRange(at, Math.Min(at + 1, Length));
+        int caret = _window?.SelectedRange.End ?? 0;
+        return new FujuTextRange(caret, caret);
     }
 
-    private CGRect CaretRect()
-    {
-        Rect caret = _window?.CaretBounds ?? default;
-        return new CGRect(caret.X, caret.Y, Math.Max(caret.Width, 1), caret.Height);
-    }
+    private CGRect CaretRect() => Visible(_window?.CaretBounds ?? default);
+
+    private static CGRect Visible(Rect bounds) => new(bounds.X, bounds.Y, Math.Max(bounds.Width, 1), bounds.Height);
 
     private static int Offset(UITextPosition? position) => position is FujuTextPosition p ? p.Offset : 0;
 

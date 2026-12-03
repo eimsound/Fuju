@@ -292,8 +292,8 @@ part, so one source states them all without conditional compilation.
   whatever would act on text it cannot see. `IWindowEvents.ReadTextBounds(start, length)` gives where a range is shown
   (its first line, in window coordinates; the caret for a password box) and `HitTestText(point)` the character under a
   point (-1 for none), for an input method that places its windows beside the text it works on. iOS (`UITextInput`:
-  the document is the core's text, `replaceRange:` and `selectedTextRange` write through; every range's rectangle is
-  the caret's), Android (`InputConnection`: reads bounded to 2048 characters, Android's `MEMORY_EFFICIENT_TEXT_LENGTH`,
+  the document is the core's text, `replaceRange:` and `selectedTextRange` write through; `firstRectForRange:` and
+  `closestPositionToPoint:` read the range's place and the character under a point), Android (`InputConnection`: reads bounded to 2048 characters, Android's `MEMORY_EFFICIENT_TEXT_LENGTH`,
   `setComposingRegion`, `replaceText`, `takeSnapshot`, extracted text, `updateSelection`, and the initial selection and
   surrounding text in `EditorInfo`) and macOS (`NSTextInputClient`: the document is the core's text with the marked
   text in it; `attributedSubstringForProposedRange:actualRange:`, `selectedRange`, `markedRange`,
