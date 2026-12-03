@@ -606,6 +606,14 @@ public interface IPlatformWindow : IDisposable
     TimeSpan? FrameClockNow => null;
 
     /// <summary>
+    /// Gives the feedback a phone gives when a long press took effect (a text's word selected under the finger, a context
+    /// menu about to open): a short vibration. The default does nothing, as on a desktop.
+    /// </summary>
+    void PerformLongPressFeedback()
+    {
+    }
+
+    /// <summary>
     /// Closes the window, without asking (<see cref="IWindowEvents.OnCloseRequested"/> is not called): its popups first,
     /// then the window itself. <see cref="IWindowEvents.OnClosed"/> is called once, before this method returns, after
     /// which no other callback arrives; a second call does nothing. Every platform keeps this guarantee, which the core

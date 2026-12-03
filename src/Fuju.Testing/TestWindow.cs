@@ -136,6 +136,12 @@ public partial class TestWindow : IPlatformWindow
     /// <remarks>The test's clock: <see cref="Now"/>, which moves only when the test lets time pass.</remarks>
     TimeSpan? IPlatformWindow.FrameClockNow => Now;
 
+    /// <summary>How many times the core asked for a long press's feedback (<see cref="IPlatformWindow.PerformLongPressFeedback"/>).</summary>
+    public int LongPressFeedbacks { get; private set; }
+
+    /// <inheritdoc/>
+    public void PerformLongPressFeedback() => LongPressFeedbacks++;
+
     /// <summary>
     /// Simulates a lost device: the renderer's textures lose their contents (<see cref="TestRenderer.LoseContents"/>) and
     /// the window reports it (<see cref="IWindowEvents.OnRendererReset"/>), as a platform does after its renderer moved

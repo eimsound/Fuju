@@ -173,7 +173,7 @@ mixes directions.
 With a finger, a tap focuses the box and puts the caret where the finger lifted, letting any selection go. A second
 tap soon after the first (a double tap) selects a word; a press that was held or dragged starts no double tap. A touch
 that moves on becomes a scroll of what is around the box: it neither focuses the box nor selects. A long press selects
-the word under the finger, and a finger that goes on without lifting extends the selection by words. A selection made
+the word under the finger, with the phone's short vibration, and a finger that goes on without lifting extends the selection by words. A selection made
 with a finger has a handle below each end, above the rest of the window; dragging one moves that end. A tap anywhere
 else in the window lets the selection go and leaves the caret where it ended; a key, a click or another selection
 takes the handles away too. When an on-screen keyboard comes up, the box scrolls into sight above it.

@@ -116,6 +116,14 @@ internal sealed partial class iOSWindow : IPlatformWindow
     }
 
     /// <inheritdoc/>
+    /// <remarks>A medium impact, what UIKit's context menus give when a long press opens them.</remarks>
+    public void PerformLongPressFeedback()
+    {
+        using UIImpactFeedbackGenerator generator = UIImpactFeedbackGenerator.GetFeedbackGenerator(UIImpactFeedbackStyle.Medium, _view);
+        generator.ImpactOccurred();
+    }
+
+    /// <inheritdoc/>
     public void RequestFrame()
     {
         if (_closed)

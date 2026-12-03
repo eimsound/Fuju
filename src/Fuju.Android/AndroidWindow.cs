@@ -106,6 +106,10 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     internal bool IsTextInputActive => _textInput.IsActive;
 
     /// <inheritdoc/>
+    /// <remarks>The view's long-press haptic, as a long click gives, subject to the user's touch-feedback setting.</remarks>
+    public void PerformLongPressFeedback() => _view.PerformHapticFeedback(FeedbackConstants.LongPress);
+
+    /// <inheritdoc/>
     public void RequestFrame()
     {
         if (_closed)

@@ -462,6 +462,9 @@ public sealed partial class WindowHost : IWindowEvents
         return _lastFrameStarted == 0 ? last : last + Stopwatch.GetElapsedTime(_lastFrameStarted);
     }
 
+    /// <summary>A long press took effect: the platform's feedback for it (<see cref="IPlatformWindow.PerformLongPressFeedback"/>).</summary>
+    internal void PerformLongPressFeedback() => _window?.PerformLongPressFeedback();
+
     private void RequestFrame()
     {
         // Within a frame, before painting, whatever gets dirty is handled by the same frame.

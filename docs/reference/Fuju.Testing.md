@@ -580,6 +580,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `int EnableDropCalls { get; }`: The number of `TestWindow.EnableDrop` calls; the core makes at most one per window.
 - `int FrameRequests { get; }`: How many times the core asked for a frame while none was pending.
 - `int FramesDelivered { get; }`: The number of frames delivered.
+- `int LongPressFeedbacks { get; }`: How many times the core asked for a long press's feedback (`IPlatformWindow.PerformLongPressFeedback`).
 - `int MaterialRequests { get; }`: How many material requests the core sent.
 - `int SoftKeyboardRequests { get; }`: How many times the core asked for the on-screen keyboard (`IPlatformWindow.ShowSoftKeyboard`).
 - `int StateRequests { get; }`: How many times the core asked for a state.
@@ -620,6 +621,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `void EndDrag(DragEffects effect)`: Ends the drag the core started, as the system does when the user drops it or cancels, and forgets it.
 - `void Leave()`: The pointer leaves the window.
 - `void Move(Point point, KeyModifiers modifiers)`: Moves the pointer to a point in logical window coordinates.
+- `void PerformLongPressFeedback()`: (Inherited documentation.)
 - `void Pointer(ref PointerEvent pointerEvent)`: Delivers a pointer event.
 - `void RequestClose()`: The user asks to close the window (its close button).
 - `void RequestFrame()`: (Inherited documentation.)

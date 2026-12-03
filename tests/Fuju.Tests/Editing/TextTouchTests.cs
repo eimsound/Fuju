@@ -113,6 +113,7 @@ public sealed class TextTouchTests
         ui.Pump();
         Assert.IsTrue(field.IsFocused);
         Assert.AreEqual((6, 11), field.Selection, "the word under the finger");
+        Assert.AreEqual(1, ui.Window.LongPressFeedbacks, "with the phone's feedback");
         Assert.IsNotNull(field.Handles);
         Assert.IsEmpty(ui.Window.Popups, "nothing shows under the finger");
         Touch(ui.Window, PointerEventKind.Up, at);

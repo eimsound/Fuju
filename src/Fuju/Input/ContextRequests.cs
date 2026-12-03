@@ -297,7 +297,10 @@ internal sealed class ContextRequests : ContextRouting
             Holding = false;
             Point at = _holdStart;
             Node? target = host.HitTest(at);
-            if (Raise(host, target, ContextRequestSource.Hold, at, out bool keepsPress) && !keepsPress)
+            if (!Raise(host, target, ContextRequestSource.Hold, at, out bool keepsPress))
+                return false;
+            host.PerformLongPressFeedback();
+            if (!keepsPress)
                 host.CancelPress(); // The touch that asked for the menu clicks nothing when it lifts.
             return false;
         }
