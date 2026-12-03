@@ -16,6 +16,16 @@ Everything else is **development activity**: do it, use what it tells you, leave
   product. A check that could only fail when its own subject is edited did its work the first time it passed.
   The suite holds regression guards only; add only regression guards, and remove obsolete tests rather than
   skipping them (CI fails when any test is skipped).
+- **One guard per mechanism.** A mechanism (retained replay, focus traversal, a steady frame that allocates nothing,
+  mirroring, a theme change) is guarded once, where it lives, by the case that exercises it most. A control, a system,
+  a renderer or a theme that uses the mechanism adds tests only for what is its own.
+- **Upstream's behaviour is upstream's to test.** Fuju's tests exercise Fuju's code. What a library or a system API
+  returns for an input (wgpu, HarfRust, resvg, AccessKit, DirectWrite, Core Text, a system decoder) is tested only
+  where a defect was found in it: the test then guards what Fuju does about the defect, for as long as the defect
+  exists.
+- **How a thing looks is verified once, by looking.** Renderers differ in their pixels, and each is right when the
+  result looks right: nothing missing, no wrong colour. That is checked when a renderer or a primitive is written, as
+  development activity; the suite holds no test of pixel values against a reference image or between renderers.
 - **CI is the environment.** A script, a path or a setting that only works on one person's machines (a host name, a
   user directory, a desktop session, containers driven from a laptop) is that person's tool; keep it outside the
   repository.
