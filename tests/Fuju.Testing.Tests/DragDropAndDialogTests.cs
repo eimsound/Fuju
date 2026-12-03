@@ -14,7 +14,7 @@ internal sealed partial class FileList : Component
     protected override Node Build() =>
         Column(
             Text(() => Status ?? "").TestId("status"),
-            Button("Open", async () => Status = (await FileDialog.Open(new() { Filters = [new("Text", "txt")] }))?.Name ?? "cancelled").TestId("open"),
+            Button("Open", async () => Status = (await FilePicker.PickFile(new() { Types = [new("Text", "txt")] }))?.Name ?? "cancelled").TestId("open"),
             Stack(Text("Drop files here")).Padding(16).TestId("drop")
                 .DropTarget(DragEffects.Copy, DataFormat.Files)
                 .OnDrop(async e => Status = (await e.Data.GetFilesAsync())?.Length + " dropped"),
@@ -34,20 +34,20 @@ internal sealed partial class FileList : Component
 public sealed class DragDropAndDialogTests
 {
     [TestMethod]
-    public void AFileDialogIsAnsweredOrCancelledByIntent()
+    public void AFilePickerIsAnsweredOrCancelledByIntent()
     {
         using var ui = UITest.Mount(() => new FileList(), new Size(320, 400));
         ui.Click(ui.FindByTestId("open"));
-        TestFileDialog dialog = ui.AnswerFileDialog("/home/notes.txt");
-        Assert.AreEqual(FileDialogKind.Open, dialog.Kind);
-        Assert.AreEqual("txt", dialog.Options.Filters[0].Extensions[0]);
+        TestFilePicker dialog = ui.AnswerFilePicker("/home/notes.txt");
+        Assert.AreEqual(FilePickerKind.Open, dialog.Kind);
+        Assert.AreEqual("txt", dialog.Request.Types[0].Extensions[0]);
         Assert.AreEqual("notes.txt", ui.FindByTestId<TextNode>("status").Content);
-        Assert.IsNull(ui.OpenFileDialog);
+        Assert.IsNull(ui.OpenFilePicker);
 
         ui.Click(ui.FindByTestId("open"));
-        ui.CancelFileDialog();
+        ui.CancelFilePicker();
         Assert.AreEqual("cancelled", ui.FindByTestId<TextNode>("status").Content);
-        Assert.ThrowsExactly<UITestException>(() => ui.AnswerFileDialog("/x"));
+        Assert.ThrowsExactly<UITestException>(() => ui.AnswerFilePicker("/x"));
     }
 
     [TestMethod]

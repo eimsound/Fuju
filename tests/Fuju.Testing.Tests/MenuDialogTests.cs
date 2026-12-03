@@ -12,7 +12,7 @@ internal sealed partial class MenuEditor : Component
             Button("File", () => { }).TestId("file").MenuFlyout(MenuFlyoutItem("Open…", () => _ = OpenAsync())),
             Text(() => Document ?? "").TestId("document"));
 
-    private async Task OpenAsync() => Document = (await FileDialog.Open())?.Name ?? "cancelled";
+    private async Task OpenAsync() => Document = (await FilePicker.PickFile())?.Name ?? "cancelled";
 }
 
 [TestClass]
@@ -24,12 +24,12 @@ public sealed class MenuDialogTests
         using var ui = UITest.Mount(() => new MenuEditor(), new Size(320, 240));
         ui.Click(ui.FindByTestId("file"));
         ui.Click(ui.FindByText("Open…"));
-        ui.AnswerFileDialog("/home/notes.txt");
+        ui.AnswerFilePicker("/home/notes.txt");
         Assert.AreEqual("notes.txt", ui.FindByTestId<TextNode>("document").Content);
 
         ui.Click(ui.FindByTestId("file"));
         ui.Click(ui.FindByText("Open…"));
-        ui.CancelFileDialog();
+        ui.CancelFilePicker();
         Assert.AreEqual("cancelled", ui.FindByTestId<TextNode>("document").Content);
     }
 }

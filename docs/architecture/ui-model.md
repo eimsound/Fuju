@@ -337,12 +337,12 @@ are in `tests/Fuju.Tests/Async/`.
   thread and whose handler runs on the UI thread in the inbox's scope, in send order, one work item per batch.
   `Inbox.Consume` consumes an `IAsyncEnumerable<T>` the same way.
 - **Menu actions run in the scope of the code that attached the menu** (`MenuFlyoutItem` actions,
-  `src/Fuju/Controls/Menu.cs`, `MenuBehaviour.OwnerScope`), so an action that awaits (a file dialog from "Open…")
-  resumes in that component after the menu has closed. **A file dialog asked for from any other light-dismissed
+  `src/Fuju/Controls/Menu.cs`, `MenuBehaviour.OwnerScope`), so an action that awaits (a file picker from "Open…")
+  resumes in that component after the menu has closed. **A file picker asked for from any other light-dismissed
   popup belongs to the window's scope**, so it survives the popup going and its task completes, though the popup's
   own awaiting code does not resume; a popup that is not light-dismissed still closes its dialog with its scope
-  (`src/Fuju/Desktop/FileDialog.cs`; `tests/Fuju.Tests/Desktop/PopupDialogTests.cs`). This is the one exception to
-  "asynchronous work is cancelled with its scope", decided for file dialogs only.
+  (`src/Fuju/Desktop/FilePicker.cs`; `tests/Fuju.Tests/Desktop/PopupDialogTests.cs`). This is the one exception to
+  "asynchronous work is cancelled with its scope", decided for file pickers only.
 - **The threading rule** is stated under "State tracking": state belongs to the UI thread, checked in Debug builds
   only.
 - **Test seam.** `Background.PendingCount` counts operations started with `Background.Run` whose results the UI

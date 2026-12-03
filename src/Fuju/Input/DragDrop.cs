@@ -639,7 +639,7 @@ internal sealed class DragSession : IPlatformDragSource
         }
     }
 
-    /// <summary>For a target in this process: strings, <see cref="FileItem"/>s, or a custom format's bytes, read without the platform.</summary>
+    /// <summary>For a target in this process: strings, <see cref="StorageItem"/>s, or a custom format's bytes, read without the platform.</summary>
     public object? Read(DataFormat format)
     {
         if (format.Kind != DataFormatKind.Custom)
@@ -700,9 +700,9 @@ internal sealed class DragSession : IPlatformDragSource
                     return null;
                 if (paths)
                     return list;
-                var items = new FileItem[list.Length];
+                var items = new StorageItem[list.Length];
                 for (int i = 0; i < list.Length; i++)
-                    items[i] = new FileItem(list[i]);
+                    items[i] = StorageItem.FromPath(list[i]);
                 return items;
             }
             default:

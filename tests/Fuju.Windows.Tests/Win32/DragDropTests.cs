@@ -46,8 +46,8 @@ public sealed unsafe class DragDropTests
                 Assert.AreEqual("héllo, 世界", OleDragData.Read(native, DataFormat.Text));
                 Assert.AreEqual(1, source.Provided);
                 Assert.AreEqual("https://example.com/fuju", OleDragData.Read(native, DataFormat.Url));
-                FileItem[] files = (FileItem[])OleDragData.Read(native, DataFormat.Files)!;
-                Assert.AreEqual(@"C:\Windows\win.ini", files.Single().Path);
+                StorageItem[] files = (StorageItem[])OleDragData.Read(native, DataFormat.Files)!;
+                Assert.AreEqual(@"C:\Windows\win.ini", files.Single().LocalPath);
                 byte[] card = (byte[])OleDragData.Read(native, TestDragSource.Card)!;
                 CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 250 }, card.AsSpan(0, 4).ToArray());
                 Assert.IsNull(OleDragData.Read(native, TestDragSource.LocalOnly));
@@ -130,8 +130,8 @@ public sealed unsafe class DragDropTests
                     Assert.AreEqual(0, target.Dropped(data, 0, new POINT { X = 122, Y = 47 }, &effect));
                     Assert.AreEqual(Ole.DROPEFFECT_COPY, effect);
                     CollectionAssert.AreEqual(new[] { "enter", "over", "over", "drop" }, events.Calls);
-                    FileItem[] files = (FileItem[])events.Data.ReadAsync(DataFormat.Files, default).Result!;
-                    Assert.AreEqual(path, files.Single().Path, ignoreCase: true);
+                    StorageItem[] files = (StorageItem[])events.Data.ReadAsync(DataFormat.Files, default).Result!;
+                    Assert.AreEqual(path, files.Single().LocalPath, ignoreCase: true);
                     events.Data.Dispose();
                 }
                 finally

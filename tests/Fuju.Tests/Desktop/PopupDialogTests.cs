@@ -27,8 +27,8 @@ public sealed partial class PopupDialogTests
 
         private async Task OpenAsync()
         {
-            FileItem? file = await FileDialog.Open();
-            Document = file?.Path ?? "cancelled";
+            FileItem? file = await FilePicker.PickFile();
+            Document = file?.LocalPath ?? "cancelled";
         }
     }
 
@@ -50,7 +50,7 @@ public sealed partial class PopupDialogTests
         popup.Click(MenuItemNamed(ui.Host.OpenPopupHosts[0], "Open…"));
         ui.Pump();
 
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
+        TestFilePicker dialog = ui.Window.FilePickers.Single();
         Assert.IsTrue(popup.IsClosed, "invoking the item closed the menu");
         ui.Window.Events.OnFocusChanged(false); // The dialog takes the focus.
         ui.Pump();
@@ -71,7 +71,7 @@ public sealed partial class PopupDialogTests
         ui.Pump();
         ui.Window.Popups.Single().Click(MenuItemNamed(ui.Host.OpenPopupHosts[0], "Open…"));
         ui.Pump();
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
+        TestFilePicker dialog = ui.Window.FilePickers.Single();
 
         shown.Value = false;
         ui.Pump();
@@ -88,7 +88,7 @@ public sealed partial class PopupDialogTests
         using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value,
             () => item = Column().Width(80).Height(30).Clickable(async () =>
             {
-                task = FileDialog.Open();
+                task = FilePicker.PickFile();
                 await task;
                 resumed = true;
             }),
@@ -97,7 +97,7 @@ public sealed partial class PopupDialogTests
         ui.Pump();
         TestPopup popup = ui.Window.Popups.Single();
         popup.Click(item);
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
+        TestFilePicker dialog = ui.Window.FilePickers.Single();
 
         // The dialog takes the focus from the window, which light-dismisses the popup and disposes its scope.
         ui.Window.Events.OnFocusChanged(false);
@@ -109,7 +109,7 @@ public sealed partial class PopupDialogTests
         ui.Pump();
         Assert.IsFalse(resumed, "nothing after the await runs in the popup's disposed scope");
         Assert.IsTrue(task!.IsCompletedSuccessfully, "but the dialog's task completes, for code that outlives the popup");
-        Assert.AreEqual("/tmp/c.png", task.Result!.Path);
+        Assert.AreEqual("/tmp/c.png", task.Result!.LocalPath);
     }
 
     [TestMethod]
@@ -125,7 +125,7 @@ public sealed partial class PopupDialogTests
         using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value,
             () => item = Column().Width(80).Height(30).Clickable(async () =>
             {
-                task = explicitOwner ? FileDialog.Open(new() { Owner = host.AppWindow }) : FileDialog.Open(cancellationToken: cancellation.Token);
+                task = explicitOwner ? FilePicker.PickFile(new() { Owner = host.AppWindow }) : FilePicker.PickFile(cancellationToken: cancellation.Token);
                 await task;
             }),
             new PopupOptions { Dismissed = () => open.Value = false })));
@@ -133,14 +133,14 @@ public sealed partial class PopupDialogTests
         open.Value = true;
         ui.Pump();
         ui.Window.Popups.Single().Click(item);
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
+        TestFilePicker dialog = ui.Window.FilePickers.Single();
         ui.Window.Events.OnFocusChanged(false);
         ui.Pump();
         Assert.IsFalse(dialog.Token.IsCancellationRequested);
         dialog.Choose("/tmp/d.png");
         ui.Pump();
         Assert.IsTrue(task!.IsCompletedSuccessfully);
-        Assert.AreEqual("/tmp/d.png", task.Result!.Path);
+        Assert.AreEqual("/tmp/d.png", task.Result!.LocalPath);
     }
 
     [TestMethod]
@@ -149,12 +149,12 @@ public sealed partial class PopupDialogTests
         var open = new Signal<bool>(false);
         Node item = null!;
         using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value,
-            () => item = Column().Width(80).Height(30).Clickable(async () => await FileDialog.Open()),
+            () => item = Column().Width(80).Height(30).Clickable(async () => await FilePicker.PickFile()),
             new PopupOptions { Dismissed = () => open.Value = false })));
         open.Value = true;
         ui.Pump();
         ui.Window.Popups.Single().Click(item);
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
+        TestFilePicker dialog = ui.Window.FilePickers.Single();
         ui.Window.Events.OnFocusChanged(false);
         ui.Pump();
         ui.Host.Close();
@@ -167,12 +167,12 @@ public sealed partial class PopupDialogTests
         var open = new Signal<bool>(false);
         Node item = null!;
         using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value,
-            () => item = Column().Width(80).Height(30).Clickable(async () => await FileDialog.Open()),
+            () => item = Column().Width(80).Height(30).Clickable(async () => await FilePicker.PickFile()),
             new PopupOptions { LightDismiss = false })));
         open.Value = true;
         ui.Pump();
         ui.Window.Popups.Single().Click(item);
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
+        TestFilePicker dialog = ui.Window.FilePickers.Single();
         open.Value = false;
         ui.Pump();
         Assert.IsTrue(dialog.Token.IsCancellationRequested, "the application closed that popup on purpose");

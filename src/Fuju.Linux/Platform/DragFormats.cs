@@ -148,11 +148,11 @@ internal static class DragFormats
             }
             case DataFormatKind.Files:
             {
-                var items = new List<FileItem>();
+                var items = new List<StorageItem>();
                 foreach (string line in Lines(Encoding.UTF8.GetString(bytes)))
                 {
                     if (!line.StartsWith('#') && FilePath(line) is { } path)
-                        items.Add(new FileItem(path));
+                        items.Add(StorageItem.FromPath(path));
                 }
                 return items.Count == 0 ? null : items.ToArray();
             }

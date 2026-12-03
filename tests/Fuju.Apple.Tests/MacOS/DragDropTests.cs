@@ -130,8 +130,8 @@ public sealed unsafe class DragDropTests
                 Assert.AreEqual(2, source.Provided, "The data provider ran for the read.");
                 Assert.AreEqual("https://example.com/fuju", MacDragData.Read(pasteboard, DataFormat.Url));
                 CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 250 }, (byte[])MacDragData.Read(pasteboard, TestDragSource.Card)!);
-                FileItem[] files = (FileItem[])MacDragData.Read(pasteboard, DataFormat.Files)!;
-                CollectionAssert.AreEqual(new[] { "/System/Library/CoreServices/SystemVersion.plist", "/tmp" }, files.Select(f => f.Path).ToArray());
+                StorageItem[] files = (StorageItem[])MacDragData.Read(pasteboard, DataFormat.Files)!;
+                CollectionAssert.AreEqual(new[] { "/System/Library/CoreServices/SystemVersion.plist", "/tmp" }, files.Select(f => f.LocalPath).ToArray());
                 Assert.IsNull(MacDragData.Read(pasteboard, TestDragSource.LocalOnly));
             }
             finally
@@ -147,7 +147,7 @@ public sealed unsafe class DragDropTests
     [TestMethod]
     public void TheContentViewTakesADropFromAnotherApplicationThroughTheCore()
     {
-        FileItem[]? dropped = null;
+        StorageItem[]? dropped = null;
         nuint entered = 99, outside = 99;
         bool performed = false;
         DragEffects allowedSeen = default;
@@ -215,7 +215,7 @@ public sealed unsafe class DragDropTests
         Assert.AreEqual(MacDesktop.DragOperationCopy, entered, "Copy first for a drag from elsewhere.");
         Assert.AreEqual(DragEffects.Copy | DragEffects.Move, allowedSeen, "Generic counts as move.");
         Assert.IsTrue(performed);
-        Assert.AreEqual("/System/Library/CoreServices/SystemVersion.plist", dropped!.Single().Path);
+        Assert.AreEqual("/System/Library/CoreServices/SystemVersion.plist", dropped!.Single().LocalPath);
     }
 
     [TestMethod]
@@ -321,7 +321,7 @@ public sealed unsafe class DragDropTests
 /// <summary>Asynchronous drop handlers, outside the unsafe test classes (an async lambda may not be written in an unsafe context).</summary>
 internal static class DropHandlers
 {
-    public static Func<DropEventArgs, Task> ReadFiles(Action<FileItem[]?> files) => async e => files(await e.Data.GetFilesAsync());
+    public static Func<DropEventArgs, Task> ReadFiles(Action<StorageItem[]?> files) => async e => files(await e.Data.GetFilesAsync());
 }
 
 /// <summary>The core's side of a drop target, recording what AppKit's calls became.</summary>

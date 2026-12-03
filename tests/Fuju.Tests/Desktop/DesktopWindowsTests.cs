@@ -11,7 +11,7 @@ namespace Fuju.Tests.Desktop;
 public sealed class DesktopWindowsTests
 {
     private static TestDragData Files(string path) =>
-        new TestDragData().With(DataFormat.Files, new[] { new FileItem(path) });
+        new TestDragData().With(DataFormat.Files, new[] { FileItem.FromPath(path) });
 
     [TestMethod]
     public void ADialogAskedForInASecondaryWindowBelongsToThatWindow()
@@ -19,15 +19,15 @@ public sealed class DesktopWindowsTests
         Node button = null!;
         FileItem? chosen = null;
         using var ui = Harness.Open(() => Column(ShowWindow(() => true, new Window("Second", new Size(200, 100),
-            () => button = Column().Width(50).Height(50).Clickable(async () => chosen = await FileDialog.Open())))));
+            () => button = Column().Width(50).Height(50).Clickable(async () => chosen = await FilePicker.PickFile())))));
         ui.Pump();
         TestWindow second = ui.Platform.Windows[1];
         second.Click(button);
-        Assert.IsEmpty(ui.Window.FileDialogs);
-        TestFileDialog dialog = second.FileDialogs.Single();
+        Assert.IsEmpty(ui.Window.FilePickers);
+        TestFilePicker dialog = second.FilePickers.Single();
         dialog.Choose("/tmp/a.png");
         ui.PumpUntil(() => chosen is not null);
-        Assert.AreEqual("/tmp/a.png", chosen!.Path);
+        Assert.AreEqual("/tmp/a.png", chosen!.LocalPath);
     }
 
     [TestMethod]
@@ -37,17 +37,17 @@ public sealed class DesktopWindowsTests
         Node item = null!;
         FileItem? chosen = null;
         using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value,
-            () => item = Column().Width(80).Height(30).Clickable(async () => chosen = await FileDialog.Open()),
+            () => item = Column().Width(80).Height(30).Clickable(async () => chosen = await FilePicker.PickFile()),
             new PopupOptions { LightDismiss = false })));
         open.Value = true;
         ui.Pump();
         TestPopup popup = ui.Window.Popups.Single();
         popup.Click(item);
-        Assert.IsEmpty(popup.FileDialogs, "A popup owns no dialog.");
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
+        Assert.IsEmpty(popup.FilePickers, "A popup owns no dialog.");
+        TestFilePicker dialog = ui.Window.FilePickers.Single();
         dialog.Choose("/tmp/b.png");
         ui.PumpUntil(() => chosen is not null);
-        Assert.AreEqual("/tmp/b.png", chosen!.Path);
+        Assert.AreEqual("/tmp/b.png", chosen!.LocalPath);
     }
 
     [TestMethod]

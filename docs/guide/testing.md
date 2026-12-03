@@ -304,8 +304,8 @@ and every other named key through `NamedKey`, which converts to a `Key`: `ui.Pre
 (one pointer move, a key down without its key up, an input method composition) are methods of `ui.Window`, the
 `TestWindow`; they deliver one event and run nothing.
 
-Drag and drop and file dialogs have their own methods (`DragAndDrop`, `DropFiles`, `DropText`, `AnswerFileDialog`,
-`CancelFileDialog`; see [Desktop integration](desktop-integration.md)), and so does what a screen reader sees
+Drag and drop and file pickers have their own methods (`DragAndDrop`, `DropFiles`, `DropText`, `AnswerFilePicker`,
+`CancelFilePicker`, and the in-memory `TestFile` and `TestFolder`; see [Desktop integration](desktop-integration.md)), and so does what a screen reader sees
 (`Accessibility`, `FindAccessible`, `PerformAccessibilityAction`; see [Accessibility](accessibility.md)). A URI the
 application opens with `UriLauncher` starts nothing: `ui.Platform.OpenedUris` lists them in order.
 

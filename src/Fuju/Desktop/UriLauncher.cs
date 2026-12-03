@@ -127,7 +127,7 @@ public static class UriLauncher
         if (Platform is not IPlatformUriLauncher launcher || !launcher.CanOpenUris)
             return s_refused;
         // A popup is not a window the system can hang a chooser off: the window that opened it is.
-        WindowHost? host = WindowHost.Ambient is { } ambient ? FileDialog.TopLevel(ambient) : null;
+        WindowHost? host = WindowHost.Ambient is { } ambient ? FilePicker.TopLevel(ambient) : null;
         return launcher.OpenUriAsync(uri, host is { IsClosed: false } ? host.Window : null);
     }
 

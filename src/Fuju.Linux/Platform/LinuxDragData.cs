@@ -52,9 +52,9 @@ internal abstract class LinuxDragData : IPlatformDragData
             object? provided = local.Provide(format);
             if (format.Kind == DataFormatKind.Files && provided is string[] paths)
             {
-                var items = new FileItem[paths.Length];
+                var items = new StorageItem[paths.Length];
                 for (int i = 0; i < paths.Length; i++)
-                    items[i] = new FileItem(paths[i]);
+                    items[i] = StorageItem.FromPath(paths[i]);
                 return items;
             }
             return provided;

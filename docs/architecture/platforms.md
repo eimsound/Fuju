@@ -1,7 +1,7 @@
 # Platforms
 
 This file covers the boundary between the core and the operating systems: the platform contract in
-`src/Fuju/Platform/` (windows, frames, input, popups, materials, file dialogs, drag and drop, the clipboard, the system
+`src/Fuju/Platform/` (windows, frames, input, popups, materials, file pickers, drag and drop, the clipboard, the system
 appearance, accessibility adapters), the three desktop bindings that implement it (`Fuju.Apple`, `Fuju.Windows`,
 `Fuju.Linux`), and what each platform takes from the native library. The
 principles, the layers and the coding rules are in [the architecture document](../architecture.md); the renderer
@@ -250,25 +250,34 @@ its own part, so one source states all three without conditional compilation.
 - **Window focus.** `IPlatformWindow.IsFocused` and `OnFocusChanged` report whether the window has keyboard focus (on
   macOS: the key window of the active application). Shortcuts, focus styles and popup dismissal depend on it.
 
-### File dialogs and drag and drop
+### File pickers and drag and drop
 
 Both are contracts a platform window implements beside `IPlatformWindow`, which the core finds by a type test and
 uses only when an application asks, so an application without them keeps none of their code.
 
-- **File dialogs** (`IPlatformFileDialogs`, `src/Fuju/Platform/FileDialogs.cs`; the application's API is `FileDialog`
-  in `src/Fuju/Desktop/FileDialog.cs`). `ShowFileDialogAsync` shows the system's dialog owned by the window and returns
-  at once; the task completes on the UI thread with at least one `FileItem`, or null when the user cancelled. While the
-  dialog is up, frames, posted work and timers keep running. Cancelling the token closes the dialog; the core cancels
-  it when the asking scope goes or the window closes. Two cases differ (`FileDialog.cs` remarks; `PopupDialogTests`):
-  a menu item's action runs in the scope of the component that attached the menu, so its dialog outlives the menu;
-  a dialog asked for from any other light-dismissed popup lives with that popup's window, and the popup's own awaiting
-  code does not resume once the popup has gone.
-  `FileItem.Path` is nullable, for systems that give no path. macOS: `NSOpenPanel` and `NSSavePanel` as sheets.
-  Windows: the common item dialogs (`IFileOpenDialog`, `IFileSaveDialog`), modal to the owner. Linux: the desktop
-  portal's FileChooser (`src/Fuju.Linux/Portal/`), with the parent window given as `x11:<XID>` or, on Wayland, an
-  xdg-foreign v2 export; responses 1 and 2 are both a cancel, `Request.Close` cancels, and the portal's document
-  paths give access to the files. The only API is asynchronous: an application without other async code pays
-  for the first `Task` (see the constructs table in the architecture document).
+- **Files and folders** (`StorageItem`, `FileItem`, `FolderItem` in `src/Fuju/Desktop/StorageItems.cs`) are what the
+  user gave the application, from a picker or a drop, and the application reads and writes through them
+  (`OpenReadAsync`, `OpenWriteAsync`, `GetItemsAsync`, `CreateFileAsync`), never through a path it assumes. The core's
+  path-backed items (`StorageItem.FromPath`, `PathStorage`) serve every platform with a file system; a platform that
+  hands out grants instead (a `content://` URI, a security-scoped URL, a browser handle) subclasses them, with
+  `LocalPath` null or a copy's. `Remember` gives a token and `StorageItem.RestoreAsync` turns it back: `file:` tokens
+  are the core's own; any other goes to the platform's `IPlatformStorageAccess`.
+- **File pickers** (`IPlatformFilePicker`, `src/Fuju/Platform/FilePicker.cs`; the application's API is `FilePicker`
+  in `src/Fuju/Desktop/FilePicker.cs`). `SupportsFilePicker` answers per kind (the core shows nothing and returns as
+  cancelled where it is false); `PickAsync` shows the system's picker owned by the window and returns at once; the
+  task completes on the UI thread with at least one item, or null when the user cancelled. `SaveAsync` has a default
+  that picks and then writes into the chosen file; a system that can only export a file that exists overrides it to
+  write first. While the picker is up, frames, posted work and timers keep running. Cancelling the token closes the
+  picker; the core cancels it when the asking scope goes or the window closes. Two cases differ (`FilePicker.cs`
+  remarks; `PopupDialogTests`): a menu item's action runs in the scope of the component that attached the menu, so its
+  picker outlives the menu; a picker asked for from any other light-dismissed popup lives with that popup's window, and
+  the popup's own awaiting code does not resume once the popup has gone.
+  macOS: `NSOpenPanel` and `NSSavePanel` as sheets, file types as `UTType`s. Windows: the common item dialogs
+  (`IFileOpenDialog`, `IFileSaveDialog`), modal to the owner. Linux: the desktop portal's FileChooser
+  (`src/Fuju.Linux/Portal/`), with the parent window given as `x11:<XID>` or, on Wayland, an xdg-foreign v2 export;
+  responses 1 and 2 are both a cancel, `Request.Close` cancels, and the portal's document paths give access to the
+  files. The only API is asynchronous: an application without other async code pays for the first `Task` (see the
+  constructs table in the architecture document).
 - **Drag and drop** (`IPlatformDragDrop`, `IDropEvents`, `IPlatformDragData`, `IPlatformDragSource`,
   `src/Fuju/Platform/DragDrop.cs`). Nothing happens before the first call: the platform registers the window with the
   system in `EnableDrop` and initialises what it needs (OLE on Windows) on first use. The core answers enter, over and
@@ -360,7 +369,7 @@ Members added after the first platform have default implementations, so a platfo
 | `OpensContextMenuOnRelease` | false | macOS, Linux |
 | `Appearance`, `ObserveAppearance` | light, no accent; never changes | none |
 | `IPlatformScrollBarWatch` (optional interface) | not implemented | Linux (it needs none) |
-| `IPlatformFileDialogs`, `IPlatformDragDrop` (optional interfaces) | not implemented | none |
+| `IPlatformFilePicker`, `IPlatformDragDrop` (optional interfaces) | not implemented | iOS, Android, the web |
 
 ### Constraints the contracts must not deepen
 
@@ -390,7 +399,7 @@ mobile cannot meet:
   `BrowserFallbackGlyphs` measures and draws with a 2D canvas in the browser's fonts (the shared
   `HarfRustTextSystem` makes one glyph per grapheme cluster, or per word in a joining script, and asks its
   `IFallbackGlyphSource` for advances, metrics and bitmaps). `WebImageDecoder` uses a synchronous C# PNG fast-path
-  and asynchronous browser `ImageDecoder` / `createImageBitmap` decoding (`IImageDecoder.IsAsynchronous`). `FileItem.Path` is nullable for this
+  and asynchronous browser `ImageDecoder` / `createImageBitmap` decoding (`IImageDecoder.IsAsynchronous`). `StorageItem.LocalPath` is nullable for this
   reason, and file pickers avoid posting before user-activated browser calls.
 - **Settings and safe areas.** `WebPlatform` persists settings per declared application identifier in `localStorage`
   via `IPlatformSettingsStore` and tracks browser viewport insets via `visualViewport`.
@@ -406,7 +415,7 @@ mobile cannot meet:
 
 `Fuju.Apple` (`src/Fuju.Apple/`) is the AppKit window and input layer, the Metal renderer, Core Text and ImageIO. The
 window's parts are partial files of `MacWindow` (`MacOS/MacWindow.*.cs`: features, popups, materials, delayed frames,
-drag and drop, file dialogs, text commands, composition clauses, accessibility), each of which reaches AppKit only
+drag and drop, file pickers, text commands, composition clauses, accessibility), each of which reaches AppKit only
 when its feature is used.
 
 - **Direct binding.** Every native import names a full library path from `Interop/Libraries.cs`, and
@@ -508,7 +517,7 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
 
 `Fuju.Linux` (`src/Fuju.Linux/`) holds the Wayland and X11 window and input layers, the wgpu renderer
 (`Fuju.Wgpu.WgpuRenderer`, see [graphics.md](graphics.md)), the text system (`LinuxTextSystem`, see [text.md](text.md)),
-a D-Bus client, the desktop portal's appearance and file dialogs, notifications, tray icons, IBus, drag and drop, and
+a D-Bus client, the desktop portal's appearance and file pickers, notifications, tray icons, IBus, drag and drop, and
 AT-SPI. Its public types are
 `LinuxPlatform`, `LinuxBackend`, `LinuxTextSystem` and `Fuju.Wgpu.WgpuRenderer`; everything else is internal.
 `LinuxWindow` (`Platform/LinuxWindow*.cs`) is what both backends share; the XML remarks of `LinuxPlatform.cs`, the
@@ -605,7 +614,7 @@ members as macOS and Windows, within the limits of Wayland and X11 (the table un
   `Introspectable`, `Peer`, the standard error replies, nothing sent to a call that asks for no reply), which only a
   program with tray icons keeps; and, for test services, owned names, served calls and emitted signals. Sending never
   waits: what the socket does not take is kept and written when it is writable again. Little-endian messages only, no
-  file descriptors. The file dialogs use a portal connection of their own (`LinuxPlatform.FileDialogs.cs`), IBus its
+  file descriptors. The file pickers use a portal connection of their own (`LinuxPlatform.DesktopPortal.cs`), IBus its
   own bus, and each tray icon with an image its own session-bus connection.
 - **Tray icons** (`Tray/`, `LinuxPlatform.TrayIcons.cs`): a StatusNotifierItem per icon with its menu through
   `com.canonical.dbusmenu`, registered with `org.kde.StatusNotifierWatcher` by path under the icon's own unique name
@@ -616,10 +625,10 @@ members as macOS and Windows, within the limits of Wayland and X11 (the table un
   and again on `AboutToShow`/`AboutToShowGroup`, which sends what changed in `ItemsPropertiesUpdated`. The remarks of
   `StatusNotifierItem`, `DBusMenu` and `StatusNotifierWatch` are the specification; tested against a stand-in watcher
   and host only.
-- **File dialogs** through `org.freedesktop.portal.FileChooser` (`Portal/DesktopPortal.cs`, `Portal/PortalFileDialog.cs`):
+- **File pickers** through `org.freedesktop.portal.FileChooser` (`Portal/DesktopPortal.cs`, `Portal/PortalFileDialog.cs`):
   each request is subscribed before the call, from the predictable request path; the parent window is `x11:<XID>` or
-  an xdg-foreign v2 handle (`Wayland/WaylandWindow.FileDialogs.cs`). Without a portal or a FileChooser, dialogs throw
-  `NotSupportedException`.
+  an xdg-foreign v2 handle (`Wayland/WaylandWindow.FileDialogs.cs`). Without a session bus, a portal or a FileChooser,
+  `SupportsFilePicker` is false and the core shows nothing.
 - **Drag and drop**: the Wayland data device (`Wayland/WaylandDragDrop.cs`, created by the first drop target or drag;
   it shares the data device with the clipboard) and XDND version 5 (`X11/X11DragDrop.cs`, which runs the source's drag
   loop itself and draws the image in an override-redirect window). Formats travel as MIME types

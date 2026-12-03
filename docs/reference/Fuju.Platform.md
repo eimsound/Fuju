@@ -11,7 +11,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`DataFormatKind`](#dataformatkind) | Which kind of data a `Platform.DataFormat` names. |
 | [`DragEffects`](#drageffects) | What dropping does with the dragged data, as the source allows it and the target chooses it. |
 | [`DragImage`](#dragimage) | The picture that follows the pointer during a drag: a rendered node. |
-| [`FileDialogKind`](#filedialogkind) | Which file dialog to show. |
+| [`FilePickerKind`](#filepickerkind) | Which file picker to show. |
+| [`FilePickerRequest`](#filepickerrequest) | What the core asks a platform's file picker to show: the application's options, copied when it asked. |
 | [`FrameRateCategory`](#frameratecategory) | What a window's content needs from the display (`IPlatformWindow.SetFrameRateHint`), from least to most: the choice of a rate the system makes on a display that adapts its refresh rate (ProMotion on iOS, Android's adaptive refresh rate), which picks the lowest rate that fits what moves. |
 | [`IClipboard`](#iclipboard) | The system clipboard, as a platform provides it through `IPlatform.Clipboard`. |
 | [`IDropEvents`](#idropevents) | A window's drop targets as the platform sees them: the core implements it and passes it to `IPlatformDragDrop.EnableDrop`. All calls arrive on the UI thread. |
@@ -22,13 +23,14 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`IPlatformDragData`](#iplatformdragdata) | The data of a drag that is over a window, as the platform gives it to the core. One object per drag over a window: it lives from `IDropEvents.DragEnter` until the core disposes it, after the drag has left or the drop handler has finished. |
 | [`IPlatformDragDrop`](#iplatformdragdrop) | The system's drag and drop for one window. A platform window implements it alongside `Platform.IPlatformWindow`; the core finds it by a type test and uses nothing of it unless the application has a drop target or a drag source in that window. |
 | [`IPlatformDragSource`](#iplatformdragsource) | A drag this process started, as the platform sees it: the core implements it and passes it to `IPlatformDragDrop.BeginDrag`. All calls arrive on the UI thread. |
-| [`IPlatformFileDialogs`](#iplatformfiledialogs) | The system's file dialogs, shown on behalf of one window. A platform window implements it alongside `Platform.IPlatformWindow`; `Fuju.FileDialog` finds it by a type test. |
+| [`IPlatformFilePicker`](#iplatformfilepicker) | The system's file pickers, shown on behalf of one window. A platform window implements it alongside `Platform.IPlatformWindow`; `Fuju.FilePicker` finds it by a type test. |
 | [`IPlatformMenuBar`](#iplatformmenubar) | The system's menu bar, set for the whole application (`Fuju.SystemMenuBar`). A platform implements it alongside `Platform.IPlatform` where the system has one; the core finds it by a type test, so an application that never sets a menu bar keeps none of it. |
 | [`IPlatformNotification`](#iplatformnotification) | A notification shown by `IPlatformNotifications.ShowNotification`. |
 | [`IPlatformNotifications`](#iplatformnotifications) | Notifications shown by the system (`Fuju.SystemNotification`). A platform implements it alongside `Platform.IPlatform` where the system has a notification service; the core finds it by a type test, so an application that never shows a notification keeps none of it. |
 | [`IPlatformPopup`](#iplatformpopup) | A popup: a surface of its own, owned by another window, that never takes keyboard focus from it. Created with `IPlatformWindow.CreatePopup`. |
 | [`IPlatformScrollBarWatch`](#iplatformscrollbarwatch) | Optional for an `Platform.IPlatform` whose "always show scroll bars" setting (`SystemAppearance.ScrollBars`) takes code of its own to read or watch: Windows' registry watcher, macOS's scroller style and its notification. |
 | [`IPlatformSettingsStore`](#iplatformsettingsstore) | Where the system keeps an application's settings (`Fuju.AppSettings`): string values by key, per user and per application, kept across runs. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test the first time a setting is read, so an application without settings keeps none of it. |
+| [`IPlatformStorageAccess`](#iplatformstorageaccess) | Keeps access to files and folders across runs where the system ties access to a grant rather than a path (a security-scoped bookmark, a persisted URI permission, a stored handle). A platform implements it alongside `Platform.IPlatform`; `StorageItem.RestoreAsync` asks it for every token it does not understand itself. |
 | [`IPlatformTrayIcon`](#iplatformtrayicon) | One icon in the system's tray, created by `IPlatformTrayIcons.CreateTrayIcon`. |
 | [`IPlatformTrayIcons`](#iplatformtrayicons) | Icons in the system's tray (`Fuju.TrayIcon`). A platform implements it alongside `Platform.IPlatform` where the system has a tray; the core finds it by a type test, so an application that never creates a tray icon keeps none of it. |
 | [`IPlatformUriLauncher`](#iplatformurilauncher) | Opening a URI in the program the system has for it (`Fuju.UriLauncher`): a web address in the default browser, a `mailto:` address in the mail program. A platform implements it alongside `Platform.IPlatform` where the system can do that; the core finds it by a type test, so an application that never opens a URI keeps none of it. |
@@ -157,7 +159,7 @@ Which kind of data a `Platform.DataFormat` names.
 **Fields**
 
 - `Custom`: A format the application defines, named by `DataFormat.Name`.
-- `Files`: Files and folders, read as `Fuju.FileItem`s.
+- `Files`: Files and folders, read as `Fuju.StorageItem`s (`Fuju.FileItem` and `Fuju.FolderItem`).
 - `Text`: Plain text, read as a `System.String`.
 - `Url`: A URL, read as a `System.String`.
 
@@ -191,17 +193,38 @@ The picture that follows the pointer during a drag: a rendered node.
 - `float Scale { get; }`: Device pixels per logical pixel.
 
 
-## FileDialogKind
+## FilePickerKind
 
-`enum FileDialogKind`
+`enum FilePickerKind`
 
-Which file dialog to show.
+Which file picker to show.
 
 **Fields**
 
-- `Folder`: Choose one or several existing folders.
+- `Folder`: Choose an existing folder.
 - `Open`: Choose one or several existing files to open.
 - `Save`: Choose where to save a file, possibly over an existing one.
+
+
+## FilePickerRequest
+
+`sealed class FilePickerRequest`
+
+What the core asks a platform's file picker to show: the application's options, copied when it asked.
+
+**Properties**
+
+- `FilePickerKind Kind { get; }`: Open, save or folder.
+- `FileType[] Types { get; }`: The kinds of file offered, the first one selected; empty for every file, and always for folders.
+- `StorageItem StartIn { get; }`: Where the picker starts: a folder, or a file whose folder it starts in; `null` for the system's choice (usually the last folder used).
+- `bool AllowsMultiple { get; }`: Whether several files may be chosen; only ever true for `FilePickerKind.Open`.
+- `string StartFolderPath { get; }`: The folder `FilePickerRequest.StartIn` names in the local file system: the folder itself, or a file's folder; `null` when it has no local path.
+- `string SuggestedName { get; }`: The name a save picker suggests; `null` for the other pickers.
+- `string Title { get; }`: The title or message; `null` for the system's own.
+
+**Methods**
+
+- `static FilePickerRequest Create(FilePickerKind kind, bool allowsMultiple, string title, FileType[] types, StorageItem startIn, string suggestedName)`: Creates a request; for platforms' tests.
 
 
 ## FrameRateCategory
@@ -362,15 +385,17 @@ A drag this process started, as the platform sees it: the core implements it and
 - `void Ended(DragEffects effect)`: The drag ended: dropped with `effect`, or cancelled (or refused by the target) with `DragEffects.None`. Called once; after it the platform drops its references to this object.
 
 
-## IPlatformFileDialogs
+## IPlatformFilePicker
 
-`interface IPlatformFileDialogs`
+`interface IPlatformFilePicker`
 
-The system's file dialogs, shown on behalf of one window. A platform window implements it alongside `Platform.IPlatformWindow`; `Fuju.FileDialog` finds it by a type test.
+The system's file pickers, shown on behalf of one window. A platform window implements it alongside `Platform.IPlatformWindow`; `Fuju.FilePicker` finds it by a type test.
 
 **Methods**
 
-- `Task<FileItem[]> ShowFileDialogAsync(FileDialogKind kind, bool allowsMultiple, FileDialogOptions options, CancellationToken cancellationToken)`: Shows a file dialog owned by this window.
+- `Task<FileItem> SaveAsync(FilePickerRequest request, Func<Stream, CancellationToken, Task> write, CancellationToken cancellationToken)`: Saves a file: asks where and has `write` write it. The default asks first (`IPlatformFilePicker.PickAsync`) and then writes into the chosen file; a system that can only export a file that exists (iOS) overrides it to write first and then ask.
+- `Task<StorageItem[]> PickAsync(FilePickerRequest request, CancellationToken cancellationToken)`: Shows a picker owned by this window.
+- `bool SupportsFilePicker(FilePickerKind kind)`: Whether the window can show this picker now. A platform whose picker depends on a service (the desktop portal on Linux) asks it; the answer may change while the application runs.
 
 
 ## IPlatformMenuBar
@@ -446,6 +471,17 @@ Where the system keeps an application's settings (`Fuju.AppSettings`): string va
 
 - `string ReadSetting(string key)`: The value stored for a key, or `null` if there is none.
 - `void WriteSetting(string key, string value)`: Stores a value for a key, or removes it for `null`.
+
+
+## IPlatformStorageAccess
+
+`interface IPlatformStorageAccess`
+
+Keeps access to files and folders across runs where the system ties access to a grant rather than a path (a security-scoped bookmark, a persisted URI permission, a stored handle). A platform implements it alongside `Platform.IPlatform`; `StorageItem.RestoreAsync` asks it for every token it does not understand itself.
+
+**Methods**
+
+- `Task<StorageItem> RestoreAsync(string token, CancellationToken cancellationToken)`: The item a token from one of this platform's items' `StorageItem.Remember` names.
 
 
 ## IPlatformTrayIcon

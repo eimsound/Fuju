@@ -3,13 +3,13 @@ using Fuju.Platform;
 namespace Fuju.Testing;
 
 /// <summary>
-/// The window's drag and drop and file dialogs: it records what the core asks (a drop registration, a drag, a dialog)
+/// The window's drag and drop and file pickers: it records what the core asks (a drop registration, a drag, a picker)
 /// and lets a test play the system's part. <see cref="UITest"/> has the same by intent: <see cref="UITest.DragAndDrop"/>,
-/// <see cref="UITest.DropFiles"/>, <see cref="UITest.AnswerFileDialog"/>.
+/// <see cref="UITest.DropFiles(Node, string[])"/>, <see cref="UITest.AnswerFilePicker(string[])"/>.
 /// </summary>
-public partial class TestWindow : IPlatformDragDrop, IPlatformFileDialogs
+public partial class TestWindow : IPlatformDragDrop, IPlatformFilePicker
 {
-    private readonly List<TestFileDialog> _fileDialogs = [];
+    private readonly List<TestFilePicker> _filePickers = [];
 
     // ---- Drag and drop ----
 
@@ -80,32 +80,36 @@ public partial class TestWindow : IPlatformDragDrop, IPlatformFileDialogs
 
     private IDropEvents Drop() => DropEvents ?? throw new InvalidOperationException("No drop target has registered the window.");
 
-    // ---- File dialogs ----
+    // ---- File pickers ----
 
-    /// <summary>The file dialogs the window was asked to show, oldest first, open or not.</summary>
-    public IReadOnlyList<TestFileDialog> FileDialogs => _fileDialogs;
+    /// <summary>The file pickers the window was asked to show, oldest first, open or not.</summary>
+    public IReadOnlyList<TestFilePicker> FilePickers => _filePickers;
+
+    /// <summary>Whether the window shows file pickers; a test sets it false to play a system without them.</summary>
+    public bool FilePickersSupported { get; set; } = true;
 
     /// <inheritdoc/>
-    public Task<FileItem[]?> ShowFileDialogAsync(FileDialogKind kind, bool allowsMultiple, FileDialogOptions options, CancellationToken cancellationToken)
+    public bool SupportsFilePicker(FilePickerKind kind) => FilePickersSupported;
+
+    /// <inheritdoc/>
+    public Task<StorageItem[]?> PickAsync(FilePickerRequest request, CancellationToken cancellationToken)
     {
-        var dialog = new TestFileDialog(kind, allowsMultiple, options, cancellationToken);
-        _fileDialogs.Add(dialog);
-        return dialog.Task;
+        var picker = new TestFilePicker(request, cancellationToken);
+        _filePickers.Add(picker);
+        return picker.Task;
     }
 }
 
-/// <summary>A file dialog of a <see cref="TestWindow"/>: "up" until the test chooses for the user, or its token closes it.</summary>
-public sealed class TestFileDialog
+/// <summary>A file picker of a <see cref="TestWindow"/>: "up" until the test chooses for the user, or its token closes it.</summary>
+public sealed class TestFilePicker
 {
-    private readonly TaskCompletionSource<FileItem[]?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<StorageItem[]?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    internal TestFileDialog(FileDialogKind kind, bool allowsMultiple, FileDialogOptions options, CancellationToken cancellationToken)
+    internal TestFilePicker(FilePickerRequest request, CancellationToken cancellationToken)
     {
-        Kind = kind;
-        AllowsMultiple = allowsMultiple;
-        Options = options;
+        Request = request;
         Token = cancellationToken;
-        // As a platform does: a cancelled token closes the dialog and cancels the task.
+        // As a platform does: a cancelled token closes the picker and cancels the task.
         cancellationToken.Register(() =>
         {
             ClosedByToken = true;
@@ -113,39 +117,159 @@ public sealed class TestFileDialog
         });
     }
 
+    /// <summary>What the application asked for: the kind, title, file types, starting place and suggested name.</summary>
+    public FilePickerRequest Request { get; }
+
     /// <summary>Open, save or folder.</summary>
-    public FileDialogKind Kind { get; }
+    public FilePickerKind Kind => Request.Kind;
 
-    /// <summary>Whether the user may choose several items.</summary>
-    public bool AllowsMultiple { get; }
-
-    /// <summary>The title, filters, folder and name the application asked for.</summary>
-    public FileDialogOptions Options { get; }
-
-    /// <summary>The token that closes the dialog: the calling scope's, linked with the caller's own.</summary>
+    /// <summary>The token that closes the picker: the calling scope's, linked with the caller's own.</summary>
     public CancellationToken Token { get; }
 
-    /// <summary>Whether the token closed the dialog.</summary>
+    /// <summary>Whether the token closed the picker.</summary>
     public bool ClosedByToken { get; private set; }
 
-    /// <summary>Whether the dialog is still up.</summary>
+    /// <summary>Whether the picker is still up.</summary>
     public bool IsOpen => !_result.Task.IsCompleted;
 
     /// <summary>The task the core awaits: the chosen items, <see langword="null"/> if cancelled by the user, or cancelled by the token.</summary>
-    public Task<FileItem[]?> Task => _result.Task;
+    public Task<StorageItem[]?> Task => _result.Task;
 
-    /// <summary>The user chooses these paths. May be called from any thread, as a platform completes dialogs.</summary>
+    /// <summary>
+    /// The user chooses these paths: files for the open and save pickers, folders for the folder picker. May be
+    /// called from any thread, as a platform completes pickers.
+    /// </summary>
     public void Choose(params string[] paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        var items = new FileItem[paths.Length];
+        var items = new StorageItem[paths.Length];
         for (int i = 0; i < paths.Length; i++)
-            items[i] = new FileItem(paths[i]);
-        _result.TrySetResult(items);
+            items[i] = Kind == FilePickerKind.Folder ? FolderItem.FromPath(paths[i]) : FileItem.FromPath(paths[i]);
+        Choose(items);
+    }
+
+    /// <summary>The user chooses these items, such as <see cref="TestFile"/>s and <see cref="TestFolder"/>s.</summary>
+    public void Choose(params StorageItem[] items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        _result.TrySetResult(items.Length == 0 ? null : items);
     }
 
     /// <summary>The user cancels.</summary>
     public void Cancel() => _result.TrySetResult(null);
+}
+
+/// <summary>
+/// A file held in memory, for tests: what a picker or a drop gives without touching the disk. Its content is what was
+/// last written to it.
+/// </summary>
+public sealed class TestFile : FileItem
+{
+    private byte[] _content;
+
+    /// <summary>Creates a file with a name and, optionally, text content (as UTF-8).</summary>
+    public TestFile(string name, string text = "")
+        : this(name, System.Text.Encoding.UTF8.GetBytes(text))
+    {
+    }
+
+    /// <summary>Creates a file with a name and content.</summary>
+    public TestFile(string name, byte[] content)
+        : base(name, null)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        _content = content;
+    }
+
+    /// <summary>The content.</summary>
+    public byte[] Content => _content;
+
+    /// <summary>The content as UTF-8 text.</summary>
+    public string Text => System.Text.Encoding.UTF8.GetString(_content);
+
+    /// <summary>How many times the file was written (each completed write stream counts once).</summary>
+    public int Writes { get; private set; }
+
+    /// <summary>Whether the file may be written; a test sets it false to play a file given for reading only.</summary>
+    public bool Writable { get; set; } = true;
+
+    /// <inheritdoc/>
+    public override bool CanWrite => Writable;
+
+    /// <inheritdoc/>
+    public override Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default) =>
+        System.Threading.Tasks.Task.FromResult<Stream>(new MemoryStream(_content, writable: false));
+
+    /// <inheritdoc/>
+    public override Task<Stream> OpenWriteAsync(CancellationToken cancellationToken = default)
+    {
+        if (!Writable)
+            return System.Threading.Tasks.Task.FromException<Stream>(new UnauthorizedAccessException("The file was given for reading only."));
+        return System.Threading.Tasks.Task.FromResult<Stream>(new WriteStream(this));
+    }
+
+    /// <inheritdoc/>
+    public override string? Remember() => null;
+
+    private sealed class WriteStream(TestFile file) : MemoryStream
+    {
+        private bool _closed;
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !_closed)
+            {
+                _closed = true;
+                file._content = ToArray();
+                file.Writes++;
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+}
+
+/// <summary>A folder held in memory, for tests, with the items a test puts in it and the files the application creates.</summary>
+public sealed class TestFolder : FolderItem
+{
+    private readonly List<StorageItem> _items = [];
+
+    /// <summary>Creates a folder with a name and, optionally, items.</summary>
+    public TestFolder(string name, params StorageItem[] items)
+        : base(name, null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        _items.AddRange(items);
+    }
+
+    /// <summary>What the folder holds.</summary>
+    public IReadOnlyList<StorageItem> Items => _items;
+
+    /// <inheritdoc/>
+    public override async IAsyncEnumerable<StorageItem> GetItemsAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        foreach (StorageItem item in _items.ToArray())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await System.Threading.Tasks.Task.Yield();
+            yield return item;
+        }
+    }
+
+    /// <inheritdoc/>
+    public override Task<FileItem> CreateFileAsync(string name, CancellationToken cancellationToken = default)
+    {
+        ValidateName(name);
+        foreach (StorageItem item in _items)
+        {
+            if (item is FileItem existing && existing.Name == name)
+                return System.Threading.Tasks.Task.FromResult(existing);
+        }
+
+        var file = new TestFile(name);
+        _items.Add(file);
+        return System.Threading.Tasks.Task.FromResult<FileItem>(file);
+    }
 }
 
 /// <summary>
@@ -173,19 +297,26 @@ public sealed class TestDragData : IPlatformDragData
     /// <summary>Data from another application with text.</summary>
     public static TestDragData FromText(string text) => new TestDragData().With(DataFormat.Text, text);
 
-    /// <summary>Data from another application with files, as the system's file manager offers them.</summary>
+    /// <summary>Data from another application with files and folders at paths, as the system's file manager offers them.</summary>
     public static TestDragData FromFiles(params string[] paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        var items = new FileItem[paths.Length];
+        var items = new StorageItem[paths.Length];
         for (int i = 0; i < paths.Length; i++)
-            items[i] = new FileItem(paths[i]);
+            items[i] = StorageItem.FromPath(paths[i]);
+        return FromFiles(items);
+    }
+
+    /// <summary>Data from another application with files and folders, such as <see cref="TestFile"/>s.</summary>
+    public static TestDragData FromFiles(params StorageItem[] items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
         return new TestDragData().With(DataFormat.Files, items);
     }
 
     /// <summary>
     /// Adds a format and the value a read of it gives: a <see cref="string"/> for text and URLs, a
-    /// <see cref="FileItem"/> array for files, a <see cref="byte"/> array for a custom format.
+    /// <see cref="StorageItem"/> array for files, a <see cref="byte"/> array for a custom format.
     /// </summary>
     public TestDragData With(DataFormat format, object? value)
     {

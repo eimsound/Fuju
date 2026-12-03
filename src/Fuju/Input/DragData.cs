@@ -70,10 +70,13 @@ public sealed class DragData
     public ValueTask<string?> GetUrlAsync(CancellationToken cancellationToken = default) =>
         As<string>(ReadAsync(DataFormat.Url, cancellationToken));
 
-    /// <summary>Reads the files and folders. Only after the drop.</summary>
-    /// <returns>The files, or <see langword="null"/> if the drag has none.</returns>
-    public ValueTask<FileItem[]?> GetFilesAsync(CancellationToken cancellationToken = default) =>
-        As<FileItem[]>(ReadAsync(DataFormat.Files, cancellationToken));
+    /// <summary>
+    /// Reads the files and folders: <see cref="FileItem"/>s and <see cref="FolderItem"/>s, read and written through
+    /// the items as those a <see cref="FilePicker"/> returns. Only after the drop.
+    /// </summary>
+    /// <returns>The files and folders, or <see langword="null"/> if the drag has none.</returns>
+    public ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default) =>
+        As<StorageItem[]>(ReadAsync(DataFormat.Files, cancellationToken));
 
     /// <summary>
     /// Reads a custom format as bytes: what the source's serialiser produced. Only after the drop. For a drag within

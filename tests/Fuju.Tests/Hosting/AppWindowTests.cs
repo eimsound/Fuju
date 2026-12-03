@@ -156,20 +156,20 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
-    public void ASynchronousClickHandlerCanShowAFileDialogAndADialog()
+    public void ASynchronousClickHandlerCanShowAFilePickerAndADialog()
     {
         Task<FileItem?>? open = null;
         ContentDialogOperation? dialog = null;
         var sure = new ContentDialog { Title = "Sure?", PrimaryButtonText = "Yes", CloseButtonText = "No" };
         StackLayout files = null!, ask = null!;
         using var ui = UITest.Mount(() => Column(
-            files = Button("Open", () => open = FileDialog.Open()),
+            files = Button("Open", () => open = FilePicker.PickFile()),
             ask = Button("Ask", () => dialog = Dialog.Show(sure))), new Size(400, 400));
 
         ui.Click(files);
         Assert.IsNotNull(open);
-        Assert.HasCount(1, ui.Window.FileDialogs);
-        ui.Window.FileDialogs[0].Cancel();
+        Assert.HasCount(1, ui.Window.FilePickers);
+        ui.Window.FilePickers[0].Cancel();
         ui.RunUntilIdle();
         Assert.IsNull(ui.Await(open));
 

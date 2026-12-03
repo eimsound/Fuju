@@ -10,7 +10,7 @@ namespace Fuju.Windows.Tests.Win32;
 /// <c>IFileSaveDialog</c> objects. Choosing a file needs a person.
 /// </summary>
 [TestClass]
-public sealed unsafe class FileDialogTests
+public sealed unsafe class FilePickerTests
 {
     private static uint Options(void* dialog)
     {
@@ -52,9 +52,9 @@ public sealed unsafe class FileDialogTests
         {
             OleThread.EnsureInitialized();
             using var platform = new WindowsPlatform();
-            var request = new Win32FileDialog(platform, null, FileDialogKind.Open, true,
-                new FileDialogOptions { Title = "Pick", Filters = [new("Images", "png", ".jpg"), new("All", "*")], Folder = folder, DefaultName = "a.png" }, default);
-            void* dialog = Win32FileDialog.Create(FileDialogKind.Open);
+            var request = new Win32FileDialog(platform, null, FilePickerRequest.Create(FilePickerKind.Open, true, "Pick",
+                [new FileType("Images", "png", ".jpg"), FileType.AnyFile], FolderItem.FromPath(folder), "a.png"), default);
+            void* dialog = Win32FileDialog.Create(FilePickerKind.Open);
             try
             {
                 request.Configure(dialog);
@@ -74,9 +74,8 @@ public sealed unsafe class FileDialogTests
                 Com.Release(dialog);
             }
         });
-        Assert.AreEqual("*.png;*.jpg", Win32FileDialog.Pattern(["png", ".jpg"]));
-        Assert.AreEqual("*.*", Win32FileDialog.Pattern(["*"]));
-        Assert.AreEqual("*.*", Win32FileDialog.Pattern([]));
+        Assert.AreEqual("*.png;*.jpg", Win32FileDialog.Pattern(new FileType("Images", "png", ".jpg").Extensions));
+        Assert.AreEqual("*.*", Win32FileDialog.Pattern(FileType.AnyFile.Extensions));
     }
 
 }

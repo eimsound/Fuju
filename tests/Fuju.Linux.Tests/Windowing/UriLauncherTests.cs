@@ -76,7 +76,7 @@ public sealed class UriLauncherTests
                 portal.Answer = ChooserAnswer.Error;
                 Assert.IsFalse(Await(platform, platform.OpenUriAsync(Address, window)), "the portal refused the call");
                 Assert.HasCount(4, portal.UriCalls);
-                Assert.AreEqual(0, platform.FileDialogPortal.PendingRequests);
+                Assert.AreEqual(0, platform.FilePickerPortal!.PendingRequests);
             }
         });
     }
@@ -104,7 +104,7 @@ public sealed class UriLauncherTests
             Assert.IsTrue(platform.CanOpenUris);
             Assert.IsTrue(Await(platform, platform.OpenUriAsync(Address, null)));
             CollectionAssert.AreEqual(new[] { "1", Address.AbsoluteUri }, File.ReadAllLines(output), "one argument, the URI as it is");
-            Assert.IsTrue(platform.FileDialogPortal.LacksOpenUri, "the portal answered OpenURI with UnknownMethod");
+            Assert.IsTrue(platform.FilePickerPortal!.LacksOpenUri, "the portal answered OpenURI with UnknownMethod");
             Assert.IsEmpty(portal.UriCalls);
 
             // The portal is not asked again; xdg-open's failure (no program for the URI) is the answer.

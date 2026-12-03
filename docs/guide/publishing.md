@@ -262,7 +262,7 @@ more than two. Your own `Func<T>` or
 `Dictionary` keyed by an enum and `List<TEnum>.Contains`.
 
 **The first `Task`.** The first asynchronous handler, `await` or `Task` brings in .NET's task machinery and thread
-pool: about 250 KB. Every later async handler, image load or file dialog shares it. Nothing in Fuju or .NET removes
+pool: about 250 KB. Every later async handler, image load or file picker shares it. Nothing in Fuju or .NET removes
 it, so it is the price of the first `await`.
 
 **`HttpClient`.** Fetching anything over HTTP, including `ImageSource.FromUri`, links .NET's `HttpClient`: about

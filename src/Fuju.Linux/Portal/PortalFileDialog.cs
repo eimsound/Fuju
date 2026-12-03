@@ -24,26 +24,26 @@ namespace Fuju.Linux.Portal;
 internal sealed class PortalFileDialog : PortalRequest
 {
     private readonly LinuxPlatform _platform;
-    private readonly FileDialogKind _kind;
+    private readonly FilePickerKind _kind;
     private readonly bool _multiple;
     private readonly string _title;
-    private readonly FileFilter[] _filters;
+    private readonly FileType[] _types;
     private readonly string? _folder;
     private readonly string? _name;
     private readonly CancellationToken _token;
-    private readonly TaskCompletionSource<FileItem[]?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<StorageItem[]?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenRegistration _registration;
 
-    public PortalFileDialog(DesktopPortal portal, LinuxPlatform platform, FileDialogKind kind, bool multiple, FileDialogOptions options, CancellationToken token)
+    public PortalFileDialog(DesktopPortal portal, LinuxPlatform platform, FilePickerRequest request, CancellationToken token)
         : base(portal)
     {
         _platform = platform;
-        _kind = kind;
-        _multiple = multiple && kind != FileDialogKind.Save;
-        _title = options.Title ?? "";
-        _filters = kind == FileDialogKind.Folder ? [] : (FileFilter[])options.Filters.Clone();
-        _folder = options.Folder;
-        _name = kind == FileDialogKind.Save ? options.DefaultName : null;
+        _kind = request.Kind;
+        _multiple = request.AllowsMultiple;
+        _title = request.Title ?? "";
+        _types = request.Types;
+        _folder = request.StartFolderPath;
+        _name = request.SuggestedName;
         _token = token;
         _registration = token.Register(static state =>
         {
@@ -52,13 +52,13 @@ internal sealed class PortalFileDialog : PortalRequest
         }, this);
     }
 
-    public Task<FileItem[]?> Task => _result.Task;
+    public Task<StorageItem[]?> Task => _result.Task;
 
     protected override void Call(DBusConnection bus, string parentWindow, string token, Action<DBusMessage> reply)
     {
         WriteCall(bus.Body(), parentWindow, token);
         bus.Call(DesktopPortal.PortalName, DesktopPortal.PortalPath, DesktopPortal.FileChooserInterface,
-            _kind == FileDialogKind.Save ? "SaveFile" : "OpenFile", "ssa{sv}", reply);
+            _kind == FilePickerKind.Save ? "SaveFile" : "OpenFile", "ssa{sv}", reply);
     }
 
     /// <summary>The body of <c>OpenFile</c> or <c>SaveFile</c>: <c>parent_window</c>, <c>title</c> and the options.</summary>
@@ -71,25 +71,25 @@ internal sealed class PortalFileDialog : PortalRequest
         body.String(token);
         Entry(body, "modal", "b");
         body.Boolean(true);
-        if (_kind != FileDialogKind.Save)
+        if (_kind != FilePickerKind.Save)
         {
             Entry(body, "multiple", "b");
             body.Boolean(_multiple);
         }
-        if (_kind == FileDialogKind.Folder)
+        if (_kind == FilePickerKind.Folder)
         {
             Entry(body, "directory", "b");
             body.Boolean(true);
         }
-        if (_filters.Length > 0)
+        if (_types.Length > 0)
         {
             Entry(body, "filters", "a(sa(us))");
             var filters = body.BeginArray(8);
-            foreach (FileFilter filter in _filters)
-                Filter(body, filter);
+            foreach (FileType type in _types)
+                Filter(body, type);
             body.EndArray(filters);
             Entry(body, "current_filter", "(sa(us))");
-            Filter(body, _filters[0]);
+            Filter(body, _types[0]);
         }
         if (_name is { Length: > 0 } name)
         {
@@ -111,40 +111,34 @@ internal sealed class PortalFileDialog : PortalRequest
         body.Variant(signature);
     }
 
-    /// <summary>A filter, <c>(sa(us))</c>: its name and a glob pattern (kind 0) per extension.</summary>
-    private static void Filter(DBusWriter body, FileFilter filter)
+    /// <summary>
+    /// A filter, <c>(sa(us))</c>: its name, a glob pattern (kind 0) per extension and a media type (kind 1) per media
+    /// type; <c>*</c> for a type that allows every file.
+    /// </summary>
+    private static void Filter(DBusWriter body, FileType type)
     {
-        string[] extensions = filter.Extensions ?? [];
         body.BeginStruct();
-        body.String(filter.Name is { Length: > 0 } name ? name : Patterns(extensions));
+        body.String(type.Name);
         var patterns = body.BeginArray(8);
-        if (extensions.Length == 0)
+        if (type.IsAnyFile)
         {
             body.BeginStruct();
             body.UInt32(0);
             body.String("*");
         }
-        foreach (string extension in extensions)
+        foreach (string extension in type.Extensions)
         {
             body.BeginStruct();
             body.UInt32(0);
             body.String(Pattern(extension));
         }
-        body.EndArray(patterns);
-    }
-
-    private static string Patterns(string[] extensions)
-    {
-        if (extensions.Length == 0)
-            return "*";
-        StringBuilder text = new();
-        foreach (string extension in extensions)
+        foreach (string mediaType in type.MediaTypes)
         {
-            if (text.Length > 0)
-                text.Append(", ");
-            text.Append(extension.TrimStart('.') is { Length: > 0 } e && e != "*" ? "*." + e : "*");
+            body.BeginStruct();
+            body.UInt32(1);
+            body.String(mediaType);
         }
-        return text.ToString();
+        body.EndArray(patterns);
     }
 
     /// <summary>
@@ -174,7 +168,7 @@ internal sealed class PortalFileDialog : PortalRequest
     /// <summary>The <c>Response</c>: the <c>uris</c> of response 0 as paths.</summary>
     protected override void Answered(uint response, ref DBusReader reader)
     {
-        List<FileItem>? items = null;
+        List<StorageItem>? items = null;
         int end = reader.BeginArray(8);
         while (reader.Position < end)
         {
@@ -190,7 +184,7 @@ internal sealed class PortalFileDialog : PortalRequest
             while (reader.Position < uris)
             {
                 if (PathOfUri(reader.String()) is { } path)
-                    (items ??= []).Add(new FileItem(path));
+                    (items ??= []).Add(_kind == FilePickerKind.Folder ? FolderItem.FromPath(path) : FileItem.FromPath(path));
             }
         }
         _result.TrySetResult(response == 0 && items is { Count: > 0 } ? [.. items] : null);

@@ -98,20 +98,21 @@ internal sealed class DesktopPortal : IDisposable
     }
 
     /// <summary>
-    /// Throws <see cref="NotSupportedException"/> unless the portal has a FileChooser able to show a dialog that
-    /// chooses folders (<paramref name="folders"/>; version 3) or files. Asks the portal the first time.
+    /// Whether the portal has a FileChooser able to show a dialog that chooses folders (<paramref name="folders"/>;
+    /// version 3) or files. Asks the portal the first time, waiting at most <see cref="ProbeTimeout"/> milliseconds; a
+    /// portal that has not answered in time counts as having one, and is asked again next time.
     /// </summary>
-    public void RequireFileChooser(bool folders)
+    public bool HasFileChooser(bool folders)
     {
-        if (!_probed)
-            Probe();
+        if (!_probed && !Probe())
+            return false;
         if (_unavailable is not null)
-            throw new NotSupportedException("File dialogs need the XDG desktop portal's FileChooser: " + _unavailable);
-        if (folders && _version is > 0 and < 3)
-            throw new NotSupportedException("The XDG desktop portal's FileChooser is version " + _version.ToString(System.Globalization.CultureInfo.InvariantCulture) + "; choosing folders needs version 3.");
+            return false;
+        return !folders || _version is 0 or >= 3;
     }
 
-    private void Probe()
+    /// <summary>Asks the portal for the FileChooser's version; false when the bus failed.</summary>
+    private bool Probe()
     {
         DBusWriter body = _bus.Body();
         body.String(FileChooserInterface);
@@ -121,20 +122,21 @@ internal sealed class DesktopPortal : IDisposable
         {
             reply = _bus.CallAndWait(PortalName, PortalPath, "org.freedesktop.DBus.Properties", "Get", "ss", ProbeTimeout);
         }
-        catch (IOException e)
+        catch (IOException)
         {
-            throw new NotSupportedException("File dialogs need the XDG desktop portal, but the session bus failed: " + e.Message, e);
+            return false;
         }
         if (reply is null)
-            return; // Not settled: the next dialog asks again.
+            return true; // Not settled: the next picker asks again.
         _probed = true;
         if (reply.Type == DBusMessageType.Error)
         {
             _unavailable = reply.ErrorText();
-            return;
+            return true;
         }
         DBusReader reader = reply.Reader();
         _version = reply.Signature == "v" && reader.Signature() == "u" ? reader.UInt32() : 1;
+        return true;
     }
 
     /// <summary>

@@ -30,7 +30,7 @@ public enum DataFormatKind : byte
     /// <summary>A URL, read as a <see cref="string"/>.</summary>
     Url,
 
-    /// <summary>Files and folders, read as <see cref="FileItem"/>s.</summary>
+    /// <summary>Files and folders, read as <see cref="StorageItem"/>s (<see cref="FileItem"/> and <see cref="FolderItem"/>).</summary>
     Files,
 
     /// <summary>A format the application defines, named by <see cref="DataFormat.Name"/>.</summary>
@@ -132,7 +132,7 @@ public interface IPlatformDragData : IDisposable
     /// <param name="format">One of <see cref="Formats"/>.</param>
     /// <param name="cancellationToken">Cancels a read that has not completed.</param>
     /// <returns>
-    /// A <see cref="string"/> for text and URLs, a <see cref="FileItem"/> array for files, a <see cref="byte"/> array
+    /// A <see cref="string"/> for text and URLs, a <see cref="StorageItem"/> array for files and folders, a <see cref="byte"/> array
     /// for a custom format; <see langword="null"/> if the format is not there or could not be read.
     /// </returns>
     ValueTask<object?> ReadAsync(DataFormat format, CancellationToken cancellationToken);

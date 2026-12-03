@@ -1,115 +1,178 @@
 # Desktop integration
 
-This page covers what an application does with the rest of the desktop: the system's file dialogs, drag and drop
+This page covers what an application does with the rest of the desktop: the system's file pickers, drag and drop
 into and out of the application, the clipboard, opening links in the system's programs, settings, the system menu bar,
 tray icons and system notifications. The first three are
 asynchronous, so read [Asynchronous work](async.md) first; [Windows, popups and materials](windows.md) explains the windows and popups
 mentioned here.
 
-## File dialogs
+## File pickers
 
-`FileDialog` shows the system's own dialogs: `Open` (one file), `OpenMany`, `Save`, `ChooseFolder` and
-`ChooseFolders`. Each returns a task; `await` it in an asynchronous handler. There is no synchronous form.
+`FilePicker` shows the system's own pickers: `PickFile`, `PickFiles`, `PickFolder` and `Save`. Each returns a task;
+`await` it in an asynchronous handler. There is no synchronous form.
 
-<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#open -->
+What a picker returns is a `FileItem` or a `FolderItem`, and the application reads and writes through it, not through
+a path: `OpenReadAsync` and `OpenWriteAsync` give streams, and `ReadAllTextAsync`, `ReadAllBytesAsync`,
+`WriteAllTextAsync` and `WriteAllBytesAsync` do the whole file at once. This works on every system, including those
+that give no path (Android, the web). `Name` is what the user sees; `LocalPath` is the path where the system gives one
+(always on macOS, Windows and Linux), for code that must hand a path to something else.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FilePickers.cs#open -->
 ```csharp
 public sealed partial class Opener : Component
 {
     [State] public partial string Opened { get; set; } = "Nothing open";
+    [State] public partial string Content { get; set; } = "";
 
     protected override Node Build() =>
         Column(
             Text(() => Opened).TestId("opened"),
+            Text(() => Content).TestId("content"),
             Button("Open…", async () =>
             {
-                FileItem? file = await FileDialog.Open(new() { Filters = [new("Text", "txt", "md")] });
-                if (file is not null)
-                    Opened = file.Name;
+                FileItem? file = await FilePicker.PickFile(new() { Types = [new("Text", "txt", "md")] });
+                if (file is null)
+                    return;
+                Opened = file.Name;
+                Content = await file.ReadAllTextAsync();
             })
         ).Gap(8);
 }
 ```
 <!-- endsnippet -->
 
-When the user cancels, the result is `null` (or an empty array for `OpenMany` and `ChooseFolders`). A chosen file or
-folder is a `FileItem`: its `Name`, and its full `Path`. `Path` is never `null` on the desktop systems; it is
-nullable because a system without a file system the application can reach (a browser) would give a name and a
-handle instead.
+When the user cancels, the result is `null` (or an empty array for `PickFiles`).
 
-`Save` asks where to save; it writes nothing. `ChooseFolder` ignores filters.
+`Save` takes the content with the call, as text or as a callback that writes into a stream, because the systems
+differ in their order: macOS, Windows, Linux and Android ask where and then write; iOS writes the file and then asks
+where to export it. When the chosen file exists, the system asks before it is replaced. `Save` returns the saved file,
+which the application can write again without a picker when `CanWrite` is true:
 
-<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#save -->
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FilePickers.cs#save -->
 ```csharp
-Button("Save as…", async () =>
+public sealed partial class Editor : Component
 {
-    FileItem? file = await FileDialog.Save(new() { DefaultName = "notes.txt", Filters = [new("Text", "txt")] });
-    if (file?.Path is { } path)
-        Target = path; // The application writes the file; the dialog wrote nothing.
-}),
+    [State] public partial string Body { get; set; } = "";
+    public FileItem? Document { get; private set; }
+
+    protected override Node Build() =>
+        Column(
+            TextArea(() => Body, v => Body = v),
+            Button("Save", async () =>
+            {
+                if (Document is { CanWrite: true } document)
+                    await document.WriteAllTextAsync(Body); // Saved before: write it again, without a picker.
+                else
+                    Document = await FilePicker.Save(new() { SuggestedName = "notes.txt", Types = [FileType.Text] }, Body);
+            })
+        );
+}
 ```
 <!-- endsnippet -->
 
-<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#folder -->
+A folder from `PickFolder` lists what it holds (`GetItemsAsync`) and creates files in it (`CreateFileAsync`):
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FilePickers.cs#folder -->
 ```csharp
-Button("Choose folder…", async () =>
+Button("Export to folder…", async () =>
 {
-    FileItem? folder = await FileDialog.ChooseFolder(new() { Title = "Export to" });
-    Target = folder?.Path;
-})
+    FolderItem? folder = await FilePicker.PickFolder(new() { Title = "Export to" });
+    if (folder is null)
+        return;
+    FileItem report = await folder.CreateFileAsync("report.csv");
+    await report.WriteAllTextAsync("month,total\n");
+    Exported = folder.Name;
+});
 ```
 <!-- endsnippet -->
 
-`FileDialogOptions` has `Title`, `Filters` (`new FileFilter(name, extensions...)`, extensions without the dot,
-`*` for every file), `Folder` (where the dialog starts; the system's choice by default), `DefaultName`,
-`ConfirmOverwrite` (on by default) and `Owner`.
+The options are `FilePickerOptions`, `FolderPickerOptions` and `SaveFileOptions`: `Title`, `Types` (the kinds of file
+offered, the first one selected), `StartIn` (a folder or file from an earlier pick to start in; the system's choice
+by default), `SuggestedName` for `Save`, and `Owner`. A `FileType` is a name and extensions
+(`new FileType("Text", "txt", "md")`), with media types (`MediaTypes = ["image/*"]`) where a whole family is meant;
+`FileType.Images`, `Audio`, `Video`, `Text`, `Pdf` and `AnyFile` are predefined.
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Dialog | The common item dialogs (`IFileOpenDialog`, `IFileSaveDialog`), which disable the owner window. | `NSOpenPanel` and `NSSavePanel`, shown as sheets on the owner window. | The desktop portal's file chooser (`org.freedesktop.portal.FileChooser`), asked to be modal over the owner window; the dialog is drawn by the portal's back end, which the desktop provides. Without a session bus the call throws `NotSupportedException`. Tested against a stand-in portal and once against the real portal with its GTK back end, only in a container with a headless display and software rendering; nothing on Linux has run on a real GPU or on a real GNOME or KDE session. |
-| Filters | A list the user picks one from; the first is selected. | No list: the open panel shows every file any filter allows; the save panel uses the first filter's first extension. | A list the user picks one from; the first is selected. Extensions match in either case. |
-| `ConfirmOverwrite = false` | Applied. | Ignored: the save panel always asks. | Ignored: the portal has no such option, and its back end decides whether to ask. |
+| Picker | The common item dialogs (`IFileOpenDialog`, `IFileSaveDialog`), which disable the owner window. | `NSOpenPanel` and `NSSavePanel`, shown as sheets on the owner window. | The desktop portal's file chooser (`org.freedesktop.portal.FileChooser`), asked to be modal over the owner window; the dialog is drawn by the portal's back end, which the desktop provides. Tested against a stand-in portal and once against the real portal with its GTK back end, only in a container with a headless display and software rendering; nothing on Linux has run on a real GPU or on a real GNOME or KDE session. |
+| File types | A list the user picks one from; the first is selected. Matched by extension; a type with only media types shows every file. | No list: the open panel shows every file any type allows; the save panel uses the first type's first extension. | A list the user picks one from; the first is selected. Extensions match in either case; media types are passed to the portal. |
+| Without the picker | Always has it. | Always has it. | Without a session bus or the portal's file chooser (`FilePicker.IsSupported` is false), the calls show nothing and return as cancelled. |
 
-While a dialog is up, the application's frames, posted work and timers keep running.
+While a picker is up, the application's frames, posted work and timers keep running.
 
-A sandboxed macOS application can use a chosen file for as long as it runs. Keeping access across runs needs a
-security-scoped bookmark, which Fuju does not create; `FileItem.PlatformHandle` is `null` on every system today.
+### Keeping files across runs
 
-### Which window owns a dialog
+`Remember()` gives a token, a string the application stores as it stores any text (a setting, a list of recent
+files), and `StorageItem.RestoreAsync(token)` gives the item back in a later run, or `null` when it has gone or access
+to it has been lost:
 
-A dialog needs a window to belong to. Fuju takes it from the code that asks: a dialog asked for from a component's
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FilePickers.cs#recent -->
+```csharp
+public sealed partial class RecentDocument : Component
+{
+    private static readonly Setting<string> Last = AppSettings.String("lastDocument");
+
+    [State] public partial string Opened { get; set; } = "Nothing open";
+
+    protected override Node Build() =>
+        Column(
+            Text(() => Opened).TestId("recent"),
+            Button("Open…", async () =>
+            {
+                if (await FilePicker.PickFile() is { } file)
+                {
+                    Last.Value = file.Remember() ?? "";
+                    Opened = file.Name;
+                }
+            }),
+            Button("Reopen last", async () =>
+            {
+                if (Last.Value.Length > 0 && await StorageItem.RestoreAsync(Last.Value) is FileItem file)
+                    Opened = file.Name;
+            })
+        );
+}
+```
+<!-- endsnippet -->
+
+On macOS, Windows and Linux the token names the path. A sandboxed macOS application keeps access to a chosen file only
+while it runs, so its token restores a file it may no longer open.
+
+### Which window owns a picker
+
+A picker needs a window to belong to. Fuju takes it from the code that asks: a picker asked for from a component's
 code belongs to that component's window, and to its scope.
 
-- When the component goes away or its window closes while the dialog is up, the dialog closes, the task is
+- When the component goes away or its window closes while the picker is up, the picker closes, the task is
   cancelled, and nothing after the `await` runs, as for any asynchronous work of a scope that has gone. A
-  `CancellationToken` passed to the call closes the dialog too.
-- A dialog asked for from a secondary window belongs to that window; one asked for from a popup belongs to the
+  `CancellationToken` passed to the call closes the picker too.
+- A picker asked for from a secondary window belongs to that window; one asked for from a popup belongs to the
   window that opened the popup.
-- Code outside every window's code (where `AppWindow.Current` throws) sets `FileDialogOptions.Owner` to an
-  `AppWindow`. Without an owner, the call throws `InvalidOperationException` (from the call itself, not through the
-  task).
+- Code outside every window's code (where `AppWindow.Current` throws) sets the options' `Owner` to an `AppWindow`.
+  Without an owner, the call throws `InvalidOperationException` (from the call itself, not through the task).
 
-Every handler runs in the scope of the code that built its node, so a synchronous click handler opens a dialog as
+Every handler runs in the scope of the code that built its node, so a synchronous click handler opens a picker as
 an asynchronous one does:
 
-<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#sync-handler -->
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FilePickers.cs#sync-handler -->
 ```csharp
 Button("Open…", () =>
 {
-    Pending = FileDialog.Open(); // A synchronous handler runs in the button's scope too.
+    Pending = FilePicker.PickFile(); // A synchronous handler runs in the button's scope too.
 });
 ```
 <!-- endsnippet -->
 
 An asynchronous handler, as in the first example, or a command ([Asynchronous work](async.md)) also disables the
-button while the dialog is up.
+button while the picker is up.
 
-### Dialogs opened from menus and popups
+### Pickers opened from menus and popups
 
 The usual "Open…" item of a menu works as it reads. A menu item's action runs in the scope of the component that
-attached the menu, not in the menu's, so the dialog belongs to the window, outlives the menu (which closes when the
+attached the menu, not in the menu's, so the picker belongs to the window, outlives the menu (which closes when the
 item is clicked), and the code after the `await` resumes in that component:
 
-<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#menu -->
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FilePickers.cs#menu -->
 ```csharp
 public sealed partial class FileMenu : Component
 {
@@ -124,7 +187,7 @@ public sealed partial class FileMenu : Component
 
     private async Task OpenAsync()
     {
-        FileItem? file = await FileDialog.Open();
+        FileItem? file = await FilePicker.PickFile();
         if (file is not null)
             Opened = file.Name;
     }
@@ -132,11 +195,11 @@ public sealed partial class FileMenu : Component
 ```
 <!-- endsnippet -->
 
-Code inside any other popup that goes away by itself (a light-dismissed popup, which the dialog taking the focus
-dismisses) is different. The dialog stays up and belongs to the window, but the code that awaits it was part of the
+Code inside any other popup that goes away by itself (a light-dismissed popup, which the picker taking the focus
+dismisses) is different. The picker stays up and belongs to the window, but the code that awaits it was part of the
 popup's content, which has gone, so it does not resume:
 
-<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FileDialogs.cs#popup-pitfall -->
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/FilePickers.cs#popup-pitfall -->
 ```csharp
 public sealed partial class RecentFiles : Component
 {
@@ -150,7 +213,7 @@ public sealed partial class RecentFiles : Component
             ShowPopup(() => Open, () =>
                 Button("Browse…", async () =>
                 {
-                    FileItem? file = await FileDialog.Open();
+                    FileItem? file = await FilePicker.PickFile();
                     Opened = file?.Name ?? "Cancelled"; // Never runs once the popup has gone.
                 }),
                 new PopupOptions { Dismissed = () => Open = false })
@@ -160,18 +223,19 @@ public sealed partial class RecentFiles : Component
 <!-- endsnippet -->
 
 Put such a command in a menu, or start it from a method of the component outside the popup (as `OpenAsync` above),
-so that the code that receives the result outlives the popup. A dialog asked for from a popup that is not
+so that the code that receives the result outlives the popup. A picker asked for from a popup that is not
 light-dismissed closes with that popup, as for any other component.
 
-### What dialogs cost
+### What pickers cost
 
-The dialogs are asynchronous only. In an application that has no other asynchronous code, the first `await` brings
-in the base library's thread pool and task machinery. An application that never opens a dialog carries none of this.
+The pickers are asynchronous only. In an application that has no other asynchronous code, the first `await` brings
+in the base library's thread pool and task machinery. An application that never opens a picker carries none of this.
 
 ## Drag and drop
 
 Nodes become drop targets and drag sources with modifiers. The data a drag carries is in one or more formats:
-`DataFormat.Text`, `DataFormat.Url`, `DataFormat.Files`, or a format the application defines,
+`DataFormat.Text`, `DataFormat.Url`, `DataFormat.Files` (read as the same `FileItem`s and `FolderItem`s a picker
+gives), or a format the application defines,
 `DataFormat.Custom("com.example.card")`. A drop's effect (`DragEffects`) says what it did: `Copy`, `Move` (the
 source removes the original), or `Link`.
 
@@ -195,7 +259,7 @@ public sealed partial class Attachments : Component
             .DragOver(s => s.Background(FluentColors.SubtleFillColorSecondary))
             .OnDrop(async e =>
             {
-                FileItem[]? files = await e.Data.GetFilesAsync();
+                StorageItem[]? files = await e.Data.GetFilesAsync();
                 Names = string.Join(", ", files?.Select(f => f.Name) ?? []);
             });
 }
@@ -348,8 +412,10 @@ handle and its card, say); the innermost node pressed takes the press.
 
 `Fuju.Testing` plays the system's part: `UITest.DropFiles(target, paths...)`, `DropText(target, text)` and
 `Drop(target, data)` drop data from another application, and `DragAndDrop(source, target)` drags a drag source onto
-a node as a user would. `AnswerFileDialog(paths...)` and `CancelFileDialog()` answer the dialog that is up, and
-`OpenFileDialog` shows what the application asked for. See [Testing](testing.md).
+a node as a user would; `DropFiles` also takes `TestFile`s and `TestFolder`s, items held in memory.
+`AnswerFilePicker(paths...)` or `AnswerFilePicker(items...)` and `CancelFilePicker()` answer the picker that is up,
+and `OpenFilePicker` shows what the application asked for. A `TestFile` keeps what the application writes to it
+(`Text`, `Content`). See [Testing](testing.md).
 
 ## The clipboard
 
@@ -585,7 +651,7 @@ public sealed class MenuNotesApp : App
 - Set the bar in `OnStarted`, or from any component's code while the application runs; outside both it throws.
   Setting it again replaces the application's menus, and `SystemMenuBar.Set()` with no items removes them.
 - An item's action runs on the UI thread in the scope of the code that set the bar, as a drawn menu's action runs in
-  the scope of the code that attached it. Set in `OnStarted`, that is the main window's scope, so a file dialog an
+  the scope of the code that attached it. Set in `OnStarted`, that is the main window's scope, so a file picker an
   action opens belongs to the main window.
 - Whether an item is enabled, checked or selected is read again each time a menu opens and each time the system looks
   up a key equivalent; a `MenuBarItem` with `isEnabled` disables its whole menu.

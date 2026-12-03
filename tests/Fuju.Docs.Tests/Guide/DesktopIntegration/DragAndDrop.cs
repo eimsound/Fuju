@@ -18,7 +18,7 @@ public sealed partial class Attachments : Component
             .DragOver(s => s.Background(FluentColors.SubtleFillColorSecondary))
             .OnDrop(async e =>
             {
-                FileItem[]? files = await e.Data.GetFilesAsync();
+                StorageItem[]? files = await e.Data.GetFilesAsync();
                 Names = string.Join(", ", files?.Select(f => f.Name) ?? []);
             });
 }

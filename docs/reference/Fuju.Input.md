@@ -77,7 +77,7 @@ The data of a drag over or dropped on a drop target.
 
 **Methods**
 
-- `ValueTask<FileItem[]> GetFilesAsync(CancellationToken cancellationToken)`: Reads the files and folders. Only after the drop.
+- `ValueTask<StorageItem[]> GetFilesAsync(CancellationToken cancellationToken)`: Reads the files and folders: `Fuju.FileItem`s and `Fuju.FolderItem`s, read and written through the items as those a `Fuju.FilePicker` returns. Only after the drop.
 - `ValueTask<byte[]> GetBytesAsync(DataFormat format, CancellationToken cancellationToken)`: Reads a custom format as bytes: what the source's serialiser produced. Only after the drop. For a drag within the application, prefer `DragData.GetLocal`, which does not serialise.
 - `ValueTask<string> GetTextAsync(CancellationToken cancellationToken)`: Reads the text. Only after the drop.
 - `ValueTask<string> GetUrlAsync(CancellationToken cancellationToken)`: Reads the URL. Only after the drop.

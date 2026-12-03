@@ -128,8 +128,8 @@ public sealed class WaylandDragDropTests
         s.Pump(() => drop.ReadsDone is { IsCompleted: true }, "the reads did not complete: " + string.Join(",", drop.Calls) + "; peer: " + s.Peer.Output());
         Assert.IsTrue(drop.ReadsDone!.IsCompletedSuccessfully, drop.ReadsDone.Exception?.ToString());
         Assert.AreEqual("hello wörld", drop.Reads[DataFormat.Text]);
-        FileItem[] files = (FileItem[])drop.Reads[DataFormat.Files]!;
-        CollectionAssert.AreEqual(new[] { "/tmp/a b.txt", "/tmp/cé.txt" }, Array.ConvertAll(files, f => f.Path));
+        StorageItem[] files = (StorageItem[])drop.Reads[DataFormat.Files]!;
+        CollectionAssert.AreEqual(new[] { "/tmp/a b.txt", "/tmp/cé.txt" }, Array.ConvertAll(files, f => f.LocalPath));
         CollectionAssert.AreEqual("CARD-1"u8.ToArray(), (byte[])drop.Reads[card]!);
         Assert.AreEqual("action 1", s.Peer.WaitFor(s.Platform, "action "), "the compositor chose our copy");
         s.Peer.WaitFor(s.Platform, "finished");

@@ -21,7 +21,7 @@ public sealed class DropTargetTests
     {
         var items = new FileItem[paths.Length];
         for (int i = 0; i < paths.Length; i++)
-            items[i] = new FileItem(paths[i]);
+            items[i] = FileItem.FromPath(paths[i]);
         return new TestDragData().With(DataFormat.Files, items);
     }
 
@@ -223,7 +223,7 @@ public sealed class DropTargetTests
     [TestMethod]
     public void AnAsyncDropHandlerReadsDataThatArrivesLaterAndTheDataIsReleasedWhenItEnds()
     {
-        FileItem[]? files = null;
+        StorageItem[]? files = null;
         int after = 0;
         using var ui = Harness.Open(() => Box(100, 100).DropTarget(DragEffects.Copy, DataFormat.Files).OnDrop(async e =>
         {

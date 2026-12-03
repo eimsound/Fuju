@@ -55,6 +55,10 @@ public sealed partial class UITest
     /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
     public DragEffects DropFiles(Node target, params string[] paths) => Drop(target, TestDragData.FromFiles(paths));
 
+    /// <summary>Drops files and folders from another application onto a node, such as <see cref="TestFile"/>s, then runs until idle.</summary>
+    /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
+    public DragEffects DropFiles(Node target, params StorageItem[] items) => Drop(target, TestDragData.FromFiles(items));
+
     /// <summary>Drops text from another application onto a node, then runs until idle.</summary>
     /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
     public DragEffects DropText(Node target, string text) => Drop(target, TestDragData.FromText(text));
@@ -81,18 +85,18 @@ public sealed partial class UITest
         return effect;
     }
 
-    /// <summary>The oldest file dialog that is up in any window of the platform, or <see langword="null"/>.</summary>
-    public TestFileDialog? OpenFileDialog
+    /// <summary>The oldest file picker that is up in any window of the platform, or <see langword="null"/>.</summary>
+    public TestFilePicker? OpenFilePicker
     {
         get
         {
             RunUntilIdle();
             foreach (TestWindow window in Platform.Windows)
             {
-                foreach (TestFileDialog dialog in window.FileDialogs)
+                foreach (TestFilePicker picker in window.FilePickers)
                 {
-                    if (dialog.IsOpen)
-                        return dialog;
+                    if (picker.IsOpen)
+                        return picker;
                 }
             }
 
@@ -100,25 +104,42 @@ public sealed partial class UITest
         }
     }
 
-    /// <summary>Answers the file dialog that is up (the oldest, if several) as the user would, by choosing these paths, then runs until idle.</summary>
-    /// <returns>The dialog, for checking what the application asked for.</returns>
-    /// <exception cref="UITestException">No file dialog is up.</exception>
-    public TestFileDialog AnswerFileDialog(params string[] paths)
+    /// <summary>
+    /// Answers the file picker that is up (the oldest, if several) as the user would, by choosing these paths, then runs
+    /// until idle. A save picker's file is written before this returns.
+    /// </summary>
+    /// <returns>The picker, for checking what the application asked for.</returns>
+    /// <exception cref="UITestException">No file picker is up.</exception>
+    public TestFilePicker AnswerFilePicker(params string[] paths)
     {
-        TestFileDialog dialog = OpenFileDialog ?? throw new UITestException("No file dialog is up.");
-        dialog.Choose(paths);
+        TestFilePicker picker = OpenFilePicker ?? throw new UITestException("No file picker is up.");
+        picker.Choose(paths);
         RunUntilIdle();
-        return dialog;
+        return picker;
     }
 
-    /// <summary>Cancels the file dialog that is up (the oldest, if several) as the user would, then runs until idle.</summary>
-    /// <returns>The dialog, for checking what the application asked for.</returns>
-    /// <exception cref="UITestException">No file dialog is up.</exception>
-    public TestFileDialog CancelFileDialog()
+    /// <summary>
+    /// Answers the file picker that is up (the oldest, if several) by choosing these items, such as
+    /// <see cref="TestFile"/>s and <see cref="TestFolder"/>s, then runs until idle.
+    /// </summary>
+    /// <returns>The picker, for checking what the application asked for.</returns>
+    /// <exception cref="UITestException">No file picker is up.</exception>
+    public TestFilePicker AnswerFilePicker(params StorageItem[] items)
     {
-        TestFileDialog dialog = OpenFileDialog ?? throw new UITestException("No file dialog is up.");
-        dialog.Cancel();
+        TestFilePicker picker = OpenFilePicker ?? throw new UITestException("No file picker is up.");
+        picker.Choose(items);
         RunUntilIdle();
-        return dialog;
+        return picker;
+    }
+
+    /// <summary>Cancels the file picker that is up (the oldest, if several) as the user would, then runs until idle.</summary>
+    /// <returns>The picker, for checking what the application asked for.</returns>
+    /// <exception cref="UITestException">No file picker is up.</exception>
+    public TestFilePicker CancelFilePicker()
+    {
+        TestFilePicker picker = OpenFilePicker ?? throw new UITestException("No file picker is up.");
+        picker.Cancel();
+        RunUntilIdle();
+        return picker;
     }
 }

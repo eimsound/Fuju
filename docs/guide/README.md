@@ -32,7 +32,7 @@ example; a test fails when a page and its source differ.
     system materials of each system.
 11. [Asynchronous work](async.md): async handlers, background work, commands, resources, inboxes and
     cancellation.
-12. [Desktop integration](desktop-integration.md): file dialogs, drag and drop, the clipboard, opening links.
+12. [Desktop integration](desktop-integration.md): file pickers, drag and drop, the clipboard, opening links.
 13. [Images and icons](images-and-icons.md): bitmaps, SVG, vector paths and the Fluent icon set.
 14. [Accessibility](accessibility.md): what screen readers see and how to describe your own controls.
 

@@ -35,15 +35,17 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`DynamicNode`](#dynamicnode) | Runs a block of ordinary code (`if`/`else`, `switch`) that returns a subtree, and runs it again, replacing the subtree, whenever state the block read changes. Created with `UI.Dynamic`. |
 | [`Edges`](#edges) | Four per-side amounts in physical terms, left and right: what direction-relative `Fuju.Insets` (padding, border widths) resolve to in a layout direction. |
 | [`Effect`](#effect) | A side effect that runs again whenever state it read changes. |
-| [`FileDialog`](#filedialog) | The system's file dialogs: open one or several files, save a file, choose a folder. |
-| [`FileDialogOptions`](#filedialogoptions) | What a file dialog shows. Every property is optional. |
-| [`FileFilter`](#filefilter) | A kind of file a file dialog offers, by name and extensions. |
-| [`FileItem`](#fileitem) | A file or folder that the user chose in a file dialog or dropped on the application. |
+| [`FileItem`](#fileitem) | A file the user gave the application; see `Fuju.StorageItem`. |
+| [`FilePicker`](#filepicker) | The system's file pickers: open one or several files, save a file, choose a folder. |
+| [`FilePickerOptions`](#filepickeroptions) | What the open picker shows. Every property is optional. |
+| [`FileType`](#filetype) | A kind of file a picker offers: a name the user sees, file extensions, and optionally media types for the systems that filter by type. The common kinds are predefined. |
 | [`FillRule`](#fillrule) | How the inside of a path that crosses itself, or has contours inside one another, is decided. |
 | [`FluentIconCatalog`](#fluenticoncatalog) | Every icon of `Fuju.FluentIcons` by name, for an application that lists icons or looks them up at run time: an icon picker, a browser of the set, icons named in data or settings. `FluentIconCatalog.Count` icons, each with its name (`FluentIconCatalog.NameAt`, sorted by ordinal comparison), found by name (`FluentIconCatalog.IndexOf`, `FluentIconCatalog.TryGet`, `FluentIconCatalog.Get`) and drawn as a path (`FluentIconCatalog.Get`). |
 | [`FluentIcons`](#fluenticons) | Microsoft's Fluent UI System Icons, every icon of the official set, as paths for `UI.Icon`: `Icon(FluentIcons.Add20Regular)` and `Icon(FluentIcons.AddCircle20Color)`. |
 | [`FlyoutBehaviour`](#flyoutbehaviour) | What a flyout attached with `.Flyout(...)` is, for accessibility and tests: whether it is open, and how to open and close it. Kept in the target's interaction data (`Interaction.Semantics`) unless the target already has one. |
 | [`FlyoutPlacement`](#flyoutplacement) | Which side of its target a flyout opens on; start and end follow the target's layout direction. |
+| [`FolderItem`](#folderitem) | A folder the user gave the application; see `Fuju.StorageItem`. |
+| [`FolderPickerOptions`](#folderpickeroptions) | What the folder picker shows. Every property is optional. |
 | [`ForNode`](#fornode) | Maps a tracked sequence to one node per item, matched by key. Created with `UI.For`. |
 | [`ForNode<T, TKey>`](#fornodet-tkey) | A `Fuju.ForNode` over items of type `T` keyed by `TKey`. |
 | [`FrameHit`](#framehit) | What a point of a window's content is to the system, for a custom title bar. |
@@ -131,6 +133,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Resource`](#resource) | Creates `Fuju.Resource` objects. |
 | [`Resource<T>`](#resourcet) | Asynchronous derived data: the result of a load that runs again when its tracked inputs change, with tracked `Resource`, `Resource` and `Resource`. Created with `Resource.Create` or `Resource.Create`. |
 | [`RowLayout`](#rowlayout) | A container that places its children from the start edge to the end edge: left to right, or right to left in mirrored layout. Created with `UI.Row`. |
+| [`SaveFileOptions`](#savefileoptions) | What the save picker shows. Every property is optional. |
 | [`Scope`](#scope) | An ownership scope for computations: a component, a `Show` branch and a `For` item each have one. Disposing a scope disposes every computation created in it and every scope nested in it, which removes all their subscriptions. |
 | [`ScrollAlignment`](#scrollalignment) | Where scrolling puts something it brings into view. |
 | [`ScrollAxes`](#scrollaxes) | The axes a scrolling container scrolls along. |
@@ -158,6 +161,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`StackLayout`](#stacklayout) | A container that places its children on top of each other, later ones in front. Created with `UI.Stack`. |
 | [`StateAttribute`](#stateattribute) | Makes a partial property a state property: the source generator supplies its implementation, `{ get => Get(ref field); set => Set(ref field, value); }`, the same body as a hand-written one. |
 | [`StateList<T>`](#statelistt) | A list that reports changes. Every read (count, indexer, enumeration) is tracked as one dependency. |
+| [`StorageItem`](#storageitem) | A file or folder the user gave the application: chosen in a `Fuju.FilePicker`, dropped on it, or kept from an earlier run (`StorageItem.Remember`). The application reads and writes it through the item, not through a path. |
 | [`Stretch`](#stretch) | How an image fills its node's content box. The names and meanings are WinUI's `Stretch`. |
 | [`StretchDirection`](#stretchdirection) | Which way a `Fuju.ViewboxNode` may scale its child relative to its natural size. |
 | [`SystemMenuBar`](#systemmenubar) | The application's menus in the system's menu bar: on macOS, the menu bar at the top of the screen. |
@@ -878,71 +882,83 @@ A side effect that runs again whenever state it read changes.
 - `static Effect Start(Action body)`: Creates an effect in the current scope and runs it once immediately.
 
 
-## FileDialog
-
-`static class FileDialog`
-
-The system's file dialogs: open one or several files, save a file, choose a folder.
-
-**Methods**
-
-- `static Task<FileItem> ChooseFolder(FileDialogOptions options, CancellationToken cancellationToken)`: Lets the user choose a folder.
-- `static Task<FileItem> Open(FileDialogOptions options, CancellationToken cancellationToken)`: Lets the user choose one existing file.
-- `static Task<FileItem> Save(FileDialogOptions options, CancellationToken cancellationToken)`: Lets the user choose where to save a file. When the chosen file exists, the dialog asks before replacing it (see `FileDialogOptions.ConfirmOverwrite`). Nothing is written: the application writes the file.
-- `static Task<FileItem[]> ChooseFolders(FileDialogOptions options, CancellationToken cancellationToken)`: Lets the user choose one or several folders.
-- `static Task<FileItem[]> OpenMany(FileDialogOptions options, CancellationToken cancellationToken)`: Lets the user choose one or several existing files.
-
-
-## FileDialogOptions
-
-`sealed class FileDialogOptions`
-
-What a file dialog shows. Every property is optional.
-
-**Properties**
-
-- `AppWindow Owner { get; init; }`: The window that owns the dialog; by default, the window of the code that asks.
-- `FileFilter[] Filters { get; init; }`: The kinds of file offered, the first one selected. Open and save dialogs only. On Windows the user picks one from a list; on macOS the open panel shows the files any filter allows, and the save panel uses the first filter's first extension. With no filters every file is shown.
-- `bool ConfirmOverwrite { get; init; }`: Whether a save dialog asks before replacing an existing file. The default is `true`. macOS always asks: its save panel has no setting for it.
-- `string DefaultName { get; init; }`: The name a save dialog suggests; for open dialogs, the name it preselects where the system supports that.
-- `string Folder { get; init; }`: The folder the dialog starts in; the system's choice (usually the last folder used) by default.
-- `string Title { get; init; }`: The dialog's title or message; the system's own by default.
-
-
-## FileFilter
-
-`readonly struct FileFilter : IEquatable<FileFilter>`
-
-A kind of file a file dialog offers, by name and extensions.
-
-**Properties**
-
-- `string Name { get; }`: What the user sees.
-- `string[] Extensions { get; }`: Extensions without the dot; `*` for every file.
-
-**Methods**
-
-- `bool Equals(FileFilter other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
-- `override int GetHashCode()`: (Inherited documentation.)
-
-**Operators**
-
-- `static bool operator !=(FileFilter left, FileFilter right)`: Whether two filters differ.
-- `static bool operator ==(FileFilter left, FileFilter right)`: Whether two filters are the same.
-
-
 ## FileItem
 
-`sealed class FileItem`
+`abstract class FileItem : StorageItem`
 
-A file or folder that the user chose in a file dialog or dropped on the application.
+A file the user gave the application; see `Fuju.StorageItem`.
 
 **Properties**
 
-- `object PlatformHandle { get; init; }`: What the platform needs to reach the file or keep access to it beyond the path, where it needs anything: on a sandboxed macOS application a security-scoped bookmark, in a browser the file handle. `null` on every platform implemented so far.
-- `string Name { get; }`: The file or folder name: the last part of the path.
-- `string Path { get; }`: The full path; `null` where the system gives none (see the remarks).
+- `bool CanWrite { get; }`: Whether the application may write the file: false for a file the system gave for reading only (a copy on iOS, a read grant on Android, a file the web gave without a handle).
+
+**Methods**
+
+- `Task WriteAllBytesAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)`: Replaces the file's content with bytes.
+- `Task WriteAllTextAsync(string text, CancellationToken cancellationToken)`: Replaces the file's content with text, as UTF-8 without a byte order mark.
+- `Task<byte[]> ReadAllBytesAsync(CancellationToken cancellationToken)`: Reads the whole file as bytes.
+- `Task<string> ReadAllTextAsync(CancellationToken cancellationToken)`: Reads the whole file as text, detecting a byte order mark and otherwise reading UTF-8.
+- `abstract Task<Stream> OpenReadAsync(CancellationToken cancellationToken)`: Opens the file for reading.
+- `abstract Task<Stream> OpenWriteAsync(CancellationToken cancellationToken)`: Opens the file for writing, replacing its content (it is created if it does not exist). Throws `System.UnauthorizedAccessException` where `FileItem.CanWrite` is false.
+- `static FileItem FromPath(string path)`: A file at a path in the local file system, which need not exist yet.
+
+
+## FilePicker
+
+`static class FilePicker`
+
+The system's file pickers: open one or several files, save a file, choose a folder.
+
+**Properties**
+
+- `static bool CanPickFolder { get; }`: Whether the window whose code runs can show the folder picker.
+- `static bool IsSupported { get; }`: Whether the window whose code runs can show the open and save pickers. False outside every window's code, and on Linux without the desktop portal's file chooser.
+
+**Methods**
+
+- `static Task<FileItem> PickFile(FilePickerOptions options, CancellationToken cancellationToken)`: Lets the user choose one existing file.
+- `static Task<FileItem> Save(SaveFileOptions options, Func<Stream, CancellationToken, Task> write, CancellationToken cancellationToken)`: Saves a file the user places: `write` writes its content into the stream it is given. When the chosen file exists the system asks before it is replaced. If `write` throws, the task fails with its exception, and what it wrote before stays.
+- `static Task<FileItem> Save(SaveFileOptions options, string text, CancellationToken cancellationToken)`: Saves text, as UTF-8, in a file the user places; see the overload with a callback.
+- `static Task<FileItem[]> PickFiles(FilePickerOptions options, CancellationToken cancellationToken)`: Lets the user choose one or several existing files.
+- `static Task<FolderItem> PickFolder(FolderPickerOptions options, CancellationToken cancellationToken)`: Lets the user choose a folder, which the application can then list and create files in.
+
+
+## FilePickerOptions
+
+`sealed class FilePickerOptions`
+
+What the open picker shows. Every property is optional.
+
+**Properties**
+
+- `AppWindow Owner { get; init; }`: The window that owns the picker; by default, the window of the code that asks.
+- `FileType[] Types { get; init; }`: The kinds of file offered, the first one selected; every file when empty. On Windows and Linux the user picks one from a list; on macOS, iOS, Android and the web the picker shows the files any of them allows.
+- `StorageItem StartIn { get; init; }`: Where the picker starts: a folder, or a file whose folder it starts in, from an earlier pick; the system's choice (usually the last place used) by default.
+- `string Title { get; init; }`: The picker's title or message; the system's own by default. The mobile systems show none.
+
+
+## FileType
+
+`sealed class FileType`
+
+A kind of file a picker offers: a name the user sees, file extensions, and optionally media types for the systems that filter by type. The common kinds are predefined.
+
+**Properties**
+
+- `bool IsAnyFile { get; }`: Whether the kind allows every file: no extensions and no media types.
+- `static FileType AnyFile { get; }`: Every file.
+- `static FileType Audio { get; }`: Sound: MP3, AAC, M4A, WAV, FLAC, Ogg, Opus and the rest of `audio/*`.
+- `static FileType Images { get; }`: Pictures: PNG, JPEG, GIF, WebP, HEIC, TIFF, BMP and the rest of `image/*`.
+- `static FileType Pdf { get; }`: PDF documents.
+- `static FileType Text { get; }`: Plain text.
+- `static FileType Video { get; }`: Video: MP4, MOV, M4V, WebM, MKV, AVI and the rest of `video/*`.
+- `string Name { get; }`: What the user sees.
+- `string[] Extensions { get; }`: Extensions without the dot; empty for every file.
+- `string[] MediaTypes { get; init; }`: Media types (`image/png`, `image/*`) for the systems that filter by them; none by default.
+
+**Methods**
+
+- `override string ToString()`: The name.
 
 
 ## FillRule
@@ -1016,6 +1032,33 @@ Which side of its target a flyout opens on; start and end follow the target's la
 - `End`: On the target's end side, centred vertically.
 - `Start`: On the target's start side, centred vertically.
 - `Top`: Above the target, centred (WinUI's default, `FlyoutPlacementMode.Top`).
+
+
+## FolderItem
+
+`abstract class FolderItem : StorageItem`
+
+A folder the user gave the application; see `Fuju.StorageItem`.
+
+**Methods**
+
+- `abstract IAsyncEnumerable<StorageItem> GetItemsAsync(CancellationToken cancellationToken)`: The files and folders directly in the folder, in the system's order.
+- `abstract Task<FileItem> CreateFileAsync(string name, CancellationToken cancellationToken)`: The file of this name in the folder, created empty if it does not exist; write it with `FileItem.OpenWriteAsync`.
+- `protected static void ValidateName(string name)`: Throws unless `name` is a plain file name.
+- `static FolderItem FromPath(string path)`: A folder at a path in the local file system.
+
+
+## FolderPickerOptions
+
+`sealed class FolderPickerOptions`
+
+What the folder picker shows. Every property is optional.
+
+**Properties**
+
+- `AppWindow Owner { get; init; }`: The window that owns the picker; by default, the window of the code that asks.
+- `StorageItem StartIn { get; init; }`: Where the picker starts; the system's choice by default.
+- `string Title { get; init; }`: The picker's title or message; the system's own by default. The mobile systems show none.
 
 
 ## ForNode
@@ -2830,6 +2873,21 @@ A container that places its children from the start edge to the end edge: left t
 - `void Add(Node child)`: Appends a child.
 
 
+## SaveFileOptions
+
+`sealed class SaveFileOptions`
+
+What the save picker shows. Every property is optional.
+
+**Properties**
+
+- `AppWindow Owner { get; init; }`: The window that owns the picker; by default, the window of the code that asks.
+- `FileType[] Types { get; init; }`: The kinds of file the user may save as, the first one selected; a name typed without an extension gets the selected kind's first extension on Windows and macOS.
+- `StorageItem StartIn { get; init; }`: Where the picker starts; the system's choice by default.
+- `string SuggestedName { get; init; }`: The name the picker suggests, with its extension.
+- `string Title { get; init; }`: The picker's title or message; the system's own by default. The mobile systems show none.
+
+
 ## Scope
 
 `sealed class Scope : IDisposable`
@@ -3314,6 +3372,25 @@ A list that reports changes. Every read (count, indexer, enumeration) is tracked
 - `void Sort()`: Sorts the items using the default comparer.
 - `void Sort(Comparison<T> comparison)`: Sorts the items using a comparison delegate.
 - `void Sort(IComparer<T> comparer)`: Sorts the items using a comparer.
+
+
+## StorageItem
+
+`abstract class StorageItem`
+
+A file or folder the user gave the application: chosen in a `Fuju.FilePicker`, dropped on it, or kept from an earlier run (`StorageItem.Remember`). The application reads and writes it through the item, not through a path.
+
+**Properties**
+
+- `string LocalPath { get; }`: The item's path in the local file system, which `System.IO` can open; `null` where the system gives none (Android, the web). Always set on macOS, Windows and Linux.
+- `string Name { get; }`: The file or folder name, which the user sees: the last part of its path where it has one.
+
+**Methods**
+
+- `override string ToString()`: The path where there is one, else the name.
+- `static StorageItem FromPath(string path)`: An item for a path in the local file system: a `Fuju.FolderItem` when a folder exists there, otherwise a `Fuju.FileItem`.
+- `static Task<StorageItem> RestoreAsync(string token, CancellationToken cancellationToken)`: The item a token from `StorageItem.Remember` names.
+- `virtual string Remember()`: A token that `StorageItem.RestoreAsync` turns back into this item in a later run, for lists of recent files and the like; `null` where access cannot be kept. Store it as the application stores any text.
 
 
 ## Stretch

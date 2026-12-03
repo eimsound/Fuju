@@ -362,7 +362,7 @@ handled. `Consume` returns the inbox; disposing it stops the consumption earlier
 
 Fuju's asynchronous model is the base library's `Task`. The first use of tasks in an application brings the
 library's task machinery and thread pool into the executable; it is paid once, and every later handler, resource,
-image or file dialog shares it. An application without any asynchronous code carries none of
+image or file picker shares it. An application without any asynchronous code carries none of
 it.
 
 ## Testing asynchronous code

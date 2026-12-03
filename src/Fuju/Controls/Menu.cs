@@ -131,7 +131,7 @@ public static partial class UI
     /// <param name="onClick">
     /// The action. It runs in the scope of the code that attached the menu (the component that built the menu's target),
     /// not the menu's: what it starts outlives the menu, an <c>await</c> in it resumes in that component, and a
-    /// <see cref="FileDialog"/> it opens belongs to the window.
+    /// <see cref="FilePicker"/> it opens belongs to the window.
     /// </param>
     /// <param name="icon">A 16 px icon before the text.</param>
     /// <param name="accelerator">The accelerator's text shown at the end, such as <c>"Ctrl+C"</c>.</param>

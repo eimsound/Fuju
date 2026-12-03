@@ -147,7 +147,7 @@ public sealed class X11DragDropTests
         s.Pump(() => drop.ReadsDone is { IsCompleted: true }, "the reads did not complete: " + s.Peer.Output());
         Assert.IsTrue(drop.ReadsDone!.IsCompletedSuccessfully, drop.ReadsDone.Exception?.ToString());
         Assert.AreEqual("hello wörld", drop.Reads[DataFormat.Text]);
-        CollectionAssert.AreEqual(new[] { "/tmp/a b.txt", "/tmp/cé.txt" }, Array.ConvertAll((FileItem[])drop.Reads[DataFormat.Files]!, f => f.Path));
+        CollectionAssert.AreEqual(new[] { "/tmp/a b.txt", "/tmp/cé.txt" }, Array.ConvertAll((StorageItem[])drop.Reads[DataFormat.Files]!, f => f.LocalPath));
         CollectionAssert.AreEqual("CARD-1"u8.ToArray(), (byte[])drop.Reads[card]!);
         Assert.AreEqual("finished 1 move", s.Peer.WaitFor(s.Platform, "finished"), "XdndFinished once the data was disposed");
     }

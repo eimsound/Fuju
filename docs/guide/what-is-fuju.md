@@ -80,7 +80,7 @@ page says otherwise. The table says how each system is supported.
 | Popups and more windows | Yes | Yes | Yes |
 | System materials | Yes (macOS materials) | Yes (Mica, Acrylic) | A compositor blur where the compositor offers one; otherwise a solid colour |
 | Window position, always on top | Yes | Yes | X11 only: Wayland does not let an application place its windows or keep them on top, and minimising is only a request |
-| File dialogs | `NSOpenPanel`, `NSSavePanel` | The common item dialogs | The XDG desktop portal |
+| File pickers | `NSOpenPanel`, `NSSavePanel` | The common item dialogs | The XDG desktop portal |
 | Drag and drop | Yes | Yes | Wayland data devices, X11 XDND |
 | Accessibility | AccessKit (macOS accessibility) | AccessKit (UI Automation) | AccessKit (AT-SPI), started only when an assistive technology is running |
 | Follows dark mode, accent, contrast, reduced motion | Yes | Yes | Through the XDG desktop portal |

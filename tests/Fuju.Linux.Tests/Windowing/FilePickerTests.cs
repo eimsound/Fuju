@@ -7,15 +7,15 @@ using static Fuju.UI;
 namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>
-/// File dialogs through the XDG desktop portal's FileChooser, against <see cref="PortalStandIn"/> on a private
+/// File pickers through the XDG desktop portal's FileChooser, against <see cref="PortalStandIn"/> on a private
 /// dbus-daemon, from real windows on Xvfb, headless sway and weston: the options and parent window sent, the request
 /// followed from before the call, the results, the user's and the application's cancellation, and a missing portal.
 /// </summary>
 [TestClass]
-public sealed class FileDialogTests
+public sealed class FilePickerTests
 {
-    private static readonly FileFilter Images = new("Images", "png", ".JPG");
-    private static readonly FileFilter Everything = new("Everything", "*");
+    private static readonly FileType Images = new("Images", "png", ".JPG");
+    private static readonly FileType Everything = new("Everything");
 
     private static (LinuxPlatform Platform, X11Window Window) OpenX11(Xvfb x, PrivateBus bus)
     {
@@ -52,9 +52,8 @@ public sealed class FileDialogTests
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
         using (platform)
         {
-            Task<FileItem[]?> task = window.ShowFileDialogAsync(FileDialogKind.Open, true,
-                new FileDialogOptions { Title = "Pick", Filters = [Images, Everything], Folder = "/tmp/a b" }, default);
-            FileItem[]? items = Await(platform, task);
+            Task<StorageItem[]?> task = window.PickAsync(FilePickerRequest.Create(FilePickerKind.Open, true, "Pick", [Images, Everything], FolderItem.FromPath("/tmp/a b")), default);
+            StorageItem[]? items = Await(platform, task);
             ChooserCall call = NextCall(platform, portal);
 
             Assert.AreEqual("OpenFile", call.Member);
@@ -62,9 +61,9 @@ public sealed class FileDialogTests
             Assert.AreEqual("Pick", call.Title);
             string token = (string)call.Options["handle_token"];
             Assert.IsTrue(token.Length > 0 && token.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'), token);
-            Assert.AreEqual(PortalStandIn.Predicted(platform.FileDialogPortal.Bus.UniqueName, token), call.Handle);
+            Assert.AreEqual(PortalStandIn.Predicted(platform.FilePickerPortal!.Bus.UniqueName, token), call.Handle);
             // The bus handled the match rule for the Response before the call.
-            string sender = platform.FileDialogPortal.Bus.UniqueName;
+            string sender = platform.FilePickerPortal!.Bus.UniqueName;
             // The monitor reads on a thread of its own and may still be behind the bus (seen once under load).
             platform.Pump(() => monitor.Calls.Any(c => c.Sender == sender && c.Member == "OpenFile"), 5000);
             var seen = monitor.Calls.Where(c => c.Sender == sender).ToList();
@@ -86,10 +85,10 @@ public sealed class FileDialogTests
 
             // The Response came before the call's reply: only a subscription made before the call sees it.
             Assert.IsNotNull(items);
-            CollectionAssert.AreEqual(new[] { "/tmp/a b/x.png", "/tmp/été.jpg", "/tmp/z.txt" }, items.Select(i => i.Path).ToArray(),
+            CollectionAssert.AreEqual(new[] { "/tmp/a b/x.png", "/tmp/été.jpg", "/tmp/z.txt" }, items.Select(i => i.LocalPath).ToArray(),
                 "file URIs become paths; others are left out");
             Assert.AreEqual("été.jpg", items[1].Name);
-            Assert.AreEqual(0, platform.FileDialogPortal.PendingRequests);
+            Assert.AreEqual(0, platform.FilePickerPortal!.PendingRequests);
             Assert.IsEmpty(portal.Closed);
         }
     }
@@ -117,16 +116,16 @@ public sealed class FileDialogTests
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
         using (platform)
         {
-            Task<FileItem[]?> task = window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default);
+            Task<StorageItem[]?> task = window.PickAsync(FilePickerRequest.Create(FilePickerKind.Open), default);
             ChooserCall call = NextCall(platform, portal);
-            DesktopPortal dialogs = platform.FileDialogPortal;
+            DesktopPortal dialogs = platform.FilePickerPortal!;
             Assert.IsTrue(platform.Pump(() => dialogs.IsSubscribed(call.Handle), 5000), "the returned handle was not followed");
             Assert.AreEqual(1, dialogs.PendingRequests, "the predicted one was dropped");
             // A call answered after the match rule was sent: the bus has added the rule by then.
             Assert.IsNotNull(dialogs.Bus.CallAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId", "", 5000));
 
             portal.Respond(call.Handle, 0, "file:///tmp/other");
-            Assert.AreEqual("/tmp/other", Await(platform, task)!.Single().Path);
+            Assert.AreEqual("/tmp/other", Await(platform, task)!.Single().LocalPath);
         }
     }
 
@@ -139,15 +138,17 @@ public sealed class FileDialogTests
         (LinuxPlatform platform, X11Window window) = OpenX11(x, bus);
         using (platform)
         {
-            Task<FileItem[]?> task = window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default);
+            Task<StorageItem[]?> task = window.PickAsync(FilePickerRequest.Create(FilePickerKind.Open), default);
             NextCall(platform, portal);
-            DesktopPortal first = platform.FileDialogPortal;
+            DesktopPortal first = platform.FilePickerPortal!;
             bus.Kill();
             Assert.IsTrue(platform.Pump(() => task.IsCompleted, 5000));
             Assert.IsInstanceOfType<IOException>(task.Exception!.InnerException);
             Assert.IsFalse(first.IsOpen);
-            Assert.ThrowsExactly<NotSupportedException>(() => window.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default),
-                "a new connection is tried, and there is no bus now");
+            Assert.IsFalse(window.SupportsFilePicker(FilePickerKind.Open), "a new connection is tried, and there is no bus now");
+            Task<StorageItem[]?> next = window.PickAsync(FilePickerRequest.Create(FilePickerKind.Open), default);
+            Assert.IsTrue(next.IsCompletedSuccessfully);
+            Assert.IsNull(next.Result, "without a portal the picker shows nothing and returns as cancelled");
         }
     }
 
@@ -162,14 +163,14 @@ public sealed class FileDialogTests
         platform.PortalBusAddress = bus.Address;
         using (platform)
         {
-            var dialogs = (IPlatformFileDialogs)window;
-            Assert.AreEqual("/tmp/w", Await(platform, dialogs.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions(), default))!.Single().Path);
+            var dialogs = (IPlatformFilePicker)window;
+            Assert.AreEqual("/tmp/w", Await(platform, dialogs.PickAsync(FilePickerRequest.Create(FilePickerKind.Open), default))!.Single().LocalPath);
             string parent = NextCall(platform, portal).ParentWindow;
             Assert.StartsWith("wayland:", parent);
             Assert.IsGreaterThan("wayland:".Length, parent.Length, "the compositor's handle: " + parent);
 
             // Each dialog has an export of its own, destroyed when it ends.
-            Await(platform, dialogs.ShowFileDialogAsync(FileDialogKind.Save, false, new FileDialogOptions(), default));
+            Await(platform, dialogs.PickAsync(FilePickerRequest.Create(FilePickerKind.Save), default));
             string second = NextCall(platform, portal, 2).ParentWindow;
             Assert.StartsWith("wayland:", second);
             Assert.AreNotEqual(parent, second);
@@ -177,7 +178,7 @@ public sealed class FileDialogTests
     }
 
     [TestMethod]
-    public void TheCoresFileDialogGoesThroughThePortalAndClosesWithItsWindow()
+    public void TheCoresFilePickerGoesThroughThePortalAndClosesWithItsWindow()
     {
         using Sway sway = new();
         using PrivateBus bus = new();
@@ -187,12 +188,12 @@ public sealed class FileDialogTests
         WindowHost host = WindowHost.Open(platform, new Window("Dialogs", new Size(160, 120), () => Stack().Width(20).Height(20)));
         try
         {
-            Task<FileItem?> open = FileDialog.Open(new FileDialogOptions { Owner = host.AppWindow, Title = "Core" });
-            Assert.AreEqual("/tmp/core.txt", Await(platform, open)!.Path);
+            Task<FileItem?> open = FilePicker.PickFile(new FilePickerOptions { Owner = host.AppWindow, Title = "Core" });
+            Assert.AreEqual("/tmp/core.txt", Await(platform, open)!.LocalPath);
             Assert.AreEqual("Core", NextCall(platform, portal).Title);
 
             portal.Answer = ChooserAnswer.ReplyOnly;
-            Task<FileItem?> save = FileDialog.Save(new FileDialogOptions { Owner = host.AppWindow, DefaultName = "x.txt" });
+            Task<FileItem?> save = FilePicker.Save(new SaveFileOptions { Owner = host.AppWindow, SuggestedName = "x.txt" }, "x");
             ChooserCall call = NextCall(platform, portal, 2);
             host.Close();
             Assert.IsTrue(platform.Pump(() => save.IsCompleted, 5000));

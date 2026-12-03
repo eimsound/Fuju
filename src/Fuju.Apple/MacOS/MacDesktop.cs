@@ -55,6 +55,8 @@ namespace Fuju.Apple.MacOS
             internal static readonly nint Bytes = ObjC.Sel("bytes"u8);
             internal static readonly nint DataWithBytesLength = ObjC.Sel("dataWithBytes:length:"u8);
             internal static readonly nint TypeWithFilenameExtension = ObjC.Sel("typeWithFilenameExtension:"u8);
+            internal static readonly nint TypeWithMIMEType = ObjC.Sel("typeWithMIMEType:"u8);
+            internal static readonly nint TypeWithIdentifier = ObjC.Sel("typeWithIdentifier:"u8);
             internal static readonly nint PreferredFilenameExtension = ObjC.Sel("preferredFilenameExtension"u8);
         }
 
@@ -232,7 +234,28 @@ namespace Fuju.Apple.MacOS
         }
 
         /// <summary>The <c>UTType</c> of a filename extension, or nil; autoreleased.</summary>
-        internal static nint ContentType(string extension)
+        internal static nint ContentType(string extension) => TypeWith(Sel.TypeWithFilenameExtension, extension);
+
+        /// <summary>
+        /// The <c>UTType</c> of a media type, autoreleased; a family (<c>image/*</c>) is the family's abstract type
+        /// (<c>public.image</c>). 0 when the system knows none.
+        /// </summary>
+        internal static nint ContentTypeOfMediaType(string mediaType)
+        {
+            if (!mediaType.EndsWith("/*", StringComparison.Ordinal))
+                return TypeWith(Sel.TypeWithMIMEType, mediaType);
+            string? family = mediaType[..^2] switch
+            {
+                "image" => "public.image",
+                "audio" => "public.audio",
+                "video" => "public.movie",
+                "text" => "public.text",
+                _ => null,
+            };
+            return family is null ? 0 : TypeWith(Sel.TypeWithIdentifier, family);
+        }
+
+        private static nint TypeWith(nint selector, string value)
         {
             if (!s_typesLoaded)
             {
@@ -240,8 +263,8 @@ namespace Fuju.Apple.MacOS
                 s_typesLoaded = true;
             }
 
-            nint text = Foundation.NewString(extension);
-            nint type = Msg.Id(ObjC.Class("UTType"u8), Sel.TypeWithFilenameExtension, text);
+            nint text = Foundation.NewString(value);
+            nint type = Msg.Id(ObjC.Class("UTType"u8), selector, text);
             ObjC.Release(text);
             return type;
         }
@@ -534,7 +557,7 @@ namespace Fuju.Apple.MacOS
                     nint items = Msg.Id(pasteboard, MacDesktop.Sel.PasteboardItems);
                     nuint count = items == 0 ? 0 : Msg.UInt(items, MacDesktop.Sel.Count);
                     nint type = Foundation.NewString(MacDesktop.TypeFileUrl);
-                    var files = new List<FileItem>((int)count);
+                    var files = new List<StorageItem>((int)count);
                     nint urlClass = ObjC.Class("NSURL"u8);
                     for (nuint i = 0; i < count; i++)
                     {
@@ -543,7 +566,7 @@ namespace Fuju.Apple.MacOS
                         if (text == 0)
                             continue;
                         if (MacDesktop.PathOfUrl(Msg.Id(urlClass, MacDesktop.Sel.URLWithString, text)) is { Length: > 0 } path)
-                            files.Add(new FileItem(path));
+                            files.Add(StorageItem.FromPath(path));
                     }
 
                     ObjC.Release(type);

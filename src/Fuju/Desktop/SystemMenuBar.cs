@@ -28,7 +28,7 @@ namespace Fuju;
 /// Call it on the UI thread while the application runs: in <see cref="App"/>'s <c>OnStarted</c>, or from any
 /// component's code. A chosen item's action runs on the UI thread in the scope of the code that set the bar, as a
 /// drawn menu's does in the scope of the code that attached it: set in <c>OnStarted</c>, the main window's, so that a
-/// <see cref="FileDialog"/> it opens belongs to the main window. Once that scope has gone, actions run outside every
+/// <see cref="FilePicker"/> it opens belongs to the main window. Once that scope has gone, actions run outside every
 /// window's code.
 /// </para>
 /// </remarks>

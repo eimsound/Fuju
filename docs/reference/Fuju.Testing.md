@@ -16,7 +16,9 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`TestAccessibility`](#testaccessibility) | The test platform's accessibility: what a platform adapter would be, without a system behind it. It remembers the window's semantic tree and counts the changes the core reports, so that tests can see that changes are sent. |
 | [`TestClipboard`](#testclipboard) | A clipboard that holds a string, and the other formats of the content last put on it, in memory. |
 | [`TestDragData`](#testdragdata) | Drag data for `TestWindow.DragEnter`: formats and values a test sets, as another application offers them, or a drag this process started (`TestDragData.LocalSource`), which the core reads directly. |
-| [`TestFileDialog`](#testfiledialog) | A file dialog of a `Testing.TestWindow`: "up" until the test chooses for the user, or its token closes it. |
+| [`TestFile`](#testfile) | A file held in memory, for tests: what a picker or a drop gives without touching the disk. Its content is what was last written to it. |
+| [`TestFilePicker`](#testfilepicker) | A file picker of a `Testing.TestWindow`: "up" until the test chooses for the user, or its token closes it. |
+| [`TestFolder`](#testfolder) | A folder held in memory, for tests, with the items a test puts in it and the files the application creates. |
 | [`TestOptions`](#testoptions) | How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and windows. |
 | [`TestPlatform`](#testplatform) | A platform without an operating system: windows are `Testing.TestWindow`s that a test drives, posted work waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets. |
 | [`TestPopup`](#testpopup) | A popup of the test platform, placed by `Platform.PopupPositioner` on the screens of `TestPlatform.Screens` the way a platform with screen coordinates places one. |
@@ -280,33 +282,71 @@ Drag data for `TestWindow.DragEnter`: formats and values a test sets, as another
 
 **Methods**
 
-- `TestDragData With(DataFormat format, object value)`: Adds a format and the value a read of it gives: a `System.String` for text and URLs, a `Fuju.FileItem` array for files, a `System.Byte` array for a custom format.
+- `TestDragData With(DataFormat format, object value)`: Adds a format and the value a read of it gives: a `System.String` for text and URLs, a `Fuju.StorageItem` array for files, a `System.Byte` array for a custom format.
 - `ValueTask<object> ReadAsync(DataFormat format, CancellationToken cancellationToken)`: (Inherited documentation.)
-- `static TestDragData FromFiles(params string[] paths)`: Data from another application with files, as the system's file manager offers them.
+- `static TestDragData FromFiles(params StorageItem[] items)`: Data from another application with files and folders, such as `Testing.TestFile`s.
+- `static TestDragData FromFiles(params string[] paths)`: Data from another application with files and folders at paths, as the system's file manager offers them.
 - `static TestDragData FromText(string text)`: Data from another application with text.
 - `void Dispose()`: (Inherited documentation.)
 
 
-## TestFileDialog
+## TestFile
 
-`sealed class TestFileDialog`
+`sealed class TestFile : FileItem`
 
-A file dialog of a `Testing.TestWindow`: "up" until the test chooses for the user, or its token closes it.
+A file held in memory, for tests: what a picker or a drop gives without touching the disk. Its content is what was last written to it.
 
 **Properties**
 
-- `CancellationToken Token { get; }`: The token that closes the dialog: the calling scope's, linked with the caller's own.
-- `FileDialogKind Kind { get; }`: Open, save or folder.
-- `FileDialogOptions Options { get; }`: The title, filters, folder and name the application asked for.
-- `Task<FileItem[]> Task { get; }`: The task the core awaits: the chosen items, `null` if cancelled by the user, or cancelled by the token.
-- `bool AllowsMultiple { get; }`: Whether the user may choose several items.
-- `bool ClosedByToken { get; }`: Whether the token closed the dialog.
-- `bool IsOpen { get; }`: Whether the dialog is still up.
+- `bool CanWrite { get; }`: (Inherited documentation.)
+- `bool Writable { get; set; }`: Whether the file may be written; a test sets it false to play a file given for reading only.
+- `byte[] Content { get; }`: The content.
+- `int Writes { get; }`: How many times the file was written (each completed write stream counts once).
+- `string Text { get; }`: The content as UTF-8 text.
+
+**Methods**
+
+- `override Task<Stream> OpenReadAsync(CancellationToken cancellationToken)`: (Inherited documentation.)
+- `override Task<Stream> OpenWriteAsync(CancellationToken cancellationToken)`: (Inherited documentation.)
+- `override string Remember()`: (Inherited documentation.)
+
+
+## TestFilePicker
+
+`sealed class TestFilePicker`
+
+A file picker of a `Testing.TestWindow`: "up" until the test chooses for the user, or its token closes it.
+
+**Properties**
+
+- `CancellationToken Token { get; }`: The token that closes the picker: the calling scope's, linked with the caller's own.
+- `FilePickerKind Kind { get; }`: Open, save or folder.
+- `FilePickerRequest Request { get; }`: What the application asked for: the kind, title, file types, starting place and suggested name.
+- `Task<StorageItem[]> Task { get; }`: The task the core awaits: the chosen items, `null` if cancelled by the user, or cancelled by the token.
+- `bool ClosedByToken { get; }`: Whether the token closed the picker.
+- `bool IsOpen { get; }`: Whether the picker is still up.
 
 **Methods**
 
 - `void Cancel()`: The user cancels.
-- `void Choose(params string[] paths)`: The user chooses these paths. May be called from any thread, as a platform completes dialogs.
+- `void Choose(params StorageItem[] items)`: The user chooses these items, such as `Testing.TestFile`s and `Testing.TestFolder`s.
+- `void Choose(params string[] paths)`: The user chooses these paths: files for the open and save pickers, folders for the folder picker. May be called from any thread, as a platform completes pickers.
+
+
+## TestFolder
+
+`sealed class TestFolder : FolderItem`
+
+A folder held in memory, for tests, with the items a test puts in it and the files the application creates.
+
+**Properties**
+
+- `IReadOnlyList<StorageItem> Items { get; }`: What the folder holds.
+
+**Methods**
+
+- `override IAsyncEnumerable<StorageItem> GetItemsAsync(CancellationToken cancellationToken)`: (Inherited documentation.)
+- `override Task<FileItem> CreateFileAsync(string name, CancellationToken cancellationToken)`: (Inherited documentation.)
 
 
 ## TestOptions
@@ -529,7 +569,7 @@ A text system with fixed metrics and no fonts, the same on every machine: every 
 
 ## TestWindow
 
-`class TestWindow : IPlatformWindow, IDisposable, IPlatformDragDrop, IPlatformFileDialogs`
+`class TestWindow : IPlatformWindow, IDisposable, IPlatformDragDrop, IPlatformFilePicker`
 
 A window of a `Testing.TestPlatform`: it records what the core asks for (frames, the cursor, the text input state) and delivers the platform's events when the test calls its methods. Like a real platform window it sizes its renderer's surface itself, before it reports a resize.
 
@@ -543,7 +583,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `FrameRateCategory FrameRateCategory { get; }`: What the core last said the content needs from the display (`IPlatformWindow.SetFrameRateHint`).
 - `IDropEvents DropEvents { get; }`: The core's drop events, once a drop target has mounted in the window; `null` before.
 - `IPlatformDragSource ActiveDrag { get; }`: The drag the core started last, until `TestWindow.EndDrag` ends it.
-- `IReadOnlyList<TestFileDialog> FileDialogs { get; }`: The file dialogs the window was asked to show, oldest first, open or not.
+- `IReadOnlyList<TestFilePicker> FilePickers { get; }`: The file pickers the window was asked to show, oldest first, open or not.
 - `IRenderer Renderer { get; }`: (Inherited documentation.)
 - `IWindowEvents Events { get; }`: The core's side of the window (a `Fuju.WindowHost` for windows the core opens).
 - `List<TestPopup> Popups { get; }`: The popups this window has open.
@@ -566,6 +606,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `WindowOptions Options { get; }`: What the core asked for when it created the window.
 - `WindowState State { get; }`: (Inherited documentation.)
 - `bool AlwaysOnTop { get; }`: Whether the window stays on top: as it opened (`WindowOptions.AlwaysOnTop`), then as the core last set it.
+- `bool FilePickersSupported { get; set; }`: Whether the window shows file pickers; a test sets it false to play a system without them.
 - `bool FramePending { get; }`: Whether a frame has been requested and not yet delivered.
 - `bool IsClosed { get; }`: Whether the window has closed.
 - `bool IsDisposed { get; }`: Whether the core has disposed the window.
@@ -599,7 +640,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `IPlatformPopup CreatePopup(ref PopupRequest request, IWindowEvents events)`: (Inherited documentation.)
 - `MaterialSupport GetMaterialSupport(ref Backdrop backdrop)`: (Inherited documentation.)
 - `Point ToScreen(Point logical)`: A point of the content in screen units.
-- `Task<FileItem[]> ShowFileDialogAsync(FileDialogKind kind, bool allowsMultiple, FileDialogOptions options, CancellationToken cancellationToken)`: (Inherited documentation.)
+- `Task<StorageItem[]> PickAsync(FilePickerRequest request, CancellationToken cancellationToken)`: (Inherited documentation.)
 - `bool Frame()`: Delivers the pending frame, if there is one, as the next display refresh: `TestWindow.FrameInterval` after the last. Returns whether one was delivered (time does not move otherwise).
 - `bool Frame(TimeSpan advance)`: Moves `TestWindow.Now` forward and delivers the pending frame, if there is one.
 - `bool FrameAtSameTime()`: Delivers the pending frame, if there is one, at the time of the last, so that running animations do not advance: for comparing a frame with a full repaint of the same state.
@@ -607,6 +648,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `bool KeyDown(Key key, KeyModifiers modifiers, bool repeat)`: Presses a key; returns whether the core handled it.
 - `bool KeyUp(Key key, KeyModifiers modifiers)`: Releases a key; returns whether the core handled it.
 - `bool Press(Key key, KeyModifiers modifiers)`: Presses and releases a key; returns whether the press was handled.
+- `bool SupportsFilePicker(FilePickerKind kind)`: (Inherited documentation.)
 - `bool Tab(bool backward)`: Presses `Tab`, or `Shift+Tab`; returns whether it was handled.
 - `int Settle(int limit)`: Delivers frames, each `TestWindow.FrameInterval` after the one before, until none is pending; returns how many were delivered.
 - `virtual void Close()`: (Inherited documentation.)
@@ -689,7 +731,7 @@ One window of a Fuju application under test, on a `Testing.TestPlatform`: no ope
 - `Scene Scene { get; }`: The scene of the last frame.
 - `Size Size { get; set; }`: The window's content size in logical pixels; setting it resizes the window as a user would, then runs until idle.
 - `SystemAppearance Appearance { get; set; }`: The system appearance the platform reports (dark, high contrast, reduced motion, accent); setting it notifies the window and runs until idle.
-- `TestFileDialog OpenFileDialog { get; }`: The oldest file dialog that is up in any window of the platform, or `null`.
+- `TestFilePicker OpenFilePicker { get; }`: The oldest file picker that is up in any window of the platform, or `null`.
 - `TestPlatform Platform { get; }`: The test platform the window runs on: its windows, posted work, clipboard and screens.
 - `TestRenderer Renderer { get; }`: The window's renderer: the last scene, counts, texture contents.
 - `TestWindow Window { get; }`: The platform window, for raw events.
@@ -705,6 +747,7 @@ One window of a Fuju application under test, on a `Testing.TestPlatform`: no ope
 - `AccessibleElement FindAccessible(SemanticRole role, string name)`: The one accessible element with a role and, if given, a name.
 - `DragEffects DragAndDrop(Node source, Node target, KeyModifiers modifiers)`: Drags a drag source (`.DragSource(...)`) onto a node of the window, as a user does: presses on the source, moves past the drag threshold, which starts the system drag, then carries the drag to the target's centre and drops it there, and tells the source what the drop did. Runs until idle after each step.
 - `DragEffects Drop(Node target, TestDragData data, DragEffects allowed, KeyModifiers modifiers)`: Drags data from another application into the window, over a node's centre, and drops it there, then runs until idle.
+- `DragEffects DropFiles(Node target, params StorageItem[] items)`: Drops files and folders from another application onto a node, such as `Testing.TestFile`s, then runs until idle.
 - `DragEffects DropFiles(Node target, params string[] paths)`: Drops files from another application (a file manager) onto a node, then runs until idle.
 - `DragEffects DropText(Node target, string text)`: Drops text from another application onto a node, then runs until idle.
 - `Image Capture()`: Runs until idle and draws the window's last frame through the capture renderer (the software renderer unless `TestOptions.CreateRenderer` gives another): premultiplied RGBA at the window's pixel size.
@@ -721,8 +764,9 @@ One window of a Fuju application under test, on a `Testing.TestPlatform`: no ope
 - `T Find<T>()`: The one node of a type.
 - `T Find<T>(Func<T, bool> predicate)`: The one node of a type that satisfies a predicate.
 - `T FindByTestId<T>(string id)`: The one node of a type with a test identifier. It fails when the identifier is on more than one node, whatever their types: picking the one of the right type would hide the clash.
-- `TestFileDialog AnswerFileDialog(params string[] paths)`: Answers the file dialog that is up (the oldest, if several) as the user would, by choosing these paths, then runs until idle.
-- `TestFileDialog CancelFileDialog()`: Cancels the file dialog that is up (the oldest, if several) as the user would, then runs until idle.
+- `TestFilePicker AnswerFilePicker(params StorageItem[] items)`: Answers the file picker that is up (the oldest, if several) by choosing these items, such as `Testing.TestFile`s and `Testing.TestFolder`s, then runs until idle.
+- `TestFilePicker AnswerFilePicker(params string[] paths)`: Answers the file picker that is up (the oldest, if several) as the user would, by choosing these paths, then runs until idle. A save picker's file is written before this returns.
+- `TestFilePicker CancelFilePicker()`: Cancels the file picker that is up (the oldest, if several) as the user would, then runs until idle.
 - `TextNode FindByText(string text)`: The one text node whose content is exactly `text`.
 - `TimeSpan RunAnimations(TimeSpan? limit)`: Moves time forward until no animation or transition runs.
 - `bool Focus(Node node)`: Moves focus to a node directly (as a program does with `Node.Focus`), then runs until idle.

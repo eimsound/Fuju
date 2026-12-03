@@ -24,7 +24,7 @@ public sealed class VariantDragOverTests
     private static readonly Style Off = new Style().Background(OffColor).Hover(s => s.Background(Hovered)).DragOver(s => s.Background(OffOver));
     private static readonly Style On = new Style().Background(OnColor).Hover(s => s.Background(Hovered)).DragOver(s => s.Background(OnOver));
 
-    private static TestDragData Files(string path) => new TestDragData().With(DataFormat.Files, new[] { new FileItem(path) });
+    private static TestDragData Files(string path) => new TestDragData().With(DataFormat.Files, new[] { FileItem.FromPath(path) });
 
     private static (Quad[] Quads, Batch[] Batches) Snapshot(Scene scene) => (scene.Quads.ToArray(), scene.Batches.ToArray());
 

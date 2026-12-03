@@ -5,25 +5,28 @@ using Fuju.Platform;
 namespace Fuju.Apple.MacOS;
 
 /// <summary><c>NSOpenPanel</c> and <c>NSSavePanel</c> as sheets of the window.</summary>
-internal sealed partial class MacWindow : IPlatformFileDialogs
+internal sealed partial class MacWindow : IPlatformFilePicker
 {
+    /// <inheritdoc />
+    public bool SupportsFilePicker(FilePickerKind kind) => true;
+
     /// <inheritdoc />
     /// <remarks>
     /// The panel is a sheet on the window (<c>beginSheetModalForWindow:completionHandler:</c>): the call returns at once,
     /// the window's frames and the run loop go on, and the completion handler, a block, completes the task. Cancelling
     /// the token sends the panel <c>cancel:</c>, which ends the sheet as the Cancel button does. The title is shown as the
-    /// panel's message (a sheet has no title bar). Filters become the panel's allowed content types, the union of every
-    /// filter's extensions: an open panel shows the files any filter allows; a save panel appends the first allowed
-    /// type's extension. A save panel always asks before replacing a file: AppKit has no setting to turn that off.
+    /// panel's message (a sheet has no title bar). File types become the panel's allowed content types, the union of
+    /// every type's extensions and media types: an open panel shows the files any type allows; a save panel appends the
+    /// first allowed type's extension. A save panel asks before replacing a file.
     /// </remarks>
-    public Task<FileItem[]?> ShowFileDialogAsync(FileDialogKind kind, bool allowsMultiple, FileDialogOptions options, CancellationToken cancellationToken)
+    public Task<StorageItem[]?> PickAsync(FilePickerRequest request, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(request);
         if (cancellationToken.IsCancellationRequested)
-            return Task.FromCanceled<FileItem[]?>(cancellationToken);
+            return Task.FromCanceled<StorageItem[]?>(cancellationToken);
         if (_closed || _window == 0)
-            return Task.FromCanceled<FileItem[]?>(new CancellationToken(canceled: true));
-        var panel = new MacFilePanel(kind, allowsMultiple, options, cancellationToken);
+            return Task.FromCanceled<StorageItem[]?>(new CancellationToken(canceled: true));
+        var panel = new MacFilePanel(request, cancellationToken);
         panel.Begin(_window);
         return panel.Task;
     }
@@ -32,23 +35,21 @@ internal sealed partial class MacWindow : IPlatformFileDialogs
 /// <summary>One open or save panel shown as a sheet, from creation to its completion handler.</summary>
 internal sealed unsafe class MacFilePanel
 {
-    private readonly FileDialogKind _kind;
-    private readonly bool _multiple;
-    private readonly FileDialogOptions _options;
+    private readonly FilePickerKind _kind;
+    private readonly FilePickerRequest _request;
     private readonly CancellationToken _token;
-    private readonly TaskCompletionSource<FileItem[]?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<StorageItem[]?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private CancellationTokenRegistration _registration;
     private nint _panel;
 
-    public MacFilePanel(FileDialogKind kind, bool multiple, FileDialogOptions options, CancellationToken token)
+    public MacFilePanel(FilePickerRequest request, CancellationToken token)
     {
-        _kind = kind;
-        _multiple = multiple && kind != FileDialogKind.Save;
-        _options = options;
+        _kind = request.Kind;
+        _request = request;
         _token = token;
     }
 
-    public Task<FileItem[]?> Task => _result.Task;
+    public Task<StorageItem[]?> Task => _result.Task;
 
     /// <summary>The panel while it is up, for tests.</summary>
     internal nint Panel => _panel;
@@ -77,7 +78,7 @@ internal sealed unsafe class MacFilePanel
     internal nint Create()
     {
         AppKit.EnsureLoaded();
-        return _kind == FileDialogKind.Save
+        return _kind == FilePickerKind.Save
             ? Msg.Id(ObjC.Class("NSSavePanel"u8), MacDesktop.PanelSel.SavePanel)
             : Msg.Id(ObjC.Class("NSOpenPanel"u8), MacDesktop.PanelSel.OpenPanel);
     }
@@ -85,21 +86,21 @@ internal sealed unsafe class MacFilePanel
     /// <summary>Applies the options; separate from <see cref="Begin"/> for tests, which read them back.</summary>
     internal void Configure(nint panel)
     {
-        if (_kind != FileDialogKind.Save)
+        if (_kind != FilePickerKind.Save)
         {
-            Msg.Void(panel, MacDesktop.PanelSel.SetCanChooseFiles, _kind == FileDialogKind.Open ? (byte)1 : (byte)0);
-            Msg.Void(panel, MacDesktop.PanelSel.SetCanChooseDirectories, _kind == FileDialogKind.Folder ? (byte)1 : (byte)0);
-            Msg.Void(panel, MacDesktop.PanelSel.SetAllowsMultipleSelection, _multiple ? (byte)1 : (byte)0);
+            Msg.Void(panel, MacDesktop.PanelSel.SetCanChooseFiles, _kind == FilePickerKind.Open ? (byte)1 : (byte)0);
+            Msg.Void(panel, MacDesktop.PanelSel.SetCanChooseDirectories, _kind == FilePickerKind.Folder ? (byte)1 : (byte)0);
+            Msg.Void(panel, MacDesktop.PanelSel.SetAllowsMultipleSelection, _request.AllowsMultiple ? (byte)1 : (byte)0);
         }
 
-        Msg.Void(panel, MacDesktop.PanelSel.SetCanCreateDirectories, _kind == FileDialogKind.Open ? (byte)0 : (byte)1);
-        if (_options.Title is { Length: > 0 } title)
+        Msg.Void(panel, MacDesktop.PanelSel.SetCanCreateDirectories, _kind == FilePickerKind.Open ? (byte)0 : (byte)1);
+        if (_request.Title is { Length: > 0 } title)
             SetString(panel, MacDesktop.PanelSel.SetMessage, title);
-        if (_options.Folder is { Length: > 0 } folder)
+        if (_request.StartFolderPath is { Length: > 0 } folder)
             Msg.Void(panel, MacDesktop.PanelSel.SetDirectoryURL, MacDesktop.FileUrl(folder));
-        if (_options.DefaultName is { Length: > 0 } name && _kind == FileDialogKind.Save)
+        if (_request.SuggestedName is { Length: > 0 } name && _kind == FilePickerKind.Save)
             SetString(panel, MacDesktop.PanelSel.SetNameFieldStringValue, name);
-        nint types = _kind == FileDialogKind.Folder ? 0 : ContentTypes();
+        nint types = _kind == FilePickerKind.Folder ? 0 : ContentTypes();
         if (types != 0)
         {
             Msg.Void(panel, MacDesktop.PanelSel.SetAllowedContentTypes, types);
@@ -107,27 +108,31 @@ internal sealed unsafe class MacFilePanel
         }
     }
 
-    /// <summary>The content types of every filter's extensions, or null when any filter allows every file.</summary>
+    /// <summary>The content types of every file type's extensions and media types, or null when any type allows every file.</summary>
     private nint ContentTypes()
     {
-        FileFilter[] filters = _options.Filters;
-        if (filters.Length == 0)
+        FileType[] types = _request.Types;
+        if (types.Length == 0)
             return 0;
         nint array = Msg.Id(Msg.Id(ObjC.Class("NSMutableArray"u8), Foundation.Sel.Alloc), Foundation.Sel.Init);
-        foreach (FileFilter filter in filters)
+        foreach (FileType type in types)
         {
-            foreach (string extension in filter.Extensions ?? [])
+            if (type.IsAnyFile)
             {
-                string trimmed = extension.TrimStart('.');
-                if (trimmed.Length == 0 || trimmed == "*")
-                {
-                    ObjC.Release(array);
-                    return 0;
-                }
+                ObjC.Release(array);
+                return 0;
+            }
 
-                nint type = MacDesktop.ContentType(trimmed);
-                if (type != 0)
-                    Msg.Void(array, MacDesktop.Sel.AddObject, type);
+            foreach (string extension in type.Extensions)
+            {
+                if (MacDesktop.ContentType(extension) is not 0 and var content)
+                    Msg.Void(array, MacDesktop.Sel.AddObject, content);
+            }
+
+            foreach (string mediaType in type.MediaTypes)
+            {
+                if (MacDesktop.ContentTypeOfMediaType(mediaType) is not 0 and var content)
+                    Msg.Void(array, MacDesktop.Sel.AddObject, content);
             }
         }
 
@@ -180,18 +185,18 @@ internal sealed unsafe class MacFilePanel
         }
     }
 
-    private FileItem[]? Results(nint panel)
+    private StorageItem[]? Results(nint panel)
     {
         using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
-        if (_kind == FileDialogKind.Save)
-            return MacDesktop.PathOfUrl(Msg.Id(panel, MacDesktop.PanelSel.URL)) is { } path ? [new FileItem(path)] : null;
+        if (_kind == FilePickerKind.Save)
+            return MacDesktop.PathOfUrl(Msg.Id(panel, MacDesktop.PanelSel.URL)) is { } path ? [FileItem.FromPath(path)] : null;
         nint urls = Msg.Id(panel, MacDesktop.PanelSel.URLs);
         nuint count = urls == 0 ? 0 : Msg.UInt(urls, MacDesktop.Sel.Count);
-        var items = new List<FileItem>((int)count);
+        var items = new List<StorageItem>((int)count);
         for (nuint i = 0; i < count; i++)
         {
             if (MacDesktop.PathOfUrl(Msg.Id(urls, MacDesktop.Sel.ObjectAtIndex, i)) is { Length: > 0 } path)
-                items.Add(new FileItem(path));
+                items.Add(_kind == FilePickerKind.Folder ? FolderItem.FromPath(path) : FileItem.FromPath(path));
         }
 
         return items.Count == 0 ? null : [.. items];

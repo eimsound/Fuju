@@ -140,7 +140,7 @@ public sealed partial class Toolbar : Component
 | `FocusedNode`, `IsFocused`, `MoveFocus()` | Focus in the window. Not tracked. |
 
 Every handler runs in the scope of the code that built its node, so a synchronous click handler can show a
-`ContentDialog` or a file dialog, start a `Resource` that belongs to the component, or `await` and resume in it,
+`ContentDialog` or a file picker, start a `Resource` that belongs to the component, or `await` and resume in it,
 just as an asynchronous one does.
 
 An application pays only for what it reaches: the `AppWindow` is created the first time it is asked for, and each

@@ -10,7 +10,7 @@ namespace Fuju;
 /// <para>
 /// So a click, a key press, a shortcut, an accessibility action and a menu item behave alike: an <c>await</c> resumes in
 /// that scope and stops when it is disposed, a <see cref="Resource{T}"/> or computation created in the handler belongs
-/// to it, and <see cref="AppWindow.Current"/>, <c>Dialog.Show</c>, <c>Toast.Show</c> and <c>FileDialog</c> find the window.
+/// to it, and <see cref="AppWindow.Current"/>, <c>Dialog.Show</c>, <c>Toast.Show</c> and <c>FilePicker</c> find the window.
 /// A scope that has been disposed is not entered; the handler then runs with only the window set.
 /// </para>
 /// <para>

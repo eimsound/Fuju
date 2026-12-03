@@ -206,10 +206,10 @@ internal static unsafe class OleThread
     }
 
     /// <summary>The paths of a <c>CF_HDROP</c> block.</summary>
-    public static FileItem[] Files(nint drop)
+    public static StorageItem[] Files(nint drop)
     {
         uint count = Ole.DragQueryFileW(drop, 0xFFFFFFFF, null, 0);
-        var items = new List<FileItem>((int)count);
+        var items = new List<StorageItem>((int)count);
         for (uint i = 0; i < count; i++)
         {
             uint length = Ole.DragQueryFileW(drop, i, null, 0);
@@ -220,7 +220,7 @@ internal static unsafe class OleThread
             {
                 uint copied = Ole.DragQueryFileW(drop, i, chars, length + 1);
                 if (copied > 0)
-                    items.Add(new FileItem(new string(chars, 0, (int)copied)));
+                    items.Add(StorageItem.FromPath(new string(chars, 0, (int)copied)));
             }
         }
 

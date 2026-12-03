@@ -5,19 +5,20 @@ using Fuju.Testing;
 namespace DesktopIntegration.Tests;
 
 [TestClass]
-public sealed class FileDialogTests
+public sealed class FilePickerTests
 {
     [TestMethod]
-    public void TheOpenDialogGivesTheChosenFile()
+    public void TheOpenPickerGivesAFileToRead()
     {
         using var ui = UITest.Mount(() => new Opener());
 
         ui.Click(ui.FindByText("Open…"));
-        TestFileDialog dialog = ui.AnswerFileDialog("/Users/me/notes.md");
+        TestFilePicker picker = ui.AnswerFilePicker(new TestFile("notes.md", "# Notes"));
 
-        Assert.AreEqual(FileDialogKind.Open, dialog.Kind);
-        Assert.AreEqual("Text", dialog.Options.Filters[0].Name);
+        Assert.AreEqual(FilePickerKind.Open, picker.Kind);
+        Assert.AreEqual("Text", picker.Request.Types[0].Name);
         Assert.AreEqual("notes.md", ui.FindByTestId<TextNode>("opened").Content);
+        Assert.AreEqual("# Notes", ui.FindByTestId<TextNode>("content").Content);
     }
 
     [TestMethod]
@@ -26,31 +27,74 @@ public sealed class FileDialogTests
         using var ui = UITest.Mount(() => new Opener());
 
         ui.Click(ui.FindByText("Open…"));
-        ui.CancelFileDialog();
+        ui.CancelFilePicker();
 
         Assert.AreEqual("Nothing open", ui.FindByTestId<TextNode>("opened").Content);
     }
 
     [TestMethod]
-    public void SaveAndFolderDialogsAskForWhatTheOptionsSay()
+    public void SavingAsksOnceAndThenWritesTheSameFile()
     {
-        using var ui = UITest.Mount(() => new Saver());
+        using var ui = UITest.Mount(() => new Editor());
+        var editor = ui.Find<Editor>();
+        editor.Body = "first";
 
-        ui.Click(ui.FindByText("Save as…"));
-        TestFileDialog save = ui.AnswerFileDialog("/Users/me/notes.txt");
-        Assert.AreEqual(FileDialogKind.Save, save.Kind);
-        Assert.AreEqual("notes.txt", save.Options.DefaultName);
-        Assert.IsTrue(save.Options.ConfirmOverwrite);
-        Assert.AreEqual("/Users/me/notes.txt", ui.Find<Saver>().Target);
+        ui.Click(ui.FindByText("Save"));
+        var file = new TestFile("notes.txt");
+        TestFilePicker save = ui.AnswerFilePicker(file);
+        Assert.AreEqual(FilePickerKind.Save, save.Kind);
+        Assert.AreEqual("notes.txt", save.Request.SuggestedName);
+        Assert.AreEqual("first", file.Text);
 
-        ui.Click(ui.FindByText("Choose folder…"));
-        TestFileDialog folder = ui.AnswerFileDialog("/Users/me/Export");
-        Assert.AreEqual(FileDialogKind.Folder, folder.Kind);
-        Assert.AreEqual("/Users/me/Export", ui.Find<Saver>().Target);
+        editor.Body = "second";
+        ui.Click(ui.FindByText("Save"));
+        Assert.IsNull(ui.OpenFilePicker, "The second save asks nothing.");
+        Assert.AreEqual("second", file.Text);
     }
 
     [TestMethod]
-    public void ADialogFromAMenuItemOutlivesTheMenu()
+    public void AFolderIsListedAndWrittenThroughTheItem()
+    {
+        using var ui = UITest.Mount(() => new Exporter());
+        var folder = new TestFolder("Export");
+
+        ui.Click(ui.FindByText("Export to folder…"));
+        TestFilePicker picker = ui.AnswerFilePicker(folder);
+
+        Assert.AreEqual(FilePickerKind.Folder, picker.Kind);
+        Assert.AreEqual("Export", ui.Find<Exporter>().Exported);
+        Assert.AreEqual("month,total\n", ((TestFile)folder.Items.Single()).Text);
+    }
+
+    [TestMethod]
+    public void ARememberedFileIsReopened()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "fuju-recent-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(path, "x");
+        try
+        {
+            Dictionary<string, string> stored;
+            using (var first = UITest.Mount(() => new RecentDocument()))
+            {
+                first.Click(first.FindByText("Open…"));
+                first.AnswerFilePicker(path);
+                stored = new(first.Platform.Settings);
+            }
+
+            using var ui = UITest.Mount(() => new RecentDocument(), new TestOptions { Settings = stored }); // A later run.
+            Assert.AreEqual("Nothing open", ui.FindByTestId<TextNode>("recent").Content);
+            ui.Click(ui.FindByText("Reopen last"));
+            ui.RunUntil(() => ui.FindByTestId<TextNode>("recent").Content != "Nothing open");
+            Assert.AreEqual(Path.GetFileName(path), ui.FindByTestId<TextNode>("recent").Content);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public void APickerFromAMenuItemOutlivesTheMenu()
     {
         using var ui = UITest.Mount(() => new FileMenu());
 
@@ -59,36 +103,35 @@ public sealed class FileDialogTests
         ui.RunAnimations();
         Assert.IsFalse(ui.Platform.Windows.OfType<TestPopup>().Any(p => !p.IsClosed), "The menu closed.");
 
-        ui.AnswerFileDialog("/Users/me/plan.txt");
+        ui.AnswerFilePicker("/Users/me/plan.txt");
         Assert.AreEqual("plan.txt", ui.FindByTestId<TextNode>("opened").Content);
     }
 
     [TestMethod]
-    public void ADialogFromALightDismissedPopupStaysButTheCodeInThePopupDoesNotResume()
+    public void APickerFromALightDismissedPopupStaysButTheCodeInThePopupDoesNotResume()
     {
         using var ui = UITest.Mount(() => new RecentFiles());
 
         ui.Click(ui.FindByText("Recent"));
         ui.Click(ui.FindByText("Browse…"));
-        ui.WindowFocused = false; // The dialog takes the focus: the popup is light-dismissed.
+        ui.WindowFocused = false; // The picker takes the focus: the popup is light-dismissed.
         Assert.IsFalse(ui.Find<RecentFiles>().Open);
 
-        TestFileDialog? dialog = ui.OpenFileDialog;
-        Assert.IsNotNull(dialog, "The dialog stays up.");
-        ui.AnswerFileDialog("/Users/me/old.txt");
+        Assert.IsNotNull(ui.OpenFilePicker, "The picker stays up.");
+        ui.AnswerFilePicker("/Users/me/old.txt");
 
         Assert.AreEqual("Nothing open", ui.FindByTestId<TextNode>("opened").Content);
     }
 
     [TestMethod]
-    public void ASynchronousClickHandlerOpensADialogToo()
+    public void ASynchronousClickHandlerOpensAPickerToo()
     {
         var opener = new SyncOpener();
         using var ui = UITest.Mount(() => opener);
 
         ui.Click(ui.FindByText("Open…"));
-        Assert.HasCount(1, ui.Window.FileDialogs);
-        ui.Window.FileDialogs[0].Cancel();
+        Assert.HasCount(1, ui.Window.FilePickers);
+        ui.Window.FilePickers[0].Cancel();
         Assert.IsNull(ui.Await(opener.Pending!));
     }
 }

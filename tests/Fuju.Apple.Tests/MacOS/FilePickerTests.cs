@@ -10,13 +10,13 @@ namespace Fuju.Apple.Tests.MacOS;
 /// block; the test checks that the sheet does not activate the application. Choosing a file needs a person.
 /// </summary>
 [TestClass]
-public sealed class FileDialogTests
+public sealed class FilePickerTests
 {
     [TestMethod]
     public void ASheetEndedByItsTokenCompletesThroughItsBlockAsCancelled()
     {
         using var platform = new ApplePlatform();
-        Task<FileItem[]?>? shown = null;
+        Task<StorageItem[]?>? shown = null;
         MacWindow? window = null;
         bool wasUp = false, activeDuringSheet = false, activeBefore = false;
         using var cancel = new CancellationTokenSource();
@@ -27,7 +27,7 @@ public sealed class FileDialogTests
                 activeBefore = Msg.Bool(Msg.Id(ObjC.Class("NSApplication"u8), AppKit.Sel.SharedApplication), AppKit.Sel.IsActive) != 0;
                 MacWindow opened = (MacWindow)platform.CreateWindow(new WindowOptions("Fuju test", new Size(320, 240)) { ShowInactive = true }, new SilentEvents());
                 window = opened;
-                shown = opened.ShowFileDialogAsync(FileDialogKind.Open, false, new FileDialogOptions { Title = "Fuju test" }, cancel.Token);
+                shown = opened.PickAsync(FilePickerRequest.Create(FilePickerKind.Open, title: "Fuju test"), cancel.Token);
                 IDisposable watchdog = RunLoopTimer.After(10, opened.Close);
                 IDisposable cancelling = RunLoopTimer.When(
                     () => Msg.Id(opened.NativeWindow, ObjC.Sel("attachedSheet"u8)) != 0,

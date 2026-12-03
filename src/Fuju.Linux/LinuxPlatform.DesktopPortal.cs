@@ -27,8 +27,6 @@ public sealed partial class LinuxPlatform
         return portal;
     }
 
-    /// <summary>The portal connection for a file dialog (see <see cref="OpenDesktopPortal"/>).</summary>
-    /// <exception cref="NotSupportedException">There is no session bus, or it cannot be reached.</exception>
-    internal DesktopPortal FileDialogPortal =>
-        OpenDesktopPortal(out string? problem) ?? throw new NotSupportedException("File dialogs need the XDG desktop portal, but " + problem);
+    /// <summary>The portal connection for a file picker (see <see cref="OpenDesktopPortal"/>); null without a session bus.</summary>
+    internal DesktopPortal? FilePickerPortal => OpenDesktopPortal(out _);
 }
