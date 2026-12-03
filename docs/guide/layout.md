@@ -19,6 +19,15 @@ Containers decide the rules. A child expresses what it wants with modifiers (`.W
 `.AlignSelf(...)`, `.Cell(...)`), and the container reads them. All sizes are in *logical pixels*: the unit is
 the same on every display, and the window multiplies it by the display's scale (2 on a typical Mac) when it draws.
 
+**Layout lands on whole device pixels.** Every node's size, and its position inside its parent, is a whole number of
+the display's pixels: at scale 2 a multiple of half a logical pixel, at 1.25 a multiple of 0.8. Fuju rounds as it lays
+out: sizes, padding and gaps to the nearest device pixel, the size content asks for (a text's width) up, positions to the
+nearest, and the space a row or grid shares out so that the parts still add up to it. Each line of text is a whole
+number of device pixels above and below its baseline. So a control looks the same wherever it is on the page, a label
+sits the same distance from the box beside it in every row, and things that touch in layout touch on screen. When the
+window moves to a display of another scale, everything is laid out again. A `.Translate(...)`, a `.Scale(...)` and what a
+node draws itself are not layout, and are drawn where they fall (see [Styling](styling.md)).
+
 Layout runs only when something that affects it changes (a text, a size modifier, a child added or removed), and
 only for the part of the tree that the change affects. Colour and other paint changes never lay anything out.
 
@@ -283,7 +292,8 @@ measured. Grow factors are not used.
 `Viewbox(child)` measures its single child at its natural size and scales it uniformly to fit (or fill, with
 `.Stretch(Stretch.UniformToFill)`) the space it is given, keeping its aspect ratio. `.StretchDirection(...)`
 limits scaling to `UpOnly`, `DownOnly`, or `Both`, and `.AlignItems(...)` aligns the scaled child when slack
-remains. Pointer hit testing and accessibility coordinates reflect the scale.
+remains. Pointer hit testing and accessibility coordinates reflect the scale. The child is laid out on whole device
+pixels in its own coordinates, as if it were not scaled; the scale is applied when it is drawn.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Grids.cs#viewbox -->
 ```csharp
@@ -359,7 +369,8 @@ public static Node Article(string[] paragraphs) =>
 `ScrollView(content, ScrollAxes.Horizontal)` or `ScrollAxes.Both` scroll the other axis. `ScrollOffset`,
 `ViewportSize`, `ContentSize` and `MaxScrollOffset` are tracked, so a lambda that reads them follows the scroll;
 `ScrollTo`, `ScrollBy` and `ScrollIntoView` scroll from code. Scrolling moves content and repaints; it lays
-nothing out. `.ScrollBars(false)` hides the bars.
+nothing out. The offset keeps any value a trackpad gives it, and the content is shown at the nearest whole device pixel
+to it. `.ScrollBars(false)` hides the bars.
 
 Scroll bars follow Windows 11: thin indicators over the content that widen when the pointer rests on them and hide
 when nothing moves. Where the system asks for scroll bars that are always shown, Fuju follows it:
@@ -579,18 +590,23 @@ public sealed class EqualRow : Layout
             throw new InvalidOperationException("An EqualRow needs a bounded width.");
 
         int count = children.Count;
-        float share = count == 0 ? 0 : (constraints.MaxWidth - _spacing * (count - 1)) / count;
+        PixelGrid grid = children.Grid;
+        float spacing = grid.Round(_spacing);
+        float space = constraints.MaxWidth - spacing * (count - 1);
         float height = 0;
+        float x = 0;
         for (int i = 0; i < count; i++)
         {
-            // Each child is measured once, at exactly its share of the width.
+            // Equal shares in whole device pixels that still fill the width: each one ends where the running total,
+            // rounded to the grid, ends. Each child is measured once, at exactly its share.
+            float share = grid.Round(space * (i + 1) / count) - grid.Round(space * i / count);
             Size size = children[i].Measure(new Constraints(share, share, 0, constraints.MaxHeight));
             height = MathF.Max(height, size.Height);
-        }
 
-        // Positions are measured from the start edge; right-to-left layout mirrors them afterwards.
-        for (int i = 0; i < count; i++)
-            children[i].Place(i * (share + _spacing), 0);
+            // Positions are measured from the start edge; right-to-left layout mirrors them afterwards.
+            children[i].Place(x, 0);
+            x += share + spacing;
+        }
 
         return new Size(constraints.MaxWidth, height);
     }
@@ -620,6 +636,11 @@ The rules:
   the rest between the growing ones.
 - **The constraints are for the content**: the container's padding has already been taken off, and positions are
   relative to the content's top start corner. The size you return is clamped to the constraints afterwards.
+- **Results are whole device pixels without your help**: `Measure` rounds the constraints you pass to the nearest device
+  pixel, a child's size is on that grid, and `Place` rounds the position. What is left to you is dividing space:
+  shares computed as `space / count` round each on their own and may no longer add up to the space, leaving a gap or an
+  overlap of a pixel. Round the running total instead, as `EqualRow` does with `children.Grid` (a `PixelGrid`, whose
+  `Share` divides by weights the same way), and round a spacing of your own with `Grid.Round`.
 - **Work from the start edge.** `Place(x, y)` takes `x` as the distance from the start edge, and in right-to-left
   layout Fuju mirrors every placement after `Arrange` returns, so the container above is right in both directions
   without a line about direction. `children.Direction` tells you the direction for the rare layout that is not

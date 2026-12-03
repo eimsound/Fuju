@@ -94,6 +94,16 @@ not public.
   `ALineLimitAcrossParagraphsCutsTheLastShownOne`). `TextNode.IsTrimmed` and `LineCount` report the result.
 - **Line height** is each line's natural height (ascent, descent and line gap of every face on it, fallback faces
   included) or a fixed height whose extra space is shared above and below (`LineOptions.LineHeight`).
+- **Lines on the device pixel grid.** Laid out for a node (`LineOptions.Scale`, the window's scale; zero for text a
+  canvas draws), a line's extent above and below its baseline is whole device pixels, as browsers make a font's ascent
+  and descent: the largest ascent and descent are each rounded to the nearest device pixel, a fixed line height too,
+  and the half-leading between them; a line with inline objects rounds what they need above and below up. Line heights,
+  line tops and baselines, and so `TextNode.FirstLine`, are then on the grid, and a text's baseline lands on the same
+  device pixel row wherever the text is placed (see "Layout" in [`layout-and-input.md`](layout-and-input.md)). The lazy
+  layout's estimate is a line's rounded height, and a change of scale or of the fixed line height takes the paragraphs
+  afresh (`TextLayout.Lazy`), so estimated paragraph tops stay on the grid; the editor's caret, selection and inline
+  object boxes come from the same line tops and heights. `TextNode` rounds its measured width up, and the editor its
+  field's size and the offset that centres a single line.
 - **Tabs** advance to stops four times the paragraph's first font size apart, measured from the line's logical
   start, as DirectWrite's default (`TabsAdvanceToStopsFourFontSizesApart`).
 - **Alignment** (`TextAlignment`, `.TextAlign(...)`): `Start`, `Center`, `End`, relative to the node's layout

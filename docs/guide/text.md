@@ -63,7 +63,9 @@ Text("Quote").Font(new FontFamily("Georgia")).Italic()
   Properties set directly, such as `.FontSize(...)`, win over the entry.
 - `.FontSize(size)` is in logical pixels. `.FontWeight(weight)` is on the usual 100 to 900 scale: 400 is regular,
   600 semibold, 700 bold. `.LineHeight(height)` sets a fixed line height in logical pixels; the extra space is
-  shared above and below the text.
+  shared above and below the text. Each line is a whole number of device pixels above and below its baseline (the
+  font's ascent and descent, a fixed height and the space shared out are rounded to the display's pixels), so a
+  baseline falls on the same pixel row wherever the text is placed.
 - `.Font(new FontFamily(...))` takes a list of family names, most preferred first. The first name that the system
   has (or that the application [loaded](#fonts-of-your-own)) is used; if it has none of them, the system's
   interface font is used.

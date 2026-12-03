@@ -161,6 +161,11 @@ public sealed class MeterNode : Node
 ```
 <!-- endsnippet -->
 
+   Layout lands on whole device pixels without code: `Measure` rounds a node's size and `SetPosition` (and `Place`)
+   its position. A node that divides space between children rounds the running total with `pass.Grid` (or
+   `children.Grid` in `Arrange`) so the parts still add up; what `PaintContent` draws is not layout and is snapped
+   where it falls.
+
 Done when the control is made of the five parts alone and the verification below passes.
 
 ## 2D. Restyle

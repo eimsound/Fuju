@@ -74,7 +74,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`LayoutChild`](#layoutchild) | One child being laid out by its container. |
 | [`LayoutChildren`](#layoutchildren) | The children a container lays out during one call of `Arrange`. |
 | [`LayoutDirection`](#layoutdirection) | The direction content flows in horizontally. Layout is written in terms of a start and an end edge; the direction decides which physical edge each one is. |
-| [`LayoutPass`](#layoutpass) | One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in. |
+| [`LayoutPass`](#layoutpass) | One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in and the device pixel grid its results lie on (`LayoutPass.Grid`). |
 | [`LinearLayout`](#linearlayout) | A container that places its children one after another along an axis. |
 | [`LinuxBackdrop`](#linuxbackdrop) | A material on Linux, in the compositors' vocabulary: the background effect of `ext-background-effect-v1` (Wayland) or KWin's blur behind a window (`_KDE_NET_WM_BLUR_BEHIND_REGION`, X11). Neither has a tint; Fuju paints the acrylic tint over the blur. |
 | [`ListNode`](#listnode) | A lazily materialising, keyed, scrolling list: like `For`, it maps a tracked sequence to one node per item matched by key, but it creates only the items in or near its viewport. Created with `UI.List(source, key, template)`. |
@@ -111,6 +111,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Observable`](#observable) | The base class of every object with tracked state. A state property is written as `public int Count { get => Get(ref field); set => Set(ref field, value); }`. |
 | [`Orientation`](#orientation) | The axis a wrapping container or a lazy list flows along. |
 | [`PathBuilder`](#pathbuilder) | Builds a `Fuju.VectorPath` command by command. Coordinates are absolute, in path units, x to the right and y down. |
+| [`PixelGrid`](#pixelgrid) | The device pixel grid of a window in logical pixels: the multiples of `1 / ``PixelGrid.Scale`. Layout results lie on it: every node's size and its position relative to its parent are whole numbers of device pixels. |
 | [`PixelRect`](#pixelrect) | A rectangle of whole device pixels, given by its top-left corner and its size. |
 | [`PixelSize`](#pixelsize) | A size in whole device pixels. |
 | [`Point`](#point) | A point in two-dimensional space. |
@@ -1614,9 +1615,9 @@ One child being laid out by its container.
 
 **Methods**
 
-- `Size Measure(Constraints constraints)`: Measures the child under constraints, laying out its subtree, and returns its size.
+- `Size Measure(Constraints constraints)`: Measures the child under constraints, laying out its subtree, and returns its size, which is on the device pixel grid (`LayoutChildren.Grid`); the constraints are rounded to it first.
 - `void Place(Point position)`: (Inherited documentation.)
-- `void Place(float x, float y)`: Places the child's start-top corner relative to the content's start-top corner: `x` is the distance from the start edge (see `Fuju.Layout` on direction).
+- `void Place(float x, float y)`: Places the child's start-top corner relative to the content's start-top corner: `x` is the distance from the start edge (see `Fuju.Layout` on direction). The position is rounded to the nearest device pixel (`LayoutChildren.Grid`).
 
 
 ## LayoutChildren
@@ -1629,6 +1630,7 @@ The children a container lays out during one call of `Arrange`.
 
 - `LayoutChild this[int index] { get; }`: The child at an index.
 - `LayoutDirection Direction { get; }`: The direction the container lays out in. Placements are mirrored for `LayoutDirection.RightToLeft` after `Arrange` returns.
+- `PixelGrid Grid { get; }`: The window's device pixel grid, which the children's sizes and positions lie on: `LayoutChild.Measure` and `LayoutChild.Place` round to it. Use it to divide space between children (`PixelGrid.Share`) so that the parts still add up to the whole.
 - `int Count { get; }`: The number of children.
 
 
@@ -1649,10 +1651,11 @@ The direction content flows in horizontally. Layout is written in terms of a sta
 
 `sealed class LayoutPass`
 
-One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in.
+One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in and the device pixel grid its results lie on (`LayoutPass.Grid`).
 
 **Properties**
 
+- `PixelGrid Grid { get; }`: The window's device pixel grid, which every size and position this pass produces lies on (see `Fuju.PixelGrid`). Inside a `Fuju.ViewboxNode` it is the same grid, in the scaled content's own coordinates.
 - `bool IsRightToLeft { get; }`: Whether the node being measured lays out right to left: start is on the right.
 
 **Methods**
@@ -2224,7 +2227,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `Color BackgroundColor { get; set; }`: The fill colour behind the node's content, as last set as a fixed value (a token reads as transparent).
 - `Color BorderColor { get; set; }`: The colour of the border, as last set as a fixed value (a token reads as transparent).
 - `CornerRadii CornerRadii { get; set; }`: The radii of the background's and border's corners, and of the clip if the node clips, as last set as values: physical corners. Radii set in start/end terms (`Fuju.RelativeCornerRadii`) read as they resolve in the node's direction; setting this property makes them physical.
-- `Edges ResolvedPadding { get; }`: The padding as physical edges, in the direction of the last layout.
+- `Edges ResolvedPadding { get; }`: The padding as physical edges, in the direction of the last layout, rounded to device pixels as layout rounds it.
 - `ISemanticBehaviour SemanticBehaviour { get; set; }`: The behaviour that makes the node a control for assistive technology: the one `.Checkable`, `.Selectable`, `.Adjustable`, `.Flyout` and the others attach, or a control's own. It describes the node after the node describes itself and acts for it when the node's own handling leaves a request; a behaviour attached later with `??=` semantics (a tooltip's, a flyout's) does not replace one that is set.
 - `Insets BorderWidths { get; set; }`: The border width on each side, in direction-relative terms (the start width is on the left in left-to-right layout, on the right in right-to-left layout). The border is drawn inside the node's bounds and takes no layout space.
 - `Insets ContentPadding { get; set; }`: Space between the node's edges and its content, in direction-relative terms: the start inset is on the left in left-to-right layout and on the right in right-to-left layout.
@@ -2324,7 +2327,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `void InvalidatePaint()`: Marks the node as needing paint.
 - `void InvalidateSemantics()`: Tells assistive technologies that something this node exposes changed in a way the semantic tree cannot see: a value a describer reads that is not tracked state. Tracked state, text, visibility, the enabled state, layout and focus are followed without it. Does nothing while no assistive technology is attached.
 - `void ReplaceChildren(ReadOnlySpan<Node> children)`: Replaces the children with a new sequence in one step. Every node in it must be a current child or have no parent; current children left out must already have been detached with `Node.Detach`.
-- `void SetPosition(Point position)`
+- `void SetPosition(Point position)`: Sets the node's position relative to its parent's top-left corner, rounded to the nearest device pixel of its window (`PixelGrid.Round`), so that what the node paints is the same wherever it is placed.
 
 
 ## NodeColors
@@ -2429,6 +2432,37 @@ Builds a `Fuju.VectorPath` command by command. Coordinates are absolute, in path
 - `PathBuilder MoveTo(float x, float y)`: Starts a new contour at a point.
 - `PathBuilder QuadTo(float cx, float cy, float x, float y)`: Adds a quadratic Bézier curve from the current point.
 - `VectorPath ToPath()`: Creates a path from the commands so far. The builder keeps them.
+
+
+## PixelGrid
+
+`readonly struct PixelGrid : IEquatable<PixelGrid>`
+
+The device pixel grid of a window in logical pixels: the multiples of `1 / ``PixelGrid.Scale`. Layout results lie on it: every node's size and its position relative to its parent are whole numbers of device pixels.
+
+**Properties**
+
+- `float Scale { get; }`: Device pixels per logical pixel.
+
+**Methods**
+
+- `Constraints Round(ref Constraints constraints)`: Each bound rounded to the nearest grid value, which keeps tight constraints tight and unbounded ones unbounded.
+- `Edges Round(ref Edges edges)`: Each edge rounded to the nearest grid value.
+- `Point Round(Point point)`: The nearest point on the grid, each coordinate rounded as `PixelGrid.Round` does.
+- `Size RoundUp(Size size)`: The smallest size on the grid that holds `size`.
+- `bool Contains(float value)`: Whether a value is on the grid, allowing for float error.
+- `bool Equals(PixelGrid other)`: (Inherited documentation.)
+- `float Round(float value)`: The nearest grid value; halfway goes to the larger. Infinities and `Single.NaN` are kept.
+- `float RoundDown(float value)`: The largest grid value not greater than `value` (allowing for float error).
+- `float RoundUp(float value)`: The smallest grid value not less than `value` (allowing for float error).
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `void Share(float space, ReadOnlySpan<float> weights, Span<float> parts)`: Divides `space` (rounded to the grid) into parts on the grid in proportion to the weights, so that the parts add up to it exactly: each part ends where the running total of the exact parts, rounded, ends.
+
+**Operators**
+
+- `static bool operator !=(PixelGrid left, PixelGrid right)`: Whether two grids differ.
+- `static bool operator ==(PixelGrid left, PixelGrid right)`: Whether two grids are equal.
 
 
 ## PixelRect
