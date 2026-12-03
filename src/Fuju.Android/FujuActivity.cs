@@ -44,12 +44,18 @@ public abstract class FujuActivity : global::Android.App.Activity
     }
 
     /// <inheritdoc/>
-    /// <remarks>A document another application opens in this one while it runs (the activity is a single task then).</remarks>
+    /// <remarks>
+    /// A document another application opens in this one while it runs (the activity is a single task then), or a tap on
+    /// one of the application's notifications (see <c>AndroidNotifications</c>).
+    /// </remarks>
     protected override void OnNewIntent(Intent? intent)
     {
         base.OnNewIntent(intent);
+        if (intent is null)
+            return;
         Intent = intent;
         _platform?.OpenIntent(intent);
+        _platform?.OnIntent(intent);
     }
 
     private void OnFirstSurfaceReady(ISurfaceHolder holder, int width, int height)
@@ -82,18 +88,6 @@ public abstract class FujuActivity : global::Android.App.Activity
         base.OnConfigurationChanged(newConfig);
         _platform?.NotifyAppearanceChanged();
         _platform?.Window?.OnDensityChanged();
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>A tap on one of the application's notifications arrives here (see <c>AndroidNotifications</c>).</remarks>
-    protected override void OnNewIntent(Intent? intent)
-    {
-        base.OnNewIntent(intent);
-        if (intent is not null)
-        {
-            Intent = intent;
-            _platform?.OnIntent(intent);
-        }
     }
 
     /// <inheritdoc/>
