@@ -8,7 +8,7 @@ namespace Fuju.Android;
 /// Hosts a Fuju <see cref="App"/> inside an Android <see cref="global::Android.App.Activity"/>.
 /// Subclasses generated from <c>[Main]</c> override <see cref="CreateApp"/>.
 /// </summary>
-public abstract class FujuActivity : global::Android.App.Activity
+public abstract partial class FujuActivity : global::Android.App.Activity
 {
     private FujuSurfaceView? _surfaceView;
     private AndroidPlatform? _platform;
@@ -74,6 +74,7 @@ public abstract class FujuActivity : global::Android.App.Activity
     /// <inheritdoc/>
     protected override void OnDestroy()
     {
+        CancelPendingResults();
         if (_surfaceView is not null)
             _surfaceView.FirstSurfaceReady = null;
         _session?.Dispose();

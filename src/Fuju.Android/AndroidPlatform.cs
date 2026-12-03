@@ -13,7 +13,7 @@ namespace Fuju.Android;
 /// <summary>
 /// The <see cref="IPlatform"/> for Android, hosted inside a <see cref="FujuActivity"/>.
 /// </summary>
-public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposable
+public sealed partial class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposable
 {
     private readonly ITextSystem? _givenTextSystem;
     private readonly Handler _handler;
