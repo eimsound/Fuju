@@ -292,8 +292,13 @@ part, so one source states them all without conditional compilation.
   whatever would act on text it cannot see. iOS (`UITextInput`: the document is the core's text, `replaceRange:` and
   `selectedTextRange` write through) and Android (`InputConnection`: reads bounded to 2048 characters, Android's
   `MEMORY_EFFICIENT_TEXT_LENGTH`, `setComposingRegion`, `replaceText`, `takeSnapshot`, extracted text,
-  `updateSelection`, and the initial selection and surrounding text in `EditorInfo`) read it; macOS, Windows and Linux
-  do not yet (reconversion, `NSTextInputClient`'s attributed substrings, Wayland's surrounding text).
+  `updateSelection`, and the initial selection and surrounding text in `EditorInfo`) read it, and so do Windows
+  (IMM32's `WM_IME_REQUEST`: `IMR_RECONVERTSTRING` and `IMR_CONFIRMRECONVERTSTRING` for reconversion, which selects
+  the range the input method confirms, and `IMR_DOCUMENTFEED` for the context of its predictions, each with up to 1024
+  code units either side; `Win32Window.Reconversion.cs`) and Linux (Wayland's `set_surrounding_text` with
+  `set_text_change_cause` and `delete_surrounding_text`, IBus's `SetSurroundingText` and `DeleteSurroundingText`: at most
+  4000 bytes of UTF-8 around the selection, without the composition; `InputMethods/SurroundingText.cs`). macOS does not
+  yet (`NSTextInputClient`'s attributed substrings).
 - **The edit menu.** A platform whose system draws the text edit menu implements `IPlatformEditMenu`
   (`src/Fuju/Platform/EditMenu.cs`); the text's edit bar then shows it instead of drawing its own, with the same
   commands from an `IEditMenuSource`. iOS shows `UIEditMenuInteraction` with the system's own Cut, Copy, Paste and
@@ -491,7 +496,7 @@ Members added after the first platform have default implementations, so a platfo
 | `IPlatformSettingsStore` (optional interface) | not implemented: settings are kept for the run only | none |
 | `IPlatformNotifications` (optional interface) | not implemented: `SystemNotification.IsSupported` is false | the web |
 | `IPlatformEditMenu` (optional interface) | not implemented (the core draws the edit bar) | all but iOS |
-| `TextInputState.Content` (read by the platform) | not read: the input method sees no text | macOS, Windows, Linux |
+| `TextInputState.Content` (read by the platform) | not read: the input method sees no text | macOS |
 | `IPlatformOpenRequests` (optional interface) | not implemented: the application is never asked to open files | the web |
 
 ### Constraints the contracts must not deepen
@@ -636,7 +641,8 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
 - **Input.** Touch and pen arrive as `WM_POINTER` messages; the mouse and touchpads as mouse messages. Input methods
   use IMM32, not TSF (Windows 11's input methods reach IMM32 through TSF's compatibility layer;
   `Win32/InputMethodContext.cs`); the system's composition window is suppressed and its candidate window placed at the
-  caret; clauses come from `GCS_COMPCLAUSE`; password fields get no input context. A wheel notch is 100 logical pixels
+  caret; clauses come from `GCS_COMPCLAUSE`; reconversion and the document feed read the text around the caret
+  (`Win32/Win32Window.Reconversion.cs`); password fields get no input context. A wheel notch is 100 logical pixels
   for three lines; a partial notch or a precision touchpad (`GetCurrentInputMessageSource`) is reported as precise;
   there are no gesture phases. A handled press has its queued `WM_CHAR`s removed; losing focus releases every held
   key.
@@ -724,11 +730,14 @@ members as macOS and Windows, within the limits of Wayland and X11 (the table un
   from the locale's compose table (as compositions). Pointer, wheel and touchpad on Wayland from `wl_pointer`, one
   `ScrollEvent` per pointer frame; on X11 from XInput 2.2 (required). Touch is implemented on both (`wl_touch`, XInput 2
   touch) but tested on neither, for want of a virtual touch device.
-- **Input methods.** Wayland: text-input-v3, the compositor routes keys to its input method (no surrounding text is
-  sent). X11: IBus over Fuju's D-Bus client (`X11/X11InputMethod.cs`), which also reaches Fcitx 5 through its IBus
-  front end and goes through `org.freedesktop.portal.IBus` inside Flatpak. Nothing starts until text input first
-  becomes active; one input context follows the focus; each unhandled press waits at most 500 ms for the input
-  method's answer, so keys keep their order; a password field is treated as not taking text. Neither backend feeds
+- **Input methods.** Wayland: text-input-v3, the compositor routes keys to its input method. X11: IBus over Fuju's
+  D-Bus client (`X11/X11InputMethod.cs`), which also reaches Fcitx 5 through its IBus front end and goes through
+  `org.freedesktop.portal.IBus` inside Flatpak. Nothing starts until text input first becomes active; one input context
+  follows the focus; each unhandled press waits at most 500 ms for the input method's answer, so keys keep their order;
+  a password field is treated as not taking text. Both tell the input method the text around the caret (at most 4000
+  bytes of UTF-8 around the selection, without the composition; `InputMethods/SurroundingText.cs`) whenever it changes,
+  Wayland with its change's cause, IBus also when the engine asks; a deletion around the caret (bytes on Wayland,
+  characters on IBus) ends the composition and replaces the range. Neither backend feeds
   composition clauses yet.
 - **Clipboard**: Wayland's data device; X11's `CLIPBOARD` selection with INCR transfers in both directions and a 3 s
   time-out; no hand-off to a clipboard manager. Text is read; text is offered as `text/plain;charset=utf-8`,

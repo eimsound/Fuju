@@ -481,8 +481,9 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
   moves each end of the selection with the text. A password box reports nothing and reads as empty. iOS and Android
   give it to the keyboard, whose suggestions, autocorrection and automatic capitals therefore work as in a system text
   field, per purpose (free text gets all three; a search box gets no capitals, and on Android no corrections;
-  addresses and numbers none); iOS's inline predictions stay off. macOS, Windows and Linux do not read it yet, so
-  reconversion is not offered.
+  addresses and numbers none); iOS's inline predictions stay off. On Windows the input method reads it for
+  reconversion and for the context of its predictions; on Linux (Wayland and IBus) it is told it as the surrounding
+  text and deletes around the caret through it. macOS does not read it yet, so reconversion is not offered there.
 
 ## Unicode algorithms
 

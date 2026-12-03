@@ -355,16 +355,16 @@ a composition.
 | System | Through |
 |---|---|
 | macOS | `NSTextInputClient`, with the clauses the input method marks |
-| Windows | IMM32 messages, which Windows 11's input methods (Text Services Framework services) reach through TSF's compatibility layer, with their clauses |
+| Windows | IMM32 messages, which Windows 11's input methods (Text Services Framework services) reach through TSF's compatibility layer, with their clauses. The input method reads the text around the caret: it reconverts text already in the box, and its predictions follow what comes before the caret |
 | iOS | `UITextInput`. The keyboard reads the text around the caret, so its suggestions, autocorrection and automatic capitals work as in a system text field (a search box gets no capitals; addresses, numbers and passwords none of them) |
 | Android | `InputConnection`, as an `EditText` offers it: the keyboard reads the text around the caret, so its suggestions, autocorrection and automatic capitals work, with the same exceptions as on iOS, and no corrections in a search box |
-| Linux | Wayland's `zwp_text_input_v3` (the compositor's input method sees a key before Fuju does). On X11, IBus through its D-Bus interface (`ibus-daemon`, or Fcitx 5 through its IBus frontend), and dead keys and `Compose` sequences from the compose table where no input method takes the key. The input method's clauses are not passed on. On X11 tested against the real `ibus-daemon` and Fcitx 5 in a container; where the candidate window appears has not been checked on a real desktop. |
+| Linux | Wayland's `zwp_text_input_v3` (the compositor's input method sees a key before Fuju does). On X11, IBus through its D-Bus interface (`ibus-daemon`, or Fcitx 5 through its IBus frontend), and dead keys and `Compose` sequences from the compose table where no input method takes the key. The input method's clauses are not passed on. On X11 tested against the real `ibus-daemon` and Fcitx 5 in a container; where the candidate window appears has not been checked on a real desktop. Both backends tell the input method the text around the caret and let it delete around the caret, which engines use for their corrections, predictions and reconversion; what an engine does with it is the engine's. |
 
 In a document-bound text area, composed text is in the document while it is composed, and `TextChanged` reports it
 with `IsComposition` set.
 
-Reconversion of text already in the box is not available on macOS or Linux: Fuju does not give the input method
-the text around the composition.
+Reconversion of text already in the box is not available on macOS: Fuju does not give the input method the text
+around the composition. On every system a password box gives the input method no text.
 
 ## Buttons inside a field
 
