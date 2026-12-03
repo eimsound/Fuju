@@ -468,7 +468,12 @@ addToLibrary({
         FujuWeb.touchAt = performance.now();
         const b = FujuWeb.button(e.button);
         if (b > 0) FujuWeb.pointer(w, e, FujuWeb.UP, b, 0);
-        if (!w.isPopup && w.textInput && w.textInput.active) FujuWeb.focusInput(w);
+        if (w.isPopup || !w.textInput || !w.textInput.active) return;
+        // A touch keyboard opens only when an element gains focus during a gesture, not when the element that
+        // has it becomes editable, so one focused while read-only is focused again.
+        const focused = document.activeElement;
+        if ((focused === w.input || focused === w.password) && w.focusedReadOnly) focused.blur();
+        FujuWeb.focusInput(w);
       });
       on('pointermove', (e) => {
         // A move with a button is a chorded press or release on touch and pen; mice report those through
@@ -610,7 +615,10 @@ addToLibrary({
         w.compositionJustEnded = true;
         setTimeout(() => { w.compositionJustEnded = false; if (!w.composing) input.value = ''; }, 0);
       });
-      on('focus', () => FujuWeb.setFocus(w, document.hasFocus()));
+      on('focus', () => {
+        w.focusedReadOnly = input.readOnly;
+        FujuWeb.setFocus(w, document.hasFocus());
+      });
       on('blur', () => queueMicrotask(() => {
         if (document.activeElement !== w.input && document.activeElement !== w.password) FujuWeb.setFocus(w, false);
       }));
@@ -1260,8 +1268,11 @@ addToLibrary({
       if (active && purpose === 7) input.setAttribute('enterkeyhint', 'search');
       else input.removeAttribute('enterkeyhint');
     }
-    const focusedHere = document.activeElement === w.input || document.activeElement === w.password;
-    if (focusedHere && document.activeElement !== target) target.focus({ preventScroll: true });
+    const focused = document.activeElement;
+    if (focused !== w.input && focused !== w.password) return;
+    // A touch keyboard stays open while the element that opened it keeps the focus, even once it is read-only.
+    if (was.active && !active) focused.blur();
+    if (document.activeElement !== target) target.focus({ preventScroll: true });
   }),
 
   fuju_web_post_wake__deps: ['$FujuWeb'],
