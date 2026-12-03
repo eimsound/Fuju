@@ -1598,12 +1598,12 @@ internal sealed partial class ParagraphLayout
         }
     }
 
-    /// <summary>The middle of a font's box (ascent and descent) above the baseline, where a centred object's middle goes.</summary>
-    private static float MiddleAboveBaseline(ITextSystem textSystem, FontId font, float size)
-    {
-        FontMetrics metrics = Metrics(textSystem, font, size);
-        return (metrics.Ascent - metrics.Descent) / 2;
-    }
+    /// <summary>
+    /// The middle of a font's letters above the baseline (<see cref="FontMetrics.LetterMiddle"/>), where a centred
+    /// object's middle goes: the line a row centres an icon on beside a text.
+    /// </summary>
+    internal static float MiddleAboveBaseline(ITextSystem textSystem, FontId font, float size) =>
+        Metrics(textSystem, font, size).LetterMiddle(size);
 
     /// <summary>
     /// Where an inline object at a character index is drawn: its line, the left edge of its box relative to the line's

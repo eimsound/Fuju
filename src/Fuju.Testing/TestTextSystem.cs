@@ -31,6 +31,12 @@ public sealed class TestTextSystem : ITextSystem
     /// <summary>The descent, as a fraction of the font size.</summary>
     public const float DescentRatio = 0.2f;
 
+    /// <summary>The capital height, as a fraction of the font size.</summary>
+    public const float CapHeightRatio = 0.7f;
+
+    /// <summary>The x-height, as a fraction of the font size.</summary>
+    public const float XHeightRatio = 0.54f;
+
     /// <summary>The number of runs shaped.</summary>
     public int ShapeCalls { get; private set; }
 
@@ -73,7 +79,11 @@ public sealed class TestTextSystem : ITextSystem
 
     /// <inheritdoc/>
     public FontMetrics GetFontMetrics(FontId font, float size) =>
-        new(size * AscentRatio, size * DescentRatio, 0, size * 0.1f, size / 14, size * 0.3f, size / 14);
+        new(size * AscentRatio, size * DescentRatio, 0, size * 0.1f, size / 14, size * 0.3f, size / 14)
+        {
+            CapHeight = size * CapHeightRatio,
+            XHeight = size * XHeightRatio,
+        };
 
     /// <summary>The advance of every glyph of a font at a size.</summary>
     public static float Advance(FontId font, float size) => font.Value == 3 ? size : size * AdvanceRatio;
