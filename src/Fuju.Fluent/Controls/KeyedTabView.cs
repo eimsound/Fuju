@@ -564,7 +564,7 @@ public sealed partial class KeyedTabViewNode<T, TKey> : Layout
         float addWidth = _add is null ? 0 : 3 + 32 + 8;
         int count = Math.Max(1, _entries.Count);
         float available = MathF.Max(0, width - 8 - addWidth);
-        float tabWidth = Math.Clamp(available / count, 100, 240);
+        float tabWidth = Math.Clamp(children.Grid.RoundDown(available / count), 100, 240); // On the grid, so that the tabs still fit.
         for (int i = 0; i < _entries.Count; i++)
             _entries[i].Header.FixedWidth = tabWidth;
         bool overflow = _entries.Count > 0 && (tabWidth * _entries.Count) > available + 0.5f;

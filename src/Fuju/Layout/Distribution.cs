@@ -18,11 +18,29 @@ internal static class Distribution
     /// <param name="free">The space to share; finite and not negative.</param>
     /// <param name="result">Receives each item's share.</param>
     /// <param name="frozen">Scratch, as long as the others.</param>
+    /// <param name="grid">The device pixel grid every share is put on.</param>
     /// <remarks>
     /// The shares sum to <paramref name="free"/> unless the limits make that impossible, in which case
-    /// every item ends at the limit that blocked it.
+    /// every item ends at the limit that blocked it. The space and the limits are rounded to the grid first, and the
+    /// shares last, each ending where the running total of the exact shares, rounded, ends: they still add up to the
+    /// space, and a share held at a limit stays at it.
     /// </remarks>
     public static void Share(
+        ReadOnlySpan<float> weights, Span<float> mins, Span<float> maxs, float free, Span<float> result, Span<bool> frozen, PixelGrid grid)
+    {
+        int count = weights.Length;
+        free = grid.Round(free);
+        for (int i = 0; i < count; i++)
+        {
+            mins[i] = grid.Round(mins[i]);
+            maxs[i] = grid.Round(maxs[i]);
+        }
+
+        Divide(weights, mins, maxs, free, result, frozen);
+        grid.SnapParts(result[..count]);
+    }
+
+    private static void Divide(
         ReadOnlySpan<float> weights, ReadOnlySpan<float> mins, ReadOnlySpan<float> maxs, float free, Span<float> result, Span<bool> frozen)
     {
         int count = weights.Length;

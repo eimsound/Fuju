@@ -229,7 +229,8 @@ public sealed partial class WindowHost
 
         public bool Attach(IPlatformWindow ownerWindow)
         {
-            host._layout = new LayoutPass(host._platform.TextSystem);
+            host._layout = new LayoutPass(host._platform.TextSystem, host);
+            host._scale = Owner.Scale; // The owner's, until the popup's window reports its own: the content is measured before it exists.
             host._theme = ResolveTheme();
             host.UpdateTextSettings(); // The owner's text scale and interface font, before the content is laid out.
             host._clock.FrameNeeded = host.RequestFrame;
@@ -269,7 +270,8 @@ public sealed partial class WindowHost
 
             host._window = window;
             host._size = window.Size;
-            host._scale = window.Scale;
+            if (window.Scale != host._scale)
+                host.OnScaleChanged(window.Scale);
             var textures = new TrackingRenderer(window.Renderer, host._damage);
             host._atlas = new GlyphAtlas(textures, host._platform.TextSystem);
             host._images = new ImageAtlas(textures, host.InvalidatePaint, host.RequestPaint); // Bitmap.Update renders the popup again.

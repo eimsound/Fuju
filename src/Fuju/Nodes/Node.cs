@@ -345,6 +345,21 @@ public abstract partial class Node : Observable
 
     internal WindowHost? Host => _host;
 
+    /// <summary>The device pixel grid of the node's window, which its layout lies on; that of scale 1 while it has none.</summary>
+    internal PixelGrid LayoutGrid => new(_host?.Scale ?? 1);
+
+    /// <summary>
+    /// Marks the node and every node under it, shown or not, as needing layout, without scheduling anything: the window's
+    /// scale changed, and with it the grid every measurement was rounded to.
+    /// </summary>
+    internal void MarkSubtreeForLayout()
+    {
+        _flags |= NodeFlags.NeedsLayout;
+        ReadOnlySpan<Node> children = Children;
+        for (int i = 0; i < children.Length; i++)
+            children[i].MarkSubtreeForLayout();
+    }
+
     /// <summary>
     /// The window the node is in while it is mounted, null otherwise: its clock (<see cref="WindowHost.Clock"/>), theme,
     /// focus and overlays, for a node of one's own.
@@ -697,6 +712,9 @@ public abstract partial class Node : Observable
 
     /// <summary>Measures the node under constraints, laying out its subtree, and returns its size.</summary>
     /// <remarks>
+    /// The size is a whole number of device pixels (<see cref="LayoutPass.Grid"/>): the constraints, the node's own
+    /// limits, fixed size and aspect ratio, and its padding are rounded to the nearest device pixel, and the size its
+    /// content asks for is rounded up, so that a text is never given less width than it needs.
     /// The node lays out in its own direction if it sets one, else in the one the pass inherits from
     /// the parent; a change of direction counts as a change of constraints. While its content is
     /// measured the node counts as needing layout, so that changes it makes to its own children (as a
@@ -717,18 +735,23 @@ public abstract partial class Node : Observable
         _flags |= NodeFlags.LaidOut;
         _constraints = constraints;
         _flags = (_flags & ~NodeFlags.RightToLeft) | NodeFlags.NeedsLayout | (rtl ? NodeFlags.RightToLeft : NodeFlags.None);
+        // Everything that decides the size is put on the device pixel grid: the constraints with the limits, fixed size
+        // and aspect ratio applied, and the padding, to the nearest grid value; the content's size, up. The result, a
+        // grid value clamped between grid values, is on the grid too.
+        PixelGrid grid = pass.Grid;
         Constraints own = constraints;
         Edges padding = default;
         if (extras is not null)
         {
             own = ApplySizing(extras, own);
-            padding = extras.Padding.Resolve(rtl);
+            padding = grid.Round(extras.Padding.Resolve(rtl));
         }
 
+        own = grid.Round(own);
         pass.RightToLeft = rtl;
         Size content = MeasureContent(pass, own.Deflate(padding), padding);
         pass.RightToLeft = inherited;
-        Size size = own.Constrain(new Size(content.Width + padding.Horizontal, content.Height + padding.Vertical));
+        Size size = own.Constrain(grid.RoundUp(new Size(content.Width + padding.Horizontal, content.Height + padding.Vertical)));
         _size = size;
         _host?.ActiveSemantics?.OnMeasured(this);
 
@@ -773,6 +796,10 @@ public abstract partial class Node : Observable
         }
     }
 
+    /// <summary>
+    /// Sets the node's position relative to its parent's top-left corner, rounded to the nearest device pixel of its
+    /// window (<see cref="PixelGrid.Round(Point)"/>), so that what the node paints is the same wherever it is placed.
+    /// </summary>
     /// <remarks>
     /// A move marks the parent's paint: the parent's recorded range holds the node where it was, so it must not be
     /// replayed as it is. The node's own range can still replay, moved. A parent that places its children in its own
@@ -781,6 +808,7 @@ public abstract partial class Node : Observable
     /// </remarks>
     public void SetPosition(Point position)
     {
+        position = LayoutGrid.Round(position);
         if (position == _position)
             return;
         _position = position;

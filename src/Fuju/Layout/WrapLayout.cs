@@ -140,6 +140,9 @@ public sealed class WrapLayout : Layout
             : new Constraints(0, maxCross, 0, maxMain);
 
         int count = children.Count;
+        PixelGrid grid = children.Grid;
+        float gap = grid.Round(_gap);
+        float lineGap = grid.Round(_lineGap);
         EnsureLines(count + 1);
         int lines = 0;
         float length = 0;
@@ -149,7 +152,7 @@ public sealed class WrapLayout : Layout
             Size size = children[i].Measure(childConstraints);
             float main = row ? size.Width : size.Height;
             float cross = row ? size.Height : size.Width;
-            bool startsLine = lines == 0 || (length > 0 && length + _gap + main > maxMain);
+            bool startsLine = lines == 0 || (length > 0 && grid.Round(length + gap + main) > maxMain); // Rounded: a sum of grid values compares exactly.
             if (startsLine)
             {
                 if (lines > 0)
@@ -164,7 +167,7 @@ public sealed class WrapLayout : Layout
             }
             else
             {
-                length += _gap + main;
+                length += gap + main;
                 thickness = MathF.Max(thickness, cross);
             }
         }
@@ -179,7 +182,7 @@ public sealed class WrapLayout : Layout
         LineCount = lines;
 
         float longest = 0;
-        float total = lines > 1 ? _lineGap * (lines - 1) : 0;
+        float total = lines > 1 ? lineGap * (lines - 1) : 0;
         for (int l = 0; l < lines; l++)
         {
             longest = MathF.Max(longest, _lineLength[l]);
@@ -197,7 +200,7 @@ public sealed class WrapLayout : Layout
             int inLine = end - first;
             float leftover = MathF.Max(0, ownMain - _lineLength[l]);
             float position = 0;
-            float between = _gap;
+            float between = gap;
             switch (_justify)
             {
                 case Justify.Center:
@@ -226,7 +229,7 @@ public sealed class WrapLayout : Layout
                 position += main + between;
             }
 
-            lineOffset += _lineThickness[l] + _lineGap;
+            lineOffset += _lineThickness[l] + lineGap;
         }
 
         return row ? new Size(ownMain, ownCross) : new Size(ownCross, ownMain);

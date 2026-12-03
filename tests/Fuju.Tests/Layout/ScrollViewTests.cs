@@ -329,11 +329,11 @@ public sealed class ScrollViewTests
             Assert.IsNull(scroll.HorizontalBar);
             Assert.AreEqual(new Rect(287, 1, 12, 198), bar.Bounds, "WinUI's 12 px bar, 1 px in from the edges");
 
-            // The track is 198 less the two 12 px arrows; the viewport is 2/5 of the content.
-            Assert.AreEqual(174 * 0.4f, bar.Thumb.Size.Height, 0.01f);
+            // The track is 198 less the two 12 px arrows; the viewport is 2/5 of the content: 69.6, a whole 70.
+            Assert.AreEqual(70, bar.Thumb.Size.Height, 0.01f);
             Assert.AreEqual(new Point(0, 12), bar.Thumb.Position);
             scroll.ScrollTo(0, 150);
-            Assert.AreEqual(12 + ((174 - (174 * 0.4f)) / 2), bar.Thumb.Position.Y, 0.01f);
+            Assert.AreEqual(12 + ((174 - 70) / 2), bar.Thumb.Position.Y, 0.01f);
         }
     }
 
@@ -348,7 +348,7 @@ public sealed class ScrollViewTests
             ui.Window.Move(start.X, start.Y);
             ui.Window.Down(start.X, start.Y);
             Assert.IsTrue(thumb.IsDragging);
-            float travel = 174 - (174 * 0.4f);
+            float travel = 174 - 70; // The track less the thumb, 2/5 of it rounded to the pixel.
             ui.Window.Move(start.X + 30, start.Y + (travel / 2));
             Assert.AreEqual(150, scroll.ScrollOffset.Y, 0.01f);
             ui.Window.Move(start.X, start.Y + 1000);

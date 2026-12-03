@@ -434,8 +434,8 @@ public abstract partial class Node
         }
     }
 
-    /// <summary>The padding as physical edges, in the direction of the last layout.</summary>
-    protected internal Edges ResolvedPadding => (_extras?.Padding ?? default).Resolve(IsRightToLeft);
+    /// <summary>The padding as physical edges, in the direction of the last layout, rounded to device pixels as layout rounds it.</summary>
+    protected internal Edges ResolvedPadding => LayoutGrid.Round((_extras?.Padding ?? default).Resolve(IsRightToLeft));
 
     /// <summary>
     /// The node's first line of text as of its last layout, from its top edge; <see cref="TextLine.None"/> when it shows

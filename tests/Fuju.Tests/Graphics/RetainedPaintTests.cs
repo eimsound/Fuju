@@ -197,29 +197,6 @@ public sealed class RetainedPaintTests
     }
 
     [TestMethod]
-    public void AMoveByPartOfAPixelRepaints()
-    {
-        (ColumnLayout content, _, _) = Grid(3, 3);
-        var scroll = new ScrollBox();
-        using var ui = Harness.Open(() =>
-        {
-            scroll.Add(content);
-            return Stack(scroll);
-        }, scale: 2);
-
-        scroll.Offset = 0.25f; // Half a device pixel.
-        ui.Settle();
-        (int painted, int replayed) = AssertSameAsFullRepaint(ui);
-        Assert.AreEqual(0, replayed);
-        Assert.AreEqual(CountNodes(ui.Root), painted);
-
-        scroll.Offset = 0.75f; // Moved by one device pixel from there.
-        ui.Settle();
-        (_, replayed) = AssertSameAsFullRepaint(ui);
-        Assert.AreEqual(1, replayed);
-    }
-
-    [TestMethod]
     [DataRow(1f, 0f)]
     [DataRow(2f, 130f)]
     public void AClippingChildMovedUnderAClippingParentReplaysWhatItsOldClipDropped(float scale, float start)

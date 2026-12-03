@@ -681,7 +681,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
     /// window's setting is <see cref="ScrollBarMode.AlwaysBeside"/> and the container shows that bar; else zero.
     /// </summary>
     private protected float BesideSpace(ScrollBar? bar) =>
-        bar is not null && _showsBars && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } ? bar.Thickness + (2 * ScrollBar.EdgeMargin) : 0;
+        bar is not null && _showsBars && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } ? LayoutGrid.Round(bar.Thickness + (2 * ScrollBar.EdgeMargin)) : 0;
 
     /// <summary>
     /// Measures and places the scroll bars over a box of the container's full size, and applies the window's

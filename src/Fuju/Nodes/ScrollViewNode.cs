@@ -176,9 +176,11 @@ public sealed class ScrollViewNode : Scroller
 
     private Size ScaledSize(Size contentSize) => ScaledSize(contentSize, _zoomFactor);
 
-    private static Size ScaledSize(Size contentSize, float zoom) => zoom == 1f
+    // A zoomed extent is rounded up to the device pixel grid, as a content size is, so that the furthest offset leaves the
+    // content's end on a device pixel.
+    private Size ScaledSize(Size contentSize, float zoom) => zoom == 1f
         ? contentSize
-        : new Size(contentSize.Width * zoom, contentSize.Height * zoom);
+        : LayoutGrid.RoundUp(new Size(contentSize.Width * zoom, contentSize.Height * zoom));
 
     /// <inheritdoc/>
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)

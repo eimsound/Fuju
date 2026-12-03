@@ -36,7 +36,7 @@ public sealed class LayoutTests
         foreach (string id in new[] { "field", "save" })
             Assert.AreEqual(baseline, Bounds(ui, id).Top + ui.FindByTestId(id).FirstLine.Baseline, 0.01f, id);
         Rect icon = Bounds(ui, "icon");
-        Assert.AreEqual(Bounds(ui, "label").Top + label.FirstLine.Middle, icon.Top + (icon.Height / 2), 0.01f);
+        Assert.AreEqual(Bounds(ui, "label").Top + label.FirstLine.Middle, icon.Top + (icon.Height / 2), 0.5f, "on the letters' middle, to the nearest pixel");
     }
 
     [TestMethod]
@@ -107,9 +107,10 @@ public sealed class LayoutTests
         float auto = Bounds(ui, "auto").Width;
         Assert.AreEqual(ui.FindByText("Name").Bounds.Size.Width, auto, 0.01f, "Auto sizes to the content");
         float star = Bounds(ui, "star").Width;
-        Assert.AreEqual(2 * star, Bounds(ui, "two-stars").Width, 0.01f);
+        float twoStars = Bounds(ui, "two-stars").Width;
+        Assert.AreEqual(2 * star, twoStars, 1, "twice as wide, to the pixel: the shares are whole pixels");
         Assert.AreEqual(120, Bounds(ui, "fixed").Width, 0.01f);
-        Assert.AreEqual(600, auto + star * 3 + 120, 0.01f);
+        Assert.AreEqual(600, auto + star + twoStars + 120, 0.01f, "and add up to the width");
     }
 
     [TestMethod]
