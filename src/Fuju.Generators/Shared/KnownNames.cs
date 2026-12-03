@@ -23,5 +23,6 @@ internal static class KnownNames
         public const string Platform = "build_property.FujuPlatform";
         public const string GenerateEntryPoint = "build_property.FujuGenerateEntryPoint";
         public const string FrameworkAssembly = "build_property.FujuFrameworkAssembly";
+        public const string DocumentMediaTypes = "build_property._FujuDocumentMediaTypes";
     }
 }

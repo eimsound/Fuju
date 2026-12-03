@@ -7,6 +7,8 @@
     RuntimeIdentifier, TargetPlatformIdentifier and NETCoreSdkRuntimeIdentifier decide which platform's entry
     point [Main] generates; FujuPlatform overrides them (macos, windows, linux, ios, android, browser).
     FujuGenerateEntryPoint=false turns [Main] generation off for a project that has its own entry point.
+    _FujuDocumentMediaTypes, set by Fuju.Android.targets from the FujuDocumentType items, gives the generated Android
+    activity its intent filters.
     FujuFrameworkAssembly=true enables the Native AOT construct checks (FUJU0200-FUJU0206), the public API checks
     (FUJU0300-FUJU0301) and the design value check (FUJU0400); docs/diagnostics.md lists every id.
   -->
@@ -18,6 +20,7 @@
     <CompilerVisibleProperty Include="FujuPlatform" />
     <CompilerVisibleProperty Include="FujuGenerateEntryPoint" />
     <CompilerVisibleProperty Include="FujuFrameworkAssembly" />
+    <CompilerVisibleProperty Include="_FujuDocumentMediaTypes" />
   </ItemGroup>
 
 </Project>
