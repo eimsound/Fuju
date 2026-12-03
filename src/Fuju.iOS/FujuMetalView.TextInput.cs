@@ -2,6 +2,7 @@ extern alias ios;
 
 using ios::CoreGraphics;
 using ios::Foundation;
+using ios::ObjCRuntime;
 using Fuju.Platform;
 using ios::UIKit;
 
@@ -32,6 +33,19 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
 
     [Export("deleteBackward")]
     public void DeleteBackward() => _window?.OnTextDeleteBackward();
+
+    // ---- The standard edit actions: the edit menu, a hardware keyboard's shortcuts, the keyboard's buttons ----
+
+    public override bool CanPerform(Selector action, NSObject? withSender) =>
+        _window?.CanPerformEditAction(action) ?? base.CanPerform(action, withSender);
+
+    public override void Cut(NSObject? sender) => _window?.PerformEditAction(TextCommand.Cut);
+
+    public override void Copy(NSObject? sender) => _window?.PerformEditAction(TextCommand.Copy);
+
+    public override void Paste(NSObject? sender) => _window?.PerformEditAction(TextCommand.Paste);
+
+    public override void SelectAll(NSObject? sender) => _window?.PerformEditAction(TextCommand.SelectAll);
 
     // ---- UITextInputTraits ----
 
