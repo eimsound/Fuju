@@ -433,7 +433,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
         bool iconColumn)
     {
         var row = new RowLayout();
-        row.AlignItems(Align.Center)
+        row.AlignItems(Align.Baseline) // The check mark and icon centred on the label's letters.
             .Padding(CommandBarFlyoutStyles.SecondaryItemPadding)
             .Style(MenuStyles.Item);
 
@@ -442,7 +442,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
             Node mark = toggle is not null
                 ? UI.Icon(Glyphs.Checkmark).Width(12).Height(12).Opacity(() => toggle.IsChecked() ? 1 : 0)
                 : UI.Spacer().Width(12).Height(12);
-            row.Add(UI.Stack(mark).Padding(end: 10).AlignSelf(Align.Center));
+            row.Add(UI.Stack(mark).Padding(end: 10));
         }
 
         if (iconColumn)
@@ -450,7 +450,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
             Node iconNode = icon is not null
                 ? UI.Icon(icon).Width(CommandBarFlyoutStyles.PrimaryIconSize).Height(CommandBarFlyoutStyles.PrimaryIconSize)
                 : UI.Spacer().Width(CommandBarFlyoutStyles.PrimaryIconSize).Height(CommandBarFlyoutStyles.PrimaryIconSize);
-            row.Add(UI.Stack(iconNode).Padding(end: 12).AlignSelf(Align.Center));
+            row.Add(UI.Stack(iconNode).Padding(end: 12));
         }
 
         row.Add(UI.Text(label).FontSize(14).MaxLines(1).Grow());

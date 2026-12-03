@@ -318,7 +318,7 @@ public static partial class FluentUI
             row.Add(Icon(icon).Width(SplitButtonStyles.DropDownIconSize).Height(SplitButtonStyles.DropDownIconSize));
         row.Add(Text(label));
         row.Add(Icon(Glyphs.ChevronDown).Width(SplitButtonStyles.ChevronSize).Height(SplitButtonStyles.ChevronSize));
-        row.Gap(SplitButtonStyles.DropDownSpacing).AlignItems(Align.Center);
+        row.Gap(SplitButtonStyles.DropDownSpacing).AlignItems(Align.Baseline); // The icon and chevron centred on the label's letters; the button centres the row.
 
         return Stack(row)
             .AlignItems(Align.Center)
