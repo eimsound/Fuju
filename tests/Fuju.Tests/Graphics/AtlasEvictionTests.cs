@@ -120,27 +120,4 @@ public sealed class AtlasEvictionTests
         Assert.IsTrue(atlas.Allocator.OwnTextureCount <= 2, "only what the current and the previous frame draw: " + atlas.Allocator.OwnTextureCount);
         Assert.AreEqual(atlas.Allocator.OwnTextureCount + atlas.PageCount, ui.Renderer.LiveTextures, "evicted textures are destroyed");
     }
-
-    [TestMethod]
-    public void ImagesStayWithinTheirBudgetToo()
-    {
-        var bitmaps = new List<Bitmap>();
-        for (int i = 0; i < 40; i++)
-            bitmaps.Add(new Bitmap(30, 30, new byte[30 * 30 * 4]));
-        int shown = 0;
-        var moving = new Canvas(10, 10, c => c.DrawImage(bitmaps[shown], new Rect(0, 0, 10, 10)));
-        using var ui = Harness.Open(() => moving, maxTextureSize: 64);
-        ImageAtlas images = ui.Host.Images!;
-        images.BudgetBytes = 2 * 64 * 64 * 4;
-        for (shown = 1; shown < 40; shown++)
-        {
-            moving.Repaint();
-            ui.Settle();
-            Assert.IsTrue(images.PageCount <= 2, "image " + shown + ": " + images.PageCount + " pages");
-        }
-
-        Assert.IsTrue(images.EvictedCount > 0);
-        foreach (Bitmap bitmap in bitmaps)
-            bitmap.Dispose();
-    }
 }

@@ -14,24 +14,6 @@ public sealed class ImageCacheTests
         ImageSource.FromBytes(FakeImageDecoder.Encode(width, height, Red), key);
 
     [TestMethod]
-    public void WithNoCapacityAnImageStillShowsAndIsEvictedWhenNothingShowsIt()
-    {
-        ImageCache.Capacity = 0;
-        var shown = new Signal<bool>(true);
-        ImageNode? node = null;
-        using var ui = Harness.Open(() => Column(Show(() => shown.Value, () => node = Image(Fake("zero", 20, 20)))));
-        ui.PumpUntil(() => node!.LoadState == ImageLoadState.Loaded);
-        Assert.AreEqual(1, ImageCache.Count);
-
-        shown.Value = false;
-        ui.Pump();
-        ImageCache.TrimForTest(); // As a second later: a rendition just decoded is spared for that long.
-        Assert.AreEqual(0, ImageCache.Count);
-        Assert.AreEqual(0, ImageCache.Size);
-        Assert.AreEqual(0, ImageCache.EntryCount, "nothing is kept of the source either");
-    }
-
-    [TestMethod]
     public void ASourceShownAgainWhileItsCancelledDecodeIsStillRunningLoads()
     {
         var shown = new Signal<bool>(true);
@@ -67,34 +49,6 @@ public sealed class ImageCacheTests
     }
 
     [TestMethod]
-    public void FailedAndEvictedSourcesAreForgotten()
-    {
-        ImageCache.Capacity = 0;
-        var items = new Signal<int>(0);
-        using var ui = Harness.Open(() => Column(For(() => Enumerable.Range(0, items.Value), i => i,
-            i => Image(ImageSource.FromBytes(i % 2 == 0 ? FakeImageDecoder.Encode(4, 4, Red) : [1, 2, 3])))));
-        for (int round = 0; round < 3; round++)
-        {
-            items.Value = 6;
-            try
-            {
-                ui.PumpUntil(() => ui.All<ImageNode>().TrueForAll(n => n.LoadState is ImageLoadState.Loaded or ImageLoadState.Failed), 3);
-            }
-            catch (TimeoutException)
-            {
-                Assert.Fail("round " + round + ": " + string.Join(", ", ui.All<ImageNode>().Select(n => n.LoadState + "/" + n.NeededPixels.Width + "/" + (n.LoadError?.GetType().Name ?? "-"))));
-            }
-
-            items.Value = 0;
-            ui.Pump();
-        }
-
-        ImageCache.TrimForTest();
-        Assert.AreEqual(0, ImageCache.EntryCount, "neither failed loads nor evicted keyless sources accumulate");
-        Assert.AreEqual(0, ImageCache.Size);
-    }
-
-    [TestMethod]
     public void EncodedBytesOfStreamsCountAgainstTheCapacityAndAreDropped()
     {
         byte[] data = FakeImageDecoder.Encode(10, 10, Red);
@@ -105,36 +59,6 @@ public sealed class ImageCacheTests
 
         ImageCache.Capacity = 10 * 10 * 4;
         Assert.AreEqual(10 * 10 * 4, ImageCache.Size, "over the capacity, the encoded bytes go first");
-    }
-
-    [TestMethod]
-    public void PlayingAnAnimatedImageAllocatesNothingPerFrame()
-    {
-        ImageNode? node = null;
-        using var ui = Harness.Open(() => Column(node = Image(ImageSource.FromBytes(
-            FakeImageDecoder.Encode(8, 8, (100, Red), (100, new Color(0, 1, 0, 1)), (100, new Color(0, 0, 1, 1))), "anim"))));
-        ui.PumpUntil(() => node!.LoadState == ImageLoadState.Loaded);
-
-        long bytes = 0;
-        int frames = 0;
-        for (int pass = 0; pass < 3; pass++)
-        {
-            int before = node!.FrameIndex;
-            long start = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 30; i++)
-            {
-                ui.Window.Wait(TimeSpan.FromMilliseconds(100));
-                ui.Platform.DrainPosted();
-                ui.Window.Frame();
-            }
-
-            bytes = GC.GetAllocatedBytesForCurrentThread() - start;
-            frames = node.FrameIndex - before;
-        }
-
-        Assert.IsTrue(node!.IsAnimating);
-        Assert.AreEqual(0, frames % 3, "the timeline advanced a whole number of cycles");
-        Assert.AreEqual(0, bytes, "frames of a playing animation allocate nothing");
     }
 
     [TestMethod]

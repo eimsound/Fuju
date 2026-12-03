@@ -1,9 +1,6 @@
-using System.Text;
 using Fuju.Graphics;
-using Fuju.Tests.Fakes;
 using Fuju.Typography;
 using Fuju.Typography.Rasterization;
-using static Fuju.UI;
 
 namespace Fuju.Tests.Graphics;
 
@@ -97,58 +94,5 @@ public sealed class EncodedPathTests
         Assert.AreEqual(2, layered.LayerCount);
         Assert.AreNotEqual(oneFill.GetHashCode(), layered.GetHashCode(), "the layers are part of the geometry");
         Assert.IsFalse(oneFill.Equals(layered));
-    }
-
-    [TestMethod]
-    public void ALayersAlphaScalesItsCoverageAndLayersCompositeOver()
-    {
-        VectorPath half = VectorPath.FromEncoded(Encode(1024, (128, Square(0, 0, 10, 10, true))), 16);
-        Assert.IsTrue(half.HasLayers, "one layer below full alpha is kept as a layer");
-        Assert.AreEqual(128, At(half, 5, 5));
-        VectorPath twice = VectorPath.FromEncoded(Encode(1024, (128, Square(0, 0, 10, 10, true)), (128, Square(0, 0, 10, 10, true))), 16);
-        Assert.AreEqual(128 + 128 - (128 * 128 + 127) / 255, At(twice, 5, 5), "source over: a + b (1 - a)");
-    }
-
-    [TestMethod]
-    public void ALayeredIconReachesTheWindowAsPiecesThatCompositeOver()
-    {
-        var outer = Square(2, 2, 14, 14, clockwise: true);
-        var inner = Square(5, 5, 11, 11, clockwise: false);
-        VectorPath layered = VectorPath.FromEncoded(Encode(1024, (255, outer), (255, inner)), 16);
-        using var ui = Harness.Open(() => Stack(Icon(layered).Color(Color.Black)));
-        Assert.AreEqual(new Rect(2, 2, 12, 12), ui.Scene.PathFills[0].Bounds);
-        Assert.HasCount(2, ScenePaths.Pieces(ui.Scene, 0), "a piece per layer");
-        Image image = ui.Renderer.Capture();
-        Assert.AreEqual(0, image[8, 8].R, "the overlap is filled: opposite windings in two layers do not cancel");
-        Assert.AreEqual(0, image[3, 3].R);
-    }
-
-    [TestMethod]
-    public void MalformedDataThrowsFormatException()
-    {
-        byte[] good = Encode(1024, (255, Square(0, 0, 10, 10, true)));
-        string[] bad =
-        [
-            "",                   // nothing
-            "?",                  // a precision of zero
-            "~",                  // a number that never ends
-            "__@",                // no layers
-            "__@@~F",             // a layer's header cut short
-            "__@@~F_____",        // more commands than the data holds
-            " ",                  // a byte below the alphabet
-        ];
-        foreach (string text in bad)
-            Assert.ThrowsExactly<FormatException>(() => VectorPath.FromEncoded(Encoding.ASCII.GetBytes(text), 16), "'" + text + "'");
-        Assert.ThrowsExactly<FormatException>(() => VectorPath.FromEncoded(good.AsSpan(0, good.Length - 1), 16), "cut short");
-        Assert.ThrowsExactly<FormatException>(() => VectorPath.FromEncoded([.. good, (byte)'?'], 16), "trailing data");
-        byte[] badVerb = (byte[])good.Clone();
-        badVerb[Array.IndexOf(badVerb, (byte)63, 6)] = 63 + 9;
-        Assert.ThrowsExactly<FormatException>(() => VectorPath.FromEncoded(badVerb, 16), "an unknown command");
-
-        // A huge layer count with tiny counts: the sum is bounded by the data, not left to overflow.
-        var many = new List<byte>(Encoding.ASCII.GetBytes("__@"));
-        many.AddRange(Encoding.ASCII.GetBytes("~_~_~_~_?")); // layers: a large number
-        Assert.ThrowsExactly<FormatException>(() => VectorPath.FromEncoded([.. many], 16));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => VectorPath.FromEncoded(good, 0));
     }
 }

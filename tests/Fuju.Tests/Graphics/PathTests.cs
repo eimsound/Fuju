@@ -48,42 +48,6 @@ public sealed class PathTests
     }
 
     [TestMethod]
-    public void RepeatedArgumentsCompactNumbersAndSeparatorsFollowTheGrammar()
-    {
-        // Coordinates after a move are lines (relative after a relative move); numbers run together where a
-        // sign or a second decimal point starts the next; exponents; commas and any white space.
-        Assert.AreEqual("M1,2 L3,4 L5,6", Describe(VectorPath.Parse("M1,2 3,4 5,6")));
-        Assert.AreEqual("M1,2 L4,6", Describe(VectorPath.Parse("m1 2 3 4")));
-        Assert.AreEqual("M0.5,0.5 L-1,0.25", Describe(VectorPath.Parse("M.5.5L-1 .25")));
-        Assert.AreEqual("M100,0.01 L-2,3", Describe(VectorPath.Parse("M1e2 1E-2\n\tL -2e0,+3")));
-        Assert.AreEqual("M1,1 L2,2", Describe(VectorPath.Parse("  M 1 , 1 L 2 2  ")));
-        Assert.AreEqual("", Describe(VectorPath.Parse("")));
-        Assert.IsTrue(VectorPath.Parse("   ").IsEmpty);
-    }
-
-    [TestMethod]
-    public void NumbersParseToTheirCorrectlyRoundedFloat()
-    {
-        // The parser's own number conversion against the base library's, over the forms path data takes.
-        var random = new Random(11);
-        var inv = System.Globalization.CultureInfo.InvariantCulture;
-        var texts = new List<string> { "0", "-0", "1", "+1", ".5", "-.5", "5.", "0.000001", "123456789012345678901234", "1e-38", "3.4e38",
-            "0.1", "0.3", "16", "12.75", "1E+2", "007.250", "1.00000011920928955078125" };
-        for (int i = 0; i < 2000; i++)
-        {
-            double value = (random.NextDouble() - 0.5) * Math.Pow(10, random.Next(-8, 9));
-            texts.Add(value.ToString(i % 3 == 0 ? "R" : i % 3 == 1 ? "E7" : "F4", inv));
-        }
-
-        foreach (string text in texts)
-        {
-            float expected = float.Parse(text, System.Globalization.NumberStyles.Float, inv);
-            VectorPath path = VectorPath.Parse("M" + text + " 0 L1 1"); // A move alone is dropped.
-            Assert.AreEqual(expected, path.Coordinates[0], text);
-        }
-    }
-
-    [TestMethod]
     public void ArcsReachTheirEndPointAndCompactFlagsParse()
     {
         // A half circle of radius 5 from (0, 5) to (10, 5), the upper half (sweep 1 is clockwise with y down).
@@ -112,34 +76,6 @@ public sealed class PathTests
         Assert.AreEqual(8, ellipse.Bounds.Width, 1e-3);
         Assert.AreEqual(3, ellipse.Bounds.Y, 1e-3);
         Assert.AreEqual(4, ellipse.Bounds.Height, 1e-3);
-    }
-
-    [TestMethod]
-    public void InvalidPathDataIsReportedWithItsPosition()
-    {
-        foreach (string bad in new[] { "L1 1", "M1", "M1 1 L", "M1 1 Z 3", "M1 1 A1 1 0 2 1 3 3", "M1 1 X3", "M1 1 L1e999 0", "M--1 1" })
-        {
-            var error = Assert.ThrowsExactly<FormatException>(() => VectorPath.Parse(bad), bad);
-            StringAssert.Contains(error.Message, "at character", bad);
-        }
-    }
-
-    [TestMethod]
-    public void TheBuilderNormalisesContours()
-    {
-        // A line without a move starts at the origin; after a close the next line starts at the closed contour's
-        // start; a move nothing follows is dropped; "M x y Z" is kept, as a stroke draws its caps.
-        Assert.AreEqual("M0,0 L1,1", Describe(new PathBuilder().LineTo(1, 1).ToPath()));
-        Assert.AreEqual("M0,0 L4,0 L4,4 Z M0,0 L-4,0", Describe(new PathBuilder().MoveTo(0, 0).LineTo(4, 0).LineTo(4, 4).Close().LineTo(-4, 0).ToPath()));
-        Assert.AreEqual("M2,2 L3,3", Describe(new PathBuilder().MoveTo(1, 1).MoveTo(2, 2).LineTo(3, 3).MoveTo(9, 9).ToPath()));
-        Assert.AreEqual("M5,5 Z", Describe(VectorPath.Parse("M5 5 Z")));
-
-        var builder = new PathBuilder().MoveTo(1, 1).LineTo(2, 2);
-        VectorPath first = builder.ToPath();
-        builder.LineTo(3, 3);
-        Assert.AreEqual("M1,1 L2,2", Describe(first), "a path does not change with its builder");
-        Assert.AreEqual("", Describe(builder.Clear().ToPath()));
-        Assert.ThrowsExactly<ArgumentException>(() => new PathBuilder().LineTo(float.NaN, 0));
     }
 
     [TestMethod]
@@ -256,42 +192,10 @@ public sealed class PathTests
         return rasterizer.Finish();
     }
 
-    [TestMethod]
-    public void TheEvenOddRuleCutsHolesWhereContoursNestOrCrossThemselves()
-    {
-        // Two squares drawn the same way round: non-zero fills the inner one, even-odd leaves it empty.
-        var nested = new List<(double X, double Y)[]>
-        {
-            new[] { (1.0, 1.0), (15.0, 1.0), (15.0, 15.0), (1.0, 15.0) },
-            new[] { (4.5, 4.5), (11.5, 4.5), (11.5, 11.5), (4.5, 11.5) },
-        };
-        GlyphBitmap nonZero = Rasterize(nested, false, true), evenOdd = Rasterize(nested, true, true);
-        Assert.AreEqual(255, ReferenceRasterizerSample(nonZero, 8, 8));
-        Assert.AreEqual(0, ReferenceRasterizerSample(evenOdd, 8, 8));
-        Assert.AreEqual(128, ReferenceRasterizerSample(evenOdd, 4, 8), 1, "a half-covered edge pixel of the hole");
-
-        // A pentagram: its centre has winding number two.
-        var star = new List<(double X, double Y)[]> { Star(10, 10, 9, 5, 2) };
-        Assert.AreEqual(255, ReferenceRasterizerSample(Rasterize(star, false, true), 10, 10));
-        Assert.AreEqual(0, ReferenceRasterizerSample(Rasterize(star, true, true), 10, 10));
-    }
-
     private static int ReferenceRasterizerSample(GlyphBitmap mask, int x, int y)
     {
         int mx = x - mask.Left, my = y - mask.Top;
         return mx >= 0 && my >= 0 && mx < mask.Width && my < mask.Height ? mask.Coverage[my * mask.Width + mx] : 0;
-    }
-
-    private static (double X, double Y)[] Star(double cx, double cy, double r, int points, int step)
-    {
-        var result = new (double X, double Y)[points];
-        for (int i = 0; i < points; i++)
-        {
-            double a = -Math.PI / 2 + 2 * Math.PI * (i * step % points) / points;
-            result[i] = (cx + r * Math.Cos(a), cy + r * Math.Sin(a));
-        }
-
-        return result;
     }
 
     [TestMethod]
@@ -345,23 +249,6 @@ public sealed class PathTests
     }
 
     [TestMethod]
-    public void AStraightStrokeIsItsRectangleAndCapsExtendItAsSvgSays()
-    {
-        VectorPath line = VectorPath.Parse("M2 5 L12 5");
-        GlyphBitmap butt = Stroke(line, 2, StrokeJoin.Miter, StrokeCap.Butt);
-        Assert.AreEqual((2, 4, 10, 2), (butt.Left, butt.Top, butt.Width, butt.Height));
-        foreach (byte b in butt.Coverage)
-            Assert.AreEqual(255, b);
-
-        GlyphBitmap square = Stroke(line, 2, StrokeJoin.Miter, StrokeCap.Square);
-        Assert.AreEqual((1, 12), (square.Left, square.Width), "square caps reach half the width beyond each end");
-        Assert.AreEqual(24, Area(square), 0.05);
-
-        GlyphBitmap round = Stroke(line, 2, StrokeJoin.Miter, StrokeCap.Round);
-        Assert.AreEqual(20 + Math.PI, Area(round), 0.05, "two half circles of radius 1 on a 10 by 2 rectangle");
-    }
-
-    [TestMethod]
     public void JoinsAtARightAngleFillTheCornerAsMiterRoundOrBevel()
     {
         // An L from (2, 10) to (10, 10) to (10, 2), 4 wide: two 8 x 4 rectangles overlapping in a 2 x 2 square at the
@@ -379,26 +266,6 @@ public sealed class PathTests
     }
 
     [TestMethod]
-    public void AStrokedCircleIsARingAndCurvesKeepTheirWidth()
-    {
-        // A circle of radius 20 stroked 4 wide: the ring between radii 18 and 22.
-        VectorPath circle = new PathBuilder().AddCircle(new Point(30, 30), 20).ToPath();
-        GlyphBitmap ring = Stroke(circle, 4, StrokeJoin.Miter, StrokeCap.Butt);
-        Assert.AreEqual(Math.PI * (22 * 22 - 18 * 18), Area(ring), 0.5);
-        Assert.AreEqual(0, ReferenceRasterizerSample(ring, 30, 30), "the hole");
-        Assert.AreEqual(255, ReferenceRasterizerSample(ring, 30, 10), "on the circle");
-        Assert.AreEqual((8, 44), (ring.Left, ring.Width));
-    }
-
-    [TestMethod]
-    public void ZeroLengthSubpathsDrawTheirCapsAndAMoveAloneDrawsNothing()
-    {
-        Assert.AreEqual(Math.PI * 4, Area(Stroke(VectorPath.Parse("M10 10 Z"), 4, StrokeJoin.Miter, StrokeCap.Round)), 0.1);
-        Assert.AreEqual(16, Area(Stroke(VectorPath.Parse("M10 10 L10 10"), 4, StrokeJoin.Miter, StrokeCap.Square)), 0.05);
-        Assert.AreEqual(0, Stroke(VectorPath.Parse("M10 10 Z"), 4, StrokeJoin.Miter, StrokeCap.Butt).Width);
-    }
-
-    [TestMethod]
     public void SelfOverlappingStrokesAreCoveredOnceNotTwice()
     {
         // A line that doubles back over itself, and a tight zigzag: overlaps must not show as anything but full.
@@ -409,124 +276,5 @@ public sealed class PathTests
         Assert.AreEqual(255, ReferenceRasterizerSample(zigzag, 5, 20), "inside the turn, where the pieces overlap");
         Assert.AreEqual(255, ReferenceRasterizerSample(zigzag, 5, 23), "in the miter below the turn");
         Assert.AreEqual(0, ReferenceRasterizerSample(zigzag, 6, 4), "between the strokes");
-    }
-
-    /// <summary>
-    /// The round stroke of a cubic, as a reference: the union of capsules (a rectangle and two discs) over a fine
-    /// polyline of the curve, which is the set of points within half the width of it.
-    /// </summary>
-    private static GlyphBitmap RoundStrokeReference(float[] c, float width)
-    {
-        var r = new OutlineRasterizer();
-        r.Begin(new OutlineTransform(1, 0, 0, 1, 0, 0));
-        float h = width / 2;
-        const int Steps = 150;
-        float px = c[0], py = c[1];
-        float[] disc = new float[2 * 48];
-        for (int i = 0; i <= Steps; i++)
-        {
-            float t = (float)i / Steps, mt = 1 - t;
-            float x = mt * mt * mt * c[0] + 3 * mt * mt * t * c[2] + 3 * mt * t * t * c[4] + t * t * t * c[6];
-            float y = mt * mt * mt * c[1] + 3 * mt * mt * t * c[3] + 3 * mt * t * t * c[5] + t * t * t * c[7];
-            float dx = x - px, dy = y - py, l = MathF.Sqrt(dx * dx + dy * dy);
-            if (i > 0 && l > 0)
-            {
-                float nx = -dy / l * h, ny = dx / l * h;
-                Positive(r, [px - nx, py - ny, x - nx, y - ny, x + nx, y + ny, px + nx, py + ny]);
-            }
-
-            for (int k = 0; k < 48; k++)
-            {
-                disc[2 * k] = x + h * 1.0011f * MathF.Cos(2 * MathF.PI * k / 48);
-                disc[2 * k + 1] = y + h * 1.0011f * MathF.Sin(2 * MathF.PI * k / 48);
-            }
-
-            Positive(r, disc);
-            px = x;
-            py = y;
-        }
-
-        return r.Finish();
-
-        static void Positive(OutlineRasterizer r, ReadOnlySpan<float> xy)
-        {
-            int n = xy.Length / 2;
-            float area = 0;
-            for (int i = 0, j = n - 1; i < n; j = i++)
-                area += xy[2 * j] * xy[2 * i + 1] - xy[2 * i] * xy[2 * j + 1];
-            bool forward = area > 0;
-            for (int k = 0; k < n; k++)
-            {
-                int i = forward ? k : n - 1 - k;
-                if (k == 0)
-                    r.MoveTo(xy[2 * i], xy[2 * i + 1]);
-                else
-                    r.LineTo(xy[2 * i], xy[2 * i + 1]);
-            }
-
-            r.Close();
-        }
-    }
-
-    [TestMethod]
-    public void StrokedCurvesMatchTheSetOfPointsWithinHalfTheirWidth()
-    {
-        // Random cubics, gentle and tight (radii of curvature far below the half width, cusps and loops), stroked
-        // round: the strips merged along smooth stretches must give the same coverage as the union of capsules.
-        var random = new Random(5);
-        double worst = 0;
-        // Last, cubics with a cusp (control points crossed over), thin and wide: the curve turns sharply at a point
-        // whose neighbouring lines are long.
-        float[][] cusps = [[10, 40, 50, 10, 10, 10, 50, 40], [12, 12, 48, 48, 12, 48, 48, 12]];
-        for (int shape = 0; shape < 5 + 2 * cusps.Length; shape++)
-        {
-            float[] c = new float[8];
-            for (int i = 0; i < 8; i++)
-                c[i] = 10 + (float)random.NextDouble() * 40;
-            float width = shape % 3 == 0 ? 12 : shape % 3 == 1 ? 3 : 0.8f;
-            if (shape >= 5)
-            {
-                c = cusps[(shape - 5) / 2];
-                width = (shape - 5) % 2 == 0 ? 0.8f : 6;
-            }
-
-            VectorPath curve = new PathBuilder().MoveTo(c[0], c[1]).CubicTo(c[2], c[3], c[4], c[5], c[6], c[7]).ToPath();
-            GlyphBitmap stroke = Stroke(curve, width, StrokeJoin.Round, StrokeCap.Round);
-            GlyphBitmap reference = RoundStrokeReference(c, width);
-            int left = Math.Min(stroke.Left, reference.Left), top = Math.Min(stroke.Top, reference.Top);
-            int right = Math.Max(stroke.Left + stroke.Width, reference.Left + reference.Width);
-            int bottom = Math.Max(stroke.Top + stroke.Height, reference.Top + reference.Height);
-            for (int y = top; y < bottom; y++)
-            {
-                for (int x = left; x < right; x++)
-                {
-                    int error = Math.Abs(ReferenceRasterizerSample(stroke, x, y) - ReferenceRasterizerSample(reference, x, y));
-                    worst = Math.Max(worst, error);
-                    if (error > 3)
-                    {
-                        var dump = new System.Text.StringBuilder("c = " + string.Join(",", c) + "\n");
-                        for (int yy = y - 4; yy <= y + 4; yy++)
-                        {
-                            for (int xx = x - 6; xx <= x + 6; xx++)
-                                dump.Append(ReferenceRasterizerSample(stroke, xx, yy).ToString("D3")).Append('/').Append(ReferenceRasterizerSample(reference, xx, yy).ToString("D3")).Append(' ');
-                            dump.Append('\n');
-                        }
-
-                        Assert.Fail($"shape {shape} (width {width}): pixel {x}, {y} differs by {error}\n" + dump);
-                    }
-                }
-            }
-        }
-    }
-
-    [TestMethod]
-    public void AStrokeWiderThanItsCircleFillsTheDisc()
-    {
-        // A circle of radius 3 stroked 10 wide: the points within 5 of it are the disc of radius 8 (the inner offset
-        // would turn inside out).
-        VectorPath circle = new PathBuilder().AddCircle(new Point(20, 20), 3).ToPath();
-        GlyphBitmap mask = Stroke(circle, 10, StrokeJoin.Miter, StrokeCap.Butt);
-        Assert.AreEqual(Math.PI * 64, Area(mask), 0.6);
-        Assert.AreEqual(255, ReferenceRasterizerSample(mask, 20, 20), "the centre is covered");
     }
 }

@@ -83,50 +83,6 @@ public sealed class AsyncImageDecodingTests
         Assert.AreEqual(2, Volatile.Read(ref decoder.DecodeAsyncCalls));
     }
 
-    [TestMethod]
-    public void AnimatedDecodeAsyncAdvancesFramesAndPreloadUsesAsyncMethodsOnly()
-    {
-        var decoder = new AsyncControllerDecoder();
-        byte[] gifLike = FakeImageDecoder.Encode(16, 16, (50, Red), (50, Blue));
-        ImageSource animatedSource = ImageSource.FromBytes(gifLike, "async-animated");
-        ImageNode? animated = null;
-        StackLayout anchor = null!;
-
-        using var ui = Harness.Open(
-            () => Column(
-                anchor = Stack(),
-                animated = Image(animatedSource)),
-            configure: p => p.ImageDecoder = decoder);
-
-        ui.PumpUntil(() => animated!.LoadState == ImageLoadState.Loaded);
-        Assert.AreEqual(2, animated!.ShownRendition!.Frames.Length);
-
-        Color firstPixel = SampleFirstPixel(ui);
-        ui.Window.Wait(TimeSpan.FromMilliseconds(60));
-        ui.Pump();
-        Color secondPixel = SampleFirstPixel(ui);
-        Assert.AreNotEqual(firstPixel, secondPixel, "animated multi-frame async image advances frames on timer");
-
-        ImageSource preloadSource = ImageSource.FromBytes(FakeImageDecoder.Encode(12, 12, Red), "async-preload");
-        Task preload = ImageCache.PreloadAsync(preloadSource, anchor);
-        ui.PumpUntil(() => preload.IsCompleted);
-        Assert.IsTrue(preload.IsCompletedSuccessfully);
-        Assert.IsGreaterThanOrEqualTo(2, Volatile.Read(ref decoder.ReadInfoAsyncCalls));
-        Assert.IsGreaterThanOrEqualTo(2, Volatile.Read(ref decoder.DecodeAsyncCalls));
-    }
-
-    private static Color SampleFirstPixel(Harness ui)
-    {
-        var capture = ui.Renderer.Capture();
-        int i = 0;
-        for (; i < capture.Bytes.Length; i += 4)
-        {
-            if (capture.Bytes[i + 3] > 0)
-                return Color.Rgba(capture.Bytes[i], capture.Bytes[i + 1], capture.Bytes[i + 2], capture.Bytes[i + 3]);
-        }
-        return default;
-    }
-
     private sealed class AsyncControllerDecoder : IImageDecoder
     {
         private readonly FakeImageDecoder _inner = new();

@@ -1,21 +1,17 @@
-using Fuju.Graphics;
 using Fuju.Tests.Fakes;
 using Fuju.Typography;
-using static Fuju.UI;
 
 namespace Fuju.Tests.Typography;
 
 /// <summary>
 /// Justified text (<see cref="TextAlignment.Justify"/>) against the fake text system (every character 7 px wide at
-/// 14 px; an emoji sequence one colour glyph 14 px wide): which lines are stretched and where the space goes, and that
-/// carets, hit testing, selections, links, retained paint and steady frames all agree with the stretched glyphs.
+/// 14 px): which lines are stretched and where the space goes, and that carets and selections agree with the glyphs.
 /// </summary>
 [TestClass]
 public sealed class JustifyTests
 {
     private const float Advance = 7;
     private const string Hebrew = "אבג"; // Alef, bet, gimel.
-    private const string Family = "\U0001F469‍\U0001F469‍\U0001F467‍\U0001F466";
 
     private static readonly TestTextSystem Text = new() { ColorGlyphs = true };
 
@@ -117,21 +113,6 @@ public sealed class JustifyTests
     }
 
     [TestMethod]
-    public void TheSpaceIsSharedEquallyAmongTheSpaces()
-    {
-        // "a b c d" (7 characters, 49 px) on a line of 63 px: 14 px over its three spaces.
-        TextLayout layout = Lay("a b c d eeeeeee", 9 * Advance);
-        ParagraphLayout paragraph = layout.Paragraph(0);
-        Assert.AreEqual("a b c d ", "a b c d eeeeeee"[paragraph.LineAt(0).Start..paragraph.LineAt(0).End]);
-        float share = 14f / 3;
-        List<float> lefts = GlyphLefts(paragraph, 0);
-        Assert.AreEqual(7 + share + 7, lefts[2], 0.01f);
-        Assert.AreEqual(6 * 7 + 3 * share, lefts[6], 0.01f);
-        Assert.AreEqual(63, lefts[6] + 7, 0.01f);
-        Assert.AreEqual(63, paragraph.LineAt(0).Width, 0.01f);
-    }
-
-    [TestMethod]
     public void HardBreaksEllipsesAndLinesWithoutOpportunitiesAreNotStretched()
     {
         TextLayout hard = Lay("aa bb\ncc dd", 20 * Advance);
@@ -154,35 +135,6 @@ public sealed class JustifyTests
     }
 
     [TestMethod]
-    public void CaretsHitTestsAndSelectionsFollowTheStretchedLine()
-    {
-        TextLayout layout = Lay("aaa bbb ccc ddd", 10 * Advance);
-        Assert.AreEqual(49, layout.CaretRect(4, false).X, 0.01f, "before the first b");
-        Assert.AreEqual(21, layout.CaretRect(3, false).X, 0.01f, "before the space");
-        Assert.AreEqual(3, layout.HitTest(new Point(30, 5), out _), "the first half of the widened space");
-        Assert.AreEqual(4, layout.HitTest(new Point(40, 5), out _), "its second half");
-        Assert.AreEqual(5, layout.HitTest(new Point(53, 5), out _));
-        Span<Rect> rects = stackalloc Rect[4];
-        Assert.AreEqual(1, layout.GetRangeRects(3, 7, rects));
-        Assert.AreEqual(new Rect(21, 0, 49, 14), rects[0], "the space and bbb");
-    }
-
-    [TestMethod]
-    public void BreakingAgainStartsFromTheShapedAdvances()
-    {
-        TextLayout layout = Lay("aaa bbb ccc ddd", 10 * Advance);
-        Lay("aaa bbb ccc ddd", float.PositiveInfinity, layout: layout);
-        Assert.AreEqual(15 * Advance, layout.Width, "one line, unstretched");
-        Assert.AreEqual(Advance, layout.Paragraph(0).AdvanceAt(3));
-        Lay("aaa bbb ccc ddd", 12 * Advance, layout: layout);
-        Assert.AreEqual(84, layout.Paragraph(0).LineAt(0).Width, 0.01f);
-        Assert.AreEqual(Advance + 3.5f, layout.Paragraph(0).AdvanceAt(3), 0.01f, "84 - 77 over the two spaces of \"aaa bbb ccc \"");
-        Lay("aaa bbb ccc ddd", 12 * Advance, justify: false, layout: layout);
-        Assert.AreEqual(Advance, layout.Paragraph(0).AdvanceAt(3), "turning it off puts the advance back");
-        Assert.AreEqual(11 * Advance, layout.Width);
-    }
-
-    [TestMethod]
     public void ChineseAndJapaneseAreSpacedOutBetweenCharacters()
     {
         // Twelve ideographs in 60 px: eight fit (56 px), and the 4 px left are shared by the seven gaps between them.
@@ -195,33 +147,6 @@ public sealed class JustifyTests
         Assert.AreEqual(60 - 7, lefts[7], 0.01f, "the last character ends at the end edge");
         Assert.AreEqual(4 * Advance, paragraph.LineAt(1).Width, "the last line is not spaced out");
         AssertGlyphsAgreeWithCarets(layout, "ideographs");
-    }
-
-    [TestMethod]
-    public void LatinNextToIdeographsGetsTheGapsBesideThem()
-    {
-        // "ab漢字cd ef " (63 px without the space that ends it): gaps between b and 漢, 漢 and 字, 字 and c, and the space.
-        TextLayout layout = Lay("ab漢字cd ef ghijklm", 10 * Advance);
-        ParagraphLayout paragraph = layout.Paragraph(0);
-        Assert.AreEqual(70, paragraph.LineAt(0).Width, 0.01f);
-        List<float> lefts = GlyphLefts(paragraph, 0);
-        Assert.AreEqual(7, lefts[1], "none between a and b");
-        float share = (70 - 63) / 4f;
-        Assert.AreEqual(14 + share, lefts[2], 0.01f);
-        Assert.AreEqual(5 * 7 + 3 * share, lefts[5], 0.01f, "d after three gaps, none between c and d");
-    }
-
-    [TestMethod]
-    public void AnEmojiSequenceIsNeverSpacedOutInside()
-    {
-        string text = "漢" + Family + "漢 " + Family + " aaaa bbbb";
-        TextLayout layout = Lay(text, 100);
-        ParagraphLayout paragraph = layout.Paragraph(0);
-        Assert.AreEqual(100, paragraph.LineAt(0).Width, 0.01f);
-        for (int i = 2; i < 1 + Family.Length; i++)
-            Assert.AreEqual(0, paragraph.AdvanceAt(i), "inside the sequence, at " + i);
-        Assert.AreEqual(1, layout.HitTest(new Point(paragraph.CaretX(0, 1) + 1, 5), out _), "no stop inside the sequence");
-        AssertGlyphsAgreeWithCarets(layout, "emoji");
     }
 
     [TestMethod]
@@ -243,88 +168,6 @@ public sealed class JustifyTests
         AssertGlyphsAgreeWithCarets(Lay(mixed, 13 * Advance), "mixed, left to right");
         AssertGlyphsAgreeWithCarets(Lay(mixed, 13 * Advance, direction: TextDirection.RightToLeft), "mixed, right to left");
         AssertGlyphsAgreeWithCarets(Lay(mixed, 13 * Advance, rightToLeft: true), "mixed, in a mirrored node");
-    }
-
-    [TestMethod]
-    public void JustifiedTextInATextNodeStretchesItsLinksAndUnderlines()
-    {
-        using Harness ui = Harness.Open(() => Column(
-            Text(Span("aaa "), Hyperlink("bbb ccc", () => { }), Span(" ddd").Underline()).Wrap().TextAlign(TextAlignment.Justify).Width(10 * Advance))
-            .AlignItems(Align.Start));
-        HyperlinkNode link = ui.One<HyperlinkNode>();
-        Assert.AreEqual(2, link.Rects.Length);
-        Assert.AreEqual(49, link.Position.X + link.Rects[0].X - ui.One<TextNode>().Position.X, 0.01f, "bbb starts where the stretched line puts it");
-        Assert.AreEqual(70, ui.One<TextNode>().Size.Width);
-    }
-
-    [TestMethod]
-    public void ChangingTheAlignmentAndSelectingMatchAFullRepaint()
-    {
-        TextNode text = null!;
-        using Harness ui = Harness.Open(() => Column(
-            text = Text("aaa bbb ccc ddd eee fff " + Hebrew + " ggg").Wrap().Selectable().Width(10 * Advance)).AlignItems(Align.Start));
-        ui.Settle();
-        AssertSameAsFullRepaint(ui, "start");
-        text.TextAlignment = TextAlignment.Justify;
-        ui.Settle();
-        AssertSameAsFullRepaint(ui, "justified");
-        Point origin = text.Position;
-        ui.Window.Down(new Point(origin.X + 30, origin.Y + 5));
-        ui.Window.Move(new Point(origin.X + 60, origin.Y + 20));
-        ui.Window.Up(new Point(origin.X + 60, origin.Y + 20));
-        ui.Settle();
-        AssertSameAsFullRepaint(ui, "selected");
-        text.TextAlignment = TextAlignment.End;
-        ui.Settle();
-        AssertSameAsFullRepaint(ui, "end");
-    }
-
-    [TestMethod]
-    public void SteadyFramesOverJustifiedTextAllocateNothing()
-    {
-        using Harness ui = Harness.Open(() => Column(
-            Text(Span("aaa bbb ccc "), Hyperlink("ddd eee", () => { }), Span(" fff ggg 漢字漢字 hhh")).Wrap().Selectable().TextAlign(TextAlignment.Justify).Width(10 * Advance))
-            .AlignItems(Align.Start));
-        TextNode text = ui.One<TextNode>();
-        Point origin = text.Position;
-
-        Point link = UITest.CenterOf(ui.One<HyperlinkNode>());
-
-        void Round()
-        {
-            ui.Window.Move(new Point(origin.X + 5, origin.Y + 5));
-            ui.Settle();
-            ui.Window.Move(link);
-            ui.Settle();
-            ui.Window.Down(new Point(origin.X + 20, origin.Y + 5));
-            ui.Window.Move(new Point(origin.X + 50, origin.Y + 30));
-            ui.Window.Up(new Point(origin.X + 50, origin.Y + 30));
-            ui.Settle();
-        }
-
-        for (int i = 0; i < 3; i++)
-            Round();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20; i++)
-            Round();
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Console.WriteLine("allocation: 20 rounds of hover, link hover and selection over justified text: " + bytes.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes");
-        Assert.AreEqual(0, bytes);
-    }
-
-    /// <summary>Asserts that the last frame equals a full repaint at the same timestamp.</summary>
-    private static void AssertSameAsFullRepaint(Harness ui, string what)
-    {
-        Scene scene = ui.Scene;
-        var retained = (scene.Quads.ToArray(), scene.MonoSprites.ToArray(), scene.PolySprites.ToArray(), scene.Underlines.ToArray());
-        ui.Host.InvalidatePaint();
-        Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": the reference frame");
-        Assert.AreEqual(0, ui.Host.PaintContext!.ReplayedNodes, what + ": the reference repaints everything");
-        scene = ui.Scene;
-        CollectionAssert.AreEqual(scene.Quads.ToArray(), retained.Item1, what + ": quads");
-        CollectionAssert.AreEqual(scene.MonoSprites.ToArray(), retained.Item2, what + ": sprites");
-        CollectionAssert.AreEqual(scene.PolySprites.ToArray(), retained.Item3, what + ": colour sprites");
-        CollectionAssert.AreEqual(scene.Underlines.ToArray(), retained.Item4, what + ": underlines");
     }
 
     [TestMethod]

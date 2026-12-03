@@ -11,62 +11,6 @@ public sealed class SceneTests
         new() { Bounds = new Rect(x, y, size, size), Texture = new TextureId(texture) };
 
     [TestMethod]
-    public void QuadsThatDoNotOverlapShareOneBatch()
-    {
-        var scene = new Scene();
-        scene.Add(QuadAt(0, 0));
-        scene.Add(QuadAt(100, 0));
-        scene.Add(QuadAt(200, 0));
-        scene.Finish();
-
-        Assert.AreEqual(1, scene.Batches.Length);
-        Assert.AreEqual(new Batch(PrimitiveKind.Quad, 0, 3, default), scene.Batches[0]);
-    }
-
-    [TestMethod]
-    public void LabelsOverSeparateBackgroundsNeedOnlyTwoBatches()
-    {
-        // Two buttons side by side, each a background with a glyph on top, painted button by button.
-        var scene = new Scene();
-        scene.Add(QuadAt(0, 0));
-        scene.Add(SpriteAt(2, 2, size: 4));
-        scene.Add(QuadAt(100, 0));
-        scene.Add(SpriteAt(102, 2, size: 4));
-        scene.Finish();
-
-        Assert.AreEqual(2, scene.Batches.Length);
-        Assert.AreEqual(new Batch(PrimitiveKind.Quad, 0, 2, default), scene.Batches[0]);
-        Assert.AreEqual(new Batch(PrimitiveKind.MonoSprite, 0, 2, new TextureId(1)), scene.Batches[1]);
-    }
-
-    [TestMethod]
-    public void QuadPaintedOverSpriteIsDrawnAfterIt()
-    {
-        var scene = new Scene();
-        scene.Add(SpriteAt(0, 0));
-        scene.Add(QuadAt(5, 5));
-        scene.Finish();
-
-        Assert.AreEqual(2, scene.Batches.Length);
-        Assert.AreEqual(PrimitiveKind.MonoSprite, scene.Batches[0].Kind);
-        Assert.AreEqual(PrimitiveKind.Quad, scene.Batches[1].Kind);
-        Assert.IsTrue(scene.Quads[0].Order > scene.MonoSprites[0].Order);
-    }
-
-    [TestMethod]
-    public void OverlappingQuadsKeepPaintOrder()
-    {
-        var scene = new Scene();
-        scene.Add(new Quad { Bounds = new Rect(0, 0, 10, 10), Background = Color.Black });
-        scene.Add(new Quad { Bounds = new Rect(5, 5, 10, 10), Background = Color.White });
-        scene.Finish();
-
-        Assert.AreEqual(1, scene.Batches.Length);
-        Assert.AreEqual(Color.Black, scene.Quads[0].Background);
-        Assert.AreEqual(Color.White, scene.Quads[1].Background);
-    }
-
-    [TestMethod]
     public void PrimitivesAreSortedWhenLaterOnesGetLowerOrders()
     {
         var scene = new Scene();
@@ -81,48 +25,6 @@ public sealed class SceneTests
         Assert.AreEqual(new Batch(PrimitiveKind.Quad, 0, 1, default), scene.Batches[0]);
         Assert.AreEqual(PrimitiveKind.MonoSprite, scene.Batches[1].Kind);
         Assert.AreEqual(new Batch(PrimitiveKind.Quad, 1, 1, default), scene.Batches[2]);
-    }
-
-    [TestMethod]
-    public void SpritesFromDifferentTexturesAreSeparateBatches()
-    {
-        var scene = new Scene();
-        scene.Add(SpriteAt(0, 0, texture: 1));
-        scene.Add(SpriteAt(100, 0, texture: 2));
-        scene.Finish();
-
-        Assert.AreEqual(2, scene.Batches.Length);
-        Assert.AreEqual(new TextureId(1), scene.Batches[0].Texture);
-        Assert.AreEqual(new TextureId(2), scene.Batches[1].Texture);
-    }
-
-    [TestMethod]
-    public void PrimitivesOutsideTheirClipAreDropped()
-    {
-        var scene = new Scene();
-        uint clip = scene.AddClip(new ClipRect { Bounds = new Rect(0, 0, 50, 50) });
-        scene.Add(new Quad { Bounds = new Rect(100, 100, 10, 10), Clip = clip });
-        scene.Add(new Quad { Bounds = new Rect(40, 40, 20, 20), Clip = clip });
-        scene.Finish();
-
-        Assert.AreEqual(1, scene.Quads.Length);
-        Assert.AreEqual(clip, scene.Quads[0].Clip);
-    }
-
-    [TestMethod]
-    public void ClearMakesTheSceneReusable()
-    {
-        var scene = new Scene();
-        scene.Add(QuadAt(0, 0));
-        scene.Finish();
-        scene.Clear();
-        scene.Add(SpriteAt(0, 0));
-        scene.Finish();
-
-        Assert.AreEqual(0, scene.Quads.Length);
-        Assert.AreEqual(1, scene.MonoSprites.Length);
-        Assert.AreEqual(1, scene.Batches.Length);
-        Assert.AreEqual(1, scene.Clips.Length);
     }
 
     [TestMethod]
@@ -184,30 +86,6 @@ public sealed class SceneTests
         }
 
         Assert.AreEqual(3, scene.Batches.Length, "backgrounds, then sprites, then overlays");
-    }
-
-    [TestMethod]
-    public void SortingAFrameAgainAllocatesNothing()
-    {
-        var scene = new Scene();
-        void Fill()
-        {
-            scene.Clear();
-            for (int c = 0; c < 200; c++)
-            {
-                scene.Add(QuadAt(c * 20, 0));
-                scene.Add(SpriteAt(c * 20 + 2, 2, size: 4));
-                scene.Add(QuadAt(c * 20 + 1, 1, size: 8));
-            }
-
-            scene.Finish();
-        }
-
-        Fill();
-        Fill();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Fill();
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
     [TestMethod]

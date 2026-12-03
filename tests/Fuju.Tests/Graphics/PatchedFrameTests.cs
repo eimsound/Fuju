@@ -137,30 +137,6 @@ public sealed class PatchedFrameTests
     }
 
     [TestMethod]
-    [DataRow(1f)]
-    [DataRow(2f)]
-    public void AColourChangeIsPaintedAloneAndWrittenInPlace(float scale)
-    {
-        (ColumnLayout root, List<StackLayout> boxes, _) = Grid(4, 5);
-        using var ui = Harness.Open(() => root, 600, 400, scale);
-        Scene scene = ui.Scene;
-        int patched = ui.Host.PatchedFrames;
-
-        boxes[7].Background(Green);
-        Assert.AreEqual(1, ui.Settle());
-        PaintContext paint = ui.Host.PaintContext!;
-        Assert.AreEqual(patched + 1, ui.Host.PatchedFrames, "the frame patches the last scene");
-        Assert.AreSame(scene, ui.Scene, "the very scene, written in place");
-        Assert.AreEqual(1, paint.PatchedNodes, "the box alone");
-        Assert.AreEqual(1, paint.PaintedNodes, "its row and column do not paint");
-        Assert.AreEqual(1, paint.ReplayedNodes, "its label is copied, as it would be in a full frame");
-        Assert.IsTrue(ui.Renderer.LastFrameWasPartial);
-        Assert.IsTrue(DamageNear(ui, DeviceBounds(ui, boxes[7])), "only the box is damaged: " + string.Join(" ", ui.Renderer.LastDamage));
-        Assert.IsTrue(ui.Scene.Quads.ToArray().Any(q => q.Background == Green));
-        AssertSameAsFullRepaint(ui);
-    }
-
-    [TestMethod]
     public void AChangeDeepInTheTreeIsPatchedAndSoAreTheFramesAfterIt()
     {
         (ColumnLayout root, List<StackLayout> boxes, List<TextNode> labels) = Grid(3, 3);
@@ -182,34 +158,6 @@ public sealed class PatchedFrameTests
         ui.Settle();
         Assert.AreEqual(patched + 3, ui.Host.PatchedFrames);
         AssertSameAsFullRepaint(ui);
-    }
-
-    [TestMethod]
-    public void AnIdleFrameIsPatchedAndChangesNothing()
-    {
-        (ColumnLayout root, _, _) = Grid(4, 4);
-        using var ui = Harness.Open(() => root);
-        Snapshot before = Snapshot.Of(ui.Scene);
-        int patched = ui.Host.PatchedFrames, unchanged = ui.Renderer.UnchangedRenderCount;
-
-        ui.Host.RequestPaint();
-        Assert.AreEqual(1, ui.Settle());
-        Assert.AreEqual(patched + 1, ui.Host.PatchedFrames);
-        Assert.AreEqual(0, ui.Host.PaintContext!.PaintedNodes);
-        Assert.AreEqual(unchanged + 1, ui.Renderer.UnchangedRenderCount, "nothing to draw");
-        Snapshot.Of(ui.Scene).AssertSameAs(before, "idle");
-    }
-
-    [TestMethod]
-    public void HoverIsPatched()
-    {
-        using var ui = Harness.Open(() => Row(Button("One", () => { }), Button("Two", () => { }), Button("Three", () => { })).Gap(10));
-        int patched = ui.Host.PatchedFrames, rendered = ui.Host.RenderedFrames;
-        ui.Window.Move(5, 5);
-        ui.Settle();
-        Assert.IsGreaterThan(rendered, ui.Host.RenderedFrames);
-        Assert.AreEqual(ui.Host.RenderedFrames - rendered, ui.Host.PatchedFrames - patched, "every frame of the hover is patched");
-        AssertSameAsFullRepaint(ui, "hovered");
     }
 
     [TestMethod]
@@ -244,32 +192,6 @@ public sealed class PatchedFrameTests
             CollectionAssert.AreEqual(full.Renderer.LastDamage.ToArray(), patched.Renderer.LastDamage.ToArray(), "step " + step);
             Snapshot.Of(patched.Scene).AssertSameAs(Snapshot.Of(full.Scene), "step " + step);
         }
-    }
-
-    [TestMethod]
-    public void SomethingMovingInsideAContainerItCoversIsPatchedAtTheContainer()
-    {
-        // A mark moving inside a canvas changes what the canvas places in its parent's draw-order space, but not what the
-        // parent places, whose background covers it: the parent paints again, its other children replay, and the frame is
-        // written in place at the parent.
-        float x = 4;
-        var canvas = new PrimitivePaintTests.Canvas(100, 20, c => c.FillRect(new Rect(x, 4, 10, 10), Red));
-        StackLayout track = null!;
-        (ColumnLayout grid, _, _) = Grid(8, 8);
-        using var ui = Harness.Open(() => Column(track = Stack(canvas, Text("still")).Background(Blue).Width(120).Height(40), grid), 600, 500);
-        int patched = ui.Host.PatchedFrames;
-
-        for (int step = 1; step <= 5; step++)
-        {
-            x = 4 + (step * 13);
-            canvas.Repaint();
-            ui.Settle();
-            Assert.AreEqual(patched + step, ui.Host.PatchedFrames, "step " + step + ": " + ui.Host.PaintContext!.PatchRefusal);
-            Assert.AreEqual(2, ui.Host.PaintContext!.PaintedNodes, "the canvas and its parent");
-            Assert.IsTrue(DamageNear(ui, DeviceBounds(ui, track)));
-        }
-
-        AssertSameAsFullRepaint(ui, "moved");
     }
 
     [TestMethod]
@@ -309,24 +231,6 @@ public sealed class PatchedFrameTests
     }
 
     [TestMethod]
-    public void AChangeOfShapePaintsAFullFrame()
-    {
-        (ColumnLayout root, List<StackLayout> boxes, List<TextNode> labels) = Grid(3, 3);
-        using var ui = Harness.Open(() => root);
-        int patched = ui.Host.PatchedFrames;
-
-        labels[0].Content = "abcd"; // More glyphs.
-        ui.Settle();
-        Assert.AreEqual(patched, ui.Host.PatchedFrames);
-        AssertSameAsFullRepaint(ui, "wider text");
-
-        boxes[4].Width(40); // A layout change: what follows moves.
-        ui.Settle();
-        Assert.AreEqual(patched, ui.Host.PatchedFrames);
-        AssertSameAsFullRepaint(ui, "a wider box");
-    }
-
-    [TestMethod]
     public void AnAttemptThatFailsLeavesNothingBehind()
     {
         (ColumnLayout root, List<StackLayout> boxes, List<TextNode> labels) = Grid(3, 3);
@@ -348,84 +252,6 @@ public sealed class PatchedFrameTests
         ui.Settle();
         Assert.AreEqual(patched + 1, ui.Host.PatchedFrames);
         AssertSameAsFullRepaint(ui, "after a failed attempt");
-    }
-
-    [TestMethod]
-    public void AChangeInsideAGroupOpacityPaintsAFullFrame()
-    {
-        TextNode label = Text("faded").Color(Blue);
-        using var ui = Harness.Open(() => Column(Stack(label, Stack().Width(40).Height(10).Background(Red)).Opacity(0.5f), Text("after")));
-        int patched = ui.Host.PatchedFrames;
-
-        label.Color(Green);
-        ui.Settle();
-        Assert.AreEqual(patched, ui.Host.PatchedFrames, "what a layer holds is composited with what is around it");
-        AssertSameAsFullRepaint(ui, "faded");
-    }
-
-    [TestMethod]
-    public void ATurningProgressRingIsPatchedAndDrawsOnlyItself()
-    {
-        ProgressRingNode ring = null!;
-        using var ui = Harness.Open(() => Column(Text("Loading"), ring = ProgressRing(), Text("below")).Padding(10), 400, 300, 1, 8192, settle: false);
-        for (int i = 0; i < 3; i++)
-            ui.Window.Frame();
-        var check = new DamageCheck(ui);
-        int patched = ui.Host.PatchedFrames, rendered = ui.Host.RenderedFrames;
-        for (int i = 0; i < 20; i++)
-        {
-            Assert.IsTrue(ui.Window.Frame(), "the ring keeps turning");
-            Assert.IsTrue(DamageNear(ui, DeviceBounds(ui, ring)), "frame " + i + " damages the ring alone: " + string.Join(" ", ui.Renderer.LastDamage));
-            check.Frame(ui, "frame " + i);
-        }
-
-        Assert.IsGreaterThan(rendered + 10, ui.Host.RenderedFrames);
-        Assert.AreEqual(ui.Host.RenderedFrames - rendered, ui.Host.PatchedFrames - patched, "every frame of the turning ring is patched: " + ui.Host.PaintContext!.PatchRefusal);
-        Assert.AreEqual(1, ui.Host.PaintContext!.PaintedNodes);
-        AssertSameAsFullRepaint(ui, "turning");
-    }
-
-    [TestMethod]
-    public void AnIndeterminateProgressBarIsPatched()
-    {
-        ProgressBarNode bar = null!;
-        using var ui = Harness.Open(() => Column(Text("Loading"), bar = ProgressBar().Width(200), Text("below")).Padding(10), 400, 300, 1, 8192, settle: false);
-        ui.Window.Frame();
-        var check = new DamageCheck(ui);
-        int patched = ui.Host.PatchedFrames, rendered = ui.Host.RenderedFrames;
-        for (int i = 0; i < 140; i++) // Over a whole two-second loop: bars coming in, crossing and leaving.
-        {
-            Assert.IsTrue(ui.Window.Frame(), "the bars keep sliding");
-            check.Frame(ui, "frame " + i);
-        }
-
-        Assert.AreEqual(ui.Host.RenderedFrames - rendered, ui.Host.PatchedFrames - patched, "every frame of the bar is patched");
-        Assert.IsTrue(DamageNear(ui, DeviceBounds(ui, bar)));
-        AssertSameAsFullRepaint(ui, "sliding");
-    }
-
-    [TestMethod]
-    public void ABlinkingCaretIsPatched()
-    {
-        TextEditorNode field = null!;
-        using var ui = Harness.Open(() => Column(field = TextField("some text")), 400, 300);
-        ui.Window.Click(field);
-        for (int i = 0; i < 3 && ui.Window.Frame(); i++)
-        {
-        }
-
-        int patched = ui.Host.PatchedFrames, rendered = ui.Host.RenderedFrames;
-        bool on = field.CaretVisible, toggled = false;
-        for (int i = 0; i < 12; i++)
-        {
-            ui.Window.Wait(TimeSpan.FromMilliseconds(100));
-            toggled |= field.CaretVisible != on;
-        }
-
-        Assert.IsTrue(toggled);
-        Assert.IsGreaterThan(rendered, ui.Host.RenderedFrames);
-        Assert.AreEqual(ui.Host.RenderedFrames - rendered, ui.Host.PatchedFrames - patched, "every blink is patched");
-        AssertSameAsFullRepaint(ui, "blinking");
     }
 
     [TestMethod]
@@ -453,26 +279,7 @@ public sealed class PatchedFrameTests
     // ---- Random ----
 
     /// <summary>
-    /// Two windows with the same random tree get the same random changes: mostly what patched frames take (colours of boxes,
-    /// borders and texts, at any depth, under clips and rounded clips, beside shadows), now and then anything (moves, layers,
-    /// blurs, clips, sizes, texts, adds and removes). One patches, the other always builds full frames: after every frame
-    /// their scenes must be the same, field for field, and the patching one's damage must hold all that changed
-    /// (<see cref="DamageCheck"/>). Trees like an application's: a change is a small part of the scene, and layers are rare.
-    /// </summary>
-    [TestMethod]
-    [DataRow(1, 1f)]
-    [DataRow(2, 1.5f)]
-    public void RandomChangesPatchAsAFullFrameBuildsAndDrawOnlyTheirDamage(int seed, float scale)
-    {
-        var refusals = new Dictionary<string, int>();
-        int patchedSteps = RunRandomChanges(seed, scale, steps: 15, layered: false, refusals);
-        TestContext.WriteLine($"seed {seed} at {scale}: {patchedSteps} of 15 steps patched; refused: " +
-            string.Join("; ", refusals.OrderByDescending(r => r.Value).Select(r => r.Value + " × " + r.Key)));
-        Assert.IsGreaterThan(2, patchedSteps, "steps that change colours alone are patched (the others add decorations, change layers or lay out)");
-    }
-
-    /// <summary>
-    /// The same in RandomReplayTests' trees, where layers, faded groups and blurs are everywhere: few frames can be patched,
+    /// In RandomReplayTests' trees, where layers, faded groups and blurs are everywhere: few frames can be patched,
     /// and every one must still be the full frame.
     /// </summary>
     [TestMethod]

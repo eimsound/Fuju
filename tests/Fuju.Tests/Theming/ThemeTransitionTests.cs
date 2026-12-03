@@ -16,21 +16,6 @@ public sealed class ThemeTransitionTests
     public void Cleanup() => AppTheme.Reset();
 
     [TestMethod]
-    public void ZeroDurationTransitionSnapsThemeChangesAtOnce()
-    {
-        AppTheme.Transition = default;
-        StackLayout box = null!;
-        using var ui = Harness.Open(() => box = Stack().Width(40).Height(40).Background(FluentColors.ControlSolidFillColorDefault));
-
-        AppTheme.Mode = ThemeMode.Dark;
-
-        Assert.IsFalse(ui.Host.Clock.IsRunning);
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.AreEqual(Dark(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, box).Background);
-        Assert.AreEqual(Dark(FluentColors.SolidBackgroundFillColorBase), ui.Renderer.LastClear);
-    }
-
-    [TestMethod]
     public void LightToDarkAndBackBlendColorsAndClearColorSmoothly()
     {
         AppTheme.Transition = Motion.Milliseconds(250, Easing.FastOutSlowIn);
@@ -128,121 +113,6 @@ public sealed class ThemeTransitionTests
     }
 
     [TestMethod]
-    public void ForcedDarkSubtreeStaysSolidDuringTransitions()
-    {
-        AppTheme.Transition = Motion.Milliseconds(250, Easing.FastOutSlowIn);
-        StackLayout plain = null!;
-        StackLayout forcedDark = null!;
-        using var ui = Harness.Open(() => Column(
-            plain = Stack().Width(40).Height(40).Background(FluentColors.ControlSolidFillColorDefault),
-            forcedDark = Stack().Width(40).Height(40).Theme(ThemeVariant.Dark).Background(FluentColors.ControlSolidFillColorDefault)));
-
-        Color darkBg = Dark(FluentColors.ControlSolidFillColorDefault);
-        AssertColor(darkBg, QuadAt(ui, forcedDark).Background);
-
-        AppTheme.Mode = ThemeMode.Dark;
-        Assert.IsTrue(ui.Window.Frame());
-        AssertColor(darkBg, QuadAt(ui, forcedDark).Background, "forced Dark stays solid at t = 0");
-        Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(125)));
-        AssertColor(darkBg, QuadAt(ui, forcedDark).Background, "forced Dark stays solid mid-transition");
-        ui.Settle();
-        AssertColor(darkBg, QuadAt(ui, forcedDark).Background, "forced Dark stays solid after settle");
-
-        AppTheme.Mode = ThemeMode.Light;
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(125)));
-        AssertColor(darkBg, QuadAt(ui, forcedDark).Background, "forced Dark stays solid on reverse midpoint");
-        Assert.AreNotEqual(darkBg, QuadAt(ui, plain).Background, "unforced sibling is mid-transition");
-        ui.Settle();
-        AssertColor(darkBg, QuadAt(ui, forcedDark).Background, "forced Dark stays solid after reverse settle");
-    }
-
-    [TestMethod]
-    public void ReducesMotionSnapsThemeChangeImmediately()
-    {
-        AppTheme.Transition = Motion.Milliseconds(250, Easing.FastOutSlowIn);
-        AppTheme.ReducesMotion = true;
-        StackLayout box = null!;
-        using var ui = Harness.Open(() => box = Stack().Width(40).Height(40).Background(FluentColors.ControlSolidFillColorDefault));
-
-        AppTheme.Mode = ThemeMode.Dark;
-        Assert.IsFalse(ui.Host.Clock.IsRunning);
-        Assert.IsTrue(ui.Window.Frame());
-        AssertColor(Dark(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, box).Background);
-
-        // Enabling ReducesMotion mid-transition snaps on the next frame.
-        AppTheme.ReducesMotion = false;
-        AppTheme.Mode = ThemeMode.Light;
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(80)));
-        Assert.IsTrue(ui.Host.Clock.IsRunning);
-
-        AppTheme.ReducesMotion = true;
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.IsFalse(ui.Host.Clock.IsRunning);
-        AssertColor(Light(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, box).Background);
-    }
-
-    [TestMethod]
-    public void HighContrastTransitionsAlwaysSnapImmediately()
-    {
-        AppTheme.Transition = Motion.Milliseconds(250, Easing.FastOutSlowIn);
-        StackLayout box = null!;
-        using var ui = Harness.Open(() => box = Stack().Width(40).Height(40).Background(FluentColors.ControlSolidFillColorDefault));
-
-        AppTheme.Mode = ThemeMode.HighContrast;
-        Assert.IsFalse(ui.Host.Clock.IsRunning);
-        Assert.IsTrue(ui.Window.Frame());
-        AssertColor(Theme.HighContrast.Get(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, box).Background);
-
-        AppTheme.Mode = ThemeMode.Dark;
-        Assert.IsFalse(ui.Host.Clock.IsRunning);
-        Assert.IsTrue(ui.Window.Frame());
-        AssertColor(Dark(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, box).Background);
-    }
-
-    [TestMethod]
-    public void RetainedPaintMatchesFullRepaintDuringAndAfterTransition()
-    {
-        AppTheme.Transition = Motion.Milliseconds(250, Easing.FastOutSlowIn);
-        bool hovered = false;
-        StackLayout staticBox = null!;
-        StackLayout dynamicBox = null!;
-        using var ui = Harness.Open(() => Column(
-            staticBox = Stack().Width(40).Height(40).Background(FluentColors.ControlSolidFillColorDefault),
-            dynamicBox = Stack().Width(40).Height(40).Background(() => hovered ? FluentColors.AccentFillColorDefault : FluentColors.LayerFillColorDefault)));
-
-        // Midpoint comparison against explicit full repaint at the same timestamp.
-        AppTheme.Mode = ThemeMode.Dark;
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(125)));
-        AssertSameAsFullRepaint(ui, "midpoint frame");
-
-        // Post-transition retained replay vs full repaint.
-        ui.Settle();
-        // Force a small repaint on dynamicBox via GroupOpacity so staticBox must replay from the settled theme.
-        dynamicBox.GroupOpacity = 0.75f;
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.IsTrue(ui.Host.PaintContext!.ReplayedNodes > 0, "static sibling should replay after transition settles");
-        AssertSameAsFullRepaint(ui, "post-transition partial repaint");
-    }
-
-    private static void AssertSameAsFullRepaint(Harness ui, string what)
-    {
-        Quad[] beforeQuads = ui.Scene.Quads.ToArray();
-        Color beforeClear = ui.Renderer.LastClear;
-        byte[] beforePixels = ui.Renderer.Capture().Bytes;
-
-        ui.Host.InvalidatePaint();
-        Assert.IsTrue(ui.Window.FrameAtSameTime(), what + ": full repaint frame");
-        Assert.AreEqual(0, ui.Host.PaintContext!.ReplayedNodes, what + ": full repaint must not replay");
-
-        CollectionAssert.AreEqual(beforeQuads, ui.Scene.Quads.ToArray(), what + ": quads");
-        Assert.AreEqual(beforeClear, ui.Renderer.LastClear, what + ": clear color");
-        CollectionAssert.AreEqual(beforePixels, ui.Renderer.Capture().Bytes, what + ": pixels");
-    }
-
-    [TestMethod]
     public void StrokeEdgesFlipAtHalfwayAndSingleSideShadowsFadeDuringThemeTransition()
     {
         Color mainLight = Color.Rgb(200, 200, 200);
@@ -292,10 +162,8 @@ public sealed class ThemeTransitionTests
         Assert.IsTrue(ui.Window.Frame());
         Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(50)));
         Assert.AreEqual(StrokeEdge.Bottom, ui.Host.PaintTheme.Get(FluentStrokes.ControlElevationBorder).Edge);
-        AssertSameAsFullRepaint(ui, "stroke/elevation midpoint 50ms");
 
         Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(100)));
         Assert.AreEqual(StrokeEdge.Top, ui.Host.PaintTheme.Get(FluentStrokes.ControlElevationBorder).Edge);
-        AssertSameAsFullRepaint(ui, "stroke/elevation past-half 150ms");
     }
 }

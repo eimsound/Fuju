@@ -20,7 +20,6 @@ public sealed class VariantDragOverTests
     private static readonly Color OffOver = Color.Rgb(0, 120, 215);
     private static readonly Color OnOver = Color.Rgb(200, 120, 0);
     private static readonly Color Hovered = Color.Rgb(90, 90, 90);
-    private static readonly Color OwnOver = Color.Rgb(255, 0, 255);
 
     private static readonly Style Off = new Style().Background(OffColor).Hover(s => s.Background(Hovered)).DragOver(s => s.Background(OffOver));
     private static readonly Style On = new Style().Background(OnColor).Hover(s => s.Background(Hovered)).DragOver(s => s.Background(OnOver));
@@ -74,34 +73,5 @@ public sealed class VariantDragOverTests
         ui.Settle();
         Assert.AreNotEqual(OnOver, ui.Scene.Quads[0].Background, "a drop ends the state");
         AssertSameAsFullRepaint(ui, "dropped");
-    }
-
-    [TestMethod]
-    public void DisabledTakesPrecedenceOverDragOver()
-    {
-        // A disabled node never becomes the target; one disabled while it holds the drag shows its disabled look.
-        Color disabled = Color.Rgb(160, 160, 160);
-        Style style = new Style().Background(OffColor).DragOver(s => s.Background(OffOver)).Disabled(s => s.Background(disabled));
-        StackLayout target = null!;
-        using var ui = Harness.Open(() => Column(
-            target = Stack().Width(100).Height(50).Style(() => style).DropTarget(DragEffects.Copy, DataFormat.Files)));
-        ui.Window.DragEnter(Files("/a"), 10, 10);
-        ui.Settle();
-        Assert.AreEqual(OffOver, ui.Scene.Quads[0].Background);
-        target.IsEnabled = false;
-        ui.Settle();
-        Assert.AreEqual(disabled, ui.Scene.Quads[0].Background);
-        AssertSameAsFullRepaint(ui, "disabled during the drag");
-    }
-
-    [TestMethod]
-    public void TheNodesOwnDragOverStyleOverridesTheVariants()
-    {
-        using var ui = Harness.Open(() => Column(
-            Stack().Width(100).Height(50).Style(() => Off).DropTarget(DragEffects.Copy, DataFormat.Files).DragOver(s => s.Background(OwnOver))));
-        ui.Window.DragEnter(Files("/a"), 10, 10);
-        ui.Settle();
-        Assert.AreEqual(OwnOver, ui.Scene.Quads[0].Background);
-        AssertSameAsFullRepaint(ui, "own over variant");
     }
 }

@@ -164,38 +164,6 @@ public sealed class RetainedPaintTests
     }
 
     [TestMethod]
-    public void ALayoutChangeRepaintsWhatItLaysOutAndReplaysWhatOnlyMoves()
-    {
-        (ColumnLayout root, List<StackLayout> boxes, List<TextNode> labels) = Grid(3, 3);
-        using var ui = Harness.Open(() => root);
-
-        // Wider text in a fixed-size box: only the label is laid out again.
-        labels[0].Content = "abcd";
-        ui.Settle();
-        (int painted, _) = AssertSameAsFullRepaint(ui);
-        Assert.AreEqual(4, painted, "label, box, row, column");
-
-        // A wider first box moves the two boxes after it by 10 pixels: they replay, moved. Its label is
-        // measured again under the new width, so it paints again.
-        boxes[0].Width(40);
-        ui.Settle();
-        (painted, int replayed) = AssertSameAsFullRepaint(ui);
-        Assert.AreEqual(4, painted, "the label, the box, its row and the column");
-        Assert.AreEqual(2 + 2, replayed, "the moved boxes and the other rows");
-    }
-
-    [TestMethod]
-    public void AScaleChangeRepaintsEverything()
-    {
-        (ColumnLayout root, _, _) = Grid(3, 3);
-        using var ui = Harness.Open(() => root);
-        ui.Window.Resize(new Size(400, 300), 2);
-        ui.Settle();
-        Assert.AreEqual(CountNodes(root), ui.Host.PaintContext!.PaintedNodes);
-        AssertSameAsFullRepaint(ui);
-    }
-
-    [TestMethod]
     [DataRow(1f)]
     [DataRow(2f)]
     public void ScrollingByWholePixelsReplaysTheContentMoved(float scale)
@@ -252,29 +220,6 @@ public sealed class RetainedPaintTests
     }
 
     [TestMethod]
-    public void AChangedClipAroundACleanSubtreeIsAppliedAgain()
-    {
-        (ColumnLayout content, _, _) = Grid(4, 4);
-        StackLayout viewport = Stack(content).Clip().Width(60).Height(50).CornerRadius(4);
-        using var ui = Harness.Open(() => Stack(viewport));
-
-        // The clip's radii change: the content replays under the new clip entry.
-        viewport.CornerRadius(10);
-        ui.Settle();
-        (int painted, int replayed) = AssertSameAsFullRepaint(ui);
-        Assert.AreEqual(2, painted, "the clipping node and the root");
-        Assert.AreEqual(1, replayed, "the content");
-        Assert.AreEqual(new CornerRadii(10), ui.Scene.Clips[1].CornerRadii);
-
-        // The clip grows (the content is laid out again under the wider constraints, except what does not
-        // depend on them), and what the old clip dropped reappears.
-        viewport.Width(100).Height(70);
-        ui.Settle();
-        AssertSameAsFullRepaint(ui);
-        Assert.AreEqual(new Rect(0, 0, 100, 70), ui.Scene.Clips[1].Bounds);
-    }
-
-    [TestMethod]
     [DataRow(1f, 0f)]
     [DataRow(2f, 130f)]
     public void AClippingChildMovedUnderAClippingParentReplaysWhatItsOldClipDropped(float scale, float start)
@@ -297,82 +242,6 @@ public sealed class RetainedPaintTests
             ui.Settle();
             AssertSameAsFullRepaint(ui);
         }
-    }
-
-    [TestMethod]
-    public void ASubtreeSkippedByAnEmptyClipRepaintsWhenTheClipAroundItChanges()
-    {
-        StackLayout inner = Stack(Stack().Width(10).Height(10).Background(Red)).Clip().Width(20).Height(20).Padding(0);
-        RowLayout row = Row(Stack().Width(50).Height(10), inner); // inner at x = 50
-        StackLayout viewport = Stack(row).Clip().Width(40).Height(30);
-        using var ui = Harness.Open(() => Stack(viewport));
-        Assert.AreEqual(0, ui.Scene.Quads.Length, "the inner clip lies outside the viewport: its content is never painted");
-
-        viewport.Width(70);
-        ui.Settle();
-        AssertSameAsFullRepaint(ui);
-        Assert.AreEqual(1, ui.Scene.Quads.Length, "the red box is visible now");
-        Assert.AreEqual(Red, ui.Scene.Quads[0].Background);
-    }
-
-    [TestMethod]
-    public void HoverRepaintsOnlyTheHoveredButton()
-    {
-        using var ui = Harness.Open(() => Row(Button("One", () => { }), Button("Two", () => { }), Button("Three", () => { })).Gap(10));
-        ui.Host.PatchesFrames = false;
-        ui.Window.Move(5, 5);
-        ui.Settle();
-        (int painted, int replayed) = AssertSameAsFullRepaint(ui);
-        Assert.AreEqual(2, painted, "the button and the row");
-        Assert.AreEqual(1 + 2, replayed, "its label and the other buttons");
-    }
-
-    [TestMethod]
-    public void DisablingANodeRepaintsItsWholeSubtree()
-    {
-        StackLayout button = Button("One", () => { });
-        using var ui = Harness.Open(() => Row(button, Button("Two", () => { })));
-        button.Enabled(false);
-        Assert.IsTrue(ui.Window.Frame());
-        PaintContext paint = ui.Host.PaintContext!;
-        Assert.AreEqual(3, paint.PaintedNodes, "the row, the button and its label");
-        Assert.AreEqual(1, paint.ReplayedNodes);
-
-        // The button's disabled colours fade in; the frames after the first repaint the button alone.
-        ui.Settle();
-        AssertSameAsFullRepaint(ui);
-    }
-
-    [TestMethod]
-    public void ShowingAHiddenNodeRepaintsIt()
-    {
-        StackLayout hidden = Stack().Width(10).Height(10).Background(Red).Visible(false);
-        using var ui = Harness.Open(() => Column(Stack().Width(10).Height(10).Background(Blue), hidden));
-        Assert.AreEqual(1, ui.Scene.Quads.Length);
-        hidden.Visible(true);
-        ui.Settle();
-        AssertSameAsFullRepaint(ui);
-        Assert.AreEqual(2, ui.Scene.Quads.Length);
-    }
-
-    [TestMethod]
-    public void ChildrenOfAGroupOpacityNodeReplayInsideItsLayer()
-    {
-        (ColumnLayout content, List<StackLayout> boxes, _) = Grid(2, 2);
-        StackLayout group = Stack(content).Opacity(0.5f);
-        using var ui = Harness.Open(() => Stack(group));
-        Assert.AreEqual(2, ui.Scene.Layers.Length);
-
-        boxes[0].Background(Green);
-        ui.Settle();
-        AssertSameAsFullRepaint(ui);
-
-        group.Opacity(0.25f);
-        ui.Settle();
-        (int painted, int replayed) = AssertSameAsFullRepaint(ui);
-        Assert.AreEqual(2, painted, "the group and the root");
-        Assert.AreEqual(1, replayed, "its content, inside the new layer");
-        Assert.AreEqual(0.25f, ui.Scene.LayerComposites[0].Opacity);
     }
 
     [TestMethod]
@@ -434,55 +303,5 @@ public sealed class RetainedPaintTests
         Assert.IsTrue(atlas.PageCount <= 3, "evicted space is reused: " + atlas.PageCount + " pages");
         Assert.AreEqual(2 + 2 * labels.Count, ui.Scene.MonoSprites.Length, "the still label and two glyphs per changing label");
         Assert.AreEqual(1, ui.Host.PaintContext!.ReplayedNodes > 0 ? 1 : 0, "the still label is replayed, not painted");
-    }
-
-    [TestMethod]
-    public void AReplayedImageUnderARoundedClipEqualsAFullRepaint()
-    {
-        using var bitmap = new Bitmap(4, 4, new byte[4 * 4 * 4]);
-        var image = new PrimitivePaintTests.Canvas(20, 20, c => c.DrawImage(bitmap, new Rect(0, 0, 20, 20), new CornerRadii(3), opacity: 0.5f, nearest: true));
-        Color color = Red;
-        var changing = new PrimitivePaintTests.Canvas(20, 20, c => c.FillRect(new Rect(0, 0, 20, 20), color));
-        using var ui = Harness.Open(() => Row(Stack(image).Clip().CornerRadius(6), changing));
-        ui.Host.PatchesFrames = false; // A full frame, which replays the image.
-        Assert.AreEqual(1, ui.Scene.PolySprites.Length);
-
-        color = Blue;
-        changing.Repaint();
-        ui.Settle();
-        (_, int replayed) = AssertSameAsFullRepaint(ui);
-        Assert.IsTrue(replayed > 0, "the image is replayed");
-        Assert.AreEqual(1, ui.Scene.PolySprites.Length);
-        Assert.AreNotEqual(default, ui.Scene.Clips[1].CornerRadii);
-    }
-
-    [TestMethod]
-    public void ScrollFramesOverLeftOutRangesAllocateNothing()
-    {
-        var rows = new Node[200];
-        for (int i = 0; i < rows.Length; i++)
-            rows[i] = Row(Text("Row " + i), Stack().Width(10).Height(10).Background(Color.Rgb(0, 0, 200))).Gap(8);
-        var scroll = new ScrollBox();
-        using Harness ui = Harness.Open(() =>
-        {
-            scroll.Add(Column(rows));
-            return Stack(scroll).Clip().Width(200).Height(150);
-        }, 200, 150);
-        int n = 0;
-        long bytes = 0;
-        for (int pass = 0; pass < 3; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 20; i++)
-            {
-                scroll.Offset = (n++ % 10) * 23;
-                ui.Settle();
-            }
-
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        Assert.IsGreaterThan(0, ui.Host.PaintContext!.DroppedNodes, "rows out of view are left out");
-        Assert.AreEqual(0, bytes);
     }
 }

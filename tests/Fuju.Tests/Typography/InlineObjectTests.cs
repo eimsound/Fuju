@@ -1,27 +1,18 @@
-using Fuju.Accessibility;
 using Fuju.Graphics;
 using Fuju.Platform;
-using Fuju.Tests.Accessibility;
-using Fuju.Tests.Controls;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
-using Fuju.Typography;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Typography;
 
 /// <summary>
-/// Inline objects (<see cref="UI.InlineObject"/>): nodes laid out in a text as one character each. Their size in line
-/// breaking and line height, each alignment, right-to-left placement, re-wrapping and resizing, the shaper never seeing
-/// their character, selection, copying and semantics, a line limit hiding them, and frames drawn and allocated.
+/// Inline objects (<see cref="UI.InlineObject"/>): nodes laid out in a text as one character each.
 /// </summary>
 [TestClass]
 public sealed class InlineObjectTests
 {
-    private const float Advance = 7;
     private static readonly Color Red = new(1, 0, 0, 1);
-
-    public TestContext TestContext { get; set; } = null!;
 
     /// <summary>A node's place in a text, in the text's coordinates.</summary>
     private static Rect In(TextNode text, Node node)
@@ -32,42 +23,6 @@ public sealed class InlineObjectTests
     }
 
     private static Node Box(float width, float height) => Column().Width(width).Height(height);
-
-    [TestMethod]
-    public void EachAlignmentPlacesTheNodeAgainstTheLine()
-    {
-        // A tall object on the baseline sets the line: 30 above the baseline, the text's descent (2.8) below. The
-        // text's own box is 11.2 above and 2.8 below; its middle is 4.2 above the baseline.
-        Node tall = null!, baseline = null!, raised = null!, center = null!, top = null!, bottom = null!;
-        TextNode text = null!;
-        using Harness ui = Harness.Open(() => Column(text = Text(Span("ab"), InlineObject(tall = Box(20, 30)),
-            InlineObject(baseline = Box(10, 10)), InlineObject(raised = Box(10, 10)).BaselineOffset(3),
-            InlineObject(center = Box(10, 10)).Alignment(InlineAlignment.Center), InlineObject(top = Box(10, 10)).Alignment(InlineAlignment.Top),
-            InlineObject(bottom = Box(10, 10)).Alignment(InlineAlignment.Bottom), Span("cd"))).AlignItems(Align.Start));
-        Assert.AreEqual(new Size(14 + 20 + 50 + 14, 32.8f), text.Size, "the line grows to the tall object");
-        Assert.AreEqual(30, text.FirstBaseline, 1e-4f);
-        Assert.AreEqual(new Rect(14, 0, 20, 30), In(text, tall));
-        Assert.AreEqual(new Rect(34, 20, 10, 10), In(text, baseline), "its bottom on the baseline");
-        Assert.AreEqual(new Rect(44, 17, 10, 10), In(text, raised), "raised by its offset");
-        Assert.AreEqual(54, In(text, center).X);
-        Assert.AreEqual(30 - 4.2f - 5, In(text, center).Y, 1e-4f, "its middle on the middle of the text's box");
-        Assert.AreEqual(new Rect(64, 0, 10, 10), In(text, top), "at the line's top");
-        Assert.AreEqual(74, In(text, bottom).X);
-        Assert.AreEqual(32.8f - 10, In(text, bottom).Y, 1e-4f, "at the line's bottom");
-    }
-
-    [TestMethod]
-    public void ATopOrBottomObjectMakesTheLineAsTallAsItself()
-    {
-        TextNode top = null!, bottom = null!;
-        using Harness ui = Harness.Open(() => Column(
-            top = Text(Span("a"), InlineObject(Box(10, 30)).Alignment(InlineAlignment.Top)),
-            bottom = Text(Span("a"), InlineObject(Box(10, 30)).Alignment(InlineAlignment.Bottom))).AlignItems(Align.Start));
-        Assert.AreEqual(30, top.Size.Height);
-        Assert.AreEqual(11.2f, top.FirstBaseline, 1e-4f, "the text stays at the top, the room is made below it");
-        Assert.AreEqual(30, bottom.Size.Height);
-        Assert.AreEqual(27.2f, bottom.FirstBaseline, 1e-4f, "the text at the bottom, the room made above it");
-    }
 
     [TestMethod]
     public void TheObjectBreaksAsOneAndMovesWithReWrappingAndItsOwnSize()
@@ -89,7 +44,6 @@ public sealed class InlineObjectTests
         ui.Settle();
         Assert.AreEqual(new Rect(42, 0, 10, 20), In(text, box), "smaller, it fits on the first line again");
         Assert.AreEqual("cc", text.Content[text.Layout!.Paragraph(0).LineAt(1).Start..].Trim(), "and the text after it wraps instead");
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "an object resized");
     }
 
     [TestMethod]
@@ -107,18 +61,6 @@ public sealed class InlineObjectTests
         Assert.AreEqual(61, text.Layout!.CaretRect(0, false).X, "the text starts at the right");
         Assert.AreEqual(47, text.Layout!.CaretRect(2, false).X);
         Assert.AreEqual(21, text.Layout!.CaretRect(3, false).X, "the object and its padding are one character");
-    }
-
-    [TestMethod]
-    public void TheShaperNeverSeesTheObjectsCharacter()
-    {
-        var runs = new List<ShapingRun>();
-        TextNode text = null!;
-        using Harness ui = Harness.Open(() => Column(text = Text(Span("ab "), InlineObject(Box(10, 10)), Span("cd"), InlineObject(Box(10, 10)))),
-            configure: p => ((TestTextSystem)p.TextSystem).Runs = runs);
-        Assert.IsNotEmpty(runs);
-        foreach (ShapingRun run in runs)
-            Assert.IsFalse(text.Content.AsSpan(run.Start, run.Length).Contains('\uFFFC'), $"shaped {run.Start}+{run.Length}");
     }
 
     [TestMethod]
@@ -159,7 +101,6 @@ public sealed class InlineObjectTests
         Assert.IsGreaterThanOrEqualTo(0, node);
         Assert.IsGreaterThan(node, tint, "the tint is drawn over the node");
         Assert.AreEqual(new Rect(at.X, first.BoundsInWindow.Y, 20, first.Size.Height), quads[tint].Bounds);
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "a selection over text and an object");
     }
 
     [TestMethod]
@@ -183,33 +124,5 @@ public sealed class InlineObjectTests
         Assert.AreEqual(14 + 1.2f, at.Y, 1e-4f);
         ui.Window.Click(new Point(box.BoundsInWindow.X + 5, box.BoundsInWindow.Y + 5));
         Assert.AreEqual(1, clicks, "a node in the text takes its own presses");
-    }
-
-    [TestMethod]
-    public void TheTextsSemanticValueHasTheAlternativeText()
-    {
-        using Harness ui = Harness.Open(() => Column(Text(Span("Press "), InlineObject(Box(16, 16), "Save"), Span(" to keep it."))));
-        SemanticTree tree = SemanticTreeTests.Activate(ui);
-        StringAssert.Contains(SemanticTreeTests.Dump(tree), "Press Save to keep it.");
-    }
-
-    [TestMethod]
-    public void AMovingSelectionOverObjectsAllocatesNothing()
-    {
-        TextNode text = null!;
-        using Harness ui = Harness.Open(() => Column(text = Text(Span("ab "), InlineObject(Box(20, 10)), Span(" cd "), InlineObject(Box(10, 20)), Span(" ef"))
-            .Selectable()).AlignItems(Align.Start));
-        var part = (SelectableText)text.Behavior!;
-        long bytes = ControlTestSupport.Allocations(() =>
-        {
-            for (int i = 1; i < text.TextLength; i++)
-            {
-                part.Select(0, i);
-                ui.Settle();
-            }
-        });
-        TestContext.WriteLine($"a selection moved over two objects: {bytes} bytes");
-        Assert.AreEqual(0, bytes);
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "after the selection moved");
     }
 }

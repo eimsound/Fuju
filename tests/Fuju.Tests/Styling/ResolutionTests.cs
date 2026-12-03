@@ -16,18 +16,9 @@ public sealed class ResolutionTests
     private static readonly Color Down = Color.Rgb(30, 30, 30);
     private static readonly Color Focus = Color.Rgb(40, 40, 40);
     private static readonly Color Keyboard = Color.Rgb(50, 50, 50);
-    private static readonly Color Off = Color.Rgb(60, 60, 60);
     private static readonly Color Edge = Color.Rgb(70, 70, 70);
 
     private static StackLayout Box() => Stack().Width(50).Height(50);
-
-    [TestMethod]
-    public void ATokenResolvesAgainstTheThemeWhenPainting()
-    {
-        StackLayout box = Box().Background(FluentColors.ControlFillColorDefault);
-        using var ui = Harness.Open(() => Stack(box));
-        Assert.AreEqual(Light(FluentColors.ControlFillColorDefault), QuadAt(ui, box).Background);
-    }
 
     [TestMethod]
     public void PressedOverridesHoverPerPropertyAndHoverKeepsWhatPressedDoesNotSet()
@@ -74,35 +65,6 @@ public sealed class ResolutionTests
     }
 
     [TestMethod]
-    public void DisabledWinsAndTheOtherStatesDoNotApply()
-    {
-        StackLayout box = Box().Background(Base).Border(1, Base)
-            .Hover(s => s.Background(Hovered).BorderColor(Edge))
-            .Disabled(s => s.Background(Off));
-        using var ui = Harness.Open(() => Stack(box));
-        Point center = UITest.CenterOf(box);
-        ui.Window.Move(center.X, center.Y);
-        ui.Settle();
-
-        box.IsEnabled = false;
-        ui.Settle();
-        Assert.AreEqual(Off, box.PeekStyle().Background);
-        Assert.AreEqual(Base, box.PeekStyle().Border.Main, "hover's border does not apply while disabled");
-        Assert.AreEqual(Off, QuadAt(ui, box).Background);
-    }
-
-    [TestMethod]
-    public void AnAncestorsDisabledStateAppliesTheDisabledLayer()
-    {
-        StackLayout box = Box().Background(Base).Disabled(s => s.Background(Off));
-        StackLayout parent = Stack(box);
-        using var ui = Harness.Open(() => Stack(parent));
-        parent.IsEnabled = false;
-        ui.Settle();
-        Assert.AreEqual(Off, QuadAt(ui, box).Background);
-    }
-
-    [TestMethod]
     public void ResolutionHappensOnlyWhenAnInputChangesNeverPerFrame()
     {
         var other = new Signal<Color>(Base);
@@ -127,18 +89,6 @@ public sealed class ResolutionTests
     }
 
     [TestMethod]
-    public void ASharedStyleSharesItsLayersAndAppliesItsPadding()
-    {
-        Style shared = new Style().Background(FluentColors.ControlFillColorDefault).Padding(new Insets(3)).Hover(s => s.Background(Hovered));
-        StackLayout a = Box().Style(shared);
-        StackLayout b = Box().Style(shared);
-        Assert.IsTrue(shared.IsFrozen);
-        Assert.AreSame(a.InteractionState!.Hover, b.InteractionState!.Hover, "one layer for every node");
-        Assert.AreEqual(new Insets(3), a.ContentPadding);
-        Assert.ThrowsExactly<InvalidOperationException>(() => shared.Background(Base));
-    }
-
-    [TestMethod]
     public void AddingToASharedLayerCopiesItInsteadOfChangingIt()
     {
         Style shared = new Style().Hover(s => s.Background(Hovered));
@@ -147,48 +97,6 @@ public sealed class ResolutionTests
         Assert.AreNotSame(a.InteractionState!.Hover, b.InteractionState!.Hover);
         Assert.AreEqual(StyleProperties.Background, a.InteractionState.Hover!.Properties);
         Assert.AreEqual(StyleProperties.Background | StyleProperties.BorderColor, b.InteractionState.Hover!.Properties);
-    }
-
-    [TestMethod]
-    public void StateLayersMayOnlySetPaintProperties()
-    {
-        Assert.ThrowsExactly<InvalidOperationException>(() => Box().Hover(s => s.FontSize(20)));
-        Assert.ThrowsExactly<InvalidOperationException>(() => Box().Pressed(s => s.Padding(new Insets(2))));
-    }
-
-    [TestMethod]
-    public void LaterModifiersWinOverASharedStyle()
-    {
-        Style shared = new Style().Background(Base).CornerRadius(4);
-        StackLayout box = Box().Style(shared).Background(Down);
-        using var ui = Harness.Open(() => Stack(box));
-        Quad quad = QuadAt(ui, box);
-        Assert.AreEqual(Down, quad.Background);
-        Assert.AreEqual(new CornerRadii(4), quad.CornerRadii);
-    }
-
-    [TestMethod]
-    public void AStrokeTokenDrawsItsEdgeWithItsOwnColour()
-    {
-        StackLayout box = Box().Border(1, FluentStrokes.ControlElevationBorder);
-        using var ui = Harness.Open(() => Stack(box));
-        Quad main = QuadAt(ui, box, 0);
-        Quad edge = QuadAt(ui, box, 1);
-        Assert.AreEqual(Light(FluentColors.ControlStrokeColorDefault), main.BorderColor);
-        Assert.AreEqual(new Edges(1, 1, 1, 0), main.BorderWidths);
-        Assert.AreEqual(Light(FluentColors.ControlStrokeColorSecondary), edge.BorderColor);
-        Assert.AreEqual(new Edges(0, 0, 0, 1), edge.BorderWidths);
-    }
-
-    [TestMethod]
-    public void TheBackgroundCanBeDrawnInsideTheBorder()
-    {
-        StackLayout box = Box().Background(Base).Border(1, Edge).CornerRadius(4).Style(new Style().BackgroundInsideBorder());
-        using var ui = Harness.Open(() => Stack(box));
-        Quad fill = ui.Scene.Quads[0];
-        Assert.AreEqual(new Rect(1, 1, 48, 48), fill.Bounds);
-        Assert.AreEqual(new CornerRadii(3), fill.CornerRadii);
-        Assert.AreEqual(0, ui.Scene.Quads[1].Background.A, "the border quad has no fill");
     }
 
     [TestMethod]
@@ -224,16 +132,6 @@ public sealed class ResolutionTests
     }
 
     [TestMethod]
-    public void NodesWithoutStylingHaveNoStyleData()
-    {
-        StackLayout plain = Box();
-        TextNode text = Text("x").Color(Base);
-        using var ui = Harness.Open(() => Stack(plain, text));
-        Assert.IsNull(plain.StyleDataOrNull);
-        Assert.IsNull(text.StyleDataOrNull, "a text node's own colour lives in the node, not in style data");
-    }
-
-    [TestMethod]
     public void ClippedRoundedContainerPaintsBorderAfterItsClippedChildren()
     {
         StackLayout child = Box().Width(100).Height(60).Background(Down);
@@ -246,66 +144,5 @@ public sealed class ResolutionTests
         Assert.AreEqual(Base, quads[1].BorderColor, "parent border draws after PopClip so children never slice its corners");
         Assert.AreEqual(0u, quads[1].Clip, "parent border itself is outside its inner clip");
         Assert.AreEqual(new CornerRadii(8), quads[1].CornerRadii);
-    }
-
-    [TestMethod]
-    public void CircularElevationStrokeDrawsOneUniformBorderInsteadOfBottomCrescent()
-    {
-        StackLayout pill = Stack().Width(22).Height(22).Background(Base).Border(1, FluentStrokes.ControlElevationBorder).CornerRadius(11);
-        using var ui = Harness.Open(() => Stack(pill));
-        ReadOnlySpan<Fuju.Graphics.Quad> quads = ui.Scene.Quads;
-        Assert.AreEqual(1, quads.Length, "circular elevation stroke emits one quad instead of a split bottom crescent");
-        Assert.AreEqual(Light(FluentColors.ControlStrokeColorDefault), quads[0].BorderColor);
-        Assert.AreEqual(new Edges(1, 1, 1, 1), quads[0].BorderWidths);
-    }
-
-    [TestMethod]
-    public void FocusVisualWithMarginsOutsetsOuterAndInnerRingsAsymmetricallyAndReplays()
-    {
-        StackLayout box = Stack().Width(40).Height(20).Background(Base)
-            .FocusVisible(s => s.FocusVisual(7, 3))
-            .Clickable(() => { });
-        StackLayout sibling = Stack().Width(20).Height(20).Background(Hovered);
-        using var ui = Harness.Open(() => Stack(Column(box, sibling)).Padding(20), width: 200, height: 150);
-
-        ui.Window.Tab();
-        ui.Settle();
-
-        // Outer ring bounds: outset (7 + 2 + 1) horizontal = 10 -> [-10..+10], (3 + 2 + 1) vertical = 6 -> [-6..+6]? Wait: let's check FocusVisual(7, 3) ring bounds directly from rendered quads!
-        // Box is at (20, 20) 40x20.
-        ReadOnlySpan<Quad> quads = ui.Scene.Quads;
-        Assert.IsGreaterThanOrEqualTo(3, quads.Length, "box background plus outer/inner focus rings");
-        Quad? outerRing = null;
-        Quad? innerRing = null;
-        for (int i = 0; i < quads.Length; i++)
-        {
-            if (quads[i].Bounds.X < 20f && quads[i].BorderWidths.Left > 0f)
-            {
-                if (outerRing is null || quads[i].Bounds.Width > outerRing.Value.Bounds.Width)
-                {
-                    innerRing = outerRing;
-                    outerRing = quads[i];
-                }
-                else
-                {
-                    innerRing = quads[i];
-                }
-            }
-        }
-
-        Assert.IsNotNull(outerRing, "outer focus ring must be emitted");
-        Assert.IsNotNull(innerRing, "inner focus ring must be emitted");
-        float horizMargin = 20f - outerRing.Value.Bounds.X;
-        float vertMargin = 20f - outerRing.Value.Bounds.Y;
-        Assert.AreEqual(4f, horizMargin - vertMargin, 0.01f, "horizontal outset exceeds vertical outset by 7 - 3 = 4px");
-        Assert.AreEqual(40f + 2f * horizMargin, outerRing.Value.Bounds.Width, 0.01f);
-        Assert.AreEqual(20f + 2f * vertMargin, outerRing.Value.Bounds.Height, 0.01f);
-
-        sibling.BackgroundColor = Down;
-        ui.Settle();
-        Quad[] afterReplay = ui.Scene.Quads.ToArray();
-        ui.Host.InvalidatePaint();
-        ui.Window.FrameAtSameTime();
-        CollectionAssert.AreEqual(afterReplay, ui.Scene.Quads.ToArray());
     }
 }

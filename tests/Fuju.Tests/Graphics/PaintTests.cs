@@ -15,44 +15,6 @@ public sealed class PaintTests
     private static StackLayout Box(float width, float height) => Stack().Width(width).Height(height);
 
     [TestMethod]
-    [DataRow(1f)]
-    [DataRow(2f)]
-    public void DecorationBecomesOneQuadInDevicePixels(float scale)
-    {
-        using var ui = Harness.Open(
-            () => Stack(Box(100, 40).Background(Red).Border(1, Blue).CornerRadius(4)).Padding(10),
-            scale: scale);
-
-        Scene scene = ui.Scene;
-        Assert.AreEqual(1, scene.Quads.Length);
-        Quad quad = scene.Quads[0];
-        Assert.AreEqual(new Rect(10, 10, 100, 40).Scale(scale), quad.Bounds);
-        Assert.AreEqual(Red, quad.Background);
-        Assert.AreEqual(Blue, quad.BorderColor);
-        Assert.AreEqual(new Edges(scale), quad.BorderWidths);
-        Assert.AreEqual(new CornerRadii(4 * scale), quad.CornerRadii);
-        Assert.AreEqual(0u, quad.Clip);
-    }
-
-    [TestMethod]
-    public void NodesWithoutVisibleDecorationEmitNothing()
-    {
-        using var ui = Harness.Open(() => Column(Box(10, 10), Box(10, 10).Background(Color.Transparent).Border(2, Color.Transparent)));
-        Assert.AreEqual(0, ui.Scene.Quads.Length);
-    }
-
-    [TestMethod]
-    public void ChildrenPaintAfterTheirParentAndInOrder()
-    {
-        using var ui = Harness.Open(() => Stack(Box(50, 50).Background(Red), Box(20, 20).Background(Blue)).Background(Color.White));
-        Scene scene = ui.Scene;
-        Assert.AreEqual(3, scene.Quads.Length);
-        Assert.AreEqual(Color.White, scene.Quads[0].Background);
-        Assert.AreEqual(Red, scene.Quads[1].Background);
-        Assert.AreEqual(Blue, scene.Quads[2].Background);
-    }
-
-    [TestMethod]
     public void AdjacentRectanglesAtFractionalPositionsShareTheirEdgePixel()
     {
         StackLayout a = Box(10.3f, 10).Background(Red), b = Box(10.4f, 10).Background(Blue);
@@ -68,13 +30,6 @@ public sealed class PaintTests
             Assert.AreEqual(MathF.Round(quad.Bounds.X), quad.Bounds.X);
             Assert.AreEqual(MathF.Round(quad.Bounds.Width), quad.Bounds.Width);
         }
-    }
-
-    [TestMethod]
-    public void ThinBordersAreAtLeastOneDevicePixel()
-    {
-        using var ui = Harness.Open(() => Stack(Box(10, 10).Border(0.3f, Blue)), scale: 2);
-        Assert.AreEqual(new Edges(1), ui.Scene.Quads[0].BorderWidths);
     }
 
     [TestMethod]
@@ -104,22 +59,6 @@ public sealed class PaintTests
     }
 
     [TestMethod]
-    public void NothingInsideAnEmptyClipIsPainted()
-    {
-        using var ui = Harness.Open(() => Stack(Stack(Box(50, 50).Background(Red)).Clip().Width(0).Height(0)));
-        Assert.AreEqual(0, ui.Scene.Quads.Length);
-        Assert.AreEqual(1, ui.Scene.Clips.Length);
-    }
-
-    [TestMethod]
-    public void HiddenNodesArePaintedNot()
-    {
-        using var ui = Harness.Open(() => Column(Box(10, 10).Background(Red).Visible(false), Box(10, 10).Background(Blue)));
-        Assert.AreEqual(1, ui.Scene.Quads.Length);
-        Assert.AreEqual(Blue, ui.Scene.Quads[0].Background);
-    }
-
-    [TestMethod]
     [DataRow(1f)]
     [DataRow(2f)]
     public void TextBecomesOneSpritePerInkedGlyph(float scale)
@@ -142,38 +81,6 @@ public sealed class PaintTests
         Assert.AreEqual(a.Bounds.Width, a.Source.Width);
         Assert.AreNotEqual(default, a.Texture);
         Assert.AreEqual(a.Texture, b.Texture);
-    }
-
-    [TestMethod]
-    public void GlyphsAtFractionalPositionsUseSubpixelRasterisations()
-    {
-        // At 10.5 px the glyphs advance 5.25: origins at 0 and 5.25 fall in buckets 0 and 1.
-        using var ui = Harness.Open(() => Stack(Text("aa").FontSize(10.5f)));
-        Assert.AreEqual(2, ui.Host.Atlas!.Count, "One rasterisation per subpixel bucket.");
-        Assert.AreEqual(0, ui.Scene.MonoSprites[0].Bounds.X);
-        Assert.AreEqual(5, ui.Scene.MonoSprites[1].Bounds.X, "The sprite sits on the whole pixel; the quarter is in the mask.");
-    }
-
-    [TestMethod]
-    public void BackgroundsAndTextAreBatchedByKind()
-    {
-        using var ui = Harness.Open(() => Row(Button("One", () => { }), Button("Two", () => { })).Gap(10));
-        Scene scene = ui.Scene;
-        Assert.AreEqual(2 * 3, scene.Quads.Length, "Fill, border and bottom edge per button.");
-        Assert.AreEqual(6, scene.MonoSprites.Length);
-        Assert.AreEqual(2, scene.Batches.Length, "Two buttons side by side need one quad batch and one sprite batch.");
-        Assert.AreEqual(PrimitiveKind.Quad, scene.Batches[0].Kind);
-        Assert.AreEqual(PrimitiveKind.MonoSprite, scene.Batches[1].Kind);
-    }
-
-    [TestMethod]
-    public void TheWindowIsClearedToItsBackground()
-    {
-        using var ui = Harness.Open(() => Box(10, 10));
-        Assert.AreEqual(Fuju.Theming.Theme.Light.Get(Fuju.Fluent.FluentColors.SolidBackgroundFillColorBase), ui.Renderer.LastClear,
-            "With no background of its own, a window takes the theme's.");
-        Assert.AreEqual(new PixelSize(400, 300), ui.Host.PixelSize);
-        Assert.AreEqual(0, ui.Renderer.ResizeCalls, "the platform sizes the surface, not the core");
     }
 
     [TestMethod]

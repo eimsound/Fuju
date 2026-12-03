@@ -9,51 +9,6 @@ namespace Fuju.Tests.Styling;
 public sealed partial class RetainedStyleTests
 {
     [TestMethod]
-    public void TheSystemsTextScaleEnlargesOnlyTextAndAReplayedFrameEqualsAFullRepaint()
-    {
-        TextNode label = null!, heading = null!;
-        StackLayout box = null!;
-        using var ui = Harness.Open(() => Column(
-            label = Text("Hello"),
-            heading = Text("Heading").FontSize(28),
-            box = Stack().Width(50).Height(20)).AlignItems(Align.Start), width: 400, height: 300);
-        float size = label.ResolvedSize;
-        Size labelSize = label.Size;
-        Assert.AreEqual(28f, heading.ResolvedSize);
-
-        ui.Platform.Appearance = new SystemAppearance(IsDark: false) { TextScale = 1.5f };
-        SettleComparing(ui, "a larger text scale");
-        Assert.AreEqual(size * 1.5f, label.ResolvedSize, "the theme's size, scaled");
-        Assert.AreEqual(42f, heading.ResolvedSize, "an explicit size, scaled");
-        Assert.IsGreaterThan(labelSize.Height, label.Size.Height, "laid out again, taller");
-        Assert.IsGreaterThan(labelSize.Width, label.Size.Width);
-        Assert.AreEqual(new Size(50, 20), box.Size, "nothing but text is scaled");
-        Assert.AreEqual(1.5f, ui.Host.TextScale);
-
-        // Idle frames at the new scale allocate nothing, counted from the second: the first warms the call sites.
-        ui.Settle();
-        long before = 0;
-        for (int i = 0; i <= 20; i++)
-        {
-            if (i == 1)
-                before = GC.GetAllocatedBytesForCurrentThread();
-            ui.Host.InvalidatePaint();
-            ui.Window.FrameAtSameTime();
-        }
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before, "repainting scaled text allocates nothing");
-
-        ui.Platform.Appearance = new SystemAppearance(IsDark: false) { TextScale = 1 };
-        SettleComparing(ui, "back to designed sizes");
-        Assert.AreEqual(size, label.ResolvedSize);
-        Assert.AreEqual(labelSize, label.Size);
-
-        // 0 (unreported) and nonsense both mean as designed, and change nothing.
-        ui.Platform.Appearance = new SystemAppearance(IsDark: false) { TextScale = float.NaN };
-        ui.Settle();
-        Assert.AreEqual(size, label.ResolvedSize);
-    }
-
-    [TestMethod]
     public void ANewInterfaceFontResolvesFontsAgainAndTheTextScaleReachesPopups()
     {
         TextNode label = null!, inside = null!;

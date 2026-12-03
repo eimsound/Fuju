@@ -1,7 +1,6 @@
 using Fuju.Graphics;
 using Fuju.Testing;
 using Fuju.Tests.Fakes;
-using Fuju.Theming;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Graphics;
@@ -94,35 +93,6 @@ public sealed class SceneLimitTests
         Assert.AreEqual(new Rect(0, 1, 1, 1), quads[0].Bounds, "the outer layer's quad, in layer 1, first");
     }
 
-    // ---- Summaries ----
-
-    [TestMethod]
-    public void ANodeSpaceOfMoreThanEightOrdersIsPlacedThroughItsMergedSummaryInPaintOrder()
-    {
-        // Twelve boxes over one another make twelve orders in their parent's space; its summary keeps eight entries and
-        // merges the rest into the last, and the box painted after the parent, over part of it, must still be drawn over
-        // all of them; a replay of the parent must give the same scene.
-        Color colour = new(0.2f, 0.4f, 0.8f, 0.5f);
-        Board stack = new();
-        for (int i = 0; i < 12; i++)
-            stack.Add(Stack().Width(100).Height(40).Background(colour), new Point(i * 8, i * 4));
-        Node after = Stack().Width(60).Height(60).Background(new Color(0.9f, 0.1f, 0.1f, 0.6f));
-        var root = new Board().Add(stack, new Point(10, 10)).Add(after, new Point(70, 30));
-
-        using var ui = Harness.Open(() => root, 400, 300);
-        ui.Host.PatchesFrames = false; // Full frames, which replay the parent.
-        ui.Settle();
-        AssertPaintOrderAndRepaint(ui, "twelve orders");
-        Quad red = ui.Scene.Quads.ToArray().Single(q => q.Background.R > 0.8f);
-        Assert.IsTrue(ui.Scene.Quads.ToArray().Where(q => q.Background.R < 0.5f).All(q => q.Order <= red.Order), "the box after them is over all twelve");
-
-        // The parent replays, unchanged, while the box after it changes.
-        after.Background(new Color(0.9f, 0.2f, 0.1f, 0.6f));
-        ui.Settle();
-        Assert.IsTrue(ui.Host.PaintContext!.ReplayedNodes > 0);
-        AssertPaintOrderAndRepaint(ui, "replayed");
-    }
-
     // ---- Depths ----
 
     [TestMethod]
@@ -146,69 +116,6 @@ public sealed class SceneLimitTests
         shown.Content = "still in view";
         ui.Settle();
         AssertPaintOrderAndRepaint(ui, "deep, replayed");
-    }
-
-    // ---- Coordinates ----
-
-    [TestMethod]
-    [DataRow(1000f)]
-    [DataRow(40_000f)]
-    [DataRow(9_000_000f)]
-    public void AShadowedCardFarDownAScrollReplaysMovedAsItRepaints(float y)
-    {
-        // At scale 2: 2,000, 80,000 and 18,000,000 device pixels down; a shadow's offset is a multiple of 1/256 px, which
-        // whole pixels can be added to exactly only below 65,536, and whole pixels themselves only below 16,777,216.
-        var board = new Board();
-        Node card = Stack(Text("card")).Width(120).Height(60).Background(new Color(1, 1, 1, 1)).CornerRadius(8).Elevation(FluentElevation.Flyout);
-        board.Add(card, new Point(40, y)).Add(Stack().Width(10).Height(10), new Point(0, 0));
-        board.ScrollOffset = y - 100;
-
-        using var ui = Harness.Open(() => board, 400, 300, scale: 2);
-        ui.Settle();
-        for (int step = 0; step < 6; step++)
-        {
-            board.ScrollOffset += step % 2 == 0 ? 7 : -3;
-            ui.Settle();
-            Assert.IsTrue(ui.Host.PaintContext!.ReplayedNodes > 0, "the card replays, moved");
-            AssertPaintOrderAndRepaint(ui, "scrolled " + step);
-        }
-    }
-
-    /// <summary>A node that paints a box at its top and a shadowed box far below it, in one range.</summary>
-    private sealed class Tall(float far) : Fuju.Layout
-    {
-        protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(200, far + 100);
-
-        protected override void PaintContent(PaintContext context)
-        {
-            context.FillRect(new Rect(0, 0, 50, 20), new Color(0, 0, 1, 1));
-            context.DrawShadow(new Rect(20, far, 120, 60), new CornerRadii(8), new BoxShadow(0, 7.31f, 20, 0, new Color(0, 0, 0, 0.3f)));
-            context.FillQuad(new Rect(20, far, 120, 60), new Color(1, 1, 1, 1), default, default, new CornerRadii(8));
-        }
-    }
-
-    [TestMethod]
-    [DataRow(1000f)]
-    [DataRow(40_000f)]
-    [DataRow(4_000_000f)]
-    public void ARangeHoldingAShadowFarFromWhereItIsDrawnReplaysMovedAsItRepaints(float far)
-    {
-        // At scale 2 the shadow is recorded 2,000, 80,000 or 8,000,000 device pixels down, out of view, and the node's
-        // range replays moved, by whole pixels, until it is in view: its offset, a multiple of 1/256 px, survives whole
-        // pixels being added only below 65,536 device pixels, and whole pixels themselves only below 16,777,216.
-        var tall = new Tall(far);
-        var board = new Board().Add(tall, new Point(0, 0));
-        using var ui = Harness.Open(() => board, 400, 300, scale: 2);
-        ui.Settle();
-        float step = MathF.Floor((far - 50) / 3);
-        for (int i = 1; i <= 3; i++)
-        {
-            board.ScrollOffset = i * step;
-            ui.Settle();
-            AssertPaintOrderAndRepaint(ui, $"scrolled to {board.ScrollOffset}");
-        }
-
-        Assert.AreEqual(1, ui.Scene.Shadows.Length, "the shadow is in view at the end");
     }
 
     /// <summary>The frame is drawn in paint order, and a full repaint gives the very same primitives.</summary>

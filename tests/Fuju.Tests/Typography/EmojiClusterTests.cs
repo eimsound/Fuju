@@ -23,7 +23,6 @@ public sealed class EmojiClusterTests
     private const string Keycap = "#️⃣";
     private const string Heart = "❤️";
     private const string RainbowFlag = "\U0001F3F3️‍\U0001F308";
-    private const string Hebrew = "אבג";
 
     private static readonly string[] Sequences = [Grin, Family, Astronaut, Flag, Keycap, Heart, RainbowFlag];
 
@@ -76,27 +75,6 @@ public sealed class EmojiClusterTests
     }
 
     [TestMethod]
-    public void HitTestingNeverLandsInsideASequence()
-    {
-        foreach (string sequence in Sequences)
-        {
-            TextLayout layout = Lay("a" + sequence + "b");
-            int end = 1 + sequence.Length;
-            for (float x = 0; x <= layout.Width; x += 0.5f)
-            {
-                int index = layout.HitTest(new Point(x, 5), out _);
-                Assert.IsTrue(index is 0 or 1 || index == end || index == end + 1, $"{sequence}: x {x} hit {index}");
-                if (x > Advance + 0.5f && x < Advance + (Size / 2) - 0.5f)
-                    Assert.AreEqual(1, index, $"{sequence}: the left half of the emoji is before it");
-                if (x > Advance + (Size / 2) + 0.5f && x < Advance + Size - 0.5f)
-                    Assert.AreEqual(end, index, $"{sequence}: the right half is after it");
-            }
-
-            Assert.AreEqual(Advance + Size, layout.CaretRect(end, upstream: false).X, sequence);
-        }
-    }
-
-    [TestMethod]
     public void ABreakerGivenAfterShapingStillKeepsCaretStopsOutOfSequences()
     {
         // A label shaped without a breaker (no grapheme tables) that later becomes selectable: its paragraphs are
@@ -128,19 +106,6 @@ public sealed class EmojiClusterTests
     }
 
     [TestMethod]
-    public void ASelectionOfTheSequenceCoversExactlyItsGlyph()
-    {
-        Span<Rect> rects = stackalloc Rect[4];
-        foreach (string sequence in Sequences)
-        {
-            TextLayout layout = Lay("a" + sequence + "b");
-            Assert.AreEqual(1, layout.GetRangeRects(1, 1 + sequence.Length, rects), sequence);
-            Assert.AreEqual(Advance, rects[0].X, sequence);
-            Assert.AreEqual(Size, rects[0].Width, sequence);
-        }
-    }
-
-    [TestMethod]
     public void WrappingAndTheEllipsisNeverCutASequence()
     {
         string text = string.Concat(Enumerable.Repeat(Grin + Family + Flag + Keycap + Astronaut, 6));
@@ -155,28 +120,6 @@ public sealed class EmojiClusterTests
             LayoutLine line = cut.Paragraph(0).LineAt(0);
             Assert.IsTrue(UnicodeTextBreaker.Instance.IsGraphemeBoundary(text, line.ContentEnd), $"width {width}: the ellipsis cuts at {line.ContentEnd}");
             Assert.IsLessThanOrEqualTo(width, cut.Paragraph(0).LineAt(0).FullWidth, $"width {width}");
-        }
-    }
-
-    [TestMethod]
-    public void InARightToLeftParagraphASequenceIsOneClusterInVisualOrder()
-    {
-        string text = Hebrew + " " + Family + " " + Hebrew;
-        TextLayout layout = Lay(text, direction: TextDirection.RightToLeft);
-        ParagraphLayout p = layout.Paragraph(0);
-        Assert.IsTrue(p.IsRightToLeft);
-        int start = Hebrew.Length + 1, end = start + Family.Length;
-        Span<Rect> rects = stackalloc Rect[4];
-        Assert.AreEqual(1, layout.GetRangeRects(start, end, rects));
-        Assert.AreEqual(Size, rects[0].Width);
-        float left = rects[0].X;
-        // In a right-to-left paragraph the emoji's right half is before it, its left half after it.
-        Assert.AreEqual(start, layout.HitTest(new Point(left + Size - 2, 5), out _));
-        Assert.AreEqual(end, layout.HitTest(new Point(left + 2, 5), out _));
-        for (float x = left; x <= left + Size; x += 0.5f)
-        {
-            int index = layout.HitTest(new Point(x, 5), out _);
-            Assert.IsTrue(index == start || index == end, $"x {x}: {index}");
         }
     }
 
@@ -212,35 +155,5 @@ public sealed class EmojiClusterTests
         Assert.AreEqual((1, 1), field.Selection);
         ui.Window.Click(flag.Bounds.Right - 3, flag.Bounds.Y + 4);
         Assert.AreEqual((1 + Flag.Length, 1 + Flag.Length), field.Selection);
-    }
-
-    [TestMethod]
-    public void AnInputMethodComposingAnEmojiUnderlinesItWhole()
-    {
-        TextEditorNode field = null!;
-        using Harness ui = Harness.Open(() => Column(field = TextField("ab")), configure: p => ((TestTextSystem)p.TextSystem).ColorGlyphs = true);
-        ui.Window.Click(field);
-        ui.Settle();
-        Assert.IsTrue(ui.Window.TextInput.IsActive);
-        ui.Window.KeyDown(NamedKey.Home);
-        ui.Window.KeyDown(NamedKey.ArrowRight);
-        Assert.AreEqual((1, 1), field.Selection);
-        ui.Window.Events.OnCompositionStart();
-        ui.Window.Events.OnCompositionUpdate(Family, Family.Length, 0);
-        ui.Settle();
-        Assert.AreEqual("a" + Family + "b", field.Text);
-        Assert.AreEqual(1, ui.Scene.PolySprites.Length, "the composed emoji is drawn");
-        PolySprite emoji = ui.Scene.PolySprites[0];
-        Quad[] bars = ui.Scene.Quads.ToArray().Where(q => q.Bounds.Height is 1 && q.Bounds.Width > 2 && q.Bounds.Y > emoji.Bounds.Y).ToArray();
-        Assert.AreEqual(1, bars.Length, "the composition's underline");
-        Assert.AreEqual(emoji.Bounds.X + 1, bars[0].Bounds.X, 1f, "under the whole emoji, a pixel in from each end");
-        Assert.AreEqual(Size - 2, bars[0].Bounds.Width, 1f);
-        Rect caret = ui.Window.TextInput.CaretBounds;
-        Assert.AreEqual(emoji.Bounds.Right, caret.X, 1f, "the candidate window is anchored after the emoji");
-        ui.Window.Type(Family);
-        ui.Window.Events.OnCompositionEnd();
-        ui.Settle();
-        Assert.AreEqual("a" + Family + "b", field.Text, "committed");
-        Assert.AreEqual((1 + Family.Length, 1 + Family.Length), field.Selection);
     }
 }

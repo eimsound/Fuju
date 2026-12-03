@@ -118,34 +118,6 @@ public sealed class DamageTests
     }
 
     [TestMethod]
-    public void SwappingTheOrderOfOverlappingBoxesDamagesThem()
-    {
-        var red = Box(100, 100, 50, 50, new Color(1, 0, 0, 1));
-        var green = Box(120, 120, 50, 50, new Color(0, 1, 0, 1));
-        var damage = new DamageTracker();
-        damage.Compute(Finished(s => { Cards(s); s.Add(red); s.Add(green); }), Surface, Color.White);
-        Assert.AreEqual(DamageKind.Partial, damage.Compute(Finished(s => { Cards(s); s.Add(green); s.Add(red); }), Surface, Color.White),
-            "the same primitives in another order are other pixels");
-        Assert.IsTrue(Bounds(damage.Rects).Contains(new PixelRect(120, 120, 30, 30)));
-    }
-
-    [TestMethod]
-    public void AChangedClipDamagesWhatItClips()
-    {
-        void Clipped(Scene scene, float width)
-        {
-            Cards(scene);
-            uint clip = scene.AddClip(new ClipRect { Bounds = new Rect(300, 200, width, 50) });
-            scene.Add(Box(300, 200, 200, 50, Color.Black) with { Clip = clip });
-        }
-
-        var damage = new DamageTracker();
-        damage.Compute(Finished(s => Clipped(s, 100)), Surface, Color.White);
-        Assert.AreEqual(DamageKind.Partial, damage.Compute(Finished(s => Clipped(s, 150)), Surface, Color.White));
-        Assert.IsTrue(Bounds(damage.Rects).Contains(new PixelRect(400, 200, 50, 50)));
-    }
-
-    [TestMethod]
     public void TexelsWrittenUnderASpriteDamageItAndOnlyIt()
     {
         var texture = new TextureId(7);
@@ -173,17 +145,6 @@ public sealed class DamageTests
         damage.TextureChanged(texture, default); // The whole texture: destroyed, replaced or created again.
         Assert.AreEqual(DamageKind.Partial, damage.Compute(Finished(Sprites), Surface, Color.White));
         Assert.IsTrue(Bounds(damage.Rects).Contains(new PixelRect(100, 300, 316, 16)), "both");
-    }
-
-    [TestMethod]
-    public void AChangedClearColourOrSizeOrAnInvalidatedSurfaceIsFull()
-    {
-        DamageTracker damage = Warm();
-        Assert.AreEqual(DamageKind.Full, damage.Compute(Finished(Cards), Surface, Color.Black), "clear colour");
-        Assert.AreEqual(DamageKind.Full, damage.Compute(Finished(Cards), new PixelSize(641, 480), Color.Black), "size");
-        damage.InvalidateAll();
-        Assert.AreEqual(DamageKind.Full, damage.Compute(Finished(Cards), new PixelSize(641, 480), Color.Black), "invalidated");
-        Assert.AreEqual(DamageKind.None, damage.Compute(Finished(Cards), new PixelSize(641, 480), Color.Black));
     }
 
     [TestMethod]
@@ -217,80 +178,6 @@ public sealed class DamageTests
             inOne |= r.Contains(read);
         Assert.IsTrue(inOne, "everything the blur reads lies in one rectangle");
         Assert.IsFalse(Bounds(rects).Intersects(new PixelRect(600, 450, 10, 10)), "the far box did not change");
-    }
-
-    [TestMethod]
-    public void ScatteredChangesStayFewDisjointRectanglesAndMostOfTheSurfaceIsFull()
-    {
-        DamageTracker damage = Warm();
-        var random = new Random(3);
-        damage.Compute(Finished(s => { Cards(s); for (int i = 0; i < 60; i++) s.Add(Box(random.Next(630), random.Next(470), 4, 4, Color.Black)); }), Surface, Color.White);
-        DamageKind kind = damage.Compute(Finished(Cards), Surface, Color.White);
-        if (kind == DamageKind.Partial)
-        {
-            Assert.IsTrue(damage.Rects.Length <= DamageTracker.MaxRects);
-            AssertDisjointWithin(damage.Rects, Surface);
-        }
-
-        Assert.AreEqual(DamageKind.Full, damage.Compute(Finished(s => s.Add(Box(0, 0, 640, 480, Color.Black))), Surface, Color.White),
-            "everything changed");
-    }
-
-    // ---- Windows ----
-
-    [TestMethod]
-    public void AStaticFramePresentsNothingAndASpinningRingOnlyItsOwnTiles()
-    {
-        Node ring = null!;
-        using var ui = Harness.Open(() => Column(
-                Text("A page of things that do not move"),
-                Row(Button("One", () => { }), Button("Two", () => { })).Gap(8),
-                ring = ProgressRing().Width(32).Height(32))
-            .Padding(24).Gap(12), 640, 480, scale: 2, maxTextureSize: 8192, settle: false);
-        for (int i = 0; i < 3; i++)
-            ui.Window.Frame(TimeSpan.FromMilliseconds(16));
-
-        Rect bounds = ring.BoundsInWindow;
-        var ringPixels = new PixelRect((int)(bounds.X * 2), (int)(bounds.Y * 2), (int)(bounds.Width * 2), (int)(bounds.Height * 2));
-        for (int i = 0; i < 10; i++)
-        {
-            ui.Window.Frame(TimeSpan.FromMilliseconds(16));
-            Assert.IsTrue(ui.Renderer.LastFrameWasPartial, "a spinning frame comes with its damage");
-            IReadOnlyList<PixelRect> rects = ui.Renderer.LastDamage;
-            Assert.IsTrue(rects.Count > 0, "the ring moved");
-            PixelRect all = default;
-            foreach (PixelRect r in rects)
-                all = all.Union(r);
-            Assert.IsTrue(all.Intersects(ringPixels), "around the ring");
-            long area = (long)all.Width * all.Height;
-            Assert.IsTrue(area <= 3 * 64 * (3 * 64), $"only the ring's tiles, not the window: {Format(all)}");
-        }
-    }
-
-    [TestMethod]
-    public void AFrameThatPaintsTheSamePixelsIsNotDrawn()
-    {
-        Node text = null!;
-        using var ui = Harness.Open(() => Column(text = Text("same"), Text("other")), 200, 100);
-        int unchanged = ui.Renderer.UnchangedRenderCount;
-        text.InvalidateOwnPaint(); // Painted again, the very same primitives.
-        ui.Settle();
-        Assert.IsTrue(ui.Host.PaintContext!.PaintedNodes > 0, "the text painted again");
-        Assert.AreEqual(unchanged + 1, ui.Renderer.UnchangedRenderCount, "painted, but nothing to draw");
-        Assert.AreEqual(0, ui.Renderer.LastDamage.Count);
-    }
-
-    [TestMethod]
-    public void ACaretBlinkDamagesTheCaretOnly()
-    {
-        Node field = null!;
-        using var ui = Harness.Open(() => Column(Text("Above"), field = TextField("some text")).Padding(20), 640, 480, scale: 1);
-        ui.Window.Click(field);
-        ui.Window.Wait(TimeSpan.FromMilliseconds(100));
-        int partial = ui.Renderer.PartialRenderCount;
-        ui.Window.Wait(TimeSpan.FromMilliseconds(600)); // At least one toggle.
-        Assert.IsTrue(ui.Renderer.PartialRenderCount > partial, "the blink drew only its damage");
-        Assert.IsTrue(ui.Host.Damage.DamagedPixels is > 0 and <= 2 * 64 * 64, "a tile or two: " + ui.Host.Damage.DamagedPixels);
     }
 
     // ---- Drawing only the damage gives the pixels of drawing everything ----

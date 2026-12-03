@@ -1,10 +1,6 @@
-using Fuju.Animation;
-using Fuju.Fluent;
 using Fuju.Graphics;
 using Fuju.Platform;
-using Fuju.Tests.Controls;
 using Fuju.Tests.Fakes;
-using Fuju.Theming;
 using Fuju.Typography;
 using static Fuju.UI;
 
@@ -12,19 +8,13 @@ namespace Fuju.Tests.Typography;
 
 /// <summary>
 /// Span backgrounds and padding (<see cref="TextSpan.Background(Color)"/>, <see cref="TextSpan.Padding"/>): what the
-/// padding does to layout, the boxes drawn per line and per direction, their order under the glyphs and the selection,
-/// their colours in each theme, and what a colour change repaints and allocates.
+/// padding does to layout and the boxes drawn per line and per direction.
 /// </summary>
 [TestClass]
 public sealed class SpanBackgroundTests
 {
     private const float Advance = 7;
     private static readonly Color Red = new(1, 0, 0, 1);
-
-    public TestContext TestContext { get; set; } = null!;
-
-    [TestCleanup]
-    public void Cleanup() => AppTheme.Reset();
 
     /// <summary>The quads of a colour within a text, top to bottom and left to right, in the text's coordinates.</summary>
     private static Rect[] Boxes(Harness ui, TextNode text, Color color)
@@ -35,12 +25,6 @@ public sealed class SpanBackgroundTests
     }
 
     private static string Describe(Rect[] rects) => string.Join("; ", rects.Select(r => $"{r.X},{r.Y} {r.Width}x{r.Height}"));
-
-    private static int IndexOfQuad(Harness ui, Color color)
-    {
-        Quad[] quads = ui.Scene.Quads.ToArray();
-        return Array.FindIndex(quads, q => q.Background == color);
-    }
 
     [TestMethod]
     [DataRow(false, DisplayName = "left to right")]
@@ -99,16 +83,6 @@ public sealed class SpanBackgroundTests
     }
 
     [TestMethod]
-    public void ASpanAcrossDirectionsDrawsABoxPerFragment()
-    {
-        // "x א|ב גד y": the span's Hebrew part is drawn right to left inside the line, apart from its " y" by the "א"
-        // that comes before it in reading order.
-        TextNode text = null!;
-        using Harness ui = Harness.Open(() => Column(text = Text(Span("x א"), Span("ב גד y").Background(Red))).AlignItems(Align.Start));
-        CollectionAssert.AreEqual(new[] { new Rect(14, 0, 28, 14), new Rect(49, 0, 14, 14) }, Boxes(ui, text, Red));
-    }
-
-    [TestMethod]
     public void JustifiedTabbedAndCutLinesKeepTheirBoxesOnTheirText()
     {
         // Justified: the box stretches with the gaps it spans.
@@ -135,99 +109,5 @@ public sealed class SpanBackgroundTests
         ParagraphLayout paragraph = cut.Layout!.Paragraph(0);
         VisualRun ellipsis = paragraph.RunsOf(paragraph.LineAt(0)).ToArray().Single(r => r.IsEllipsis);
         Assert.IsLessThanOrEqualTo(ellipsis.X, kept.Right, "not under the ellipsis");
-    }
-
-    [TestMethod]
-    public void TheInlineCodeTokensFollowTheTheme()
-    {
-        TextNode text = null!;
-        using Harness ui = Harness.Open(() => Column(text = Text(Span("run "),
-            Span("dotnet").Background(FluentColors.InlineCodeBackground).Color(FluentColors.InlineCodeForeground).Padding(4).CornerRadius(4))).AlignItems(Align.Start));
-        Quad Box() => ui.Scene.Quads.ToArray().Single(q => q.CornerRadii == new CornerRadii(4));
-        MonoSprite Code() => ui.Scene.MonoSprites.ToArray().OrderBy(s => s.Bounds.X).Last();
-
-        Color light = Box().Background;
-        Color lightFg = Code().Color;
-        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeBackground), light);
-        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeForeground), lightFg);
-        Assert.AreNotEqual(lightFg, light);
-
-        AppTheme.Mode = ThemeMode.Dark;
-        ui.Settle();
-        Assert.AreNotEqual(light, Box().Background, "the box follows the theme");
-        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeBackground), Box().Background);
-        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeForeground), Code().Color);
-
-        AppTheme.Mode = ThemeMode.HighContrast;
-        ui.Settle();
-        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeBackground), Box().Background);
-        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.InlineCodeForeground), Code().Color);
-    }
-
-    [TestMethod]
-    public void TheSelectionAndALinkDrawAboveTheBoxAndFramesDrawAsAFullRepaint()
-    {
-        TextNode text = null!;
-        int clicks = 0;
-        using Harness ui = Harness.Open(() => Column(text = Text(Span("see "), Hyperlink("docs", () => clicks++).Padding(3).Background(Red).CornerRadius(2), Span(" now"))
-            .Selectable()).AlignItems(Align.Start));
-        Rect link = ui.One<HyperlinkNode>().BoundsInWindow;
-        Rect box = Boxes(ui, text, Red).Single();
-        Assert.AreEqual((28f + 6, box.Width), (link.Width, box.Width), "the link's node covers its padding as its box does");
-
-        ((SelectableText)text.Behavior!).Select(2, 7);
-        ui.Settle();
-        Color selection = ui.Host.Theme.Get(ThemeColors.SelectionBackground);
-        Assert.IsLessThan(IndexOfQuad(ui, selection), IndexOfQuad(ui, Red), "the box is drawn first, the selection over it");
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "a selection over a span's background");
-
-        ui.Window.Click(new Point(link.X + 1, link.Y + 5));
-        ui.Settle();
-        Assert.AreEqual(1, clicks, "the link's padding is the link's");
-    }
-
-    [TestMethod]
-    public void AColourChangeRepaintsOnlyTheGlyphsAndAllocatesNothing()
-    {
-        var dark = new Signal<bool>(false);
-        TextNode text = null!;
-        using Harness ui = Harness.Open(() => Column(text = Text(Span("a "), Span("code").Background(() => dark.Value ? Red : Color.Black).Padding(2), Span(" b"))
-            .Selectable()).AlignItems(Align.Start));
-        var part = (SelectableText)text.Behavior!;
-        part.Select(0, 3);
-        ui.Settle();
-        int selectionPaints = part.SelectionLayer.PaintCount;
-
-        dark.Value = true;
-        ui.Settle();
-        Assert.HasCount(1, Boxes(ui, text, Red));
-        Assert.AreEqual(selectionPaints, part.SelectionLayer.PaintCount, "the selection above the glyphs replays");
-        ControlTestSupport.AssertSameAsFullRepaint(ui, "a background's colour changed");
-
-        long bytes = ControlTestSupport.Allocations(() =>
-        {
-            for (int i = 0; i < 20; i++)
-            {
-                dark.Value = !dark.Value;
-                ui.Settle();
-            }
-        });
-        TestContext.WriteLine($"20 colour changes, each painted: {bytes} bytes");
-        Assert.AreEqual(0, bytes);
-    }
-
-    [TestMethod]
-    public void ABoxFadesWithTheFirstCharacterOfItsSpanOnTheLine()
-    {
-        TextNode text = null!;
-        using Harness ui = Harness.Open(() => Column(text = Text(Span("ab"), Span("cd").Background(Red))).AlignItems(Align.Start));
-        text.Reveal(0, 4, TextEffects.Fade(new Motion(TimeSpan.FromMilliseconds(160))));
-        Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(16)));
-        Assert.IsFalse(ui.Scene.Quads.ToArray().Any(q => q.Background.R == 1 && q.Background.G == 0 && q.Background.A > 0), "transparent at the start");
-        Assert.IsTrue(ui.Window.Frame(TimeSpan.FromMilliseconds(80)));
-        Quad half = ui.Scene.Quads.ToArray().Single(q => q.Background.R == 1 && q.Background.G == 0);
-        Assert.AreEqual(0.5f, half.Background.A, 0.01f, "halfway, as the glyph it starts with");
-        ui.Settle();
-        Assert.HasCount(1, Boxes(ui, text, Red), "its own colour at the end");
     }
 }

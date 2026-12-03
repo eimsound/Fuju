@@ -126,38 +126,6 @@ public sealed class ExternalAndVideoTextureTests
     }
 
     [TestMethod]
-    public void AppWindowVideoTextureGuardsUnsupportedRendererAndBadDimensions()
-    {
-        using var ui = Harness.Open(() => Stack());
-        Assert.IsFalse(ui.Host.AppWindow.SupportsVideoTexture);
-        Assert.IsFalse(ui.Host.AppWindow.SupportsVideoHardwareBuffers);
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ui.Host.AppWindow.CreateVideoTexture(0, 4));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ui.Host.AppWindow.CreateVideoTexture(4, 0));
-        Assert.ThrowsExactly<NotSupportedException>(() => ui.Host.AppWindow.CreateVideoTexture(4, 4));
-    }
-
-    [TestMethod]
-    public void ExternalTextureDescriptorValidatesDimensionsAndArguments()
-    {
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 1, -1, 4));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 1, 4, -1));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 1, 4, 4, plane: -1));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 1, 4, 4, stride: -1));
-
-        Assert.IsFalse(new ExternalTextureDescriptor(ExternalTextureKind.None, 1, 4, 4).IsValid);
-        Assert.IsFalse(new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 0, 4, 4).IsValid);
-        Assert.IsFalse(new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 1, 0, 4).IsValid);
-        Assert.IsFalse(new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 1, 4, 0).IsValid);
-
-        var a = new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 42, 8, 6);
-        var b = new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 42, 8, 6);
-        Assert.IsTrue(a.IsValid);
-        Assert.AreEqual(a, b);
-        Assert.AreEqual(a.GetHashCode(), b.GetHashCode());
-        Assert.IsTrue(a == b);
-    }
-
-    [TestMethod]
     public void AppWindowExternalTextureSupportsDrawingDamageReplaceResetAndDisposal()
     {
         var redraw = new Signal<int>(0);

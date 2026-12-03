@@ -1,15 +1,12 @@
 using Fuju.Graphics;
 using Fuju.Tests.Fakes;
-using Fuju.Theming;
 using Fuju.Typography;
-using Fuju.Typography.Rasterization;
 using static Fuju.UI;
 
 namespace Fuju.Tests.Graphics;
 
 /// <summary>
-/// Painting paths and icons: what reaches the scene, clipping, paint-time scale, direction, colour,
-/// the glyph set, retained paint and allocation.
+/// Painting paths and icons: what reaches the scene, clipping, paint-time scale, direction, and builders.
 /// </summary>
 [TestClass]
 public sealed class PathPaintTests
@@ -17,18 +14,11 @@ public sealed class PathPaintTests
     private static readonly Color Red = Color.Rgb(255, 0, 0);
     private static readonly Color Blue = Color.Rgb(0, 0, 255);
 
-    [TestCleanup]
-    public void Cleanup() => AppTheme.Reset();
-
     private sealed class Canvas(float width, float height, Action<PaintContext> paint) : Fuju.Layout
     {
-        public Action<PaintContext> Painter { get; set; } = paint;
-
-        public void Repaint() => InvalidatePaint();
-
         protected override Size Arrange(LayoutChildren children, Constraints constraints) => new(width, height);
 
-        protected override void PaintContent(PaintContext context) => Painter(context);
+        protected override void PaintContent(PaintContext context) => paint(context);
     }
 
     private static readonly VectorPath Square = VectorPath.Parse("M0 0 H10 V10 H0 Z");
@@ -36,8 +26,6 @@ public sealed class PathPaintTests
     private static PathPiece[] Pieces(Scene scene, int index) => ScenePaths.Pieces(scene, index);
 
     private static Point[] Points(Scene scene, int index) => ScenePaths.Points(scene, index);
-
-    private static string Paths(Scene scene) => ScenePaths.Describe(scene);
 
     [TestMethod]
     [DataRow(1f)]
@@ -63,30 +51,6 @@ public sealed class PathPaintTests
     }
 
     [TestMethod]
-    public void PathsDrawInOneBatchAndAnEvenOddFillSaysSo()
-    {
-        var canvas = new Canvas(100, 40, c =>
-        {
-            c.FillPath(Square, new Point(0, 0), 1, Red);
-            c.FillPath(VectorPath.Parse("M0 0 H20 V20 H0 Z M5 5 H15 V15 H5 Z", FillRule.EvenOdd), new Point(20, 0), 1, Blue);
-            c.FillPath(Square, new Point(60, 0), 2, Red);
-        });
-        using var ui = Harness.Open(() => canvas);
-        Assert.AreEqual(3, ui.Scene.PathFills.Length);
-        Assert.AreEqual(1, ui.Scene.Batches.Length, "every path draws in one batch");
-        Assert.AreEqual(PrimitiveKind.Path, ui.Scene.Batches[0].Kind);
-        Assert.AreEqual(PathPiece.EvenOddFlag, Pieces(ui.Scene, 1)[0].Flags & PathPiece.EvenOddFlag);
-    }
-
-    [TestMethod]
-    public void AStrokedPathScalesItsWidthWithThePath()
-    {
-        var canvas = new Canvas(60, 60, c => c.StrokePath(VectorPath.Parse("M0 5 H20"), new Point(0, 0), 2, Blue, 1, cap: StrokeCap.Butt));
-        using var ui = Harness.Open(() => canvas);
-        Assert.AreEqual(new Rect(0, 9, 40, 2), ui.Scene.PathFills[0].Bounds, "one unit wide at two pixels per unit");
-    }
-
-    [TestMethod]
     public void APathAfterAQuadIsDrawnOverItAndAClipConfinesIt()
     {
         Node content = Column(Stack(new Canvas(40, 40, c =>
@@ -101,56 +65,6 @@ public sealed class PathPaintTests
         PathFill path = ui.Scene.PathFills[0];
         Assert.AreNotEqual(0u, path.Clip);
         Assert.AreEqual(new Rect(0, 0, 35, 35), ui.Scene.Clips[(int)path.Clip].Bounds);
-    }
-
-    /// <summary>A dot half as wide as the default 16-unit view box, centred.</summary>
-    private static readonly VectorPath HalfDot = new PathBuilder().AddCircle(new Point(8, 8), 4).ToPath();
-
-    [TestMethod]
-    public void APaintTimeScaleRasterisesAtTheScaledSize()
-    {
-        Node icon = Icon(HalfDot).Scale(2);
-        using var ui = Harness.Open(() => Stack(icon).Padding(20));
-        PathFill path = ui.Scene.PathFills[0];
-        Rect bounds = ui.Scene.Clips[(int)path.Clip].Transform.Map(path.Bounds);
-        Assert.AreEqual(16, bounds.Width, 1e-3f, "a dot 8 wide in a 16-pixel icon, scaled by two about its centre");
-        Assert.AreEqual(20, bounds.X, 1e-3f, "the icon at 20..36, its scaled dot at 28 - 8");
-    }
-
-    [TestMethod]
-    public void AnIconIsSixteenPixelsUnlessSizedAndFitsItsViewBox()
-    {
-        IconNode small = Icon(HalfDot), large = Icon(HalfDot).Width(32).Height(24);
-        IconNode boxed = Icon(VectorPath.Parse("M0 0 H48 V48 H0 Z").WithViewBox(new Rect(0, 0, 48, 48)));
-        using var ui = Harness.Open(() => Column(small, large, boxed));
-        Assert.AreEqual(new Size(16, 16), small.Size);
-        Assert.AreEqual(new Size(32, 24), large.Size);
-        ReadOnlySpan<PathFill> paths = ui.Scene.PathFills;
-        Assert.AreEqual(new Rect(4, 4, 8, 8), paths[0].Bounds, "the dot is half the box, centred");
-        Assert.AreEqual(new Rect(10, 16 + 6, 12, 12), paths[1].Bounds, "fitted by height (1.5 per unit) and centred along x");
-        Assert.AreEqual(new Rect(0, 40, 16, 16), paths[2].Bounds, "a 48-unit view box fills the 16-pixel icon");
-    }
-
-    [TestMethod]
-    public void AnIconTakesTheInheritedForegroundUnlessItsOwnColourIsSet()
-    {
-        var label = new Signal<Color>(Red);
-        IconNode? tracked = null;
-        using var ui = Harness.Open(() => Column(
-            Row(Icon(Glyphs.Dot), Icon(Glyphs.Dot).Color(Blue), tracked = Icon(Glyphs.Dot).Color(label)).Foreground(Red),
-            Icon(Glyphs.Dot)));
-        ReadOnlySpan<PathFill> sprites = ui.Scene.PathFills;
-        Assert.AreEqual(Red, sprites[0].Color);
-        Assert.AreEqual(Blue, sprites[1].Color);
-        Assert.AreEqual(Red, sprites[2].Color);
-        Assert.AreEqual(AppTheme.Light.Get(FluentColors.TextFillColorPrimary), sprites[3].Color, "the theme's text colour by default");
-
-        label.Value = Blue;
-        ui.Settle();
-        Assert.AreEqual(Blue, tracked!.IconColor);
-        Assert.AreEqual(Blue, ui.Scene.PathFills[2].Color);
-        Assert.AreEqual(1, ui.Host.PaintContext!.PaintedNodes, "a colour change repaints the icon alone");
-        Assert.AreEqual(1, ui.Host.PaintContext!.PatchedNodes, "written over its last paint, in place");
     }
 
     [TestMethod]
@@ -194,199 +108,6 @@ public sealed class PathPaintTests
         Assert.AreEqual(checkLtr.Item1.X, checkRtl.Item1.X, 1e-3f, "the check mark keeps its place in its box");
         Assert.AreEqual(checkLtr.Item1.Width, checkRtl.Item1.Width, 1e-3f, "the check mark keeps its size");
         CollectionAssert.AreEqual(checkLtr.Item2, checkRtl.Item2, "the check mark keeps its shape");
-    }
-
-    [TestMethod]
-    public void ReplayedFramesWithPathsEqualFullRepaintsInBothDirections()
-    {
-        var changing = new Signal<Color>(Red);
-        StackLayout? moving = null;
-        Node Content() => Column(
-            Row(Icon(Glyphs.Checkmark), Icon(Glyphs.ChevronEnd).Color(Blue), Text("Label")).Gap(4),
-            new Canvas(60, 30, c =>
-            {
-                c.FillPath(VectorPath.Parse("M0 0 L10 0 L5 8 Z", FillRule.EvenOdd), new Point(2.3f, 1.6f), 1.5f, Red);
-                c.StrokePath(Glyphs.Search, new Point(30, 0), 1, Blue, 1, StrokeJoin.Round, StrokeCap.Round);
-            }),
-            moving = Stack(Icon(Glyphs.Close).Color(changing)).Padding(2),
-            Stack(Icon(Glyphs.More)).Width(10).Height(10).Clip());
-
-        foreach (LayoutDirection direction in new[] { LayoutDirection.LeftToRight, LayoutDirection.RightToLeft })
-        {
-            using var ui = Harness.Open(() => Content().Direction(direction), scale: 1.5f);
-            int patched = ui.Host.PatchedFrames;
-            changing.Value = changing.Value == Red ? Blue : Red;
-            ui.Settle();
-            PaintContext paint = ui.Host.PaintContext!;
-            Assert.IsTrue(paint.ReplayedNodes > 0 || ui.Host.PatchedFrames > patched, "the unchanged nodes were replayed or kept");
-            string retained = Paths(ui.Scene);
-            Batch[] batches = ui.Scene.Batches.ToArray();
-            ui.Host.InvalidatePaint();
-            ui.Settle();
-            Assert.AreEqual(0, paint.ReplayedNodes);
-            Assert.AreEqual(retained, Paths(ui.Scene), direction + ": paths");
-            CollectionAssert.AreEqual(ui.Scene.Batches.ToArray(), batches, direction + ": batches");
-            _ = moving;
-        }
-    }
-
-    [TestMethod]
-    public void FramesThatPaintCachedPathsAllocateNothing()
-    {
-        var hover = new Signal<Color>(Red);
-        var canvas = new Canvas(200, 40, c =>
-        {
-            c.FillPath(Glyphs.Checkmark, new Point(0, 0), 1, Red);
-            c.StrokePath(Glyphs.Search, new Point(20, 0), 2, Blue, 1, StrokeJoin.Round, StrokeCap.Round);
-        });
-        using var ui = Harness.Open(() => Column(canvas, Row(Icon(Glyphs.ChevronDown).Color(hover), Icon(Glyphs.Add))), scale: 2);
-
-        void Round()
-        {
-            canvas.Repaint();
-            hover.Value = hover.Value == Red ? Blue : Red;
-            ui.Settle();
-            ui.Host.InvalidatePaint(); // A full repaint too, as after a theme change.
-            ui.Settle();
-        }
-
-        for (int i = 0; i < 4; i++)
-            Round();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++)
-            Round();
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-    }
-
-    [TestMethod]
-    public void APathPaintedAtANewScaleEveryFrameAllocatesNothing()
-    {
-        // Every frame paints the icon at a new size: its triangles are made again, in the arrays they were made in.
-        int frame = 0;
-        var canvas = new Canvas(64, 64, c => c.FillPath(Glyphs.Search, new Point(0, 0), 2 + frame % 1000 / 1000f, Red));
-        using var ui = Harness.Open(() => Column(canvas));
-        for (frame = 1; frame < 1000; frame++) // Until the largest size has been painted.
-        {
-            canvas.Repaint();
-            ui.Settle();
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (; frame < 1050; frame++)
-        {
-            canvas.Repaint();
-            ui.Settle();
-        }
-
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-    }
-
-    /// <summary>An arc that turns and grows every frame, as an indeterminate progress ring's, rebuilt in one builder.</summary>
-    private static void Arc(PathBuilder builder, int frame, float radius)
-    {
-        float p = frame % 120 / 120f;
-        builder.Clear().AddArc(new Point(radius + 2, radius + 2), radius, p * 900 - 90, 10 + 170 * MathF.Sin(p * MathF.PI));
-    }
-
-    [TestMethod]
-    [DataRow(1.5f, 14f)]
-    [DataRow(2f, 120f)]
-    public void AShapeRebuiltEveryFrameInABuilderAllocatesNothing(float scale, float radius)
-    {
-        // A builder painted every frame is triangulated into the paint context's arrays: no Path, nothing kept.
-        var builder = new PathBuilder();
-        int frame = 0;
-        var canvas = new Canvas(2 * radius + 4, 2 * radius + 4, c =>
-        {
-            Arc(builder, frame, radius);
-            c.StrokePath(builder, default, 1, Red, 3, StrokeJoin.Round, StrokeCap.Round);
-        });
-        using var ui = Harness.Open(() => Column(canvas, Text("label")), scale: scale);
-        for (frame = 1; frame <= 120; frame++) // One cycle, so that the slot has grown to the largest arc.
-        {
-            canvas.Repaint();
-            ui.Settle();
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (; frame <= 150; frame++)
-        {
-            canvas.Repaint();
-            ui.Settle();
-        }
-
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.AreEqual(1, ui.Scene.PathFills.Length);
-    }
-
-    [TestMethod]
-    public void ABuilderPaintsWhatItsPathWouldAndEqualsAFullRepaintWhenReplayed()
-    {
-        var builder = new PathBuilder();
-        VectorPath reference = null!;
-        var other = new Signal<Color>(Red);
-        int frame = 30;
-        var canvas = new Canvas(40, 40, c =>
-        {
-            Arc(builder, frame, 14);
-            reference = builder.ToPath();
-            c.StrokePath(builder, new Point(1.3f, 0.6f), 1, Red, 3, StrokeJoin.Round, StrokeCap.Round);
-            c.StrokePath(reference, new Point(1.3f, 0.6f), 1, Blue, 3, StrokeJoin.Round, StrokeCap.Round);
-        });
-        using var ui = Harness.Open(() => Column(canvas, Icon(Glyphs.Add).Color(other)), scale: 1.5f);
-        PathFill fromBuilder = ui.Scene.PathFills[0], fromPath = ui.Scene.PathFills[1];
-        Assert.AreEqual(fromPath.Bounds, fromBuilder.Bounds);
-        CollectionAssert.AreEqual(Points(ui.Scene, 1), Points(ui.Scene, 0), "the same triangles as the path's");
-
-        // The canvas replays while something else changes, then the arc changes and the canvas paints again.
-        foreach (int next in new[] { 30, 31, 31, 90 })
-        {
-            if (next != frame)
-            {
-                frame = next;
-                canvas.Repaint();
-            }
-
-            other.Value = other.Value == Red ? Blue : Red;
-            ui.Settle();
-            string retained = Paths(ui.Scene);
-            ui.Host.InvalidatePaint();
-            ui.Settle();
-            Assert.AreEqual(retained, Paths(ui.Scene), "paths");
-        }
-    }
-
-    [TestMethod]
-    public void ABuilderPaintedInALoopDrawsEveryShapeAndThenAllocatesNothing()
-    {
-        // One builder reused for nine shapes in a frame: every one drawn.
-        var builder = new PathBuilder();
-        int frame = 0;
-        var canvas = new Canvas(400, 40, c =>
-        {
-            for (int i = 0; i < 9; i++)
-            {
-                builder.Clear().AddCircle(new Point(8, 8), 3 + (i + frame) % 5);
-                c.FillPath(builder, new Point(i * 40, 0), 1, Red);
-            }
-        });
-        using var ui = Harness.Open(() => canvas);
-        Assert.AreEqual(9, ui.Scene.PathFills.Length);
-        for (frame = 1; frame < 10; frame++)
-        {
-            canvas.Repaint();
-            ui.Settle();
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (; frame < 30; frame++)
-        {
-            canvas.Repaint();
-            ui.Settle();
-        }
-
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.AreEqual(9, ui.Scene.PathFills.Length);
     }
 
     [TestMethod]

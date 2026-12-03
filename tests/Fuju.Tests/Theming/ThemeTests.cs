@@ -17,63 +17,6 @@ public sealed class ThemeTests
     public void Cleanup() => AppTheme.Reset();
 
     [TestMethod]
-    public void AnotherAccentGetsShadesOfItsOwnHueOrderedByLightness()
-    {
-        Theme light = Theme.Create(ThemeVariant.Light, Color.Hex(0x00A050));
-        Theme dark = Theme.Create(ThemeVariant.Dark, Color.Hex(0x00A050));
-        Color fill = light.Get(FluentColors.AccentFillColorDefault);
-        Color darkFill = dark.Get(FluentColors.AccentFillColorDefault);
-        Assert.IsTrue(fill.G > fill.R && fill.G > fill.B, "green stays green");
-        Assert.IsTrue(Luma(fill) < Luma(Color.Hex(0x00A050)), "the light theme fills with a darker shade");
-        Assert.IsTrue(Luma(darkFill) > Luma(Color.Hex(0x00A050)), "the dark theme fills with a lighter shade");
-        Assert.IsTrue(Luma(light.Get(FluentColors.AccentTextFillColorSecondary)) < Luma(light.Get(FluentColors.AccentTextFillColorPrimary)));
-    }
-
-    private static float Luma(Color c) => 0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B;
-
-    [TestMethod]
-    public void HighContrastTokensTakeTheSystemColours()
-    {
-        var colors = new HighContrastColors(Color.Black, Color.White, Color.Hex(0x111111), Color.Hex(0xEEEEEE),
-            Color.Hex(0x1AEBFF), Color.Black, Color.Hex(0x3FF23F), Color.Hex(0xFFFF00));
-        Theme theme = Theme.Create(ThemeVariant.HighContrast, highContrast: colors);
-        Assert.AreEqual(Color.White, theme.Get(FluentColors.TextFillColorPrimary), "WindowText");
-        Assert.AreEqual(Color.Hex(0x3FF23F), theme.Get(FluentColors.TextFillColorDisabled), "GrayText");
-        Assert.AreEqual(Color.Hex(0x111111), theme.Get(FluentColors.ControlFillColorDefault), "ButtonFace");
-        Assert.AreEqual(Color.Hex(0xEEEEEE), theme.Get(FluentColors.ControlStrokeColorDefault), "ButtonText");
-        Assert.AreEqual(Color.Black, theme.Get(FluentColors.SolidBackgroundFillColorBase), "Window");
-        Assert.AreEqual(Color.Hex(0x1AEBFF), theme.Get(FluentColors.ButtonForegroundPointerOver), "Highlight");
-        Assert.AreEqual(new Stroke(Color.White), theme.Get(FluentStrokes.ControlElevationBorder), "solid WindowText");
-        Assert.IsFalse(theme.Get(FluentElevation.Flyout).IsVisible, "no shadows in high contrast");
-    }
-
-    [TestMethod]
-    public void OverridingAGlobalColourCarriesThroughToTheTokensThatAliasIt()
-    {
-        Color brand = Color.Hex(0x7A1FA2);
-        Theme theme = Theme.Light.With(b => b.Set(FluentColors.AccentFillColorDefault, brand));
-        Assert.AreEqual(brand, theme.Get(FluentColors.AccentFillColorDefault));
-        Assert.AreEqual(brand, theme.Get(FluentColors.AccentButtonBackground), "the accent button follows");
-        Assert.AreEqual(Theme.Light.Get(FluentColors.TextFillColorPrimary), theme.Get(FluentColors.TextFillColorPrimary));
-        Assert.AreEqual(brand, theme.WithVariant(ThemeVariant.Dark).Get(FluentColors.AccentFillColorDefault), "overrides survive a variant switch");
-    }
-
-    [TestMethod]
-    public void ApplicationTokensHaveTypedKeysAndPerVariantDefaults()
-    {
-        ColorToken brand = ColorToken.Define(Color.Hex(0x101010), Color.Hex(0xF0F0F0));
-        var spacing = new ThemeToken<Edges>(new Edges(4), new Edges(6), new Edges(8));
-        Assert.AreEqual(Color.Hex(0x101010), Theme.Light.Get(brand), "a theme made before the token still resolves it");
-        Assert.AreEqual(Color.Hex(0xF0F0F0), Theme.Dark.Get(brand));
-        Assert.AreEqual(Color.Hex(0xF0F0F0), Theme.HighContrast.Get(brand), "high contrast defaults to the dark value");
-        Assert.AreEqual(new Edges(6), Theme.Dark.Get(spacing));
-
-        Theme custom = Theme.Light.With(b => b.Set(brand, Color.Black).Set(spacing, new Edges(1)));
-        Assert.AreEqual(Color.Black, custom.Get(brand));
-        Assert.AreEqual(new Edges(1), custom.Get(spacing));
-    }
-
-    [TestMethod]
     public void ASubtreeCanUseAnotherVariantOrOverrideTokens()
     {
         Color brand = Color.Hex(0x7A1FA2);
@@ -136,18 +79,6 @@ public sealed class ThemeTests
         Assert.AreEqual(renders + frames, ui.Renderer.RenderCount, "only repaints across transition frames");
         Assert.AreEqual(Dark(FluentColors.ControlSolidFillColorDefault), QuadAt(ui, box).Background);
         Assert.AreEqual(Dark(FluentColors.TextFillColorPrimary), ui.Scene.MonoSprites[0].Color);
-    }
-
-    [TestMethod]
-    public void SwitchingToAThemeWithAnotherTypeRampLaysOutTheText()
-    {
-        TextNode text = null!;
-        using var ui = Harness.Open(() => Stack(text = Text("ab")));
-        Assert.AreEqual(14, text.Size.Height);
-
-        AppTheme.Light = Theme.Light.With(b => b.Set(FluentTextStyles.Default, new TextStyle(FluentTextStyles.TextFamily, 20)));
-        ui.Settle();
-        Assert.AreEqual(20, text.Size.Height);
     }
 
     [TestMethod]

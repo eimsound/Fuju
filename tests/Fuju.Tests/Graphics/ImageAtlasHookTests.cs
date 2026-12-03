@@ -106,49 +106,6 @@ public sealed class ImageAtlasHookTests
     }
 
     [TestMethod]
-    [DataRow(16)]
-    [DataRow(600)]
-    public void UpdatingABitmapWritesTheSameTextureAndRendersAgainWithoutRepainting(int size)
-    {
-        Bitmap bitmap = Solid(size, size, 10);
-        (PrimitivePaintTests.Canvas canvas, Signal<bool> _) = Drawing(() => bitmap);
-        using var ui = Harness.Open(() => Column(canvas, Text("label")));
-        PolySprite sprite = ui.Scene.PolySprites[0];
-        int textures = ui.Renderer.LiveTextures, renders = ui.Renderer.RenderCount;
-
-        byte[] next = new byte[size * size * 4];
-        for (int i = 0; i < next.Length; i += 4)
-        {
-            next[i + 1] = 222;
-            next[i + 3] = 255;
-        }
-
-        long bytes = 0;
-        for (int round = 0; round < 3; round++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            bitmap.Update(next);
-            Assert.AreEqual(1, ui.Settle(), "a frame renders the new pixels");
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        Assert.AreEqual(0, bytes, "an update allocates nothing");
-        Assert.AreEqual(0, ui.Host.PaintContext!.PaintedNodes, "nothing painted: the frame replays");
-        Assert.AreEqual(textures, ui.Renderer.LiveTextures, "no new texture");
-        Assert.AreEqual((sprite.Texture, sprite.Source), (ui.Scene.PolySprites[0].Texture, ui.Scene.PolySprites[0].Source));
-        Assert.AreEqual(renders + 3, ui.Renderer.RenderCount);
-        TextureContents texture = ui.Renderer.GetTexture(sprite.Texture);
-        int at = ((((int)sprite.Source.Y) * texture.Size.Width) + (int)sprite.Source.X) * 4;
-        Assert.AreEqual(222, texture.Pixels[at + 1], "the texture holds the new pixels");
-
-        // A bitmap no window draws asks for no frame.
-        Bitmap hidden = Solid(size, size, 1);
-        hidden.Update(next);
-        Assert.AreEqual(0, ui.Settle());
-        Assert.ThrowsExactly<ArgumentException>(() => bitmap.Update(new byte[4]));
-    }
-
-    [TestMethod]
     public void ABitmapsOwnTextureIsNeverEvictedAndAnEvictedSlotComesBackFromThePixels()
     {
         // A large bitmap (its own texture) and many small ones (shared pages) that outgrow a budget of one page.

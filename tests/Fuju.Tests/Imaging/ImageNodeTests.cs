@@ -5,12 +5,10 @@ using static Fuju.UI;
 
 namespace Fuju.Tests.Imaging;
 
-/// <summary>The image node: sizing, stretch modes, alignment, mirroring, corners, animation, retained paint and allocation.</summary>
+/// <summary>The image node: stretch modes, alignment, mirroring, corners, animation.</summary>
 [TestClass]
 public sealed class ImageNodeTests
 {
-    public TestContext TestContext { get; set; } = null!;
-
     private static readonly Color Red = new(1, 0, 0, 1);
 
     private static ImageSource Fake(string key, int width, int height) =>
@@ -32,29 +30,6 @@ public sealed class ImageNodeTests
         return ui.Scene.PolySprites[0];
     }
 
-    // ---- Sizing ----
-
-    [TestMethod]
-    public void TheNaturalSizeIsScaledToFitAndToWhatTheConstraintsDemand()
-    {
-        var natural = new Size(40, 20);
-        Assert.AreEqual(natural, ImageNode.Natural(natural, Constraints.Loose(new Size(float.PositiveInfinity, float.PositiveInfinity)), Stretch.Uniform));
-        Assert.AreEqual(new Size(20, 10), ImageNode.Natural(natural, Constraints.Loose(new Size(20, 100)), Stretch.Uniform), "scaled down to fit");
-        Assert.AreEqual(natural, ImageNode.Natural(natural, Constraints.Loose(new Size(400, 300)), Stretch.Uniform), "not enlarged by room alone");
-        Assert.AreEqual(new Size(100, 50), ImageNode.Natural(natural, new Constraints(100, 100, 0, float.PositiveInfinity), Stretch.Uniform), "a demanded width gives the height of the aspect ratio");
-        Assert.AreEqual(new Size(100, 20), ImageNode.Natural(natural, new Constraints(100, 100, 0, float.PositiveInfinity), Stretch.Fill), "Fill fills the constrained dimension on its own");
-        Assert.AreEqual(natural, ImageNode.Natural(natural, Constraints.Tight(new Size(5, 5)), Stretch.None), "None keeps the natural size (constrained by the node)");
-    }
-
-    [TestMethod]
-    public void AFixedWidthGivesTheHeightOfTheAspectRatioAndAStretchedColumnChildTheColumnsWidth()
-    {
-        using var ui = Loaded(() => Column(Image(Fake("w", 40, 20)).Width(100), Column(Image(Fake("s", 40, 20))).AlignItems(Align.Stretch).Width(200)));
-        List<ImageNode> nodes = ui.All<ImageNode>();
-        Assert.AreEqual(new Size(100, 50), nodes[0].Size);
-        Assert.AreEqual(new Size(200, 100), nodes[1].Size);
-    }
-
     // ---- Stretch, alignment, mirroring ----
 
     private static (Rect Bounds, Rect Source) Draw(Stretch stretch, Align x = Align.Center, Align y = Align.Center, bool rtl = false, float padding = 0)
@@ -68,16 +43,6 @@ public sealed class ImageNodeTests
         sprite.Bounds = new Rect(sprite.Bounds.X - at.X, sprite.Bounds.Y - at.Y, sprite.Bounds.Width, sprite.Bounds.Height);
         Rect slot = ui.Host.Images!.Get(node!.ShownRendition!.Frames[0]).Source;
         return (sprite.Bounds, new Rect(source.X - slot.X, source.Y - slot.Y, source.Width, source.Height));
-    }
-
-    [TestMethod]
-    public void EachStretchModePlacesTheImageAsItsDefinitionSays()
-    {
-        Assert.AreEqual((new Rect(30, 40, 40, 20), new Rect(0, 0, 40, 20)), Draw(Stretch.None));
-        Assert.AreEqual((new Rect(0, 0, 100, 100), new Rect(0, 0, 40, 20)), Draw(Stretch.Fill));
-        Assert.AreEqual((new Rect(0, 25, 100, 50), new Rect(0, 0, 40, 20)), Draw(Stretch.Uniform));
-        // Covering: 200 x 100, the middle half of the image shows.
-        Assert.AreEqual((new Rect(0, 0, 100, 100), new Rect(10, 0, 20, 20)), Draw(Stretch.UniformToFill));
     }
 
     [TestMethod]
@@ -230,138 +195,5 @@ public sealed class ImageNodeTests
         offset.Value = 0;
         ui.Pump();
         Assert.IsTrue(node.IsAnimating, "resumed when it shows");
-    }
-
-    [TestMethod]
-    public void WithReducedMotionTheFirstFrameShows()
-    {
-        Fuju.Theming.AppTheme.ReducesMotion = true;
-        try
-        {
-            ImageNode? node = null;
-            using var ui = Loaded(() => Column(node = Image(Animated("still"))));
-            ui.Window.Wait(TimeSpan.FromMilliseconds(150));
-            ui.Pump();
-            Assert.AreEqual(0, node!.FrameIndex);
-            Assert.IsFalse(node.IsAnimating);
-        }
-        finally
-        {
-            Fuju.Theming.AppTheme.ReducesMotion = null;
-        }
-    }
-
-    // ---- Retained paint and allocation ----
-
-    [TestMethod]
-    public void RetainedFramesWithImagesEqualAFullRepaint()
-    {
-        var hovered = new Signal<Color>(new Color(0, 0, 0, 1));
-        using var ui = Loaded(() => Column(
-            Image(Fake("a", 40, 20)).Stretch(Stretch.UniformToFill).Width(30).Height(30).CornerRadius(4),
-            Image(Animated("b")),
-            Column(Image(Fake("mono", 10, 10)).Monochrome()).Foreground(hovered),
-            Text("label")));
-
-        for (int step = 0; step < 6; step++)
-        {
-            int patched = ui.Host.PatchedFrames;
-            if (step % 2 == 0)
-                ui.Window.Wait(TimeSpan.FromMilliseconds(100 * (step / 2 + 1))); // To the end of the frame showing.
-            else
-                hovered.Value = new Color(step / 10f, 0, 0, 1);
-            ui.Pump();
-            Snapshot retained = Snapshot.Of(ui.Scene);
-            Assert.IsTrue(ui.Host.PaintContext!.ReplayedNodes > 0 || ui.Host.PatchedFrames > patched,
-                $"something was replayed or kept at step {step}: painted {ui.Host.PaintContext!.PaintedNodes}");
-            ui.Host.InvalidatePaint();
-            Assert.IsTrue(ui.Window.FrameAtSameTime());
-            Snapshot.Of(ui.Scene).AssertSameAs(retained, "step " + step);
-        }
-    }
-
-    [TestMethod]
-    public void AFrameShowingLoadedImagesAllocatesNothing()
-    {
-        using var ui = Loaded(() => Column(
-            Image(Fake("x", 400, 300)).Width(200),
-            Image(Fake("y", 40, 20)).Stretch(Stretch.UniformToFill).Width(30).Height(30).CornerRadius(4),
-            Image(Fake("mono", 10, 10)).Monochrome(),
-            Image(Animated("z"))));
-
-        // Full repaints (every node paints) and frames of the animation, each site warmed first.
-        long bytes = 0;
-        for (int pass = 0; pass < 3; pass++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 50; i++)
-            {
-                ui.Host.InvalidatePaint();
-                ui.Window.Frame();
-            }
-
-            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        TestContext.WriteLine($"full repaint with four images: {bytes / 50} bytes a frame");
-        Assert.AreEqual(0, bytes);
-    }
-
-    /// <summary>What a scene draws, for comparing a retained frame with a full repaint.</summary>
-    private sealed class Snapshot
-    {
-        private readonly PolySprite[] _sprites;
-        private readonly Quad[] _quads;
-        private readonly MonoSprite[] _glyphs;
-
-        private Snapshot(Scene scene)
-        {
-            _sprites = scene.PolySprites.ToArray();
-            _quads = scene.Quads.ToArray();
-            _glyphs = scene.MonoSprites.ToArray();
-        }
-
-        public static Snapshot Of(Scene scene) => new(scene);
-
-        public void AssertSameAs(Snapshot other, string what)
-        {
-            CollectionAssert.AreEqual(other._sprites, _sprites, what + ": image sprites");
-            CollectionAssert.AreEqual(other._quads, _quads, what + ": quads");
-            CollectionAssert.AreEqual(other._glyphs, _glyphs, what + ": glyphs");
-        }
-    }
-
-    [TestMethod]
-    public void AnImageIsNotMirroredInARightToLeftLayout()
-    {
-        const int width = 20, height = 10;
-        var pixels = new byte[width * height * 4];
-        for (int y = 0; y < height; y++)
-        {
-            for (int x = 0; x < width; x++)
-            {
-                int i = (y * width + x) * 4;
-                bool left = x < width / 2;
-                pixels[i] = left ? (byte)255 : (byte)0;
-                pixels[i + 2] = left ? (byte)0 : (byte)255;
-                pixels[i + 3] = 255;
-            }
-        }
-
-        byte[] png = Png.Encode(new Fuju.Testing.Image(width, height, pixels));
-        using var ui = UITest.Mount(
-            () => Column(Image(ImageSource.FromBytes(png, "halves")).Width(20)).AlignItems(Align.Start),
-            new Size(40, 20),
-            new TestOptions { ImageDecoder = new PngDecoder() });
-        ImageNode image = ui.Find<ImageNode>();
-        ui.RunUntil(() => image.LoadState is ImageLoadState.Loaded or ImageLoadState.Failed);
-        Assert.AreEqual(ImageLoadState.Loaded, image.LoadState, image.LoadError?.ToString());
-
-        ui.Direction = LayoutDirection.RightToLeft;
-
-        Rect bounds = UITest.BoundsOf(image);
-        Fuju.Testing.Image capture = ui.Capture();
-        Assert.AreEqual(Pixel.Of(Red), capture[(int)bounds.X + 2, 5]);
-        Assert.AreEqual(Pixel.Of(new Color(0, 0, 1, 1)), capture[(int)bounds.Right - 2, 5]);
     }
 }

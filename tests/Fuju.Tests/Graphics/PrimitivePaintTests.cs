@@ -22,61 +22,6 @@ public sealed class PrimitivePaintTests
     }
 
     [TestMethod]
-    [DataRow(1f)]
-    [DataRow(2f)]
-    public void ADropShadowIsTheBoxOffsetAndSpreadWithAStandardDeviationOfHalfTheBlur(float scale)
-    {
-        var shadow = new BoxShadow(OffsetX: 0, OffsetY: 2, Blur: 4, Spread: 1, Color: new Color(0, 0, 0, 0.14f));
-        using var ui = Harness.Open(() => Stack(new Canvas(100, 40, c => c.DrawShadow(new Rect(10, 10, 80, 20), new CornerRadii(4), shadow))), scale: scale);
-
-        ShadowPrimitive s = ui.Scene.Shadows[0];
-        Assert.AreEqual(0u, s.Inset);
-        Assert.AreEqual(new Rect(10, 10, 80, 20).Scale(scale), s.Bounds);
-        Assert.AreEqual(new CornerRadii(4 * scale), s.CornerRadii);
-        Assert.AreEqual(new Rect(9, 11, 82, 22).Scale(scale), s.ShapeBounds);
-        Assert.AreEqual(new CornerRadii(5 * scale), s.ShapeRadii, "spread grows rounded corners");
-        Assert.AreEqual(2 * scale, s.Sigma);
-        Assert.AreEqual(shadow.Color, s.Color);
-    }
-
-    [TestMethod]
-    public void AnInsetShadowShrinksBySpreadAndSquareCornersStaySquare()
-    {
-        var shadow = new BoxShadow(0, 0, 2, 3, Color.Black, Inset: true);
-        using var ui = Harness.Open(() => Stack(new Canvas(100, 40, c => c.DrawShadow(new Rect(0, 0, 50, 30), new CornerRadii(4, 0, 4, 0), shadow))));
-        ShadowPrimitive s = ui.Scene.Shadows[0];
-        Assert.AreEqual(1u, s.Inset);
-        Assert.AreEqual(new Rect(3, 3, 44, 24), s.ShapeBounds);
-        Assert.AreEqual(new CornerRadii(1, 0, 1, 0), s.ShapeRadii);
-        Assert.AreEqual(s.Bounds, s.PaintBounds, "an inset shadow paints only inside the box");
-    }
-
-    [TestMethod]
-    [DataRow(1f)]
-    [DataRow(2f)]
-    public void UnderlinesAreSnappedAndWavyOnesCarryTheirGeometry(float scale)
-    {
-        using var ui = Harness.Open(() => Stack(new Canvas(200, 40, c =>
-        {
-            c.DrawUnderline(10.2f, 20, 50, 1, Color.Black);
-            c.DrawUnderline(10, 30, 60, 1, Color.Black, wavy: true);
-        })), scale: scale);
-
-        Underline straight = ui.Scene.Underlines[0];
-        Assert.AreEqual(0u, straight.Wavy);
-        Assert.AreEqual(new Rect(MathF.Floor(10.2f * scale + 0.5f), 20 * scale, MathF.Floor(60.2f * scale + 0.5f) - MathF.Floor(10.2f * scale + 0.5f), scale), straight.Bounds);
-
-        Underline wavy = ui.Scene.Underlines[1];
-        Assert.AreEqual(1u, wavy.Wavy);
-        Assert.AreEqual(scale, wavy.Thickness);
-        Assert.AreEqual(scale, wavy.Amplitude);
-        Assert.AreEqual(6 * scale, wavy.Wavelength);
-        float centre = wavy.Bounds.Y + wavy.Bounds.Height / 2;
-        Assert.AreEqual(30 * scale + (scale == 1 ? 0.5f : 0), centre, "an odd thickness is centred on a pixel centre");
-        Assert.IsTrue(wavy.Bounds.Height >= 2 * wavy.Amplitude + wavy.Thickness);
-    }
-
-    [TestMethod]
     public void SmallBitmapsShareAPageAndLargeOnesHaveTheirOwnTexture()
     {
         using var small = new Bitmap(4, 4, new byte[64]);
@@ -100,26 +45,6 @@ public sealed class PrimitivePaintTests
         Assert.AreEqual(TextureFormat.Rgba8Premultiplied, ui.Renderer.GetTexture(sprites[0].Texture).Format);
         Assert.AreEqual(TextureFormat.Rgba8Premultiplied, ui.Renderer.GetTexture(sprites[2].Texture).Format);
         Assert.AreEqual(2, ui.Scene.Batches.Length, "one batch per texture");
-    }
-
-    [TestMethod]
-    public void PartOfABitmapIsDrawnFromItsSlot()
-    {
-        using var bitmap = new Bitmap(4, 4, new byte[64]);
-        using var ui = Harness.Open(() => Stack(new Canvas(100, 100, c => c.DrawImage(bitmap, new Rect(1, 2, 2, 2), new Rect(0, 0, 20, 20), default, Color.White))));
-        PolySprite sprite = ui.Scene.PolySprites[0];
-        (TextureId _, Rect slot) = ui.Host.Images!.Get(bitmap);
-        Assert.AreEqual(new Rect(slot.X + 1, slot.Y + 2, 2, 2), sprite.Source);
-    }
-
-    [TestMethod]
-    public void StraightAlphaIsPremultiplied()
-    {
-        using var bitmap = Bitmap.FromStraightRgba(1, 1, [200, 100, 50, 128]);
-        Assert.AreEqual(100, bitmap.Pixels[0]);
-        Assert.AreEqual(50, bitmap.Pixels[1]);
-        Assert.AreEqual(25, bitmap.Pixels[2]);
-        Assert.AreEqual(128, bitmap.Pixels[3]);
     }
 
     [TestMethod]

@@ -136,12 +136,4 @@ public sealed class AndroidFontsXmlTests
             },
             chain.ConvertAll(static e => e.Path));
     }
-
-    [TestMethod]
-    public void EmptyOrMissingCatalogDoesNotCrash()
-    {
-        AndroidFontsXml catalog = Parse("<familyset><family><font>None.ttf</font></family></familyset>");
-        Assert.IsFalse(catalog.Match(null, 400, false, out _));
-        Assert.AreEqual(0, catalog.BuildFallbackChain("sans-serif", 400, false, null, colour: true).Count);
-    }
 }

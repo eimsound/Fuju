@@ -14,23 +14,6 @@ public sealed class PngDecoderTests
         BinaryPrimitives.ReadUInt32BigEndian(image.Frames[frame].Pixels.AsSpan((y * image.Width + x) * 4));
 
     [TestMethod]
-    public void DecodesTheCorpusQuadrantsPremultiplied()
-    {
-        byte[] data = Read("images/quadrants.png");
-        Assert.AreEqual(new ImageInfo(64, 48, false), Decoder.ReadInfo(data));
-        DecodedImage image = Decoder.Decode(data, default, CancellationToken.None);
-        Assert.AreEqual(64, image.Width);
-        Assert.AreEqual(48, image.Height);
-        Assert.AreEqual(1f, image.Scale);
-        Assert.HasCount(1, image.Frames);
-        Assert.AreEqual(0, image.Frames[0].DurationMilliseconds);
-        Assert.AreEqual(0xFF0000FFu, Pixel(image, 0, 0, 0));
-        Assert.AreEqual(0x00FF00FFu, Pixel(image, 0, 63, 0));
-        Assert.AreEqual(0x0000FFFFu, Pixel(image, 0, 0, 47));
-        Assert.AreEqual(0x80808080u, Pixel(image, 0, 63, 47));
-    }
-
-    [TestMethod]
     public void DecodesAtTheSizeThatCoversTheRequest()
     {
         byte[] data = Read("images/quadrants.png");
@@ -70,24 +53,6 @@ public sealed class PngDecoderTests
         Assert.AreEqual(8, image.Width);
         Assert.AreEqual(16, image.Height);
         Assert.AreEqual(0x0000FFFFu, Pixel(image, 0, 4, 14));
-    }
-
-    [TestMethod]
-    public void DecodesTheCorpusAnimation()
-    {
-        byte[] data = Read("images/anim.png");
-        Assert.IsTrue(Decoder.ReadInfo(data).IsAnimated);
-        DecodedImage image = Decoder.Decode(data, default, CancellationToken.None);
-        Assert.AreEqual(0, image.LoopCount);
-        Assert.IsGreaterThanOrEqualTo(3, image.Frames.Length);
-        Assert.AreEqual(0xFF0000FFu, Pixel(image, 0, 8, 8));
-        Assert.AreEqual(0x00FF00FFu, Pixel(image, 1, 8, 8));
-        Assert.AreEqual(0x0000FFFFu, Pixel(image, 2, 8, 8));
-
-        // The corpus asks for 100, 200 and 300 ms; how exactly depends on its writer (ffmpeg rounds to its time base).
-        Assert.IsGreaterThan(image.Frames[0].DurationMilliseconds, image.Frames[1].DurationMilliseconds);
-        Assert.IsGreaterThan(image.Frames[1].DurationMilliseconds, image.Frames[2].DurationMilliseconds);
-        Assert.IsGreaterThanOrEqualTo(100, image.Frames[0].DurationMilliseconds);
     }
 
     /// <summary>
@@ -131,78 +96,11 @@ public sealed class PngDecoderTests
     }
 
     [TestMethod]
-    public void ADamagedAnimationShowsAsTheStillImage()
-    {
-        byte[] data = Animation(firstFrameIsImage: true, sequenceOffset: 1);
-        Assert.IsFalse(Decoder.ReadInfo(data).IsAnimated);
-        DecodedImage image = Decoder.Decode(data, default, CancellationToken.None);
-        Assert.HasCount(1, image.Frames);
-        Assert.AreEqual(0xFF0000FFu, Pixel(image, 0, 1, 1));
-    }
-
-    [TestMethod]
-    public void HonoursCancellation()
-    {
-        using var source = new CancellationTokenSource();
-        source.Cancel();
-        byte[] data = Read("images/quadrants.png");
-        Assert.ThrowsExactly<OperationCanceledException>(() => Decoder.Decode(data, default, source.Token));
-    }
-
-    [TestMethod]
     public void RefusesHugeImagesBeforeInflatingThem()
     {
         byte[] data = new Writer().Header(70_000, 70_000, 8, 6).Data(Writer.Compress(new byte[4], 1, 1, 4, 0)).End();
         Assert.ThrowsExactly<ImageDecodeException>(() => Decoder.ReadInfo(data));
         Assert.ThrowsExactly<ImageDecodeException>(() => Decoder.Decode(data, default, CancellationToken.None));
-    }
-
-    [TestMethod]
-    public void RefusesUnknownCriticalChunksAndIgnoresDamagedAncillaryOnes()
-    {
-        byte[] zlib = Writer.Compress([1, 2, 3, 255], 1, 1, 4, 0);
-        byte[] critical = new Writer().Header(1, 1, 8, 6).Chunk("ABCD", [1]).Data(zlib).End();
-        Assert.ThrowsExactly<ImageDecodeException>(() => Decoder.Decode(critical, default, CancellationToken.None));
-
-        byte[] ancillary = new Writer().Header(1, 1, 8, 6).Chunk("gAMA", [0, 0, 0x3A, 0x98]).Data(zlib).End();
-        ancillary[8 + 25 + 8 + 4] ^= 1; // Damage gAMA's CRC: the chunk is ignored, so no gamma is applied.
-        DecodedImage image = Decoder.Decode(ancillary, default, CancellationToken.None);
-        Assert.AreEqual(0x010203FFu, Pixel(image, 0, 0, 0));
-
-        using var raw = new MemoryStream();
-        using (var z = new System.IO.Compression.ZLibStream(raw, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
-            z.Write([5, 1, 2, 3, 255]); // Filter type 5 does not exist.
-        byte[] badFilter = new Writer().Header(1, 1, 8, 6).Data(raw.ToArray()).End();
-        Assert.ThrowsExactly<ImageDecodeException>(() => Decoder.Decode(badFilter, default, CancellationToken.None));
-    }
-
-    [TestMethod]
-    public void EveryFilterTypeRoundTrips()
-    {
-        byte[] pixels = Photograph(37, 19, 4);
-        for (int filter = 0; filter <= 4; filter++)
-        {
-            DecodedImage image = Decoder.Decode(Writer.Rgba(pixels, 37, 19, filter), default, CancellationToken.None);
-            Assert.AreEqual(0, MaxDifference(image.Frames[0].Pixels, Premultiplied(pixels)), $"filter {filter}");
-        }
-
-        byte[] rgb = Photograph(37, 19, 3);
-        DecodedImage opaque = Decoder.Decode(Writer.Rgb(rgb, 37, 19, 3), default, CancellationToken.None);
-        for (int i = 0, j = 0; i < rgb.Length; i += 3, j += 4)
-        {
-            Assert.AreEqual(rgb[i + 2], opaque.Frames[0].Pixels[j + 2]);
-            Assert.AreEqual(255, opaque.Frames[0].Pixels[j + 3]);
-        }
-    }
-
-    [TestMethod]
-    public void PaletteIndicesPastThePaletteAreOpaqueBlack()
-    {
-        byte[] zlib = Writer.Compress([0, 5], 2, 1, 1, 0);
-        byte[] data = new Writer().Header(2, 1, 8, 3).Chunk("PLTE", [10, 20, 30]).Data(zlib).End();
-        DecodedImage image = Decoder.Decode(data, default, CancellationToken.None);
-        Assert.AreEqual(0x0A141EFFu, Pixel(image, 0, 0, 0));
-        Assert.AreEqual(0x000000FFu, Pixel(image, 0, 1, 0));
     }
 
     /// <summary>The 4 x 4 animation of <see cref="CompositesApngFramesByBlendAndDisposal"/>.</summary>

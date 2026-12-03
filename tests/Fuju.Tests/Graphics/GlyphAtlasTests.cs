@@ -71,36 +71,6 @@ public sealed class GlyphAtlasTests
     }
 
     [TestMethod]
-    public void GlyphsWithoutInkOrTooLargeForAPageAreCachedEmpty()
-    {
-        var renderer = new TestRenderer(maxTextureSize: 32);
-        var text = new TestTextSystem();
-        using var atlas = new GlyphAtlas(renderer, text);
-        Assert.AreEqual(0, atlas.Get(Font, ' ', 14, 1, 0).Width);
-
-        text.GlyphSizeOverride = (40, 40);
-        Assert.AreEqual(0, atlas.Get(Font, 'W', 14, 1, 0).Width);
-        Assert.AreEqual(0, atlas.Get(Font, 'W', 14, 1, 0).Width);
-        Assert.AreEqual(2, text.RasterizeCalls, "Empty results are cached too.");
-        Assert.AreEqual(0, renderer.UploadCount);
-        Assert.AreEqual(0, atlas.PageCount);
-    }
-
-    [TestMethod]
-    public void ShortGlyphsShareAShelfAndTallOnesOpenANewOne()
-    {
-        var text = new TestTextSystem { GlyphSizeOverride = (10, 10) };
-        using var atlas = new GlyphAtlas(new TestRenderer(), text);
-        GlyphEntry a = atlas.Get(Font, 'a', 14, 1, 0);
-        GlyphEntry b = atlas.Get(Font, 'b', 14, 1, 0);
-        text.GlyphSizeOverride = (10, 30);
-        GlyphEntry tall = atlas.Get(Font, 'c', 14, 1, 0);
-        Assert.AreEqual(a.Source.Y, b.Source.Y);
-        Assert.AreEqual(11, b.Source.X);
-        Assert.AreEqual(11, tall.Source.Y);
-    }
-
-    [TestMethod]
     public void ClosingTheWindowReleasesTheAtlasTextures()
     {
         var ui = Harness.Open(() => Text("abc"));

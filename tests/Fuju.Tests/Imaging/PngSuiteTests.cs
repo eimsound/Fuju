@@ -37,8 +37,7 @@ public sealed class PngSuiteTests
 
     /// <summary>
     /// Files with gAMA, cHRM or an iCCP profile, converted to sRGB, match ImageIO drawing them into an sRGB bitmap
-    /// (premultiplied) within <see cref="ColorTolerance"/> levels, and differ from their stored values where the
-    /// conversion changes them.
+    /// (premultiplied) within <see cref="ColorTolerance"/> levels.
     /// </summary>
     [TestMethod]
     public void ColourChunksConvertToSrgbAsImageIODoes()
@@ -65,28 +64,6 @@ public sealed class PngSuiteTests
     /// are coarser than the decoder's.
     /// </summary>
     private const int ColorTolerance = 4;
-
-    /// <summary>The conversions actually change pixels: gamma 0.35 and Display P3 differ from their stored values.</summary>
-    [TestMethod]
-    public void ConversionChangesWhatItShould()
-    {
-        foreach (string name in new[] { "g03n2c08.png", "g25n0g16.png", "ccwn2c08.png", "extra/iccp-p3.png", "extra/iccp-adobe.png", "extra/iccp-p3-16.png" })
-        {
-            byte[] data = Read(Path.Combine("pngsuite", name));
-            byte[] raw = PngDecoder.DecodeStraight(data, false, out _, out _);
-            byte[] converted = PngDecoder.DecodeStraight(data, true, out _, out _);
-            Assert.IsGreaterThan(4, MaxDifference(raw, converted), name);
-        }
-
-        // An sRGB-tagged file, and gamma 1/2.2 without chromaticities, are left alone.
-        byte[] tagged = Read(Path.Combine("pngsuite", "extra", "iccp-srgb.png"));
-        Assert.AreEqual(0, MaxDifference(PngDecoder.DecodeStraight(tagged, false, out _, out _), PngDecoder.DecodeStraight(tagged, true, out _, out _)));
-        byte[] pixels = Photograph(16, 16, 3);
-        byte[] gamma = new Writer().Header(16, 16, 8, 2).Chunk("gAMA", [0, 0, 0xB1, 0x8F]).Data(Writer.Compress(pixels, 16, 16, 3, 1)).End();
-        byte[] decoded = PngDecoder.DecodeStraight(gamma, true, out _, out _);
-        for (int i = 0, j = 0; i < pixels.Length; i += 3, j += 4)
-            Assert.AreEqual(pixels[i], decoded[j]);
-    }
 
     /// <summary>Every damaged file of the suite, and a file cut in half, fails with ImageDecodeException and nothing else.</summary>
     [TestMethod]

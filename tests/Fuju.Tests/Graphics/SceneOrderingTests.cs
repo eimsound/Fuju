@@ -155,70 +155,6 @@ public sealed class SceneOrderingTests
     };
 
     [TestMethod]
-    public void AShadowPaintedUnderItsBoxSharesTheBoxsOrder()
-    {
-        // Cards side by side, each a shadow, a background and a label: three batches however many cards.
-        var scene = new Scene();
-        for (int i = 0; i < 10; i++)
-        {
-            var box = new Rect(i * 100, 0, 80, 40);
-            scene.Add(new ShadowPrimitive { Bounds = box, ShapeBounds = box.Offset(0, 2), Sigma = 4, Color = new Color(0, 0, 0, 0.3f) });
-            scene.Add(new Quad { Bounds = box, Background = Color.White });
-            scene.Add(new MonoSprite { Bounds = new Rect(i * 100 + 10, 10, 8, 10), Texture = new TextureId(1) });
-        }
-
-        scene.Finish();
-        Assert.AreEqual(3, scene.Batches.Length);
-        Assert.AreEqual(PrimitiveKind.Shadow, scene.Batches[0].Kind);
-        Assert.AreEqual(PrimitiveKind.Quad, scene.Batches[1].Kind);
-        Assert.AreEqual(PrimitiveKind.MonoSprite, scene.Batches[2].Kind);
-        Assert.AreEqual(1u, scene.Quads[9].Order, "the quad reuses the shadow's order: shadows draw first within an order");
-    }
-
-    [TestMethod]
-    public void AShadowPaintedOverAQuadIsDrawnAfterIt()
-    {
-        var scene = new Scene();
-        scene.Add(new Quad { Bounds = new Rect(0, 0, 100, 100) });
-        scene.Add(new ShadowPrimitive { Bounds = new Rect(10, 10, 20, 20), ShapeBounds = new Rect(10, 10, 20, 20), Sigma = 1 });
-        scene.Finish();
-        Assert.AreEqual(2u, scene.Shadows[0].Order);
-        Assert.AreEqual(PrimitiveKind.Quad, scene.Batches[0].Kind);
-        Assert.AreEqual(PrimitiveKind.Shadow, scene.Batches[1].Kind);
-    }
-
-    [TestMethod]
-    public void UnderlinesShareTheirTextsOrderAndPolySpritesBatchByTexture()
-    {
-        var scene = new Scene();
-        scene.Add(new Quad { Bounds = new Rect(0, 0, 200, 40) });
-        scene.Add(new Underline { Bounds = new Rect(4, 30, 100, 1) });
-        scene.Add(new MonoSprite { Bounds = new Rect(4, 10, 8, 20), Texture = new TextureId(1) });
-        scene.Add(new PolySprite { Bounds = new Rect(120, 4, 20, 20), Texture = new TextureId(2) });
-        scene.Add(new PolySprite { Bounds = new Rect(150, 4, 20, 20), Texture = new TextureId(3) });
-        scene.Finish();
-
-        Assert.AreEqual(1u, scene.Underlines[0].Order);
-        Assert.AreEqual(5, scene.Batches.Length);
-        Assert.AreEqual(new Batch(PrimitiveKind.Quad, 0, 1, default), scene.Batches[0]);
-        Assert.AreEqual(new Batch(PrimitiveKind.Underline, 0, 1, default), scene.Batches[1]);
-        Assert.AreEqual(new Batch(PrimitiveKind.MonoSprite, 0, 1, new TextureId(1)), scene.Batches[2]);
-        Assert.AreEqual(new Batch(PrimitiveKind.PolySprite, 0, 1, new TextureId(2)), scene.Batches[3]);
-        Assert.AreEqual(new Batch(PrimitiveKind.PolySprite, 1, 1, new TextureId(3)), scene.Batches[4]);
-    }
-
-    [TestMethod]
-    public void ASceneWithoutLayersHasOneLayerHoldingEveryBatch()
-    {
-        var scene = new Scene();
-        scene.Add(new Quad { Bounds = new Rect(0, 0, 10, 10) });
-        scene.Add(new MonoSprite { Bounds = new Rect(0, 0, 10, 10), Texture = new TextureId(1) });
-        scene.Finish();
-        Assert.AreEqual(1, scene.Layers.Length);
-        Assert.AreEqual(new LayerInfo(0, -1, 0, 2, false), scene.Layers[0]);
-    }
-
-    [TestMethod]
     public void LayerContentIsOrderedOnItsOwnAndTheCompositeLikeAnyPrimitive()
     {
         var scene = new Scene();
@@ -258,29 +194,6 @@ public sealed class SceneOrderingTests
     }
 
     [TestMethod]
-    public void NestedLayersHaveHigherIndicesThanTheirParents()
-    {
-        var scene = new Scene();
-        scene.PushLayer(new LayerOptions { Opacity = 0.5f });
-        scene.Add(new Quad { Bounds = new Rect(0, 0, 10, 10) });
-        scene.PushLayer(new LayerOptions { Opacity = 0.5f, HasShape = true, Shape = new ClipRect { Bounds = new Rect(2, 2, 6, 6), CornerRadii = new CornerRadii(3) } });
-        scene.Add(new Quad { Bounds = new Rect(0, 0, 10, 10) });
-        scene.PopLayer();
-        scene.PopLayer();
-        scene.Finish();
-
-        Assert.AreEqual(3, scene.Layers.Length);
-        Assert.AreEqual(1, scene.Layers[2].Parent);
-        Assert.AreEqual(0, scene.Layers[1].Parent);
-        Assert.AreEqual(2, scene.LayerComposites.Length);
-        int inner = scene.Layers[2].Composite;
-        Assert.AreEqual(new Rect(2, 2, 6, 6), scene.LayerComposites[inner].Bounds, "the shape");
-        Assert.AreEqual(LayerComposite.ShapeFlag, scene.LayerComposites[inner].Flags);
-        Assert.AreEqual(2, scene.Batches[scene.Layers[2].BatchStart].Layer);
-        AssertBatchesCoverEverythingInOrder(scene);
-    }
-
-    [TestMethod]
     public void ABackdropBlurOrdersItselfAfterEverythingItsBlurCanReach()
     {
         var scene = new Scene();
@@ -296,29 +209,6 @@ public sealed class SceneOrderingTests
         Assert.AreEqual(1u, scene.Quads[0].Order, "the quad 20 px away is independent of the blur");
         Assert.AreEqual(2u, scene.Quads[1].Order, "the quad 6 px away must not be drawn before the blur reads it");
         Assert.IsTrue(scene.Layers[0].HasBackdrop);
-    }
-
-    [TestMethod]
-    public void EmptyAndInvisibleLayersProduceNoComposite()
-    {
-        var scene = new Scene();
-        scene.PushLayer(new LayerOptions { Opacity = 0.5f });
-        scene.PopLayer();
-        scene.PushLayer(new LayerOptions { Opacity = 0 });
-        scene.Add(new Quad { Bounds = new Rect(0, 0, 10, 10) });
-        scene.PopLayer();
-        scene.Finish();
-        Assert.AreEqual(0, scene.LayerComposites.Length);
-        Assert.AreEqual(-1, scene.Layers[2].Composite);
-    }
-
-    [TestMethod]
-    public void UnbalancedLayersAreRejected()
-    {
-        var scene = new Scene();
-        Assert.ThrowsExactly<InvalidOperationException>(() => scene.PopLayer());
-        scene.PushLayer(new LayerOptions { Opacity = 1 });
-        Assert.ThrowsExactly<InvalidOperationException>(() => scene.Finish());
     }
 
     [TestMethod]

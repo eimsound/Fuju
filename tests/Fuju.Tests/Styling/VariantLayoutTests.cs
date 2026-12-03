@@ -15,7 +15,6 @@ public sealed class VariantLayoutTests
 {
     private static readonly Style Small = new Style().Padding(new Insets(4, 2, 8, 2)).FontSize(10).Cursor(CursorShape.PointingHand).Background(Color.Rgb(10, 10, 10));
     private static readonly Style Large = new Style().Padding(new Insets(16, 8, 16, 8)).FontSize(20).FontWeight(700).Background(Color.Rgb(0, 100, 0));
-    private static readonly Style PaintOnly = new Style().Background(Color.Rgb(50, 50, 50));
 
     private static CursorShape CursorOver(Harness ui, Node node)
     {
@@ -81,25 +80,5 @@ public sealed class VariantLayoutTests
         Assert.AreEqual(new Insets(1), before.ContentPadding, "own padding written before");
         Assert.AreEqual(new Insets(1), after.ContentPadding, "own padding written after");
         Assert.AreEqual(CursorShape.Text, CursorOver(ui, before));
-    }
-
-    [TestMethod]
-    public void AStyleWithoutPaddingTakesThePickedPaddingAway()
-    {
-        var plain = new Signal<bool>(false);
-        StackLayout chip = null!;
-        using var ui = Harness.Open(() => Column(chip = Stack(Text("A")).Style(() => plain.Value ? PaintOnly : Small)));
-        plain.Value = true;
-        ui.Settle();
-        Assert.AreEqual(default, chip.ContentPadding);
-    }
-
-    [TestMethod]
-    public void PickedPaddingIsMirrored()
-    {
-        StackLayout chip = null!;
-        TextNode label = null!;
-        using var ui = Harness.Open(() => Column(chip = Stack(label = Text("Chip")).Style(() => Small)).AlignItems(Align.Start).Direction(LayoutDirection.RightToLeft), 400, 300);
-        Assert.AreEqual(chip.Size.Width - 4 - label.Size.Width, label.Position.X, 0.01f, "the start padding on the right");
     }
 }

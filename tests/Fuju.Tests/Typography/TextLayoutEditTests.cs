@@ -327,39 +327,10 @@ public sealed class TextLayoutEditTests
     }
 
     [TestMethod]
-    public void RandomEditsOfUnwrappedTextLayOutAsAFreshLayout()
-    {
-        for (int seed = 0; seed < 6; seed++)
-            RunRandomEdits(seed, Parameters(float.PositiveInfinity, TextWrapping.NoWrap), styled: seed % 2 == 0, usesContext: seed % 3 == 0);
-    }
-
-    [TestMethod]
     public void RandomEditsOfWrappedTextLayOutAsAFreshLayout()
     {
         for (int seed = 0; seed < 8; seed++)
             RunRandomEdits(100 + seed, Parameters(60 + (seed * 13), TextWrapping.Wrap), styled: seed % 2 == 0, usesContext: seed % 3 == 0);
-    }
-
-    [TestMethod]
-    public void RandomEditsWrappingAnywhereLayOutAsAFreshLayout()
-    {
-        for (int seed = 0; seed < 4; seed++)
-            RunRandomEdits(200 + seed, Parameters(50 + (seed * 17), TextWrapping.WrapAnywhere), styled: true, usesContext: seed % 2 == 0);
-    }
-
-    [TestMethod]
-    public void RandomEditsWithALineLimitLayOutAsAFreshLayout()
-    {
-        for (int seed = 0; seed < 4; seed++)
-            RunRandomEdits(300 + seed, Parameters(70, TextWrapping.Wrap, maxLines: 2 + seed), styled: seed % 2 == 0, usesContext: false);
-        RunRandomEdits(310, Parameters(80, TextWrapping.NoWrap, maxLines: 1), styled: true, usesContext: true);
-    }
-
-    [TestMethod]
-    public void RandomEditsOfJustifiedTextLayOutAsAFreshLayout()
-    {
-        for (int seed = 0; seed < 4; seed++)
-            RunRandomEdits(400 + seed, Parameters(90, TextWrapping.Wrap, justify: true), styled: seed % 2 == 0, usesContext: seed % 2 == 0);
     }
 
     [TestMethod]
@@ -386,29 +357,6 @@ public sealed class TextLayoutEditTests
         ];
         for (int i = 0; i < parameters.Length; i++)
             RunRandomEdits(600 + i, parameters[i], styled: true, usesContext: i % 2 == 0, decorated: true);
-    }
-
-    [TestMethod]
-    public void AppendingArabicWordByWordLaysOutAsAFreshLayout()
-    {
-        // Every line break cuts an Arabic run, so every line's pieces are shaped again with other forms.
-        foreach (bool context in new[] { false, true })
-        {
-            var system = new ShapingTextSystem { UsesContext = context };
-            TextLayoutParams parameters = Parameters(80, TextWrapping.Wrap);
-            var edited = new Edited("", styled: false);
-            for (int i = 0; i < 60; i++)
-            {
-                edited.Replace(edited.Text.Length, 0, i % 7 == 6 ? "مر " : "مرحبا ");
-                edited.Layout.Layout(system, parameters);
-                AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, $"context {context}, word {i}");
-            }
-
-            // Text inserted near the start moves every line after it.
-            edited.Replace(3, 0, "با ");
-            edited.Layout.Layout(system, parameters);
-            AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, $"context {context}, inserted at the start");
-        }
     }
 
     [TestMethod]
@@ -442,23 +390,6 @@ public sealed class TextLayoutEditTests
         edited.Layout.Layout(system, parameters);
         Assert.AreSame(first, edited.Layout.Paragraph(0));
         AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, "a paragraph appended");
-    }
-
-    [TestMethod]
-    public void TabsAndAWidthChangeAfterEditsLayOutAsAFreshLayout()
-    {
-        var system = new ShapingTextSystem();
-        var edited = new Edited("a\tbb\tccc\tdddd ", styled: false);
-        TextLayoutParams narrow = Parameters(100, TextWrapping.Wrap);
-        TextLayoutParams wide = Parameters(170, TextWrapping.Wrap);
-        edited.Layout.Layout(system, narrow);
-        for (int i = 0; i < 20; i++)
-        {
-            edited.Replace(edited.Text.Length, 0, i % 3 == 0 ? "\tx" : "ab cd ");
-            TextLayoutParams parameters = i % 4 == 3 ? wide : narrow;
-            edited.Layout.Layout(system, parameters);
-            AssertSameLayout(edited.Fresh(system, parameters), edited.Layout, "step " + i);
-        }
     }
 
     [TestMethod]

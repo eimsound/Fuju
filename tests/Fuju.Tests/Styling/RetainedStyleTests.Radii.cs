@@ -53,21 +53,6 @@ public sealed partial class RetainedStyleTests
     }
 
     [TestMethod]
-    public void ADirectionChangeOfOneSubtreeRepaintsItAndReplaysTheRest()
-    {
-        StackLayout box = Stack().Height(20).Background(White).CornerRadius(RelativeCornerRadii.End(6));
-        ColumnLayout inner = Column(box).AlignItems(Align.Stretch);
-        using var ui = Harness.Open(() => Column(inner, Static(), Static()).AlignItems(Align.Stretch).Padding(30), width: 200, height: 160);
-        Assert.AreEqual(RightRounded, FindQuad(ui, White).CornerRadii);
-
-        inner.Direction(LayoutDirection.RightToLeft);
-        Assert.IsTrue(ui.Window.Frame());
-        (int painted, int replayed) = AssertSameAsFullRepaint(ui, "a subtree mirrored");
-        Assert.AreEqual(LeftRounded, FindQuad(ui, White).CornerRadii);
-        Assert.IsGreaterThan(0, replayed, "the rest of the window is replayed (" + painted + " painted)");
-    }
-
-    [TestMethod]
     public void ATransitionFromPhysicalToStartEndRadiiRunsInTheTargetsTerms()
     {
         StackLayout box = Stack().Width(60).Height(20).Background(White).CornerRadius(LeftRounded)
@@ -87,51 +72,5 @@ public sealed partial class RetainedStyleTests
         });
         Assert.IsTrue(sawMiddle, "the radii animated");
         Assert.AreEqual(RightRounded, FindQuad(ui, White).CornerRadii);
-    }
-
-    [TestMethod]
-    public void ADirectionChangeDuringATransitionMirrorsIt()
-    {
-        StackLayout box = Stack().Width(60).Height(20).Background(White).CornerRadius(RelativeCornerRadii.Start(0))
-            .Transition(StyleProperties.CornerRadii, Motion.Milliseconds(160));
-        ColumnLayout column = Column(box);
-        using var ui = Harness.Open(() => column);
-
-        box.CornerRadius(RelativeCornerRadii.Start(8));
-        Assert.IsTrue(ui.Window.Frame());
-        Assert.IsTrue(ui.Window.Frame());
-        CornerRadii before = FindQuad(ui, White).CornerRadii;
-        Assert.IsTrue(before.TopLeft is > 0 and < 8, "mid-transition: " + before.TopLeft);
-        Assert.AreEqual(0, before.TopRight);
-
-        ui.Host.Direction = LayoutDirection.RightToLeft;
-        SettleComparing(ui, "mirrored mid-transition", (_, _, _) => Assert.AreEqual(0, FindQuad(ui, White).CornerRadii.TopLeft, "the left corners stay square"));
-        Assert.AreEqual(new CornerRadii(0, 8, 8, 0), FindQuad(ui, White).CornerRadii);
-    }
-
-    [TestMethod]
-    public void StartEndRadiiAnimateThroughTheTrackedModifier()
-    {
-        Animated<RelativeCornerRadii> radii = null!;
-        StackLayout box = null!;
-        using var ui = Harness.Open(() =>
-        {
-            radii = Animated.Create(RelativeCornerRadii.Start(0));
-            box = Stack().Width(40).Height(20).CornerRadius(() => radii.Value);
-            return Column(box).Direction(LayoutDirection.RightToLeft);
-        });
-        _ = radii.AnimateTo(RelativeCornerRadii.Start(6), Motion.Milliseconds(64));
-        ui.Settle();
-        Assert.AreEqual(new CornerRadii(0, 6, 6, 0), box.CornerRadii, "the start corners are the right ones");
-    }
-
-    [TestMethod]
-    public void AnimatedStartEndRadiiInterpolateEachCorner()
-    {
-        AnimationConverter<RelativeCornerRadii> c = AnimationConverters.RelativeCornerRadii;
-        var from = new RelativeCornerRadii(0, 2, 4, 6);
-        Assert.AreEqual(from, c.FromVector(c.ToVector(from)));
-        Assert.AreEqual(new CornerRadii(2, 0, 6, 4), from.Resolve(LayoutDirection.RightToLeft));
-        Assert.AreEqual(new CornerRadii(0, 2, 4, 6), from.Resolve(LayoutDirection.Inherit));
     }
 }

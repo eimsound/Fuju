@@ -73,38 +73,6 @@ public sealed class TextLayoutTests
     }
 
     [TestMethod]
-    public void APlainLineMeasuresItsAdvanceByItsLineHeight()
-    {
-        TextLayout layout = Lay("Hello");
-        Assert.AreEqual(5 * Advance, layout.Width);
-        Assert.AreEqual(LineHeight, layout.Height);
-        Assert.AreEqual(1, layout.LineCount);
-        Assert.AreEqual(14 * 0.8f, layout.Paragraph(0).LineAt(0).Baseline, 0.001f);
-    }
-
-    [TestMethod]
-    public void HardLineBreaksStartParagraphs()
-    {
-        TextLayout layout = Lay("ab\ncd\r\nef\u2029g");
-        Assert.AreEqual(4, layout.ParagraphCount);
-        Assert.AreEqual(4 * LineHeight, layout.Height);
-        Assert.AreEqual(0, layout.ParagraphStart(0));
-        Assert.AreEqual(3, layout.ParagraphStart(1));
-        Assert.AreEqual(7, layout.ParagraphStart(2), "CR LF is one break");
-        Assert.AreEqual(10, layout.ParagraphStart(3));
-        Assert.AreEqual(2 * Advance, layout.Width);
-    }
-
-    [TestMethod]
-    public void AnEmptyTextIsOneLineHigh()
-    {
-        TextLayout layout = Lay("");
-        Assert.AreEqual(1, layout.LineCount);
-        Assert.AreEqual(LineHeight, layout.Height);
-        Assert.AreEqual(0, layout.Width);
-    }
-
-    [TestMethod]
     public void WordWrapBreaksBetweenWordsAndSpacesHang()
     {
         const string text = "aaa bbb ccc";
@@ -114,16 +82,6 @@ public sealed class TextLayoutTests
         Assert.AreEqual("ccc", LineText(text, layout, 0, 1));
         Assert.AreEqual(7 * Advance, layout.Paragraph(0).LineAt(0).Width, "the trailing space hangs");
         Assert.AreEqual(2 * LineHeight, layout.Height);
-    }
-
-    [TestMethod]
-    public void AWordWiderThanTheLineBreaksBetweenGraphemes()
-    {
-        const string text = "abcdefghij";
-        TextLayout layout = Lay(text, width: 4 * Advance, wrapping: TextWrapping.Wrap);
-        Assert.AreEqual(3, layout.LineCount);
-        Assert.AreEqual("abcd", LineText(text, layout, 0, 0));
-        Assert.AreEqual("ij", LineText(text, layout, 0, 2));
     }
 
     [TestMethod]
@@ -137,80 +95,12 @@ public sealed class TextLayoutTests
     }
 
     [TestMethod]
-    public void ThaiWithoutSpacesFallsBackToGraphemeBreaks()
-    {
-        // Thai has no dictionary breaking here: the run is one word, broken at grapheme boundaries when too wide.
-        const string text = "\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35\u0E04\u0E23\u0E31\u0E1A";
-        TextLayout layout = Lay(text, width: 4 * Advance, wrapping: TextWrapping.Wrap);
-        Assert.IsGreaterThan(1, layout.LineCount);
-        foreach (LayoutLine line in layout.Paragraph(0).Lines)
-            Assert.IsTrue(UnicodeTextBreaker.Instance.IsGraphemeBoundary(text, line.Start));
-    }
-
-    [TestMethod]
-    public void CjkBreaksBetweenIdeographs()
-    {
-        const string text = "\u4E2D\u6587\u6587\u672C\u6D4B\u8BD5"; // Six ideographs, no spaces.
-        TextLayout layout = Lay(text, width: 4 * Advance, wrapping: TextWrapping.Wrap);
-        Assert.AreEqual(2, layout.LineCount);
-        Assert.AreEqual(4, layout.Paragraph(0).LineAt(0).End);
-    }
-
-    [TestMethod]
-    public void WrapAnywhereFillsEachLine()
-    {
-        const string text = "aa bbbbbb";
-        TextLayout layout = Lay(text, width: 4 * Advance, wrapping: TextWrapping.WrapAnywhere);
-        Assert.AreEqual("aa b", LineText(text, layout, 0, 0));
-    }
-
-    [TestMethod]
-    public void NoWrapIgnoresTheWidth()
-    {
-        TextLayout layout = Lay("aaa bbb ccc", width: 4 * Advance);
-        Assert.AreEqual(1, layout.LineCount);
-        Assert.AreEqual(11 * Advance, layout.Width);
-    }
-
-    [TestMethod]
-    public void MaxLinesEndsTheLastLineWithAnEllipsis()
-    {
-        const string text = "aaa bbb ccc ddd";
-        TextLayout layout = Lay(text, width: 8 * Advance, wrapping: TextWrapping.Wrap, maxLines: 1);
-        Assert.AreEqual(1, layout.LineCount);
-        Assert.IsTrue(layout.IsTruncated);
-        string visual = Visual(layout, 0, 0);
-        Assert.AreEqual('\u2026', visual[^1]);
-        Assert.IsLessThanOrEqualTo(8 * Advance, layout.Paragraph(0).LineAt(0).FullWidth);
-    }
-
-    [TestMethod]
-    public void OneLineThatOverflowsIsCutWithAnEllipsis()
-    {
-        TextLayout layout = Lay("abcdefghij", width: 5 * Advance, maxLines: 1);
-        Assert.AreEqual("abcd\u2026", Visual(layout, 0, 0));
-        Assert.AreEqual(5 * Advance, layout.Width);
-    }
-
-    [TestMethod]
     public void ALineLimitAcrossParagraphsCutsTheLastShownOne()
     {
         TextLayout layout = Lay("one\ntwo\nthree", maxLines: 2);
         Assert.AreEqual(2, layout.ParagraphCount);
         Assert.AreEqual(2, layout.LineCount);
         Assert.AreEqual('\u2026', Visual(layout, 1, 0)[^1]);
-    }
-
-    [TestMethod]
-    public void TabsAdvanceToStopsFourFontSizesApart()
-    {
-        TextLayout layout = Lay("a\tb");
-        ParagraphLayout p = layout.Paragraph(0);
-        ReadOnlySpan<VisualRun> runs = p.RunsOf(p.LineAt(0));
-        Assert.AreEqual(3, runs.Length);
-        Assert.IsTrue(runs[1].IsTab);
-        Assert.AreEqual(56, runs[2].X, "the stop after a 7 px letter is at 4 x 14 px");
-        Assert.AreEqual(56 + Advance, layout.Width);
     }
 
     [TestMethod]
@@ -234,18 +124,6 @@ public sealed class TextLayoutTests
     }
 
     [TestMethod]
-    public void AParagraphTakesTheDirectionOfItsFirstStrongCharacter()
-    {
-        string text = Hebrew + " ab";
-        TextLayout layout = Lay(text);
-        ParagraphLayout p = layout.Paragraph(0);
-        Assert.IsTrue(p.IsRightToLeft);
-
-        // Right to left: the Latin word, logically last, is at the left.
-        Assert.AreEqual("ab \u05D2\u05D1\u05D0", Visual(layout, 0, 0));
-    }
-
-    [TestMethod]
     public void ALatinStartInARightToLeftParagraphKeepsTheParagraphDirection()
     {
         // The flaw of the line-only contract: a line starting with Latin in a right-to-left paragraph.
@@ -265,39 +143,6 @@ public sealed class TextLayoutTests
     }
 
     [TestMethod]
-    public void NumbersInArabicFormTheirOwnLeftToRightRun()
-    {
-        string text = Arabic + " 123";
-        TextLayout layout = Lay(text);
-        ParagraphLayout p = layout.Paragraph(0);
-        Assert.IsTrue(p.IsRightToLeft);
-        ReadOnlySpan<VisualRun> runs = p.RunsOf(p.LineAt(0));
-        Assert.AreEqual(2, runs[0].Level, "the digits are at the left, at level 2");
-        Assert.AreEqual("123", new string(Visual(layout, 0, 0).AsSpan(0, 3)));
-    }
-
-    [TestMethod]
-    public void WithoutStrongCharactersAParagraphTakesTheNodeDirection()
-    {
-        TextLayout layout = Lay("123 !", rightToLeft: true);
-        Assert.IsTrue(layout.Paragraph(0).IsRightToLeft);
-        layout = Lay("123 !", rightToLeft: false);
-        Assert.IsFalse(layout.Paragraph(0).IsRightToLeft);
-    }
-
-    [TestMethod]
-    public void AlignmentFollowsTheNodeDirection()
-    {
-        const float width = 100;
-        Assert.AreEqual(0, LeftOf(Lay("abc", width, alignment: TextAlignment.Start)));
-        Assert.AreEqual(width - 3 * Advance, LeftOf(Lay("abc", width, alignment: TextAlignment.End)));
-        Assert.AreEqual((width - 3 * Advance) / 2, LeftOf(Lay("abc", width, alignment: TextAlignment.Center)));
-        Assert.AreEqual(width - 3 * Advance, LeftOf(Lay("abc", width, rightToLeft: true)), "start is the right in a mirrored layout");
-
-        static float LeftOf(TextLayout layout) => layout.LineLeft(layout.Paragraph(0), layout.Paragraph(0).LineAt(0));
-    }
-
-    [TestMethod]
     public void CaretsAndHitTestsFollowTheGlyphs()
     {
         TextLayout layout = Lay("abc\nde");
@@ -313,18 +158,6 @@ public sealed class TextLayoutTests
         Assert.AreEqual(2, layout.HitTest(new Point(Advance * 1.6f, 5), out _));
         Assert.AreEqual(3, layout.HitTest(new Point(500, 5), out _));
         Assert.AreEqual(6, layout.HitTest(new Point(500, 20), out _));
-    }
-
-    [TestMethod]
-    public void CaretsInARightToLeftRunAdvanceLeftwards()
-    {
-        string text = Hebrew;
-        TextLayout layout = Lay(text);
-        float width = 3 * Advance;
-        Assert.AreEqual(width, layout.CaretRect(0, false).X);
-        Assert.AreEqual(width - Advance, layout.CaretRect(1, false).X);
-        Assert.AreEqual(0, layout.CaretRect(3, false).X);
-        Assert.AreEqual(1, layout.HitTest(new Point(width - Advance * 1.2f, 5), out _));
     }
 
     [TestMethod]

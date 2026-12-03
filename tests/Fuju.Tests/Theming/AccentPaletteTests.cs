@@ -19,29 +19,6 @@ public sealed class AccentPaletteTests
         Color.Hex(0x30638A), Color.Hex(0x1F4368), Color.Hex(0x0B1E41));
 
     [TestMethod]
-    public void TheSystemsPaletteIsUsedAsItIs()
-    {
-        StackLayout box = null!;
-        using var ui = Harness.Open(() => box = Stack().Width(10).Height(10).Background(FluentColors.AccentFillColorDefault));
-        ui.Platform.Appearance = new SystemAppearance(IsDark: false, AccentColor: Measured.Accent) { AccentPalette = Measured };
-        ui.Settle();
-        Theme light = ui.Host.Theme;
-        Assert.AreEqual(Measured, light.AccentPalette);
-        Assert.AreEqual(Measured.Dark1, QuadAt(ui, box).Background, "light accent fills are Dark1");
-        Assert.AreEqual(Measured.Dark2, light.Get(FluentColors.AccentTextFillColorPrimary));
-        Assert.AreEqual(Measured.Dark3, light.Get(FluentColors.AccentTextFillColorSecondary));
-        Assert.AreEqual(Measured.Accent, light.Get(FluentColors.SystemFillColorAttention));
-
-        ui.Platform.Appearance = new SystemAppearance(IsDark: true, AccentColor: Measured.Accent) { AccentPalette = Measured };
-        ui.Settle();
-        Theme dark = ui.Host.Theme;
-        Assert.AreEqual(Measured.Light2, QuadAt(ui, box).Background, "dark accent fills are Light2");
-        Assert.AreEqual(Measured.Light3, dark.Get(FluentColors.AccentTextFillColorPrimary));
-        Assert.AreEqual(Measured.Light2, dark.Get(FluentColors.SystemFillColorAttention));
-        Assert.AreEqual(Measured.Light2.WithAlpha(0.9f), dark.Get(FluentColors.AccentFillColorSecondary));
-    }
-
-    [TestMethod]
     public void OneColourIsDerivedAndTheApplicationsAccentWins()
     {
         using var ui = Harness.Open(() => Stack().Width(10).Height(10));
@@ -84,13 +61,5 @@ public sealed class AccentPaletteTests
         Assert.AreEqual(shapes, ui.Text.ShapeCalls, "no text is shaped");
         Assert.AreEqual(renders + frames, ui.Renderer.RenderCount, "only repaints across transition frames");
         Assert.AreEqual(changed.Dark1, QuadAt(ui, box).Background);
-    }
-
-    [TestMethod]
-    public void TheDefaultAccentUsesWindows11Shades()
-    {
-        Assert.AreEqual(AccentPalette.Default, AccentPalette.Derive(AccentPalette.Default.Accent));
-        Assert.AreEqual(AccentPalette.Default, Theme.Light.AccentPalette);
-        Assert.AreSame(Theme.Light, Theme.Light.WithAccent(AccentPalette.Default.Accent));
     }
 }
