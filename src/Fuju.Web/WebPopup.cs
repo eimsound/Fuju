@@ -299,7 +299,7 @@ internal sealed unsafe class WebPopup : IPlatformPopup, IWebSurface, IWebPopupOw
         Rect a = request.Anchor;
         var anchorInViewport = new Rect(ownerLeft + a.X, ownerTop + a.Y, Math.Max(0, a.Width), Math.Max(0, a.Height));
         var workArea = new Rect(0, 0, viewportWidth, viewportHeight);
-        PopupPlacement placed = PopupPositioner.Place(request, anchorInViewport, workArea, unitsPerLogicalPixel: 1f);
+        PopupPlacement placed = PopupPositioner.Place(request, anchorInViewport, workArea, unitsPerLogicalPixel: 1f, stepsPerUnit: _owner.Scale);
 
         float margin = Math.Max(0, request.Margin);
         surfaceLeft = placed.Bounds.X - margin;

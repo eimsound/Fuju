@@ -19,7 +19,7 @@ namespace Fuju.Android;
 /// content's shadow in the margin.
 /// </para>
 /// <para>
-/// <b>Placement</b> follows <see cref="PopupPositioner"/> in the main window's logical pixels. The work area is that
+/// <b>Placement</b> follows <see cref="PopupPositioner"/> in the main window's logical pixels, on its device pixel grid. The work area is that
 /// window inside its safe area, above the on-screen keyboard: a popup never goes under the system bars, the cutout or
 /// the keyboard. The view's frame is the placed rectangle rounded to device pixels.
 /// </para>
@@ -146,7 +146,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
             Math.Max(0, root._size.Width - safe.Left - safe.Right),
             Math.Max(0, root._size.Height - safe.Top - bottom));
 
-        PopupPlacement placed = PopupPositioner.Place(request, anchor, work, 1);
+        PopupPlacement placed = PopupPositioner.Place(request, anchor, work, 1, scale);
         float margin = Math.Max(0, request.Margin);
         int left = (int)MathF.Round((placed.Bounds.X - margin) * scale);
         int top = (int)MathF.Round((placed.Bounds.Y - margin) * scale);

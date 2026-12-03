@@ -167,9 +167,12 @@ and closes with it.
   part of the surface but not of the content), the allowed `Adjustments` (flip, slide, shrink) and `Opaque`. That is
   what lets Wayland hand it to `xdg_positioner` and the web place an element in the page.
 - **One placement rule.** Every platform with screen coordinates places popups with `PopupPositioner.Place` (macOS in
-  points, Windows in device pixels, X11 in root-window pixels, iOS and Android in the main window's logical pixels, the
-  testing library's fake platform). Wayland gives the
-  request to the compositor, whose own rules may put the popup slightly elsewhere. Tests:
+  whole points, as AppKit keeps window frames, Windows in device pixels, X11 in root-window pixels, iOS and Android in
+  the main window's logical pixels and the web in CSS pixels, each on the screen's device pixel grid, the testing
+  library's fake platform). The size is rounded up to the grid it is given, so that the content is never given less
+  room than it was measured to need; a size measured on that grid stays exact. Wayland
+  gives the request to the compositor, whose own rules may put the popup slightly elsewhere, with the content's size
+  rounded up to whole surface units. Tests: `PlacedInPointsAPopupKeepsTheSizeItsContentWasMeasuredAt`,
   `APopupGoesBelowItsAnchorAlignedAsAsked`, `APopupFlipsWhenTheOtherSideHasMoreRoom`,
   `APopupSlidesIntoTheWorkAreaAndShrinksToIt` (core); `APopupGoesWhereTheSharedRuleSaysAndPlacingAgainResizesIt` (macOS);
   `APopupFlipsNearTheOutputsEdgeAndFollowsPlace` (Wayland).
