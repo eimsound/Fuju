@@ -319,7 +319,11 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
             -metrics.UnderlinePosition * unit + underline / 2,
             underline,
             metrics.StrikethroughPosition * unit - strike / 2,
-            strike);
+            strike)
+        {
+            CapHeight = metrics.CapHeight * unit,
+            XHeight = metrics.XHeight * unit,
+        };
     }
 
     /// <inheritdoc/>

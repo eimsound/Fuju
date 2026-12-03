@@ -145,7 +145,11 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
         float underline = face.UnderlineThickness > 0 ? (face.UnderlineThickness + d.UnderlineThickness) * k : Math.Max(size / 14, 0.5f);
         float strike = face.StrikethroughThickness > 0 ? (face.StrikethroughThickness + d.StrikethroughThickness) * k : underline;
         return new FontMetrics(Math.Max(0, face.Ascent + d.Ascent) * k, Math.Max(0, face.Descent + d.Descent) * k, Math.Max(0, face.LineGap + d.LineGap) * k,
-            (face.UnderlineOffset + d.UnderlineOffset) * k, underline, (face.StrikethroughOffset + d.StrikethroughOffset) * k, strike);
+            (face.UnderlineOffset + d.UnderlineOffset) * k, underline, (face.StrikethroughOffset + d.StrikethroughOffset) * k, strike)
+        {
+            CapHeight = face.CapHeight > 0 ? (face.CapHeight + d.CapHeight) * k : 0,
+            XHeight = face.XHeight > 0 ? (face.XHeight + d.XHeight) * k : 0,
+        };
     }
 
     /// <inheritdoc/>

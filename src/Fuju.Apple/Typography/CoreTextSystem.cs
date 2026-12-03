@@ -113,7 +113,11 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
             -(float)CoreText.CTFontGetUnderlinePosition(f),
             thickness,
             (float)CoreText.CTFontGetXHeight(f) / 2,
-            thickness);
+            thickness)
+        {
+            CapHeight = (float)CoreText.CTFontGetCapHeight(f),
+            XHeight = (float)CoreText.CTFontGetXHeight(f),
+        };
     }
 
     /// <inheritdoc/>
