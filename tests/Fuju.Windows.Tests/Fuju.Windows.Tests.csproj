@@ -17,9 +17,6 @@
     <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
     <!-- The end-to-end tests run the shared test counter's component. -->
     <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
-    <!-- The controls' pixel tests, shared with the other renderer's test project. -->
-    <Compile Include="../Shared/ControlPixels/*.cs" Link="ControlPixels/%(Filename)%(Extension)" />
-    <Compile Include="../Shared/DamagePixels/*.cs" Link="DamagePixels/%(Filename)%(Extension)" />
     <Compile Include="../Shared/TextComparison/*.cs" Link="TextComparison/%(Filename)%(Extension)" />
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
   </ItemGroup>

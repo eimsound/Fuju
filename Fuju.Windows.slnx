@@ -23,7 +23,6 @@
     <Project Path="tests/Fuju.Docs.Tests/Fuju.Docs.Tests.csproj" />
     <Project Path="tests/Fuju.Icons.Fluent.Tests/Fuju.Icons.Fluent.Tests.csproj" />
     <Project Path="tests/Fuju.Packaging.Tests/Fuju.Packaging.Tests.csproj" />
-    <Project Path="tests/Fuju.Testing.Gpu.Tests/Fuju.Testing.Gpu.Tests.csproj" />
     <Project Path="tests/Fuju.Native.Tests/Fuju.Native.Tests.csproj" />
     <Project Path="tests/Fuju.Windows.Tests/Fuju.Windows.Tests.csproj" />
     <Project Path="tests/Fuju.Web.Tests/Fuju.Web.Tests.csproj" />

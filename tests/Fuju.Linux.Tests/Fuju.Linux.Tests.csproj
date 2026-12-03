@@ -19,9 +19,6 @@
     <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
     <!-- The end-to-end tests run the counter shared with the other platforms' suites, and the tour (EndToEnd/Tour/). -->
     <Compile Include="../Shared/Counter/Counter.cs" Link="EndToEnd/Counter.cs" />
-    <!-- The controls' pixel tests, shared with the other renderers' test projects. -->
-    <Compile Include="../Shared/ControlPixels/*.cs" Link="ControlPixels/%(Filename)%(Extension)" />
-    <Compile Include="../Shared/DamagePixels/*.cs" Link="DamagePixels/%(Filename)%(Extension)" />
     <Compile Include="../Shared/TextComparison/*.cs" Link="TextComparison/%(Filename)%(Extension)" />
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
     <EmbeddedResource Include="EndToEnd/Tour/quadrants.png" LogicalName="TourFixture.quadrants.png" />

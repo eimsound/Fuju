@@ -17,7 +17,7 @@ public sealed class InternalsAccessTests
     /// </summary>
     private static readonly string[] PublicApiOnly =
     [
-        "Fuju.Testing.Tests", "Fuju.Testing.Gpu.Tests", "Fuju.Packaging.Tests", "Fuju.Docs.Tests",
+        "Fuju.Testing.Tests", "Fuju.Packaging.Tests", "Fuju.Docs.Tests",
         "Fuju.Web.Tests",
     ];
 

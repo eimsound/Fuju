@@ -9,8 +9,8 @@
 
   <!--
     The framework's own test projects see the core's internals. Nothing an application uses does: not Fuju.Testing or
-    the platform assemblies, and not the projects that stand in for an application (Fuju.Testing.Tests,
-    Fuju.Testing.Gpu.Tests) or test Fuju.Web (Fuju.Web.Tests), so that they build only against the public API.
+    the platform assemblies, and not the projects that stand in for an application (Fuju.Testing.Tests) or test
+    Fuju.Web (Fuju.Web.Tests), so that they build only against the public API.
     Fuju.Packaging.Tests checks that every test project is on exactly one side.
   -->
   <ItemGroup>

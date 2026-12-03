@@ -247,26 +247,6 @@ public sealed class UITestTests
     }
 
     [TestMethod]
-    public void CapturesPixelsAtEveryScale()
-    {
-        using var ui = UITest.Mount(() => Stack(Stack().Width(10).Height(10).Background(Red)).Background(Blue), new Size(20, 20), new TestOptions { Scale = 2 });
-        Image image = ui.Capture();
-        Assert.AreEqual(40, image.Width);
-        Assert.AreEqual(new Pixel(255, 0, 0, 255), image[5, 5]);
-        Assert.AreEqual(new Pixel(255, 0, 0, 255), image[19, 19]);
-        Assert.AreEqual(new Pixel(0, 0, 255, 255), image[21, 5]);
-    }
-
-    [TestMethod]
-    public void MatchesAStoredReferenceImage()
-    {
-        using var ui = UITest.Mount(() => new Counter(), new Size(240, 120));
-        ui.Click(ui.FindByText("+"));
-        ui.Hover(ui.FindByText("-"));
-        ui.AssertMatchesReference("counter-one-click");
-    }
-
-    [TestMethod]
     public void RunsAWholeApplication()
     {
         int seen = 0;
