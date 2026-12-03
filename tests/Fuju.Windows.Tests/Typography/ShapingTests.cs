@@ -297,4 +297,33 @@ public sealed class ShapingTests
             Assert.IsTrue(line.Glyphs[i].X > line.Glyphs[i - 1].X, $"Glyph {i} is not right of glyph {i - 1}.");
         }
     }
+
+    [TestMethod]
+    public void ShapeRunValidatesArgumentsHandlesEmptyAndThrowsAfterDisposal()
+    {
+        using var text = new DirectWriteTextSystem();
+        FontId font = text.ResolveFont(new FontDescriptor("Segoe UI"));
+        var buffer = new GlyphBuffer();
+
+        Assert.ThrowsExactly<ArgumentNullException>(() => text.ShapeRun("abc", new ShapingRun(0, 3, font, 16, 0), null!));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeRun("abc", new ShapingRun(-1, 1, font, 16, 0), buffer));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeRun("abc", new ShapingRun(2, 2, font, 16, 0), buffer));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeRun("abc", new ShapingRun(0, 1, font, 0, 0), buffer));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeRun("abc", new ShapingRun(0, 1, font, float.NaN, 0), buffer));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => text.ShapeRun("abc", new ShapingRun(0, 1, new FontId(9999), 16, 0), buffer));
+
+        text.ShapeRun("abc", new ShapingRun(1, 0, font, 16, 0), buffer);
+        Assert.AreEqual(0, buffer.Count);
+        Assert.AreEqual(1, buffer.RunCount);
+        Assert.AreEqual(0f, buffer.RunWidths[0]);
+
+        buffer.Clear();
+        text.ShapeRun("xab", new ShapingRun(1, 2, font, 16, 0), buffer);
+        Assert.IsGreaterThan(0, buffer.Count);
+        Assert.AreEqual(1, buffer.RunCount);
+        Assert.AreEqual(1, buffer.Glyphs[0].Cluster, "clusters stay in paragraph coordinates");
+
+        text.Dispose();
+        Assert.ThrowsExactly<ObjectDisposedException>(() => text.ShapeRun("abc", new ShapingRun(0, 3, font, 16, 0), buffer));
+    }
 }

@@ -204,6 +204,58 @@ public sealed class AppearanceTests
     }
 
     [TestMethod]
+    public void OverlayScrollingAndCursorBlinkAreReadAndFollowedThroughSettingChanged()
+    {
+        using Sway sway = new();
+        using PrivateBus bus = new();
+        using FakePortal portal = new(bus.Address, new()
+        {
+            [("org.gnome.desktop.interface", "overlay-scrolling")] = false,
+            [("org.gnome.desktop.interface", "cursor-blink")] = true,
+            [("org.gnome.desktop.interface", "cursor-blink-time")] = 1200,
+        });
+        using LinuxPlatform platform = Platform(sway, bus);
+
+        SystemAppearance initial = platform.Appearance;
+        Assert.AreEqual(ScrollBarMode.AlwaysBeside, initial.ScrollBars);
+        Assert.AreEqual(600, initial.CaretBlinkMilliseconds);
+
+        int calls = 0;
+        platform.ObserveAppearance(() => calls++);
+
+        portal.Change("org.gnome.desktop.interface", "overlay-scrolling", true);
+        Assert.IsTrue(platform.Pump(() => platform.Appearance.ScrollBars == ScrollBarMode.AutoHide, 5000));
+
+        portal.Change("org.gnome.desktop.interface", "cursor-blink", false);
+        Assert.IsTrue(platform.Pump(() => platform.Appearance.CaretBlinkMilliseconds == 0, 5000));
+
+        portal.Change("org.gnome.desktop.interface", "cursor-blink", true);
+        portal.Change("org.gnome.desktop.interface", "cursor-blink-time", 800);
+        Assert.IsTrue(platform.Pump(() => platform.Appearance.CaretBlinkMilliseconds == 400, 5000));
+        Assert.IsGreaterThanOrEqualTo(3, calls);
+
+        portal.Change("org.gnome.desktop.interface", "overlay-scrolling", false);
+        Assert.IsTrue(platform.Pump(() => platform.Appearance.ScrollBars == ScrollBarMode.AlwaysBeside, 5000));
+        platform.ObserveAppearance(null);
+    }
+
+    [TestMethod]
+    public void OverlayScrollingDefaultsToAutoHideWhenAbsentFromPortal()
+    {
+        using Sway sway = new();
+        using PrivateBus bus = new();
+        using FakePortal portal = new(bus.Address, new()
+        {
+            [("org.freedesktop.appearance", "color-scheme")] = 2u,
+        });
+        using LinuxPlatform platform = Platform(sway, bus);
+
+        SystemAppearance appearance = platform.Appearance;
+        Assert.AreEqual(ScrollBarMode.AutoHide, appearance.ScrollBars);
+        Assert.IsNull(appearance.CaretBlinkMilliseconds);
+    }
+
+    [TestMethod]
     public void WithoutAPortalTheAppearanceIsTheDefaultAtOnce()
     {
         using Sway sway = new();

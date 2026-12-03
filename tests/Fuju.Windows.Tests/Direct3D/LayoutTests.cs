@@ -214,6 +214,8 @@ public sealed unsafe class LayoutTests
         };
     }
 
+    private static Dictionary<string, int> FillUniformOffsets() => new() { ["fill_color"] = 0 };
+
     /// <summary>The stages of the new primitives and passes, with the buffers each reads.</summary>
     private static (string Stage, byte[] Code, string[] Buffers)[] NewStages() =>
     [
@@ -233,6 +235,7 @@ public sealed unsafe class LayoutTests
         ("composite_fragment", ReflectedShaderBytecode.CompositePixel.ToArray(), ["composites", "clips", "Uniforms", "CompositeUniforms"]),
         ("blur_fragment", ReflectedShaderBytecode.BlurPixel.ToArray(), ["BlurUniforms"]),
         ("downsample_fragment", ReflectedShaderBytecode.DownsamplePixel.ToArray(), ["BlurUniforms"]),
+        ("fill_fragment", ReflectedShaderBytecode.FillPixel.ToArray(), ["FillUniforms"]),
     ];
 
     [TestMethod]
@@ -283,6 +286,7 @@ public sealed unsafe class LayoutTests
                         "CompositeUniforms" => (sizeof(D3D11Renderer.CompositeUniforms), CompositeUniformOffsets()),
                         "PathUniforms" => (sizeof(D3D11Renderer.PathUniforms), PathUniformOffsets()),
                         "PathPaintUniforms" => (sizeof(PathPaintUniforms), PathPaintUniformOffsets()),
+                        "FillUniforms" => (16, FillUniformOffsets()),
                         _ => (sizeof(D3D11Renderer.BlurUniforms), BlurUniformOffsets()),
                     };
                     AssertStruct(stage, buffer, expectedSize, expected, size, members);
@@ -313,6 +317,7 @@ public sealed unsafe class LayoutTests
             (ReflectedShaderBytecode.CompositePixel.ToArray(), [("composites", D3D11Renderer.SlotComposites), ("image", D3D11Renderer.SlotImage), ("backdrop", D3D11Renderer.SlotBackdrop), ("CompositeUniforms", D3D11Renderer.RegisterCompositeUniforms)]),
             (ReflectedShaderBytecode.BlurPixel.ToArray(), [("image", D3D11Renderer.SlotImage), ("BlurUniforms", D3D11Renderer.RegisterBlurUniforms), ("linear_sampler", 0)]),
             (ReflectedShaderBytecode.DownsamplePixel.ToArray(), [("image", D3D11Renderer.SlotImage), ("BlurUniforms", D3D11Renderer.RegisterBlurUniforms)]),
+            (ReflectedShaderBytecode.FillPixel.ToArray(), [("FillUniforms", D3D11Renderer.RegisterFillUniforms)]),
         ];
         AssertBindings(stages);
     }
@@ -497,7 +502,7 @@ public sealed unsafe class LayoutTests
         Assert.IsTrue(buffer->GetDesc(&desc) >= 0, stage + " has no buffer named " + name);
 
         Dictionary<string, int> members = [];
-        if (name is "Uniforms" or "CompositeUniforms" or "BlurUniforms" or "PathUniforms" or "PathPaintUniforms")
+        if (name is "Uniforms" or "CompositeUniforms" or "BlurUniforms" or "PathUniforms" or "PathPaintUniforms" or "FillUniforms")
         {
             // A constant buffer: its variables are the members.
             for (uint i = 0; i < desc.Variables; i++)

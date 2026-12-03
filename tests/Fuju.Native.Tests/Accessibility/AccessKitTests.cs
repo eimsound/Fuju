@@ -116,6 +116,136 @@ public sealed unsafe class AccessKitTests
     }
 
     [TestMethod]
+    public void AccessKitLifecycleCallbacksActivateDeliverIncrementalUpdatesAndDeactivate()
+    {
+        var label = new Fuju.Signal<string>("Before");
+        int clicks = 0;
+        using var ui = Fuju.Tests.Fakes.Harness.Open(() => Fuju.UI.Column(
+            Fuju.UI.Text(() => label.Value),
+            Fuju.UI.Text("Trigger").Role(SemanticRole.Button).Clickable(() => clicks++)));
+
+        Fuju.Testing.TestAccessibility? acc = ui.Window.Accessibility;
+        Assert.IsNotNull(acc);
+        Fuju.Platform.AccessibilityTree tree = acc.Tree;
+        nint userdata = tree.AccessKitUserData;
+        Assert.AreNotEqual((nint)0, userdata);
+        Assert.IsFalse(tree.IsActive);
+
+        // Calling the update factory while inactive returns a valid empty update without throwing.
+        nint inactiveUpdate = AccessKitNative.TreeUpdateWithCapacityAndFocus(0, 0);
+        try
+        {
+            nint factoryEmpty = Fuju.Platform.AccessibilityTree.AccessKitUpdateFactory(userdata);
+            Assert.AreNotEqual((nint)0, factoryEmpty);
+            AccessKitNative.TreeUpdateFree(factoryEmpty);
+        }
+        finally
+        {
+            AccessKitNative.TreeUpdateFree(inactiveUpdate);
+        }
+
+        List<string> deliveredDebug = [];
+        acc.Delivery = delivered =>
+        {
+            nint update = Fuju.Platform.AccessibilityTree.AccessKitUpdateFactory(delivered.AccessKitUserData);
+            Assert.AreNotEqual((nint)0, update);
+            try
+            {
+                byte* raw = AccessKitNative.TreeUpdateDebug(update);
+                try
+                {
+                    deliveredDebug.Add(Marshal.PtrToStringUTF8((nint)raw) ?? "");
+                }
+                finally
+                {
+                    AccessKitNative.StringFree(raw);
+                }
+            }
+            finally
+            {
+                AccessKitNative.TreeUpdateFree(update);
+            }
+        };
+
+        // Background-thread activation returns null and posts full-tree delivery to the UI pump.
+        Assert.AreEqual((nint)0, Fuju.Platform.AccessibilityTree.AccessKitActivationHandlerFromAnyThread(userdata));
+        ui.Pump();
+        Assert.IsTrue(tree.IsActive);
+        Assert.IsNotEmpty(deliveredDebug);
+        Assert.Contains("Before", deliveredDebug[^1], "initial full update carries initial text");
+
+        int afterActivation = deliveredDebug.Count;
+        label.Value = "After";
+        ui.Window.Frame();
+        Assert.IsGreaterThan(afterActivation, deliveredDebug.Count);
+        Assert.Contains("After", deliveredDebug[^1], "subsequent change delivers incremental update");
+
+        // Deactivation from any thread tears down tracking after pumping.
+        Fuju.Platform.AccessibilityTree.AccessKitDeactivationHandler(userdata);
+        ui.Pump();
+        Assert.IsFalse(tree.IsActive);
+
+        int afterDeactivation = deliveredDebug.Count;
+        label.Value = "Ignored";
+        ui.Window.Frame();
+        Assert.AreEqual(afterDeactivation, deliveredDebug.Count);
+
+        // UI-thread activation immediately returns a full update and enables Perform.
+        nint immediateUpdate = Fuju.Platform.AccessibilityTree.AccessKitActivationHandler(userdata);
+        Assert.AreNotEqual((nint)0, immediateUpdate);
+        try
+        {
+            byte* raw = AccessKitNative.TreeUpdateDebug(immediateUpdate);
+            try
+            {
+                string debug = Marshal.PtrToStringUTF8((nint)raw) ?? "";
+                Assert.Contains("Trigger", debug);
+            }
+            finally
+            {
+                AccessKitNative.StringFree(raw);
+            }
+        }
+        finally
+        {
+            AccessKitNative.TreeUpdateFree(immediateUpdate);
+        }
+        Assert.IsTrue(tree.IsActive);
+
+        Fuju.Accessibility.AccessibleElement? root = tree.ReadRoot();
+        Assert.IsNotNull(root);
+        Fuju.Accessibility.AccessibleElement? button = FindByName(root, "Trigger");
+        Assert.IsNotNull(button);
+        Assert.IsTrue(tree.Perform(button.Id, new SemanticActionRequest(SemanticAction.Click)));
+        Assert.AreEqual(1, clicks);
+
+        static Fuju.Accessibility.AccessibleElement? FindByName(Fuju.Accessibility.AccessibleElement element, string name)
+        {
+            if (element.Name == name)
+                return element;
+            foreach (Fuju.Accessibility.AccessibleElement child in element.Children)
+            {
+                if (FindByName(child, name) is { } match)
+                    return match;
+            }
+            return null;
+        }
+    }
+
+    [TestMethod]
+    public void AccessKitCallbacksHandleZeroUserDataSafely()
+    {
+        Assert.AreEqual((nint)0, Fuju.Platform.AccessibilityTree.AccessKitActivationHandler(0));
+        Assert.AreEqual((nint)0, Fuju.Platform.AccessibilityTree.AccessKitActivationHandlerFromAnyThread(0));
+        Fuju.Platform.AccessibilityTree.AccessKitDeactivationHandler(0);
+        Fuju.Platform.AccessibilityTree.AccessKitActionHandler(0, 0);
+
+        nint empty = Fuju.Platform.AccessibilityTree.AccessKitUpdateFactory(0);
+        Assert.AreNotEqual((nint)0, empty);
+        AccessKitNative.TreeUpdateFree(empty);
+    }
+
+    [TestMethod]
     public void TheBindingsMatchTheHeader()
     {
         string header = IOPath.Combine(RepositoryRoot(), "native", "include", "accesskit");

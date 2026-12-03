@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
 using Fuju.Apple.Imaging;
 using Fuju.Imaging;
 
@@ -311,6 +313,75 @@ public sealed class ImageIODecoderTests
         IImageDecoder? second = contract.ImageDecoder;
         Assert.IsInstanceOfType<ImageIODecoder>(first);
         Assert.AreSame(first, second);
+    }
+
+    [TestMethod]
+    public void IsTruncatedDetectsIncompleteJpegAndGifAndToleratesTrailingPadding()
+    {
+        byte[] jpeg = Load("quadrants.jpg");
+        Assert.IsFalse(ImageIODecoder.IsTruncated(jpeg));
+        Assert.IsTrue(ImageIODecoder.IsTruncated(jpeg.AsSpan(0, jpeg.Length - 2)), "JPEG missing EOI marker");
+        byte[] paddedJpeg = [.. jpeg, 0, 0, 0, 0];
+        Assert.IsFalse(ImageIODecoder.IsTruncated(paddedJpeg), "JPEG allows trailing padding bytes after EOI");
+        Assert.ThrowsExactly<ImageDecodeException>(() => Decoder.Decode(jpeg[..^2], default, CancellationToken.None));
+
+        byte[] gif = Load("anim.gif");
+        Assert.IsFalse(ImageIODecoder.IsTruncated(gif));
+        Assert.IsTrue(ImageIODecoder.IsTruncated(gif.AsSpan(0, gif.Length - 1)), "GIF missing 0x3B trailer");
+        byte[] paddedGif = [.. gif, 0, 0];
+        Assert.IsFalse(ImageIODecoder.IsTruncated(paddedGif), "GIF allows trailing NUL padding after trailer");
+        Assert.ThrowsExactly<ImageDecodeException>(() => Decoder.Decode(gif[..^1], default, CancellationToken.None));
+    }
+
+    [TestMethod]
+    public void ImagesExceedingMaxPixelsAreRejected()
+    {
+        byte[] hugePng = BuildOversizedPngHeader(32768, 32768);
+        Assert.ThrowsExactly<ImageDecodeException>(() => Decoder.ReadInfo(hugePng));
+        Assert.ThrowsExactly<ImageDecodeException>(() => Decoder.Decode(hugePng, default, CancellationToken.None));
+    }
+
+    private static byte[] BuildOversizedPngHeader(int width, int height)
+    {
+        using var idat = new MemoryStream();
+        using (var zlib = new ZLibStream(idat, CompressionLevel.Fastest, leaveOpen: true))
+            zlib.WriteByte(0);
+
+        using var png = new MemoryStream();
+        png.Write([137, 80, 78, 71, 13, 10, 26, 10]);
+        byte[] ihdr = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(0), width);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), height);
+        ihdr[8] = 8;
+        ihdr[9] = 6;
+        WriteChunk(png, "IHDR"u8, ihdr);
+        WriteChunk(png, "IDAT"u8, idat.ToArray());
+        WriteChunk(png, "IEND"u8, []);
+        return png.ToArray();
+
+        static void WriteChunk(Stream s, ReadOnlySpan<byte> type, ReadOnlySpan<byte> payload)
+        {
+            Span<byte> len = stackalloc byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(len, (uint)payload.Length);
+            s.Write(len);
+            s.Write(type);
+            s.Write(payload);
+            uint crc = 0xFFFFFFFFu;
+            foreach (byte b in type)
+                crc = CrcByte(crc, b);
+            foreach (byte b in payload)
+                crc = CrcByte(crc, b);
+            BinaryPrimitives.WriteUInt32BigEndian(len, crc ^ 0xFFFFFFFFu);
+            s.Write(len);
+        }
+
+        static uint CrcByte(uint crc, byte b)
+        {
+            crc ^= b;
+            for (int k = 0; k < 8; k++)
+                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+            return crc;
+        }
     }
 
     private static byte[] RandomBytes(int length)

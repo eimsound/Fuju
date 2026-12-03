@@ -349,6 +349,15 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSWorkspace", workspace, "notificationCenter", "@@:");
         Check(f, "NSWorkspace", workspace, "accessibilityDisplayShouldIncreaseContrast", "B@:");
         Check(f, "NSWorkspace", workspace, "accessibilityDisplayShouldReduceMotion", "B@:");
+        Check(f, "NSWorkspace", workspace, "accessibilityDisplayShouldReduceTransparency", "B@:");
+        nint glass = ObjC.TryClass("NSGlassEffectView"u8);
+        if (glass != 0)
+        {
+            Check(f, "NSGlassEffectView", glass, "setStyle:", "v@:q");
+            Check(f, "NSGlassEffectView", glass, "setTintColor:", "v@:@");
+            Check(f, "NSGlassEffectView", glass, "setCornerRadius:", "v@:d");
+            Check(f, "NSGlassEffectView", glass, "setContentView:", "v@:@");
+        }
         nint color = ObjC.Class("NSColor"u8);
         Check(f, "NSColor", color, "controlAccentColor", "@@:", classMethod: true);
         Check(f, "NSColor", color, "colorUsingColorSpace:", "@@:@");
@@ -469,7 +478,18 @@ public sealed unsafe partial class SignatureTests
         Check(f, "MTLRenderCommandEncoder", encoderClass, "setFragmentBufferOffset:atIndex:", "v@:QQ");
         Check(f, "MTLRenderCommandEncoder", encoderClass, "setFragmentTexture:atIndex:", "v@:@Q");
         Check(f, "MTLRenderCommandEncoder", encoderClass, "drawPrimitives:vertexStart:vertexCount:instanceCount:", "v@:QQQQ");
+        Check(f, "MTLRenderCommandEncoder", encoderClass, "setScissorRect:", "v@:{MTLScissorRect=QQQQ}");
         Check(f, "MTLRenderCommandEncoder", encoderClass, "endEncoding", "v@:");
+
+        string? ioSurfaceEncoding = InstanceEncoding(deviceClass, "newTextureWithDescriptor:iosurface:plane:"u8);
+        if (ioSurfaceEncoding is null)
+            f.Add("MTLDevice -newTextureWithDescriptor:iosurface:plane:: not found");
+        else
+        {
+            string normalized = Normalize(ioSurfaceEncoding);
+            if (!normalized.StartsWith("@@:@", StringComparison.Ordinal) || !normalized.EndsWith("Q", StringComparison.Ordinal))
+                f.Add("MTLDevice -newTextureWithDescriptor:iosurface:plane:: runtime " + ioSurfaceEncoding + ", expected @@:@*Q");
+        }
         Msg.Void(encoder, ObjC.Sel("endEncoding"u8));
 
         ObjC.Release(texture);
@@ -490,15 +510,28 @@ public sealed unsafe partial class SignatureTests
             "viewDidChangeBackingProperties", "mouseDown:", "mouseUp:", "rightMouseDown:", "rightMouseUp:",
             "otherMouseDown:", "otherMouseUp:", "mouseMoved:", "mouseDragged:", "rightMouseDragged:",
             "otherMouseDragged:", "mouseExited:", "acceptsFirstResponder", "keyDown:", "keyUp:", "flagsChanged:",
-            "scrollWheel:", "cursorUpdate:",
+            "scrollWheel:", "cursorUpdate:", "accessibilityChildren", "accessibilityFocusedUIElement",
+            "accessibilityHitTest:",
         })
         {
             byte[] name = Encoding.ASCII.GetBytes(selector + "\0");
             Check(f, "FujuView", view, selector, InstanceEncoding(nsView, name) ?? "(missing in NSView)");
         }
 
+        foreach (string action in new[] { "copy:", "cut:", "paste:", "selectAll:", "undo:", "redo:", "delete:" })
+            Check(f, "FujuView", view, action, "v@:@");
+        CheckProtocol(f, view, "NSUserInterfaceValidations"u8, "validateUserInterfaceItem:", required: true);
+
         CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowShouldClose:");
         CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowWillClose:");
+        CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowWillMove:");
+        CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowWillStartLiveResize:");
+        CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowDidMiniaturize:");
+        CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowDidDeminiaturize:");
+        CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowDidResize:");
+        CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowDidMove:");
+        CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowDidEnterFullScreen:");
+        CheckProtocol(f, MacClasses.WindowDelegate, "NSWindowDelegate"u8, "windowDidExitFullScreen:");
         CheckProtocol(f, MacClasses.ApplicationDelegate, "NSApplicationDelegate"u8, "applicationDidFinishLaunching:");
         CheckProtocol(f, MacClasses.ApplicationDelegate, "NSApplicationDelegate"u8, "applicationShouldTerminate:");
         CheckProtocol(f, MacClasses.ApplicationDelegate, "NSApplicationDelegate"u8, "applicationShouldHandleReopen:hasVisibleWindows:");

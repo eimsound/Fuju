@@ -358,6 +358,77 @@ public sealed class ClientDecorationTests
         }
     }
 
+    [TestMethod]
+    public void SetStatesUpdatesMarginsVisibilityTitleSanitizationAndHoverState()
+    {
+        using Weston weston = new();
+        (LinuxPlatform platform, IPlatformWindow window, RecordingEvents events) = Open(weston, new WindowOptions("Initial", new Size(400, 300)));
+        using (platform)
+        {
+            WaylandWindowTests.DrawAndSettle(platform, window, events);
+            ClientDecorations frame = ((WaylandWindow)window).Decorations!;
+            int m = ClientDecorations.Margin;
+            int t = ClientDecorations.TitleHeight;
+
+            Assert.AreEqual(m, frame.CurrentMargin);
+            Assert.AreEqual(t, frame.TitleBarHeight);
+            Assert.IsTrue(frame.Visible);
+            Assert.AreEqual(ClientDecorations.Part.Top, frame.HitTest(new Point(200, 2)));
+
+            frame.SetStates(maximized: true, fullscreen: false, tiled: false, activated: true);
+            Assert.AreEqual(0, frame.CurrentMargin);
+            Assert.AreEqual(t, frame.TitleBarHeight);
+            Assert.IsTrue(frame.Visible);
+            Assert.AreEqual(ClientDecorations.Part.Title, frame.HitTest(new Point(50, 10)));
+            Assert.AreEqual(ClientDecorations.Part.None, frame.HitTest(new Point(50, t + 10)));
+
+            frame.SetStates(maximized: false, fullscreen: false, tiled: true, activated: false);
+            Assert.AreEqual(0, frame.CurrentMargin);
+            Assert.IsTrue(frame.Visible);
+
+            frame.SetStates(maximized: false, fullscreen: true, tiled: false, activated: true);
+            Assert.IsFalse(frame.Visible);
+            Assert.AreEqual(0, frame.CurrentMargin);
+            Assert.AreEqual(0, frame.TitleBarHeight);
+
+            // Inactive frame renders muted bar compared to active frame.
+            frame.SetStates(maximized: false, fullscreen: false, tiled: false, activated: true);
+            var textSystem = new FixedAdvanceTextSystem();
+            (uint[] activePixels, int width, _, _, _) = PaintFrame(frame, textSystem);
+            frame.SetStates(maximized: false, fullscreen: false, tiled: false, activated: false);
+            (uint[] inactivePixels, _, _, _, _) = PaintFrame(frame, textSystem);
+            Assert.AreNotEqual(activePixels[m * width + m], inactivePixels[m * width + m]);
+            frame.SetStates(maximized: false, fullscreen: false, tiled: false, activated: true);
+
+            // Title control characters (\r\n, \t) sanitize to spaces identically to literal spaces.
+            frame.Title = "A\r\n\tB";
+            (uint[] sanitizedPixels, _, _, _, _) = PaintFrame(frame, textSystem);
+            frame.Title = "A  B";
+            (uint[] plainPixels, _, _, _, _) = PaintFrame(frame, textSystem);
+            CollectionAssert.AreEqual(plainPixels, sanitizedPixels);
+
+            // Pointer hover over buttons updates Hovered + button fill, and Leave resets Hovered.
+            int closeX = 400 + m - ClientDecorations.ButtonWidth / 2;
+            int minX = 400 + m - 2 * ClientDecorations.ButtonWidth - ClientDecorations.ButtonWidth / 2;
+            Assert.AreEqual(ClientDecorations.Part.None, frame.Hovered);
+            frame.Pointer(new Point(closeX, m + 10), button: 0, pressed: false, serial: 0, seat: null!, toplevel: 0);
+            Assert.AreEqual(ClientDecorations.Part.Close, frame.Hovered);
+            (uint[] closeHoverPixels, _, _, _, _) = PaintFrame(frame, textSystem);
+            Assert.AreEqual(0xFFC42B1Cu, closeHoverPixels[(m + 4) * width + closeX]);
+
+            frame.Pointer(new Point(minX, m + 10), button: 0, pressed: false, serial: 0, seat: null!, toplevel: 0);
+            Assert.AreEqual(ClientDecorations.Part.Minimize, frame.Hovered);
+
+            Assert.AreEqual(CursorShape.ResizeUpDown, frame.Pointer(new Point(200, 2), button: 0, pressed: false, serial: 0, seat: null!, toplevel: 0));
+            Assert.AreEqual(ClientDecorations.Part.Top, frame.Hovered);
+
+            frame.Leave();
+            Assert.AreEqual(ClientDecorations.Part.None, frame.Hovered);
+
+            window.Close();
+        }
+    }
+
     private sealed class FixedAdvanceTextSystem : ITextSystem
     {
         public FontId ResolveFont(in FontDescriptor descriptor) => new(1);
