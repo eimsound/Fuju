@@ -110,6 +110,11 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev llvm
 
+      # As the iOS job of build.yml does, whose native library this job takes from the cache.
+      - name: Select the newest Xcode
+        if: matrix.system == 'iOS'
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+
       - name: Install the Metal toolchain
         if: runner.os == 'macOS'
         run: xcodebuild -downloadComponent MetalToolchain

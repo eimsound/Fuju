@@ -454,6 +454,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # The iOS workload builds an application only with the Xcode of its own version: the newest, not the default.
+      - name: Select the newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+
       - name: Install the Metal toolchain
         run: xcodebuild -downloadComponent MetalToolchain
 
