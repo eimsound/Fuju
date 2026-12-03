@@ -19,7 +19,8 @@ namespace Fuju.Fluent;
 /// (<see cref="PopupOptions.Backdrop"/>: <see cref="FlyoutBackdrop"/>, <see cref="MenuBackdrop"/>,
 /// <see cref="ToolTipStyles.Backdrop"/>): on Windows WinUI's acrylic (flyouts, tooltips and drop-downs use
 /// <c>AcrylicInAppFillColorDefaultBrush</c>, menus the desktop acrylic of <c>MenuFlyoutPresenter.SystemBackdrop</c>), on
-/// macOS what AppKit's own menus, popovers and tooltips use, on Linux the compositor's blur. Where the platform shows
+/// macOS what AppKit's own menus, popovers and tooltips use, on iOS the Liquid Glass of UIKit's own menus and popovers, on
+/// Linux the compositor's blur. Where the platform shows
 /// none (transparency effects off, a compositor without a blur) and in high contrast, the presenter paints the brush's own
 /// <c>FallbackColor</c>, which is what WinUI shows then: <c>#F9F9F9</c> light, <c>#2C2C2C</c> dark, the window colour in
 /// high contrast (<see cref="Background"/>).
@@ -50,26 +51,31 @@ public static class FlyoutStyles
     /// acrylic (Source: <c>FlyoutPresenter_themeresources.xaml</c> and <c>ComboBox_themeresources.xaml</c>,
     /// <c>AcrylicInAppFillColorDefaultBrush</c>). macOS: regular Liquid Glass (Source: Apple's Human Interface
     /// Guidelines, "Materials": "use the regular variant ... when components have a significant amount of text, such as
-    /// alerts, sidebars, or popovers"; "Adopting Liquid Glass": popovers adopt it). Linux: the compositor's blur.
+    /// alerts, sidebars, or popovers"; "Adopting Liquid Glass": popovers adopt it). iOS: regular Liquid Glass, as UIKit's
+    /// popovers and menus have it (Source: "Adopting Liquid Glass": popovers and menus adopt it). Linux: the
+    /// compositor's blur.
     /// </summary>
     public static readonly Backdrop FlyoutBackdrop = new()
     {
         Windows = WindowsBackdrop.Acrylic,
         MacOS = MacBackdrop.Glass(MacGlassStyle.Regular),
         Linux = LinuxBackdrop.Blur,
+        IOS = IOSBackdrop.Glass(IOSGlassStyle.Regular),
     };
 
     /// <summary>
     /// What shows behind a menu, each system's material for menus. Windows: acrylic (Source:
     /// <c>MenuFlyout_themeresources.xaml</c>, <c>MenuFlyoutSystemBackdrop</c>, a <c>DesktopAcrylicBackdrop</c>, with the
     /// <c>AcrylicBackgroundFillColorDefaultBrush</c> tint). macOS: regular Liquid Glass (Source: "Adopting Liquid Glass",
-    /// "Menus and toolbars": menus "adopt Liquid Glass"). Linux: the compositor's blur.
+    /// "Menus and toolbars": menus "adopt Liquid Glass"). iOS: regular Liquid Glass, as UIKit's context and pop-up
+    /// menus have it (the same source). Linux: the compositor's blur.
     /// </summary>
     public static readonly Backdrop MenuBackdrop = new()
     {
         Windows = WindowsBackdrop.Acrylic,
         MacOS = MacBackdrop.Glass(MacGlassStyle.Regular),
         Linux = LinuxBackdrop.Blur,
+        IOS = IOSBackdrop.Glass(IOSGlassStyle.Regular),
     };
 
     /// <summary><c>FlyoutBorderThemeBrush</c>: <c>SurfaceStrokeColorFlyout</c>, WindowText in high contrast.</summary>
