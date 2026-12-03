@@ -278,7 +278,7 @@ Identifies the native handle kind carried by an `Graphics.ExternalTextureDescrip
 
 **Fields**
 
-- `BrowserExternalImage`: Browser external visual source (such as `HTMLVideoElement`, `VideoFrame`, or `HTMLCanvasElement`) identified by an integer handle registered with the web host's external image table.
+- `BrowserExternalImage`: Browser external visual source (such as `HTMLVideoElement`, `VideoFrame`, or `HTMLCanvasElement`) identified by an integer handle registered with the web host's external image table. Its current picture is copied into the texture when it is imported or replaced and on `ExternalTexture.NotifyUpdated`.
 - `D3D11SharedHandle`: Direct3D 11 legacy shared resource `HANDLE` opened via `ID3D11Device.OpenSharedResource`.
 - `D3D11SharedNtHandle`: Direct3D 11 NT shared resource `HANDLE` opened via `ID3D11Device1.OpenSharedResource1`.
 - `IOSurface`: Apple `IOSurfaceRef` imported via `MTLDevice newTextureWithDescriptor:iosurface:plane:`.

@@ -107,7 +107,8 @@ public enum ExternalTextureKind : byte
 
     /// <summary>
     /// Browser external visual source (such as <c>HTMLVideoElement</c>, <c>VideoFrame</c>, or <c>HTMLCanvasElement</c>)
-    /// identified by an integer handle registered with the web host's external image table.
+    /// identified by an integer handle registered with the web host's external image table. Its current picture is
+    /// copied into the texture when it is imported or replaced and on <see cref="ExternalTexture.NotifyUpdated"/>.
     /// </summary>
     BrowserExternalImage = 5,
 }
@@ -300,7 +301,11 @@ public sealed class ExternalTexture : IDisposable
     }
 
     /// <summary>Marks an already-bound shared surface as having updated contents in GPU memory.</summary>
-    /// <remarks>The window draws every sprite of this texture again in its next frame (see <see cref="IRenderer.Render(Scene, Color, FrameDamage)"/>).</remarks>
+    /// <remarks>
+    /// The window draws every sprite of this texture again in its next frame (see <see cref="IRenderer.Render(Scene, Color, FrameDamage)"/>).
+    /// A <see cref="ExternalTextureKind.BrowserExternalImage"/> is copied into the texture rather than shared with it,
+    /// so its current picture (a playing video's frame, say) is copied again.
+    /// </remarks>
     public void NotifyUpdated()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -308,8 +313,12 @@ public sealed class ExternalTexture : IDisposable
             throw new InvalidOperationException("The external texture was reset with the renderer and must be replaced before reuse.");
 
         Version++;
-        if (_hasTexture)
-            _registry?.Updated(_textureId);
+        if (_hasTexture && _registry is { } registry)
+        {
+            if (Descriptor.Kind == ExternalTextureKind.BrowserExternalImage)
+                registry.Replace(_textureId, Descriptor);
+            registry.Updated(_textureId);
+        }
     }
 
     internal bool TryGetDrawable(out TextureId textureId, out int width, out int height)

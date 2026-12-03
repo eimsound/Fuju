@@ -212,6 +212,28 @@ public sealed class ExternalAndVideoTextureTests
         Assert.ThrowsExactly<ObjectDisposedException>(() => active.NotifyUpdated());
     }
 
+    [TestMethod]
+    public void BrowserExternalImageIsCopiedAgainOnNotifyUpdated()
+    {
+        // A browser source (a <video> element) is copied into its texture, not shared: an update copies it again.
+        var renderer = new MockVideoRenderer();
+        using var registry = new ExternalTextureRegistry(renderer);
+        var descriptor = new ExternalTextureDescriptor(ExternalTextureKind.BrowserExternalImage, 7, 64, 36);
+        ExternalTexture texture = registry.Create(in descriptor);
+        Assert.AreEqual(1, renderer.ExternalImports);
+
+        texture.NotifyUpdated();
+        texture.NotifyUpdated();
+        Assert.AreEqual(2, renderer.ExternalReplaces);
+        Assert.AreEqual(descriptor, renderer.LastReplaced);
+        Assert.AreEqual(1, renderer.ExternalImports);
+
+        // A shared surface (here the software kind) is written in place and is not copied.
+        ExternalTexture shared = registry.Create(new ExternalTextureDescriptor(ExternalTextureKind.SoftwarePixels, 8, 4, 4));
+        shared.NotifyUpdated();
+        Assert.AreEqual(2, renderer.ExternalReplaces);
+    }
+
     private sealed class MockVideoRenderer : IRenderer
     {
         private uint _nextId = 1;
@@ -226,6 +248,23 @@ public sealed class ExternalAndVideoTextureTests
         public TextureId CreateTexture(PixelSize size, TextureFormat format) => new(_nextId++);
         public void UpdateTexture(TextureId texture, int x, int y, int width, int height, ReadOnlySpan<byte> pixels) { }
         public void DestroyTexture(TextureId texture) => Destroyed.Add(texture);
+        public int ExternalImports { get; private set; }
+        public int ExternalReplaces { get; private set; }
+        public ExternalTextureDescriptor LastReplaced { get; private set; }
+        public bool SupportsExternalTexture(ExternalTextureKind kind) => true;
+
+        public TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)
+        {
+            ExternalImports++;
+            return new(_nextId++);
+        }
+
+        public void ReplaceExternalTexture(TextureId texture, in ExternalTextureDescriptor descriptor)
+        {
+            ExternalReplaces++;
+            LastReplaced = descriptor;
+        }
+
         public TextureId CreateVideoTexture(PixelSize size) => new(_nextId++);
         public void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry) => VideoUpdates++;
         public void Dispose() { }
