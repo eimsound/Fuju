@@ -34,9 +34,14 @@ What every package has in common is in `src/Fuju.Pack.targets`, which the root `
 every packable project:
 
 - **Metadata.** Authors, project and repository URLs (`github.com/eimsound/Fuju`), the copyright, the licence
-  expression `Apache-2.0`, and the commit the package was built from (`RepositoryCommit`).
+  expression `Apache-2.0`, the commit the package was built from (`RepositoryCommit`), and release notes that link
+  to the commits up to it. Each project gives its description, whose first sentence says what the package is for
+  and whether an application references it itself, and its tags.
 - **Root files.** `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES` and a `README.md` written while packing from
-  `src/Fuju.PackageReadme.md`, with the package's id and description filled in (target `FujuWritePackageReadme`).
+  `src/Fuju.PackageReadme.md`, with the package's id and description filled in and the snippet comments left out
+  (target `FujuWritePackageReadme`). It is the page nuget.org shows for every package: what Fuju is, its code and a
+  screenshot, how an application starts, and which package is which. Its links are absolute and its image is on
+  `raw.githubusercontent.com`, one of the hosts nuget.org shows images from.
 - **Build files.** Everything in a project's `build/` directory ships under `buildTransitive/`, so that executables
   which reference the package directly or through another project import it. NuGet imports the file named after the
   package, which imports the others.

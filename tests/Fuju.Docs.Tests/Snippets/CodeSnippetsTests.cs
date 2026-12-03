@@ -236,6 +236,8 @@ public sealed class CodeSnippetsTests
             File.WriteAllText(readmePath, JoinLines(
                 "<!-- snippet: tests/Fuju.Docs.Tests/Demo.cs -->",
                 "<!-- endsnippet -->") + "\n");
+            Directory.CreateDirectory(Path.Combine(tempRoot, "src"));
+            File.Copy(readmePath, Path.Combine(tempRoot, "src", "Fuju.PackageReadme.md"));
 
             List<string> checkProblems = SnippetSync.Run(tempRoot, write: false);
             Assert.IsTrue(checkProblems.Exists(static p => p.Contains("docs/guide/intro.md: differs from its sources", StringComparison.Ordinal)));

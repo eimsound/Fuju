@@ -4,7 +4,8 @@
     <RootNamespace>Fuju.Windows</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
-    <Description>Fuju on Windows: Win32 windowing and input, the Direct3D 11 renderer and DirectWrite. Its build files bind every native import directly under Native AOT and package an application as one executable with its icon, version resource and manifest (dotnet publish -p:FujuPackage=true).</Description>
+    <Description>Fuju on Windows, which Fuju.Sdk references when it builds for Windows: Win32 windowing and input, the Direct3D 11 renderer and DirectWrite. Its build files bind every native import directly under Native AOT and package an application as one executable with its icon, version resource and manifest (dotnet publish -p:FujuPackage=true).</Description>
+    <PackageTags>fuju;ui;gui;native-aot;gpu;desktop;windows;win32;direct3d;fluent</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

@@ -17,8 +17,8 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageType>MSBuildSdk</PackageType>
-    <Description>The MSBuild project SDK of Fuju applications (Project Sdk="Fuju.Sdk"): Microsoft.NET.Sdk (and Microsoft.NET.Sdk.WebAssembly for the browser) with Native AOT, trimming, invariant globalization and a windowed output type set, a reference to Fuju and to the one platform package the build targets (macOS, Windows, Linux, Android, iOS or the browser), and packaging with dotnet publish -p:FujuPackage=true.</Description>
-    <PackageTags>fuju;msbuild-sdk;native-aot</PackageTags>
+    <Description>The project SDK of every Fuju application (Project Sdk="Fuju.Sdk"), which the template sets up: Microsoft.NET.Sdk (and Microsoft.NET.Sdk.WebAssembly for the browser) with Native AOT, trimming, invariant globalization and a windowed output type set, references to Fuju, Fuju.Fluent, the one platform package the build targets (macOS, Windows, Linux, Android, iOS or the browser) and Fuju's native library, and packaging with dotnet publish -p:FujuPackage=true.</Description>
+    <PackageTags>fuju;msbuild-sdk;native-aot;ui;gui</PackageTags>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <IncludeSymbols>false</IncludeSymbols>

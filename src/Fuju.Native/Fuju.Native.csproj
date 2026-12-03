@@ -33,7 +33,7 @@
     <!-- One output directory per identifier. -->
     <ArtifactsPivots>$(Configuration.ToLowerInvariant())_$(FujuNativeRid)</ArtifactsPivots>
     <IsPackable Condition="'$(_FujuNativeTarget)' != '' and Exists('$(_FujuNativeOut)manifest.txt')">true</IsPackable>
-    <Description>Fuju's native library for $(FujuNativeRid), linked statically into Native AOT executables built for that runtime identifier: the C APIs of the native dependencies that Fuju's platform code binds (see native/README.md in the repository for the components and their sizes). Every application references the package of its runtime identifier (Fuju.Sdk adds it); a program keeps only the functions it calls.</Description>
+    <Description>Fuju's native library for $(FujuNativeRid), which Fuju.Sdk references for that runtime identifier: an application does not reference it itself. It is linked statically into Native AOT executables and holds the C APIs of the native dependencies that Fuju's platform code binds (see native/README.md in the repository for the components and their sizes); a program keeps only the functions it calls.</Description>
     <PackageTags>fuju;native</PackageTags>
 
     <!-- The package holds files only: no assembly, no dependencies, no symbols. -->

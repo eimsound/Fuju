@@ -5,7 +5,8 @@ using Fuju.Snippets;
 namespace Fuju.Docs.Tests.Snippets;
 
 /// <summary>
-/// Copies regions of source files into the Markdown pages under <c>docs/</c> and into <c>README.md</c>, and finds where a page and its sources
+/// Copies regions of source files into the Markdown pages under <c>docs/</c>, into <c>README.md</c> and into the packages' readme
+/// (<c>src/Fuju.PackageReadme.md</c>, whose snippet comments are left out when it is packed), and finds where a page and its sources
 /// disagree.
 /// </summary>
 /// <remarks>
@@ -75,7 +76,8 @@ internal static partial class SnippetSync
         var used = new HashSet<string>(StringComparer.Ordinal);
         var cache = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
 
-        foreach (string page in Directory.EnumerateFiles(Path.Combine(root, "docs"), "*.md", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Append(Path.Combine(root, "README.md")))
+        foreach (string page in Directory.EnumerateFiles(Path.Combine(root, "docs"), "*.md", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+            .Append(Path.Combine(root, "README.md")).Append(Path.Combine(root, "src", "Fuju.PackageReadme.md")))
         {
             string relativePage = Relative(root, page);
             string original = CodeSnippets.NormaliseLineEndings(File.ReadAllText(page));

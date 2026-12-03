@@ -12,6 +12,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
     <Description>Testing for Fuju applications: mount components and windows without opening a window, simulate input by intent or as raw events, find nodes, control time and asynchronous work, switch theme, scale, direction and size, and capture what was rendered as pixels, with a software renderer that works anywhere and comparison against reference images. Works with any test framework and under Native AOT.</Description>
+    <PackageTags>fuju;ui;testing;ui-testing;headless;native-aot</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

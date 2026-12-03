@@ -14,7 +14,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <FujuGenerators>false</FujuGenerators>
     <IsPackable>true</IsPackable>
-    <PackageTags>ui;gui;native-aot;icons;fluent;fluent-ui-system-icons</PackageTags>
+    <PackageTags>fuju;ui;gui;native-aot;icons;fluent;fluent-ui-system-icons</PackageTags>
     <Description>Microsoft's Fluent UI System Icons for Fuju: every icon of the official set (regular, filled, light and color, every size, with the locale and direction variants) as a vector path for UI.Icon, such as Icon(FluentIcons.Add20Regular) and Icon(FluentIcons.AddCircle20Color). Icons that mirror in right-to-left layout are marked so, from the set's metadata. A Native AOT application carries only the icons it uses. The icons are Copyright (c) 2020 Microsoft Corporation, under the MIT License (see THIRD-PARTY-NOTICES in the package).</Description>
   </PropertyGroup>
 

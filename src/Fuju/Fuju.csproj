@@ -4,7 +4,8 @@
     <RootNamespace>Fuju</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
-    <Description>The platform-independent core of Fuju, a GPU-rendered UI framework for Native AOT: state tracking, nodes and components, layout, input, styling and themes, animation, the scene, and the platform, renderer and text contracts. Carries the source generators and analyzers. An application also needs the package of its platform, such as Fuju.Apple or Fuju.Windows; Fuju.Sdk chooses it.</Description>
+    <Description>Fuju is a UI framework for C# that draws every window itself on the GPU, in the look of Fluent Design 2, and publishes each application as one Native AOT executable, on macOS, Windows and Linux (iOS, Android and the browser too). This package is its core: state tracking, components, layout, input, styling and themes, animation, and the source generators and analyzers. Start with the template (dotnet new install Fuju.Templates, then dotnet new fuju); its project SDK, Fuju.Sdk, references this package and the one of the system the build targets.</Description>
+    <FujuPackageReadmeSummary>The core of Fuju: state tracking, components, layout, input, styling and themes, animation, and the source generators and analyzers. An application does not reference it itself: its project SDK, Fuju.Sdk, references this package and the one of the system the build targets.</FujuPackageReadmeSummary>
   </PropertyGroup>
 
   <!--

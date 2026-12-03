@@ -11,8 +11,8 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageType>Template</PackageType>
-    <Description>The dotnet new templates of Fuju applications (fuju, fuju-mobile, fuju-web): an application with a first component and a test project that uses Fuju.Testing.</Description>
-    <PackageTags>fuju;template;dotnet-new</PackageTags>
+    <Description>Where a Fuju application starts: dotnet new install Fuju.Templates, then dotnet new fuju. The templates fuju (desktop), fuju-mobile (desktop, Android and iOS) and fuju-web (the browser) each make an application with a first component and a test project that uses Fuju.Testing.</Description>
+    <PackageTags>fuju;template;dotnet-new;ui;gui;native-aot;gpu;desktop;cross-platform;fluent</PackageTags>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <IncludeSymbols>false</IncludeSymbols>

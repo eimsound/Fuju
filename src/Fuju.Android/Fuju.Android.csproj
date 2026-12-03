@@ -6,7 +6,8 @@
     <RootNamespace>Fuju.Android</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
-    <Description>Fuju on Android: Activity and SurfaceView hosting, the wgpu renderer (Vulkan or GLES), HarfRust typography on Android system fonts, Android ImageDecoder, touch and IME input, safe-area and keyboard insets, clipboard, accessibility and system appearance.</Description>
+    <Description>Fuju on Android, which Fuju.Sdk references when it builds for Android: Activity and SurfaceView hosting, the wgpu renderer (Vulkan or GLES), HarfRust typography on Android system fonts, Android ImageDecoder, touch and IME input, safe-area and keyboard insets, clipboard, accessibility and system appearance.</Description>
+    <PackageTags>fuju;ui;gui;native-aot;gpu;mobile;android;vulkan</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
