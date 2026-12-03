@@ -335,13 +335,13 @@ public sealed class PackagingTests
         Evaluation app = MSBuild.Evaluate(WriteScratchProject("AndroidIconApp", body.Replace("{0}", "Assets/icon.png", StringComparison.Ordinal)),
             new Dictionary<string, string> { ["RuntimeIdentifier"] = "android-arm64" }, [], ["AndroidResource", "AndroidManifestOverlay"]);
         CollectionAssert.Contains(app.Items("AndroidResource", "Link"), "Assets/icon.png|Resources/mipmap-xxxhdpi/fuju_icon.png");
-        string overlay = app.Items("AndroidManifestOverlay").Single();
-        StringAssert.Contains(File.ReadAllText(overlay), "android:icon=\"@mipmap/fuju_icon\"");
+        // Beside the overlay every application has (the queries for the document pickers).
+        Assert.ContainsSingle(app.Items("AndroidManifestOverlay").Where(o => File.ReadAllText(o).Contains("android:icon=\"@mipmap/fuju_icon\"", StringComparison.Ordinal)));
 
         // An icon in a format Android does not take is left to the project.
         Evaluation other = MSBuild.Evaluate(WriteScratchProject("AndroidIcoApp", body.Replace("{0}", "Assets/icon.ico", StringComparison.Ordinal)),
             new Dictionary<string, string> { ["RuntimeIdentifier"] = "android-arm64" }, [], ["AndroidManifestOverlay"]);
-        Assert.IsEmpty(other.Items("AndroidManifestOverlay"));
+        Assert.IsFalse(other.Items("AndroidManifestOverlay").Any(o => File.ReadAllText(o).Contains("android:icon", StringComparison.Ordinal)));
     }
 
     [TestMethod]
