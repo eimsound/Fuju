@@ -51,7 +51,11 @@ Rules:
   (`MacWindow.Delay.cs`), Windows with `SetTimer` (`Win32Window.Delay.cs`; delays of 50 ms or less are waited frame
   by frame, because window timers tick every 15.6 ms) and Linux with a one-shot timerfd on its event loop
   (`LinuxWindow.cs`); a platform that does not implement it gets the default, which waits frame by frame (see "The
-  platform contract" in [`platforms.md`](platforms.md)).
+  platform contract" in [`platforms.md`](platforms.md)). A wait counts from now on the clock of frame timestamps
+  (`WindowHost.FrameClockNow`): the platform's `FrameClockNow` where it gives one, else the last frame's timestamp and
+  the time a stopwatch measured since, and within a frame never earlier than that frame's timestamp, so that a wait
+  asked for again as a frame starts after a long stillness counts from this frame. Test:
+  `AWaitAskedForAgainAsAFrameStartsCountsFromThatFrameWhereThePlatformHasNoClock`.
 - **A popup is a window of its own** with its own `WindowHost` and its own frames; it takes the theme in effect at
   its `PopupNode` in the owner's tree (`OpenedPopup.ResolveTheme`), the owner's reduced-motion setting, and the owner
   window's semantic tree.
