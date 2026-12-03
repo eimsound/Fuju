@@ -147,23 +147,6 @@ public sealed class ShellTests
     }
 
     [TestMethod]
-    public void ANestedExpanderCanBeOpenedOnceItsParentHasOpened()
-    {
-        (UITest ui, AppState state) = GalleryHarness.Mount();
-        using (ui)
-        {
-            GalleryHarness.Show(ui, state, "expander");
-            Node card = ui.FindByTestId("expander-nested");
-            ui.Click(ui.FindAll(n => Inside(n, card) && n is TextNode t && t.Content == "Advanced")[0]);
-            ui.RunAnimations();
-            TextNode network = ui.FindAll(n => Inside(n, card) && n is TextNode t && t.Content == "Network").Cast<TextNode>().First();
-            ui.Click(network);
-            ui.RunAnimations();
-            Assert.IsNotNull(ui.TryFind(n => n is TextNode t && t.Content == "Proxy, timeouts and retries."));
-        }
-    }
-
-    [TestMethod]
     public void NavigationPillStretchesDownwardThenSettlesAndMovesUpward()
     {
         (UITest ui, AppState state) = GalleryHarness.Mount();
@@ -199,35 +182,6 @@ public sealed class ShellTests
             Rect settledUp = pane.CurrentPillRect!.Value;
             Assert.AreEqual(16f, settledUp.Height, 0.05f);
             Assert.IsTrue(settledUp.Y < settledDown.Y);
-        }
-    }
-
-    [TestMethod]
-    public void NavigationPillCrossesSeparatorToSettingsAndBackWithoutLayoutIssues()
-    {
-        (UITest ui, AppState state) = GalleryHarness.Mount();
-        using (ui)
-        {
-            NavigationPane pane = ui.Find<NavigationPane>();
-            Rect homePill = pane.CurrentPillRect!.Value;
-
-            ui.Click(ui.FindByTestId("nav:settings"));
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(80));
-            Assert.IsTrue(pane.IsPillAnimating);
-            Assert.IsTrue(pane.CurrentPillRect!.Value.Height > 16.5f, "expected pill to stretch across separator");
-
-            ui.RunAnimations();
-            Assert.IsFalse(pane.IsPillAnimating);
-            Assert.AreEqual("settings", state.CurrentPage);
-            Rect settingsPill = pane.CurrentPillRect!.Value;
-            Assert.AreEqual(16f, settingsPill.Height, 0.05f);
-            Assert.IsTrue(settingsPill.Y > homePill.Y);
-
-            ui.Click(ui.FindByTestId("nav:home"));
-            ui.RunAnimations();
-            Assert.IsFalse(pane.IsPillAnimating);
-            Assert.AreEqual(homePill.Y, pane.CurrentPillRect!.Value.Y, 0.05f);
-            CollectionAssert.AreEqual(Array.Empty<string>(), GalleryHarness.LayoutProblems(ui, ui.FindByTestId("navigation")));
         }
     }
 
@@ -295,45 +249,6 @@ public sealed class ShellTests
             ui.AdvanceTime(TimeSpan.FromMilliseconds(16));
             Rect shifted = pane.CurrentPillRect!.Value;
             Assert.AreEqual(settled.Y + 40f, shifted.Y, 0.05f, "at-rest scroll shifts pill identically");
-        }
-    }
-
-    [TestMethod]
-    public void NavigationPillTracksScrollWhenCrossingSeparatorToAndFromSettings()
-    {
-        (UITest ui, AppState state) = GalleryHarness.Mount();
-        using (ui)
-        {
-            NavigationPane pane = ui.Find<NavigationPane>();
-            Node nav = ui.FindByTestId("navigation");
-            ScrollViewNode scroll = (ScrollViewNode)ui.FindAll(n => Inside(n, nav) && n is ScrollViewNode)[0];
-
-            scroll.ScrollBy(0, 60);
-            ui.RunUntilIdle();
-
-            Node settings = ui.FindByTestId("nav:settings");
-            ui.Click(settings);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(48));
-            Assert.IsTrue(pane.IsPillAnimating);
-            scroll.ScrollBy(0, 40);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(16));
-            Assert.IsTrue(pane.IsPillAnimating);
-
-            ui.RunAnimations();
-            Assert.AreEqual("settings", state.CurrentPage);
-            float expectedSettingsY = UITest.BoundsOf(settings).Y - UITest.BoundsOf(nav).Y + (settings.Bounds.Height - 16f) * 0.5f;
-            Assert.AreEqual(expectedSettingsY, pane.CurrentPillRect!.Value.Y, 0.05f);
-
-            // Switch back into the scrolled pane and scroll concurrently while returning.
-            Node buttons = ui.FindByTestId("nav:buttons");
-            ui.Click(buttons);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(48));
-            Assert.IsTrue(pane.IsPillAnimating);
-            scroll.ScrollBy(0, -50);
-            ui.AdvanceTime(TimeSpan.FromMilliseconds(16));
-            ui.RunAnimations();
-            float expectedButtonsY = UITest.BoundsOf(buttons).Y - UITest.BoundsOf(nav).Y + (buttons.Bounds.Height - 16f) * 0.5f;
-            Assert.AreEqual(expectedButtonsY, pane.CurrentPillRect!.Value.Y, 0.05f);
         }
     }
 

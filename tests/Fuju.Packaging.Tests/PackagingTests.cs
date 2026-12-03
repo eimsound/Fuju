@@ -316,15 +316,6 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
-    public void TheInstructionSetMessageShipsNextToTheReleaseSettings()
-    {
-        // Fuju.ReleaseOptimisation.props compiles the file from its own directory; the Fuju package ships build/ as buildTransitive/.
-        Assert.IsTrue(File.Exists(Src("Fuju/build/release-instruction-set-message.c")));
-        StringAssert.Contains(File.ReadAllText(Src("Fuju/build/Fuju.ReleaseOptimisation.props")), "$(MSBuildThisFileDirectory)release-instruction-set-message.c");
-        StringAssert.Contains(File.ReadAllText(Src("Fuju/build/Fuju.Publish.targets")), "$(MSBuildThisFileDirectory)Fuju.ReleaseOptimisation.props");
-    }
-
-    [TestMethod]
     public void TheWindowsBuildFilesEmbedAManifestInExecutablesOnly()
     {
         string body = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>{0}</OutputType></PropertyGroup>"

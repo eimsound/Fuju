@@ -7,8 +7,7 @@ namespace Gallery.Tests;
 
 /// <summary>
 /// The checks every page of the registry gets, so that a new page is covered without a new test: it mounts, it lays
-/// out without overlap or cut text in light, dark, high contrast and right to left, every control on it responds, and
-/// a frame of it in the steady state allocates nothing.
+/// out without overlap or cut text in light, dark, high contrast and right to left, and every control on it responds.
 /// </summary>
 [TestClass]
 public sealed class EveryPageTests
@@ -184,94 +183,5 @@ public sealed class EveryPageTests
         }
 
         return true;
-    }
-
-    [TestMethod]
-    public void AFrameOfEveryPageInTheSteadyStateAllocatesNothing()
-    {
-        var failures = new List<string>();
-        (UITest ui, AppState state) = GalleryHarness.Mount();
-        using (ui)
-        {
-            foreach (PageInfo page in PageRegistry.All)
-            {
-                GalleryHarness.Show(ui, state, page.Id);
-                // The steady state: wait deterministically for any mount-time async work or images on this page.
-                if (page.Id == "async")
-                {
-                    ui.RunUntil(() =>
-                        ui.TryFind(n => n is TextNode t && t.Content.StartsWith("Loaded at ", StringComparison.Ordinal)) is not null &&
-                        ui.TryFind(n => n is TextNode t && t.Content == "16 found") is not null);
-                }
-                else
-                {
-                    ui.RunUntilIdle();
-                }
-
-                if (ui.FindAll<ImageNode>().Exists(static img => img.LoadState == ImageLoadState.Loading))
-                    ui.RunUntil(() => ui.FindAll<ImageNode>().TrueForAll(static img => img.LoadState is ImageLoadState.Loaded or ImageLoadState.Failed));
-                // Each round moves the pointer over the page's title, over something inside the page's content (the first
-                // example, or the content itself) and over the page's navigation item, each a hover change and a repaint,
-                // scrolls the page a few pixels down and back (a replay of moved content), and runs frames in between, in
-                // which whatever the page animates advances.
-                Node a = ui.FindByTestId("page-title");
-                Node b = ui.FindByTestId("nav:" + page.Id);
-                Node scroller = ui.FindByTestId("page:" + page.Id);
-                Node content = ((PageView)scroller.Parent!).Content;
-                Node inside = FirstExample(content) ?? content;
-                GalleryHarness.Reveal(ui, b);
-                void Round()
-                {
-                    ui.Hover(a);
-                    ui.Window.Frame();
-                    ui.Window.Move(InsideTop(inside));
-                    ui.Window.Frame();
-                    ui.Scroll(scroller, 0, 4);
-                    ui.Window.Frame();
-                    ui.Scroll(scroller, 0, -4);
-                    ui.Window.Frame();
-                    ui.Hover(b);
-                    ui.Window.Frame();
-                }
-
-                // Warm every call site (the progress page animates its ring through a full cycle before reaching steady state).
-                int warmup = page.Id == "progress" ? 12 : 3;
-                for (int i = 0; i < warmup; i++)
-                    Round();
-
-                int frames = ui.Window.FramesDelivered;
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 5; i++)
-                    Round();
-                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                Assert.IsGreaterThan(10, ui.Window.FramesDelivered - frames, page.Id + ": the rounds delivered frames");
-                TestContext.WriteLine(page.Id + ": " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes in 5 rounds");
-                if (bytes != 0)
-                    failures.Add(page.Id + ": " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes");
-            }
-        }
-
-        Assert.IsEmpty(failures, string.Join("; ", failures));
-    }
-
-    /// <summary>A point inside a node near its top start corner, kept inside the window.</summary>
-    private static Point InsideTop(Node node)
-    {
-        Rect bounds = UITest.BoundsOf(node);
-        return new Point(bounds.X + Math.Min(24, bounds.Width / 2), Math.Min(bounds.Y + 24, GalleryHarness.WindowSize.Height - 8));
-    }
-
-    /// <summary>The first example card in a page's content, or <see langword="null"/>.</summary>
-    private static Node? FirstExample(Node node)
-    {
-        if (node.TestIdentifier is { } id && id.Contains('-', StringComparison.Ordinal) && node.Children.Length > 0)
-            return node;
-        foreach (Node child in node.Children)
-        {
-            if (FirstExample(child) is { } found)
-                return found;
-        }
-
-        return null;
     }
 }

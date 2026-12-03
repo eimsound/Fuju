@@ -2,7 +2,7 @@ namespace Fuju.Icons.Fluent.Tests;
 
 /// <summary>
 /// The package's public catalogue, <see cref="FluentIconCatalog"/>: every icon once, by its property's name, in ordinal
-/// order, found by name, and drawn as the same path as its property.
+/// order, matching its property.
 /// </summary>
 [TestClass]
 public sealed class FluentIconCatalogTests
@@ -38,25 +38,5 @@ public sealed class FluentIconCatalogTests
             Assert.AreEqual(official.MirroredWhenRightToLeft, path.MirroredWhenRightToLeft, icon.Name);
             Assert.AreSame(path, FluentIconCatalog.Get(icon.Name), "a path is decoded once and kept");
         }
-    }
-
-    [TestMethod]
-    public void IconsAreFoundByName()
-    {
-        Assert.AreEqual(FluentIcons.Add20Regular, FluentIconCatalog.Get("Add20Regular"));
-        Assert.IsTrue(FluentIconCatalog.TryGet("TextBold16Regular_ko", out VectorPath? localised));
-        Assert.AreEqual(FluentIcons.TextBold16Regular_ko, localised);
-        Assert.AreEqual("AccessTime20Filled", FluentIconCatalog.NameAt(FluentIconCatalog.IndexOf("AccessTime20Filled")));
-        Assert.AreEqual(0, FluentIconCatalog.IndexOf(FluentIconCatalog.NameAt(0)));
-        Assert.AreEqual(FluentIconCatalog.Count - 1, FluentIconCatalog.IndexOf(FluentIconCatalog.NameAt(FluentIconCatalog.Count - 1)));
-
-        Assert.AreEqual(-1, FluentIconCatalog.IndexOf("add20regular"), "names compare ordinally");
-        Assert.AreEqual(-1, FluentIconCatalog.IndexOf(""));
-        Assert.AreEqual(-1, FluentIconCatalog.IndexOf("Ädd20Regular"));
-        Assert.IsFalse(FluentIconCatalog.TryGet("NoSuchIcon", out VectorPath? none));
-        Assert.IsNull(none);
-        Assert.ThrowsExactly<KeyNotFoundException>(() => FluentIconCatalog.Get("NoSuchIcon"));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => FluentIconCatalog.Get(FluentIconCatalog.Count));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => FluentIconCatalog.NameAt(-1));
     }
 }

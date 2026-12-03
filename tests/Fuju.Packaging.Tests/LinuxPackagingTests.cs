@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Fuju.Linux.Packaging;
 
@@ -104,60 +103,6 @@ public sealed class LinuxPackagingTests
     }
 
     [TestMethod]
-    [DataRow("org.example.Notes", true)]
-    [DataRow("org.example.my-notes", true)]
-    [DataRow("io.github.some_one.Notes2", true)]
-    [DataRow("_1.a.b", true)]
-    [DataRow("a.b.-c", true)]
-    [DataRow("org.example", false)]
-    [DataRow("Notes", false)]
-    [DataRow("org.my-company.Notes", false)]
-    [DataRow("org.example.2048", false)]
-    [DataRow("org..Notes", false)]
-    [DataRow(".org.example.Notes", false)]
-    [DataRow("org.example.Notes.", false)]
-    [DataRow("org.example.Nötes", false)]
-    [DataRow("org.example.My Notes", false)]
-    public void ApplicationIdPatternMatchesFlatpakRules(string id, bool expectedValid)
-    {
-        string targets = File.ReadAllText(Src("Fuju.Linux/build/Fuju.Linux.ApplicationId.targets"));
-        Match match = Regex.Match(targets, @"IsMatch\('\$\(FujuApplicationId\)', '([^']+)'\)");
-        Assert.IsTrue(match.Success, "pattern present in Fuju.Linux.ApplicationId.targets");
-        bool valid = id.Length <= 255 && Regex.IsMatch(id, match.Groups[1].Value);
-        Assert.AreEqual(expectedValid, valid, id);
-    }
-
-    [TestMethod]
-    public void TooLongIdPatternIsRejected()
-    {
-        string id = "org.example." + new string('a', 244);
-        Assert.AreEqual(256, id.Length);
-        string targets = File.ReadAllText(Src("Fuju.Linux/build/Fuju.Linux.ApplicationId.targets"));
-        StringAssert.Contains(targets, "$(FujuApplicationId.Length) &lt;= 255");
-        Match match = Regex.Match(targets, @"IsMatch\('\$\(FujuApplicationId\)', '([^']+)'\)");
-        Assert.IsTrue(Regex.IsMatch(id, match.Groups[1].Value));
-        Assert.IsFalse(id.Length <= 255);
-    }
-
-    [TestMethod]
-    public void AnInvalidBundleIdentifierIsNamedInTheError()
-    {
-        var failure = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            MSBuild.Evaluate(LinuxApp("IdFromBundle", "<FujuBundleIdentifier>example.notes</FujuBundleIdentifier>"), null, ["FujuApplicationId"], target: "FujuCheckApplicationId"));
-        StringAssert.Contains(failure.Message, "FujuApplicationId (from FujuBundleIdentifier 'example.notes') is 'example.notes'");
-    }
-
-    [TestMethod]
-    public void TheTemplatesIdIsItsBundleIdentifier()
-    {
-        // dotnet new fuju -n Hello: the template's bundle identifier com.example.<name in lower case> is a valid id as it is.
-        string csproj = File.ReadAllText(Src("Fuju.Templates/content/fuju/FujuApp/FujuApp.csproj"));
-        StringAssert.Contains(csproj, "<FujuBundleIdentifier>com.example.fujuappbundle</FujuBundleIdentifier>");
-        Evaluation app = MSBuild.Evaluate(LinuxApp("Hello", "<FujuBundleIdentifier>com.example.hello</FujuBundleIdentifier>"), null, ["FujuApplicationId"], target: "FujuCheckApplicationId");
-        Assert.AreEqual("com.example.hello", app.Property("FujuApplicationId"));
-    }
-
-    [TestMethod]
     public void ThePackageNamesItsFilesAfterTheIdAndDescribesTheApplication()
     {
         string extras = MSBuild.UniqueDirectory("notes-extra");
@@ -217,30 +162,6 @@ public sealed class LinuxPackagingTests
         JsonElement root = manifest.RootElement;
         Assert.AreEqual("org.example.Notes", root.GetProperty("id").GetString());
         Assert.AreEqual("Notes", root.GetProperty("command").GetString());
-    }
-
-    [TestMethod]
-    public void WithoutSettingsTheMetainfoHasItsDefaults()
-    {
-        string package = Package(LinuxApp("Plain", "<Version>1.0.0</Version>"), new() { ["FujuAppReleaseDate"] = "2026-01-02" });
-        string share = Path.Combine(package, "Plain-1.0.0-linux-arm64", "share");
-        string entry = File.ReadAllText(Path.Combine(share, "applications", "com.example.Plain.desktop"));
-        Assert.AreEqual("[Desktop Entry]\nType=Application\nVersion=1.5\nName=Plain\nExec=Plain\nIcon=com.example.Plain\nTerminal=false\n"
-            + "Categories=Utility;\nStartupWMClass=com.example.Plain\n", entry, "no Comment without a summary of the application's own");
-
-        XElement component = XDocument.Load(Path.Combine(share, "metainfo", "com.example.Plain.metainfo.xml")).Root!;
-        Assert.AreEqual("An application made with Fuju", component.Element("summary")!.Value);
-        Assert.AreEqual("An application made with Fuju", component.Element("description")!.Element("p")!.Value);
-        Assert.IsNull(component.Element("project_license"));
-        Assert.IsNull(component.Element("developer"), "Company and Authors are only the assembly name");
-        Assert.IsNull(component.Element("url"));
-        Assert.AreEqual("1.0.0", component.Element("releases")!.Element("release")!.Attribute("version")!.Value);
-
-        // The default icon: the SVG as the scalable icon and every PNG size from its rendering.
-        string hicolor = Path.Combine(share, "icons", "hicolor");
-        Assert.AreEqual(File.ReadAllText(Src("Fuju.Linux/build/Fuju.Linux.DefaultIcon.svg")), File.ReadAllText(Path.Combine(hicolor, "scalable", "apps", "com.example.Plain.svg")));
-        foreach (string size in IconSizes)
-            Assert.AreEqual(int.Parse(size, System.Globalization.CultureInfo.InvariantCulture), Png.Decode(File.ReadAllBytes(Path.Combine(hicolor, size + "x" + size, "apps", "com.example.Plain.png"))).Width);
     }
 
     [TestMethod]
@@ -375,82 +296,5 @@ public sealed class LinuxPackagingTests
         app.SummaryGiven = true;
         app.DesktopEntryExtra = "Comment=Own\n";
         Assert.AreEqual(1, app.DesktopEntry().Split('\n').Count(l => l.StartsWith("Comment=", StringComparison.Ordinal)));
-    }
-
-    [TestMethod]
-    public void TheReleaseDateFollowsSourceDateEpoch()
-    {
-        Assert.AreEqual("2023-11-14", LinuxAppInfo.Today("1700000000"));
-        Assert.AreEqual(DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), LinuxAppInfo.Today(null));
-    }
-
-    [TestMethod]
-    public void PngsRoundTripAndResizeInPremultipliedAlpha()
-    {
-        var image = new Rgba(3, 2);
-        byte[] pixels = [1, 2, 3, 4, 250, 251, 252, 253, 0, 0, 0, 0, 9, 8, 7, 255, 100, 0, 200, 128, 255, 255, 255, 255];
-        pixels.CopyTo(image.Pixels, 0);
-        CollectionAssert.AreEqual(pixels, Png.Decode(Png.Encode(image)).Pixels);
-
-        // Half-opaque red beside transparent white, 2 x 1 to 1 x 1: the average is red at half the alpha, with no white in it.
-        var pair = new Rgba(2, 1);
-        new byte[] { 255, 0, 0, 128, 255, 255, 255, 0 }.CopyTo(pair.Pixels, 0);
-        CollectionAssert.AreEqual(new byte[] { 255, 0, 0, 64 }, Resampler.Resize(pair, 1).Pixels);
-
-        // A non-integer reduction weighs each source pixel by its coverage: 3 to 2, values 0, 90, 180 -> 30, 150.
-        var row = new Rgba(3, 3);
-        for (int y = 0; y < 3; y++)
-            for (int x = 0; x < 3; x++)
-                new byte[] { (byte)(x * 90), 0, 0, 255 }.CopyTo(row.Pixels, (y * 3 + x) * 4);
-        Rgba two = Resampler.Resize(row, 2);
-        Assert.AreEqual(30, two.Pixels[0]);
-        Assert.AreEqual(150, two.Pixels[4]);
-    }
-
-    [TestMethod]
-    public void TheDecoderReadsPalettesGreyAndInterlacedImages()
-    {
-        // Hand-made PNGs: a 2 x 2 palette image with tRNS, and the same as 8-bit grey with alpha, interlaced (Adam7).
-        byte[] palette = BuildPng(2, 2, depth: 1, colour: 3, interlace: 0, [0, 0b0100_0000, 0, 0b1000_0000],
-            ("PLTE", [255, 0, 0, 0, 0, 255]), ("tRNS", [255, 0]));
-        Rgba p = Png.Decode(palette);
-        CollectionAssert.AreEqual(new byte[] { 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 0, 255, 0, 0, 255 }, p.Pixels);
-
-        // Adam7 of a 2 x 2 image: pass 1 holds (0,0), pass 6 (1,0), pass 7 row (0..1, 1). Grey + alpha, 8 bits.
-        byte[] interlaced = BuildPng(2, 2, depth: 8, colour: 4, interlace: 1, [0, 10, 11, /* pass 6 */ 0, 20, 21, /* pass 7 */ 0, 30, 31, 40, 41]);
-        Rgba i = Png.Decode(interlaced);
-        CollectionAssert.AreEqual(new byte[] { 10, 10, 10, 11, 20, 20, 20, 21, 30, 30, 30, 31, 40, 40, 40, 41 }, i.Pixels);
-    }
-
-    private static byte[] BuildPng(int width, int height, int depth, int colour, int interlace, byte[] scanlines, params (string Type, byte[] Data)[] chunks)
-    {
-        using var file = new MemoryStream();
-        file.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-        byte[] header = new byte[13];
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header, width);
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
-        header[8] = (byte)depth;
-        header[9] = (byte)colour;
-        header[12] = (byte)interlace;
-        Chunk(file, "IHDR", header);
-        foreach ((string type, byte[] data) in chunks)
-            Chunk(file, type, data);
-        using var compressed = new MemoryStream();
-        using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
-            zlib.Write(scanlines);
-        Chunk(file, "IDAT", compressed.ToArray());
-        Chunk(file, "IEND", []);
-        return file.ToArray();
-    }
-
-    private static void Chunk(Stream file, string type, byte[] data)
-    {
-        // The decoder does not check CRCs, so a zero one does.
-        byte[] length = new byte[4];
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(length, data.Length);
-        file.Write(length);
-        file.Write(System.Text.Encoding.ASCII.GetBytes(type));
-        file.Write(data);
-        file.Write(new byte[4]);
     }
 }

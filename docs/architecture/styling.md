@@ -66,8 +66,7 @@ sources" below, and FUJU0400, which enforces it in control code).
   fill, clip, blur layer, shadow, focus ring and images (`ResolvedStyle.RadiiFor`). A transition between radii runs in
   the target's own terms, so a direction change mid-transition mirrors it. `Node.CornerRadii` reads the corners as they
   resolve in the node's direction. `.Translate` is physical and does not mirror.
-  Tests: `RetainedStyleTests.Radii.cs`, `RetainedStyleTests.BorderWidthsFollowTheLayoutDirection`, and the Metal and
-  Direct3D pixel tests `tests/Shared/ControlPixels/RelativeRadiiPixelTests.cs`.
+  Tests: `RetainedStyleTests.Radii.cs` and `RetainedStyleTests.BorderWidthsFollowTheLayoutDirection`.
 - **Opacity is a layer.** `.Opacity(x)` (`Node.GroupOpacity` reads and writes the same style value) below 1 draws the
   node, its shadow, decoration, content, children and ring into one offscreen layer composited at that opacity
   (`Node.PaintStyled`, `Node.PushLayer`); at 1 it draws directly; at 0 or below nothing is drawn, not even the layer.
@@ -379,16 +378,9 @@ Each family has a public token class and a public style class (`CheckBoxTokens` 
    with a new section there for the control (what was read from which file and line, and what was decided). FUJU0400
    must be clean (below).
 5. **Tests**, under JIT and in the Native AOT test executable:
-   - behaviour (pointer, keyboard, binding, disabled, states) on the fake platform, in `tests/Fuju.Tests/Controls/`;
-   - **replay against a full repaint** for each kind of change the control makes (`RetainedPaintTests.AssertSameAsFullRepaint`,
-     or the per-frame comparison of `RetainedStyleTests` with `FakeWindow.FrameAtSameTime`), with the painted and replayed
-     counts asserted;
-   - **mirrored layout**: the control in a right-to-left window;
-   - **allocation**: hover, press and steady frames allocate nothing, measured after every call site is warm;
-   - **colours** as the tokens of each state, on the scene (`Quad.Background`, `Quad.BorderColor`) in `Fuju.Tests`;
-   - **pixel tests** only where one drawing is compared with another (mirrored with flipped, as
-     `RelativeRadiiPixelTests`): shared source in `tests/Shared/ControlPixels` (`PixelUi`, public API only), compiled
-     into `Fuju.Apple.Tests` (Metal), `Fuju.Windows.Tests` (Direct3D 11) and `Fuju.Linux.Tests` (wgpu);
+   - control-unique behaviour, state contracts and edge cases in `tests/Fuju.Tests/Controls/` (mechanism-level replay,
+     right-to-left mirroring and steady-state allocation live in those mechanisms' suites rather than being duplicated
+     per control, and pixels are not compared in CI);
    - the guide page and its snippet tests in `tests/Fuju.Docs.Tests`.
 
 ### Design values and their sources

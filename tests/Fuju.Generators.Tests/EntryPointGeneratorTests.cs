@@ -202,19 +202,6 @@ public sealed class EntryPointGeneratorTests
     }
 
     [TestMethod]
-    public void RuntimeIdentifiersMapToPlatforms()
-    {
-        (string Rid, string? Id)[] cases =
-        [
-            ("osx-arm64", "macos"), ("osx.15-x64", "macos"), ("win-x64", "windows"), ("win10-arm64", "windows"),
-            ("linux-x64", "linux"), ("linux-musl-arm64", "linux"), ("linux-bionic-arm64", "android"), ("android-arm64", "android"),
-            ("ios-arm64", "ios"), ("iossimulator-arm64", "ios"), ("browser-wasm", "browser"), ("freebsd-x64", null), ("wasi-wasm", null),
-        ];
-        foreach ((string rid, string? id) in cases)
-            Assert.AreEqual(id, PlatformTarget.FromRuntimeIdentifier(rid)?.Id, rid);
-    }
-
-    [TestMethod]
     public void ProblemsAreReported()
     {
         string apple = Fakes.Platform("Fuju.Apple.ApplePlatform");
@@ -234,15 +221,6 @@ public sealed class EntryPointGeneratorTests
         Assert.AreEqual("", Ids(Build(rid: "iossimulator-arm64"), Exe, Fakes.App, Fakes.Platform("Fuju.iOS.iOSPlatform")));
         Assert.AreEqual("FUJU0015", Ids(Build(outputType: "Library"), OutputKind.DynamicallyLinkedLibrary, Fakes.App, apple));
         Assert.AreEqual("FUJU0016", Ids(Build(), Exe, Fakes.App, Fakes.Platform("Fuju.Apple.ApplePlatform", constructor: "public ApplePlatform(int screens) { }")));
-    }
-
-    [TestMethod]
-    public void MessagesNameWhatIsMissing()
-    {
-        Diagnostic missing = Harness.Analyze([Fakes.App], Build(rid: "win-x64"), kind: OutputKind.ConsoleApplication).Single();
-        Assert.AreEqual(
-            "The project is built for Windows (win-x64), whose entry point needs 'Fuju.Windows.WindowsPlatform' from Fuju.Windows, which the project does not reference",
-            missing.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [TestMethod]

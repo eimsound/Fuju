@@ -2,7 +2,7 @@
 
   <!--
     FluentIconCatalog and representative Fuju.Icons.Fluent icons across styles, sizes, view boxes, RTL mirroring,
-    colour gradients and locales: catalogue ordinal lookup, decoding, bounds in view box, and rasterisation.
+    colour gradients and locales: catalogue ordinal lookup and decoding on view box.
   -->
 
   <PropertyGroup>
@@ -14,9 +14,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Fuju.Icons.Fluent/Fuju.Icons.Fluent.csproj" />
-    <!-- The software renderer, which draws colour icons as the GPU renderers do. -->
-    <ProjectReference Include="../../src/Fuju.Testing/Fuju.Testing.csproj" />
-    <Compile Include="../Shared/PathCoverage/ExactCoverage.cs" Link="PathCoverage/ExactCoverage.cs" />
   </ItemGroup>
 
 </Project>

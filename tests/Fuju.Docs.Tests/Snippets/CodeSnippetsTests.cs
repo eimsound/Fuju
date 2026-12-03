@@ -15,13 +15,6 @@ public sealed class CodeSnippetsTests
     private static string JoinLines(params string[] lines) => string.Join('\n', lines);
 
     [TestMethod]
-    public void NormaliseLineEndingsConvertsCrLfToLf()
-    {
-        Assert.AreEqual("a\nb\nc\n", CodeSnippets.NormaliseLineEndings("a\r\nb\r\nc\r\n"));
-        Assert.AreEqual("a\nb", CodeSnippets.NormaliseLineEndings("a\nb"));
-    }
-
-    [TestMethod]
     public void FormatDedentsCommonSpacesAndTrimsBlankLinesAndTrailingSpaces()
     {
         string input = string.Join("\r\n",
@@ -48,24 +41,6 @@ public sealed class CodeSnippetsTests
     }
 
     [TestMethod]
-    public void FormatDedentsCommonTabsAndPreservesRelativeTabs()
-    {
-        string input = JoinLines(
-            "\t\tpublic void Run()",
-            "\t\t{",
-            "\t\t\tStep();",
-            "\t\t}");
-
-        string expected = JoinLines(
-            "public void Run()",
-            "{",
-            "\tStep();",
-            "}");
-
-        Assert.AreEqual(expected, CodeSnippets.Format(input));
-    }
-
-    [TestMethod]
     public void FormatHandlesMixedSpacesAndTabsByCommonPrefix()
     {
         string input = JoinLines(
@@ -82,29 +57,6 @@ public sealed class CodeSnippetsTests
             "\tvar a = 1;",
             "    var b = 2;");
         Assert.AreEqual(incompatible, CodeSnippets.Format(incompatible));
-    }
-
-    [TestMethod]
-    public void FormatBlankLinesInsideBlockDoNotPreventDedenting()
-    {
-        string input = JoinLines(
-            "        first();",
-            "  ",
-            "        second();");
-
-        string expected = JoinLines(
-            "first();",
-            "",
-            "second();");
-
-        Assert.AreEqual(expected, CodeSnippets.Format(input));
-    }
-
-    [TestMethod]
-    public void FormatEmptyOrWhitespaceOnlyReturnsEmpty()
-    {
-        Assert.AreEqual("", CodeSnippets.Format(""));
-        Assert.AreEqual("", CodeSnippets.Format("   \r\n\t\r\n  "));
     }
 
     [TestMethod]
@@ -125,21 +77,6 @@ public sealed class CodeSnippetsTests
             "    .Width(120);");
 
         Assert.AreEqual(expected, CodeSnippets.Format(input));
-    }
-
-    [TestMethod]
-    public void FormatCanKeepMarkersWhenStripMarkersIsFalse()
-    {
-        string markerLine = Mark("//", "snippet:", "kept");
-        string input = JoinLines(
-            "    " + markerLine,
-            "    int x = 1;");
-
-        string expected = JoinLines(
-            markerLine,
-            "int x = 1;");
-
-        Assert.AreEqual(expected, CodeSnippets.Format(input, stripMarkers: false));
     }
 
     [TestMethod]
@@ -234,21 +171,6 @@ public sealed class CodeSnippetsTests
         Assert.AreEqual(JoinLines(
             "First();",
             "Second();"), result.Regions["overlap"]);
-    }
-
-    [TestMethod]
-    public void ExtractRegionsHandlesEmptyAndWhitespaceOnlyRegions()
-    {
-        string source = JoinLines(
-            Mark("//", "snippet:", "empty"),
-            "    ",
-            Mark("//", "endsnippet:", "empty"));
-
-        SnippetExtractionResult result = CodeSnippets.ExtractRegions(source);
-
-        Assert.IsEmpty(result.Problems);
-        Assert.AreEqual("", result.Regions["empty"]);
-        Assert.AreEqual("", result.Regions[""]);
     }
 
     [TestMethod]

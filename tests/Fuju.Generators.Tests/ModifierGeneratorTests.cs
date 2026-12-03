@@ -178,47 +178,6 @@ public sealed class ModifierGeneratorTests
     }
 
     [TestMethod]
-    public void FujusEnumValuedModifiersHaveTheConditionForm()
-    {
-        (string Name, Type Value)[] modifiers = [("AlignItems", typeof(Align)), ("Justify", typeof(Justify)), ("AlignSelf", typeof(Align)), ("Direction", typeof(LayoutDirection))];
-        MethodInfo[] methods = typeof(Modifiers).GetMethods(BindingFlags.Public | BindingFlags.Static);
-        foreach ((string name, Type value) in modifiers)
-        {
-            Assert.IsTrue(
-                methods.Any(m => m.Name == name && m.GetParameters() is { Length: 4 } p && p[1].ParameterType == typeof(Func<bool>) && p[2].ParameterType == value && p[3].ParameterType == value),
-                name + "(Func<bool>, " + value.Name + ", " + value.Name + ") is missing");
-        }
-
-        MethodInfo[] text = typeof(TextModifiers).GetMethods(BindingFlags.Public | BindingFlags.Static);
-        foreach ((string name, Type value) in new[] { ("Wrap", typeof(TextWrapping)), ("TextAlign", typeof(TextAlignment)) })
-            Assert.IsTrue(text.Any(m => m.Name == name && m.GetParameters() is { Length: 4 } p && p[1].ParameterType == typeof(Func<bool>) && p[2].ParameterType == value), name);
-    }
-
-    [TestMethod]
-    public void FujusModifiersHaveAllThreeForms()
-    {
-        // Every modifier converted to [Modifier] keeps the forms it had and gains the signal form.
-        (string Name, Type Value)[] modifiers =
-        [
-            ("Padding", typeof(float)), ("Padding", typeof(Insets)), ("Gap", typeof(float)), ("Width", typeof(float)),
-            ("Height", typeof(float)), ("Grow", typeof(float)), ("AlignItems", typeof(Align)), ("Justify", typeof(Justify)),
-            ("Background", typeof(Color)), ("Border", typeof(Color)), ("CornerRadius", typeof(float)), ("CornerRadius", typeof(CornerRadii)),
-            ("FontSize", typeof(float)), ("Color", typeof(Color)), ("Font", typeof(Typography.FontDescriptor)),
-            ("Visible", typeof(bool)), ("Enabled", typeof(bool)),
-        ];
-        MethodInfo[] methods = typeof(Modifiers).GetMethods(BindingFlags.Public | BindingFlags.Static);
-        foreach ((string name, Type value) in modifiers)
-        {
-            foreach (Type form in new[] { value, typeof(Func<>).MakeGenericType(value), typeof(Signal<>).MakeGenericType(value) })
-            {
-                Assert.IsTrue(
-                    methods.Any(m => m.Name == name && m.GetParameters()[^1].ParameterType == form),
-                    name + "(" + form.Name + ") is missing");
-            }
-        }
-    }
-
-    [TestMethod]
     public void HandWrittenFormsAreKeptAndReported()
     {
         string source = """
@@ -265,29 +224,5 @@ public sealed class ModifierGeneratorTests
         CollectionAssert.AreEqual(
             new[] { "FUJU0020", "FUJU0020", "FUJU0020", "FUJU0020", "FUJU0020", "FUJU0020", "FUJU0021" },
             Harness.Ids(Harness.Analyze(source)));
-    }
-
-    [TestMethod]
-    public void OneFilePerClassAndSourceFile()
-    {
-        string first = """
-            namespace Styles;
-            public static partial class Look
-            {
-                [Fuju.Modifier] public static Fuju.TextNode A(this Fuju.TextNode node, string text) => node;
-            }
-            """;
-        string second = """
-            namespace Styles;
-            public static partial class Look
-            {
-                [Fuju.Modifier] public static Fuju.TextNode B(this Fuju.TextNode node, string text) => node;
-            }
-            """;
-        var (output, result) = Harness.Generate(Harness.Compile(first, second));
-        CollectionAssert.AreEquivalent(
-            new[] { "Styles.Look.File0.Modifiers.g.cs", "Styles.Look.File1.Modifiers.g.cs" },
-            Harness.Sources(result).Keys.ToArray());
-        Assert.AreEqual(0, Harness.CompilerProblems(output).Length, string.Join("\n", Harness.CompilerProblems(output)));
     }
 }

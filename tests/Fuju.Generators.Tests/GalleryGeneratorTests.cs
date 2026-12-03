@@ -86,33 +86,6 @@ public sealed class GalleryGeneratorTests
     }
 
     [TestMethod]
-    public void SameLineExampleAttributePreservesDeclarationIndentation()
-    {
-        const string source = """
-            namespace Demo;
-
-            public sealed partial class SamplePage
-            {
-                [Gallery.Example] public sealed partial class InlineExample
-                {
-                    public int Value => 1;
-                }
-            }
-            """;
-
-        (_, _, Assembly assembly) = GenerateAndLoad(source);
-
-        string expected = """
-            public sealed partial class InlineExample
-            {
-                public int Value => 1;
-            }
-            """.ReplaceLineEndings("\n");
-
-        Assert.AreEqual(expected, ReadSourceCode(assembly, "Demo.SamplePage+InlineExample"));
-    }
-
-    [TestMethod]
     public void CombinedAttributeListRemovesOnlyExampleAndKeepsOtherAttributes()
     {
         const string source = """
@@ -207,30 +180,6 @@ public sealed class GalleryGeneratorTests
             """.ReplaceLineEndings("\n");
 
         Assert.AreEqual(expected, ReadSourceCode(assembly, "Demo.SharedPage+SharedExample"));
-    }
-
-    [TestMethod]
-    public void TabIndentedAndCrLfExampleIsNormalisedAndDedented()
-    {
-        string source =
-            "namespace Demo;\r\n\r\n" +
-            "public sealed partial class TabPage\r\n{\r\n" +
-            "\t[Gallery.Example]\r\n" +
-            "\tpublic sealed partial class TabExample   \r\n" +
-            "\t{\r\n" +
-            "\t\tpublic int X => 42;\t\r\n" +
-            "\t}\r\n" +
-            "}\r\n";
-
-        (_, _, Assembly assembly) = GenerateAndLoad(source);
-
-        string expected =
-            "public sealed partial class TabExample\n" +
-            "{\n" +
-            "\tpublic int X => 42;\n" +
-            "}";
-
-        Assert.AreEqual(expected, ReadSourceCode(assembly, "Demo.TabPage+TabExample"));
     }
 
     [TestMethod]

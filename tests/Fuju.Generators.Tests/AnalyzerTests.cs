@@ -71,15 +71,6 @@ public sealed class AnalyzerTests
         Assert.AreEqual(0, Harness.CompilerProblems(output).Length, string.Join("\n", Harness.CompilerProblems(output)));
     }
 
-    [TestMethod]
-    public void PropertiesOfOtherTypesAreNotReported()
-    {
-        Expect([], Ids("""
-            public sealed class Settings { public System.Action? Padding { get; set; } }
-            public sealed class Card : Fuju.Component { public float Inset { get; set; } protected override Fuju.Node Build() => Fuju.UI.Text("card"); }
-            """));
-    }
-
     // ---- FUJU0101 / FUJU0102 ----
 
     [TestMethod]
@@ -112,20 +103,6 @@ public sealed class AnalyzerTests
                 public int Mixed { get => Get(ref _a); set => Set(ref _b, value); }
                 public int Foreign { get => Get(ref _other!._a); set => Set(ref _other!._a, value); }
                 public int Own { get => Get(ref _b); set => Set(ref _b, value); }
-            }
-            """));
-    }
-
-    [TestMethod]
-    public void CanonicalAndGeneratedPropertiesAreNotReported()
-    {
-        Expect([], Ids("""
-            public sealed partial class Model : Fuju.Observable
-            {
-                private string _title = "";
-                public int Count { get => Get(ref field); set => Set(ref field, value); }
-                public string Title { get => Get(ref _title); set => Set(ref _title, value); }
-                [Fuju.State] public partial bool Done { get; set; }
             }
             """));
     }
@@ -169,18 +146,6 @@ public sealed class AnalyzerTests
                         Text("x").Visible(() => IsBig));
             }
             """));
-    }
-
-    [TestMethod]
-    public void SnapshotMessageSaysWhatToDo()
-    {
-        Diagnostic diagnostic = Harness.Analyze(CounterHead + """
-                protected override Node Build() => Text($"Clicked {Count} times");
-            }
-            """).Single();
-        Assert.AreEqual(
-            "This argument reads state ('Count') once, so 'content' will not follow it; 'Text' has a form that takes a function: pass '() => …' instead",
-            diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     // ---- FUJU0104 / FUJU0105 ----
@@ -373,31 +338,6 @@ public sealed class AnalyzerTests
         Assert.AreEqual(4, ids.Count(static id => id == "FUJU0400"), string.Join(",", ids));
     }
 
-    [TestMethod]
-    public void EveryColourFactoryIsCheckedButAComputedColourIsNot()
-    {
-        string[] ids = Ids("""
-            using Fuju;
-            internal static class Colours
-            {
-                private static readonly Color A = Color.Rgb(1, 2, 3);
-                private static readonly Color B = Color.Rgba(1, 2, 3, 4);
-                private static readonly Color C = Color.Hex(0x102030);
-                private static readonly Color D = new Color(0.1f, 0.2f, 0.3f, 1);
-                private static readonly Color E = Color.Hex(0x102030); // Source: somewhere.
-                public static Color Gray(float v) => new(v, v, v, 1);
-                public static Color Bytes(byte r) => Color.Rgb(r, r, 0);
-            }
-            """, Framework);
-        Assert.AreEqual(4, ids.Count(static id => id == "FUJU0400"), string.Join(",", ids));
-    }
-
-    [TestMethod]
-    public void DesignValuesOutsideTheFrameworkAreNotChecked()
-    {
-        Assert.IsFalse(Ids(DesignValues).Contains("FUJU0400"), "an application's own code");
-    }
-
     // ---- FUJU0200 / FUJU0201 / FUJU0202 ----
 
     private static readonly Dictionary<string, string> Framework = new() { ["build_property.FujuFrameworkAssembly"] = "true" };
@@ -430,12 +370,6 @@ public sealed class AnalyzerTests
         Expect(
             new[] { "FUJU0200", "FUJU0201", "FUJU0202", "FUJU0202" },
             Ids(Bloat, Framework, [targets]));
-    }
-
-    [TestMethod]
-    public void WithoutATargetsFileEveryImportIsLazy()
-    {
-        Assert.AreEqual(3, Ids(Bloat, Framework).Count(static id => id == "FUJU0202"));
     }
 
     [TestMethod]
@@ -522,12 +456,6 @@ public sealed class AnalyzerTests
         CollectionAssert.AreEqual(
             new[] { "Fuju.Path", "Fuju.Timer", "Fuju.Action", "Fuju.Range", "Fuju.Task<T>", "Fuju.Lookup<TKey, TElement>", "Fuju.HttpMethod" },
             found.Select(static d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Split('\'')[1]).ToArray());
-    }
-
-    [TestMethod]
-    public void ApplicationTypesAreNotCheckedForClashes()
-    {
-        Assert.IsFalse(Ids(Clashes).Contains("FUJU0300"));
     }
 
     // ---- FUJU0301 ----

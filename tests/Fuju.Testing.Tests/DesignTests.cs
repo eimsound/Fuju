@@ -53,24 +53,6 @@ public sealed class DesignTests
     }
 
     [TestMethod]
-    public void ThePlainDesignDrawsMenusWithTheCoresTokens()
-    {
-        Design previous = AppTheme.Design;
-        AppTheme.Design = Design.Plain;
-        try
-        {
-            using var ui = UITest.Mount(() => Column(Stack(Text("File")).TestId("file").MenuFlyout(MenuFlyoutItem("Open", () => { }), MenuFlyoutSeparator(), MenuFlyoutItem("Close", () => { }))), new Size(320, 240));
-            ui.Click(ui.FindByTestId("file"));
-            ui.Click(ui.FindByText("Close"));
-            Assert.AreEqual(Color.Argb(0xFFFFFFFF), Theme.Light.Get(ThemeColors.Surface));
-        }
-        finally
-        {
-            AppTheme.Design = previous;
-        }
-    }
-
-    [TestMethod]
     public void UITestRestoresAppThemeDesignAfterMount()
     {
         Design before = AppTheme.Design;

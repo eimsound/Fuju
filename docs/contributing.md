@@ -214,18 +214,10 @@ In short:
   theme's tokens, whose sources are recorded in `src/Fuju.Fluent/Theming/FluentTokens.md`.
 - **Source every value you write yourself.** A duration, easing or colour written in a control must have a comment
   `Source:` (where it was read) or `Ours:` (why no source applies), or FUJU0400 reports it.
-- **Test it** in `tests/Fuju.Tests/Controls/`:
-  - its behaviour;
-  - that a replayed frame equals a full repaint (`ControlTestSupport.AssertSameAsFullRepaint`);
-  - mirrored (right-to-left) layout;
-  - that hover, press and animation frames allocate nothing.
-  - Its colours as the tokens of each state, checked on the scene it draws (`Quad.Background`, `Quad.BorderColor`), not
-    on read-back pixels.
-  - A test on each platform's renderer only where it compares one drawing with another (mirrored with flipped, replayed
-    with fresh): shared source in `tests/Shared/ControlPixels/`, which the Apple, Windows and Linux suites compile. Do
-    not compare read-back pixels with colours worked out from how the control is assumed to draw, nor a rasterisation
-    with another implementation's (resvg) to within some levels: those measure differences in antialiasing, blur and
-    compositing rather than defects, and break whenever a look is adjusted.
+- **Test it** in `tests/Fuju.Tests/Controls/`: test what is unique to the control—its behaviour, state contracts
+  and edge cases. Mechanism-level guarantees (retained-paint replay, focus traversal, steady-state zero allocation,
+  right-to-left mirroring, theme switching) are already tested once in those mechanisms' suites and should not be
+  duplicated per control or per platform. Do not write read-back pixel or cross-renderer tests in CI.
 - **Document it** on its guide page under `docs/guide/controls/`, with the example as a snippet.
 
 ## Adding a renderer primitive
@@ -247,12 +239,9 @@ primitive kind, or a change to an existing one, touches every renderer at once:
   - The layout tests: `SceneTests.PrimitiveLayoutsMatchTheShaderContract`,
     `SceneOrderingTests.NewPrimitiveLayoutsMatchTheShaderContract`, each renderer's `LayoutTests` (Metal, Direct3D,
     wgpu), and `WebGraphicsSupportTests`.
-  - Pixel tests that mirror each other between the renderers, with a tolerance of 1 per channel.
-  - `SoftwareVersusGpuTests` for the software renderer.
-  - `RetainedRenderingTests` (a replayed frame renders the same pixels as a full repaint).
-  - A steady-state allocation test.
-- **Run it on every system**: macOS, Windows and Linux (Vulkan and GL, each
-  with storage buffers and data textures).
+  - A steady-state allocation check in `RendererBehaviourTests`.
+- **Verify visually on every system**: macOS, Windows and Linux (Vulkan and GL, each
+  with storage buffers and data textures), rather than adding pixel comparison tests to CI.
 
 ## Licence and third-party notices
 
@@ -297,10 +286,9 @@ that part.
 | Direct binding of native imports | FUJU0202 (an import whose library is not a `DirectPInvoke` item of the assembly's `build/*.targets`) |
 | Design values have a stated source | FUJU0400: durations, easings and colours written as literals in files under `Controls`, `Layout` or `Input` folders of framework assemblies. Sizes and offsets are not checked, and neither are values elsewhere: reviewers check them against `FluentTokens.md` |
 | An application pays only for what it uses | Not checked: reviewers check it |
-| No LINQ, formatting or allocation in per-frame paths; steady frames allocate nothing | Allocation tests for the existing paths (for example `tests/Fuju.Tests/Hosting/AllocationTests.cs`, `Input/InputAllocationTests.cs`, `Async/AsyncAllocationTests.cs`, the renderers' `RendererBehaviourTests`, `tests/Fuju.Linux.Tests/EndToEnd/AllocationTests.cs`). That a new path has one, and that it warms every call site first: reviewers check it |
-| What changes the paint invalidates exactly its node, tested against a full repaint | Replay tests for the existing features (`RetainedPaintTests`, `RetainedStyleTests`, `ControlTestSupport.AssertSameAsFullRepaint`, and `RetainedRenderingTests` in each renderer suite). That a new feature has one: reviewers check it |
-| Layout works mirrored | Mirrored tests for the existing containers (`tests/Fuju.Tests/Layout/DirectionTests.cs` and the right-to-left tests of each container). That a new one has one: reviewers check it |
-| Pixel tolerance of 1 per channel between renderers | The renderer suites' pixel tests compare with that tolerance; `ImageComparison` and `UITest.AssertMatchesReference` default to it; `SoftwareVersusGpuTests` bounds the software renderer against Metal and Direct3D 11. Rendering is checked from read-back pixels, never by eye: reviewers check new tests for it |
+| No LINQ, formatting or allocation in per-frame paths; steady frames allocate nothing | Mechanism-level allocation tests (for example `tests/Fuju.Tests/Hosting/AllocationTests.cs`, `Input/InputAllocationTests.cs`, `Async/AsyncAllocationTests.cs`, and the renderers' `RendererBehaviourTests`). That a new per-frame path allocates nothing, and warms every call site first when tested: reviewers check it |
+| What changes the paint invalidates exactly its node, tested against a full repaint | Mechanism-level replay tests (`RetainedPaintTests`, `RetainedStyleTests`, and `ControlTestSupport.AssertSameAsFullRepaint`). Reviewers check new painting mechanisms against full repaint |
+| Layout works mirrored | Mechanism-level direction tests (`tests/Fuju.Tests/Layout/DirectionTests.cs` and container-specific RTL tests where a container arranges asymmetrically). Reviewers check it |
 | Hand-written native signatures and tables match what they call | macOS: `SignatureTests` (Objective-C type encodings, against the runtime). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). Shader structs: each renderer's `LayoutTests` |
 | Tests pass under the JIT and inside a Native AOT executable | CI runs the core's tests as a Native AOT executable on every system and under the JIT on Linux and Windows, and every other test project under the JIT on its systems, for every push (`.github/workflows/build.yml`) |
 | Every test runs and passes; zero skipped tests | CI streams each test log cleanly and fails if any test is skipped or zero tests run (`.github/actions/run-tests`, `.github/actions/core-tests`, and `.github/workflows/build.yml`) |

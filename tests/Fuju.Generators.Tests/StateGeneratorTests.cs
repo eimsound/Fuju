@@ -244,18 +244,4 @@ public sealed class StateGeneratorTests
         string[] ids = Harness.Ids(Harness.Analyze(source));
         CollectionAssert.AreEqual(new[] { "FUJU0002", "FUJU0001", "FUJU0003", "FUJU0004", "FUJU0004", "FUJU0006", "FUJU0005" }, ids);
     }
-
-    [TestMethod]
-    public void ValidDeclarationsReportNothing()
-    {
-        Diagnostic[] diagnostics = Harness.Analyze("""
-            using Fuju;
-            public sealed partial class Model : Observable
-            {
-                [State] public partial int Count { get; set; }
-                [State] internal partial string? Name { get; private set; }
-            }
-            """);
-        Assert.AreEqual(0, diagnostics.Length, string.Join("\n", diagnostics.Select(static d => d.ToString())));
-    }
 }

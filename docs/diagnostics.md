@@ -87,7 +87,7 @@ The property already has an implementing declaration written by hand (the declar
 
 ## `[Main]`
 
-The one `App` subclass marked `[Main]` gets a generated entry point for the platform the build targets (see "Source generators" in the [architecture document](architecture.md)). The checks are in `src/Fuju.Generators/EntryPoint/MainAttributeAnalyzer.cs`, and all of them are pinned by `ProblemsAreReported` and `MessagesNameWhatIsMissing` in `EntryPointGeneratorTests.cs`.
+The one `App` subclass marked `[Main]` gets a generated entry point for the platform the build targets (see "Source generators" in the [architecture document](architecture.md)). The checks are in `src/Fuju.Generators/EntryPoint/MainAttributeAnalyzer.cs`, and all of them are pinned by `ProblemsAreReported` in `EntryPointGeneratorTests.cs`.
 
 ```csharp
 [Main]

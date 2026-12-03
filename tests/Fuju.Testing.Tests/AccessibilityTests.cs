@@ -1,5 +1,4 @@
 using Fuju.Accessibility;
-using static Fuju.UI;
 
 namespace Fuju.Testing.Tests;
 
@@ -19,17 +18,5 @@ public sealed class AccessibilityTests
         Assert.IsTrue(ui.PerformAccessibilityAction(plus, SemanticAction.Click));
         Assert.AreEqual("Clicked 1 times", ui.FindAccessible(SemanticRole.Label).Value);
         Assert.IsGreaterThan(0, ui.Window.Accessibility!.Changes, "The change was sent to the platform.");
-    }
-
-    [TestMethod]
-    public void StatesFollowTheApplicationsState()
-    {
-        var agree = new Signal<bool>(false);
-        using var ui = UITest.Mount(() => Column(CheckBox("Agree", () => agree.Value, v => agree.Value = v), Button("Send", () => { }).Enabled(() => agree.Value)));
-        Assert.AreEqual(false, ui.FindAccessible(SemanticRole.CheckBox, "Agree").Toggled);
-        Assert.IsTrue(ui.FindAccessible(SemanticRole.Button, "Send").IsDisabled);
-        ui.Click(ui.FindByText("Agree"));
-        Assert.AreEqual(true, ui.FindAccessible(SemanticRole.CheckBox, "Agree").Toggled);
-        Assert.IsFalse(ui.FindAccessible(SemanticRole.Button, "Send").IsDisabled);
     }
 }

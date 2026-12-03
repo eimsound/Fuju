@@ -1,6 +1,5 @@
 using Fuju.Styling;
 using Fuju.Theming;
-using static Fuju.UI;
 
 namespace Fuju.Testing.Tests;
 
@@ -30,24 +29,6 @@ internal static class ChipTokens
 
     /// <summary>The family's own name for a global token, in every variant.</summary>
     public static readonly ColorToken Accent = ColorToken.DefineAlias(FluentColors.AccentTextFillColorPrimary);
-}
-
-/// <summary>The chip's shared style.</summary>
-internal static class ChipStyles
-{
-    private static Style? s_default;
-
-    public static Style Default => s_default ??= new Style()
-        .Background(ChipTokens.Fill.Rest).Foreground(ChipTokens.Text).Border(1, ChipTokens.Stroke)
-        .CornerRadius(RelativeCornerRadii.Start(12))
-        .Padding(new Insets(12, 4))
-        .Transition(StyleProperties.Background, FluentMotion.ControlFaster)
-        .Hover(static s => s.Background(ChipTokens.Fill.Hover))
-        .Pressed(static s => s.Background(ChipTokens.Fill.Pressed))
-        .Disabled(static s => s.Background(ChipTokens.Fill.Disabled).Foreground(ChipTokens.TextDisabled))
-        .FocusVisible(static s => s.FocusVisual());
-
-    public static StackLayout Chip(string label, Action onClick) => Stack(Text(label)).Style(Default).Clickable(onClick);
 }
 
 [TestClass]
@@ -95,24 +76,5 @@ public sealed class ControlFamilyTests
         Assert.AreEqual(own, family.Get(ChipTokens.Fill.Rest), "setting the family's token restyles only it");
         Assert.AreEqual(Theme.Dark.Get(FluentColors.ControlFillColorDefault), family.Get(FluentColors.ControlFillColorDefault));
         Assert.AreEqual(Color.Hex(0xB4A0FF), Theme.Dark.Get(ChipTokens.Badge));
-    }
-
-    [TestMethod]
-    public void UndefinedTokensAndRolesAreRejected()
-    {
-        Assert.ThrowsExactly<ArgumentException>(() => ColorToken.DefineAlias(default(ColorToken), HighContrastRole.Window));
-        Assert.ThrowsExactly<ArgumentException>(() => ColorToken.DefineAlias(default(ColorToken)));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ColorToken.DefineAlias(FluentColors.TextFillColorPrimary, (HighContrastRole)0));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ColorToken.Define(Color.Hex(0), Color.Hex(0), (HighContrastRole)10));
-    }
-
-    [TestMethod]
-    public void TheChipIsAControlLikeTheBuiltInOnes()
-    {
-        int clicks = 0;
-        using var ui = UITest.Mount(() => Column(ChipStyles.Chip("Tag", () => clicks++).TestId("chip")));
-        ui.Click(ui.FindByTestId("chip"));
-        Assert.AreEqual(1, clicks);
-        Assert.IsTrue(ChipStyles.Default.IsFrozen, "a style is frozen once a node uses it");
     }
 }

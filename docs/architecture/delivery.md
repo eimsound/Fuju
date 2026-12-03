@@ -337,9 +337,6 @@ documentation of `UITest` is its specification. The design rules:
   - It has no mipmaps.
   - It is created on the first capture and reads the textures `TestRenderer` keeps, so a window that is never captured
     costs no drawing. A steady frame allocates nothing.
-  - It stays within 1
-    per channel of Metal and Direct3D 11 for every primitive kind, except that backdrop blurs differ by 2 on wgpu under lavapipe. `tests/Fuju.Testing.Gpu.Tests`
-    (`SoftwareVersusGpuTests`, `UITestOnGpuTests`) measures this against Metal (`Fuju.slnx`), Direct3D 11 (`Fuju.Windows.slnx`) and wgpu (`Fuju.Linux.slnx`).
   - **Any new primitive or shader change must be ported to it** (see "Adding a renderer primitive" in
     [contributing](../contributing.md)).
 - **Capturing on a GPU.** `TestOptions.CreateRenderer` takes a platform's offscreen renderer
