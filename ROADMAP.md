@@ -52,7 +52,3 @@ and the Android emulator. Remaining work:
 - Pasting on iOS what another application copied without the system's permission prompt (a paste control).
 - Second windows: an application has one, and on iPad and in Android's multi-window mode the calls that open another
   open nothing.
-
-## Web view
-
-- In a browser a page has no history of its own: `CanGoBack` and `CanGoForward` stay false.
