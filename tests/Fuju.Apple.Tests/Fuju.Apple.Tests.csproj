@@ -25,6 +25,11 @@
     <Compile Include="../Shared/TestFonts/*.cs" Link="TestFonts/%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- A document type, so that the application delegate implements application:openURLs: (Fuju.OpenFiles.IsSupported) for SignatureTests. -->
+  <ItemGroup>
+    <FujuDocumentType Include="Text" Extensions="txt" />
+  </ItemGroup>
+
   <Import Project="../../src/Fuju.Apple/build/Fuju.Apple.targets" />
 
 

@@ -167,6 +167,10 @@ internal static unsafe class MacClasses
         app.AddMethod(Sel.FujuReady, (delegate* unmanaged<nint, nint, nint, void>)&FujuReady, "v@:@"u8);
         app.AddMethod(Sel.ApplicationDidBecomeActive, (delegate* unmanaged<nint, nint, nint, void>)&ApplicationActiveChanged, "v@:@"u8);
         app.AddMethod(Sel.ApplicationDidResignActive, (delegate* unmanaged<nint, nint, nint, void>)&ApplicationActiveChanged, "v@:@"u8);
+        // Only in an application that declares document types: AppKit otherwise answers a request to open files with its
+        // own error, as for any application that opens none, and the application carries none of this.
+        if (MacApplication.OpensFiles)
+            app.AddMethod(ObjC.Sel("application:openURLs:"u8), (delegate* unmanaged<nint, nint, nint, nint, void>)&ApplicationOpenUrls, "v@:@@"u8);
         s_applicationDelegate = app.Register();
         s_applicationOwnerOffset = ObjC.IvarOffset(s_applicationDelegate, "fujuOwner"u8);
 
@@ -278,6 +282,19 @@ internal static unsafe class MacClasses
         try
         {
             ApplicationOf(self)?.OnReady();
+        }
+        catch (Exception e)
+        {
+            CallbackErrors.Report(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void ApplicationOpenUrls(nint self, nint cmd, nint application, nint urls)
+    {
+        try
+        {
+            ApplicationOf(self)?.OnOpenUrls(urls);
         }
         catch (Exception e)
         {

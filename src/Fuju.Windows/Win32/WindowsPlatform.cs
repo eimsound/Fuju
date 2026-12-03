@@ -32,7 +32,7 @@ namespace Fuju.Windows;
 /// stops the message loop and is rethrown, with its original stack trace, by <see cref="Run"/>.
 /// </para>
 /// </remarks>
-public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IDisposable
+public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch, IPlatformSettingsStore, IPlatformTrayIcons, IPlatformNotifications, IPlatformUriLauncher, IPlatformOpenRequests, IDisposable
 {
     /// <summary>Posted to the message window to deliver the ready callback of <see cref="Run"/>.</summary>
     private const uint MessageReady = User32.WM_APP + 1;
@@ -289,6 +289,29 @@ public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch,
         RequireUiThread();
         ObjectDisposedException.ThrowIf(_disposed, this);
         return Win32UriLauncher.Open(uri, owner?.NativeHandle ?? 0);
+    }
+
+    private OpenRequestQueue? _openRequests;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The arguments of the command line that name existing files or folders (<see cref="OpenRequestQueue.FromArguments"/>),
+    /// read when the core first observes: Explorer's "Open with" and a double-click on a file associated with the
+    /// application pass its path there. Each launch is a process of its own, which opens its own window, as Windows
+    /// applications without an installer do; nothing is forwarded to a running instance, so there are no requests while
+    /// the application runs.
+    /// </remarks>
+    public void ObserveOpenRequests(Action<StorageItem[]>? requested)
+    {
+        RequireUiThread();
+        if (_openRequests is null)
+        {
+            _openRequests = new OpenRequestQueue();
+            string[] arguments = Environment.GetCommandLineArgs();
+            _openRequests.Deliver(OpenRequestQueue.FromArguments(arguments.AsSpan(Math.Min(1, arguments.Length))));
+        }
+
+        _openRequests.Observe(requested);
     }
 
     /// <inheritdoc />
