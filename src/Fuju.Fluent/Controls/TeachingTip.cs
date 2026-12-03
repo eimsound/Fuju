@@ -401,11 +401,14 @@ public sealed partial class TeachingTipNode : Node
         if (_icon is not null || hasTitle || hasSubtitle || showHeaderClose)
         {
             var headerRow = new RowLayout();
-            headerRow.Gap(12).AlignItems(Align.Baseline); // The icon centred on the title's first line.
+            headerRow.Gap(12).AlignItems(Align.Start);
 
+            // The icon centred on the title's first line, the two at the top beside the close button.
+            var titleGroup = new RowLayout();
+            titleGroup.Gap(12).AlignItems(Align.Baseline).Grow();
             if (_icon is not null)
             {
-                headerRow.Add(UI.Icon(_icon)
+                titleGroup.Add(UI.Icon(_icon)
                     .Width(TeachingTipStyles.IconSize)
                     .Height(TeachingTipStyles.IconSize));
             }
@@ -416,7 +419,8 @@ public sealed partial class TeachingTipNode : Node
                 textCol.Add(UI.Text(Title!).FontSize(14).FontWeight(600).Wrap());
             if (hasSubtitle)
                 textCol.Add(UI.Text(Subtitle!).FontSize(14).Color(TeachingTipStyles.SubtitleForeground).Wrap());
-            headerRow.Add(textCol);
+            titleGroup.Add(textCol);
+            headerRow.Add(titleGroup);
 
             if (showHeaderClose)
             {
@@ -428,7 +432,7 @@ public sealed partial class TeachingTipNode : Node
                     .Clickable(OnCloseButtonClicked)
                     .Semantics(static s => s.Name(ControlStrings.Current.Close));
                 closeButton.ContentPadding = default;
-                headerRow.Add(closeButton.AlignSelf(Align.Start)); // In the corner, not on the title's line.
+                headerRow.Add(closeButton); // In the corner.
             }
 
             body.Add(headerRow);
