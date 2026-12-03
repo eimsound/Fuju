@@ -5,18 +5,23 @@ using Android.Views;
 namespace Fuju.Android;
 
 /// <summary>
-/// Hosts a Fuju <see cref="App"/> inside an Android <see cref="global::Android.App.Activity"/>.
+/// An activity of a Fuju <see cref="App"/>: each shows one of its windows. The first starts the application and shows
+/// its main window; an activity started for a window the application opened shows that window; one the system starts of
+/// its own accord shows another window from the main window's description. Finishing the activity closes its window.
 /// Subclasses generated from <c>[Main]</c> override <see cref="CreateApp"/>.
 /// </summary>
 public abstract class FujuActivity : global::Android.App.Activity
 {
     private FujuSurfaceView? _surfaceView;
-    private AndroidPlatform? _platform;
-    private AppSession? _session;
-    private bool _opened;
 
-    /// <summary>Creates the application instance to host in this activity.</summary>
+    /// <summary>Creates the application instance, when this activity is the one that starts it.</summary>
     protected abstract App CreateApp();
+
+    /// <summary>The window the activity shows, until either goes.</summary>
+    internal AndroidWindow? FujuWindow { get; set; }
+
+    /// <summary>Whether the platform started this activity for a window, in a task of its own.</summary>
+    internal bool StartedForWindow { get; private set; }
 
     /// <inheritdoc/>
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -32,34 +37,34 @@ public abstract class FujuActivity : global::Android.App.Activity
         }
 
         _surfaceView = new FujuSurfaceView(this);
-        _platform = new AndroidPlatform(this, _surfaceView);
-        _session = App.Start(CreateApp(), _platform);
-
-        _surfaceView.FirstSurfaceReady = OnFirstSurfaceReady;
+        int windowId = Intent?.GetIntExtra(AndroidPlatform.WindowIdExtra, 0) ?? 0;
+        StartedForWindow = windowId != 0;
+        if (AndroidPlatform.Shared.ConnectActivity(this, _surfaceView, windowId))
+            _surfaceView.FirstSurfaceReady = OnFirstSurfaceReady;
         SetContentView(_surfaceView);
     }
 
     private void OnFirstSurfaceReady(ISurfaceHolder holder, int width, int height)
     {
-        if (_opened || _platform is null || _session is null)
-            return;
-        _opened = true;
-        _platform.SetInitialSurface(holder, width, height);
-        _session.OpenMainWindow();
+        if (FujuWindow is null && !IsFinishing)
+            AndroidPlatform.Shared.OnFirstSurface(this, holder, width, height, CreateApp);
     }
+
+    /// <summary>The surface view the activity shows its window in.</summary>
+    internal FujuSurfaceView? SurfaceView => _surfaceView;
 
     /// <inheritdoc/>
     public override void OnWindowFocusChanged(bool hasFocus)
     {
         base.OnWindowFocusChanged(hasFocus);
-        _platform?.Window?.OnFocusChanged(hasFocus);
+        FujuWindow?.OnFocusChanged(hasFocus);
     }
 
     /// <inheritdoc/>
     public override bool DispatchTouchEvent(MotionEvent? ev)
     {
         if (ev is not null)
-            _platform?.Window?.OnActivityTouch(ev);
+            FujuWindow?.OnActivityTouch(ev);
         return base.DispatchTouchEvent(ev);
     }
 
@@ -67,8 +72,8 @@ public abstract class FujuActivity : global::Android.App.Activity
     public override void OnConfigurationChanged(Configuration newConfig)
     {
         base.OnConfigurationChanged(newConfig);
-        _platform?.NotifyAppearanceChanged();
-        _platform?.Window?.OnDensityChanged();
+        AndroidPlatform.Shared.NotifyAppearanceChanged();
+        FujuWindow?.OnDensityChanged();
     }
 
     /// <inheritdoc/>
@@ -76,10 +81,9 @@ public abstract class FujuActivity : global::Android.App.Activity
     {
         if (_surfaceView is not null)
             _surfaceView.FirstSurfaceReady = null;
-        _session?.Dispose();
-        _session = null;
-        _platform?.Dispose();
-        _platform = null;
+        AndroidWindow? window = FujuWindow;
+        FujuWindow = null;
+        window?.OnActivityDestroyed();
         _surfaceView?.Dispose();
         _surfaceView = null;
         base.OnDestroy();

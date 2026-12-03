@@ -7,25 +7,51 @@ using Fuju.Android.Typography;
 using Fuju.Imaging;
 using Fuju.Platform;
 using Fuju.Typography;
+using Fuju.Wgpu;
+using Fuju.Wgpu.Interop;
 
 namespace Fuju.Android;
 
 /// <summary>
-/// The <see cref="IPlatform"/> for Android, hosted inside a <see cref="FujuActivity"/>.
+/// The <see cref="IPlatform"/> for Android: one for the application's process, whose windows are shown each in an
+/// activity of its own (<see cref="FujuActivity"/>).
 /// </summary>
+/// <remarks>
+/// <para>
+/// <b>Activities and windows.</b> The first activity starts the application and shows its main window. Where the system
+/// shows activities side by side (<see cref="SupportsMultipleWindows"/>: in multi-window mode, or on a large screen,
+/// where the system enters split screen for it), another window starts an activity of its own in a new task, beside
+/// the one in front (<c>FLAG_ACTIVITY_LAUNCH_ADJACENT</c>, <c>FLAG_ACTIVITY_NEW_DOCUMENT</c>,
+/// <c>FLAG_ACTIVITY_MULTIPLE_TASK</c>), with an extra that names the window, and appears once that activity's surface
+/// exists; until then it is open but not on the screen, its size the one it was described with. An activity the system
+/// starts of its own accord shows another window from the main window's description
+/// (<see cref="AppSession.OpenNewWindow"/>). An activity the user closes closes its window; a window the application
+/// closes finishes its activity, and the task the window had of its own goes from the recent tasks with it. All the
+/// windows draw with one device.
+/// </para>
+/// <para>
+/// <b>The application's lifetime.</b> The application ends when its last window closes (<see cref="Quit"/>); an
+/// activity that starts later starts it again.
+/// </para>
+/// </remarks>
 public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposable
 {
+    /// <summary>The intent extra with the number of the window an activity was started for.</summary>
+    internal const string WindowIdExtra = "fuju.window";
+
+    private static AndroidPlatform? s_shared;
+
     private readonly ITextSystem? _givenTextSystem;
     private readonly Handler _handler;
+    private readonly List<AndroidWindow> _windows = [];
     private AndroidTextSystem? _ownTextSystem;
     private AndroidClipboard? _clipboard;
-    private FujuActivity? _activity;
-    private FujuSurfaceView? _surfaceView;
-    private AndroidWindow? _window;
+    private AppSession? _session;
+    private (FujuActivity Activity, ISurfaceHolder Holder, int Width, int Height)? _connecting;
+    private WgpuContext? _context;
     private Action? _appearanceChanged;
-    private ISurfaceHolder? _initialHolder;
-    private int _initialWidth;
-    private int _initialHeight;
+    private int _nextWindowId;
+    private bool _quitting;
     private bool _disposed;
 
     /// <summary>Creates the Android platform.</summary>
@@ -39,16 +65,98 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposab
         _handler = new Handler(Looper.MainLooper!);
     }
 
-    internal AndroidPlatform(FujuActivity activity, FujuSurfaceView surfaceView, ITextSystem? textSystem = null)
-        : this(textSystem)
+    /// <summary>The platform of the process, which every activity's window belongs to.</summary>
+    internal static AndroidPlatform Shared => s_shared ??= new AndroidPlatform();
+
+    /// <summary>
+    /// An activity was created: it shows the window it was started for, if that window waits for it. Otherwise it waits
+    /// for its first surface (<see cref="OnFirstSurface"/>), unless it was started for a window that has closed since.
+    /// Whether the activity is to wait.
+    /// </summary>
+    internal bool ConnectActivity(FujuActivity activity, FujuSurfaceView view, int windowId)
     {
-        _activity = activity;
-        _surfaceView = surfaceView;
+        if (windowId != 0)
+        {
+            foreach (AndroidWindow window in _windows)
+            {
+                if (window.ActivityRequestId == windowId && !window.HasActivity)
+                {
+                    window.AttachActivity(activity, view);
+                    return false;
+                }
+            }
+
+            if (_session is not null)
+            {
+                activity.FinishAndRemoveTask(); // The window it was started for closed before it came.
+                return false;
+            }
+        }
+
+        return true;
     }
 
-    internal FujuActivity? Activity => _activity;
+    /// <summary>
+    /// An activity that shows no window yet has its first surface: it starts the application and shows the main window,
+    /// or shows another window from the main window's description.
+    /// </summary>
+    internal void OnFirstSurface(FujuActivity activity, ISurfaceHolder holder, int width, int height, Func<App> createApp)
+    {
+        if (_disposed)
+            return;
+        _connecting = (activity, holder, width, height);
+        try
+        {
+            if (_session is null)
+            {
+                _session = App.Start(createApp(), this);
+                _session.OpenMainWindow();
+            }
+            else
+            {
+                _session.OpenNewWindow();
+            }
+        }
+        finally
+        {
+            _connecting = null;
+        }
+    }
 
-    internal AndroidWindow? Window => _window;
+    /// <summary>The windows of the application, in the order they opened.</summary>
+    internal List<AndroidWindow> Windows => _windows;
+
+    internal int NextWindowId() => ++_nextWindowId;
+
+    /// <summary>
+    /// The device every window draws with, created with the first surface, compatible with it: a surface for
+    /// <paramref name="holder"/> on that device, or on a new one.
+    /// </summary>
+    internal unsafe WgpuContext ContextFor(ISurfaceHolder holder, out nint nativeWindow, out WGPUSurface surface)
+    {
+        if (_context is null)
+        {
+            (nativeWindow, surface, _context) = AndroidWindow.CreateContextAndSurface(holder);
+            return _context;
+        }
+
+        surface = AndroidWindow.CreateSurface(_context, holder, out nativeWindow);
+        return _context;
+    }
+
+    /// <summary>The device every window draws with, if one has been created.</summary>
+    internal WgpuContext? SharedContext => _context;
+
+    /// <summary>A window has gone: once none is left, the device goes.</summary>
+    internal void OnWindowDisposed(AndroidWindow window)
+    {
+        _windows.Remove(window);
+        if (_windows.Count == 0 && _context is { } context)
+        {
+            _context = null;
+            context.Dispose();
+        }
+    }
 
     /// <inheritdoc/>
     public ITextSystem TextSystem
@@ -102,7 +210,27 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposab
     public bool HasWindowButtons => false;
 
     /// <inheritdoc/>
-    public bool SupportsMultipleWindows => false;
+    /// <remarks>
+    /// Whether the system shows another activity of the application beside the one in front: while an activity is in
+    /// multi-window mode (split screen, a free-form window), on a large screen (a smallest width of 600 dp or more, where
+    /// launching an activity beside another enters split screen), or where the system has free-form windows.
+    /// </remarks>
+    public bool SupportsMultipleWindows
+    {
+        get
+        {
+            foreach (AndroidWindow window in _windows)
+            {
+                if (window.Activity is { IsInMultiWindowMode: true })
+                    return true;
+            }
+
+            Context context = CurrentContext;
+            if (context.Resources?.Configuration is { SmallestScreenWidthDp: >= 600 })
+                return true; // Source: Android's large-screen guidelines: 600 dp and wider is a large screen, where FLAG_ACTIVITY_LAUNCH_ADJACENT splits the screen.
+            return context.PackageManager?.HasSystemFeature(global::Android.Content.PM.PackageManager.FeatureFreeformWindowManagement) == true;
+        }
+    }
 
     /// <inheritdoc/>
     public ScrollProfile WheelScrollProfile => ScrollProfile.Windows;
@@ -113,33 +241,58 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposab
     /// <inheritdoc/>
     public void ObserveAppearance(Action? changed) => _appearanceChanged = changed;
 
-    internal void SetInitialSurface(ISurfaceHolder holder, int width, int height)
-    {
-        _initialHolder = holder;
-        _initialWidth = width;
-        _initialHeight = height;
-    }
-
     internal void NotifyAppearanceChanged() => _appearanceChanged?.Invoke();
 
-    internal void OnWindowClosed(AndroidWindow window)
-    {
-        if (ReferenceEquals(_window, window))
-            _window = null;
-    }
-
     /// <inheritdoc/>
+    /// <remarks>
+    /// The window that is being opened for an activity that has its first surface takes that activity. Any other window
+    /// starts an activity of its own beside the one in front, where the system shows activities side by side
+    /// (<see cref="SupportsMultipleWindows"/>), unless it opens hidden, in which case it starts it when first shown.
+    /// </remarks>
     public IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events)
     {
         ArgumentNullException.ThrowIfNull(events);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_window is not null)
-            throw new InvalidOperationException("Android hosts a single main window per activity.");
-        if (_surfaceView is null || _initialHolder is null || _initialWidth <= 0 || _initialHeight <= 0)
-            throw new InvalidOperationException("Cannot create an Android window before the hosting surface is ready.");
 
-        _window = new AndroidWindow(this, _surfaceView, _initialHolder, _initialWidth, _initialHeight, events);
-        return _window;
+        AndroidWindow window;
+        if (_connecting is { } connecting)
+        {
+            _connecting = null;
+            window = new AndroidWindow(this, connecting.Activity, connecting.Holder, connecting.Width, connecting.Height, events);
+        }
+        else if (_context is not null && SupportsMultipleWindows)
+        {
+            window = new AndroidWindow(this, options, events);
+            if (!options.Hidden)
+                window.StartActivity();
+        }
+        else
+        {
+            throw new InvalidOperationException("Android shows this application's activities one at a time here: check WindowHost.CanOpenWindows before opening another window.");
+        }
+
+        _windows.Add(window);
+        return window;
+    }
+
+    /// <summary>The activity to start another from: the focused window's, else any window's.</summary>
+    internal FujuActivity? LaunchingActivity
+    {
+        get
+        {
+            FujuActivity? any = null;
+            foreach (AndroidWindow window in _windows)
+            {
+                if (window.Activity is { } activity)
+                {
+                    if (window.IsFocused)
+                        return activity;
+                    any ??= activity;
+                }
+            }
+
+            return any;
+        }
     }
 
     /// <inheritdoc/>
@@ -155,7 +308,45 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposab
     }
 
     /// <inheritdoc/>
-    public void Quit() => _activity?.Finish();
+    /// <remarks>
+    /// Closes every window, each finishing its activity, and then ends the session, so that the next activity to start
+    /// starts the application again.
+    /// </remarks>
+    public void Quit()
+    {
+        if (_quitting)
+            return;
+        _quitting = true;
+        try
+        {
+            AndroidWindow[] windows = _windows.ToArray();
+            for (int i = windows.Length - 1; i >= 0; i--)
+                windows[i].Close();
+        }
+        finally
+        {
+            _quitting = false;
+        }
+
+        _handler.Post(() =>
+        {
+            if (_session is not { } session || HasOpenWindow())
+                return; // A window has opened since: the application runs on.
+            _session = null;
+            session.Dispose();
+        });
+    }
+
+    private bool HasOpenWindow()
+    {
+        foreach (AndroidWindow window in _windows)
+        {
+            if (!window.IsClosed)
+                return true;
+        }
+
+        return false;
+    }
 
     /// <inheritdoc/>
     public void Post(Action action)
@@ -173,17 +364,18 @@ public sealed class AndroidPlatform : IPlatform, IPlatformUriLauncher, IDisposab
             return;
         _disposed = true;
         _appearanceChanged = null;
-        _window?.Dispose();
-        _window = null;
+        foreach (AndroidWindow window in _windows.ToArray())
+            window.Dispose();
+        _windows.Clear();
+        _context?.Dispose();
+        _context = null;
         _ownTextSystem?.Dispose();
         _ownTextSystem = null;
-        _initialHolder = null;
-        _surfaceView = null;
-        _activity = null;
+        if (ReferenceEquals(s_shared, this))
+            s_shared = null;
     }
 
-    private Context CurrentContext =>
-        (Context?)_activity ?? global::Android.App.Application.Context;
+    private Context CurrentContext => (Context?)LaunchingActivity ?? global::Android.App.Application.Context;
 
     private SystemAppearance ReadAppearance()
     {

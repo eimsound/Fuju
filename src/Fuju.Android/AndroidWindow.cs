@@ -22,16 +22,26 @@ using AndroidSurface = Android.Views.Surface;
 namespace Fuju.Android;
 
 /// <summary>
-/// The single main window backed by an Android <see cref="FujuSurfaceView"/> and rendered by
-/// <see cref="WgpuRenderer"/> on <see cref="WGPUSurface"/> from <c>ANativeWindow</c>.
+/// A window of the application, shown in an activity of its own (<see cref="FujuActivity"/>) by a
+/// <see cref="FujuSurfaceView"/> and rendered by <see cref="WgpuRenderer"/> on <see cref="WGPUSurface"/> from
+/// <c>ANativeWindow</c>, with its own input, popups, accessibility, safe area and keyboard insets.
 /// </summary>
+/// <remarks>
+/// A window opened beside others has no activity until the one it started is created (<see cref="AndroidPlatform"/>):
+/// until then it draws nothing, and its size is the one it was described with.
+/// </remarks>
 internal sealed unsafe partial class AndroidWindow : IPlatformWindow
 {
     // Source: standard Android mouse scroll wheel notch distance in dp (~48 dp, matches ViewConfiguration/Wayland).
     private const float ScrollPixelsPerTick = 48f;
 
     private readonly AndroidPlatform _platform;
-    private readonly FujuSurfaceView _view;
+    private FujuSurfaceView? _view;
+    private FujuActivity? _activity;
+    private int _activityRequestId;
+    private bool _activityStarted;
+    private bool _activityGone;
+    private bool? _isDark;
     private readonly IWindowEvents _events;
     private readonly WgpuContext _context;
     private readonly WgpuRenderer _renderer;
@@ -59,10 +69,14 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     private AndroidAccessibility? _accessibility;
     private TapCounter _clickCounter;
 
-    public AndroidWindow(AndroidPlatform platform, FujuSurfaceView view, ISurfaceHolder holder, int widthPx, int heightPx, IWindowEvents events)
+    /// <summary>Creates a window shown in <paramref name="activity"/>, whose surface exists.</summary>
+    public AndroidWindow(AndroidPlatform platform, FujuActivity activity, ISurfaceHolder holder, int widthPx, int heightPx, IWindowEvents events)
     {
+        FujuSurfaceView view = activity.SurfaceView!;
         _platform = platform;
         _view = view;
+        _activity = activity;
+        activity.FujuWindow = this;
         _events = events;
         _frameCallback = new FrameCallback(this);
 
@@ -70,17 +84,135 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         _pixelSize = new PixelSize(Math.Max(1, widthPx), Math.Max(1, heightPx));
         _size = new Size(_pixelSize.Width / _scale, _pixelSize.Height / _scale);
 
-        (_nativeWindow, WGPUSurface wgpuSurface, _context) = CreateContextAndSurface(holder);
+        _context = platform.ContextFor(holder, out _nativeWindow, out WGPUSurface wgpuSurface);
         _renderer = WgpuRenderer.ForSurface(_context, wgpuSurface, _pixelSize, WGPUPresentMode.Fifo, transparent: false);
         _renderer.ContentsLost = () => _events.OnRendererReset();
         _surfaceReady = true;
 
-        _view.AttachWindow(this);
-        _view.RequestFocus();
-        _focused = _view.HasWindowFocus;
+        view.AttachWindow(this);
+        view.RequestFocus();
+        _focused = view.HasWindowFocus;
 
-        if (_view.RootWindowInsets is { } initialInsets)
+        if (view.RootWindowInsets is { } initialInsets)
             ReadInsets(initialInsets, notify: false);
+    }
+
+    /// <summary>
+    /// Creates a window that waits for an activity of its own (<see cref="StartActivity"/>), drawing with the device the
+    /// other windows draw with.
+    /// </summary>
+    public AndroidWindow(AndroidPlatform platform, in WindowOptions options, IWindowEvents events)
+    {
+        _platform = platform;
+        _events = events;
+        _frameCallback = new FrameCallback(this);
+        _scale = ReadScale(platform.LaunchingActivity?.SurfaceView);
+        _size = new Size(Math.Max(1f, options.Size.Width), Math.Max(1f, options.Size.Height));
+        _pixelSize = new PixelSize(Math.Max(1, (int)MathF.Round(_size.Width * _scale)), Math.Max(1, (int)MathF.Round(_size.Height * _scale)));
+        _context = platform.SharedContext!;
+        _renderer = WgpuRenderer.ForPendingSurface(_context, _pixelSize, WGPUPresentMode.Fifo, transparent: false);
+        _renderer.ContentsLost = () => _events.OnRendererReset();
+    }
+
+    /// <summary>The number in the intent with which the window started its activity; zero before it does.</summary>
+    internal int ActivityRequestId => _activityRequestId;
+
+    /// <summary>Whether the window is shown in an activity.</summary>
+    internal bool HasActivity => _activity is not null;
+
+    /// <summary>The activity the window is shown in, while it is.</summary>
+    internal FujuActivity? Activity => _activity;
+
+    /// <summary>Whether the window has closed.</summary>
+    internal bool IsClosed => _closed;
+
+    /// <summary>
+    /// Starts an activity of the window's own, once, in a task of its own beside the activity in front: the system
+    /// recommends <c>FLAG_ACTIVITY_LAUNCH_ADJACENT</c> with <c>FLAG_ACTIVITY_NEW_TASK</c> and
+    /// <c>FLAG_ACTIVITY_MULTIPLE_TASK</c> for another instance of an activity in multi-window mode, and
+    /// <c>FLAG_ACTIVITY_NEW_DOCUMENT</c> gives it its own entry among the recent tasks. A refusal closes the window.
+    /// </summary>
+    internal void StartActivity()
+    {
+        if (_closed || _activityStarted || _activity is not null || IsPopup || _platform.LaunchingActivity is not { } from)
+            return;
+        _activityStarted = true;
+        _activityRequestId = _platform.NextWindowId();
+        var intent = new Intent(from, from.Class);
+        intent.PutExtra(AndroidPlatform.WindowIdExtra, _activityRequestId);
+        intent.AddFlags(ActivityFlags.LaunchAdjacent | ActivityFlags.NewTask | ActivityFlags.MultipleTask | ActivityFlags.NewDocument);
+        try
+        {
+            from.StartActivity(intent);
+        }
+        catch (ActivityNotFoundException)
+        {
+            Close();
+        }
+    }
+
+    /// <summary>The activity the window started has been created: the window shows in it from now on.</summary>
+    internal void AttachActivity(FujuActivity activity, FujuSurfaceView view)
+    {
+        if (_closed)
+            return;
+        _activity = activity;
+        _view = view;
+        activity.FujuWindow = this;
+        view.AttachWindow(this);
+        view.RequestFocus();
+        if (_isDark is { } isDark)
+            SetAppearance(isDark);
+        if (AndroidAccessibility.IsSupported && _accessibility is { } accessibility)
+        {
+            accessibility.AttachView(view);
+            view.AttachAccessibility(accessibility);
+        }
+        // The surface follows: SurfaceCreated gives the renderer its surface, SurfaceChanged the window's size.
+    }
+
+    /// <summary>The window's activity is being destroyed (the user closed it, or the system let it go): the window closes.</summary>
+    internal void OnActivityDestroyed()
+    {
+        _activityGone = true;
+        Close();
+        OnSurfaceDestroyed();
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Brings the window's task to the front; a window still without an activity, opened hidden, starts one.</remarks>
+    public void Activate()
+    {
+        if (_closed || IsPopup)
+            return;
+        if (_activity is not { } activity)
+        {
+            StartActivity();
+            return;
+        }
+
+        if (activity.GetSystemService(Context.ActivityService) is global::Android.App.ActivityManager manager)
+        {
+            foreach (global::Android.App.ActivityManager.AppTask task in manager.AppTasks ?? [])
+            {
+                if (task.TaskInfo?.TaskId == activity.TaskId)
+                {
+                    task.MoveToFront();
+                    return;
+                }
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Showing a window that opened hidden starts its activity. An activity's task cannot be hidden: hiding a window that
+    /// has one leaves it on the screen.
+    /// </remarks>
+    public void SetVisible(bool visible)
+    {
+        if (visible)
+            StartActivity();
     }
 
     /// <inheritdoc/>
@@ -96,7 +228,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     public IRenderer Renderer => _renderer;
 
     /// <inheritdoc/>
-    public nint NativeHandle => _view.Handle;
+    public nint NativeHandle => _view?.Handle ?? 0;
 
     /// <inheritdoc/>
     public bool IsFocused => _focused;
@@ -145,7 +277,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         if (_highestRefreshRate > 0)
             return _highestRefreshRate;
         float highest = 60;
-        if (_view.Display is { } display && display.GetMode() is { } current)
+        if (_view?.Display is { } display && display.GetMode() is { } current)
         {
             foreach (Display.Mode mode in display.GetSupportedModes() ?? [])
             {
@@ -159,7 +291,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
 
     /// <inheritdoc/>
     /// <remarks>The view's long-press haptic, as a long click gives, subject to the user's touch-feedback setting.</remarks>
-    public void PerformLongPressFeedback() => _view.PerformHapticFeedback(FeedbackConstants.LongPress);
+    public void PerformLongPressFeedback() => Root._view?.PerformHapticFeedback(FeedbackConstants.LongPress);
 
     /// <inheritdoc/>
     public void RequestFrame()
@@ -180,7 +312,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     {
         if (_closed)
             return;
-        Handler? handler = _view.Handler;
+        Handler? handler = _view?.Handler;
         if (delay <= TimeSpan.Zero || handler is null)
         {
             RequestFrame();
@@ -203,22 +335,39 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         _surfaceReady = false;
         CancelFrame();
         if (_delayedFrame is not null)
-            _view.Handler?.RemoveCallbacks(_delayedFrame);
+            _view?.Handler?.RemoveCallbacks(_delayedFrame);
         _inputConnection?.ResetComposition();
-        _view.DetachWindow();
+        _view?.DetachWindow();
         if (IsPopup)
+        {
             ClosePopupView();
+        }
         else
+        {
             UpdateBackCallback();
-        try
-        {
-            _events.OnClosed();
+            LeaveActivity();
         }
-        finally
-        {
-            if (!IsPopup)
-                _platform.OnWindowClosed(this);
-        }
+
+        _events.OnClosed();
+    }
+
+    /// <summary>
+    /// The window closed: it leaves its activity, which finishes unless the user or the system is already finishing it,
+    /// taking with it the task the platform started for the window.
+    /// </summary>
+    private void LeaveActivity()
+    {
+        if (_activity is not { } activity)
+            return;
+        _activity = null;
+        if (ReferenceEquals(activity.FujuWindow, this))
+            activity.FujuWindow = null;
+        if (_activityGone || activity.IsFinishing)
+            return;
+        if (activity.StartedForWindow)
+            activity.FinishAndRemoveTask();
+        else
+            activity.Finish();
     }
 
     /// <inheritdoc/>
@@ -234,9 +383,9 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
 
         // Release WgpuRenderer (and its WGPUSurface) strictly BEFORE releasing ANativeWindow.
         _renderer.Dispose();
-        if (!IsPopup)
-            _context.Dispose(); // A popup draws with its main window's device.
         ReleaseNativeWindow();
+        if (!IsPopup)
+            _platform.OnWindowDisposed(this); // The last window to go takes the device every window draws with.
 
         _inputConnection?.Dispose();
         _inputConnection = null;
@@ -270,19 +419,21 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         TextInputPurpose prevPurpose = _textInput.Purpose;
         _textInput = state;
 
-        var imm = _view.Context?.GetSystemService(Context.InputMethodService) as InputMethodManager;
+        if (_view is not { } view)
+            return;
+        var imm = view.Context?.GetSystemService(Context.InputMethodService) as InputMethodManager;
         if (state.IsActive)
         {
             if (!wasActive)
-                _view.RequestFocus();
+                view.RequestFocus();
             if (!wasActive || state.Purpose != prevPurpose)
-                imm?.RestartInput(_view);
+                imm?.RestartInput(view);
         }
         else if (wasActive)
         {
             _inputConnection?.ResetComposition();
-            imm?.HideSoftInputFromWindow(_view.WindowToken, HideSoftInputFlags.None);
-            imm?.RestartInput(_view);
+            imm?.HideSoftInputFromWindow(view.WindowToken, HideSoftInputFlags.None);
+            imm?.RestartInput(view);
         }
     }
 
@@ -295,10 +446,10 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
                 Root.ShowSoftKeyboard();
             return;
         }
-        if (_closed || !_textInput.IsActive)
+        if (_closed || !_textInput.IsActive || _view is not { } view)
             return;
-        _view.RequestFocus();
-        (_view.Context?.GetSystemService(Context.InputMethodService) as InputMethodManager)?.ShowSoftInput(_view, ShowFlags.Implicit);
+        view.RequestFocus();
+        (view.Context?.GetSystemService(Context.InputMethodService) as InputMethodManager)?.ShowSoftInput(view, ShowFlags.Implicit);
     }
 
     /// <inheritdoc/>
@@ -310,7 +461,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         if (_accessibility is null)
         {
             _accessibility = new AndroidAccessibility(tree, _view, _scale);
-            _view.AttachAccessibility(_accessibility);
+            _view?.AttachAccessibility(_accessibility);
         }
         return _accessibility;
     }
@@ -318,7 +469,10 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     /// <inheritdoc/>
     public void SetAppearance(bool isDark)
     {
-        if (_closed || IsPopup || _platform.Activity?.Window?.InsetsController is not { } controller)
+        if (_closed || IsPopup)
+            return;
+        _isDark = isDark;
+        if (_activity?.Window?.InsetsController is not { } controller)
             return;
         int mask = (int)(WindowInsetsControllerAppearance.LightStatusBars | WindowInsetsControllerAppearance.LightNavigationBars);
         int value = isDark ? 0 : mask;
@@ -370,6 +524,8 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
             OnSurfaceCreated(holder);
 
         UpdateGeometry(width, height, ReadScale(_view));
+        if (!IsPopup && _view is { RootWindowInsets: { } insets })
+            ReadInsets(insets, notify: true); // A window that waited for its activity reads its insets once it has a size.
     }
 
     internal void OnSurfaceDestroyed()
@@ -649,7 +805,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
             outAttrs.InputType = FujuInputConnection.InputTypeFor(_textInput.Purpose);
             outAttrs.ImeOptions = FujuInputConnection.ImeOptionsFor(_textInput.Purpose);
         }
-        return _inputConnection ??= new FujuInputConnection(_view, this);
+        return _view is null ? null : _inputConnection ??= new FujuInputConnection(_view, this);
     }
 
     internal void OnInputMethodCommit(ReadOnlySpan<char> text, bool endComposition)
@@ -699,7 +855,31 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
 
     // ---- Helpers ----
 
-    private static (nint NativeWindow, WGPUSurface Surface, WgpuContext Context) CreateContextAndSurface(ISurfaceHolder holder)
+    /// <summary>A surface for <paramref name="holder"/> on <paramref name="context"/>, the device the windows share.</summary>
+    internal static WGPUSurface CreateSurface(WgpuContext context, ISurfaceHolder holder, out nint nativeWindow)
+    {
+        if (holder.Surface is not { IsValid: true } surface)
+            throw new InvalidOperationException("Android SurfaceHolder has no valid surface.");
+        nativeWindow = AndroidNative.ANativeWindow_fromSurface(JniEnvironment.EnvironmentPointer, surface.Handle);
+        if (nativeWindow == 0)
+            throw new InvalidOperationException("ANativeWindow_fromSurface returned null.");
+        WGPUSurfaceSourceAndroidNativeWindow source = new()
+        {
+            Chain = new WGPUChainedStruct { SType = WGPUSType.SurfaceSourceAndroidNativeWindow },
+            Window = (void*)nativeWindow,
+        };
+        WGPUSurface wgpuSurface = context.CreateSurface(&source.Chain);
+        if (wgpuSurface.IsNull)
+        {
+            AndroidNative.ANativeWindow_release(nativeWindow);
+            nativeWindow = 0;
+            throw new InvalidOperationException("The device cannot present to this window's surface.");
+        }
+
+        return wgpuSurface;
+    }
+
+    internal static (nint NativeWindow, WGPUSurface Surface, WgpuContext Context) CreateContextAndSurface(ISurfaceHolder holder)
     {
         AndroidSurface? surface = holder.Surface;
         if (surface is null || !surface.IsValid)
@@ -736,9 +916,9 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
             AndroidNative.ANativeWindow_release(window);
     }
 
-    private static float ReadScale(View view)
+    private static float ReadScale(View? view)
     {
-        float density = view.Resources?.DisplayMetrics?.Density ?? 1f;
+        float density = (view?.Resources ?? global::Android.App.Application.Context.Resources)?.DisplayMetrics?.Density ?? 1f;
         return density > 0 && float.IsFinite(density) ? density : 1f;
     }
 
