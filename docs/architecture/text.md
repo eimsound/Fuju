@@ -142,7 +142,9 @@ not public.
   U+FFFC with no glyphs and the object's width; it is never shaped, U+FFFC does not make a paragraph need bidi, and
   `SameRun` compares its size, baseline and alignment. Line breaking treats it as class CB, with a break allowed on
   both sides. A line with object runs takes its height from the objects as well as its fonts (`FitObject`): one on
-  the baseline or centred extends the space above and below the baseline, one at the top or bottom makes the line at
+  the baseline or centred extends the space above and below the baseline (a centred one is centred on the middle of
+  the span font's letters, `FontMetrics.LetterMiddle`: `(cap + x) / 4` above the baseline, estimated from the size
+  where a font gives neither height), one at the top or bottom makes the line at
   least as tall as itself, and a fixed line height still grows to fit. `TryGetObjectBox` gives where an object is
   drawn. `TextLayoutEditTests.RandomEditsOfPaddedSpansAndInlineObjectsLayOutAsAFreshLayout` covers both.
 - **What changed.** `TextLayout.ChangedTop` is the top of the first line the last layout built or moved; a layer
@@ -197,7 +199,8 @@ not public.
 - **Inline objects** (`InlineObjectSpan`, `UI.InlineObject`; `src/Fuju/Nodes/TextNode.Objects.cs`). The span's text
   is one U+FFFC and cannot be changed. Its node is held by an `InlineObjectNode`, a child of the text node kept among
   the link nodes in reading order. The text measures each holder before it lays out (the text's width, no height
-  limit) and passes the size and baseline (the bottom, or a text node's first baseline) to the layout through its
+  limit) and passes the size and baseline (the holder's `FirstLine`, which any node with text has, else the bottom)
+  to the layout through its
   style span; a size change marks that one character edited, so only its paragraph is laid out again from there.
   Arrange places each holder at `TryGetObjectBox` and hides one whose character a line limit left out
   (`InlineObjectNode.IsCut`: not drawn, not hit). The holder is never hit itself, and `SelectionArea` treats it as a

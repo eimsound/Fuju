@@ -23,6 +23,10 @@ use each part below.
 `Spacer`, `ScrollView`, `List`, `Text`, `Icon`, `Show`, `For`, `Dynamic`, `Await`. Modifiers set a node's properties and
 return it, as a fixed value or a tracked `Func`: `.Padding`, `.Gap`, `.Width`, `.MinHeight`, `.Grow`, `.AlignItems`,
 `.AlignSelf`, `.Background`, `.TestId`.
+A glyph beside a label (a check box's box and its text, an icon and a caption) goes in
+`Row(glyph, label).AlignItems(Align.Baseline)`: the label's first line decides, the glyph is centred on its letters, and
+it is right with every system's fonts, where a top padding measured for one font is not. A button or a stack around a
+label passes the label's line on, so "label + field + button" rows align the same way.
 Guide: [mental model](https://github.com/eimsound/Fuju/blob/main/docs/guide/mental-model.md),
 [layout](https://github.com/eimsound/Fuju/blob/main/docs/guide/layout.md),
 [state](https://github.com/eimsound/Fuju/blob/main/docs/guide/state.md).
@@ -100,7 +104,8 @@ the content's size; `PaintContent(context)` and `PaintChildren(context)`: `conte
 `PerformSemanticAction`; `OnMount`, `OnUnmount`, `OnStateSourceChanged`. Children: `AddChild`, `InsertChild`,
 `RemoveChildAt`, `ReplaceChildren`. Invalidation: `InvalidateLayout`, `InvalidatePaint`, `InvalidateSemantics`. Values
 that change: `Binding<T>.Start(node, value, static (n, v) => ...)`, `Effect.Start(...)`. State: `Bounds`,
-`IsRightToLeft`, `IsEffectivelyEnabled`, `WindowHost`. Something attached without being a child (a popup, a probe):
+`IsRightToLeft`, `IsEffectivelyEnabled`, `WindowHost`. A node that draws text itself overrides `GetFirstLine` to report
+where its first line is, so that rows align by it. Something attached without being a child (a popup, a probe):
 `AttachFragment`.
 
 ## Motion and waits

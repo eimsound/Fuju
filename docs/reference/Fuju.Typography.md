@@ -115,12 +115,14 @@ The vertical metrics of a face at a size, in logical pixels.
 **Properties**
 
 - `float Ascent { get; init; }`: The distance from the baseline to the top of the line box, positive.
+- `float CapHeight { get; init; }`: The height of the capital letters above the baseline; zero when the font gives none.
 - `float Descent { get; init; }`: The distance from the baseline to the bottom of the line box, positive.
 - `float LineGap { get; init; }`: The extra space the font asks for between lines (its leading); zero or more.
 - `float StrikethroughOffset { get; init; }`: The distance from the baseline up to the centre of a strikethrough line.
 - `float StrikethroughThickness { get; init; }`: The thickness of a strikethrough line.
 - `float UnderlineOffset { get; init; }`: The distance from the baseline down to the centre of an underline.
 - `float UnderlineThickness { get; init; }`: The thickness of an underline.
+- `float XHeight { get; init; }`: The height of the lowercase letters without ascenders above the baseline; zero when the font gives none.
 
 **Methods**
 

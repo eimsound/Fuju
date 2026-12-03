@@ -34,6 +34,15 @@ protected override Size Arrange(LayoutChildren children, Constraints constraints
   under the same constraints and direction returns its cached size, but the call still counts as its one
   measurement. `Grid` (`EveryChildIsMeasuredOnce`), `Wrap` and `List` are written to this rule; see each below.
 - `Place(x, y)` is relative to the content's *start* edge (see "Direction").
+- **A node reports its first line of text** (`Node.FirstLine`, a `TextLine`: the baseline and the middle of the
+  letters, down from the node's top; `src/Fuju/Layout/TextLine.cs`), as of its last layout, for a parent to align by
+  (`LayoutChild.FirstLine`, read after measuring the child). The protected virtual `GetFirstLine` finds it: by default
+  the first visible child that has one (looking through fragments, as `LayoutPass.Gather` does), moved by the child's
+  position and scaled as the node shows it (`ScaleOfChild`). `TextNode` gives its first laid-out line inside its padding
+  (its `Baseline` includes the half-leading of a fixed line height), with the letters' middle of its default font at
+  its size (`FontMetrics.LetterMiddle`). `TextEditorNode` gives its text's first line where it is unscrolled (below the
+  header, centred in a single-line field), so a label beside a field aligns with the typed text and the placeholder
+  alike. A `Scroller` (`ScrollViewNode`, the lists) gives none: its content moves.
 - Internal nodes that are not containers in this sense (`ScrollViewNode`, `ListNode`, `ScrollBar`, `TextNode`,
   `IconNode`, `ImageNode`, `ProgressRing`) override the internal `Node.MeasureContent` instead of `Arrange`; a node
   that places children this way must mirror its placements itself.
@@ -54,7 +63,15 @@ goes, so content overlaps a border unless padding makes room for it.
   change its size, so the window re-runs it alone with its last constraints (`WindowHost.Layout`). Tests:
   `AChangeInsideAFixedSizeNodeLaysOutOnlyThatSubtree`, `AChangeThatResizesANodeLaysOutItsAncestorsButNotCleanSiblings`,
   `ARelayoutBoundaryKeepsTheInheritedDirection`.
-- `InvalidateOwnLayout` (internal) schedules a node alone, for changes that cannot alter its size (list scrolling).
+- **The exception: a first line that was read.** A parent that aligned by a child's first line depends on something
+  that can change while the child's size cannot (a font size inside a box of fixed size). Reading `Node.FirstLine`
+  sets `FirstLineRead` on the node, and the default search sets it on every node it visits; `Propagate` does not stop
+  at a boundary that carries it, and clears it on every node it passes, so the change lays the reader out again and the
+  reader, reading anew, sets it again. The flag outlives the node's own measurements (which set `LayoutBoundary`
+  afresh), so a boundary laid out alone in between still passes the next change on. Test:
+  `ARowAlignedByBaselineFollowsAFontChangeInsideAFixedSizeChild`.
+- `InvalidateOwnLayout` (internal) schedules a node alone, for changes that can alter neither its size nor its first
+  line (list scrolling, the text editor's caret).
 - While a node's content is measured it counts as needing layout, so mutations made during layout (the lazy list
   creating items) do not propagate upward.
 - A node measured again is marked for paint; a paint-only change (a colour) does not lay out
@@ -105,6 +122,15 @@ axis; if the axis is bounded, the growing children then share the free space in 
 child gets the container's maximum, forced to it when the alignment is `Stretch`. The container fills its axis when
 anything grows and fits its content otherwise. `.Justify` distributes along the axis (`Start`, `Center`, `End`,
 `SpaceBetween`), `.AlignItems` across it, and a child's `.AlignSelf` overrides it. `Spacer()` grows with factor 1.
+Across a row, the children aligned `Align.Baseline` form one group at the top of the row (`BaselineGroup`,
+`src/Fuju/Layout/BaselineGroup.cs`, written for a line of children so that a wrap's line or a grid row can use it):
+the children with a first line have their baselines on one line, and one without has its centre on the letters' middle
+of the child whose letters are tallest (largest `Baseline - Middle`); the shared baseline is as low as the deepest first
+baseline, or as a child without text needs to keep its top in the group. With no text among them the children are
+centred on each other, which puts the tallest at the top. The row is as tall as the group, or as a taller child aligned
+otherwise; such children are never stretched. Everywhere else (a column's cross axis, `Stack`, `Grid`, `Wrap`, the lists,
+`Viewbox`, `RelativePanel`, image alignment) `Baseline` is `Start`. Tests:
+`ARowAlignedByBaselineLinesUpFirstLinesAndCentresTheRestOnTheLetters`, `WithoutTextBaselineAlignedChildrenAreCentredOnEachOtherAtTheTop`.
 `Stack` (`StackLayout`) measures every child with its maximum and aligns each per axis; it is as large as its largest
 child.
 

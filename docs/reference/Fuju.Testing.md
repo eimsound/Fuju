@@ -502,7 +502,9 @@ A text system with fixed metrics and no fonts, the same on every machine: every 
 
 - `const float AdvanceRatio`: The advance of every glyph of a regular font, as a fraction of the font size.
 - `const float AscentRatio`: The ascent, as a fraction of the font size.
+- `const float CapHeightRatio`: The capital height, as a fraction of the font size.
 - `const float DescentRatio`: The descent, as a fraction of the font size.
+- `const float XHeightRatio`: The x-height, as a fraction of the font size.
 
 **Properties**
 

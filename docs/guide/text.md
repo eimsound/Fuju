@@ -312,8 +312,8 @@ its height, and the line breaks around it as around a word; a line grows to fit 
 
 | Value | Where the node goes |
 |---|---|
-| `Baseline` (the default) | its bottom on the baseline; a text node's first baseline on the line's. `.BaselineOffset(pixels)` raises it |
-| `Center` | its middle on the middle of the span font's ascent and descent |
+| `Baseline` (the default) | a node with text (`FirstLine`: a text, a button, a stack around a label) its first baseline on the line's; one without, its bottom. `.BaselineOffset(pixels)` raises it |
+| `Center` | its middle on the middle of the span font's letters, halfway between half the capital height and half the x-height above the baseline: where an icon beside text looks centred, and where `Align.Baseline` centres one in a row |
 | `Top`, `Bottom` | at the top or bottom of the line |
 
 In right-to-left text the object takes its place in the reversed order like any character, and `.Padding(...)` works

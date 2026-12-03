@@ -23,6 +23,16 @@ public static class Basics
         ).Gap(12).Padding(16).AlignItems(Align.Stretch);
     // endsnippet: form
 
+    // snippet: baseline
+    public static Node NameRow() =>
+        Row(
+            Icon(Glyphs.Search).Width(16).Height(16).TestId("icon"),
+            Text("Name").TestId("label"),
+            TextField("Ada").TestId("field"),
+            Button("Save", () => { }).TestId("save")
+        ).Gap(8).AlignItems(Align.Baseline);
+    // endsnippet: baseline
+
     // snippet: justify
     public static Node Pager() =>
         Column(

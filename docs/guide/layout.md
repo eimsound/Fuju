@@ -48,8 +48,8 @@ and `.Padding(Insets)`. `Insets` is the type that holds four such amounts.
 ### Alignment across the axis
 
 `.AlignItems(...)` on a row or column says how children are placed across its axis: `Align.Start` (the default),
-`Center`, `End`, or `Stretch`, which makes each child as wide as a column (or as tall as a row) when that size is
-bounded. A child overrides it for itself with `.AlignSelf(...)`.
+`Center`, `End`, `Stretch`, which makes each child as wide as a column (or as tall as a row) when that size is
+bounded, or `Baseline` (below). A child overrides it for itself with `.AlignSelf(...)`.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Basics.cs#form -->
 ```csharp
@@ -74,6 +74,41 @@ public static Node Badge() =>
     );
 ```
 <!-- endsnippet -->
+
+#### Aligning by the first line of text
+
+`Align.Baseline` lines a row's children up by their first line of text, as a form row or an icon beside a label wants
+them:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Basics.cs#baseline -->
+```csharp
+public static Node NameRow() =>
+    Row(
+        Icon(Glyphs.Search).Width(16).Height(16).TestId("icon"),
+        Text("Name").TestId("label"),
+        TextField("Ada").TestId("field"),
+        Button("Save", () => { }).TestId("save")
+    ).Gap(8).AlignItems(Align.Baseline);
+```
+<!-- endsnippet -->
+
+- **Texts share a baseline**: the label's, the field's text and the button's label sit on one line, whatever their
+  sizes and paddings.
+- **A child without text** (an icon, a box) has its centre on the middle of that line's letters (halfway between half
+  the capital height and half the x-height), where mixed-case text looks centred; the letters of the child with the
+  tallest ones decide.
+- **A node passes on the first line of its first visible child that has one**, from where that child is placed, so a
+  button, or a stack with padding around a label, aligns by its label, and a text field by the line of its text.
+  A scrolling container has none: its content moves.
+- **The group sits at the top of the row**, which is as tall as the group needs above the shared baseline and below
+  it (or as its tallest other child). These children are never stretched. A label that wraps grows downwards while
+  what is beside it stays with its first line.
+- **Without any text** among them, the children are centred on each other: a lone 32-pixel box gives a row 32 pixels
+  high with the box at its top.
+
+`node.FirstLine` says where a node's first line is, from its top (`TextLine.None` for a node without text); a
+container you write reads it as `children[i].FirstLine` after measuring the child. Across a column, and in a stack,
+grid, wrap, list, viewbox or relative panel, `Baseline` is `Start`.
 
 ### Distributing space along the axis
 
@@ -593,6 +628,8 @@ The rules:
   arrive as if they were its own.
 - A property that changes the arrangement calls `InvalidateLayout()`, as `Spacing` does above. `child.Node` gives
   you a child's own modifiers (`GrowFactor`, `HorizontalSelfAlignment`, ...) to honour.
+- **To align by text**, read `children[i].FirstLine` after measuring the child. Your container is then laid out
+  again whenever that line moves, even where the child's size cannot change.
 
 This is the mistake the first rule forbids:
 

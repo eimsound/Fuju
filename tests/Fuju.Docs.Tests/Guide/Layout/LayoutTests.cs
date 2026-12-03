@@ -28,6 +28,18 @@ public sealed class LayoutTests
     }
 
     [TestMethod]
+    public void BaselineAlignmentPutsTheTextsOnOneLineAndTheIconOnTheLetters()
+    {
+        using var ui = UITest.Mount(() => Column(Basics.NameRow()).AlignItems(Align.Start), new Size(400, 100));
+        Node label = ui.FindByTestId("label");
+        float baseline = Bounds(ui, "label").Top + label.FirstLine.Baseline;
+        foreach (string id in new[] { "field", "save" })
+            Assert.AreEqual(baseline, Bounds(ui, id).Top + ui.FindByTestId(id).FirstLine.Baseline, 0.01f, id);
+        Rect icon = Bounds(ui, "icon");
+        Assert.AreEqual(Bounds(ui, "label").Top + label.FirstLine.Middle, icon.Top + (icon.Height / 2), 0.01f);
+    }
+
+    [TestMethod]
     public void SpaceBetweenPutsTheFirstAndLastChildrenAtTheEdges()
     {
         using var ui = UITest.Mount(() => Basics.Pager(), new Size(400, 100));
