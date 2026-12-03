@@ -12,9 +12,11 @@ namespace Fuju.iOS;
 /// keyboard's text and input methods (marked text: pinyin, kana, Hangul) reach <see cref="iOSWindow"/>.
 /// </summary>
 /// <remarks>
-/// As on macOS, the document the keyboard sees is the marked text alone: it composes, and its candidates sit at the
-/// caret the core reported, but it does not see the text around the caret. Features that read that text (autocorrection,
-/// spell checking, automatic capitals, smart punctuation) are off, because they would act on text they cannot see.
+/// The keyboard's document is the text box's text (<see cref="TextInputContent"/>), offsets the core's UTF-16 ones, read
+/// when the keyboard asks: so it suggests, corrects, capitalises the start of a sentence and replaces words through
+/// <c>replaceRange:withText:</c>, as in a <c>UITextField</c>. A text box that keeps its text to itself (a password box)
+/// shows the keyboard its marked text alone, and what would act on the text it cannot see is off. Every range's
+/// rectangle is the caret's: the core reports no other geometry.
 /// </remarks>
 internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
 {
@@ -23,7 +25,7 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
     // ---- UIKeyInput ----
 
     [Export("hasText")]
-    public bool HasText => true; // Backspace stays enabled: the text box's text is not the document's.
+    public bool HasText => _window is not { ShowsText: true } window || window.DocumentLength > 0; // Without the text, Backspace stays enabled.
 
     [Export("insertText:")]
     public void InsertText(string text) => _window?.OnTextInsert(text);
@@ -60,7 +62,17 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
     [Export("smartInsertDeleteType")]
     public UITextSmartInsertDeleteType SmartInsertDeleteType { get; set; } = UITextSmartInsertDeleteType.No;
 
-    internal void ApplyTextTraits(TextInputPurpose purpose)
+    // Inline predictions arrive as marked text the system draws grey; a text box would draw them as a composition.
+    [Export("inlinePredictionType")]
+    public UITextInlinePredictionType InlinePredictionType { get; set; } = UITextInlinePredictionType.No;
+
+    /// <summary>
+    /// The keyboard for a purpose, as a <c>UITextField</c> configured for it has: free text gets suggestions,
+    /// autocorrection, spell checking, smart punctuation and a capital at the start of each sentence; addresses, numbers
+    /// and search queries none of the capitals and corrections; a password nothing at all, as secure text entry has.
+    /// Without the text (<paramref name="showsText"/> false) everything that would act on it is off.
+    /// </summary>
+    internal void ApplyTextTraits(TextInputPurpose purpose, bool showsText)
     {
         SecureTextEntry = purpose == TextInputPurpose.Password;
         KeyboardType = purpose switch
@@ -69,6 +81,7 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
             TextInputPurpose.Phone => UIKeyboardType.PhonePad,
             TextInputPurpose.Email => UIKeyboardType.EmailAddress,
             TextInputPurpose.Url => UIKeyboardType.Url,
+            TextInputPurpose.Search => UIKeyboardType.WebSearch,
             _ => UIKeyboardType.Default,
         };
         ReturnKeyType = purpose switch
@@ -78,29 +91,45 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
             TextInputPurpose.MultilineText => UIReturnKeyType.Default,
             _ => UIReturnKeyType.Done,
         };
+
+        bool prose = showsText && purpose is TextInputPurpose.Text or TextInputPurpose.MultilineText;
+        bool corrects = prose || (showsText && purpose == TextInputPurpose.Search);
+        AutocorrectionType = corrects ? UITextAutocorrectionType.Yes : UITextAutocorrectionType.No;
+        SpellCheckingType = corrects ? UITextSpellCheckingType.Yes : UITextSpellCheckingType.No;
+        AutocapitalizationType = prose ? UITextAutocapitalizationType.Sentences : UITextAutocapitalizationType.None;
+        SmartQuotesType = prose ? UITextSmartQuotesType.Yes : UITextSmartQuotesType.No;
+        SmartDashesType = prose ? UITextSmartDashesType.Yes : UITextSmartDashesType.No;
+        SmartInsertDeleteType = prose ? UITextSmartInsertDeleteType.Yes : UITextSmartInsertDeleteType.No;
     }
 
-    // ---- UITextInput: the document is the marked text ----
+    // ---- UITextInput: the document is the text box's text (or, without it, the marked text) ----
 
-    private string Marked => _window?.MarkedText ?? "";
+    private int Length => _window?.DocumentLength ?? 0;
 
     // The binding declares these results non-null; the protocol answers nil for none.
 
     [Export("markedTextRange")]
-    public UITextRange MarkedTextRange => Marked.Length > 0 ? new FujuTextRange(0, Marked.Length) : null!;
+    public UITextRange MarkedTextRange
+    {
+        get
+        {
+            (int start, int end) = _window?.MarkedRange ?? (-1, -1);
+            return start >= 0 ? new FujuTextRange(start, end) : null!;
+        }
+    }
 
     [Export("selectedTextRange")]
     public UITextRange? SelectedTextRange
     {
         get
         {
-            (int start, int length) = _window?.MarkedSelection ?? default;
-            return new FujuTextRange(start, start + length);
+            (int start, int end) = _window?.SelectedRange ?? default;
+            return new FujuTextRange(start, end);
         }
         set
         {
             if (value is FujuTextRange range)
-                _window?.SelectInMarkedText(range.StartOffset, range.EndOffset - range.StartOffset);
+                _window?.OnSelectRange(range.StartOffset, range.EndOffset);
         }
     }
 
@@ -111,12 +140,15 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
     public UITextPosition BeginningOfDocument => new FujuTextPosition(0);
 
     [Export("endOfDocument")]
-    public UITextPosition EndOfDocument => new FujuTextPosition(Marked.Length);
+    public UITextPosition EndOfDocument => new FujuTextPosition(Length);
 
     [Export("inputDelegate")]
     public NSObject? WeakInputDelegate { get; set; }
 
-    internal IUITextInputDelegate? InputDelegate => WeakInputDelegate as IUITextInputDelegate;
+    // UIKit's delegate is a private class: its managed wrapper is a plain NSObject, so the protocol's own wrapper is asked for.
+    internal IUITextInputDelegate? InputDelegate => WeakInputDelegate is { } d
+        ? d as IUITextInputDelegate ?? ios::ObjCRuntime.Runtime.GetINativeObject<IUITextInputDelegate>(d.Handle, false)
+        : null;
 
     [Export("tokenizer")]
     public NSObject WeakTokenizer => _tokenizer ??= new UITextInputStringTokenizer(this);
@@ -130,16 +162,19 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
     [Export("textInRange:")]
     public string TextInRange(UITextRange range)
     {
-        string marked = Marked;
-        if (range is not FujuTextRange r)
+        if (range is not FujuTextRange r || _window is not { } window)
             return "";
-        int start = Math.Clamp(r.StartOffset, 0, marked.Length);
-        int end = Math.Clamp(r.EndOffset, start, marked.Length);
-        return marked[start..end];
+        int length = window.DocumentLength;
+        int start = Math.Clamp(r.StartOffset, 0, length);
+        return window.TextIn(start, Math.Clamp(r.EndOffset, start, length));
     }
 
     [Export("replaceRange:withText:")]
-    public void ReplaceText(UITextRange range, string text) => _window?.OnTextInsert(text);
+    public void ReplaceText(UITextRange range, string text)
+    {
+        if (range is FujuTextRange r)
+            _window?.OnReplaceRange(Math.Clamp(r.StartOffset, 0, Length), Math.Clamp(r.EndOffset, 0, Length), text ?? "");
+    }
 
     [Export("setMarkedText:selectedRange:")]
     public void SetMarkedText(string? markedText, NSRange selectedRange) =>
@@ -159,7 +194,7 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
     public UITextPosition GetPosition(UITextPosition fromPosition, nint offset)
     {
         long target = Offset(fromPosition) + (long)offset;
-        return target >= 0 && target <= Marked.Length ? new FujuTextPosition((int)target) : null!;
+        return target >= 0 && target <= Length ? new FujuTextPosition((int)target) : null!;
     }
 
     [Export("positionFromPosition:inDirection:offset:")]
@@ -167,7 +202,7 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
     {
         UITextLayoutDirection.Right => GetPosition(fromPosition, offset),
         UITextLayoutDirection.Left => GetPosition(fromPosition, -offset),
-        _ => null!, // The marked text is one line.
+        _ => null!, // Lines are the core's: no position above or below is known here.
     };
 
     [Export("comparePosition:toPosition:")]
@@ -192,7 +227,7 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
         int at = Offset(byExtendingPosition);
         return direction is UITextLayoutDirection.Left or UITextLayoutDirection.Up
             ? new FujuTextRange(Math.Max(0, at - 1), at)
-            : new FujuTextRange(at, Math.Min(Marked.Length, at + 1));
+            : new FujuTextRange(at, Math.Min(Length, at + 1));
     }
 
     [Export("baseWritingDirectionForPosition:inDirection:")]
@@ -213,13 +248,17 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
     public UITextSelectionRect[] GetSelectionRects(UITextRange range) => [];
 
     [Export("closestPositionToPoint:")]
-    public UITextPosition GetClosestPositionToPoint(CGPoint point) => new FujuTextPosition(Marked.Length);
+    public UITextPosition GetClosestPositionToPoint(CGPoint point) => new FujuTextPosition(_window?.SelectedRange.End ?? 0);
 
     [Export("closestPositionToPoint:withinRange:")]
     public UITextPosition GetClosestPositionToPoint(CGPoint point, UITextRange withinRange) => withinRange.End;
 
     [Export("characterRangeAtPoint:")]
-    public UITextRange GetCharacterRangeAtPoint(CGPoint point) => new FujuTextRange(Marked.Length, Marked.Length);
+    public UITextRange GetCharacterRangeAtPoint(CGPoint point)
+    {
+        int at = _window?.SelectedRange.End ?? 0;
+        return new FujuTextRange(at, at);
+    }
 
     private CGRect CaretRect()
     {
@@ -230,8 +269,8 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
     private static int Offset(UITextPosition? position) => position is FujuTextPosition p ? p.Offset : 0;
 
     /// <summary>
-    /// Tells the keyboard the document changed under it (the core ended a composition, or the caret moved), so that it
-    /// drops its candidates and asks again.
+    /// Tells the keyboard the document changed under it (the core ended a composition, a binding or an undo changed the
+    /// text), so that it drops its candidates and reads the text again.
     /// </summary>
     internal void NotifyDocumentChanged()
     {
@@ -240,7 +279,7 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
         inputDelegate?.TextDidChange(this);
     }
 
-    /// <summary>Tells the keyboard the selection moved (the caret went elsewhere), so that it places its candidates again.</summary>
+    /// <summary>Tells the keyboard the selection moved (a tap, a key), so that it reads around the caret and places its candidates again.</summary>
     internal void NotifySelectionChanged()
     {
         IUITextInputDelegate? inputDelegate = InputDelegate;
@@ -249,13 +288,13 @@ internal sealed partial class FujuMetalView : IUITextInput, IUITextInputTraits
     }
 }
 
-/// <summary>A place in the marked text, in UTF-16 code units.</summary>
+/// <summary>A place in the keyboard's document, in UTF-16 code units.</summary>
 internal sealed class FujuTextPosition(int offset) : UITextPosition
 {
     public int Offset { get; } = offset;
 }
 
-/// <summary>A range of the marked text, in UTF-16 code units.</summary>
+/// <summary>A range of the keyboard's document, in UTF-16 code units.</summary>
 internal sealed class FujuTextRange(int start, int end) : UITextRange
 {
     public int StartOffset { get; } = start;
