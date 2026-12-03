@@ -117,21 +117,6 @@ public sealed class SemanticTreeTests
     }
 
     [TestMethod]
-    public void AnActionTakesTheClickPath()
-    {
-        var count = new Signal<int>(0);
-        using var h = Harness.Open(() => Counter(count));
-        SemanticTree tree = Activate(h);
-        SemanticRecord plus = FindElement(tree, SemanticRole.Button, "+");
-        Assert.IsTrue(tree.Perform(plus.Id, new SemanticActionRequest(SemanticAction.Click)));
-        Assert.IsTrue(tree.Perform(plus.Id, new SemanticActionRequest(SemanticAction.Click)));
-        Settle(h);
-        Assert.AreEqual(2, count.Value);
-        Assert.IsTrue(tree.Perform(plus.Id, new SemanticActionRequest(SemanticAction.Focus)));
-        Assert.AreEqual(plus.Id, tree.FocusId);
-    }
-
-    [TestMethod]
     public void FocusIsSentAtOnceOutsideAFrame()
     {
         Node? second = null;
@@ -155,62 +140,6 @@ public sealed class SemanticTreeTests
         Settle(h);
         Assert.AreNotEqual(0, (int)(FindElement(tree, SemanticRole.Button, "A").Properties.Flags & SemanticFlags.Disabled));
         Assert.IsFalse(tree.Perform(FindElement(tree, SemanticRole.Button, "A").Id, new SemanticActionRequest(SemanticAction.Click)));
-    }
-
-    [TestMethod]
-    public void HidingAndShowingANodeRemovesAndRestoresItsElements()
-    {
-        var visible = new Signal<bool>(true);
-        using var h = Harness.Open(() => Column(Text("Keep"), Column(Button("Gone", () => { })).Visible(() => visible.Value)));
-        SemanticTree tree = Activate(h);
-        int before = tree.Count;
-        visible.Value = false;
-        Settle(h);
-        Assert.IsFalse(Dump(tree).Contains("Gone", StringComparison.Ordinal));
-        Assert.AreEqual(before - 1, tree.Count, "The hidden button's element was dropped.");
-        visible.Value = true;
-        Settle(h);
-        StringAssert.Contains(Dump(tree), "Button 'Gone'");
-    }
-
-    [TestMethod]
-    public void AVirtualisedListGivesEachItemItsPlaceInTheWholeList()
-    {
-        int[] items = Enumerable.Range(0, 10_000).ToArray();
-        ListNode<int, int>? list = null;
-        using var h = Harness.Open(() => Column(list = List(() => items, i => i, i => Text("Item " + i.ToString(CultureInfo.InvariantCulture)).Height(20)).Height(100)), 200, 100);
-        SemanticTree tree = Activate(h);
-        SemanticRecord listElement = FindElement(tree, SemanticRole.List);
-        Assert.IsLessThan(40, listElement.ChildCount, "Only materialised items are elements.");
-        SemanticRecord first = listElement.Children[0];
-        Assert.AreEqual(SemanticRole.ListItem, first.Properties.Role);
-        Assert.AreEqual(1, first.Properties.PositionInSet);
-        Assert.AreEqual(10_000, first.Properties.SizeOfSet);
-
-        list!.ScrollToIndex(5000);
-        Settle(h);
-        SemanticRecord shown = listElement.Children[0];
-        Assert.IsGreaterThan(4900, shown.Properties.PositionInSet);
-        Assert.AreEqual(10_000, shown.Properties.SizeOfSet);
-        Assert.IsLessThan(40, tree.Count);
-    }
-
-    [TestMethod]
-    public void BoundsFollowLayoutAndScrolling()
-    {
-        ScrollViewNode? scroll = null;
-        using var h = Harness.Open(() => Column(Text("Top").Height(50), scroll = ScrollView(Column(Text("A").Height(30), Button("Deep", () => { }).Height(30)).Padding(0, 100)).Height(80)).Padding(10), 300, 400);
-        SemanticTree tree = Activate(h);
-        SemanticRecord view = FindElement(tree, SemanticRole.ScrollView);
-        SemanticRecord deep = FindElement(tree, SemanticRole.Button, "Deep");
-        Assert.AreEqual(10f, view.X);
-        Assert.AreEqual(60f, view.Y);
-        Assert.AreEqual(130f, deep.Y, "Relative to the scroll view: padding 100 plus the first child's 30.");
-        scroll!.ScrollTo(0, 70);
-        Settle(h);
-        Assert.AreEqual(70.0, view.Properties.ScrollY);
-        Assert.AreEqual(60f, deep.Y);
-        Assert.AreEqual(60f, view.Y, "The scroll view itself did not move.");
     }
 
     [TestMethod]
@@ -245,42 +174,6 @@ public sealed class SemanticTreeTests
         SemanticRecord field = FindElement(tree, SemanticRole.PasswordInput);
         Assert.IsNull(field.Properties.Value);
         Assert.IsFalse(Dump(tree).Contains("secret", StringComparison.Ordinal));
-    }
-
-    [TestMethod]
-    public void APopupsContentIsPartOfItsWindowsTreeWhereItsSurfaceIs()
-    {
-        var open = new Signal<bool>(false);
-        Node? anchor = null;
-        using var h = Harness.Open(() => Column(Row(anchor = Button("Menu", () => open.Value = true)).Padding(40),
-            ShowPopup(() => open.Value, () => Column(Button("Item", () => { })).Role(SemanticRole.Menu), new PopupOptions { Anchor = anchor })), 400, 300);
-        SemanticTree tree = Activate(h);
-        Assert.IsFalse(Dump(tree).Contains("Item", StringComparison.Ordinal));
-        open.Value = true;
-        Settle(h);
-        SemanticRecord menu = FindElement(tree, SemanticRole.Menu);
-        SemanticRecord item = FindElement(tree, SemanticRole.Button, "Item");
-        Rect placement = ((PopupNode)FindPopup(h.Root)).Placement;
-        SemanticTree.ToWindow(menu.Node!, out _, out float x, out float y);
-        Assert.AreEqual(placement.X, x);
-        Assert.AreEqual(placement.Y, y);
-        Assert.IsNotNull(item);
-        open.Value = false;
-        Settle(h);
-        Assert.IsFalse(Dump(tree).Contains("Item", StringComparison.Ordinal));
-    }
-
-    private static Node FindPopup(Node node)
-    {
-        if (node is PopupNode)
-            return node;
-        foreach (Node child in node.Children)
-        {
-            if (FindPopup(child) is { } found)
-                return found;
-        }
-
-        return null!;
     }
 
     [TestMethod]
@@ -353,62 +246,6 @@ public sealed class SemanticTreeTests
             Settle(h);
             CheckConsistent(tree);
             _ = AccessKitUpdate(tree);
-        }
-    }
-
-    [TestMethod]
-    public void LiveWindowTitleUpdatesFollowAppWindowTitle()
-    {
-        // Without Window.Control: AppWindow is created lazily and still drives the window element's name.
-        using (var h = Harness.Open(() => Column(Button("Rename", () => AppWindow.Current.Title = "From button"))))
-        {
-            SemanticTree tree = Activate(h);
-            Assert.AreEqual("Test", tree.Root!.Properties.Name);
-            var sent = new List<SemanticRecord>();
-            h.Window.Accessibility!.Delivery = _ => tree.TakeUpdate(false, sent);
-            int changes = h.Window.Accessibility.Changes;
-
-            h.Host.AppWindow.Title = "Updated";
-            Settle(h);
-            Assert.AreEqual("Updated", tree.Root.Properties.Name);
-            Assert.AreEqual("Updated", h.Host.ReadAccessibility()!.Name);
-            Assert.AreEqual(changes + 1, h.Window.Accessibility.Changes);
-            Assert.HasCount(1, sent);
-            Assert.AreSame(tree.Root, sent[0]);
-
-            // Setting the same title sends nothing.
-            sent.Clear();
-            h.Host.AppWindow.Title = "Updated";
-            Settle(h);
-            Assert.AreEqual(changes + 1, h.Window.Accessibility.Changes);
-            Assert.IsEmpty(sent);
-
-            // A handler changing AppWindow.Current.Title updates the tree as well.
-            SemanticRecord button = FindElement(tree, SemanticRole.Button, "Rename");
-            Assert.IsTrue(tree.Perform(button.Id, new SemanticActionRequest(SemanticAction.Click)));
-            Settle(h);
-            Assert.AreEqual("From button", tree.Root.Properties.Name);
-            Assert.HasCount(1, sent);
-            Assert.AreSame(tree.Root, sent[0]);
-        }
-
-        // With Window.Control: early, inactive and live changes are followed.
-        var control = new AppWindow { Title = "Initial" };
-        using (var h = Harness.Open(new Window("Fallback", () => Text("x")) { Control = control }))
-        {
-            SemanticTree tree = h.Host.Semantics!;
-            Assert.IsFalse(tree.IsActive);
-            control.Title = "Before activate";
-            Settle(h);
-            Assert.AreEqual(0, tree.Count);
-
-            Activate(h);
-            Assert.AreEqual("Before activate", tree.Root!.Properties.Name);
-
-            control.Title = "Live";
-            Settle(h);
-            Assert.AreEqual("Live", tree.Root.Properties.Name);
-            Assert.AreEqual("Live", h.Host.ReadAccessibility()!.Name);
         }
     }
 

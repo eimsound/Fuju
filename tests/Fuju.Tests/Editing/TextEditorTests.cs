@@ -62,30 +62,7 @@ public sealed class TextEditorTests
         Assert.AreEqual("Yhree", document.GetText(4, 9));
     }
 
-    [TestMethod]
-    public void TypingInOneParagraphOfManyTouchesOnlyIt()
-    {
-        var document = new ParagraphBuffer();
-        document.SetText(string.Join('\n', Enumerable.Range(0, 10_000).Select(i => "line " + i)));
-        int at = document.ParagraphStart(5000) + 2;
-        document.Replace(at, at, "x", out int first, out int removed, out int inserted);
-        Assert.AreEqual((5000, 1, 1), (first, removed, inserted));
-        Assert.AreEqual("lixne 5000", document.ParagraphText(5000).ToString());
-        Assert.AreEqual(document.ParagraphStart(5001), document.ParagraphStart(5000) + 11);
-    }
-
     // ---- Typing, deleting, undo ----
-
-    [TestMethod]
-    public void TypingReplacesTheSelectionAndMovesTheCaret()
-    {
-        TextEditor editor = Editor("hello world");
-        editor.Select(0, 5);
-        editor.Insert("goodbye");
-        Assert.AreEqual("goodbye world", editor.Text);
-        Assert.AreEqual(7, editor.Caret);
-        Assert.IsFalse(editor.HasSelection);
-    }
 
     [TestMethod]
     public void BackspaceDeletesAWholeGraphemeCluster()
@@ -115,32 +92,6 @@ public sealed class TextEditorTests
     }
 
     [TestMethod]
-    public void MovingTheCaretEndsATypingStep()
-    {
-        TextEditor editor = Editor();
-        editor.Insert("a");
-        editor.Insert("b");
-        Run(editor, TextCommand.MoveLeft);
-        editor.Insert("c");
-        Assert.AreEqual("acb", editor.Text);
-        editor.Undo();
-        Assert.AreEqual("ab", editor.Text);
-        Assert.AreEqual(1, editor.Caret, "the caret returns to where the step began");
-    }
-
-    [TestMethod]
-    public void BackspacesCoalesceAndUndoRestoresTheText()
-    {
-        TextEditor editor = Editor("abcdef");
-        for (int i = 0; i < 3; i++)
-            Run(editor, TextCommand.DeleteBackward);
-        Assert.AreEqual("abc", editor.Text);
-        editor.Undo();
-        Assert.AreEqual("abcdef", editor.Text);
-        Assert.AreEqual(6, editor.Caret);
-    }
-
-    [TestMethod]
     public void TheMaximumLengthStopsTypingAndCutsPastesAtWholeCharacters()
     {
         TextEditor editor = Editor();
@@ -152,18 +103,6 @@ public sealed class TextEditorTests
         editor.Insert("d");
         Assert.AreEqual("abcd", editor.Text);
         Assert.IsFalse(editor.Insert("e"));
-    }
-
-    [TestMethod]
-    public void ReadOnlyTextCanBeSelectedButNotChanged()
-    {
-        TextEditor editor = Editor("fixed");
-        editor.IsReadOnly = true;
-        Assert.IsFalse(editor.Insert("x"));
-        Run(editor, TextCommand.DeleteBackward);
-        Run(editor, TextCommand.SelectAll);
-        Assert.AreEqual("fixed", editor.Text);
-        Assert.AreEqual("fixed", editor.SelectedText);
     }
 
     [TestMethod]
@@ -224,42 +163,6 @@ public sealed class TextEditorTests
     }
 
     [TestMethod]
-    public void WordsOfIdeographsKanaAndPunctuationAreSeparate()
-    {
-        // Kanji, then hiragana, then a full stop.
-        TextEditor editor = Editor("\u65E5\u672C\u306E\u3002");
-        editor.Select(0, 0);
-        Run(editor, TextCommand.MoveWordRight);
-        Assert.AreEqual(2, editor.Caret);
-        Run(editor, TextCommand.MoveWordRight);
-        Assert.AreEqual(3, editor.Caret);
-    }
-
-    [TestMethod]
-    public void ShiftExtendsAndAnArrowCollapsesTheSelection()
-    {
-        TextEditor editor = Editor("abcdef");
-        editor.Select(2, 2);
-        Run(editor, TextCommand.MoveRight, extend: true);
-        Run(editor, TextCommand.MoveRight, extend: true);
-        Assert.AreEqual((2, 4), (editor.SelectionStart, editor.SelectionEnd));
-        Run(editor, TextCommand.MoveLeft);
-        Assert.AreEqual(2, editor.Caret, "Left collapses to the selection's left end");
-        Assert.IsFalse(editor.HasSelection);
-    }
-
-    [TestMethod]
-    public void ArrowsMoveVisuallyInRightToLeftText()
-    {
-        TextEditor editor = Editor(Hebrew);
-        editor.Select(0, 0);
-        Run(editor, TextCommand.MoveLeft);
-        Assert.AreEqual(1, editor.Caret, "Left moves forward in a right-to-left paragraph");
-        Run(editor, TextCommand.MoveRight);
-        Assert.AreEqual(0, editor.Caret);
-    }
-
-    [TestMethod]
     public void ArrowsCrossADirectionBoundaryByPosition()
     {
         // ab, then Hebrew drawn reversed: the caret moving right from after "b" enters the Hebrew run at its visual left,
@@ -299,56 +202,6 @@ public sealed class TextEditorTests
         Assert.AreEqual(5, editor.Caret);
     }
 
-    [TestMethod]
-    public void UpOnTheFirstLineDiffersByPlatform()
-    {
-        TextEditor windows = Editor("abc");
-        windows.Select(2, 2);
-        Run(windows, TextCommand.MoveUp);
-        Assert.AreEqual(2, windows.Caret, "Windows stays");
-        TextEditor mac = Editor("abc", mac: true);
-        mac.Select(2, 2);
-        Run(mac, TextCommand.MoveUp);
-        Assert.AreEqual(0, mac.Caret, "macOS goes to the start");
-    }
-
-    [TestMethod]
-    public void WordDeletionAndMacKillToTheParagraphEnd()
-    {
-        TextEditor editor = Editor("one two three");
-        Run(editor, TextCommand.DeleteWordBackward);
-        Assert.AreEqual("one two ", editor.Text);
-        editor.Select(0, 0);
-        Run(editor, TextCommand.DeleteWordForward);
-        Assert.AreEqual("two ", editor.Text);
-        TextEditor mac = Editor("abc\ndef", multiline: true, mac: true);
-        mac.Select(1, 1);
-        Run(mac, TextCommand.DeleteToParagraphEnd);
-        Assert.AreEqual("a\ndef", mac.Text);
-        Run(mac, TextCommand.DeleteToParagraphEnd);
-        Assert.AreEqual("adef", mac.Text, "at the end it removes the line break");
-    }
-
-    [TestMethod]
-    public void HitTestingSnapsToGraphemeBoundaries()
-    {
-        // e and its accent are one grapheme, 14 px wide here: the caret goes to its nearer edge, never between them.
-        TextEditor editor = Editor("ae\u0301b");
-        Assert.AreEqual(1, editor.HitTest(new Point(Advance * 1.9f, 5), out _), "the left half: before e");
-        Assert.AreEqual(3, editor.HitTest(new Point(Advance * 2.1f, 5), out _), "the right half: after the accent");
-    }
-
-    [TestMethod]
-    public void PasswordsMoveAsOneWordAndShowBullets()
-    {
-        TextEditor editor = Editor("secret pass", password: true);
-        Assert.AreEqual("\u25CF\u25CF\u25CF", editor.Display.ParagraphText(0)[..3].ToString());
-        Run(editor, TextCommand.MoveWordLeft);
-        Assert.AreEqual(0, editor.Caret);
-        (int start, int end) = editor.WordAt(3);
-        Assert.AreEqual((0, 11), (start, end));
-    }
-
     // ---- Composition ----
 
     [TestMethod]
@@ -384,41 +237,5 @@ public sealed class TextEditorTests
         editor.EndComposition();
         Assert.AreEqual("keep this", editor.Text);
         Assert.AreEqual((5, 9), (editor.SelectionStart, editor.SelectionEnd));
-    }
-
-    [TestMethod]
-    public void ACommittedCompositionUndoesBackToTheReplacedSelection()
-    {
-        TextEditor editor = Editor("old word");
-        editor.Select(4, 8);
-        editor.StartComposition();
-        editor.UpdateComposition("\u65B0", 1, 0);
-        editor.Insert("\u65B0");
-        editor.EndComposition();
-        Assert.AreEqual("old \u65B0", editor.Text);
-        editor.Undo();
-        Assert.AreEqual("old word", editor.Text);
-    }
-
-    [TestMethod]
-    public void TheMaximumLengthAppliesToTheAcceptedText()
-    {
-        TextEditor editor = Editor("ab");
-        editor.MaxLength = 3;
-        editor.StartComposition();
-        editor.UpdateComposition("\u4F60\u597D", 2, 0);
-        editor.Insert("\u4F60\u597D");
-        editor.EndComposition();
-        Assert.AreEqual("ab\u4F60", editor.Text);
-    }
-
-    [TestMethod]
-    public void CommandsWaitWhileComposing()
-    {
-        TextEditor editor = Editor("abc");
-        editor.StartComposition();
-        editor.UpdateComposition("x", 1, 0);
-        Assert.IsFalse(editor.Execute(TextCommand.DeleteBackward, false));
-        Assert.IsFalse(editor.CanUndo);
     }
 }

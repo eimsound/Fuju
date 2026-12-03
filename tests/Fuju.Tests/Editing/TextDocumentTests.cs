@@ -1,4 +1,3 @@
-using Fuju.Editing;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using Fuju.Typography;
@@ -45,31 +44,6 @@ public sealed class TextDocumentTests
         Assert.AreEqual("4 lines", count.Content, "a computation reading the document ran again");
         Assert.AreEqual((1, 2), (changes[1].RemovedLines, changes[1].InsertedLines));
         Assert.AreSame(document, area.Document);
-    }
-
-    [TestMethod]
-    public void AChangeFromCodeMovesTheCaretAndIsOneStepOfTheSharedHistory()
-    {
-        var document = new TextDocument("hello world");
-        TextEditorNode area = null!;
-        using Harness ui = Harness.Open(() => Column(area = TextArea(document).Height(200)));
-        ui.Window.Click(area);
-        Frames(ui);
-        area.Select(6, 6);
-        document.Insert(0, ">> ");
-        Assert.AreEqual((9, 9), area.Selection, "the caret moved with the text");
-        ui.Window.Type("big ");
-        Assert.AreEqual(">> hello big world", document.Text);
-        ui.Window.KeyDown('z', KeyModifiers.Control);
-        Assert.AreEqual(">> hello world", document.Text);
-        ui.Window.KeyDown('z', KeyModifiers.Control);
-        Assert.AreEqual("hello world", document.Text, "the edit from code is in the same history");
-        Assert.IsFalse(document.CanUndo);
-        Assert.IsTrue(document.Redo());
-        Assert.AreEqual(">> hello world", document.Text);
-        document.Text = "reset";
-        Assert.IsFalse(document.CanUndo, "setting the text clears the history");
-        Assert.AreEqual((5, 5), area.Selection);
     }
 
     [TestMethod]

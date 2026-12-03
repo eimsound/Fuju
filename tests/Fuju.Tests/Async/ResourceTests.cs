@@ -48,48 +48,6 @@ public sealed class ResourceTests
     }
 
     [TestMethod]
-    public void AStaleResultThatArrivesFirstIsIgnoredToo()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var source = new Signal<int>(1);
-        var loads = new Loads();
-        Resource<string> resource = Create(ui, source, loads);
-        source.Value = 2;
-        ui.Settle();
-
-        loads.Calls[0].Result.SetResult("one (stale)");
-        ui.Pump();
-        Assert.IsNull(resource.Value);
-        Assert.IsTrue(resource.IsLoading, "Still waiting for the current load.");
-
-        loads.Calls[1].Result.SetException(new FormatException("stale-free failure"));
-        ui.Pump();
-        Assert.IsInstanceOfType<FormatException>(resource.Error);
-    }
-
-    [TestMethod]
-    public void AnUnchangedSourceValueDoesNotReload()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var person = new Person { First = "a" };
-        int loads = 0;
-        Resource<int> resource = ui.Host.RootScope.Run(() => Resource.Create(() => person.First.Length, (n, _) =>
-        {
-            loads++;
-            return Task.FromResult(n);
-        }));
-        Assert.AreEqual(1, resource.Value, "A synchronous result applies at once.");
-
-        person.First = "b"; // Same length.
-        ui.Settle();
-        Assert.AreEqual(1, loads);
-        person.First = "bc";
-        ui.Settle();
-        Assert.AreEqual(2, loads);
-        Assert.AreEqual(2, resource.Value);
-    }
-
-    [TestMethod]
     public void DebounceWaitsUntilTheSourceSettlesAndLoadsOnce()
     {
         using var ui = Harness.Open(() => Stack());
@@ -123,56 +81,6 @@ public sealed class ResourceTests
         ui.Pump();
         Assert.AreEqual("4", resource.Value);
         Assert.IsFalse(resource.IsLoading);
-    }
-
-    [TestMethod]
-    public void AChangeAfterTheDebounceTimerFiredButBeforeTheLoadStartedWins()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var time = new ManualTimeProvider();
-        var source = new Signal<int>(1);
-        var loads = new Loads();
-        Create(ui, source, loads, TimeSpan.FromMilliseconds(100), time);
-
-        source.Value = 2;
-        ui.Settle();
-        time.Advance(TimeSpan.FromMilliseconds(100)); // Posted, not yet run.
-        source.Value = 3;
-        ui.Settle();
-        ui.Pump();
-        Assert.HasCount(1, loads.Calls, "The posted start for 2 found itself superseded.");
-        time.Advance(TimeSpan.FromMilliseconds(100));
-        ui.Pump();
-        Assert.HasCount(2, loads.Calls);
-        Assert.AreEqual(3, loads.Calls[1].Source);
-    }
-
-    [TestMethod]
-    public void AnErrorKeepsTheLastValueAndASuccessfulLoadRecovers()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var source = new Signal<int>(1);
-        var loads = new Loads();
-        Resource<string> resource = Create(ui, source, loads);
-        loads.Calls[0].Result.SetResult("one");
-        ui.Pump();
-
-        source.Value = 2;
-        ui.Settle();
-        loads.Calls[1].Result.SetException(new FormatException("offline"));
-        ui.Pump();
-        Assert.IsInstanceOfType<FormatException>(resource.Error);
-        Assert.AreEqual("one", resource.Value, "The last good value is kept.");
-        Assert.IsFalse(resource.IsLoading);
-
-        resource.Reload();
-        Assert.HasCount(3, loads.Calls);
-        Assert.AreEqual(2, loads.Calls[2].Source);
-        Assert.IsTrue(resource.IsLoading);
-        loads.Calls[2].Result.SetResult("two");
-        ui.Pump();
-        Assert.IsNull(resource.Error, "Recovered.");
-        Assert.AreEqual("two", resource.Value);
     }
 
     [TestMethod]

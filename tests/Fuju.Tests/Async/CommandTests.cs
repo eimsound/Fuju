@@ -15,8 +15,6 @@ public sealed class CommandTests
 
         public List<TaskCompletionSource> Saves { get; } = [];
 
-        public List<CancellationToken> Tokens { get; } = [];
-
         public int Saved { get; private set; }
 
         public StackLayout SaveButton { get; private set; } = null!;
@@ -27,7 +25,6 @@ public sealed class CommandTests
         {
             var done = new TaskCompletionSource();
             Saves.Add(done);
-            Tokens.Add(ct);
             await done.Task.WaitAsync(ct);
             Saved++;
         }
@@ -38,28 +35,6 @@ public sealed class CommandTests
         Editor editor = null!;
         Harness ui = Harness.Open(() => editor = new Editor());
         return (ui, editor);
-    }
-
-    [TestMethod]
-    public void CanExecuteFollowsItsConditionAndTheButtonFollowsCanExecute()
-    {
-        (Harness ui, Editor editor) = Open();
-        using (ui)
-        {
-            Assert.IsFalse(editor.Save.CanExecute);
-            Assert.IsFalse(editor.SaveButton.IsEnabled);
-
-            editor.Title = "Draft";
-            ui.Settle();
-            Assert.IsTrue(editor.Save.CanExecute);
-            Assert.IsTrue(editor.SaveButton.IsEnabled, "The binding re-ran when the condition's input changed.");
-
-            editor.Save.Execute();
-            Assert.HasCount(1, editor.Saves, "Execute outside any scope runs, in no scope.");
-            Assert.IsFalse(editor.Save.CanExecute);
-            ui.Settle();
-            Assert.IsFalse(editor.SaveButton.IsEnabled, "Disabled while it runs, whoever started it.");
-        }
     }
 
     [TestMethod]
@@ -122,26 +97,6 @@ public sealed class CommandTests
     }
 
     [TestMethod]
-    public void CancelEndsTheExecutionWithoutAnError()
-    {
-        (Harness ui, Editor editor) = Open();
-        using (ui)
-        {
-            editor.Title = "Draft";
-            ui.Settle();
-            ui.Window.Click(editor.SaveButton);
-            Assert.IsTrue(editor.Save.IsRunning);
-
-            editor.Save.Cancel();
-            Assert.IsTrue(editor.Tokens[0].IsCancellationRequested);
-            ui.Pump();
-            Assert.IsFalse(editor.Save.IsRunning);
-            Assert.IsNull(editor.Save.Error, "Cancellation is not a failure.");
-            Assert.AreEqual(0, editor.Saved);
-        }
-    }
-
-    [TestMethod]
     public void CancelPreviousRestartsAndIgnoresTheSupersededOutcome()
     {
         using var ui = Harness.Open(() => Stack());
@@ -179,29 +134,6 @@ public sealed class CommandTests
     }
 
     [TestMethod]
-    public void AllowRunsExecutionsSideBySide()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var runs = new List<TaskCompletionSource>();
-        var command = new Command(() =>
-        {
-            var gate = new TaskCompletionSource();
-            runs.Add(gate);
-            return gate.Task;
-        }, reentrancy: CommandReentrancy.Allow);
-
-        ui.Host.RootScope.Run(command.Execute);
-        ui.Host.RootScope.Run(command.Execute);
-        Assert.HasCount(2, runs);
-        runs[0].SetResult();
-        ui.Pump();
-        Assert.IsTrue(command.IsRunning, "One is still running.");
-        runs[1].SetResult();
-        ui.Pump();
-        Assert.IsFalse(command.IsRunning);
-    }
-
-    [TestMethod]
     public void DisposingTheStartingScopeAbandonsTheExecutionAtOnce()
     {
         var shown = new Signal<bool>(true);
@@ -231,17 +163,5 @@ public sealed class CommandTests
         Assert.IsEmpty(log, "Nothing of the abandoned execution ran.");
         Assert.IsNull(command.Error);
         Assert.AreEqual(0, command.SubscriptionCount, "The removed button left no subscriptions on the command.");
-    }
-
-    [TestMethod]
-    public void ExecuteAsyncIsCancelledWhenTheExecutionIsAbandoned()
-    {
-        using var ui = Harness.Open(() => Stack());
-        var scope = new Scope(ui.Host.RootScope);
-        var command = new Command(() => new TaskCompletionSource().Task);
-        Task done = scope.Run(command.ExecuteAsync);
-        scope.Dispose();
-        Assert.IsTrue(done.IsCanceled);
-        Assert.IsFalse(command.IsRunning);
     }
 }

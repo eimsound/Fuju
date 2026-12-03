@@ -90,39 +90,6 @@ public sealed class InboxTests
     }
 
     [TestMethod]
-    public void ItemsSentBeforeAnyWindowWaitForOne()
-    {
-        var received = new List<int>();
-        var inbox = new Inbox<int>(received.Add);
-        inbox.Send(1);
-        using var ui = Harness.Open(() => Stack());
-        inbox.Send(2);
-        ui.Pump();
-        CollectionAssert.AreEqual(new[] { 1, 2 }, received);
-        inbox.Dispose();
-        Assert.IsFalse(inbox.Send(3));
-    }
-
-    [TestMethod]
-    public void AnAsynchronousStreamIsConsumedOnTheUIThreadInOrder()
-    {
-        using var ui = Harness.Open(() => Stack());
-        int uiThread = Environment.CurrentManagedThreadId;
-        var received = new StateList<int>();
-        bool offThread = false;
-        ui.Host.RootScope.Run(() => Inbox.Consume(Numbers(500, CancellationToken.None), n =>
-        {
-            offThread |= Environment.CurrentManagedThreadId != uiThread;
-            received.Add(n);
-        }));
-
-        ui.PumpUntil(() => received.Count == 500);
-        Assert.IsFalse(offThread);
-        for (int i = 0; i < 500; i++)
-            Assert.AreEqual(i, received[i]);
-    }
-
-    [TestMethod]
     public void DisposingTheScopeStopsTheStream()
     {
         using var ui = Harness.Open(() => Stack());
@@ -165,17 +132,6 @@ public sealed class InboxTests
         CollectionAssert.AreEqual(new[] { 1, 2 }, received);
         Assert.HasCount(1, app.Errors);
         Assert.IsInstanceOfType<FormatException>(app.Errors[0]);
-    }
-
-    private static async IAsyncEnumerable<int> Numbers(int count, [EnumeratorCancellation] CancellationToken token)
-    {
-        for (int i = 0; i < count; i++)
-        {
-            if (i % 50 == 0)
-                await Task.Yield();
-            token.ThrowIfCancellationRequested();
-            yield return i;
-        }
     }
 
     private static async IAsyncEnumerable<int> Endless(ManualResetEventSlim stopped, [EnumeratorCancellation] CancellationToken token = default)

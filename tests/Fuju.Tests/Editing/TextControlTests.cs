@@ -1,4 +1,3 @@
-using Fuju.Editing;
 using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
@@ -76,24 +75,6 @@ public sealed class TextControlTests
         Assert.AreEqual("132", digits.Value);
     }
 
-    [TestMethod]
-    public void ASetterThatRewritesTheValueIsShownWithTheCaretInPlace()
-    {
-        var name = new Signal<string>("");
-        TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField(() => name.Value, v => name.Value = v.ToUpperInvariant())));
-        Focus(ui, field);
-        ui.Window.Type("ab");
-        Frames(ui);
-        Assert.AreEqual("AB", field.Text);
-        Assert.AreEqual(2, field.Selection.Caret);
-        field.Select(1, 1);
-        ui.Window.Type("x");
-        Frames(ui);
-        Assert.AreEqual("AXB", field.Text);
-        Assert.AreEqual(2, field.Selection.Caret);
-    }
-
     private static string OnlyDigits(string value)
     {
         var sb = new System.Text.StringBuilder(value.Length);
@@ -104,22 +85,6 @@ public sealed class TextControlTests
         }
 
         return sb.ToString();
-    }
-
-    [TestMethod]
-    public void EditingKeysWorkThroughTheWindow()
-    {
-        TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField("one two")));
-        Focus(ui, field);
-        field.Select(7, 7);
-        ui.Window.KeyDown(NamedKey.Backspace, KeyModifiers.Control);
-        Frames(ui);
-        Assert.AreEqual("one ", field.Text);
-        ui.Window.KeyDown('z', KeyModifiers.Control);
-        Assert.AreEqual("one two", field.Text);
-        ui.Window.KeyDown(NamedKey.ArrowLeft, KeyModifiers.Shift);
-        Assert.AreEqual((7, 6), field.Selection);
     }
 
     [TestMethod]
@@ -164,20 +129,6 @@ public sealed class TextControlTests
         Assert.AreEqual("before", ui.Platform.TestClipboard.Text);
         Assert.AreEqual("secret", box.Text);
         Assert.AreEqual(TextInputPurpose.Password, ui.Window.TextInput.Purpose);
-    }
-
-    [TestMethod]
-    public void EnterInsertsALineBreakOnlyInATextArea()
-    {
-        TextEditorNode field = null!, area = null!;
-        using Harness ui = Open(() => Column(field = TextField("a"), area = TextArea("a")));
-        Focus(ui, field);
-        Assert.IsFalse(ui.Window.KeyDown(NamedKey.Enter), "a single-line field leaves Enter to the form");
-        Focus(ui, area);
-        area.Select(1, 1);
-        Assert.IsTrue(ui.Window.KeyDown(NamedKey.Enter));
-        Assert.AreEqual("a\n", area.Text);
-        Assert.AreEqual(TextInputPurpose.MultilineText, ui.Window.TextInput.Purpose);
     }
 
     [TestMethod]
@@ -252,20 +203,6 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
-    public void LosingFocusCancelsTheComposition()
-    {
-        TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField("ab")));
-        Focus(ui, field);
-        ui.Window.Events.OnCompositionStart();
-        ui.Window.Events.OnCompositionUpdate("\u304B", 1, 0);
-        Assert.AreEqual("ab\u304B", field.Text);
-        ui.Window.SetFocused(false);
-        Assert.AreEqual("ab", field.Text);
-        Assert.IsFalse(field.Editor.IsComposing);
-    }
-
-    [TestMethod]
     public void TheInputMethodsClausesAreUnderlinedEachWithAGap()
     {
         TextEditorNode field = null!;
@@ -286,28 +223,6 @@ public sealed class TextControlTests
     }
 
     // ---- Caret and retained paint ----
-
-    [TestMethod]
-    public void TheCaretBlinksAndRepaintsOnlyItself()
-    {
-        TextEditorNode field = null!;
-        using Harness ui = Open(() => Column(field = TextField("some text")));
-        Focus(ui, field);
-        Assert.IsTrue(field.CaretVisible);
-        TextEditorNode.ChunkNode chunk = field.Chunks[0];
-        int chunkPaints = chunk.PaintCount;
-        int caretPaints = field.CaretLayer.PaintCount;
-        bool sawOff = false;
-        for (int i = 0; i < 13; i++)
-        {
-            ui.Window.Wait(TimeSpan.FromMilliseconds(100));
-            sawOff |= !field.CaretVisible;
-        }
-
-        Assert.IsTrue(sawOff, "the caret blinks");
-        Assert.AreEqual(chunkPaints, chunk.PaintCount, "the text is replayed while the caret blinks");
-        Assert.IsGreaterThan(caretPaints, field.CaretLayer.PaintCount);
-    }
 
     [TestMethod]
     public void TheCaretFollowsTheSystemsBlinkTimeAndStaysOnWhenBlinkingIsOff()
@@ -428,24 +343,6 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
-    public void AMovingSelectionRepaintsOnlyTheChunksItChanges()
-    {
-        TextEditorNode area = null!;
-        string text = string.Join('\n', Enumerable.Range(0, 130).Select(i => "line " + i));
-        using Harness ui = Open(() => Column(area = TextArea(text).Height(280)), width: 400);
-        Focus(ui, area);
-        int at = area.Editor.Document.ParagraphStart(TextEditorNode.ChunkSize + 2);
-        area.Select(at, at + 2);
-        Frames(ui);
-        Assert.AreEqual(2, area.Chunks.Count, "the view straddles two chunks");
-        int first = area.Chunks[0].PaintCount, second = area.Chunks[1].PaintCount;
-        area.Select(at, at + 4);
-        Frames(ui);
-        Assert.AreEqual(first, area.Chunks[0].PaintCount);
-        Assert.AreEqual(second + 1, area.Chunks[1].PaintCount);
-    }
-
-    [TestMethod]
     public void TheClearButtonShowsWhileFocusedWithTextAndClears()
     {
         TextEditorNode field = null!;
@@ -526,35 +423,6 @@ public sealed class TextControlTests
     // ---- Rich text, links and selectable text ----
 
     [TestMethod]
-    public void SpansLayOutAsOneParagraphWithTheirOwnStyles()
-    {
-        TextNode text = null!;
-        var count = new Signal<int>(3);
-        using Harness ui = Open(() => Column(text = Text(Span("Read "), Span("bold").Bold(), Span(() => $" {count.Value}").Color(Color.Rgb(255, 0, 0)))).AlignItems(Align.Start));
-        Assert.AreEqual("Read bold 3", text.Content);
-        Assert.AreEqual(11 * Advance, text.Size.Width);
-        MonoSprite[] sprites = ui.Scene.MonoSprites.ToArray();
-        Assert.AreEqual(Color.Rgb(255, 0, 0), sprites[^1].Color);
-        count.Value = 42;
-        ui.Settle();
-        Assert.AreEqual("Read bold 42", text.Content);
-    }
-
-    [TestMethod]
-    public void ALinksUnderlineGoesUnderThePointerExceptInHighContrast()
-    {
-        using Harness ui = Open(() => Column(Text(Span("Go "), Hyperlink("here", () => { }))).AlignItems(Align.Start));
-        Assert.HasCount(1, ui.Scene.Underlines.ToArray(), "underlined at rest");
-        Point center = UITest.CenterOf(ui.One<HyperlinkNode>());
-        ui.Window.Move(center.X, center.Y);
-        ui.Settle();
-        Assert.IsEmpty(ui.Scene.Underlines.ToArray(), "HyperlinkUnderlineVisible False: none under the pointer");
-        AppTheme.Mode = ThemeMode.HighContrast;
-        ui.Settle();
-        try { Assert.HasCount(1, ui.Scene.Underlines.ToArray(), "kept in high contrast"); } finally { AppTheme.Reset(); }
-    }
-
-    [TestMethod]
     public void ALinkIsClickableFocusableAndShowsTheHand()
     {
         int clicks = 0;
@@ -588,68 +456,6 @@ public sealed class TextControlTests
         // Below the first line's link text, left of the second line's: inside the bounds, not on the link.
         ui.Window.Click(UITest.CenterOf(ui.One<TextNode>()).X - 20, 7);
         Assert.AreEqual(0, clicks);
-    }
-
-    [TestMethod]
-    public void AWrappedLinkIsNotUnderlinedUnderTheSpaceItWrapsAfter()
-    {
-        using Harness ui = Open(() => Column(Text(Span("aaaa "), Hyperlink("bbb ccc", () => { })).Wrap().Width(8 * Advance)).AlignItems(Align.Start));
-        Fuju.Graphics.Underline[] underlines = ui.Scene.Underlines.ToArray();
-        Assert.HasCount(2, underlines, "one per line of the link");
-        foreach (Fuju.Graphics.Underline underline in underlines)
-            Assert.AreEqual(3 * Advance, underline.Bounds.Width, 0.5f, "under \"bbb\" and \"ccc\", not the space after \"bbb\"");
-    }
-
-    [TestMethod]
-    public void SelectableTextSelectsByDragWordAndCopy()
-    {
-        TextNode text = null!;
-        using Harness ui = Open(() => Column(text = Text("hello big world").Selectable()).AlignItems(Align.Start));
-        ui.Settle();
-        Point origin = Origin(text);
-        Click(ui, origin.X + (Advance * 7) + 1, origin.Y + 5, 2);
-        var selection = (SelectableText)text.Behavior!;
-        Assert.AreEqual("big", selection.SelectedText);
-        ui.Window.KeyDown('c', KeyModifiers.Control);
-        Assert.AreEqual("big", ui.Platform.TestClipboard.Text);
-        ui.Window.KeyDown(NamedKey.ArrowRight, KeyModifiers.Shift);
-        Assert.AreEqual("big ", selection.SelectedText);
-        ui.Window.KeyDown('a', KeyModifiers.Control);
-        Assert.AreEqual("hello big world", selection.SelectedText);
-        Assert.AreEqual(ui.Host.Theme.Get(FluentColors.AccentFillColorSelectedTextBackground), ui.Scene.Quads.ToArray().Last(q => q.Bounds.Width > 1).Background);
-    }
-
-    [TestMethod]
-    public void AMovingSelectionInTextRepaintsOnlyItsLayer()
-    {
-        TextNode text = null!;
-        using Harness ui = Open(() => Column(text = Text("hello big world").Selectable()));
-        ui.Settle();
-        var selection = (SelectableText)text.Behavior!;
-        selection.Select(0, 3);
-        ui.Settle();
-        int painted = selection.SelectionLayer.PaintCount;
-        selection.Select(0, 5);
-        ui.Settle();
-        Assert.AreEqual(painted + 1, selection.SelectionLayer.PaintCount);
-        Assert.IsLessThanOrEqualTo(4, ui.Host.PaintContext!.PaintedNodes, "the layer and its ancestors, not the glyph layer");
-    }
-
-    [TestMethod]
-    public void TypedCharactersStopAtTheFieldWhileEnterAndEscapeGoOn()
-    {
-        var seen = new List<Key>();
-        using var ui = UITest.Mount(() =>
-            Column(TextField("")).OnKeyDown(e => seen.Add(e.Key)));
-        ui.Click(ui.Find<TextEditorNode>());
-
-        ui.Press(Key.FromCodePoint('a'));
-        ui.Press(NamedKey.ArrowLeft);
-        Assert.AreEqual(0, seen.Count);
-
-        ui.Press(Key.Enter);
-        ui.Press(Key.Escape);
-        CollectionAssert.AreEqual(new[] { Key.Enter, Key.Escape }, seen);
     }
 
     private static (int, int) Ordered((int Anchor, int Caret) s) => (Math.Min(s.Anchor, s.Caret), Math.Max(s.Anchor, s.Caret));

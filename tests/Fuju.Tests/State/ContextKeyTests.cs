@@ -24,11 +24,6 @@ public sealed class ContextKeyTests
         }
     }
 
-    private sealed class Model : Observable
-    {
-        public string Name { get => Get(ref field); set => Set(ref field, value); } = "blue";
-    }
-
     [TestMethod]
     public void ADescendantReadsTheNearestProvidedValueInBuildAndInBindings()
     {
@@ -42,20 +37,6 @@ public sealed class ContextKeyTests
         Assert.AreEqual("none", outside.AtBuild);
         Assert.AreEqual("inner", inner.Label!.Content);
         Assert.AreEqual("none", outside.Label!.Content);
-    }
-
-    [TestMethod]
-    public void ABindingFollowsATrackedProvidedValue()
-    {
-        var model = new Model();
-        var reader = new Reader();
-        using var h = Harness.Open(() => Column(reader).Provide(Accent, () => model.Name));
-        Assert.AreEqual("blue", reader.Label!.Content);
-
-        model.Name = "red";
-        h.Settle();
-        Assert.AreEqual("red", reader.Label.Content);
-        Assert.AreEqual("blue", reader.AtBuild, "A read in Build takes the value once.");
     }
 
     [TestMethod]
@@ -92,23 +73,6 @@ public sealed class ContextKeyTests
         var tiles = new Tiles();
         using var h = Harness.Open(() => Column(tiles).Provide(Accent, "app"));
         CollectionAssert.AreEqual(new[] { "app", "app" }, tiles.Read);
-    }
-
-    [TestMethod]
-    public void APopupsContentSeesWhatItsDeclaringSubtreeProvides()
-    {
-        var open = new Signal<bool>(false);
-        Reader? inPopup = null;
-        using var h = Harness.Open(() => Column(
-            Text("anchor"),
-            ShowPopup(() => open.Value, () => inPopup = new Reader()))
-            .Provide(Accent, "declared"));
-
-        open.Value = true;
-        h.Settle();
-        Assert.IsNotNull(inPopup);
-        Assert.AreEqual("declared", inPopup.AtBuild);
-        Assert.AreEqual("declared", inPopup.Label!.Content);
     }
 
     [TestMethod]

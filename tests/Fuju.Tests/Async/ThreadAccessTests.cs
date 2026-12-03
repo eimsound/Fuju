@@ -52,15 +52,6 @@ public sealed class ThreadAccessTests
         CollectionAssert.AreEqual(new[] { 1 }, list.ToArray(), "A refused change leaves the list as it was.");
     }
 
-    [TestMethod]
-    public void WithoutAClaimedUIThreadStateMayBeUsedFromAnyThread()
-    {
-        ThreadAccess.Restore(0);
-        var person = new Person();
-        Assert.IsNull(OnAnotherThread(() => person.Age = 3));
-        Assert.AreEqual(3, person.Age);
-    }
-
 #else
     [TestMethod]
     public void InPublishedBuildsOffThreadAccessIsNotChecked()

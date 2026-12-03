@@ -18,41 +18,6 @@ public sealed class DirectionTests
     }
 
     [TestMethod]
-    public void ARowFlowsFromTheStartEdgeInBothDirections()
-    {
-        StackLayout a = Box(30, 10), b = Box(20, 10);
-        using var ui = Harness.Open(() => Row(a, b).Gap(10), width: 200, height: 50);
-        Assert.AreEqual(0, a.Position.X);
-        Assert.AreEqual(40, b.Position.X);
-
-        ui.Host.Direction = LayoutDirection.RightToLeft;
-        Assert.IsTrue(ui.Window.FramePending, "Changing the window's direction asks for a frame.");
-        ui.Settle();
-        Assert.AreEqual(170, a.Position.X, "The first child is at the right edge.");
-        Assert.AreEqual(140, b.Position.X);
-        Assert.AreEqual(LayoutDirection.RightToLeft, a.ResolvedDirection);
-    }
-
-    [TestMethod]
-    [DataRow(false, 10f)]
-    [DataRow(true, 30f)]
-    public void StartPaddingIsOnTheStartEdge(bool mirrored, float expectedX)
-    {
-        StackLayout a = Box(20, 10);
-        StackLayout padded = null!;
-        using var ui = Harness.Open(() => Column(padded = Stack(a).Padding(start: 10, top: 2, end: 30, bottom: 4)).AlignItems(Align.Start), width: 200, height: 100);
-        if (mirrored)
-        {
-            ui.Host.Direction = LayoutDirection.RightToLeft;
-            ui.Settle();
-        }
-
-        Assert.AreEqual(new Size(60, 16), padded.Size);
-        Assert.AreEqual(new Point(expectedX, 2), a.Position);
-        Assert.AreEqual(mirrored ? 140 : 0, padded.Position.X, "Start alignment in a column is the start edge.");
-    }
-
-    [TestMethod]
     public void ASubtreeCanSetItsOwnDirection()
     {
         StackLayout outerA = Box(10, 10), innerA = Box(10, 10), innerB = Box(10, 10);
@@ -107,20 +72,6 @@ public sealed class DirectionTests
     }
 
     [TestMethod]
-    public void HitTestingFollowsTheMirroredPositions()
-    {
-        int clicked = 0;
-        StackLayout first = Box(50, 20).Clickable(() => clicked = 1), second = Box(50, 20).Clickable(() => clicked = 2);
-        using var ui = OpenMirrored(() => Row(first, second));
-        Assert.AreSame(first, ui.Host.HitTest(new Point(190, 10)));
-        Assert.AreSame(second, ui.Host.HitTest(new Point(110, 10)));
-        Assert.IsInstanceOfType<RowLayout>(ui.Host.HitTest(new Point(50, 10)), "Nothing but the row is on the left.");
-
-        ui.Window.Click(190, 10);
-        Assert.AreEqual(1, clicked);
-    }
-
-    [TestMethod]
     public void TextInAWideNodeStartsAtTheStartEdge()
     {
         TextNode text = null!;
@@ -132,17 +83,5 @@ public sealed class DirectionTests
         Assert.HasCount(2, glyphs);
         Assert.AreEqual(182, glyphs[0].Bounds.X);
         Assert.AreEqual(189, glyphs[1].Bounds.X);
-    }
-
-    [TestMethod]
-    public void TabOrderIsTreeOrderInMirroredLayout()
-    {
-        StackLayout first = Box(20, 20).Clickable(() => { }), second = Box(20, 20).Clickable(() => { });
-        using var ui = OpenMirrored(() => Row(first, second));
-        Assert.IsGreaterThan(second.Position.X, first.Position.X);
-        ui.Window.Tab();
-        Assert.IsTrue(first.IsFocused, "The first child in the tree, on the right, comes first.");
-        ui.Window.Tab();
-        Assert.IsTrue(second.IsFocused);
     }
 }

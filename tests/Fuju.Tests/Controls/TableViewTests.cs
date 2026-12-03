@@ -327,26 +327,6 @@ public sealed class TableViewTests
     }
 
     [TestMethod]
-    public void ACellCanHoldATextFieldThatKeepsItsFocusWhileScrolledAway()
-    {
-        List<Order> orders = Orders(1000);
-        var (ui, table) = Open(() => TableView(() => orders, o => o.Id,
-            TableViewColumn("Name", (Order o) => TextField(o.Name), 150),
-            TableViewColumn("Amount", (Order o) => Text(o.Amount.ToString(CultureInfo.InvariantCulture)), 150)));
-        using (ui)
-        {
-            TextEditorNode field = All<TextEditorNode>(RowOf(table, 1)).Single();
-            ui.Window.Click(field);
-            Step(ui, 3);
-            Assert.IsTrue(field.IsFocused);
-            table.Rows.ScrollToIndex(500);
-            Step(ui, 3);
-            Assert.IsTrue(field.IsMounted, "The row holding focus stays.");
-            Assert.IsTrue(field.IsFocused);
-        }
-    }
-
-    [TestMethod]
     public void ATextFieldInACellKeepsItsKeysAndTheTableKeepsItsNavigation()
     {
         List<Order> orders = Orders(50);

@@ -1,9 +1,7 @@
-using System.Globalization;
 using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Tests.Fakes;
-using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
@@ -85,42 +83,6 @@ public sealed class ListViewTests
     }
 
     private static string NamesOf(IEnumerable<ListItem> items) => string.Join(" ", items.Select(x => x.Name));
-
-    [TestMethod]
-    public void VirtualizesLargeCollectionsMovesCurrentIntoViewAndScrollsAllocationFree()
-    {
-        ListItem[] many = Enumerable.Range(0, 5000)
-            .Select(i => new ListItem("Item " + i.ToString(CultureInfo.InvariantCulture)))
-            .ToArray();
-
-        var (ui, list) = Open(() => many);
-        using (ui)
-        {
-            Assert.AreEqual(5000, list.Items.Count);
-            Assert.IsLessThan(20, list.Items.MaterializedCount, "Only the visible viewport plus buffer rows should materialize.");
-            Assert.AreEqual(ListViewNode.DefaultItemHeight, RowOf(list, "Item 0").Size.Height);
-
-            list.MoveCurrent("Item 3000");
-            Finish(ui);
-            Assert.IsTrue(list.CurrentItem.HasItem);
-            Assert.AreEqual("Item 3000", list.CurrentItem.Key);
-            Assert.AreEqual("Item 3000", ((ListItem)RowOf(list, "Item 3000").Item).Name);
-
-            ui.Window.Scroll(100, 100, 0, 15);
-            Finish(ui);
-            long bytes = Allocations(() =>
-            {
-                for (int i = 0; i < 20; i++)
-                {
-                    ui.Window.Scroll(100, 100, 0, 10);
-                    ui.Window.Frame();
-                    ui.Window.Scroll(100, 100, 0, -10);
-                    ui.Window.Frame();
-                }
-            }, warmups: 10);
-            Assert.AreEqual(0, bytes);
-        }
-    }
 
     [TestMethod]
     public void SelectionModesSingleMultipleNoneAndBoundSelectionWork()

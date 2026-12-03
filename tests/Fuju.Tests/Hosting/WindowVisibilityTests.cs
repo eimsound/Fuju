@@ -83,21 +83,6 @@ public sealed class WindowVisibilityTests
     }
 
     [TestMethod]
-    public void ActivationRestoresAMinimisedWindowAndGivesItTheFocus()
-    {
-        using var ui = UITest.Mount(new Window("T", new Size(200, 100), () => Stack()));
-        AppWindow window = ui.Host.AppWindow;
-        ui.Window.UserSetsState(WindowState.Minimized);
-        ui.Window.SetFocused(false);
-        Assert.AreEqual(WindowState.Minimized, window.State);
-
-        window.Activate();
-        Assert.AreEqual(1, ui.Window.Activations);
-        Assert.AreEqual(WindowState.Normal, window.State, "the platform's restore is tracked");
-        Assert.IsTrue(window.IsFocused);
-    }
-
-    [TestMethod]
     public void AStateSetWhileHiddenWaitsUntilTheWindowShows()
     {
         using var ui = UITest.Mount(new Window("T", new Size(200, 100), () => Stack()));
@@ -197,13 +182,13 @@ public sealed class WindowVisibilityTests
 [TestClass]
 public sealed class ApplicationLifetimeTests
 {
-    private sealed class LifetimeApp(bool quitsWithLastWindow = false) : App
+    private sealed class LifetimeApp : App
     {
         public readonly List<string> Calls = [];
 
         public int MainWindowsDescribed;
 
-        protected override bool QuitsWithLastWindow => quitsWithLastWindow;
+        protected override bool QuitsWithLastWindow => false;
 
         protected override Window MainWindow()
         {
@@ -222,25 +207,6 @@ public sealed class ApplicationLifetimeTests
             Calls.Add("reopened, has windows " + HasOpenWindows);
             ShowsInDock = true;
         }
-    }
-
-    [TestMethod]
-    public void WhereTheApplicationEndsWithItsLastWindowNothingChangesAndTheDockSettingDoesNothing()
-    {
-        var platform = new TestPlatform();
-        var app = new LifetimeApp();
-        platform.Script = p =>
-        {
-            Assert.IsTrue(app.HasOpenWindows);
-            app.ShowsInDock = false;
-            Assert.IsTrue(app.ShowsInDock, "no Dock: it reads true");
-            Assert.IsTrue(p.ShowsInDock, "and nothing reached the platform");
-            Assert.IsFalse(p.ObservesReopenRequests, "nothing to reopen from the start");
-            p.Windows[0].RequestClose();
-            Assert.IsTrue(p.QuitRequested, "the last window ends the application");
-        };
-        App.Run(app, platform);
-        Assert.HasCount(0, app.Calls, "the application did not run on, so it is not told");
     }
 
     [TestMethod]

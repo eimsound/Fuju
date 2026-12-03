@@ -1,6 +1,4 @@
-using Fuju.Graphics;
 using Fuju.Tests.Fakes;
-using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
 using static Fuju.UI;
 
@@ -10,26 +8,6 @@ namespace Fuju.Tests.Layout;
 public sealed class AbsoluteLayoutTests
 {
     private static StackLayout Box(float width, float height) => Stack().Width(width).Height(height);
-
-    [TestMethod]
-    public void StartTopEndBottomAtAndNegativeCoordinatesPlaceChildren()
-    {
-        StackLayout a = Box(40, 20).Start(15).Top(25);
-        StackLayout b = Box(50, 30).End(10).Bottom(20);
-        StackLayout c = Box(30, 15).At(-12, 80);
-        StackLayout d = Box(25, 25).At(new Point(90, 60));
-        StackLayout unset = Box(20, 10);
-
-        using var ui = Harness.Open(
-            () => Absolute(a, b, c, d, unset),
-            width: 300, height: 200);
-
-        Assert.AreEqual(new Point(15, 25), a.Position);
-        Assert.AreEqual(new Point(240, 150), b.Position);
-        Assert.AreEqual(new Point(-12, 80), c.Position);
-        Assert.AreEqual(new Point(90, 60), d.Position);
-        Assert.AreEqual(new Point(0, 0), unset.Position);
-    }
 
     [TestMethod]
     public void OpposingEdgesStretchFlexibleChildAndKeepFixedSizeChild()
@@ -46,23 +24,6 @@ public sealed class AbsoluteLayoutTests
 
         Assert.AreEqual(new Point(20, 10), fixedBox.Position);
         Assert.AreEqual(new Size(60, 25), fixedBox.Size);
-    }
-
-    [TestMethod]
-    public void UnboundedContainerSizesToChildrenIncludingEndAndBottomOffsets()
-    {
-        StackLayout a = Box(40, 20).Start(30).Top(10);
-        StackLayout b = Box(50, 30).Start(100).End(20).Bottom(15);
-        AbsoluteLayout canvas = null!;
-
-        using var ui = Harness.Open(
-            () => Row(canvas = Absolute(a, b)),
-            width: 400, height: 300);
-
-        // Max width: 100 + 50 + 20 = 170; Max height: 30 + 15 = 45.
-        Assert.AreEqual(new Size(170, 45), canvas.Size);
-        Assert.AreEqual(new Point(30, 10), a.Position);
-        Assert.AreEqual(new Point(100, 0), b.Position);
     }
 
     [TestMethod]

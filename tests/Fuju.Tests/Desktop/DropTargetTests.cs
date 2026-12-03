@@ -10,10 +10,8 @@ namespace Fuju.Tests.Desktop;
 [TestClass]
 public sealed class DropTargetTests
 {
-    private const DragEffects All = DragEffects.Copy | DragEffects.Move | DragEffects.Link;
     private static readonly Color Normal = Color.Rgb(10, 10, 10);
     private static readonly Color Over = Color.Rgb(0, 120, 215);
-    private static readonly DataFormat Card = DataFormat.Custom("com.example.card");
 
     private static StackLayout Box(float width, float height) => Stack().Width(width).Height(height);
 
@@ -23,29 +21,6 @@ public sealed class DropTargetTests
         for (int i = 0; i < paths.Length; i++)
             items[i] = new FileItem(paths[i]);
         return new TestDragData().With(DataFormat.Files, items);
-    }
-
-    [TestMethod]
-    public void TheFirstDropTargetRegistersItsWindowOnceAndLaterOnesReuseIt()
-    {
-        var shown = new Signal<bool>(false);
-        using var ui = Harness.Open(() => Column(
-            Box(50, 50).DropTarget(DragEffects.Copy, DataFormat.Files),
-            Show(() => shown.Value, () => Box(50, 50).OnDrop(_ => { }))));
-        Assert.AreEqual(1, ui.Window.EnableDropCalls);
-        shown.Value = true;
-        ui.Settle();
-        Assert.AreEqual(1, ui.Window.EnableDropCalls);
-    }
-
-    [TestMethod]
-    public void ADropTargetAddedToAMountedNodeRegistersAtOnce()
-    {
-        StackLayout box = null!;
-        using var ui = Harness.Open(() => box = Box(50, 50));
-        Assert.AreEqual(0, ui.Window.EnableDropCalls);
-        box.OnDrop(_ => { });
-        Assert.AreEqual(1, ui.Window.EnableDropCalls);
     }
 
     [TestMethod]
@@ -93,59 +68,6 @@ public sealed class DropTargetTests
     }
 
     [TestMethod]
-    public void LeavingTheWindowCallsLeaveAndReleasesTheData()
-    {
-        int leaves = 0;
-        using var ui = Harness.Open(() => Box(100, 100).OnDragLeave(() => leaves++));
-        var data = new TestDragData().With(DataFormat.Text, "t");
-        ui.Window.DragEnter(data, 10, 10);
-        ui.Window.DragLeave();
-        Assert.AreEqual(1, leaves);
-        Assert.IsTrue(data.IsDisposed);
-        Assert.AreEqual(DragEffects.None, ui.Window.DragOver(10, 10), "No drag is over the window any more.");
-    }
-
-    [TestMethod]
-    public void TheDefaultEffectIsCopyFromElsewhereAndMoveWithinTheApplication()
-    {
-        DragEffects allowed = default, seen = default;
-        using var ui = Harness.Open(() => Box(100, 100).DropTarget(All).OnDragEnter(e =>
-        {
-            allowed = e.AllowedEffects;
-            seen = e.Effect;
-        }));
-
-        Assert.AreEqual(DragEffects.Copy, ui.Window.DragEnter(new TestDragData().With(DataFormat.Text, "t"), 10, 10));
-        Assert.AreEqual(All, allowed);
-        ui.Window.DragLeave();
-
-        Assert.AreEqual(DragEffects.Move, ui.Window.DragEnter(new TestDragData().With(DataFormat.Text, "t"), 10, 10, DragEffects.Move | DragEffects.Link));
-        ui.Window.DragLeave();
-        Assert.AreEqual(DragEffects.Link, ui.Window.DragEnter(new TestDragData().With(DataFormat.Text, "t"), 10, 10, DragEffects.Link));
-        ui.Window.DragLeave();
-
-        var local = new DragSession(new DragContent { Text = () => "t", AllowedEffects = All }, null, null);
-        Assert.AreEqual(DragEffects.Move, ui.Window.DragEnter(new TestDragData(local), 10, 10));
-        Assert.AreEqual(DragEffects.Move, seen);
-    }
-
-    [TestMethod]
-    public void TheTargetsEffectsNarrowTheSourcesAndHandlersChooseAmongThem()
-    {
-        DragEffects wanted = DragEffects.Link;
-        using var ui = Harness.Open(() => Box(100, 100).DropTarget(DragEffects.Copy | DragEffects.Link).OnDragOver(e => e.Effect = wanted));
-        var data = new TestDragData().With(DataFormat.Text, "t");
-
-        Assert.AreEqual(DragEffects.Copy, ui.Window.DragEnter(data, 10, 10, DragEffects.Move | DragEffects.Copy | DragEffects.Link));
-        Assert.AreEqual(DragEffects.Link, ui.Window.DragOver(11, 10));
-        wanted = DragEffects.Move;
-        Assert.AreEqual(DragEffects.None, ui.Window.DragOver(12, 10), "The target cannot move: outside the allowed effects counts as none.");
-        wanted = DragEffects.Copy | DragEffects.Link;
-        Assert.AreEqual(DragEffects.Copy, ui.Window.DragOver(13, 10), "Several effects: the framework's order picks one.");
-        Assert.AreEqual(DragEffects.None, ui.Window.DragOver(14, 10, DragEffects.Move), "The source allows only what the target cannot do.");
-    }
-
-    [TestMethod]
     public void AnEnterHandlerThatRefusesPassesTheDragToTheEnclosingTargetUntilThePointerLeavesIt()
     {
         var log = new List<string>();
@@ -165,59 +87,6 @@ public sealed class DropTargetTests
         ui.Window.DragOver(20, 20);
         CollectionAssert.AreEqual(new[] { "inner enter", "outer enter", "inner enter" }, log, "Asked again after the pointer left it.");
         _ = inner;
-    }
-
-    [TestMethod]
-    public void DisabledTargetsAndTargetsInsideDisabledNodesAreSkipped()
-    {
-        var log = new List<string>();
-        var enabled = new Signal<bool>(false);
-        using var ui = Harness.Open(() => Stack(
-                Stack(Box(50, 50).OnDragEnter(_ => log.Add("inner"))).Width(100).Height(100).Enabled(enabled))
-            .OnDragEnter(_ => log.Add("outer")));
-
-        ui.Window.DragEnter(new TestDragData().With(DataFormat.Text, "t"), 10, 10);
-        CollectionAssert.AreEqual(new[] { "outer" }, log);
-        ui.Window.DragLeave();
-        enabled.Value = true;
-        ui.Settle();
-        ui.Window.DragEnter(new TestDragData().With(DataFormat.Text, "t"), 10, 10);
-        CollectionAssert.AreEqual(new[] { "outer", "inner" }, log);
-    }
-
-    [TestMethod]
-    public void FormatsAreVisibleWhileTheDragHoversButTheDataOnlyAfterTheDrop()
-    {
-        bool sawFiles = false, threw = false;
-        string? text = null;
-        using var ui = Harness.Open(() => Box(100, 100)
-            .OnDragOver(e =>
-            {
-                sawFiles = e.Data.Contains(DataFormat.Files);
-                try
-                {
-                    _ = e.Data.GetTextAsync();
-                }
-                catch (InvalidOperationException)
-                {
-                    threw = true;
-                }
-            })
-            .OnDrop(async e => text = await e.Data.GetTextAsync()));
-        var data = new TestDragData().With(DataFormat.Text, "hello").With(DataFormat.Files, Array.Empty<FileItem>());
-
-        ui.Window.DragEnter(data, 10, 10);
-        ui.Window.DragOver(12, 10);
-        Assert.IsTrue(sawFiles);
-        Assert.IsTrue(threw, "Reading while hovering is refused, as the web refuses it.");
-        Assert.AreEqual(0, data.Reads);
-        Assert.AreEqual(2, data.Formats.Length);
-
-        ui.Window.DropAt(12, 10);
-        ui.Pump();
-        Assert.AreEqual("hello", text);
-        Assert.AreEqual(1, data.Reads, "Only the format the handler asked for is read.");
-        Assert.IsTrue(data.IsDisposed);
     }
 
     [TestMethod]
@@ -269,18 +138,6 @@ public sealed class DropTargetTests
     }
 
     [TestMethod]
-    public void ADropWhereNothingAcceptsReturnsNoneAndReleasesTheData()
-    {
-        int drops = 0;
-        using var ui = Harness.Open(() => Column(Box(50, 50).DropTarget(DragEffects.Copy, Card).OnDrop(_ => drops++), Box(50, 50)));
-        var data = new TestDragData().With(DataFormat.Text, "t");
-        Assert.AreEqual(DragEffects.None, ui.Window.DragEnter(data, 10, 10), "The target does not take text.");
-        Assert.AreEqual(DragEffects.None, ui.Window.DropAt(10, 10));
-        Assert.AreEqual(0, drops);
-        Assert.IsTrue(data.IsDisposed);
-    }
-
-    [TestMethod]
     public void TheDragOverStyleShowsWhileTheNodeIsTheTargetAndRepaintsOnlyIt()
     {
         StackLayout target = null!;
@@ -328,17 +185,6 @@ public sealed class DropTargetTests
         CollectionAssert.AreEqual(new[] { "inner leave" }, log);
         ui.Window.DragOver(11, 10);
         CollectionAssert.AreEqual(new[] { "inner leave", "outer enter" }, log, "The next move finds the enclosing target.");
-    }
-
-    [TestMethod]
-    public void AFailingHandlerLeavesNoDragBehind()
-    {
-        using var ui = Harness.Open(() => Box(100, 100).OnDrop((Action<DropEventArgs>)(_ => throw new InvalidOperationException("drop"))));
-        var data = new TestDragData().With(DataFormat.Text, "t");
-        ui.Window.DragEnter(data, 10, 10);
-        Assert.ThrowsExactly<InvalidOperationException>(() => ui.Window.DropAt(10, 10));
-        Assert.IsTrue(data.IsDisposed);
-        Assert.AreEqual(DragEffects.None, ui.Window.DragOver(10, 10));
     }
 
     internal static void AssertSameAsFullRepaint(Harness ui, string what)

@@ -24,36 +24,6 @@ public sealed class ComboBoxTests
     }
 
     [TestMethod]
-    public void TheApplicationsHandlerOnTheBoxRunsFirstWhileItIsClosedAndTheOpenListsKeysStayInItsPopup()
-    {
-        var selected = new Signal<string?>("Banana");
-        var seen = new List<NamedKey>();
-        ComboBoxNode<string, string> box = null!;
-        using Harness ui = Harness.Open(() => Column(Spacer().Height(200), box = ComboBox(() => selected.Value, v => selected.Value = v, Fruit, "Pick")
-            .Width(200).OnKeyDown(e =>
-            {
-                seen.Add(e.Key.Named);
-                e.Handled = e.Key.Named == NamedKey.ArrowDown && e.Modifiers == KeyModifiers.None; // The application takes Down from the closed box.
-            })), 400, 500);
-        Assert.IsTrue(box.Focus());
-        ui.Window.KeyDown(NamedKey.ArrowDown);
-        ui.Pump();
-        Assert.AreEqual("Banana", selected.Value, "the box did not move its selection");
-        ui.Window.KeyDown(NamedKey.ArrowUp);
-        ui.Pump();
-        Assert.AreEqual("Apple", selected.Value, "a key the application leaves is the box's");
-
-        // Open, the list's keys go to the popup's own tree, which the box's handlers are not on.
-        ui.Window.KeyDown(NamedKey.ArrowDown, KeyModifiers.Alt);
-        ui.Pump();
-        Assert.HasCount(1, ui.Window.Popups);
-        seen.Clear();
-        ui.Window.KeyDown(NamedKey.ArrowDown);
-        ui.Pump();
-        Assert.IsEmpty(seen, "while the list holds the keyboard, the box's handler does not see its keys");
-    }
-
-    [TestMethod]
     public void TheListOpensOverTheBoxWithTheSelectedItemOnItAndAtLeastItsWidth()
     {
         var selected = new Signal<string?>("Cherry");

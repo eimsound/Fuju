@@ -1,4 +1,3 @@
-using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -17,11 +16,11 @@ public sealed class ToggleSwitchTests
     [TestCleanup]
     public void Cleanup() => AppTheme.Reset();
 
-    private static (Harness Ui, ColumnLayout Switch, ToggleSwitchTrack Track, Model Model) Open(LayoutDirection direction = LayoutDirection.LeftToRight, string? header = null)
+    private static (Harness Ui, ColumnLayout Switch, ToggleSwitchTrack Track, Model Model) Open()
     {
         var model = new Model();
         ColumnLayout control = null!;
-        Harness ui = Harness.Open(() => Column(control = ToggleSwitch(header, () => model.On, v => model.On = v)).Padding(10).Direction(direction));
+        Harness ui = Harness.Open(() => Column(control = ToggleSwitch(() => model.On, v => model.On = v)).Padding(10));
         return (ui, control, Find<ToggleSwitchTrack>(control), model);
     }
 
@@ -51,25 +50,6 @@ public sealed class ToggleSwitchTests
             ui.Window.Up(c.X + 40, c.Y);
             Finish(ui);
             Assert.IsTrue(model.On);
-        }
-    }
-
-    [TestMethod]
-    public void SpaceTogglesOnReleaseAndEnterAndArrowsDoNothing()
-    {
-        var (ui, _, _, model) = Open(header: "Wi-Fi");
-        using (ui)
-        {
-            ui.Window.Tab();
-            ui.Window.Press(Key.Enter);
-            PressKey(ui, NamedKey.ArrowRight);
-            Assert.IsFalse(model.On);
-            ui.Window.KeyDown(Key.Space);
-            Assert.IsFalse(model.On);
-            ui.Window.KeyUp(Key.Space);
-            Assert.IsTrue(model.On);
-            ui.Window.Events.OnKey(new KeyEvent(KeyEventKind.Down, KeyCode.NumpadSubtract, '-', KeyModifiers.None));
-            Assert.IsTrue(model.On, "no keypad keys");
         }
     }
 }

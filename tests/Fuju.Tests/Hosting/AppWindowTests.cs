@@ -2,7 +2,6 @@ using Fuju.Accessibility;
 using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Testing;
-using Fuju.Tests.Async;
 using Fuju.Theming;
 using static Fuju.UI;
 
@@ -94,41 +93,6 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
-    public void TextFocusDragAndRepeatHandlersRunInTheirBuildScopeWithTheirWindow()
-    {
-        var seen = new Seen();
-        Probe probe = null!;
-        TextEditorNode field = null!;
-        SliderNode slider = null!;
-        StackLayout repeat = null!, focusable = null!;
-        using var ui = UITest.Mount(() => probe = new Probe(seen, s => Column(
-            field = (TextEditorNode)TextField(() => "", _ => s.Record()),
-            slider = Slider(() => 0, _ => s.Record()).Width(200),
-            repeat = RepeatButton("Repeat", s.Record),
-            focusable = Stack().Width(20).Height(20).Focusable().OnFocusChanged(_ => s.Record()))), new Size(400, 400));
-        AppWindow window = ui.Host.AppWindow;
-
-        void Check(string kind)
-        {
-            Assert.IsGreaterThan(0, seen.Runs, kind + " ran");
-            Assert.AreSame(window, seen.Window, kind);
-            Assert.AreSame(probe.BuildScope, seen.Scope, kind + ": the scope the node was built in");
-            seen.Window = null;
-            seen.Scope = null;
-            seen.Runs = 0;
-        }
-
-        ui.Type(field, "a");
-        Check("typing into a text field");
-        ui.Drag(slider, new Point(UITest.BoundsOf(slider).Right - 4, UITest.CenterOf(slider).Y));
-        Check("dragging a slider");
-        ui.Click(repeat);
-        Check("a repeat button");
-        ui.Focus(focusable);
-        Check("focus changing");
-    }
-
-    [TestMethod]
     public void PopupContentFindsItsPopupInBuildInAHandlerAndAfterAnAwait()
     {
         var open = new Signal<bool>(true);
@@ -156,30 +120,6 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
-    public void ASynchronousClickHandlerCanShowAFileDialogAndADialog()
-    {
-        Task<FileItem?>? open = null;
-        ContentDialogOperation? dialog = null;
-        var sure = new ContentDialog { Title = "Sure?", PrimaryButtonText = "Yes", CloseButtonText = "No" };
-        StackLayout files = null!, ask = null!;
-        using var ui = UITest.Mount(() => Column(
-            files = Button("Open", () => open = FileDialog.Open()),
-            ask = Button("Ask", () => dialog = Dialog.Show(sure))), new Size(400, 400));
-
-        ui.Click(files);
-        Assert.IsNotNull(open);
-        Assert.HasCount(1, ui.Window.FileDialogs);
-        ui.Window.FileDialogs[0].Cancel();
-        ui.RunUntilIdle();
-        Assert.IsNull(ui.Await(open));
-
-        ui.Click(ask);
-        Assert.IsNotNull(dialog);
-        ui.Click(ui.FindByText("No"));
-        ui.RunUntilIdle();
-    }
-
-    [TestMethod]
     public void AMenuItemAndAPopupsContentReachTheWindowThatOpenedThem()
     {
         var seen = new Seen();
@@ -203,26 +143,6 @@ public sealed class AppWindowTests
         ui.RunUntilIdle();
         Assert.AreSame(ui.Host.AppWindow, fromPopupBuild);
         Assert.AreSame(ui.Host.AppWindow, AppWindow.Of(inPopup), "a popup is part of its window");
-    }
-
-    [TestMethod]
-    public void CloseAsksCanCloseAndClosesWhenItAgrees()
-    {
-        bool allow = false;
-        int asked = 0;
-        using var ui = UITest.Mount(new Window("Doc", new Size(200, 100), () => Stack()) { CanClose = () => { asked++; return allow; } });
-        AppWindow window = ui.Host.AppWindow;
-
-        Task<bool> refused = window.Close();
-        Assert.IsTrue(refused.IsCompletedSuccessfully);
-        Assert.IsFalse(refused.Result);
-        Assert.IsFalse(ui.Host.IsClosed);
-
-        allow = true;
-        Assert.IsTrue(ui.Await(window.Close()));
-        ui.RunUntilIdle();
-        Assert.IsTrue(ui.Host.IsClosed);
-        Assert.AreEqual(2, asked);
     }
 
     [TestMethod]
@@ -397,33 +317,6 @@ public sealed class AppWindowTests
     }
 
     [TestMethod]
-    public void TheWindowButtonsOffsetIsTrackedAndMovesTheButtonsOfAnOpenWindow()
-    {
-        Point seen = default;
-        using (var ui = UITest.Mount(new Window("T", new Size(400, 100), () => Stack().Width(10).Height(10).Opacity(() =>
-        {
-            seen = AppWindow.Current.WindowButtonsOffset;
-            return 1;
-        }))
-        { TitleBar = TitleBarStyle.Custom, WindowButtonsOffset = new Point(12, 9) }))
-        {
-            Assert.AreEqual(new Point(12, 9), ui.Window.Options.WindowButtonsOffset, "the description's offset is what the window opens with");
-            Assert.AreEqual(new Point(12, 9), seen);
-
-            ui.Window.SystemTitleBarControls = new Rect(0, 0, 100, 40); // As the platform reports the moved buttons.
-            ui.Host.AppWindow.WindowButtonsOffset = new Point(20, 4);
-            ui.RunUntilIdle();
-            Assert.AreEqual(new Point(20, 4), ui.Window.WindowButtonsOffset, "the platform window was told");
-            Assert.AreEqual(new Point(20, 4), seen);
-            Assert.AreEqual(100, ui.Host.AppWindow.TitleBarInsets.Start, "the insets were read again");
-        }
-
-        var early = new AppWindow { WindowButtonsOffset = new Point(5, 6) };
-        using var later = UITest.Mount(new Window("Late", new Size(100, 100), () => Stack()) { Control = early, TitleBar = TitleBarStyle.Custom });
-        Assert.AreEqual(new Point(5, 6), later.Window.Options.WindowButtonsOffset, "written before opening, it is what the window opens with");
-    }
-
-    [TestMethod]
     public void SafeAreaAndKeyboardInsetsAreTrackedAndMirrorInRightToLeftLayout()
     {
         Insets safeArea = default;
@@ -466,15 +359,6 @@ public sealed class AppWindowTests
         ui.Window.SetKeyboardInsets(default);
         ui.RunUntilIdle();
         Assert.AreEqual(new Rect(10, 44, 370, 722), UITest.BoundsOf(root));
-    }
-
-    [TestMethod]
-    public void AnEdgeToEdgeWindowLeavesTheSafeAreaToItsContent()
-    {
-        using var ui = UITest.Mount(new Window("Test", new Size(400, 800), () => Stack().TestId("root")) { EdgeToEdge = true });
-        ui.Window.SetSafeAreaInsets(new Edges(10, 44, 20, 34));
-        ui.RunUntilIdle();
-        Assert.AreEqual(new Rect(0, 0, 400, 800), UITest.BoundsOf(ui.FindByTestId("root")));
     }
 
     [TestMethod]

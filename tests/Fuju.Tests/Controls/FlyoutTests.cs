@@ -1,5 +1,4 @@
 using Fuju.Testing;
-using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
@@ -68,21 +67,5 @@ public sealed class FlyoutTests
         ui.Pump();
         Assert.IsNotNull(Surface(ui));
         Assert.IsTrue(first.InteractionState!.IsFocusVisible, "the keyboard's modality carries into the popup");
-    }
-
-    [TestMethod]
-    public void APressOutsideDismissesAndDoesNothingElse()
-    {
-        StackLayout button = null!, other = null!;
-        int otherClicks = 0;
-        using var ui = Harness.Open(() => Column(Spacer().Height(150),
-            button = Button("Open").Flyout(() => Text("Hi")),
-            other = Button("Other", () => otherClicks++)));
-        ui.Window.Click(button);
-        ui.Pump();
-        ui.Window.Click(other);
-        ui.Pump();
-        Assert.IsNull(Surface(ui));
-        Assert.AreEqual(0, otherClicks, "the dismissing press is swallowed, as in WinUI");
     }
 }

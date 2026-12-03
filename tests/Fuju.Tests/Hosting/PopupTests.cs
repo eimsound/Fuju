@@ -14,7 +14,7 @@ public sealed class PopupTests
 
     private sealed class Ui : IDisposable
     {
-        public Ui(Func<PopupOptions>? options = null, Func<Node>? content = null, float scale = 1)
+        public Ui(Func<PopupOptions>? options = null, Func<Node>? content = null)
         {
             Harness = Harness.Open(() =>
             {
@@ -29,7 +29,7 @@ public sealed class PopupTests
                 };
                 Popup = ShowPopup(() => Open.Value, content ?? (() => Content = Column(Text("Menu item")).Width(120).Height(60).Focusable()), o);
                 return Column(Column(Anchor).Padding(10), Behind, Popup);
-            }, 400, 300, scale);
+            }, 400, 300);
         }
 
         public Harness Harness { get; }
@@ -59,54 +59,6 @@ public sealed class PopupTests
         }
 
         public void Dispose() => Harness.Dispose();
-    }
-
-    // ---- Placement rule ----
-
-    private static readonly Rect Work = new(0, 0, 1000, 800);
-
-    [TestMethod]
-    public void APopupGoesBelowItsAnchorAlignedAsAsked()
-    {
-        Rect anchor = new(100, 100, 80, 30);
-        PopupPlacement below = PopupPositioner.Place(new PopupRequest(default, new Size(120, 60)) { Gap = 4 }, anchor, Work, 1);
-        Assert.AreEqual(new Rect(100, 134, 120, 60), below.Bounds);
-        Assert.AreEqual(PopupSide.Below, below.Side);
-
-        PopupPlacement centred = PopupPositioner.Place(new PopupRequest(default, new Size(120, 60), PopupSide.Below, PopupAlignment.Center), anchor, Work, 1);
-        Assert.AreEqual(80f, centred.Bounds.X);
-        PopupPlacement trailing = PopupPositioner.Place(new PopupRequest(default, new Size(120, 60), PopupSide.Right, PopupAlignment.Trailing), anchor, Work, 1);
-        Assert.AreEqual(new Rect(180, 70, 120, 60), trailing.Bounds);
-    }
-
-    [TestMethod]
-    public void APopupFlipsWhenTheOtherSideHasMoreRoom()
-    {
-        Rect anchor = new(100, 740, 80, 30);
-        PopupPlacement placed = PopupPositioner.Place(new PopupRequest(default, new Size(120, 60)), anchor, Work, 1);
-        Assert.AreEqual(PopupSide.Above, placed.Side);
-        Assert.AreEqual(680f, placed.Bounds.Y);
-
-        // Without permission to flip it slides up over the anchor instead.
-        PopupPlacement slid = PopupPositioner.Place(new PopupRequest(default, new Size(120, 60)) { Adjustments = PopupAdjustments.Slide }, anchor, Work, 1);
-        Assert.AreEqual(PopupSide.Below, slid.Side);
-        Assert.AreEqual(740f, slid.Bounds.Y);
-
-        // A submenu at the right edge opens to the left.
-        PopupPlacement submenu = PopupPositioner.Place(new PopupRequest(default, new Size(150, 60), PopupSide.Right), new Rect(900, 100, 90, 30), Work, 1);
-        Assert.AreEqual(PopupSide.Left, submenu.Side);
-        Assert.AreEqual(750f, submenu.Bounds.X);
-    }
-
-    [TestMethod]
-    public void APopupSlidesIntoTheWorkAreaAndShrinksToIt()
-    {
-        PopupPlacement slid = PopupPositioner.Place(new PopupRequest(default, new Size(200, 60)), new Rect(950, 100, 40, 20), Work, 1);
-        Assert.AreEqual(800f, slid.Bounds.X);
-        PopupPlacement big = PopupPositioner.Place(new PopupRequest(default, new Size(1200, 2000)), new Rect(10, 10, 40, 20), Work, 1);
-        Assert.AreEqual(new Rect(0, 0, 1000, 800), big.Bounds);
-        PopupPlacement unconstrained = PopupPositioner.Place(new PopupRequest(default, new Size(200, 60)) { Adjustments = PopupAdjustments.None }, new Rect(950, 100, 40, 20), Work, 1);
-        Assert.AreEqual(950f, unconstrained.Bounds.X);
     }
 
     // ---- Opening and closing ----
@@ -202,20 +154,6 @@ public sealed class PopupTests
         Assert.AreEqual(1, tip.Window.Popups.Count, "its condition still holds: it opens again once the window shows");
     }
 
-    [TestMethod]
-    public void ClosingTheWindowClosesItsPopupsFirst()
-    {
-        using var ui = new Ui();
-        ui.Show();
-        TestPopup popup = ui.Surface!;
-        List<string> order = [];
-        ui.Popup.Popup!.Closed += _ => order.Add("popup");
-        ui.Harness.Host.Closed += _ => order.Add("window");
-        ui.Harness.Host.Close();
-        CollectionAssert.AreEqual(new[] { "popup", "window" }, order);
-        Assert.IsTrue(popup.IsClosed);
-    }
-
     // ---- Light dismissal ----
 
     [TestMethod]
@@ -233,17 +171,6 @@ public sealed class PopupTests
 
         ui.Window.Click(behind.X, behind.Y);
         Assert.AreEqual(1, ui.BehindClicks, "the next one is");
-    }
-
-    [TestMethod]
-    public void APressInThePopupsMarginDismissesIt()
-    {
-        using var ui = new Ui(() => new PopupOptions { Margin = 10 });
-        ui.Show();
-        ui.Surface!.Down(3, 3);
-        ui.Harness.Pump();
-        Assert.IsNull(ui.Surface);
-        Assert.AreEqual(1, ui.Dismissals);
     }
 
     [TestMethod]

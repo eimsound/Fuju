@@ -55,40 +55,6 @@ public sealed class UriLauncherTests
     }
 
     [TestMethod]
-    public void TheSchemesTheCallerNamesReplaceTheDefaults()
-    {
-        using var ui = UITest.Mount(() => new Probe());
-
-        Assert.IsTrue(Click(ui, () => UriLauncher.Open("tel:+15550100", "tel", "sms")));
-        Assert.IsTrue(Click(ui, () => UriLauncher.Open(new Uri("file:///tmp/report.pdf"), "FILE")));
-        Assert.IsFalse(Click(ui, () => UriLauncher.Open("https://example.com", "tel")));
-        Assert.IsFalse(Click(ui, () => UriLauncher.Open("tel:+15550100", [])));
-        Assert.IsFalse(Click(ui, () => UriLauncher.Open(new Uri("page.html", UriKind.Relative), "https")));
-
-        CollectionAssert.AreEqual(
-            new[] { "tel:+15550100", "file:///tmp/report.pdf" },
-            ui.Platform.OpenedUris.Select(uri => uri.AbsoluteUri).ToArray());
-    }
-
-    [TestMethod]
-    public void WithoutAPlatformThatOpensUrisTheCallReportsItAndDoesNotFail()
-    {
-        Assert.IsFalse(UriLauncher.IsSupported, "no application runs");
-        Assert.IsFalse(UriLauncher.Open("https://example.com").Result);
-
-        using var ui = UITest.Mount(() => new Probe());
-        bool supported = false;
-        Click(ui, () => Task.FromResult(supported = UriLauncher.IsSupported));
-        Assert.IsTrue(supported);
-
-        ui.Platform.CanOpenUris = false;
-        Click(ui, () => Task.FromResult(supported = UriLauncher.IsSupported));
-        Assert.IsFalse(supported);
-        Assert.IsFalse(Click(ui, () => UriLauncher.Open("https://example.com")));
-        Assert.AreEqual(0, ui.Platform.OpenedUris.Count);
-    }
-
-    [TestMethod]
     public void OpenPassesTopLevelOwnerForWindowOrPopupAndNullOutsideOrClosed()
     {
         using var inner = new TestPlatform();

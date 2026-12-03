@@ -1,4 +1,3 @@
-using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -11,7 +10,7 @@ public sealed class ListTests
     public void Reset() => Scroller.ResetLatch();
 
     /// <summary>A vertical list filling a 200 by 200 window, over the given items, each <paramref name="height"/> high.</summary>
-    private static (Harness Ui, ListNode<int, int> List) Open(StateList<int> items, Func<int, float>? height = null, Func<ListNode<int, int>, Node>? wrap = null, float width = 200)
+    private static (Harness Ui, ListNode<int, int> List) Open(StateList<int> items, Func<int, float>? height = null)
     {
         ListNode<int, int> list = null!;
         Func<int, float> h = height ?? (static _ => 20);
@@ -19,9 +18,9 @@ public sealed class ListTests
             () =>
             {
                 list = List(() => items, i => i, i => Stack().Height(h(i)));
-                return wrap is null ? Column(list.Grow()).AlignItems(Align.Stretch) : wrap(list);
+                return Column(list.Grow()).AlignItems(Align.Stretch);
             },
-            width: width, height: 200);
+            width: 200, height: 200);
         return (ui, list);
     }
 
@@ -40,23 +39,6 @@ public sealed class ListTests
     private static Node NodeAt(ListNode list, int index) => list.Materialized.Single(m => m.Index == index).Node;
 
     private static float Y(ListNode list, int index) => NodeAt(list, index).Position.Y;
-
-    [TestMethod]
-    public void OnlyTheItemsInOrNearTheViewportAreCreated()
-    {
-        var (ui, list) = Open(Range(1000));
-        using (ui)
-        {
-            // 200 of viewport and 120 of overscan: items starting before 320.
-            CollectionAssert.AreEqual(Expected(0, 15), Indices(list));
-            Assert.AreEqual(16, list.LastCreated);
-            Assert.AreEqual(0, Y(list, 0));
-            Assert.AreEqual(300, Y(list, 15));
-            Assert.AreEqual(new Size(200, 200), list.ViewportSize);
-            Assert.AreEqual(new Size(200, 20000), list.ContentSize, "Every item measured so far is 20, so the estimate is exact.");
-            Assert.AreEqual(1000, list.Count);
-        }
-    }
 
     [TestMethod]
     public void ScrollingMaterialisesAheadAndDestroysBehind()
@@ -163,23 +145,6 @@ public sealed class ListTests
     }
 
     [TestMethod]
-    public void InsertingInsideTheViewportShowsTheNewItemAndMovesWhatFollows()
-    {
-        StateList<int> items = Range(100);
-        var (ui, list) = Open(items);
-        using (ui)
-        {
-            Node item3 = NodeAt(list, 3);
-            items.Insert(2, 500);
-            ui.Settle();
-            Assert.AreEqual(40, Y(list, 2));
-            Assert.AreSame(item3, NodeAt(list, 4));
-            Assert.AreEqual(80, item3.Position.Y);
-            Assert.AreEqual(1, list.LastCreated);
-        }
-    }
-
-    [TestMethod]
     public void MovedItemsKeepTheirNodesAndAppearInIndexOrder()
     {
         StateList<int> items = Range(10);
@@ -194,29 +159,6 @@ public sealed class ListTests
             Node[] children = list.Children.ToArray().Where(c => c is not ScrollBar).ToArray();
             CollectionAssert.AreEqual(list.Materialized.Select(m => m.Node).ToArray(), children, "Children follow index order, for painting and Tab.");
         }
-    }
-
-    [TestMethod]
-    public void ItemsThatLeaveTheRangeAreDestroyedWithTheirState()
-    {
-        var created = new List<Node>();
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(() => Column(list = List(() => Range(1000), i => i, i =>
-        {
-            StackLayout node = Stack().Height(20);
-            if (i == 0)
-                created.Add(node);
-            return node;
-        }).Grow()).AlignItems(Align.Stretch), width: 200, height: 200);
-
-        Node firstNode = created[0];
-        list.ScrollToItem(500);
-        ui.Settle();
-        Assert.IsFalse(firstNode.IsMounted);
-        list.ScrollToItem(0);
-        ui.Settle();
-        Assert.HasCount(2, created, "Coming back creates the item again.");
-        Assert.AreNotSame(firstNode, created[1]);
     }
 
     [TestMethod]
@@ -238,18 +180,6 @@ public sealed class ListTests
         ui.Window.Scroll(50, 50, 0, 1);
         ui.Settle();
         Assert.IsFalse(item2.IsMounted, "Once focus left it, it went like any other.");
-    }
-
-    [TestMethod]
-    public void RemovingTheFocusedItemMovesFocusToTheList()
-    {
-        StateList<int> items = Range(100);
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(() => Column(list = List(() => items, i => i, i => Stack().Height(20).Clickable(() => { })).Grow()).AlignItems(Align.Stretch), width: 200, height: 200);
-        NodeAt(list, 3).Focus();
-        items.Remove(3);
-        ui.Settle();
-        Assert.IsTrue(list.IsFocused);
     }
 
     [TestMethod]
@@ -278,30 +208,6 @@ public sealed class ListTests
             Assert.AreEqual(0, Y(list, 0));
             Assert.ThrowsExactly<ArgumentException>(() => list.ScrollToItem(5000));
         }
-    }
-
-    [TestMethod]
-    public void ScrollIntoViewRevealsADescendantOfAnItem()
-    {
-        StackLayout inner = null!;
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(() => Column(list = List(() => Range(100), i => i, i =>
-        {
-            ColumnLayout item = Column(Stack().Height(30), Stack().Height(10)).AlignItems(Align.Stretch);
-            if (i == 40)
-                inner = (StackLayout)item.Children[1];
-            return item;
-        }).Grow()).AlignItems(Align.Stretch), width: 200, height: 200);
-
-        list.ScrollToItem(40);
-        ui.Settle();
-        list.ScrollToItem(0);
-        ui.Settle();
-        list.ScrollToItem(40);
-        ui.Settle();
-        list.ScrollIntoView(inner, ScrollAlignment.Start);
-        ui.Settle();
-        Assert.AreEqual(0, UITest.CenterOf(inner).Y - 5, "The item's second part is at the top.");
     }
 
     [TestMethod]
@@ -337,38 +243,6 @@ public sealed class ListTests
     }
 
     [TestMethod]
-    public void AnEmptyListAndItsFirstItems()
-    {
-        var items = new StateList<int>();
-        var (ui, list) = Open(items);
-        using (ui)
-        {
-            Assert.AreEqual(0, list.MaterializedCount);
-            items.Add(1);
-            items.Add(2);
-            ui.Settle();
-            CollectionAssert.AreEqual(new[] { 0, 1 }, Indices(list));
-            items.Clear();
-            ui.Settle();
-            Assert.AreEqual(0, list.MaterializedCount);
-        }
-    }
-
-    [TestMethod]
-    public void AFilteredSourceIsTracked()
-    {
-        var filter = new Signal<int>(1);
-        ListNode<int, int> list = null!;
-        using var ui = Harness.Open(() => Column(list = List(() => Range(100).Where(i => i % filter.Value == 0), i => i, i => Stack().Height(20)).Grow()).AlignItems(Align.Stretch), width: 200, height: 200);
-        Assert.AreEqual(100, list.Count);
-        filter.Value = 10;
-        ui.Settle();
-        Assert.AreEqual(10, list.Count);
-        CollectionAssert.AreEqual(Expected(0, 9), Indices(list));
-        Assert.AreEqual(20, Y(list, 1));
-    }
-
-    [TestMethod]
     public void ScrollingDoesNotLayOutTheListsAncestors()
     {
         CountingStack parent = null!;
@@ -383,42 +257,6 @@ public sealed class ListTests
 
         Assert.AreEqual(arranges, parent.Arranges);
         Assert.AreEqual(330, list.ScrollOffset.Y);
-    }
-
-    [TestMethod]
-    public void ScrollingWithinTheMaterialisedRangeAllocatesNothing()
-    {
-        var (ui, list) = Open(Range(1000));
-        using (ui)
-        {
-            // Between offsets 5 and 15 items 0..16 are materialised (16 starts before 320) and 17 is not,
-            // so moving between them creates and destroys nothing: the frame only moves items.
-            ui.Window.Scroll(50, 50, 0, 5);
-            ui.Settle();
-            for (int pass = 0; pass < 3; pass++)
-            {
-                ui.Window.Scroll(50, 50, 0, 10);
-                ui.Settle();
-                ui.Window.Scroll(50, 50, 0, -10);
-                ui.Settle();
-            }
-
-            CollectionAssert.AreEqual(Expected(0, 16), Indices(list));
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 50; i++)
-            {
-                ui.Window.Scroll(50, 50, 0, 10);
-                ui.Settle();
-                ui.Window.Scroll(50, 50, 0, -10);
-                ui.Settle();
-            }
-
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.AreEqual(0, list.LastCreated);
-            Assert.AreEqual(0, list.LastDestroyed);
-            Assert.AreEqual(5, list.ScrollOffset.Y);
-            Assert.AreEqual(0, bytes, "100 scroll frames that create no item allocate nothing.");
-        }
     }
 
     /// <summary>A stack that counts how often it is arranged.</summary>

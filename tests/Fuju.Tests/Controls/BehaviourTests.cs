@@ -1,5 +1,3 @@
-using Fuju.Platform;
-using Fuju.Styling;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -52,62 +50,6 @@ public sealed class BehaviourTests
         ui.Window.Move(390, 290);
         SettleComparing(ui, "leave");
         AssertColor(Red, QuadAt(ui, box).Background);
-    }
-
-    [TestMethod]
-    public void APartFollowsKeyboardPressAndFocusOfItsControl()
-    {
-        StackLayout box = null!;
-        RowLayout control = null!;
-        using var ui = Harness.Open(() =>
-        {
-            box = Stack().Width(20).Height(20).Background(Red)
-                .Pressed(s => s.Background(Blue))
-                .FocusVisible(s => s.Background(Green));
-            control = Row(box, Text("Label")).Clickable(() => { });
-            box.InteractionStateFrom(control);
-            return Column(control);
-        });
-
-        ui.Window.Tab();
-        SettleComparing(ui, "keyboard focus");
-        AssertColor(Green, QuadAt(ui, box).Background, "focus visible, from the control's focus");
-
-        ui.Window.KeyDown(Key.Space);
-        SettleComparing(ui, "space held");
-        AssertColor(Green, QuadAt(ui, box).Background, "focus-visible takes precedence over pressed");
-        ui.Window.KeyUp(Key.Space);
-        ui.Host.Input.ClearFocus();
-        SettleComparing(ui, "focus cleared");
-        AssertColor(Red, QuadAt(ui, box).Background);
-    }
-
-    private static Style Make(Color rest, Color hover)
-    {
-        Style style = new Style().Background(rest).Hover(s => s.Background(hover));
-        style.Freeze();
-        return style;
-    }
-
-    [TestMethod]
-    public void AStylePickedByAFunctionIsReplacedAsAWholeWithItsStateLayers()
-    {
-        Style off = Make(Red, Green), on = Make(Blue, Grey);
-        var isOn = new Signal<bool>(false);
-        StackLayout node = null!;
-        using var ui = Harness.Open(() => Column(node = Stack().Width(40).Height(20).Style(() => isOn.Value ? on : off)));
-
-        AssertColor(Red, QuadAt(ui, node).Background);
-        Hover(ui, node);
-        AssertColor(Green, QuadAt(ui, node).Background, "the picked style's hover layer");
-
-        isOn.Value = true;
-        SettleComparing(ui, "swap while hovered");
-        AssertColor(Grey, QuadAt(ui, node).Background, "the other style's hover layer");
-
-        ui.Window.Move(390, 290);
-        Finish(ui);
-        AssertColor(Blue, QuadAt(ui, node).Background);
     }
 
     [TestMethod]

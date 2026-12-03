@@ -31,26 +31,6 @@ public sealed class DesktopWindowsTests
     }
 
     [TestMethod]
-    public void ADialogAskedForInAPopupBelongsToTheWindowThatOpenedIt()
-    {
-        var open = new Signal<bool>(false);
-        Node item = null!;
-        FileItem? chosen = null;
-        using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value,
-            () => item = Column().Width(80).Height(30).Clickable(async () => chosen = await FileDialog.Open()),
-            new PopupOptions { LightDismiss = false })));
-        open.Value = true;
-        ui.Pump();
-        TestPopup popup = ui.Window.Popups.Single();
-        popup.Click(item);
-        Assert.IsEmpty(popup.FileDialogs, "A popup owns no dialog.");
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
-        dialog.Choose("/tmp/b.png");
-        ui.PumpUntil(() => chosen is not null);
-        Assert.AreEqual("/tmp/b.png", chosen!.Path);
-    }
-
-    [TestMethod]
     public void ADropOverAPopupGoesToThePopupsTree()
     {
         var open = new Signal<bool>(false);

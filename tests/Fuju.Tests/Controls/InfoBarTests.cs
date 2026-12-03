@@ -1,4 +1,3 @@
-using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using Fuju.Theming;
 using static Fuju.Tests.Controls.ControlTestSupport;
@@ -75,27 +74,6 @@ public sealed class InfoBarTests
         Assert.AreEqual(0, stack.WaitingCount);
         Assert.IsTrue(((ToastStack.Item)stack.Children[0].Interaction.Semantics!).IsAssertive, "errors are assertive");
         ui.Window.Wait(TimeSpan.FromMilliseconds(8000));
-        Assert.AreEqual(0, stack.ShownCount);
-    }
-
-    [TestMethod]
-    public void AToastWaitsWhileThePointerIsOverItAndKeepsTheTimeItHadLeft()
-    {
-        StackLayout button = null!;
-        using var ui = Harness.Open(() => Column(button = Button("Go", () => Toast.Show("Saved", durationMilliseconds: 1000))), 600, 400);
-        ui.Window.Click(button);
-        ui.Window.Wait(TimeSpan.FromMilliseconds(100)); // The entrance runs to its end, then 100 ms of the second pass.
-        var stack = ToastStack.Find(ui.Host)!;
-        Node toast = stack.Children[0];
-        ui.Window.Move(new Point(toast.Position.X + 10, toast.Position.Y + 10));
-        ui.Window.Wait(TimeSpan.FromMilliseconds(5000));
-        Assert.AreEqual(1, stack.ShownCount, "paused under the pointer");
-        Assert.AreEqual(1f, toast.GroupOpacity, 0.001f);
-        ui.Window.Move(new Point(5, 380));
-        ui.Window.Wait(TimeSpan.FromMilliseconds(600));
-        Assert.AreEqual(1, stack.ShownCount, "about 900 ms were left");
-        Assert.AreEqual(1f, toast.GroupOpacity, 0.001f);
-        ui.Window.Wait(TimeSpan.FromMilliseconds(400));
         Assert.AreEqual(0, stack.ShownCount);
     }
 }

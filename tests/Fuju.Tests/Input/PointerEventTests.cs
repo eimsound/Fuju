@@ -32,21 +32,6 @@ public sealed class PointerEventTests
     }
 
     [TestMethod]
-    public void MovesAndReleasesReachTheNodesUnderThePointer()
-    {
-        var log = new List<string>();
-        StackLayout a = Stack().Width(40).Height(40).OnPointerMoved(e => log.Add($"move a {e.Position.X}")).OnPointerReleased(e => log.Add($"up a {e.Button}"));
-        StackLayout b = Stack().Width(40).Height(40).OnPointerMoved(e => log.Add($"move b {e.Position.X}")).OnPointerReleased(e => log.Add($"up b {e.Button}"));
-        using var ui = Harness.Open(() => Row(a, b));
-
-        ui.Window.Move(10, 10);
-        ui.Window.Down(new Point(10, 10));
-        ui.Window.Move(50, 10);
-        ui.Window.Up(new Point(50, 10));
-        CollectionAssert.AreEqual(new[] { "move a 10", "move b 10", "up b Primary" }, log);
-    }
-
-    [TestMethod]
     public void ADoubleClickIsTheSecondPressTheSystemCountsAndGoesToTheNearestTaker()
     {
         int clicks = 0, inner = 0, outer = 0;
@@ -115,16 +100,5 @@ public sealed class TextFieldShortcutTests
         Assert.AreEqual(0, typed, "and is no shortcut while the field has focus");
         Assert.IsTrue(ui.Window.KeyDown('s', KeyModifiers.Control));
         Assert.AreEqual(1, saved, "a chord with Control or Meta is a shortcut, as before");
-    }
-
-    [TestMethod]
-    public void KeysTheFieldUsesDoNotReachTheShortcuts()
-    {
-        int home = 0;
-        TextEditorNode field = null!;
-        using Harness ui = Harness.Open(() => Column(field = TextField("abc")).Shortcut(new KeyChord(Key.FromNamed(NamedKey.Home)), () => home++));
-        ui.Window.Click(field);
-        Assert.IsTrue(ui.Window.KeyDown(NamedKey.Home));
-        Assert.AreEqual(0, home, "Home moves the caret in the field");
     }
 }

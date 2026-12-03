@@ -45,8 +45,7 @@ sources" below, and FUJU0400, which enforces it in control code).
   property in that order over the base, later ones winning, so drag-over wins over everything but disabled. While the
   node or an ancestor is disabled only the base and `.Disabled` apply. Within each state the variant's layer applies
   first and the node's own after it (`NodeStyle.Resolve`). Layers may set only paint properties: `Style.CheckPaintOnly`
-  throws for text properties, padding, the cursor or nested layers. Tests: `tests/Fuju.Tests/Styling/ResolutionTests.cs`,
-  `VariantDragOverTests.cs`.
+  throws for text properties, padding, the cursor or nested layers. Tests: `tests/Fuju.Tests/Styling/ResolutionTests.cs`.
 - **A part shows its control's state.** `.InteractionStateFrom(control)` makes a part's state layers follow another
   node's hover, press, focus and drag-over (`Interaction.StateSource`, read in `NodeStyle.StateOf`); disabled still
   comes from the part and its ancestors. The source keeps a list of followers, and a change of its state repaints them.

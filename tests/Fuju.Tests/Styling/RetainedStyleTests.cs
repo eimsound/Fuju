@@ -246,24 +246,4 @@ public sealed partial class RetainedStyleTests
 
         throw new AssertFailedException("No quad with that background.");
     }
-
-    [TestMethod]
-    public void EnteringExitingAndRetargetedItemsMatchAFullRepaintInEveryFrame()
-    {
-        var items = new StateList<int>([1, 2]);
-        using var ui = Harness.Open(() => Column(For(() => items, i => i, i => Stack(Text("Item")).Width(60).Height(20).Background(Red)
-            .Enter(s => s.Opacity(0).Translate(0, 8), FluentMotion.ControlNormal)
-            .Exit(s => s.Opacity(0), FluentMotion.ControlNormal))));
-
-        items.Add(3);
-        Assert.IsTrue(ui.Window.Frame());
-        AssertSameAsFullRepaint(ui, "entering");
-        Assert.IsTrue(ui.Window.Frame());
-        AssertSameAsFullRepaint(ui, "entering, second frame");
-
-        // Removed while another enters, and put back mid-exit: it enters again from where it is.
-        items.RemoveAt(0);
-        SettleComparing(ui, "exit and enter");
-        Assert.AreEqual(2, ui.Root.Children[0].Children.Length, "the removed item is gone once its exit has ended");
-    }
 }

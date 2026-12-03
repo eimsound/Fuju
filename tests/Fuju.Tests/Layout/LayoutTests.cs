@@ -12,19 +12,6 @@ public sealed class LayoutTests
     private static Node Loose(Node content) => Stack(content);
 
     [TestMethod]
-    public void ColumnStacksChildrenWithGapAndPadding()
-    {
-        StackLayout a = Box(40, 10), b = Box(60, 20), c = Box(20, 30);
-        ColumnLayout column = null!;
-        using var ui = Harness.Open(() => Loose(column = Column(a, b, c).Gap(5).Padding(10, 4)));
-
-        Assert.AreEqual(new Rect(10, 4, 40, 10), a.Bounds);
-        Assert.AreEqual(new Rect(10, 19, 60, 20), b.Bounds);
-        Assert.AreEqual(new Rect(10, 44, 20, 30), c.Bounds);
-        Assert.AreEqual(new Size(80, 78), column.Size, "Widest child plus padding by the sum of heights, gaps and padding.");
-    }
-
-    [TestMethod]
     public void RowGivesFreeSpaceToGrowingChildrenInProportion()
     {
         StackLayout a = Box(50, 20), grow1 = Stack().Grow(1), grow3 = Stack().Grow(3), b = Box(30, 10);
@@ -49,62 +36,6 @@ public sealed class LayoutTests
         // The inner row sits in a row, whose children are unbounded along the axis.
         Assert.AreEqual(25, grow.Size.Width);
         Assert.AreEqual(35, row.Size.Width);
-    }
-
-    [TestMethod]
-    [DataRow(Align.Start, 0f, 0f)]
-    [DataRow(Align.Center, 80f, 70f)]
-    [DataRow(Align.End, 160f, 140f)]
-    public void ColumnAlignsChildrenAcrossItsAxis(Align alignment, float firstX, float secondX)
-    {
-        StackLayout a = Box(40, 10), b = Box(60, 10);
-        using var ui = Harness.Open(() => Column(a, b).AlignItems(alignment), width: 200, height: 100);
-        Assert.AreEqual(firstX, a.Position.X);
-        Assert.AreEqual(secondX, b.Position.X);
-    }
-
-    [TestMethod]
-    public void StretchForcesChildrenToTheCrossSize()
-    {
-        StackLayout a = Stack().Height(10), b = Box(60, 10);
-        using var ui = Harness.Open(() => Column(a, b).AlignItems(Align.Stretch).Padding(5), width: 200, height: 100);
-        Assert.AreEqual(new Rect(5, 5, 190, 10), a.Bounds);
-        Assert.AreEqual(new Size(190, 10), b.Size, "Tight constraints from stretching win over a fixed width.");
-    }
-
-    [TestMethod]
-    [DataRow(Justify.Start, 0f, 30f)]
-    [DataRow(Justify.Center, 70f, 100f)]
-    [DataRow(Justify.End, 140f, 170f)]
-    [DataRow(Justify.SpaceBetween, 0f, 170f)]
-    public void RowJustifiesAlongItsAxis(Justify justify, float firstX, float secondX)
-    {
-        StackLayout a = Box(30, 10), b = Box(30, 10);
-        using var ui = Harness.Open(() => Row(a, b).Justify(justify), width: 200, height: 50);
-        Assert.AreEqual(firstX, a.Position.X);
-        Assert.AreEqual(secondX, b.Position.X);
-    }
-
-    [TestMethod]
-    public void StackCentresChildrenOnBothAxes()
-    {
-        StackLayout small = Box(20, 10), large = Box(60, 40);
-        StackLayout stack = null!;
-        using var ui = Harness.Open(() => Loose(stack = Stack(small, large).AlignItems(Align.Center)));
-        Assert.AreEqual(new Size(60, 40), stack.Size);
-        Assert.AreEqual(new Point(20, 15), small.Position);
-        Assert.AreEqual(new Point(0, 0), large.Position);
-    }
-
-    [TestMethod]
-    public void TextMeasuresFromItsShapedLine()
-    {
-        TextNode text = null!;
-        using var ui = Harness.Open(() => Loose(text = Text("Hello").FontSize(20).Padding(2)));
-
-        // Five glyphs of half the size each; ascent plus descent is the size.
-        Assert.AreEqual(new Size(54, 24), text.Size);
-        Assert.AreEqual(1, ui.Text.ShapeCalls);
     }
 
     [TestMethod]

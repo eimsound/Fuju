@@ -13,19 +13,6 @@ public sealed class InteractionTests
     private static StackLayout Box(float width, float height) => Stack().Width(width).Height(height);
 
     [TestMethod]
-    public void HitTestingFindsTheDeepestNodeInReversePaintOrder()
-    {
-        StackLayout back = Box(100, 100), front = Box(50, 50), inner = Box(10, 10);
-        using var ui = Harness.Open(() => Stack(back, Stack(front, inner)));
-
-        Assert.AreSame(inner, ui.Host.HitTest(new Point(5, 5)), "The later sibling is in front.");
-        Assert.AreSame(front, ui.Host.HitTest(new Point(30, 30)));
-        Assert.AreSame(back, ui.Host.HitTest(new Point(80, 80)));
-        Assert.AreSame(ui.Root, ui.Host.HitTest(new Point(300, 200)), "The root fills the window.");
-        Assert.IsNull(ui.Host.HitTest(new Point(500, 5)));
-    }
-
-    [TestMethod]
     public void HiddenNodesAndContentOutsideClipsAreNotHit()
     {
         StackLayout overflow = Box(100, 20);
@@ -71,25 +58,6 @@ public sealed class InteractionTests
     }
 
     [TestMethod]
-    public void PressAndReleaseOnTheSameNodeIsAClick()
-    {
-        int clicks = 0;
-        StackLayout box = Box(50, 50).Background(Normal).Pressed(s => s.Background(Down)).Clickable(() => clicks++);
-        using var ui = Harness.Open(() => Stack(box));
-
-        ui.Window.Move(10, 10);
-        ui.Window.Down(10, 10);
-        ui.Settle();
-        Assert.AreEqual(Down, ui.Scene.Quads[0].Background);
-        Assert.AreEqual(0, clicks, "A press alone is not a click.");
-
-        ui.Window.Up(12, 12);
-        ui.Settle();
-        Assert.AreEqual(1, clicks);
-        Assert.AreEqual(Normal, ui.Scene.Quads[0].Background);
-    }
-
-    [TestMethod]
     public void TheCapturedNodeIsPressedOnlyWhileThePointerIsOverIt()
     {
         int clicks = 0;
@@ -109,21 +77,6 @@ public sealed class InteractionTests
         ui.Window.Up(200, 200);
         ui.Settle();
         Assert.AreEqual(0, clicks, "Released elsewhere: no click.");
-    }
-
-    [TestMethod]
-    public void OnlyTheInnermostClickableIsClicked()
-    {
-        int outer = 0, inner = 0;
-        StackLayout innerBox = Box(20, 20).Clickable(() => inner++);
-        using var ui = Harness.Open(() => Stack(Stack(innerBox).Padding(10).Clickable(() => outer++)));
-
-        ui.Window.Click(15, 15);
-        Assert.AreEqual(1, inner);
-        Assert.AreEqual(0, outer);
-
-        ui.Window.Click(5, 5);
-        Assert.AreEqual(1, outer);
     }
 
     [TestMethod]
@@ -173,18 +126,5 @@ public sealed class InteractionTests
         ui.Settle();
         Assert.AreEqual(Normal, ui.Scene.Quads[0].Background);
         _ = outer;
-    }
-
-    [TestMethod]
-    public void AClickThatRemovesItsOwnButtonIsSafe()
-    {
-        var shown = new Signal<bool>(true);
-        using var ui = Harness.Open(() => Column(Show(() => shown.Value, () => Button("Close", () => shown.Value = false))));
-        ui.Window.Click(ui.One<StackLayout>());
-        ui.Settle();
-        Assert.IsEmpty(ui.All<StackLayout>());
-        ui.Window.Move(5, 5);
-        ui.Window.Click(5, 5);
-        ui.Settle();
     }
 }

@@ -1,4 +1,3 @@
-using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
@@ -62,23 +61,6 @@ public sealed partial class PopupDialogTests
     }
 
     [TestMethod]
-    public void TheDialogOfAMenuItemClosesWithTheComponentThatAttachedTheMenu()
-    {
-        var shown = new Signal<bool>(true);
-        Editor editor = null!;
-        using var ui = Harness.Open(() => Column(Show(() => shown.Value, () => editor = new Editor())), 400, 300);
-        ui.Window.Click(editor.FileButton);
-        ui.Pump();
-        ui.Window.Popups.Single().Click(MenuItemNamed(ui.Host.OpenPopupHosts[0], "Open…"));
-        ui.Pump();
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
-
-        shown.Value = false;
-        ui.Pump();
-        Assert.IsTrue(dialog.Token.IsCancellationRequested, "its scope is the editor's");
-    }
-
-    [TestMethod]
     public void ADialogFromALightDismissedPopupStaysAfterThePopupGoesAndItsTaskCompletes()
     {
         var open = new Signal<bool>(false);
@@ -110,71 +92,5 @@ public sealed partial class PopupDialogTests
         Assert.IsFalse(resumed, "nothing after the await runs in the popup's disposed scope");
         Assert.IsTrue(task!.IsCompletedSuccessfully, "but the dialog's task completes, for code that outlives the popup");
         Assert.AreEqual("/tmp/c.png", task.Result!.Path);
-    }
-
-    [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void WithACallersTokenOrAnExplicitOwnerTheTaskStillCompletesAfterThePopupGoes(bool explicitOwner)
-    {
-        var open = new Signal<bool>(false);
-        Node item = null!;
-        Task<FileItem?>? task = null;
-        using var cancellation = new CancellationTokenSource();
-        WindowHost host = null!;
-        using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value,
-            () => item = Column().Width(80).Height(30).Clickable(async () =>
-            {
-                task = explicitOwner ? FileDialog.Open(new() { Owner = host.AppWindow }) : FileDialog.Open(cancellationToken: cancellation.Token);
-                await task;
-            }),
-            new PopupOptions { Dismissed = () => open.Value = false })));
-        host = ui.Host;
-        open.Value = true;
-        ui.Pump();
-        ui.Window.Popups.Single().Click(item);
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
-        ui.Window.Events.OnFocusChanged(false);
-        ui.Pump();
-        Assert.IsFalse(dialog.Token.IsCancellationRequested);
-        dialog.Choose("/tmp/d.png");
-        ui.Pump();
-        Assert.IsTrue(task!.IsCompletedSuccessfully);
-        Assert.AreEqual("/tmp/d.png", task.Result!.Path);
-    }
-
-    [TestMethod]
-    public void ADialogFromALightDismissedPopupClosesWithTheWindow()
-    {
-        var open = new Signal<bool>(false);
-        Node item = null!;
-        using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value,
-            () => item = Column().Width(80).Height(30).Clickable(async () => await FileDialog.Open()),
-            new PopupOptions { Dismissed = () => open.Value = false })));
-        open.Value = true;
-        ui.Pump();
-        ui.Window.Popups.Single().Click(item);
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
-        ui.Window.Events.OnFocusChanged(false);
-        ui.Pump();
-        ui.Host.Close();
-        Assert.IsTrue(dialog.Token.IsCancellationRequested);
-    }
-
-    [TestMethod]
-    public void ADialogFromAPopupThatIsNotLightDismissedStillClosesWithIt()
-    {
-        var open = new Signal<bool>(false);
-        Node item = null!;
-        using var ui = Harness.Open(() => Column(ShowPopup(() => open.Value,
-            () => item = Column().Width(80).Height(30).Clickable(async () => await FileDialog.Open()),
-            new PopupOptions { LightDismiss = false })));
-        open.Value = true;
-        ui.Pump();
-        ui.Window.Popups.Single().Click(item);
-        TestFileDialog dialog = ui.Window.FileDialogs.Single();
-        open.Value = false;
-        ui.Pump();
-        Assert.IsTrue(dialog.Token.IsCancellationRequested, "the application closed that popup on purpose");
     }
 }

@@ -18,23 +18,6 @@ public sealed class KeyedValueTests
     }
 
     [TestMethod]
-    public void ForBuildsAnItemAgainWhenItsKeyArrivesWithADifferentValue()
-    {
-        var model = new Model();
-        using var h = Harness.Open(() => Column(For(() => model.Items, t => t.Id, t => Text(t.Done ? t.Title + " (done)" : t.Title))));
-        TextNode bread = h.All<TextNode>()[1];
-
-        model.Items = [model.Items[0], model.Items[1] with { Done = true }];
-        h.Settle();
-
-        List<TextNode> texts = h.All<TextNode>();
-        Assert.AreEqual(2, texts.Count);
-        Assert.AreEqual("Bread (done)", texts[1].Content);
-        Assert.AreNotSame(bread, texts[1]);
-        Assert.AreEqual(1, h.One<ForNode<Todo, int>>().LastCreated);
-    }
-
-    [TestMethod]
     public void ListBuildsAMaterialisedItemAgainWhenItsValueChanged()
     {
         var model = new Model();

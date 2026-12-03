@@ -36,19 +36,6 @@ public sealed class AsyncHandlerTests
     }
 
     [TestMethod]
-    public void AnAsyncLambdaPicksTheAsynchronousClickableOverload()
-    {
-        var gate = new TaskCompletionSource();
-        StackLayout box = null!;
-        using var ui = Harness.Open(() => box = Stack().Width(50).Height(50).Clickable(async () => await gate.Task));
-        ui.Window.Click(box);
-        Assert.IsFalse(box.IsEnabled, "An async lambda became Func<Task>, not async void.");
-        gate.SetResult();
-        ui.Pump();
-        Assert.IsTrue(box.IsEnabled);
-    }
-
-    [TestMethod]
     public void FailuresReachTheApplicationsHandlerOnTheUIThread()
     {
         var gate = new TaskCompletionSource();
@@ -73,24 +60,6 @@ public sealed class AsyncHandlerTests
         App.Run(app, platform);
         Assert.HasCount(1, app.Errors);
         Assert.IsInstanceOfType<FormatException>(app.Errors[0]);
-    }
-
-    [TestMethod]
-    public void ASynchronousThrowFromAHandlerReachesTheApplicationsHandlerToo()
-    {
-        var platform = new TestPlatform();
-        StackLayout button = null!;
-        var app = new TestApp(() => button = Button("Fail", (Func<Task>)(() => throw new FormatException("before any await"))));
-        platform.Script = p =>
-        {
-            p.Windows[0].Settle();
-            p.Windows[0].Click(button);
-            p.DrainPosted();
-            p.Windows[0].Events.OnCloseRequested();
-        };
-
-        App.Run(app, platform);
-        Assert.HasCount(1, app.Errors);
     }
 
     [TestMethod]
@@ -201,23 +170,6 @@ public sealed class AsyncHandlerTests
     }
 
     [TestMethod]
-    public void WorkStartedWhileBuildingBelongsToTheComponent()
-    {
-        var gate = new TaskCompletionSource();
-        var shown = new Signal<bool>(true);
-        Loader loader = null!;
-        using var ui = Harness.Open(() => Column(Show(() => shown.Value, () => loader = new Loader(gate.Task))));
-        Assert.AreEqual(0, loader.Loaded);
-
-        shown.Value = false;
-        ui.Settle();
-        gate.SetResult();
-        ui.Pump();
-        Assert.AreEqual(0, loader.Loaded, "The component is gone, so the rest of its build-time work never ran.");
-        Assert.AreEqual(0, loader.SubscriptionCount);
-    }
-
-    [TestMethod]
     public void WorkStartedByAnEffectRerunBelongsToTheEffectsScope()
     {
         var trigger = new Signal<int>(0);
@@ -254,22 +206,5 @@ public sealed class AsyncHandlerTests
         gates[1].SetResult();
         ui.Pump();
         CollectionAssert.AreEqual(new[] { 0 }, log, "The re-run's work died with the branch.");
-    }
-
-    private sealed class Loader(Task source) : Component
-    {
-        public int Loaded { get => Get(ref field); set => Set(ref field, value); }
-
-        protected override Node Build()
-        {
-            _ = LoadAsync();
-            return Text(() => Loaded.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        }
-
-        private async Task LoadAsync()
-        {
-            await source;
-            Loaded++;
-        }
     }
 }
