@@ -206,7 +206,7 @@ public sealed partial class SegmentedNode : Layout
     private RowLayout CreateButton(int index, SegmentedItem item)
     {
         var button = new RowLayout();
-        button.AlignItems(Align.Center).Justify(Justify.Center).Gap(6);
+        button.AlignItems(Align.Baseline).Justify(Justify.Center).Gap(6); // The icon centred on the label's letters.
         if (item.Icon is not null)
             button.Add(UI.Icon(item.Icon).Width(SegmentedStyles.IconSize).Height(SegmentedStyles.IconSize));
         button.Add(UI.Text(item.Label).MaxLines(1));
