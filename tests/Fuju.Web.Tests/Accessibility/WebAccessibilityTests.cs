@@ -64,6 +64,39 @@ public sealed class WebAccessibilityTests
             e.TryGetProperty("checked", out var c) && c.GetString() == "true"));
     }
 
+    [TestMethod]
+    public void SerializesBoundsRelativeToTheParentElement()
+    {
+        // The mirror nests each element in its parent's, positioned absolutely: a child at the window's (40, 30) inside a
+        // group at (24, 20) is written at (16, 10), or a screen reader would see it at (64, 50).
+        var platform = new StubPlatform();
+        var app = new TestApp(() => UI.Column(
+                UI.Column(UI.Text("Inner").Clickable(() => { }).Role(SemanticRole.Button))
+                    .Padding(start: 16, top: 10)
+                    .Role(SemanticRole.Group)
+                    .AccessibleName("Group"))
+            .Padding(start: 24, top: 20));
+
+        using AppSession session = App.Start(app, platform);
+        session.OpenMainWindow();
+        platform.Window!.Accessibility?.Tree.RequestActivation();
+        platform.Window!.Events.OnFrame(TimeSpan.Zero);
+
+        AccessibleElement root = platform.Window!.Accessibility!.Tree.ReadRoot()!;
+        AccessibleElement group = root.DescendantsAndSelf().First(e => e.Role == SemanticRole.Group);
+        AccessibleElement button = root.DescendantsAndSelf().First(e => e.Role == SemanticRole.Button);
+        Assert.AreEqual(40f, button.Bounds.X);
+        Assert.AreEqual(30f, button.Bounds.Y);
+
+        using JsonDocument doc = JsonDocument.Parse(WebAccessibility.SerializeTree(root, 0));
+        JsonElement groupEl = Collect(doc.RootElement).First(e => e.TryGetProperty("role", out var r) && r.GetString() == "group");
+        JsonElement buttonEl = Collect(groupEl).First(e => e.TryGetProperty("role", out var r) && r.GetString() == "button");
+        Assert.AreEqual(group.Bounds.X, groupEl.GetProperty("bounds")[0].GetDouble(), 0.05);
+        Assert.AreEqual(group.Bounds.Y, groupEl.GetProperty("bounds")[1].GetDouble(), 0.05);
+        Assert.AreEqual(16, buttonEl.GetProperty("bounds")[0].GetDouble(), 0.05);
+        Assert.AreEqual(10, buttonEl.GetProperty("bounds")[1].GetDouble(), 0.05);
+    }
+
     private sealed class TestApp(Func<Node> content) : App
     {
         protected override Window MainWindow() => Window("Accessible Demo", content);

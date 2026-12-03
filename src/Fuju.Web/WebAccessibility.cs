@@ -149,12 +149,14 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
     {
         var buffer = new ArrayBufferWriter<byte>(1024);
         using var writer = new Utf8JsonWriter(buffer);
-        WriteElement(writer, root, focusedElementId);
+        WriteElement(writer, root, focusedElementId, default);
         writer.Flush();
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    private static void WriteElement(Utf8JsonWriter writer, AccessibleElement element, ulong focusedElementId)
+    // The mirror nests each element inside its parent's, positioned absolutely: its bounds are relative to the parent's
+    // (the nearest element written), as the window's are to the content.
+    private static void WriteElement(Utf8JsonWriter writer, AccessibleElement element, ulong focusedElementId, Point origin)
     {
         writer.WriteStartObject();
         writer.WriteNumber("lo", (uint)element.Id);
@@ -182,8 +184,8 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
 
         Rect bounds = element.Bounds;
         writer.WriteStartArray("bounds");
-        writer.WriteNumberValue(Math.Round(bounds.X, 1));
-        writer.WriteNumberValue(Math.Round(bounds.Y, 1));
+        writer.WriteNumberValue(Math.Round(bounds.X - origin.X, 1));
+        writer.WriteNumberValue(Math.Round(bounds.Y - origin.Y, 1));
         writer.WriteNumberValue(Math.Max(0, Math.Round(bounds.Width, 1)));
         writer.WriteNumberValue(Math.Max(0, Math.Round(bounds.Height, 1)));
         writer.WriteEndArray();
@@ -232,13 +234,13 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         if (element.Children.Count > 0)
         {
             writer.WriteStartArray("children");
-            WriteChildren(writer, element.Children, focusedElementId);
+            WriteChildren(writer, element.Children, focusedElementId, new Point(bounds.X, bounds.Y));
             writer.WriteEndArray();
         }
         writer.WriteEndObject();
     }
 
-    private static void WriteChildren(Utf8JsonWriter writer, IReadOnlyList<AccessibleElement> children, ulong focusedElementId)
+    private static void WriteChildren(Utf8JsonWriter writer, IReadOnlyList<AccessibleElement> children, ulong focusedElementId, Point origin)
     {
         for (int i = 0; i < children.Count; i++)
         {
@@ -250,10 +252,10 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
             if (child.Role == SemanticRole.None && string.IsNullOrEmpty(child.Name) && child.Actions == SemanticActions.None && child.Id != focusedElementId)
             {
                 if (child.Children.Count > 0)
-                    WriteChildren(writer, child.Children, focusedElementId);
+                    WriteChildren(writer, child.Children, focusedElementId, origin);
                 continue;
             }
-            WriteElement(writer, child, focusedElementId);
+            WriteElement(writer, child, focusedElementId, origin);
         }
     }
 }
