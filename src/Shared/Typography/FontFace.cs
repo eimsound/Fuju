@@ -78,6 +78,12 @@ internal sealed unsafe class FontFace : IDisposable
     /// <summary>The line gap, in font units, zero or more.</summary>
     public float LineGap { get; private set; }
 
+    /// <summary>The capital height (<c>OS/2</c> <c>sCapHeight</c>), in font units; zero when the face gives none.</summary>
+    public float CapHeight { get; private set; }
+
+    /// <summary>The x-height (<c>OS/2</c> <c>sxHeight</c>), in font units; zero when the face gives none.</summary>
+    public float XHeight { get; private set; }
+
     /// <summary>Whether the ascent and descent are the Windows values of <c>OS/2</c> (the last resort), for <c>MVAR</c>'s tags.</summary>
     public bool UsesWindowsMetrics { get; private set; }
 
@@ -287,7 +293,7 @@ internal sealed unsafe class FontFace : IDisposable
         public bool HasHhea;
         public int TypoAscent, TypoDescent, TypoGap, WinAscent, WinDescent;
         public bool HasOs2, UseTypo;
-        public int StrikeSize, StrikePosition, XHeight;
+        public int StrikeSize, StrikePosition, XHeight, CapHeight;
         public int UnderlinePosition, UnderlineThickness;
         public bool HasPost;
     }
@@ -317,8 +323,11 @@ internal sealed unsafe class FontFace : IDisposable
             s.TypoGap = BinaryPrimitives.ReadInt16BigEndian(t[72..]);
             s.WinAscent = BinaryPrimitives.ReadUInt16BigEndian(t[74..]);
             s.WinDescent = BinaryPrimitives.ReadUInt16BigEndian(t[76..]);
-            if (t.Length >= 88 && BinaryPrimitives.ReadUInt16BigEndian(t) >= 2)
+            if (t.Length >= 90 && BinaryPrimitives.ReadUInt16BigEndian(t) >= 2)
+            {
                 s.XHeight = BinaryPrimitives.ReadInt16BigEndian(t[86..]);
+                s.CapHeight = BinaryPrimitives.ReadInt16BigEndian(t[88..]);
+            }
         });
         WithTable(HarfRustApi.Tag('p', 'o', 's', 't'), ref m, static (t, ref s) =>
         {
@@ -358,6 +367,8 @@ internal sealed unsafe class FontFace : IDisposable
         Descent = Math.Max(0, Descent);
         LineGap = Math.Max(0, LineGap);
 
+        CapHeight = Math.Max(0, m.CapHeight);
+        XHeight = Math.Max(0, m.XHeight);
         UnderlineThickness = m.HasPost ? Math.Max(0, m.UnderlineThickness) : 0;
         // post gives the underline's top edge; the contract wants its centre, below the baseline.
         UnderlineOffset = m.HasPost && m.UnderlinePosition != 0

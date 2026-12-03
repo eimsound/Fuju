@@ -44,17 +44,36 @@ public readonly struct FontMetrics : IEquatable<FontMetrics>
     /// <summary>The thickness of a strikethrough line.</summary>
     public float StrikethroughThickness { get; init; }
 
+    /// <summary>The height of the capital letters above the baseline; zero when the font gives none.</summary>
+    public float CapHeight { get; init; }
+
+    /// <summary>The height of the lowercase letters without ascenders above the baseline; zero when the font gives none.</summary>
+    public float XHeight { get; init; }
+
+    /// <summary>
+    /// The middle of the letters above the baseline: halfway between half the capital height and half the x-height, where
+    /// a line of mixed-case text looks centred. Estimated from the size when the font gives neither height.
+    /// </summary>
+    /// <param name="size">The font size the metrics are for.</param>
+    internal float LetterMiddle(float size)
+    {
+        float cap = CapHeight > 0 ? CapHeight : size * 0.7f;
+        float x = XHeight > 0 ? XHeight : size * 0.5f;
+        return (cap + x) / 4;
+    }
+
     /// <inheritdoc/>
     public bool Equals(FontMetrics other) =>
         Ascent == other.Ascent && Descent == other.Descent && LineGap == other.LineGap && UnderlineOffset == other.UnderlineOffset &&
         UnderlineThickness == other.UnderlineThickness && StrikethroughOffset == other.StrikethroughOffset &&
-        StrikethroughThickness == other.StrikethroughThickness;
+        StrikethroughThickness == other.StrikethroughThickness && CapHeight == other.CapHeight && XHeight == other.XHeight;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is FontMetrics other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Ascent, Descent, LineGap, UnderlineOffset, UnderlineThickness, StrikethroughOffset, StrikethroughThickness);
+    public override int GetHashCode() =>
+        HashCode.Combine(Ascent, Descent, LineGap, UnderlineOffset, UnderlineThickness, StrikethroughOffset, StrikethroughThickness, HashCode.Combine(CapHeight, XHeight));
 
     /// <summary>Whether two sets of metrics are equal.</summary>
     public static bool operator ==(FontMetrics left, FontMetrics right) => left.Equals(right);

@@ -13,6 +13,8 @@ internal readonly struct MetricDeltas
     public float UnderlineThickness { get; init; }
     public float StrikethroughOffset { get; init; }
     public float StrikethroughThickness { get; init; }
+    public float CapHeight { get; init; }
+    public float XHeight { get; init; }
 }
 
 /// <summary>
@@ -24,8 +26,9 @@ internal readonly struct MetricDeltas
 /// Fedora's Noto Sans, Noto Sans Arabic and Cantarell vary the strikeout position (<c>stro</c>) and x-height
 /// (<c>xhgt</c>) with the weight; the values the contract reports are ascent, descent and line gap (<c>hasc</c>,
 /// <c>hdsc</c>, <c>hlgp</c>, or <c>hcla</c> and <c>hcld</c> where the face's metrics come from its Windows values), the
-/// underline (<c>undo</c>, <c>unds</c>) and the strikeout (<c>stro</c>, <c>strs</c>). Read once per face that has an
-/// <c>MVAR</c>; evaluated once per font entry, never while shaping or drawing.
+/// underline (<c>undo</c>, <c>unds</c>), the strikeout (<c>stro</c>, <c>strs</c>), and the capital and x-heights
+/// (<c>cpht</c>, <c>xhgt</c>). Read once per face that has an <c>MVAR</c>; evaluated once per font entry, never while
+/// shaping or drawing.
 /// </remarks>
 internal sealed unsafe class MetricVariations
 {
@@ -72,6 +75,8 @@ internal sealed unsafe class MetricVariations
                 UnderlineThickness = underlineSize,
                 StrikethroughOffset = strikePosition - strikeSize / 2,
                 StrikethroughThickness = strikeSize,
+                CapHeight = Delta(Tag("cpht"), coords),
+                XHeight = Delta(Tag("xhgt"), coords),
             };
         }
         catch (IndexOutOfRangeException)
