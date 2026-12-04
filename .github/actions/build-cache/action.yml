@@ -27,7 +27,7 @@ runs:
   steps:
     - name: Restore the NuGet packages
       if: inputs.save != 'true' && inputs.packages == 'true'
-      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.nuget/packages
         key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', '!artifacts/**', '!native/third_party/**') }}
@@ -35,7 +35,7 @@ runs:
 
     - name: Restore the build output
       if: inputs.save != 'true' && inputs.name != ''
-      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ${{ inputs.directory == '.' && 'artifacts/bin' || format('{0}/artifacts/bin', inputs.directory) }}
@@ -76,7 +76,7 @@ runs:
 
     - name: Save the build output
       if: inputs.save == 'true' && inputs.name != ''
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ${{ inputs.directory == '.' && 'artifacts/bin' || format('{0}/artifacts/bin', inputs.directory) }}
@@ -94,7 +94,7 @@ runs:
     - name: Look for the NuGet packages' key
       id: packages
       if: inputs.save == 'true' && inputs.save-packages == 'true'
-      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.nuget/packages
         key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', '!artifacts/**', '!native/third_party/**') }}
@@ -102,7 +102,7 @@ runs:
 
     - name: Save the NuGet packages
       if: inputs.save == 'true' && inputs.save-packages == 'true' && steps.packages.outputs.cache-hit != 'true'
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.nuget/packages
         key: ${{ steps.packages.outputs.cache-primary-key }}
