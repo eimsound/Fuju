@@ -91,6 +91,7 @@ public sealed unsafe class D3D11EffectTests
         var scene = new Scene();
         scene.Add(Prim.Quad(0, 0, 32, 32, new Color(0, 1, 0, 1)));
         byte[] pixels = new byte[32 * 32 * 4];
+        scene.Finish();
         renderer.RenderToPixels(scene, new PixelSize(32, 32), Color.Black, pixels);
         int i = (16 * 32 + 16) * 4;
         Assert.AreEqual(0, pixels[i]);
@@ -122,6 +123,7 @@ public sealed unsafe class D3D11EffectTests
         scene.PopLayer();
 
         byte[] pixels = new byte[80 * 64 * 4];
+        scene.Finish();
         renderer.RenderToPixels(scene, new PixelSize(80, 64), Color.Black, pixels);
         int si = (32 * 80 + 25) * 4;
         Assert.IsTrue(pixels[si] < 5 && pixels[si + 2] > 250);
@@ -153,6 +155,7 @@ public sealed unsafe class D3D11EffectTests
         scene.PopLayer();
 
         byte[] pixels = new byte[64 * 64 * 4];
+        scene.Finish();
         renderer.RenderToPixels(scene, new PixelSize(64, 64), Color.White, pixels);
         int ci = (32 * 64 + 32) * 4;
         Assert.AreEqual(0, pixels[ci]);
@@ -199,6 +202,7 @@ public sealed unsafe class D3D11EffectTests
         scene.PopLayer();
 
         byte[] pixels = new byte[128 * 96 * 4];
+        scene.Finish();
         renderer.RenderToPixels(scene, new PixelSize(128, 96), Color.Black, pixels);
 
         int si = (48 * 128 + 64) * 4;
@@ -223,6 +227,7 @@ public sealed unsafe class D3D11EffectTests
         uint blur = big.AddLayerEffect([EffectPass.Blur(4, EffectSource.Backdrop)]);
         big.PushLayer(new LayerOptions { Opacity = 1, Effect = blur, HasShape = true, Shape = new ClipRect { Bounds = new Rect(10, 10, 100, 100) } });
         big.PopLayer();
+        big.Finish();
         renderer.RenderToPixels(big, new PixelSize(128, 128), Color.Black, new byte[128 * 128 * 4]);
 
         var small = new Scene();
@@ -240,6 +245,7 @@ public sealed unsafe class D3D11EffectTests
         small.PopLayer();
 
         byte[] pixels = new byte[48 * 48 * 4];
+        small.Finish();
         renderer.RenderToPixels(small, new PixelSize(48, 48), Color.Black, pixels);
         int i = (24 * 48 + 24) * 4;
         Assert.AreEqual(0, pixels[i]);
@@ -270,6 +276,7 @@ public sealed unsafe class D3D11EffectTests
         scene.PopLayer();
 
         byte[] pixels = new byte[64 * 64 * 4];
+        scene.Finish();
         renderer.RenderToPixels(scene, new PixelSize(64, 64), Color.Black, pixels);
         int i = (32 * 64 + 32) * 4;
         Assert.IsTrue(pixels[i] > 60 && pixels[i + 2] > 60);
