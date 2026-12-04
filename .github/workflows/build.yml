@@ -389,7 +389,7 @@ jobs:
         if: steps.build.outcome == 'success'
         run: |
           . "$RUNNER_TEMP/parts.sh"
-          start rest . dotnet test --solution Fuju.slnx --no-build
+          start others . dotnet test --solution Fuju.slnx --no-build
 
       - name: Build the core's tests as Native AOT
         id: aot
@@ -425,10 +425,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           . "$RUNNER_TEMP/parts.sh"
-          status=0; (finish rest) || status=$?
+          status=0; (finish others) || status=$?
           if [ "$status" = 0 ]; then
-            clean="$RUNNER_TEMP/rest.clean.log"
-            tr -d '\r' < "$RUNNER_TEMP/rest.log" | sed "s/$(printf '\033')\[[0-9;]*m//g" > "$clean"
+            clean="$RUNNER_TEMP/others.clean.log"
+            tr -d '\r' < "$RUNNER_TEMP/others.log" | sed "s/$(printf '\033')\[[0-9;]*m//g" > "$clean"
             if grep -Eq '^[[:space:]]*skipped:[[:space:]]*[1-9]|\[\+[0-9]+/x[0-9]+/\?[1-9]' "$clean" || ! grep -Eq '^[[:space:]]*skipped:[[:space:]]*0$' "$clean"; then
               echo "::error::Skipped tests are forbidden on CI"
               status=1
