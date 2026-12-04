@@ -215,6 +215,7 @@ A renderer that draws on the CPU: the reference port of the Metal renderer's sha
 - `Image CaptureFrame()`: A copy of the surface as the last render left it: premultiplied RGBA.
 - `TextureId CreateTexture(PixelSize size, TextureFormat format)`: (Inherited documentation.)
 - `TextureId ImportExternalTexture(ref ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
+- `bool SupportsEffect(EffectShader shader)`: (Inherited documentation.)
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: (Inherited documentation.)
 - `void CopyFrame(Span<byte> rgba)`: Copies the surface as the last render left it into a buffer, without allocating.
 - `void DestroyTexture(TextureId texture)`: (Inherited documentation.)
@@ -500,6 +501,7 @@ The renderer of a `Testing.TestWindow`: it records what the core asks of it (the
 - `TextureId CreateTexture(PixelSize size, TextureFormat format)`: (Inherited documentation.)
 - `TextureId CreateTexture(PixelSize size, TextureFormat format, bool mipmapped)`: (Inherited documentation.)
 - `TextureId ImportExternalTexture(ref ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
+- `bool SupportsEffect(EffectShader shader)`: (Inherited documentation.)
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: (Inherited documentation.)
 - `void DestroyTexture(TextureId texture)`: (Inherited documentation.)
 - `void Dispose()`: (Inherited documentation.)

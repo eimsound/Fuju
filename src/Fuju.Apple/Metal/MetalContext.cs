@@ -1,4 +1,5 @@
 using Fuju.Apple.Interop;
+using Fuju.Graphics;
 
 namespace Fuju.Apple.Metal;
 
@@ -40,7 +41,10 @@ internal sealed unsafe class MetalContext
         internal static readonly nint SetDepthFailureOperation = ObjC.Sel("setDepthFailureOperation:"u8);
         internal static readonly nint SetDepthStencilPassOperation = ObjC.Sel("setDepthStencilPassOperation:"u8);
         internal static readonly nint NewDepthStencilStateWithDescriptor = ObjC.Sel("newDepthStencilStateWithDescriptor:"u8);
+        internal static readonly nint NewLibraryWithSourceOptionsError = ObjC.Sel("newLibraryWithSource:options:error:"u8);
     }
+
+    private readonly MetalEffectCache _effects = new();
 
     private static MetalContext? s_shared;
 
@@ -249,6 +253,84 @@ internal sealed unsafe class MetalContext
         if (pipeline == 0)
             throw new InvalidOperationException("Metal could not create the pipeline state: " + Foundation.Describe(error));
         return pipeline;
+    }
+
+    internal string? LastEffectError => _effects.LastError;
+
+    internal bool TryPrepareEffect(EffectShader shader) => _effects.TryPrepare(this, shader);
+
+    internal bool TryGetEffectPipeline(EffectShader shader, bool blend, out nint pipeline) =>
+        _effects.TryGetPipeline(this, shader, blend, out pipeline);
+
+    internal bool TryCompileEffectLibrary(string source, out nint library, out string? error)
+    {
+        nint nsSource = Foundation.NewString(source);
+        nint nsError = 0;
+        library = Msg.Id(Device, Sel.NewLibraryWithSourceOptionsError, nsSource, 0, (nint)(&nsError));
+        ObjC.Release(nsSource);
+        if (library != 0)
+        {
+            error = null;
+            return true;
+        }
+
+        error = nsError != 0 ? Foundation.Describe(nsError) : "Metal could not compile the shader library.";
+        return false;
+    }
+
+    internal bool TryCreateEffectPipeline(nint library, ReadOnlySpan<byte> vertexName, ReadOnlySpan<byte> fragmentName, bool blend,
+        out nint pipeline, out string? error)
+    {
+        pipeline = 0;
+        error = null;
+        nint vName = NewAsciiString(vertexName[..^1]);
+        nint vertex = Msg.Id(library, Sel.NewFunctionWithName, vName);
+        ObjC.Release(vName);
+        if (vertex == 0)
+        {
+            error = "Missing vertex entry point.";
+            return false;
+        }
+
+        nint fName = NewAsciiString(fragmentName[..^1]);
+        nint fragment = Msg.Id(library, Sel.NewFunctionWithName, fName);
+        ObjC.Release(fName);
+        if (fragment == 0)
+        {
+            ObjC.Release(vertex);
+            error = "Missing fragment entry point.";
+            return false;
+        }
+
+        nint descriptor = Msg.Id(Msg.Id(ObjC.Class("MTLRenderPipelineDescriptor"u8), Foundation.Sel.Alloc), Foundation.Sel.Init);
+        Msg.Void(descriptor, Sel.SetVertexFunction, vertex);
+        Msg.Void(descriptor, Sel.SetFragmentFunction, fragment);
+        ObjC.Release(vertex);
+        ObjC.Release(fragment);
+
+        nint labelString = NewAsciiString("Fuju effect"u8);
+        Msg.Void(descriptor, Sel.SetLabel, labelString);
+        ObjC.Release(labelString);
+
+        nint attachment = Msg.Id(Msg.Id(descriptor, Sel.ColorAttachments), Sel.ObjectAtIndexedSubscript, (nuint)0);
+        Msg.Void(attachment, Sel.SetPixelFormat, MTL.PixelFormatBGRA8Unorm);
+        if (blend)
+        {
+            Msg.Void(attachment, Sel.SetBlendingEnabled, (byte)1);
+            Msg.Void(attachment, Sel.SetSourceRgbBlendFactor, MTL.BlendFactorOne);
+            Msg.Void(attachment, Sel.SetDestinationRgbBlendFactor, MTL.BlendFactorOneMinusSourceAlpha);
+            Msg.Void(attachment, Sel.SetSourceAlphaBlendFactor, MTL.BlendFactorOne);
+            Msg.Void(attachment, Sel.SetDestinationAlphaBlendFactor, MTL.BlendFactorOneMinusSourceAlpha);
+        }
+
+        nint nsError = 0;
+        pipeline = Msg.Id(Device, Sel.NewRenderPipelineStateWithDescriptorError, descriptor, (nint)(&nsError));
+        ObjC.Release(descriptor);
+        if (pipeline != 0)
+            return true;
+
+        error = nsError != 0 ? Foundation.Describe(nsError) : "Metal could not create the effect pipeline.";
+        return false;
     }
 
     /// <summary>How a pipeline of the path passes writes its target.</summary>

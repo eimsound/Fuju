@@ -210,11 +210,10 @@ internal sealed class LayerPlan
     /// beyond), the reduced sigma and the extent blurred (the region grown by ceil(3 sigma) + factor). False when
     /// the composite shows nothing.
     /// </summary>
-    public static bool Backdrop(in LayerComposite composite, Rect clipBounds, PixelRect pass,
+    public static bool Backdrop(in LayerComposite composite, Rect clipBounds, PixelRect pass, float sigma,
         out PixelRect extent, out int factor, out float reducedSigma)
     {
         PixelRect region = PixelRect.Cover(composite.Bounds).Inflate(1).Intersect(pass).Intersect(PixelRect.Cover(clipBounds));
-        float sigma = composite.BackdropSigma;
         factor = sigma <= 8 ? 1 : sigma <= 16 ? 2 : sigma <= 32 ? 4 : 8;
         reducedSigma = factor == 1 ? sigma : MathF.Sqrt(MathF.Max(sigma * sigma - factor * factor * 0.25f, 0.25f)) / factor;
         int margin = (int)MathF.Ceiling(3 * sigma) + factor;

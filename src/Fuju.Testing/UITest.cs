@@ -885,10 +885,11 @@ public sealed partial class UITest : IDisposable
         private readonly Theme _highContrast;
         private readonly Color? _accent;
         private readonly bool? _reducesMotion;
+        private readonly bool? _reducesTransparency;
         private readonly ScrollBarMode? _scrollBars;
         private readonly Fuju.Animation.Motion _transition;
 
-        private ThemeState(Design design, ThemeMode mode, Theme light, Theme dark, Theme highContrast, Color? accent, bool? reducesMotion, ScrollBarMode? scrollBars, Fuju.Animation.Motion transition)
+        private ThemeState(Design design, ThemeMode mode, Theme light, Theme dark, Theme highContrast, Color? accent, bool? reducesMotion, bool? reducesTransparency, ScrollBarMode? scrollBars, Fuju.Animation.Motion transition)
         {
             _design = design;
             _scrollBars = scrollBars;
@@ -898,11 +899,12 @@ public sealed partial class UITest : IDisposable
             _highContrast = highContrast;
             _accent = accent;
             _reducesMotion = reducesMotion;
+            _reducesTransparency = reducesTransparency;
             _transition = transition;
         }
 
         public static ThemeState Save() =>
-            new(AppTheme.Design, AppTheme.Mode, AppTheme.Light, AppTheme.Dark, AppTheme.HighContrast, AppTheme.Accent, AppTheme.ReducesMotion, AppTheme.ScrollBars, AppTheme.Transition);
+            new(AppTheme.Design, AppTheme.Mode, AppTheme.Light, AppTheme.Dark, AppTheme.HighContrast, AppTheme.Accent, AppTheme.ReducesMotion, AppTheme.ReducesTransparency, AppTheme.ScrollBars, AppTheme.Transition);
 
         public void Restore()
         {
@@ -913,6 +915,7 @@ public sealed partial class UITest : IDisposable
             AppTheme.HighContrast = _highContrast;
             AppTheme.Accent = _accent;
             AppTheme.ReducesMotion = _reducesMotion;
+            AppTheme.ReducesTransparency = _reducesTransparency;
             AppTheme.ScrollBars = _scrollBars;
             AppTheme.Transition = _transition;
         }

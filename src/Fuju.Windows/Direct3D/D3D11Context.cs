@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Fuju.Graphics;
 using Fuju.Windows.Interop;
 
 namespace Fuju.Windows.Direct3D;
@@ -288,6 +289,18 @@ internal sealed unsafe class D3D11Context
     /// <summary>The per-pass constant buffer of blurs and downsampling (<c>BlurUniforms</c> in the shaders), dynamic.</summary>
     internal void* BlurUniformBuffer { get; private set; }
 
+    /// <summary>The per-pass constant buffer of custom effect shaders (<c>FujuEffectUniforms</c> in HLSL), dynamic.</summary>
+    internal void* EffectUniformBuffer { get; private set; }
+
+    private readonly D3D11EffectCache _effects = new();
+
+    internal string? LastEffectError => _effects.LastError;
+
+    internal bool TryPrepareEffect(EffectShader shader) => _effects.TryPrepare(this, shader);
+
+    internal bool TryGetEffectShaders(EffectShader shader, out void* vertexShader, out void* pixelShader) =>
+        _effects.TryGetShaders(this, shader, out vertexShader, out pixelShader);
+
     /// <summary>
     /// The input layout of the instance-index vertex buffer; every instanced vertex shader has the same input
     /// signature. The fullscreen passes draw without one.
@@ -403,6 +416,8 @@ internal sealed unsafe class D3D11Context
         p = LinearSampler; Com.Release(ref p); LinearSampler = null;
         p = CompositeUniformBuffer; Com.Release(ref p); CompositeUniformBuffer = null;
         p = BlurUniformBuffer; Com.Release(ref p); BlurUniformBuffer = null;
+        p = EffectUniformBuffer; Com.Release(ref p); EffectUniformBuffer = null;
+        _effects.Clear();
         p = InputLayout; Com.Release(ref p); InputLayout = null;
         p = BlendState; Com.Release(ref p); BlendState = null;
         p = RasterizerState; Com.Release(ref p); RasterizerState = null;
@@ -568,6 +583,7 @@ internal sealed unsafe class D3D11Context
         UniformBuffer = CreateDynamicConstantBuffer(sizeof(D3D11Renderer.Uniforms), "CreateBuffer(uniforms)");
         CompositeUniformBuffer = CreateDynamicConstantBuffer(sizeof(D3D11Renderer.CompositeUniforms), "CreateBuffer(composite uniforms)");
         BlurUniformBuffer = CreateDynamicConstantBuffer(sizeof(D3D11Renderer.BlurUniforms), "CreateBuffer(blur uniforms)");
+        EffectUniformBuffer = CreateDynamicConstantBuffer(sizeof(EffectUniforms), "CreateBuffer(effect uniforms)");
 
         // Colour sprites, composites' backdrops, blurs and downsampling: bilinear between texels, linear
         // between mipmap levels where a texture has them, clamped to the edge.

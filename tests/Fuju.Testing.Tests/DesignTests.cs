@@ -64,4 +64,17 @@ public sealed class DesignTests
 
         Assert.AreSame(before, AppTheme.Design);
     }
+
+    [TestMethod]
+    public void UITestRestoresAppThemeReducesTransparencyAfterMount()
+    {
+        bool? before = AppTheme.ReducesTransparency;
+        using (UITest.Mount(() => Text("custom")))
+        {
+            AppTheme.ReducesTransparency = true;
+            Assert.IsTrue(AppTheme.ReducesTransparency);
+        }
+
+        Assert.AreEqual(before, AppTheme.ReducesTransparency);
+    }
 }

@@ -287,6 +287,14 @@ internal sealed unsafe class WebPopup : IPlatformPopup, IWebSurface, IWebPopupOw
         RequestFrame();
     }
 
+    public void OnEffectValidationFailed()
+    {
+        if (_closed || _renderer is not WebGpuRenderer)
+            return;
+        _events.OnEffectSupportChanged();
+        RequestFrame();
+    }
+
     private void Resolve(in PopupRequest request, out double surfaceLeft, out double surfaceTop, out double surfaceWidth, out double surfaceHeight)
     {
         double* ownerRect = stackalloc double[6];

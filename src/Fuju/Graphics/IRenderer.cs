@@ -168,4 +168,8 @@ public interface IRenderer : IDisposable
     /// <param name="descriptor">The replacement external surface descriptor.</param>
     void ReplaceExternalTexture(TextureId texture, in ExternalTextureDescriptor descriptor) =>
         throw new NotSupportedException("Replacing external textures is not supported by this renderer.");
+
+    /// <summary>Whether this renderer can compile and run <paramref name="shader"/> inside a layer effect chain.</summary>
+    /// <param name="shader">The custom fragment shader to query.</param>
+    bool SupportsEffect(EffectShader shader) => false;
 }

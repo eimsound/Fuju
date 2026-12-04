@@ -54,6 +54,13 @@ public sealed partial class WindowHost
     }
 
     /// <inheritdoc/>
+    public void OnEffectSupportChanged()
+    {
+        if (!_closed)
+            InvalidatePaint();
+    }
+
+    /// <inheritdoc/>
     public void OnStateChanged(WindowState state)
     {
         if (!_closed)

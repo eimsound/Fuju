@@ -323,6 +323,7 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
             {
                 Gpu = gpu;
                 gpu.LostCallback = OnGpuLost;
+                gpu.EffectValidationFailedCallback = OnEffectValidationFailed;
                 Backend = WebBackend.WebGpu;
             }
             else if (preference == WebBackend.WebGpu)
@@ -536,8 +537,13 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         _files.CancelAll();
         _ownedTextSystem?.Dispose();
         _ownedTextSystem = null;
-        Gpu?.Dispose();
-        Gpu = null;
+        if (Gpu is { } gpu)
+        {
+            gpu.LostCallback = null;
+            gpu.EffectValidationFailedCallback = null;
+            gpu.Dispose();
+            Gpu = null;
+        }
         if (_scratch != null)
         {
             NativeMemory.Free(_scratch);
@@ -752,6 +758,14 @@ public sealed class WebPlatform : IPlatform, IPlatformUriLauncher, IPlatformSett
         foreach (IWebSurface surface in _surfaces.Values)
             surface.OnGpuLost();
         Post(RecoverGpu);
+    }
+
+    private void OnEffectValidationFailed()
+    {
+        if (_stopped || _disposed)
+            return;
+        foreach (IWebSurface surface in _surfaces.Values)
+            surface.OnEffectValidationFailed();
     }
 
     private async void RecoverGpu()

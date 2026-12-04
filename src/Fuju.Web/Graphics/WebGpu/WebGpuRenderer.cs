@@ -64,6 +64,7 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
     private const int CompositeSlot = SlotAlignment;
     private const int BlurSlot = (560 + SlotAlignment - 1) / SlotAlignment * SlotAlignment;
     private const int YuvSlot = SlotAlignment;
+    private const int EffectSlot = (1232 + SlotAlignment - 1) / SlotAlignment * SlotAlignment;
 
     /// <summary>Offscreen targets are rounded up to a multiple of this, so that sizes repeat from frame to frame.</summary>
     private const int TargetGranularity = 64;
@@ -95,9 +96,11 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
     private UniformRing _blurUniforms;
     private UniformRing _mipUniforms;
     private UniformRing _yuvUniforms;
+    private UniformRing _effectUniforms;
     private int[] _dirtyVideos = new int[4];
     private int _dirtyVideoCount;
     private WGPUBindGroup _sceneGroup;
+    private WGPUBindGroup _effectGroup;
     private WGPUTexture _transparent;
     private WGPUTextureView _transparentView;
 
@@ -193,6 +196,9 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
     /// <inheritdoc />
     /// <remarks>The levels are drawn from each other after every update (see the class remarks).</remarks>
     public bool SupportsMipmaps => true;
+
+    /// <inheritdoc />
+    public bool SupportsEffect(EffectShader shader) => !_disposed && !_gpu.Lost && _gpu.TryPrepareEffect(shader);
 
     /// <inheritdoc />
     public bool SupportsVideoTextures => true;
@@ -539,7 +545,9 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         EnsureRing(ref _blurUniforms, 8, BlurSlot);
         EnsureRing(ref _mipUniforms, 16, BlurSlot);
         EnsureRing(ref _yuvUniforms, 4, YuvSlot);
+        EnsureRing(ref _effectUniforms, 8, EffectSlot);
         CreateSceneGroup();
+        CreateEffectGroup();
 
         WGPUTextureDescriptor transparent = default;
         transparent.Usage = WGPUTextureUsage.TextureBinding | WGPUTextureUsage.CopyDst;
@@ -669,6 +677,21 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         descriptor.EntryCount = 9;
         descriptor.Entries = entries;
         _sceneGroup = wgpuDeviceCreateBindGroup(_gpu.Device, &descriptor);
+    }
+
+    private void CreateEffectGroup()
+    {
+        if (!_effectGroup.IsNull)
+            wgpuBindGroupRelease(_effectGroup);
+        WGPUBindGroupEntry entry = default;
+        entry.Binding = 0;
+        entry.Buffer = _effectUniforms.Buffer;
+        entry.Size = (ulong)sizeof(EffectUniforms);
+        WGPUBindGroupDescriptor descriptor = default;
+        descriptor.Layout = _gpu.EffectLayout;
+        descriptor.EntryCount = 1;
+        descriptor.Entries = &entry;
+        _effectGroup = wgpuDeviceCreateBindGroup(_gpu.Device, &descriptor);
     }
 
     private TextureObjects CreateTextureObjects(in TextureInfo info)
@@ -939,6 +962,8 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         _readbackSurface = default;
         if (!_sceneGroup.IsNull) wgpuBindGroupRelease(_sceneGroup);
         _sceneGroup = default;
+        if (!_effectGroup.IsNull) wgpuBindGroupRelease(_effectGroup);
+        _effectGroup = default;
         ReleaseBuffer(ref _quads.Buffer);
         ReleaseBuffer(ref _sprites.Buffer);
         ReleaseBuffer(ref _clips.Buffer);
@@ -953,7 +978,8 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         ReleaseBuffer(ref _blurUniforms.Buffer);
         ReleaseBuffer(ref _mipUniforms.Buffer);
         ReleaseBuffer(ref _yuvUniforms.Buffer);
-        _passUniforms.Slots = _compositeUniforms.Slots = _blurUniforms.Slots = _mipUniforms.Slots = _yuvUniforms.Slots = 0;
+        ReleaseBuffer(ref _effectUniforms.Buffer);
+        _passUniforms.Slots = _compositeUniforms.Slots = _blurUniforms.Slots = _mipUniforms.Slots = _yuvUniforms.Slots = _effectUniforms.Slots = 0;
         _dirtyVideoCount = 0;
         if (!_transparentView.IsNull) wgpuTextureViewRelease(_transparentView);
         if (!_transparent.IsNull)
@@ -1005,9 +1031,22 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         int compositeCount = scene.LayerComposites.Length;
 
         // Every pass, composite and blur pass of this frame has its own uniform slot; the passes of paths share one.
+        ReadOnlySpan<SceneEffectPass> effectPasses = scene.EffectPasses;
+        int effectSlots = 1;
+        int blurSlots = compositeCount * 3 + 2;
+        for (int i = 0; i < effectPasses.Length; i++)
+        {
+            switch (effectPasses[i].Kind)
+            {
+                case SceneEffectPass.ShaderKind: effectSlots++; blurSlots += 2; break;
+                case SceneEffectPass.BlurKind: blurSlots += 4; break;
+            }
+        }
         bool grown = EnsureRing(ref _passUniforms, layers.Length + 3, PassSlot);
         EnsureRing(ref _compositeUniforms, compositeCount + 1, CompositeSlot);
-        EnsureRing(ref _blurUniforms, compositeCount * 3 + 2, BlurSlot);
+        EnsureRing(ref _blurUniforms, blurSlots, BlurSlot);
+        if (EnsureRing(ref _effectUniforms, effectSlots, EffectSlot))
+            CreateEffectGroup();
         if (batches.Length > 0)
         {
             grown |= Upload(ref _quads, MemoryMarshal.AsBytes(scene.Quads), scene.Quads.Length, Shaders.QuadStride);
@@ -1076,6 +1115,7 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         Flush(ref _compositeUniforms, CompositeSlot);
         Flush(ref _blurUniforms, BlurSlot);
         Flush(ref _yuvUniforms, YuvSlot);
+        Flush(ref _effectUniforms, EffectSlot);
     }
 
     private static WGPURenderPassEncoder BeginPass(WGPUCommandEncoder encoder, WGPUTextureView view, WGPULoadOp load, Color clear)
@@ -1211,10 +1251,258 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         int source = (int)composite.Source;
         int layerTarget = source > 0 && source < scene.Layers.Length ? _layerTargets[source] : -1;
         PixelRect content = layerTarget >= 0 ? _plan.Rects[source] : default;
-        bool backdrop = (composite.Flags & LayerComposite.BackdropFlag) != 0 && composite.BackdropSigma > 0;
-        if (content.IsEmpty && !backdrop)
+        bool hasEffect = composite.Effect != 0 && composite.Effect <= (uint)scene.LayerEffects.Length;
+        if (!hasEffect)
+        {
+            if (content.IsEmpty)
+                return pass;
+            Shaders.CompositeUniforms simple = new()
+            {
+                ContentX = content.X,
+                ContentY = content.Y,
+                ContentWidth = content.Width,
+                ContentHeight = content.Height,
+                BackdropScale = 1,
+                BackdropWidth = 1,
+                BackdropHeight = 1,
+            };
+            DrawComposite(pass, passOffset, index, layerTarget, -1, ref simple);
+            return pass;
+        }
+
+        ref readonly LayerEffectData effect = ref scene.LayerEffects[(int)composite.Effect - 1];
+        ReadOnlySpan<SceneEffectPass> passes = scene.EffectPasses.Slice(effect.PassStart, effect.PassCount);
+        ReadOnlySpan<ClipRect> clips = scene.Clips;
+        uint clipIndex = composite.Clip < (uint)clips.Length ? composite.Clip : 0;
+        ref readonly ClipRect clip = ref clips[(int)clipIndex];
+
+        for (int i = 0; i < passes.Length; i++)
+        {
+            if (passes[i].Kind == SceneEffectPass.ShaderKind &&
+                (passes[i].Shader is not { } shader || !_gpu.TryPrepareEffect(shader)))
+            {
+                return EncodeCompositeFallback(encoder, pass, target, rect, passOffset, index, composite, clip.Bounds, layerTarget, content, scene);
+            }
+        }
+
+        PixelRect region = IntersectRect(InflateRect(CoverRect(composite.Bounds), 1), IntersectRect(rect, CoverRect(clip.Bounds)));
+        if (region.IsEmpty)
             return pass;
 
+        int lastIdx = passes.Length - 1;
+        bool hasDirectBackdropRead = false;
+        for (int i = 0; i < passes.Length; i++)
+        {
+            ref readonly SceneEffectPass ep = ref passes[i];
+            if (ep.Kind != SceneEffectPass.BlurKind && (ep.Input0.IsBackdrop || ep.Input1.IsBackdrop))
+            {
+                hasDirectBackdropRead = true;
+                break;
+            }
+        }
+
+        bool needsOffscreen = passes.Length > 1 ||
+            passes[0].Kind == SceneEffectPass.BlurKind ||
+            hasDirectBackdropRead;
+
+        int backdropCopy = -1;
+        PixelRect backdropCopyRect = default;
+        if (needsOffscreen)
+        {
+            EndPass(pass);
+            if (hasDirectBackdropRead && !target.Sampled.IsNull)
+            {
+                int copyMargin = (int)MathF.Ceiling(effect.BackdropReach) + 2;
+                backdropCopyRect = IntersectRect(InflateRect(region, copyMargin), rect);
+                if (!backdropCopyRect.IsEmpty)
+                {
+                    backdropCopy = AcquireTarget(backdropCopyRect.Width, backdropCopyRect.Height);
+                    Shaders.BlurUniforms copy = new()
+                    {
+                        SourceOffsetX = backdropCopyRect.X - rect.X,
+                        SourceOffsetY = backdropCopyRect.Y - rect.Y,
+                        SourceScaleX = 1,
+                        SourceScaleY = 1,
+                        InverseSourceWidth = 1f / target.Width,
+                        InverseSourceHeight = 1f / target.Height,
+                        TapCount = 1,
+                    };
+                    EncodeFullscreen(encoder, _targets[backdropCopy].View, _gpu.DownsamplePipeline, ref copy, target.Sampled);
+                }
+            }
+        }
+
+        Span<int> passTargets = stackalloc int[EffectPass.MaxPasses + 1];
+        Span<int> passOriginX = stackalloc int[EffectPass.MaxPasses + 1];
+        Span<int> passOriginY = stackalloc int[EffectPass.MaxPasses + 1];
+        Span<int> passScales = stackalloc int[EffectPass.MaxPasses + 1];
+        Span<int> passValidW = stackalloc int[EffectPass.MaxPasses + 1];
+        Span<int> passValidH = stackalloc int[EffectPass.MaxPasses + 1];
+        Span<float> passMode = stackalloc float[EffectPass.MaxPasses + 1];
+        passTargets.Fill(-1);
+
+        int intermediateEnd = passes[lastIdx].Kind is SceneEffectPass.CompositeKind or SceneEffectPass.ShaderKind
+            ? lastIdx
+            : passes.Length;
+
+        for (int pi = 0; pi < intermediateEnd; pi++)
+        {
+            ref readonly SceneEffectPass p = ref passes[pi];
+            if (p.Kind == SceneEffectPass.BlurKind)
+            {
+                EncodeEffectBlurPass(encoder, target, rect, region, composite.Bounds,
+                    layerTarget, content, in p, pi, passTargets, passOriginX, passOriginY, passScales,
+                    passValidW, passValidH, passMode);
+            }
+            else if (p.Kind == SceneEffectPass.ShaderKind)
+            {
+                int divisor = Math.Max((int)p.ScaleDivisor, 1);
+                PixelRect extent = InflateRect(region, (int)MathF.Ceiling(p.OutputMargin) + 1);
+                int vw = Math.Max(1, (extent.Width + divisor - 1) / divisor);
+                int vh = Math.Max(1, (extent.Height + divisor - 1) / divisor);
+                int outTarget = AcquireTarget(vw, vh);
+                if (!_gpu.TryGetEffectPipeline(p.Shader!, blend: false, out WGPURenderPipeline interPipe))
+                    continue;
+
+                var quadRect = new Rect(extent.X, extent.Y, vw * divisor, vh * divisor);
+                PooledTarget dst = _targets[outTarget];
+                EffectUniforms uniforms = BuildEffectUniforms(
+                    in p, in effect, in composite, in clip, clipIndex != 0,
+                    extent.X, extent.Y, dst.Width, dst.Height, divisor, isFinal: false,
+                    quadRect, layerTarget, content, backdropCopy, backdropCopyRect,
+                    passTargets, passOriginX, passOriginY, passScales, passValidW, passValidH, passMode, scene,
+                    out WGPUBindGroup tex0Group, out WGPUBindGroup tex1Group);
+                uint effectOffset = Push(ref _effectUniforms, EffectSlot, uniforms);
+
+                WGPURenderPassEncoder subPass = BeginPass(encoder, dst.View, WGPULoadOp.Clear, default);
+                wgpuRenderPassEncoderSetPipeline(subPass, interPipe);
+                wgpuRenderPassEncoderSetBindGroup(subPass, 0, _effectGroup, 1, &effectOffset);
+                wgpuRenderPassEncoderSetBindGroup(subPass, 1, tex0Group, 0, null);
+                wgpuRenderPassEncoderSetBindGroup(subPass, 2, tex1Group, 0, null);
+                wgpuRenderPassEncoderDraw(subPass, 4, 1, 0, 0);
+                EndPass(subPass);
+
+                passTargets[pi] = outTarget;
+                passOriginX[pi] = extent.X;
+                passOriginY[pi] = extent.Y;
+                passScales[pi] = divisor;
+                passValidW[pi] = vw;
+                passValidH[pi] = vh;
+                passMode[pi] = (!p.Input0.IsBackdrop && !p.Input1.IsBackdrop &&
+                                 ((p.Input0.IsContent && !p.Input1.IsBackdrop) ||
+                                  (p.Input0.TryGetPass(out int pk) && passMode[pk] > 1.5f && p.Input1.IsNone)))
+                    ? EffectUniforms.SourceZeroOutside
+                    : EffectUniforms.SourceClamp;
+            }
+        }
+
+        ref readonly SceneEffectPass finalPass = ref passes[lastIdx];
+        if (finalPass.Kind == SceneEffectPass.CompositeKind)
+        {
+            ResolveCompositeFinal(encoder, finalPass, layerTarget, content, backdropCopy, backdropCopyRect, region,
+                passTargets, passOriginX, passOriginY, passScales, passValidW, passValidH,
+                out int frontTarget, out int backTarget, out Shaders.CompositeUniforms values);
+
+            if (needsOffscreen)
+            {
+                pass = BeginPass(encoder, target.View, WGPULoadOp.Load, default);
+                wgpuRenderPassEncoderSetBindGroup(pass, 0, _sceneGroup, 1, &passOffset);
+            }
+
+            if (frontTarget < 0 && backTarget < 0)
+                return pass;
+
+            DrawComposite(pass, passOffset, index, frontTarget, backTarget, ref values);
+            return pass;
+        }
+
+        if (finalPass.Kind == SceneEffectPass.ShaderKind)
+        {
+            if (!_gpu.TryGetEffectPipeline(finalPass.Shader!, blend: true, out WGPURenderPipeline finalPipe))
+            {
+                if (needsOffscreen)
+                {
+                    pass = BeginPass(encoder, target.View, WGPULoadOp.Load, default);
+                    wgpuRenderPassEncoderSetBindGroup(pass, 0, _sceneGroup, 1, &passOffset);
+                }
+                return pass;
+            }
+
+            EffectUniforms uniforms = BuildEffectUniforms(
+                in finalPass, in effect, in composite, in clip, clipIndex != 0,
+                rect.X, rect.Y, target.Width, target.Height, pixelScale: 1, isFinal: true,
+                new Rect(region.X, region.Y, region.Width, region.Height),
+                layerTarget, content, backdropCopy, backdropCopyRect,
+                passTargets, passOriginX, passOriginY, passScales, passValidW, passValidH, passMode, scene,
+                out WGPUBindGroup tex0Group, out WGPUBindGroup tex1Group);
+            uint effectOffset = Push(ref _effectUniforms, EffectSlot, uniforms);
+
+            if (needsOffscreen)
+                pass = BeginPass(encoder, target.View, WGPULoadOp.Load, default);
+
+            wgpuRenderPassEncoderSetPipeline(pass, finalPipe);
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, _effectGroup, 1, &effectOffset);
+            wgpuRenderPassEncoderSetBindGroup(pass, 1, tex0Group, 0, null);
+            wgpuRenderPassEncoderSetBindGroup(pass, 2, tex1Group, 0, null);
+            wgpuRenderPassEncoderDraw(pass, 4, 1, 0, 0);
+
+            // Restore group 0 to the pass's Scene bind group for subsequent batches.
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, _sceneGroup, 1, &passOffset);
+            return pass;
+        }
+
+        int blurIdx = passTargets[lastIdx];
+        Shaders.CompositeUniforms blurValues = new()
+        {
+            ContentX = content.X,
+            ContentY = content.Y,
+            ContentWidth = content.Width,
+            ContentHeight = content.Height,
+            BackdropX = passOriginX[lastIdx],
+            BackdropY = passOriginY[lastIdx],
+            BackdropScale = passScales[lastIdx],
+            BackdropWidth = blurIdx >= 0 ? _targets[blurIdx].Width : 1,
+            BackdropHeight = blurIdx >= 0 ? _targets[blurIdx].Height : 1,
+        };
+        if (needsOffscreen)
+        {
+            pass = BeginPass(encoder, target.View, WGPULoadOp.Load, default);
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, _sceneGroup, 1, &passOffset);
+        }
+        if (blurIdx >= 0 || layerTarget >= 0)
+            DrawComposite(pass, passOffset, index, layerTarget, blurIdx, ref blurValues);
+        return pass;
+    }
+
+    private void DrawComposite(WGPURenderPassEncoder pass, uint passOffset, int index, int frontTarget, int backTarget,
+        ref Shaders.CompositeUniforms values)
+    {
+        uint compositeOffset = Push(ref _compositeUniforms, CompositeSlot, values);
+        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[4];
+        for (int i = 0; i < 4; i++)
+            entries[i] = default;
+        entries[0].Binding = 2;
+        entries[0].Sampler = _gpu.LinearSampler.Handle;
+        entries[1].Binding = 3;
+        entries[1].TextureView = frontTarget >= 0 ? _targets[frontTarget].View : _transparentView;
+        entries[2].Binding = 4;
+        entries[2].TextureView = backTarget >= 0 ? _targets[backTarget].View : _transparentView;
+        entries[3].Binding = 5;
+        entries[3].Buffer = _compositeUniforms.Buffer;
+        entries[3].Size = (ulong)sizeof(Shaders.CompositeUniforms);
+        WGPUBindGroup group = CreateGroup(_gpu.CompositeLayout, entries, 4);
+        Track(group);
+
+        wgpuRenderPassEncoderSetPipeline(pass, _gpu.CompositePipeline);
+        wgpuRenderPassEncoderSetBindGroup(pass, 0, _sceneGroup, 1, &passOffset);
+        wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 1, &compositeOffset);
+        wgpuRenderPassEncoderDraw(pass, 4, 1, 0, (uint)index);
+    }
+
+    private WGPURenderPassEncoder EncodeCompositeFallback(WGPUCommandEncoder encoder, WGPURenderPassEncoder pass,
+        Target target, PixelRect rect, uint passOffset, int index, in LayerComposite composite, Rect clipBounds,
+        int layerTarget, PixelRect content, Scene scene)
+    {
         Shaders.CompositeUniforms values = new()
         {
             ContentX = content.X,
@@ -1226,63 +1514,490 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
             BackdropHeight = 1,
         };
 
-        WGPUTextureView blurred = default;
-        if (backdrop && !target.Sampled.IsNull)
+        int blurred = -1;
+        if (LayerEffectData.TryGetBackdropBlurSigma(scene, composite.Effect, out float sigma) && !target.Sampled.IsNull)
         {
             EndPass(pass);
-            ReadOnlySpan<ClipRect> clips = scene.Clips;
-            Rect clipBounds = composite.Clip < (uint)clips.Length ? clips[(int)composite.Clip].Bounds : clips[0].Bounds;
-            int blur = EncodeBackdrop(encoder, target, rect, composite, clipBounds, ref values);
-            if (blur >= 0)
-                blurred = _targets[blur].View;
+            blurred = EncodeBackdrop(encoder, target, rect, composite, clipBounds, sigma, ref values);
             pass = BeginPass(encoder, target.View, WGPULoadOp.Load, default);
             wgpuRenderPassEncoderSetBindGroup(pass, 0, _sceneGroup, 1, &passOffset);
-            if (blurred.IsNull && content.IsEmpty)
+            if (blurred < 0 && content.IsEmpty)
                 return pass;
         }
+        else if (content.IsEmpty)
+        {
+            return pass;
+        }
 
-        uint compositeOffset = Push(ref _compositeUniforms, CompositeSlot, values);
-        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[4];
-        for (int i = 0; i < 4; i++)
-            entries[i] = default;
-        entries[0].Binding = 2;
-        entries[0].Sampler = _gpu.LinearSampler.Handle;
-        entries[1].Binding = 3;
-        entries[1].TextureView = layerTarget >= 0 ? _targets[layerTarget].View : _transparentView;
-        entries[2].Binding = 4;
-        entries[2].TextureView = blurred.IsNull ? _transparentView : blurred;
-        entries[3].Binding = 5;
-        entries[3].Buffer = _compositeUniforms.Buffer;
-        entries[3].Size = (ulong)sizeof(Shaders.CompositeUniforms);
-        WGPUBindGroup group = CreateGroup(_gpu.CompositeLayout, entries, 4);
-        Track(group);
-
-        wgpuRenderPassEncoderSetPipeline(pass, _gpu.CompositePipeline);
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, _sceneGroup, 1, &passOffset);
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 1, &compositeOffset);
-        wgpuRenderPassEncoderDraw(pass, 4, 1, 0, (uint)index);
+        DrawComposite(pass, passOffset, index, layerTarget, blurred, ref values);
         return pass;
     }
 
-    /// <summary>
-    /// Blurs the part of a pass's target that a backdrop-blurring composite reads (see <see cref="LayerPlan.Backdrop"/>):
-    /// reduced by a power of two first when the blur is large, then horizontally and vertically. Returns the pooled
-    /// target holding the result and fills in where it lies, or -1 when the composite shows nothing.
-    /// </summary>
-    private int EncodeBackdrop(WGPUCommandEncoder encoder, Target source, PixelRect sourceRect, in LayerComposite composite, Rect clipBounds,
-        ref Shaders.CompositeUniforms values)
+    private void ResolveCompositeFinal(WGPUCommandEncoder encoder, in SceneEffectPass finalPass,
+        int layerTarget, PixelRect content, int backdropCopy, PixelRect backdropCopyRect, PixelRect region,
+        ReadOnlySpan<int> passTargets, ReadOnlySpan<int> passOriginX, ReadOnlySpan<int> passOriginY,
+        ReadOnlySpan<int> passScales, ReadOnlySpan<int> passValidW, ReadOnlySpan<int> passValidH,
+        out int frontTarget, out int backTarget, out Shaders.CompositeUniforms values)
     {
-        if (!LayerPlan.Backdrop(composite, clipBounds, sourceRect, out PixelRect extent, out int factor, out float reduced))
+        values = new Shaders.CompositeUniforms { BackdropScale = 1, BackdropWidth = 1, BackdropHeight = 1 };
+        frontTarget = -1;
+        backTarget = -1;
+
+        if (finalPass.Input0.IsContent)
+        {
+            frontTarget = layerTarget;
+            values.ContentX = content.X;
+            values.ContentY = content.Y;
+            values.ContentWidth = content.Width;
+            values.ContentHeight = content.Height;
+        }
+        else if (finalPass.Input0.IsBackdrop && backdropCopy >= 0)
+        {
+            frontTarget = backdropCopy;
+            values.ContentX = backdropCopyRect.X;
+            values.ContentY = backdropCopyRect.Y;
+            values.ContentWidth = backdropCopyRect.Width;
+            values.ContentHeight = backdropCopyRect.Height;
+        }
+        else if (finalPass.Input0.TryGetPass(out int fk) && passTargets[fk] >= 0)
+        {
+            int src = passTargets[fk];
+            int s = passScales[fk];
+            if (s <= 1)
+            {
+                frontTarget = src;
+                values.ContentX = passOriginX[fk];
+                values.ContentY = passOriginY[fk];
+                values.ContentWidth = passValidW[fk];
+                values.ContentHeight = passValidH[fk];
+            }
+            else
+            {
+                int up = AcquireTarget(region.Width, region.Height);
+                Shaders.BlurUniforms upsample = new()
+                {
+                    SourceOffsetX = (region.X - passOriginX[fk]) / (float)s,
+                    SourceOffsetY = (region.Y - passOriginY[fk]) / (float)s,
+                    SourceScaleX = 1f / s,
+                    SourceScaleY = 1f / s,
+                    InverseSourceWidth = 1f / _targets[src].Width,
+                    InverseSourceHeight = 1f / _targets[src].Height,
+                    TapCount = 1,
+                };
+                EncodeFullscreen(encoder, _targets[up].View, _gpu.DownsamplePipeline, ref upsample, _targets[src].View);
+                frontTarget = up;
+                values.ContentX = region.X;
+                values.ContentY = region.Y;
+                values.ContentWidth = region.Width;
+                values.ContentHeight = region.Height;
+            }
+        }
+
+        if (finalPass.Input1.IsBackdrop && backdropCopy >= 0)
+        {
+            backTarget = backdropCopy;
+            values.BackdropX = backdropCopyRect.X;
+            values.BackdropY = backdropCopyRect.Y;
+            values.BackdropScale = 1;
+            values.BackdropWidth = _targets[backdropCopy].Width;
+            values.BackdropHeight = _targets[backdropCopy].Height;
+        }
+        else if (finalPass.Input1.IsContent && layerTarget >= 0)
+        {
+            backTarget = layerTarget;
+            values.BackdropX = content.X;
+            values.BackdropY = content.Y;
+            values.BackdropScale = 1;
+            values.BackdropWidth = _targets[layerTarget].Width;
+            values.BackdropHeight = _targets[layerTarget].Height;
+        }
+        else if (finalPass.Input1.TryGetPass(out int bk) && passTargets[bk] >= 0)
+        {
+            int src = passTargets[bk];
+            backTarget = src;
+            values.BackdropX = passOriginX[bk];
+            values.BackdropY = passOriginY[bk];
+            values.BackdropScale = passScales[bk];
+            values.BackdropWidth = _targets[src].Width;
+            values.BackdropHeight = _targets[src].Height;
+        }
+    }
+
+    private EffectUniforms BuildEffectUniforms(
+        in SceneEffectPass pass, in LayerEffectData effect, in LayerComposite composite,
+        in ClipRect clip, bool hasRoundedClip,
+        float targetOriginX, float targetOriginY, int targetWidth, int targetHeight, int pixelScale, bool isFinal,
+        in Rect quadRect, int layerTarget, PixelRect content, int backdropCopy, PixelRect backdropCopyRect,
+        ReadOnlySpan<int> passTargets, ReadOnlySpan<int> passOriginX, ReadOnlySpan<int> passOriginY,
+        ReadOnlySpan<int> passScales, ReadOnlySpan<int> passValidW, ReadOnlySpan<int> passValidH,
+        ReadOnlySpan<float> passMode, Scene scene,
+        out WGPUBindGroup tex0Group, out WGPUBindGroup tex1Group)
+    {
+        uint flags = isFinal ? EffectUniforms.FlagFinal : 0u;
+        if (isFinal && (composite.Flags & LayerComposite.ShapeFlag) != 0)
+            flags |= EffectUniforms.FlagShape;
+        if (isFinal && hasRoundedClip && (clip.CornerRadii.TopLeft > 0 || clip.CornerRadii.TopRight > 0 ||
+            clip.CornerRadii.BottomRight > 0 || clip.CornerRadii.BottomLeft > 0))
+            flags |= EffectUniforms.FlagRoundedClip;
+
+        EffectUniforms u = new()
+        {
+            TargetOriginX = targetOriginX,
+            TargetOriginY = targetOriginY,
+            TargetWidth = targetWidth,
+            TargetHeight = targetHeight,
+            QuadMinX = quadRect.X,
+            QuadMinY = quadRect.Y,
+            QuadMaxX = quadRect.Right,
+            QuadMaxY = quadRect.Bottom,
+            BoundsX = composite.Bounds.X,
+            BoundsY = composite.Bounds.Y,
+            BoundsWidth = composite.Bounds.Width,
+            BoundsHeight = composite.Bounds.Height,
+            CornerTopLeft = composite.CornerRadii.TopLeft,
+            CornerTopRight = composite.CornerRadii.TopRight,
+            CornerBottomRight = composite.CornerRadii.BottomRight,
+            CornerBottomLeft = composite.CornerRadii.BottomLeft,
+            ClipX = clip.Bounds.X,
+            ClipY = clip.Bounds.Y,
+            ClipWidth = clip.Bounds.Width,
+            ClipHeight = clip.Bounds.Height,
+            ClipTopLeft = clip.CornerRadii.TopLeft,
+            ClipTopRight = clip.CornerRadii.TopRight,
+            ClipBottomRight = clip.CornerRadii.BottomRight,
+            ClipBottomLeft = clip.CornerRadii.BottomLeft,
+            LogicalScale = effect.LogicalScale,
+            Opacity = composite.Opacity,
+            PixelScale = pixelScale,
+            Flags = flags,
+            ParamCount = pass.ParamCount,
+        };
+
+        WGPUTextureView tex0 = ResolveEffectInput(pass.Input0, layerTarget, content, backdropCopy, backdropCopyRect,
+            passTargets, passOriginX, passOriginY, passScales, passValidW, passValidH, passMode,
+            out u.In0OriginX, out u.In0OriginY, out u.In0Scale, out u.In0Mode,
+            out u.In0ValidWidth, out u.In0ValidHeight, out u.In0InvTexWidth, out u.In0InvTexHeight);
+        tex0Group = CreateEffectInputGroup(tex0);
+
+        WGPUTextureView tex1 = ResolveEffectInput(pass.Input1, layerTarget, content, backdropCopy, backdropCopyRect,
+            passTargets, passOriginX, passOriginY, passScales, passValidW, passValidH, passMode,
+            out u.In1OriginX, out u.In1OriginY, out u.In1Scale, out u.In1Mode,
+            out u.In1ValidWidth, out u.In1ValidHeight, out u.In1InvTexWidth, out u.In1InvTexHeight);
+        tex1Group = CreateEffectInputGroup(tex1);
+
+        if (pass.ParamCount > 0)
+        {
+            ReadOnlySpan<System.Numerics.Vector4> p = scene.EffectParameters.Slice(pass.ParamStart, pass.ParamCount);
+            int count = Math.Min(p.Length, EffectUniforms.MaxParameters);
+            for (int i = 0; i < count; i++)
+            {
+                int k = i * 4;
+                u.Params[k] = p[i].X;
+                u.Params[k + 1] = p[i].Y;
+                u.Params[k + 2] = p[i].Z;
+                u.Params[k + 3] = p[i].W;
+            }
+        }
+
+        return u;
+    }
+
+    private WGPUTextureView ResolveEffectInput(EffectSource source,
+        int layerTarget, PixelRect content, int backdropCopy, PixelRect backdropCopyRect,
+        ReadOnlySpan<int> passTargets, ReadOnlySpan<int> passOriginX, ReadOnlySpan<int> passOriginY,
+        ReadOnlySpan<int> passScales, ReadOnlySpan<int> passValidW, ReadOnlySpan<int> passValidH,
+        ReadOnlySpan<float> passMode,
+        out float ox, out float oy, out float scale, out float mode,
+        out float vw, out float vh, out float invW, out float invH)
+    {
+        ox = oy = vw = vh = invW = invH = 0;
+        scale = 1;
+        mode = EffectUniforms.SourceNone;
+
+        if (source.IsBackdrop && backdropCopy >= 0)
+        {
+            PooledTarget bt = _targets[backdropCopy];
+            ox = backdropCopyRect.X;
+            oy = backdropCopyRect.Y;
+            scale = 1;
+            mode = EffectUniforms.SourceClamp;
+            vw = backdropCopyRect.Width;
+            vh = backdropCopyRect.Height;
+            invW = 1f / bt.Width;
+            invH = 1f / bt.Height;
+            return bt.View;
+        }
+
+        if (source.IsContent && layerTarget >= 0 && !content.IsEmpty)
+        {
+            PooledTarget lt = _targets[layerTarget];
+            ox = content.X;
+            oy = content.Y;
+            scale = 1;
+            mode = EffectUniforms.SourceZeroOutside;
+            vw = content.Width;
+            vh = content.Height;
+            invW = 1f / lt.Width;
+            invH = 1f / lt.Height;
+            return lt.View;
+        }
+
+        if (source.TryGetPass(out int pk) && pk < passTargets.Length && passTargets[pk] >= 0)
+        {
+            PooledTarget pt = _targets[passTargets[pk]];
+            ox = passOriginX[pk];
+            oy = passOriginY[pk];
+            scale = passScales[pk];
+            mode = passMode[pk] > 0 ? passMode[pk] : EffectUniforms.SourceClamp;
+            vw = passValidW[pk];
+            vh = passValidH[pk];
+            invW = 1f / pt.Width;
+            invH = 1f / pt.Height;
+            return pt.View;
+        }
+
+        return _transparentView;
+    }
+
+    private WGPUBindGroup CreateEffectInputGroup(WGPUTextureView view)
+    {
+        WGPUBindGroupEntry* entries = stackalloc WGPUBindGroupEntry[2];
+        entries[0] = default;
+        entries[0].Binding = 0;
+        entries[0].TextureView = view;
+        entries[1] = default;
+        entries[1].Binding = 1;
+        entries[1].Sampler = _gpu.LinearSampler.Handle;
+        WGPUBindGroup group = CreateGroup(_gpu.EffectInputLayout, entries, 2);
+        Track(group);
+        return group;
+    }
+
+    private void EncodeEffectBlurPass(WGPUCommandEncoder encoder, Target target, PixelRect rect,
+        PixelRect region, Rect compositeBounds, int layerTarget, PixelRect content,
+        in SceneEffectPass p, int pi,
+        Span<int> passTargets, Span<int> passOriginX, Span<int> passOriginY, Span<int> passScales,
+        Span<int> passValidW, Span<int> passValidH, Span<float> passMode)
+    {
+        float sigma = p.Value;
+        if (p.Input0.IsBackdrop)
+        {
+            if (target.Sampled.IsNull)
+                return;
+            if (sigma <= 0)
+            {
+                PixelRect extent = IntersectRect(InflateRect(region, (int)MathF.Ceiling(p.OutputMargin) + 1), rect);
+                if (extent.IsEmpty)
+                    return;
+                int copy = AcquireTarget(extent.Width, extent.Height);
+                Shaders.BlurUniforms u = new()
+                {
+                    SourceOffsetX = extent.X - rect.X,
+                    SourceOffsetY = extent.Y - rect.Y,
+                    SourceScaleX = 1,
+                    SourceScaleY = 1,
+                    InverseSourceWidth = 1f / target.Width,
+                    InverseSourceHeight = 1f / target.Height,
+                    TapCount = 1,
+                };
+                EncodeFullscreen(encoder, _targets[copy].View, _gpu.DownsamplePipeline, ref u, target.Sampled);
+                passTargets[pi] = copy;
+                passOriginX[pi] = extent.X;
+                passOriginY[pi] = extent.Y;
+                passScales[pi] = 1;
+                passValidW[pi] = extent.Width;
+                passValidH[pi] = extent.Height;
+                passMode[pi] = EffectUniforms.SourceClamp;
+                return;
+            }
+
+            int blurred = EncodeBlurredRegion(encoder, target.Sampled, rect, target.Width, target.Height, region, sigma, p.OutputMargin,
+                out int ox, out int oy, out int factor, out int vw, out int vh);
+            passTargets[pi] = blurred;
+            passOriginX[pi] = ox;
+            passOriginY[pi] = oy;
+            passScales[pi] = factor;
+            passValidW[pi] = vw;
+            passValidH[pi] = vh;
+            passMode[pi] = EffectUniforms.SourceClamp;
+            return;
+        }
+
+        if (p.Input0.IsContent)
+        {
+            if (layerTarget < 0 || content.IsEmpty)
+                return;
+            if (sigma <= 0)
+            {
+                passTargets[pi] = layerTarget;
+                passOriginX[pi] = content.X;
+                passOriginY[pi] = content.Y;
+                passScales[pi] = 1;
+                passValidW[pi] = content.Width;
+                passValidH[pi] = content.Height;
+                passMode[pi] = EffectUniforms.SourceZeroOutside;
+                return;
+            }
+
+            int guarded = AcquireTarget(content.Width + 2, content.Height + 2);
+            PooledTarget gt = _targets[guarded];
+            PooledTarget lt = _targets[layerTarget];
+            Shaders.BlurUniforms guardCopy = new()
+            {
+                SourceOffsetX = -1,
+                SourceOffsetY = -1,
+                SourceScaleX = 1,
+                SourceScaleY = 1,
+                InverseSourceWidth = 1f / lt.Width,
+                InverseSourceHeight = 1f / lt.Height,
+                TapCount = 1,
+            };
+            uint guardOffset = Push(ref _blurUniforms, BlurSlot, guardCopy);
+            WGPUBindGroup guardGroup = BlurGroup(_blurUniforms.Buffer, lt.View);
+            WGPURenderPassEncoder gp = BeginPass(encoder, gt.View, WGPULoadOp.Clear, default);
+            wgpuRenderPassEncoderSetScissorRect(gp, 1, 1, (uint)content.Width, (uint)content.Height);
+            wgpuRenderPassEncoderSetPipeline(gp, _gpu.DownsamplePipeline);
+            wgpuRenderPassEncoderSetBindGroup(gp, 0, guardGroup, 1, &guardOffset);
+            wgpuRenderPassEncoderDraw(gp, 4, 1, 0, 0);
+            EndPass(gp);
+
+            PixelRect contentArea = InflateRect(CoverRect(compositeBounds), 1);
+            var guardedRect = new PixelRect(content.X - 1, content.Y - 1, content.Width + 2, content.Height + 2);
+            int blurred = EncodeBlurredRegion(encoder, gt.View, guardedRect, gt.Width, gt.Height, contentArea,
+                sigma, p.OutputMargin, out int ox, out int oy, out int factor, out int vw, out int vh);
+            passTargets[pi] = blurred;
+            passOriginX[pi] = ox;
+            passOriginY[pi] = oy;
+            passScales[pi] = factor;
+            passValidW[pi] = vw;
+            passValidH[pi] = vh;
+            passMode[pi] = EffectUniforms.SourceZeroOutside;
+            return;
+        }
+
+        if (p.Input0.TryGetPass(out int prev) && prev < pi && passTargets[prev] >= 0)
+        {
+            if (sigma <= 0)
+            {
+                passTargets[pi] = passTargets[prev];
+                passOriginX[pi] = passOriginX[prev];
+                passOriginY[pi] = passOriginY[prev];
+                passScales[pi] = passScales[prev];
+                passValidW[pi] = passValidW[prev];
+                passValidH[pi] = passValidH[prev];
+                passMode[pi] = passMode[prev];
+                return;
+            }
+
+            int prevScale = passScales[prev];
+            float scaledSigma = sigma / prevScale;
+            int stepFactor = scaledSigma <= 8 ? 1 : scaledSigma <= 16 ? 2 : scaledSigma <= 32 ? 4 : 8;
+            float reduced = stepFactor == 1 ? scaledSigma : MathF.Sqrt(MathF.Max(scaledSigma * scaledSigma - stepFactor * stepFactor * 0.25f, 0.25f)) / stepFactor;
+            int totalScale = prevScale * stepFactor;
+            PixelRect outExtent = InflateRect(region, (int)MathF.Ceiling(p.OutputMargin) + totalScale);
+            int outW = Math.Max(1, (outExtent.Width + totalScale - 1) / totalScale);
+            int outH = Math.Max(1, (outExtent.Height + totalScale - 1) / totalScale);
+            int vPad = (int)MathF.Ceiling(3 * reduced) + 1;
+
+            PooledTarget prevTarget = _targets[passTargets[prev]];
+            WGPUTextureView input = prevTarget.View;
+            float invW = 1f / prevTarget.Width;
+            float invH = 1f / prevTarget.Height;
+            float oxIn = (outExtent.X - passOriginX[prev]) / (float)prevScale;
+            float oyIn = (outExtent.Y - passOriginY[prev]) / (float)prevScale - vPad * stepFactor;
+
+            Shaders.BlurUniforms pass = default;
+            if (stepFactor > 1)
+            {
+                int downH = outH + 2 * vPad;
+                int down = AcquireTarget(outW, downH);
+                pass.SourceOffsetX = oxIn;
+                pass.SourceOffsetY = oyIn;
+                pass.SourceScaleX = pass.SourceScaleY = stepFactor;
+                pass.InverseSourceWidth = invW;
+                pass.InverseSourceHeight = invH;
+                pass.TapCount = (uint)(stepFactor / 2);
+                EncodeFullscreen(encoder, _targets[down].View, _gpu.DownsamplePipeline, ref pass, input);
+                input = _targets[down].View;
+                invW = 1f / _targets[down].Width;
+                invH = 1f / _targets[down].Height;
+                oxIn = oyIn = 0;
+            }
+
+            int horizH = outH + 2 * vPad;
+            uint taps = Shaders.BlurTaps(reduced, ref pass);
+            int horizontal = AcquireTarget(outW, horizH);
+            pass.SourceOffsetX = oxIn;
+            pass.SourceOffsetY = oyIn;
+            pass.SourceScaleX = pass.SourceScaleY = 1;
+            pass.InverseSourceWidth = invW;
+            pass.InverseSourceHeight = invH;
+            pass.DirectionX = 1;
+            pass.DirectionY = 0;
+            pass.TapCount = taps;
+            EncodeFullscreen(encoder, _targets[horizontal].View, _gpu.BlurPipeline, ref pass, input);
+
+            int vertical = AcquireTarget(outW, outH);
+            pass.SourceOffsetX = 0;
+            pass.SourceOffsetY = vPad;
+            pass.InverseSourceWidth = 1f / _targets[horizontal].Width;
+            pass.InverseSourceHeight = 1f / _targets[horizontal].Height;
+            pass.DirectionX = 0;
+            pass.DirectionY = 1;
+            EncodeFullscreen(encoder, _targets[vertical].View, _gpu.BlurPipeline, ref pass, _targets[horizontal].View);
+
+            passTargets[pi] = vertical;
+            passOriginX[pi] = outExtent.X;
+            passOriginY[pi] = outExtent.Y;
+            passScales[pi] = totalScale;
+            passValidW[pi] = outW;
+            passValidH[pi] = outH;
+            passMode[pi] = passMode[prev];
+        }
+    }
+
+    private int EncodeBackdrop(WGPUCommandEncoder encoder, Target source, PixelRect sourceRect, in LayerComposite composite, Rect clipBounds,
+        float sigma, ref Shaders.CompositeUniforms values)
+    {
+        if (!LayerPlan.Backdrop(composite, clipBounds, sourceRect, sigma, out PixelRect extent, out int factor, out float reduced))
             return -1;
-        int width = (extent.Width + factor - 1) / factor;
-        int height = (extent.Height + factor - 1) / factor;
+        int blurred = EncodeBlurredExtent(encoder, source.Sampled, sourceRect, source.Width, source.Height, extent, factor, reduced);
+        values.BackdropX = extent.X;
+        values.BackdropY = extent.Y;
+        values.BackdropScale = factor;
+        values.BackdropWidth = _targets[blurred].Width;
+        values.BackdropHeight = _targets[blurred].Height;
+        return blurred;
+    }
+
+    private int EncodeBlurredRegion(WGPUCommandEncoder encoder, WGPUTextureView source, PixelRect sourceRect, int sourceWidth, int sourceHeight,
+        PixelRect region, float sigma, float extraMargin,
+        out int originX, out int originY, out int factor, out int validWidth, out int validHeight)
+    {
+        factor = sigma <= 8 ? 1 : sigma <= 16 ? 2 : sigma <= 32 ? 4 : 8;
+        float reduced = factor == 1 ? sigma : MathF.Sqrt(MathF.Max(sigma * sigma - factor * factor * 0.25f, 0.25f)) / factor;
+        int margin = Math.Max((int)MathF.Ceiling(3 * sigma) + factor, (int)MathF.Ceiling(extraMargin) + factor);
+        PixelRect extent = InflateRect(region, margin);
+        int blurred = EncodeBlurredExtent(encoder, source, sourceRect, sourceWidth, sourceHeight, extent, factor, reduced);
+        originX = extent.X;
+        originY = extent.Y;
+        validWidth = Math.Max(1, (extent.Width + factor - 1) / factor);
+        validHeight = Math.Max(1, (extent.Height + factor - 1) / factor);
+        return blurred;
+    }
+
+    private int EncodeBlurredExtent(WGPUCommandEncoder encoder, WGPUTextureView source, PixelRect sourceRect, int sourceWidth, int sourceHeight,
+        PixelRect extent, int factor, float reduced)
+    {
+        int width = Math.Max(1, (extent.Width + factor - 1) / factor);
+        int height = Math.Max(1, (extent.Height + factor - 1) / factor);
 
         Shaders.BlurUniforms pass = default;
-        WGPUTextureView input = source.Sampled;
+        WGPUTextureView input = source;
         float offsetX = extent.X - sourceRect.X;
         float offsetY = extent.Y - sourceRect.Y;
-        float inverseWidth = 1f / source.Width;
-        float inverseHeight = 1f / source.Height;
+        float inverseWidth = 1f / sourceWidth;
+        float inverseHeight = 1f / sourceHeight;
         if (factor > 1)
         {
             int down = AcquireTarget(width, height);
@@ -1318,14 +2033,31 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         pass.DirectionX = 0;
         pass.DirectionY = 1;
         EncodeFullscreen(encoder, _targets[vertical].View, _gpu.BlurPipeline, ref pass, _targets[horizontal].View);
-
-        values.BackdropX = extent.X;
-        values.BackdropY = extent.Y;
-        values.BackdropScale = factor;
-        values.BackdropWidth = _targets[vertical].Width;
-        values.BackdropHeight = _targets[vertical].Height;
         return vertical;
     }
+
+    private static PixelRect CoverRect(Rect rect)
+    {
+        if (rect.IsEmpty)
+            return default;
+        float left = MathF.Max(MathF.Floor(rect.X), -1e7f);
+        float top = MathF.Max(MathF.Floor(rect.Y), -1e7f);
+        float right = MathF.Min(MathF.Ceiling(rect.Right), 1e7f);
+        float bottom = MathF.Min(MathF.Ceiling(rect.Bottom), 1e7f);
+        return new PixelRect((int)left, (int)top, (int)(right - left), (int)(bottom - top));
+    }
+
+    private static PixelRect IntersectRect(PixelRect a, PixelRect b)
+    {
+        int left = Math.Max(a.X, b.X);
+        int top = Math.Max(a.Y, b.Y);
+        int right = Math.Min(a.X + a.Width, b.X + b.Width);
+        int bottom = Math.Min(a.Y + a.Height, b.Y + b.Height);
+        return right > left && bottom > top ? new PixelRect(left, top, right - left, bottom - top) : default;
+    }
+
+    private static PixelRect InflateRect(PixelRect rect, int amount) =>
+        new(rect.X - amount, rect.Y - amount, rect.Width + 2 * amount, rect.Height + 2 * amount);
 
     /// <summary>Draws one triangle strip over the whole of a target, without blending.</summary>
     private void EncodeFullscreen(WGPUCommandEncoder encoder, WGPUTextureView target, WGPURenderPipeline pipeline, ref Shaders.BlurUniforms uniforms, WGPUTextureView source)

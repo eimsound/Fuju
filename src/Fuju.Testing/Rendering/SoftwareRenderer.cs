@@ -267,6 +267,9 @@ public sealed class SoftwareRenderer : IRenderer
         _disposed ? default : new NativeGraphicsDevice(NativeGraphicsApi.Software, 1, 0);
 
     /// <inheritdoc />
+    public bool SupportsEffect(EffectShader shader) => false;
+
+    /// <inheritdoc />
     public bool SupportsExternalTexture(ExternalTextureKind kind) => kind == ExternalTextureKind.SoftwarePixels;
 
     /// <inheritdoc />
@@ -1225,33 +1228,157 @@ public sealed class SoftwareRenderer : IRenderer
         int source = (int)composite.Source;
         int layerTarget = source < _layerTargets.Length && source < scene.Layers.Length ? _layerTargets[source] : -1;
         PxRect content = layerTarget >= 0 ? _layerRects[source] : default;
-        bool backdrop = (composite.Flags & LayerComposite.BackdropFlag) != 0 && composite.BackdropSigma > 0;
-        if (content.IsEmpty && !backdrop)
-            return;
-
         ReadOnlySpan<ClipRect> clips = scene.Clips;
-        Target? blurred = null;
-        float backdropX = 0, backdropY = 0, backdropScale = 1;
-        if (backdrop)
-        {
-            Rect clipBounds = composite.Clip < (uint)clips.Length ? clips[(int)composite.Clip].Bounds : clips[0].Bounds;
-            int blur = BlurBackdrop(pass, composite, clipBounds, out backdropX, out backdropY, out backdropScale);
-            if (blur >= 0)
-                blurred = _pool[blur];
-            if (blurred is null && content.IsEmpty)
-                return;
-        }
-
         uint clipIndex = CheckedClip(composite.Clip, clips.Length);
         ref readonly ClipRect clip = ref clips[(int)clipIndex];
+        Rect clipBounds = clip.Bounds;
+
+        Target? front = layerTarget >= 0 ? _pool[layerTarget] : null;
+        float frontX = content.X, frontY = content.Y, frontScale = 1;
+        int frontW = content.Width, frontH = content.Height;
+        bool hasFront = front is not null && !content.IsEmpty;
+        bool frontFromContent = true;
+
+        Target? back = null;
+        float backX = 0, backY = 0, backScale = 1;
+        int backW = 0, backH = 0;
+        bool backIsLiveBackdrop = false;
+
+        bool hasEffect = composite.Effect != 0 && composite.Effect <= (uint)scene.LayerEffects.Length;
+        if (!hasEffect)
+        {
+            if (!hasFront)
+                return;
+        }
+        else
+        {
+            ref readonly LayerEffectData effect = ref scene.LayerEffects[(int)composite.Effect - 1];
+            if (effect.HasCustomShader)
+            {
+                if (LayerEffectData.TryGetBackdropBlurSigma(scene, composite.Effect, out float sigma))
+                {
+                    int blur = BlurBackdrop(pass, composite, clipBounds, sigma, 0,
+                        out backX, out backY, out backScale, out backW, out backH);
+                    if (blur >= 0)
+                        back = _pool[blur];
+                }
+
+                if (back is null && !hasFront)
+                    return;
+            }
+            else
+            {
+                ReadOnlySpan<SceneEffectPass> passes = scene.EffectPasses.Slice(effect.PassStart, effect.PassCount);
+                Span<int> passTargets = stackalloc int[EffectPass.MaxPasses + 1];
+                Span<float> passOriginX = stackalloc float[EffectPass.MaxPasses + 1];
+                Span<float> passOriginY = stackalloc float[EffectPass.MaxPasses + 1];
+                Span<float> passScales = stackalloc float[EffectPass.MaxPasses + 1];
+                Span<int> passValidW = stackalloc int[EffectPass.MaxPasses + 1];
+                Span<int> passValidH = stackalloc int[EffectPass.MaxPasses + 1];
+                Span<bool> passZeroOutside = stackalloc bool[EffectPass.MaxPasses + 1];
+                passTargets.Fill(-1);
+
+                bool composited = false;
+                for (int pi = 0; pi < passes.Length; pi++)
+                {
+                    ref readonly SceneEffectPass p = ref passes[pi];
+                    if (p.Kind == SceneEffectPass.BlurKind)
+                    {
+                        if (p.Input0.IsBackdrop)
+                        {
+                            int t = BlurBackdrop(pass, composite, clipBounds, p.Value, p.OutputMargin,
+                                out float ox, out float oy, out float scale, out int vw, out int vh);
+                            passTargets[pi] = t;
+                            passOriginX[pi] = ox;
+                            passOriginY[pi] = oy;
+                            passScales[pi] = scale;
+                            passValidW[pi] = vw;
+                            passValidH[pi] = vh;
+                            passZeroOutside[pi] = false;
+                        }
+                        else if (p.Input0.IsContent)
+                        {
+                            if (hasFront)
+                            {
+                                int t = BlurTarget(front!, content, composite.Bounds, p.Value, p.OutputMargin,
+                                    zeroOutside: true, out float ox, out float oy, out float scale, out int vw, out int vh);
+                                passTargets[pi] = t;
+                                passOriginX[pi] = ox;
+                                passOriginY[pi] = oy;
+                                passScales[pi] = scale;
+                                passValidW[pi] = vw;
+                                passValidH[pi] = vh;
+                                passZeroOutside[pi] = true;
+                            }
+                        }
+                        else if (p.Input0.TryGetPass(out int prev) && prev < pi && passTargets[prev] >= 0)
+                        {
+                            if (p.Value <= 0)
+                            {
+                                passTargets[pi] = passTargets[prev];
+                                passOriginX[pi] = passOriginX[prev];
+                                passOriginY[pi] = passOriginY[prev];
+                                passScales[pi] = passScales[prev];
+                                passValidW[pi] = passValidW[prev];
+                                passValidH[pi] = passValidH[prev];
+                                passZeroOutside[pi] = passZeroOutside[prev];
+                            }
+                            else
+                            {
+                                var prevRect = new PxRect((int)passOriginX[prev], (int)passOriginY[prev], passValidW[prev], passValidH[prev]);
+                                int t = BlurScaledTarget(_pool[passTargets[prev]], prevRect, passScales[prev],
+                                    passZeroOutside[prev], p.Value, out float ox, out float oy, out float scale, out int vw, out int vh);
+                                passTargets[pi] = t;
+                                passOriginX[pi] = ox;
+                                passOriginY[pi] = oy;
+                                passScales[pi] = scale;
+                                passValidW[pi] = vw;
+                                passValidH[pi] = vh;
+                                passZeroOutside[pi] = passZeroOutside[prev];
+                            }
+                        }
+                    }
+                    else if (p.Kind == SceneEffectPass.CompositeKind)
+                    {
+                        ResolvePassSource(p.Input0, front, content, passTargets, passOriginX, passOriginY, passScales, passValidW, passValidH,
+                            out front, out frontX, out frontY, out frontScale, out frontW, out frontH, out hasFront, out frontFromContent, out _);
+                        ResolvePassSource(p.Input1, front, content, passTargets, passOriginX, passOriginY, passScales, passValidW, passValidH,
+                            out back, out backX, out backY, out backScale, out backW, out backH, out _, out _, out backIsLiveBackdrop);
+                        composited = true;
+                    }
+                }
+
+                if (!composited && passes.Length > 0)
+                {
+                    int last = passes.Length - 1;
+                    if (passTargets[last] >= 0)
+                    {
+                        front = _pool[passTargets[last]];
+                        frontX = passOriginX[last];
+                        frontY = passOriginY[last];
+                        frontScale = passScales[last];
+                        frontW = passValidW[last];
+                        frontH = passValidH[last];
+                        hasFront = frontW > 0 && frontH > 0;
+                        frontFromContent = false;
+                    }
+                    else
+                    {
+                        hasFront = false;
+                    }
+                }
+
+                if (!hasFront && back is null && !backIsLiveBackdrop)
+                    return;
+            }
+        }
+
         Rect b = composite.Bounds;
         bool shape = (composite.Flags & LayerComposite.ShapeFlag) != 0;
         float grow = shape ? 1 : 0;
-        if (!Cover(pass, b.X - grow, b.Y - grow, b.X + b.Width + grow, b.Y + b.Height + grow, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
+        if (!Cover(pass, b.X - grow, b.Y - grow, b.X + b.Width + grow, b.Y + b.Height + grow, clipBounds, out int x0, out int y0, out int x1, out int y1))
             return;
         bool rounded = clipIndex != 0 && Shading.HasRadii(clip.CornerRadii);
-        bool flagBackdrop = (composite.Flags & LayerComposite.BackdropFlag) != 0;
-        Target? layer = layerTarget >= 0 ? _pool[layerTarget] : null;
 
         for (int y = y0; y < y1; y++)
         {
@@ -1260,18 +1387,29 @@ public sealed class SoftwareRenderer : IRenderer
             {
                 float px = pass.OriginX + x + 0.5f;
                 Rgba color = default;
-                float localX = px - content.X, localY = py - content.Y;
-                if (layer is not null && localX >= 0 && localY >= 0 && localX < content.Width && localY < content.Height)
-                    color = layer.Read((int)localX, (int)localY);
-
-                if (flagBackdrop)
+                if (hasFront && front is not null)
                 {
-                    // Without a blurred backdrop the shader samples an empty placeholder texture.
-                    if (blurred is not null)
+                    if (frontFromContent && frontScale == 1)
                     {
-                        Rgba sample = blurred.Sample((px - backdropX) / backdropScale, (py - backdropY) / backdropScale);
-                        color += sample * (1 - color.A);
+                        float localX = px - frontX, localY = py - frontY;
+                        if (localX >= 0 && localY >= 0 && localX < frontW && localY < frontH)
+                            color = front.Read((int)localX, (int)localY);
                     }
+                    else
+                    {
+                        color = front.Sample((px - frontX) / frontScale, (py - frontY) / frontScale, frontW, frontH, zeroOutside: true);
+                    }
+                }
+
+                if (back is not null)
+                {
+                    Rgba sample = back.Sample((px - backX) / backScale, (py - backY) / backScale, backW, backH);
+                    color += sample * (1 - color.A);
+                }
+                else if (backIsLiveBackdrop)
+                {
+                    Rgba sample = pass.Target.Read(x, y);
+                    color += sample * (1 - color.A);
                 }
 
                 float coverage = composite.Opacity;
@@ -1284,66 +1422,157 @@ public sealed class SoftwareRenderer : IRenderer
         }
     }
 
+    private void ResolvePassSource(EffectSource source, Target? layer, PxRect content,
+        ReadOnlySpan<int> passTargets, ReadOnlySpan<float> passOriginX, ReadOnlySpan<float> passOriginY,
+        ReadOnlySpan<float> passScales, ReadOnlySpan<int> passValidW, ReadOnlySpan<int> passValidH,
+        out Target? target, out float ox, out float oy, out float scale, out int vw, out int vh,
+        out bool valid, out bool isContent, out bool isLiveBackdrop)
+    {
+        target = null;
+        ox = oy = 0;
+        scale = 1;
+        vw = vh = 0;
+        valid = false;
+        isContent = false;
+        isLiveBackdrop = false;
+        if (source.IsContent)
+        {
+            target = layer;
+            ox = content.X;
+            oy = content.Y;
+            vw = content.Width;
+            vh = content.Height;
+            valid = layer is not null && !content.IsEmpty;
+            isContent = true;
+        }
+        else if (source.IsBackdrop)
+        {
+            isLiveBackdrop = true;
+        }
+        else if (source.TryGetPass(out int idx) && idx < passTargets.Length && passTargets[idx] >= 0)
+        {
+            target = _pool[passTargets[idx]];
+            ox = passOriginX[idx];
+            oy = passOriginY[idx];
+            scale = passScales[idx];
+            vw = passValidW[idx];
+            vh = passValidH[idx];
+            valid = vw > 0 && vh > 0;
+        }
+    }
+
     /// <summary>
     /// Blurs the part of a pass's target that a backdrop-blurring composite reads, as
     /// <c>MetalRenderer.EncodeBackdrop</c> does. Returns the pooled target holding the result, or -1.
     /// </summary>
-    private int BlurBackdrop(in Pass pass, in LayerComposite composite, Rect clipBounds, out float backdropX, out float backdropY, out float backdropScale)
+    private int BlurBackdrop(in Pass pass, in LayerComposite composite, Rect clipBounds, float sigma, float extraMargin,
+        out float backdropX, out float backdropY, out float backdropScale, out int validW, out int validH)
     {
         backdropX = backdropY = 0;
         backdropScale = 1;
+        validW = validH = 0;
         PxRect sourceRect = pass.Rect;
-        PxRect region = PxRect.Cover(composite.Bounds).Inflate(1)
+        PxRect region = PxRect.Cover(composite.Bounds).Inflate(1 + (int)MathF.Ceiling(extraMargin))
             .Intersect(sourceRect)
             .Intersect(PxRect.Cover(clipBounds));
         if (region.IsEmpty)
             return -1;
 
-        float sigma = composite.BackdropSigma;
-        int factor = sigma <= 8 ? 1 : sigma <= 16 ? 2 : sigma <= 32 ? 4 : 8;
-        float reduced = factor == 1 ? sigma : MathF.Sqrt(MathF.Max(sigma * sigma - factor * factor * 0.25f, 0.25f)) / factor;
-        int margin = (int)MathF.Ceiling(3 * sigma) + factor;
-        PxRect extent = region.Inflate(margin);
-        int width = (extent.Width + factor - 1) / factor;
-        int height = (extent.Height + factor - 1) / factor;
+        return BlurRegion(pass.Target, sourceRect, region, sigma, zeroOutside: false,
+            out backdropX, out backdropY, out backdropScale, out validW, out validH);
+    }
 
-        Target input = pass.Target;
+    private int BlurTarget(Target source, PxRect sourceRect, Rect bounds, float sigma, float extraMargin, bool zeroOutside,
+        out float outX, out float outY, out float outScale, out int validW, out int validH)
+    {
+        int inflate = 1 + (int)MathF.Ceiling(3 * sigma + extraMargin);
+        PxRect region = PxRect.Cover(bounds).Inflate(inflate);
+        return BlurRegion(source, sourceRect, region, sigma, zeroOutside, out outX, out outY, out outScale, out validW, out validH);
+    }
+
+    private int BlurRegion(Target input, PxRect sourceRect, PxRect region, float sigma, bool zeroOutside,
+        out float outX, out float outY, out float outScale, out int validW, out int validH)
+    {
+        int factor = sigma <= 8 ? 1 : sigma <= 16 ? 2 : sigma <= 32 ? 4 : 8;
+        float reduced = sigma <= 0 ? 0 : factor == 1 ? sigma : MathF.Sqrt(MathF.Max(sigma * sigma - factor * factor * 0.25f, 0.25f)) / factor;
+        int margin = sigma <= 0 ? factor : (int)MathF.Ceiling(3 * sigma) + factor;
+        PxRect extent = region.Inflate(margin);
+        int width = Math.Max(1, (extent.Width + factor - 1) / factor);
+        int height = Math.Max(1, (extent.Height + factor - 1) / factor);
+
+        int srcW = sourceRect.Width, srcH = sourceRect.Height;
         float offsetX = extent.X - sourceRect.X;
         float offsetY = extent.Y - sourceRect.Y;
+        if (sigma <= 0)
+        {
+            int copy = AcquireTarget(width, height);
+            Downsample(_pool[copy], width, height, input, srcW, srcH, offsetX, offsetY, factor, 1, zeroOutside);
+            outX = extent.X;
+            outY = extent.Y;
+            outScale = factor;
+            validW = width;
+            validH = height;
+            return copy;
+        }
+
         if (factor > 1)
         {
             int down = AcquireTarget(width, height);
-            Downsample(_pool[down], input, offsetX, offsetY, factor, factor / 2);
+            Downsample(_pool[down], width, height, input, srcW, srcH, offsetX, offsetY, factor, factor / 2, zeroOutside);
             input = _pool[down];
+            srcW = width;
+            srcH = height;
             offsetX = offsetY = 0;
         }
 
         int taps = BlurTaps(reduced, _taps);
         int horizontal = AcquireTarget(width, height);
-        Blur(_pool[horizontal], input, offsetX, offsetY, 1, 0, taps);
+        Blur(_pool[horizontal], width, height, input, srcW, srcH, offsetX, offsetY, 1, 0, taps, zeroOutside);
         int vertical = AcquireTarget(width, height);
-        Blur(_pool[vertical], _pool[horizontal], 0, 0, 0, 1, taps);
+        Blur(_pool[vertical], width, height, _pool[horizontal], width, height, 0, 0, 0, 1, taps, zeroOutside);
 
-        backdropX = extent.X;
-        backdropY = extent.Y;
-        backdropScale = factor;
+        outX = extent.X;
+        outY = extent.Y;
+        outScale = factor;
+        validW = width;
+        validH = height;
         return vertical;
     }
 
-    /// <summary><c>downsample_fragment</c> over the whole of a target.</summary>
-    private static void Downsample(Target destination, Target source, float offsetX, float offsetY, float scale, int tapCount)
+    private int BlurScaledTarget(Target input, PxRect sourceRect, float sourceScale, bool zeroOutside, float sigma,
+        out float outX, out float outY, out float outScale, out int validW, out int validH)
+    {
+        float scaledSigma = sigma / MathF.Max(sourceScale, 1);
+        int width = sourceRect.Width, height = sourceRect.Height;
+        int taps = BlurTaps(MathF.Max(scaledSigma, 0.25f), _taps);
+        int horizontal = AcquireTarget(width, height);
+        Blur(_pool[horizontal], width, height, input, width, height, 0, 0, 1, 0, taps, zeroOutside);
+        int vertical = AcquireTarget(width, height);
+        Blur(_pool[vertical], width, height, _pool[horizontal], width, height, 0, 0, 0, 1, taps, zeroOutside);
+
+        outX = sourceRect.X;
+        outY = sourceRect.Y;
+        outScale = sourceScale;
+        validW = width;
+        validH = height;
+        return vertical;
+    }
+
+    /// <summary><c>downsample_fragment</c> over a valid rectangle of a target.</summary>
+    private static void Downsample(Target destination, int destW, int destH, Target source, int srcW, int srcH,
+        float offsetX, float offsetY, float scale, int tapCount, bool zeroOutside)
     {
         int taps = Math.Max(tapCount, 1);
         float first = 1 - taps;
-        for (int y = 0; y < destination.Height; y++)
+        for (int y = 0; y < destH; y++)
         {
-            for (int x = 0; x < destination.Width; x++)
+            for (int x = 0; x < destW; x++)
             {
                 float cx = (x + 0.5f) * scale + offsetX, cy = (y + 0.5f) * scale + offsetY;
                 Rgba sum;
                 if (taps == 1 && scale == 1)
                 {
-                    sum = source.Sample(cx, cy);
+                    sum = source.Sample(cx, cy, srcW, srcH, zeroOutside);
                 }
                 else
                 {
@@ -1351,7 +1580,7 @@ public sealed class SoftwareRenderer : IRenderer
                     for (int j = 0; j < taps; j++)
                     {
                         for (int i = 0; i < taps; i++)
-                            sum += source.Sample(cx + first + 2 * i, cy + first + 2 * j);
+                            sum += source.Sample(cx + first + 2 * i, cy + first + 2 * j, srcW, srcH, zeroOutside);
                     }
 
                     sum *= 1f / (taps * taps);
@@ -1362,20 +1591,22 @@ public sealed class SoftwareRenderer : IRenderer
         }
     }
 
-    /// <summary><c>blur_fragment</c> over the whole of a target.</summary>
-    private void Blur(Target destination, Target source, float offsetX, float offsetY, float directionX, float directionY, int tapCount)
+    /// <summary><c>blur_fragment</c> over a valid rectangle of a target.</summary>
+    private void Blur(Target destination, int destW, int destH, Target source, int srcW, int srcH,
+        float offsetX, float offsetY, float directionX, float directionY, int tapCount, bool zeroOutside)
     {
         float[] taps = _taps;
-        for (int y = 0; y < destination.Height; y++)
+        for (int y = 0; y < destH; y++)
         {
-            for (int x = 0; x < destination.Width; x++)
+            for (int x = 0; x < destW; x++)
             {
                 float cx = x + 0.5f + offsetX, cy = y + 0.5f + offsetY;
-                Rgba sum = source.Sample(cx, cy) * taps[1];
+                Rgba sum = source.Sample(cx, cy, srcW, srcH, zeroOutside) * taps[1];
                 for (int i = 1; i < tapCount; i++)
                 {
                     float ox = directionX * taps[i * 2], oy = directionY * taps[i * 2];
-                    sum += (source.Sample(cx + ox, cy + oy) + source.Sample(cx - ox, cy - oy)) * taps[i * 2 + 1];
+                    sum += (source.Sample(cx + ox, cy + oy, srcW, srcH, zeroOutside) +
+                            source.Sample(cx - ox, cy - oy, srcW, srcH, zeroOutside)) * taps[i * 2 + 1];
                 }
 
                 destination.Store(x, y, sum);
@@ -1626,18 +1857,34 @@ public sealed class SoftwareRenderer : IRenderer
             return new Rgba(Pixels[i] * s, Pixels[i + 1] * s, Pixels[i + 2] * s, Pixels[i + 3] * s);
         }
 
-        /// <summary>A bilinear sample at a position in texels, clamped to the edge of the whole target.</summary>
-        public Rgba Sample(float u, float v)
+        /// <summary>A bilinear sample at a position in texels, clamped or zeroed outside the valid rectangle.</summary>
+        public Rgba Sample(float u, float v, int validWidth, int validHeight, bool zeroOutside = false)
         {
             float fx = u - 0.5f, fy = v - 0.5f;
-            float x0f = MathF.Floor(fx), y0f = MathF.Floor(fy);
-            float tx = fx - x0f, ty = fy - y0f;
-            int x0 = Math.Clamp((int)x0f, 0, Width - 1), x1 = Math.Clamp((int)x0f + 1, 0, Width - 1);
-            int y0 = Math.Clamp((int)y0f, 0, Height - 1), y1 = Math.Clamp((int)y0f + 1, 0, Height - 1);
+            int x0i = (int)MathF.Floor(fx), y0i = (int)MathF.Floor(fy);
+            float tx = fx - x0i, ty = fy - y0i;
+            if (zeroOutside)
+            {
+                Rgba c00 = ReadOrZero(x0i, y0i, validWidth, validHeight);
+                Rgba c10 = ReadOrZero(x0i + 1, y0i, validWidth, validHeight);
+                Rgba c01 = ReadOrZero(x0i, y0i + 1, validWidth, validHeight);
+                Rgba c11 = ReadOrZero(x0i + 1, y0i + 1, validWidth, validHeight);
+                return Rgba.Mix(Rgba.Mix(c00, c10, tx), Rgba.Mix(c01, c11, tx), ty);
+            }
+
+            int maxX = Math.Max(validWidth - 1, 0), maxY = Math.Max(validHeight - 1, 0);
+            int x0 = Math.Clamp(x0i, 0, maxX), x1 = Math.Clamp(x0i + 1, 0, maxX);
+            int y0 = Math.Clamp(y0i, 0, maxY), y1 = Math.Clamp(y0i + 1, 0, maxY);
             Rgba top = Rgba.Mix(Read(x0, y0), Read(x1, y0), tx);
             Rgba bottom = Rgba.Mix(Read(x0, y1), Read(x1, y1), tx);
             return Rgba.Mix(top, bottom, ty);
         }
+
+        private Rgba ReadOrZero(int x, int y, int validWidth, int validHeight) =>
+            (uint)x < (uint)validWidth && (uint)y < (uint)validHeight ? Read(x, y) : default;
+
+        /// <summary>A bilinear sample at a position in texels, clamped to the edge of the whole target.</summary>
+        public Rgba Sample(float u, float v) => Sample(u, v, Width, Height);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static byte Quantise(float value) => (byte)(Shading.Saturate(value) * 255 + 0.5f);

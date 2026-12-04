@@ -67,6 +67,10 @@ internal enum WGPURequestDeviceStatus : uint { Success = 1, CallbackCancelled = 
 
 internal enum WGPUStatus : uint { Success = 1, Error = 2 }
 
+internal enum WGPUErrorFilter : uint { Validation = 1, OutOfMemory = 2, Internal = 3 }
+
+internal enum WGPUPopErrorScopeStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
+
 internal enum WGPUErrorType : uint { NoError = 1, Validation = 2, OutOfMemory = 3, Internal = 4, Unknown = 5 }
 
 internal enum WGPUDeviceLostReason : uint { Unknown = 1, Destroyed = 2, CallbackCancelled = 3, FailedCreation = 4 }
@@ -260,6 +264,15 @@ internal unsafe struct WGPURequestDeviceCallbackInfo
     public WGPUChainedStruct* NextInChain;
     public WGPUCallbackMode Mode;
     public delegate* unmanaged<WGPURequestDeviceStatus, WGPUDevice, WGPUStringView, void*, void*, void> Callback;
+    public void* Userdata1;
+    public void* Userdata2;
+}
+
+internal unsafe struct WGPUPopErrorScopeCallbackInfo
+{
+    public WGPUChainedStruct* NextInChain;
+    public WGPUCallbackMode Mode;
+    public delegate* unmanaged<WGPUPopErrorScopeStatus, WGPUErrorType, WGPUStringView, void*, void*, void> Callback;
     public void* Userdata1;
     public void* Userdata2;
 }

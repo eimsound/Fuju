@@ -821,12 +821,13 @@ internal static class DragImageRenderer
 
         var scene = new Scene();
         scene.Clear();
-        var context = new PaintContext(atlas, host.Images);
+        var context = new PaintContext(atlas, host.Images, renderer);
+        context.SetReducesTransparency(host.ReducesTransparency);
         PaintEnvironment environment = host.PaintEnvironment;
         PaintEnvironment.Saved saved = environment.Save();
         try
         {
-            Inherit(node, environment, host.Theme);
+            Inherit(node, environment, host.Theme, host.ReducesTransparency);
             context.PaintDetached(node, scene, host.Scene, scale);
         }
         finally
@@ -841,9 +842,9 @@ internal static class DragImageRenderer
     }
 
     /// <summary>Sets up what the node inherits: the window's theme, then each ancestor's override, foreground and disabled state.</summary>
-    private static void Inherit(Node node, PaintEnvironment environment, Theme theme)
+    private static void Inherit(Node node, PaintEnvironment environment, Theme theme, bool reducesTransparency)
     {
-        environment.Reset(theme);
+        environment.Reset(theme, reducesTransparency);
         int depth = 0;
         for (Node? n = node.Parent; n is not null; n = n.Parent)
             depth++;

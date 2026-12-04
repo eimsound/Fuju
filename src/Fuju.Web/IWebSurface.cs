@@ -29,6 +29,8 @@ internal interface IWebSurface
     void OnGpuLost();
 
     void OnGpuRestored();
+
+    void OnEffectValidationFailed();
 }
 
 /// <summary>A window or popup capable of owning child <see cref="WebPopup"/> surfaces.</summary>

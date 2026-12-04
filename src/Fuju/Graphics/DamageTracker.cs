@@ -393,8 +393,8 @@ internal sealed partial class DamageTracker
                     for (int i = 0; i < items.Length; i++)
                     {
                         ref readonly LayerComposite p = ref items[i];
-                        Touch(PrimitiveIds.Placed(PrimitiveIds.Of(p) ^ layer, p.Bounds, ClipHash(p.Clip)), p.PaintBounds, p.Clip, clips);
-                        if ((p.Flags & LayerComposite.BackdropFlag) != 0 && p.BackdropSigma > 0)
+                        Touch(PrimitiveIds.Placed(PrimitiveIds.Of(p, scene) ^ layer, p.Bounds, ClipHash(p.Clip)), p.PaintBounds, p.Clip, clips);
+                        if ((p.Flags & LayerComposite.BackdropFlag) != 0)
                             AddBlur(p, clips, batch.Layer == 0);
                     }
 
@@ -561,8 +561,8 @@ internal sealed partial class DamageTracker
     // ---- Backdrop blurs ----
 
     /// <summary>
-    /// Notes where a backdrop-blurring composite draws (its bounds, a pixel wider, within its clip) and what it reads: that
-    /// grown by its reach (<see cref="LayerComposite.BackdropReach"/>), as the renderers compute it (MetalRenderer.EncodeBackdrop).
+    /// Notes where a backdrop-reading composite draws (its bounds, a pixel wider, within its clip) and what it reads:
+    /// that grown by <see cref="LayerComposite.BackdropReach"/>.
     /// </summary>
     private void AddBlur(in LayerComposite composite, ReadOnlySpan<ClipRect> clips, bool onSurface)
     {
@@ -573,7 +573,8 @@ internal sealed partial class DamageTracker
         PixelRect drawn = region.Intersect(surface);
         if (drawn.IsEmpty)
             return;
-        PixelRect read = region.Inflate((int)LayerComposite.BackdropReach(composite.BackdropSigma) + 1).Intersect(surface);
+        int reach = composite.BackdropReach > 0 ? (int)MathF.Ceiling(composite.BackdropReach) + 1 : 0;
+        PixelRect read = (reach > 0 ? region.Inflate(reach) : region).Intersect(surface);
         if (_blurCount == _blurs.Length)
             Array.Resize(ref _blurs, _blurs.Length * 2);
         _blurs[_blurCount++] = new Blur { Drawn = drawn, Read = read, OnSurface = onSurface };

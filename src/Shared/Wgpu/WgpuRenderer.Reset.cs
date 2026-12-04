@@ -47,6 +47,7 @@ public sealed unsafe partial class WgpuRenderer
         }
 
         ReleaseGroup(ref _blurGroup);
+        ReleaseGroup(ref _effectGroup);
         ReleaseArray(ref _clips);
         ReleasePathObjects(); // The path targets come back, empty, with the next frame that has a path.
         if (!_uniformBuffer.IsNull)

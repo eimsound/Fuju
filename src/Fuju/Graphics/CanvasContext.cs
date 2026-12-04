@@ -1,3 +1,4 @@
+using System.Numerics;
 using Fuju.Styling;
 using Fuju.Theming;
 using Fuju.Typography;
@@ -56,6 +57,12 @@ public sealed class CanvasContext
 
     /// <summary>Whether the node or an ancestor is disabled, for a drawing that dims itself as controls do.</summary>
     public bool IsDisabled => Environment.DisabledDepth > 0;
+
+    /// <summary>
+    /// Whether translucent surfaces in the window fall back to solid fills: follows
+    /// <see cref="Theming.AppTheme.ReducesTransparency"/> and the system's setting.
+    /// </summary>
+    public bool ReducesTransparency => Context.ReducesTransparency;
 
     /// <summary>The theme in effect at the node: the window's theme with every <c>.Theme(...)</c> above the node applied.</summary>
     public Theme Theme => Environment.Theme;
@@ -348,6 +355,9 @@ public sealed class CanvasContext
         _clips >>= 1;
     }
 
+    /// <summary>Returns whether the active renderer supports executing <paramref name="shader"/>.</summary>
+    public bool Supports(EffectShader shader) => Context.Supports(shader);
+
     /// <summary>
     /// Starts a group drawn offscreen and composited at an opacity until the matching <see cref="PopLayer"/>, so that its
     /// overlapping shapes do not show through one another. Layers the callback leaves open are closed after it.
@@ -358,7 +368,30 @@ public sealed class CanvasContext
         _layers++;
     }
 
-    /// <summary>Ends the innermost group started by <see cref="PushLayer"/>.</summary>
+    /// <summary>Starts a shaped layer confined to a rounded rectangle and composited at <paramref name="opacity"/>.</summary>
+    public void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1)
+    {
+        Context.PushLayer(bounds, cornerRadii, opacity);
+        _layers++;
+    }
+
+    /// <summary>Starts a shaped layer executing one 2D effect pass until the matching <see cref="PopLayer"/>.</summary>
+    public void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass,
+        ReadOnlySpan<Vector4> parameters = default, float opacity = 1)
+    {
+        Context.PushLayer(bounds, cornerRadii, pass, parameters, opacity);
+        _layers++;
+    }
+
+    /// <summary>Starts a shaped layer executing a 2D effect chain until the matching <see cref="PopLayer"/>.</summary>
+    public void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes,
+        ReadOnlySpan<Vector4> parameters = default, float opacity = 1)
+    {
+        Context.PushLayer(bounds, cornerRadii, passes, parameters, opacity);
+        _layers++;
+    }
+
+    /// <summary>Ends the innermost group started by <see cref="PushLayer(float)"/> or its overloads.</summary>
     public void PopLayer()
     {
         if (_layers == 0)

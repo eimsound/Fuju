@@ -115,10 +115,11 @@ public sealed class DamageTests
         {
             Cards(scene);
             scene.Add(Box(150, 150, 4, 4, dot)); // Under the blur's reach, outside its panel.
+            uint effect = scene.AddLayerEffect([EffectPass.Blur(6, EffectSource.Backdrop)]);
             scene.PushLayer(new LayerOptions
             {
                 Opacity = 1,
-                BackdropSigma = 6,
+                Effect = effect,
                 HasShape = true,
                 Shape = new ClipRect { Bounds = new Rect(170, 170, 200, 120), CornerRadii = new CornerRadii(8) },
             });
@@ -132,13 +133,84 @@ public sealed class DamageTests
         Assert.AreEqual(DamageKind.Partial, damage.Compute(Finished(s => Blurred(s, new Color(1, 0, 0, 1))), Surface, Color.White));
         ReadOnlySpan<PixelRect> rects = damage.Rects;
         AssertDisjointWithin(rects, Surface);
-        float reach = LayerComposite.BackdropReach(6);
+        float reach = LayerComposite.ComputeBlurReach(6);
         var read = new PixelRect(169 - (int)reach, 169 - (int)reach, 202 + 2 * (int)reach, 122 + 2 * (int)reach);
         bool inOne = false;
         foreach (PixelRect r in rects)
             inOne |= r.Contains(read);
         Assert.IsTrue(inOne, "everything the blur reads lies in one rectangle");
         Assert.IsFalse(Bounds(rects).Intersects(new PixelRect(600, 450, 10, 10)), "the far box did not change");
+    }
+
+    [TestMethod]
+    public void AChangeUnderACustomShaderEffectDamagesAllItReadsInOneRectangle()
+    {
+        var shader = new EffectShader(EffectShader.CurrentContract, "fn fuju_effect(input: EffectInput) -> vec4<f32> { return fuju_input0(input.position); }"u8, [], []);
+
+        void Shaded(Scene scene, Color dot)
+        {
+            Cards(scene);
+            scene.Add(Box(145, 145, 4, 4, dot)); // 25 px outside panel, within sampleReach 30.
+            uint effect = scene.AddLayerEffect([EffectPass.Shader(shader, input0: EffectSource.Backdrop, sampleReach: 30)]);
+            scene.PushLayer(new LayerOptions
+            {
+                Opacity = 1,
+                Effect = effect,
+                HasShape = true,
+                Shape = new ClipRect { Bounds = new Rect(170, 170, 200, 120), CornerRadii = new CornerRadii(8) },
+            });
+            scene.PopLayer();
+            scene.Add(Box(600, 450, 10, 10, Color.Black));
+        }
+
+        var damage = new DamageTracker();
+        damage.Compute(Finished(s => Shaded(s, Color.Black)), Surface, Color.White);
+        Assert.AreEqual(DamageKind.Partial, damage.Compute(Finished(s => Shaded(s, new Color(0, 1, 0, 1))), Surface, Color.White));
+        ReadOnlySpan<PixelRect> rects = damage.Rects;
+        AssertDisjointWithin(rects, Surface);
+        var read = new PixelRect(139, 139, 262, 182);
+        bool inOne = false;
+        foreach (PixelRect r in rects)
+            inOne |= r.Contains(read);
+        Assert.IsTrue(inOne, "everything the custom shader reads lies in one rectangle");
+        Assert.IsFalse(Bounds(rects).Intersects(new PixelRect(600, 450, 10, 10)), "the far box did not change");
+    }
+
+    [TestMethod]
+    public void SwappingInputsBetweenIdenticalParameterlessShaderPassesCausesDamage()
+    {
+        var shader = new EffectShader(EffectShader.CurrentContract, "fn fuju_effect(input: EffectInput) -> vec4<f32> { return fuju_input0(input.position); }"u8, [], []);
+
+        Scene Build(bool swapped) => Finished(scene =>
+        {
+            Cards(scene);
+            EffectPass pass0 = swapped
+                ? EffectPass.Shader(shader, input0: EffectSource.Content, input1: EffectSource.Backdrop)
+                : EffectPass.Shader(shader, input0: EffectSource.Backdrop, input1: EffectSource.Content);
+            EffectPass pass1 = swapped
+                ? EffectPass.Shader(shader, input0: EffectSource.Backdrop, input1: EffectSource.Content)
+                : EffectPass.Shader(shader, input0: EffectSource.Content, input1: EffectSource.Backdrop);
+            uint effect = scene.AddLayerEffect([pass0, pass1]);
+            scene.PushLayer(new LayerOptions
+            {
+                Opacity = 1,
+                Effect = effect,
+                HasShape = true,
+                Shape = new ClipRect { Bounds = new Rect(170, 170, 200, 120), CornerRadii = new CornerRadii(8) },
+            });
+            scene.Add(Box(170, 170, 200, 120, new Color(1, 1, 1, 0.5f)));
+            scene.PopLayer();
+        });
+
+        var damage = new DamageTracker();
+        Assert.AreEqual(DamageKind.Full, damage.Compute(Build(swapped: false), Surface, Color.White));
+        Assert.AreEqual(DamageKind.None, damage.Compute(Build(swapped: false), Surface, Color.White));
+
+        DamageKind swappedKind = damage.Compute(Build(swapped: true), Surface, Color.White);
+        Assert.AreNotEqual(DamageKind.None, swappedKind);
+        Assert.AreEqual(DamageKind.Partial, swappedKind);
+        AssertDisjointWithin(damage.Rects, Surface);
+        Assert.IsTrue(Bounds(damage.Rects).Contains(new PixelRect(170, 170, 200, 120)));
     }
 
     [TestMethod]

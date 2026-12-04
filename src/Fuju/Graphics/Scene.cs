@@ -1,4 +1,6 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Fuju.Graphics;
 
@@ -284,6 +286,13 @@ public sealed partial class Scene
     private int _compositeCount;
     private bool _compositesPermuted;
 
+    private LayerEffectData[] _layerEffects = [];
+    private int _layerEffectCount;
+    private SceneEffectPass[] _effectPasses = [];
+    private int _effectPassCount;
+    private Vector4[] _effectParams = [];
+    private int _effectParamCount;
+
     private ClipRect[] _clips = new ClipRect[16];
     private int _clipCount;
     private ClipRect[] _clipRecords = [];
@@ -378,6 +387,15 @@ public sealed partial class Scene
     /// <summary>The layer composites, sorted by draw order once <see cref="Finish"/> has run.</summary>
     public ReadOnlySpan<LayerComposite> LayerComposites => (_compositesPermuted ? _compositesSorted : _composites).AsSpan(0, _compositeCount);
 
+    /// <summary>The layer effect chains referenced by <see cref="LayerComposite.Effect"/> (1-based indices).</summary>
+    public ReadOnlySpan<LayerEffectData> LayerEffects => _layerEffects.AsSpan(0, _layerEffectCount);
+
+    /// <summary>The passes of <see cref="LayerEffects"/>.</summary>
+    public ReadOnlySpan<SceneEffectPass> EffectPasses => _effectPasses.AsSpan(0, _effectPassCount);
+
+    /// <summary>The shader parameter pool referenced by <see cref="EffectPasses"/>.</summary>
+    public ReadOnlySpan<Vector4> EffectParameters => _effectParams.AsSpan(0, _effectParamCount);
+
     /// <summary>The content ids of <see cref="Quads"/>, in the same order (see <see cref="PrimitiveIds"/>).</summary>
     internal ReadOnlySpan<ulong> QuadIds => (_quadsPermuted ? _quadIdsSorted : _quadIds).AsSpan(0, _quadCount);
 
@@ -428,6 +446,9 @@ public sealed partial class Scene
         _pathPaintCount = 0;
         _pathStopCount = 0;
         _compositeCount = 0;
+        _layerEffectCount = 0;
+        _effectPassCount = 0;
+        _effectParamCount = 0;
         _quadsPermuted = _spritesPermuted = _shadowsPermuted = _underlinesPermuted = _polySpritesPermuted = _pathsPermuted = _compositesPermuted = false;
         _batchCount = 0;
         _opCount = 0;
@@ -738,12 +759,176 @@ public sealed partial class Scene
     }
 
     /// <summary>
+    /// Appends a 2D effect chain to this scene, converting radii and sample reaches to device pixels and computing
+    /// per-pass intermediate margins and total backdrop reach. Returns its one-based index for <see cref="LayerOptions.Effect"/>.
+    /// </summary>
+    public uint AddLayerEffect(ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float logicalScale = 1)
+    {
+        EnsureOpen();
+        if (passes.IsEmpty || passes.Length > EffectPass.MaxPasses)
+            throw new ArgumentException("Effect chains require between 1 and EffectPass.MaxPasses passes.", nameof(passes));
+        if (float.IsNaN(logicalScale) || float.IsInfinity(logicalScale) || logicalScale <= 0)
+            throw new ArgumentOutOfRangeException(nameof(logicalScale), logicalScale, "Logical scale must be finite and positive.");
+
+        bool readsBackdrop = false;
+        for (int i = 0; i < passes.Length; i++)
+        {
+            ref readonly EffectPass p = ref passes[i];
+            if (p.Kind == EffectPass.KindComposite && i != passes.Length - 1)
+                throw new ArgumentException("A composite pass must be the last pass in the effect chain.", nameof(passes));
+            if (p.Kind == EffectPass.KindShader)
+            {
+                if (p.ShaderRef is null)
+                    throw new ArgumentException("Shader pass requires a non-null EffectShader.", nameof(passes));
+                if ((long)p.ParamOffset + p.ParamCount > parameters.Length)
+                    throw new ArgumentOutOfRangeException(nameof(parameters), "Pass parameter slice exceeds the provided parameters span.");
+            }
+
+            ValidateSource(p.Input0, i);
+            ValidateSource(p.Input1, i);
+            if (p.Input0.IsBackdrop || p.Input1.IsBackdrop)
+                readsBackdrop = true;
+        }
+
+        bool appendComposite = passes[passes.Length - 1].Kind == EffectPass.KindBlur;
+        int totalCount = passes.Length + (appendComposite ? 1 : 0);
+        int passStart = _effectPassCount;
+        EnsureEffectPassCapacity(passStart + totalCount);
+        for (int i = 0; i < passes.Length; i++)
+        {
+            ref readonly EffectPass p = ref passes[i];
+            int paramStart = p.Kind == EffectPass.KindShader && p.ParamCount > 0
+                ? AppendEffectParameters(parameters.Slice(p.ParamOffset, p.ParamCount))
+                : 0;
+            float value = p.Kind == EffectPass.KindComposite ? 0 : p.Value * logicalScale;
+            _effectPasses[passStart + i] = new SceneEffectPass(
+                p.Kind, p.ScaleDivisor == 0 ? (byte)1 : p.ScaleDivisor,
+                ResolveSource(p.Input0, i), ResolveSource(p.Input1, i),
+                value, 0, p.ShaderRef, paramStart, p.ParamCount);
+        }
+
+        if (appendComposite)
+        {
+            EffectSource previous = EffectSource.Pass(passes.Length - 1);
+            _effectPasses[passStart + passes.Length] = readsBackdrop
+                ? new SceneEffectPass(SceneEffectPass.CompositeKind, 1, EffectSource.Content, previous, 0, 0, null, 0, 0)
+                : new SceneEffectPass(SceneEffectPass.CompositeKind, 1, previous, EffectSource.None, 0, 0, null, 0, 0);
+        }
+
+        _effectPassCount = passStart + totalCount;
+        ComputeEffectReachAndFlags(passStart, totalCount, out float backdropReach, out byte flags);
+        return AppendLayerEffect(new LayerEffectData(passStart, totalCount, backdropReach, logicalScale, flags));
+
+        static void ValidateSource(EffectSource source, int index)
+        {
+            if (source.IsPrevious && index == 0)
+                throw new ArgumentException("EffectSource.Previous cannot be used on the first pass.", nameof(passes));
+            if (source.TryGetPass(out int target) && target >= index)
+                throw new ArgumentException("EffectSource.Pass index must refer to an earlier pass.", nameof(passes));
+        }
+
+        static EffectSource ResolveSource(EffectSource source, int index) =>
+            source.IsPrevious ? EffectSource.Pass(index - 1) : source;
+    }
+
+    private uint AppendLayerEffect(LayerEffectData data)
+    {
+        if (_layerEffectCount == _layerEffects.Length)
+            Array.Resize(ref _layerEffects, Math.Max(8, _layerEffects.Length * 2));
+        _layerEffects[_layerEffectCount] = data;
+        return (uint)++_layerEffectCount;
+    }
+
+    private int AppendEffectParameters(ReadOnlySpan<Vector4> parameters)
+    {
+        int start = _effectParamCount;
+        if (_effectParams.Length - start < parameters.Length)
+            Array.Resize(ref _effectParams, Math.Max(Math.Max(16, start + parameters.Length), _effectParams.Length * 2));
+        parameters.CopyTo(_effectParams.AsSpan(start));
+        _effectParamCount = start + parameters.Length;
+        return start;
+    }
+
+    private void EnsureEffectPassCapacity(int required)
+    {
+        if (_effectPasses.Length < required)
+            Array.Resize(ref _effectPasses, Math.Max(Math.Max(16, required), _effectPasses.Length * 2));
+    }
+
+    private void ComputeEffectReachAndFlags(int passStart, int count, out float backdropReach, out byte flags)
+    {
+        Span<float> need = stackalloc float[EffectPass.MaxPasses + 1];
+        need.Slice(0, count).Clear();
+        backdropReach = 0;
+        flags = 0;
+
+        for (int i = count - 1; i >= 0; i--)
+        {
+            ref SceneEffectPass pass = ref _effectPasses[passStart + i];
+            float stepReach = pass.Kind switch
+            {
+                SceneEffectPass.BlurKind => LayerComposite.ComputeBlurReach(pass.Value),
+                SceneEffectPass.ShaderKind => pass.Value,
+                _ => 0,
+            };
+            if (pass.Kind == SceneEffectPass.ShaderKind)
+                flags |= LayerEffectData.HasCustomShaderFlag;
+
+            float totalNeed = need[i] + stepReach;
+            AccumulateInput(pass.Input0, totalNeed, need, ref backdropReach, ref flags);
+            AccumulateInput(pass.Input1, totalNeed, need, ref backdropReach, ref flags);
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            ref SceneEffectPass pass = ref _effectPasses[passStart + i];
+            pass = new SceneEffectPass(pass.Kind, pass.ScaleDivisor, pass.Input0, pass.Input1, pass.Value,
+                need[i], pass.Shader, pass.ParamStart, pass.ParamCount);
+        }
+
+        static void AccumulateInput(EffectSource input, float totalNeed, Span<float> need, ref float backdropReach, ref byte flags)
+        {
+            if (input.IsBackdrop)
+            {
+                flags |= LayerEffectData.ReadsBackdropFlag;
+                backdropReach = MathF.Max(backdropReach, totalNeed);
+            }
+            else if (input.IsContent)
+            {
+                flags |= LayerEffectData.ReadsContentFlag;
+            }
+            else if (input.TryGetPass(out int target) && target < need.Length)
+            {
+                need[target] = MathF.Max(need[target], totalNeed);
+            }
+        }
+    }
+
+    private uint ScaleLayerEffect(uint effectIndex, float scale)
+    {
+        LayerEffectData src = _layerEffects[(int)effectIndex - 1];
+        int count = src.PassCount;
+        int passStart = _effectPassCount;
+        EnsureEffectPassCapacity(passStart + count);
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly SceneEffectPass sp = ref _effectPasses[src.PassStart + i];
+            float value = sp.Kind == SceneEffectPass.CompositeKind ? 0 : sp.Value * scale;
+            _effectPasses[passStart + i] = new SceneEffectPass(
+                sp.Kind, sp.ScaleDivisor, sp.Input0, sp.Input1, value, 0, sp.Shader, sp.ParamStart, sp.ParamCount);
+        }
+        _effectPassCount = passStart + count;
+        ComputeEffectReachAndFlags(passStart, count, out float backdropReach, out byte flags);
+        return AppendLayerEffect(new LayerEffectData(passStart, count, backdropReach, src.LogicalScale * scale, flags));
+    }
+
+    /// <summary>
     /// Starts a layer: what is added until the matching <see cref="PopLayer"/> is drawn into an offscreen
     /// target and composited back as one primitive, with <paramref name="options"/>.
     /// </summary>
     /// <remarks>
     /// Layers cost an offscreen pass each and should be rare: a group opacity, a rounded clip of a
-    /// composited result, or a backdrop blur. A layer may be opened inside another.
+    /// composited result, or an effect layer. A layer may be opened inside another.
     /// </remarks>
     public void PushLayer(in LayerOptions options)
     {
@@ -794,14 +979,14 @@ public sealed partial class Scene
 
     /// <summary>
     /// Whether the innermost layer, whose space has just ended, can be drawn without an offscreen pass: it only fades
-    /// (no shape, no backdrop blur), opens no layer inside it, and nothing in it overlaps anything else in it, so that
+    /// (no shape, no effect), opens no layer inside it, and nothing in it overlaps anything else in it, so that
     /// drawing each primitive with its alpha multiplied by the opacity gives the pixels the layer would.
     /// </summary>
     private bool CanDissolve(in Space inner)
     {
         ref readonly LayerRecord layer = ref _layers[(int)_currentLayer];
         ref readonly LayerOptions options = ref layer.Options;
-        return !inner.SelfOverlap && !layer.HasInnerLayer && !options.HasShape && options.BackdropSigma <= 0 &&
+        return !inner.SelfOverlap && !layer.HasInnerLayer && !options.HasShape && options.Effect == 0 &&
             options.Opacity > 0 && options.Opacity < 1;
     }
 
@@ -900,14 +1085,17 @@ public sealed partial class Scene
 
     /// <summary>
     /// The rectangle a composite is ordered by outside a flat space: its shape, or else the raw bounds of its content;
-    /// grown by a backdrop blur's reach.
+    /// grown by any backdrop read reach.
     /// </summary>
-    private static Rect CompositeOrderBox(in LayerOptions options, in Rect content)
+    private Rect CompositeOrderBox(in LayerOptions options, in Rect content)
     {
         Rect box = options.HasShape ? options.Shape.Bounds : content;
-        if (options.BackdropSigma <= 0 || box.IsEmpty)
+        if (options.Effect == 0 || box.IsEmpty)
             return box;
-        float margin = LayerComposite.BackdropReach(options.BackdropSigma);
+        ref readonly LayerEffectData effect = ref _layerEffects[(int)options.Effect - 1];
+        if (!effect.ReadsBackdrop || !(effect.BackdropReach > 0))
+            return box;
+        float margin = effect.BackdropReach;
         return new Rect(box.X - margin, box.Y - margin, box.Width + 2 * margin, box.Height + 2 * margin);
     }
 
@@ -957,8 +1145,12 @@ public sealed partial class Scene
         layer.OrderContent = content;
         ref readonly LayerOptions options = ref layer.Options;
         float opacity = Math.Clamp(options.Opacity, 0, 1);
-        bool backdrop = options.BackdropSigma > 0;
-        if (opacity <= 0 || (!layer.HasContent && !backdrop) || (backdrop && !options.HasShape && !layer.HasContent))
+        uint effectIndex = options.Effect;
+        LayerEffectData effect = effectIndex != 0 ? _layerEffects[(int)effectIndex - 1] : default;
+        bool hasEffect = effectIndex != 0;
+        bool backdrop = effect.ReadsBackdrop;
+        bool custom = effect.HasCustomShader;
+        if (opacity <= 0 || (!layer.HasContent && !backdrop && !custom) || ((backdrop || custom) && !options.HasShape && !layer.HasContent))
             return;
 
         Rect visible = default;
@@ -973,13 +1165,16 @@ public sealed partial class Scene
         uint clip = options.Clip;
         Rect shape = options.Shape.Bounds;
         CornerRadii shapeRadii = options.Shape.CornerRadii;
-        float sigma = backdrop ? options.BackdropSigma : 0;
         if (clip != 0 && _clips[clip].Transform is { IsIdentity: false } transform)
         {
             clip = AddClip(new ClipRect { Bounds = _clips[clip].Bounds, CornerRadii = _clips[clip].CornerRadii, Transform = DrawTransform.Identity });
             shape = transform.Map(shape);
             shapeRadii = shapeRadii.Scale(transform.Scale);
-            sigma *= transform.Scale;
+            if (hasEffect && transform.Scale != 1)
+            {
+                effectIndex = ScaleLayerEffect(effectIndex, transform.Scale);
+                effect = _layerEffects[(int)effectIndex - 1];
+            }
         }
 
         var composite = new LayerComposite
@@ -991,8 +1186,11 @@ public sealed partial class Scene
             CornerRadii = options.HasShape ? shapeRadii : default,
             ContentBounds = visible,
             Opacity = opacity,
-            BackdropSigma = sigma,
-            Flags = (options.HasShape ? LayerComposite.ShapeFlag : 0) | (backdrop ? LayerComposite.BackdropFlag : 0),
+            BackdropReach = backdrop ? effect.BackdropReach : 0,
+            Flags = (options.HasShape ? LayerComposite.ShapeFlag : 0) |
+                    (backdrop ? LayerComposite.BackdropFlag : 0) |
+                    (hasEffect ? LayerComposite.EffectFlag : 0),
+            Effect = effectIndex,
         };
 
         if (space >= 0)
@@ -1009,8 +1207,8 @@ public sealed partial class Scene
         }
         else
         {
-            // A blur reads beyond the clip that confines what it writes: by its reach around the part of its bounds the
-            // clip leaves (MetalRenderer.EncodeBackdrop's region), so it is ordered by that, not by what is visible of it.
+            // A backdrop-reading composite reads beyond the clip that confines what it writes: by its reach around the
+            // part of its bounds the clip leaves, so it is ordered by that, not by what is visible of it.
             if (!IsVisible(composite.PaintBounds, composite.Clip, out Rect shown))
                 return;
             Rect b = composite.Bounds;
@@ -1021,7 +1219,7 @@ public sealed partial class Scene
                 written = written.Intersect(Outwards(c.X, c.Y, c.Right, c.Bottom));
             }
 
-            float reach = LayerComposite.BackdropReach(composite.BackdropSigma);
+            float reach = composite.BackdropReach;
             Rect read = written.IsEmpty ? shown : new Rect(written.X - reach, written.Y - reach, written.Width + 2 * reach, written.Height + 2 * reach);
             composite.Order = PlaceAt(_spaceDepth, read, LayerRank);
             AddLayerContent(shown);
@@ -1964,8 +2162,31 @@ public sealed partial class Scene
         return context ? CurrentSpaceId : 0;
     }
 
-    /// <summary>Starts a layer of a replayed range.</summary>
-    internal void PushReplayedLayer(in LayerOptions options) => OpenLayer(options);
+    /// <summary>Starts a layer of a replayed range, copying any effect chain and parameters from <paramref name="source"/>.</summary>
+    internal void PushReplayedLayer(in LayerOptions options, Scene source)
+    {
+        LayerOptions adjusted = options;
+        if (options.Effect != 0)
+        {
+            LayerEffectData src = source._layerEffects[(int)options.Effect - 1];
+            int count = src.PassCount;
+            int passStart = _effectPassCount;
+            EnsureEffectPassCapacity(passStart + count);
+            for (int i = 0; i < count; i++)
+            {
+                ref readonly SceneEffectPass sp = ref source._effectPasses[src.PassStart + i];
+                int paramStart = sp.ParamCount > 0
+                    ? AppendEffectParameters(source._effectParams.AsSpan(sp.ParamStart, sp.ParamCount))
+                    : 0;
+                _effectPasses[passStart + i] = new SceneEffectPass(
+                    sp.Kind, sp.ScaleDivisor, sp.Input0, sp.Input1, sp.Value, sp.OutputMargin, sp.Shader, paramStart, sp.ParamCount);
+            }
+            _effectPassCount = passStart + count;
+            adjusted.Effect = AppendLayerEffect(new LayerEffectData(passStart, count, src.BackdropReach, src.LogicalScale, src.Flags));
+        }
+
+        OpenLayer(adjusted);
+    }
 
     /// <summary>
     /// Ends a layer of a replayed range. Its composite keeps its previous <paramref name="order"/>; <paramref name="content"/>

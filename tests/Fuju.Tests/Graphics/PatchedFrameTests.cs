@@ -423,11 +423,25 @@ public sealed class PatchedFrameTests
     {
         private readonly List<Point> _at = [];
         private float _scroll;
+        private float _blurRadius;
         private Size _size;
 
         public Board(Size size) => _size = size;
 
         public int Count => _at.Count;
+
+        public float BlurRadius
+        {
+            get => _blurRadius;
+            set
+            {
+                value = MathF.Max(0, value);
+                if (value == _blurRadius)
+                    return;
+                _blurRadius = value;
+                InvalidatePaint();
+            }
+        }
 
         public float ScrollOffset
         {
@@ -468,6 +482,16 @@ public sealed class PatchedFrameTests
         }
 
         public Point At(int index) => _at[index];
+
+        protected override void PaintContent(PaintContext context)
+        {
+            if (_blurRadius > 0)
+            {
+                context.PushLayer(new Rect(0, 0, _size.Width, _size.Height), CornerRadii,
+                    EffectPass.Blur(_blurRadius, EffectSource.Backdrop));
+                context.PopLayer();
+            }
+        }
 
         protected override Size Arrange(LayoutChildren children, Constraints constraints)
         {
@@ -542,7 +566,7 @@ public sealed class PatchedFrameTests
             if (Random.Next(4) == 0)
                 board.Clip();
             if (Random.Next(12) == 0)
-                board.BackdropBlur(2 + Random.Next(4));
+                board.BlurRadius = 2 + Random.Next(4);
         }
 
         /// <summary>One random change somewhere in the tree.</summary>
@@ -590,7 +614,7 @@ public sealed class PatchedFrameTests
                     board.Scale(Random.Next(3) == 0 ? 1 : 0.75f + 0.5f * Random.NextSingle());
                     return "paint-time scale";
                 case 10:
-                    board.BackdropBlur(board.BackdropBlurRadius > 0 ? 0 : 3);
+                    board.BlurRadius = board.BlurRadius > 0 ? 0 : 3;
                     return "backdrop blur";
                 case 11:
                     board.Translate(Random.Next(-6, 7), Random.Next(2) == 0 ? Random.Next(-6, 7) : 0.5f);

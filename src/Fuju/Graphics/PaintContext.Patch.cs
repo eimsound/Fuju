@@ -121,6 +121,14 @@ public sealed partial class PaintContext
     /// <summary>Whether the node being painted is disabled, itself or through an ancestor.</summary>
     public bool IsDisabled => Environment is { DisabledDepth: > 0 };
 
+    /// <summary>
+    /// Whether translucent surfaces in the window being painted fall back to solid fills: follows
+    /// <see cref="Theming.AppTheme.ReducesTransparency"/> and the system's setting.
+    /// </summary>
+    public bool ReducesTransparency => Environment?.ReducesTransparency ?? _reducesTransparency;
+
+    internal void SetReducesTransparency(bool value) => _reducesTransparency = value;
+
     /// <summary>The number of nodes the last patched frame painted again in place.</summary>
     internal int PatchedNodes { get; private set; }
 
@@ -205,7 +213,7 @@ public sealed partial class PaintContext
             ParentIy = parent.NewIy,
             Foreground = environment.Foreground,
         };
-        entry.SetFlags(_subpixel, environment.HasForeground, _layerDepth + _transformDepth, environment.DisabledDepth);
+        entry.SetFlags(_subpixel, environment.HasForeground, environment.ReducesTransparency, _layerDepth + _transformDepth, environment.DisabledDepth);
         return entry;
     }
 
@@ -254,7 +262,8 @@ public sealed partial class PaintContext
     /// <param name="damage">Where the rectangles that changed go.</param>
     internal bool TryPatch(Node root, WindowLayers? layers, Scene scene, Scene scratch, float scale, PatchDamage damage)
     {
-        if (Environment is null || !ReferenceEquals(scene, _lastScene) || scale != _lastScale || Surface != _lastSurface || _lastFrameVersion == 0)
+        if (Environment is null || !ReferenceEquals(scene, _lastScene) || scale != _lastScale || Surface != _lastSurface ||
+            Environment.ReducesTransparency != _lastReducesTransparency || _lastFrameVersion == 0)
             return RefusePatch("not the last scene, scale or surface");
         if (scene.HasTransforms)
             return RefusePatch("a shown transform"); // Its clip entries lie outside the ranges a patch writes.
@@ -371,7 +380,7 @@ public sealed partial class PaintContext
                 _clip = new ClipState { Bounds = e.Clip, Index = scratch.PushClip(clip, clip) };
             }
 
-            Environment!.Restore(new PaintEnvironment.Saved(node.EntryTheme!, e.Foreground, e.HasForeground, e.DisabledDepth));
+            Environment!.Restore(new PaintEnvironment.Saved(node.EntryTheme!, e.Foreground, e.HasForeground, e.DisabledDepth, e.ReducesTransparency));
 
             // The parent's frame, as it was when it painted the node: where its range is in the last scene, and its origin.
             int from = scratch.OpCount;

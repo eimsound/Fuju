@@ -134,7 +134,7 @@ public sealed unsafe partial class LayoutTests
         AssertLayout(source, "LayerComposite", sizeof(LayerComposite),
             ("order", At(&composite, &composite.Order)), ("clip", At(&composite, &composite.Clip)), ("layer", At(&composite, c + 2)), ("source", At(&composite, &composite.Source)),
             ("bounds", At(&composite, &composite.Bounds)), ("corner_radii", At(&composite, &composite.CornerRadii)), ("content_bounds", At(&composite, &composite.ContentBounds)),
-            ("opacity", At(&composite, &composite.Opacity)), ("backdrop_sigma", At(&composite, &composite.BackdropSigma)), ("flags", At(&composite, &composite.Flags)), ("reserved0", 76));
+            ("opacity", At(&composite, &composite.Opacity)), ("backdrop_sigma", At(&composite, &composite.BackdropReach)), ("flags", At(&composite, &composite.Flags)), ("reserved0", At(&composite, &composite.Effect)));
 
         PathFill path = default;
         uint* pf = (uint*)&path;

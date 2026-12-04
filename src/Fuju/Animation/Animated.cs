@@ -70,6 +70,9 @@ public sealed class Animated<T> : Observable, ISlottedAnimator
     /// <summary>Whether an animation is running.</summary>
     public bool IsRunning => _track.Active;
 
+    /// <summary>The current velocity in units per second, matching the vector layout of <see cref="AnimationConverter{T}"/>.</summary>
+    public Vector4 Velocity => _track.Velocity;
+
     /// <summary>The clock that advances this value, if any.</summary>
     public AnimationClock? Clock => _clock;
 

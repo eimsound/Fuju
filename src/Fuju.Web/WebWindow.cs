@@ -479,6 +479,14 @@ internal sealed unsafe partial class WebWindow : IPlatformWindow, IWebSurface, I
         RequestFrame();
     }
 
+    public void OnEffectValidationFailed()
+    {
+        if (_closed || _renderer is not WebGpuRenderer)
+            return;
+        _events.OnEffectSupportChanged();
+        RequestFrame();
+    }
+
     private void CreateRenderer()
     {
         WebGpuDevice? gpu = _platform.Gpu;

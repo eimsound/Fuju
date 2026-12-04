@@ -184,7 +184,7 @@ public sealed unsafe class LayoutTests
             ["corner_radii"] = Offset(ref c, ref c.CornerRadii),
             ["content_bounds"] = Offset(ref c, ref c.ContentBounds),
             ["opacity"] = Offset(ref c, ref c.Opacity),
-            ["backdrop_sigma"] = Offset(ref c, ref c.BackdropSigma),
+            ["backdrop_sigma"] = Offset(ref c, ref c.BackdropReach),
             ["flags"] = Offset(ref c, ref c.Flags),
         };
     }

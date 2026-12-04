@@ -157,6 +157,12 @@ public sealed partial class WindowHost : IWindowEvents
     /// </summary>
     public Theme Theme => _theme;
 
+    /// <summary>
+    /// Whether translucent surfaces in this window fall back to solid fills: the system's reduced-transparency setting,
+    /// or <see cref="AppTheme.ReducesTransparency"/> when set.
+    /// </summary>
+    public bool ReducesTransparency { get; private set; }
+
     /// <summary>The theme currently painted: a blend while a theme transition runs, else <see cref="Theme"/>.</summary>
     internal Theme PaintTheme => _themeTransition is { IsActive: true } transition ? transition.Current : _theme;
 
@@ -401,7 +407,7 @@ public sealed partial class WindowHost : IWindowEvents
         _images = new ImageAtlas(textures, InvalidatePaint, RequestPaint);
         _externalTextures = new ExternalTextureRegistry(textures, _damage);
         _videoTextures = new VideoTextureRegistry(textures);
-        _paint = new PaintContext(_atlas, _images) { Environment = _paintEnvironment };
+        _paint = new PaintContext(_atlas, _images, window.Renderer) { Environment = _paintEnvironment };
         _layout = new LayoutPass(_platform.TextSystem, this);
         _clock.FrameNeeded = RequestFrame;
         _appearance = AppearanceMonitor.Attach(_platform, this);
@@ -1129,10 +1135,11 @@ public sealed partial class WindowHost : IWindowEvents
 
         bool reuse = !_repaintAll;
         _repaintAll = false;
-        _paintEnvironment.Reset(PaintTheme);
+        _paintEnvironment.Reset(PaintTheme, ReducesTransparency);
+        _paint!.SetReducesTransparency(ReducesTransparency);
         WindowExtensions? ext = _extensions;
         ext?.OnBeforePaint();
-        _paint!.Surface = _window!.PixelSize;
+        _paint.Surface = _window!.PixelSize;
 
         // A frame that changes a few nodes writes what they paint now over what they painted in the last scene, in place;
         // anything else builds a new scene, replaying what did not change.
@@ -1149,7 +1156,7 @@ public sealed partial class WindowHost : IWindowEvents
 
         Scene scene = _nextScene;
         scene.Clear();
-        _paintEnvironment.Reset(PaintTheme);
+        _paintEnvironment.Reset(PaintTheme, ReducesTransparency);
         _paint.Paint(_root!, ext?.ActiveLayers, scene, _scene, _scale, reuse);
         scene.Finish();
         ext?.OnAfterPaint(); // Before the frame is presented, so that the material moves with it.
@@ -1195,6 +1202,7 @@ public sealed partial class WindowHost : IWindowEvents
         UpdateScrollBars();
         bool textChanged = UpdateTextSettings();
         bool motionBefore = _clock.ReducesMotion;
+        bool transparencyBefore = ReducesTransparency;
         WindowExtensions? ext = _extensions;
         Theme? popupTheme = ext?.ResolvePopupTheme();
         Theme theme;
@@ -1206,14 +1214,20 @@ public sealed partial class WindowHost : IWindowEvents
         {
             SystemAppearance appearance = _appearance?.Appearance ?? default;
             _clock.ReducesMotion = AppTheme.ResolveReducesMotion(appearance);
+            ReducesTransparency = AppTheme.ResolveReducesTransparency(appearance);
             theme = AppTheme.Resolve(appearance);
             SendAppearance(theme.IsDark);
         }
 
         bool motionChanged = _clock.ReducesMotion != motionBefore;
+        bool transparencyChanged = ReducesTransparency != transparencyBefore;
         if (motionChanged && _clock.ReducesMotion && _themeTransition is { IsActive: true })
         {
             _themeTransition.Stop(_clock);
+            InvalidatePaint();
+        }
+        else if (transparencyChanged)
+        {
             InvalidatePaint();
         }
 
@@ -1226,7 +1240,7 @@ public sealed partial class WindowHost : IWindowEvents
                 InvalidatePaint();
             }
 
-            if (textChanged || motionChanged)
+            if (textChanged || motionChanged || transparencyChanged)
                 ext?.OnPopupsThemeChanged();
             return;
         }

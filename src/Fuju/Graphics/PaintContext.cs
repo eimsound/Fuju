@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using Fuju.Typography;
 using Fuju.Typography.Rasterization;
 
@@ -123,13 +125,27 @@ public sealed partial class PaintContext
     private PixelSize _lastSurface;
     private ulong _lastFrameVersion;
     private bool _surfaceChanged;
+    private bool _reducesTransparency;
+    private bool _lastReducesTransparency;
 
     private readonly ImageAtlas? _images;
+    private readonly IRenderer? _renderer;
 
-    internal PaintContext(GlyphAtlas atlas, ImageAtlas? images = null)
+    internal PaintContext(GlyphAtlas atlas, ImageAtlas? images = null, IRenderer? renderer = null)
     {
         _atlas = atlas;
         _images = images;
+        _renderer = renderer;
+    }
+
+    /// <summary>
+    /// Returns whether this context's renderer supports compiling and executing <paramref name="shader"/>.
+    /// When <see langword="false"/>, layers using the shader fall back to built-in passes or omit it.
+    /// </summary>
+    public bool Supports(EffectShader shader)
+    {
+        ArgumentNullException.ThrowIfNull(shader);
+        return _renderer?.SupportsEffect(shader) ?? false;
     }
 
     /// <summary>Device pixels per logical pixel.</summary>
@@ -179,7 +195,9 @@ public sealed partial class PaintContext
         PaintedNodes = ReplayedNodes = ReplayedOps = DroppedNodes = PatchedNodes = 0;
         _stamp++;
 
-        bool valid =reuse && previous is not null && ReferenceEquals(previous, _lastScene) && scale == _lastScale && _lastFrameVersion != 0;
+        bool reducesTransparency = ReducesTransparency;
+        bool valid = reuse && previous is not null && ReferenceEquals(previous, _lastScene) && scale == _lastScale &&
+            reducesTransparency == _lastReducesTransparency && _lastFrameVersion != 0;
         _surfaceChanged = valid && Surface != _lastSurface;
         _previous = valid ? previous : null;
         ulong frameVersion = ++_versions;
@@ -208,6 +226,7 @@ public sealed partial class PaintContext
         _lastScene = scene;
         _lastScale = scale;
         _lastSurface = Surface;
+        _lastReducesTransparency = reducesTransparency;
         _lastFrameVersion = frameVersion;
     }
 
@@ -937,24 +956,18 @@ public sealed partial class PaintContext
     }
 
     /// <summary>
-    /// Starts a layer confined to a rounded rectangle, optionally over a blur of what is already behind it.
+    /// Starts a layer confined to a rounded rectangle and composites it at <paramref name="opacity"/>.
     /// </summary>
     /// <param name="bounds">The rectangle the result is confined to, relative to the painting node.</param>
     /// <param name="cornerRadii">Its corner radii; the edge is anti-aliased.</param>
-    /// <param name="opacity">The opacity of the whole group, backdrop included, from 0 to 1.</param>
-    /// <param name="backdropBlur">
-    /// The standard deviation, in logical pixels, of a Gaussian blur of what is already drawn behind the
-    /// rectangle, shown under the layer's content as CSS <c>backdrop-filter: blur()</c> does; zero for none.
-    /// It blurs what was painted before it in the same layer only: a layer around it is not yet composited.
-    /// </param>
-    public void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1, float backdropBlur = 0)
+    /// <param name="opacity">The opacity of the whole group, from 0 to 1.</param>
+    public void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1)
     {
         Rect snapped = SnapRect(bounds);
         _scene.PushLayer(new LayerOptions
         {
             Clip = _clip.Index,
             Opacity = opacity,
-            BackdropSigma = MathF.Max(0, backdropBlur) * Scale * _k,
             HasShape = true,
             Shape = new ClipRect { Bounds = snapped, CornerRadii = cornerRadii.Scale(Scale * _k).Clamp(snapped.Width, snapped.Height) },
         });
@@ -962,9 +975,43 @@ public sealed partial class PaintContext
         StateChanged();
     }
 
+    /// <summary>Starts a layer with a single 2D effect pass confined to a rounded rectangle.</summary>
+    /// <param name="bounds">The rectangle the result is confined to, relative to the painting node.</param>
+    /// <param name="cornerRadii">Its corner radii; the edge is anti-aliased.</param>
+    /// <param name="pass">The effect pass to execute.</param>
+    /// <param name="parameters">The packed <see cref="Vector4"/> parameters referenced by shader passes.</param>
+    /// <param name="opacity">The opacity of the final composited output, from 0 to 1.</param>
+    public void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass,
+        ReadOnlySpan<Vector4> parameters = default, float opacity = 1) =>
+        PushLayer(bounds, cornerRadii, MemoryMarshal.CreateReadOnlySpan(ref pass, 1), parameters, opacity);
+
+    /// <summary>Starts a layer with a multi-pass 2D effect chain confined to a rounded rectangle.</summary>
+    /// <param name="bounds">The rectangle the result is confined to, relative to the painting node.</param>
+    /// <param name="cornerRadii">Its corner radii; the edge is anti-aliased.</param>
+    /// <param name="passes">The ordered sequence of passes (1 to <see cref="EffectPass.MaxPasses"/>).</param>
+    /// <param name="parameters">The packed <see cref="Vector4"/> parameters referenced by shader passes.</param>
+    /// <param name="opacity">The opacity of the final composited output, from 0 to 1.</param>
+    public void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes,
+        ReadOnlySpan<Vector4> parameters = default, float opacity = 1)
+    {
+        float scale = Scale * _k;
+        uint effect = _scene.AddLayerEffect(passes, parameters, scale);
+        Rect snapped = SnapRect(bounds);
+        _scene.PushLayer(new LayerOptions
+        {
+            Clip = _clip.Index,
+            Opacity = opacity,
+            Effect = effect,
+            HasShape = true,
+            Shape = new ClipRect { Bounds = snapped, CornerRadii = cornerRadii.Scale(scale).Clamp(snapped.Width, snapped.Height) },
+        });
+        _layerDepth++;
+        StateChanged();
+    }
+
     /// <summary>
     /// Ends the innermost open layer, started by <see cref="PushLayer(float)"/> or
-    /// <see cref="PushLayer(Rect, CornerRadii, float, float)"/>, and composites it.
+    /// <see cref="PushLayer(Rect, CornerRadii, float)"/>, and composites it.
     /// </summary>
     /// <exception cref="InvalidOperationException">No layer is open.</exception>
     public void PopLayer()
@@ -1565,7 +1612,7 @@ public sealed partial class PaintContext
                     if (moved)
                         options.Shape.Bounds = options.Shape.Bounds.Offset(dx, dy);
                     options.Clip = _clip.Index;
-                    scene.PushReplayedLayer(options);
+                    scene.PushReplayedLayer(options, source);
                     _layerDepth++;
                     StateChanged();
                     depth++;
@@ -1722,20 +1769,22 @@ internal struct PaintEntry
 
     public Color Foreground;
 
-    // Bit 0: subpixel; bit 1: a foreground is inherited; bits 2 to 15: the layers open; from bit 16: the disabled ancestors.
+    // Bit 0: subpixel; bit 1: a foreground is inherited; bit 2: reduced transparency; bits 3 to 15: the layers open; from bit 16: the disabled ancestors.
     private int _flags;
 
     public readonly bool Subpixel => (_flags & 1) != 0;
 
     public readonly bool HasForeground => (_flags & 2) != 0;
 
-    public readonly int LayerDepth => (_flags >> 2) & 0x3FFF;
+    public readonly bool ReducesTransparency => (_flags & 4) != 0;
+
+    public readonly int LayerDepth => (_flags >> 3) & 0x1FFF;
 
     public readonly int DisabledDepth => _flags >>> 16;
 
     /// <summary>Sets the flags; depths beyond what they hold are kept at their largest (still not zero).</summary>
-    public void SetFlags(bool subpixel, bool hasForeground, int layerDepth, int disabledDepth) =>
-        _flags = (subpixel ? 1 : 0) | (hasForeground ? 2 : 0) | (Math.Min(layerDepth, 0x3FFF) << 2) | (Math.Min(disabledDepth, 0x7FFF) << 16);
+    public void SetFlags(bool subpixel, bool hasForeground, bool reducesTransparency, int layerDepth, int disabledDepth) =>
+        _flags = (subpixel ? 1 : 0) | (hasForeground ? 2 : 0) | (reducesTransparency ? 4 : 0) | (Math.Min(layerDepth, 0x1FFF) << 3) | (Math.Min(disabledDepth, 0x7FFF) << 16);
 
     /// <summary>
     /// A fingerprint of the entry and of the theme's number: each pair of fields as 64 bits times an odd number of its own,

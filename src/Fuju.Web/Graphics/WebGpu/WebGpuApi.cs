@@ -52,6 +52,8 @@ internal enum WGPURequestAdapterStatus : uint { Success = 1, CallbackCancelled =
 internal enum WGPURequestDeviceStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
 internal enum WGPUMapAsyncStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3, Aborted = 4 }
 internal enum WGPUErrorType : uint { NoError = 1, Validation = 2, OutOfMemory = 3, Internal = 4, Unknown = 5 }
+internal enum WGPUErrorFilter : uint { Validation = 1, OutOfMemory = 2, Internal = 3 }
+internal enum WGPUPopErrorScopeStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
 internal enum WGPUDeviceLostReason : uint { Unknown = 1, Destroyed = 2, CallbackCancelled = 3, FailedCreation = 4 }
 internal enum WGPUFeatureLevel : uint { Undefined = 0, Compatibility = 1, Core = 2 }
 internal enum WGPUPowerPreference : uint { Undefined = 0, LowPower = 1, HighPerformance = 2 }
@@ -194,6 +196,15 @@ internal unsafe struct WGPUUncapturedErrorCallbackInfo
     // Unlike the other callback-info structs, this one has no mode.
     public WGPUChainedStruct* NextInChain;
     public delegate* unmanaged[Cdecl]<WGPUDevice*, WGPUErrorType, WGPUCallbackStringView, void*, void*, void> Callback;
+    public void* Userdata1;
+    public void* Userdata2;
+}
+
+internal unsafe struct WGPUPopErrorScopeCallbackInfo
+{
+    public WGPUChainedStruct* NextInChain;
+    public WGPUCallbackMode Mode;
+    public delegate* unmanaged[Cdecl]<WGPUPopErrorScopeStatus, WGPUErrorType, WGPUCallbackStringView, void*, void*, void> Callback;
     public void* Userdata1;
     public void* Userdata2;
 }
@@ -607,6 +618,8 @@ internal static unsafe partial class WebGpuApi
     [DllImport(Lib)] public static extern WGPUFuture wgpuAdapterRequestDevice(WGPUAdapter adapter, WGPUDeviceDescriptor* descriptor, WGPURequestDeviceCallbackInfo callbackInfo);
     [DllImport(Lib)] public static extern WGPUQueue wgpuDeviceGetQueue(WGPUDevice device);
     [DllImport(Lib)] public static extern void wgpuDeviceDestroy(WGPUDevice device);
+    [DllImport(Lib)] public static extern void wgpuDevicePushErrorScope(WGPUDevice device, WGPUErrorFilter filter);
+    [DllImport(Lib)] public static extern WGPUFuture wgpuDevicePopErrorScope(WGPUDevice device, WGPUPopErrorScopeCallbackInfo callbackInfo);
 
     [DllImport(Lib)] public static extern WGPUStatus wgpuSurfaceGetCapabilities(WGPUSurface surface, WGPUAdapter adapter, WGPUSurfaceCapabilities* capabilities);
     [DllImport(Lib)] public static extern void wgpuSurfaceCapabilitiesFreeMembers(WGPUSurfaceCapabilities surfaceCapabilities);

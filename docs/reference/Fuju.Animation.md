@@ -45,6 +45,7 @@ A value driven by animations: the explicit counterpart of implicit transitions, 
 - `AnimationClock Clock { get; }`: The clock that advances this value, if any.
 - `T Target { get; }`: Where the value is heading: the last target, or the value itself when nothing runs.
 - `T Value { get; }`: The current value. Reading it is tracked. To jump to a value, use `Animated`.
+- `Vector4 Velocity { get; }`: The current velocity in units per second, matching the vector layout of `Animation.AnimationConverter`.
 - `bool IsRunning { get; }`: Whether an animation is running.
 
 **Methods**
@@ -226,6 +227,7 @@ One running animation of up to four floats: what `Animation.Animated` and a node
 **Properties**
 
 - `Vector4 Target { get; }`: Where the running animation ends; the last target when nothing runs.
+- `Vector4 Velocity { get; }`: The current velocity in units per second; zero when idle or outside a spring.
 - `bool IsActive { get; }`: Whether an animation is running.
 
 **Methods**

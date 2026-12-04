@@ -876,17 +876,12 @@ public abstract partial class Node : Observable
     /// <summary>Paints the content and the children of a node without styling data, translated to the node.</summary>
     private void PaintPlain(PaintContext context, NodeExtras? extras)
     {
-        bool layered = PushLayer(context, 1, default);
         bool clipped = false;
         if (extras is { ClipsContent: true })
         {
             clipped = context.PushClip(new Rect(0, 0, _size.Width, _size.Height), default);
             if (!clipped)
-            {
-                if (layered)
-                    context.PopLayer();
                 return;
-            }
         }
 
         PaintContent(context);
@@ -894,8 +889,6 @@ public abstract partial class Node : Observable
             PaintChildren(context);
         if (clipped)
             context.PopClip();
-        if (layered)
-            context.PopLayer();
     }
 
     /// <summary>
@@ -971,14 +964,11 @@ public abstract partial class Node : Observable
     /// <summary>Paints the decoration, layer, content, children and ring of a styled or disabled node.</summary>
     /// <remarks>
     /// An opacity below one composites the whole node (shadow, decoration, content, children and ring) through one
-    /// unbounded layer. With a backdrop blur the layer is confined to the node's rounded bounds, so the shadow is
-    /// drawn before it and the ring after it, each with its alpha multiplied by the opacity.
+    /// unbounded layer.
     /// </remarks>
     private void PaintStyled(PaintContext context, NodeExtras? extras, NodeStyle? style)
     {
-        bool layered;
-        bool outside = false;
-        float opacity = 1;
+        bool layered = false;
         CornerRadii radii = default;
         Rect frame = default;
         Edges deferredBorderWidths = default;
@@ -988,18 +978,11 @@ public abstract partial class Node : Observable
             ref readonly ResolvedStyle r = ref style.Current;
             if (r.Opacity <= 0)
                 return; // Fully transparent: nothing to draw, not even a layer.
-            opacity = r.Opacity;
             radii = r.RadiiFor(IsRightToLeft);
-            outside = BackdropBlurRadius > 0;
             frame = FrameBounds;
+            layered = PushLayer(context, r.Opacity);
             context.Translate(frame.X, frame.Y);
-            if (outside)
-                StylePainter.PaintShadows(context, frame.Size, in r, opacity, radii);
-            context.Translate(-frame.X, -frame.Y);
-            layered = PushLayer(context, opacity, radii);
-            context.Translate(frame.X, frame.Y);
-            if (!outside)
-                StylePainter.PaintShadows(context, frame.Size, in r, 1, radii);
+            StylePainter.PaintShadows(context, frame.Size, in r, 1, radii);
             deferBorder = extras is { ClipsContent: true } &&
                           frame == new Rect(0, 0, _size.Width, _size.Height) &&
                           StylePainter.HasVisibleBorder(in r, IsRightToLeft, out deferredBorderWidths);
@@ -1022,10 +1005,6 @@ public abstract partial class Node : Observable
                 StylePainter.PaintDecoration(context, frame.Size, in r, IsRightToLeft, radii);
             }
             context.Translate(-frame.X, -frame.Y);
-        }
-        else
-        {
-            layered = PushLayer(context, 1, default);
         }
 
         bool clipped = false;
@@ -1055,23 +1034,16 @@ public abstract partial class Node : Observable
             StylePainter.PaintBorder(context, frame.Size, in style!.Current, deferredBorderWidths, radii);
             context.Translate(-frame.X, -frame.Y);
         }
-        bool ring = style is not null && style.Current.HasRing;
-        Rect ringFrame = ring ? FrameBounds : default;
-        if (ring && !outside)
+        if (style is not null && style.Current.HasRing)
         {
+            Rect ringFrame = FrameBounds;
             context.Translate(ringFrame.X, ringFrame.Y);
-            StylePainter.PaintRing(context, ringFrame.Size, radii, in style!.Current.Ring, 1);
+            StylePainter.PaintRing(context, ringFrame.Size, radii, in style.Current.Ring, 1);
             context.Translate(-ringFrame.X, -ringFrame.Y);
         }
 
         if (layered)
             context.PopLayer();
-        if (ring && outside)
-        {
-            context.Translate(ringFrame.X, ringFrame.Y);
-            StylePainter.PaintRing(context, ringFrame.Size, radii, in style!.Current.Ring, opacity);
-            context.Translate(-ringFrame.X, -ringFrame.Y);
-        }
     }
 
     /// <summary>

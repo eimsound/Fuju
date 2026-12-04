@@ -5,7 +5,7 @@ using static Gallery.Examples;
 namespace Gallery.Pages;
 
 [GalleryPage("backdrops", "Backdrops and materials", PageGroup.Windows, Icon = nameof(FluentIcons.Blur20Regular),
-    Description = "What shows behind a window or a popup: the solid colour, nothing, or one of each system's materials, stated per system in that system's own words (Backdrop). Mica and acrylic on Windows, vibrancy and Liquid Glass on macOS, the compositor's blur on Linux; and the in-app blur of a node.",
+    Description = "What shows behind a window or a popup: the solid colour, nothing, or one of each system's materials, stated per system in that system's own words (Backdrop). Mica and acrylic on Windows, vibrancy and Liquid Glass on macOS, the compositor's blur on Linux.",
     Keywords = "backdrop material mica mica alt acrylic vibrancy liquid glass blur transparent translucent visual effect")]
 public sealed partial class BackdropsPage : Component
 {
@@ -20,8 +20,7 @@ public sealed partial class BackdropsPage : Component
             Example<WindowBackdrops>("backdrops-window", "Window backdrops",
                 "Each button opens a small window with one material behind its content; move it over something colourful. Check each in light, dark and high contrast (where the material gives way to the solid colour)."),
             Example<PopupBackdrops>("backdrops-popup", "Popup materials",
-                "Popups with a material behind their content, as the system's own menus and flyouts have; the framework's flyouts, menus and tooltips use FlyoutStyles.FlyoutBackdrop, MenuBackdrop and ToolTipStyles.Backdrop. Look at the edge highlight next to Fluent's 1 px border."),
-            Example<NodeBlur>("backdrops-node", "A blur inside the window", "BackdropBlur blurs what the window drew behind a node: the same on every system, drawn by Fuju's renderer."))
+                "Popups with a material behind their content, as the system's own menus and flyouts have; the framework's flyouts, menus and tooltips use FlyoutStyles.FlyoutBackdrop, MenuBackdrop and ToolTipStyles.Backdrop. Look at the edge highlight next to Fluent's 1 px border."))
         .Gap(24)
         .AlignItems(Align.Stretch);
 
@@ -132,26 +131,5 @@ public sealed partial class BackdropsPage : Component
                             }));
                 }))
             .Gap(8, 8);
-    }
-
-    [Example]
-    public sealed partial class NodeBlur : Component
-    {
-        [State] public partial float Radius { get; set; } = 12;
-
-        protected override Node Build() => Column(
-                Stack(
-                    Wrap(For(() => Enumerable.Range(0, 24), i => i, i =>
-                        Stack().Width(40).Height(40).CornerRadius(20).Background(Color.Hex((uint)(0x0078D4 + i * 0x0A1F07) & 0xFFFFFF)))).Gap(8, 8),
-                    Stack(Text("Blurred behind").TextStyle(FluentTextStyles.Subtitle))
-                        .AlignItems(Align.Center)
-                        .Width(220).Height(80)
-                        .AlignSelf(Align.Center)
-                        .CornerRadius(FluentMetrics.OverlayCornerRadius)
-                        .Background(FluentColors.LayerOnAcrylicFillColorDefault)
-                        .BackdropBlur(() => Radius))
-                    .Width(400).Height(140).Clip(),
-                Fuju.UI.Row(Text(() => $"Radius {Radius:0}"), Slider(() => Radius, v => Radius = (float)v, 0, 40).Width(200)).Gap(12).AlignItems(Align.Center))
-            .Gap(12);
     }
 }

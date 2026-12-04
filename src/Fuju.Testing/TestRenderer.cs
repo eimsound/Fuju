@@ -53,6 +53,9 @@ public sealed class TestRenderer : IRenderer
     public bool SupportsMipmaps => _capture?.SupportsMipmaps ?? false;
 
     /// <inheritdoc/>
+    public bool SupportsEffect(EffectShader shader) => _capture?.SupportsEffect(shader) ?? false;
+
+    /// <inheritdoc/>
     public NativeGraphicsDevice NativeDevice =>
         _capture is not null ? _capture.NativeDevice : new NativeGraphicsDevice(NativeGraphicsApi.Software, 1, 0);
 

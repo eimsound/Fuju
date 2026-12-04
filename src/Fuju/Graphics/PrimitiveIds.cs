@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -74,9 +75,37 @@ internal static class PrimitiveIds
         return Fold(h ^ Secret1, (ulong)points.Length ^ Secret2);
     }
 
-    /// <summary>A layer composite's id (composites are few: the tracker computes it each frame).</summary>
-    internal static ulong Of(in LayerComposite composite) =>
-        OfWords(6, MemoryMarshal.Cast<LayerComposite, ulong>(new ReadOnlySpan<LayerComposite>(in composite)), 0xFFFF_FFFF_0000_0000UL);
+    /// <summary>A layer composite's id, including its effect chain and parameters (composites are few: the tracker computes it each frame).</summary>
+    internal static ulong Of(in LayerComposite composite, Scene scene)
+    {
+        LayerComposite normalized = composite;
+        normalized.Effect = 0;
+        ulong h = OfWords(6, MemoryMarshal.Cast<LayerComposite, ulong>(new ReadOnlySpan<LayerComposite>(in normalized)), 0xFFFF_FFFF_0000_0000UL);
+        if (composite.Effect == 0)
+            return h;
+
+        ReadOnlySpan<LayerEffectData> effects = scene.LayerEffects;
+        if (composite.Effect > (uint)effects.Length)
+            return h;
+        ref readonly LayerEffectData data = ref effects[(int)composite.Effect - 1];
+        h = Fold(h ^ ((ulong)(uint)data.PassCount | ((ulong)data.Flags << 32)) ^ Secret0,
+            ((ulong)BitConverter.SingleToUInt32Bits(data.BackdropReach) | ((ulong)BitConverter.SingleToUInt32Bits(data.LogicalScale) << 32)) ^ Secret1);
+        ReadOnlySpan<SceneEffectPass> passes = scene.EffectPasses.Slice(data.PassStart, data.PassCount);
+        ReadOnlySpan<Vector4> allParams = scene.EffectParameters;
+        for (int i = 0; i < passes.Length; i++)
+        {
+            ref readonly SceneEffectPass p = ref passes[i];
+            ulong packedMeta = (ulong)p.Kind | ((ulong)p.ScaleDivisor << 8) | ((ulong)p.Input0.Code << 16) | ((ulong)p.Input1.Code << 24) |
+                ((ulong)(uint)p.ParamCount << 32);
+            ulong packedFloats = (ulong)BitConverter.SingleToUInt32Bits(p.Value) | ((ulong)BitConverter.SingleToUInt32Bits(p.OutputMargin) << 32);
+            h = Fold(h ^ packedMeta ^ ((ulong)(uint)i << 48) ^ Secret2, packedFloats ^ Secret3);
+            h = Fold(h ^ (p.Shader?.Id ?? 0UL), (ulong)(uint)i ^ Secret0);
+            if (p.ParamCount > 0)
+                h = OfAll(h, MemoryMarshal.Cast<Vector4, ulong>(allParams.Slice(p.ParamStart, p.ParamCount)));
+        }
+
+        return Fold(h ^ Secret1, (ulong)passes.Length ^ Secret2);
+    }
 
     /// <summary>The id of a primitive whose alpha a dissolved layer multiplied by <paramref name="factor"/>.</summary>
     internal static ulong Faded(ulong id, float factor) => Fold(id ^ Secret2, BitConverter.SingleToUInt32Bits(factor) ^ Secret3);
@@ -85,8 +114,11 @@ internal static class PrimitiveIds
     internal static ulong OfAll(ulong seed, ReadOnlySpan<ulong> words)
     {
         ulong h = seed;
-        for (int i = 0; i + 1 < words.Length; i += 2)
-            h ^= Fold(words[i] ^ Secret(i), words[i + 1] ^ (Secret(i) + (ulong)i));
+        int i = 0;
+        for (; i + 1 < words.Length; i += 2)
+            h = Fold(h ^ words[i] ^ Secret(i), words[i + 1] ^ (Secret(i) + (ulong)i));
+        if (i < words.Length)
+            h = Fold(h ^ words[i] ^ Secret0, Secret3 + (ulong)i);
         return Fold(h ^ Secret1, (ulong)words.Length ^ Secret2);
     }
 

@@ -31,6 +31,9 @@ internal sealed class TrackingRenderer(IRenderer inner, DamageTracker damage, bo
     public NativeGraphicsDevice NativeDevice => Inner.NativeDevice;
 
     /// <inheritdoc/>
+    public bool SupportsEffect(EffectShader shader) => Inner.SupportsEffect(shader);
+
+    /// <inheritdoc/>
     public void Resize(PixelSize size) => Inner.Resize(size);
 
     /// <inheritdoc/>

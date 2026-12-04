@@ -14,6 +14,7 @@ internal sealed class PaintEnvironment
     private Color _foreground;
     private bool _hasForeground;
     private int _disabledDepth;
+    private bool _reducesTransparency;
 
     /// <summary>
     /// A number that changes whenever anything here changes, and comes back with what <see cref="Restore"/> brings back: what
@@ -61,7 +62,19 @@ internal sealed class PaintEnvironment
         }
     }
 
-    public Saved Save() => new(_theme, _foreground, _hasForeground, _disabledDepth, Version);
+    public bool ReducesTransparency
+    {
+        get => _reducesTransparency;
+        set
+        {
+            if (_reducesTransparency == value)
+                return;
+            _reducesTransparency = value;
+            Changed();
+        }
+    }
+
+    public Saved Save() => new(_theme, _foreground, _hasForeground, _disabledDepth, _reducesTransparency, Version);
 
     public void Restore(in Saved saved)
     {
@@ -69,30 +82,33 @@ internal sealed class PaintEnvironment
         _foreground = saved.Foreground;
         _hasForeground = saved.HasForeground;
         _disabledDepth = saved.DisabledDepth;
+        _reducesTransparency = saved.ReducesTransparency;
         if (saved.Version >= 0)
             Version = saved.Version;
         else
             Changed();
     }
 
-    public void Reset(Theme theme)
+    public void Reset(Theme theme, bool reducesTransparency = false)
     {
         _theme = theme;
         _foreground = default;
         _hasForeground = false;
         _disabledDepth = 0;
+        _reducesTransparency = reducesTransparency;
         Changed();
     }
 
     private void Changed() => Version = ++_versions; // One window's, on its UI thread; fresh numbers never come back.
 
     /// <summary>What <see cref="Save"/> returns; one made otherwise (<paramref name="version"/> -1) restores as a change.</summary>
-    internal readonly struct Saved(Theme theme, Color foreground, bool hasForeground, int disabledDepth, int version = -1)
+    internal readonly struct Saved(Theme theme, Color foreground, bool hasForeground, int disabledDepth, bool reducesTransparency = false, int version = -1)
     {
         public readonly Theme Theme = theme;
         public readonly Color Foreground = foreground;
         public readonly bool HasForeground = hasForeground;
         public readonly int DisabledDepth = disabledDepth;
+        public readonly bool ReducesTransparency = reducesTransparency;
         public readonly int Version = version;
     }
 }

@@ -110,7 +110,7 @@ public struct Track
     /// <summary>The current value; set it to jump there while nothing runs.</summary>
     public Vector4 Value;
 
-    internal Vector4 Velocity;
+    internal Vector4 _velocity;
     internal Vector4 StartVelocity;
     internal TrackKind Kind;
     internal Motion Motion;
@@ -126,6 +126,9 @@ public struct Track
     /// <summary>Where the running animation ends; the last target when nothing runs.</summary>
     public readonly Vector4 Target => To;
 
+    /// <summary>The current velocity in units per second; zero when idle or outside a spring.</summary>
+    public readonly Vector4 Velocity => _velocity;
+
     /// <summary>Starts a tween from <paramref name="from"/> (usually <see cref="Value"/>) to <paramref name="to"/>, at the next <see cref="Advance"/>.</summary>
     public void StartTween(Vector4 from, Vector4 to, Motion motion)
     {
@@ -137,11 +140,11 @@ public struct Track
     /// <summary>Starts a spring from <paramref name="from"/> to <paramref name="to"/>, keeping the velocity of a spring still running.</summary>
     public void StartSpring(Vector4 from, Vector4 to, Spring spring)
     {
-        Vector4 velocity = Active ? Velocity : Vector4.Zero;
+        Vector4 velocity = Active ? _velocity : Vector4.Zero;
         Begin(from, to);
         Kind = TrackKind.Spring;
         Spring = spring;
-        StartVelocity = Velocity = velocity;
+        StartVelocity = _velocity = velocity;
     }
 
     /// <summary>
@@ -174,7 +177,7 @@ public struct Track
     public void Stop()
     {
         Active = false;
-        Velocity = Vector4.Zero;
+        _velocity = Vector4.Zero;
         Keyframes = null;
     }
 
@@ -238,7 +241,7 @@ public struct Track
         From = from;
         To = to;
         Value = from;
-        Velocity = Vector4.Zero;
+        _velocity = Vector4.Zero;
         Keyframes = null;
         Repeats = false;
         Active = true;
@@ -254,10 +257,10 @@ public struct Track
         spring.Evaluate(x0.Z, StartVelocity.Z, t, out float z, out float vz);
         spring.Evaluate(x0.W, StartVelocity.W, t, out float w, out float vw);
         var displacement = new Vector4(x, y, z, w);
-        Velocity = new Vector4(vx, vy, vz, vw);
+        _velocity = new Vector4(vx, vy, vz, vw);
         Value = To + displacement;
         float threshold = spring.Threshold;
-        Vector4 absD = Vector4.Abs(displacement), absV = Vector4.Abs(Velocity);
+        Vector4 absD = Vector4.Abs(displacement), absV = Vector4.Abs(_velocity);
         return MathF.Max(MathF.Max(absD.X, absD.Y), MathF.Max(absD.Z, absD.W)) < threshold &&
                MathF.Max(MathF.Max(absV.X, absV.Y), MathF.Max(absV.Z, absV.W)) < threshold * 10;
     }

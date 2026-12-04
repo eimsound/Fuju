@@ -10,13 +10,17 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`CanvasContext`](#canvascontext) | What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and images in the node's content box, and the theme in effect at the node to resolve tokens with. Valid only during the callback. |
 | [`ClipRect`](#cliprect) | An entry of a scene's clip table. Primitives are confined to the intersection of their own bounds and the clip they reference, and drawn through the entry's `ClipRect.Transform`. |
 | [`DrawTransform`](#drawtransform) | A uniform scale followed by an offset, from the device pixels a primitive was painted in to the pixels of the target it is drawn into: `target = Scale · p + (OffsetX, OffsetY)`. The transform of a subtree whose scale or translation animates, so that what it painted is drawn moved and scaled without being painted again. |
+| [`EffectPass`](#effectpass) | One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`. |
+| [`EffectShader`](#effectshader) | A custom fragment shader attached to an `Graphics.EffectPass`, holding source code for each GPU backend against a versioned host shader contract. An instance is typically stored in a `static readonly` field by a library. |
+| [`EffectSource`](#effectsource) | Identifies a texture input slot of an `Graphics.EffectPass`. |
 | [`ExternalTexture`](#externaltexture) | A zero-copy GPU texture imported into an `Fuju.AppWindow`'s renderer from an external native surface. |
 | [`ExternalTextureDescriptor`](#externaltexturedescriptor) | Describes a native GPU surface to import zero-copy into a window's renderer. |
 | [`ExternalTextureKind`](#externaltexturekind) | Identifies the native handle kind carried by an `Graphics.ExternalTextureDescriptor`. |
 | [`ExternalTexturePixelFormat`](#externaltexturepixelformat) | Pixel layout of an imported external GPU texture. |
 | [`FrameDamage`](#framedamage) | What a frame changes on a window's surface, which the window works out and hands to `IRenderer.Render`: nothing, everything, or some rectangles; and what changed since any of the last few frames, for a renderer that draws into one of several buffers in turn. |
 | [`IRenderer`](#irenderer) | Draws scenes to one surface. Each platform supplies its own implementation on its native graphics API. |
-| [`LayerComposite`](#layercomposite) | Draws an offscreen layer's content back into the layer it was painted in: with one opacity for the whole group, optionally confined to a rounded shape, and optionally over a blurred copy of what is already behind it (backdrop blur). All coordinates are in device pixels. Created by `Scene.PopLayer`. |
+| [`LayerComposite`](#layercomposite) | Draws an offscreen layer's content back into the layer it was painted in: with one opacity for the whole group, optionally confined to a rounded shape, and optionally running a backdrop/effect chain over what is already behind it or its own content. All coordinates are in device pixels. Created by `Scene.PopLayer`. |
+| [`LayerEffectData`](#layereffectdata) | Describes one layer's effect chain inside a `Graphics.Scene`, with device-pixel metrics. |
 | [`LayerInfo`](#layerinfo) | A layer of a scene: content drawn into its own target and composited back by a `Graphics.LayerComposite`. |
 | [`LayerOptions`](#layeroptions) | How a layer is composited back; the argument of `Scene.PushLayer`. Device pixels. |
 | [`MonoSprite`](#monosprite) | A rectangle textured with a single-channel coverage mask and tinted with one colour. All coordinates are in device pixels. |
@@ -41,6 +45,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`PrimitiveKind`](#primitivekind) | The kinds of primitive a scene can hold. |
 | [`Quad`](#quad) | A filled rectangle. All coordinates are in device pixels with the origin at the top-left of the surface. |
 | [`Scene`](#scene) | One frame's worth of primitives, in the form a renderer consumes. |
+| [`SceneEffectPass`](#sceneeffectpass) | A resolved pass of a layer effect chain in `Scene.EffectPasses`, in device pixels. |
 | [`ShadowPrimitive`](#shadowprimitive) | The shadow of a rounded box: a rounded rectangle blurred with a Gaussian, drawn outside the box (a drop shadow) or inside it (an inset shadow). All coordinates are in device pixels. |
 | [`StrokeCap`](#strokecap) | The shape of the ends of an open stroke (SVG `stroke-linecap`). |
 | [`StrokeJoin`](#strokejoin) | The shape of a stroke where two of its lines or curves meet at an angle (SVG `stroke-linejoin`). |
@@ -137,6 +142,7 @@ What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and
 - `Theme Theme { get; }`: The theme in effect at the node: the window's theme with every `.Theme(...)` above the node applied.
 - `bool IsDisabled { get; }`: Whether the node or an ancestor is disabled, for a drawing that dims itself as controls do.
 - `bool IsRightToLeft { get; }`: Whether the node lays out right to left; see `CanvasContext.FromStart`.
+- `bool ReducesTransparency { get; }`: Whether translucent surfaces in the window fall back to solid fills: follows `AppTheme.ReducesTransparency` and the system's setting.
 - `float Scale { get; }`: Device pixels per logical pixel where the canvas is drawn now (the window's scale, times any paint-time scale).
 
 **Methods**
@@ -145,6 +151,7 @@ What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and
 - `PathBuilder NewPath()`: An empty path builder of this canvas, for one shape drawn in this run of the callback: build it, then fill or stroke it here. The canvas keeps its builders between runs (a replayed frame draws from their rasterised shapes), so the callback allocates nothing once they exist; never keep one for later.
 - `Size DrawText(string text, Point origin, Color color, float fontSize, int weight)`: Draws one line of text with its top-left corner at `origin`, in the font the node inherits (its family; the size and weight given here when they are set). The text is shaped with the window's text system, in the node's direction, and kept while the callback keeps drawing it.
 - `Size MeasureText(string text, float fontSize, int weight)`: The size of the box a line of text would take, for aligning it at its end or centre before drawing it.
+- `bool Supports(EffectShader shader)`: Returns whether the active renderer supports executing `shader`.
 - `float FromStart(float distance)`: The physical x of a point `distance` logical pixels from the content box's start edge: the left edge in left-to-right layout, the right edge in right-to-left layout. A drawing that places its x coordinates with it mirrors with the layout.
 - `float Resolve(MetricToken token)`: A metric token's value in the theme in effect at the node, in logical pixels.
 - `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii, float opacity, bool nearest)`: Draws an external GPU texture scaled into a rectangle, optionally rounded and translucent.
@@ -159,8 +166,11 @@ What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and
 - `void FillRect(Rect bounds, Color color)`: Fills a rectangle with one colour.
 - `void FillRoundedRect(Rect bounds, CornerRadii cornerRadii, Color color)`: Fills a rectangle with rounded corners.
 - `void PopClip()`: Ends the innermost clip started by `CanvasContext.PushClip`.
-- `void PopLayer()`: Ends the innermost group started by `CanvasContext.PushLayer`.
+- `void PopLayer()`: Ends the innermost group started by `CanvasContext.PushLayer` or its overloads.
 - `void PushClip(Rect bounds, CornerRadii cornerRadii)`: Confines what is drawn until the matching `CanvasContext.PopClip` to a rectangle, rounded or not, inside the current clip. Clips the callback leaves open are closed after it.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass, ReadOnlySpan<Vector4> parameters, float opacity)`: Starts a shaped layer executing one 2D effect pass until the matching `CanvasContext.PopLayer`.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters, float opacity)`: Starts a shaped layer executing a 2D effect chain until the matching `CanvasContext.PopLayer`.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity)`: Starts a shaped layer confined to a rounded rectangle and composited at `opacity`.
 - `void PushLayer(float opacity)`: Starts a group drawn offscreen and composited at an opacity until the matching `CanvasContext.PopLayer`, so that its overlapping shapes do not show through one another. Layers the callback leaves open are closed after it.
 - `void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join, StrokeCap cap)`: Strokes a shape built in a builder from `CanvasContext.NewPath`, in logical pixels.
 - `void StrokePath(VectorPath path, Color color, float width, StrokeJoin join, StrokeCap cap, Point origin, float scale)`: Strokes a path whose point (0, 0) is at `origin`; the width is in the path's units.
@@ -212,6 +222,82 @@ A uniform scale followed by an offset, from the device pixels a primitive was pa
 
 - `static bool operator !=(DrawTransform left, DrawTransform right)`: Whether two transforms differ.
 - `static bool operator ==(DrawTransform left, DrawTransform right)`: Whether two transforms are equal.
+
+
+## EffectPass
+
+`readonly struct EffectPass : IEquatable<EffectPass>`
+
+One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`.
+
+**Fields**
+
+- `const int MaxParameters`: The maximum number of `Numerics.Vector4` parameters read by one custom shader pass (1 KB).
+- `const int MaxPasses`: The maximum number of caller-supplied passes in one layer effect chain.
+
+**Methods**
+
+- `bool Equals(EffectPass other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `static EffectPass Blur(float radius, EffectSource input)`: Creates a separable Gaussian blur pass of standard deviation `radius` (in logical pixels) over `input`. Zero radius copies the input without blurring.
+- `static EffectPass Composite(EffectSource content, EffectSource backdrop)`: Creates the built-in rounded-shape composite pass: `(content + backdrop * (1 - content.a)) * opacity * coverage`. Valid only as the final pass in a chain.
+- `static EffectPass Shader(EffectShader shader, int paramOffset, int paramCount, EffectSource input0, EffectSource input1, float sampleReach, int scaleDivisor)`: Creates a custom fragment shader pass using up to two texture inputs and a slice of `Numerics.Vector4` parameters.
+
+**Operators**
+
+- `static bool operator !=(EffectPass left, EffectPass right)`: Checks whether two effect passes differ.
+- `static bool operator ==(EffectPass left, EffectPass right)`: Checks whether two effect passes are equal.
+
+
+## EffectShader
+
+`sealed class EffectShader`
+
+A custom fragment shader attached to an `Graphics.EffectPass`, holding source code for each GPU backend against a versioned host shader contract. An instance is typically stored in a `static readonly` field by a library.
+
+**Fields**
+
+- `const int CurrentContract`: The current version of the host shader contract (`EffectInput`, `fuju_input0`, `fuju_input1`, `fuju_param`, `fuju_effect`).
+
+**Properties**
+
+- `ReadOnlySpan<byte> Hlsl { get; }`: The HLSL fragment source bytes.
+- `ReadOnlySpan<byte> Msl { get; }`: The Metal Shading Language fragment source bytes.
+- `ReadOnlySpan<byte> Wgsl { get; }`: The WGSL fragment source bytes.
+- `int Contract { get; }`: The host shader contract version this shader was authored against.
+- `ulong Id { get; }`: A process-unique identifier for caching compiled shader pipelines.
+
+
+## EffectSource
+
+`readonly struct EffectSource : IEquatable<EffectSource>`
+
+Identifies a texture input slot of an `Graphics.EffectPass`.
+
+**Properties**
+
+- `bool IsBackdrop { get; }`: Whether this source reads the enclosing layer's backdrop.
+- `bool IsContent { get; }`: Whether this source reads the layer's own content.
+- `bool IsNone { get; }`: Whether this source reads nothing.
+- `bool IsPrevious { get; }`: Whether this source refers to the immediately preceding pass.
+- `static EffectSource Backdrop { get; }`: The unblurred contents already drawn behind the layer in the enclosing layer.
+- `static EffectSource Content { get; }`: The layer's own child content drawn between `PushLayer` and `PopLayer`.
+- `static EffectSource None { get; }`: No input texture; sampling this slot yields transparent black.
+- `static EffectSource Previous { get; }`: The output of the immediately preceding pass in the same effect chain.
+
+**Methods**
+
+- `bool Equals(EffectSource other)`: (Inherited documentation.)
+- `bool TryGetPass(out int index)`: Returns whether this source refers to an indexed pass in the chain, and its index.
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `static EffectSource Pass(int index)`: The output of an earlier pass in the same effect chain by zero-based index.
+
+**Operators**
+
+- `static bool operator !=(EffectSource left, EffectSource right)`: Checks whether two effect sources differ.
+- `static bool operator ==(EffectSource left, EffectSource right)`: Checks whether two effect sources are equal.
 
 
 ## ExternalTexture
@@ -337,6 +423,7 @@ Draws scenes to one surface. Each platform supplies its own implementation on it
 - `TextureId CreateTexture(PixelSize size, TextureFormat format, bool mipmapped)`: Creates a texture with undefined contents and, if `mipmapped`, a full chain of mipmaps. `IRenderer.UpdateTexture` writes the full-size level; the renderer derives the smaller levels before the texture is next drawn. Sprites sample such textures trilinearly, which keeps images drawn much smaller than their size from aliasing.
 - `TextureId CreateVideoTexture(PixelSize size)`: Creates a video texture: drawn like any texture, written as 8-bit NV12 planes with `IRenderer.UpdateVideoTexture` and turned into RGB on the GPU before the next frame draws it.
 - `TextureId ImportExternalTexture(ref ExternalTextureDescriptor descriptor)`: Imports a native GPU surface into the renderer as a zero-copy drawable texture.
+- `bool SupportsEffect(EffectShader shader)`: Whether this renderer can compile and run `shader` inside a layer effect chain.
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: Whether this renderer can import external GPU surfaces of the specified `kind`.
 - `int UpdateVideoTexture(TextureId texture, nint hardwareBuffer, PixelRect visible, VideoColorimetry colorimetry)`: Draws an Android hardware buffer into a video texture on the GPU, converting it to RGB as it reads, without a copy through the CPU. The GPU work is submitted before this returns.
 - `void DestroyTexture(TextureId texture)`: Releases a texture.
@@ -353,25 +440,63 @@ Draws scenes to one surface. Each platform supplies its own implementation on it
 
 `struct LayerComposite`
 
-Draws an offscreen layer's content back into the layer it was painted in: with one opacity for the whole group, optionally confined to a rounded shape, and optionally over a blurred copy of what is already behind it (backdrop blur). All coordinates are in device pixels. Created by `Scene.PopLayer`.
+Draws an offscreen layer's content back into the layer it was painted in: with one opacity for the whole group, optionally confined to a rounded shape, and optionally running a backdrop/effect chain over what is already behind it or its own content. All coordinates are in device pixels. Created by `Scene.PopLayer`.
 
 **Fields**
 
 - `CornerRadii CornerRadii`: The corner radii of the shape; zero without one.
 - `Rect Bounds`: The region drawn: the shape if there is one, otherwise the content's bounds.
 - `Rect ContentBounds`: The bounds of the layer's content, on whole device pixels. A renderer may make the layer's texture smaller by intersecting this with the target it is composited into.
-- `const uint BackdropFlag`: Flag: the backdrop is blurred under the layer.
+- `const uint BackdropFlag`: Flag: the composite reads the enclosing layer's backdrop.
+- `const uint EffectFlag`: Flag: the composite executes an effect chain in `Scene.LayerEffects`.
 - `const uint ShapeFlag`: Flag: `LayerComposite.Bounds` and `LayerComposite.CornerRadii` are a shape the result is confined to.
-- `float BackdropSigma`: The standard deviation of the backdrop blur, in device pixels; zero without one.
+- `float BackdropReach`: Total device-pixel margin outside `LayerComposite.Bounds` read from the backdrop, when `LayerComposite.BackdropFlag` is set.
 - `float Opacity`: The opacity applied to the whole group, from 0 to 1.
 - `uint Clip`: Index into the scene's clip table. Zero means not clipped.
-- `uint Flags`: `LayerComposite.ShapeFlag` and `LayerComposite.BackdropFlag`.
+- `uint Effect`: One-based index into `Scene.LayerEffects` for the layer's effect chain, or zero for none.
+- `uint Flags`: `LayerComposite.ShapeFlag`, `LayerComposite.BackdropFlag` and `LayerComposite.EffectFlag`.
 - `uint Order`: The draw order. Assigned by the scene.
 - `uint Source`: The index in `Scene.Layers` of the layer whose content this draws.
 
 **Properties**
 
-- `Rect PaintBounds { get; }`: The rectangle the composite reads or writes: `LayerComposite.Bounds`, grown by the blur's reach when it blurs its backdrop.
+- `Rect PaintBounds { get; }`: The rectangle the composite reads or writes: `LayerComposite.Bounds`, grown by `LayerComposite.BackdropReach` when it reads its backdrop.
+
+
+## LayerEffectData
+
+`readonly struct LayerEffectData : IEquatable<LayerEffectData>`
+
+Describes one layer's effect chain inside a `Graphics.Scene`, with device-pixel metrics.
+
+**Fields**
+
+- `const byte HasCustomShaderFlag`: Flag: at least one pass in the chain executes a custom `Graphics.EffectShader`.
+- `const byte ReadsBackdropFlag`: Flag: at least one pass in the chain reads the enclosing layer's backdrop.
+- `const byte ReadsContentFlag`: Flag: at least one pass in the chain reads the layer's own content.
+
+**Properties**
+
+- `bool HasCustomShader { get; }`: Whether any pass uses a custom `Graphics.EffectShader`.
+- `bool ReadsBackdrop { get; }`: Whether any pass reads the enclosing layer's backdrop.
+- `bool ReadsContent { get; }`: Whether any pass reads the layer's own content.
+- `byte Flags { get; }`: Capability flags (`LayerEffectData.ReadsBackdropFlag`, `LayerEffectData.ReadsContentFlag`, `LayerEffectData.HasCustomShaderFlag`).
+- `float BackdropReach { get; }`: Total device-pixel margin beyond the layer's bounds read from the backdrop across the whole chain.
+- `float LogicalScale { get; }`: The logical-to-device scale used when this chain was recorded.
+- `int PassCount { get; }`: The number of passes in this chain.
+- `int PassStart { get; }`: The starting index in `Scene.EffectPasses`.
+
+**Methods**
+
+- `bool Equals(LayerEffectData other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+- `static bool TryGetBackdropBlurSigma(Scene scene, uint effectIndex, out float sigma)`: Returns the device-pixel blur standard deviation of the first pass chain step blurring the backdrop (including cascaded blurs), for backends or fallbacks that draw only built-in backdrop blur.
+
+**Operators**
+
+- `static bool operator !=(LayerEffectData left, LayerEffectData right)`: Checks whether two layer effect entries differ.
+- `static bool operator ==(LayerEffectData left, LayerEffectData right)`: Checks whether two layer effect entries are equal.
 
 
 ## LayerInfo
@@ -408,11 +533,11 @@ How a layer is composited back; the argument of `Scene.PushLayer`. Device pixels
 
 **Fields**
 
-- `ClipRect Shape`: The rounded rectangle the result is confined to, and the region whose backdrop is blurred.
+- `ClipRect Shape`: The rounded rectangle the result is confined to.
 - `bool HasShape`: Whether `LayerOptions.Shape` confines the result.
-- `float BackdropSigma`: The standard deviation of a blur of the backdrop; zero for none. Without a shape, the region blurred is the content's bounds.
 - `float Opacity`: The opacity applied to the whole group, from 0 to 1.
 - `uint Clip`: The clip the composite is drawn with: an index in the scene's clip table, zero for none.
+- `uint Effect`: One-based index into `Scene.LayerEffects`, or zero for a plain opacity/shape layer.
 
 
 ## MonoSprite
@@ -486,6 +611,7 @@ Turns a node tree into scene primitives. Nodes paint through it in logical pixel
 - `Point Origin { get; }`: The current translation: where the painting node's top-left corner is, in logical window coordinates.
 - `Theme Theme { get; }`: The theme in effect at the node being painted: the window's theme with every `.Theme(...)` above the node applied. A context that paints on its own (a drag image) has the application's light theme.
 - `bool IsDisabled { get; }`: Whether the node being painted is disabled, itself or through an ancestor.
+- `bool ReducesTransparency { get; }`: Whether translucent surfaces in the window being painted fall back to solid fills: follows `AppTheme.ReducesTransparency` and the system's setting.
 - `float Scale { get; }`: Device pixels per logical pixel.
 
 **Methods**
@@ -495,6 +621,7 @@ Turns a node tree into scene primitives. Nodes paint through it in logical pixel
 - `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, float shownTranslateX, float shownTranslateY, float shownScale)`: Applies a transform that is painted at one value and shown at another, for a translation or scale that animates: what follows is painted (laid out, snapped, rasterised) with `translateX`, `translateY` and `scale`, as `PaintContext.PushTransform` does, and drawn by the renderer moved and scaled to the shown values. The scene records it as a transform of the next node's range, so that what that range painted replays under any shown value without being painted again. The pivot is in the current node's logical coordinates. Undo with `PaintContext.PopTransform`, after the node's range ends.
 - `bool PushClip(Rect bounds, CornerRadii cornerRadii)`: Confines what follows to a rectangle, intersected with the current clip.
 - `bool PushSubpixel(bool subpixel)`: Enables or disables subpixel quad emission without integer snapping, returning the previous flag.
+- `bool Supports(EffectShader shader)`: Returns whether this context's renderer supports compiling and executing `shader`. When `false`, layers using the shader fall back to built-in passes or omit it.
 - `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii, float opacity, bool nearest)`: Draws an external zero-copy GPU texture scaled into a rectangle, optionally rounded and translucent.
 - `void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)`: Draws part of an external zero-copy GPU texture into a rectangle, tinted and optionally rounded.
 - `void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color)`: Draws positioned glyphs, as `PaintContext.DrawGlyphs` does a line's.
@@ -516,7 +643,9 @@ Turns a node tree into scene primitives. Nodes paint through it in logical pixel
 - `void PopLayer()`: Ends the innermost open layer, started by `PaintContext.PushLayer` or `PaintContext.PushLayer`, and composites it.
 - `void PopSubpixel(bool previous)`: Restores the subpixel emission flag returned by `PaintContext.PushSubpixel`.
 - `void PopTransform(ref PaintContext.TransformState saved)`: Restores the transform saved by `PaintContext.PushTransform`.
-- `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity, float backdropBlur)`: Starts a layer confined to a rounded rectangle, optionally over a blur of what is already behind it.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass, ReadOnlySpan<Vector4> parameters, float opacity)`: Starts a layer with a single 2D effect pass confined to a rounded rectangle.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters, float opacity)`: Starts a layer with a multi-pass 2D effect chain confined to a rounded rectangle.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity)`: Starts a layer confined to a rounded rectangle and composites it at `opacity`.
 - `void PushLayer(float opacity)`: Starts a layer: what is painted until `PaintContext.PopLayer` is drawn offscreen and composited back as one, at `opacity`. Overlapping content inside it does not show through itself, unlike content that is each made translucent on its own.
 - `void StrokePath(PathBuilder path, Point origin, float scale, Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit)`: Strokes the shape a builder holds now, as `PaintContext.StrokePath` strokes a path, without creating a `Fuju.VectorPath`; see `PaintContext.FillPath`.
 - `void StrokePath(VectorPath path, Point origin, float scale, Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit)`: Strokes a path with one colour, as SVG's `stroke` does.
@@ -863,6 +992,7 @@ One frame's worth of primitives, in the form a renderer consumes.
 - `ReadOnlySpan<ClipRect> Clips { get; }`: The clip table. Entry zero is the unbounded clip.
 - `ReadOnlySpan<GradientStop> PathStops { get; }`: The stops of the gradients of `Scene.PathPaints` (`PathPaint.StopStart`).
 - `ReadOnlySpan<LayerComposite> LayerComposites { get; }`: The layer composites, sorted by draw order once `Scene.Finish` has run.
+- `ReadOnlySpan<LayerEffectData> LayerEffects { get; }`: The layer effect chains referenced by `LayerComposite.Effect` (1-based indices).
 - `ReadOnlySpan<LayerInfo> Layers { get; }`: The layers, layer zero first. Valid once `Scene.Finish` has run; a scene without layers has exactly one, holding every batch.
 - `ReadOnlySpan<MonoSprite> MonoSprites { get; }`: The monochrome sprites, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<PathFill> PathFills { get; }`: The filled paths, sorted by draw order once `Scene.Finish` has run.
@@ -871,12 +1001,15 @@ One frame's worth of primitives, in the form a renderer consumes.
 - `ReadOnlySpan<Point> PathVertices { get; }`: The points of the triangles of `Scene.PathFills`, three to a triangle, each relative to the top-left corner of the bounds of the path that refers to it (`PathFill.VertexStart`).
 - `ReadOnlySpan<PolySprite> PolySprites { get; }`: The colour sprites, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<Quad> Quads { get; }`: The quads, sorted by draw order once `Scene.Finish` has run.
+- `ReadOnlySpan<SceneEffectPass> EffectPasses { get; }`: The passes of `Scene.LayerEffects`.
 - `ReadOnlySpan<ShadowPrimitive> Shadows { get; }`: The shadows, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<Underline> Underlines { get; }`: The underlines, sorted by draw order once `Scene.Finish` has run.
+- `ReadOnlySpan<Vector4> EffectParameters { get; }`: The shader parameter pool referenced by `Scene.EffectPasses`.
 
 **Methods**
 
 - `uint AddClip(ref ClipRect clip)`: Adds a clip to the clip table and returns its index.
+- `uint AddLayerEffect(ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters, float logicalScale)`: Appends a 2D effect chain to this scene, converting radii and sample reaches to device pixels and computing per-pass intermediate margins and total backdrop reach. Returns its one-based index for `LayerOptions.Effect`.
 - `void Add(MonoSprite sprite)`: Appends a monochrome sprite. Sprites that are entirely clipped away are dropped.
 - `void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles)`: Appends a path filled with one colour, its pieces and their triangles. Paths that are entirely clipped away are dropped.
 - `void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles, ReadOnlySpan<PathPaint> paints, ReadOnlySpan<GradientStop> stops)`: Appends a path, its pieces, their triangles and, for a colour path, their paints and the stops of their gradients. Paths that are entirely clipped away are dropped.
@@ -888,6 +1021,42 @@ One frame's worth of primitives, in the form a renderer consumes.
 - `void Finish()`: Sorts the primitives by draw order and builds `Scene.Batches` and `Scene.Layers`.
 - `void PopLayer()`: Ends the innermost layer and appends its `Graphics.LayerComposite` to the layer around it. A layer with no visible content and no backdrop blur, or with zero opacity, produces no composite.
 - `void PushLayer(ref LayerOptions options)`: Starts a layer: what is added until the matching `Scene.PopLayer` is drawn into an offscreen target and composited back as one primitive, with `options`.
+
+
+## SceneEffectPass
+
+`readonly struct SceneEffectPass : IEquatable<SceneEffectPass>`
+
+A resolved pass of a layer effect chain in `Scene.EffectPasses`, in device pixels.
+
+**Fields**
+
+- `const byte BlurKind`: Pass kind: separable Gaussian blur.
+- `const byte CompositeKind`: Pass kind: built-in rounded composite.
+- `const byte ShaderKind`: Pass kind: custom fragment shader.
+
+**Properties**
+
+- `EffectShader Shader { get; }`: The custom shader for `SceneEffectPass.ShaderKind`; `null` otherwise.
+- `EffectSource Input0 { get; }`: Resolved input 0 (`EffectSource.Previous` has been resolved to a concrete pass index).
+- `EffectSource Input1 { get; }`: Resolved input 1 (`EffectSource.Previous` has been resolved to a concrete pass index).
+- `byte Kind { get; }`: The pass kind (`SceneEffectPass.CompositeKind`, `SceneEffectPass.BlurKind` or `SceneEffectPass.ShaderKind`).
+- `byte ScaleDivisor { get; }`: Resolution divisor (`1`, `2`, `4` or `8`) for intermediate targets.
+- `float OutputMargin { get; }`: Device pixels outside the layer's bounds needed in this pass's output by downstream passes.
+- `float Value { get; }`: For `SceneEffectPass.BlurKind`, the Gaussian standard deviation in device pixels; for `SceneEffectPass.ShaderKind`, the sample reach in device pixels.
+- `int ParamCount { get; }`: The number of `Numerics.Vector4` parameters for this pass.
+- `int ParamStart { get; }`: The starting index in `Scene.EffectParameters`.
+
+**Methods**
+
+- `bool Equals(SceneEffectPass other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(SceneEffectPass left, SceneEffectPass right)`: Checks whether two scene effect passes differ.
+- `static bool operator ==(SceneEffectPass left, SceneEffectPass right)`: Checks whether two scene effect passes are equal.
 
 
 ## ShadowPrimitive

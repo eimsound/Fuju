@@ -593,6 +593,14 @@ public interface IWindowEvents
     }
 
     /// <summary>
+    /// <see cref="Graphics.IRenderer.SupportsEffect"/> may have changed after asynchronous shader compilation or
+    /// validation failed. The core repaints the window so nodes and fallbacks update cleanly.
+    /// </summary>
+    void OnEffectSupportChanged()
+    {
+    }
+
+    /// <summary>
     /// The window's safe-area or on-screen keyboard insets (<see cref="IPlatformWindow.SafeAreaInsets"/>,
     /// <see cref="IPlatformWindow.KeyboardInsets"/>) changed.
     /// </summary>

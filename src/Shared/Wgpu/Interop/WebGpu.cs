@@ -57,6 +57,8 @@ internal static unsafe partial class WebGpu
     [LibraryImport(Library)] public static partial WGPURenderPipeline wgpuDeviceCreateRenderPipeline(WGPUDevice device, WGPURenderPipelineDescriptor* descriptor);
     [LibraryImport(Library)] public static partial WGPUSampler wgpuDeviceCreateSampler(WGPUDevice device, WGPUSamplerDescriptor* descriptor);
     [LibraryImport(Library)] public static partial WGPUCommandEncoder wgpuDeviceCreateCommandEncoder(WGPUDevice device, void* descriptor);
+    [LibraryImport(Library)] public static partial void wgpuDevicePushErrorScope(WGPUDevice device, WGPUErrorFilter filter);
+    [LibraryImport(Library)] public static partial WGPUFuture wgpuDevicePopErrorScope(WGPUDevice device, WGPUPopErrorScopeCallbackInfo callbackInfo);
     [LibraryImport(Library)] public static partial void wgpuDeviceRelease(WGPUDevice device);
 
     // ---- Queue ----

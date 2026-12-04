@@ -49,7 +49,6 @@ namespace Fuju;
 public abstract partial class Node
 {
     private PaintRecord _paint;
-    private LayerEffect? _layerEffect;
 
     /// <summary>
     /// The opacity of the node and everything inside it, as one group: the subtree is drawn into an
@@ -72,28 +71,6 @@ public abstract partial class Node
             Styling.NodeStyle style = StyleData;
             style.Local.Opacity(value);
             style.Touch();
-        }
-    }
-
-    /// <summary>
-    /// The standard deviation, in logical pixels, of a Gaussian blur of what is drawn behind the node,
-    /// shown inside the node's bounds and corner radii, under its own background and content (an acrylic
-    /// surface). Zero, the default, blurs nothing.
-    /// </summary>
-    /// <remarks>
-    /// Only what is drawn before the node in the same layer is blurred: inside a node with a
-    /// <see cref="GroupOpacity"/> below one, that is the content of that node painted so far.
-    /// </remarks>
-    public float BackdropBlurRadius
-    {
-        get => _layerEffect?.BackdropBlur ?? 0;
-        set
-        {
-            value = MathF.Max(0, value);
-            if (value == BackdropBlurRadius)
-                return;
-            (_layerEffect ??= new LayerEffect()).BackdropBlur = value;
-            InvalidatePaint();
         }
     }
 
@@ -137,25 +114,13 @@ public abstract partial class Node
     /// <summary>Whether the node or something inside it is marked as needing paint.</summary>
     internal bool NeedsPaint => (_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) != 0;
 
-    /// <summary>
-    /// Opens the layer of an opacity below one or of <see cref="BackdropBlurRadius"/>, if either needs one:
-    /// a single layer for both, confined to the node's rounded bounds when it blurs.
-    /// </summary>
-    private bool PushLayer(PaintContext context, float opacity, CornerRadii radii)
+    /// <summary>Opens an offscreen layer when <paramref name="opacity"/> is below one.</summary>
+    private static bool PushLayer(PaintContext context, float opacity)
     {
-        float blur = _layerEffect?.BackdropBlur ?? 0;
-        if (opacity >= 1 && blur <= 0)
+        if (opacity >= 1)
             return false;
 
-        if (blur > 0)
-            context.PushLayer(new Rect(0, 0, _size.Width, _size.Height), radii, opacity, blur);
-        else
-            context.PushLayer(opacity);
+        context.PushLayer(opacity);
         return true;
-    }
-
-    private sealed class LayerEffect
-    {
-        public float BackdropBlur;
     }
 }

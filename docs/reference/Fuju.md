@@ -2254,7 +2254,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-414 members, not listed here; see the XML documentation.
+411 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -2415,7 +2415,6 @@ An element of the interface tree. A node is created once and lives as long as it
 - `float AbsoluteEnd { get; set; }`: Distance from the end edge of an `Fuju.AbsoluteLayout` (right in LTR, left in RTL), or `Single.NaN` if unset.
 - `float AbsoluteStart { get; set; }`: Distance from the start edge of an `Fuju.AbsoluteLayout` (left in LTR, right in RTL), or `Single.NaN` if unset.
 - `float AbsoluteTop { get; set; }`: Distance from the top edge of an `Fuju.AbsoluteLayout`, or `Single.NaN` if unset.
-- `float BackdropBlurRadius { get; set; }`: The standard deviation, in logical pixels, of a Gaussian blur of what is drawn behind the node, shown inside the node's bounds and corner radii, under its own background and content (an acrylic surface). Zero, the default, blurs nothing.
 - `float FixedAspectRatio { get; set; }`: The width-to-height ratio the node keeps, or `Single.NaN` (the default) for none.
 - `float FixedHeight { get; set; }`: A fixed height, or `Single.NaN` to size to the content. Clamped by the parent's constraints.
 - `float FixedWidth { get; set; }`: A fixed width, or `Single.NaN` to size to the content. Clamped by the parent's constraints.
@@ -4717,6 +4716,7 @@ The window's semantic tree: connecting it to the platform, flushing it after fra
 - `bool IsFocused { get; }`: Whether the window has keyboard focus: it is the window that receives key presses.
 - `bool IsPopup { get; }`: Whether this window is a popup.
 - `bool IsShowing { get; }`: Whether the window's tree has been built and mounted: nodes mounted from now on enter.
+- `bool ReducesTransparency { get; }`: Whether translucent surfaces in this window fall back to solid fills: the system's reduced-transparency setting, or `AppTheme.ReducesTransparency` when set.
 - `float Scale { get; }`: Device pixels per logical pixel.
 - `static WindowHost Current { get; }`: The window of the code running now: the current scope's (a build, a binding, a handler, a continuation), else the window whose event is being handled; a popup's own window, not its top-level one (`WindowHost.TopLevel`). Null outside any window.
 
@@ -4751,6 +4751,7 @@ The window's semantic tree: connecting it to the platform, flushing it after fra
 - `void OnCompositionStart()`: (Inherited documentation.)
 - `void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength)`: (Inherited documentation.)
 - `void OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses)`: (Inherited documentation.)
+- `void OnEffectSupportChanged()`: (Inherited documentation.)
 - `void OnFocusChanged(bool focused)`: (Inherited documentation.)
 - `void OnFrame(TimeSpan timestamp)`: (Inherited documentation.)
 - `void OnMaterialSupportChanged()`: (Inherited documentation.)

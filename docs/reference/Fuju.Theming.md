@@ -98,6 +98,7 @@ The themes of the application's windows and how they follow the system. Every wi
 - `static Theme Light { get; set; }`: The light theme; Fluent's by default.
 - `static ThemeMode Mode { get; set; }`: Which variant windows use. `ThemeMode.System`, the default, follows the system.
 - `static bool? ReducesMotion { get; set; }`: Whether animations jump to their end, or `null` (the default) to follow the system's reduced-motion setting.
+- `static bool? ReducesTransparency { get; set; }`: Whether translucent surfaces fall back to solid fills, or `null` (the default) to follow the system's reduced-transparency setting (`SystemAppearance.ReducesTransparency`).
 
 
 ## ColorToken

@@ -1203,7 +1203,9 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
         int source = (int)composite.Source;
         int layerTarget = source > 0 && source < scene.Layers.Length ? _layerTargets[source] : -1;
         PixelRect content = layerTarget >= 0 ? _plan.Rects[source] : default;
-        bool backdrop = (composite.Flags & LayerComposite.BackdropFlag) != 0 && composite.BackdropSigma > 0;
+        float sigma = 0;
+        bool backdrop = (composite.Flags & LayerComposite.BackdropFlag) != 0 &&
+            LayerEffectData.TryGetBackdropBlurSigma(scene, composite.Effect, out sigma);
         if (content.IsEmpty && !backdrop)
             return;
 
@@ -1224,7 +1226,7 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
         {
             ReadOnlySpan<ClipRect> clips = scene.Clips;
             Rect clipBounds = composite.Clip < (uint)clips.Length ? clips[(int)composite.Clip].Bounds : clips[0].Bounds;
-            int blur = DrawBackdrop(target, rect, composite, clipBounds, ref values);
+            int blur = DrawBackdrop(target, rect, composite, clipBounds, sigma, ref values);
             if (blur >= 0)
                 blurred = _targets[blur].Texture;
             BindTarget(target);
@@ -1254,9 +1256,9 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
     /// reduced by a power of two first when the blur is large, then horizontally and vertically. Returns the pooled
     /// target holding the result and fills in where it lies, or -1 when the composite shows nothing.
     /// </summary>
-    private int DrawBackdrop(Target source, PixelRect sourceRect, in LayerComposite composite, Rect clipBounds, ref Shaders.CompositeUniforms values)
+    private int DrawBackdrop(Target source, PixelRect sourceRect, in LayerComposite composite, Rect clipBounds, float sigma, ref Shaders.CompositeUniforms values)
     {
-        if (!LayerPlan.Backdrop(composite, clipBounds, sourceRect, out PixelRect extent, out int factor, out float reduced))
+        if (!LayerPlan.Backdrop(composite, clipBounds, sourceRect, sigma, out PixelRect extent, out int factor, out float reduced))
             return -1;
         int width = (extent.Width + factor - 1) / factor;
         int height = (extent.Height + factor - 1) / factor;

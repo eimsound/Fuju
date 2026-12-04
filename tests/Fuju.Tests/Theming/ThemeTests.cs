@@ -150,4 +150,104 @@ public sealed class ThemeTests
         Assert.IsTrue(combined.ColorLinks.TryGet(ThemeColors.PressedFill.Id, out int keptLink) && keptLink == linkedFirst.Id,
             "unrelated design link remains intact");
     }
+
+    [TestMethod]
+    public void ReducesTransparencyFollowsAppearanceOverridesAndInvalidatesRetainedPaint()
+    {
+        Color translucent = Color.Rgba(10, 20, 30, 128);
+        Color solid = Color.Rgb(40, 50, 60);
+        Color canvasTranslucent = Color.Rgba(70, 80, 90, 128);
+        Color canvasSolid = Color.Rgb(100, 110, 120);
+        var openPopup = new Signal<bool>(true);
+        var probe = new TransparencyProbeNode(translucent, solid);
+        var popupProbe = new TransparencyProbeNode(translucent, solid);
+
+        using var ui = Harness.Open(() => new Probe(
+            Column(
+                probe,
+                Canvas(c =>
+                {
+                    Assert.AreEqual(probe.LastReducesTransparency, c.ReducesTransparency);
+                    c.FillRect(new Rect(0, 0, 10, 10), c.ReducesTransparency ? canvasSolid : canvasTranslucent);
+                }).Width(10).Height(10),
+                ShowPopup(() => openPopup.Value, () => popupProbe))));
+
+        WindowHost popupHost = ui.Host.OpenPopupHosts[0];
+        Assert.IsNull(AppTheme.ReducesTransparency);
+        Assert.IsFalse(ui.Host.ReducesTransparency);
+        Assert.IsFalse(popupHost.ReducesTransparency);
+        Assert.IsFalse(probe.LastReducesTransparency);
+        Assert.IsFalse(popupProbe.LastReducesTransparency);
+        Assert.AreEqual(translucent, ui.Scene.Quads[0].Background);
+        Assert.AreEqual(canvasTranslucent, ui.Scene.Quads[1].Background);
+        Assert.AreEqual(translucent, ui.Window.Popups[0].TestRenderer.LastScene!.Quads[0].Background);
+
+        // System appearance toggles ReducesTransparency on: repaints main window and popup without rebuilding or laying out.
+        Work work = Work.Start();
+        long layouts = Probe.Layouts;
+        int renders = ui.Renderer.RenderCount;
+        ui.Platform.Appearance = new SystemAppearance(IsDark: false) { ReducesTransparency = true };
+        ui.Settle();
+
+        Assert.AreEqual(1, work.Runs, "only the CanvasNode paint tracker runs");
+        Assert.AreEqual(0, work.NodesCreated, "no node is created");
+        Assert.AreEqual(0, work.TreeMutations, "the tree is not mutated");
+        Assert.AreEqual(layouts, Probe.Layouts, "nothing is laid out");
+        Assert.AreEqual(renders + 1, ui.Renderer.RenderCount);
+        Assert.IsTrue(ui.Host.ReducesTransparency);
+        Assert.IsTrue(popupHost.ReducesTransparency);
+        Assert.IsTrue(probe.LastReducesTransparency);
+        Assert.IsTrue(popupProbe.LastReducesTransparency);
+        Assert.AreEqual(0, ui.Host.PaintContext!.ReplayedNodes, "retained paint must not replay stale translucent frames");
+        Assert.AreEqual(solid, ui.Scene.Quads[0].Background);
+        Assert.AreEqual(canvasSolid, ui.Scene.Quads[1].Background);
+        Assert.AreEqual(solid, ui.Window.Popups[0].TestRenderer.LastScene!.Quads[0].Background);
+
+        // Steady-state frames under ReducesTransparency allocate nothing.
+        long bytes = 0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 20; i++)
+                ui.Window.Events.OnFrame(TimeSpan.FromMilliseconds(i * 16));
+            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        Assert.AreEqual(0, bytes);
+
+        // Explicit AppTheme.ReducesTransparency override wins over SystemAppearance and triggers repaint.
+        AppTheme.ReducesTransparency = false;
+        ui.Settle();
+        Assert.IsFalse(ui.Host.ReducesTransparency);
+        Assert.IsFalse(popupHost.ReducesTransparency);
+        Assert.IsFalse(probe.LastReducesTransparency);
+        Assert.IsFalse(popupProbe.LastReducesTransparency);
+        Assert.AreEqual(translucent, ui.Scene.Quads[0].Background);
+        Assert.AreEqual(canvasTranslucent, ui.Scene.Quads[1].Background);
+        Assert.AreEqual(translucent, ui.Window.Popups[0].TestRenderer.LastScene!.Quads[0].Background);
+
+        // Returning AppTheme.ReducesTransparency to null follows SystemAppearance again.
+        AppTheme.ReducesTransparency = null;
+        ui.Settle();
+        Assert.IsTrue(ui.Host.ReducesTransparency);
+        Assert.IsTrue(popupHost.ReducesTransparency);
+        Assert.AreEqual(solid, ui.Scene.Quads[0].Background);
+
+        // Retained paint entry key rejects patching directly if ReducesTransparency flips without a full repaint.
+        ui.Host.PaintEnvironment.Reset(ui.Host.Theme, reducesTransparency: false);
+        Assert.IsFalse(ui.Host.PaintContext!.TryPatch(ui.Root, null, ui.Scene, new Fuju.Graphics.Scene(), ui.Host.Scale, new Fuju.Graphics.PatchDamage()));
+    }
+
+    private sealed class TransparencyProbeNode(Color translucent, Color solid) : Node
+    {
+        public bool LastReducesTransparency { get; private set; }
+
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
+            constraints.Constrain(new Size(10, 10));
+
+        protected override void PaintContent(Fuju.Graphics.PaintContext context)
+        {
+            LastReducesTransparency = context.ReducesTransparency;
+            context.FillRect(new Rect(0, 0, Size.Width, Size.Height), context.ReducesTransparency ? solid : translucent);
+        }
+    }
 }

@@ -668,17 +668,17 @@ public struct PathPaint : IEquatable<PathPaint>
 
 /// <summary>
 /// Draws an offscreen layer's content back into the layer it was painted in: with one opacity for the
-/// whole group, optionally confined to a rounded shape, and optionally over a blurred copy of what is
-/// already behind it (backdrop blur). All coordinates are in device pixels. Created by
+/// whole group, optionally confined to a rounded shape, and optionally running a backdrop/effect chain over
+/// what is already behind it or its own content. All coordinates are in device pixels. Created by
 /// <see cref="Scene.PopLayer"/>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// In premultiplied colour, the result at a pixel is <c>(content + backdrop · (1 − content.a)) · Opacity ·
+/// For built-in composites in premultiplied colour, the result at a pixel is <c>(content + backdrop · (1 − content.a)) · Opacity ·
 /// coverage</c>, blended over the target like every other primitive. <c>content</c> is the layer's
-/// texture; <c>backdrop</c> is the target's own contents, as drawn so far, blurred with a Gaussian of
-/// <see cref="BackdropSigma"/> (zero without <see cref="BackdropFlag"/>); <c>coverage</c> is the
-/// anti-aliased coverage of the shape (one without <see cref="ShapeFlag"/>) times that of the clip.
+/// texture; <c>backdrop</c> is the target's own contents, as drawn so far (optionally processed through
+/// <see cref="Effect"/>); <c>coverage</c> is the anti-aliased coverage of the shape (one without
+/// <see cref="ShapeFlag"/>) times that of the clip.
 /// </para>
 /// <para>80 bytes; see <see cref="Quad"/> for the layout rules.</para>
 /// </remarks>
@@ -688,8 +688,11 @@ public struct LayerComposite : IScenePrimitive
     /// <summary>Flag: <see cref="Bounds"/> and <see cref="CornerRadii"/> are a shape the result is confined to.</summary>
     public const uint ShapeFlag = 1;
 
-    /// <summary>Flag: the backdrop is blurred under the layer.</summary>
+    /// <summary>Flag: the composite reads the enclosing layer's backdrop.</summary>
     public const uint BackdropFlag = 2;
+
+    /// <summary>Flag: the composite executes an effect chain in <see cref="Scene.LayerEffects"/>.</summary>
+    public const uint EffectFlag = 4;
 
     /// <summary>The draw order. Assigned by the scene.</summary>
     public uint Order;
@@ -739,22 +742,23 @@ public struct LayerComposite : IScenePrimitive
     /// <summary>The opacity applied to the whole group, from 0 to 1.</summary>
     public float Opacity;
 
-    /// <summary>The standard deviation of the backdrop blur, in device pixels; zero without one.</summary>
-    public float BackdropSigma;
+    /// <summary>Total device-pixel margin outside <see cref="Bounds"/> read from the backdrop, when <see cref="BackdropFlag"/> is set.</summary>
+    public float BackdropReach;
 
-    /// <summary><see cref="ShapeFlag"/> and <see cref="BackdropFlag"/>.</summary>
+    /// <summary><see cref="ShapeFlag"/>, <see cref="BackdropFlag"/> and <see cref="EffectFlag"/>.</summary>
     public uint Flags;
 
-    private uint _reserved0;
+    /// <summary>One-based index into <see cref="Scene.LayerEffects"/> for the layer's effect chain, or zero for none.</summary>
+    public uint Effect;
 
-    /// <summary>The rectangle the composite reads or writes: <see cref="Bounds"/>, grown by the blur's reach when it blurs its backdrop.</summary>
+    /// <summary>The rectangle the composite reads or writes: <see cref="Bounds"/>, grown by <see cref="BackdropReach"/> when it reads its backdrop.</summary>
     public readonly Rect PaintBounds
     {
         get
         {
-            if ((Flags & BackdropFlag) == 0)
+            if ((Flags & BackdropFlag) == 0 || !(BackdropReach > 0))
                 return Bounds;
-            float margin = BackdropReach(BackdropSigma);
+            float margin = BackdropReach;
             return new Rect(Bounds.X - margin, Bounds.Y - margin, Bounds.Width + 2 * margin, Bounds.Height + 2 * margin);
         }
     }
@@ -774,7 +778,7 @@ public struct LayerComposite : IScenePrimitive
     /// </para>
     /// <para>A renderer must not read farther; one that blurs otherwise must make this match what it reads.</para>
     /// </remarks>
-    internal static float BackdropReach(float sigma)
+    internal static float ComputeBlurReach(float sigma)
     {
         if (!(sigma > 0))
             return 0;
@@ -796,14 +800,14 @@ public struct LayerOptions
     /// <summary>The opacity applied to the whole group, from 0 to 1.</summary>
     public float Opacity;
 
-    /// <summary>The standard deviation of a blur of the backdrop; zero for none. Without a shape, the region blurred is the content's bounds.</summary>
-    public float BackdropSigma;
-
     /// <summary>Whether <see cref="Shape"/> confines the result.</summary>
     public bool HasShape;
 
-    /// <summary>The rounded rectangle the result is confined to, and the region whose backdrop is blurred.</summary>
+    /// <summary>The rounded rectangle the result is confined to.</summary>
     public ClipRect Shape;
+
+    /// <summary>One-based index into <see cref="Scene.LayerEffects"/>, or zero for a plain opacity/shape layer.</summary>
+    public uint Effect;
 }
 
 /// <summary>A layer of a scene: content drawn into its own target and composited back by a <see cref="LayerComposite"/>.</summary>

@@ -56,7 +56,8 @@ public sealed class DeviceLossTests
         scene.PushLayer(new LayerOptions { Opacity = 0.6f });
         scene.Add(new Quad { Bounds = new Rect(40, 2, 20, 12), Background = new Color(1, 0, 0, 1) });
         scene.Add(new Quad { Bounds = new Rect(44, 6, 20, 12), Background = new Color(0, 0, 1, 1) });
-        scene.PushLayer(new LayerOptions { Opacity = 1, BackdropSigma = 3, HasShape = true, Shape = new ClipRect { Bounds = new Rect(38, 16, 24, 14), CornerRadii = new CornerRadii(4) } });
+        uint blur = scene.AddLayerEffect([EffectPass.Blur(3, EffectSource.Backdrop)]);
+        scene.PushLayer(new LayerOptions { Opacity = 1, Effect = blur, HasShape = true, Shape = new ClipRect { Bounds = new Rect(38, 16, 24, 14), CornerRadii = new CornerRadii(4) } });
         scene.PopLayer();
         scene.PopLayer();
         scene.Finish();

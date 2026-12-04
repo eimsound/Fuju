@@ -62,16 +62,14 @@ sources" below, and FUJU0400, which enforces it in control code).
 - **Direction.** Padding and border widths are `Insets` (start and end). Corner radii can be physical (`CornerRadii`)
   or start/end (`RelativeCornerRadii`, `src/Fuju/Layout/RelativeCornerRadii.cs`, with `Start(r)` and `End(r)` for
   segmented shapes); start/end radii are resolved when the node paints, from its direction, for the fill, border, inner
-  fill, clip, blur layer, shadow, focus ring and images (`ResolvedStyle.RadiiFor`). A transition between radii runs in
+  fill, clip, shadow, focus ring and images (`ResolvedStyle.RadiiFor`). A transition between radii runs in
   the target's own terms, so a direction change mid-transition mirrors it. `Node.CornerRadii` reads the corners as they
   resolve in the node's direction. `.Translate` is physical and does not mirror.
   Tests: `RetainedStyleTests.Radii.cs` and `RetainedStyleTests.BorderWidthsFollowTheLayoutDirection`.
 - **Opacity is a layer.** `.Opacity(x)` (`Node.GroupOpacity` reads and writes the same style value) below 1 draws the
   node, its shadow, decoration, content, children and ring into one offscreen layer composited at that opacity
   (`Node.PaintStyled`, `Node.PushLayer`); at 1 it draws directly; at 0 or below nothing is drawn, not even the layer.
-  There is no per-primitive alpha. With a backdrop blur, one layer serves both and is cut to the node's rounded bounds,
-  so the shadow is drawn before the layer and the ring after it, each with its alpha multiplied by the opacity. A layer
-  costs an offscreen pass in every frame drawn while the opacity stays below 1, so many fading items cost as many
+  There is no per-primitive alpha. A layer costs an offscreen pass in every frame drawn while the opacity stays below 1, so many fading items cost as many
   passes. A frame that changes something else pays it too: a renderer draws every layer whole, whatever
   the frame's damage, and a change inside a layer is not patched in place (see "Patched frames" in
   [`graphics.md`](graphics.md)).
@@ -180,10 +178,11 @@ a replay test in `RetainedStyleTests`.
   `WithAccent(AccentPalette)`, `WithVariant` and `WithHighContrastColors` return new ones and carry the others'
   choices. Creating a theme computes the value of every token defined so far once; it is not done per frame.
 - **`AppTheme`** (`src/Fuju/Theming/AppTheme.cs`) holds the application-wide settings, all on the UI thread: `Mode`
-  (`ThemeMode.System`, `Light`, `Dark`, `HighContrast`), the three themes, `Accent`, `ReducesMotion` and `ScrollBars`
-  (each null to follow the system). A subtree overrides the theme with `.Theme(theme)`, `.Theme(ThemeVariant.Dark)`
-  (keeping the inherited accent and overrides) or `.Theme(t => ...)`, which runs again only when the inherited theme
-  changes. A popup takes its owner's theme and reduced-motion setting (`WindowHost.Popups.cs`).
+  (`ThemeMode.System`, `Light`, `Dark`, `HighContrast`), the three themes, `Accent`, `ReducesMotion`,
+  `ReducesTransparency` and `ScrollBars` (each null to follow the system). A subtree overrides the theme with
+  `.Theme(theme)`, `.Theme(ThemeVariant.Dark)` (keeping the inherited accent and overrides) or `.Theme(t => ...)`,
+  which runs again only when the inherited theme changes. A popup takes its owner's theme, reduced-motion and
+  reduced-transparency settings (`WindowHost.Popups.cs`).
 - **A theme switch only repaints.** Nodes hold no subscriptions; each window subscribes once to `AppTheme.Changed`
   (`WindowHost.UpdateTheme`), lays text out again only if the type ramp or a length differs (`Theme.HasSameMetrics`),
   and repaints. By default (`AppTheme.Transition`, 250 ms `FastOutSlowIn`), light, dark and accent changes cross-fade
@@ -201,9 +200,10 @@ a replay test in `RetainedStyleTests`.
   precedence: `AppTheme.Accent`, then the system's whole palette (`SystemAppearance.AccentPalette`, which only Windows
   reports), then the shades derived from the system's single colour (`AccentPalette.Derive`, in OKLCh,
   `AccentShades.cs`), then the theme's own (`AccentPalette.Default`, WinUI's hard-coded shades of `#0078D4`). Reduced
-  motion is `AppTheme.ReducesMotion ?? appearance.ReducesMotion`, given to the window's clock.
-  `SystemAppearance.ReducesTransparency` is reported for the materials (see [`platforms.md`](platforms.md)) and is not
-  read by the theme. What macOS, Windows and Linux read for each member is tabled in [`platforms.md`](platforms.md); Tests: `ThemeTests.TheWindowFollowsTheSystemAppearanceAndItsChanges`,
+  motion is `AppTheme.ReducesMotion ?? appearance.ReducesMotion`, given to the window's clock. Reduced
+  transparency is `AppTheme.ReducesTransparency ?? appearance.ReducesTransparency`, exposed on
+  `WindowHost.ReducesTransparency`, `PaintContext.ReducesTransparency` and `CanvasContext.ReducesTransparency`, and
+  toggling it invalidates retained paint. What macOS, Windows and Linux read for each member is tabled in [`platforms.md`](platforms.md); Tests: `ThemeTests.TheWindowFollowsTheSystemAppearanceAndItsChanges`,
   `AccentPaletteTests` (`TheSystemsPaletteIsUsedAsItIs`, `OneColourIsDerivedAndTheApplicationsAccentWins`,
   `AChangeOfPaletteRepaintsWithoutRebuildingOrLayingOut`, `TheDerivationAgainstWindowsOwnPalettes`). The derivation's
   distance from Windows' own palettes is recorded in `FluentTokens.md` ("Accent").

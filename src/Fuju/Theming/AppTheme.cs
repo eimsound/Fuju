@@ -35,6 +35,7 @@ public static class AppTheme
     private static Theme? s_highContrast;
     private static Color? s_accent;
     private static bool? s_reducesMotion;
+    private static bool? s_reducesTransparency;
     private static ScrollBarMode? s_scrollBars;
     private static Animation.Motion s_transition = DefaultTransition;
 
@@ -123,6 +124,22 @@ public static class AppTheme
     }
 
     /// <summary>
+    /// Whether translucent surfaces fall back to solid fills, or <see langword="null"/> (the default) to follow the
+    /// system's reduced-transparency setting (<see cref="SystemAppearance.ReducesTransparency"/>).
+    /// </summary>
+    public static bool? ReducesTransparency
+    {
+        get => s_reducesTransparency;
+        set
+        {
+            if (s_reducesTransparency == value)
+                return;
+            s_reducesTransparency = value;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>
     /// How scroll bars are shown, or <see langword="null"/> (the default) to follow the system's setting
     /// (<see cref="SystemAppearance.ScrollBars"/>): an application that wants bars that never hide sets
     /// <see cref="ScrollBarMode.AlwaysShown"/> or <see cref="ScrollBarMode.AlwaysBeside"/>.
@@ -157,6 +174,7 @@ public static class AppTheme
         s_light = s_dark = s_highContrast = null;
         s_accent = null;
         s_reducesMotion = null;
+        s_reducesTransparency = null;
         s_scrollBars = null;
         s_transition = DefaultTransition;
         Changed?.Invoke();
@@ -192,6 +210,9 @@ public static class AppTheme
 
     /// <summary>Whether animations jump to their end under a system appearance.</summary>
     internal static bool ResolveReducesMotion(in SystemAppearance appearance) => s_reducesMotion ?? appearance.ReducesMotion;
+
+    /// <summary>Whether translucent surfaces fall back to solid fills under a system appearance.</summary>
+    internal static bool ResolveReducesTransparency(in SystemAppearance appearance) => s_reducesTransparency ?? appearance.ReducesTransparency;
 
     private static void Update(ref ThemeMode field, ThemeMode value)
     {

@@ -47,6 +47,7 @@ internal sealed class WebGpuDevice : IDisposable
     private WebGpuDevice(WGPUInstance instance)
     {
         _instance = instance;
+        _effects = new WebGpuEffectCache { ValidationFailed = () => EffectValidationFailedCallback?.Invoke() };
     }
 
     /// <summary>The instance surfaces are created on.</summary>
@@ -93,6 +94,24 @@ internal sealed class WebGpuDevice : IDisposable
 
     /// <summary>Group 0 of the NV12 video conversion pipeline: uniforms, luma, chroma, sampler.</summary>
     public WGPUBindGroupLayout YuvLayout { get; private set; }
+
+    /// <summary>Group 0 of custom effect passes: dynamic <see cref="EffectUniforms"/> buffer.</summary>
+    public WGPUBindGroupLayout EffectLayout { get; private set; }
+
+    /// <summary>Groups 1 and 2 of custom effect passes: texture and filtering sampler.</summary>
+    public WGPUBindGroupLayout EffectInputLayout { get; private set; }
+
+    /// <summary>Pipeline layout shared by every custom <see cref="EffectShader"/> pipeline.</summary>
+    public WGPUPipelineLayout EffectPipelineLayout { get; private set; }
+
+    private readonly WebGpuEffectCache _effects;
+
+    internal string? LastEffectError => _effects.LastError;
+
+    internal bool TryPrepareEffect(EffectShader shader) => _effects.TryPrepare(this, shader);
+
+    internal bool TryGetEffectPipeline(EffectShader shader, bool blend, out WGPURenderPipeline pipeline) =>
+        _effects.TryGetPipeline(this, shader, blend, out pipeline);
 
     /// <summary>Bilinear, clamped to the edge, linear between mipmap levels.</summary>
     public WGPUSampler LinearSampler { get; private set; }
@@ -174,6 +193,9 @@ internal sealed class WebGpuDevice : IDisposable
 
     /// <summary>Called on the UI thread when the browser loses the device; set by the platform.</summary>
     public Action? LostCallback { get; set; }
+
+    /// <summary>Called on the UI thread when asynchronous custom effect validation fails; set by the platform.</summary>
+    public Action? EffectValidationFailedCallback { get; set; }
 
     /// <summary>Uncaptured errors so far; tests require none.</summary>
     public int ErrorCount { get; private set; }
@@ -345,6 +367,17 @@ internal sealed class WebGpuDevice : IDisposable
         entries[2] = TextureEntry(2, WGPUTextureSampleType.Float);
         entries[3] = SamplerEntry(3);
         YuvLayout = CreateLayout(device, entries, 4);
+
+        entries[0] = UniformEntry(0, sizeof(EffectUniforms));
+        entries[0].Visibility = WGPUShaderStage.Vertex | WGPUShaderStage.Fragment;
+        EffectLayout = CreateLayout(device, entries, 1);
+
+        entries[0] = TextureEntry(0, WGPUTextureSampleType.Float);
+        entries[1] = SamplerEntry(1);
+        EffectInputLayout = CreateLayout(device, entries, 2);
+
+        WGPUBindGroupLayout* effectLayouts = stackalloc WGPUBindGroupLayout[3] { EffectLayout, EffectInputLayout, EffectInputLayout };
+        EffectPipelineLayout = CreatePipelineLayout(device, effectLayouts, 3);
 
         WGPUSamplerDescriptor sampler = default;
         sampler.AddressModeU = sampler.AddressModeV = sampler.AddressModeW = WGPUAddressMode.ClampToEdge;
@@ -678,6 +711,10 @@ internal sealed class WebGpuDevice : IDisposable
         Release(BlurLayout);
         Release(ReadbackLayout);
         Release(YuvLayout);
+        _effects.Clear();
+        Release(EffectLayout);
+        Release(EffectInputLayout);
+        if (!EffectPipelineLayout.IsNull) wgpuPipelineLayoutRelease(EffectPipelineLayout);
         if (!LinearSampler.IsNull) wgpuSamplerRelease(LinearSampler);
         if (!Queue.IsNull) wgpuQueueRelease(Queue);
         if (!Device.IsNull) wgpuDeviceRelease(Device);
@@ -687,7 +724,8 @@ internal sealed class WebGpuDevice : IDisposable
         PathPaintPipeline = PathPaintKeepPipeline = PathShadowPipeline = default;
         BlurPipeline = DownsamplePipeline = MipmapRgbaPipeline = MipmapAlphaPipeline = ReadbackPipeline = YuvPipeline = default;
         SceneLayout = MaskLayout = ImageLayout = CompositeLayout = PathLayout = PathBlurLayout = PathPaintLayout = default;
-        BlurLayout = ReadbackLayout = YuvLayout = default;
+        BlurLayout = ReadbackLayout = YuvLayout = EffectLayout = EffectInputLayout = default;
+        EffectPipelineLayout = default;
         LinearSampler = default;
         Queue = default;
         Device = default;
@@ -711,6 +749,8 @@ internal sealed class WebGpuDevice : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        LostCallback = null;
+        EffectValidationFailedCallback = null;
         if (s_current == this)
             s_current = null;
         WGPUDevice device = Device;

@@ -17,7 +17,8 @@ public sealed class BackdropReachTests
         // into its backdrop.
         var scene = new Scene();
         uint clip = scene.AddClip(new ClipRect { Bounds = new Rect(30, 0, 50, 25) });
-        scene.PushLayer(new LayerOptions { Clip = clip, Opacity = 1, BackdropSigma = 2, HasShape = true, Shape = new ClipRect { Bounds = new Rect(30, 0, 50, 50) } });
+        uint effect = scene.AddLayerEffect([EffectPass.Blur(2, EffectSource.Backdrop)]);
+        scene.PushLayer(new LayerOptions { Clip = clip, Opacity = 1, Effect = effect, HasShape = true, Shape = new ClipRect { Bounds = new Rect(30, 0, 50, 50) } });
         scene.PopLayer();
         scene.Add(new Quad { Bounds = new Rect(40, 28, 10, 10), Background = new Color(0, 0, 0, 1) }); // 3 px below the clip.
         scene.Add(new Quad { Bounds = new Rect(40, 40, 10, 10), Background = new Color(0, 0, 0, 1) }); // Beyond the reach.

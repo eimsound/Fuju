@@ -301,6 +301,7 @@ internal sealed unsafe class WgpuContext : IDisposable
 
     private readonly WGPUBindGroupLayout[] _kindLayouts = new WGPUBindGroupLayout[KindCount];
     private readonly WGPUPipelineLayout[] _pipelineLayouts = new WGPUPipelineLayout[(int)WgpuPipeline.Count];
+    private readonly WgpuEffectCache _effects = new();
 
     /// <summary>Layout of bind group 0 of a primitive kind: the per-pass uniforms, the kind's array and the clips.</summary>
     public WGPUBindGroupLayout KindLayout(Graphics.PrimitiveKind kind) => _kindLayouts[(int)kind];
@@ -331,6 +332,12 @@ internal sealed unsafe class WgpuContext : IDisposable
     /// a dynamic offset.
     /// </summary>
     public WGPUBindGroupLayout PathPassLayout { get; private set; }
+
+    /// <summary>Layout of bind group 0 of custom effect passes: <c>EffectUniforms</c> at a dynamic offset.</summary>
+    public WGPUBindGroupLayout EffectLayout { get; private set; }
+
+    /// <summary>Pipeline layout shared by custom effect shaders: bind group 0 uniforms plus texture inputs 1 and 2.</summary>
+    public WGPUPipelineLayout EffectPipelineLayout { get; private set; }
 
     /// <summary>The one sampler: bilinear, trilinear between mipmaps, clamped to the edge.</summary>
     public WGPUSampler LinearSampler { get; private set; }
@@ -391,6 +398,16 @@ internal sealed unsafe class WgpuContext : IDisposable
         return pipeline;
     }
 
+    /// <summary>Most recent validation message when compiling a custom effect shader failed, for diagnostics.</summary>
+    internal string? LastEffectError => _effects.LastError;
+
+    /// <summary>Compiles and validates a custom <see cref="Graphics.EffectShader"/> on this device.</summary>
+    internal bool TryPrepareEffect(Graphics.EffectShader shader) => _effects.TryPrepare(this, shader);
+
+    /// <summary>Returns a cached pipeline for <paramref name="shader"/> targeting <paramref name="format"/>.</summary>
+    internal bool TryGetEffectPipeline(Graphics.EffectShader shader, WGPUTextureFormat format, bool blend, out WGPURenderPipeline pipeline) =>
+        _effects.TryGetPipeline(this, shader, format, blend, out pipeline);
+
     /// <summary>Throws for an error wgpu reported since the last check, and for a lost device.</summary>
     public void ThrowIfFailed(string what)
     {
@@ -422,6 +439,7 @@ internal sealed unsafe class WgpuContext : IDisposable
     /// <summary>Releases everything made on the adapter and device, and them.</summary>
     private void ReleaseDeviceObjects()
     {
+        _effects.Release();
         for (int i = 0; i < _pipelineCount; i++)
         {
             foreach (WGPURenderPipeline pipeline in _pipelines[i].Pipelines)
@@ -434,6 +452,9 @@ internal sealed unsafe class WgpuContext : IDisposable
         if (!Shader.IsNull)
             wgpuShaderModuleRelease(Shader);
         Shader = default;
+        if (!EffectPipelineLayout.IsNull)
+            wgpuPipelineLayoutRelease(EffectPipelineLayout);
+        EffectPipelineLayout = default;
         for (int i = 0; i < _pipelineLayouts.Length; i++)
         {
             if (!_pipelineLayouts[i].IsNull)
@@ -446,6 +467,8 @@ internal sealed unsafe class WgpuContext : IDisposable
                 wgpuBindGroupLayoutRelease(_kindLayouts[i]);
             _kindLayouts[i] = default;
         }
+        if (!EffectLayout.IsNull)
+            wgpuBindGroupLayoutRelease(EffectLayout);
         if (!BlurLayout.IsNull)
             wgpuBindGroupLayoutRelease(BlurLayout);
         if (!TextureLayout.IsNull)
@@ -466,6 +489,7 @@ internal sealed unsafe class WgpuContext : IDisposable
             wgpuDeviceRelease(Device);
         if (!Adapter.IsNull)
             wgpuAdapterRelease(Adapter);
+        EffectLayout = default;
         BlurLayout = default;
         TextureLayout = default;
         VideoLayout = default;
@@ -617,6 +641,18 @@ internal sealed unsafe class WgpuContext : IDisposable
         blurDescriptor.Entries = entries;
         BlurLayout = wgpuDeviceCreateBindGroupLayout(Device, &blurDescriptor);
 
+        // Bind group 0 of custom effect passes: their EffectUniforms, at a dynamic offset.
+        new Span<WGPUBindGroupLayoutEntry>(entries, 4).Clear();
+        entries[0].Binding = 0;
+        entries[0].Visibility = both;
+        entries[0].Buffer.Type = WGPUBufferBindingType.Uniform;
+        entries[0].Buffer.HasDynamicOffset = 1;
+        entries[0].Buffer.MinBindingSize = (ulong)sizeof(EffectUniforms);
+        WGPUBindGroupLayoutDescriptor effectDescriptor = default;
+        effectDescriptor.EntryCount = 1;
+        effectDescriptor.Entries = entries;
+        EffectLayout = wgpuDeviceCreateBindGroupLayout(Device, &effectDescriptor);
+
         // Bind groups 1 and 2: a filterable texture and the sampler. Masks and layer contents are fetched with
         // textureLoad, which a filterable texture serves as well; colour sprites, backdrops and passes sample.
         new Span<WGPUBindGroupLayoutEntry>(entries, 4).Clear();
@@ -720,6 +756,14 @@ internal sealed unsafe class WgpuContext : IDisposable
             descriptor.BindGroupLayouts = layouts;
             _pipelineLayouts[which] = wgpuDeviceCreatePipelineLayout(Device, &descriptor);
         }
+
+        layouts[0] = EffectLayout;
+        layouts[1] = TextureLayout;
+        layouts[2] = TextureLayout;
+        WGPUPipelineLayoutDescriptor effectPipelineDescriptor = default;
+        effectPipelineDescriptor.BindGroupLayoutCount = 3;
+        effectPipelineDescriptor.BindGroupLayouts = layouts;
+        EffectPipelineLayout = wgpuDeviceCreatePipelineLayout(Device, &effectPipelineDescriptor);
 
         // One module from Fuju.wgsl and the data access file that matches the device.
         ReadOnlySpan<byte> common = ShaderSource.Common;
