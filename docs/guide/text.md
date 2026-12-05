@@ -861,8 +861,9 @@ public sealed class Greetings : Component
 Applications are published with `InvariantGlobalization` set to `true` (the template and `Fuju.Sdk` set it), which
 leaves the culture data out: every culture is the invariant one. Formatting then ignores the user's settings:
 `ToString("C")` shows the generic currency sign (`¤12.50`), dates are written in English, and there is one way of
-sorting. Fuju itself does not depend on it: its own code formats, parses and compares without a culture, and CI runs
-the core's tests with culture data on under a German locale, whose decimal separator is a comma.
+sorting. Fuju formats and parses its own data (styles, paths, settings files) without a culture, whatever the
+configuration, and CI runs the core's tests with culture data on under a German locale, whose decimal separator is a
+comma. The controls that show numbers and dates to the user follow a culture (below).
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#culture -->
 ```csharp
@@ -892,6 +893,37 @@ Then `ToString("C")` and the other culture-aware formats use the user's culture 
 | Linux | `libicu`, which the application loads when it starts; it fails to start without it (every desktop distribution installs it: `libicu74` on Ubuntu 24.04, `libicu` on Fedora) | `LC_ALL`, `LC_MESSAGES` or `LANG` |
 
 It costs size, and the ICU data itself is the system's.
+
+### Controls that show numbers and dates
+
+The number box, the calendar view, the calendar date picker, the date picker and the time picker show and read
+numbers and dates in a culture: the one passed as their `culture` argument, or else `CultureInfo.CurrentCulture` when
+the control is made (an application that sets `CultureInfo.CurrentCulture` or
+`CultureInfo.DefaultThreadCurrentCulture` at start-up chooses it for every control). The culture's
+`NumberFormatInfo` and `DateTimeFormatInfo` decide:
+
+- **The number box**: the decimal separator, the group separator and its group sizes, and the signs, both in what it
+  shows and in what it reads, expressions included. A group separator where the culture puts none makes the text
+  invalid, and the value stays as it was: in the invariant culture `1,5` is not 15, and with German culture data
+  `1,5` is 1.5, `1.234,5` is 1234.5 and `1.5` is invalid.
+- **The calendar view**: the first day of the week, the day names over the columns (`ShortestDayNames`), the month
+  names, the header (`YearMonthPattern`) and the name a screen reader says for each day (`LongDatePattern`), always in
+  the Gregorian calendar.
+- **The calendar date picker**: the date it shows, in the culture's `ShortDatePattern` unless the application passes
+  `dateFormat`.
+- **The date picker**: the month names and the order of month, day and year, from `ShortDatePattern`.
+- **The time picker**: a 12-hour or 24-hour clock, from `ShortTimePattern` unless the application passes
+  `use24HourClock`, and the AM and PM designators and where they stand.
+
+In the default configuration the culture is the invariant one, and the controls show what an English-language
+application shows: English names, a week from Sunday, month, day and year in that order, `March 2025`,
+`March 15, 2025`, a 12-hour clock with AM and PM, and `yyyy-MM-dd` in the calendar date picker. With culture data on
+they follow the user's culture: a German user sees a week from Monday, `März 2025` and a 24-hour clock.
+
+The words the controls supply themselves (button names a screen reader says, default labels and placeholders such as
+the calendar date picker's "Pick a date" or the colour picker's "Hue") come from `ControlStrings`, which is English. An
+application translates them by setting `ControlStrings.Current` to an instance whose properties it has replaced; the
+controls on screen update.
 
 ## The text system on each system
 
