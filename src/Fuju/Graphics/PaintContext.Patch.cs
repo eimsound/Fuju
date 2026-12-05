@@ -86,7 +86,7 @@ public sealed partial class PaintContext
     /// <summary>Gives back the number of a state that <see cref="Node.PaintTree"/> has just restored exactly.</summary>
     internal void RestoreEpoch(ulong epoch)
     {
-        if (_sink is null)
+        if (SceneRendering.IsSupported && _sink is null)
             _epoch = epoch;
     }
 
@@ -153,7 +153,7 @@ public sealed partial class PaintContext
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal void NoteEntry(Node node, ref PaintRecord record, Point position)
     {
-        if (_sink is not null)
+        if (!SceneRendering.IsSupported || _sink is not null)
             return;
 
         // Most nodes are entered as they were the time before, one after another under one parent: the fingerprint of all
@@ -269,6 +269,8 @@ public sealed partial class PaintContext
     /// <param name="damage">Where the rectangles that changed go.</param>
     internal bool TryPatch(Node root, WindowLayers? layers, Scene scene, Scene scratch, float scale, PatchDamage damage)
     {
+        if (!SceneRendering.IsSupported || _sink is not null)
+            return false;
         if (Environment is null || !ReferenceEquals(scene, _lastScene) || scale != _lastScale || Surface != _lastSurface ||
             Environment.ReducesTransparency != _lastReducesTransparency || _lastFrameVersion == 0)
             return RefusePatch("not the last scene, scale or surface");

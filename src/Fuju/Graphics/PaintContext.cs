@@ -140,6 +140,8 @@ public sealed partial class PaintContext
 
     internal PaintContext(GlyphAtlas atlas, ImageAtlas? images = null, IRenderer? renderer = null)
     {
+        if (!SceneRendering.IsSupported)
+            throw new NotSupportedException("Scene rendering is disabled (FujuSceneRendering=false).");
         _atlas = atlas;
         _images = images;
         _renderer = renderer;
@@ -193,6 +195,8 @@ public sealed partial class PaintContext
     /// </summary>
     internal void Paint(Node root, WindowLayers? layers, Scene scene, Scene? previous, float scale, bool reuse)
     {
+        if (!SceneRendering.IsSupported)
+            return;
         _scene = scene;
         Scale = scale;
         _x = _y = 0;
@@ -308,6 +312,9 @@ public sealed partial class PaintContext
             return;
         }
 
+        if (!SceneRendering.IsSupported)
+            return;
+
         float s = Scale * _k;
         Rect quadBounds = _subpixel ? TransformRect(bounds) : SnapRect(bounds);
         _scene.Add(new Quad
@@ -339,6 +346,9 @@ public sealed partial class PaintContext
             sink.FillQuad(bounds.Offset(_x - _nodeX, _y - _nodeY), color, default, default, default);
             return;
         }
+
+        if (!SceneRendering.IsSupported)
+            return;
 
         _scene.Add(new Quad
         {
@@ -419,6 +429,9 @@ public sealed partial class PaintContext
             return;
         }
 
+        if (!SceneRendering.IsSupported)
+            return;
+
         Color mono = opacity >= 1 ? color : color.WithAlpha(color.A * opacity);
 
         float s = Scale * _k;
@@ -475,6 +488,9 @@ public sealed partial class PaintContext
             return;
         }
 
+        if (!SceneRendering.IsSupported)
+            return;
+
         float s = Scale * _k;
         Rect box = SnapRect(bounds);
         CornerRadii radii = cornerRadii.Scale(s).Clamp(box.Width, box.Height);
@@ -527,6 +543,9 @@ public sealed partial class PaintContext
             sink.DrawUnderline(new Rect(x + _x - _nodeX, y + _y - _nodeY, width, thickness), color, wavy);
             return;
         }
+
+        if (!SceneRendering.IsSupported)
+            return;
 
         float s = Scale * _k;
         float left = _ix + Snap(LocalX(x * s));
@@ -600,6 +619,9 @@ public sealed partial class PaintContext
             return;
         }
 
+        if (!SceneRendering.IsSupported)
+            return;
+
         if (_images is null)
             throw new InvalidOperationException("This paint context has no image atlas.");
         if (tint.A <= 0)
@@ -644,7 +666,7 @@ public sealed partial class PaintContext
     public void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1, bool nearest = false)
     {
         ArgumentNullException.ThrowIfNull(texture);
-        if (_sink is not null)
+        if (!SceneRendering.IsSupported || _sink is not null)
             return;
         if (!texture.TryGetDrawable(out _, out int width, out int height))
             return;
@@ -668,7 +690,7 @@ public sealed partial class PaintContext
     public void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)
     {
         ArgumentNullException.ThrowIfNull(texture);
-        if (_sink is not null)
+        if (!SceneRendering.IsSupported || _sink is not null)
             return;
         if (tint.A <= 0)
             return;
@@ -688,7 +710,7 @@ public sealed partial class PaintContext
     public void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1)
     {
         ArgumentNullException.ThrowIfNull(texture);
-        if (_sink is not null)
+        if (!SceneRendering.IsSupported || _sink is not null)
             return;
         if (opacity <= 0 || !texture.TryGetDrawable(out TextureId textureId))
             return;
@@ -732,7 +754,7 @@ public sealed partial class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
-        if (_sink is null)
+        if (SceneRendering.IsSupported && _sink is null)
             _stroker ??= new PathStroker();
         DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit)), float.NaN, snap: false);
     }
@@ -774,7 +796,7 @@ public sealed partial class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
-        if (_sink is null)
+        if (SceneRendering.IsSupported && _sink is null)
             _stroker ??= new PathStroker();
         DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit)), snap: false);
     }
@@ -831,6 +853,9 @@ public sealed partial class PaintContext
             sink.DrawPath(in paintPath, in brush);
             return;
         }
+
+        if (!SceneRendering.IsSupported)
+            return;
 
         PathOrigin(origin, scale, float.NaN, snap, out float s, out float ox, out float oy);
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
@@ -890,6 +915,9 @@ public sealed partial class PaintContext
             sink.DrawPath(in paintPath, in brush);
             return;
         }
+
+        if (!SceneRendering.IsSupported)
+            return;
 
         PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
         PathMesh mesh = MeshOf(path, s, !float.IsNaN(mirrorAxis), stroke);
@@ -1028,6 +1056,9 @@ public sealed partial class PaintContext
             return;
         }
 
+        if (!SceneRendering.IsSupported)
+            return;
+
         PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
         bool mirrored = !float.IsNaN(mirrorAxis);
         PathMesh mesh = ColorMeshOf(path, colors, s, mirrored);
@@ -1161,6 +1192,9 @@ public sealed partial class PaintContext
             return;
         }
 
+        if (!SceneRendering.IsSupported)
+            return;
+
         _scene.PushLayer(new LayerOptions { Clip = _clip.Index, Opacity = opacity });
         _layerDepth++;
         StateChanged();
@@ -1181,6 +1215,9 @@ public sealed partial class PaintContext
             _layerDepth++;
             return;
         }
+
+        if (!SceneRendering.IsSupported)
+            return;
 
         Rect snapped = SnapRect(bounds);
         _scene.PushLayer(new LayerOptions
@@ -1223,6 +1260,9 @@ public sealed partial class PaintContext
             return;
         }
 
+        if (!SceneRendering.IsSupported)
+            return;
+
         float scale = Scale * _k;
         uint effect = _scene.AddLayerEffect(passes, parameters, scale);
         Rect snapped = SnapRect(bounds);
@@ -1254,6 +1294,9 @@ public sealed partial class PaintContext
             return;
         }
 
+        if (!SceneRendering.IsSupported)
+            return;
+
         StateChanged();
         _scene.PopLayer();
     }
@@ -1263,7 +1306,7 @@ public sealed partial class PaintContext
     {
         _x += dx * _k;
         _y += dy * _k;
-        if (_sink is not null)
+        if (!SceneRendering.IsSupported || _sink is not null)
             return;
         Advance(dx * _k * Scale, ref _ix, ref _fx);
         Advance(dy * _k * Scale, ref _iy, ref _fy);
@@ -1335,6 +1378,9 @@ public sealed partial class PaintContext
             return saved;
         }
 
+        if (!SceneRendering.IsSupported)
+            return saved;
+
         Translate(translateX + pivotX * (1 - scale), translateY + pivotY * (1 - scale));
         _k *= scale;
         _subpixel = _subpixel || subpixel || MathF.Abs(scale - 1f) > 1e-5f;
@@ -1370,6 +1416,9 @@ public sealed partial class PaintContext
 
             return savedSink;
         }
+
+        if (!SceneRendering.IsSupported)
+            return new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
 
         // Where the node's origin is and how large a logical pixel is before the transform, in the coordinates painted in.
         float ox = _ix + _fx, oy = _iy + _fy, s = Scale * _k;
@@ -1421,6 +1470,9 @@ public sealed partial class PaintContext
             return;
         }
 
+        if (!SceneRendering.IsSupported)
+            return;
+
         if (saved.Pushed)
         {
             _clip = saved.Clip;
@@ -1437,7 +1489,7 @@ public sealed partial class PaintContext
     {
         bool previous = _subpixel;
         _subpixel = _subpixel || subpixel;
-        if (_sink is null)
+        if (SceneRendering.IsSupported && _sink is null)
             StateChanged();
         return previous;
     }
@@ -1446,7 +1498,7 @@ public sealed partial class PaintContext
     public void PopSubpixel(bool previous)
     {
         _subpixel = previous;
-        if (_sink is null)
+        if (SceneRendering.IsSupported && _sink is null)
             StateChanged();
     }
 
@@ -1458,7 +1510,7 @@ public sealed partial class PaintContext
     public TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)
     {
         var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
-        if (_sink is not null)
+        if (!SceneRendering.IsSupported || _sink is not null)
             return saved;
         float s = Scale * _k;
         float rawTop = _fy;
@@ -1531,6 +1583,9 @@ public sealed partial class PaintContext
             return true;
         }
 
+        if (!SceneRendering.IsSupported)
+            return false;
+
         Rect snapped = SnapRect(bounds);
         Rect device = snapped.Intersect(_clip.Bounds);
         if (device.IsEmpty)
@@ -1557,6 +1612,9 @@ public sealed partial class PaintContext
             sink.PopClip();
             return;
         }
+
+        if (!SceneRendering.IsSupported)
+            return;
 
         _clip = _clips[--_clipDepth];
         StateChanged();
@@ -1607,6 +1665,9 @@ public sealed partial class PaintContext
             ReplayedNodes++;
             return true;
         }
+
+        if (!SceneRendering.IsSupported)
+            return false;
 
         Scene? previous = _previous;
         if (previous is null || record.Version == 0 || record.K != _k || record.HasTransforms)
@@ -1711,6 +1772,9 @@ public sealed partial class PaintContext
             return;
         }
 
+        if (!SceneRendering.IsSupported)
+            return;
+
         ref Frame parent = ref _frames[_frameDepth - 1];
         var frame = new Frame
         {
@@ -1762,6 +1826,9 @@ public sealed partial class PaintContext
             sink.EndNode();
             return;
         }
+
+        if (!SceneRendering.IsSupported)
+            return;
 
         ref Frame frame = ref _frames[--_frameDepth];
         StateChanged();

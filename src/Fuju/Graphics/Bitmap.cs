@@ -20,7 +20,7 @@ public sealed class Bitmap : IDisposable
 {
     private byte[]? _pixels;
     private bool _shared;
-    private ImageAtlas[] _atlases = [];
+    private ImageAtlas[]? _atlases;
     private int _atlasCount;
 
     /// <summary>Creates a bitmap from premultiplied RGBA pixels, which are copied.</summary>
@@ -149,8 +149,12 @@ public sealed class Bitmap : IDisposable
     private void Upload(bool render)
     {
         Version++;
-        for (int i = 0; i < _atlasCount; i++)
-            _atlases[i].Update(this, render);
+        if (SceneRendering.IsSupported && _atlases is { } atlases)
+        {
+            for (int i = 0; i < _atlasCount; i++)
+                atlases[i].Update(this, render);
+        }
+
         if (render)
         {
             for (int i = 0; i < _sinkHostCount; i++)
@@ -164,9 +168,13 @@ public sealed class Bitmap : IDisposable
         if (_pixels is null)
             return;
         _pixels = null;
-        for (int i = 0; i < _atlasCount; i++)
-            _atlases[i].Release(this);
-        _atlases = [];
+        if (SceneRendering.IsSupported && _atlases is { } atlases)
+        {
+            for (int i = 0; i < _atlasCount; i++)
+                atlases[i].Release(this);
+        }
+
+        _atlases = null;
         _atlasCount = 0;
         for (int i = 0; i < _sinkHostCount; i++)
             _sinkHosts[i].InvalidatePaint();
@@ -205,17 +213,19 @@ public sealed class Bitmap : IDisposable
     {
         for (int i = 0; i < _atlasCount; i++)
         {
-            if (_atlases[i] == atlas)
+            if (_atlases![i] == atlas)
                 return;
         }
 
-        if (_atlasCount == _atlases.Length)
-            Array.Resize(ref _atlases, Math.Max(2, _atlases.Length * 2));
+        if (_atlases is null || _atlasCount == _atlases.Length)
+            Array.Resize(ref _atlases, _atlases is null ? 2 : Math.Max(2, _atlases.Length * 2));
         _atlases[_atlasCount++] = atlas;
     }
 
     internal void Unregister(ImageAtlas atlas)
     {
+        if (_atlases is null)
+            return;
         for (int i = 0; i < _atlasCount; i++)
         {
             if (_atlases[i] == atlas)

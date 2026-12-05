@@ -544,4 +544,20 @@ public sealed class PackagingTests
         CollectionAssert.DoesNotContain(disabled.Items("DirectPInvoke"), "fuju_native");
         Assert.IsEmpty(disabled.Items("NativeLibrary"));
     }
+
+    [TestMethod]
+    public void FujuSceneRenderingDefaultsToTrueAndOptOutTrimsSceneSwitch()
+    {
+        Evaluation enabled = MSBuild.Evaluate(MSBuild.RepositoryApp, null, ["FujuSceneRendering"], ["RuntimeHostConfigurationOption"]);
+        Assert.AreEqual("true", enabled.Property("FujuSceneRendering"));
+        CollectionAssert.Contains(enabled.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.SceneRendering.IsSupported|true");
+        CollectionAssert.Contains(enabled.Items("RuntimeHostConfigurationOption", "Trim"), "Fuju.SceneRendering.IsSupported|true");
+
+        Evaluation disabled = MSBuild.Evaluate(MSBuild.RepositoryApp,
+            new Dictionary<string, string> { ["FujuSceneRendering"] = "false" },
+            ["FujuSceneRendering"], ["RuntimeHostConfigurationOption"]);
+        Assert.AreEqual("false", disabled.Property("FujuSceneRendering"));
+        CollectionAssert.Contains(disabled.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.SceneRendering.IsSupported|false");
+        CollectionAssert.Contains(disabled.Items("RuntimeHostConfigurationOption", "Trim"), "Fuju.SceneRendering.IsSupported|true");
+    }
 }

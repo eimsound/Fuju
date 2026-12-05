@@ -809,7 +809,7 @@ internal static class DragImageRenderer
     /// <param name="pointer">Where the press was, in logical window coordinates: the image's hotspot.</param>
     public static DragImage Render(Node node, WindowHost host, Point pointer)
     {
-        if (node.Host != host || host.UsesPaintSink || host.Atlas is not { } atlas || host.IsClosed)
+        if (!SceneRendering.IsSupported || node.Host != host || host.UsesPaintSink || host.Atlas is not { } atlas || host.IsClosed)
             return default;
         float scale = host.Scale;
         IRenderer renderer = host.Window.Renderer;

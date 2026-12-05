@@ -273,17 +273,9 @@ public sealed partial class WindowHost
             if (window.Scale != host._scale)
                 host.OnScaleChanged(window.Scale);
             if (window.PaintSink is { } sink)
-            {
-                host._sink = sink;
-                host._paint = new PaintContext(sink, host) { Environment = host._paintEnvironment };
-            }
+                host.AttachSink(sink);
             else
-            {
-                var textures = new TrackingRenderer(window.Renderer, host._damage);
-                host._atlas = new GlyphAtlas(textures, host._platform.TextSystem);
-                host._images = new ImageAtlas(textures, host.InvalidatePaint, host.RequestPaint); // Bitmap.Update renders the popup again.
-                host._paint = new PaintContext(host._atlas, host._images, window.Renderer) { Environment = host._paintEnvironment };
-            }
+                host.AttachScene(window, popup: true);
             if (!Node.Options.Opaque)
                 host.SetMaterial(Node.Options.CreateMaterial?.Invoke(host));
             Node.OnPlaced(window.Placement);
