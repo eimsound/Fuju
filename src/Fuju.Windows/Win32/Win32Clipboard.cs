@@ -259,8 +259,11 @@ internal sealed unsafe class Win32Clipboard : IClipboard
         }
     }
 
-    /// <summary>Opens the clipboard, retrying while another process holds it.</summary>
-    private bool Open(CancellationToken cancellationToken)
+    /// <summary>
+    /// Opens the clipboard, retrying while another process holds it; false if it is still held after the retries or
+    /// the token was cancelled.
+    /// </summary>
+    internal bool Open(CancellationToken cancellationToken)
     {
         ReadOnlySpan<byte> delays = RetryDelays;
         for (int attempt = 0; attempt < delays.Length; attempt++)
