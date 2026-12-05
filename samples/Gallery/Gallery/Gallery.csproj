@@ -14,7 +14,7 @@
       dotnet publish -c Release                     one Native AOT executable
       dotnet publish -c Release -p:FujuPackage=true the artefact to ship: a .app bundle and its zip on macOS,
                                                     the executable and its zip on Windows
-      dotnet build -t:Run -p:GalleryIos=true        on macOS with the ios workload: run it in the iOS Simulator
+      dotnet build -t:Build,Run -p:GalleryIos=true  on macOS with the ios workload: run it in the booted iOS Simulator
       dotnet build -t:Run -p:GalleryAndroid=true    with the android workload: run it on the connected device or emulator
   -->
 

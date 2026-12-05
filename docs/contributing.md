@@ -94,10 +94,11 @@ sh native/tests/run.sh aarch64-apple-darwin      # link a C program against it a
 
 ### The Gallery on a phone
 
-The Gallery builds for iOS and Android with a property; `-t:Run` installs and starts it:
+The Gallery builds for iOS and Android with a property; `-t:Run` installs and starts it. On iOS `Run` does not build
+the app first, so the command names `Build` too; on Android `Run` builds:
 
 ```sh
-dotnet build samples/Gallery/Gallery -t:Run -p:GalleryIos=true        # the booted iOS Simulator
+dotnet build samples/Gallery/Gallery -t:Build,Run -p:GalleryIos=true  # the booted iOS Simulator
 dotnet build samples/Gallery/Gallery -t:Run -p:GalleryAndroid=true    # the connected device or emulator
 dotnet build samples/Gallery/Gallery -c Release -p:GalleryIos=true -p:_IsPublishing=true   # Native AOT, for the Simulator
 ```
