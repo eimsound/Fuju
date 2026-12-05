@@ -9,8 +9,8 @@ namespace Fuju.Graphics;
 /// </summary>
 /// <remarks>
 /// <para>
-/// All members are called on the UI thread, between <see cref="BeginFrame"/> and <see cref="EndFrame"/>. Spans and
-/// <c>in</c> arguments are valid only during the call.
+/// All members are called on the UI thread; those that draw or bracket nodes between <see cref="BeginFrame"/> and
+/// <see cref="EndFrame"/>. Spans and <c>in</c> arguments are valid only during the call.
 /// </para>
 /// <para>
 /// <b>Coordinates</b> are logical pixels relative to the top-left corner of the node being painted (the innermost
@@ -21,7 +21,9 @@ namespace Fuju.Graphics;
 /// changed is painted again (<see cref="BeginNode"/> … <see cref="EndNode"/>): its commands replace what it painted
 /// before, in order, and each child appears where it is painted, as a nested node or as <see cref="RetainNode"/>.
 /// A child the node painted before and does not mention now is gone, with everything inside it. A node nothing
-/// changed in is not painted: its parent says <see cref="RetainNode"/>, with where it is now.
+/// changed in is not painted: its parent says <see cref="RetainNode"/>, with where it is now. The same holds for the
+/// nodes a frame paints outside any node (the window's tree and its overlay layers): one that a frame neither begins
+/// nor retains is gone.
 /// </para>
 /// <para>
 /// <b>Order</b> is back to front: what comes later is drawn over what came earlier, children included.
