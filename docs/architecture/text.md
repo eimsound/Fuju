@@ -88,6 +88,7 @@ not public.
   line breaks; `Wrap` breaks where UAX #14 allows and breaks a word wider than the line between grapheme clusters,
   which is also how Thai, Lao, Khmer and Myanmar text without spaces breaks (`ThaiWithoutSpacesFallsBackToGraphemeBreaks`);
   `WrapAnywhere` breaks between any two clusters. Trailing spaces hang. Lines are reordered with rules L1 and L2.
+- **Semantic paint sinks.** When a window paints into an `IPaintSink` ([Painting into a sink](graphics.md#painting-into-a-sink)), `TextPainter`, `TextNode` and `TextEditorNode` pass the underlying `ReadOnlySpan<char>` slice and `TextStart` cluster base alongside the shaped glyph positions in `PaintGlyphRun`, allocating nothing.
 - **Line limit and ellipsis** (`.MaxLines(n)`, `TextNode.LineLimit`): the limit applies across paragraphs, the last
   shown line ends with U+2026 in the style of the character it follows, and a single line wider than the space is
   cut the same way (`MaxLinesEndsTheLastLineWithAnEllipsis`, `OneLineThatOverflowsIsCutWithAnEllipsis`,
@@ -412,6 +413,7 @@ translation, scale and colour. It is a transition into the text's own look, so n
   (`APasswordIsNeverCopied`, `ThePlaceholderShowsWhileEmpty`, `TheMaximumLengthAndReadOnlyApplyToTyping`) in `tests/Fuju.Tests/Editing/`.
 - **Pay for use.** Grapheme, word, editing and selection code is reached only through the text controls,
   `.Selectable()` and the abstract types above; the counter carries none of it.
+- **Native text field hosting.** On a sink window implementing `Fuju.Platform.IPlatformNativeTextFields` (`src/Fuju/Platform/NativeTextFields.cs`), `TextEditorNode` requests an `IPlatformNativeTextField` and delegates text display, caret/selection editing and platform IME to it while keeping Fuju's outer frame, header, help text, placeholder, bindings, validation, length limit, read-only guard and action buttons. The node hides its internal viewport and caret blinker and emits `IPaintSink.PlaceTextField(field, bounds)` in paint order; key presses still route through `IWindowEvents.OnKey` first so Fuju shortcuts, `Tab` and `Enter` take precedence before native editing acts, and `NativeTextFieldTests` verifies synchronisation with `TestNativeTextField`.
 
 ### The document
 

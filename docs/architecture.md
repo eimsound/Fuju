@@ -30,10 +30,10 @@ This file holds what every change must respect: the principles, the assemblies, 
 `Fuju` contains no platform code and no `#if` on the operating system. A platform assembly implements three contracts defined in `Fuju`:
 
 - `Fuju.Platform.IPlatform` / `IPlatformWindow` / `IWindowEvents` (`src/Fuju/Platform/IPlatform.cs` and the files beside it) — windows, the event loop, input, the clipboard and the system appearance.
-- `Fuju.Graphics.IRenderer` (`src/Fuju/Graphics/IRenderer.cs`) — drawing a `Scene` and managing textures.
+- `Fuju.Graphics.IRenderer` (`src/Fuju/Graphics/IRenderer.cs`) — drawing a `Scene` and managing textures. A window that delegates drawing to the host instead of GPU shaders supplies `IPlatformWindow.PaintSink` (`Fuju.Graphics.IPaintSink`, `src/Fuju/Graphics/IPaintSink.cs`) instead of `Renderer`, and can optionally implement `Fuju.Platform.IPlatformNativeTextFields` (`src/Fuju/Platform/NativeTextFields.cs`).
 - `Fuju.Typography.ITextSystem` (`src/Fuju/Typography/ITextSystem.cs`) — font matching, shaping, glyph rasterisation.
 
-The XML documentation of these three files is the specification of the contracts; this document summarises it and does not replace it.
+The XML documentation of these files is the specification of the contracts; this document summarises it and does not replace it. An out-of-repo platform package can implement these contracts without touching `Fuju`: it registers its `[Main]` target with `[assembly: PlatformEntry]` (`src/Fuju/Platform/PlatformEntry.cs`), is selected by applications via `FujuPlatformPackage` and `FujuPlatformPackageVersion` in `Fuju.Sdk`, and can set `FujuSceneRendering=false` to trim away `Scene` rendering when every window uses an `IPaintSink`.
 
 The namespace of the text contracts is `Fuju.Typography`, not `Fuju.Text`: a namespace called `Text` would hide the `UI.Text(...)` factory from code inside any `Fuju.*` namespace. Platform assemblies follow (`Fuju.Apple.Typography`, `Fuju.Windows.Typography`). `using static Fuju.UI;` works at the top of a file in any namespace.
 

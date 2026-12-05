@@ -14,12 +14,12 @@ It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.
 | [`Fuju.Accessibility`](Fuju.Accessibility.md) | Fuju | 9 |
 | [`Fuju.Animation`](Fuju.Animation.md) | Fuju | 11 |
 | [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 133 |
-| [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 52 |
+| [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 61 |
 | [`Fuju.Imaging`](Fuju.Imaging.md) | Fuju | 15 |
 | [`Fuju.Input`](Fuju.Input.md) | Fuju | 11 |
-| [`Fuju.Platform`](Fuju.Platform.md) | Fuju | 63 |
+| [`Fuju.Platform`](Fuju.Platform.md) | Fuju | 69 |
 | [`Fuju.Styling`](Fuju.Styling.md) | Fuju | 6 |
-| [`Fuju.Testing`](Fuju.Testing.md) | Fuju.Testing | 25 |
+| [`Fuju.Testing`](Fuju.Testing.md) | Fuju.Testing | 27 |
 | [`Fuju.Theming`](Fuju.Theming.md) | Fuju | 29 |
 | [`Fuju.Typography`](Fuju.Typography.md) | Fuju | 11 |
 | [`Fuju.Typography.Rasterization`](Fuju.Typography.Rasterization.md) | Fuju | 3 |

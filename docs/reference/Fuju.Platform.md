@@ -17,6 +17,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`IClipboard`](#iclipboard) | The system clipboard, as a platform provides it through `IPlatform.Clipboard`. |
 | [`IDropEvents`](#idropevents) | A window's drop targets as the platform sees them: the core implements it and passes it to `IPlatformDragDrop.EnableDrop`. All calls arrive on the UI thread. |
 | [`IEditMenuSource`](#ieditmenusource) | What a system edit menu shows and where its commands go (see `Platform.IPlatformEditMenu`). |
+| [`INativeTextFieldClient`](#inativetextfieldclient) | Callbacks raised by an `Platform.IPlatformNativeTextField` to synchronize user changes back to Fuju. |
 | [`INotificationEvents`](#inotificationevents) | What a notification reports to the core. Called on the UI thread. |
 | [`IPlatform`](#iplatform) | The operating system as the core sees it. |
 | [`IPlatformAccessibility`](#iplatformaccessibility) | The platform's side of a window's accessibility, created by `IPlatformWindow.ConnectAccessibility`. |
@@ -27,6 +28,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`IPlatformEditMenu`](#iplatformeditmenu) | Implemented by a platform window whose system shows the edit menu over text itself (iOS's `UIEditMenuInteraction`). A text's edit bar, the commands a finger gets on a selection, is then that menu instead of a drawn one: it looks and behaves as the system's own text views' does, and its Paste reads the clipboard without the system's permission prompt, which a drawn Paste cannot. The core finds it by a type test; a platform without it keeps the drawn bar. |
 | [`IPlatformFilePicker`](#iplatformfilepicker) | The system's file pickers, shown on behalf of one window. A platform window implements it alongside `Platform.IPlatformWindow`; `Fuju.FilePicker` finds it by a type test. |
 | [`IPlatformMenuBar`](#iplatformmenubar) | The system's menu bar, set for the whole application (`Fuju.SystemMenuBar`). A platform implements it alongside `Platform.IPlatform` where the system has one; the core finds it by a type test, so an application that never sets a menu bar keeps none of it. |
+| [`IPlatformNativeTextField`](#iplatformnativetextfield) | One of the platform's own text fields, placed into the paint stream via `IPaintSink.PlaceTextField`. |
+| [`IPlatformNativeTextFields`](#iplatformnativetextfields) | Optional on a window (`Platform.IPlatformWindow`) that paints into a sink: provides platform-native text fields that take over editing inside `Fuju.TextEditorNode`. |
 | [`IPlatformNotification`](#iplatformnotification) | A notification shown by `IPlatformNotifications.ShowNotification`. |
 | [`IPlatformNotifications`](#iplatformnotifications) | Notifications shown by the system (`Fuju.SystemNotification`). A platform implements it alongside `Platform.IPlatform` where the system has a notification service; the core finds it by a type test, so an application that never shows a notification keeps none of it. |
 | [`IPlatformOpenRequests`](#iplatformopenrequests) | The system's requests to open files with the application: those it was started with (a double-click in the file manager, "Open with") and those it is given while it runs (a file dropped on its Dock icon, a document opened in it on iOS or Android). A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test. |
@@ -46,7 +49,10 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`KeyEventKind`](#keyeventkind) | The kind of a key event. |
 | [`MaterialRequest`](#materialrequest) | What the core asks a popup's surface to show behind its content: a backdrop, behind a rounded rectangle, at an opacity. It describes the shape in the surface's own logical pixels, never as a platform mechanism. |
 | [`MaterialSupport`](#materialsupport) | How much of a material a platform draws; what the core paints over it depends on it. |
+| [`NativeTextFieldState`](#nativetextfieldstate) | Snapshot of styling and configuration properties for an `Platform.IPlatformNativeTextField`. |
 | [`OpenRequestQueue`](#openrequestqueue) | Holds a platform's open requests (`Platform.IPlatformOpenRequests`) until the core observes them, and delivers them in order. UI thread only. |
+| [`PlatformEntryAttribute`](#platformentryattribute) | Declares, on a platform's assembly, the platform an application's `[Main]` entry point starts when the application is built for `PlatformEntryAttribute.Platform` and references the assembly. |
+| [`PlatformEntryKind`](#platformentrykind) | How a platform's host starts an application: the shape of the entry point `[Main]` generates for it. |
 | [`PointerButton`](#pointerbutton) | A pointer button. |
 | [`PointerEvent`](#pointerevent) | A pointer event delivered to a window. |
 | [`PointerEventKind`](#pointereventkind) | The kind of a pointer event. |
@@ -291,6 +297,19 @@ What a system edit menu shows and where its commands go (see `Platform.IPlatform
 - `void Perform(TextCommand command)`: Runs a command the user picked. The menu has closed.
 
 
+## INativeTextFieldClient
+
+`interface INativeTextFieldClient`
+
+Callbacks raised by an `Platform.IPlatformNativeTextField` to synchronize user changes back to Fuju.
+
+**Methods**
+
+- `void OnFocusChanged(bool focused)`: Reports that the platform control gained or lost keyboard focus due to user action.
+- `void OnSelectionChanged(int anchor, int caret)`: Reports that the user moved the caret or selection, in UTF-16 code units.
+- `void OnTextReplaced(int start, int length, ReadOnlySpan<char> text)`: Reports that the user replaced `length` UTF-16 code units starting at `start` with `text`.
+
+
 ## INotificationEvents
 
 `interface INotificationEvents`
@@ -445,6 +464,31 @@ The system's menu bar, set for the whole application (`Fuju.SystemMenuBar`). A p
 - `void SetMenuBar(MenuBarItem[] items, Action<MenuEntry> invoke)`: Replaces the application's menus in the system's menu bar; an empty array leaves only the system's own.
 
 
+## IPlatformNativeTextField
+
+`interface IPlatformNativeTextField : IDisposable`
+
+One of the platform's own text fields, placed into the paint stream via `IPaintSink.PlaceTextField`.
+
+**Methods**
+
+- `void SetFocused(bool focused)`: Gives keyboard focus to the platform field or takes it away.
+- `void SetSelection(int anchor, int caret)`: Sets the selection in UTF-16 code units; equal indices place the caret.
+- `void SetText(ReadOnlySpan<char> text)`: Replaces the field's text as an application change, without reporting back through `INativeTextFieldClient.OnTextReplaced`.
+- `void Update(ref NativeTextFieldState state)`: Updates the visual presentation and editing constraints of the field; called only when a field of `state` changes.
+
+
+## IPlatformNativeTextFields
+
+`interface IPlatformNativeTextFields`
+
+Optional on a window (`Platform.IPlatformWindow`) that paints into a sink: provides platform-native text fields that take over editing inside `Fuju.TextEditorNode`.
+
+**Methods**
+
+- `IPlatformNativeTextField CreateTextField(INativeTextFieldClient client)`: Creates a native text field bound to `client`, or returns `null` to keep Fuju's built-in rendering and editing.
+
+
 ## IPlatformNotification
 
 `interface IPlatformNotification`
@@ -593,6 +637,7 @@ A native window and the surface inside it.
 
 - `Edges KeyboardInsets { get; }`: The area along each physical edge of the window currently covered by an on-screen keyboard, in logical pixels. Changes are reported through `IWindowEvents.OnSafeAreaChanged`.
 - `Edges SafeAreaInsets { get; }`: The area along each physical edge of the window obscured by system bars, display cutouts or rounded corners, in logical pixels. Changes are reported through `IWindowEvents.OnSafeAreaChanged`.
+- `IPaintSink PaintSink { get; }`: What the window's content is painted into instead of a scene, or `null` (the default) for a window drawn by its `IPlatformWindow.Renderer`. Read once, when the window is created.
 - `IRenderer Renderer { get; }`: The renderer that draws to this window's surface.
 - `PixelSize PixelSize { get; }`: The size of the renderer's surface, in device pixels. It is the platform's exact figure, which need not equal `IPlatformWindow.Size` times `IPlatformWindow.Scale` rounded.
 - `Point Position { get; }`: Where the content's top-left corner is, in logical pixels from the top-left corner of the primary screen's work area (see `WindowOptions.Position`); moves are reported through `IWindowEvents.OnMoved`.
@@ -942,6 +987,41 @@ How much of a material a platform draws; what the core paints over it depends on
 - `None`: Nothing: the core paints the solid colour (for a popup, its content's own background).
 
 
+## NativeTextFieldState
+
+`readonly struct NativeTextFieldState : IEquatable<NativeTextFieldState>`
+
+Snapshot of styling and configuration properties for an `Platform.IPlatformNativeTextField`.
+
+**Properties**
+
+- `Color CaretColor { get; init; }`: The caret colour.
+- `Color Foreground { get; init; }`: The resolved text foreground colour.
+- `Color SelectionBackground { get; init; }`: The highlight colour behind selected text.
+- `FontId Font { get; init; }`: The resolved font identifier.
+- `TextAlignment Alignment { get; init; }`: The horizontal alignment of lines within the viewport.
+- `TextInputPurpose Purpose { get; init; }`: The semantic input purpose (including password masking state).
+- `bool IsEnabled { get; init; }`: Whether the field is effectively enabled for interaction.
+- `bool IsMultiline { get; init; }`: Whether the field accepts multiple lines.
+- `bool IsReadOnly { get; init; }`: Whether user edits are disallowed while selection and copy remain enabled.
+- `bool IsRightToLeft { get; init; }`: Whether the layout direction is right-to-left.
+- `bool WrapsLines { get; init; }`: Whether lines wrap at the viewport width.
+- `float FontSize { get; init; }`: The font size in logical pixels.
+- `float LineHeight { get; init; }`: The line height in logical pixels.
+- `int LengthLimit { get; init; }`: Maximum number of UTF-16 code units permitted, or `0` for unlimited.
+
+**Methods**
+
+- `bool Equals(NativeTextFieldState other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(NativeTextFieldState left, NativeTextFieldState right)`: Whether two states differ.
+- `static bool operator ==(NativeTextFieldState left, NativeTextFieldState right)`: Whether two states are equal.
+
+
 ## OpenRequestQueue
 
 `sealed class OpenRequestQueue`
@@ -957,6 +1037,31 @@ Holds a platform's open requests (`Platform.IPlatformOpenRequests`) until the co
 - `static StorageItem[] FromArguments(ReadOnlySpan<string> arguments)`: The items a command line names: each argument that is the path of an existing file or folder, absolute or relative to the current directory, in order; the other arguments are left to the application. This is how Windows ("Open with", a double-click) and a Linux desktop entry's `%F` hand an application its files.
 - `void Deliver(StorageItem[] items)`: Delivers a request to the callback, or holds it until one is set. An empty request is dropped.
 - `void Observe(Action<StorageItem[]> requested)`: Sets the callback; what arrived before it is delivered to it now, in order. See `IPlatformOpenRequests.ObserveOpenRequests`.
+
+
+## PlatformEntryAttribute
+
+`sealed class PlatformEntryAttribute : Attribute`
+
+Declares, on a platform's assembly, the platform an application's `[Main]` entry point starts when the application is built for `PlatformEntryAttribute.Platform` and references the assembly.
+
+**Properties**
+
+- `PlatformEntryKind Kind { get; }`: How the generated entry point starts the platform.
+- `Type PlatformType { get; }`: The platform type started by the generated entry point.
+- `string Platform { get; }`: The `FujuPlatform` value it serves: macos, windows, linux, android, ios or browser.
+
+
+## PlatformEntryKind
+
+`enum PlatformEntryKind`
+
+How a platform's host starts an application: the shape of the entry point `[Main]` generates for it.
+
+**Fields**
+
+- `Async`: A `Main` that returns to its host's event loop: it calls the platform type's `public static Task<int> RunAsync(App app)` and returns its task.
+- `Main`: A process `Main` that creates the platform with its public parameterless constructor and calls `App.Run`, which returns when the event loop ends.
 
 
 ## PointerButton

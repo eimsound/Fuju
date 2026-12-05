@@ -81,7 +81,8 @@ in `global.json` (`msbuild-sdks`). `Fuju.Sdk` is `Microsoft.NET.Sdk` plus two th
   globalization, `UseSystemResourceKeys`, no event source, metrics or debugger support, and
   `AppleMinOSVersion` 27.0. Time zones are left as .NET has them: `InvariantTimezone` would make local time UTC.
 - **Package references** (`Sdk/Sdk.targets`): `Fuju`, exactly one platform package, and `Fuju.Native.<rid>`, all at
-  `FujuVersion`. `FujuReferencePackages=false` adds none; `FujuNativePackage=false` leaves out the native package (the
+  `FujuVersion`. `FujuPlatformPackage` (paired with `FujuPlatformPackageVersion`) substitutes a third-party platform
+  package for the built-in one matching the target platform. `FujuReferencePackages=false` adds none; `FujuNativePackage=false` leaves out the native package (the
   application then must not draw SVG; the comment says this is not allowed on Linux, but nothing enforces it). A build
   for which no platform package exists stops with an error (`_FujuCheckSdkPlatform`).
 
@@ -113,6 +114,7 @@ the root `Directory.Build.targets` import the same files.
 | `FujuSvgText` | true | false links the native library's variant without resvg's `<text>` support (`<text>` is not drawn), about 1.2 to 1.4 MB smaller for an application that draws SVG (`native/README.md`) |
 | `FujuAccessibility` | true | false sets the feature switch `Fuju.Accessibility.IsSupported` to a trimmed constant false: no semantic tree, no AccessKit, no platform adapters in the binary |
 | `FujuColorGlyphs` | true | false sets the feature switch `Fuju.ColorGlyphs.IsSupported` to a trimmed constant false: no colour glyph cache and no colour rasteriser of any text system in the binary; emoji keep their advances but are blank (about 9 KB on macOS, 14 KB on Windows, 209 KB on Linux) |
+| `FujuSceneRendering` | true | false sets the feature switch `Fuju.SceneRendering.IsSupported` to a trimmed constant false: windows paint exclusively through `IPaintSink`, and scene rendering (`Scene`, atlases, damage tracking, path tessellation) trims away |
 | `FujuPackage` | | true packages after publishing (see "The packaging command") |
 
 While `FujuAccessibility` is true, `FujuNativeRequired` defaults to true, so a build for macOS or Windows stops with
@@ -356,7 +358,7 @@ documentation of `UITest` is its specification. The design rules:
     [contributing](../contributing.md)).
 - **Capturing on a GPU.** `TestOptions.CreateRenderer` takes a platform's offscreen renderer
   (`MetalRenderer.CreateOffscreen`, `D3D11Renderer.CreateOffscreen`, `WgpuRenderer.CreateOffscreen`), and `TestOptions.TextSystem` takes a real text
-  system. By default text comes from `TestTextSystem`, whose metrics are the same everywhere.
+  system. By default text comes from `TestTextSystem`, whose metrics are the same everywhere. `TestOptions.PaintsIntoSink` directs frames into `RecordingPaintSink` (exposed via `UITest.Sink`), and `TestOptions.NativeTextFields` equips `TestWindow` with `TestNativeTextField` fakes for testing native text field integration.
 - **Reference images.** `AssertMatchesReference(name)` compares a capture with `References/<name>.png` next to the
   calling source file, with a tolerance of 1 per channel by default.
   - A missing reference is written and the comparison fails, so that a person looks at it before it is committed.

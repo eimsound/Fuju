@@ -12,6 +12,7 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`NodeQuery`](#nodequery) | Finds nodes inside one part of a window: the subtree of a container, from `UITest.Within` or `UITest.Within`. It has the finding methods of `Testing.UITest`, which search the whole window, limited to that subtree, so a test can name a node by what is unique in its part of the window: `ui.Within("card").FindByText("Delete")`, `ui.Within("card").FindByTestId("title")`. |
 | [`Pixel`](#pixel) | One premultiplied RGBA pixel. |
 | [`Png`](#png) | Reads and writes PNG files with the base class library's `Compression.ZLibStream`, for reference images. |
+| [`RecordingPaintSink`](#recordingpaintsink) | A paint sink that keeps what each node painted, for tests of a window that paints into a sink. |
 | [`SoftwareRenderer`](#softwarerenderer) | A renderer that draws on the CPU: the reference port of the Metal renderer's shaders (`shaders/metal/Fuju.metal`) and pass structure, for tests that must run anywhere, without a GPU. |
 | [`TestAccessibility`](#testaccessibility) | The test platform's accessibility: what a platform adapter would be, without a system behind it. It remembers the window's semantic tree and counts the changes the core reports, so that tests can see that changes are sent. |
 | [`TestClipboard`](#testclipboard) | A clipboard that holds a string, and the other formats of the content last put on it, in memory. |
@@ -19,6 +20,7 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`TestFile`](#testfile) | A file held in memory, for tests: what a picker or a drop gives without touching the disk. Its content is what was last written to it. |
 | [`TestFilePicker`](#testfilepicker) | A file picker of a `Testing.TestWindow`: "up" until the test chooses for the user, or its token closes it. |
 | [`TestFolder`](#testfolder) | A folder held in memory, for tests, with the items a test puts in it and the files the application creates. |
+| [`TestNativeTextField`](#testnativetextfield) | A fake platform native text field (`Platform.IPlatformNativeTextField`) for testing Seam C without an OS control. |
 | [`TestOptions`](#testoptions) | How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and windows. |
 | [`TestPlatform`](#testplatform) | A platform without an operating system: windows are `Testing.TestWindow`s that a test drives, posted work waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets. |
 | [`TestPopup`](#testpopup) | A popup of the test platform, placed by `Platform.PopupPositioner` on the screens of `TestPlatform.Screens` the way a platform with screen coordinates places one. |
@@ -191,6 +193,47 @@ Reads and writes PNG files with the base class library's `Compression.ZLibStream
 - `static uint Crc(ReadOnlySpan<byte> bytes)`: The CRC-32 of ISO 3309 that PNG uses (reflected polynomial 0xEDB88320).
 
 
+## RecordingPaintSink
+
+`sealed class RecordingPaintSink : IPaintSink`
+
+A paint sink that keeps what each node painted, for tests of a window that paints into a sink.
+
+**Properties**
+
+- `PaintFrame LastFrame { get; }`: Metadata of the latest frame.
+- `int FrameCount { get; }`: How many frames have ended on this sink.
+- `int FullFrameCount { get; }`: How many frames began with `PaintFrame.IsFull` equal to `true`.
+- `int MaxImageSize { get; set; }`: The largest image dimension reported to callers (`IPaintSink.MaxImageSize`); defaults to 8192.
+- `int PaintedNodeCount { get; }`: How many `RecordingPaintSink.BeginNode` calls ran in the latest frame.
+- `int RetainedNodeCount { get; }`: How many `RecordingPaintSink.RetainNode` calls kept an existing node in the latest frame.
+
+**Methods**
+
+- `IReadOnlyList<string> TextOf(Node node)`: Returns the `PaintGlyphRun.Text` strings of each glyph run painted directly by `node`.
+- `bool Holds(Node node)`: Whether the sink currently holds retained content for `node`.
+- `bool RetainNode(Node node, Point origin)`: (Inherited documentation.)
+- `string Describe()`: Returns a canonical indented text dump of all held nodes and commands in paint order.
+- `string Describe(Node node)`: Returns a canonical indented text dump of `node` and its held subtree.
+- `void BeginFrame(ref PaintFrame frame)`: (Inherited documentation.)
+- `void BeginNode(Node node, Point origin, Size size)`: (Inherited documentation.)
+- `void DrawGlyphs(ref PaintGlyphRun run)`: (Inherited documentation.)
+- `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)`: (Inherited documentation.)
+- `void DrawPath(ref PaintPath path, ref PaintBrush brush)`: (Inherited documentation.)
+- `void DrawShadow(Rect bounds, CornerRadii cornerRadii, ref BoxShadow shadow)`: (Inherited documentation.)
+- `void DrawUnderline(Rect bounds, Color color, bool wavy)`: (Inherited documentation.)
+- `void EndFrame()`: (Inherited documentation.)
+- `void EndNode()`: (Inherited documentation.)
+- `void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii)`: (Inherited documentation.)
+- `void PlaceTextField(IPlatformNativeTextField field, Rect bounds)`: (Inherited documentation.)
+- `void PopClip()`: (Inherited documentation.)
+- `void PopLayer()`: (Inherited documentation.)
+- `void PopTransform()`: (Inherited documentation.)
+- `void PushClip(Rect bounds, CornerRadii cornerRadii)`: (Inherited documentation.)
+- `void PushLayer(ref PaintLayer layer)`: (Inherited documentation.)
+- `void PushTransform(ref PaintTransform transform)`: (Inherited documentation.)
+
+
 ## SoftwareRenderer
 
 `sealed class SoftwareRenderer : IRenderer, IDisposable`
@@ -350,6 +393,38 @@ A folder held in memory, for tests, with the items a test puts in it and the fil
 - `override Task<FileItem> CreateFileAsync(string name, CancellationToken cancellationToken)`: (Inherited documentation.)
 
 
+## TestNativeTextField
+
+`sealed class TestNativeTextField : IPlatformNativeTextField, IDisposable`
+
+A fake platform native text field (`Platform.IPlatformNativeTextField`) for testing Seam C without an OS control.
+
+**Properties**
+
+- `(int, int) Selection { get; }`: The current selection as `(Anchor, Caret)` in UTF-16 code units.
+- `NativeTextFieldState State { get; }`: The latest state pushed by Fuju via `TestNativeTextField.Update`.
+- `bool IsDisposed { get; }`: Whether `TestNativeTextField.Dispose` has been called.
+- `bool IsFocused { get; }`: Whether the native field currently holds focus.
+- `int SetFocusedCount { get; }`: How many times `TestNativeTextField.SetFocused` has been called by Fuju.
+- `int SetSelectionCount { get; }`: How many times `TestNativeTextField.SetSelection` has been called by Fuju.
+- `int SetTextCount { get; }`: How many times `TestNativeTextField.SetText` has been called by Fuju.
+- `int UpdateCount { get; }`: How many times `TestNativeTextField.Update` has been called.
+- `string Text { get; }`: The field's current text.
+
+**Methods**
+
+- `void Blur()`: Simulates the user blurring the native control.
+- `void Dispose()`: (Inherited documentation.)
+- `void Focus()`: Simulates the user focusing the native control.
+- `void ReplaceText(int start, int length, string text)`: Simulates the user replacing `length` UTF-16 characters at `start` with `text`.
+- `void Select(int anchor, int caret)`: Simulates the user selecting from `anchor` to `caret` in UTF-16 code units.
+- `void SetFocused(bool focused)`: (Inherited documentation.)
+- `void SetSelection(int anchor, int caret)`: (Inherited documentation.)
+- `void SetText(ReadOnlySpan<char> text)`: (Inherited documentation.)
+- `void Type(string text)`: Simulates the user replacing the current selection with `text` and updating the caret.
+- `void Update(ref NativeTextFieldState state)`: (Inherited documentation.)
+
+
 ## TestOptions
 
 `sealed class TestOptions`
@@ -370,6 +445,8 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 - `TimeSpan Timeout { get; init; }`: How long `UITest.RunUntilIdle` and `UITest.RunUntil` wait for work on other threads before they fail; 10 seconds by default. Only a broken test reaches it.
 - `bool DragGesture { get; init; }`: Whether drags start with the system's own gesture, as iOS's long press starts them, instead of when a press moves past the drag threshold (`IPlatformDragDrop.EnableDragGesture`); `false` by default. `TestWindow.RecogniseDragGesture` plays the gesture.
 - `bool HasWindowButtons { get; init; }`: Whether the platform's windows have buttons (`IPlatform.HasWindowButtons`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
+- `bool NativeTextFields { get; init; }`: Whether sink-backed windows provide `Testing.TestNativeTextField` instances via `Platform.IPlatformNativeTextFields`; `false` by default.
+- `bool PaintsIntoSink { get; init; }`: Whether the test platform's windows paint into a `Testing.RecordingPaintSink` instead of a `Testing.TestRenderer`; `false` by default.
 - `bool SupportsMultipleWindows { get; init; }`: Whether the application may have more than its main window (`IPlatform.SupportsMultipleWindows`): `true` by default, as on a desktop system; `false` to test as on an iPhone or an Android phone.
 - `float Scale { get; init; }`: Device pixels per logical pixel of the windows; 1 by default.
 - `int MaxTextureSize { get; init; }`: The largest texture size of the default software renderer; 8192 by default.
@@ -577,7 +654,7 @@ A text system with fixed metrics and no fonts, the same on every machine: every 
 
 ## TestWindow
 
-`class TestWindow : IPlatformWindow, IDisposable, IPlatformDragDrop, IPlatformFilePicker`
+`class TestWindow : IPlatformWindow, IDisposable, IPlatformNativeTextFields, IPlatformDragDrop, IPlatformFilePicker`
 
 A window of a `Testing.TestPlatform`: it records what the core asks for (frames, the cursor, the text input state) and delivers the platform's events when the test calls its methods. Like a real platform window it sizes its renderer's surface itself, before it reports a resize.
 
@@ -590,23 +667,26 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `Edges SafeAreaInsets { get; }`: (Inherited documentation.)
 - `FrameRateCategory FrameRateCategory { get; }`: What the core last said the content needs from the display (`IPlatformWindow.SetFrameRateHint`).
 - `IDropEvents DropEvents { get; }`: The core's drop events, once a drop target has mounted in the window; `null` before.
+- `IPaintSink PaintSink { get; }`: (Inherited documentation.)
 - `IPlatformDragSource ActiveDrag { get; }`: The drag the core started last, until `TestWindow.EndDrag` ends it.
 - `IReadOnlyList<TestFilePicker> FilePickers { get; }`: The file pickers the window was asked to show, oldest first, open or not.
 - `IRenderer Renderer { get; }`: (Inherited documentation.)
 - `IWindowEvents Events { get; }`: The core's side of the window (a `Fuju.WindowHost` for windows the core opens).
+- `List<TestNativeTextField> NativeTextFields { get; }`: Native text fields created by this window when `TestOptions.NativeTextFields` and `TestOptions.PaintsIntoSink` are both `true`.
 - `List<TestPopup> Popups { get; }`: The popups this window has open.
 - `MaterialRequest Material { get; }`: The material request the core sent last (default before any): what the platform would show behind the surface now.
 - `PixelSize PixelSize { get; }`: (Inherited documentation.)
 - `Point Origin { get; set; }`: Where the content's top-left corner is, in screen units.
 - `Point Position { get; }`: (Inherited documentation.)
 - `Point WindowButtonsOffset { get; }`: How far the system's own window buttons are moved: as the window opened (`WindowOptions.WindowButtonsOffset`), then as the core last asked. The test window has no buttons of its own, so `TestWindow.SystemTitleBarControls` does not follow it.
+- `RecordingPaintSink RecordingSink { get; }`: The window's recording paint sink, when `TestOptions.PaintsIntoSink` is `true`.
 - `Rect SystemTitleBarControls { get; set; }`: (Inherited documentation.)
 - `Size MaxSize { get; }`: The largest content size allowed: as the window opened (`WindowOptions.MaxSize`), then as the core last set it.
 - `Size MinSize { get; }`: The smallest content size allowed: as the window opened (`WindowOptions.MinSize`), then as the core last set it.
 - `Size Size { get; }`: (Inherited documentation.)
 - `TestAccessibility Accessibility { get; }`: The window's accessibility, once the core connected it; popups have none, as on the real platforms.
 - `TestPlatform Platform { get; init; }`: The platform that created the window.
-- `TestRenderer TestRenderer { get; }`: The window's renderer.
+- `TestRenderer TestRenderer { get; }`: The window's renderer, when it renders scenes.
 - `TextInputState TextInput { get; }`: The text input state the core last set (whether text input is active, the caret's rectangle).
 - `TimeSpan FrameInterval { get; set; }`: How far `TestWindow.Frame` moves `TestWindow.Now`: one display refresh (`TestOptions.FrameInterval`).
 - `TimeSpan Now { get; }`: The timestamp of the frames this window delivers; moved by `TestWindow.Frame` and `UITest.AdvanceTime`.
@@ -645,6 +725,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `DragEffects DragOver(Point point, DragEffects allowed, KeyModifiers modifiers)`: The drag that entered moves to a point.
 - `DragEffects DropAt(Point point, DragEffects allowed, KeyModifiers modifiers)`: The drag is dropped at a point.
 - `IPlatformAccessibility ConnectAccessibility(AccessibilityTree tree)`: (Inherited documentation.)
+- `IPlatformNativeTextField CreateTextField(INativeTextFieldClient client)`: (Inherited documentation.)
 - `IPlatformPopup CreatePopup(ref PopupRequest request, IWindowEvents events)`: (Inherited documentation.)
 - `MaterialSupport GetMaterialSupport(ref Backdrop backdrop)`: (Inherited documentation.)
 - `Point ToScreen(Point logical)`: A point of the content in screen units.
@@ -738,6 +819,7 @@ One window of a Fuju application under test, on a `Testing.TestPlatform`: no ope
 - `MaterialSupport MaterialSupport { get; set; }`: How much of a system material the platform draws behind popups (`TestOptions.MaterialSupport`, none by default); setting it tells every window, as turning the system's transparency effects off or on does, and runs until idle.
 - `Node FocusedNode { get; }`: The node that has focus, or `null`.
 - `Node Root { get; }`: The root of the tree.
+- `RecordingPaintSink Sink { get; }`: The window's recording paint sink, when `TestOptions.PaintsIntoSink` is `true`.
 - `Scene Scene { get; }`: The scene of the last frame.
 - `Size Size { get; set; }`: The window's content size in logical pixels; setting it resizes the window as a user would, then runs until idle.
 - `SystemAppearance Appearance { get; set; }`: The system appearance the platform reports (dark, high contrast, reduced motion, accent); setting it notifies the window and runs until idle.

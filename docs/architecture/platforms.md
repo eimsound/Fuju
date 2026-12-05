@@ -9,7 +9,7 @@ contract is in [graphics.md](graphics.md) and the text system contract in [text.
 
 ## The platform contract
 
-A platform assembly implements `Fuju.Platform.IPlatform`, `IPlatformWindow` and calls `IWindowEvents`
+A platform assembly implements `Fuju.Platform.IPlatform`, `IPlatformWindow` (providing either `Renderer` or `PaintSink`, plus optional `IPlatformNativeTextFields`) and calls `IWindowEvents`
 (`src/Fuju/Platform/IPlatform.cs` and the files beside it). The XML documentation of those files is the
 specification; this section summarises it, names where each rule is enforced, and says what each desktop platform
 does where the contract leaves a choice. A new platform (the web and the mobile platforms, later) must follow the
@@ -509,7 +509,18 @@ Members added after the first platform have default implementations, so a platfo
 | `IPlatformNotifications` (optional interface) | not implemented: `SystemNotification.IsSupported` is false | the web |
 | `IPlatformEditMenu` (optional interface) | not implemented (the core draws the edit bar) | all but iOS |
 | `TextInputState.Content` (read by the platform) | not read: the input method sees no text | none |
+| `IPlatformWindow.Renderer` | throws `NotSupportedException` (must be overridden unless `PaintSink` is supplied) | sink-only windows |
+| `IPlatformWindow.PaintSink` | null | all GPU-rendered platforms |
+| `IPlatformNativeTextFields` (optional interface on `IPlatformWindow`) | not implemented (the core paints and edits its text fields) | macOS, Windows, Linux, the web |
 | `IPlatformOpenRequests` (optional interface) | not implemented: the application is never asked to open files | the web |
+
+### Out-of-repo platform packages
+
+A third-party platform package outside this repository implements the same public contracts and registers itself without editing `Fuju`:
+
+- **Entry-point discovery.** The platform assembly applies `[assembly: PlatformEntry(target, platformType, PlatformEntryKind)]` (`src/Fuju/Platform/PlatformEntry.cs`). The `[Main]` generator scans referenced assemblies for this attribute matching the build target (`FUJU0017` on conflicting registrations, `FUJU0018` on invalid target strings or entry shapes). `PlatformEntryKind.Main` expects a parameterless constructor and calls `App.Run(app, platform)`; `PlatformEntryKind.Async` calls `public static Task<int> RunAsync(App app)`.
+- **SDK selection.** Applications using `Fuju.Sdk` set `FujuPlatformPackage` and `FujuPlatformPackageVersion` to replace the built-in platform package for the target with the external package.
+- **Trimming GPU scenes.** A platform whose windows use `IPaintSink` instead of `IRenderer` can set `FujuSceneRendering=false` in its package build properties so published executables trim away `Scene`, `IRenderer` scene passes and texture atlases (see [Graphics](graphics.md#painting-into-a-sink)).
 
 ### Constraints the contracts must not deepen
 

@@ -11,6 +11,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ClipRect`](#cliprect) | An entry of a scene's clip table. Primitives are confined to the intersection of their own bounds and the clip they reference, and drawn through the entry's `ClipRect.Transform`. |
 | [`DrawTransform`](#drawtransform) | A uniform scale followed by an offset, from the device pixels a primitive was painted in to the pixels of the target it is drawn into: `target = Scale · p + (OffsetX, OffsetY)`. The transform of a subtree whose scale or translation animates, so that what it painted is drawn moved and scaled without being painted again. |
 | [`EffectPass`](#effectpass) | One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`. |
+| [`EffectPassKind`](#effectpasskind) | The kind of step represented by an `Graphics.EffectPass`. |
 | [`EffectShader`](#effectshader) | A custom fragment shader attached to an `Graphics.EffectPass`, holding source code for each GPU backend against a versioned host shader contract. An instance is typically stored in a `static readonly` field by a library. |
 | [`EffectSource`](#effectsource) | Identifies a texture input slot of an `Graphics.EffectPass`. |
 | [`ExternalTexture`](#externaltexture) | A zero-copy GPU texture imported into an `Fuju.AppWindow`'s renderer from an external native surface. |
@@ -18,6 +19,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ExternalTextureKind`](#externaltexturekind) | Identifies the native handle kind carried by an `Graphics.ExternalTextureDescriptor`. |
 | [`ExternalTexturePixelFormat`](#externaltexturepixelformat) | Pixel layout of an imported external GPU texture. |
 | [`FrameDamage`](#framedamage) | What a frame changes on a window's surface, which the window works out and hands to `IRenderer.Render`: nothing, everything, or some rectangles; and what changed since any of the last few frames, for a renderer that draws into one of several buffers in turn. |
+| [`IPaintSink`](#ipaintsink) | Receives what a window paints as drawing commands grouped by node, instead of a `Graphics.Scene`: for a platform whose system draws (a page's elements) and for tools that read what is painted. |
 | [`IRenderer`](#irenderer) | Draws scenes to one surface. Each platform supplies its own implementation on its native graphics API. |
 | [`LayerComposite`](#layercomposite) | Draws an offscreen layer's content back into the layer it was painted in: with one opacity for the whole group, optionally confined to a rounded shape, and optionally running a backdrop/effect chain over what is already behind it or its own content. All coordinates are in device pixels. Created by `Scene.PopLayer`. |
 | [`LayerEffectData`](#layereffectdata) | Describes one layer's effect chain inside a `Graphics.Scene`, with device-pixel metrics. |
@@ -26,8 +28,15 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`MonoSprite`](#monosprite) | A rectangle textured with a single-channel coverage mask and tinted with one colour. All coordinates are in device pixels. |
 | [`NativeGraphicsApi`](#nativegraphicsapi) | Identifies the native GPU graphics API backing a window renderer. |
 | [`NativeGraphicsDevice`](#nativegraphicsdevice) | Identifies the native GPU device associated with a window's renderer. |
+| [`PaintBrush`](#paintbrush) | Describes how a `Graphics.PaintPath` is filled or stroked. |
+| [`PaintBrushKind`](#paintbrushkind) | The kind of fill or stroke paint carried by a `Graphics.PaintBrush`. |
 | [`PaintContext`](#paintcontext) | Turns a node tree into scene primitives. Nodes paint through it in logical pixels relative to their own top-left corner; it applies the accumulated translation, the logical-to-device scale and the current clip, snaps to device pixels and appends to the `Graphics.Scene` in back-to-front order. |
 | [`PaintContext.TransformState`](#paintcontexttransformstate) | The state `PaintContext.PushTransform` replaces, which `PaintContext.PopTransform` puts back. |
+| [`PaintFrame`](#paintframe) | Metadata for one painted frame received by an `Graphics.IPaintSink`. |
+| [`PaintGlyphRun`](#paintglyphrun) | A shaped run of glyphs passed to `IPaintSink.DrawGlyphs`. |
+| [`PaintLayer`](#paintlayer) | Describes an isolated compositing layer passed to `IPaintSink.PushLayer`. |
+| [`PaintPath`](#paintpath) | Vector geometry and placement passed to `IPaintSink.DrawPath`. |
+| [`PaintTransform`](#painttransform) | A shown translation and scale transform passed to `IPaintSink.PushTransform`. |
 | [`PathBlurDraw`](#pathblurdraw) | One draw of the blur pass (see `Graphics.PathCoverageLayout`): covers `PathBlurDraw.Scissor` of layer `PathBlurDraw.Layer` of the blur texture, single-sampled and unblended, with the blur fragment of its uniforms. |
 | [`PathColorDraw`](#pathcolordraw) | One draw of the colour pass (see `Graphics.PathCoverageLayout`), inside `PathColorDraw.Scissor` of layer `PathColorDraw.Layer` of the colour texture. |
 | [`PathColorDrawKind`](#pathcolordrawkind) | What a draw of the colour pass does (see `Graphics.PathColorDraw`). |
@@ -91,8 +100,10 @@ Decoded pixels to draw, such as an image: premultiplied RGBA, rows top to bottom
 
 **Properties**
 
+- `ReadOnlySpan<byte> Pixels { get; }`: The pixels: `Width * Height * 4` bytes, rows top to bottom, red, green, blue, alpha, premultiplied.
 - `bool IsDisposed { get; }`: Whether the bitmap has been disposed.
 - `int Height { get; }`: The height, in pixels.
+- `int Version { get; }`: A number that changes whenever the pixels do: what a holder of a copy compares to know its copy is stale.
 - `int Width { get; }`: The width, in pixels.
 
 **Methods**
@@ -235,6 +246,16 @@ One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`.
 - `const int MaxParameters`: The maximum number of `Numerics.Vector4` parameters read by one custom shader pass (1 KB).
 - `const int MaxPasses`: The maximum number of caller-supplied passes in one layer effect chain.
 
+**Properties**
+
+- `EffectPassKind Kind { get; }`: The kind of pass.
+- `EffectShader CustomShader { get; }`: For a `EffectPassKind.Shader` pass, the custom shader; otherwise `null`.
+- `EffectSource Backdrop { get; }`: The secondary input source (the backdrop on a composite pass, or the second texture input on a shader pass).
+- `EffectSource Input { get; }`: The primary input source (`EffectSource.Content`, `EffectSource.Backdrop`, or a prior pass).
+- `float BlurRadius { get; }`: For a `EffectPassKind.Blur` pass, the standard deviation in logical pixels.
+- `int ParameterCount { get; }`: For a `EffectPassKind.Shader` pass, the number of `Numerics.Vector4` parameters read.
+- `int ParameterOffset { get; }`: For a `EffectPassKind.Shader` pass, the starting offset in the parameters span.
+
 **Methods**
 
 - `bool Equals(EffectPass other)`: (Inherited documentation.)
@@ -248,6 +269,19 @@ One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`.
 
 - `static bool operator !=(EffectPass left, EffectPass right)`: Checks whether two effect passes differ.
 - `static bool operator ==(EffectPass left, EffectPass right)`: Checks whether two effect passes are equal.
+
+
+## EffectPassKind
+
+`enum EffectPassKind`
+
+The kind of step represented by an `Graphics.EffectPass`.
+
+**Fields**
+
+- `Blur`: Applies a separable Gaussian blur.
+- `Composite`: Blends layer content and backdrop with opacity and rounded-shape coverage.
+- `Shader`: Executes a custom `Graphics.EffectShader`.
 
 
 ## EffectShader
@@ -401,6 +435,39 @@ What a frame changes on a window's surface, which the window works out and hands
 **Methods**
 
 - `bool TryGetSince(long frame, out ReadOnlySpan<PixelRect> rects)`: What changed since the frame numbered `frame`: true with the rectangles (none if it is this frame), or false if that frame is not known any more (too old, or before a whole frame), or the change covers most of the surface: then everything is drawn.
+
+
+## IPaintSink
+
+`interface IPaintSink`
+
+Receives what a window paints as drawing commands grouped by node, instead of a `Graphics.Scene`: for a platform whose system draws (a page's elements) and for tools that read what is painted.
+
+**Properties**
+
+- `int MaxImageSize { get; }`: The largest image dimension the sink shows, in pixels: what a renderer's largest texture is to a scene window.
+
+**Methods**
+
+- `bool RetainNode(Node node, Point origin)`: Keeps a node as the sink holds it, at `origin` now.
+- `bool SupportsEffect(EffectShader shader)`: Whether a layer can run `shader`; when not, callers fall back as they do on a renderer without it.
+- `void BeginFrame(ref PaintFrame frame)`: Starts a frame.
+- `void BeginNode(Node node, Point origin, Size size)`: Starts a node painted afresh. `origin` is its top-left corner relative to the enclosing node's (the window's, for a root).
+- `void DrawGlyphs(ref PaintGlyphRun run)`: Draws a run of shaped glyphs.
+- `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)`: Draws part of a bitmap scaled into a rectangle.
+- `void DrawPath(ref PaintPath path, ref PaintBrush brush)`: Fills or strokes a vector path with a solid colour or gradient brush.
+- `void DrawShadow(Rect bounds, CornerRadii cornerRadii, ref BoxShadow shadow)`: Draws the shadow of a rounded box.
+- `void DrawUnderline(Rect bounds, Color color, bool wavy)`: Draws a straight or wavy line, such as an underline, a strikethrough or a spelling squiggle.
+- `void EndFrame()`: Ends the frame started by `IPaintSink.BeginFrame`.
+- `void EndNode()`: Ends the node started by `IPaintSink.BeginNode`.
+- `void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii)`: Fills a rectangle with optional border and rounded corners.
+- `void PlaceTextField(IPlatformNativeTextField field, Rect bounds)`: Places a native text field (`Platform.IPlatformNativeTextField`) here in the paint order, filling `bounds`.
+- `void PopClip()`: Ends the clip started by the innermost `IPaintSink.PushClip`.
+- `void PopLayer()`: Ends the layer started by the innermost `IPaintSink.PushLayer`.
+- `void PopTransform()`: Ends the transform started by the innermost `IPaintSink.PushTransform`.
+- `void PushClip(Rect bounds, CornerRadii cornerRadii)`: Confines subsequent drawing inside the current node to a rounded rectangle.
+- `void PushLayer(ref PaintLayer layer)`: Starts an isolated compositing layer.
+- `void PushTransform(ref PaintTransform transform)`: Applies a shown translation and scale around a pivot point.
 
 
 ## IRenderer
@@ -599,6 +666,46 @@ Identifies the native GPU device associated with a window's renderer.
 - `static bool operator ==(NativeGraphicsDevice left, NativeGraphicsDevice right)`: Checks whether two native graphics device descriptors are equal.
 
 
+## PaintBrush
+
+`readonly struct PaintBrush`
+
+Describes how a `Graphics.PaintPath` is filled or stroked.
+
+**Properties**
+
+- `Color Color { get; }`: The colour for a `PaintBrushKind.Solid` brush.
+- `PaintBrushKind Kind { get; }`: The paint kind.
+- `Point GradientEnd { get; }`: For `PaintBrushKind.LinearGradient`, the end point at offset 1 in path units.
+- `Point GradientStart { get; }`: For `PaintBrushKind.LinearGradient`, the start point at offset 0 in path units.
+- `ReadOnlySpan<GradientStop> Stops { get; }`: The sorted colour stops for a gradient brush; empty for a solid brush.
+- `StrokeCap StrokeCap { get; }`: The end cap style when `PaintBrush.IsStroke` is `true`.
+- `StrokeJoin StrokeJoin { get; }`: The corner join style when `PaintBrush.IsStroke` is `true`.
+- `bool IsStroke { get; }`: `true` to stroke the path; `false` to fill it with `PaintPath.FillRule`.
+- `float MiterLimit { get; }`: The miter limit ratio when `PaintBrush.IsStroke` is `true`.
+- `float Opacity { get; }`: An overall opacity multiplier from 0 to 1 applied to the brush.
+- `float RadialA { get; }`: For `PaintBrushKind.RadialGradient`, the `a` coefficient of the SVG affine transform mapping the unit circle to path units (`x' = a·x + c·y + e`).
+- `float RadialB { get; }`: For `PaintBrushKind.RadialGradient`, the `b` coefficient of the SVG affine transform mapping the unit circle to path units (`y' = b·x + d·y + f`).
+- `float RadialC { get; }`: For `PaintBrushKind.RadialGradient`, the `c` coefficient of the SVG affine transform.
+- `float RadialD { get; }`: For `PaintBrushKind.RadialGradient`, the `d` coefficient of the SVG affine transform.
+- `float RadialE { get; }`: For `PaintBrushKind.RadialGradient`, the `e` translation along x in path units.
+- `float RadialF { get; }`: For `PaintBrushKind.RadialGradient`, the `f` translation along y in path units.
+- `float StrokeWidth { get; }`: The stroke width in path units when `PaintBrush.IsStroke` is `true`.
+
+
+## PaintBrushKind
+
+`enum PaintBrushKind`
+
+The kind of fill or stroke paint carried by a `Graphics.PaintBrush`.
+
+**Fields**
+
+- `LinearGradient`: A linear gradient in path units (`userSpaceOnUse`, pad spread).
+- `RadialGradient`: A radial gradient mapped by an affine matrix from the unit circle into path units (`userSpaceOnUse`, pad spread).
+- `Solid`: A single solid colour.
+
+
 ## PaintContext
 
 `sealed class PaintContext`
@@ -656,6 +763,108 @@ Turns a node tree into scene primitives. Nodes paint through it in logical pixel
 `readonly struct PaintContext.TransformState`
 
 The state `PaintContext.PushTransform` replaces, which `PaintContext.PopTransform` puts back.
+
+
+## PaintFrame
+
+`readonly struct PaintFrame : IEquatable<PaintFrame>`
+
+Metadata for one painted frame received by an `Graphics.IPaintSink`.
+
+**Properties**
+
+- `Color Clear { get; }`: The background clear colour.
+- `Size Size { get; }`: The window's content size, in logical pixels.
+- `bool IsFull { get; }`: `true` when nothing is retained and every node is painted in this frame.
+- `float Scale { get; }`: Device pixels per logical pixel.
+
+**Methods**
+
+- `bool Equals(PaintFrame other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(PaintFrame left, PaintFrame right)`: Whether two frame descriptions differ.
+- `static bool operator ==(PaintFrame left, PaintFrame right)`: Whether two frame descriptions are equal.
+
+
+## PaintGlyphRun
+
+`readonly struct PaintGlyphRun`
+
+A shaped run of glyphs passed to `IPaintSink.DrawGlyphs`.
+
+**Properties**
+
+- `Color Color { get; }`: The text colour.
+- `Point BaselineOrigin { get; }`: The baseline origin relative to the enclosing node, in logical pixels.
+- `ReadOnlySpan<ShapedGlyph> Glyphs { get; }`: Positioned glyphs in visual order; positions are relative to `PaintGlyphRun.BaselineOrigin`.
+- `ReadOnlySpan<char> Text { get; }`: The source characters the glyphs represent in logical order, or empty when unavailable.
+- `bool DrawsColorGlyphs { get; }`: Whether colour glyphs in the run should be drawn.
+- `bool IsRightToLeft { get; }`: Whether the run's reading direction is right-to-left.
+- `float Advance { get; }`: The run's total advance width in logical pixels, or `Single.NaN` when unknown.
+- `float FontSize { get; }`: The font size in logical pixels.
+- `float Opacity { get; }`: The run opacity from 0 to 1 (1 unless faded by a text effect).
+- `int TextStart { get; }`: The `ShapedGlyph.Cluster` value corresponding to `Text[0]`.
+
+
+## PaintLayer
+
+`readonly struct PaintLayer`
+
+Describes an isolated compositing layer passed to `IPaintSink.PushLayer`.
+
+**Properties**
+
+- `CornerRadii CornerRadii { get; }`: When `PaintLayer.HasBounds` is `true`, the corner radii confining the layer.
+- `ReadOnlySpan<EffectPass> Passes { get; }`: The ordered effect passes applied by the layer; empty for a plain opacity group.
+- `ReadOnlySpan<Vector4> Parameters { get; }`: The `Numerics.Vector4` parameters referenced by shader passes in `PaintLayer.Passes`.
+- `Rect Bounds { get; }`: When `PaintLayer.HasBounds` is `true`, the layer bounds relative to the enclosing node in logical pixels.
+- `bool HasBounds { get; }`: Whether the layer is confined to `PaintLayer.Bounds` and `PaintLayer.CornerRadii`.
+- `float Opacity { get; }`: The opacity applied when compositing the layer, from 0 to 1.
+
+
+## PaintPath
+
+`readonly struct PaintPath`
+
+Vector geometry and placement passed to `IPaintSink.DrawPath`.
+
+**Properties**
+
+- `FillRule FillRule { get; }`: The fill rule used when filling the path.
+- `Point Origin { get; }`: Where the path's origin `(0, 0)` maps, relative to the enclosing node in logical pixels.
+- `ReadOnlySpan<byte> Commands { get; }`: The path outline commands, one `Rasterization.OutlineVerb` value per byte.
+- `ReadOnlySpan<float> Coordinates { get; }`: The command coordinates in path units, x before y.
+- `VectorPath Source { get; }`: The source `Fuju.VectorPath` when available for identity caching, or `null` for a dynamic builder.
+- `float MirrorAxis { get; }`: The vertical line in path units about which x is mirrored, or `Single.NaN` when unmirrored.
+- `float Scale { get; }`: Logical pixels per path unit.
+
+
+## PaintTransform
+
+`readonly struct PaintTransform : IEquatable<PaintTransform>`
+
+A shown translation and scale transform passed to `IPaintSink.PushTransform`.
+
+**Properties**
+
+- `Point Pivot { get; }`: The pivot point the scale is applied about, relative to the enclosing node in logical pixels.
+- `Point Translation { get; }`: The translation in logical pixels.
+- `float Scale { get; }`: The uniform scale factor.
+
+**Methods**
+
+- `bool Equals(PaintTransform other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(PaintTransform left, PaintTransform right)`: Whether two transforms differ.
+- `static bool operator ==(PaintTransform left, PaintTransform right)`: Whether two transforms are equal.
 
 
 ## PathBlurDraw
