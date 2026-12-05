@@ -654,6 +654,9 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         if (!properties.SameAs(record.Properties))
         {
             bool sizeOfSet = properties.SizeOfSet != record.Properties.SizeOfSet;
+            // A row that moved in a virtualised table (rows added or removed above it): its cells' row index follows it.
+            if (properties.Role == SemanticRole.Row && properties.RowIndex != record.Properties.RowIndex)
+                MarkChildren(record, SemanticDirt.Properties);
             record.Scratch = record.Properties;
             record.Properties = properties;
             MarkPending(record);

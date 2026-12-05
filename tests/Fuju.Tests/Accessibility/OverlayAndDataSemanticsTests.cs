@@ -76,7 +76,7 @@ public sealed class OverlayAndDataSemanticsTests
     [TestMethod]
     public void AVirtualisedTableAndATreeGiveCountsAndPositionsOfTheWholeSource()
     {
-        int[] rows = Enumerable.Range(0, 5000).ToArray();
+        var rows = new StateList<int>(Enumerable.Range(0, 5000));
         Folder[] roots = [new("A", [new("A1", []), new("A2", [])]), new("B", [])];
         using var ui = UITest.Mount(() => Column(
             TableView(() => rows, r => r, TableViewColumn<int>("Number", r => Text(r.ToString(CultureInfo.InvariantCulture))),
@@ -101,6 +101,13 @@ public sealed class OverlayAndDataSemanticsTests
         AccessibleElement selected = ui.FindAccessible(SemanticRole.Grid).DescendantsAndSelf().First(e => e.Role == SemanticRole.Row && e.Children.Any(c => c.Role == SemanticRole.GridCell));
         Assert.AreEqual(true, selected.Selected);
         Assert.IsTrue(selected.Children.Where(e => e.Role == SemanticRole.GridCell).All(e => e.Selected == true));
+
+        // A row added above moves the rows shown down by one, and their cells with them.
+        rows.Insert(0, -1);
+        ui.RunUntilIdle();
+        AccessibleElement zero = ui.FindAccessible(SemanticRole.Grid).DescendantsAndSelf().First(e => e.Role == SemanticRole.GridCell && e.Name == "0");
+        Assert.AreEqual(2, zero.Node!.SemanticRecord!.Properties.RowIndex);
+        Assert.AreEqual(2, zero.Parent!.Node!.SemanticRecord!.Properties.RowIndex);
 
         AccessibleElement a = ui.FindAccessible(SemanticRole.TreeItem, "A");
         Assert.AreEqual(1, a.Level);
