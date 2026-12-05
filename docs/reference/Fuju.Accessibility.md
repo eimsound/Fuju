@@ -26,7 +26,7 @@ None that is public or protected.
 
 **Properties**
 
-- `AccessibleElement? Controls { get; }`: The element whose content or presence this one controls (`.Controls`): the open popup of a control that opens one, or `null`.
+- `AccessibleElement? Controls { get; }`: The element whose content or presence this one controls (`.Controls`): the open popup of a control that opens one, the scroll view a scroll bar scrolls, or `null`.
 - `AccessibleElement? DescribedBy { get; }`: The element that describes this one (`.DescribedBy`), or `null`.
 - `AccessibleElement? LabelledBy { get; }`: The element that names this one (`.LabelledBy`), or `null`.
 - `AccessibleElement? Parent { get; }`: The element above, or `null` for the window.
