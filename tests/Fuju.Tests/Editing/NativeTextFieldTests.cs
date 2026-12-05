@@ -204,6 +204,42 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void ACommitTheBindingRewritesDuringAnotherCompositionReachesTheNativeFieldWhenItEnds()
+    {
+        var letters = new Signal<string>("ABCD");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(
+                () => letters.Value,
+                v => letters.Value = new string(v.Where(char.IsLetter).ToArray()).ToUpperInvariant())
+                .Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(2, 2);
+        ui.Settle();
+
+        native.CompositionStart();
+        native.CompositionUpdate("1e");
+        int setTexts = native.SetTextCount;
+
+        // A change after the composition commits "1e", which the binding rewrites to "E", and composes on in the field's
+        // own text ("AB1eCFD").
+        native.ReplaceText(5, 0, "F");
+        ui.Settle();
+        native.ReplaceText(5, 1, "FG");
+        ui.Settle();
+        Assert.AreEqual("ABECD", letters.Value);
+        Assert.AreEqual("ABECFGD", field.Text, "the field's positions are read past the rewritten text, and the binding keeps the composition");
+        Assert.AreEqual(setTexts, native.SetTextCount, "the composing field is left alone");
+
+        native.CompositionEnd();
+        ui.Settle();
+        Assert.AreEqual("ABECFGD", letters.Value);
+        Assert.AreEqual("ABECFGD", field.Text);
+        Assert.AreEqual("ABECFGD", native.Text, "the correction reaches the field once it stops composing");
+    }
+
+    [TestMethod]
     public void AnEditInAReadOnlyFieldIsRevertedInTheNativeField()
     {
         var draft = new Signal<string>("fixed");

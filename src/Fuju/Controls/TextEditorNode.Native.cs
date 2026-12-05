@@ -21,6 +21,8 @@ public sealed partial class TextEditorNode
     private bool _fromNativeSelection;
     private bool _fromNativeFocus;
     private bool _nativeComposing;
+    private bool _nativePushPending; // Committing changed the text while the field still composed: set it when it ends.
+    private int _nativeShift; // While so, the field's position of the composition less the document's.
 
     /// <summary>Whether this editor is backed by a platform native text field instead of Fuju's drawn viewport.</summary>
     internal bool IsNativeTextField => _nativeField is not null;
@@ -46,6 +48,21 @@ public sealed partial class TextEditorNode
             TextCommand.Copy when !_editor.HasSelection && !_editor.IsPassword => false,
             _ => true,
         };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is the text around what the native field composes: what a commit followed by a
+    /// new composition left, which the binding reads back while the field composes on.
+    /// </summary>
+    private bool IsTextAroundNativeComposition(string value)
+    {
+        if (_nativeField is null || !_editor.IsComposing)
+            return false;
+        int start = _editor.CompositionStart, length = _editor.CompositionLength;
+        string text = _editor.Text;
+        return value.Length == text.Length - length &&
+            value.AsSpan(0, start).SequenceEqual(text.AsSpan(0, start)) &&
+            value.AsSpan(start).SequenceEqual(text.AsSpan(start + length));
     }
 
     private void EnsureNativeTextField()
@@ -74,6 +91,8 @@ public sealed partial class TextEditorNode
             _nativeField = null;
             _hasNativeState = false;
             _nativeComposing = false;
+            _nativePushPending = false;
+            _nativeShift = 0;
             _editor.EndComposition(); // A composition the field had not finished is given up.
             _viewport.IsVisible = true;
             field.Dispose();
@@ -93,6 +112,8 @@ public sealed partial class TextEditorNode
     {
         if (_nativeField is not { } field)
             return;
+        _nativePushPending = false;
+        _nativeShift = 0;
         field.SetText(_editor.Text);
         field.SetSelection(_editor.Anchor, _editor.Caret);
     }
@@ -192,14 +213,26 @@ public sealed partial class TextEditorNode
         try
         {
             PrepareForInput();
+            int nativeStart = start;
             int documentLength = _editor.Document.Length;
-            start = Math.Clamp(start, 0, documentLength);
+            start = Math.Clamp(start - _nativeShift, 0, documentLength);
             int end = Math.Clamp(start + Math.Max(0, length), start, documentLength);
             if (_editor.IsComposing &&
                 (start < _editor.CompositionStart || end > _editor.CompositionStart + _editor.CompositionLength))
             {
                 // A change outside the composition: what was composed is committed, and a new composition starts here.
-                _editor.Insert(_editor.Document.GetText(_editor.CompositionStart, _editor.CompositionStart + _editor.CompositionLength));
+                string before = _editor.Text;
+                if (CommitNativeComposition())
+                {
+                    // The field composes on, over its own text: it is given the document's when the composition ends, and
+                    // until then its positions are read in the document as the rewrite moved them.
+                    _nativePushPending = true;
+                    string after = _editor.Text;
+                    int mappedStart = MapThroughRewrite(before, after, start);
+                    end = Math.Max(mappedStart, MapThroughRewrite(before, after, end));
+                    start = mappedStart;
+                }
+
                 documentLength = _editor.Document.Length;
                 start = Math.Min(start, documentLength);
                 end = Math.Clamp(end, start, documentLength);
@@ -211,6 +244,7 @@ public sealed partial class TextEditorNode
                 _editor.SelectFromInputMethod(start, end);
                 _editor.StartComposition();
                 end = start;
+                _nativeShift = _nativePushPending ? nativeStart - start : 0;
             }
 
             int compositionStart = _editor.CompositionStart;
@@ -225,12 +259,38 @@ public sealed partial class TextEditorNode
         }
     }
 
-    /// <summary>The input method committed what it composed (or gave it up): one edit, one undo step, one change.</summary>
+    /// <summary>
+    /// The input method committed what it composed (or gave it up): one edit, one undo step, one change. The field gets
+    /// the document's text and selection if committing, this time or earlier in its composition, made them differ.
+    /// </summary>
     private void EndNativeComposition()
     {
-        if (!_editor.IsComposing)
-            return;
-        _fromNativeEdit = true;
+        bool push = _nativePushPending;
+        _nativePushPending = false;
+        _nativeShift = 0;
+        if (_editor.IsComposing)
+        {
+            _fromNativeEdit = true;
+            try
+            {
+                push |= CommitNativeComposition();
+            }
+            finally
+            {
+                _fromNativeEdit = false;
+            }
+        }
+
+        if (push)
+            PushNativeTextAndSelection();
+    }
+
+    /// <summary>
+    /// Commits the editor's composition as one edit and one undo step; whether the field's text now differs from the
+    /// document, because the length limit or the binding changed what was committed.
+    /// </summary>
+    private bool CommitNativeComposition()
+    {
         _nativeCorrected = false;
         try
         {
@@ -238,14 +298,30 @@ public sealed partial class TextEditorNode
             string composed = _editor.Document.GetText(compositionStart, compositionStart + _editor.CompositionLength);
             int lengthBefore = _editor.Document.Length;
             _editor.Insert(composed, EditKind.Other);
-            if (_nativeCorrected || _editor.Document.Length != lengthBefore)
-                PushNativeTextAndSelection(); // The length limit or the binding changed what was committed.
+            return _nativeCorrected || _editor.Document.Length != lengthBefore;
         }
         finally
         {
-            _fromNativeEdit = false;
             _nativeCorrected = false;
         }
+    }
+
+    /// <summary>
+    /// Where a position in <paramref name="before"/> is in <paramref name="after"/>, the text a rewrite left: it keeps its
+    /// place in the part both start with and its distance from the end in the part both end with, and a position in
+    /// what was rewritten keeps its offset, up to the end of what replaced it (a text upper-cased keeps every position).
+    /// </summary>
+    private static int MapThroughRewrite(string before, string after, int position)
+    {
+        int prefix = before.AsSpan().CommonPrefixLength(after);
+        if (position <= prefix)
+            return position;
+        int suffix = 0;
+        int limit = Math.Min(before.Length, after.Length) - prefix;
+        while (suffix < limit && before[before.Length - 1 - suffix] == after[after.Length - 1 - suffix])
+            suffix++;
+        int fromEnd = before.Length - position;
+        return fromEnd <= suffix ? after.Length - fromEnd : Math.Min(position, after.Length - suffix);
     }
 
     private void OnNativeCompositionChanged(bool composing)

@@ -41,6 +41,11 @@ public interface IPlatformNativeTextField : IDisposable
     void Update(in NativeTextFieldState state);
 
     /// <summary>Replaces the field's text as an application change, without reporting back through <see cref="INativeTextFieldClient.OnTextReplaced"/>.</summary>
+    /// <remarks>
+    /// The core calls it for a change the application makes and to correct what the user committed (see
+    /// <see cref="INativeTextFieldClient.OnCompositionChanged"/>); a correction of a commit is not set while the input
+    /// method composes.
+    /// </remarks>
     void SetText(ReadOnlySpan<char> text);
 
     /// <summary>Sets the selection in UTF-16 code units; equal indices place the caret.</summary>
@@ -69,13 +74,26 @@ public interface INativeTextFieldClient
 
     /// <summary>Reports that the platform's input method started (<see langword="true"/>) or ended composing text in the field.</summary>
     /// <remarks>
+    /// <para>
     /// While it composes, <see cref="OnTextReplaced"/> reports the composed text as it changes, and the core shows it
     /// (the placeholder hides, the field's size and buttons follow it) but keeps it out of the bound value, the change
     /// callback and the undo history. When composition ends, what the field then holds where the composition was is
-    /// committed as one edit and one undo step; to give a composition up, report its removal before ending it.
+    /// committed as one edit and one undo step; to give a composition up, report its removal before ending it. A change
+    /// reported outside the composition commits what was composed and starts a new composition there.
+    /// </para>
+    /// <para>
+    /// When the length limit or the bound value changes what a commit leaves (a binding that rejects or rewrites the
+    /// input), the core gives the field the document's text and selection (<see cref="IPlatformNativeTextField.SetText"/>,
+    /// <see cref="IPlatformNativeTextField.SetSelection"/>), and does so once the composition ends, never while the input
+    /// method composes: a commit that comes with a change outside the composition is corrected when the new composition
+    /// ends, and until then the core reads the positions the field reports in the field's own text, moved as the
+    /// correction moved the text around them.
+    /// </para>
+    /// <para>
     /// Selection reports are ignored while the input method composes, so the platform reports the end of every
     /// composition, one ended by a loss of focus included. A platform whose input method reports no
     /// composition need not call this: each reported change is then an edit of its own.
+    /// </para>
     /// </remarks>
     void OnCompositionChanged(bool composing);
 }

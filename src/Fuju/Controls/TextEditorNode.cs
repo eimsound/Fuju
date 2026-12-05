@@ -256,7 +256,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     internal void SetBoundText(string value)
     {
         value ??= "";
-        if (string.Equals(value, _lastPushed, StringComparison.Ordinal) && string.Equals(value, _editor.Text, StringComparison.Ordinal))
+        if (string.Equals(value, _lastPushed, StringComparison.Ordinal) &&
+            (string.Equals(value, _editor.Text, StringComparison.Ordinal) || IsTextAroundNativeComposition(value)))
             return;
         _lastPushed = null;
         SetTextFromOutside(value);
