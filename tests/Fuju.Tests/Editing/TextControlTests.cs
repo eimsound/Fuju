@@ -203,6 +203,30 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
+    public void TheBindingReadingBackACommitKeepsTheCompositionThatFollowedIt()
+    {
+        var draft = new Signal<string>("");
+        TextEditorNode field = null!;
+        using Harness ui = Open(() => Column(field = TextField(() => draft.Value, v => draft.Value = v)));
+        Focus(ui, field);
+
+        // The input method commits and composes on before a frame: the binding reads the commit back while it composes.
+        ui.Window.Type("a");
+        ui.Window.Events.OnCompositionStart();
+        ui.Window.Events.OnCompositionUpdate("k", 1, 0);
+        Frames(ui);
+        Assert.AreEqual("a", draft.Value);
+        Assert.AreEqual("ak", field.Text, "the value the field pushed is not an application change");
+        Assert.IsTrue(field.IsComposing);
+
+        ui.Window.Type("か");
+        ui.Window.Events.OnCompositionEnd();
+        Frames(ui);
+        Assert.AreEqual("aか", draft.Value);
+        Assert.AreEqual("aか", field.Text);
+    }
+
+    [TestMethod]
     public void TheInputMethodSeesTheTextAroundTheCaretAsEachEditLeavesIt()
     {
         TextEditorNode area = null!, password = null!;

@@ -252,15 +252,30 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             _blinker.Start(host.Clock);
     }
 
-    /// <summary>The text from a binding: applied unless it is what the user just typed.</summary>
+    /// <summary>
+    /// The text from a binding: applied unless it is what the user just typed, alone or with what the input method has
+    /// composed since (the binding runs at the next frame, after a commit and the composition that followed it).
+    /// </summary>
     internal void SetBoundText(string value)
     {
         value ??= "";
         if (string.Equals(value, _lastPushed, StringComparison.Ordinal) &&
-            (string.Equals(value, _editor.Text, StringComparison.Ordinal) || IsTextAroundNativeComposition(value)))
+            (string.Equals(value, _editor.Text, StringComparison.Ordinal) || IsTextAroundComposition(value)))
             return;
         _lastPushed = null;
         SetTextFromOutside(value);
+    }
+
+    /// <summary>Whether <paramref name="value"/> is the text without what the input method composes now.</summary>
+    private bool IsTextAroundComposition(string value)
+    {
+        if (!_editor.IsComposing)
+            return false;
+        int start = _editor.CompositionStart, length = _editor.CompositionLength;
+        string text = _editor.Text;
+        return value.Length == text.Length - length &&
+            value.AsSpan(0, start).SequenceEqual(text.AsSpan(0, start)) &&
+            value.AsSpan(start).SequenceEqual(text.AsSpan(start + length));
     }
 
     /// <summary>

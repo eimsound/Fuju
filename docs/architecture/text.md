@@ -469,7 +469,10 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
 (`src/Fuju/Platform/IPlatform.cs`, `TextInput.cs`); see [platforms.md](platforms.md). On the editor's side:
 
 - Marked text replaces the selection, sits in the document outside the undo history, and is committed as one undo
-  step; cancelling restores the selection; losing focus cancels it. The candidate window is anchored at the caret
+  step; cancelling restores the selection; losing focus cancels it. A binding runs at the next frame, so it can read
+  back a commit while the composition that followed it is under way: a value equal to what the field last pushed and
+  to its text without the composition is not an application change and leaves the composition in place
+  (`TheBindingReadingBackACommitKeepsTheCompositionThatFollowedIt`). The candidate window is anchored at the caret
   through the reported caret bounds, or, where the platform asks for it (macOS), at the range the input method works
   on.
 - **Clauses.** `OnCompositionUpdate` has an overload carrying `ReadOnlySpan<CompositionClause>`; each clause is

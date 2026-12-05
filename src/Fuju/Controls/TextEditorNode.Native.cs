@@ -50,21 +50,6 @@ public sealed partial class TextEditorNode
         };
     }
 
-    /// <summary>
-    /// Whether <paramref name="value"/> is the text around what the native field composes: what a commit followed by a
-    /// new composition left, which the binding reads back while the field composes on.
-    /// </summary>
-    private bool IsTextAroundNativeComposition(string value)
-    {
-        if (_nativeField is null || !_editor.IsComposing)
-            return false;
-        int start = _editor.CompositionStart, length = _editor.CompositionLength;
-        string text = _editor.Text;
-        return value.Length == text.Length - length &&
-            value.AsSpan(0, start).SequenceEqual(text.AsSpan(0, start)) &&
-            value.AsSpan(start).SequenceEqual(text.AsSpan(start + length));
-    }
-
     private void EnsureNativeTextField()
     {
         if (_nativeField is not null || _nativeFieldChecked || !IsMounted || Host is not { UsesPaintSink: true, PlatformWindow: { } window })
