@@ -1,8 +1,11 @@
+using System.Buffers;
+using System.Text;
 using Fuju.Controls;
 using Fuju.Accessibility;
 using Fuju.Imaging;
 using Fuju.Styling;
 using Fuju.Theming;
+using Fuju.Typography.Unicode;
 
 namespace Fuju.Fluent;
 
@@ -172,8 +175,10 @@ public sealed partial class PersonPictureNode : Layout
     protected override SemanticRole SemanticRoleHint => SemanticRole.Image;
 
     /// <summary>
-    /// Extracts up to two uppercase invariant characters from the first and last whitespace-delimited words of
+    /// Extracts up to two initials, the first character of the first and of the last whitespace-delimited words of
     /// <paramref name="displayName"/> (for example, <c>"Ada Lovelace"</c> becomes <c>"AL"</c>, <c>"Fuju"</c> becomes <c>"F"</c>).
+    /// A character is a whole grapheme cluster (a letter with its accents, a letter outside the BMP, an emoji
+    /// sequence); its first code point is upper-cased by the invariant culture, the same in every culture.
     /// </summary>
     /// <param name="displayName">The person's display name, or <see langword="null"/>.</param>
     /// <returns>One or two uppercase initials, or an empty string when <paramref name="displayName"/> contains no non-whitespace text.</returns>
@@ -193,17 +198,25 @@ public sealed partial class PersonPictureNode : Layout
             }
         }
 
-        char first = char.ToUpperInvariant(span[0]);
         if (firstSep < 0)
-            return first.ToString();
+            return Initial(span);
 
         int lastStart = span.Length - 1;
         while (lastStart > firstSep && !char.IsWhiteSpace(span[lastStart - 1]))
             lastStart--;
 
-        char last = char.ToUpperInvariant(span[lastStart]);
-        Span<char> pair = [first, last];
-        return new string(pair);
+        return string.Concat(Initial(span), Initial(span[lastStart..]));
+    }
+
+    /// <summary>The first grapheme cluster of a word, its first code point upper-cased by the invariant culture.</summary>
+    private static string Initial(ReadOnlySpan<char> word)
+    {
+        ReadOnlySpan<char> cluster = word[..GraphemeClusters.Next(word, 0)];
+        if (Rune.DecodeFromUtf16(cluster, out Rune first, out int used) != OperationStatus.Done)
+            return new string(cluster);
+        Span<char> upper = stackalloc char[2];
+        int written = Rune.ToUpperInvariant(first).EncodeToUtf16(upper);
+        return string.Concat(upper[..written], cluster[used..]);
     }
 
     /// <inheritdoc/>
