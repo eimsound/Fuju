@@ -174,9 +174,9 @@ public sealed class RecordingPaintSink : IPaintSink
         // What it held is kept until the node ends, to check against what comes now if nothing of its own changed.
         entry.Checked = !contentChanged;
         if (entry.Checked && !entry.Alive)
-            throw new InvalidOperationException($"{node.GetType().Name} was begun as unchanged, but the sink does not hold it.");
+            throw Unchanged(node, "but the sink does not hold it: the core must send a node the sink does not hold as changed.");
         if (entry.Checked && size != entry.Size)
-            throw new InvalidOperationException($"{node.GetType().Name} was begun as unchanged at another size than the sink holds.");
+            throw Unchanged(node, $"at {FormatSize(size)}, but the sink holds it at {FormatSize(entry.Size)}." + ReadsHint);
         entry.ContentChanged = contentChanged;
         entry.Alive = true;
         entry.VisitedFrame = _frameId;
@@ -199,7 +199,14 @@ public sealed class RecordingPaintSink : IPaintSink
         NodeEntry entry = _stack[top];
         _stack.RemoveAt(top);
         if (entry.Checked && !SameOwnCommands(entry.PrevCommands, entry.Commands))
-            throw new InvalidOperationException($"{entry.Node.GetType().Name} was begun as unchanged, but its own commands differ from those the sink held.");
+        {
+            var held = new StringBuilder();
+            WriteCommands(held, entry.PrevCommands, 1, shallow: true);
+            var sent = new StringBuilder();
+            WriteCommands(sent, entry.Commands, 1, shallow: true);
+            throw Unchanged(entry.Node, "but its own commands differ from those the sink held." + ReadsHint +
+                "\nHeld:\n" + held + "Sent:\n" + sent);
+        }
         entry.Checked = false;
         entry.PrevCommands.Clear();
         for (int i = 0; i < entry.PrevChildren.Count; i++)
@@ -210,6 +217,29 @@ public sealed class RecordingPaintSink : IPaintSink
         }
 
         entry.PrevChildren.Clear();
+    }
+
+    private const string ReadsHint =
+        " A node whose paint reads something that is not its own state (a descendant's or another node's place, size or" +
+        " state) must invalidate its own paint (InvalidatePaint) when what it reads changes.";
+
+    /// <summary>The error for a node begun as unchanged that is not: its type and where it is in the tree.</summary>
+    private static InvalidOperationException Unchanged(Node node, string why)
+    {
+        var path = new StringBuilder();
+        for (Node? n = node; n is not null; n = n.Parent)
+        {
+            int index = n.Parent?.IndexOfChild(n) ?? -1;
+            string step = index >= 0
+                ? n.GetType().Name + "[" + index.ToString(CultureInfo.InvariantCulture) + "]"
+                : n.GetType().Name;
+            path.Insert(0, path.Length == 0 ? step : step + " > ");
+        }
+
+        Rect bounds = node.BoundsInWindow;
+        return new InvalidOperationException(
+            $"{node.GetType().Name} at {path} (bounds {Fmt(bounds.X)},{Fmt(bounds.Y)} {Fmt(bounds.Width)}x{Fmt(bounds.Height)} in the window) " +
+            $"was begun with contentChanged false, {why}");
     }
 
     /// <inheritdoc/>
@@ -509,11 +539,18 @@ public sealed class RecordingPaintSink : IPaintSink
         WriteCommands(sb, entry.Commands, indent + 1);
     }
 
-    private static void WriteCommands(StringBuilder sb, List<Command> commands, int indent)
+    private static void WriteCommands(StringBuilder sb, List<Command> commands, int indent, bool shallow = false)
     {
         for (int i = 0; i < commands.Count; i++)
         {
             Command cmd = commands[i];
+            if (cmd.Kind == CommandKind.Child && shallow)
+            {
+                AppendIndent(sb, indent);
+                sb.Append("Node ").Append(cmd.Child!.Node.GetType().Name).Append(" @ ").Append(FormatPoint(cmd.Point)).Append('\n');
+                continue;
+            }
+
             if (cmd.Kind == CommandKind.Child)
             {
                 WriteEntry(sb, cmd.Child!, indent);

@@ -72,8 +72,11 @@ public interface IPaintSink
     /// (<see cref="PaintFrame.IsFull"/>), for a node whose last painting the sink does not hold through the last frame (a
     /// new node, or one its parent stopped painting in between), for a node whose paint was invalidated, whose style or
     /// what it inherits (theme, foreground, disabled state) changed, and for a node that was laid out again or that holds
-    /// a node laid out again or moved, whose places and sizes its paint may read. It is exact in that direction only:
-    /// <see langword="true"/> does not mean that anything differs.
+    /// a node laid out again or moved, whose places and sizes its paint may read. So any layout inside a node (a node
+    /// measured again, a child moved, a scroll) makes the whole chain of nodes from there up to the root
+    /// <see langword="true"/>. A node that was not painted after a layout inside it (a hidden node, or one a clip around
+    /// it left out) keeps the mark until it is painted, and a later layout inside it marks the nodes up to it, not those
+    /// around it. It is exact in that direction only: <see langword="true"/> does not mean that anything differs.
     /// </para>
     /// </remarks>
     void BeginNode(Node node, Point origin, Size size, bool contentChanged);
