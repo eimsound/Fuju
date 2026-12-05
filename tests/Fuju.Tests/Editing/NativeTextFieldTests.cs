@@ -204,6 +204,25 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void AnEditInAReadOnlyFieldIsRevertedInTheNativeField()
+    {
+        var draft = new Signal<string>("fixed");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => draft.Value = v).ReadOnly(true).Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        Assert.IsTrue(native.State.IsReadOnly);
+
+        native.Focus();
+        native.Select(5, 5);
+        native.Type("!");
+        ui.Settle();
+        Assert.AreEqual("fixed", field.Text);
+        Assert.AreEqual("fixed", draft.Value);
+        Assert.AreEqual("fixed", native.Text, "the native field gets its text back");
+    }
+
+    [TestMethod]
     public void PasswordFieldEditsThroughClientAndRevealTogglesPurpose()
     {
         var secret = new Signal<string>("");
