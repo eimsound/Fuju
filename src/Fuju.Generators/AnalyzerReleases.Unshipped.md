@@ -19,7 +19,7 @@ FUJU0014 | Fuju.Usage | Warning | The target platform is not complete
 FUJU0015 | Fuju.Usage | Warning | [Main] in a project that is not an application
 FUJU0016 | Fuju.Usage | Error | The platform cannot be created
 FUJU0017 | Fuju.Usage | Error | More than one platform registered for the target
-FUJU0018 | Fuju.Usage | Error | The registered platform lacks the required entry member
+FUJU0018 | Fuju.Usage | Error | The platform registration is invalid
 FUJU0020 | Fuju.Usage | Error | [Modifier] method has an unsupported shape
 FUJU0021 | Fuju.Usage | Error | Class containing a [Modifier] method must be partial
 FUJU0022 | Fuju.Usage | Warning | Modifier form already written by hand

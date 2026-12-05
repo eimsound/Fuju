@@ -99,7 +99,8 @@ public sealed class MainAttributeAnalyzer : DiagnosticAnalyzer
                 return;
             case PlatformStatus.InvalidRegistration:
                 context.ReportDiagnostic(Diagnostic.Create(
-                    Descriptors.MainPlatformInvalid, location, plan.ResolvedDisplayPlatformType, target.DisplayName, plan.MissingMember!));
+                    Descriptors.MainPlatformInvalid, location, plan.ResolvedDisplayPlatformType, plan.InvalidPlatformName ?? target.DisplayName,
+                    plan.InvalidReason!));
                 return;
             case PlatformStatus.NoConstructor:
                 context.ReportDiagnostic(Diagnostic.Create(Descriptors.MainPlatformConstructor, location, plan.ResolvedDisplayPlatformType));

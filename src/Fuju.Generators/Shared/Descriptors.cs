@@ -90,8 +90,8 @@ internal static class Descriptors
 
     public static readonly DiagnosticDescriptor MainPlatformInvalid = Error(
         "FUJU0018", Usage,
-        "The registered platform lacks the required entry member",
-        "'{0}' is registered as the platform for {1} but has no {2}", compilationEnd: true);
+        "The platform registration is invalid",
+        "'{0}' is registered as the platform for {1}, but {2}", compilationEnd: true);
 
     // ---- [Modifier] ----
 

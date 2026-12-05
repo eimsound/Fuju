@@ -18,7 +18,7 @@ Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diag
 | [FUJU0015](#fuju0015) | Warning | `[Main]` in a project that is not an application |
 | [FUJU0016](#fuju0016) | Error | The platform cannot be created |
 | [FUJU0017](#fuju0017) | Error | More than one platform registered for the target |
-| [FUJU0018](#fuju0018) | Error | The registered platform lacks the required entry member |
+| [FUJU0018](#fuju0018) | Error | The platform registration is invalid |
 | [FUJU0020](#fuju0020) | Error | `[Modifier]` method has an unsupported shape |
 | [FUJU0021](#fuju0021) | Error | Class containing a `[Modifier]` method must be partial |
 | [FUJU0022](#fuju0022) | Warning | Modifier form already written by hand |
@@ -133,11 +133,24 @@ The platform type has no public constructor callable without arguments (every pa
 
 ### FUJU0017
 
-More than one referenced assembly declares `[assembly: PlatformEntry(...)]` with different platform types for the same build target. Reference only one platform assembly for that target.
+Referenced assemblies declare `[assembly: PlatformEntry(...)]` for the build target with different platform types. The
+message names two of them. Reference only one platform assembly for that target. The same type registered twice with the
+same kind counts once; registered with two kinds, it is FUJU0018.
 
 ### FUJU0018
 
-A referenced assembly declares `[assembly: PlatformEntry(...)]` for the build target, but the registered type does not satisfy the declared `PlatformEntryKind`: `PlatformEntryKind.Main` requires a public non-abstract, non-generic class with a public parameterless constructor, and `PlatformEntryKind.Async` requires a public non-generic type with `public static Task<int> RunAsync(Fuju.App)`.
+A referenced assembly's `[assembly: PlatformEntry(...)]` cannot be used, and the message says why:
+
+- for the build target, the type is registered with more than one `PlatformEntryKind`, or with a value that is neither
+  `Main` nor `Async`;
+- the type cannot be found (the registering assembly takes it from an assembly the application does not reference);
+- the type is not a public non-generic class or struct;
+- with `PlatformEntryKind.Main`, the type is abstract or has no public constructor callable without arguments;
+- with `PlatformEntryKind.Async`, it has no `public static Task<int> RunAsync(Fuju.App)`;
+- the registration names no platform (an empty string), whatever the build target.
+
+Other platform names are compared with the build's platform without regard to case; a name that is not one of
+`macos`, `windows`, `linux`, `android`, `ios` or `browser` matches no build and is not reported.
 
 ## `[Modifier]`
 

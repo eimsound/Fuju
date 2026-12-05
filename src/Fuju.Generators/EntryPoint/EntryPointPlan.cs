@@ -33,6 +33,27 @@ internal sealed record BuildSettings(
 }
 
 /// <summary>What the build is for and whether its platform is available; the same for the generator and the analyzer.</summary>
+/// <param name="Target">The selected platform, or <see langword="null"/> when none matches <see cref="Source"/>.</param>
+/// <param name="Source">What selected it, for messages: a runtime identifier, a target platform or a <c>FujuPlatform</c> value.</param>
+/// <param name="Status">Whether the platform type is there and can be created.</param>
+/// <param name="PlatformIsDisposable">Whether the platform type implements <see cref="IDisposable"/>.</param>
+/// <param name="Generate">Whether generation is on and the project's output can carry this kind of entry point.</param>
+/// <param name="OutputMismatch">Whether the target needs an executable and the project builds something else.</param>
+/// <param name="OutputType">The project's <c>OutputType</c>, for messages.</param>
+/// <param name="DocumentMediaTypes">
+/// The media types of the application's <c>FujuDocumentType</c> items, separated by commas (empty when it declares none),
+/// which the Android activity's intent filters name.
+/// </param>
+/// <param name="QualifiedPlatformType">The platform type a referenced assembly registered for the target, fully qualified; <see langword="null"/> for the built-in one.</param>
+/// <param name="DisplayPlatformType">The registered platform type, for messages; <see langword="null"/> for the built-in one.</param>
+/// <param name="OverrideKind">The kind of entry point the registration asks for; <see langword="null"/> for the target's own.</param>
+/// <param name="HasRegistration">Whether a referenced assembly registered a platform (<c>[assembly: PlatformEntry]</c>) that this plan uses or reports.</param>
+/// <param name="DuplicateFirst">With <see cref="PlatformStatus.DuplicateRegistration"/>, the first of two platform types registered for the target.</param>
+/// <param name="DuplicateSecond">With <see cref="PlatformStatus.DuplicateRegistration"/>, the second.</param>
+/// <param name="InvalidReason">With <see cref="PlatformStatus.InvalidRegistration"/>, what is wrong with the registration, for the message.</param>
+/// <param name="InvalidPlatformName">
+/// With <see cref="PlatformStatus.InvalidRegistration"/>, the platform the registration names, for the message, when it is not the target's.
+/// </param>
 internal sealed record EntryPointPlan(
     PlatformTarget? Target,
     string Source,
@@ -48,7 +69,8 @@ internal sealed record EntryPointPlan(
     bool HasRegistration = false,
     string? DuplicateFirst = null,
     string? DuplicateSecond = null,
-    string? MissingMember = null)
+    string? InvalidReason = null,
+    string? InvalidPlatformName = null)
 {
     public EntryKind ResolvedKind => OverrideKind ?? Target?.Kind ?? EntryKind.Main;
 
@@ -62,8 +84,7 @@ internal sealed record EntryPointPlan(
         if (target is null)
             return new EntryPointPlan(null, source, PlatformStatus.Missing, false, false, false, settings.OutputType, settings.DocumentMediaTypes);
 
-        List<RegisteredPlatform> registrations = FindRegistrations(compilation, target.Id);
-        bool hasRegistration = registrations.Count > 0;
+        List<RegisteredPlatform> registrations = FindRegistrations(compilation, target.Id, out RegisteredPlatform? unnamed);
         EntryKind kind = target.Kind;
         if (registrations.Count == 1)
         {
@@ -92,55 +113,47 @@ internal sealed record EntryPointPlan(
         if (registrations.Count == 1)
         {
             RegisteredPlatform reg = registrations[0];
-            PlatformStatus status;
+            string? invalid = null;
             bool disposable = false;
-            string? missingMember = null;
-
-            if (reg.KindValue is not (0 or 1))
-            {
-                status = PlatformStatus.InvalidRegistration;
-                missingMember = "supported entry kind";
-            }
-            else if (reg.Type is not INamedTypeSymbol named || named.IsGenericType || !IsPubliclyAccessible(named))
-            {
-                status = PlatformStatus.InvalidRegistration;
-                missingMember = reg.KindValue == 0 ? "public parameterless constructor" : "public static Task<int> RunAsync(Fuju.App) method";
-            }
-            else if (reg.KindValue == 0)
-            {
-                if (named.IsAbstract || !HasParameterlessConstructor(named))
-                {
-                    status = PlatformStatus.InvalidRegistration;
-                    missingMember = "public parameterless constructor";
-                }
-                else
-                {
-                    status = PlatformStatus.Ready;
-                    disposable = ImplementsDisposable(named);
-                }
-            }
+            if (reg.ConflictingKinds)
+                invalid = "it is registered with more than one entry kind";
+            else if (reg.KindValue is not (0 or 1))
+                invalid = "its entry kind is neither PlatformEntryKind.Main nor PlatformEntryKind.Async";
+            else if (reg.Type.TypeKind == TypeKind.Error)
+                invalid = "the type cannot be found: reference the assembly that defines it";
+            else if (reg.Type is not INamedTypeSymbol named || (named.TypeKind != TypeKind.Class && named.TypeKind != TypeKind.Struct)
+                || named.IsGenericType || !IsPubliclyAccessible(named))
+                invalid = "it is not a public non-generic class or struct";
+            else if (reg.KindValue == 0 && named.IsAbstract)
+                invalid = "it is abstract";
+            else if (reg.KindValue == 0 && !HasParameterlessConstructor(named))
+                invalid = "it has no public constructor that takes no arguments";
+            else if (reg.KindValue == 1 && !HasAsyncRunMethod(named))
+                invalid = "it has no public static Task<int> RunAsync(Fuju.App) method";
             else
-            {
-                if (!HasAsyncRunMethod(named))
-                {
-                    status = PlatformStatus.InvalidRegistration;
-                    missingMember = "public static Task<int> RunAsync(Fuju.App) method";
-                }
-                else
-                {
-                    status = PlatformStatus.Ready;
-                }
-            }
+                disposable = reg.KindValue == 0 && ImplementsDisposable(named);
 
             return new EntryPointPlan(
-                target, source, status, disposable,
+                target, source, invalid is null ? PlatformStatus.Ready : PlatformStatus.InvalidRegistration, disposable,
                 settings.Generate && !outputMismatch, outputMismatch,
                 settings.OutputType, settings.DocumentMediaTypes,
                 QualifiedPlatformType: reg.QualifiedName,
                 DisplayPlatformType: reg.DisplayName,
                 OverrideKind: kind,
                 HasRegistration: true,
-                MissingMember: missingMember);
+                InvalidReason: invalid);
+        }
+
+        if (unnamed is not null)
+        {
+            // A registration that names no platform serves none; the attribute's constructor would throw on it.
+            return new EntryPointPlan(
+                target, source, PlatformStatus.InvalidRegistration, false, false, outputMismatch,
+                settings.OutputType, settings.DocumentMediaTypes,
+                DisplayPlatformType: unnamed.DisplayName,
+                HasRegistration: true,
+                InvalidReason: "a registration names its platform: macos, windows, linux, android, ios or browser",
+                InvalidPlatformName: "''");
         }
 
         INamedTypeSymbol? platform = compilation.GetTypeByMetadataName(target.PlatformType);
@@ -166,31 +179,26 @@ internal sealed record EntryPointPlan(
             settings.OutputType, settings.DocumentMediaTypes);
     }
 
-    private static List<RegisteredPlatform> FindRegistrations(Compilation compilation, string targetId)
+    /// <summary>
+    /// The platforms referenced assemblies register for <paramref name="targetId"/>, one per type, sorted by name, and the
+    /// first registration that names no platform.
+    /// </summary>
+    private static List<RegisteredPlatform> FindRegistrations(Compilation compilation, string targetId, out RegisteredPlatform? unnamed)
     {
         var results = new List<RegisteredPlatform>();
+        unnamed = null;
         INamedTypeSymbol? attrSymbol = compilation.GetTypeByMetadataName(KnownNames.PlatformEntryAttribute);
         if (attrSymbol is null)
             return results;
 
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (IAssemblySymbol assembly in compilation.SourceModule.ReferencedAssemblySymbols)
         {
             foreach (AttributeData attr in assembly.GetAttributes())
             {
-                if (!SymbolEqualityComparer.Default.Equals(attr.AttributeClass, attrSymbol))
+                if (!SymbolEqualityComparer.Default.Equals(attr.AttributeClass, attrSymbol) || attr.ConstructorArguments.Length != 3)
                     continue;
-                if (attr.ConstructorArguments.Length != 3)
-                    continue;
-                if (attr.ConstructorArguments[0].Value is not string platformName
-                    || !string.Equals(platformName, targetId, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
                 if (attr.ConstructorArguments[1].Value is not ITypeSymbol typeSymbol)
                     continue;
-
                 byte kindValue = attr.ConstructorArguments[2].Value switch
                 {
                     byte b => b,
@@ -199,11 +207,22 @@ internal sealed record EntryPointPlan(
                     _ => byte.MaxValue,
                 };
 
-                string displayName = typeSymbol.ToDisplayString();
-                string qualifiedName = typeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                string key = qualifiedName + "|" + kindValue.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                if (seen.Add(key))
-                    results.Add(new RegisteredPlatform(typeSymbol, displayName, qualifiedName, kindValue));
+                string platformName = attr.ConstructorArguments[0].Value as string ?? "";
+                if (string.IsNullOrWhiteSpace(platformName))
+                {
+                    unnamed ??= new RegisteredPlatform(typeSymbol, kindValue);
+                    continue;
+                }
+
+                if (!string.Equals(platformName, targetId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var registration = new RegisteredPlatform(typeSymbol, kindValue);
+                RegisteredPlatform? same = results.Find(r => r.QualifiedName == registration.QualifiedName);
+                if (same is null)
+                    results.Add(registration);
+                else if (same.KindValue != kindValue)
+                    same.ConflictingKinds = true;
             }
         }
 
@@ -291,12 +310,19 @@ internal sealed record EntryPointPlan(
         return false;
     }
 
-    private readonly struct RegisteredPlatform(ITypeSymbol type, string displayName, string qualifiedName, byte kindValue)
+    /// <summary>One platform type registered with <c>[assembly: PlatformEntry]</c>.</summary>
+    private sealed class RegisteredPlatform(ITypeSymbol type, byte kindValue)
     {
         public ITypeSymbol Type { get; } = type;
-        public string DisplayName { get; } = displayName;
-        public string QualifiedName { get; } = qualifiedName;
+
+        public string DisplayName { get; } = type.ToDisplayString();
+
+        public string QualifiedName { get; } = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
         public byte KindValue { get; } = kindValue;
+
+        /// <summary>Whether the same type is registered for the target with another entry kind as well.</summary>
+        public bool ConflictingKinds { get; set; }
     }
 }
 
@@ -315,6 +341,6 @@ internal enum PlatformStatus
     /// <summary>More than one referenced assembly registered a platform for the target.</summary>
     DuplicateRegistration,
 
-    /// <summary>The registered platform type does not match its declared entry kind.</summary>
+    /// <summary>A referenced assembly's platform registration cannot be used: see <see cref="EntryPointPlan.InvalidReason"/>.</summary>
     InvalidRegistration,
 }

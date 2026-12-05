@@ -1,3 +1,4 @@
+using System.Globalization;
 namespace Fuju.Generators.Tests;
 
 [TestClass]
@@ -333,6 +334,31 @@ public sealed class EntryPointGeneratorTests
             + Fakes.Platform("Vendor.Bad.BadMain", constructor: "public BadMain(int x) { }"));
         Diagnostic[] invalidMain = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [missingCtor]);
         CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(invalidMain));
+        StringAssert.Contains(invalidMain[0].GetMessage(CultureInfo.InvariantCulture), "no public constructor that takes no arguments");
+
+        // The same type with two kinds is one platform registered wrongly, not two platforms.
+        MetadataReference twoKinds = Harness.CompileReference("Vendor.TwoKinds",
+            "[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Two.Both), Fuju.Platform.PlatformEntryKind.Main)]\n"
+            + "[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Two.Both), Fuju.Platform.PlatformEntryKind.Async)]\n"
+            + Fakes.Platform("Vendor.Two.Both"));
+        Diagnostic[] conflicting = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [twoKinds]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(conflicting));
+        StringAssert.Contains(conflicting[0].GetMessage(CultureInfo.InvariantCulture), "more than one entry kind");
+
+        // A type the registering assembly takes from an assembly the application does not reference.
+        MetadataReference typeAssembly = Harness.CompileReference("Vendor.Types", Fakes.Platform("Vendor.Types.Elsewhere"));
+        MetadataReference registering = Harness.Compile(
+            ["[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Types.Elsewhere), Fuju.Platform.PlatformEntryKind.Main)]"],
+            OutputKind.DynamicallyLinkedLibrary, "Vendor.Registers", [typeAssembly]).ToMetadataReference();
+        Diagnostic[] unresolved = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [registering]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(unresolved));
+        StringAssert.Contains(unresolved[0].GetMessage(CultureInfo.InvariantCulture), "cannot be found");
+
+        MetadataReference unnamed = Harness.CompileReference("Vendor.Unnamed",
+            "[assembly: Fuju.Platform.PlatformEntry(\"\", typeof(Vendor.Unnamed.P), Fuju.Platform.PlatformEntryKind.Main)]\n"
+            + Fakes.Platform("Vendor.Unnamed.P"));
+        Diagnostic[] empty = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [unnamed]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(empty));
     }
 
     [TestMethod]
