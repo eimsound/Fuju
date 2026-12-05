@@ -376,6 +376,23 @@ public sealed class TextLayoutEditTests
     }
 
     [TestMethod]
+    public void ALongRunWithoutSpacesIsCutForShapingBetweenGraphemeClusters()
+    {
+        // Family emoji of 8 code units each after two letters: the item limit falls after the second joiner of one,
+        // before its last person.
+        string text = "ab" + string.Concat(Enumerable.Repeat("\U0001F468\u200D\U0001F469\u200D\U0001F467", 300));
+        foreach (TextWrapping wrapping in new[] { TextWrapping.Wrap, TextWrapping.NoWrap })
+        {
+            var system = new ShapingTextSystem();
+            var edited = new Edited(text, styled: false);
+            edited.Layout.Layout(system, Parameters(200, wrapping));
+            Assert.IsGreaterThan(1, system.Runs.Count, "the paragraph is shaped in more than one item");
+            foreach (ShapingRun run in system.Runs)
+                Assert.IsTrue(Fuju.Typography.Unicode.GraphemeClusters.IsBoundary(text, run.Start), $"{wrapping}: an item starts at {run.Start}, inside a cluster");
+        }
+    }
+
+    [TestMethod]
     public void AppendingToALongWrappedParagraphShapesOnlyItsTailAndRebuildsOnlyItsLastLines()
     {
         var system = new ShapingTextSystem();
