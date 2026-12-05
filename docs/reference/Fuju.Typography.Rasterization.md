@@ -26,7 +26,7 @@ Turns a glyph outline into an anti-aliased 8-bit coverage mask under the non-zer
 **Methods**
 
 - `GlyphBitmap Finish()`: Rasterises the outline fed since `OutlineRasterizer.Begin` and clears it, keeping the transform.
-- `GlyphBitmap FinishInto(byte[] buffer)`: As `OutlineRasterizer.Finish`, but writes the mask into `buffer` when it is large enough, so that a caller that uses the mask at once and keeps nothing of it (the path cache copying it into a texture, a colour font compositor using it as a clip) allocates nothing once its buffer has grown.
+- `GlyphBitmap FinishInto(byte[]? buffer)`: As `OutlineRasterizer.Finish`, but writes the mask into `buffer` when it is large enough, so that a caller that uses the mask at once and keeps nothing of it (the path cache copying it into a texture, a colour font compositor using it as a clip) allocates nothing once its buffer has grown.
 - `void Append(ReadOnlySpan<byte> verbs, ReadOnlySpan<float> coordinates)`: Feeds a whole outline at once, for back ends that produce a command buffer.
 - `void Begin(ref OutlineTransform transform)`: Starts a new glyph, discarding any outline fed since the last `OutlineRasterizer.Finish`.
 - `void Close()`: Closes the current contour; the current point returns to its first point.
@@ -54,7 +54,7 @@ An affine map from outline coordinates to the rasteriser's device space: x to th
 **Methods**
 
 - `bool Equals(OutlineTransform other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static OutlineTransform ForFontUnits(float unitsPerEm, float size, float scale, float subpixelX)`: The transform for an outline in font units (y up), drawn at a font size in logical pixels on a surface with `scale` device pixels per logical pixel.
 - `static OutlineTransform ForPixelsYUp(float subpixelX)`: The transform for an outline already scaled to device pixels with y up, as font outlines are.

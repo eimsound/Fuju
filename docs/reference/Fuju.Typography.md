@@ -25,7 +25,7 @@ A rasterised colour glyph: premultiplied RGBA pixels and where they sit relative
 **Properties**
 
 - `bool UsesForeground { get; }`: Whether the pixels depend on the foreground colour passed to `ITextSystem.RasterizeColorGlyph`: the glyph has a layer or a colour stop in "the text colour" (palette index `0xFFFF` of the COLR table). When it is false, the caller may draw the result in every text colour.
-- `byte[] Pixels { get; }`: Tightly packed rows, top to bottom, of premultiplied red, green, blue and alpha bytes in the sRGB transfer curve (the layout of `TextureFormat.Rgba8Premultiplied`); `Width * Height * 4` bytes.
+- `byte[]? Pixels { get; }`: Tightly packed rows, top to bottom, of premultiplied red, green, blue and alpha bytes in the sRGB transfer curve (the layout of `TextureFormat.Rgba8Premultiplied`); `Width * Height * 4` bytes.
 - `int Height { get; }`: The height, in device pixels.
 - `int Left { get; }`: The offset from the glyph origin to the left edge, in device pixels.
 - `int Top { get; }`: The offset from the baseline to the top edge, in device pixels; negative is above.
@@ -42,12 +42,12 @@ Describes the font an application asks for.
 
 - `bool Italic { get; init; }`: Whether an italic face is wanted.
 - `int Weight { get; init; }`: The weight on the usual 100 to 900 scale; 400 is regular. Zero also means regular, because `default(FontDescriptor)` and `new FontDescriptor()` carry a weight of zero.
-- `string Family { get; init; }`: The family name, or `null` for the system's interface font.
+- `string? Family { get; init; }`: The family name, or `null` for the system's interface font.
 
 **Methods**
 
 - `bool Equals(FontDescriptor other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -74,7 +74,7 @@ What a font file says about one of its faces: its family names, weight and slant
 **Methods**
 
 - `bool Equals(FontFaceInfo other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static FontFaceInfo[] Read(ReadOnlySpan<byte> data)`: Reads the faces of a font file: OpenType or TrueType (`.otf`, `.ttf`) or a collection of them (`.ttc`, `.otc`). Compressed web fonts (WOFF, WOFF2) are not read.
 
@@ -97,7 +97,7 @@ Identifies a font face known to a text system.
 **Methods**
 
 - `bool Equals(FontId other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -127,7 +127,7 @@ The vertical metrics of a face at a size, in logical pixels.
 **Methods**
 
 - `bool Equals(FontMetrics other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -233,12 +233,12 @@ One run for `ITextSystem.ShapeRun`: a range of a paragraph in one font, size and
 - `float Size { get; init; }`: The font size, in logical pixels.
 - `int Length { get; init; }`: The number of UTF-16 code units in the run.
 - `int Start { get; init; }`: The run's first character, as an index into the paragraph.
-- `string Language { get; init; }`: The language of the text, a BCP 47 tag with hyphens (`"ja"`, `"zh-Hans"`, `"en-GB"`), or `null` when nothing states one.
+- `string? Language { get; init; }`: The language of the text, a BCP 47 tag with hyphens (`"ja"`, `"zh-Hans"`, `"en-GB"`), or `null` when nothing states one.
 
 **Methods**
 
 - `bool Equals(ShapingRun other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**

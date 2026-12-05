@@ -39,7 +39,7 @@ A request for a context menu on its way from the node it concerns (the node unde
 
 - `AppWindow Window { get; }`: The window the request arrived in.
 - `ContextRequestSource Source { get; }`: How the user asked.
-- `Node Target { get; }`: The node the request concerns: the deepest node under the pointer, or the focused node.
+- `Node? Target { get; }`: The node the request concerns: the deepest node under the pointer, or the focused node.
 - `Point? Position { get; }`: Where the pointer was, in logical pixels relative to the window's content, for `ContextRequestSource.Pointer` and `ContextRequestSource.Hold`; for the keyboard there is no point, and a menu goes beside its node.
 - `bool Handled { get; set; }`: Set it to stop the request from reaching the ancestors.
 
@@ -53,15 +53,15 @@ What a drag source offers, created when the drag starts. Every provider is calle
 **Properties**
 
 - `DragEffects AllowedEffects { get; init; }`: The effects the source allows; copy and move by default.
-- `Func<string> Text { get; init; }`: Provides plain text.
-- `Func<string> Url { get; init; }`: Provides a URL.
-- `Func<string[]> Files { get; init; }`: Provides the full paths of files and folders.
-- `Node Image { get; init; }`: The node drawn under the pointer: by default the node the drag starts from. It must be mounted in the same window; it is rendered once, as it looks when the drag starts.
+- `Func<string>? Text { get; init; }`: Provides plain text.
+- `Func<string>? Url { get; init; }`: Provides a URL.
+- `Func<string[]>? Files { get; init; }`: Provides the full paths of files and folders.
+- `Node? Image { get; init; }`: The node drawn under the pointer: by default the node the drag starts from. It must be mounted in the same window; it is rendered once, as it looks when the drag starts.
 - `bool NoImage { get; init; }`: Whether to draw no image at all.
 
 **Methods**
 
-- `DragContent Add(DataFormat format, Func<object> value, Func<object, byte[]> serialize)`: Adds a custom format.
+- `DragContent Add(DataFormat format, Func<object> value, Func<object, byte[]>? serialize)`: Adds a custom format.
 
 
 ## DragData
@@ -77,12 +77,12 @@ The data of a drag over or dropped on a drop target.
 
 **Methods**
 
-- `ValueTask<StorageItem[]> GetFilesAsync(CancellationToken cancellationToken)`: Reads the files and folders: `Fuju.FileItem`s and `Fuju.FolderItem`s, read and written through the items as those a `Fuju.FilePicker` returns. Only after the drop.
-- `ValueTask<byte[]> GetBytesAsync(DataFormat format, CancellationToken cancellationToken)`: Reads a custom format as bytes: what the source's serialiser produced. Only after the drop. For a drag within the application, prefer `DragData.GetLocal`, which does not serialise.
-- `ValueTask<string> GetTextAsync(CancellationToken cancellationToken)`: Reads the text. Only after the drop.
-- `ValueTask<string> GetUrlAsync(CancellationToken cancellationToken)`: Reads the URL. Only after the drop.
+- `ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken)`: Reads the files and folders: `Fuju.FileItem`s and `Fuju.FolderItem`s, read and written through the items as those a `Fuju.FilePicker` returns. Only after the drop.
+- `ValueTask<byte[]?> GetBytesAsync(DataFormat format, CancellationToken cancellationToken)`: Reads a custom format as bytes: what the source's serialiser produced. Only after the drop. For a drag within the application, prefer `DragData.GetLocal`, which does not serialise.
+- `ValueTask<string?> GetTextAsync(CancellationToken cancellationToken)`: Reads the text. Only after the drop.
+- `ValueTask<string?> GetUrlAsync(CancellationToken cancellationToken)`: Reads the URL. Only after the drop.
 - `bool Contains(DataFormat format)`: Whether the drag offers a format.
-- `object GetLocal(DataFormat format)`: The application's own object for a custom format, when the drag was started by this application; otherwise `null`. The source's provider runs once per drag, on first use. Works while the drag hovers.
+- `object? GetLocal(DataFormat format)`: The application's own object for a custom format, when the drag was started by this application; otherwise `null`. The source's provider runs once per drag, on first use. Works while the drag hovers.
 
 
 ## DragResult
@@ -99,7 +99,7 @@ How a drag that started from a drag source ended.
 **Methods**
 
 - `bool Equals(DragResult other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -170,7 +170,7 @@ A key combination that triggers a shortcut: modifiers and either a logical key (
 
 - `bool Equals(KeyChord other)`: (Inherited documentation.)
 - `bool Matches(ref KeyEvent keyEvent, KeyModifiers primary)`: Whether a key press triggers this chord.
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static KeyChord Physical(KeyCode code, KeyModifiers modifiers)`: A chord on a physical key, matched by position whatever the layout.
 
@@ -194,7 +194,7 @@ A key press or release on its way from the focused node up through its ancestors
 - `KeyEvent Event { get; }`: The event as the platform reported it.
 - `KeyEventKind Kind { get; }`: Whether the key went down (or repeats) or up.
 - `KeyModifiers Modifiers { get; }`: The modifiers held.
-- `Node Target { get; }`: The node the event was sent to: the focused node, or `null` when nothing has focus.
+- `Node? Target { get; }`: The node the event was sent to: the focused node, or `null` when nothing has focus.
 - `bool Handled { get; set; }`: Set it to stop the event: no further handler, behaviour or shortcut sees it, and the platform does not turn the key press into text.
 - `bool IsRepeat { get; }`: Whether this is an automatic repeat.
 
@@ -212,7 +212,7 @@ A pointer press, release or move on its way from the deepest node under the poin
 **Properties**
 
 - `KeyModifiers Modifiers { get; }`: The modifiers held.
-- `Node Target { get; }`: The deepest node under the pointer, where the event started.
+- `Node? Target { get; }`: The deepest node under the pointer, where the event started.
 - `Point Position { get; }`: The pointer relative to the top-left corner of the node whose handler is running, as of its last layout, in logical pixels (x grows to the right in either layout direction).
 - `Point WindowPosition { get; }`: The pointer in logical window coordinates.
 - `PointerButton Button { get; }`: The button pressed or released; `PointerButton.None` for a move.
@@ -234,7 +234,7 @@ A wheel or trackpad scroll on its way from the node under the pointer up through
 
 - `AppWindow Window { get; }`: The window the event arrived in.
 - `KeyModifiers Modifiers { get; }`: The modifiers held.
-- `Node Target { get; }`: The deepest node under the pointer.
+- `Node? Target { get; }`: The deepest node under the pointer.
 - `Point Position { get; }`: The pointer position, in logical window coordinates.
 - `ScrollEvent Event { get; }`: The event as the platform reported it; see `Platform.ScrollEvent` for the conventions.
 - `ScrollPhase Phase { get; }`: Where the event falls in a gesture.

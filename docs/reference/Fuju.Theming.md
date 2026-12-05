@@ -54,7 +54,7 @@ The seven accent shades Fluent draws with: the accent itself, three lighter shad
 **Methods**
 
 - `bool Equals(AccentPalette other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static AccentPalette Derive(Color accent)`: The palette of an accent colour where the system gives only that colour. For `AccentPalette.Default`'s accent it is `AccentPalette.Default`; for any other it moves each of the default palette's shades to the accent's hue in OKLab, keeping their lightness offsets from the accent and scaling their chroma, as `FluentTokens.md` describes and compares with Windows' own palettes.
 
@@ -114,7 +114,7 @@ A colour that each theme defines, such as `ThemeColors.Foreground`.
 **Methods**
 
 - `bool Equals(ColorToken other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static ColorToken Define(Color light, Color dark, Color? highContrast)`: Defines an application colour token with a value for each variant.
 - `static ColorToken Define(Color light, Color dark, HighContrastRole highContrast)`: Defines an application colour token with fixed values in light and dark themes and one of the user's system colours in high contrast: `ColorToken.Define(brandLight, brandDark, HighContrastRole.Highlight)`.
@@ -163,7 +163,7 @@ The shadows of one depth: an ambient one close to the shape and a directional on
 **Methods**
 
 - `bool Equals(Elevation other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static Elevation ForDepth(float depth, bool dark)`: The shadows WinUI casts at a depth (`DropShadowRecipe.h`, `GetDropShadowRecipe`): with `e = min(64, depth / 2)`, nothing below 2, a directional shadow up to 16 and both above. The blur is the recipe's plus 1, as `HWCompNodeWinRT.cpp` (1703, 1715) hands it to the composition drop shadow, and the opacity is the recipe's rounded down to a byte (`wu::Color{uint8_t(opacity * 255)}`, recipe lines 150, 153).
 
@@ -186,7 +186,7 @@ A depth whose shadow each theme defines, such as `ThemeElevation.Popup`.
 **Methods**
 
 - `bool Equals(ElevationToken other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static ElevationToken Define(Elevation light, Elevation dark, Elevation highContrast)`: Defines an elevation token with the shadows it casts in each variant, such as `ElevationToken.Define(Elevation.ForDepth(32, false), Elevation.ForDepth(32, true), default)`.
 
@@ -238,7 +238,7 @@ The colours of the system's high-contrast theme, as the platform reports them (W
 **Methods**
 
 - `bool Equals(HighContrastColors other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -279,7 +279,7 @@ A length in logical pixels that each theme defines, such as `ThemeMetrics.Corner
 **Methods**
 
 - `bool Equals(MetricToken other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static MetricToken Define(float light, float dark, float highContrast)`: Defines an application metric token with a value for each variant: a border that is thicker in high contrast, as WinUI's are. A theme switch between variants whose values differ lays the window out again.
 - `static MetricToken Define(float value)`: Defines an application metric token with one value in every variant. Call it once per token and keep the result.
@@ -303,7 +303,7 @@ A duration and easing curve that each theme defines, such as `FluentMotion.Contr
 **Methods**
 
 - `bool Equals(MotionToken other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static MotionToken Define(Motion light, Motion dark, Motion highContrast)`: Defines an application motion token with a value for each variant.
 - `static MotionToken Define(Motion value)`: Defines an application motion token with one value in every variant. Call it once per token and keep the result.
@@ -330,7 +330,7 @@ One blurred shadow: an offset copy of a shape's outline in a translucent colour,
 **Methods**
 
 - `bool Equals(Shadow other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -355,7 +355,7 @@ A border brush: one colour on every side except one edge, which has its own. Flu
 **Methods**
 
 - `bool Equals(Stroke other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -379,7 +379,7 @@ What a border brush token is in one variant: `StrokeToken.Define`.
 **Methods**
 
 - `bool Equals(StrokeDefinition other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -414,7 +414,7 @@ A border brush that each theme defines: a main colour with one edge drawn in ano
 **Methods**
 
 - `bool Equals(StrokeToken other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static StrokeToken Define(StrokeDefinition light, StrokeDefinition dark, StrokeDefinition highContrast)`: Defines a border brush token from colour tokens, one definition per variant, so that it follows the theme's colours: `StrokeToken.Define(new(stroke, strokeSecondary, StrokeEdge.Bottom), new(stroke, strokeSecondary, StrokeEdge.Top), new(windowText))`.
 
@@ -432,7 +432,7 @@ An entry of a type ramp: a font, a size and a line height.
 
 **Properties**
 
-- `FontFamily Family { get; init; }`: The family list; `null` for the platform's interface font.
+- `FontFamily? Family { get; init; }`: The family list; `null` for the platform's interface font.
 - `bool Italic { get; init; }`: Whether the style is italic.
 - `float LineHeight { get; init; }`: The height of a line, in logical pixels; `Single.NaN` for the font's own.
 - `float Size { get; init; }`: The font size, in logical pixels.
@@ -441,7 +441,7 @@ An entry of a type ramp: a font, a size and a line height.
 **Methods**
 
 - `bool Equals(TextStyle other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -463,7 +463,7 @@ An entry of the type ramp that each theme defines, such as `FluentTextStyles.Bod
 **Methods**
 
 - `bool Equals(TextStyleToken other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static TextStyleToken Define(TextStyle light, TextStyle dark, TextStyle highContrast)`: Defines an application text style token with a value for each variant. A theme switch between variants whose values differ lays the window out again.
 - `static TextStyleToken Define(TextStyle value)`: Defines an application text style token with one value in every variant. Call it once per token and keep the result.

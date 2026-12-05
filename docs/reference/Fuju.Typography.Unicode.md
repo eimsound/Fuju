@@ -76,7 +76,7 @@ The result of resolving one paragraph.
 **Methods**
 
 - `bool Equals(BidiParagraph other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -131,7 +131,7 @@ A run of one embedding level on a line, in visual order.
 **Methods**
 
 - `bool Equals(BidiRun other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -170,7 +170,7 @@ A run of text in one script.
 **Methods**
 
 - `bool Equals(ScriptRun other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**

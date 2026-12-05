@@ -85,7 +85,7 @@ An affine map of the plane: a point `(x, y)` maps to `(M11 · x + M21 · y + Off
 **Methods**
 
 - `bool Equals(AffineTransform other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -111,7 +111,7 @@ A run of consecutive primitives of one kind that a renderer draws with a single 
 **Methods**
 
 - `bool Equals(Batch other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -159,7 +159,7 @@ A box shadow, as in CSS `box-shadow`. Lengths are in logical pixels.
 **Methods**
 
 - `bool Equals(BoxShadow other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -254,7 +254,7 @@ A uniform scale followed by an offset, from the device pixels a primitive was pa
 - `Rect Map(ref Rect r)`: A rectangle mapped to the target.
 - `Rect Unmap(ref Rect r)`: A rectangle of the target mapped back to the primitives' coordinates.
 - `bool Equals(DrawTransform other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -277,7 +277,7 @@ One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`.
 **Properties**
 
 - `EffectPassKind Kind { get; }`: The kind of pass.
-- `EffectShader CustomShader { get; }`: For a `EffectPassKind.Shader` pass, the custom shader; otherwise `null`.
+- `EffectShader? CustomShader { get; }`: For a `EffectPassKind.Shader` pass, the custom shader; otherwise `null`.
 - `EffectSource Input { get; }`: The first input source: the content of a composite pass, what a blur pass blurs, or the source bound to `fuju_input0` on a shader pass.
 - `EffectSource SecondInput { get; }`: The second input source: the backdrop of a composite pass, or the source bound to `fuju_input1` on a shader pass.
 - `float BlurRadius { get; }`: For a `EffectPassKind.Blur` pass, the standard deviation in logical pixels.
@@ -287,7 +287,7 @@ One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`.
 **Methods**
 
 - `bool Equals(EffectPass other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static EffectPass Blur(float radius, EffectSource input)`: Creates a separable Gaussian blur pass of standard deviation `radius` (in logical pixels) over `input`. Zero radius copies the input without blurring.
 - `static EffectPass Composite(EffectSource content, EffectSource backdrop)`: Creates the built-in rounded-shape composite pass: `(content + backdrop * (1 - content.a)) * opacity * coverage`. Valid only as the final pass in a chain.
@@ -352,7 +352,7 @@ Identifies a texture input slot of an `Graphics.EffectPass`.
 
 - `bool Equals(EffectSource other)`: (Inherited documentation.)
 - `bool TryGetPass(out int index)`: Returns whether this source refers to an indexed pass in the chain, and its index.
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static EffectSource Pass(int index)`: The output of an earlier pass in the same effect chain by zero-based index.
 
@@ -379,7 +379,7 @@ A zero-copy GPU texture imported into an `Fuju.AppWindow`'s renderer from an ext
 
 **Events**
 
-- `event Action Reset`: Raised when the window's renderer resets and invalidates imported textures.
+- `event Action? Reset`: Raised when the window's renderer resets and invalidates imported textures.
 
 **Methods**
 
@@ -409,7 +409,7 @@ Describes a native GPU surface to import zero-copy into a window's renderer.
 **Methods**
 
 - `bool Equals(ExternalTextureDescriptor other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -584,7 +584,7 @@ Describes one layer's effect chain inside a `Graphics.Scene`, with device-pixel 
 **Methods**
 
 - `bool Equals(LayerEffectData other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static bool TryGetBackdropBlurSigma(Scene scene, uint effectIndex, out float sigma)`: Returns the device-pixel blur standard deviation of the first pass chain step blurring the backdrop (including cascaded blurs), for backends or fallbacks that draw only built-in backdrop blur.
 
@@ -611,7 +611,7 @@ A layer of a scene: content drawn into its own target and composited back by a `
 **Methods**
 
 - `bool Equals(LayerInfo other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -684,7 +684,7 @@ Identifies the native GPU device associated with a window's renderer.
 **Methods**
 
 - `bool Equals(NativeGraphicsDevice other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `override string ToString()`: (Inherited documentation.)
 
@@ -804,7 +804,7 @@ Metadata for one painted frame received by an `Graphics.IPaintSink`.
 **Methods**
 
 - `bool Equals(PaintFrame other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -861,7 +861,7 @@ Vector geometry and placement passed to `IPaintSink.DrawPath`.
 - `Point Origin { get; }`: Where the path's origin `(0, 0)` maps, relative to the enclosing node in logical pixels.
 - `ReadOnlySpan<byte> Commands { get; }`: The path outline commands, one `Rasterization.OutlineVerb` value per byte.
 - `ReadOnlySpan<float> Coordinates { get; }`: The command coordinates in path units, x before y.
-- `VectorPath Source { get; }`: The source `Fuju.VectorPath` when available for identity caching, or `null` for a dynamic builder.
+- `VectorPath? Source { get; }`: The source `Fuju.VectorPath` when available for identity caching, or `null` for a dynamic builder.
 - `float MirrorAxis { get; }`: The vertical line in path units about which x is mirrored, or `Single.NaN` when unmirrored.
 - `float Scale { get; }`: Logical pixels per path unit.
 
@@ -881,7 +881,7 @@ A shown translation and scale transform passed to `IPaintSink.PushTransform`.
 **Methods**
 
 - `bool Equals(PaintTransform other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -905,7 +905,7 @@ One draw of the blur pass (see `Graphics.PathCoverageLayout`): covers `PathBlurD
 **Methods**
 
 - `bool Equals(PathBlurDraw other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -934,7 +934,7 @@ One draw of the colour pass (see `Graphics.PathCoverageLayout`), inside `PathCol
 **Methods**
 
 - `bool Equals(PathColorDraw other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -975,7 +975,7 @@ One draw of a coverage pass (see `Graphics.PathCoverageLayout`): a piece of a pa
 **Methods**
 
 - `bool Equals(PathCoverageDraw other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1070,7 +1070,7 @@ One paint of a piece of a colour path (see `Graphics.PathFill`): drawn where the
 **Methods**
 
 - `bool Equals(PathPaint other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1151,7 +1151,7 @@ One piece of a `Graphics.PathFill`: a run of triangles filled under one rule, ei
 **Methods**
 
 - `bool Equals(PathPiece other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1269,7 +1269,7 @@ A resolved pass of a layer effect chain in `Scene.EffectPasses`, in device pixel
 
 **Properties**
 
-- `EffectShader Shader { get; }`: The custom shader for `SceneEffectPass.ShaderKind`; `null` otherwise.
+- `EffectShader? Shader { get; }`: The custom shader for `SceneEffectPass.ShaderKind`; `null` otherwise.
 - `EffectSource Input0 { get; }`: Resolved input 0 (`EffectSource.Previous` has been resolved to a concrete pass index).
 - `EffectSource Input1 { get; }`: Resolved input 1 (`EffectSource.Previous` has been resolved to a concrete pass index).
 - `byte Kind { get; }`: The pass kind (`SceneEffectPass.CompositeKind`, `SceneEffectPass.BlurKind` or `SceneEffectPass.ShaderKind`).
@@ -1282,7 +1282,7 @@ A resolved pass of a layer effect chain in `Scene.EffectPasses`, in device pixel
 **Methods**
 
 - `bool Equals(SceneEffectPass other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1366,7 +1366,7 @@ Identifies a texture owned by a renderer. Zero is never a valid texture.
 **Methods**
 
 - `bool Equals(TextureId other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1432,7 +1432,7 @@ How a video's Y'CbCr samples map to RGB: the matrix and the range.
 **Methods**
 
 - `bool Equals(VideoColorimetry other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static VideoColorimetry Default(int height)`: What a video without colorimetry is taken to use: BT.709 from 720 rows up, BT.601 below, limited range (the convention of players and of GStreamer's defaults).
 - `void ToRgbMatrix(Span<float> rows)`: Writes the 3 x 4 matrix, rows R, G and B, that takes (Y', Cb, Cr, 1), with 8-bit samples normalised to 0..1, to RGB: the range and the chroma offset are folded in. What a renderer's conversion of `Graphics.VideoTexture` frames multiplies by.
@@ -1458,7 +1458,7 @@ Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size 
 
 **Events**
 
-- `event Action Reset`: Raised when the window's renderer resets and the texture can no longer be drawn.
+- `event Action? Reset`: Raised when the window's renderer resets and the texture can no longer be drawn.
 
 **Methods**
 

@@ -95,7 +95,7 @@ A set of visual properties, each a value or a theme token, with optional state l
 - `Style Foreground(ColorToken token)`: Sets the foreground colour to a theme token.
 - `Style Hover(Action<Style> layer)`: Overrides paint properties while the pointer is over the node.
 - `Style Italic(bool italic)`: Sets whether text in the subtree is italic.
-- `Style Language(string language)`: Sets the language of the text in the subtree, as a BCP 47 tag (`"ja"`, `"zh-Hans"`, `"en-GB"`); `null` means the language of the window (`Window.Language`). See `Modifiers.Language`.
+- `Style Language(string? language)`: Sets the language of the text in the subtree, as a BCP 47 tag (`"ja"`, `"zh-Hans"`, `"en-GB"`); `null` means the language of the window (`Window.Language`). See `Modifiers.Language`.
 - `Style LineHeight(float height)`: Sets the line height in logical pixels, inherited; `Single.NaN` for the font's own.
 - `Style Opacity(float opacity)`: Sets the opacity of the node and its subtree as one group, from 0 to 1: below one, the subtree is composited through an offscreen layer (see `Node.GroupOpacity`).
 - `Style Padding(Insets padding)`: Sets the padding the node gets when the style is applied to it, in direction-relative terms (start and end follow the layout direction). A fixed value: padding belongs to layout.

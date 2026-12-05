@@ -150,7 +150,7 @@ What an image's header says: its upright size and whether it is animated.
 **Methods**
 
 - `bool Equals(ImageInfo other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -184,19 +184,19 @@ Where an image comes from and what kind it is: a raster image (PNG, JPEG and wha
 
 **Methods**
 
-- `bool Equals(ImageSource other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `bool Equals(ImageSource? other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static ImageSource File(string path)`: A raster image in a file.
-- `static ImageSource FromBytes(ReadOnlyMemory<byte> data, string key)`: A raster image held in memory.
+- `static ImageSource FromBytes(ReadOnlyMemory<byte> data, string? key)`: A raster image held in memory.
 - `static ImageSource FromResource(Assembly assembly, string name)`: A raster image embedded in an assembly as a manifest resource.
 - `static ImageSource FromStream(Func<Stream> open, string key)`: A raster image read from a stream, which is opened, read to the end and disposed off the UI thread.
 - `static ImageSource FromUri(Uri uri)`: A raster image downloaded from an `http` or `https` address with the base library's HTTP client.
 
 **Operators**
 
-- `static bool operator !=(ImageSource left, ImageSource right)`: Whether two sources are different images.
-- `static bool operator ==(ImageSource left, ImageSource right)`: Whether two sources are the same image.
+- `static bool operator !=(ImageSource? left, ImageSource? right)`: Whether two sources are different images.
+- `static bool operator ==(ImageSource? left, ImageSource? right)`: Whether two sources are the same image.
 
 
 ## NativeImageDecoder
@@ -232,9 +232,9 @@ The families SVG text uses for CSS's generic names (`sans-serif`, `serif`, `mono
 
 **Properties**
 
-- `static string Monospace { get; set; }`: The family for `monospace`.
-- `static string SansSerif { get; set; }`: The family for `sans-serif`, and for text that names no family.
-- `static string Serif { get; set; }`: The family for `serif`.
+- `static string? Monospace { get; set; }`: The family for `monospace`.
+- `static string? SansSerif { get; set; }`: The family for `sans-serif`, and for text that names no family.
+- `static string? Serif { get; set; }`: The family for `serif`.
 
 **Methods**
 
@@ -250,7 +250,7 @@ An SVG document to show with `UI.Image`, rasterised by resvg (in Fuju's native l
 **Methods**
 
 - `static SvgSource File(string path)`: An SVG document in a file (`.svg`, or compressed `.svgz`).
-- `static SvgSource FromBytes(ReadOnlyMemory<byte> data, string key)`: An SVG document held in memory, as UTF-8 text or SVGZ.
+- `static SvgSource FromBytes(ReadOnlyMemory<byte> data, string? key)`: An SVG document held in memory, as UTF-8 text or SVGZ.
 - `static SvgSource FromResource(Assembly assembly, string name)`: An SVG document embedded in an assembly as a manifest resource.
 - `static SvgSource FromStream(Func<Stream> open, string key)`: An SVG document read from a stream, opened and read to the end off the UI thread.
 - `static SvgSource FromText(string svg)`: An SVG document given as text; the text identifies it for the cache.

@@ -95,7 +95,7 @@ A window's semantic tree as a platform sees it: what the core gives `IPlatformWi
 
 **Methods**
 
-- `abstract AccessibleElement ReadRoot()`: Reads a snapshot of the window's semantic tree, activating it if it is not active yet. Returns `null` if the window has no root node yet or the tree has been disposed. UI thread.
+- `abstract AccessibleElement? ReadRoot()`: Reads a snapshot of the window's semantic tree, activating it if it is not active yet. Returns `null` if the window has no root node yet or the tree has been disposed. UI thread.
 - `abstract bool Perform(ulong id, ref SemanticActionRequest request)`: Carries out an assistive technology's request for the element `id`; on the UI thread.
 - `abstract int Acknowledge()`: For a platform that reads the tree without AccessKit (through `WindowHost.ReadAccessibility`): marks the changes reported by `IPlatformAccessibility.TreeChanged` as delivered, and returns how many elements changed. A platform that neither takes AccessKit's updates nor calls this loses nothing: the core drops the changes nobody took after each report.
 - `abstract void Activate()`: Builds the tree now, on the UI thread, if it is not active yet.
@@ -116,9 +116,9 @@ What is put on the clipboard: plain text, which every clipboard takes, and other
 
 **Methods**
 
-- `string Get(string mimeType)`: The data of a format, or `null` if the content does not have it.
 - `string GetData(int index)`: The data of a format, in the order they were first set.
 - `string GetMimeType(int index)`: The MIME type of a format, in the order they were first set.
+- `string? Get(string mimeType)`: The data of a format, or `null` if the content does not have it.
 - `void Set(string mimeType, string data)`: Sets a format besides the plain text, replacing what it held.
 
 
@@ -147,12 +147,12 @@ A kind of data that a drag can carry: text, a URL, files, or a format the applic
 - `static DataFormat Files { get; }`: Files and folders.
 - `static DataFormat Text { get; }`: Plain text.
 - `static DataFormat Url { get; }`: A URL.
-- `string Name { get; }`: The name of a custom format; `null` for the others.
+- `string? Name { get; }`: The name of a custom format; `null` for the others.
 
 **Methods**
 
 - `bool Equals(DataFormat other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static DataFormat Custom(string name)`: A format the application defines.
 
@@ -228,15 +228,15 @@ What the core asks a platform's file picker to show: the application's options, 
 
 - `FilePickerKind Kind { get; }`: Open, save or folder.
 - `FileType[] Types { get; }`: The kinds of file offered, the first one selected; empty for every file, and always for folders.
-- `StorageItem StartIn { get; }`: Where the picker starts: a folder, or a file whose folder it starts in; `null` for the system's choice (usually the last folder used).
+- `StorageItem? StartIn { get; }`: Where the picker starts: a folder, or a file whose folder it starts in; `null` for the system's choice (usually the last folder used).
 - `bool AllowsMultiple { get; }`: Whether several files may be chosen; only ever true for `FilePickerKind.Open`.
-- `string StartFolderPath { get; }`: The folder `FilePickerRequest.StartIn` names in the local file system: the folder itself, or a file's folder; `null` when it has no local path.
-- `string SuggestedName { get; }`: The name a save picker suggests; `null` for the other pickers.
-- `string Title { get; }`: The title or message; `null` for the system's own.
+- `string? StartFolderPath { get; }`: The folder `FilePickerRequest.StartIn` names in the local file system: the folder itself, or a file's folder; `null` when it has no local path.
+- `string? SuggestedName { get; }`: The name a save picker suggests; `null` for the other pickers.
+- `string? Title { get; }`: The title or message; `null` for the system's own.
 
 **Methods**
 
-- `static FilePickerRequest Create(FilePickerKind kind, bool allowsMultiple, string title, FileType[] types, StorageItem startIn, string suggestedName)`: Creates a request; for platforms' tests.
+- `static FilePickerRequest Create(FilePickerKind kind, bool allowsMultiple, string? title, FileType[]? types, StorageItem? startIn, string? suggestedName)`: Creates a request; for platforms' tests.
 
 
 ## FrameRateCategory
@@ -263,7 +263,7 @@ The system clipboard, as a platform provides it through `IPlatform.Clipboard`.
 
 - `ValueTask<bool> SetContentAsync(ClipboardContent content)`: Replaces the clipboard's contents with plain text and the content's other formats (HTML, Markdown), each under the name the system's applications look for. The default writes only the plain text, through `IClipboard.SetTextAsync`, as does a content without other formats.
 - `ValueTask<bool> SetTextAsync(string text)`: Replaces the clipboard's contents with plain text.
-- `ValueTask<string> GetTextAsync(CancellationToken cancellationToken)`: Reads the clipboard as plain text.
+- `ValueTask<string?> GetTextAsync(CancellationToken cancellationToken)`: Reads the clipboard as plain text.
 
 
 ## IDropEvents
@@ -331,8 +331,8 @@ The operating system as the core sees it.
 
 **Properties**
 
-- `IClipboard Clipboard { get; }`: The system clipboard, or `null` where the platform has none. The default is `null`.
-- `IImageDecoder ImageDecoder { get; }`: The platform's decoder of raster images, which must read at least PNG and JPEG (see `Imaging.IImageDecoder`), or `null`, the default, where the platform has none; loading a raster image then fails. Only the image loader reads it, the first time an application loads one, so an application that shows no image keeps none of the decoder's code.
+- `IClipboard? Clipboard { get; }`: The system clipboard, or `null` where the platform has none. The default is `null`.
+- `IImageDecoder? ImageDecoder { get; }`: The platform's decoder of raster images, which must read at least PNG and JPEG (see `Imaging.IImageDecoder`), or `null`, the default, where the platform has none; loading a raster image then fails. Only the image loader reads it, the first time an application loads one, so an application that shows no image keeps none of the decoder's code.
 - `ITextSystem TextSystem { get; }`: The platform's text system.
 - `KeyModifiers PrimaryModifier { get; }`: The modifier this system's own shortcuts use, which `KeyModifiers.Primary` stands for in shortcut chords: `KeyModifiers.Meta` (`Command`) on Apple systems, `KeyModifiers.Control` elsewhere. The default is `KeyModifiers.Control`.
 - `ScrollProfile WheelScrollProfile { get; }`: The platform's smooth-scrolling profile for discrete mouse-wheel notches; continuous trackpad deltas apply directly with the system's own momentum. The default is `ScrollProfile.Default`.
@@ -346,9 +346,9 @@ The operating system as the core sees it.
 **Methods**
 
 - `IPlatformWindow CreateWindow(ref WindowOptions options, IWindowEvents events)`: Opens a window and starts delivering its events.
-- `void ObserveAppearance(Action changed)`: Sets the callback the platform calls, on the UI thread, whenever `IPlatform.Appearance` may have changed; `null` stops it. The core sets one callback per platform and reads `IPlatform.Appearance` when it is called, so a platform may call it for changes that turn out to be none. The default does nothing: the appearance then never changes while the application runs.
-- `void ObserveQuitRequests(Action requested)`: Sets the callback the platform calls, on the UI thread, when the user or the system asks the whole application to quit (Cmd+Q, the Dock's or the menu's Quit on macOS; a log-off, restart or shutdown on Windows), or `null` to go back to the platform's own handling. While one is set the platform does not end the event loop or the session itself: it refuses the request for now (on Windows, with a shutdown-block reason while the application is asked) and calls the callback; the core asks its windows and calls `IPlatform.Quit` if they agree. A request that cannot wait for an answer (a forced shutdown) is the platform's to handle as it must. The core sets one only while a window that asks before closing is open, so an application without one never reaches this. The default does nothing: requests are handled as without a callback.
-- `void ObserveReopenRequests(Func<bool> requested)`: Sets the callback the platform calls, on the UI thread, when the user asks for the application itself while none of its windows shows: on macOS, a click on its Dock icon (`applicationShouldHandleReopen:hasVisibleWindows:` with no visible window, or none open). The callback shows a window and returns `true`, or returns `false` to leave the request to the platform's own handling. `null` stops it. The core sets one from the start where `IPlatform.RunsWithoutWindows` is `true`, and elsewhere once a window has been hidden. The default does nothing: the system has no such request.
+- `void ObserveAppearance(Action? changed)`: Sets the callback the platform calls, on the UI thread, whenever `IPlatform.Appearance` may have changed; `null` stops it. The core sets one callback per platform and reads `IPlatform.Appearance` when it is called, so a platform may call it for changes that turn out to be none. The default does nothing: the appearance then never changes while the application runs.
+- `void ObserveQuitRequests(Action? requested)`: Sets the callback the platform calls, on the UI thread, when the user or the system asks the whole application to quit (Cmd+Q, the Dock's or the menu's Quit on macOS; a log-off, restart or shutdown on Windows), or `null` to go back to the platform's own handling. While one is set the platform does not end the event loop or the session itself: it refuses the request for now (on Windows, with a shutdown-block reason while the application is asked) and calls the callback; the core asks its windows and calls `IPlatform.Quit` if they agree. A request that cannot wait for an answer (a forced shutdown) is the platform's to handle as it must. The core sets one only while a window that asks before closing is open, so an application without one never reaches this. The default does nothing: requests are handled as without a callback.
+- `void ObserveReopenRequests(Func<bool>? requested)`: Sets the callback the platform calls, on the UI thread, when the user asks for the application itself while none of its windows shows: on macOS, a click on its Dock icon (`applicationShouldHandleReopen:hasVisibleWindows:` with no visible window, or none open). The callback shows a window and returns `true`, or returns `false` to leave the request to the platform's own handling. `null` stops it. The core sets one from the start where `IPlatform.RunsWithoutWindows` is `true`, and elsewhere once a window has been hidden. The default does nothing: the system has no such request.
 - `void Post(Action action)`: Queues an action to run on the UI thread at the event loop's next opportunity. Unlike every other member, this one may be called from any thread.
 - `void Quit()`: Asks the event loop to end, so that `IPlatform.Run` returns. It does not terminate the process, and windows that are still open stay open.
 - `void Run(Action onReady)`: Hands control to the operating system's event loop. `onReady` is called once the application may create windows. On desktop platforms the call returns after `IPlatform.Quit`, or when the user quits the application through the system (Cmd+Q on macOS); on platforms where the system owns the process lifetime it may never return.
@@ -386,11 +386,11 @@ The data of a drag that is over a window, as the platform gives it to the core. 
 **Properties**
 
 - `DataFormat[] Formats { get; }`: The formats the drag offers, fixed for the drag: `DataFormat.Text`, `DataFormat.Url` and `DataFormat.Files` where the system's own formats for them are present, then every other format the system can name, as a custom format.
-- `IPlatformDragSource LocalSource { get; }`: The source object passed to `IPlatformDragDrop.BeginDrag`, when this process started the drag; otherwise `null`.
+- `IPlatformDragSource? LocalSource { get; }`: The source object passed to `IPlatformDragDrop.BeginDrag`, when this process started the drag; otherwise `null`.
 
 **Methods**
 
-- `ValueTask<object> ReadAsync(DataFormat format, CancellationToken cancellationToken)`: Reads one format, after the drop. The task completes on the UI thread.
+- `ValueTask<object?> ReadAsync(DataFormat format, CancellationToken cancellationToken)`: Reads one format, after the drop. The task completes on the UI thread.
 
 
 ## IPlatformDragDrop
@@ -425,7 +425,7 @@ A drag this process started, as the platform sees it: the core implements it and
 **Methods**
 
 - `bool IsExportable(DataFormat format)`: Whether a custom format can leave the process: the source has a serialiser for it.
-- `object Provide(DataFormat format)`: The data of one format, for a target in another process.
+- `object? Provide(DataFormat format)`: The data of one format, for a target in another process.
 - `void Ended(DragEffects effect)`: The drag ended: dropped with `effect`, or cancelled (or refused by the target) with `DragEffects.None`. Called once; after it the platform drops its references to this object.
 
 
@@ -449,8 +449,8 @@ The system's file pickers, shown on behalf of one window. A platform window impl
 
 **Methods**
 
-- `Task<FileItem> SaveAsync(FilePickerRequest request, Func<Stream, CancellationToken, Task> write, CancellationToken cancellationToken)`: Saves a file: asks where and has `write` write it. The default asks first (`IPlatformFilePicker.PickAsync`) and then writes into the chosen file; a system that can only export a file that exists (iOS) overrides it to write first and then ask.
-- `Task<StorageItem[]> PickAsync(FilePickerRequest request, CancellationToken cancellationToken)`: Shows a picker owned by this window.
+- `Task<FileItem?> SaveAsync(FilePickerRequest request, Func<Stream, CancellationToken, Task> write, CancellationToken cancellationToken)`: Saves a file: asks where and has `write` write it. The default asks first (`IPlatformFilePicker.PickAsync`) and then writes into the chosen file; a system that can only export a file that exists (iOS) overrides it to write first and then ask.
+- `Task<StorageItem[]?> PickAsync(FilePickerRequest request, CancellationToken cancellationToken)`: Shows a picker owned by this window.
 - `bool SupportsFilePicker(FilePickerKind kind)`: Whether the window can show this picker now. A platform whose picker depends on a service (the desktop portal on Linux) asks it; the answer may change while the application runs.
 
 
@@ -487,7 +487,7 @@ Optional on a window (`Platform.IPlatformWindow`) that paints into a sink: provi
 
 **Methods**
 
-- `IPlatformNativeTextField CreateTextField(INativeTextFieldClient client)`: Creates a native text field bound to `client`, or returns `null` to keep Fuju's built-in rendering and editing.
+- `IPlatformNativeTextField? CreateTextField(INativeTextFieldClient client)`: Creates a native text field bound to `client`, or returns `null` to keep Fuju's built-in rendering and editing.
 
 
 ## IPlatformNotification
@@ -513,7 +513,7 @@ Notifications shown by the system (`Fuju.SystemNotification`). A platform implem
 
 **Methods**
 
-- `IPlatformNotification ShowNotification(string title, string body, INotificationEvents events)`: Shows a notification, or returns `null` and shows nothing where `IPlatformNotifications.CanShowNotifications` is `false`. Where the system asks the user's permission first, the notification is shown once the user has allowed it, and never if the user does not.
+- `IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)`: Shows a notification, or returns `null` and shows nothing where `IPlatformNotifications.CanShowNotifications` is `false`. Where the system asks the user's permission first, the notification is shown once the user has allowed it, and never if the user does not.
 
 
 ## IPlatformOpenRequests
@@ -524,7 +524,7 @@ The system's requests to open files with the application: those it was started w
 
 **Methods**
 
-- `void ObserveOpenRequests(Action<StorageItem[]> requested)`: Sets the callback the platform calls, on the UI thread, with the files and folders the system asks the application to open (never an empty array), or `null` to stop. Requests that arrived while none was set are delivered to the new callback before this returns.
+- `void ObserveOpenRequests(Action<StorageItem[]>? requested)`: Sets the callback the platform calls, on the UI thread, with the files and folders the system asks the application to open (never an empty array), or `null` to stop. Requests that arrived while none was set are delivered to the new callback before this returns.
 
 
 ## IPlatformPopup
@@ -561,8 +561,8 @@ Where the system keeps an application's settings (`Fuju.AppSettings`): string va
 
 **Methods**
 
-- `string ReadSetting(string key)`: The value stored for a key, or `null` if there is none.
-- `void WriteSetting(string key, string value)`: Stores a value for a key, or removes it for `null`.
+- `string? ReadSetting(string key)`: The value stored for a key, or `null` if there is none.
+- `void WriteSetting(string key, string? value)`: Stores a value for a key, or removes it for `null`.
 
 
 ## IPlatformStorageAccess
@@ -573,8 +573,8 @@ Keeps access to files and folders across runs where the system ties access to a 
 
 **Methods**
 
-- `Task<StorageItem> RestoreAsync(string token, CancellationToken cancellationToken)`: The item a token from one of this platform's items' `StorageItem.Remember` names.
-- `string RememberPath(string path)`: A token for a path-backed item (`StorageItem.FromPath`) where a path alone would not give access in a later run (a sandboxed macOS application's security-scoped bookmark); `null` to let the core use the path. The default is `null`.
+- `Task<StorageItem?> RestoreAsync(string token, CancellationToken cancellationToken)`: The item a token from one of this platform's items' `StorageItem.Remember` names.
+- `string? RememberPath(string path)`: A token for a path-backed item (`StorageItem.FromPath`) where a path alone would not give access in a later run (a sandboxed macOS application's security-scoped bookmark); `null` to let the core use the path. The default is `null`.
 
 
 ## IPlatformTrayIcon
@@ -590,10 +590,10 @@ One icon in the system's tray, created by `IPlatformTrayIcons.CreateTrayIcon`.
 **Methods**
 
 - `void SetActivates(bool activates)`: Whether `TrayIcon.Activated` is set; `false` until the first call. A system that lets an icon say that a click opens its menu (Linux's `ItemIsMenu`) says so for an icon with a menu and no action. Ignored where the system has no such setting.
-- `void SetImage(DecodedImage image, Size size)`: Shows the icon with an image, or changes its image; `null` removes the icon from the system until the next image, keeping its other settings.
-- `void SetMenu(MenuEntry[] items)`: Sets the menu the icon opens; `null` for none. The platform reads titles, accelerators and structure during the call and reads the enabled, checked and selected state each time the menu opens.
+- `void SetImage(DecodedImage? image, Size size)`: Shows the icon with an image, or changes its image; `null` removes the icon from the system until the next image, keeping its other settings.
+- `void SetMenu(MenuEntry[]? items)`: Sets the menu the icon opens; `null` for none. The platform reads titles, accelerators and structure during the call and reads the enabled, checked and selected state each time the menu opens.
 - `void SetTemplate(bool template)`: Whether the image is a template, which the system tints for the light or dark menu bar (macOS). A platform whose system has no such images ignores it.
-- `void SetToolTip(string text)`: Sets the text the system shows when the pointer rests on the icon; `null` or empty for none.
+- `void SetToolTip(string? text)`: Sets the text the system shows when the pointer rests on the icon; `null` or empty for none.
 
 
 ## IPlatformTrayIcons
@@ -625,7 +625,7 @@ Opening a URI in the program the system has for it (`Fuju.UriLauncher`): a web a
 
 **Methods**
 
-- `Task<bool> OpenUriAsync(Uri uri, IPlatformWindow owner)`: Asks the system to open a URI in the program it has for the URI's scheme. Does not throw when the system refuses: the task's result says so.
+- `Task<bool> OpenUriAsync(Uri uri, IPlatformWindow? owner)`: Asks the system to open a URI in the program it has for the URI's scheme. Does not throw when the system refuses: the task's result says so.
 
 
 ## IPlatformWindow
@@ -638,7 +638,7 @@ A native window and the surface inside it.
 
 - `Edges KeyboardInsets { get; }`: The area along each physical edge of the window currently covered by an on-screen keyboard, in logical pixels. Changes are reported through `IWindowEvents.OnSafeAreaChanged`.
 - `Edges SafeAreaInsets { get; }`: The area along each physical edge of the window obscured by system bars, display cutouts or rounded corners, in logical pixels. Changes are reported through `IWindowEvents.OnSafeAreaChanged`.
-- `IPaintSink PaintSink { get; }`: What the window's content is painted into instead of a scene, or `null` (the default) for a window drawn by its `IPlatformWindow.Renderer`. Read once, when the window is created.
+- `IPaintSink? PaintSink { get; }`: What the window's content is painted into instead of a scene, or `null` (the default) for a window drawn by its `IPlatformWindow.Renderer`. Read once, when the window is created.
 - `IRenderer Renderer { get; }`: The renderer that draws to this window's surface.
 - `PixelSize PixelSize { get; }`: The size of the renderer's surface, in device pixels. It is the platform's exact figure, which need not equal `IPlatformWindow.Size` times `IPlatformWindow.Scale` rounded.
 - `Point Position { get; }`: Where the content's top-left corner is, in logical pixels from the top-left corner of the primary screen's work area (see `WindowOptions.Position`); moves are reported through `IWindowEvents.OnMoved`.
@@ -652,8 +652,8 @@ A native window and the surface inside it.
 
 **Methods**
 
-- `IPlatformAccessibility ConnectAccessibility(AccessibilityTree tree)`: Connects the window to the system's assistive technologies: the platform answers their questions about the window from `tree` (see `Platform.AccessibilityTree`). The core calls it once, right after creating the window, and only in applications that keep accessibility (the `Fuju.Accessibility.IsSupported` feature switch). The platform does as little here as the system allows: the core builds nothing until an assistive technology asks, and the platform should create its adapter then too (macOS does); where the system requires it earlier, it is created here (Windows: UI Automation must be initialised before the first `WM_GETOBJECT`). The default returns `null`: the platform has no accessibility, and the window is invisible to assistive technologies. Popups are not connected: their content is part of the tree of the window that opened them.
-- `IPlatformPopup CreatePopup(ref PopupRequest request, IWindowEvents events)`: Opens a popup owned by this window (which may itself be a popup): a surface of its own placed as the request says, which may extend past this window, never takes the keyboard focus, stays above its owner and closes with it. See `Platform.IPlatformPopup` for what the platform does and reports. The default returns `null`: the platform has no popups, and the core does not open the popup.
+- `IPlatformAccessibility? ConnectAccessibility(AccessibilityTree tree)`: Connects the window to the system's assistive technologies: the platform answers their questions about the window from `tree` (see `Platform.AccessibilityTree`). The core calls it once, right after creating the window, and only in applications that keep accessibility (the `Fuju.Accessibility.IsSupported` feature switch). The platform does as little here as the system allows: the core builds nothing until an assistive technology asks, and the platform should create its adapter then too (macOS does); where the system requires it earlier, it is created here (Windows: UI Automation must be initialised before the first `WM_GETOBJECT`). The default returns `null`: the platform has no accessibility, and the window is invisible to assistive technologies. Popups are not connected: their content is part of the tree of the window that opened them.
+- `IPlatformPopup? CreatePopup(ref PopupRequest request, IWindowEvents events)`: Opens a popup owned by this window (which may itself be a popup): a surface of its own placed as the request says, which may extend past this window, never takes the keyboard focus, stays above its owner and closes with it. See `Platform.IPlatformPopup` for what the platform does and reports. The default returns `null`: the platform has no popups, and the core does not open the popup.
 - `MaterialSupport GetMaterialSupport(ref Backdrop backdrop)`: How much of this system's part of `backdrop` the platform draws now: behind the whole window for a window (`WindowOptions.Backdrop`; the core paints the background colour where it is `MaterialSupport.None`), behind part of the surface for a popup (see `IPlatformWindow.SetMaterial`). `MaterialSupport.None` where nothing is stated for this system. It changes when the user turns transparency effects off or on, when the battery saver turns them off, or when a compositor starts or stops offering a blur; the platform then calls `IWindowEvents.OnMaterialSupportChanged`. The default, for platforms without materials, is `MaterialSupport.None`: the core paints the solid colour.
 - `bool InterpretKey()`: During `IWindowEvents.OnKey` for a key press, while text input is active: has the system's text handling interpret that press now, as it would once `OnKey` returned unhandled, and report what it makes of it before this returns: text through `IWindowEvents.OnTextInput`, compositions through the composition callbacks, editing commands through `IWindowEvents.OnTextCommand`. The press is then not interpreted again after `OnKey` returns. A text box calls it at its own place in the key's route, after the application's handlers, so that the system's key bindings decide what the key does in it.
 - `void Activate()`: Brings the window to the front and gives it the keyboard focus, as far as the system's rules for taking the focus allow: shows it if it is hidden and restores it if it is minimised first. Where the system refuses to put the application in front (the user is working in another application and has not asked for this one), the platform does what the system does instead (Windows flashes the taskbar button, a Wayland compositor may mark the window as wanting attention) and reports no error. Activations that follow the user's own action reach the front: a click on the application's tray icon or its notification, on its Dock icon, or input in the application itself. The default does nothing.
@@ -926,7 +926,7 @@ A key press or release delivered to a window.
 **Methods**
 
 - `bool Equals(KeyEvent other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -966,7 +966,7 @@ What the core asks a popup's surface to show behind its content: a backdrop, beh
 **Methods**
 
 - `bool Equals(MaterialRequest other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1014,7 +1014,7 @@ Snapshot of styling and configuration properties for an `Platform.IPlatformNativ
 **Methods**
 
 - `bool Equals(NativeTextFieldState other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1037,7 +1037,7 @@ Holds a platform's open requests (`Platform.IPlatformOpenRequests`) until the co
 
 - `static StorageItem[] FromArguments(ReadOnlySpan<string> arguments)`: The items a command line names: each argument that is the path of an existing file or folder, absolute or relative to the current directory, in order; the other arguments are left to the application. This is how Windows ("Open with", a double-click) and a Linux desktop entry's `%F` hand an application its files.
 - `void Deliver(StorageItem[] items)`: Delivers a request to the callback, or holds it until one is set. An empty request is dropped.
-- `void Observe(Action<StorageItem[]> requested)`: Sets the callback; what arrived before it is delivered to it now, in order. See `IPlatformOpenRequests.ObserveOpenRequests`.
+- `void Observe(Action<StorageItem[]>? requested)`: Sets the callback; what arrived before it is delivered to it now, in order. See `IPlatformOpenRequests.ObserveOpenRequests`.
 
 
 ## PlatformEntryAttribute
@@ -1049,8 +1049,8 @@ Declares, on a platform's assembly, the platform an application's `[Main]` entry
 **Properties**
 
 - `PlatformEntryKind Kind { get; }`: How the generated entry point starts the platform.
-- `Type PlatformType { get; }`: The platform type started by the generated entry point; `null` if the registration passed none, which FUJU0018 reports.
-- `string Platform { get; }`: The `FujuPlatform` value it serves: macos, windows, linux, android, ios or browser; `null` if the registration passed none, which FUJU0018 reports.
+- `Type? PlatformType { get; }`: The platform type started by the generated entry point; `null` if the registration passed none, which FUJU0018 reports.
+- `string? Platform { get; }`: The `FujuPlatform` value it serves: macos, windows, linux, android, ios or browser; `null` if the registration passed none, which FUJU0018 reports.
 
 
 ## PlatformEntryKind
@@ -1098,7 +1098,7 @@ A pointer event delivered to a window.
 **Methods**
 
 - `bool Equals(PointerEvent other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1177,7 +1177,7 @@ Where a popup's content went: its bounds and the side of the anchor it ended up 
 **Methods**
 
 - `bool Equals(PopupPlacement other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1220,7 +1220,7 @@ What the core asks for when it opens or moves a popup: a rectangle of the owner 
 **Methods**
 
 - `bool Equals(PopupRequest other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1262,7 +1262,7 @@ A wheel or trackpad scroll delivered to a window.
 **Methods**
 
 - `bool Equals(ScrollEvent other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1308,7 +1308,7 @@ Parameters that shape the smooth glide of discrete mouse-wheel notches on a plat
 **Methods**
 
 - `bool Equals(ScrollProfile other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1337,12 +1337,12 @@ The user's appearance settings as the system reports them: light or dark, high c
 - `int HoverTimeMilliseconds { get; init; }`: The time, in milliseconds, the pointer must rest before it counts as hovering (Windows' `SPI_GETMOUSEHOVERTIME`); tooltips open after twice this. Zero when the platform does not report it: macOS and Linux have no such setting (none documented in AppKit; GTK's gtk-tooltip-timeout is ignored since 3.10), so there the WinUI default of 400 ms applies.
 - `int? CaretBlinkMilliseconds { get; init; }`: How long, in milliseconds, the text caret stays on and then off while it blinks; 0 if the user turned blinking off; `null` when the platform does not report it, and then WinUI's default of 500 ms applies. Windows: `GetCaretBlinkTime` unless `SM_CARETBLINKINGENABLED` is off, as WinUI's `CTextBoxHelpers::GetCaretBlinkingPeriod` reads it (0 becomes 500 ms, at most 10 s). Linux (GNOME, through the settings portal): half of `org.gnome.desktop.interface``cursor-blink-time`, which is the whole cycle, or 0 when `cursor-blink` is off. No documented macOS setting was found.
 - `int? MenuShowDelayMilliseconds { get; init; }`: The delay, in milliseconds, before a submenu opens under the pointer and before an open one closes when the pointer rests on another item (Windows' `MenuShowDelay`, `SPI_GETMENUSHOWDELAY`; zero opens at once), or `null` when the platform does not report it: macOS and Linux have no such setting (GTK's `gtk-menu-popup-delay` is deprecated and ignored), so there WinUI's default of 400 ms applies.
-- `string InterfaceFontFamily { get; init; }`: The family of the interface font the user chose on the desktop (GNOME's `font-name`, KDE's general font), or `null` where the system reports none or its interface font is fixed (Windows, macOS). The platform's text system already resolves a description without a family to it; the core lays text out again when it changes, so that text follows the new font.
+- `string? InterfaceFontFamily { get; init; }`: The family of the interface font the user chose on the desktop (GNOME's `font-name`, KDE's general font), or `null` where the system reports none or its interface font is fixed (Windows, macOS). The platform's text system already resolves a description without a family to it; the core lays text out again when it changes, so that text follows the new font.
 
 **Methods**
 
 - `bool Equals(SystemAppearance other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1439,7 +1439,7 @@ The text of the element that takes text, as an input method sees it: its length,
 **Methods**
 
 - `bool Equals(TextInputContent other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1483,7 +1483,7 @@ What the core tells a window about text input: whether the focused element takes
 **Methods**
 
 - `bool Equals(TextInputState other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -1518,13 +1518,13 @@ What an application asks for when it opens a window.
 - `bool AlwaysOnTop { get; init; }`: Whether the window stays above windows that are not.
 - `bool Hidden { get; init; }`: Opens the window hidden: it is created, its content is built and it is open, but the system does not show it until the core asks (`IPlatformWindow.SetVisible` or `IPlatformWindow.Activate`). The state and remembered placement it opens with apply when it is first shown. `false` (the default) shows it at once.
 - `bool ShowInactive { get; init; }`: Opens the window without making it the active window: it appears, but the keyboard focus stays where it is. The default, `false`, is what an application's windows want: a window the user has just opened is the one they type into.
-- `string PlacementKey { get; init; }`: A name under which the platform remembers the window's position, size and state across runs, or `null` to remember nothing. A remembered placement wins over `WindowOptions.Size`, `WindowOptions.Position` and `WindowOptions.State`, except that a window remembered minimised opens normally. Each platform says where it keeps it.
 - `string Title { get; init; }`: The window title.
+- `string? PlacementKey { get; init; }`: A name under which the platform remembers the window's position, size and state across runs, or `null` to remember nothing. A remembered placement wins over `WindowOptions.Size`, `WindowOptions.Position` and `WindowOptions.State`, except that a window remembered minimised opens normally. Each platform says where it keeps it.
 
 **Methods**
 
 - `bool Equals(WindowOptions other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `void ApplyFeatures(IWindowFeatureTarget target)`: Applies the window features these options ask for (size limits, position, state, always on top, remembered placement, custom title bar, backdrop, window buttons offset, opening hidden) to a window being created, through `target`: each feature that was set calls its member once, in the order custom title bar, backdrop, size limits, position, always on top, placement, state, window buttons offset, hidden. A platform calls it once, after creating its native window and before showing it.
 

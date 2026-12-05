@@ -22,12 +22,12 @@ One element of a window's semantic tree as assistive technologies see it, read a
 
 **Properties**
 
-- `AccessibleElement DescribedBy { get; }`: The element that describes this one (`.DescribedBy`), or `null`.
-- `AccessibleElement LabelledBy { get; }`: The element that names this one (`.LabelledBy`), or `null`.
-- `AccessibleElement Parent { get; }`: The element above, or `null` for the window.
+- `AccessibleElement? DescribedBy { get; }`: The element that describes this one (`.DescribedBy`), or `null`.
+- `AccessibleElement? LabelledBy { get; }`: The element that names this one (`.LabelledBy`), or `null`.
+- `AccessibleElement? Parent { get; }`: The element above, or `null` for the window.
 - `IReadOnlyList<AccessibleElement> Children { get; }`: The elements below, in order.
 - `LiveRegion Live { get; }`: Whether its changes are announced.
-- `Node Node { get; }`: The node the element stands for; `null` for the window and for elements the tree makes (text runs, announcements).
+- `Node? Node { get; }`: The node the element stands for; `null` for the window and for elements the tree makes (text runs, announcements).
 - `Rect Bounds { get; }`: Where it is, in logical pixels of the window's content, as painted.
 - `SemanticActions Actions { get; }`: What assistive technologies can ask of it.
 - `SemanticRole Role { get; }`: The role.
@@ -46,13 +46,13 @@ One element of a window's semantic tree as assistive technologies see it, read a
 - `int Level { get; }`: A heading's level or a tree item's depth (from 1), or 0.
 - `int PositionInSet { get; }`: Its position in its set (from 1), or 0.
 - `int SizeOfSet { get; }`: The size of its set, or 0.
-- `string Description { get; }`: The description: the text of the element named by `.DescribedBy` (see `AccessibleElement.DescribedBy`) when there is one, else the element's own (`.AccessibleDescription`).
-- `string Name { get; }`: The name an assistive technology reads, as AccessKit computes it for the systems: the text of the element named by `.LabelledBy` (see `AccessibleElement.LabelledBy`) when there is one, else the element's own name (the text of a button, check box or other control that takes its name from its content, or `.AccessibleName`). A label's own text is its `AccessibleElement.Value`.
-- `string Placeholder { get; }`: A field's hint.
-- `string RoleDescription { get; }`: The role's name in place of the platform's ("toggle switch").
-- `string StateDescription { get; }`: The state's description ("Paused").
-- `string TestId { get; }`: The node's test identifier (`.TestId`), which assistive technologies see as UI Automation's AutomationId and macOS's accessibility identifier.
-- `string Value { get; }`: The value as text (a label's text, a field's text).
+- `string? Description { get; }`: The description: the text of the element named by `.DescribedBy` (see `AccessibleElement.DescribedBy`) when there is one, else the element's own (`.AccessibleDescription`).
+- `string? Name { get; }`: The name an assistive technology reads, as AccessKit computes it for the systems: the text of the element named by `.LabelledBy` (see `AccessibleElement.LabelledBy`) when there is one, else the element's own name (the text of a button, check box or other control that takes its name from its content, or `.AccessibleName`). A label's own text is its `AccessibleElement.Value`.
+- `string? Placeholder { get; }`: A field's hint.
+- `string? RoleDescription { get; }`: The role's name in place of the platform's ("toggle switch").
+- `string? StateDescription { get; }`: The state's description ("Paused").
+- `string? TestId { get; }`: The node's test identifier (`.TestId`), which assistive technologies see as UI Automation's AutomationId and macOS's accessibility identifier.
+- `string? Value { get; }`: The value as text (a label's text, a field's text).
 - `ulong Id { get; }`: The element's identifier, as assistive technologies know it (AccessKit's node identifier).
 
 **Methods**
@@ -145,12 +145,12 @@ An assistive technology's request: an action, the element it is for, and the act
 - `int CustomAction { get; init; }`: The index of the custom action, as added with `.AccessibleAction(...)`, for `SemanticAction.CustomAction`.
 - `int SelectionAnchor { get; init; }`: Where `SemanticAction.SetTextSelection`'s selection starts (stays put when extended).
 - `int SelectionFocus { get; init; }`: Where `SemanticAction.SetTextSelection`'s selection ends (where the caret goes).
-- `string Text { get; init; }`: The text of `SemanticAction.SetValue` or `SemanticAction.ReplaceSelectedText`; otherwise `null`.
+- `string? Text { get; init; }`: The text of `SemanticAction.SetValue` or `SemanticAction.ReplaceSelectedText`; otherwise `null`.
 
 **Methods**
 
 - `bool Equals(SemanticActionRequest other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -277,52 +277,52 @@ Describes one element of the semantic tree: what a behaviour (`ISemanticBehaviou
 
 - `Node Node { get; }`: The node being described.
 - `SemanticRole CurrentRole { get; }`: The role set so far.
-- `string CurrentName { get; }`: The name set so far, if any.
+- `string? CurrentName { get; }`: The name set so far, if any.
 
 **Methods**
 
 - `SemanticsBuilder Actions(SemanticActions actions)`: Adds actions the element supports; `ISemanticBehaviour.Perform` (or the built-in routing) carries them out.
-- `SemanticsBuilder ActiveDescendant(Node descendant)`: The descendant that is active while this element keeps focus (a list's current item, a menu's highlighted item).
+- `SemanticsBuilder ActiveDescendant(Node? descendant)`: The descendant that is active while this element keeps focus (a list's current item, a menu's highlighted item).
 - `SemanticsBuilder Busy(bool busy)`: Marks the element as busy: its content is being updated.
 - `SemanticsBuilder Cell(int row, int column, int rowSpan, int columnSpan)`: Sets a cell's position in its table (from 0) and its span.
-- `SemanticsBuilder Controls(Node controlled)`: The element controls another (a tab its panel, a combo box its list).
-- `SemanticsBuilder DescribedBy(Node description)`: The element is described by another's text.
-- `SemanticsBuilder Description(string description)`: Sets the description: more about the element, read after its name and role.
-- `SemanticsBuilder Details(Node details)`: Another element gives details about this one.
+- `SemanticsBuilder Controls(Node? controlled)`: The element controls another (a tab its panel, a combo box its list).
+- `SemanticsBuilder DescribedBy(Node? description)`: The element is described by another's text.
+- `SemanticsBuilder Description(string? description)`: Sets the description: more about the element, read after its name and role.
+- `SemanticsBuilder Details(Node? details)`: Another element gives details about this one.
 - `SemanticsBuilder Disabled(bool disabled)`: Marks the element disabled: it is shown but does not react. The framework sets it for disabled nodes.
-- `SemanticsBuilder ErrorMessage(Node message)`: Another element shows the error of this one's value.
+- `SemanticsBuilder ErrorMessage(Node? message)`: Another element shows the error of this one's value.
 - `SemanticsBuilder Expanded(bool expanded)`: Sets whether the element is expanded (an expander, a tree item, a combo box).
 - `SemanticsBuilder HasPopup(PopupKind kind)`: Says that the element opens a popup of a kind.
 - `SemanticsBuilder Hidden(bool hidden)`: Flags the element as hidden: it stays in the semantic tree, and assistive technologies skip it and its content. To leave a node out of the tree altogether, as decoration is, use `.AccessibilityHidden()` instead.
 - `SemanticsBuilder Invalid(bool invalid)`: Marks a field's value as invalid.
-- `SemanticsBuilder KeyboardShortcut(string shortcut)`: Sets the keyboard shortcut that activates the element, as text ("Ctrl+S").
-- `SemanticsBuilder LabelledBy(Node label)`: The element is named by another's text (a label next to a field). Its own name, if set, wins.
+- `SemanticsBuilder KeyboardShortcut(string? shortcut)`: Sets the keyboard shortcut that activates the element, as text ("Ctrl+S").
+- `SemanticsBuilder LabelledBy(Node? label)`: The element is named by another's text (a label next to a field). Its own name, if set, wins.
 - `SemanticsBuilder Level(int level)`: Sets a heading's level (1 to 6), or a tree item's depth (1 for top-level items).
 - `SemanticsBuilder LiveRegion(LiveRegion live, bool atomic)`: Makes changes of the element announced while focus is elsewhere.
 - `SemanticsBuilder Modal(bool modal)`: Marks the element as modal: while it is shown, nothing outside it can be used (a dialog).
 - `SemanticsBuilder Multiselectable(bool multiselectable)`: Marks a list or grid as allowing several selected items.
-- `SemanticsBuilder Name(string name)`: Sets the name: what a screen reader says the element is ("Save", "Volume"). Without one, buttons, check boxes, links, tabs and menu items take their text content.
+- `SemanticsBuilder Name(string? name)`: Sets the name: what a screen reader says the element is ("Save", "Volume"). Without one, buttons, check boxes, links, tabs and menu items take their text content.
 - `SemanticsBuilder NoRange()`: Removes a numeric value set before (an indeterminate progress bar has none).
 - `SemanticsBuilder NotToggled()`: Removes a checked state set before: for a control built on a toggling behaviour that is not a toggle (an expander's header).
 - `SemanticsBuilder Orientation(Orientation orientation)`: Sets the axis of a slider, scroll bar, list, splitter or tool bar.
-- `SemanticsBuilder Owns(Node owned)`: The element owns another that is elsewhere in the tree (a menu button the menu in its popup).
-- `SemanticsBuilder Placeholder(string placeholder)`: Sets the hint a text field shows while it is empty.
-- `SemanticsBuilder PopupFor(Node owner)`: This element is the popup of another (a menu of the button that opened it).
+- `SemanticsBuilder Owns(Node? owned)`: The element owns another that is elsewhere in the tree (a menu button the menu in its popup).
+- `SemanticsBuilder Placeholder(string? placeholder)`: Sets the hint a text field shows while it is empty.
+- `SemanticsBuilder PopupFor(Node? owner)`: This element is the popup of another (a menu of the button that opened it).
 - `SemanticsBuilder PositionInSet(int position, int size)`: Sets where the element is in its set (a list item's, a tab's, a radio button's), counting from 1, and how large the set is. For a virtualised list this is the item's index in the whole list, not among the items that exist.
 - `SemanticsBuilder Range(double value, double minimum, double maximum, double step, double jump)`: Sets a numeric value in a range (a slider's, a progress bar's), with its limits and steps. Pass `Double.NaN` for anything that does not apply. A value that an assistive technology may change also needs the `SemanticActions.SetValue`, `SemanticActions.Increment` and `SemanticActions.Decrement` actions.
 - `SemanticsBuilder ReadOnly(bool readOnly)`: Marks the element's value read-only.
 - `SemanticsBuilder RemoveActions(SemanticActions actions)`: Removes actions set before.
 - `SemanticsBuilder Required(bool required)`: Marks a field as one that must be filled in.
 - `SemanticsBuilder Role(SemanticRole role)`: Sets the role.
-- `SemanticsBuilder RoleDescription(string description)`: Sets what a screen reader calls the role instead of its usual name ("toggle switch" for a button that toggles).
+- `SemanticsBuilder RoleDescription(string? description)`: Sets what a screen reader calls the role instead of its usual name ("toggle switch" for a button that toggles).
 - `SemanticsBuilder RowIndex(int row)`: Sets a row's index in its table (from 0, among all rows of a virtualised table).
 - `SemanticsBuilder Scroll(double x, double maxX, double y, double maxY)`: Sets a scroll container's offsets and their largest values, in logical pixels; `Double.NaN` for an axis that does not scroll.
 - `SemanticsBuilder Selected(bool selected)`: Sets whether the element is selected (a radio button, a tab, a list option).
-- `SemanticsBuilder StateDescription(string description)`: Sets text that describes the element's state, read instead of the platform's wording for it.
+- `SemanticsBuilder StateDescription(string? description)`: Sets text that describes the element's state, read instead of the platform's wording for it.
 - `SemanticsBuilder TableSize(int rows, int columns)`: Sets a table's or grid's size in rows and columns (all of them, for a virtualised one); -1 for unknown.
 - `SemanticsBuilder TextDirection(bool rightToLeft)`: Sets the direction text in the element runs in.
 - `SemanticsBuilder TextSelection(int anchor, int focus)`: Sets the selected range of the element's text, in UTF-16 offsets: the anchor stays when it is extended, the focus is where the caret is.
 - `SemanticsBuilder Toggled(bool? state)`: Sets whether the element is checked: `true`, `false`, or `null` for mixed.
-- `SemanticsBuilder Url(string url)`: Sets the address a link goes to.
-- `SemanticsBuilder Value(string value)`: Sets the value as text: a text field's text, a label's text, or the text of a range's value ("50 %").
+- `SemanticsBuilder Url(string? url)`: Sets the address a link goes to.
+- `SemanticsBuilder Value(string? value)`: Sets the value as text: a text field's text, a label's text, or the text of a range's value ("50 %").
 - `SemanticsBuilder Visited(bool visited)`: Marks a link as visited.

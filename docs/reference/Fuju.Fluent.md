@@ -147,7 +147,7 @@ Provides the scroll offset and customizable text for the floating detail callout
 **Properties**
 
 - `float ScrollOffset { get; }`: The vertical scroll offset currently scrubbed to, in logical pixels.
-- `string Text { get; set; }`: The text shown inside the floating detail callout beside the thumb, initialized to the active section label. Set to `null` or empty to suppress the callout for this offset.
+- `string? Text { get; set; }`: The text shown inside the floating detail callout beside the thumb, initialized to the active section label. Set to `null` or empty to suppress the callout for this offset.
 
 
 ## AnnotatedScrollBarLabel
@@ -170,17 +170,17 @@ A Fluent 2 vertical annotated scroll bar made by `FluentUI.AnnotatedScrollBar`: 
 
 **Properties**
 
-- `AnnotatedScrollBarLabel ActiveLabel { get; }`: The active label corresponding to the current scroll offset, or `null` when no labels exist.
+- `AnnotatedScrollBarLabel? ActiveLabel { get; }`: The active label corresponding to the current scroll offset, or `null` when no labels exist.
 - `IReadOnlyList<AnnotatedScrollBarLabel> VisibleLabels { get; }`: The subset of labels currently visible after collision culling, ordered by scroll offset.
 - `Node Thumb { get; }`: The draggable thumb node.
 - `Node Track { get; }`: The vertical track rail node.
 - `bool IsDetailVisible { get; }`: Whether the floating detail callout is currently open.
 - `float LabelAreaWidth { get; set; }`: The width reserved for the section label rail, in logical pixels.
-- `string DetailText { get; }`: The current detail callout text, if any.
+- `string? DetailText { get; }`: The current detail callout text, if any.
 
 **Events**
 
-- `event Action<AnnotatedScrollBarDetailEventArgs> DetailLabelRequested`: Raised when computing the floating detail callout text for a scrubbed scroll offset.
+- `event Action<AnnotatedScrollBarDetailEventArgs>? DetailLabelRequested`: Raised when computing the floating detail callout text for a scrubbed scroll offset.
 
 **Methods**
 
@@ -235,8 +235,8 @@ A primary or secondary command button in a `Fluent.CommandBarNode`: WinUI's `App
 **Properties**
 
 - `Action OnClick { get; }`: Called when the button is clicked or invoked.
-- `Func<bool> IsEnabled { get; }`: Whether the button is enabled; tracked. `null` for always enabled.
-- `VectorPath Icon { get; }`: The 16 px icon, if any.
+- `Func<bool>? IsEnabled { get; }`: Whether the button is enabled; tracked. `null` for always enabled.
+- `VectorPath? Icon { get; }`: The 16 px icon, if any.
 - `string Label { get; }`: The button's label.
 
 
@@ -257,8 +257,8 @@ A checkable toggle button in a `Fluent.CommandBarNode`: WinUI's `AppBarToggleBut
 
 - `Action<bool> SetChecked { get; }`: Writes the new checked state when toggled.
 - `Func<bool> IsChecked { get; }`: Reads whether the button is checked; tracked.
-- `Func<bool> IsEnabled { get; }`: Whether the button is enabled; tracked. `null` for always enabled.
-- `VectorPath Icon { get; }`: The 16 px icon, if any.
+- `Func<bool>? IsEnabled { get; }`: Whether the button is enabled; tracked. `null` for always enabled.
+- `VectorPath? Icon { get; }`: The 16 px icon, if any.
 - `string Label { get; }`: The button's label.
 
 
@@ -275,7 +275,7 @@ A text box with live suggestions and query submission: WinUI's `AutoSuggestBox`.
 - `TextEditorNode Field { get; }`: The underlying single-line text field.
 - `bool IsSuggestionListOpen { get; }`: Whether the suggestion list popup is open; tracked.
 - `int HighlightedIndex { get; }`: The index of the keyboard-highlighted suggestion, or -1 for none; tracked.
-- `string PlaceholderText { get; }`: The placeholder shown while the field is empty, if any.
+- `string? PlaceholderText { get; }`: The placeholder shown while the field is empty, if any.
 
 **Methods**
 
@@ -547,16 +547,16 @@ A colour picker: WinUI's `ColorPicker`, combining a 2D saturation/value spectrum
 
 **Properties**
 
-- `CanvasNode AlphaSlider { get; }`: The horizontal alpha slider canvas, or `null` when `ColorPickerNode.IsAlphaEnabled` is `false`.
 - `CanvasNode HueSlider { get; }`: The horizontal hue slider canvas.
 - `CanvasNode PreviewSwatch { get; }`: The colour preview swatch canvas beside the spectrum.
 - `CanvasNode Spectrum { get; }`: The 2D saturation/value spectrum canvas.
+- `CanvasNode? AlphaSlider { get; }`: The horizontal alpha slider canvas, or `null` when `ColorPickerNode.IsAlphaEnabled` is `false`.
 - `Color CurrentColor { get; }`: The currently selected colour; reading it is tracked.
-- `NumberBoxNode AlphaBox { get; }`: The alpha channel input, or `null` when `ColorPickerNode.IsChannelInputsVisible` or `ColorPickerNode.IsAlphaEnabled` is `false`.
-- `NumberBoxNode BlueBox { get; }`: The blue channel input, or `null` when `ColorPickerNode.IsChannelInputsVisible` is `false`.
-- `NumberBoxNode GreenBox { get; }`: The green channel input, or `null` when `ColorPickerNode.IsChannelInputsVisible` is `false`.
-- `NumberBoxNode RedBox { get; }`: The red channel input, or `null` when `ColorPickerNode.IsChannelInputsVisible` is `false`.
-- `TextEditorNode HexField { get; }`: The hexadecimal text field, or `null` when `ColorPickerNode.IsHexInputVisible` is `false`.
+- `NumberBoxNode? AlphaBox { get; }`: The alpha channel input, or `null` when `ColorPickerNode.IsChannelInputsVisible` or `ColorPickerNode.IsAlphaEnabled` is `false`.
+- `NumberBoxNode? BlueBox { get; }`: The blue channel input, or `null` when `ColorPickerNode.IsChannelInputsVisible` is `false`.
+- `NumberBoxNode? GreenBox { get; }`: The green channel input, or `null` when `ColorPickerNode.IsChannelInputsVisible` is `false`.
+- `NumberBoxNode? RedBox { get; }`: The red channel input, or `null` when `ColorPickerNode.IsChannelInputsVisible` is `false`.
+- `TextEditorNode? HexField { get; }`: The hexadecimal text field, or `null` when `ColorPickerNode.IsHexInputVisible` is `false`.
 - `bool IsAlphaEnabled { get; }`: Whether alpha editing (slider, alpha channel box and 8-digit hex) is enabled.
 - `bool IsChannelInputsVisible { get; }`: Whether the RGBA numeric channel inputs are shown.
 - `bool IsHexInputVisible { get; }`: Whether the hexadecimal text field is shown.
@@ -608,10 +608,10 @@ The drop-down selection made by `FluentUI.ComboBox`: the box, its drop-down, key
 - `PopupNode Popup { get; }`: The drop-down's popup.
 - `ReadOnlySpan<Node> ItemRows { get; }`: The drop-down's item rows while it is open, for tests.
 - `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
-- `T Selected { get; }`: The selected item, if any; tracked.
+- `T? Selected { get; }`: The selected item, if any; tracked.
 - `bool IsDropDownOpen { get; }`: Whether the drop-down is open; tracked.
-- `string PlaceholderText { get; }`: The placeholder shown while nothing is selected.
-- `string SelectedText { get; }`: The selected item's text, or `null`: the value accessibility reports; tracked.
+- `string? PlaceholderText { get; }`: The placeholder shown while nothing is selected.
+- `string? SelectedText { get; }`: The selected item's text, or `null`: the value accessibility reports; tracked.
 
 **Methods**
 
@@ -673,7 +673,7 @@ A WinUI-style `CommandBarFlyout` attached with `FluentModifiers.CommandBarFlyout
 
 **Methods**
 
-- `static CommandBarFlyoutBehaviour Of(Node node)`: Returns the `Fluent.CommandBarFlyoutBehaviour` attached to `node`, if any.
+- `static CommandBarFlyoutBehaviour? Of(Node node)`: Returns the `Fluent.CommandBarFlyoutBehaviour` attached to `node`, if any.
 - `void Close()`: Closes the flyout.
 - `void Collapse()`: Collapses the secondary commands menu back to the primary bar.
 - `void Expand()`: Expands the secondary commands menu when secondary commands exist.
@@ -740,8 +740,8 @@ A responsive command toolbar with an optional start-side content slot, primary c
 **Properties**
 
 - `CommandBarLabelPosition LabelPosition { get; }`: Where labels are displayed on primary command buttons.
-- `Node Content { get; }`: The optional leading content node at the start of the bar.
 - `Node OverflowButton { get; }`: The overflow "More" button, shown when primary commands overflow or secondary commands are present.
+- `Node? Content { get; }`: The optional leading content node at the start of the bar.
 - `ReadOnlySpan<CommandBarEntry> PrimaryCommands { get; }`: The primary command entries.
 - `ReadOnlySpan<CommandBarEntry> SecondaryCommands { get; }`: The secondary command entries, if any.
 - `int OverflowCount { get; }`: How many primary commands (excluding separators) are currently overflowed into the "More" menu; tracked.
@@ -800,13 +800,13 @@ What a dialog shows: WinUI's `ContentDialog` properties. Shown with `Dialog.Show
 **Properties**
 
 - `ContentDialogButton DefaultButton { get; init; }`: The default button. `ContentDialogButton.None` by default, as in WinUI.
-- `Func<Node> Content { get; init; }`: Creates the content below the title, each time the dialog is shown.
-- `Func<bool> IsPrimaryButtonEnabled { get; init; }`: Whether the primary button is enabled; tracked. Always, if `null`.
-- `Func<bool> IsSecondaryButtonEnabled { get; init; }`: Whether the secondary button is enabled; tracked. Always, if `null`.
-- `string CloseButtonText { get; init; }`: The close button's text; no close button if empty (`Escape` still closes the dialog).
-- `string PrimaryButtonText { get; init; }`: The primary button's text; no primary button if empty.
-- `string SecondaryButtonText { get; init; }`: The secondary button's text; no secondary button if empty.
-- `string Title { get; init; }`: The title, 20 px semibold, at most two lines; none if empty.
+- `Func<Node>? Content { get; init; }`: Creates the content below the title, each time the dialog is shown.
+- `Func<bool>? IsPrimaryButtonEnabled { get; init; }`: Whether the primary button is enabled; tracked. Always, if `null`.
+- `Func<bool>? IsSecondaryButtonEnabled { get; init; }`: Whether the secondary button is enabled; tracked. Always, if `null`.
+- `string? CloseButtonText { get; init; }`: The close button's text; no close button if empty (`Escape` still closes the dialog).
+- `string? PrimaryButtonText { get; init; }`: The primary button's text; no primary button if empty.
+- `string? SecondaryButtonText { get; init; }`: The secondary button's text; no secondary button if empty.
+- `string? Title { get; init; }`: The title, 20 px semibold, at most two lines; none if empty.
 
 
 ## ContentDialogButton
@@ -871,7 +871,7 @@ Which button closed a dialog: `ContentDialogResult.None`, `ContentDialogResult.P
 **Methods**
 
 - `bool Equals(ContentDialogResult other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -962,7 +962,7 @@ Modal dialogs inside a window: `var result = await Dialog.Show(new ContentDialog
 
 - `static ContentDialogOperation Show(ContentDialog dialog)`: Shows a dialog in the window whose code is running (a click handler's), and completes when it closes.
 - `static ContentDialogOperation Show(Node node, ContentDialog dialog)`: Shows a dialog in the window a node is in.
-- `static ContentDialogOperation Show(string title, string text, string primary, string secondary, string close, ContentDialogButton defaultButton)`: Shows a dialog with a title, a text and buttons. An omitted `close` uses `ControlStrings.Close`.
+- `static ContentDialogOperation Show(string title, string text, string? primary, string? secondary, string? close, ContentDialogButton defaultButton)`: Shows a dialog with a title, a text and buttons. An omitted `close` uses `ControlStrings.Close`.
 
 
 ## ExpanderStyles
@@ -1210,8 +1210,8 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 **Methods**
 
 - `static AnnotatedScrollBarNode DetailLabel(this AnnotatedScrollBarNode bar, Action<AnnotatedScrollBarDetailEventArgs> handler)`: Registers a handler to customize or suppress the floating detail callout shown while scrubbing an `Fluent.AnnotatedScrollBarNode`.
-- `static KeyedTabViewNode<T, TKey> OnTabTearOut<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<TabTearOutEventArgs<T>> onTearOut, Func<T, bool> canTearOut, float threshold)`: Enables tearing tabs vertically outside the strip of a `Fluent.KeyedTabViewNode` and calls `onTearOut` on drop when the pointer is at least `threshold` logical pixels outside the strip bounds.
-- `static KeyedTabViewNode<T, TKey> TearOutToWindow<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<T> removeFromSource, Func<TabTearOutEventArgs<T>, Window> createWindow, Size? defaultWindowSize, Func<T, bool> canTearOut, Action<T, WindowHost> onWindowOpened, float threshold)`: Configures a `Fluent.KeyedTabViewNode` so dragging a tab outside the strip removes it from the source collection via `removeFromSource` and opens it in a new top-level window via `WindowHost.OpenWindow`. Where the application can open no other window (`WindowHost.CanOpenWindows`: an iPhone, an Android phone showing one application) no tab tears out.
+- `static KeyedTabViewNode<T, TKey> OnTabTearOut<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<TabTearOutEventArgs<T>> onTearOut, Func<T, bool>? canTearOut, float threshold)`: Enables tearing tabs vertically outside the strip of a `Fluent.KeyedTabViewNode` and calls `onTearOut` on drop when the pointer is at least `threshold` logical pixels outside the strip bounds.
+- `static KeyedTabViewNode<T, TKey> TearOutToWindow<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<T> removeFromSource, Func<TabTearOutEventArgs<T>, Window>? createWindow, Size? defaultWindowSize, Func<T, bool>? canTearOut, Action<T, WindowHost>? onWindowOpened, float threshold)`: Configures a `Fluent.KeyedTabViewNode` so dragging a tab outside the strip removes it from the source collection via `removeFromSource` and opens it in a new top-level window via `WindowHost.OpenWindow`. Where the application can open no other window (`WindowHost.CanOpenWindows`: an iPhone, an Android phone showing one application) no tab tears out.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, Func<PagerControlDisplayMode> mode)`: Sets how the pager control's page selector is displayed.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, Func<bool> when, PagerControlDisplayMode mode, PagerControlDisplayMode otherwise)`: Sets how the pager control's page selector is displayed.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, PagerControlDisplayMode mode)`: Sets how the pager control's page selector is displayed.
@@ -1228,17 +1228,17 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static PagerControlNode NextButtonVisibility(this PagerControlNode node, Func<bool> when, PagerControlButtonVisibility visibility, PagerControlButtonVisibility otherwise)`: Sets the visibility rule for the Next button.
 - `static PagerControlNode NextButtonVisibility(this PagerControlNode node, PagerControlButtonVisibility visibility)`: Sets the visibility rule for the Next button.
 - `static PagerControlNode NextButtonVisibility(this PagerControlNode node, Signal<PagerControlButtonVisibility> visibility)`: Sets the visibility rule for the Next button.
-- `static PagerControlNode PrefixText(this PagerControlNode node, Func<string> text)`: Sets custom label text shown before the pager selector (`""` hides it).
-- `static PagerControlNode PrefixText(this PagerControlNode node, Signal<string> text)`: Sets custom label text shown before the pager selector (`""` hides it).
-- `static PagerControlNode PrefixText(this PagerControlNode node, string text)`: Sets custom label text shown before the pager selector (`""` hides it).
+- `static PagerControlNode PrefixText(this PagerControlNode node, Func<string?> text)`: Sets custom label text shown before the pager selector (`""` hides it).
+- `static PagerControlNode PrefixText(this PagerControlNode node, Signal<string?> text)`: Sets custom label text shown before the pager selector (`""` hides it).
+- `static PagerControlNode PrefixText(this PagerControlNode node, string? text)`: Sets custom label text shown before the pager selector (`""` hides it).
 - `static PagerControlNode PreviousButtonVisibility(this PagerControlNode node, Func<PagerControlButtonVisibility> visibility)`: Sets the visibility rule for the Previous button.
 - `static PagerControlNode PreviousButtonVisibility(this PagerControlNode node, Func<bool> when, PagerControlButtonVisibility visibility, PagerControlButtonVisibility otherwise)`: Sets the visibility rule for the Previous button.
 - `static PagerControlNode PreviousButtonVisibility(this PagerControlNode node, PagerControlButtonVisibility visibility)`: Sets the visibility rule for the Previous button.
 - `static PagerControlNode PreviousButtonVisibility(this PagerControlNode node, Signal<PagerControlButtonVisibility> visibility)`: Sets the visibility rule for the Previous button.
-- `static PagerControlNode SuffixText(this PagerControlNode node, Func<string> text)`: Sets custom label text shown after the pager selector (`""` hides it).
-- `static PagerControlNode SuffixText(this PagerControlNode node, Signal<string> text)`: Sets custom label text shown after the pager selector (`""` hides it).
-- `static PagerControlNode SuffixText(this PagerControlNode node, string text)`: Sets custom label text shown after the pager selector (`""` hides it).
-- `static RowLayout RadioButton(this RadioGroup group, string label, Func<bool> isSelected, Action select, Func<bool> isEnabled)`: A radio button in a group: `FluentUI.RadioButton`'s look and accessibility, with the group's keyboard behaviour.
+- `static PagerControlNode SuffixText(this PagerControlNode node, Func<string?> text)`: Sets custom label text shown after the pager selector (`""` hides it).
+- `static PagerControlNode SuffixText(this PagerControlNode node, Signal<string?> text)`: Sets custom label text shown after the pager selector (`""` hides it).
+- `static PagerControlNode SuffixText(this PagerControlNode node, string? text)`: Sets custom label text shown after the pager selector (`""` hides it).
+- `static RowLayout RadioButton(this RadioGroup group, string? label, Func<bool> isSelected, Action select, Func<bool>? isEnabled)`: A radio button in a group: `FluentUI.RadioButton`'s look and accessibility, with the group's keyboard behaviour.
 - `static SemanticZoomNode CanChangeViews(this SemanticZoomNode node, Func<bool> canChangeViews)`: Binds whether a `Fluent.SemanticZoomNode` can switch views to a tracked condition.
 - `static SemanticZoomNode CanChangeViews(this SemanticZoomNode node, bool canChangeViews)`: Sets whether the user can switch views interactively or programmatically on a `Fluent.SemanticZoomNode`.
 - `static SemanticZoomNode OnViewChangeStarted(this SemanticZoomNode node, Action<SemanticZoomViewChangedEventArgs> handler)`: Registers a handler invoked just before the active view of a `Fluent.SemanticZoomNode` changes.
@@ -1261,9 +1261,9 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static SplitViewNode PanePlacement(this SplitViewNode node, Func<bool> when, SplitViewPanePlacement placement, SplitViewPanePlacement otherwise)`: Sets which edge holds the split view's pane.
 - `static SplitViewNode PanePlacement(this SplitViewNode node, Signal<SplitViewPanePlacement> placement)`: Sets which edge holds the split view's pane.
 - `static SplitViewNode PanePlacement(this SplitViewNode node, SplitViewPanePlacement placement)`: Sets which edge holds the split view's pane.
-- `static T CommandBarContextFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[] secondaryCommands, CommandBarFlyoutShowMode showMode)`: Attaches a `Fluent.CommandBarFlyoutBehaviour` as a context flyout on `node`, opened by a secondary click, long press, or keyboard context request.
-- `static T CommandBarFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[] secondaryCommands, FlyoutPlacement placement, CommandBarFlyoutShowMode showMode)`: Attaches a `Fluent.CommandBarFlyoutBehaviour` to `node`: clicking opens a compact toolbar of primary commands above an optional expandable menu of secondary commands.
-- `static T TeachingTip<T>(this T target, string title, string subtitle, Node heroContent, VectorPath icon, string actionButtonContent, Action onActionClick, string closeButtonContent, Action onCloseClick, TeachingTipPlacement placement, TeachingTipTailVisibility tailVisibility, bool isLightDismissEnabled, Func<bool> isOpen, Action onClosed)`: Attaches a `Fluent.TeachingTipNode` to `target`, mounted and unmounted with it without taking layout space. Retrieve it later with `TeachingTipNode.Of`.
+- `static T CommandBarContextFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands, CommandBarFlyoutShowMode showMode)`: Attaches a `Fluent.CommandBarFlyoutBehaviour` as a context flyout on `node`, opened by a secondary click, long press, or keyboard context request.
+- `static T CommandBarFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands, FlyoutPlacement placement, CommandBarFlyoutShowMode showMode)`: Attaches a `Fluent.CommandBarFlyoutBehaviour` to `node`: clicking opens a compact toolbar of primary commands above an optional expandable menu of secondary commands.
+- `static T TeachingTip<T>(this T target, string? title, string? subtitle, Node? heroContent, VectorPath? icon, string? actionButtonContent, Action? onActionClick, string? closeButtonContent, Action? onCloseClick, TeachingTipPlacement placement, TeachingTipTailVisibility tailVisibility, bool isLightDismissEnabled, Func<bool>? isOpen, Action? onClosed)`: Attaches a `Fluent.TeachingTipNode` to `target`, mounted and unmounted with it without taking layout space. Retrieve it later with `TeachingTipNode.Of`.
 
 
 ## FluentMotion
@@ -1398,27 +1398,27 @@ The buttons with asynchronous handlers.
 - `static AnnotatedScrollBarNode AnnotatedScrollBar(Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, Func<float> scrollOffset, Func<float> maximumOffset, Func<float> viewportHeight, Action<float> scrollTo, float smallChange, float labelAreaWidth)`: Creates an annotated vertical scroll bar that displays clickable section labels beside the thumb track and shows a floating detail callout while scrubbing (WinUI's `AnnotatedScrollBar`).
 - `static AnnotatedScrollBarNode AnnotatedScrollBar(Scroller scroller, Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, float smallChange, float labelAreaWidth)`: Creates an `Fluent.AnnotatedScrollBarNode` synchronized to a scrolling container or lazy list.
 - `static AnnotatedScrollBarNode AnnotatedScrollBar<T, TKey>(ListViewNode<T, TKey> listView, Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, float smallChange, float labelAreaWidth)`: Creates an `Fluent.AnnotatedScrollBarNode` synchronized to a `Fuju.ListViewNode`.
-- `static AppBarButtonEntry AppBarButton(string label, Action onClick, VectorPath icon, Func<bool> isEnabled)`: Creates a command button entry for `FluentUI.CommandBar`: WinUI's `AppBarButton`.
+- `static AppBarButtonEntry AppBarButton(string label, Action onClick, VectorPath? icon, Func<bool>? isEnabled)`: Creates a command button entry for `FluentUI.CommandBar`: WinUI's `AppBarButton`.
 - `static AppBarSeparatorEntry AppBarSeparator()`: Creates a vertical separator entry for `FluentUI.CommandBar`: WinUI's `AppBarSeparator`.
-- `static AppBarToggleButtonEntry AppBarToggleButton(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath icon, Func<bool> isEnabled)`: Creates a toggle command button entry for `FluentUI.CommandBar`: WinUI's `AppBarToggleButton`.
-- `static AutoSuggestBoxNode<T> AutoSuggestBox<T>(Func<string> text, Action<string> onTextChanged, Func<IEnumerable<T>> suggestions, Func<T, string> itemText, Action<T> onSuggestionChosen, Action<string> onQuerySubmitted, string placeholder, VectorPath queryIcon)`: A text box with live suggestions and query submission: WinUI's `AutoSuggestBox`.
-- `static AutoSuggestBoxNode<string> AutoSuggestBox(Func<string> text, Action<string> onTextChanged, Func<IEnumerable<string>> suggestions, Action<string> onQuerySubmitted, string placeholder, VectorPath queryIcon)`: A text box with live string suggestions and query submission: WinUI's `AutoSuggestBox`.
+- `static AppBarToggleButtonEntry AppBarToggleButton(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon, Func<bool>? isEnabled)`: Creates a toggle command button entry for `FluentUI.CommandBar`: WinUI's `AppBarToggleButton`.
+- `static AutoSuggestBoxNode<T> AutoSuggestBox<T>(Func<string> text, Action<string> onTextChanged, Func<IEnumerable<T>> suggestions, Func<T, string> itemText, Action<T>? onSuggestionChosen, Action<string>? onQuerySubmitted, string? placeholder, VectorPath? queryIcon)`: A text box with live suggestions and query submission: WinUI's `AutoSuggestBox`.
+- `static AutoSuggestBoxNode<string> AutoSuggestBox(Func<string> text, Action<string> onTextChanged, Func<IEnumerable<string>> suggestions, Action<string>? onQuerySubmitted, string? placeholder, VectorPath? queryIcon)`: A text box with live string suggestions and query submission: WinUI's `AutoSuggestBox`.
 - `static BreadcrumbBarNode<T> BreadcrumbBar<T>(Func<IEnumerable<T>> items, Func<T, string> label, Action<T, int> onItemClicked)`: A breadcrumb navigation bar over a tracked sequence of items: WinUI's `BreadcrumbBar`. Ancestor items invoke `onItemClicked` when clicked; leading items that overflow collapse into an ellipsis menu.
 - `static BreadcrumbBarNode<string> BreadcrumbBar(Func<IEnumerable<string>> items, Action<string, int> onItemClicked)`: A breadcrumb navigation bar over a tracked sequence of strings: WinUI's `BreadcrumbBar`.
-- `static CalendarDatePickerNode CalendarDatePicker(DateOnly? initialDate, string placeholder, DateOnly? minDate, DateOnly? maxDate, string dateFormat)`: An uncontrolled calendar date picker that keeps its own selected date, starting at `initialDate`.
-- `static CalendarDatePickerNode CalendarDatePicker(Func<DateOnly?> date, Action<DateOnly?> setDate, string placeholder, DateOnly? minDate, DateOnly? maxDate, string dateFormat)`: A date picker button that displays the selected date or placeholder and opens a `Fluent.CalendarViewNode` inside a light-dismissed popup: WinUI's `CalendarDatePicker`.
+- `static CalendarDatePickerNode CalendarDatePicker(DateOnly? initialDate, string? placeholder, DateOnly? minDate, DateOnly? maxDate, string? dateFormat)`: An uncontrolled calendar date picker that keeps its own selected date, starting at `initialDate`.
+- `static CalendarDatePickerNode CalendarDatePicker(Func<DateOnly?> date, Action<DateOnly?> setDate, string? placeholder, DateOnly? minDate, DateOnly? maxDate, string? dateFormat)`: A date picker button that displays the selected date or placeholder and opens a `Fluent.CalendarViewNode` inside a light-dismissed popup: WinUI's `CalendarDatePicker`.
 - `static CalendarViewNode CalendarView(DateOnly? initialDate, DateOnly? minDate, DateOnly? maxDate)`: An uncontrolled calendar view that keeps its own selected date, starting at `initialDate`.
 - `static CalendarViewNode CalendarView(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate, DateOnly? maxDate)`: A calendar view with Month, Year and Decade views, bound two ways to `selectedDate` and `select`: WinUI's `CalendarView`.
 - `static ColorPickerNode ColorPicker(Color initialColor, bool isAlphaEnabled, bool isHexInputVisible, bool isChannelInputsVisible)`: A colour picker holding its own colour, starting at `initialColor`.
 - `static ColorPickerNode ColorPicker(Func<Color> color, Action<Color> setColor, bool isAlphaEnabled, bool isHexInputVisible, bool isChannelInputsVisible)`: A colour picker: WinUI's `ColorPicker`, bound two ways to a `Fuju.Color` value.
-- `static ColumnLayout Expander(string header, Func<Node> content, Func<bool> isExpanded, Action<bool> setExpanded)`: A header that shows and hides content below it: WinUI's `Expander`, expanding downwards.
+- `static ColumnLayout Expander(string header, Func<Node> content, Func<bool>? isExpanded, Action<bool>? setExpanded)`: A header that shows and hides content below it: WinUI's `Expander`, expanding downwards.
 - `static ColumnLayout RadioButtons(Func<int> selectedIndex, Action<int> select, params string[] labels)`: A group of radio buttons selecting an index, as WinUI's `RadioButtons` control: one column, 8 px apart, one `Tab` stop (the selected button, or the first if none is), and the up and down arrows move focus and select as they go (with `Control` held they only move focus), without wrapping, skipping disabled buttons.
-- `static ColumnLayout RadioButtons(Func<int> selectedIndex, Action<int> select, string[] labels, Func<int, bool> isEnabled)`: A group of radio buttons selecting an index, some of which may be disabled: as `FluentUI.RadioButtons`, with `isEnabled` saying which buttons can be chosen. A disabled button is greyed and skipped by `Tab` and the arrows.
+- `static ColumnLayout RadioButtons(Func<int> selectedIndex, Action<int> select, string[] labels, Func<int, bool>? isEnabled)`: A group of radio buttons selecting an index, some of which may be disabled: as `FluentUI.RadioButtons`, with `isEnabled` saying which buttons can be chosen. A disabled button is greyed and skipped by `Tab` and the arrows.
 - `static ColumnLayout ToggleSwitch(Func<bool> isOn, Action<bool> setOn)`: A toggle switch bound to a value, with WinUI's default "On" and "Off" labels: `ToggleSwitch(() => Wifi, v => Wifi = v)`.
-- `static ColumnLayout ToggleSwitch(string header, Func<bool> isOn, Action<bool> setOn, string onContent, string offContent)`: A toggle switch: WinUI's `ToggleSwitch`, a 40 x 20 track whose knob slides between off and on, with an optional header above and the state's label after it.
-- `static ComboBoxNode<T, TKey> ComboBox<T, TKey>(Func<T> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, string> text, string placeholder)`: A drop-down selection: WinUI's `ComboBox` (not editable). The box shows the selected item's text, or the placeholder; a click, `Enter`, `Space`, `F4` or `Alt`+`Down` opens the list.
-- `static ComboBoxNode<string, string> ComboBox(Func<string> selected, Action<string> select, string[] items, string placeholder)`: A drop-down selection of strings, bound to the selected string (`null` for none).
-- `static CommandBarNode CommandBar(CommandBarEntry[] primaryCommands, CommandBarEntry[] secondaryCommands, Node content, CommandBarLabelPosition labelPosition)`: A Fluent 2 command toolbar: WinUI's `CommandBar`, with an optional start-side content slot, primary commands that overflow into a "More" menu when space is constrained, and optional secondary commands.
+- `static ColumnLayout ToggleSwitch(string? header, Func<bool> isOn, Action<bool> setOn, string? onContent, string? offContent)`: A toggle switch: WinUI's `ToggleSwitch`, a 40 x 20 track whose knob slides between off and on, with an optional header above and the state's label after it.
+- `static ComboBoxNode<T, TKey> ComboBox<T, TKey>(Func<T?> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, string> text, string? placeholder)`: A drop-down selection: WinUI's `ComboBox` (not editable). The box shows the selected item's text, or the placeholder; a click, `Enter`, `Space`, `F4` or `Alt`+`Down` opens the list.
+- `static ComboBoxNode<string, string> ComboBox(Func<string?> selected, Action<string> select, string[] items, string? placeholder)`: A drop-down selection of strings, bound to the selected string (`null` for none).
+- `static CommandBarNode CommandBar(CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands, Node? content, CommandBarLabelPosition labelPosition)`: A Fluent 2 command toolbar: WinUI's `CommandBar`, with an optional start-side content slot, primary commands that overflow into a "More" menu when space is constrained, and optional secondary commands.
 - `static CommandBarNode CommandBar(params CommandBarEntry[] primaryCommands)`: A Fluent 2 command toolbar from a variable list of primary commands: WinUI's `CommandBar`.
 - `static DatePickerNode DatePicker(DateOnly initialDate, int minYear, int maxYear)`: An uncontrolled segmented date picker keeping its own date, starting at `initialDate`.
 - `static DatePickerNode DatePicker(Func<DateOnly> date, Action<DateOnly> setDate, int minYear, int maxYear)`: A segmented Month | Day | Year date picker button opening a scrollable three-column flyout: WinUI's `DatePicker`.
@@ -1426,38 +1426,38 @@ The buttons with asynchronous handlers.
 - `static InfoBadgeNode InfoBadge(InfoBadgeSeverity severity)`: A dot info badge: WinUI's `InfoBadge` in its 10 x 10 dot form.
 - `static InfoBadgeNode InfoBadge(VectorPath icon, InfoBadgeSeverity severity)`: An icon info badge: a 16 x 16 pill holding a 10 x 10 icon.
 - `static InfoBadgeNode InfoBadge(int value, InfoBadgeSeverity severity)`: A numeric info badge showing `value` (formatted as `"99+"` above 99, hidden below zero).
-- `static KeyedTabViewNode<T, TKey> TabView<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabViewItem> tab, Func<TKey> selected, Action<TKey> select, Action<T, int> move, Action add)`: Tabs made from the application's own list: WinUI's `TabView` with an items source. The application removes a tab (its close button calls the `FluentUI.TabViewItem`'s close request), reorders the list (a tab dragged along the strip calls `move`) and adds to it (the add button calls `add`); the strip follows.
-- `static NavigationViewItem NavigationViewItem(string key, string label, VectorPath icon, InfoBadgeNode badge, Func<bool> isEnabled, params NavigationViewItem[] children)`: A selectable item for `FluentUI.NavigationView`.
+- `static KeyedTabViewNode<T, TKey> TabView<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabViewItem> tab, Func<TKey> selected, Action<TKey> select, Action<T, int>? move, Action? add)`: Tabs made from the application's own list: WinUI's `TabView` with an items source. The application removes a tab (its close button calls the `FluentUI.TabViewItem`'s close request), reorders the list (a tab dragged along the strip calls `move`) and adds to it (the add button calls `add`); the strip follows.
+- `static NavigationViewItem NavigationViewItem(string key, string label, VectorPath? icon, InfoBadgeNode? badge, Func<bool>? isEnabled, params NavigationViewItem[] children)`: A selectable item for `FluentUI.NavigationView`.
 - `static NavigationViewItemHeader NavigationViewItemHeader(string title)`: A section heading for `FluentUI.NavigationView`.
 - `static NavigationViewItemSeparator NavigationViewItemSeparator()`: A horizontal (or vertical in top mode) divider line for `FluentUI.NavigationView`.
-- `static NavigationViewNode NavigationView(Func<string> selectedKey, Action<string> select, NavigationEntry[] items, Func<Node> content, NavigationEntry[] footerItems, bool showBackButton, Action onBack, bool showSettings, string settingsKey, NavigationPaneMode paneMode, Node paneHeader, Node autoSuggestBox, float compactThreshold, float expandedThreshold, Func<bool> isBackEnabled)`: A responsive navigation shell with collapsible pane, optional top mode, nested items, animated selection indicator, footer items, optional back and settings entries, and content frame: WinUI's `NavigationView`.
-- `static Node InfoBar(InfoBarSeverity severity, string title, string message, Func<bool> isOpen, Action closed, Node action)`: An info bar: WinUI's `InfoBar`. Shown while `isOpen` holds (always, if it is `null`); its close button, if `closed` is given, calls it so that the application closes it (WinUI sets `IsOpen` to false; here the application's state does).
-- `static NumberBoxNode NumberBox(Func<double> value, Action<double> onChanged, double minimum, double maximum, double smallChange, double largeChange, string numberFormat, NumberBoxSpinButtonPlacement spinButtonPlacement, bool acceptsExpression, string placeholder)`: A numeric input box: WinUI's `NumberBox`, bound two ways to a `System.Double` value.
-- `static NumberBoxNode NumberBox(double initialValue, double minimum, double maximum, double smallChange, double largeChange, string numberFormat, NumberBoxSpinButtonPlacement spinButtonPlacement, bool acceptsExpression, string placeholder)`: A numeric input box holding its own value, starting at `initialValue` clamped to [`minimum`, `maximum`].
-- `static PagerControlNode PagerControl(Func<int> numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string prefixText, string suffixText)`: A pager control bound to a reactive page count and selection (WinUI's `PagerControl`): first/previous/next/last buttons around a combo box, number box, or numbered button panel.
-- `static PagerControlNode PagerControl(int numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string prefixText, string suffixText)`: A pager control with a fixed page count bound to `selectedPageIndex` and `selectPage`.
-- `static PagerControlNode PagerControl(int numberOfPages, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string prefixText, string suffixText)`: An uncontrolled pager control that keeps its own zero-based current page index starting at zero.
-- `static PersonPictureNode PersonPicture(Func<ImageSource> profilePicture, string displayName, string initials, float size, InfoBadgeNode badge)`: A Fluent 2 / WinUI `PersonPicture` avatar whose image follows a tracked function `profilePicture`, falling back smoothly to initials or a person glyph while the source is `null`, loading, or failed.
-- `static PersonPictureNode PersonPicture(string displayName, ImageSource profilePicture, string initials, float size, InfoBadgeNode badge)`: A Fluent 2 / WinUI `PersonPicture` avatar displaying `profilePicture` when available, otherwise `initials` or initials extracted from `displayName`, otherwise a person silhouette glyph, with an optional status `badge` overlaid at the bottom-end corner.
+- `static NavigationViewNode NavigationView(Func<string?> selectedKey, Action<string> select, NavigationEntry[] items, Func<Node> content, NavigationEntry[]? footerItems, bool showBackButton, Action? onBack, bool showSettings, string settingsKey, NavigationPaneMode paneMode, Node? paneHeader, Node? autoSuggestBox, float compactThreshold, float expandedThreshold, Func<bool>? isBackEnabled)`: A responsive navigation shell with collapsible pane, optional top mode, nested items, animated selection indicator, footer items, optional back and settings entries, and content frame: WinUI's `NavigationView`.
+- `static Node InfoBar(InfoBarSeverity severity, string? title, string? message, Func<bool>? isOpen, Action? closed, Node? action)`: An info bar: WinUI's `InfoBar`. Shown while `isOpen` holds (always, if it is `null`); its close button, if `closed` is given, calls it so that the application closes it (WinUI sets `IsOpen` to false; here the application's state does).
+- `static NumberBoxNode NumberBox(Func<double> value, Action<double> onChanged, double minimum, double maximum, double smallChange, double largeChange, string? numberFormat, NumberBoxSpinButtonPlacement spinButtonPlacement, bool acceptsExpression, string? placeholder)`: A numeric input box: WinUI's `NumberBox`, bound two ways to a `System.Double` value.
+- `static NumberBoxNode NumberBox(double initialValue, double minimum, double maximum, double smallChange, double largeChange, string? numberFormat, NumberBoxSpinButtonPlacement spinButtonPlacement, bool acceptsExpression, string? placeholder)`: A numeric input box holding its own value, starting at `initialValue` clamped to [`minimum`, `maximum`].
+- `static PagerControlNode PagerControl(Func<int> numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string? prefixText, string? suffixText)`: A pager control bound to a reactive page count and selection (WinUI's `PagerControl`): first/previous/next/last buttons around a combo box, number box, or numbered button panel.
+- `static PagerControlNode PagerControl(int numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string? prefixText, string? suffixText)`: A pager control with a fixed page count bound to `selectedPageIndex` and `selectPage`.
+- `static PagerControlNode PagerControl(int numberOfPages, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string? prefixText, string? suffixText)`: An uncontrolled pager control that keeps its own zero-based current page index starting at zero.
+- `static PersonPictureNode PersonPicture(Func<ImageSource?> profilePicture, string? displayName, string? initials, float size, InfoBadgeNode? badge)`: A Fluent 2 / WinUI `PersonPicture` avatar whose image follows a tracked function `profilePicture`, falling back smoothly to initials or a person glyph while the source is `null`, loading, or failed.
+- `static PersonPictureNode PersonPicture(string? displayName, ImageSource? profilePicture, string? initials, float size, InfoBadgeNode? badge)`: A Fluent 2 / WinUI `PersonPicture` avatar displaying `profilePicture` when available, otherwise `initials` or initials extracted from `displayName`, otherwise a person silhouette glyph, with an optional status `badge` overlaid at the bottom-end corner.
 - `static PipsPagerNode PipsPager(Func<int> numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, int maxVisiblePips, Orientation orientation, PipsPagerButtonVisibility previousButtonVisibility, PipsPagerButtonVisibility nextButtonVisibility)`: A Fluent 2 / WinUI `PipsPager` displaying a sliding window of selectable page indicator pips with previous/next navigation buttons.
 - `static PipsPagerNode PipsPager(Func<int> numberOfPages, int maxVisiblePips, Orientation orientation, PipsPagerButtonVisibility previousButtonVisibility, PipsPagerButtonVisibility nextButtonVisibility)`: An uncontrolled Fluent 2 / WinUI `PipsPager` with a tracked page count that tracks its own selected page index, starting at page `0`.
 - `static PipsPagerNode PipsPager(int numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, int maxVisiblePips, Orientation orientation, PipsPagerButtonVisibility previousButtonVisibility, PipsPagerButtonVisibility nextButtonVisibility)`: A Fluent 2 / WinUI `PipsPager` with a fixed page count and externally bound active page index.
 - `static PipsPagerNode PipsPager(int numberOfPages, int maxVisiblePips, Orientation orientation, PipsPagerButtonVisibility previousButtonVisibility, PipsPagerButtonVisibility nextButtonVisibility)`: An uncontrolled Fluent 2 / WinUI `PipsPager` with a fixed page count that tracks its own selected page index, starting at page `0`.
-- `static ProgressBarNode ProgressBar(Func<bool> showPaused, Func<bool> showError)`: An indeterminate progress bar: WinUI's two bars, 40 % and 60 % of the width, sweeping across in a 2 s loop (`cubic-bezier(0.4, 0, 0.6, 1)`). Paused or in error it shows a full bar in the caution or critical colour that slides in from the start.
-- `static ProgressBarNode ProgressBar(Func<double> value, double minimum, double maximum, Func<bool> showPaused, Func<bool> showError)`: A determinate progress bar: WinUI's `ProgressBar` showing a value between a minimum and a maximum.
+- `static ProgressBarNode ProgressBar(Func<bool>? showPaused, Func<bool>? showError)`: An indeterminate progress bar: WinUI's two bars, 40 % and 60 % of the width, sweeping across in a 2 s loop (`cubic-bezier(0.4, 0, 0.6, 1)`). Paused or in error it shows a full bar in the caution or critical colour that slides in from the start.
+- `static ProgressBarNode ProgressBar(Func<double> value, double minimum, double maximum, Func<bool>? showPaused, Func<bool>? showError)`: A determinate progress bar: WinUI's `ProgressBar` showing a value between a minimum and a maximum.
 - `static ProgressRingNode ProgressRing()`: An indeterminate progress ring: WinUI's `ProgressRing`, 32 px, an arc that grows to half the circle while it turns and shrinks from its tail, in a 2 s loop.
 - `static ProgressRingNode ProgressRing(Func<double> value, double minimum, double maximum)`: A determinate progress ring: an arc from twelve o'clock, clockwise, as long as the value's share of the range. An increase sweeps over 2 s per full ring, linearly; a decrease jumps, as WinUI's does.
 - `static RowLayout CheckBox(Func<bool> isChecked, Action<bool> setChecked)`: A two-state checkbox without a label, bound to a value: `CheckBox(() => Done, v => Done = v)`.
 - `static RowLayout CheckBox(Func<bool?> state, Action<bool?> setState)`: A three-state checkbox without a label.
-- `static RowLayout CheckBox(string label, Func<bool> isChecked, Action<bool> setChecked)`: A two-state checkbox with a label, bound to a value: `CheckBox("Done", () => Done, v => Done = v)`.
-- `static RowLayout CheckBox(string label, Func<bool?> state, Action<bool?> setState)`: A three-state checkbox bound to a nullable value: checked, unchecked or indeterminate (`null`). A click cycles unchecked, checked, indeterminate, as WinUI's `IsThreeState` checkbox does.
-- `static RowLayout RadioButton(string label, Func<bool> isSelected, Action select)`: A radio button: WinUI's `RadioButton`, selected when `isSelected` says so and selecting with `select`. Radio buttons bound to one value form a group: `RadioButton("Red", () => Colour == Red, () => Colour = Red)`.
-- `static RowLayout Tag(string label, VectorPath icon, Action onDismiss, TagAppearance appearance)`: A compact Fluent 2 tag chip with a 12 px label, an optional 12 px leading icon, and an optional dismiss button.
-- `static RowLayout ToggleTag(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath icon, TagAppearance appearance)`: A toggleable Fluent 2 tag chip bound to a boolean value, transitioning smoothly to the accent look when checked.
-- `static SegmentedItem SegmentedItem(string label, VectorPath icon, Func<bool> isEnabled)`: Creates an item for `FluentUI.Segmented`.
+- `static RowLayout CheckBox(string? label, Func<bool> isChecked, Action<bool> setChecked)`: A two-state checkbox with a label, bound to a value: `CheckBox("Done", () => Done, v => Done = v)`.
+- `static RowLayout CheckBox(string? label, Func<bool?> state, Action<bool?> setState)`: A three-state checkbox bound to a nullable value: checked, unchecked or indeterminate (`null`). A click cycles unchecked, checked, indeterminate, as WinUI's `IsThreeState` checkbox does.
+- `static RowLayout RadioButton(string? label, Func<bool> isSelected, Action select)`: A radio button: WinUI's `RadioButton`, selected when `isSelected` says so and selecting with `select`. Radio buttons bound to one value form a group: `RadioButton("Red", () => Colour == Red, () => Colour = Red)`.
+- `static RowLayout Tag(string label, VectorPath? icon, Action? onDismiss, TagAppearance appearance)`: A compact Fluent 2 tag chip with a 12 px label, an optional 12 px leading icon, and an optional dismiss button.
+- `static RowLayout ToggleTag(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon, TagAppearance appearance)`: A toggleable Fluent 2 tag chip bound to a boolean value, transitioning smoothly to the accent look when checked.
+- `static SegmentedItem SegmentedItem(string label, VectorPath? icon, Func<bool>? isEnabled)`: Creates an item for `FluentUI.Segmented`.
 - `static SegmentedNode Segmented(Func<int> selectedIndex, Action<int> select, params SegmentedItem[] items)`: A segmented control bound to `selectedIndex` and `select`: a single `Tab` stop with Left/Right and Home/End navigation (mirrored in right-to-left layout, `Control`+arrow moving focus without changing selection, disabled items skipped).
 - `static SegmentedNode Segmented(params SegmentedItem[] items)`: An uncontrolled segmented control that keeps its own selection, starting at the first item.
-- `static SelectorBarItem SelectorBarItem(string text, VectorPath icon, Func<bool> isEnabled)`: Creates an item for `FluentUI.SelectorBar`.
+- `static SelectorBarItem SelectorBarItem(string text, VectorPath? icon, Func<bool>? isEnabled)`: Creates an item for `FluentUI.SelectorBar`.
 - `static SelectorBarNode SelectorBar(Func<int> selectedIndex, Action<int> select, params SelectorBarItem[] items)`: A selector bar bound to `selectedIndex` and `select`: a horizontal strip of items with a sliding bottom selection indicator and single-`Tab`-stop roving arrow navigation.
 - `static SelectorBarNode SelectorBar(params SelectorBarItem[] items)`: An uncontrolled selector bar that keeps its own selection, starting at the first item.
 - `static SemanticZoomNode SemanticZoom(Func<Node> zoomedInView, Func<Node> zoomedOutView, bool isZoomedInView)`: Creates an uncontrolled `Fluent.SemanticZoomNode` from parameterless view builders.
@@ -1465,9 +1465,9 @@ The buttons with asynchronous handlers.
 - `static SemanticZoomNode SemanticZoom(Func<bool> isZoomedInView, Action<bool> setIsZoomedInView, Func<Node> zoomedInView, Func<Node> zoomedOutView)`: Creates a controlled `Fluent.SemanticZoomNode` from parameterless view builders.
 - `static SemanticZoomNode SemanticZoom(Func<bool> isZoomedInView, Action<bool> setIsZoomedInView, Func<SemanticZoomNode, Node> zoomedInView, Func<SemanticZoomNode, Node> zoomedOutView)`: Creates a controlled `Fluent.SemanticZoomNode` whose active view state is synchronized with caller state.
 - `static SeparatorNode Separator(Orientation orientation)`: A 1 px divider in `DividerStrokeColorDefault` (WindowText in high contrast), as WinUI's app-bar and menu separators draw: horizontal by default, filling the width it is given; vertical, the height. It is not focusable and takes no input.
-- `static SettingsCardNode SettingsCard(string header, string description, VectorPath icon, Node content, Action onClick, VectorPath actionIcon)`: A Fluent 2 settings card: WinUI Community Toolkit's `SettingsCard`, presenting a header, optional description, optional 20 px leading icon, optional trailing content control and optional click action.
-- `static SettingsExpanderNode SettingsExpander(string header, Func<Node[]> items, string description, VectorPath icon, Node headerContent, Func<bool> isExpanded, Action<bool> setExpanded)`: A Fluent 2 expandable settings card: WinUI Community Toolkit's `SettingsExpander`, whose header expands and collapses a vertical stack of child item rows separated by 1 px dividers.
-- `static SettingsExpanderNode SettingsExpander(string header, Node[] items, string description, VectorPath icon, Node headerContent, Func<bool> isExpanded, Action<bool> setExpanded)`: A Fluent 2 expandable settings card with a fixed array of child item rows: WinUI Community Toolkit's `SettingsExpander`.
+- `static SettingsCardNode SettingsCard(string header, string? description, VectorPath? icon, Node? content, Action? onClick, VectorPath? actionIcon)`: A Fluent 2 settings card: WinUI Community Toolkit's `SettingsCard`, presenting a header, optional description, optional 20 px leading icon, optional trailing content control and optional click action.
+- `static SettingsExpanderNode SettingsExpander(string header, Func<Node[]> items, string? description, VectorPath? icon, Node? headerContent, Func<bool>? isExpanded, Action<bool>? setExpanded)`: A Fluent 2 expandable settings card: WinUI Community Toolkit's `SettingsExpander`, whose header expands and collapses a vertical stack of child item rows separated by 1 px dividers.
+- `static SettingsExpanderNode SettingsExpander(string header, Node[] items, string? description, VectorPath? icon, Node? headerContent, Func<bool>? isExpanded, Action<bool>? setExpanded)`: A Fluent 2 expandable settings card with a fixed array of child item rows: WinUI Community Toolkit's `SettingsExpander`.
 - `static SliderNode Slider(Func<double> value, Action<double> setValue, double minimum, double maximum, double step, Orientation orientation, double tickFrequency, TickPlacement ticks, double? smallChange, double largeChange, bool reversed)`: A slider: WinUI's `Slider`, bound to a value: `Slider(() => Volume, v => Volume = v)`.
 - `static SplitButtonNode SplitButton(string label, Action onClick, Func<Node> flyoutContent, FlyoutPlacement placement)`: A split button whose primary half runs `onClick` and whose secondary chevron half opens a flyout: WinUI's `SplitButton`.
 - `static SplitButtonNode SplitButton(string label, Action onClick, params MenuEntry[] items)`: A split button whose primary half runs `onClick` and whose secondary chevron half opens a menu: WinUI's `SplitButton`.
@@ -1485,7 +1485,7 @@ The buttons with asynchronous handlers.
 - `static StackLayout Button(string label, Command command)`: A push button that executes a command and is enabled exactly while the command can execute.
 - `static StackLayout Button(string label, Func<CancellationToken, Task> onClick)`: A push button whose click handler is asynchronous and takes a cancellation token.
 - `static StackLayout Button(string label, Func<Task> onClick)`: A push button whose click handler is asynchronous.
-- `static StackLayout DropDownButton(string label, VectorPath icon, params MenuEntry[] items)`: A standard push button with an optional 16 px leading icon, a label and a trailing 12 px chevron that opens a menu: WinUI's `DropDownButton`.
+- `static StackLayout DropDownButton(string label, VectorPath? icon, params MenuEntry[] items)`: A standard push button with an optional 16 px leading icon, a label and a trailing 12 px chevron that opens a menu: WinUI's `DropDownButton`.
 - `static StackLayout DropDownButton(string label, params MenuEntry[] items)`: A standard push button with a trailing chevron that opens a menu: WinUI's `DropDownButton`.
 - `static StackLayout HyperlinkButton(string label, Action onClick)`: A button that looks like a link: WinUI's `HyperlinkButton`, accent-coloured text on a background that shows only under the pointer, with the pointing-hand cursor.
 - `static StackLayout RepeatButton(string label, Action onClick)`: A button that clicks repeatedly while it is held: WinUI's `RepeatButton`, in the standard button's look. It clicks at once when pressed, again after 500 ms and then every 33 ms (WinUI's `Delay` and `Interval`) while the pointer stays over it, or while `Space` is held.
@@ -1496,14 +1496,14 @@ The buttons with asynchronous handlers.
 - `static StackLayout SubtleButton(string label, Func<Task> onClick)`: A subtle push button whose click handler is asynchronous.
 - `static StackLayout ToggleButton(string label, Func<bool> isChecked, Action<bool> setChecked)`: A button that stays pressed: WinUI's `ToggleButton`, bound to a value. Unchecked it looks like `FluentUI.Button`; checked, like `FluentUI.AccentButton`.
 - `static StackLayout ToggleButton(string label, Func<bool?> state, Action<bool?> setState)`: A three-state toggle button: a click cycles unchecked, checked, indeterminate (which looks unchecked).
-- `static TabViewItem TabViewItem(string header, Func<Node> content, Action onClose)`: A tab of `FluentUI.TabView`.
+- `static TabViewItem TabViewItem(string header, Func<Node> content, Action? onClose)`: A tab of `FluentUI.TabView`.
 - `static TabViewNode TabView(Func<int> selectedIndex, Action<int> select, params TabViewItem[] tabs)`: WinUI's `TabView` in its simple form: a strip of tab headers above the selected tab's content.
 - `static TabViewNode TabView(params TabViewItem[] tabs)`: Tabs that keep their own selection, the first selected at first.
-- `static TeachingTipNode TeachingTip(string title, string subtitle, Node target, Node heroContent, VectorPath icon, string actionButtonContent, Action onActionClick, string closeButtonContent, Action onCloseClick, TeachingTipPlacement placement, TeachingTipTailVisibility tailVisibility, bool isLightDismissEnabled, Func<bool> isOpen, Action onClosed)`: A contextual teaching tip: WinUI's `TeachingTip`, shown in an overlay popup pointing at `target` (or anchored at the bottom centre of the host window when `target` is `null`).
+- `static TeachingTipNode TeachingTip(string? title, string? subtitle, Node? target, Node? heroContent, VectorPath? icon, string? actionButtonContent, Action? onActionClick, string? closeButtonContent, Action? onCloseClick, TeachingTipPlacement placement, TeachingTipTailVisibility tailVisibility, bool isLightDismissEnabled, Func<bool>? isOpen, Action? onClosed)`: A contextual teaching tip: WinUI's `TeachingTip`, shown in an overlay popup pointing at `target` (or anchored at the bottom centre of the host window when `target` is `null`).
 - `static TimePickerNode TimePicker(Func<TimeOnly> time, Action<TimeOnly> setTime, bool use24HourClock, int minuteIncrement)`: A segmented Hour | Minute (| AM/PM) time picker button opening a scrollable column flyout: WinUI's `TimePicker`.
 - `static TimePickerNode TimePicker(TimeOnly initialTime, bool use24HourClock, int minuteIncrement)`: An uncontrolled segmented time picker keeping its own time, starting at `initialTime`.
-- `static TitleBarNode TitleBar(Func<string> title, string subtitle, Node icon, Node content, Node rightHeader, Action onBack, Func<bool> isBackEnabled, Action onPaneToggle)`: A custom window title bar whose title follows a tracked function: WinUI's `TitleBar`.
-- `static TitleBarNode TitleBar(string title, string subtitle, Node icon, Node content, Node rightHeader, Action onBack, Func<bool> isBackEnabled, Action onPaneToggle)`: A custom window title bar: WinUI's `TitleBar`, with drag strip, optional navigation buttons, icon, title, subtitle, center content, right header, dynamic system button insets, and caption buttons where the system does not draw them.
+- `static TitleBarNode TitleBar(Func<string> title, string? subtitle, Node? icon, Node? content, Node? rightHeader, Action? onBack, Func<bool>? isBackEnabled, Action? onPaneToggle)`: A custom window title bar whose title follows a tracked function: WinUI's `TitleBar`.
+- `static TitleBarNode TitleBar(string? title, string? subtitle, Node? icon, Node? content, Node? rightHeader, Action? onBack, Func<bool>? isBackEnabled, Action? onPaneToggle)`: A custom window title bar: WinUI's `TitleBar`, with drag strip, optional navigation buttons, icon, title, subtitle, center content, right header, dynamic system button insets, and caption buttons where the system does not draw them.
 
 
 ## FlyoutStyles
@@ -1557,7 +1557,7 @@ A compact status badge: WinUI's `InfoBadge`, shown as a dot, a numeric value (fo
 
 - `InfoBadgeSeverity Severity { get; }`: The severity that picks the badge's colours.
 - `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
-- `VectorPath Glyph { get; }`: The icon path if in icon mode, else `null`.
+- `VectorPath? Glyph { get; }`: The icon path if in icon mode, else `null`.
 - `int? Value { get; }`: The numeric value if in value mode, else `null`; tracked when bound to a function.
 
 **Methods**
@@ -1622,8 +1622,8 @@ An info bar: WinUI's `InfoBar`, an inline message of a severity with a title, a 
 
 - `InfoBarSeverity Severity { get; }`: The severity.
 - `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
-- `string Message { get; }`: The message, if any.
-- `string Title { get; }`: The title, if any.
+- `string? Message { get; }`: The message, if any.
+- `string? Title { get; }`: The title, if any.
 
 **Methods**
 
@@ -1687,7 +1687,7 @@ The tabs made by `FluentUI.TabView`.
 
 **Properties**
 
-- `Node AddButton { get; }`: The add button, if there is one.
+- `Node? AddButton { get; }`: The add button, if there is one.
 - `Node[] Headers { get; }`: The tab headers in order, for tests and styling.
 - `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `bool IsTearingOut { get; }`: Whether a tab is currently being dragged past the tear-out threshold outside the strip.
@@ -1769,10 +1769,10 @@ A selectable navigation destination (optionally containing nested child items) i
 
 **Properties**
 
-- `Func<bool> IsEnabled { get; }`: Whether the item is enabled; tracked. `null` for always enabled.
-- `InfoBadgeNode Badge { get; }`: The optional badge node shown at the trailing edge of the item.
-- `NavigationViewItem[] Children { get; }`: Nested child items under this item, or `null` if none.
-- `VectorPath Icon { get; }`: The optional 16 px icon path.
+- `Func<bool>? IsEnabled { get; }`: Whether the item is enabled; tracked. `null` for always enabled.
+- `InfoBadgeNode? Badge { get; }`: The optional badge node shown at the trailing edge of the item.
+- `NavigationViewItem[]? Children { get; }`: Nested child items under this item, or `null` if none.
+- `VectorPath? Icon { get; }`: The optional 16 px icon path.
 - `string Key { get; }`: The unique key identifying this destination.
 - `string Label { get; }`: The display label.
 
@@ -1858,10 +1858,10 @@ A numeric input box: WinUI's `NumberBox`, supporting formatted display, clamping
 
 **Properties**
 
-- `Node DownButton { get; }`: The inline decrement button in `NumberBoxSpinButtonPlacement.Inline` mode, or `null` otherwise.
-- `Node UpButton { get; }`: The inline increment button in `NumberBoxSpinButtonPlacement.Inline` mode, or `null` otherwise.
+- `Node? DownButton { get; }`: The inline decrement button in `NumberBoxSpinButtonPlacement.Inline` mode, or `null` otherwise.
+- `Node? UpButton { get; }`: The inline increment button in `NumberBoxSpinButtonPlacement.Inline` mode, or `null` otherwise.
 - `NumberBoxSpinButtonPlacement SpinButtonPlacement { get; }`: Where the spin buttons are placed.
-- `PopupNode Popup { get; }`: The floating spin-button popup in `NumberBoxSpinButtonPlacement.Compact` mode, or `null` otherwise.
+- `PopupNode? Popup { get; }`: The floating spin-button popup in `NumberBoxSpinButtonPlacement.Compact` mode, or `null` otherwise.
 - `TextEditorNode Field { get; }`: The underlying single-line text field.
 - `bool AcceptsExpression { get; }`: Whether arithmetic expressions (such as `2 * (3 + 4)`) are evaluated when committed.
 - `double LargeChange { get; }`: The increment or decrement applied by `Page Up` and `Page Down`.
@@ -1869,7 +1869,7 @@ A numeric input box: WinUI's `NumberBox`, supporting formatted display, clamping
 - `double Minimum { get; }`: The smallest allowed value.
 - `double SmallChange { get; }`: The increment or decrement applied by spin buttons, arrow keys and the scroll wheel.
 - `double Value { get; }`: The current numeric value; reading it is tracked.
-- `string NumberFormat { get; }`: The standard or custom numeric format string applied with `CultureInfo.InvariantCulture`, or `null` for general formatting.
+- `string? NumberFormat { get; }`: The standard or custom numeric format string applied with `CultureInfo.InvariantCulture`, or `null` for general formatting.
 
 **Methods**
 
@@ -1969,8 +1969,8 @@ A Fluent 2 pager control made by `FluentUI.PagerControl`: first/previous/next/la
 - `PagerControlDisplayMode EffectiveDisplayMode { get; }`: The selector mode actually active after resolving `PagerControlDisplayMode.Auto`; tracked.
 - `int NumberOfPages { get; }`: Total number of pages, clamped at zero; tracked.
 - `int SelectedPageIndex { get; }`: Zero-based index of the current page, clamped to `[0, NumberOfPages - 1]`, or `-1` when empty; tracked.
-- `string PrefixText { get; set; }`: Custom label shown before the selector; `null` uses the localized "Page" string, `""` hides it; tracked.
-- `string SuffixText { get; set; }`: Custom label shown after the selector; `null` uses the localized "of N" string, `""` hides it; tracked.
+- `string? PrefixText { get; set; }`: Custom label shown before the selector; `null` uses the localized "Page" string, `""` hides it; tracked.
+- `string? SuffixText { get; set; }`: Custom label shown after the selector; `null` uses the localized "of N" string, `""` hides it; tracked.
 
 **Methods**
 
@@ -2016,16 +2016,16 @@ A circular user avatar showing a profile picture, fallback initials, or a person
 
 **Properties**
 
-- `InfoBadgeNode Badge { get; }`: The optional status badge overlaid at the bottom-end corner outside the circular clip.
+- `InfoBadgeNode? Badge { get; }`: The optional status badge overlaid at the bottom-end corner outside the circular clip.
 - `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `float AvatarSize { get; }`: The diameter of the avatar circle, in logical pixels.
-- `string DisplayName { get; }`: The display name supplied to the control, if any.
-- `string Initials { get; }`: The resolved initials (explicit `initials` or extracted from `PersonPictureNode.DisplayName`), if any.
+- `string? DisplayName { get; }`: The display name supplied to the control, if any.
+- `string? Initials { get; }`: The resolved initials (explicit `initials` or extracted from `PersonPictureNode.DisplayName`), if any.
 
 **Methods**
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
-- `static string ExtractInitials(string displayName)`: Extracts up to two uppercase invariant characters from the first and last whitespace-delimited words of `displayName` (for example, `"Ada Lovelace"` becomes `"AL"`, `"Fuju"` becomes `"F"`).
+- `static string ExtractInitials(string? displayName)`: Extracts up to two uppercase invariant characters from the first and last whitespace-delimited words of `displayName` (for example, `"Ada Lovelace"` becomes `"AL"`, `"Fuju"` becomes `"F"`).
 
 
 ## PersonPictureStyles
@@ -2240,8 +2240,8 @@ One segment of `FluentUI.Segmented`: its label, optional icon and enabled condit
 
 **Properties**
 
-- `Func<bool> IsEnabled { get; }`: Whether the segment can be chosen; tracked. `null` for always enabled.
-- `VectorPath Icon { get; }`: The 16 px icon before the label, if any.
+- `Func<bool>? IsEnabled { get; }`: Whether the segment can be chosen; tracked. `null` for always enabled.
+- `VectorPath? Icon { get; }`: The 16 px icon before the label, if any.
 - `string Label { get; }`: The segment's label.
 
 
@@ -2304,8 +2304,8 @@ One item in a `Fluent.SelectorBarNode`: its label, optional icon, and enabled co
 
 **Properties**
 
-- `Func<bool> IsEnabled { get; }`: Whether the item can be selected; tracked. `null` for always enabled.
-- `VectorPath Icon { get; }`: The optional 16 px icon shown before the text.
+- `Func<bool>? IsEnabled { get; }`: Whether the item can be selected; tracked. `null` for always enabled.
+- `VectorPath? Icon { get; }`: The optional 16 px icon shown before the text.
 - `string Text { get; }`: The item's display text.
 
 
@@ -2368,20 +2368,20 @@ A Fluent 2 semantic zoom control made by `FluentUI.SemanticZoom`: switches betwe
 - `bool CanChangeViews { get; set; }`: Whether view switching via gestures, keyboard, or code is enabled; tracked.
 - `bool IsZoomedInView { get; set; }`: Whether the zoomed-in detail view is currently active; tracked. Setting writes back if `SemanticZoomNode.CanChangeViews` is `true`.
 - `bool ShowsZoomToggle { get; set; }`: Whether the bottom-end toggle button is shown while zoomed in; tracked.
-- `object ActiveGroup { get; }`: The most recent group value supplied to a zoom transition, if any.
+- `object? ActiveGroup { get; }`: The most recent group value supplied to a zoom transition, if any.
 
 **Events**
 
-- `event Action<SemanticZoomViewChangedEventArgs> ViewChangeStarted`: Raised before the active view changes.
-- `event Action<SemanticZoomViewChangedEventArgs> ViewChanged`: Raised after the active view has changed.
+- `event Action<SemanticZoomViewChangedEventArgs>? ViewChangeStarted`: Raised before the active view changes.
+- `event Action<SemanticZoomViewChangedEventArgs>? ViewChanged`: Raised after the active view has changed.
 
 **Methods**
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
-- `void ToggleView(object group)`: Toggles between the zoomed-in and zoomed-out views.
-- `void ZoomIn(object group)`: Switches to the zoomed-in detail view, optionally passing a selected `group` for callers to scroll into view.
-- `void ZoomOut(object group)`: Switches to the zoomed-out group index view, optionally recording the source `group`.
+- `void ToggleView(object? group)`: Toggles between the zoomed-in and zoomed-out views.
+- `void ZoomIn(object? group)`: Switches to the zoomed-in detail view, optionally passing a selected `group` for callers to scroll into view.
+- `void ZoomOut(object? group)`: Switches to the zoomed-out group index view, optionally recording the source `group`.
 
 
 ## SemanticZoomStyles
@@ -2422,7 +2422,7 @@ Provides data for view transition events on a `Fluent.SemanticZoomNode`.
 **Properties**
 
 - `bool IsSourceZoomedInView { get; }`: `true` when transitioning out from the zoomed-in items view to the zoomed-out index view; `false` when zooming back in to the items view.
-- `object Group { get; }`: The optional group value passed to `SemanticZoomNode.ZoomOut`, `SemanticZoomNode.ZoomIn`, or `SemanticZoomNode.ToggleView`.
+- `object? Group { get; }`: The optional group value passed to `SemanticZoomNode.ZoomOut`, `SemanticZoomNode.ZoomIn`, or `SemanticZoomNode.ToggleView`.
 
 
 ## SeparatorNode
@@ -2451,10 +2451,10 @@ A Fluent 2 settings row card with an optional leading icon, header, wrapping des
 
 **Properties**
 
-- `Node Content { get; }`: The trailing control or content node, if any.
+- `Node? Content { get; }`: The trailing control or content node, if any.
 - `bool IsClickable { get; }`: Whether clicking the card invokes an action.
-- `string Description { get; }`: The secondary description text, if any.
 - `string Header { get; }`: The primary header text.
+- `string? Description { get; }`: The secondary description text, if any.
 
 **Methods**
 
@@ -2508,10 +2508,10 @@ A Fluent 2 expandable settings card with a `Fluent.SettingsCardNode`-style heade
 
 **Properties**
 
-- `Node HeaderContent { get; }`: The inline trailing header content node, if any.
+- `Node? HeaderContent { get; }`: The inline trailing header content node, if any.
 - `bool IsExpanded { get; }`: Whether the expander is currently expanded; tracked.
-- `string Description { get; }`: The secondary description text, if any.
 - `string Header { get; }`: The primary header text.
+- `string? Description { get; }`: The secondary description text, if any.
 
 **Methods**
 
@@ -2708,7 +2708,7 @@ One tab of `FluentUI.TabView`: its header, how to create its content, and whethe
 
 **Properties**
 
-- `Action OnClose { get; }`: Called when the user asks to close the tab (its close button, or `Control`+`F4` while it is selected); `null` for a tab without a close button.
+- `Action? OnClose { get; }`: Called when the user asks to close the tab (its close button, or `Control`+`F4` while it is selected); `null` for a tab without a close button.
 - `Func<Node> Content { get; }`: Creates the content when the tab is selected; it is destroyed when another is.
 - `string Header { get; }`: The header's text.
 
@@ -2823,21 +2823,21 @@ A non-modal contextual callout or instructional tip: WinUI's `TeachingTip`, show
 
 **Properties**
 
-- `Node Target { get; }`: The target node this teaching tip points at, or `null` when untargeted.
+- `Node? Target { get; }`: The target node this teaching tip points at, or `null` when untargeted.
 - `PopupNode Popup { get; }`: The popup node owned by this teaching tip.
 - `TeachingTipPlacement Placement { get; }`: The requested placement relative to `TeachingTipNode.Target`.
 - `TeachingTipTailVisibility TailVisibility { get; }`: The directional tail visibility mode.
 - `bool IsLightDismissEnabled { get; }`: Whether pressing outside or pressing `Escape` automatically dismisses the teaching tip.
 - `bool IsOpen { get; }`: Whether the teaching tip is currently open; reading it is tracked.
-- `string Subtitle { get; }`: The subtitle text, if any.
-- `string Title { get; }`: The title text, if any.
+- `string? Subtitle { get; }`: The subtitle text, if any.
+- `string? Title { get; }`: The title text, if any.
 
 **Methods**
 
 - `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
 - `protected override void OnMount()`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
-- `static TeachingTipNode Of(Node target)`: Returns the `Fluent.TeachingTipNode` attached to `target` via `FluentModifiers.TeachingTip`, if any.
+- `static TeachingTipNode? Of(Node target)`: Returns the `Fluent.TeachingTipNode` attached to `target` via `FluentModifiers.TeachingTip`, if any.
 - `void Close()`: Closes the teaching tip and notifies `onClosed` if it was open.
 - `void Open()`: Opens the teaching tip.
 
@@ -2984,11 +2984,11 @@ A custom window title bar: WinUI's `TitleBar`. Made by `FluentUI.TitleBar`.
 
 **Properties**
 
-- `Node BackButton { get; }`: The back button, if shown.
-- `Node Content { get; }`: The center header content, if any.
-- `Node Icon { get; }`: The icon placed in the 16 x 16 slot, if any.
-- `Node PaneToggleButton { get; }`: The pane toggle button, if shown.
-- `Node RightHeader { get; }`: The trailing header content before caption buttons, if any.
+- `Node? BackButton { get; }`: The back button, if shown.
+- `Node? Content { get; }`: The center header content, if any.
+- `Node? Icon { get; }`: The icon placed in the 16 x 16 slot, if any.
+- `Node? PaneToggleButton { get; }`: The pane toggle button, if shown.
+- `Node? RightHeader { get; }`: The trailing header content before caption buttons, if any.
 - `float DefaultHeight { get; }`: The title bar's default height (32, or 48 when `TitleBarNode.Content` or a subtitle is present).
 
 **Methods**

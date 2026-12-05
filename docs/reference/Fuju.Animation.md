@@ -24,14 +24,14 @@ Creates `Animation.Animated` values of the framework's types.
 
 **Methods**
 
-- `static Animated<Color> Create(Color initial, AnimationClock clock)`: An animated colour, interpolated in premultiplied sRGB.
-- `static Animated<CornerRadii> Create(CornerRadii initial, AnimationClock clock)`: Animated corner radii.
-- `static Animated<Edges> Create(Edges initial, AnimationClock clock)`: Animated edges.
-- `static Animated<Insets> Create(Insets initial, AnimationClock clock)`: Animated direction-relative insets, such as padding: `.Padding(() => padding.Value)`.
-- `static Animated<Point> Create(Point initial, AnimationClock clock)`: An animated point.
-- `static Animated<RelativeCornerRadii> Create(RelativeCornerRadii initial, AnimationClock clock)`: Animated direction-relative corner radii: `.CornerRadius(() => radii.Value)`.
-- `static Animated<Size> Create(Size initial, AnimationClock clock)`: An animated size.
-- `static Animated<float> Create(float initial, AnimationClock clock)`: An animated float.
+- `static Animated<Color> Create(Color initial, AnimationClock? clock)`: An animated colour, interpolated in premultiplied sRGB.
+- `static Animated<CornerRadii> Create(CornerRadii initial, AnimationClock? clock)`: Animated corner radii.
+- `static Animated<Edges> Create(Edges initial, AnimationClock? clock)`: Animated edges.
+- `static Animated<Insets> Create(Insets initial, AnimationClock? clock)`: Animated direction-relative insets, such as padding: `.Padding(() => padding.Value)`.
+- `static Animated<Point> Create(Point initial, AnimationClock? clock)`: An animated point.
+- `static Animated<RelativeCornerRadii> Create(RelativeCornerRadii initial, AnimationClock? clock)`: Animated direction-relative corner radii: `.CornerRadius(() => radii.Value)`.
+- `static Animated<Size> Create(Size initial, AnimationClock? clock)`: An animated size.
+- `static Animated<float> Create(float initial, AnimationClock? clock)`: An animated float.
 
 
 ## Animated<T>
@@ -42,7 +42,7 @@ A value driven by animations: the explicit counterpart of implicit transitions, 
 
 **Properties**
 
-- `AnimationClock Clock { get; }`: The clock that advances this value, if any.
+- `AnimationClock? Clock { get; }`: The clock that advances this value, if any.
 - `T Target { get; }`: Where the value is heading: the last target, or the value itself when nothing runs.
 - `T Value { get; }`: The current value. Reading it is tracked. To jump to a value, use `Animated`.
 - `Vector4 Velocity { get; }`: The current velocity in units per second, matching the vector layout of `Animation.AnimationConverter`.
@@ -127,7 +127,7 @@ Maps the elapsed fraction of an animation (0 to 1) to the fraction of the way fr
 
 - `bool Equals(Easing other)`: (Inherited documentation.)
 - `float Evaluate(float fraction)`: Evaluates the curve at an elapsed fraction, which is clamped to 0 to 1.
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static Easing CubicBezier(float x1, float y1, float x2, float y2)`: A cubic Bézier curve, as CSS's `cubic-bezier(x1, y1, x2, y2)`.
 
@@ -178,7 +178,7 @@ A duration with an easing curve: how a tween animates.
 **Methods**
 
 - `bool Equals(Motion other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static Motion Milliseconds(double milliseconds, Easing easing)`: A motion of a number of milliseconds.
 
@@ -205,7 +205,7 @@ A damped spring: an animation without a fixed duration that keeps its velocity w
 **Methods**
 
 - `bool Equals(Spring other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
