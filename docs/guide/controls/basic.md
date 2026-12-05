@@ -210,7 +210,7 @@ Button("Share", () => { }).ToolTip("Copy a link to this page")
   pointer leaves), and when focus leaves.
 - It is a popup of its own and may extend past the window, on the system's tooltip material.
 - `.ToolTip(() => node)` shows content of your own, built each time it opens.
-- Screen readers read the tooltip's text as the node's help text.
+- Screen readers read the tooltip's text as the node's help text, unless it is the node's name.
 
 In a test, hover and move time on: `ui.Hover(node)`, `ui.AdvanceTime(...)`, then
 `ToolTipBehaviour.Of(node).IsOpen`.

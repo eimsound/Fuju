@@ -60,8 +60,9 @@ there does not get it:
 - On Windows every grid cell offers selection to Narrator, even in a table that selects nothing.
 - No adapter passes on a state description (a switch's "On" and "Off" text), custom actions, or the "show context
   menu" action: a context menu is opened with the menu key or `Shift`+`F10`.
-- **Names** of buttons, check boxes, radio buttons, switches, links, tabs, menu items, list options, headings and
-  table cells come from the text inside them, which is then not read a second time.
+- **Names** of buttons, check boxes, radio buttons, links, tabs, menu items, list options, headings and table cells
+  come from the text inside them, which is then not read a second time; a switch's comes from its header or
+  `.AccessibleName`.
 - **States** follow the controls' state as it changes: checked, selected, expanded, disabled, read-only. A disabled
   control is reported disabled and performs no action.
 - **Actions** take the same code paths as the pointer and the keyboard: a click is the click handler, increment is the
