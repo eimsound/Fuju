@@ -207,4 +207,27 @@ public sealed class OverlayAndDataSemanticsTests
         Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.Button, "Bold"), SemanticAction.ShowContextMenu));
         _ = ui.FindAccessible(SemanticRole.MenuItem, "Clear formatting");
     }
+
+    [TestMethod]
+    public void ATooltipThatRepeatsTheNameIsNoDescription()
+    {
+        using var ui = UITest.Mount(() => Column(
+            // The name comes from a describer that runs after the tooltip's, as on Fuju.Fluent's back buttons.
+            Stack(Icon(TestIcon).Width(16).Height(16)).Padding(8).Clickable(() => { }).Semantics(static s => s.Name("Back")).ToolTip("Back").TestId("back"),
+            Button("Hint", () => { }).ToolTip("Helpful words")).Padding(40).Gap(40), new Size(400, 300));
+
+        ui.Hover(ui.FindByTestId("back"));
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(900));
+        AccessibleElement back = ui.FindAccessible(SemanticRole.Button, "Back");
+        Assert.IsNull(back.Description, "read once, as the name");
+        Assert.AreEqual(back.Id, ui.FindAccessible(SemanticRole.Tooltip, "Back").Parent!.Id, "the tooltip itself is still shown");
+
+        ui.Unhover();
+        ui.Hover(ui.FindByText("Hint"));
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(900));
+        Assert.AreEqual("Helpful words", ui.FindAccessible(SemanticRole.Button, "Hint").Description);
+    }
+
+    private static readonly VectorPath TestIcon = VectorPath.Parse("M0 0H16V16H0Z");
+
 }

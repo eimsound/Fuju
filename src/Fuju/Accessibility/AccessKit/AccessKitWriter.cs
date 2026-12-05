@@ -49,7 +49,8 @@ internal static unsafe class AccessKitWriter
         nint node = NodeNew(Role(record.Kind == SemanticRecordKind.TextRun ? SemanticRole.TextRun : p.Role));
 
         WithUtf8(p.Name, node, &SetLabel);
-        WithUtf8(p.Description ?? SemanticTree.RelationText(p.DescribedBy), node, &SetDescription); // No adapter reads described_by.
+        // No adapter reads described_by, and none leaves out a description that repeats the name.
+        WithUtf8(SemanticTree.ExposedDescription(p.Description ?? SemanticTree.RelationText(p.DescribedBy), p.Name ?? SemanticTree.RelationText(p.LabelledBy)), node, &SetDescription);
         WithUtf8(p.Value, node, &SetValue);
         WithUtf8(p.Placeholder, node, &SetPlaceholder);
         WithUtf8(p.RoleDescription, node, &SetRoleDescription);

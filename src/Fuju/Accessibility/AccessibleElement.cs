@@ -192,6 +192,8 @@ public sealed class AccessibleElement
             }
         }
 
+        foreach (AccessibleElement element in tree.DescendantsAndSelf())
+            element.Description = SemanticTree.ExposedDescription(element.Description, element.Name);
         return tree;
     }
 

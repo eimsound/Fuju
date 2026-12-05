@@ -1147,6 +1147,15 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         return p.Role == SemanticRole.Label ? p.Value : p.Name;
     }
 
+    /// <summary>
+    /// The description an element exposes, given its resolved description and name: none when the two are the same
+    /// text, as a tooltip that repeats an icon button's name is. A screen reader reads the description after the name
+    /// and role, so it would say the name twice ("Back, button, Back"); the accessible description computation skips
+    /// a description that was already used as the name.
+    /// </summary>
+    internal static string? ExposedDescription(string? description, string? name) =>
+        description is null || (name is not null && description.AsSpan().Trim().Equals(name.AsSpan().Trim(), StringComparison.Ordinal)) ? null : description;
+
     /// <inheritdoc/>
     public override bool Perform(ulong id, in SemanticActionRequest request)
     {

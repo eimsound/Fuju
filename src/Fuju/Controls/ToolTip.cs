@@ -7,8 +7,9 @@ using Fuju.Theming;
 namespace Fuju;
 
 /// <summary>
-/// A tooltip attached with <c>.ToolTip(...)</c>, for accessibility and tests. Accessibility: the owner's help text (and
-/// "described by" relation) is the tooltip's text; the popup is a tooltip (role tooltip, not focusable).
+/// A tooltip attached with <c>.ToolTip(...)</c>, for accessibility and tests. Accessibility: while it shows, the owner's
+/// description is the tooltip's text, unless that text is the owner's name; the popup is a tooltip (role tooltip, not
+/// focusable). It describes the owner beside the owner's own control behaviour (see <see cref="Node.AddSemanticBehaviour"/>).
 /// </summary>
 public sealed partial class ToolTipBehaviour : ISlottedAnimator
 {

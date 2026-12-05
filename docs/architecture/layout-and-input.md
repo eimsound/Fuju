@@ -447,7 +447,9 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
 - **What a role promises.** A role is chosen for what the adapters make of it, and a state is set only on a role that
   carries it. A menu flyout makes its target a menu button (has popup, expanded); a context menu leaves its target
   its own role and states and adds the "show context menu" action
-  (`AContextMenuLeavesItsOwnerItsRoleAndStates`).
+  (`AContextMenuLeavesItsOwnerItsRoleAndStates`). A description that is the element's name again is not exposed, by
+  the snapshot and by the AccessKit writer alike (`SemanticTree.ExposedDescription`,
+  `ATooltipThatRepeatsTheNameIsNoDescription`).
 - **Incremental and tracked.** Each element is described by a computation (`SemanticComputation`) in the window's root
   scope, so state its describers read marks it like any binding. Changes a computation cannot see come through hooks
   that reuse the framework's invalidation: children changed, shown or hidden, enabled changed, text changed, laid
