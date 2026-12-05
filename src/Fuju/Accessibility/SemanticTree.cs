@@ -948,6 +948,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         if (record.Node is { } node)
         {
             ToWindow(node, out scale, out x, out y);
+            KnowTransforms(node, record.Parent?.Node);
             if (record.Parent?.Node is { } parentNode)
             {
                 ToWindow(parentNode, out float ps, out float ptx, out float pty);
@@ -985,6 +986,20 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         record.Width = size.Width;
         record.Height = size.Height;
         MarkPending(record);
+    }
+
+    /// <summary>
+    /// Records the paint-time transforms of <paramref name="node"/> and its ancestors below <paramref name="parent"/>,
+    /// which placed the element, so that painting them without a transform later is seen as a change even when
+    /// nothing painted them while the tree was active.
+    /// </summary>
+    private void KnowTransforms(Node node, Node? parent)
+    {
+        for (Node? current = node; current is not null && current != parent; current = current.Parent)
+        {
+            if (current.StyleDataOrNull is { Current.HasTransform: true } style)
+                _transformed[current] = (style.Current.Translation.X, style.Current.Translation.Y, style.Current.Scale);
+        }
     }
 
     /// <summary>

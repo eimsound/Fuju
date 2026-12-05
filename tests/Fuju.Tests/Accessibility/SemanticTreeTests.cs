@@ -315,6 +315,26 @@ public sealed class SemanticTreeTests
     }
 
     [TestMethod]
+    public void AnElementScaledFromNothingStraightToItsSizeHasItsSize()
+    {
+        // The scale it had when the tree was built is the one its next paint is compared with, though nothing painted
+        // it while the tree was active.
+        var scale = new Signal<float>(0f);
+        using var h = Harness.Open(() => Column(
+            Stack(Text("Inside").Clickable(() => { }).Role(SemanticRole.Button))
+                .AccessibleName("Outer").Role(SemanticRole.Group)
+                .Style(() => new Fuju.Styling.Style().Scale(scale.Value))), width: 200, height: 200);
+
+        Activate(h);
+        Settle(h);
+        scale.Value = 1f;
+        Settle(h);
+        AccessibleElement inside = h.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Name == "Inside");
+        Assert.IsGreaterThan(0f, inside.Parent!.Bounds.Width);
+        Assert.IsGreaterThan(0f, inside.Bounds.Width);
+    }
+
+    [TestMethod]
     public void ScrollActionsBlurDisabledScrollIntoViewRestartAndTransformBoundsWorkCleanly()
     {
         var tx = new Signal<float>(20);
