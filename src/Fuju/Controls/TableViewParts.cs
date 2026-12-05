@@ -729,7 +729,7 @@ internal sealed class TableRowNode : TableLine, ISlottedAnimator
 /// The header row of a table. Its resize grips are its own children, after the cells, so that each lies over its
 /// column's end edge above the cell; it lays them out again whenever the table scrolls across.
 /// </summary>
-internal sealed class TableHeaderRow : TableLine
+internal sealed partial class TableHeaderRow : TableLine
 {
     private readonly ResizeGrip?[] _grips;
 

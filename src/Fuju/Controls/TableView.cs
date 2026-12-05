@@ -44,9 +44,10 @@ public static partial class UI
     /// <c>Space</c> sorts. <c>Enter</c> on a row, or a double click, invokes it (<c>.OnRowInvoked(…)</c>).
     /// </para>
     /// <para>
-    /// Accessibility: role grid (Grid and Table patterns, row and column counts, Selection with its mode); the header
-    /// row's cells are column headers (name from the header, sort direction as <c>aria-sort</c> does); each row is a
-    /// row (SelectionItem; its index in the whole source); each cell a grid item (row, column, its column header).
+    /// Accessibility: role grid with its row and column counts (the header row included) and its selection mode; the
+    /// header is a row (row 0) of column headers (name from the header, sort direction as <c>aria-sort</c> does); each
+    /// row is a row at its index in the whole source; each cell a grid cell at its row and column. When the table
+    /// selects, a row and each of its cells carry the row's selected state (UI Automation's adapter reads it on cells).
     /// </para>
     /// </remarks>
     public static TableViewNode<T, TKey> TableView<T, TKey>(Func<IEnumerable<T>> rows, Func<T, TKey> key, params TableViewColumn<T>[] columns)

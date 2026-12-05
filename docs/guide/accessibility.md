@@ -43,7 +43,9 @@ button "Save"; pressing the button through the screen reader runs the same click
   elements: what is inside them belongs to the nearest element above.
 - **Collections** say whether they select. A `ListView` or `GridView` that selects is a list box whose items are
   options, selected or not (and the list box takes several when its selection mode does); one with
-  `SelectionMode.None` is a list of items that have no selected state. A `NavigationView`'s pane is a list
+  `SelectionMode.None` is a list of items that have no selected state. A `TableView` is a grid: a row of column
+  headers, then rows of cells, where a selected row's cells are selected too, which is where Narrator reads it. A
+  `TreeView` is a tree of items with their level, expanded state and selection. A `NavigationView`'s pane is a list
   box of its pages, or a tree when some have children, and at the top a row of tabs.
 - **Names** of buttons, check boxes, radio buttons, switches, links, tabs, menu items, list options, headings and
   table cells come from the text inside them, which is then not read a second time.

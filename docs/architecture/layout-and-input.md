@@ -448,7 +448,9 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   carries it. A list view or grid view whose items can be selected is a list box of options with their selected state
   (multiselectable when it takes several); one that selects nothing is a list of list items with no selected state,
   since to the adapters an element with a selected state, even false, is selectable, and UI Automation's then drops
-  Invoke (`ListsThatSelectAreListBoxesOfOptionsAndOthersAreLists`). A menu flyout makes its target a menu button (has popup, expanded); a context menu leaves its target
+  Invoke (`ListsThatSelectAreListBoxesOfOptionsAndOthersAreLists`). A table is a grid whose header is row 0 and whose
+  cells carry their row's selected state as well as the row, because UI Automation's adapter reads selection only on
+  grid cells. A menu flyout makes its target a menu button (has popup, expanded); a context menu leaves its target
   its own role and states and adds the "show context menu" action
   (`AContextMenuLeavesItsOwnerItsRoleAndStates`). A description that is the element's name again is not exposed, by
   the snapshot and by the AccessKit writer alike (`SemanticTree.ExposedDescription`,

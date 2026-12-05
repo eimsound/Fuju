@@ -86,12 +86,21 @@ public sealed class OverlayAndDataSemanticsTests
         AccessibleElement grid = ui.FindAccessible(SemanticRole.Grid);
         Assert.IsTrue(grid.Children.Count < 60, "only the rows that exist are elements");
         Assert.IsNotNull(ui.FindAccessible(SemanticRole.ColumnHeader, "Number"));
-        AccessibleElement row = grid.DescendantsAndSelf().First(e => e.Role == SemanticRole.Row);
+        // The column headers are in row 0; the first data row is row 1, and so are its cells.
+        AccessibleElement number = ui.FindAccessible(SemanticRole.ColumnHeader, "Number");
+        Assert.AreEqual(SemanticRole.Row, number.Parent!.Role);
+        Assert.AreEqual(0, number.Parent.Node!.SemanticRecord!.Properties.RowIndex);
+        AccessibleElement row = grid.DescendantsAndSelf().First(e => e.Role == SemanticRole.Row && e.Children.Any(c => c.Role == SemanticRole.GridCell));
         Assert.AreEqual(false, row.Selected);
-        Assert.IsTrue(row.DescendantsAndSelf().Any(e => e.Role == SemanticRole.GridCell && e.Name == "0"));
+        AccessibleElement cell = row.Children.First(e => e.Role == SemanticRole.GridCell && e.Name == "0");
+        Assert.AreEqual(1, cell.Node!.SemanticRecord!.Properties.RowIndex);
+        Assert.AreEqual(false, cell.Selected, "a cell of a row that is not selected is not selected");
         Assert.IsTrue(ui.PerformAccessibilityAction(row, SemanticAction.Click));
-        AccessibleElement refreshedGrid = ui.FindAccessible(SemanticRole.Grid);
-        Assert.AreEqual(true, refreshedGrid.DescendantsAndSelf().First(e => e.Role == SemanticRole.Row).Selected);
+
+        // UI Automation reads selection on the cells: they follow their row.
+        AccessibleElement selected = ui.FindAccessible(SemanticRole.Grid).DescendantsAndSelf().First(e => e.Role == SemanticRole.Row && e.Children.Any(c => c.Role == SemanticRole.GridCell));
+        Assert.AreEqual(true, selected.Selected);
+        Assert.IsTrue(selected.Children.Where(e => e.Role == SemanticRole.GridCell).All(e => e.Selected == true));
 
         AccessibleElement a = ui.FindAccessible(SemanticRole.TreeItem, "A");
         Assert.AreEqual(1, a.Level);

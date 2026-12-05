@@ -41,7 +41,7 @@ public static partial class UI
     /// </para>
     /// <para>
     /// Accessibility: role tree (Selection pattern with its mode); each row a tree item (ExpandCollapse: expanded,
-    /// collapsed or leaf; SelectionItem; level, position in its set and set size, as UI Automation's
+    /// collapsed or leaf; SelectionItem unless the tree selects nothing; level, position in its set and set size, as UI Automation's
     /// <c>Level</c>/<c>PositionInSet</c>/<c>SizeOfSet</c>); a loading row is busy.
     /// </para>
     /// </remarks>
