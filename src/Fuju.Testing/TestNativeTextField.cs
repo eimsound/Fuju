@@ -45,6 +45,13 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
     /// <summary>Whether <see cref="Dispose"/> has been called.</summary>
     public bool IsDisposed { get; private set; }
 
+    /// <summary>
+    /// Whether taking the focus away (<see cref="SetFocused"/> with <see langword="false"/>) commits a composition and
+    /// reports its end within the call, as a control that commits on losing the focus does, rather than ending it
+    /// without a report.
+    /// </summary>
+    public bool CommitsCompositionOnBlur { get; set; }
+
     /// <inheritdoc/>
     public void Update(in NativeTextFieldState state)
     {
@@ -71,15 +78,20 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
     }
 
     /// <inheritdoc/>
-    /// <remarks>Taking the focus ends the simulated input method's composition without reporting it, as a platform may.</remarks>
+    /// <remarks>
+    /// Taking the focus ends the simulated input method's composition without reporting it, as a platform may, or, with
+    /// <see cref="CommitsCompositionOnBlur"/>, reports the end within the call.
+    /// </remarks>
     public void SetFocused(bool focused)
     {
         IsFocused = focused;
         SetFocusedCount++;
-        if (!focused)
+        if (!focused && IsComposing)
         {
             _compositionStart = -1;
             _compositionLength = 0;
+            if (CommitsCompositionOnBlur)
+                _client.OnCompositionChanged(false);
         }
     }
 

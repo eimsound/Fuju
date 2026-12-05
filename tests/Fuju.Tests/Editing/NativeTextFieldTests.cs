@@ -225,6 +225,33 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void AFieldThatCommitsOnLosingTheFocusCommitsWhatItComposedOnce()
+    {
+        var draft = new Signal<string>("ab");
+        TextEditorNode field = null!;
+        TextEditorNode other = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => draft.Value = v).Width(200), other = TextField("").Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields[0];
+        native.CommitsCompositionOnBlur = true;
+        native.Focus();
+        native.Select(2, 2);
+        ui.Settle();
+
+        native.CompositionStart();
+        native.CompositionUpdate("k");
+        other.Focus();
+        ui.Settle();
+        Assert.AreEqual("abk", draft.Value, "the commit reported inside SetFocused is committed once");
+        Assert.AreEqual("abk", native.Text);
+
+        Assert.IsTrue(field.Editor.Undo());
+        ui.Settle();
+        Assert.AreEqual("ab", field.Text, "the commit is one undo step");
+        Assert.IsFalse(field.Editor.Undo());
+    }
+
+    [TestMethod]
     public void ALineBreakASingleLineFieldTurnsIntoASpaceInACompositionIsCorrectedWhenItEnds()
     {
         var draft = new Signal<string>("ab");

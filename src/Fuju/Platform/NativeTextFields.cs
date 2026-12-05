@@ -56,7 +56,9 @@ public interface IPlatformNativeTextField : IDisposable
     /// <remarks>
     /// The core gives the focus back when the window is activated again while the field has the core's focus. Taking the
     /// focus away ends any composition: the core commits what was composed when it calls this, whether or not the
-    /// platform reports the end.
+    /// platform reports the end. A commit the control makes itself on losing the focus is reported within this call, or,
+    /// if it is reported later, as a replacement of the composed range, never as an insertion of its own: by then the
+    /// core has committed the composition, and an insertion would add the text a second time.
     /// </remarks>
     void SetFocused(bool focused);
 }

@@ -404,6 +404,7 @@ A platform text field without a system control (`Platform.IPlatformNativeTextFie
 **Properties**
 
 - `NativeTextFieldState State { get; }`: The latest state pushed by Fuju via `TestNativeTextField.Update`.
+- `bool CommitsCompositionOnBlur { get; set; }`: Whether taking the focus away (`TestNativeTextField.SetFocused` with `false`) commits a composition and reports its end within the call, as a control that commits on losing the focus does, rather than ending it without a report.
 - `bool IsComposing { get; }`: Whether the simulated input method is composing.
 - `bool IsDisposed { get; }`: Whether `TestNativeTextField.Dispose` has been called.
 - `bool IsFocused { get; }`: Whether the native field currently holds focus.
