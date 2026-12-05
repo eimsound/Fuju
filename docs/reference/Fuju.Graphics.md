@@ -109,7 +109,7 @@ Decoded pixels to draw, such as an image: premultiplied RGBA, rows top to bottom
 **Methods**
 
 - `static Bitmap FromStraightRgba(int width, int height, ReadOnlySpan<byte> rgba)`: Creates a bitmap from straight-alpha RGBA pixels, premultiplying them.
-- `void Dispose()`: Releases the bitmap's pixels and its textures in every window. Drawing it afterwards throws.
+- `void Dispose()`: Releases the bitmap's pixels and its textures in every window. Drawing it afterwards throws. A window whose last frame drew it, or whose `Graphics.IPaintSink` holds a node that drew it (as for `Bitmap.Update`), paints everything again.
 - `void Update(ReadOnlySpan<byte> premultipliedRgba)`: Replaces the pixels, keeping the size: every window that holds the bitmap writes them into the same texture or atlas slot, and a window whose last frame drew it renders again. A window that paints into an `Graphics.IPaintSink` draws a frame, in which its sink sees the new `Bitmap.Version`, when what its sink holds draws the bitmap: a node painted or retained in its last frame, or one inside such a node, drew it the last time it was painted. Nothing allocates.
 
 
@@ -452,7 +452,7 @@ Receives what a window paints as drawing commands grouped by node, instead of a 
 - `bool RetainNode(Node node, Point origin)`: Keeps a node as the sink holds it, at `origin` now.
 - `bool SupportsEffect(EffectShader shader)`: Whether a layer can run `shader`; when not, callers fall back as they do on a renderer without it.
 - `void BeginFrame(ref PaintFrame frame)`: Starts a frame.
-- `void BeginNode(Node node, Point origin, Size size)`: Starts a node painted afresh. `origin` is its top-left corner relative to the enclosing node's (the window's, for a root).
+- `void BeginNode(Node node, Point origin, Size size, bool contentChanged)`: Starts a node painted afresh.
 - `void DrawGlyphs(ref PaintGlyphRun run)`: Draws a run of shaped glyphs.
 - `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)`: Draws part of a bitmap scaled into a rectangle.
 - `void DrawPath(ref PaintPath path, ref PaintBrush brush)`: Fills or strokes a vector path with a solid colour or gradient brush.

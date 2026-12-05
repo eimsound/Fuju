@@ -212,12 +212,13 @@ A paint sink that keeps what each node painted, for tests of a window that paint
 **Methods**
 
 - `IReadOnlyList<string> TextOf(Node node)`: Returns the `PaintGlyphRun.Text` strings of each glyph run painted directly by `node`.
+- `bool ContentChanged(Node node)`: The `contentChanged` the node was last begun with (`IPaintSink.BeginNode`): `false` if it was last painted only because something inside it changed.
 - `bool Holds(Node node)`: Whether the sink currently holds retained content for `node`.
 - `bool RetainNode(Node node, Point origin)`: (Inherited documentation.)
 - `string Describe()`: Returns a canonical indented text dump of all held nodes and commands in paint order.
 - `string Describe(Node node)`: Returns a canonical indented text dump of `node` and its held subtree.
 - `void BeginFrame(ref PaintFrame frame)`: (Inherited documentation.)
-- `void BeginNode(Node node, Point origin, Size size)`: (Inherited documentation.)
+- `void BeginNode(Node node, Point origin, Size size, bool contentChanged)`: (Inherited documentation.)
 - `void DrawGlyphs(ref PaintGlyphRun run)`: (Inherited documentation.)
 - `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)`: (Inherited documentation.)
 - `void DrawPath(ref PaintPath path, ref PaintBrush brush)`: (Inherited documentation.)
