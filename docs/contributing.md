@@ -32,6 +32,9 @@ the sections below describe them. There are no git hooks.
   toolchain" below).
 - **Rust through rustup**, for the native library. `native/rust-toolchain.toml` pins the release (1.100.1) and lists
   the targets. `native/build.sh` stops with the `rustup target add` command when a target is missing.
+- **A path without a symbolic link.** Build from the real path (`/private/tmp/x`, not `/tmp/x`; `cd "$(pwd -P)"`):
+  through a link MSBuild resolves a solution's relative project references to the real path, finds them nowhere in
+  the solution, and builds each referenced project a second time at once, which fails on files both builds write.
 
 ### Windows
 
