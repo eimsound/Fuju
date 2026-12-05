@@ -57,10 +57,11 @@ public sealed partial class ToolTipBehaviour : ISemanticBehaviour
 
 public sealed partial class MenuBehaviour : ISemanticBehaviour
 {
-    // A menu flyout makes its target a menu button: it has a menu, expanded while open. A context menu does not: its
-    // target keeps its own role and states, and offers ShowContextMenu, which opens the menu as the menu key does. ARIA's
-    // aria-haspopup and aria-expanded describe what activating the element shows, and UI Automation's adapter turns
-    // has-popup into ExpandCollapse in place of Invoke, which would make a button with a context menu "collapsed".
+    // A menu flyout makes its target a menu button: it has a menu, expanded and controlling it while open. A context
+    // menu does not: its target keeps its own role and states, and offers ShowContextMenu, which opens the menu as the
+    // menu key does. ARIA's aria-haspopup and aria-expanded describe what activating the element shows, and UI
+    // Automation's adapter turns has-popup into ExpandCollapse in place of Invoke, which would make a button with a
+    // context menu "collapsed".
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
     {
         if (IsContextMenu)
@@ -71,6 +72,8 @@ public sealed partial class MenuBehaviour : ISemanticBehaviour
 
         bool open = IsOpen;
         semantics.HasPopup(PopupKind.Menu).Expanded(open).Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
+        if (open && Popup.Popup is { IsClosed: false, Root: { } root })
+            semantics.Controls(root); // ARIA's menu button references its open menu (aria-controls).
     }
 
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)

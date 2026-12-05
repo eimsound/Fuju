@@ -30,6 +30,7 @@ public sealed class OverlayAndDataSemanticsTests
         Assert.IsTrue(ui.PerformAccessibilityAction(file, SemanticAction.Expand));
         AccessibleElement menu = ui.FindAccessible(SemanticRole.Menu);
         Assert.AreEqual(true, ui.FindAccessible(SemanticRole.Button, "File").Expanded);
+        Assert.AreEqual(menu.Id, ui.FindAccessible(SemanticRole.Button, "File").Controls?.Id, "an open menu button names its menu");
         AccessibleElement save = ui.FindAccessible(SemanticRole.MenuItem, "Save");
         Assert.IsTrue(menu.DescendantsAndSelf().Any(e => e.Id == save.Id), "the item is inside the menu (in its scroll view)");
         Assert.AreEqual(false, ui.FindAccessible(SemanticRole.MenuItemCheckBox, "Bold").Toggled);
