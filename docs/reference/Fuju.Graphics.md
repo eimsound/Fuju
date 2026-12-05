@@ -110,7 +110,7 @@ Decoded pixels to draw, such as an image: premultiplied RGBA, rows top to bottom
 
 - `static Bitmap FromStraightRgba(int width, int height, ReadOnlySpan<byte> rgba)`: Creates a bitmap from straight-alpha RGBA pixels, premultiplying them.
 - `void Dispose()`: Releases the bitmap's pixels and its textures in every window. Drawing it afterwards throws.
-- `void Update(ReadOnlySpan<byte> premultipliedRgba)`: Replaces the pixels, keeping the size: every window that holds the bitmap writes them into the same texture or atlas slot, and a window whose last frame drew it renders again. Nothing allocates.
+- `void Update(ReadOnlySpan<byte> premultipliedRgba)`: Replaces the pixels, keeping the size: every window that holds the bitmap writes them into the same texture or atlas slot, and a window whose last frame drew it renders again. A window that paints into an `Graphics.IPaintSink` and drew it draws a frame, in which its sink sees the new `Bitmap.Version`. Nothing allocates.
 
 
 ## BoxShadow

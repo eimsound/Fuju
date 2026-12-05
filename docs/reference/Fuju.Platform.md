@@ -305,7 +305,8 @@ Callbacks raised by an `Platform.IPlatformNativeTextField` to synchronize user c
 
 **Methods**
 
-- `void OnFocusChanged(bool focused)`: Reports that the platform control gained or lost keyboard focus due to user action.
+- `void OnCompositionChanged(bool composing)`: Reports that the platform's input method started (`true`) or ended composing text in the field.
+- `void OnFocusChanged(bool focused)`: Reports that the platform control gained or lost keyboard focus due to user action within its window.
 - `void OnSelectionChanged(int anchor, int caret)`: Reports that the user moved the caret or selection, in UTF-16 code units.
 - `void OnTextReplaced(int start, int length, ReadOnlySpan<char> text)`: Reports that the user replaced `length` UTF-16 code units starting at `start` with `text`.
 

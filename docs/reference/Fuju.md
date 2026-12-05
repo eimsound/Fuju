@@ -3870,7 +3870,7 @@ A plain-text document that text areas edit in place, for documents too large to 
 
 ## TextEditorNode
 
-`sealed class TextEditorNode : Node, ITextInputTarget, INativeTextFieldClient`
+`sealed class TextEditorNode : Node, ITextInputTarget`
 
 An editable plain-text area: the node behind `UI.TextField`, `UI.TextArea` and `UI.PasswordBox`. It takes focus, typed text and input-method compositions, draws its text, selection, composition and a blinking caret, scrolls to keep the caret in view, and handles the platform's editing keys, the pointer and the clipboard.
 

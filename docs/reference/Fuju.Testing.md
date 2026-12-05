@@ -20,7 +20,7 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`TestFile`](#testfile) | A file held in memory, for tests: what a picker or a drop gives without touching the disk. Its content is what was last written to it. |
 | [`TestFilePicker`](#testfilepicker) | A file picker of a `Testing.TestWindow`: "up" until the test chooses for the user, or its token closes it. |
 | [`TestFolder`](#testfolder) | A folder held in memory, for tests, with the items a test puts in it and the files the application creates. |
-| [`TestNativeTextField`](#testnativetextfield) | A fake platform native text field (`Platform.IPlatformNativeTextField`) for testing Seam C without an OS control. |
+| [`TestNativeTextField`](#testnativetextfield) | A platform text field without a system control (`Platform.IPlatformNativeTextField`), created by a test window when `TestOptions.NativeTextFields` is on: it records what the core sets on it and reports simulated typing, selection, focus and composition to the core. |
 | [`TestOptions`](#testoptions) | How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and windows. |
 | [`TestPlatform`](#testplatform) | A platform without an operating system: windows are `Testing.TestWindow`s that a test drives, posted work waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets. |
 | [`TestPopup`](#testpopup) | A popup of the test platform, placed by `Platform.PopupPositioner` on the screens of `TestPlatform.Screens` the way a platform with screen coordinates places one. |
@@ -206,6 +206,7 @@ A paint sink that keeps what each node painted, for tests of a window that paint
 - `int FullFrameCount { get; }`: How many frames began with `PaintFrame.IsFull` equal to `true`.
 - `int MaxImageSize { get; set; }`: The largest image dimension reported to callers (`IPaintSink.MaxImageSize`); defaults to 8192.
 - `int PaintedNodeCount { get; }`: How many `RecordingPaintSink.BeginNode` calls ran in the latest frame.
+- `int RefreshedImageCount { get; }`: How many images held from earlier frames the latest frame found with new pixels (a changed `Bitmap.Version`), which a sink shows again without the node that drew them being sent.
 - `int RetainedNodeCount { get; }`: How many `RecordingPaintSink.RetainNode` calls kept an existing node in the latest frame.
 
 **Methods**
@@ -397,12 +398,13 @@ A folder held in memory, for tests, with the items a test puts in it and the fil
 
 `sealed class TestNativeTextField : IPlatformNativeTextField, IDisposable`
 
-A fake platform native text field (`Platform.IPlatformNativeTextField`) for testing Seam C without an OS control.
+A platform text field without a system control (`Platform.IPlatformNativeTextField`), created by a test window when `TestOptions.NativeTextFields` is on: it records what the core sets on it and reports simulated typing, selection, focus and composition to the core.
 
 **Properties**
 
 - `(int, int) Selection { get; }`: The current selection as `(Anchor, Caret)` in UTF-16 code units.
 - `NativeTextFieldState State { get; }`: The latest state pushed by Fuju via `TestNativeTextField.Update`.
+- `bool IsComposing { get; }`: Whether the simulated input method is composing.
 - `bool IsDisposed { get; }`: Whether `TestNativeTextField.Dispose` has been called.
 - `bool IsFocused { get; }`: Whether the native field currently holds focus.
 - `int SetFocusedCount { get; }`: How many times `TestNativeTextField.SetFocused` has been called by Fuju.
@@ -414,6 +416,9 @@ A fake platform native text field (`Platform.IPlatformNativeTextField`) for test
 **Methods**
 
 - `void Blur()`: Simulates the user blurring the native control.
+- `void CompositionEnd()`: Simulates the input method committing what it composed, as it stands.
+- `void CompositionStart()`: Simulates the input method starting to compose at the selection, which its first `TestNativeTextField.CompositionUpdate` replaces.
+- `void CompositionUpdate(string text)`: Simulates the input method changing what it composes: the composition becomes `text`, with the caret after it.
 - `void Dispose()`: (Inherited documentation.)
 - `void Focus()`: Simulates the user focusing the native control.
 - `void ReplaceText(int start, int length, string text)`: Simulates the user replacing `length` UTF-16 characters at `start` with `text`.
