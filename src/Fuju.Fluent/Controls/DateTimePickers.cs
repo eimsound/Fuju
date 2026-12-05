@@ -530,7 +530,8 @@ public sealed partial class CalendarViewNode : Layout
                 CalendarViewStyles.DayCellSize,
                 CalendarViewStyles.DayCellSize,
             ]);
-        grid.Role(SemanticRole.Grid);
+        // A grid of selectable cells, as WinUI's CalendarView is (a cell has the selected state, which a button has not).
+        grid.Role(SemanticRole.Grid).Semantics(static s => s.TableSize(6, 7));
 
         for (int c = 0; c < 7; c++)
         {
@@ -572,10 +573,11 @@ public sealed partial class CalendarViewNode : Layout
                             SelectDay(d);
                     },
                     enterSelects: true)
-                .Role(SemanticRole.Button)
+                .Role(SemanticRole.GridCell)
                 .OnFocusChanged(focused => _focusInsideMonth.Value = focused || IsFocusIn(_dayCells))
                 .Semantics(s =>
                 {
+                    s.Cell(index / 7, index % 7);
                     if (TryGetDayCellDate(index, DisplayDate, out DateOnly d))
                         s.Name(FormatAccessibleDate(d));
                 });
@@ -603,7 +605,7 @@ public sealed partial class CalendarViewNode : Layout
         var grid = new GridLayout(
             [GridTrack.Star, GridTrack.Star, GridTrack.Star, GridTrack.Star],
             [CalendarViewStyles.YearDecadeRowHeight, CalendarViewStyles.YearDecadeRowHeight, CalendarViewStyles.YearDecadeRowHeight]);
-        grid.RowGap(CalendarViewStyles.YearDecadeRowGap).Role(SemanticRole.Grid);
+        grid.RowGap(CalendarViewStyles.YearDecadeRowGap).Role(SemanticRole.Grid).Semantics(static s => s.TableSize(3, 4));
 
         for (int i = 0; i < 12; i++)
         {
@@ -629,9 +631,9 @@ public sealed partial class CalendarViewNode : Layout
                     () => SelectedDate is { } sel && sel.Year == DisplayDate.Year && sel.Month == month,
                     () => SelectMonth(month),
                     enterSelects: true)
-                .Role(SemanticRole.Button)
+                .Role(SemanticRole.GridCell)
                 .OnFocusChanged(focused => _focusInsideYear.Value = focused || IsFocusIn(_monthCells))
-                .Semantics(s => s.Name(FormatMonth(new DateOnly(DisplayDate.Year, month, 1))));
+                .Semantics(s => s.Name(FormatMonth(new DateOnly(DisplayDate.Year, month, 1))).Cell(index / 4, index % 4));
             cell.Clickable(() => SelectMonth(month));
             _monthTexts[i] = text;
             _monthCells[i] = cell;
@@ -652,7 +654,7 @@ public sealed partial class CalendarViewNode : Layout
         var grid = new GridLayout(
             [GridTrack.Star, GridTrack.Star, GridTrack.Star, GridTrack.Star],
             [CalendarViewStyles.YearDecadeRowHeight, CalendarViewStyles.YearDecadeRowHeight, CalendarViewStyles.YearDecadeRowHeight]);
-        grid.RowGap(CalendarViewStyles.YearDecadeRowGap).Role(SemanticRole.Grid);
+        grid.RowGap(CalendarViewStyles.YearDecadeRowGap).Role(SemanticRole.Grid).Semantics(static s => s.TableSize(3, 4));
 
         for (int i = 0; i < 12; i++)
         {
@@ -689,8 +691,9 @@ public sealed partial class CalendarViewNode : Layout
                         SelectYear(year);
                     },
                     enterSelects: true)
-                .Role(SemanticRole.Button)
-                .OnFocusChanged(focused => _focusInsideDecade.Value = focused || IsFocusIn(_yearCells));
+                .Role(SemanticRole.GridCell)
+                .OnFocusChanged(focused => _focusInsideDecade.Value = focused || IsFocusIn(_yearCells))
+                .Semantics(s => s.Cell(index / 4, index % 4));
             cell.Clickable(() =>
             {
                 int year = ((_displayDate.Peek().Year / 10) * 10) + index;

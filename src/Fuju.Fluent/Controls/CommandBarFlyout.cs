@@ -353,7 +353,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
                         RowLayout row = CreateSecondaryRow(toggle.Label, toggle.Icon, toggle, hasChecks, hasIcons);
                         row.Clickable(() => InvokeAndClose(() => toggle.SetChecked(!Reactive.Untracked(toggle.IsChecked))))
                             .ClicksOnEnter()
-                            .Role(SemanticRole.MenuItem)
+                            .Role(SemanticRole.MenuItemCheckBox)
                             .Semantics(s => s.Toggled(toggle.IsChecked()));
                         if (toggle.IsEnabled is not null)
                             row.Enabled(toggle.IsEnabled);

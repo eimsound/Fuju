@@ -68,7 +68,7 @@ public sealed class DateTimePickersTests
             Assert.AreEqual("Jan.", texts[50]);
 
             SemanticTree tree = Activate(ui);
-            Assert.IsNotNull(FindElement(tree, SemanticRole.Button, "Samstag, 15. März 2025"));
+            Assert.IsNotNull(FindElement(tree, SemanticRole.GridCell, "Samstag, 15. März 2025"));
         }
 
         using (var ui = Harness.Open(() => CalendarView(date, culture: CultureInfo.InvariantCulture), 400, 420))
@@ -79,7 +79,7 @@ public sealed class DateTimePickersTests
             Assert.AreEqual("23", texts[8]);
 
             SemanticTree tree = Activate(ui);
-            Assert.IsNotNull(FindElement(tree, SemanticRole.Button, "March 15, 2025"));
+            Assert.IsNotNull(FindElement(tree, SemanticRole.GridCell, "March 15, 2025"));
         }
     }
 
