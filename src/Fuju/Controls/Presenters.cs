@@ -133,12 +133,12 @@ public class MenuPresenter
     }
 
     /// <summary>
-    /// A menu group's heading: the text that names the entries under it. It is not a row — the core attaches no click,
-    /// focus or traversal to it — so a presenter only decides how the words look.
+    /// A menu's header: the text that names the entries after it. It is not a row (the core attaches no click, focus or
+    /// traversal to it), so a presenter only decides how the words look.
     /// </summary>
-    /// <param name="entry">The label entry.</param>
+    /// <param name="entry">The header entry.</param>
     /// <returns>The node placed in the menu.</returns>
-    public virtual Node Label(MenuEntry entry)
+    public virtual Node Header(MenuEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
         TextNode text = UI.Text(entry.Text).Style(SecondaryStyle);
