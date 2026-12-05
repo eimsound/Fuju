@@ -172,10 +172,10 @@ public sealed class Bitmap : IDisposable
         {
             for (int i = 0; i < _atlasCount; i++)
                 atlases[i].Release(this);
+            _atlases = null;
+            _atlasCount = 0;
         }
 
-        _atlases = null;
-        _atlasCount = 0;
         for (int i = 0; i < _sinkHostCount; i++)
             _sinkHosts[i].InvalidatePaint();
         _sinkHosts = [];
