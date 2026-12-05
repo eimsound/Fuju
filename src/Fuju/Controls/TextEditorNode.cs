@@ -150,14 +150,29 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     public bool IsReadOnly
     {
         get => _editor.IsReadOnly;
-        set => _editor.IsReadOnly = value;
+        set
+        {
+            if (value == _editor.IsReadOnly)
+                return;
+            _editor.IsReadOnly = value;
+            if (_nativeField is not null)
+                InvalidatePaint();
+        }
     }
 
     /// <summary>The most UTF-16 code units the text may hold; zero, the default, for no limit.</summary>
     public int LengthLimit
     {
         get => _editor.MaxLength;
-        set => _editor.MaxLength = Math.Max(0, value);
+        set
+        {
+            int limit = Math.Max(0, value);
+            if (limit == _editor.MaxLength)
+                return;
+            _editor.MaxLength = limit;
+            if (_nativeField is not null)
+                InvalidatePaint();
+        }
     }
 
     /// <summary>Whether lines wrap at the field's width; only a multi-line field wraps. On by default for one.</summary>
@@ -225,7 +240,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     internal bool CaretVisible => _blinker.IsOn && CaretShown;
 
     internal bool CaretShown =>
-        Host is { IsFocused: true } && IsFocused && !_editor.HasSelection && IsEffectivelyEnabled && !_editor.IsReadOnly;
+        _nativeField is null && Host is { IsFocused: true } && IsFocused && !_editor.HasSelection && IsEffectivelyEnabled && !_editor.IsReadOnly;
 
     /// <summary>
     /// Starts the blink if the caret is shown and not blinking: called when the caret paints, which a change of the
@@ -277,7 +292,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     void ITextInputTarget.OnTextInput(ReadOnlySpan<char> text)
     {
         _interpretPerformed = true;
-        if (!IsEffectivelyEnabled)
+        if (!IsEffectivelyEnabled || _nativeField is not null)
             return;
         PrepareForInput();
         _editor.Insert(text);
@@ -286,6 +301,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     void ITextInputTarget.OnCompositionStart()
     {
         _interpretPerformed = true;
+        if (_nativeField is not null)
+            return;
         PrepareForInput();
         _editor.StartComposition();
     }
@@ -316,16 +333,25 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     void ITextInputTarget.OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength)
     {
         _interpretPerformed = true;
+        if (_nativeField is not null)
+            return;
         _editor.UpdateComposition(text, selectionStart, selectionLength);
     }
 
     void ITextInputTarget.OnCompositionUpdate(ReadOnlySpan<char> text, int selectionStart, int selectionLength, ReadOnlySpan<CompositionClause> clauses)
     {
         _interpretPerformed = true;
+        if (_nativeField is not null)
+            return;
         _editor.UpdateComposition(text, selectionStart, selectionLength, clauses);
     }
 
-    void ITextInputTarget.OnCompositionEnd() => _editor.EndComposition();
+    void ITextInputTarget.OnCompositionEnd()
+    {
+        if (_nativeField is not null)
+            return;
+        _editor.EndComposition();
+    }
 
     // ---- The clear and reveal button ----
 
@@ -382,6 +408,12 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     private void RevealWhileHeld(bool held)
     {
         _editor.SetRevealsPassword(held);
+        if (_nativeField is not null)
+        {
+            InvalidatePaint();
+            return;
+        }
+
         InvalidateAllChunks();
         InvalidateLayout();
     }
@@ -397,6 +429,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         InvalidateLayout();
         UpdateButton();
         _revealCaret = true;
+        if (_nativeField is not null && !_fromNativeEdit)
+            PushNativeTextAndSelection();
         if (!_editor.IsComposing && !_pushing && _onChanged is { } changed)
         {
             string text = _editor.Text;
@@ -429,6 +463,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _editor.SetText(bound);
         int caret = Math.Clamp(_editor.Text.Length - fromEnd, 0, _editor.Text.Length);
         _editor.Select(caret, caret);
+        _nativeCorrected = true;
     }
 
     /// <summary>Repaints the chunks that hold the changed paragraphs, and every later one if paragraphs were added or removed.</summary>
@@ -451,6 +486,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         InvalidateSelectionChunks();
         InvalidateOwnLayout(); // Places the caret node; nothing is shaped again and the size cannot change.
         UpdateBlinking();
+        if (_nativeField is { } nativeField && !_fromNativeSelection && !_fromNativeEdit)
+            nativeField.SetSelection(_editor.Anchor, _editor.Caret);
 
         // Scrolling containers around the field follow the caret too (a text area taller than the page it is on),
         // once layout has placed it.
@@ -540,6 +577,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private Size MeasureField(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
+        EnsureNativeTextField();
         ITextSystem textSystem = pass.TextSystem;
         if (!ReferenceEquals(textSystem, _textSystem) || !_fontResolved)
         {
@@ -609,6 +647,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 _scrollY = Math.Max(0, layout.ParagraphTop(anchor) + anchorOffset);
 
             lineHeight = layout.ParagraphCount > 0 && layout.Paragraph(0).LineCount > 0 ? layout.Paragraph(0).LineAt(0).Height : _size * 1.33f;
+            _resolvedLineHeight = lineHeight;
             // A single-line field is as wide as its text unless stretched (WinUI's TextBox grows with its text); a multi-line one
             // takes the width it is given, which it wraps at.
             float width = _editor.IsMultiline && float.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : layout.Width + CaretWidth + reserve;
@@ -771,6 +810,19 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private void ArrangeLayers(LayoutPass pass, in Edges padding, Size viewport)
     {
+        _nativeViewportRect = new Rect(ViewportLeft(padding, pass.RightToLeft), TextTop(padding), viewport.Width, viewport.Height);
+        if (_nativeField is not null)
+        {
+            if (_revealInAncestors)
+            {
+                _revealInAncestors = false;
+                Scroller.BringIntoView(this);
+            }
+
+            _revealBoxInAncestors = false;
+            return;
+        }
+
         _viewport.Measure(pass, Constraints.Tight(viewport));
         _viewport.SetPosition(new Point(ViewportLeft(padding, pass.RightToLeft), TextTop(padding)));
         TextLayout layout = _editor.Layout;
@@ -908,6 +960,16 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     /// <inheritdoc/>
     protected override void PaintContent(PaintContext context)
     {
+        EnsureNativeTextField();
+        if (_nativeField is { } field)
+        {
+            SyncNativeState(field);
+            if (_editor.Document.Length == 0 && !_editor.IsComposing && _placeholder.Length > 0)
+                PaintPlaceholder(context);
+            context.PlaceTextField(field, _nativeViewportRect);
+            return;
+        }
+
         if (_editor.Document.Length > 0 || _editor.IsComposing || _placeholder.Length == 0)
             return;
         PaintPlaceholder(context);
@@ -969,6 +1031,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         UpdateButton();
         _caret.InvalidateOwnPaint();
         InvalidatePaint();
+        if (_nativeField is { } field && !_fromNativeFocus)
+            field.SetFocused(focused);
     }
 
     /// <summary>The window gained or lost the focus while the field has it: the caret and the selection follow.</summary>
@@ -1005,6 +1069,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     protected override void OnMount()
     {
         FollowDocument(true);
+        EnsureNativeTextField();
         UpdateBlinking();
     }
 
@@ -1012,6 +1077,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
     protected override void OnUnmount()
     {
         _blinker.Stop();
+        DisposeNativeTextField();
         FollowDocument(false);
     }
 
@@ -1019,7 +1085,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     private void OnKeyDown(KeyEventArgs args)
     {
-        if (args.Kind != KeyEventKind.Down || _editor.IsComposing || args.Handled)
+        if (args.Kind != KeyEventKind.Down || _editor.IsComposing || args.Handled || _nativeField is not null)
             return;
         HideHandles();
         _editor.KeyBindings = EditingKeyBindings.For(args.Host.Input.PrimaryModifier);
@@ -1130,7 +1196,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
 
     void IPointerTracker.PointerPressed(in PointerEvent pointerEvent)
     {
-        if (!IsEffectivelyEnabled || _editor.IsComposing)
+        if (_nativeField is not null || !IsEffectivelyEnabled || _editor.IsComposing)
             return;
         PrepareForInput();
         _touchPress = pointerEvent.PointerType == PointerType.Touch;

@@ -1,0 +1,223 @@
+using Fuju.Platform;
+using Fuju.Tests.Fakes;
+using static Fuju.UI;
+
+namespace Fuju.Tests.Editing;
+
+/// <summary>
+/// Seam C (<see cref="IPlatformNativeTextFields"/>, <see cref="IPlatformNativeTextField"/>,
+/// <see cref="INativeTextFieldClient"/>): platform native controls inside <see cref="TextEditorNode"/>,
+/// echo-free bidirectional sync, password reveal, focus, inactive fallback IME, zero idle blinks, and popups.
+/// </summary>
+[TestClass]
+public sealed class NativeTextFieldTests
+{
+    private static TestOptions NativeOptions => new()
+    {
+        PaintsIntoSink = true,
+        NativeTextFields = true,
+        ImageDecoder = new FakeImageDecoder(),
+    };
+
+    [TestMethod]
+    public void UserTypingUpdatesDocumentAndBindingWithoutEchoingBack()
+    {
+        var draft = new Signal<string>("hi");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => draft.Value = v).Width(200)));
+
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        Assert.AreEqual("hi", native.Text);
+        Assert.AreEqual(1, native.SetTextCount);
+        int initialSetSelection = native.SetSelectionCount;
+
+        native.Focus();
+        ui.Settle();
+        Assert.IsTrue(field.IsFocused);
+        Assert.IsFalse(ui.Window.TextInput.IsActive, "native fields must keep platform hidden IME inactive");
+
+        int setTextBeforeType = native.SetTextCount;
+        native.Select(2, 2);
+        native.Type(" there");
+        ui.Settle();
+
+        Assert.AreEqual("hi there", draft.Value);
+        Assert.AreEqual("hi there", field.Text);
+        Assert.AreEqual("hi there", native.Text);
+        Assert.AreEqual(setTextBeforeType, native.SetTextCount, "user edits must not echo SetText back");
+        Assert.AreEqual(initialSetSelection, native.SetSelectionCount, "user selection changes must not echo SetSelection back");
+    }
+
+    [TestMethod]
+    public void ProgrammaticChangesBindingRewritesAndLengthLimitSyncToNativeField()
+    {
+        var digits = new Signal<string>("12");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(
+                () => digits.Value,
+                v => digits.Value = new string(v.Where(char.IsDigit).ToArray()))
+                .MaxLength(4)
+                .Width(200)));
+
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        ui.Settle();
+
+        // Programmatic update pushes to native field.
+        digits.Value = "987";
+        ui.Settle();
+        Assert.AreEqual("987", native.Text);
+
+        // Setter rejecting/rewriting user input pushes corrected value back.
+        int beforeRewrite = native.SetTextCount;
+        native.Type("ab");
+        ui.Settle();
+        Assert.AreEqual("987", digits.Value);
+        Assert.AreEqual("987", native.Text);
+        Assert.IsGreaterThan(beforeRewrite, native.SetTextCount, "rewritten setter value must sync back");
+
+        // LengthLimit clamping pushes truncated text back.
+        int beforeClamp = native.SetTextCount;
+        native.Type("654");
+        ui.Settle();
+        Assert.AreEqual("9876", field.Text);
+        Assert.AreEqual("9876", native.Text);
+        Assert.IsGreaterThan(beforeClamp, native.SetTextCount, "clamped text must sync back");
+
+        // Clear button clears both document and native field.
+        ui.Window.Click(UITest.CenterOf(field.Button!));
+        ui.Settle();
+        Assert.AreEqual("", field.Text);
+        Assert.AreEqual("", native.Text);
+    }
+
+    [TestMethod]
+    public void FocusSynchronizesBidirectionallyWithoutEchoing()
+    {
+        TextEditorNode first = null!;
+        TextEditorNode second = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(
+                first = TextField("one").Width(160),
+                second = TextField("two").Width(160)));
+
+        TestNativeTextField n1 = ui.Window.NativeTextFields[0];
+        TestNativeTextField n2 = ui.Window.NativeTextFields[1];
+
+        int setFocusBefore = n1.SetFocusedCount;
+        n1.Focus();
+        ui.Settle();
+        Assert.IsTrue(first.IsFocused);
+        Assert.IsTrue(n1.IsFocused);
+        Assert.AreEqual(setFocusBefore, n1.SetFocusedCount, "Focus() from native control must not echo SetFocused");
+
+        // Fuju moving focus updates both native fields.
+        second.Focus();
+        ui.Settle();
+        Assert.IsFalse(n1.IsFocused);
+        Assert.IsTrue(n2.IsFocused);
+        Assert.IsFalse(first.IsFocused);
+        Assert.IsTrue(second.IsFocused);
+
+        // Blurring from native side clears Fuju focus without echoing.
+        int setFocus2Before = n2.SetFocusedCount;
+        n2.Blur();
+        ui.Settle();
+        Assert.IsFalse(second.IsFocused);
+        Assert.AreEqual(setFocus2Before, n2.SetFocusedCount);
+    }
+
+    [TestMethod]
+    public void PasswordFieldEditsThroughClientAndRevealTogglesPurpose()
+    {
+        var secret = new Signal<string>("");
+        TextEditorNode password = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(password = PasswordBox(() => secret.Value, v => secret.Value = v).Width(200)));
+
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        Assert.AreEqual(TextInputPurpose.Password, native.State.Purpose);
+
+        native.Focus();
+        native.Type("s3cr3t");
+        ui.Settle();
+        Assert.AreEqual("s3cr3t", secret.Value, "INativeTextFieldClient must accept password edits");
+
+        Point reveal = UITest.CenterOf(password.Button!);
+        ui.Window.Move(reveal);
+        ui.Window.Down(reveal);
+        ui.Settle();
+        Assert.AreEqual(TextInputPurpose.Text, native.State.Purpose);
+
+        ui.Window.Up(reveal);
+        ui.Settle();
+        Assert.AreEqual(TextInputPurpose.Password, native.State.Purpose);
+    }
+
+    [TestMethod]
+    public void EmitsPlaceTextFieldWithoutGlyphsOrCaretAndSchedulesNoBlinkFrames()
+    {
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField("hello").Width(160)));
+
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        string dump = ui.Window.RecordingSink!.Describe(field);
+        StringAssert.Contains(dump, "PlaceTextField");
+        Assert.IsFalse(dump.Contains("DrawGlyphs", StringComparison.Ordinal));
+        Assert.IsFalse(dump.Contains("FillQuad [0,0,1,", StringComparison.Ordinal));
+
+        // Focusing starts no caret blink timer.
+        native.Focus();
+        ui.Settle();
+        Assert.IsNull(ui.Window.DelayedFrameAt, "native text fields must schedule no blink frames");
+        Assert.AreEqual(0, field.CaretLayer.PaintCount);
+
+        // Unmounting disposes the native control.
+        ui.Window.Close();
+        Assert.IsTrue(native.IsDisposed);
+    }
+
+    [TestMethod]
+    public void EmptyFieldPaintsPlaceholderBeforePlaceTextField()
+    {
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField("").Placeholder("Type here").Width(160)));
+
+        string dump = ui.Window.RecordingSink!.Describe(field);
+        int glyphsAt = dump.IndexOf("DrawGlyphs", StringComparison.Ordinal);
+        int placedAt = dump.IndexOf("PlaceTextField", StringComparison.Ordinal);
+        Assert.IsGreaterThanOrEqualTo(0, glyphsAt);
+        Assert.IsGreaterThan(glyphsAt, placedAt);
+    }
+
+    [TestMethod]
+    public void NativeFieldInsidePopupAttachesAndAcceptsEdits()
+    {
+        Node openButton = null!;
+        TextEditorNode popupField = null!;
+        var value = new Signal<string>("init");
+
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(openButton = Button("Open").Flyout(() =>
+                Column(popupField = TextField(() => value.Value, v => value.Value = v).Width(160)))));
+
+        ui.Window.Click(UITest.CenterOf(openButton));
+        ui.Settle();
+
+        Assert.HasCount(1, ui.Window.Popups);
+        TestPopup popup = ui.Window.Popups[0];
+        Assert.HasCount(1, popup.NativeTextFields);
+        TestNativeTextField native = popup.NativeTextFields.Single();
+        StringAssert.Contains(popup.RecordingSink!.Describe(popupField), "PlaceTextField");
+
+        native.Focus();
+        native.Select(0, 4);
+        native.Type("done");
+        ui.Settle();
+        Assert.AreEqual("done", value.Value);
+    }
+}

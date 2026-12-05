@@ -22,7 +22,7 @@ public sealed partial class TextEditorNode
     void ITextInputTarget.ReplaceText(int start, int length, ReadOnlySpan<char> text)
     {
         _interpretPerformed = true;
-        if (!IsEffectivelyEnabled || _editor.IsPassword)
+        if (!IsEffectivelyEnabled || _editor.IsPassword || _nativeField is not null)
             return;
         PrepareForInput();
         start = Math.Max(0, start);
@@ -53,7 +53,7 @@ public sealed partial class TextEditorNode
     void ITextInputTarget.SelectText(int anchor, int caret)
     {
         _interpretPerformed = true;
-        if (!IsEffectivelyEnabled)
+        if (!IsEffectivelyEnabled || _nativeField is not null)
             return;
         PrepareForInput();
         _editor.SelectFromInputMethod(anchor, caret);

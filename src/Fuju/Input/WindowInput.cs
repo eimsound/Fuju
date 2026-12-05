@@ -841,7 +841,7 @@ internal sealed class WindowInput
         if (_window is null)
             return;
         TextInputState state = TextInputState.Inactive;
-        if (_focused is ITextInputTarget target)
+        if (_focused is ITextInputTarget target && target is not TextEditorNode { IsNativeTextField: true })
         {
             Rect caret = target.CaretBounds;
             for (Node? node = _focused; node is not null; node = node.Parent)

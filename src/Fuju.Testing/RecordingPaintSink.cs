@@ -339,6 +339,13 @@ public sealed class RecordingPaintSink : IPaintSink
         CurrentEntry().Commands.Add(new Command { Kind = CommandKind.PopTransform });
     }
 
+    /// <inheritdoc/>
+    public void PlaceTextField(Platform.IPlatformNativeTextField field, Rect bounds)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        CurrentEntry().Commands.Add(new Command { Kind = CommandKind.PlaceTextField, RectA = bounds });
+    }
+
     private NodeEntry CurrentEntry() => _stack.Count > 0 ? _stack[^1] : _root;
 
     private void AddToCurrentParent(NodeEntry child)
@@ -467,6 +474,9 @@ public sealed class RecordingPaintSink : IPaintSink
                 case CommandKind.PopTransform:
                     sb.Append("PopTransform");
                     break;
+                case CommandKind.PlaceTextField:
+                    sb.Append("PlaceTextField ").Append(FormatRect(cmd.RectA));
+                    break;
             }
 
             sb.Append('\n');
@@ -498,6 +508,7 @@ public sealed class RecordingPaintSink : IPaintSink
         PopLayer,
         PushTransform,
         PopTransform,
+        PlaceTextField,
     }
 
     private struct Command

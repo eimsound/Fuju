@@ -1621,6 +1621,14 @@ public sealed partial class PaintContext
         _scene.PopClip();
     }
 
+    /// <summary>Places a platform native text field in the current node's paint order when painting into a sink.</summary>
+    internal void PlaceTextField(Platform.IPlatformNativeTextField field, Rect bounds)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        if (_sink is { } sink)
+            sink.PlaceTextField(field, bounds.Offset(_x - _nodeX, _y - _nodeY));
+    }
+
     /// <summary>
     /// Pushes a clip given in the coordinates painted in: <paramref name="uncut"/> goes into the record, and
     /// <paramref name="visible"/> (its intersection with the clip around it) into the clip table, in the target's pixels.

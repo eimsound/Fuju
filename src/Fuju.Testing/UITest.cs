@@ -136,6 +136,7 @@ public sealed partial class UITest : IDisposable
             CreateRenderer = options.CreateRenderer,
             MaxTextureSize = options.MaxTextureSize,
             PaintsIntoSink = options.PaintsIntoSink,
+            NativeTextFields = options.NativeTextFields,
             Appearance = options.Appearance,
             ImageDecoder = options.ImageDecoder,
             MaterialSupport = options.MaterialSupport,

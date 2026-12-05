@@ -12,7 +12,7 @@ namespace Fuju.Testing;
 /// The event methods here are raw: each delivers one event and nothing else (no frame, no posted work). For input
 /// by intent (click this node, type this text) and for running the window until it is idle, use <see cref="UITest"/>.
 /// </remarks>
-public partial class TestWindow : IPlatformWindow
+public partial class TestWindow : IPlatformWindow, IPlatformNativeTextFields
 {
     private readonly TestRenderer? _renderer;
     private readonly RecordingPaintSink? _sink;
@@ -53,6 +53,20 @@ public partial class TestWindow : IPlatformWindow
 
     /// <summary>The window's recording paint sink, when <see cref="TestOptions.PaintsIntoSink"/> is <see langword="true"/>.</summary>
     public RecordingPaintSink? RecordingSink => _sink;
+
+    /// <summary>Native text fields created by this window when <see cref="TestOptions.NativeTextFields"/> and <see cref="TestOptions.PaintsIntoSink"/> are both <see langword="true"/>.</summary>
+    public List<TestNativeTextField> NativeTextFields { get; } = [];
+
+    /// <inheritdoc/>
+    public IPlatformNativeTextField? CreateTextField(INativeTextFieldClient client)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        if (_sink is null || Platform is not { NativeTextFields: true })
+            return null;
+        var field = new TestNativeTextField(client);
+        NativeTextFields.Add(field);
+        return field;
+    }
 
     /// <inheritdoc/>
     public IRenderer Renderer => _renderer ?? throw new NotSupportedException("This window paints into a sink and has no renderer.");

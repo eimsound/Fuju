@@ -108,6 +108,26 @@ public sealed class UITestTests
         StringAssert.Contains(ui.Sink.Describe(), "Clicked 1 times");
     }
 
+    [TestMethod]
+    public void NativeTextFieldsOptionCreatesTestFieldsAndSyncsWithEditor()
+    {
+        var value = new Signal<string>("alpha");
+        using var ui = UITest.Mount(
+            () => Column(TextField(() => value.Value, v => value.Value = v).TestId("input").Width(180)),
+            new TestOptions { PaintsIntoSink = true, NativeTextFields = true });
+
+        Assert.HasCount(1, ui.Window.NativeTextFields);
+        TestNativeTextField native = ui.Window.NativeTextFields[0];
+        Assert.AreEqual("alpha", native.Text);
+        StringAssert.Contains(ui.Sink.Describe(ui.FindByTestId("input")), "PlaceTextField");
+
+        native.Focus();
+        native.Select(5, 5);
+        native.Type("-beta");
+        ui.RunUntilIdle();
+        Assert.AreEqual("alpha-beta", value.Value);
+    }
+
     private sealed class ResourceHost(Signal<string> query, List<string> loads) : Component
     {
         public Resource<string>? Resource { get; private set; }

@@ -91,6 +91,9 @@ public interface IPaintSink
 
     /// <summary>Ends the transform started by the innermost <see cref="PushTransform"/>.</summary>
     void PopTransform();
+
+    /// <summary>Places a native text field (<see cref="Platform.IPlatformNativeTextField"/>) here in the paint order, filling <paramref name="bounds"/>.</summary>
+    void PlaceTextField(Platform.IPlatformNativeTextField field, Rect bounds) { }
 }
 
 /// <summary>Metadata for one painted frame received by an <see cref="IPaintSink"/>.</summary>
