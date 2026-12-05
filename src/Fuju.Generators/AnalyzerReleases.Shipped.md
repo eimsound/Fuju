@@ -45,3 +45,12 @@ FUJU0206 | Fuju.NativeAot | Warning | Generic argument check over a non-primitiv
 FUJU0300 | Fuju.Api | Warning | Public type shares its name with an implicitly imported type
 FUJU0301 | Fuju.Api | Warning | Public type shares its name with another of Fuju's public types
 FUJU0400 | Fuju.Design | Warning | Design value without a stated source
+
+## Release 0.1.0.11
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+FUJU0017 | Fuju.Usage | Error | More than one platform registered for the target
+FUJU0018 | Fuju.Usage | Error | The platform registration is invalid

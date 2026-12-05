@@ -5,5 +5,3 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
-FUJU0017 | Fuju.Usage | Error | More than one platform registered for the target
-FUJU0018 | Fuju.Usage | Error | The platform registration is invalid
