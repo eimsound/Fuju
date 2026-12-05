@@ -8,8 +8,12 @@
 //   sh tools/docs/api-reference.sh --check    fail if any page differs (what the test does)
 //
 // Only System.Reflection.Metadata and System.Xml of the base library are used, so it runs under Native AOT too.
+// A signature is written as C# declares it: modifiers, ref kinds (in, ref readonly, out), default values, params,
+// generic constraints and variance, tuple element names, dynamic, and the attributes a caller must know about
+// (Obsolete, Experimental, RequiresUnreferencedCode, RequiresDynamicCode, SetsRequiredMembers, Flags).
 
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -39,6 +43,15 @@ internal static class ApiReference
     /// <summary>The pages of the reference, by file name, with their contents.</summary>
     public static SortedDictionary<string, string> Generate(IReadOnlyList<Input> inputs, string note)
     {
+        // The enums of every input first: a default value or a constant of an enum type is written as its members.
+        var enums = new Dictionary<string, EnumInfo>(StringComparer.Ordinal);
+        foreach (Input input in inputs)
+        {
+            using var stream = File.OpenRead(input.AssemblyPath);
+            using var pe = new PEReader(stream);
+            CollectEnums(pe.GetMetadataReader(), enums);
+        }
+
         var types = new List<TypeDoc>();
         foreach (Input input in inputs)
         {
@@ -51,7 +64,7 @@ internal static class ApiReference
                 TypeDefinition type = reader.GetTypeDefinition(handle);
                 if (!IsVisible(reader, type))
                     continue;
-                types.Add(Describe(reader, handle, input.Name, docs));
+                types.Add(Describe(reader, handle, input.Name, docs, enums));
             }
         }
 
@@ -64,7 +77,9 @@ internal static class ApiReference
         index.Append("differ. The full documentation, with remarks and parameters, is in the XML files the packages carry and shows in\n");
         index.Append("an editor.\n\n");
         index.Append("In a signature, `?` after a type marks a type that may be null: a reference type the compiler's nullable\n");
-        index.Append("annotations declare nullable (`string?`), or a nullable value type (`int?`).\n\n");
+        index.Append("annotations declare nullable (`string?`), or a nullable value type (`int?`). Members are listed with the\n");
+        index.Append("modifiers, default values and constraints C# declares them with; `protected` marks a member only a derived\n");
+        index.Append("type can use, and a member with no access modifier is public.\n\n");
         index.Append(note).Append("\n\n");
         index.Append("| Namespace | Assembly | Types |\n|---|---|---:|\n");
 
@@ -91,6 +106,8 @@ internal static class ApiReference
                     page.Append($"{type.Members.Count} members, not listed here; see the XML documentation.\n");
                     continue;
                 }
+                if (type.NoConstructor)
+                    page.Append($"**{KindTitle(MemberKind.Constructor)}**\n\nNone that is public or protected.\n\n");
                 foreach (var kind in type.Members.GroupBy(m => m.Kind).OrderBy(g => g.Key))
                 {
                     page.Append($"**{KindTitle(kind.Key)}**\n\n");
@@ -154,12 +171,21 @@ internal static class ApiReference
     {
         public string Assembly = "", Namespace = "", DisplayName = "", Declaration = "", Summary = "";
         public List<MemberDoc> Members = [];
+        /// <summary>A class that can be instantiated or derived from has no public or protected constructor.</summary>
+        public bool NoConstructor;
     }
 
     private sealed class MemberDoc
     {
         public MemberKind Kind;
         public string Signature = "", Summary = "";
+    }
+
+    /// <summary>An enum of the documented assemblies: its members, to write a value of it by name.</summary>
+    private sealed class EnumInfo
+    {
+        public bool Flags;
+        public List<(string Name, ulong Value)> Members = [];
     }
 
     private static string KindTitle(MemberKind kind) => kind switch
@@ -193,43 +219,92 @@ internal static class ApiReference
 
     private static bool IsSealed(TypeDefinition type) => (type.Attributes & TypeAttributes.Sealed) != 0;
 
-    private static bool IsVisible(MethodAttributes attributes)
+    /// <summary>How visible a member is outside its assembly: 2 public, 1 protected, 0 not at all.</summary>
+    private static int Access(MethodAttributes attributes) => (attributes & MethodAttributes.MemberAccessMask) switch
     {
-        MethodAttributes access = attributes & MethodAttributes.MemberAccessMask;
-        return access is MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem;
+        MethodAttributes.Public => 2,
+        MethodAttributes.Family or MethodAttributes.FamORAssem => 1,
+        _ => 0,
+    };
+
+    private static int Access(FieldAttributes attributes) => (attributes & FieldAttributes.FieldAccessMask) switch
+    {
+        FieldAttributes.Public => 2,
+        FieldAttributes.Family or FieldAttributes.FamORAssem => 1,
+        _ => 0,
+    };
+
+    private static string AccessText(int access) => access == 1 ? "protected " : "";
+
+    private static void CollectEnums(MetadataReader reader, Dictionary<string, EnumInfo> enums)
+    {
+        var decoder = new TypeDecoder(reader);
+        foreach (TypeDefinitionHandle handle in reader.TypeDefinitions)
+        {
+            TypeDefinition type = reader.GetTypeDefinition(handle);
+            if (BaseName(reader, type) != "System.Enum")
+                continue;
+            var info = new EnumInfo { Flags = FindAttribute(reader, type.GetCustomAttributes(), "System", "FlagsAttribute") != null };
+            foreach (FieldDefinitionHandle fieldHandle in type.GetFields())
+            {
+                FieldDefinition field = reader.GetFieldDefinition(fieldHandle);
+                if ((field.Attributes & FieldAttributes.Literal) != 0 && ConstantValue(reader, field.GetDefaultValue()) is { } value)
+                    info.Members.Add((reader.GetString(field.Name), Bits(value)));
+            }
+            enums[decoder.TypeName(handle, includeNamespace: true, withArity: true)] = info;
+        }
     }
 
-    private static bool IsVisible(FieldAttributes attributes)
-    {
-        FieldAttributes access = attributes & FieldAttributes.FieldAccessMask;
-        return access is FieldAttributes.Public or FieldAttributes.Family or FieldAttributes.FamORAssem;
-    }
-
-    private static TypeDoc Describe(MetadataReader reader, TypeDefinitionHandle handle, string assembly, Dictionary<string, XmlElement> docs)
+    private static TypeDoc Describe(MetadataReader reader, TypeDefinitionHandle handle, string assembly, Dictionary<string, XmlElement> docs, Dictionary<string, EnumInfo> enums)
     {
         TypeDefinition type = reader.GetTypeDefinition(handle);
         string[] typeParameters = GenericNames(reader, type.GetGenericParameters());
         var decoder = new TypeDecoder(reader);
         var context = new GenericContext(typeParameters, []);
         byte typeContext = ContextOf(reader, handle);
+        string baseName = BaseName(reader, type);
+        bool isEnum = baseName == "System.Enum";
+        bool isDelegate = baseName == "System.MulticastDelegate";
+        bool isInterface = (type.Attributes & TypeAttributes.Interface) != 0;
+        bool isClass = !isInterface && !isEnum && !isDelegate && baseName != "System.ValueType";
+        bool isStatic = (type.Attributes & TypeAttributes.Abstract) != 0 && IsSealed(type);
 
         var doc = new TypeDoc { Assembly = assembly, Namespace = NamespaceOf(reader, type) };
-        doc.DisplayName = decoder.TypeName(handle, includeNamespace: false, withArity: false) + TypeParameterList(typeParameters);
+        doc.DisplayName = DeclaredName(reader, handle, variance: false);
         string typeId = decoder.TypeName(handle, includeNamespace: true, withArity: true);
         doc.Summary = Summary(docs, "T:" + typeId);
-        doc.Declaration = Declaration(reader, type, doc.DisplayName, decoder, context, typeContext);
-        bool isEnum = BaseName(reader, type) == "System.Enum";
-        bool isDelegate = BaseName(reader, type) == "System.MulticastDelegate";
+        doc.Declaration = Declaration(reader, handle, decoder, context, typeContext, enums);
 
         foreach (FieldDefinitionHandle fieldHandle in type.GetFields())
         {
             FieldDefinition field = reader.GetFieldDefinition(fieldHandle);
             string name = reader.GetString(field.Name);
-            if (!IsVisible(field.Attributes) || name.Contains('<') || (field.Attributes & FieldAttributes.SpecialName) != 0)
+            if (Access(field.Attributes) == 0 || name.Contains('<') || (field.Attributes & FieldAttributes.SpecialName) != 0)
                 continue;
-            string signature = isEnum
-                ? name
-                : $"{FieldModifiers(field.Attributes)}{Display(field.DecodeSignature(decoder, context), NullabilityOf(reader, field.GetCustomAttributes(), typeContext))} {name}";
+            string attributes = AttributeList(reader, field.GetCustomAttributes());
+            string signature;
+            if (isEnum)
+                signature = $"{attributes}{name} = {Number(ConstantValue(reader, field.GetDefaultValue()))}";
+            else
+            {
+                TypeNode fieldType = field.DecodeSignature(decoder, context);
+                string required = HasAttribute(reader, field.GetCustomAttributes(), "RequiredMemberAttribute") ? "required " : "";
+                string refKind = fieldType.Shape == Shape.ByReference
+                    ? (HasAttribute(reader, field.GetCustomAttributes(), "IsReadOnlyAttribute") ? "ref readonly " : "ref ")
+                    : "";
+                string modifiers = FieldModifiers(field.Attributes);
+                string value = (field.Attributes & FieldAttributes.Literal) != 0
+                    ? " = " + Literal(ConstantValue(reader, field.GetDefaultValue()), fieldType, enums)
+                    : "";
+                if (DecimalConstant(reader, field.GetCustomAttributes()) is { } constant)
+                {
+                    // A decimal constant is a static readonly field with its value in an attribute.
+                    modifiers = "const ";
+                    value = " = " + Number(constant);
+                }
+                string shownType = Display(fieldType, AnnotationsOf(reader, field.GetCustomAttributes(), typeContext));
+                signature = $"{attributes}{AccessText(Access(field.Attributes))}{modifiers}{required}{refKind}{shownType} {name}{value}";
+            }
             doc.Members.Add(new MemberDoc { Kind = MemberKind.Field, Signature = signature, Summary = Summary(docs, $"F:{typeId}.{name}") });
         }
 
@@ -239,26 +314,39 @@ internal static class ApiReference
             PropertyAccessors accessors = property.GetAccessors();
             MethodDefinition? getter = accessors.Getter.IsNil ? null : reader.GetMethodDefinition(accessors.Getter);
             MethodDefinition? setter = accessors.Setter.IsNil ? null : reader.GetMethodDefinition(accessors.Setter);
-            bool get = getter is { } g && IsVisible(g.Attributes);
-            bool set = setter is { } s && IsVisible(s.Attributes);
-            if (!get && !set)
-                continue;
+            int get = getter is { } g ? Access(g.Attributes) : 0;
+            int set = setter is { } s ? Access(s.Attributes) : 0;
+            int access = Math.Max(get, set);
             string name = reader.GetString(property.Name);
-            if (name.Contains('.'))
-                continue; // an explicit interface implementation
+            if (access == 0 || name.Contains('.'))
+                continue; // not visible, or an explicit interface implementation
             MethodSignature<TypeNode> signature = property.DecodeSignature(decoder, context);
-            MethodDefinitionHandle accessor = accessors.Getter.IsNil ? accessors.Setter : accessors.Getter;
-            bool isStatic = (getter ?? setter)!.Value.Attributes.HasFlag(MethodAttributes.Static);
+            // The modifiers are those of the most visible accessor; an indexer's parameters are named by its accessor.
+            MethodDefinitionHandle main = get >= set ? accessors.Getter : accessors.Setter;
+            string modifiers = MethodModifiers(reader.GetMethodDefinition(main).Attributes, isInterface);
+            string required = HasAttribute(reader, property.GetCustomAttributes(), "RequiredMemberAttribute") ? "required " : "";
+            string refKind = signature.ReturnType.Shape != Shape.ByReference ? ""
+                : signature.ReturnType.ReadOnlyRef || HasAttribute(reader, property.GetCustomAttributes(), "IsReadOnlyAttribute") ? "ref readonly "
+                : "ref ";
             // The property's type takes the property's flags; an indexer's parameters take those of its accessor's.
-            string propertyType = Display(signature.ReturnType, NullabilityOf(reader, property.GetCustomAttributes(), typeContext));
-            string parameters = signature.ParameterTypes.Length == 0 ? "" : "[" + ParameterList(reader, reader.GetMethodDefinition(accessor), Display(reader, accessor, signature).Parameters) + "]";
-            string shownName = signature.ParameterTypes.Length == 0 ? name : "this";
-            string accessorText = "{ " + (get ? "get; " : "") + (set ? (IsInit(reader, setter!.Value) ? "init; " : "set; ") : "") + "}";
-            string id = $"P:{typeId}.{name}" + (signature.ParameterTypes.Length == 0 ? "" : "(" + string.Join(",", signature.ParameterTypes.Select(DocId)) + ")");
+            string propertyType = Display(signature.ReturnType, AnnotationsOf(reader, property.GetCustomAttributes(), typeContext));
+            bool indexer = signature.ParameterTypes.Length > 0;
+            MethodDefinitionHandle named = get > 0 ? accessors.Getter : accessors.Setter;
+            string parameters = indexer ? "[" + ParameterList(reader, named, signature, extension: false, enums) + "]" : "";
+            var accessorText = new StringBuilder("{ ");
+            if (get > 0)
+                accessorText.Append(AttributeList(reader, getter!.Value.GetCustomAttributes())).Append(get < access ? "protected " : "").Append("get; ");
+            if (set > 0)
+            {
+                accessorText.Append(AttributeList(reader, setter!.Value.GetCustomAttributes())).Append(set < access ? "protected " : "");
+                accessorText.Append(IsInit(reader, setter.Value) ? "init; " : "set; ");
+            }
+            accessorText.Append('}');
+            string id = $"P:{typeId}.{name}" + (indexer ? "(" + string.Join(",", signature.ParameterTypes.Select(DocId)) + ")" : "");
             doc.Members.Add(new MemberDoc
             {
                 Kind = MemberKind.Property,
-                Signature = $"{(isStatic ? "static " : "")}{propertyType} {shownName}{parameters} {accessorText}",
+                Signature = $"{AttributeList(reader, property.GetCustomAttributes())}{AccessText(access)}{modifiers}{required}{refKind}{propertyType} {(indexer ? "this" : name)}{parameters} {accessorText}",
                 Summary = Summary(docs, id),
             });
         }
@@ -267,69 +355,74 @@ internal static class ApiReference
         {
             EventDefinition ev = reader.GetEventDefinition(eventHandle);
             EventAccessors accessors = ev.GetAccessors();
-            if (accessors.Adder.IsNil || !IsVisible(reader.GetMethodDefinition(accessors.Adder).Attributes))
+            if (accessors.Adder.IsNil)
                 continue;
+            MethodDefinition adder = reader.GetMethodDefinition(accessors.Adder);
             string name = reader.GetString(ev.Name);
-            string eventType = Display(decoder.TypeOf(ev.Type, context), NullabilityOf(reader, ev.GetCustomAttributes(), typeContext));
-            bool isStatic = reader.GetMethodDefinition(accessors.Adder).Attributes.HasFlag(MethodAttributes.Static);
-            doc.Members.Add(new MemberDoc { Kind = MemberKind.Event, Signature = $"{(isStatic ? "static " : "")}event {eventType} {name}", Summary = Summary(docs, $"E:{typeId}.{name}") });
+            if (Access(adder.Attributes) == 0 || name.Contains('.'))
+                continue;
+            string eventType = Display(decoder.TypeOf(ev.Type, context), AnnotationsOf(reader, ev.GetCustomAttributes(), typeContext));
+            doc.Members.Add(new MemberDoc
+            {
+                Kind = MemberKind.Event,
+                Signature = $"{AttributeList(reader, ev.GetCustomAttributes())}{AccessText(Access(adder.Attributes))}{MethodModifiers(adder.Attributes, isInterface)}event {eventType} {name}",
+                Summary = Summary(docs, $"E:{typeId}.{name}"),
+            });
         }
 
         foreach (MethodDefinitionHandle methodHandle in type.GetMethods())
         {
+            if (isDelegate)
+                break; // a delegate's methods are its declaration (written from Invoke by Declaration)
             MethodDefinition method = reader.GetMethodDefinition(methodHandle);
             string name = reader.GetString(method.Name);
-            if (!IsVisible(method.Attributes) || name.Contains('<'))
+            if (Access(method.Attributes) == 0 || name.Contains('<'))
                 continue;
             bool special = (method.Attributes & MethodAttributes.SpecialName) != 0;
             bool isConstructor = name is ".ctor";
-            bool isOperator = special && name.StartsWith("op_", StringComparison.Ordinal);
-            if (name == ".cctor" || (special && !isConstructor && !isOperator))
+            string? operatorName = special ? OperatorName(name) : null;
+            if (name == ".cctor" || (special && !isConstructor && operatorName == null))
                 continue; // property and event accessors
-            if (isDelegate && name is "Invoke" or "BeginInvoke" or "EndInvoke")
-                continue;
-            if (name.Contains('.'))
+            if (!isConstructor && name.Contains('.'))
                 continue; // an explicit interface implementation
 
             string[] methodParameters = GenericNames(reader, method.GetGenericParameters());
             var methodContext = new GenericContext(typeParameters, methodParameters);
             MethodSignature<TypeNode> decoded = method.DecodeSignature(decoder, methodContext);
-            (string returnType, ImmutableArray<string> parameterTypes) = Display(reader, methodHandle, decoded);
+            bool conversion = name is "op_Implicit" or "op_Explicit" or "op_CheckedExplicit";
 
             string idName = isConstructor ? "#ctor" : name;
             string id = $"M:{typeId}.{idName}" + (methodParameters.Length > 0 ? "``" + methodParameters.Length : "") +
                 (decoded.ParameterTypes.Length == 0 ? "" : "(" + string.Join(",", decoded.ParameterTypes.Select(DocId)) + ")") +
-                (name is "op_Implicit" or "op_Explicit" ? "~" + DocId(decoded.ReturnType) : "");
+                (conversion ? "~" + DocId(decoded.ReturnType) : "");
 
-            string parameters = ParameterList(reader, method, parameterTypes);
-            if (HasAttribute(reader, method.GetCustomAttributes(), "ExtensionAttribute"))
-                parameters = "this " + parameters;
-            string modifiers = MethodModifiers(method.Attributes, isDelegate || (type.Attributes & TypeAttributes.Interface) != 0);
+            bool extension = HasAttribute(reader, method.GetCustomAttributes(), "ExtensionAttribute");
+            string parameters = ParameterList(reader, methodHandle, decoded, extension, enums);
+            string returns = ReturnText(reader, methodHandle, decoded);
+            string prefix = AttributeList(reader, method.GetCustomAttributes()) + AccessText(Access(method.Attributes));
+            string modifiers = MethodModifiers(method.Attributes, isInterface);
+            string constraints = Constraints(reader, method.GetGenericParameters(), decoder, methodContext, ContextOf(reader, methodHandle));
+            // A finalizer overrides Object.Finalize; C# declares it ~Name().
+            bool finalizer = name == "Finalize" && decoded.ParameterTypes.Length == 0 && methodParameters.Length == 0 && returns == "void" &&
+                (method.Attributes & (MethodAttributes.Virtual | MethodAttributes.NewSlot)) == MethodAttributes.Virtual;
             string signature = isConstructor
-                ? $"{StripArity(reader.GetString(type.Name))}({parameters})"
-                : isOperator
-                    ? $"{modifiers}{returnType} {OperatorName(name, returnType)}({parameters})"
-                    : $"{modifiers}{returnType} {name}{TypeParameterList(methodParameters)}({parameters})";
+                ? $"{prefix}{StripArity(reader.GetString(type.Name))}({parameters})"
+                : finalizer
+                    ? $"~{StripArity(reader.GetString(type.Name))}()"
+                : conversion
+                    ? $"{prefix}{modifiers}{operatorName} {returns}({parameters})"
+                    : operatorName != null
+                        ? $"{prefix}{modifiers}{returns} {operatorName}({parameters})"
+                        : $"{prefix}{modifiers}{returns} {name}{TypeParameterList(methodParameters)}({parameters}){constraints}";
             doc.Members.Add(new MemberDoc
             {
-                Kind = isConstructor ? MemberKind.Constructor : isOperator ? MemberKind.Operator : MemberKind.Method,
+                Kind = isConstructor ? MemberKind.Constructor : operatorName != null ? MemberKind.Operator : MemberKind.Method,
                 Signature = signature,
                 Summary = Summary(docs, id),
             });
         }
 
-        if (isDelegate)
-        {
-            foreach (MethodDefinitionHandle methodHandle in type.GetMethods())
-            {
-                MethodDefinition invoke = reader.GetMethodDefinition(methodHandle);
-                if (reader.GetString(invoke.Name) != "Invoke")
-                    continue;
-                (string returnType, ImmutableArray<string> parameterTypes) = Display(reader, methodHandle, invoke.DecodeSignature(decoder, context));
-                doc.Declaration = $"delegate {returnType} {doc.DisplayName}({ParameterList(reader, invoke, parameterTypes)})";
-                doc.Members.RemoveAll(m => m.Kind == MemberKind.Constructor);
-            }
-        }
+        doc.NoConstructor = isClass && !isStatic && !doc.Members.Exists(m => m.Kind == MemberKind.Constructor);
         return doc;
     }
 
@@ -339,62 +432,138 @@ internal static class ApiReference
         return setter.DecodeSignature(new TypeDecoder(reader), new GenericContext([], [])).ReturnType.Init;
     }
 
-    private static string OperatorName(string name, string returnType) => name switch
+    /// <summary>How C# declares the operator a special method implements; null if it is not an operator.</summary>
+    private static string? OperatorName(string name) => name switch
     {
-        "op_Implicit" => "implicit operator " + returnType,
-        "op_Explicit" => "explicit operator " + returnType,
+        "op_Implicit" => "implicit operator",
+        "op_Explicit" => "explicit operator",
+        "op_CheckedExplicit" => "explicit operator checked",
         "op_Equality" => "operator ==",
         "op_Inequality" => "operator !=",
-        "op_Addition" => "operator +",
-        "op_Subtraction" => "operator -",
-        "op_Multiply" => "operator *",
-        "op_Division" => "operator /",
-        "op_UnaryNegation" => "operator -",
-        "op_UnaryPlus" => "operator +",
         "op_LessThan" => "operator <",
         "op_GreaterThan" => "operator >",
         "op_LessThanOrEqual" => "operator <=",
         "op_GreaterThanOrEqual" => "operator >=",
-        "op_BitwiseOr" => "operator |",
+        "op_Addition" => "operator +",
+        "op_Subtraction" => "operator -",
+        "op_Multiply" => "operator *",
+        "op_Division" => "operator /",
+        "op_Modulus" => "operator %",
+        "op_CheckedAddition" => "operator checked +",
+        "op_CheckedSubtraction" => "operator checked -",
+        "op_CheckedMultiply" => "operator checked *",
+        "op_CheckedDivision" => "operator checked /",
         "op_BitwiseAnd" => "operator &",
+        "op_BitwiseOr" => "operator |",
+        "op_ExclusiveOr" => "operator ^",
+        "op_LeftShift" => "operator <<",
+        "op_RightShift" => "operator >>",
+        "op_UnsignedRightShift" => "operator >>>",
+        "op_UnaryNegation" => "operator -",
+        "op_CheckedUnaryNegation" => "operator checked -",
+        "op_UnaryPlus" => "operator +",
         "op_LogicalNot" => "operator !",
-        _ => name,
+        "op_OnesComplement" => "operator ~",
+        "op_True" => "operator true",
+        "op_False" => "operator false",
+        "op_Increment" => "operator ++",
+        "op_CheckedIncrement" => "operator checked ++",
+        "op_Decrement" => "operator --",
+        "op_CheckedDecrement" => "operator checked --",
+        "op_IncrementAssignment" => "operator ++",
+        "op_CheckedIncrementAssignment" => "operator checked ++",
+        "op_DecrementAssignment" => "operator --",
+        "op_CheckedDecrementAssignment" => "operator checked --",
+        "op_AdditionAssignment" => "operator +=",
+        "op_SubtractionAssignment" => "operator -=",
+        "op_MultiplicationAssignment" => "operator *=",
+        "op_DivisionAssignment" => "operator /=",
+        "op_ModulusAssignment" => "operator %=",
+        "op_CheckedAdditionAssignment" => "operator checked +=",
+        "op_CheckedSubtractionAssignment" => "operator checked -=",
+        "op_CheckedMultiplicationAssignment" => "operator checked *=",
+        "op_CheckedDivisionAssignment" => "operator checked /=",
+        "op_BitwiseAndAssignment" => "operator &=",
+        "op_BitwiseOrAssignment" => "operator |=",
+        "op_ExclusiveOrAssignment" => "operator ^=",
+        "op_LeftShiftAssignment" => "operator <<=",
+        "op_RightShiftAssignment" => "operator >>=",
+        "op_UnsignedRightShiftAssignment" => "operator >>>=",
+        _ => null,
     };
 
-    private static string Declaration(MetadataReader reader, TypeDefinition type, string displayName, TypeDecoder decoder, GenericContext context, byte typeContext)
+    private static string Declaration(MetadataReader reader, TypeDefinitionHandle handle, TypeDecoder decoder, GenericContext context, byte typeContext, Dictionary<string, EnumInfo> enums)
     {
+        TypeDefinition type = reader.GetTypeDefinition(handle);
         string baseName = BaseName(reader, type);
         TypeAttributes a = type.Attributes;
+        string prefix = AttributeList(reader, type.GetCustomAttributes()) +
+            ((a & TypeAttributes.VisibilityMask) is TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem ? "protected " : "");
+        string name = DeclaredName(reader, handle, variance: true);
+        // A nested type repeats its enclosing types' parameters; their constraints are declared there.
+        int inherited = type.GetGenericParameters().Count - Segment(reader.GetString(type.Name)).Arity;
+        string constraints = Constraints(reader, type.GetGenericParameters(), decoder, context, typeContext, inherited);
+
+        if (baseName == "System.MulticastDelegate")
+        {
+            foreach (MethodDefinitionHandle methodHandle in type.GetMethods())
+            {
+                MethodDefinition invoke = reader.GetMethodDefinition(methodHandle);
+                if (reader.GetString(invoke.Name) != "Invoke")
+                    continue;
+                MethodSignature<TypeNode> signature = invoke.DecodeSignature(decoder, context);
+                return $"{prefix}delegate {ReturnText(reader, methodHandle, signature)} {name}({ParameterList(reader, methodHandle, signature, extension: false, enums)}){constraints}";
+            }
+        }
+
         string kind;
         if ((a & TypeAttributes.Interface) != 0)
             kind = "interface";
         else if (baseName == "System.Enum")
+        {
             kind = "enum";
+            foreach (FieldDefinitionHandle fieldHandle in type.GetFields())
+            {
+                FieldDefinition field = reader.GetFieldDefinition(fieldHandle);
+                if ((field.Attributes & FieldAttributes.Static) == 0)
+                {
+                    // The instance field value__ has the underlying type; int is what C# assumes.
+                    string underlying = field.DecodeSignature(decoder, context).Display;
+                    return $"{prefix}enum {name}" + (underlying == "int" ? "" : " : " + underlying);
+                }
+            }
+        }
         else if (baseName == "System.ValueType")
-            kind = HasAttribute(reader, type.GetCustomAttributes(), "IsReadOnlyAttribute") ? "readonly struct" : "struct";
-        else if (baseName == "System.MulticastDelegate")
-            kind = "delegate";
-        else if ((a & TypeAttributes.Abstract) != 0 && (a & TypeAttributes.Sealed) != 0)
-            kind = "static class";
-        else if ((a & TypeAttributes.Abstract) != 0)
-            kind = "abstract class";
-        else if ((a & TypeAttributes.Sealed) != 0)
-            kind = "sealed class";
+            kind = (HasAttribute(reader, type.GetCustomAttributes(), "IsReadOnlyAttribute") ? "readonly " : "") +
+                (HasAttribute(reader, type.GetCustomAttributes(), "IsByRefLikeAttribute") ? "ref " : "") + "struct";
         else
-            kind = "class";
+        {
+            bool record = false;
+            foreach (MethodDefinitionHandle methodHandle in type.GetMethods())
+                record |= reader.StringComparer.Equals(reader.GetMethodDefinition(methodHandle).Name, "<Clone>$");
+            string word = record ? "record" : "class";
+            if ((a & TypeAttributes.Abstract) != 0 && (a & TypeAttributes.Sealed) != 0)
+                kind = "static " + word;
+            else if ((a & TypeAttributes.Abstract) != 0)
+                kind = "abstract " + word;
+            else if ((a & TypeAttributes.Sealed) != 0)
+                kind = "sealed " + word;
+            else
+                kind = word;
+        }
 
         var bases = new List<string>();
-        if (kind.EndsWith("class", StringComparison.Ordinal) && !type.BaseType.IsNil && baseName != "System.Object")
-            bases.Add(Display(decoder.TypeOf(type.BaseType, context), NullabilityOf(reader, type.GetCustomAttributes(), typeContext)));
+        if ((a & TypeAttributes.Interface) == 0 && baseName is not ("" or "System.Object" or "System.ValueType" or "System.Enum"))
+            bases.Add(Display(decoder.TypeOf(type.BaseType, context), AnnotationsOf(reader, type.GetCustomAttributes(), typeContext)));
         foreach (InterfaceImplementationHandle implementation in type.GetInterfaceImplementations())
         {
             InterfaceImplementation row = reader.GetInterfaceImplementation(implementation);
             EntityHandle interfaceType = row.Interface;
             if (interfaceType.Kind == HandleKind.TypeDefinition && !IsVisible(reader, reader.GetTypeDefinition((TypeDefinitionHandle)interfaceType)))
                 continue;
-            bases.Add(Display(decoder.TypeOf(interfaceType, context), NullabilityOf(reader, row.GetCustomAttributes(), typeContext)));
+            bases.Add(Display(decoder.TypeOf(interfaceType, context), AnnotationsOf(reader, row.GetCustomAttributes(), typeContext)));
         }
-        return $"{kind} {displayName}" + (bases.Count > 0 ? " : " + string.Join(", ", bases) : "");
+        return $"{prefix}{kind} {name}" + (bases.Count > 0 ? " : " + string.Join(", ", bases) : "") + constraints;
     }
 
     private static string BaseName(MetadataReader reader, TypeDefinition type)
@@ -423,82 +592,198 @@ internal static class ApiReference
         return reader.GetString(type.Namespace);
     }
 
+    /// <summary>The namespace and name of an attribute's type.</summary>
+    private static (string Namespace, string Name) AttributeType(MetadataReader reader, CustomAttribute attribute)
+    {
+        EntityHandle owner = attribute.Constructor.Kind switch
+        {
+            HandleKind.MemberReference => reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent,
+            HandleKind.MethodDefinition => reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).GetDeclaringType(),
+            _ => default,
+        };
+        return owner.Kind switch
+        {
+            HandleKind.TypeReference => reader.GetTypeReference((TypeReferenceHandle)owner) is var r
+                ? (reader.GetString(r.Namespace), reader.GetString(r.Name)) : default,
+            HandleKind.TypeDefinition => reader.GetTypeDefinition((TypeDefinitionHandle)owner) is var d
+                ? (reader.GetString(d.Namespace), reader.GetString(d.Name)) : default,
+            _ => ("", ""),
+        };
+    }
+
     private static bool HasAttribute(MetadataReader reader, CustomAttributeHandleCollection attributes, string name)
     {
         foreach (CustomAttributeHandle handle in attributes)
         {
-            CustomAttribute attribute = reader.GetCustomAttribute(handle);
-            EntityHandle owner = attribute.Constructor.Kind switch
-            {
-                HandleKind.MemberReference => reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent,
-                HandleKind.MethodDefinition => reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).GetDeclaringType(),
-                _ => default,
-            };
-            string ownerName = owner.Kind switch
-            {
-                HandleKind.TypeReference => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)owner).Name),
-                HandleKind.TypeDefinition => reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)owner).Name),
-                _ => "",
-            };
-            if (ownerName == name)
+            if (AttributeType(reader, reader.GetCustomAttribute(handle)).Name == name)
                 return true;
         }
         return false;
     }
 
-    private static string ParameterList(MetadataReader reader, MethodDefinition method, ImmutableArray<string> types)
+    private static CustomAttribute? FindAttribute(MetadataReader reader, CustomAttributeHandleCollection attributes, string ns, string name)
     {
-        var names = new string[types.Length];
-        var isParams = new bool[types.Length];
-        foreach (ParameterHandle handle in method.GetParameters())
+        foreach (CustomAttributeHandle handle in attributes)
         {
-            Parameter parameter = reader.GetParameter(handle);
-            if (parameter.SequenceNumber == 0 || parameter.SequenceNumber > types.Length)
-                continue;
-            names[parameter.SequenceNumber - 1] = reader.GetString(parameter.Name);
-            isParams[parameter.SequenceNumber - 1] = HasAttribute(reader, parameter.GetCustomAttributes(), "ParamArrayAttribute") ||
-                HasAttribute(reader, parameter.GetCustomAttributes(), "ParamCollectionAttribute");
-            if ((parameter.Attributes & ParameterAttributes.Out) != 0 && types[parameter.SequenceNumber - 1].StartsWith("ref ", StringComparison.Ordinal))
-                names[parameter.SequenceNumber - 1] = "\u0001" + names[parameter.SequenceNumber - 1];
+            CustomAttribute attribute = reader.GetCustomAttribute(handle);
+            if (AttributeType(reader, attribute) == (ns, name))
+                return attribute;
         }
+        return null;
+    }
+
+    /// <summary>
+    /// The attributes a caller must know about, as C# writes them before a declaration. The Obsolete the compiler adds
+    /// for older compilers (to a ref struct, or to a constructor of a type with required members) comes with
+    /// CompilerFeatureRequired and is left out.
+    /// </summary>
+    private static string AttributeList(MetadataReader reader, CustomAttributeHandleCollection attributes)
+    {
+        bool compilerFeature = FindAttribute(reader, attributes, CompilerServices, "CompilerFeatureRequiredAttribute") != null;
         var text = new StringBuilder();
-        for (int i = 0; i < types.Length; i++)
+        foreach (CustomAttributeHandle handle in attributes)
         {
-            if (i > 0)
-                text.Append(", ");
-            string type = types[i];
-            string name = names[i] ?? "value" + i;
-            if (name[0] == '\u0001')
+            CustomAttribute attribute = reader.GetCustomAttribute(handle);
+            string? shown = AttributeType(reader, attribute) switch
             {
-                name = name[1..];
-                type = "out " + type[4..];
-            }
-            if (isParams[i])
-                text.Append("params ");
-            text.Append(type).Append(' ').Append(name);
+                ("System", "ObsoleteAttribute") when !compilerFeature => "Obsolete",
+                ("System", "FlagsAttribute") => "Flags",
+                ("System.Diagnostics.CodeAnalysis", "ExperimentalAttribute") => "Experimental",
+                ("System.Diagnostics.CodeAnalysis", "RequiresUnreferencedCodeAttribute") => "RequiresUnreferencedCode",
+                ("System.Diagnostics.CodeAnalysis", "RequiresDynamicCodeAttribute") => "RequiresDynamicCode",
+                ("System.Diagnostics.CodeAnalysis", "SetsRequiredMembersAttribute") => "SetsRequiredMembers",
+                _ => null,
+            };
+            if (shown == null)
+                continue;
+            string arguments = AttributeArguments(reader, attribute);
+            text.Append('[').Append(shown).Append(arguments.Length > 0 ? "(" + arguments + ")" : "").Append("] ");
         }
         return text.ToString();
+    }
+
+    /// <summary>The positional arguments of an attribute whose constructor takes strings and booleans.</summary>
+    private static string AttributeArguments(MetadataReader reader, CustomAttribute attribute)
+    {
+        BlobHandle signature = attribute.Constructor.Kind == HandleKind.MethodDefinition
+            ? reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).Signature
+            : reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Signature;
+        BlobReader parameters = reader.GetBlobReader(signature);
+        parameters.ReadSignatureHeader();
+        int count = parameters.ReadCompressedInteger();
+        parameters.ReadSignatureTypeCode(); // void
+        BlobReader value = reader.GetBlobReader(attribute.Value);
+        value.ReadUInt16(); // the prolog
+        var arguments = new List<string>();
+        for (int i = 0; i < count; i++)
+        {
+            switch (parameters.ReadSignatureTypeCode())
+            {
+                case SignatureTypeCode.String:
+                    arguments.Add(Literal(value.ReadSerializedString(), StringType, []));
+                    break;
+                case SignatureTypeCode.Boolean:
+                    arguments.Add(value.ReadBoolean() ? "true" : "false");
+                    break;
+                default:
+                    i = count;
+                    break;
+            }
+        }
+        return string.Join(", ", arguments);
+    }
+
+    private static readonly TypeNode StringType = new() { Shape = Shape.Named, Display = "string", Id = "System.String" };
+
+    /// <summary>The parameters of a method (or an indexer, from its accessor) as C# declares them.</summary>
+    private static string ParameterList(MetadataReader reader, MethodDefinitionHandle handle, MethodSignature<TypeNode> signature, bool extension, Dictionary<string, EnumInfo> enums)
+    {
+        MethodDefinition method = reader.GetMethodDefinition(handle);
+        byte context = ContextOf(reader, handle);
+        Parameter?[] rows = ParameterRows(reader, method, signature.ParameterTypes.Length);
+        var text = new StringBuilder();
+        for (int i = 0; i < signature.ParameterTypes.Length; i++)
+        {
+            TypeNode type = signature.ParameterTypes[i];
+            Parameter? row = rows[i + 1];
+            if (i > 0)
+                text.Append(", ");
+            if (i == 0 && extension)
+                text.Append("this ");
+            if (row is { } p && (HasAttribute(reader, p.GetCustomAttributes(), "ParamArrayAttribute") || HasAttribute(reader, p.GetCustomAttributes(), "ParamCollectionAttribute")))
+                text.Append("params ");
+            if (row is { } scoped && HasAttribute(reader, scoped.GetCustomAttributes(), "ScopedRefAttribute"))
+                text.Append("scoped ");
+            if (type.Shape == Shape.ByReference)
+                text.Append(RefKind(reader, row, type));
+            text.Append(Display(type, row is { } r ? AnnotationsOf(reader, r.GetCustomAttributes(), context) : new Annotations(context)));
+            text.Append(' ').Append(row is { } n && !n.Name.IsNil ? reader.GetString(n.Name) : "value" + i);
+            if (row is { } d && (d.Attributes & ParameterAttributes.HasDefault) != 0)
+                text.Append(" = ").Append(Literal(ConstantValue(reader, d.GetDefaultValue()), type.Shape == Shape.ByReference ? type.Element! : type, enums));
+            else if (row is { } m && DecimalConstant(reader, m.GetCustomAttributes()) is { } value)
+                text.Append(" = ").Append(Number(value));
+        }
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// How a by-reference parameter is passed: out (the Out flag without In), ref readonly (RequiresLocation), in
+    /// (IsReadOnly, or the modifier InAttribute a virtual method's in parameter carries), else ref.
+    /// </summary>
+    private static string RefKind(MetadataReader reader, Parameter? row, TypeNode type)
+    {
+        if (row is { } p)
+        {
+            if ((p.Attributes & ParameterAttributes.Out) != 0 && (p.Attributes & ParameterAttributes.In) == 0)
+                return "out ";
+            if (HasAttribute(reader, p.GetCustomAttributes(), "RequiresLocationAttribute"))
+                return "ref readonly ";
+            if (HasAttribute(reader, p.GetCustomAttributes(), "IsReadOnlyAttribute"))
+                return "in ";
+        }
+        return type.ReadOnlyRef ? "in " : "ref ";
+    }
+
+    /// <summary>A method's return type as C# declares it: ref readonly or ref for a by-reference return.</summary>
+    private static string ReturnText(MetadataReader reader, MethodDefinitionHandle handle, MethodSignature<TypeNode> signature)
+    {
+        MethodDefinition method = reader.GetMethodDefinition(handle);
+        byte context = ContextOf(reader, handle);
+        Parameter? row = ParameterRows(reader, method, signature.ParameterTypes.Length)[0];
+        TypeNode type = signature.ReturnType;
+        string refKind = type.Shape != Shape.ByReference ? ""
+            : type.ReadOnlyRef || (row is { } p && HasAttribute(reader, p.GetCustomAttributes(), "IsReadOnlyAttribute")) ? "ref readonly "
+            : "ref ";
+        return refKind + Display(type, row is { } r ? AnnotationsOf(reader, r.GetCustomAttributes(), context) : new Annotations(context));
     }
 
     private static string FieldModifiers(FieldAttributes attributes) =>
         (attributes & FieldAttributes.Literal) != 0 ? "const "
         : ((attributes & FieldAttributes.Static) != 0 ? "static " : "") + ((attributes & FieldAttributes.InitOnly) != 0 ? "readonly " : "");
 
-    private static string MethodModifiers(MethodAttributes attributes, bool inInterfaceOrDelegate)
+    private static string MethodModifiers(MethodAttributes attributes, bool inInterface)
     {
-        var text = new StringBuilder();
-        if ((attributes & MethodAttributes.MemberAccessMask) is MethodAttributes.Family or MethodAttributes.FamORAssem)
-            text.Append("protected ");
-        if ((attributes & MethodAttributes.Static) != 0)
-            text.Append("static ");
-        else if (!inInterfaceOrDelegate)
+        bool isStatic = (attributes & MethodAttributes.Static) != 0;
+        bool isAbstract = (attributes & MethodAttributes.Abstract) != 0;
+        bool isVirtual = (attributes & MethodAttributes.Virtual) != 0;
+        bool isFinal = (attributes & MethodAttributes.Final) != 0;
+        bool newSlot = (attributes & MethodAttributes.NewSlot) != 0;
+        if (inInterface)
         {
-            if ((attributes & MethodAttributes.Abstract) != 0)
-                text.Append("abstract ");
-            else if ((attributes & MethodAttributes.Virtual) != 0 && (attributes & MethodAttributes.Final) == 0)
-                text.Append((attributes & MethodAttributes.NewSlot) != 0 ? "virtual " : "override ");
+            // An instance member of an interface is implicitly abstract, or virtual when it has a body.
+            if (!isStatic)
+                return "";
+            return isAbstract ? "static abstract " : isVirtual ? "static virtual " : "static ";
         }
-        return text.ToString();
+        if (isStatic)
+            return "static ";
+        if (isAbstract)
+            return newSlot ? "abstract " : "abstract override ";
+        if (!isVirtual)
+            return "";
+        if (isFinal)
+            return newSlot ? "" : "sealed override "; // final and new: an interface implementation, not virtual in C#
+        return newSlot ? "virtual " : "override ";
     }
 
     private static string[] GenericNames(MetadataReader reader, GenericParameterHandleCollection parameters)
@@ -512,10 +797,234 @@ internal static class ApiReference
 
     private static string TypeParameterList(string[] names) => names.Length == 0 ? "" : "<" + string.Join(", ", names) + ">";
 
+    /// <summary>
+    /// A type's name as C# writes it: each type of a nesting with its own type parameters (Outer&lt;T&gt;.Inner), with
+    /// their variance in a declaration.
+    /// </summary>
+    private static string DeclaredName(MetadataReader reader, TypeDefinitionHandle handle, bool variance)
+    {
+        var names = new List<string>();
+        foreach (GenericParameterHandle parameterHandle in reader.GetTypeDefinition(handle).GetGenericParameters())
+        {
+            GenericParameter parameter = reader.GetGenericParameter(parameterHandle);
+            string prefix = !variance ? "" : (parameter.Attributes & GenericParameterAttributes.VarianceMask) switch
+            {
+                GenericParameterAttributes.Covariant => "out ",
+                GenericParameterAttributes.Contravariant => "in ",
+                _ => "",
+            };
+            names.Add(prefix + reader.GetString(parameter.Name));
+        }
+        var parts = new List<string>();
+        int end = names.Count;
+        for (TypeDefinitionHandle part = handle; !part.IsNil; part = reader.GetTypeDefinition(part).GetDeclaringType())
+        {
+            (string name, int arity) = Segment(reader.GetString(reader.GetTypeDefinition(part).Name));
+            parts.Insert(0, arity == 0 ? name : name + "<" + string.Join(", ", names[(end - arity)..end]) + ">");
+            end -= arity;
+        }
+        return string.Join(".", parts);
+    }
+
+    /// <summary>A metadata type name without its arity, and the arity (List`1 is List and 1).</summary>
+    private static (string Name, int Arity) Segment(string name)
+    {
+        int tick = name.IndexOf('`');
+        return tick < 0 ? (name, 0) : (name[..tick], int.Parse(name[(tick + 1)..], CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// The where clauses of generic parameters, in the order C# requires: class, class?, struct, unmanaged or notnull;
+    /// the constraint types; new(); allows ref struct. A parameter's own nullable flag (else the context's) is 2 for
+    /// class? and 1 for class or notnull.
+    /// </summary>
+    private static string Constraints(MetadataReader reader, GenericParameterHandleCollection parameters, TypeDecoder decoder, GenericContext context, byte nullableContext, int skip = 0)
+    {
+        var text = new StringBuilder();
+        foreach (GenericParameterHandle handle in parameters)
+        {
+            GenericParameter parameter = reader.GetGenericParameter(handle);
+            if (parameter.Index < skip)
+                continue;
+            GenericParameterAttributes a = parameter.Attributes;
+            byte flag = NullableValue(reader, parameter.GetCustomAttributes()) ?? nullableContext;
+            bool valueType = (a & GenericParameterAttributes.NotNullableValueTypeConstraint) != 0;
+            var parts = new List<string>();
+            if ((a & GenericParameterAttributes.ReferenceTypeConstraint) != 0)
+                parts.Add(flag == 2 ? "class?" : "class");
+            else if (valueType)
+                parts.Add(HasAttribute(reader, parameter.GetCustomAttributes(), "IsUnmanagedAttribute") ? "unmanaged" : "struct");
+            else if (flag == 1)
+                parts.Add("notnull");
+            foreach (GenericParameterConstraintHandle constraintHandle in parameter.GetConstraints())
+            {
+                GenericParameterConstraint constraint = reader.GetGenericParameterConstraint(constraintHandle);
+                TypeNode type = decoder.TypeOf(constraint.Type, context);
+                if (valueType && type.Id == "System.ValueType")
+                    continue; // the struct constraint's own
+                parts.Add(Display(type, AnnotationsOf(reader, constraint.GetCustomAttributes(), nullableContext)));
+            }
+            if ((a & GenericParameterAttributes.DefaultConstructorConstraint) != 0 && !valueType)
+                parts.Add("new()");
+            if (((int)a & 0x20) != 0) // AllowByRefLike
+                parts.Add("allows ref struct");
+            if (parts.Count > 0)
+                text.Append(" where ").Append(reader.GetString(parameter.Name)).Append(" : ").Append(string.Join(", ", parts));
+        }
+        return text.ToString();
+    }
+
     private static string StripArity(string name)
     {
         int tick = name.IndexOf('`');
         return tick < 0 ? name : name[..tick];
+    }
+
+    // ---- Constants ----
+
+    private static object? ConstantValue(MetadataReader reader, ConstantHandle handle)
+    {
+        if (handle.IsNil)
+            return null;
+        Constant constant = reader.GetConstant(handle);
+        BlobReader blob = reader.GetBlobReader(constant.Value);
+        return constant.TypeCode switch
+        {
+            ConstantTypeCode.Boolean => blob.ReadBoolean(),
+            ConstantTypeCode.Char => blob.ReadChar(),
+            ConstantTypeCode.SByte => blob.ReadSByte(),
+            ConstantTypeCode.Byte => blob.ReadByte(),
+            ConstantTypeCode.Int16 => blob.ReadInt16(),
+            ConstantTypeCode.UInt16 => blob.ReadUInt16(),
+            ConstantTypeCode.Int32 => blob.ReadInt32(),
+            ConstantTypeCode.UInt32 => blob.ReadUInt32(),
+            ConstantTypeCode.Int64 => blob.ReadInt64(),
+            ConstantTypeCode.UInt64 => blob.ReadUInt64(),
+            ConstantTypeCode.Single => blob.ReadSingle(),
+            ConstantTypeCode.Double => blob.ReadDouble(),
+            ConstantTypeCode.String => blob.ReadUTF16(blob.Length),
+            _ => null,
+        };
+    }
+
+    /// <summary>The value of a <c>DecimalConstantAttribute</c>: a decimal constant or default value.</summary>
+    private static decimal? DecimalConstant(MetadataReader reader, CustomAttributeHandleCollection attributes)
+    {
+        if (FindAttribute(reader, attributes, CompilerServices, "DecimalConstantAttribute") is not { } attribute)
+            return null;
+        BlobReader value = reader.GetBlobReader(attribute.Value);
+        value.ReadUInt16();
+        byte scale = value.ReadByte();
+        byte sign = value.ReadByte();
+        // The constructor takes the three 32-bit parts as uint or int; the bits are the same.
+        int high = value.ReadInt32(), middle = value.ReadInt32(), low = value.ReadInt32();
+        return new decimal(low, middle, high, sign != 0, scale);
+    }
+
+    /// <summary>An integer constant's bits, sign-extended, to compare with an enum's members.</summary>
+    private static ulong Bits(object value) => value switch
+    {
+        sbyte v => (ulong)v,
+        short v => (ulong)v,
+        int v => (ulong)v,
+        long v => (ulong)v,
+        byte v => v,
+        ushort v => v,
+        uint v => v,
+        ulong v => v,
+        char v => v,
+        bool v => v ? 1UL : 0UL,
+        _ => 0,
+    };
+
+    /// <summary>A constant of a type as C# writes it: null or default, an enum's members, a literal.</summary>
+    private static string Literal(object? value, TypeNode type, Dictionary<string, EnumInfo> enums)
+    {
+        if (type.Shape == Shape.Generic && type.Element!.Id == "System.Nullable`1")
+        {
+            if (value == null)
+                return "null";
+            type = type.Arguments[0];
+        }
+        if (value == null)
+        {
+            bool valueType = type.Shape switch
+            {
+                Shape.Named => type.IsValueType,
+                Shape.Generic => type.Element!.IsValueType,
+                Shape.TypeParameter => true,
+                _ => false,
+            };
+            return valueType ? "default" : "null";
+        }
+        if (type.Shape == Shape.Named && enums.TryGetValue(type.Id, out EnumInfo? info))
+        {
+            ulong bits = Bits(value);
+            foreach ((string name, ulong member) in info.Members)
+            {
+                if (member == bits)
+                    return type.Display + "." + name;
+            }
+            if (info.Flags && bits != 0)
+            {
+                var parts = new List<string>();
+                ulong rest = bits;
+                foreach ((string name, ulong member) in info.Members.OrderByDescending(m => m.Value))
+                {
+                    if (member != 0 && (rest & member) == member)
+                    {
+                        parts.Insert(0, type.Display + "." + name);
+                        rest &= ~member;
+                    }
+                }
+                if (rest == 0)
+                    return string.Join(" | ", parts);
+            }
+            return "(" + type.Display + ")" + Number(value);
+        }
+        return Number(value);
+    }
+
+    private static string Number(object? value) => value switch
+    {
+        null => "null",
+        bool b => b ? "true" : "false",
+        char c => "'" + Escape(c.ToString(), '\'') + "'",
+        string s => "\"" + Escape(s, '"') + "\"",
+        float f => float.IsNaN(f) ? "float.NaN"
+            : float.IsPositiveInfinity(f) ? "float.PositiveInfinity"
+            : float.IsNegativeInfinity(f) ? "float.NegativeInfinity"
+            : f.ToString("R", CultureInfo.InvariantCulture) + "f",
+        double d => double.IsNaN(d) ? "double.NaN"
+            : double.IsPositiveInfinity(d) ? "double.PositiveInfinity"
+            : double.IsNegativeInfinity(d) ? "double.NegativeInfinity"
+            : d.ToString("R", CultureInfo.InvariantCulture),
+        decimal m => m.ToString(CultureInfo.InvariantCulture) + "m",
+        IFormattable n => n.ToString(null, CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? "",
+    };
+
+    private static string Escape(string text, char quote)
+    {
+        var result = new StringBuilder(text.Length);
+        foreach (char c in text)
+        {
+            if (c == quote || c == '\\')
+                result.Append('\\').Append(c);
+            else if (c == '\n')
+                result.Append("\\n");
+            else if (c == '\r')
+                result.Append("\\r");
+            else if (c == '\t')
+                result.Append("\\t");
+            else if (c == '\0')
+                result.Append("\\0");
+            else if (char.IsControl(c) || char.IsSurrogate(c))
+                result.Append("\\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
+            else
+                result.Append(c);
+        }
+        return result.ToString();
     }
 
     // ---- XML documentation ----
@@ -674,33 +1183,97 @@ internal static class ApiReference
         public ImmutableArray<TypeNode> Arguments;
         /// <summary>The type carries the modifier IsExternalInit (an init accessor's return type).</summary>
         public bool Init;
+        /// <summary>A reference that carries the modifier InAttribute: in, or ref readonly for a return.</summary>
+        public bool ReadOnlyRef;
+        /// <summary>A reference that carries the modifier OutAttribute (an out parameter of a function pointer).</summary>
+        public bool OutRef;
+        /// <summary>The custom modifiers on the type, each of which takes a dynamic flag.</summary>
+        public int Modifiers;
+        /// <summary>For a nested type: the names and arities from the outermost type in, to share out type arguments.</summary>
+        public List<(string Name, int Arity)>? Path;
+        /// <summary>The calling conventions named by modifiers (CallConvCdecl is Cdecl).</summary>
+        public List<string>? CallingConventions;
+        /// <summary>For a function pointer: its calling convention as C# writes it (empty for managed).</summary>
+        public string Convention = "";
     }
 
     /// <summary>
-    /// The nullability flags of one type reference: the compiler's <c>NullableAttribute</c> (a byte for every position,
-    /// or one byte per position in the order the C# compiler writes them, which <c>Display</c> follows), else the nearest
-    /// <c>NullableContextAttribute</c>. 0 is oblivious, 1 not annotated, 2 annotated (written <c>?</c>).
+    /// What the compiler records about one type reference beside its signature, consumed as it is written: the
+    /// nullability flags (<c>NullableAttribute</c>, a byte for every position or one for all, else the nearest
+    /// <c>NullableContextAttribute</c>; 0 is oblivious, 1 not annotated, 2 annotated, written <c>?</c>), the tuple
+    /// element names (<c>TupleElementNamesAttribute</c>, in pre-order) and which positions are <c>dynamic</c>
+    /// (<c>DynamicAttribute</c>, a flag for every type and custom modifier in pre-order).
     /// </summary>
-    private sealed class Nullability(byte[]? flags, byte single)
+    private sealed class Annotations(byte context)
     {
-        private int _position;
+        private int _position, _name, _dynamicPosition;
 
-        public byte Next() => flags == null ? single : _position < flags.Length ? flags[_position++] : (byte)0;
+        public byte[]? Flags;
+        public byte Single = context;
+        public string?[]? Names;
+        public bool[]? Dynamic;
+
+        public byte NextNullability() => Flags == null ? Single : _position < Flags.Length ? Flags[_position++] : (byte)0;
+
+        public string? NextName() => Names != null && _name < Names.Length ? Names[_name++] : null;
+
+        public bool NextDynamic() => Dynamic != null && _dynamicPosition < Dynamic.Length && Dynamic[_dynamicPosition++];
     }
 
     private const string CompilerServices = "System.Runtime.CompilerServices";
 
-    /// <summary>The nullability of a type reference whose metadata row has <paramref name="attributes"/>.</summary>
-    private static Nullability NullabilityOf(MetadataReader reader, CustomAttributeHandleCollection attributes, byte context)
+    /// <summary>The annotations of a type reference whose metadata row has <paramref name="attributes"/>.</summary>
+    private static Annotations AnnotationsOf(MetadataReader reader, CustomAttributeHandleCollection attributes, byte context)
+    {
+        var annotations = new Annotations(context);
+        if (FindAttribute(reader, attributes, CompilerServices, "NullableAttribute") is { } nullable)
+        {
+            BlobReader value = reader.GetBlobReader(nullable.Value);
+            value.ReadUInt16(); // the prolog
+            if (!TakesArray(reader, nullable.Constructor))
+                annotations.Single = value.ReadByte();
+            else
+            {
+                int count = value.ReadInt32();
+                annotations.Flags = count < 0 ? [] : value.ReadBytes(count);
+            }
+        }
+        if (FindAttribute(reader, attributes, CompilerServices, "TupleElementNamesAttribute") is { } names)
+        {
+            BlobReader value = reader.GetBlobReader(names.Value);
+            value.ReadUInt16();
+            int count = value.ReadInt32();
+            annotations.Names = new string?[Math.Max(count, 0)];
+            for (int i = 0; i < count; i++)
+                annotations.Names[i] = value.ReadSerializedString();
+        }
+        if (FindAttribute(reader, attributes, CompilerServices, "DynamicAttribute") is { } dynamic)
+        {
+            BlobReader value = reader.GetBlobReader(dynamic.Value);
+            value.ReadUInt16();
+            if (!TakesArray(reader, dynamic.Constructor))
+                annotations.Dynamic = [true]; // DynamicAttribute(): the type itself
+            else
+            {
+                int count = value.ReadInt32();
+                annotations.Dynamic = new bool[Math.Max(count, 0)];
+                for (int i = 0; i < count; i++)
+                    annotations.Dynamic[i] = value.ReadBoolean();
+            }
+        }
+        return annotations;
+    }
+
+    /// <summary>The single byte of a <c>NullableAttribute</c> (a generic parameter's), if there is one.</summary>
+    private static byte? NullableValue(MetadataReader reader, CustomAttributeHandleCollection attributes)
     {
         if (FindAttribute(reader, attributes, CompilerServices, "NullableAttribute") is not { } attribute)
-            return new Nullability(null, context);
+            return null;
         BlobReader value = reader.GetBlobReader(attribute.Value);
-        value.ReadUInt16(); // the prolog
+        value.ReadUInt16();
         if (!TakesArray(reader, attribute.Constructor))
-            return new Nullability(null, value.ReadByte());
-        int count = value.ReadInt32();
-        return new Nullability(count < 0 ? [] : value.ReadBytes(count), 0);
+            return value.ReadByte();
+        return value.ReadInt32() > 0 ? value.ReadByte() : null;
     }
 
     /// <summary>Whether an attribute's constructor takes an array (<c>NullableAttribute(byte[])</c>) rather than a byte.</summary>
@@ -711,7 +1284,8 @@ internal static class ApiReference
             : reader.GetMemberReference((MemberReferenceHandle)constructor).Signature;
         BlobReader blob = reader.GetBlobReader(signature);
         blob.ReadSignatureHeader();
-        blob.ReadCompressedInteger(); // the parameter count
+        if (blob.ReadCompressedInteger() == 0) // the parameter count
+            return false;
         blob.ReadSignatureTypeCode(); // void
         return blob.ReadSignatureTypeCode() == SignatureTypeCode.SZArray;
     }
@@ -745,31 +1319,6 @@ internal static class ApiReference
         return value.ReadByte();
     }
 
-    private static CustomAttribute? FindAttribute(MetadataReader reader, CustomAttributeHandleCollection attributes, string ns, string name)
-    {
-        foreach (CustomAttributeHandle handle in attributes)
-        {
-            CustomAttribute attribute = reader.GetCustomAttribute(handle);
-            EntityHandle owner = attribute.Constructor.Kind switch
-            {
-                HandleKind.MemberReference => reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent,
-                HandleKind.MethodDefinition => reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).GetDeclaringType(),
-                _ => default,
-            };
-            bool match = owner.Kind switch
-            {
-                HandleKind.TypeReference => reader.GetTypeReference((TypeReferenceHandle)owner) is var r &&
-                    reader.StringComparer.Equals(r.Name, name) && reader.StringComparer.Equals(r.Namespace, ns),
-                HandleKind.TypeDefinition => reader.GetTypeDefinition((TypeDefinitionHandle)owner) is var d &&
-                    reader.StringComparer.Equals(d.Name, name) && reader.StringComparer.Equals(d.Namespace, ns),
-                _ => false,
-            };
-            if (match)
-                return attribute;
-        }
-        return null;
-    }
-
     /// <summary>The parameter rows of a method by position: 0 is the return value.</summary>
     private static Parameter?[] ParameterRows(MetadataReader reader, MethodDefinition method, int count)
     {
@@ -783,66 +1332,115 @@ internal static class ApiReference
         return rows;
     }
 
-    /// <summary>A method's return type and parameter types as C# shows them, with their nullability.</summary>
-    private static (string Return, ImmutableArray<string> Parameters) Display(MetadataReader reader, MethodDefinitionHandle handle, MethodSignature<TypeNode> signature)
+    /// <summary>
+    /// Writes a type as C#, taking its annotations in the compiler's order. A reference is written as its element:
+    /// the ref kind belongs to the parameter or return that has it.
+    /// </summary>
+    private static string Display(TypeNode type, Annotations annotations)
     {
-        MethodDefinition method = reader.GetMethodDefinition(handle);
-        byte context = ContextOf(reader, handle);
-        Parameter?[] rows = ParameterRows(reader, method, signature.ParameterTypes.Length);
-        Nullability Of(int position) => rows[position] is { } row ? NullabilityOf(reader, row.GetCustomAttributes(), context) : new Nullability(null, context);
-        var parameters = ImmutableArray.CreateBuilder<string>(signature.ParameterTypes.Length);
-        for (int i = 0; i < signature.ParameterTypes.Length; i++)
-            parameters.Add(Display(signature.ParameterTypes[i], Of(i + 1)));
-        return (Display(signature.ReturnType, Of(0)), parameters.MoveToImmutable());
-    }
-
-    /// <summary>Writes a type as C#, taking its nullability flags in the compiler's order.</summary>
-    private static string Display(TypeNode type, Nullability nullability)
-    {
+        for (int i = 0; i < type.Modifiers; i++)
+            annotations.NextDynamic();
+        bool dynamic = annotations.NextDynamic();
         switch (type.Shape)
         {
             case Shape.Named:
-                // A value type takes no flag; a reference type takes one.
-                return type.IsValueType ? type.Display : Annotate(type.Display, nullability.Next());
+                // A value type takes no nullability flag; a reference type takes one.
+                if (type.IsValueType)
+                    return type.Display;
+                return Annotate(dynamic && type.Id == "System.Object" ? "dynamic" : type.Display, annotations.NextNullability());
             case Shape.TypeParameter:
-                return Annotate(type.Display, nullability.Next());
+                return Annotate(type.Display, annotations.NextNullability());
             case Shape.Array:
             {
-                byte flag = nullability.Next();
-                string element = Display(type.Element!, nullability);
+                byte flag = annotations.NextNullability();
+                string element = Display(type.Element!, annotations);
                 return Annotate(element + "[" + new string(',', Math.Max(type.Rank - 1, 0)) + "]", flag);
             }
             case Shape.ByReference:
-                return "ref " + Display(type.Element!, nullability);
+                return Display(type.Element!, annotations);
             case Shape.Pointer:
-                nullability.Next(); // a pointer takes a flag (0), then come its element's
-                return Display(type.Element!, nullability) + "*";
+                annotations.NextNullability(); // a pointer takes a flag (0), then come its element's
+                return Display(type.Element!, annotations) + "*";
             case Shape.FunctionPointer:
             {
                 // A function pointer takes a flag (0), then come the return type's flags and the parameters'.
-                nullability.Next();
+                annotations.NextNullability();
                 var parts = new string[type.Arguments.Length];
                 for (int i = 0; i < parts.Length; i++)
-                    parts[i] = Display(type.Arguments[i], nullability);
-                return "delegate*<" + string.Join(", ", parts.Skip(1).Append(parts[0])) + ">";
+                {
+                    TypeNode part = type.Arguments[i];
+                    string refKind = part.Shape != Shape.ByReference ? ""
+                        : part.ReadOnlyRef ? (i == 0 ? "ref readonly " : "in ")
+                        : part.OutRef ? "out "
+                        : "ref ";
+                    parts[i] = refKind + Display(part, annotations);
+                }
+                return "delegate*" + (type.Convention.Length > 0 ? " " + type.Convention : "") + "<" + string.Join(", ", parts.Skip(1).Append(parts[0])) + ">";
             }
             default:
             {
                 TypeNode generic = type.Element!;
                 // Nullable<T> takes no flag of its own: it is written T?.
                 if (generic.Id == "System.Nullable`1")
-                    return Display(type.Arguments[0], nullability) + "?";
+                    return Display(type.Arguments[0], annotations) + "?";
                 // Any other instantiation takes a flag, 0 for a value type, then its arguments'.
-                byte flag = nullability.Next();
+                byte flag = annotations.NextNullability();
+                if (IsTuple(type))
+                    return Tuple(type, annotations);
                 var arguments = new string[type.Arguments.Length];
                 for (int i = 0; i < arguments.Length; i++)
-                    arguments[i] = Display(type.Arguments[i], nullability);
-                if (generic.Id.StartsWith("System.ValueTuple`", StringComparison.Ordinal))
-                    return "(" + string.Join(", ", arguments) + ")";
+                    arguments[i] = Display(type.Arguments[i], annotations);
                 string text = generic.Display + "<" + string.Join(", ", arguments) + ">";
+                if (generic.Path != null)
+                {
+                    // A type nested in a generic type takes the outer type's arguments first: List<T>.Enumerator.
+                    var parts = new List<string>();
+                    int next = 0;
+                    foreach ((string name, int arity) in generic.Path)
+                    {
+                        parts.Add(arity == 0 ? name : name + "<" + string.Join(", ", arguments[next..(next + arity)]) + ">");
+                        next += arity;
+                    }
+                    text = string.Join(".", parts);
+                }
                 return generic.IsValueType ? text : Annotate(text, flag);
             }
         }
+    }
+
+    private static bool IsTuple(TypeNode type) =>
+        type.Shape == Shape.Generic && type.Element!.Id.StartsWith("System.ValueTuple`", StringComparison.Ordinal) && type.Arguments.Length >= 2;
+
+    /// <summary>
+    /// Writes a tuple: its element names come first in the pre-order list, then those of tuples inside it. A tuple
+    /// of more than seven elements nests the rest in its eighth argument, which C# writes as part of the same tuple.
+    /// </summary>
+    private static string Tuple(TypeNode type, Annotations annotations)
+    {
+        int count = 0;
+        for (TypeNode? part = type; part != null; part = part.Arguments.Length == 8 && IsTuple(part.Arguments[7]) ? part.Arguments[7] : null)
+            count += Math.Min(part.Arguments.Length, 7);
+        var names = new string?[count];
+        for (int i = 0; i < count; i++)
+            names[i] = annotations.NextName();
+        var elements = new List<string>();
+        TypeNode current = type;
+        while (true)
+        {
+            int own = current.Arguments.Length == 8 && IsTuple(current.Arguments[7]) ? 7 : current.Arguments.Length;
+            for (int i = 0; i < own; i++)
+            {
+                string element = Display(current.Arguments[i], annotations);
+                string? name = names[elements.Count];
+                elements.Add(name == null ? element : element + " " + name);
+            }
+            if (own == current.Arguments.Length)
+                break;
+            current = current.Arguments[7];
+            annotations.NextDynamic(); // the nested tuple's own flags
+            annotations.NextNullability();
+        }
+        return "(" + string.Join(", ", elements) + ")";
     }
 
     private static string Annotate(string type, byte flag) => flag == 2 ? type + "?" : type;
@@ -881,7 +1479,7 @@ internal static class ApiReference
         }
 
         private static TypeNode Named(string display, string id, bool isValueType) =>
-            new() { Shape = Shape.Named, Display = display, Id = id, IsValueType = isValueType };
+            new() { Shape = Shape.Named, Display = id == "System.Decimal" ? "decimal" : display, Id = id, IsValueType = isValueType };
 
         public TypeNode GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode switch
         {
@@ -906,13 +1504,29 @@ internal static class ApiReference
         };
 
         // A raw type kind of 0x11 is a value type; 0 (a base type or an interface) and 0x12 are classes.
-        public TypeNode GetTypeFromDefinition(MetadataReader r, TypeDefinitionHandle handle, byte rawTypeKind) =>
-            Named(TypeName(handle, includeNamespace: false, withArity: false), TypeName(handle, includeNamespace: true, withArity: true), rawTypeKind == 0x11);
+        public TypeNode GetTypeFromDefinition(MetadataReader r, TypeDefinitionHandle handle, byte rawTypeKind)
+        {
+            TypeNode node = Named(TypeName(handle, includeNamespace: false, withArity: false), TypeName(handle, includeNamespace: true, withArity: true), rawTypeKind == 0x11);
+            if (r.GetTypeDefinition(handle).IsNested)
+            {
+                node.Path = [];
+                for (TypeDefinitionHandle part = handle; !part.IsNil; part = r.GetTypeDefinition(part).GetDeclaringType())
+                    node.Path.Insert(0, Segment(r.GetString(r.GetTypeDefinition(part).Name)));
+            }
+            return node;
+        }
 
         public TypeNode GetTypeFromReference(MetadataReader r, TypeReferenceHandle handle, byte rawTypeKind)
         {
             (string display, string id) = ReferenceName(r, handle);
-            return Named(display, id, rawTypeKind == 0x11);
+            TypeNode node = Named(display, id, rawTypeKind == 0x11);
+            if (r.GetTypeReference(handle).ResolutionScope.Kind == HandleKind.TypeReference)
+            {
+                node.Path = [];
+                for (EntityHandle part = handle; part.Kind == HandleKind.TypeReference; part = r.GetTypeReference((TypeReferenceHandle)part).ResolutionScope)
+                    node.Path.Insert(0, Segment(r.GetString(r.GetTypeReference((TypeReferenceHandle)part).Name)));
+            }
+            return node;
         }
 
         private static (string Display, string Id) ReferenceName(MetadataReader r, TypeReferenceHandle handle)
@@ -958,13 +1572,40 @@ internal static class ApiReference
             Id = "``" + index,
         };
 
-        public TypeNode GetFunctionPointerType(MethodSignature<TypeNode> signature) =>
-            new() { Shape = Shape.FunctionPointer, Arguments = [signature.ReturnType, .. signature.ParameterTypes] };
+        public TypeNode GetFunctionPointerType(MethodSignature<TypeNode> signature)
+        {
+            List<string>? named = signature.ReturnType.CallingConventions;
+            string convention = signature.Header.CallingConvention switch
+            {
+                SignatureCallingConvention.CDecl => "unmanaged[Cdecl]",
+                SignatureCallingConvention.StdCall => "unmanaged[Stdcall]",
+                SignatureCallingConvention.ThisCall => "unmanaged[Thiscall]",
+                SignatureCallingConvention.FastCall => "unmanaged[Fastcall]",
+                SignatureCallingConvention.Unmanaged => named is { Count: > 0 } ? "unmanaged[" + string.Join(", ", named) + "]" : "unmanaged",
+                _ => "",
+            };
+            return new() { Shape = Shape.FunctionPointer, Arguments = [signature.ReturnType, .. signature.ParameterTypes], Convention = convention };
+        }
 
         public TypeNode GetModifiedType(TypeNode modifier, TypeNode unmodifiedType, bool isRequired)
         {
-            if (modifier.Id == CompilerServices + ".IsExternalInit")
-                unmodifiedType.Init = true;
+            unmodifiedType.Modifiers++;
+            switch (modifier.Id)
+            {
+                case CompilerServices + ".IsExternalInit":
+                    unmodifiedType.Init = true;
+                    break;
+                case "System.Runtime.InteropServices.InAttribute":
+                    unmodifiedType.ReadOnlyRef = true;
+                    break;
+                case "System.Runtime.InteropServices.OutAttribute":
+                    unmodifiedType.OutRef = true;
+                    break;
+                default:
+                    if (modifier.Id.StartsWith(CompilerServices + ".CallConv", StringComparison.Ordinal))
+                        (unmodifiedType.CallingConventions ??= []).Insert(0, modifier.Id[(CompilerServices.Length + ".CallConv".Length)..]);
+                    break;
+            }
             return unmodifiedType;
         }
 
