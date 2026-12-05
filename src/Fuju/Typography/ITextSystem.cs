@@ -165,8 +165,8 @@ public readonly struct GlyphBitmap
     /// <summary>The offset from the baseline to the top edge of the mask, in device pixels; negative is above.</summary>
     public int Top { get; }
 
-    /// <summary>Tightly packed rows of coverage, top to bottom; <c>Width * Height</c> bytes.</summary>
-    public byte[] Coverage { get; }
+    /// <summary>Tightly packed rows of coverage, top to bottom; <c>Width * Height</c> bytes, none in the default value.</summary>
+    public byte[] Coverage { get => field ?? []; }
 }
 
 /// <summary>

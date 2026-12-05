@@ -239,7 +239,7 @@ public readonly struct DragImage
     }
 
     /// <summary>The pixels: rows top to bottom, RGBA with premultiplied alpha. Empty when there is no image.</summary>
-    public byte[] Pixels { get; }
+    public byte[] Pixels { get => field ?? []; }
 
     /// <summary>The size in device pixels.</summary>
     public PixelSize Size { get; }
@@ -251,7 +251,7 @@ public readonly struct DragImage
     public Point Hotspot { get; }
 
     /// <summary>Whether there is a picture.</summary>
-    public bool IsEmpty => Pixels is null || Pixels.Length == 0 || Size.Width <= 0 || Size.Height <= 0;
+    public bool IsEmpty => Pixels.Length == 0 || Size.Width <= 0 || Size.Height <= 0;
 }
 
 /// <summary>

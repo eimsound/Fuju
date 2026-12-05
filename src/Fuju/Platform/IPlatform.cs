@@ -15,8 +15,8 @@ public readonly struct WindowOptions : IEquatable<WindowOptions>
         this.Size = Size;
     }
 
-    /// <summary>The window title.</summary>
-    public string Title { get; init; }
+    /// <summary>The window title; empty in the default value.</summary>
+    public string Title { get => field ?? ""; init; }
 
     /// <summary>The initial content size, in logical pixels.</summary>
     public Size Size { get; init; }
