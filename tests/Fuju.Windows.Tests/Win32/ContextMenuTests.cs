@@ -166,4 +166,18 @@ public sealed unsafe class ContextMenuTests
         Assert.HasCount(3, chosen);
     }
 
+    [TestMethod]
+    public void AHeaderIsADisabledItemWithoutACommandThatStaysDisabled()
+    {
+        using var menu = new Win32ContextMenu([MenuFlyoutHeader("Fish & chips"), MenuFlyoutItem("Order", () => { })], rightToLeft: false, _ => { });
+        nint handle = menu.Handle;
+        MENUITEMINFOW header = Item(handle, 0, out string text);
+        Assert.AreEqual("Fish && chips", text);
+        Assert.AreEqual(0u, header.Type & User32.MFT_SEPARATOR);
+        Assert.AreEqual(0u, header.Id, "no command, so the menu never returns it");
+        Assert.AreEqual(User32.MFS_DISABLED, header.State);
+        menu.OnInitMenuPopup(handle);
+        Assert.AreEqual(User32.MFS_DISABLED, State(handle, 0), "still disabled once the menu's state is read");
+        Assert.AreEqual(1u, Item(handle, 1, out _).Id, "the item after it has the first command");
+    }
 }

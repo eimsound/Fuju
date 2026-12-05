@@ -19,15 +19,15 @@ internal abstract class Win32MenuMessages
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each entry is one item, in order: a separator item for a separator, an item with a submenu for a submenu, and a
-/// string item otherwise. The text is the entry's text and, after a tab, its accelerator's text, which Windows shows
+/// Each entry is one item, in order: a separator item for a separator, an item with a submenu for a submenu, a disabled
+/// string item without a command for a header (Win32 menus have no header), and a string item otherwise. The text is the entry's text and, after a tab, its accelerator's text, which Windows shows
 /// aligned at the end of the item; an <c>&amp;</c> is doubled so that the system shows it as it is instead of taking it
 /// for a mnemonic. A check item has the system's check mark and a radio item its radio mark
 /// (<c>MFT_RADIOCHECK</c>). In a right-to-left menu every item has <c>MFT_RIGHTORDER</c>, so that submenus cascade to
 /// the left.
 /// </para>
 /// <para>
-/// The menu is built without state. Whether each item is enabled, checked or selected is set when its menu is about
+/// The menu is built without state, but for a header's, which stays disabled. Whether each other item is enabled, checked or selected is set when its menu is about
 /// to show (<see cref="OnInitMenuPopup"/>, from the <c>WM_INITMENUPOPUP</c> Windows sends the owning window before it shows
 /// the menu and each submenu), outside any tracking computation. Every item that can be chosen has its own command
 /// identifier, the index of its entry plus one, which <see cref="Choose"/> turns back into the entry.
@@ -68,8 +68,8 @@ internal sealed unsafe class Win32ContextMenu : Win32MenuMessages, IDisposable
             for (int i = 0; i < entries.Length; i++)
             {
                 MenuEntry entry = entries[i];
-                if (entry is MenuFlyoutSeparatorEntry)
-                    continue;
+                if (entry is MenuFlyoutSeparatorEntry or MenuFlyoutHeaderEntry)
+                    continue; // A header stays disabled as it was built.
                 uint state = entry.IsEnabled is { } enabled && !enabled() ? User32.MFS_DISABLED : 0;
                 if (entry is ToggleMenuFlyoutItemEntry toggle ? toggle.IsChecked() : entry is RadioMenuFlyoutItemEntry radio && radio.IsSelected())
                     state |= User32.MFS_CHECKED;
@@ -123,7 +123,14 @@ internal sealed unsafe class Win32ContextMenu : Win32MenuMessages, IDisposable
 
             info.Mask |= User32.MIIM_STRING;
             info.Type = User32.MFT_STRING | _order | (entry is RadioMenuFlyoutItemEntry ? User32.MFT_RADIOCHECK : 0);
-            if (entry is MenuFlyoutSubItemEntry sub)
+            if (entry is MenuFlyoutHeaderEntry)
+            {
+                // Win32 menus have no header: a disabled item with no command, which the menu draws greyed and
+                // TrackPopupMenuEx never returns, as menus written for Windows show a title among items.
+                info.Mask |= User32.MIIM_STATE;
+                info.State = User32.MFS_DISABLED;
+            }
+            else if (entry is MenuFlyoutSubItemEntry sub)
             {
                 info.Mask |= User32.MIIM_SUBMENU;
                 info.SubMenu = Build(sub.Items);
