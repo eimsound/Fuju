@@ -1,6 +1,6 @@
 # Diagnostics
 
-Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diagnostics, and `Fuju.Sdk`'s build targets the `FUJU1xxx` ones. The ids are stable: an id is never reused for a different check. Every analyzer diagnostic is defined in `src/Fuju.Generators/Shared/Descriptors.cs`, listed in `src/Fuju.Generators/AnalyzerReleases.Unshipped.md`, and links to its section here (`docs/diagnostics.md#fujunnnn`). Each project that references Fuju gets them automatically: in this repository through the root `Directory.Build.targets` (every project under `src/`, `samples/` and `tests/`), from the package through `analyzers/dotnet/cs`. Warnings are errors in this repository. To silence one occurrence on purpose, use `#pragma warning disable FUJUnnnn` with a comment that says why. The tests are in `tests/Fuju.Generators.Tests`; each section names the ones that pin it.
+Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diagnostics, and `Fuju.Sdk`'s build targets the `FUJU1xxx` ones. The ids are stable: an id is never reused for a different check. Every analyzer diagnostic is defined in `src/Fuju.Generators/Shared/Descriptors.cs`, listed in `src/Fuju.Generators/AnalyzerReleases.Unshipped.md`, and links to its section here (`docs/diagnostics.md#fujunnnn`). Each project that references Fuju gets them automatically: in this repository through the root `Directory.Build.targets` (every project under `src/`, `samples/` and `tests/`), from the package through `analyzers/dotnet/cs`. Warnings are errors in this repository. To silence one occurrence on purpose, use `#pragma warning disable FUJUnnnn` with a comment that says why. The analyzers' tests are in `tests/Fuju.Generators.Tests` and those of the `FUJU1xxx` diagnostics in `tests/Fuju.Packaging.Tests`; each section names the ones that pin it.
 
 | Id | Severity | Title |
 |---|---|---|
@@ -47,8 +47,8 @@ The groups:
 
 - **`FUJU00xx`** (category `Fuju.Usage`) are misuses of the generators' attributes: the generator emits nothing for the declaration and the analyzer says why. Reported in every project.
 - **`FUJU01xx`** (`Fuju.Correctness`) are tracking mistakes that compile but silently stop the interface from updating. Reported in every project, applications included.
-- **`FUJU1xxx`** are reported by `Fuju.Sdk`'s MSBuild targets (`src/Fuju.Sdk/Sdk/Sdk.targets`), not by an analyzer. `<NoWarn>` silences one, as for any MSBuild warning.
 - **`FUJU02xx`** (`Fuju.NativeAot`) are constructs that make a Native AOT binary larger; **`FUJU03xx`** (`Fuju.Api`) concern the framework's public API names; **`FUJU04xx`** (`Fuju.Design`) concern where a control's design values come from. All three are checked only in the framework's own assemblies: projects whose build property `FujuFrameworkAssembly` is `true`, which the root `Directory.Build.targets` sets for every project under `src/` unless the project sets it itself. An application never sees them. FUJU0400 is narrower still: only in source files whose path contains a `Controls`, `Layout` or `Input` folder (`ApplicationsAreNotChecked`, `ApplicationTypesAreNotCheckedForClashes`, `DesignValuesOutsideControlsAndOutsideTheFrameworkAreNotChecked`).
+- **`FUJU1xxx`** are reported by `Fuju.Sdk`'s MSBuild targets (`src/Fuju.Sdk/Sdk/Sdk.targets`), not by an analyzer. `<NoWarn>` silences one, as for any MSBuild warning.
 
 Generated code is not analysed by any of the analyzers (each calls `ConfigureGeneratedCodeAnalysis(None)`): in particular the `Func<T>` and `Signal<T>` forms that `[Modifier]` generates are not checked by FUJU0205.
 
@@ -155,6 +155,7 @@ A referenced assembly's `[assembly: PlatformEntry(...)]` cannot be used, and the
 Other platform names are compared with the build's platform without regard to case; a name that is not one of
 `macos`, `windows`, `linux`, `android`, `ios` or `browser` matches no build and is not reported. A registration with an
 argument that does not compile (a platform project being edited) is left out: the compiler reports it in that project.
+A registration in a built assembly whose arguments cannot be read is left out the same way.
 
 ## `[Modifier]`
 
