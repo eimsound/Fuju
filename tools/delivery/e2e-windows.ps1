@@ -109,6 +109,8 @@ Set-Location $Work
 Run dotnet new fuju -n Hello
 Set-Location (Join-Path $Work 'Hello')
 Check ((Get-Content global.json -Raw) -match [regex]::Escape("`"Fuju.Sdk`": `"$version`""))
+# The name replaces the template's FujuApp, but not inside the property the build reads.
+Check ((Get-Content (Join-Path 'Hello' 'Hello.csproj') -Raw).Contains('<FujuAppName>Hello</FujuAppName>'))
 Ok
 
 # The Native AOT tests, in a copy of the application, beside the steps below; the job ends with "exit <code>".

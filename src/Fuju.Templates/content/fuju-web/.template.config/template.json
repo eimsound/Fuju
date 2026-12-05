@@ -25,6 +25,18 @@
       "generator": "casing",
       "parameters": { "source": "name", "toLower": true },
       "replaces": "fujuappbundle"
+    },
+    "appNameStartTag": {
+      "type": "generated",
+      "generator": "constant",
+      "parameters": { "value": "<FujuAppName>" },
+      "replaces": "<FujuAppName >"
+    },
+    "appNameEndTag": {
+      "type": "generated",
+      "generator": "constant",
+      "parameters": { "value": "</FujuAppName>" },
+      "replaces": "</FujuAppName >"
     }
   },
   "primaryOutputs": [

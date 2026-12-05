@@ -134,7 +134,7 @@ The application's project file shows the defaults it relies on:
 
     <!-- What the packaged application shows. -->
     <Version>1.0.0</Version>
-    <FujuAppName>FujuApp</FujuAppName>
+    <FujuAppName >FujuApp</FujuAppName >
     <FujuBundleIdentifier>com.example.fujuappbundle</FujuBundleIdentifier>
     <FujuIcon>Assets/icon.png</FujuIcon>
   </PropertyGroup>

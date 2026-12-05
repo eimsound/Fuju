@@ -59,7 +59,7 @@ package of the system you build for and Fuju's native library, and supplies the 
 
     <!-- What the packaged application shows. -->
     <Version>1.0.0</Version>
-    <FujuAppName>FujuApp</FujuAppName>
+    <FujuAppName >FujuApp</FujuAppName >
     <FujuBundleIdentifier>com.example.fujuappbundle</FujuBundleIdentifier>
     <FujuIcon>Assets/icon.png</FujuIcon>
   </PropertyGroup>
@@ -68,8 +68,9 @@ package of the system you build for and Fuju's native library, and supplies the 
 ```
 <!-- endsnippet -->
 
-The template replaces `FujuApp` with the name you gave `dotnet new fuju -n`. The properties that describe the
-application to users:
+The template replaces `FujuApp` with the name you gave `dotnet new fuju -n`; the project you get has
+`<FujuAppName>Hello</FujuAppName>` (the space in the template's tags keeps the property's own name from being replaced).
+The properties that describe the application to users:
 
 | Property | What it is | Default when not set |
 |---|---|---|

@@ -132,6 +132,8 @@ cd "$work"
 run dotnet new fuju -n Hello
 cd Hello
 grep -q "\"Fuju.Sdk\": \"$version\"" global.json || fail
+# The name replaces the template's FujuApp, but not inside the property the build reads.
+grep -q "<FujuAppName>Hello</FujuAppName>" Hello/Hello.csproj || fail "the project lacks <FujuAppName>Hello</FujuAppName>"
 ok
 
 # The Native AOT tests, in a copy of the application, beside the steps below.

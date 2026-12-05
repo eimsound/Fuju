@@ -116,6 +116,8 @@ cd "$work"
 run dotnet new fuju-mobile -n AndroidE2E
 cd "$work/AndroidE2E"
 grep -q "\"Fuju.Sdk\": \"$version\"" global.json || fail "global.json lacks Fuju.Sdk $version"
+# The name replaces the template's FujuApp, but not inside the property the build reads.
+grep -q "<FujuAppName>AndroidE2E</FujuAppName>" AndroidE2E/AndroidE2E.csproj || fail "the project lacks <FujuAppName>AndroidE2E</FujuAppName>"
 ok
 
 step "Debug CoreCLR APK (android-arm64)"
