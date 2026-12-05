@@ -390,7 +390,7 @@ public sealed partial class ListViewNode<T, TKey> : ListViewNode
         _typed = continuing ? _typed + typed : typed;
         _typedAt = now;
 
-        bool repeated = _typed.Length > 1 && _typed.AsSpan().Trim(typed[0]).Length == 0;
+        bool repeated = _typed.Length > typed.Length && _typed.Replace(typed, "", StringComparison.Ordinal).Length == 0; // By code point: a key outside the BMP is two units.
         string prefix = repeated ? typed : _typed;
         int start = continuing && !repeated ? index : index + 1;
         int count = _list.Count;
