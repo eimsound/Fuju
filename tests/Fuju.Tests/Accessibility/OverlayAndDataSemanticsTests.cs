@@ -57,6 +57,38 @@ public sealed class OverlayAndDataSemanticsTests
     }
 
     [TestMethod]
+    public void AMenuHeaderNamesAGroupOfTheItemsAfterItUpToTheNextSeparatorOrHeader()
+    {
+        // ARIA's menu owns items, groups and separators only: a header is the name of a group holding its section,
+        // not an element of its own, and a header with nothing after it names no group.
+        using var ui = UITest.Mount(() => Column(
+            Button("Edit").MenuFlyout(
+                MenuFlyoutItem("Undo", () => { }),
+                MenuFlyoutHeader("Clipboard"),
+                MenuFlyoutItem("Cut", () => { }),
+                MenuFlyoutItem("Copy", () => { }),
+                MenuFlyoutSeparator(),
+                MenuFlyoutHeader("Nothing here"),
+                MenuFlyoutHeader("Find"),
+                MenuFlyoutItem("Find next", () => { }),
+                MenuFlyoutHeader("Nothing at the end"))), new Size(400, 400));
+
+        Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.Button, "Edit"), SemanticAction.Expand));
+        AccessibleElement menu = ui.FindAccessible(SemanticRole.Menu);
+        AccessibleElement[] groups = [.. menu.DescendantsAndSelf().Where(e => e.Role == SemanticRole.Group)];
+        CollectionAssert.AreEqual(new[] { "Clipboard", "Find" }, groups.Select(g => g.Name).ToArray(), "a group per header that names something");
+        CollectionAssert.AreEqual(new[] { "Cut", "Copy" }, groups[0].Children.Select(e => e.Name).ToArray(), "the group owns its section, up to the separator");
+        Assert.IsTrue(groups[0].Children.All(e => e.Role == SemanticRole.MenuItem));
+        CollectionAssert.AreEqual(new[] { "Find next" }, groups[1].Children.Select(e => e.Name).ToArray());
+        ulong body = groups[0].Parent!.Id; // The menu's scroll view.
+        Assert.AreEqual(body, groups[1].Parent!.Id);
+        Assert.AreEqual(body, menu.DescendantsAndSelf().First(e => e.Name == "Undo").Parent!.Id, "an item before the first header is the menu's");
+        Assert.AreEqual(body, menu.DescendantsAndSelf().First(e => e.Role == SemanticRole.Splitter).Parent!.Id, "the separator ends the group");
+        Assert.IsFalse(menu.DescendantsAndSelf().Any(e => e.Role != SemanticRole.Group && e.Name is "Clipboard" or "Find" or "Nothing here" or "Nothing at the end"),
+            "a header's text is not read again, nor that of a header that names nothing");
+    }
+
+    [TestMethod]
     public void AddingRowsAboveTheViewportUpdatesCountsAndIndicesOfTheRowsShown()
     {
         var rows = new StateList<int>();

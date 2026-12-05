@@ -102,7 +102,8 @@ internal sealed partial class MenuLevel : ISemanticBehaviour
 
 public abstract partial class MenuEntry : ISemanticBehaviour
 {
-    // An entry of a menu: a command, a check item (Toggle), a radio item (SelectionItem), a submenu, or a separator.
+    // An entry of a menu: a command, a check item (Toggle), a radio item (SelectionItem), a submenu, a separator, or the
+    // group a header names.
     // Invoking clicks the entry's row, the path the pointer takes; a submenu expands and collapses its popup.
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
     {
@@ -112,8 +113,8 @@ public abstract partial class MenuEntry : ISemanticBehaviour
                 semantics.Role(SemanticRole.Splitter).Orientation(Orientation.Horizontal);
                 return;
             case MenuFlyoutHeaderEntry:
-                // A header, not an item: assistive technology reads it as the name of what follows.
-                semantics.Role(SemanticRole.Heading);
+                // The group of the entries a header names (see MenuLevel.Build), named by its text.
+                semantics.Role(SemanticRole.Group);
                 break;
             case ToggleMenuFlyoutItemEntry toggle:
                 semantics.Role(SemanticRole.MenuItemCheckBox).Toggled(toggle.IsChecked());
