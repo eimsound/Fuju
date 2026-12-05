@@ -580,8 +580,11 @@ User-visible English strings the controls supply themselves, for screen readers 
 | "Paused", "Error", "Busy" (was "Indeterminate") | progress bar and ring status | `ProgressBarPausedStatus`, `ProgressBarErrorStatus`, `Progress{Bar,Ring}IndeterminateStatus` |
 | "Sorted ascending", "Sorted descending" | a sorted column header's description | ours: WinUI announces "Sorted by %1!s! ascending." (`TableViewSortedAscending`) as a notification, which the adapters do not carry |
 
-They are the defaults of `ControlStrings` (`src/Fuju/Localization/ControlStrings.cs`), which an application replaces
-to translate them, with the controls' other names (the pickers' accept button, the colour picker's inputs).
+They are the English defaults of `ControlStrings` (`src/Fuju/Localization/ControlStrings.cs`), which an application
+replaces to translate them, with the controls' other names (the date and time pickers' accept button, the calendar date
+picker's "Pick a date", the colour picker's inputs, the semantic zoom's role description). The calendar's and the
+pickers' day and month names and AM and PM are part of the dates and times they show, which are formatted without a
+culture: they are English and are not in `ControlStrings`.
 
 ## Values that are our own
 
