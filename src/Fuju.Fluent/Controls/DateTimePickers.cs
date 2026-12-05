@@ -361,9 +361,9 @@ public sealed partial class CalendarViewNode : Layout
     private readonly TextNode _headerText;
     private readonly StackLayout _prevButton;
     private readonly StackLayout _nextButton;
-    private readonly GridLayout _monthView;
-    private readonly GridLayout _yearView;
-    private readonly GridLayout _decadeView;
+    private readonly ColumnLayout _monthView;
+    private readonly ColumnLayout _yearView;
+    private readonly ColumnLayout _decadeView;
     private readonly StackLayout[] _dayCells = new StackLayout[42];
     private readonly TextNode[] _dayTexts = new TextNode[42];
     private readonly StackLayout[] _monthCells = new StackLayout[12];
@@ -517,35 +517,51 @@ public sealed partial class CalendarViewNode : Layout
         }
     }
 
-    private GridLayout BuildMonthView()
+    // A grid of selectable cells, as WinUI's CalendarView is (a cell has the selected state, which a button has not),
+    // in rows, as ARIA's grid has them: each row is a layout node of its own, with the grid's columns, so its cells are
+    // a row's cells for assistive technologies. The month's grid starts with a header row of the days of the week.
+    private static ColumnLayout CalendarGrid(int rows, int columns, float rowGap)
     {
-        var grid = new GridLayout(
-            [GridTrack.Star, GridTrack.Star, GridTrack.Star, GridTrack.Star, GridTrack.Star, GridTrack.Star, GridTrack.Star],
-            [
-                CalendarViewStyles.DayOfWeekHeight,
-                CalendarViewStyles.DayCellSize,
-                CalendarViewStyles.DayCellSize,
-                CalendarViewStyles.DayCellSize,
-                CalendarViewStyles.DayCellSize,
-                CalendarViewStyles.DayCellSize,
-                CalendarViewStyles.DayCellSize,
-            ]);
-        // A grid of selectable cells, as WinUI's CalendarView is (a cell has the selected state, which a button has not).
-        grid.Role(SemanticRole.Grid).Semantics(static s => s.TableSize(6, 7));
+        var grid = new ColumnLayout();
+        grid.AlignItems(Align.Stretch).Gap(rowGap).Role(SemanticRole.Grid).Semantics(s => s.TableSize(rows, columns));
+        return grid;
+    }
 
+    private static GridLayout CalendarRow(ColumnLayout grid, int columns, GridTrack height, int rowIndex)
+    {
+        var tracks = new GridTrack[columns];
+        Array.Fill(tracks, GridTrack.Star);
+        var row = new GridLayout(tracks, [height]);
+        row.Role(SemanticRole.Row).Semantics(s => s.RowIndex(rowIndex));
+        grid.Add(row);
+        return row;
+    }
+
+    private ColumnLayout BuildMonthView()
+    {
+        ColumnLayout grid = CalendarGrid(7, 7, 0);
+        GridLayout header = CalendarRow(grid, 7, CalendarViewStyles.DayOfWeekHeight, 0);
         for (int c = 0; c < 7; c++)
         {
-            grid.Add(UI.Text(_format.GetShortestDayName((DayOfWeek)((_firstDayOfWeek + c) % 7)))
+            int column = c;
+            DayOfWeek day = (DayOfWeek)((_firstDayOfWeek + c) % 7);
+            header.Add(UI.Text(_format.GetShortestDayName(day))
                 .FontSize(12)
                 .FontWeight(600)
                 .Color(CalendarViewStyles.DayOfWeekForeground)
                 .AlignSelf(Align.Center)
-                .AccessibilityHidden());
+                .Role(SemanticRole.ColumnHeader)
+                .AccessibleName(_format.GetDayName(day))
+                .Semantics(s => s.Cell(0, column)));
         }
+
+        GridLayout week = header;
 
         for (int i = 0; i < 42; i++)
         {
             int index = i;
+            if (index % 7 == 0)
+                week = CalendarRow(grid, 7, CalendarViewStyles.DayCellSize, (index / 7) + 1);
             TextNode text = UI.Text(string.Empty).FontSize(14).MaxLines(1);
             StackLayout cell = UI.Stack(text)
                 .AlignItems(Align.Center)
@@ -577,7 +593,7 @@ public sealed partial class CalendarViewNode : Layout
                 .OnFocusChanged(focused => _focusInsideMonth.Value = focused || IsFocusIn(_dayCells))
                 .Semantics(s =>
                 {
-                    s.Cell(index / 7, index % 7);
+                    s.Cell((index / 7) + 1, index % 7);
                     if (TryGetDayCellDate(index, DisplayDate, out DateOnly d))
                         s.Name(FormatAccessibleDate(d));
                 });
@@ -588,7 +604,7 @@ public sealed partial class CalendarViewNode : Layout
             });
             _dayTexts[i] = text;
             _dayCells[i] = cell;
-            grid.Add(cell);
+            week.Add(cell);
         }
 
         for (int i = 0; i < 42; i++)
@@ -600,17 +616,16 @@ public sealed partial class CalendarViewNode : Layout
         return grid;
     }
 
-    private GridLayout BuildYearView()
+    private ColumnLayout BuildYearView()
     {
-        var grid = new GridLayout(
-            [GridTrack.Star, GridTrack.Star, GridTrack.Star, GridTrack.Star],
-            [CalendarViewStyles.YearDecadeRowHeight, CalendarViewStyles.YearDecadeRowHeight, CalendarViewStyles.YearDecadeRowHeight]);
-        grid.RowGap(CalendarViewStyles.YearDecadeRowGap).Role(SemanticRole.Grid).Semantics(static s => s.TableSize(3, 4));
-
+        ColumnLayout grid = CalendarGrid(3, 4, CalendarViewStyles.YearDecadeRowGap);
+        GridLayout row = null!;
         for (int i = 0; i < 12; i++)
         {
             int month = i + 1;
             int index = i;
+            if (index % 4 == 0)
+                row = CalendarRow(grid, 4, CalendarViewStyles.YearDecadeRowHeight, index / 4);
             TextNode text = UI.Text(_format.GetAbbreviatedMonthName(month)).FontSize(14).MaxLines(1);
             StackLayout cell = UI.Stack(text)
                 .AlignItems(Align.Center)
@@ -637,7 +652,7 @@ public sealed partial class CalendarViewNode : Layout
             cell.Clickable(() => SelectMonth(month));
             _monthTexts[i] = text;
             _monthCells[i] = cell;
-            grid.Add(cell);
+            row.Add(cell);
         }
 
         for (int i = 0; i < 12; i++)
@@ -649,16 +664,15 @@ public sealed partial class CalendarViewNode : Layout
         return grid;
     }
 
-    private GridLayout BuildDecadeView()
+    private ColumnLayout BuildDecadeView()
     {
-        var grid = new GridLayout(
-            [GridTrack.Star, GridTrack.Star, GridTrack.Star, GridTrack.Star],
-            [CalendarViewStyles.YearDecadeRowHeight, CalendarViewStyles.YearDecadeRowHeight, CalendarViewStyles.YearDecadeRowHeight]);
-        grid.RowGap(CalendarViewStyles.YearDecadeRowGap).Role(SemanticRole.Grid).Semantics(static s => s.TableSize(3, 4));
-
+        ColumnLayout grid = CalendarGrid(3, 4, CalendarViewStyles.YearDecadeRowGap);
+        GridLayout row = null!;
         for (int i = 0; i < 12; i++)
         {
             int index = i;
+            if (index % 4 == 0)
+                row = CalendarRow(grid, 4, CalendarViewStyles.YearDecadeRowHeight, index / 4);
             TextNode text = UI.Text(string.Empty).FontSize(14).MaxLines(1);
             StackLayout cell = UI.Stack(text)
                 .AlignItems(Align.Center)
@@ -701,7 +715,7 @@ public sealed partial class CalendarViewNode : Layout
             });
             _yearTexts[i] = text;
             _yearCells[i] = cell;
-            grid.Add(cell);
+            row.Add(cell);
         }
 
         for (int i = 0; i < 12; i++)

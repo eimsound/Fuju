@@ -1,4 +1,6 @@
+using System.Globalization;
 using Fuju.Accessibility;
+using Fuju.Tests.Controls;
 using Fuju.Tests.Fakes;
 using static Fuju.Tests.Accessibility.SemanticTreeTests;
 using static Fuju.UI;
@@ -165,5 +167,49 @@ public sealed class ControlSemanticsTests
         Assert.AreEqual(12, current.SizeOfSet);
         Assert.AreEqual(SemanticRole.RadioGroup, current.Parent!.Role);
         Assert.IsFalse(ui.FindAccessible(SemanticRole.RadioButton, "1").Toggled);
+    }
+
+    [TestMethod]
+    public void ACalendarIsAGridOfWeekRowsUnderAHeaderRowOfWeekdays()
+    {
+        var selected = new Signal<DateOnly?>(new DateOnly(2025, 3, 15));
+        using (var ui = Fuju.Testing.UITest.Mount(
+            () => Column(CalendarView(() => selected.Value, d => selected.Value = d, culture: CultureInfo.InvariantCulture)), new Size(400, 420)))
+        {
+            // March 2025 starts on a Saturday: the 15th is in the third week, on its last day.
+            AccessibleElement day = ui.FindAccessible(SemanticRole.GridCell, "March 15, 2025");
+            Assert.AreEqual(true, day.Selected);
+            Assert.AreEqual(false, ui.FindAccessible(SemanticRole.GridCell, "March 14, 2025").Selected);
+            SemanticProperties cell = day.Node!.SemanticRecord!.Properties;
+            Assert.AreEqual(3, cell.RowIndex);
+            Assert.AreEqual(6, cell.ColumnIndex);
+
+            AccessibleElement week = day.Parent!;
+            Assert.AreEqual(SemanticRole.Row, week.Role);
+            Assert.AreEqual(3, week.Node!.SemanticRecord!.Properties.RowIndex);
+            Assert.HasCount(7, week.Children);
+            AccessibleElement grid = week.Parent!;
+            Assert.AreEqual(SemanticRole.Grid, grid.Role);
+            Assert.AreEqual(7, grid.Node!.SemanticRecord!.Properties.RowCount);
+            Assert.IsTrue(grid.Children.All(r => r.Role == SemanticRole.Row));
+
+            AccessibleElement header = grid.Children[0];
+            Assert.AreEqual(0, header.Node!.SemanticRecord!.Properties.RowIndex);
+            CollectionAssert.AreEqual(
+                new[] { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" },
+                header.Children.Select(h => h.Role == SemanticRole.ColumnHeader ? h.Name : null).ToArray());
+        }
+
+        // In a culture whose week starts on Monday, the columns and their headers' names follow it.
+        using (var ui = Fuju.Testing.UITest.Mount(
+            () => Column(CalendarView(() => selected.Value, d => selected.Value = d, culture: TestCultures.German())), new Size(400, 420)))
+        {
+            AccessibleElement day = ui.FindAccessible(SemanticRole.GridCell, "Samstag, 15. März 2025");
+            Assert.AreEqual(3, day.Node!.SemanticRecord!.Properties.RowIndex);
+            Assert.AreEqual(5, day.Node!.SemanticRecord!.Properties.ColumnIndex);
+            CollectionAssert.AreEqual(
+                new[] { "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag" },
+                day.Parent!.Parent!.Children[0].Children.Select(h => h.Role == SemanticRole.ColumnHeader ? h.Name : null).ToArray());
+        }
     }
 }

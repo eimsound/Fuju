@@ -47,7 +47,8 @@ button "Save"; pressing the button through the screen reader runs the same click
   headers, then rows of cells, where a selected row's cells are selected too, which is where Narrator reads it. A
   `TreeView` is a tree of items with their level, expanded state and selection. A `NavigationView`'s pane is a list
   box of its pages, or a tree when some have children, and at the top a row of tabs. A `PagerControl`'s numbered
-  buttons are a radio group whose checked button is the current page, at its place among all the pages.
+  buttons are a radio group whose checked button is the current page, at its place among all the pages. A
+  `CalendarView` is a grid: a header row of the days of the week, then a row per week of day cells, selected or not.
 - **Names** of buttons, check boxes, radio buttons, switches, links, tabs, menu items, list options, headings and
   table cells come from the text inside them, which is then not read a second time.
 - **States** follow the controls' state as it changes: checked, selected, expanded, disabled, read-only. A disabled
