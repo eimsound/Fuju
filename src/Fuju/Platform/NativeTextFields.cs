@@ -73,7 +73,8 @@ public interface INativeTextFieldClient
     /// (the placeholder hides, the field's size and buttons follow it) but keeps it out of the bound value, the change
     /// callback and the undo history. When composition ends, what the field then holds where the composition was is
     /// committed as one edit and one undo step; to give a composition up, report its removal before ending it.
-    /// Selection reports are ignored while the input method composes. A platform whose input method reports no
+    /// Selection reports are ignored while the input method composes, so the platform reports the end of every
+    /// composition, one ended by a loss of focus included. A platform whose input method reports no
     /// composition need not call this: each reported change is then an edit of its own.
     /// </remarks>
     void OnCompositionChanged(bool composing);
