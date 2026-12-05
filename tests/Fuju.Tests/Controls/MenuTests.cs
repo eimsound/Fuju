@@ -181,13 +181,13 @@ public sealed class MenuTests
     }
 
     [TestMethod]
-    public void AGroupLabelNamesWhatFollowsAndTakesNoFocus()
+    public void AHeaderNamesWhatFollowsAndTakesNoFocus()
     {
         var m = new Model();
         StackLayout button = null!;
         using var ui = Harness.Open(() => Column(button = Button("Edit").MenuFlyout(
         [
-            MenuFlyoutLabel("Edit"),
+            MenuFlyoutHeader("Edit"),
             MenuFlyoutItem("Cut", () => m.Invoked.Add("cut")),
             MenuFlyoutItem("Copy", () => m.Invoked.Add("copy")),
         ])), 400, 400);
@@ -196,15 +196,15 @@ public sealed class MenuTests
         WindowHost menu = Level(ui, 0);
         MenuLevel level = LevelOf(menu);
 
-        TextNode heading = ui.All<TextNode>().First(t => t.Content == "Edit");
-        Assert.IsFalse(heading.IsFocusable, "a label is not a tab stop");
-        Assert.AreEqual(level.Items[0], menu.FocusedNode, "the first item takes focus, not the label");
+        TextNode header = ui.All<TextNode>().First(t => t.Content == "Edit");
+        Assert.IsFalse(header.IsFocusable, "a header is not a tab stop");
+        Assert.AreEqual(level.Items[0], menu.FocusedNode, "the first item takes focus, not the header");
 
         ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
-        Assert.AreEqual(level.Items[1], menu.FocusedNode, "arrowing walks the items and never lands on the label");
+        Assert.AreEqual(level.Items[1], menu.FocusedNode, "arrowing walks the items and never lands on the header");
         ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
         Assert.AreEqual(level.Items[0], menu.FocusedNode);
         ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
-        Assert.AreEqual(level.Items[1], menu.FocusedNode, "wrapping skips the label too");
+        Assert.AreEqual(level.Items[1], menu.FocusedNode, "wrapping skips the header too");
     }
 }

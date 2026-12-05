@@ -35,10 +35,10 @@ public abstract partial class MenuEntry
     internal virtual bool IsSeparator => false;
 
     /// <summary>
-    /// Whether the entry labels what follows it rather than doing anything: a menu group's heading. A label is not
-    /// clickable, takes no focus and is skipped by traversal.
+    /// Whether the entry is a header: it names the entries after it rather than doing anything, so it is not clickable,
+    /// takes no focus and is skipped by traversal.
     /// </summary>
-    internal virtual bool IsLabel => false;
+    internal virtual bool IsHeader => false;
 
     /// <summary>The standard editing command the entry is (a text's Cut, Copy, Paste or Select All), for a system edit menu.</summary>
     internal TextCommand StandardCommand { get; set; }
@@ -129,17 +129,17 @@ public sealed class MenuFlyoutSeparatorEntry : MenuEntry
 }
 
 /// <summary>
-/// A heading inside a menu: it names the entries under it and does nothing itself, so it is not clickable, takes no
-/// focus and traversal skips it (Compose draws the same thing as a menu group's label).
+/// A header inside a menu: it names the entries after it, up to the next header or separator, and does nothing itself,
+/// so it is not clickable, takes no focus and traversal skips it.
 /// </summary>
-public sealed class MenuFlyoutLabelEntry : MenuEntry
+public sealed class MenuFlyoutHeaderEntry : MenuEntry
 {
-    internal MenuFlyoutLabelEntry(string text)
+    internal MenuFlyoutHeaderEntry(string text)
         : base(text, null, null, null)
     {
     }
 
-    internal override bool IsLabel => true;
+    internal override bool IsHeader => true;
 }
 
 /// <summary>An entry that opens a submenu (WinUI's <c>MenuFlyoutSubItem</c>).</summary>
@@ -197,14 +197,14 @@ public static partial class UI
     public static MenuFlyoutSeparatorEntry MenuFlyoutSeparator() => new();
 
     /// <summary>
-    /// A heading that names the entries under it. It is not clickable, takes no focus and traversal skips it, so the
-    /// entries below stay one tab stop apart.
+    /// A header that names the entries after it, up to the next header or separator. It is not clickable, takes no focus
+    /// and traversal skips it.
     /// </summary>
-    /// <param name="text">The heading's text.</param>
-    public static MenuFlyoutLabelEntry MenuFlyoutLabel(string text)
+    /// <param name="text">The header's text.</param>
+    public static MenuFlyoutHeaderEntry MenuFlyoutHeader(string text)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        return new MenuFlyoutLabelEntry(text);
+        return new MenuFlyoutHeaderEntry(text);
     }
 
     /// <summary>An entry that opens a submenu: under the pointer after a short rest, or with <c>Enter</c>, <c>Space</c> or the arrow pointing to the end.</summary>
@@ -431,11 +431,11 @@ internal sealed partial class MenuLevel : ISlottedAnimator
                 continue;
             }
 
-            if (entry.IsLabel)
+            if (entry.IsHeader)
             {
-                Node heading = look.Label(entry);
-                heading.Interaction.Semantics = entry;
-                column.Add(heading);
+                Node header = look.Header(entry);
+                header.Interaction.Semantics = entry;
+                column.Add(header);
                 continue;
             }
 
