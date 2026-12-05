@@ -340,6 +340,38 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void AFieldMadeReadOnlyDuringACompositionGivesItUp()
+    {
+        var draft = new Signal<string>("ab");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => draft.Value = v).Width(200), Button("Next", () => { })));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(2, 2);
+        ui.Settle();
+
+        // The field turns read-only while the input method composes; its next change is reverted, which ends the
+        // composition in the field, and what it composed is given up.
+        native.CompositionStart();
+        native.CompositionUpdate("k");
+        field.IsReadOnly = true;
+        ui.Settle();
+        native.CompositionUpdate("kk");
+        ui.Settle();
+        Assert.IsFalse(field.Editor.IsComposing);
+        Assert.AreEqual("ab", field.Text);
+        Assert.AreEqual("ab", native.Text);
+
+        field.IsReadOnly = false;
+        ui.Settle();
+        native.ReplaceText(2, 0, "!");
+        ui.Settle();
+        Assert.AreEqual("ab!", draft.Value, "later edits reach the binding");
+        Assert.IsTrue(ui.Window.KeyDown(Key.Tab), "Tab moves the focus again");
+    }
+
+    [TestMethod]
     public void PasswordFieldEditsThroughClientAndRevealTogglesPurpose()
     {
         var secret = new Signal<string>("");
