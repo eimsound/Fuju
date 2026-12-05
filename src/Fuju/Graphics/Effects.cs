@@ -183,11 +183,11 @@ public readonly struct EffectPass : IEquatable<EffectPass>
     /// <summary>For a <see cref="EffectPassKind.Blur"/> pass, the standard deviation in logical pixels.</summary>
     public float BlurRadius => KindCode == KindBlur ? Value : 0;
 
-    /// <summary>The primary input source (<see cref="EffectSource.Content"/>, <see cref="EffectSource.Backdrop"/>, or a prior pass).</summary>
+    /// <summary>The first input source: the content of a composite pass, what a blur pass blurs, or the source bound to <c>fuju_input0</c> on a shader pass.</summary>
     public EffectSource Input => Input0;
 
-    /// <summary>The secondary input source (the backdrop on a composite pass, or the second texture input on a shader pass).</summary>
-    public EffectSource Backdrop => Input1;
+    /// <summary>The second input source: the backdrop of a composite pass, or the source bound to <c>fuju_input1</c> on a shader pass.</summary>
+    public EffectSource SecondInput => Input1;
 
     /// <summary>For a <see cref="EffectPassKind.Shader"/> pass, the custom shader; otherwise <see langword="null"/>.</summary>
     public EffectShader? CustomShader => ShaderRef;
