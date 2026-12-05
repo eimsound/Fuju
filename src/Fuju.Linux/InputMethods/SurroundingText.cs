@@ -1,4 +1,5 @@
 using System.Text;
+using Fuju.Input;
 using Fuju.Platform;
 
 namespace Fuju.Linux.InputMethods;
@@ -106,12 +107,7 @@ internal sealed class SurroundingText
         int readEnd = Math.Min(length, hi + margin);
         string read = Read(source, readStart, readEnd, compositionLength > 0 ? compositionStart : -1, compositionLength);
 
-        // A surrogate pair cut by either end of the read is left out.
-        int min = 0, max = read.Length;
-        if (readStart > 0 && max > 0 && char.IsLowSurrogate(read[0]))
-            min = 1;
-        if (readStart + max < length && max > min && char.IsHighSurrogate(read[max - 1]))
-            max--;
+        (int min, int max) = WholeCharacters.Trim(read, readStart, length);
         int cursor = Math.Clamp(caret - readStart, min, max);
         int other = Math.Clamp(anchor - readStart, min, max);
         Fit(read, min, max, ref cursor, ref other, MaxBytes, out int start, out int end);

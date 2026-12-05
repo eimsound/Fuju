@@ -18,6 +18,7 @@
     <Compile Remove="build/**" />
     <Compile Include="../Shared/Wgpu/**/*.cs" Link="Wgpu/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Shared/Typography/**/*.cs" Link="Typography/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Input/WholeCharacters.cs" Link="Input/Shared/WholeCharacters.cs" />
   </ItemGroup>
 
   <!-- The WGSL shaders, embedded as UTF-8 constants (Wgpu/Shaders.targets). -->

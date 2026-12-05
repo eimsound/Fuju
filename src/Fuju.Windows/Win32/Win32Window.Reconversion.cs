@@ -88,12 +88,7 @@ internal sealed unsafe partial class Win32Window
         string text = _events.ReadText(start, end - start);
         if (_closed)
             return 0;
-        // A surrogate pair cut by either end of the read is left out.
-        int from = 0, to = text.Length;
-        if (start > 0 && to > 0 && char.IsLowSurrogate(text[0]))
-            from = 1;
-        if (start + to < content.Length && to > from && char.IsHighSurrogate(text[to - 1]))
-            to--;
+        (int from, int to) = Fuju.Input.WholeCharacters.Trim(text, start, content.Length);
         int origin = start + from;
         int length = to - from;
         if (length == 0 || first < origin || last > origin + length)
