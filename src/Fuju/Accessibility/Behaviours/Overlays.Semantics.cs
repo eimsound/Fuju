@@ -57,21 +57,33 @@ public sealed partial class ToolTipBehaviour : ISemanticBehaviour
 
 public sealed partial class MenuBehaviour : ISemanticBehaviour
 {
-    // The target of a menu (or a context menu): it has a menu, expanded while open; ShowContextMenu opens it.
+    // A menu flyout makes its target a menu button: it has a menu, expanded while open. A context menu does not: its
+    // target keeps its own role and states, and offers ShowContextMenu, which opens the menu as the menu key does. ARIA's
+    // aria-haspopup and aria-expanded describe what activating the element shows, and UI Automation's adapter turns
+    // has-popup into ExpandCollapse in place of Invoke, which would make a button with a context menu "collapsed".
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
     {
+        if (IsContextMenu)
+        {
+            semantics.Actions(SemanticActions.ShowContextMenu);
+            return;
+        }
+
         bool open = IsOpen;
-        semantics.HasPopup(PopupKind.Menu).Expanded(open).Actions(SemanticActions.ShowContextMenu | (open ? SemanticActions.Collapse : SemanticActions.Expand));
+        semantics.HasPopup(PopupKind.Menu).Expanded(open).Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
     }
 
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)
     {
         switch (request.Action)
         {
-            case SemanticAction.Expand or SemanticAction.ShowContextMenu:
+            case SemanticAction.ShowContextMenu when IsContextMenu:
+                OpenAtTarget();
+                return true;
+            case SemanticAction.Expand when !IsContextMenu:
                 Open();
                 return true;
-            case SemanticAction.Collapse:
+            case SemanticAction.Collapse when !IsContextMenu:
                 Close();
                 return true;
             default:

@@ -207,8 +207,10 @@ public static partial class UI
 /// <remarks>
 /// Accessibility: the popup's root is a menu (role menu); each entry is a menu item (role menu item; Invoke), a check
 /// item (role menu item, Toggle pattern), a radio item (role radio menu item, SelectionItem), a separator (role
-/// separator) or a submenu item (role menu item, ExpandCollapse, "controls" relation to its submenu). The target has
-/// a "has popup: menu" property and is expanded while the menu is open; the menu's "flows from" relation is the target.
+/// separator) or a submenu item (role menu item, ExpandCollapse, "controls" relation to its submenu). The target of a
+/// menu flyout is a menu button: it has a "has popup: menu" property and is expanded while the menu is open. The
+/// target of a context menu keeps its own role and states and offers the "show context menu" action, which opens the
+/// menu below its start corner. The menu's "flows from" relation is the target.
 /// </remarks>
 public sealed partial class MenuBehaviour
 {
@@ -230,6 +232,7 @@ public sealed partial class MenuBehaviour
     private MenuBehaviour(Node target, MenuEntry[]? items, Func<MenuEntry[]>? itemsProvider, bool atPoint)
     {
         Target = target;
+        IsContextMenu = atPoint;
         OwnerScope = Scope.Current;
         _items = items;
         _itemsProvider = itemsProvider;
@@ -255,6 +258,9 @@ public sealed partial class MenuBehaviour
 
     /// <summary>The node the menu belongs to.</summary>
     public Node Target { get; }
+
+    /// <summary>Whether the menu is a context menu (opened at a point) rather than a menu flyout (opened below its target by a click).</summary>
+    internal bool IsContextMenu { get; }
 
     /// <summary>
     /// The scope of the code that attached the menu (the component that built its target), in which the entries' actions
@@ -312,12 +318,17 @@ public sealed partial class MenuBehaviour
         }
         else
         {
-            // From the keyboard: below the target's start corner.
-            Rect bounds = Target.BoundsInWindow;
-            OpenAt(new Point(Target.IsRightToLeft ? bounds.Right : bounds.X, bounds.Bottom));
+            OpenAtTarget(); // From the keyboard.
         }
 
         e.Handled = true;
+    }
+
+    /// <summary>Opens the menu below the target's start corner, where the menu key opens a context menu.</summary>
+    internal void OpenAtTarget()
+    {
+        Rect bounds = Target.BoundsInWindow;
+        OpenAt(new Point(Target.IsRightToLeft ? bounds.Right : bounds.X, bounds.Bottom));
     }
 }
 
@@ -765,6 +776,10 @@ public static partial class Modifiers
     /// on the menu key or <c>Shift</c>+<c>F10</c> while the node or something in it has focus. It is the same menu as
     /// <see cref="MenuFlyout{T}(T, MenuEntry[])"/>.
     /// </summary>
+    /// <remarks>
+    /// Accessibility: the node keeps its own role and states (a context menu does not make it a menu button) and offers
+    /// the "show context menu" action, which opens the menu below its start corner.
+    /// </remarks>
     public static T ContextMenu<T>(this T node, params MenuEntry[] items)
         where T : Node
     {

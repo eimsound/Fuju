@@ -444,6 +444,10 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   (`EveryBehaviourOnANodeDescribesItAndActsForIt`). A conflict resolves by order, value by value: the control
   behaviour first, then the contributions in the order attached, then the application's modifiers, the last to set a
   value winning it; contributions set no role. An action goes to the first that handles it in the same order.
+- **What a role promises.** A role is chosen for what the adapters make of it, and a state is set only on a role that
+  carries it. A menu flyout makes its target a menu button (has popup, expanded); a context menu leaves its target
+  its own role and states and adds the "show context menu" action
+  (`AContextMenuLeavesItsOwnerItsRoleAndStates`).
 - **Incremental and tracked.** Each element is described by a computation (`SemanticComputation`) in the window's root
   scope, so state its describers read marks it like any binding. Changes a computation cannot see come through hooks
   that reuse the framework's invalidation: children changed, shown or hidden, enabled changed, text changed, laid

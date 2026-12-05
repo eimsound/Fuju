@@ -153,6 +153,35 @@ public sealed class OverlayAndDataSemanticsTests
     }
 
     [TestMethod]
+    public void AContextMenuLeavesItsOwnerItsRoleAndStates()
+    {
+        int reset = 0;
+        using var ui = UITest.Mount(() => Column(
+            Button("Save", () => { }).ContextMenu(MenuFlyoutItem("Reset", () => reset++)),
+            Text("Notes").ContextMenu(MenuFlyoutItem("Copy", () => { }))).Padding(16), new Size(400, 300));
+
+        // Not a menu button: no popup, no expanded state, no expand action, still a button that clicks.
+        AccessibleElement save = ui.FindAccessible(SemanticRole.Button, "Save");
+        Assert.IsNull(save.Expanded);
+        Assert.AreEqual(0, save.Node!.SemanticRecord!.Properties.HasPopup);
+        Assert.AreEqual(SemanticActions.None, save.Actions & (SemanticActions.Expand | SemanticActions.Collapse));
+        Assert.AreNotEqual(SemanticActions.None, save.Actions & SemanticActions.Click);
+        Assert.AreNotEqual(SemanticActions.None, save.Actions & SemanticActions.ShowContextMenu);
+        AccessibleElement notes = ui.AccessibleElementOf(ui.FindByText("Notes"))!;
+        Assert.AreEqual(SemanticRole.Label, notes.Role);
+        Assert.IsNull(notes.Expanded);
+
+        // Showing it opens the menu below the owner, which stays as it was.
+        Assert.IsTrue(ui.PerformAccessibilityAction(save, SemanticAction.ShowContextMenu));
+        AccessibleElement item = ui.FindAccessible(SemanticRole.MenuItem, "Reset");
+        Rect anchor = ui.Window.Popups[0].Request.Anchor;
+        Assert.AreEqual(save.Bounds.Bottom, anchor.Y, 1, "the menu opens below the owner, not at the window's corner");
+        Assert.IsNull(ui.FindAccessible(SemanticRole.Button, "Save").Expanded);
+        ui.PerformAccessibilityAction(item, SemanticAction.Click);
+        Assert.AreEqual(1, reset);
+    }
+
+    [TestMethod]
     public void EveryBehaviourOnANodeDescribesItAndActsForIt()
     {
         var bold = new Signal<bool>(false);

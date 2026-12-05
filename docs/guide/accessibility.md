@@ -54,6 +54,10 @@ button "Save"; pressing the button through the screen reader runs the same click
 - Text in a selection area (or `.Selectable()` text) exposes its lines and its own part of the selection, and a
   selection area has a "Copy" action.
 - The content of menus, flyouts and other popups is part of the window's tree, at the control that opened them.
+  A button with `.MenuFlyout` is a menu button, collapsed or expanded. A node with `.ContextMenu` keeps its own role
+  and states and offers a "show context menu" action, which opens the menu below it as the menu key does; the
+  systems' adapters do not list that action, so a screen reader user opens the menu with the menu key or
+  `Shift`+`F10`.
 
 The tree is built only when an assistive technology first asks for it (or a test reads it); until then it costs a null
 check per change. Once built, it follows the same invalidation as layout and painting, and only changed elements are

@@ -77,6 +77,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
     private readonly Scope? _ownerScope;
     private byte _showMode;
     private ColumnLayout? _secondarySection;
+    private readonly bool _contextFlyout;
 
     internal CommandBarFlyoutBehaviour(
         Node target,
@@ -88,6 +89,7 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
     {
         ValidateShowMode(showMode);
         Target = target;
+        _contextFlyout = atPoint;
         _ownerScope = Scope.Current;
         _primary = [.. primaryCommands];
         _secondary = secondaryCommands is { Length: > 0 } ? [.. secondaryCommands] : [];
@@ -205,11 +207,16 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
         }
         else
         {
-            Rect bounds = Target.BoundsInWindow;
-            OpenAt(new Point(Target.IsRightToLeft ? bounds.Right : bounds.X, bounds.Bottom));
+            OpenAtTarget();
         }
 
         e.Handled = true;
+    }
+
+    private void OpenAtTarget()
+    {
+        Rect bounds = Target.BoundsInWindow;
+        OpenAt(new Point(Target.IsRightToLeft ? bounds.Right : bounds.X, bounds.Bottom));
     }
 
     private void OnDismissed()
@@ -605,8 +612,16 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
         }
     }
 
+    // As a menu's (MenuBehaviour): the target of a flyout opened by a click is a menu button; the target of a context
+    // flyout keeps its own role and states and offers ShowContextMenu.
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
     {
+        if (_contextFlyout)
+        {
+            semantics.Actions(SemanticActions.ShowContextMenu);
+            return;
+        }
+
         bool open = IsOpen;
         semantics.Expanded(open).HasPopup(PopupKind.Menu).Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
         if (open && Popup.Popup is { IsClosed: false, Root: { } root })
@@ -617,10 +632,13 @@ public sealed partial class CommandBarFlyoutBehaviour : ISemanticBehaviour
     {
         switch (request.Action)
         {
-            case SemanticAction.Expand:
+            case SemanticAction.ShowContextMenu when _contextFlyout:
+                OpenAtTarget();
+                return true;
+            case SemanticAction.Expand when !_contextFlyout:
                 Open();
                 return true;
-            case SemanticAction.Collapse:
+            case SemanticAction.Collapse when !_contextFlyout:
                 Close();
                 return true;
             default:
