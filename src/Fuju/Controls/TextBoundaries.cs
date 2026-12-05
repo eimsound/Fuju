@@ -130,6 +130,23 @@ internal static class TextBoundaries
         return RunStart(source, breaker, before, c);
     }
 
+    /// <summary>
+    /// Whether the cluster at <paramref name="index"/> (a grapheme boundary) starts a word: whether
+    /// <see cref="NextWordStart"/> from before it stops there. It looks only at the cluster and the one before it.
+    /// </summary>
+    public static bool IsWordStart(TextSource source, TextBreaker breaker, int index)
+    {
+        if (index >= source.TotalLength)
+            return false;
+        WordClass c = ClassAt(source, index);
+        if (index == 0)
+            return c != WordClass.Space;
+        WordClass before = ClassAt(source, PreviousGrapheme(source, breaker, index));
+        if (before == WordClass.Separator)
+            return true;
+        return c != WordClass.Space && (c != before || c == WordClass.Other);
+    }
+
     /// <summary>The word around an index, for double-click selection: a run of one class (white space included).</summary>
     public static (int Start, int End) WordAt(TextSource source, TextBreaker breaker, int index)
     {

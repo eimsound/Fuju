@@ -167,6 +167,20 @@ public sealed class SemanticTreeTests
     }
 
     [TestMethod]
+    public void ATextRunsWordsAreTheEditorsWords()
+    {
+        // Characters: a b , space 𝐀 𝐁 space 👍 x. The editor's word starts: a, the comma, 𝐀 (letters outside the BMP), 👍
+        // (a symbol is a word of its own) and x.
+        using var h = Harness.Open(() => Column(TextField("ab, \U0001D400\U0001D401 \U0001F44Dx"), PasswordBox("secret")), 300, 100);
+        SemanticTree tree = Activate(h);
+        TextRunData run = FindElement(tree, SemanticRole.TextInput).ChildSpan.ToArray().Single(r => r.Kind == SemanticRecordKind.TextRun).Run!;
+        CollectionAssert.AreEqual(new byte[] { 0, 2, 4, 7, 8 }, run.WordStarts.AsSpan(0, run.WordCount).ToArray());
+
+        TextRunData password = FindElement(tree, SemanticRole.PasswordInput).ChildSpan.ToArray().Single(r => r.Kind == SemanticRecordKind.TextRun).Run!;
+        CollectionAssert.AreEqual(new byte[] { 0 }, password.WordStarts.AsSpan(0, password.WordCount).ToArray(), "a password is one word");
+    }
+
+    [TestMethod]
     public void APasswordBoxDoesNotExposeItsText()
     {
         using var h = Harness.Open(() => PasswordBox("secret"), 300, 100);

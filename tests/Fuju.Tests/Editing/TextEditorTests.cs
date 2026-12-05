@@ -196,6 +196,11 @@ public sealed class TextEditorTests
                     Run(deleting, command);
                     Assert.IsTrue(IsWellFormed(deleting.Text), $"{command} at {i} of \"{text}\" leaves no lone surrogate");
                 }
+
+                // What a screen reader is told starts a word is where the caret's word movement stops.
+                if (i > 0 && i < text.Length)
+                    Assert.AreEqual(TextBoundaries.NextWordStart(source, editor.Breaker, GraphemeClusters.Previous(text, i)) == i,
+                        TextBoundaries.IsWordStart(source, editor.Breaker, i), $"a word start at {i} of \"{text}\"");
             }
         }
 
