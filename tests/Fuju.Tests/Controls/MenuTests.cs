@@ -36,6 +36,9 @@ public sealed class MenuTests
 
     private static WindowHost Level(Harness ui, int depth) => depth == 0 ? ui.Host.OpenPopupHosts[0] : Level(ui, depth - 1).OpenPopupHosts[0];
 
+    private static IEnumerable<TextNode> Texts(Node node) =>
+        node is TextNode text ? [text] : node.Children.ToArray().SelectMany(Texts);
+
     private static MenuLevel LevelOf(WindowHost host) => (MenuLevel)host.Root!.InteractionState!.Semantics!;
 
     [TestMethod]
@@ -187,7 +190,7 @@ public sealed class MenuTests
         StackLayout button = null!;
         using var ui = Harness.Open(() => Column(button = Button("Edit").MenuFlyout(
         [
-            MenuFlyoutHeader("Edit"),
+            MenuFlyoutHeader("Clipboard"),
             MenuFlyoutItem("Cut", () => m.Invoked.Add("cut")),
             MenuFlyoutItem("Copy", () => m.Invoked.Add("copy")),
         ])), 400, 400);
@@ -196,7 +199,7 @@ public sealed class MenuTests
         WindowHost menu = Level(ui, 0);
         MenuLevel level = LevelOf(menu);
 
-        TextNode header = ui.All<TextNode>().First(t => t.Content == "Edit");
+        TextNode header = Texts(menu.Root!).First(t => t.Content == "Clipboard");
         Assert.IsFalse(header.IsFocusable, "a header is not a tab stop");
         Assert.AreEqual(level.Items[0], menu.FocusedNode, "the first item takes focus, not the header");
 
