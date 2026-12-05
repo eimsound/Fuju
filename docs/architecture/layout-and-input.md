@@ -457,8 +457,11 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   checked for the current page (`APagersPagesAreRadioButtonsCheckedForTheCurrentPage`). A role brings its keyboard: a
   list box, tree, tab list or radio group is one `Tab` stop, on its selected item, with the arrow keys moving inside
   it, as the navigation view's items and the pager's pages are (`TheItemsAndTheFooterAreEachOneTabStopOnTheSelectedItem`,
-  `ThePageButtonsAreOneTabStopOnTheCurrentPageWithArrowsBetweenPages`). A menu flyout makes its target a menu button
-  (has popup, expanded); a context menu leaves its target its own role and states and adds the "show context menu" action
+  `ThePageButtonsAreOneTabStopOnTheCurrentPageWithArrowsBetweenPages`). A menu holds items, groups and separators only, as ARIA's does: a header's
+  section is a group named by the header, so the section is a layout node of its own around the header (left out of
+  the tree) and its entries, laid out as the menu's column lays them out
+  (`AMenuHeaderNamesAGroupOfTheItemsAfterItUpToTheNextSeparatorOrHeader`). A menu flyout makes its target a menu button
+  (has popup, expanded, controlling the open menu); a context menu leaves its target its own role and states and adds the "show context menu" action
   (`AContextMenuLeavesItsOwnerItsRoleAndStates`). A description that is the element's name again is not exposed, by
   the snapshot and by the AccessKit writer alike (`SemanticTree.ExposedDescription`,
   `ATooltipThatRepeatsTheNameIsNoDescription`).
