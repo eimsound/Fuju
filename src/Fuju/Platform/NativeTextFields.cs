@@ -44,7 +44,8 @@ public interface IPlatformNativeTextField : IDisposable
     /// <remarks>
     /// The core calls it for a change the application makes and to correct what the user committed (see
     /// <see cref="INativeTextFieldClient.OnCompositionChanged"/>); a correction of a commit is not set while the input
-    /// method composes.
+    /// method composes. It ends any composition in the field: the platform drops the input method's marked text, and
+    /// from this call on the core treats the field as not composing, whether or not the platform reports the end.
     /// </remarks>
     void SetText(ReadOnlySpan<char> text);
 
@@ -52,6 +53,11 @@ public interface IPlatformNativeTextField : IDisposable
     void SetSelection(int anchor, int caret);
 
     /// <summary>Gives keyboard focus to the platform field or takes it away.</summary>
+    /// <remarks>
+    /// The core gives the focus back when the window is activated again while the field has the core's focus. Taking the
+    /// focus away ends any composition: the core commits what was composed when it calls this, whether or not the
+    /// platform reports the end.
+    /// </remarks>
     void SetFocused(bool focused);
 }
 
@@ -91,8 +97,10 @@ public interface INativeTextFieldClient
     /// </para>
     /// <para>
     /// Selection reports are ignored while the input method composes, so the platform reports the end of every
-    /// composition, one ended by a loss of focus included. A platform whose input method reports no
-    /// composition need not call this: each reported change is then an edit of its own.
+    /// composition, one ended by a loss of focus the user caused included; one ended by the core
+    /// (<see cref="IPlatformNativeTextField.SetText"/>, <see cref="IPlatformNativeTextField.SetFocused"/> with
+    /// <see langword="false"/>) need not be reported. A platform whose input method reports no composition need not call
+    /// this: each reported change is then an edit of its own.
     /// </para>
     /// </remarks>
     void OnCompositionChanged(bool composing);

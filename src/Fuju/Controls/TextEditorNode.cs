@@ -266,16 +266,21 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         SetTextFromOutside(value);
     }
 
-    /// <summary>Whether <paramref name="value"/> is the text without what the input method composes now.</summary>
+    /// <summary>
+    /// Whether <paramref name="value"/> is the text without what the input method composes now: with what the composition
+    /// replaced (the selection it started over) in its place.
+    /// </summary>
     private bool IsTextAroundComposition(string value)
     {
         if (!_editor.IsComposing)
             return false;
         int start = _editor.CompositionStart, length = _editor.CompositionLength;
+        string replaced = _editor.CompositionReplaced;
         string text = _editor.Text;
-        return value.Length == text.Length - length &&
+        return value.Length == text.Length - length + replaced.Length &&
             value.AsSpan(0, start).SequenceEqual(text.AsSpan(0, start)) &&
-            value.AsSpan(start).SequenceEqual(text.AsSpan(start + length));
+            value.AsSpan(start, replaced.Length).SequenceEqual(replaced) &&
+            value.AsSpan(start + replaced.Length).SequenceEqual(text.AsSpan(start + length));
     }
 
     /// <summary>
@@ -1048,15 +1053,24 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _caret.InvalidateOwnPaint();
         InvalidatePaint();
         if (_nativeField is { } field && !_fromNativeFocus)
+        {
             field.SetFocused(focused);
+            if (!focused)
+                EndNativeCompositionHere(); // Taking the focus ends the field's composition, whether it reports so or not.
+        }
     }
 
-    /// <summary>The window gained or lost the focus while the field has it: the caret and the selection follow.</summary>
+    /// <summary>
+    /// The window gained or lost the focus while the field has it: the caret and the selection follow, and a native field
+    /// has the keyboard focus again when the window is activated.
+    /// </summary>
     private void OnWindowFocusChanged(bool focused)
     {
         InvalidateSelectionChunks();
         _blinker.Restart();
         UpdateBlinking();
+        if (focused && _nativeField is { } field)
+            field.SetFocused(true);
     }
 
     /// <summary>Runs the blink animator while the caret is shown, and stops it otherwise.</summary>

@@ -53,10 +53,13 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
     }
 
     /// <inheritdoc/>
+    /// <remarks>Ends the simulated input method's composition without reporting it, as a platform may.</remarks>
     public void SetText(ReadOnlySpan<char> text)
     {
         Text = text.IsEmpty ? string.Empty : new string(text);
         SetTextCount++;
+        _compositionStart = -1;
+        _compositionLength = 0;
     }
 
     /// <inheritdoc/>
@@ -68,10 +71,16 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
     }
 
     /// <inheritdoc/>
+    /// <remarks>Taking the focus ends the simulated input method's composition without reporting it, as a platform may.</remarks>
     public void SetFocused(bool focused)
     {
         IsFocused = focused;
         SetFocusedCount++;
+        if (!focused)
+        {
+            _compositionStart = -1;
+            _compositionLength = 0;
+        }
     }
 
     /// <inheritdoc/>

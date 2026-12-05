@@ -148,6 +148,9 @@ internal sealed partial class TextEditor
 
     public int CompositionLength => _compositionLength;
 
+    /// <summary>The text the composition replaced (the selection it started over), while composing.</summary>
+    public string CompositionReplaced => _compositionReplaced;
+
     /// <summary>The input method's selection inside the composition (its target clause), relative to the document.</summary>
     public int CompositionTargetStart => _compositionStart + _compositionSelectionStart;
 

@@ -166,6 +166,87 @@ public sealed class NativeTextFieldTests
         ui.Window.SetFocused(true);
         ui.Settle();
         Assert.IsTrue(field.IsFocused);
+        Assert.IsTrue(native.IsFocused, "the native control has the keyboard focus again");
+    }
+
+    [TestMethod]
+    public void AnApplicationChangeDuringACompositionEndsIt()
+    {
+        var draft = new Signal<string>("ab");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => draft.Value = v).Width(200), Button("Next", () => { })));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(2, 2);
+        ui.Settle();
+
+        // The application sets the text while the input method composes; the platform drops what it composed and reports
+        // no end.
+        native.CompositionStart();
+        native.CompositionUpdate("k");
+        draft.Value = "xyz";
+        ui.Settle();
+        Assert.AreEqual("xyz", native.Text);
+
+        native.ReplaceText(3, 0, "!");
+        ui.Settle();
+        Assert.AreEqual("xyz!", draft.Value, "later edits reach the binding");
+        native.Select(0, 1);
+        Assert.AreEqual(0, field.Editor.Anchor, "selection reports are read again");
+        Assert.AreEqual(1, field.Editor.Caret);
+        Assert.IsTrue(ui.Window.KeyDown(Key.Tab), "Tab moves the focus again");
+    }
+
+    [TestMethod]
+    public void TakingTheFocusFromAComposingFieldCommitsWhatItComposed()
+    {
+        var draft = new Signal<string>("ab");
+        TextEditorNode field = null!;
+        TextEditorNode other = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => draft.Value = v).Width(200), other = TextField("").Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields[0];
+        native.Focus();
+        native.Select(2, 2);
+        ui.Settle();
+
+        native.CompositionStart();
+        native.CompositionUpdate("k");
+        other.Focus();
+        ui.Settle();
+        Assert.IsFalse(native.IsFocused);
+        Assert.AreEqual("abk", draft.Value, "what was composed is committed, without the platform reporting the end");
+
+        native.Focus();
+        native.Select(0, 1);
+        Assert.AreEqual(0, field.Editor.Anchor, "selection reports are read again");
+        Assert.AreEqual(1, field.Editor.Caret);
+    }
+
+    [TestMethod]
+    public void ALineBreakASingleLineFieldTurnsIntoASpaceInACompositionIsCorrectedWhenItEnds()
+    {
+        var draft = new Signal<string>("ab");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => draft.Value = v).Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(2, 2);
+        ui.Settle();
+
+        native.CompositionStart();
+        native.CompositionUpdate("x\r\ny");
+        native.CompositionUpdate("x\r\nyz");
+        ui.Settle();
+        Assert.AreEqual("abx yz", field.Text, "the field's whole composition is replaced, its longer line break and all");
+        Assert.IsTrue(field.IsComposing);
+
+        native.CompositionEnd();
+        ui.Settle();
+        Assert.AreEqual("abx yz", draft.Value);
+        Assert.AreEqual("abx yz", native.Text, "the field gets the text with the space");
     }
 
     [TestMethod]

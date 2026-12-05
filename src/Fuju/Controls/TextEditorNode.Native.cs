@@ -21,8 +21,9 @@ public sealed partial class TextEditorNode
     private bool _fromNativeSelection;
     private bool _fromNativeFocus;
     private bool _nativeComposing;
-    private bool _nativePushPending; // Committing changed the text while the field still composed: set it when it ends.
-    private int _nativeShift; // While so, the field's position of the composition less the document's.
+    private bool _nativePushPending; // The field's text differs from the document's while it composes: set it when it ends.
+    private int _nativeShift; // While composing, the field's position of the composition less the document's.
+    private int _nativeCompositionLength; // While composing, the composition's length in the field's text.
 
     /// <summary>Whether this editor is backed by a platform native text field instead of Fuju's drawn viewport.</summary>
     internal bool IsNativeTextField => _nativeField is not null;
@@ -78,6 +79,7 @@ public sealed partial class TextEditorNode
             _nativeComposing = false;
             _nativePushPending = false;
             _nativeShift = 0;
+            _nativeCompositionLength = 0;
             _editor.EndComposition(); // A composition the field had not finished is given up.
             _viewport.IsVisible = true;
             field.Dispose();
@@ -93,12 +95,18 @@ public sealed partial class TextEditorNode
         _chunks.Clear();
     }
 
+    /// <summary>
+    /// Gives the field the document's text and selection. Setting its text ends what its input method composed
+    /// (<see cref="IPlatformNativeTextField.SetText"/>), whether or not the platform reports the end.
+    /// </summary>
     private void PushNativeTextAndSelection()
     {
         if (_nativeField is not { } field)
             return;
+        _nativeComposing = false;
         _nativePushPending = false;
         _nativeShift = 0;
+        _nativeCompositionLength = 0;
         field.SetText(_editor.Text);
         field.SetSelection(_editor.Anchor, _editor.Caret);
     }
@@ -200,8 +208,22 @@ public sealed partial class TextEditorNode
             PrepareForInput();
             int nativeStart = start;
             int documentLength = _editor.Document.Length;
-            start = Math.Clamp(start - _nativeShift, 0, documentLength);
-            int end = Math.Clamp(start + Math.Max(0, length), start, documentLength);
+
+            // The field's composition is as long as what it sent, which the editor may have filtered (a single-line field
+            // drops line breaks): positions inside it and after it are read in the editor's.
+            int fieldStart = start - _nativeShift, fieldEnd = fieldStart + Math.Max(0, length);
+            int changedInComposition = 0;
+            if (_editor.IsComposing)
+            {
+                int compositionStart = _editor.CompositionStart;
+                int fieldCompositionEnd = compositionStart + _nativeCompositionLength;
+                changedInComposition = Math.Max(0, Math.Min(fieldEnd, fieldCompositionEnd) - Math.Max(fieldStart, compositionStart));
+                fieldStart = FromFieldComposition(fieldStart);
+                fieldEnd = FromFieldComposition(fieldEnd);
+            }
+
+            start = Math.Clamp(fieldStart, 0, documentLength);
+            int end = Math.Clamp(fieldEnd, start, documentLength);
             if (_editor.IsComposing &&
                 (start < _editor.CompositionStart || end > _editor.CompositionStart + _editor.CompositionLength))
             {
@@ -221,6 +243,7 @@ public sealed partial class TextEditorNode
                 documentLength = _editor.Document.Length;
                 start = Math.Min(start, documentLength);
                 end = Math.Clamp(end, start, documentLength);
+                changedInComposition = 0;
             }
 
             if (!_editor.IsComposing)
@@ -230,18 +253,49 @@ public sealed partial class TextEditorNode
                 _editor.StartComposition();
                 end = start;
                 _nativeShift = _nativePushPending ? nativeStart - start : 0;
+                _nativeCompositionLength = 0;
+                changedInComposition = 0;
             }
 
-            int compositionStart = _editor.CompositionStart;
-            string composed = _editor.Document.GetText(compositionStart, compositionStart + _editor.CompositionLength);
-            int from = start - compositionStart, to = end - compositionStart;
+            int composedStart = _editor.CompositionStart;
+            string composed = _editor.Document.GetText(composedStart, composedStart + _editor.CompositionLength);
+            int from = start - composedStart, to = end - composedStart;
             string next = string.Concat(composed.AsSpan(0, from), text, composed.AsSpan(to));
             _editor.UpdateComposition(next, from + text.Length, 0);
+            _nativeCompositionLength += text.Length - changedInComposition;
+            if (_editor.CompositionLength != _nativeCompositionLength ||
+                !_editor.Document.GetText(composedStart, composedStart + _editor.CompositionLength).Equals(next, StringComparison.Ordinal))
+                _nativePushPending = true; // The editor filtered what was composed: the field is corrected when it ends.
         }
         finally
         {
             _fromNativeEdit = false;
         }
+    }
+
+    /// <summary>
+    /// Where a position the field reports (in its text, less <see cref="_nativeShift"/>) is in the document while the
+    /// editor composes: before the composition it is the same; inside the field's composition it keeps its offset, up to
+    /// the end of the editor's; after it, it moves by the difference of their lengths.
+    /// </summary>
+    private int FromFieldComposition(int position)
+    {
+        int start = _editor.CompositionStart;
+        if (position <= start)
+            return position;
+        int fieldEnd = start + _nativeCompositionLength;
+        return position >= fieldEnd
+            ? position - (_nativeCompositionLength - _editor.CompositionLength)
+            : Math.Min(position, start + _editor.CompositionLength);
+    }
+
+    /// <summary>The core ends the field's composition (it took the field's focus): what was composed is committed.</summary>
+    private void EndNativeCompositionHere()
+    {
+        if (!_nativeComposing)
+            return;
+        _nativeComposing = false;
+        EndNativeComposition();
     }
 
     /// <summary>
@@ -253,6 +307,7 @@ public sealed partial class TextEditorNode
         bool push = _nativePushPending;
         _nativePushPending = false;
         _nativeShift = 0;
+        _nativeCompositionLength = 0;
         if (_editor.IsComposing)
         {
             _fromNativeEdit = true;

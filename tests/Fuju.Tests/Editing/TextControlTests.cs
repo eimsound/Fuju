@@ -227,6 +227,25 @@ public sealed class TextControlTests
     }
 
     [TestMethod]
+    public void TheBindingReadingBackACommitKeepsACompositionOverASelection()
+    {
+        var draft = new Signal<string>("");
+        TextEditorNode field = null!;
+        using Harness ui = Open(() => Column(field = TextField(() => draft.Value, v => draft.Value = v)));
+        Focus(ui, field);
+
+        // The binding reads back "abc" while a composition replaces the "b" selected after it.
+        ui.Window.Type("abc");
+        field.Editor.Select(1, 2);
+        ui.Window.Events.OnCompositionStart();
+        ui.Window.Events.OnCompositionUpdate("k", 1, 0);
+        Frames(ui);
+        Assert.AreEqual("abc", draft.Value);
+        Assert.AreEqual("akc", field.Text);
+        Assert.IsTrue(field.IsComposing);
+    }
+
+    [TestMethod]
     public void TheInputMethodSeesTheTextAroundTheCaretAsEachEditLeavesIt()
     {
         TextEditorNode area = null!, password = null!;
