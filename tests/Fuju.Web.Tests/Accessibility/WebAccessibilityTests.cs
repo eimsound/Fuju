@@ -329,6 +329,32 @@ public sealed class WebAccessibilityTests
         Assert.IsFalse(Collect(wifi).Skip(1).Any(e => e.TryGetProperty("text", out JsonElement t) && t.GetString() == "On"), "On is not read as content");
     }
 
+    [TestMethod]
+    public void WritesAMenusHeaderAsTheNameOfAGroupInsideTheMenu()
+    {
+        // As the drawn menu describes it: a menu around a scroll view of its entries, among them a group named by its
+        // header. ARIA's menu owns items, groups and separators, so the scroll view is generic, not a region.
+        JsonElement root = Serialize(() => UI.Column(
+            UI.ScrollView(UI.Column(
+                UI.Text("Undo").Clickable(() => { }).Role(SemanticRole.MenuItem),
+                UI.Column(
+                        UI.Text("Cut").Clickable(() => { }).Role(SemanticRole.MenuItem),
+                        UI.Text("Copy").Clickable(() => { }).Role(SemanticRole.MenuItem))
+                    .Role(SemanticRole.Group).AccessibleName("Clipboard").TestId("clipboard")))
+        ).Role(SemanticRole.Menu).TestId("menu"));
+
+        JsonElement menu = ByTestId(root, "menu");
+        Assert.AreEqual("menu", Attr(menu, "role"));
+        JsonElement clipboard = ByTestId(root, "clipboard");
+        Assert.AreEqual("group", Attr(clipboard, "role"));
+        Assert.AreEqual("Clipboard", Attr(clipboard, "aria-label"));
+        CollectionAssert.AreEqual(new[] { "menuitem", "menuitem" },
+            clipboard.GetProperty("children").EnumerateArray().Select(e => Attr(e, "role")).ToArray());
+        JsonElement[] between = [.. Collect(menu).Skip(1).TakeWhile(e => Attr(e, "data-testid") != "clipboard")
+            .Where(e => Attr(e, "role") is not "menuitem")];
+        Assert.IsTrue(between.All(e => Attr(e, "role") is null), "nothing but generic elements between the menu and its items and groups");
+    }
+
     // The items, in order, are the container's (through generic elements only), and nothing else of that role is.
     private static void AssertItemsIn(JsonElement root, string container, string item, string[] names)
     {
