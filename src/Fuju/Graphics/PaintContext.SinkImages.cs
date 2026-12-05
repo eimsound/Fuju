@@ -26,7 +26,7 @@ public sealed partial class PaintContext
     private bool _sinkLooseImages; // The frame drew a bitmap outside any node.
     private bool _sinkHeld; // Whether the sink holds the last painting of the node being painted (of the last frame, outside any node).
     private ulong _sinkLastVersion; // The number of that painting.
-    private Node[] _imageNodes = []; // The nodes painted into the sink that drew a bitmap (SinkImages.ListedIn is this).
+    private Node?[] _imageNodes = []; // The nodes painted into the sink that drew a bitmap (SinkImages.ListedIn is this), or null where one left.
     private int _imageNodeCount;
     private bool _imageNodesStale; // A listed node may draw none now.
 
@@ -64,7 +64,8 @@ public sealed partial class PaintContext
         int kept = 0;
         for (int i = 0; i < _imageNodeCount; i++)
         {
-            Node node = _imageNodes[i];
+            if (_imageNodes[i] is not { } node)
+                continue; // Unmounted.
             SinkImages images = node.SinkImages!;
             if (!ReferenceEquals(images.ListedIn, this))
                 continue; // Listed by another window's context since.
@@ -74,6 +75,7 @@ public sealed partial class PaintContext
                 continue;
             }
 
+            images.ListIndex = kept;
             _imageNodes[kept++] = node;
         }
 
@@ -122,6 +124,7 @@ public sealed partial class PaintContext
         images.ListedIn = this;
         if (_imageNodeCount == _imageNodes.Length)
             Array.Resize(ref _imageNodes, Math.Max(4, _imageNodes.Length * 2));
+        images.ListIndex = _imageNodeCount;
         _imageNodes[_imageNodeCount++] = node;
     }
 
@@ -136,7 +139,8 @@ public sealed partial class PaintContext
             return true;
         for (int i = 0; i < _imageNodeCount; i++)
         {
-            Node node = _imageNodes[i];
+            if (_imageNodes[i] is not { } node)
+                continue;
             SinkImages images = node.SinkImages!;
             if (ReferenceEquals(images.ListedIn, this) && images.Contains(bitmap) && IsHeldBySink(node))
                 return true;
@@ -159,16 +163,26 @@ public sealed partial class PaintContext
         }
     }
 
-    /// <summary>A node unmounted from the window dropped the bitmaps it drew; the list sheds it at the end of the next frame.</summary>
-    internal void OnSinkImagesReleased() => _imageNodesStale = true;
+    /// <summary>
+    /// A node unmounted from the window dropped the bitmaps it drew: it leaves the list now, so that a window that paints
+    /// no frame for a while does not keep it; the list closes the gap at the end of the next frame.
+    /// </summary>
+    internal void OnSinkImagesReleased(Node node)
+    {
+        SinkImages images = node.SinkImages!;
+        if (!ReferenceEquals(images.ListedIn, this))
+            return;
+        images.ListedIn = null;
+        _imageNodes[images.ListIndex] = null;
+        _imageNodesStale = true;
+    }
 
     /// <summary>Forgets every bitmap the sink held drawn: a full frame starts over.</summary>
     private void ClearSinkImages()
     {
         for (int i = 0; i < _imageNodeCount; i++)
         {
-            SinkImages images = _imageNodes[i].SinkImages!;
-            if (ReferenceEquals(images.ListedIn, this))
+            if (_imageNodes[i]?.SinkImages is { } images && ReferenceEquals(images.ListedIn, this))
                 images.Clear();
         }
 
@@ -180,8 +194,7 @@ public sealed partial class PaintContext
     {
         for (int i = 0; i < _imageNodeCount; i++)
         {
-            SinkImages images = _imageNodes[i].SinkImages!;
-            if (ReferenceEquals(images.ListedIn, this))
+            if (_imageNodes[i]?.SinkImages is { } images && ReferenceEquals(images.ListedIn, this))
             {
                 images.Clear();
                 images.ListedIn = null;
@@ -207,6 +220,9 @@ internal sealed class SinkImages
 
     /// <summary>The context that lists the node, if any.</summary>
     public PaintContext? ListedIn;
+
+    /// <summary>Where that context lists the node.</summary>
+    public int ListIndex;
 
     /// <summary>Whether the node drew <paramref name="bitmap"/>.</summary>
     public bool Contains(Bitmap bitmap)

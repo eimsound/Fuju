@@ -598,10 +598,10 @@ public abstract partial class Node : Observable
         // Its paint record numbers paintings of this window, which another window's numbers may equal: wherever the node is
         // mounted next, it paints afresh rather than replaying or retaining by a number that only matches.
         _paint = default;
-        if (_extras?.SinkImages is { Count: > 0 } images)
+        if (_extras?.SinkImages is { } images && (images.Count > 0 || images.ListedIn is not null))
         {
             images.Clear(); // The window shows nothing of the node any longer.
-            _host?.OnSinkImagesReleased();
+            _host?.OnSinkImagesReleased(this);
         }
 
         _host = null;

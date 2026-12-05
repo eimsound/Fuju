@@ -338,7 +338,7 @@ public sealed partial class WindowHost : IWindowEvents
     internal bool ShowsInSink(Bitmap bitmap) => _paint is not { } paint || paint.SinkShows(bitmap);
 
     /// <summary>A node unmounted from the window dropped the bitmaps it drew into the window's sink.</summary>
-    internal void OnSinkImagesReleased() => _paint?.OnSinkImagesReleased();
+    internal void OnSinkImagesReleased(Node node) => _paint?.OnSinkImagesReleased(node);
 
     /// <summary>The number of frames that painted and rendered.</summary>
     internal int RenderedFrames { get; private set; }

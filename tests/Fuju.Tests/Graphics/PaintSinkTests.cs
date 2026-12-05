@@ -510,6 +510,33 @@ public sealed class PaintSinkTests
     }
 
     [TestMethod]
+    public void AWindowPaintingIntoASinkDoesNotKeepANodeRemovedBeforeItsNextFrame()
+    {
+        using var bitmap = new Bitmap(1, 1, [255, 0, 0, 255]);
+        EditableColumn column = null!;
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => column = new EditableColumn());
+        ui.Host.AttachSink(new KeepingNothingSink());
+        ui.Host.InvalidatePaint();
+        ui.Settle();
+
+        WeakReference<Node> removed = AddDrawRemove(ui, column, bitmap);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.IsFalse(removed.TryGetTarget(out _), "a node removed from the window is not kept until the window paints again");
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference<Node> AddDrawRemove(Harness ui, EditableColumn column, Bitmap bitmap)
+        {
+            var node = new CustomBitmapNode(bitmap);
+            column.Add(node);
+            ui.Settle();
+            column.Remove(node);
+            return new WeakReference<Node>(node);
+        }
+    }
+
+    [TestMethod]
     public void AWindowPaintingIntoASinkDoesNotKeepTheBitmapsItDrew()
     {
         var node = new CustomBitmapNode(null);
@@ -626,6 +653,48 @@ public sealed class PaintSinkTests
 
         protected override void PaintContent(PaintContext context) =>
             context.FillRect(new Rect(_marked.BoundsInWindow.X - BoundsInWindow.X, 12, 10, 2), _color);
+    }
+
+    /// <summary>A sink that keeps no reference to what it is sent.</summary>
+    private sealed class KeepingNothingSink : IPaintSink
+    {
+        public int MaxImageSize => 8192;
+
+        public void BeginFrame(in PaintFrame frame) { }
+
+        public void EndFrame() { }
+
+        public void BeginNode(Node node, Point origin, Size size, bool contentChanged) { }
+
+        public void EndNode() { }
+
+        public bool RetainNode(Node node, Point origin) => true;
+
+        public void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii) { }
+
+        public void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow) { }
+
+        public void DrawUnderline(Rect bounds, Color color, bool wavy) { }
+
+        public void DrawGlyphs(in PaintGlyphRun run) { }
+
+        public void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest) { }
+
+        public void DrawPath(in PaintPath path, in PaintBrush brush) { }
+
+        public void PushClip(Rect bounds, CornerRadii cornerRadii) { }
+
+        public void PopClip() { }
+
+        public void PushLayer(in PaintLayer layer) { }
+
+        public void PopLayer() { }
+
+        public void PushTransform(in PaintTransform transform) { }
+
+        public void PopTransform() { }
+
+        public void PlaceTextField(IPlatformNativeTextField field, Rect bounds) { }
     }
 
     /// <summary>A recording sink that does not retain the nodes in <see cref="Dropped"/>, as a sink that dropped them.</summary>
