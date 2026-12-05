@@ -10,10 +10,14 @@ namespace Fuju.Editing;
 /// deletion and double-click selection step by. Paragraph separators are boundaries of every kind.
 /// </summary>
 /// <remarks>
-/// Words are runs of one class: letters, digits, marks and connector punctuation; Han ideographs; kana; Hangul;
-/// white space; and any other character on its own (punctuation and symbols). This follows the word boundaries the
-/// desktop systems' text fields use closely for alphabetic text and for CJK without a dictionary (a run of
-/// ideographs is one word); Thai, Lao, Khmer and Myanmar runs are one word, as there is no dictionary.
+/// Words are runs of grapheme clusters of one class, a cluster taking the class of the code point it starts with:
+/// letters, digits, marks and connector punctuation; Han ideographs; kana; Hangul; white space; and any other cluster
+/// on its own, in both directions (punctuation and symbols; an emoji with its modifiers, a flag or a ZWJ sequence
+/// whole). Every index the word functions return is a grapheme cluster boundary (UAX #29: a word boundary never falls
+/// inside a cluster), so no word movement, deletion or selection splits a cluster or a surrogate pair. This follows
+/// the word boundaries the desktop systems' text fields use closely for alphabetic text and for CJK without a
+/// dictionary (a run of ideographs is one word); Thai, Lao, Khmer and Myanmar runs are one word, as there is no
+/// dictionary.
 /// </remarks>
 internal static class TextBoundaries
 {
@@ -67,74 +71,85 @@ internal static class TextBoundaries
     }
 
     /// <summary>The start of the next word after an index, past white space (Windows' <c>Control</c>+<c>Right</c>).</summary>
-    public static int NextWordStart(TextSource source, int index)
+    public static int NextWordStart(TextSource source, TextBreaker breaker, int index)
     {
         int total = source.TotalLength;
         if (index >= total)
             return total;
-        WordClass c = ClassAt(source, index);
-        int i = index;
+        int i = SnapToGrapheme(source, breaker, index);
+        WordClass c = ClassAt(source, i);
         if (c == WordClass.Separator)
-            return i + 1;
+            return NextGrapheme(source, breaker, i);
         if (c != WordClass.Space)
-            i = SkipClass(source, i, c);
+            i = SkipClass(source, breaker, i, c);
         while (i < total && ClassAt(source, i) == WordClass.Space)
-            i++;
+            i = NextGrapheme(source, breaker, i);
         return i;
     }
 
     /// <summary>The end of the word at or after an index (macOS' <c>Option</c>+<c>Right</c>).</summary>
-    public static int NextWordEnd(TextSource source, int index)
+    public static int NextWordEnd(TextSource source, TextBreaker breaker, int index)
     {
         int total = source.TotalLength;
-        int i = index;
+        if (index >= total)
+            return total;
+        int from = SnapToGrapheme(source, breaker, index);
+        int i = from;
         while (i < total && ClassAt(source, i) == WordClass.Space)
-            i++;
+            i = NextGrapheme(source, breaker, i);
         if (i >= total)
             return total;
         WordClass c = ClassAt(source, i);
         if (c == WordClass.Separator)
-            return i == index ? i + 1 : i;
-        return SkipClass(source, i, c);
+            return i == from ? NextGrapheme(source, breaker, i) : i;
+        return SkipClass(source, breaker, i, c);
     }
 
     /// <summary>The start of the word at or before an index, past white space (<c>Control</c>+<c>Left</c>, <c>Option</c>+<c>Left</c>).</summary>
-    public static int PreviousWordStart(TextSource source, int index)
+    public static int PreviousWordStart(TextSource source, TextBreaker breaker, int index)
     {
-        int i = index;
-        while (i > 0 && ClassAt(source, i - 1) == WordClass.Space)
-            i--;
+        if (index <= 0)
+            return 0;
+        // Inside a cluster, the cluster counts as before the index.
+        int from = SnapToGrapheme(source, breaker, index);
+        if (from < index)
+            from = NextGrapheme(source, breaker, from);
+        int i = from;
+        int before = PreviousGrapheme(source, breaker, i);
+        while (i > 0 && ClassAt(source, before) == WordClass.Space)
+        {
+            i = before;
+            before = PreviousGrapheme(source, breaker, i);
+        }
+
         if (i <= 0)
             return 0;
-        WordClass c = ClassAt(source, i - 1);
+        WordClass c = ClassAt(source, before);
         if (c == WordClass.Separator)
-            return i == index ? i - 1 : i;
-        while (i > 0 && ClassAt(source, i - 1) == c)
-            i--;
-        return i;
+            return i == from ? before : i;
+        return RunStart(source, breaker, before, c);
     }
 
     /// <summary>The word around an index, for double-click selection: a run of one class (white space included).</summary>
-    public static (int Start, int End) WordAt(TextSource source, int index)
+    public static (int Start, int End) WordAt(TextSource source, TextBreaker breaker, int index)
     {
         int total = source.TotalLength;
         if (total == 0)
             return (0, 0);
-        int at = Math.Min(index, total - 1);
+        int at = SnapToGrapheme(source, breaker, Math.Min(index, total - 1));
         WordClass c = ClassAt(source, at);
         if (c == WordClass.Separator && at > 0)
         {
-            at--;
+            at = PreviousGrapheme(source, breaker, at);
             c = ClassAt(source, at);
             if (c == WordClass.Separator)
-                return (index, index);
+            {
+                int here = SnapToGrapheme(source, breaker, index);
+                return (here, here);
+            }
         }
 
-        int start = at;
-        while (start > 0 && ClassAt(source, start - 1) == c)
-            start--;
-        int end = SkipClass(source, at, c);
-        return (start, end);
+        return (RunStart(source, breaker, at, c), SkipClass(source, breaker, at, c));
     }
 
     /// <summary>The paragraph around an index, for triple-click selection: its text and its separator.</summary>
@@ -145,14 +160,28 @@ internal static class TextBoundaries
         return (start, start + source.ParagraphText(p).Length + source.SeparatorLength(p));
     }
 
-    private static int SkipClass(TextSource source, int i, WordClass c)
+    /// <summary>The end of the word of class <paramref name="c"/> whose cluster starts at <paramref name="i"/>.</summary>
+    private static int SkipClass(TextSource source, TextBreaker breaker, int i, WordClass c)
     {
+        if (c is WordClass.Separator or WordClass.Other)
+            return NextGrapheme(source, breaker, i);
         int total = source.TotalLength;
         while (i < total && ClassAt(source, i) == c)
+            i = NextGrapheme(source, breaker, i);
+        return i;
+    }
+
+    /// <summary>The start of the word of class <paramref name="c"/> whose cluster starts at <paramref name="i"/>.</summary>
+    private static int RunStart(TextSource source, TextBreaker breaker, int i, WordClass c)
+    {
+        if (c is WordClass.Separator or WordClass.Other)
+            return i;
+        while (i > 0)
         {
-            if (c == WordClass.Separator || c == WordClass.Other)
-                return i + 1;
-            i++;
+            int before = PreviousGrapheme(source, breaker, i);
+            if (ClassAt(source, before) != c)
+                break;
+            i = before;
         }
 
         return i;

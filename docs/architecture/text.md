@@ -391,7 +391,11 @@ translation, scale and colour. It is a transition into the text's own look, so n
   The header and help text (`.Header`, `.HelpText`) sit outside the frame; `TextArea` has the Windows 11 auto-hiding
   scroll bar inside its border at the end edge.
 - **Caret and selection** move by grapheme, word, line, paragraph, page and document, in visual order with bidi;
-  hit testing snaps to graphemes.
+  hit testing snaps to graphemes. Words (`TextBoundaries`) are runs of grapheme clusters of one class, a cluster
+  classed by the code point it starts with: letters, digits and marks; ideographs; kana; Hangul; white space; any
+  other cluster (punctuation, a symbol, an emoji with its modifiers, a flag, a ZWJ sequence) is a word of its own,
+  forward and backward. Every word boundary is a grapheme boundary, so word movement, word deletion and double-click
+  never split a cluster or leave a lone surrogate (`WordBoundariesFallBetweenGraphemeClusters`).
 - **The caret blinks** on the window's animation clock with the system's half period
   (`SystemAppearance.CaretBlinkMilliseconds`: `GetCaretBlinkTime` on Windows, GNOME's `cursor-blink-time` through
   the settings portal on Linux, none on macOS), else 500 ms (WinUI's `DEFAULT_TEXTBOX_BLINK_TIME`); 0 means steady.

@@ -157,7 +157,7 @@ internal sealed class SelectableText : TextBehavior
     }
 
     internal static (int Start, int End) WordAt(TextNode text, int position) =>
-        text.Layout is { } layout ? TextBoundaries.WordAt(layout.Source, position) : (0, text.TextLength);
+        text.Layout is { } layout ? TextBoundaries.WordAt(layout.Source, UnicodeTextBreaker.Instance, position) : (0, text.TextLength);
 
     internal static (int Start, int End) ParagraphAt(TextNode text, int position) =>
         text.Layout is { } layout ? TextBoundaries.ParagraphAt(layout.Source, position) : (0, text.TextLength);
@@ -176,9 +176,9 @@ internal sealed class SelectableText : TextBehavior
                     ? TextBoundaries.NextGrapheme(source, UnicodeTextBreaker.Instance, position)
                     : TextBoundaries.PreviousGrapheme(source, UnicodeTextBreaker.Instance, position);
             case SelectionMovement.Word:
-                return forward ? TextBoundaries.NextWordStart(source, position) : TextBoundaries.PreviousWordStart(source, position);
+                return forward ? TextBoundaries.NextWordStart(source, UnicodeTextBreaker.Instance, position) : TextBoundaries.PreviousWordStart(source, UnicodeTextBreaker.Instance, position);
             case SelectionMovement.WordEnd:
-                return forward ? TextBoundaries.NextWordEnd(source, position) : TextBoundaries.PreviousWordStart(source, position);
+                return forward ? TextBoundaries.NextWordEnd(source, UnicodeTextBreaker.Instance, position) : TextBoundaries.PreviousWordStart(source, UnicodeTextBreaker.Instance, position);
             default:
                 if (!forward)
                     return TextBoundaries.ParagraphAt(source, position).Start;

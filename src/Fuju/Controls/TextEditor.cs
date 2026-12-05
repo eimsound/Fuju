@@ -551,11 +551,11 @@ internal sealed partial class TextEditor
                 kind = EditKind.DeleteForward;
                 break;
             case TextCommand.DeleteWordBackward:
-                start = IsPassword ? 0 : TextBoundaries.PreviousWordStart(_document, caret);
+                start = IsPassword ? 0 : TextBoundaries.PreviousWordStart(_document, Breaker, caret);
                 kind = EditKind.Other;
                 break;
             case TextCommand.DeleteWordForward:
-                end = IsPassword ? _document.Length : TextBoundaries.NextWordStart(_document, caret);
+                end = IsPassword ? _document.Length : TextBoundaries.NextWordStart(_document, Breaker, caret);
                 kind = EditKind.Other;
                 break;
             case TextCommand.DeleteToLineStart:
@@ -604,11 +604,11 @@ internal sealed partial class TextEditor
         if (IsPassword)
             target = forward ? _document.Length : 0;
         else if (!forward)
-            target = TextBoundaries.PreviousWordStart(_document, _caret);
+            target = TextBoundaries.PreviousWordStart(_document, Breaker, _caret);
         else if (KeyBindings.IsMac || command == TextCommand.MoveWordEndRight)
-            target = TextBoundaries.NextWordEnd(_document, _caret);
+            target = TextBoundaries.NextWordEnd(_document, Breaker, _caret);
         else
-            target = TextBoundaries.NextWordStart(_document, _caret);
+            target = TextBoundaries.NextWordStart(_document, Breaker, _caret);
         MoveTo(target, extend);
     }
 
@@ -761,7 +761,7 @@ internal sealed partial class TextEditor
     }
 
     /// <summary>The word around an index (the whole text in password mode).</summary>
-    public (int Start, int End) WordAt(int index) => IsPassword ? (0, _document.Length) : TextBoundaries.WordAt(_document, index);
+    public (int Start, int End) WordAt(int index) => IsPassword ? (0, _document.Length) : TextBoundaries.WordAt(_document, Breaker, index);
 
     public (int Start, int End) ParagraphAt(int index) => TextBoundaries.ParagraphAt(_document, index);
 

@@ -41,10 +41,10 @@ internal sealed partial class TextEditor
             }
 
             case TextCommand.MoveWordBackward:
-                MoveTo(IsPassword ? 0 : TextBoundaries.PreviousWordStart(_document, _caret), extend);
+                MoveTo(IsPassword ? 0 : TextBoundaries.PreviousWordStart(_document, Breaker, _caret), extend);
                 return true;
             case TextCommand.MoveWordForward:
-                MoveTo(IsPassword ? _document.Length : TextBoundaries.NextWordEnd(_document, _caret), extend);
+                MoveTo(IsPassword ? _document.Length : TextBoundaries.NextWordEnd(_document, Breaker, _caret), extend);
                 return true;
             case TextCommand.DeleteToLineEnd:
             case TextCommand.DeleteToParagraphStart:
