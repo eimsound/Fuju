@@ -1059,11 +1059,11 @@ public sealed partial class PaintContext
                         VectorPaint.KindLinearGradient => new PaintBrush(
                             PaintBrushKind.LinearGradient, default, paint.Opacity * alpha, paint.Stops,
                             new Point(paint.P0, paint.P1), new Point(paint.P2, paint.P3),
-                            0, 0, 0, 0, 0, 0, isStroke: false, 0, default, default, 0),
+                            default, isStroke: false, 0, default, default, 0),
                         _ => new PaintBrush(
                             PaintBrushKind.RadialGradient, default, paint.Opacity * alpha, paint.Stops,
                             default, default,
-                            paint.P0, paint.P1, paint.P2, paint.P3, paint.P4, paint.P5,
+                            new AffineTransform(paint.P0, paint.P1, paint.P2, paint.P3, paint.P4, paint.P5),
                             isStroke: false, 0, default, default, 0),
                     };
                     sink.DrawPath(in paintPath, in brush);

@@ -309,12 +309,7 @@ public readonly ref struct PaintBrush
         ReadOnlySpan<GradientStop> stops,
         Point gradientStart,
         Point gradientEnd,
-        float radialA,
-        float radialB,
-        float radialC,
-        float radialD,
-        float radialE,
-        float radialF,
+        AffineTransform radialTransform,
         bool isStroke,
         float strokeWidth,
         StrokeJoin strokeJoin,
@@ -327,12 +322,7 @@ public readonly ref struct PaintBrush
         Stops = stops;
         GradientStart = gradientStart;
         GradientEnd = gradientEnd;
-        RadialA = radialA;
-        RadialB = radialB;
-        RadialC = radialC;
-        RadialD = radialD;
-        RadialE = radialE;
-        RadialF = radialF;
+        RadialTransform = radialTransform;
         IsStroke = isStroke;
         StrokeWidth = strokeWidth;
         StrokeJoin = strokeJoin;
@@ -341,11 +331,11 @@ public readonly ref struct PaintBrush
     }
 
     internal static PaintBrush SolidFill(Color color, float opacity = 1f) =>
-        new(PaintBrushKind.Solid, color, opacity, default, default, default, 0, 0, 0, 0, 0, 0,
+        new(PaintBrushKind.Solid, color, opacity, default, default, default, default,
             isStroke: false, 0, default, default, 0);
 
     internal static PaintBrush SolidStroke(Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit) =>
-        new(PaintBrushKind.Solid, color, 1f, default, default, default, 0, 0, 0, 0, 0, 0,
+        new(PaintBrushKind.Solid, color, 1f, default, default, default, default,
             isStroke: true, width, join, cap, miterLimit);
 
     /// <summary>The paint kind.</summary>
@@ -366,23 +356,11 @@ public readonly ref struct PaintBrush
     /// <summary>For <see cref="PaintBrushKind.LinearGradient"/>, the end point at offset 1 in path units.</summary>
     public Point GradientEnd { get; }
 
-    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>a</c> coefficient of the SVG affine transform mapping the unit circle to path units (<c>x' = a·x + c·y + e</c>).</summary>
-    public float RadialA { get; }
-
-    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>b</c> coefficient of the SVG affine transform mapping the unit circle to path units (<c>y' = b·x + d·y + f</c>).</summary>
-    public float RadialB { get; }
-
-    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>c</c> coefficient of the SVG affine transform.</summary>
-    public float RadialC { get; }
-
-    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>d</c> coefficient of the SVG affine transform.</summary>
-    public float RadialD { get; }
-
-    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>e</c> translation along x in path units.</summary>
-    public float RadialE { get; }
-
-    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>f</c> translation along y in path units.</summary>
-    public float RadialF { get; }
+    /// <summary>
+    /// For <see cref="PaintBrushKind.RadialGradient"/>, the map from the gradient's unit circle (centre <c>(0, 0)</c>, at
+    /// offset 0; radius 1, at offset 1) to path units: the SVG <c>gradientTransform</c> of a <c>userSpaceOnUse</c> gradient.
+    /// </summary>
+    public AffineTransform RadialTransform { get; }
 
     /// <summary><see langword="true"/> to stroke the path; <see langword="false"/> to fill it with <see cref="PaintPath.FillRule"/>.</summary>
     public bool IsStroke { get; }
@@ -436,6 +414,65 @@ public readonly ref struct PaintLayer
 
     /// <summary>The <see cref="Vector4"/> parameters referenced by shader passes in <see cref="Passes"/>.</summary>
     public ReadOnlySpan<Vector4> Parameters { get; }
+}
+
+/// <summary>
+/// An affine map of the plane: a point <c>(x, y)</c> maps to
+/// <c>(M11 · x + M21 · y + OffsetX, M12 · x + M22 · y + OffsetY)</c>, the SVG matrix <c>(a, b, c, d, e, f)</c>.
+/// </summary>
+public readonly struct AffineTransform : IEquatable<AffineTransform>
+{
+    /// <summary>Creates a transform from its six coefficients.</summary>
+    /// <param name="M11">How much x changes per unit of the source's x.</param>
+    /// <param name="M12">How much y changes per unit of the source's x.</param>
+    /// <param name="M21">How much x changes per unit of the source's y.</param>
+    /// <param name="M22">How much y changes per unit of the source's y.</param>
+    /// <param name="OffsetX">The x the source's origin maps to.</param>
+    /// <param name="OffsetY">The y the source's origin maps to.</param>
+    public AffineTransform(float M11, float M12, float M21, float M22, float OffsetX, float OffsetY)
+    {
+        this.M11 = M11;
+        this.M12 = M12;
+        this.M21 = M21;
+        this.M22 = M22;
+        this.OffsetX = OffsetX;
+        this.OffsetY = OffsetY;
+    }
+
+    /// <summary>How much x changes per unit of the source's x (SVG <c>a</c>).</summary>
+    public float M11 { get; }
+
+    /// <summary>How much y changes per unit of the source's x (SVG <c>b</c>).</summary>
+    public float M12 { get; }
+
+    /// <summary>How much x changes per unit of the source's y (SVG <c>c</c>).</summary>
+    public float M21 { get; }
+
+    /// <summary>How much y changes per unit of the source's y (SVG <c>d</c>).</summary>
+    public float M22 { get; }
+
+    /// <summary>The x the source's origin maps to (SVG <c>e</c>).</summary>
+    public float OffsetX { get; }
+
+    /// <summary>The y the source's origin maps to (SVG <c>f</c>).</summary>
+    public float OffsetY { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(AffineTransform other) =>
+        M11.Equals(other.M11) && M12.Equals(other.M12) && M21.Equals(other.M21) && M22.Equals(other.M22) &&
+        OffsetX.Equals(other.OffsetX) && OffsetY.Equals(other.OffsetY);
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is AffineTransform other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(M11, M12, M21, M22, OffsetX, OffsetY);
+
+    /// <summary>Whether two transforms are equal.</summary>
+    public static bool operator ==(AffineTransform left, AffineTransform right) => left.Equals(right);
+
+    /// <summary>Whether two transforms differ.</summary>
+    public static bool operator !=(AffineTransform left, AffineTransform right) => !left.Equals(right);
 }
 
 /// <summary>A shown translation and scale transform passed to <see cref="IPaintSink.PushTransform"/>.</summary>
