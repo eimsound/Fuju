@@ -215,7 +215,7 @@ internal static unsafe partial class User32
     [LibraryImport(Libraries.User32)]
     internal static partial int ShowWindow(nint window, int command);
 
-    [LibraryImport(Libraries.User32)]
+    [LibraryImport(Libraries.User32, SetLastError = true)]
     internal static partial int GetMessageW(MSG* message, nint window, uint filterMin, uint filterMax);
 
     [LibraryImport(Libraries.User32)]
