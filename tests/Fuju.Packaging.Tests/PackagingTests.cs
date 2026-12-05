@@ -157,6 +157,27 @@ public sealed class PackagingTests
             () => MSBuild.Evaluate(missingVersion, new Dictionary<string, string> { ["RuntimeIdentifier"] = "browser-wasm" },
                 ["FujuPlatformPackage"], target: "_FujuCheckPlatformPackageVersion"));
         StringAssert.Contains(error.Message, "FujuPlatformPackageVersion");
+
+        // Scoped to one platform, it leaves the others their own package.
+        string scoped = WriteScratchProject("SdkThirdPartyScoped", "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
+            + "  <PropertyGroup><FujuVersion>9.9.9</FujuVersion><FujuPlatformPackage>Vendor.Web</FujuPlatformPackage><FujuPlatformPackageVersion>1.2.3</FujuPlatformPackageVersion><FujuPlatformPackagePlatform>browser</FujuPlatformPackagePlatform></PropertyGroup>\n"
+            + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n</Project>");
+        List<string> mac = MSBuild.Evaluate(scoped, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64" }, [], ["PackageReference"])
+            .Items("PackageReference", "Version");
+        CollectionAssert.Contains(mac, "Fuju.Apple|9.9.9");
+        Assert.IsFalse(mac.Exists(r => r.StartsWith("Vendor.Web|", StringComparison.Ordinal)));
+        CollectionAssert.Contains(
+            MSBuild.Evaluate(scoped, new Dictionary<string, string> { ["RuntimeIdentifier"] = "browser-wasm" }, [], ["PackageReference"]).Items("PackageReference", "Version"),
+            "Vendor.Web|1.2.3");
+
+        // A version without the package is reported, not ignored.
+        string versionOnly = WriteScratchProject("SdkThirdPartyVersionOnly", "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
+            + "  <PropertyGroup><FujuVersion>9.9.9</FujuVersion><FujuPlatformPackageVersion>1.2.3</FujuPlatformPackageVersion></PropertyGroup>\n"
+            + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n</Project>");
+        InvalidOperationException warning = Assert.ThrowsExactly<InvalidOperationException>(
+            () => MSBuild.Evaluate(versionOnly, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64", ["MSBuildTreatWarningsAsErrors"] = "true" },
+                [], target: "_FujuCheckPlatformPackageWithoutId"));
+        StringAssert.Contains(warning.Message, "without FujuPlatformPackage");
     }
 
     [TestMethod]

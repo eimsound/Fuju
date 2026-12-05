@@ -81,8 +81,10 @@ in `global.json` (`msbuild-sdks`). `Fuju.Sdk` is `Microsoft.NET.Sdk` plus two th
   globalization, `UseSystemResourceKeys`, no event source, metrics or debugger support, and
   `AppleMinOSVersion` 27.0. Time zones are left as .NET has them: `InvariantTimezone` would make local time UTC.
 - **Package references** (`Sdk/Sdk.targets`): `Fuju`, exactly one platform package, and `Fuju.Native.<rid>`, all at
-  `FujuVersion`. `FujuPlatformPackage` (paired with `FujuPlatformPackageVersion`) substitutes a third-party platform
-  package for the built-in one matching the target platform. `FujuReferencePackages=false` adds none; `FujuNativePackage=false` leaves out the native package (the
+  `FujuVersion`. `FujuPlatformPackage` (with `FujuPlatformPackageVersion`, which it requires) replaces Fuju's
+  platform package with one built outside Fuju, for whatever platform the build is for; in a project that builds for
+  several runtime identifiers, `FujuPlatformPackagePlatform` (`browser`, say) limits it to that platform, and the
+  others keep Fuju's. A version or platform set without the package draws a warning. `FujuReferencePackages=false` adds none; `FujuNativePackage=false` leaves out the native package (the
   application then must not draw SVG; the comment says this is not allowed on Linux, but nothing enforces it). A build
   for which no platform package exists stops with an error (`_FujuCheckSdkPlatform`).
 
