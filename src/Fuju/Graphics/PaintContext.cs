@@ -133,6 +133,7 @@ public sealed partial class PaintContext
     private readonly IPaintSink? _sink;
     private readonly WindowHost? _sinkHost;
     private bool _sinkReuse;
+    private bool _sinkFrameEnded;
     private float _nodeX;
     private float _nodeY;
     private Point[] _nodeOrigins = new Point[16];
@@ -263,8 +264,11 @@ public sealed partial class PaintContext
         PaintedNodes = ReplayedNodes = ReplayedOps = DroppedNodes = PatchedNodes = 0;
 
         bool reducesTransparency = ReducesTransparency;
-        bool effectiveReuse = reuse && scale == _lastScale && reducesTransparency == _lastReducesTransparency;
+        // A frame that did not end (painting threw) left the sink with part of a frame, and the nodes it reached with
+        // their dirty flags cleared: the next frame paints everything.
+        bool effectiveReuse = reuse && _sinkFrameEnded && scale == _lastScale && reducesTransparency == _lastReducesTransparency;
         _sinkReuse = effectiveReuse;
+        _sinkFrameEnded = false;
         sink.BeginFrame(new PaintFrame(size, scale, clear, !effectiveReuse));
         try
         {
@@ -272,6 +276,7 @@ public sealed partial class PaintContext
             layers?.Paint(this);
             _sinkHost?.OnAfterSinkPaint();
             sink.EndFrame();
+            _sinkFrameEnded = true;
         }
         finally
         {

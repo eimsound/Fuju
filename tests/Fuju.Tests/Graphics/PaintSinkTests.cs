@@ -172,6 +172,26 @@ public sealed class PaintSinkTests
     }
 
     [TestMethod]
+    public void AFrameWhosePaintingThrewIsFollowedByAFullFrame()
+    {
+        var thrower = new ThrowingNode();
+        StackLayout box = null!;
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () =>
+            Column(Column(thrower, Stack().Width(20).Height(20).Background(Blue)), box = Stack().Width(20).Height(20).Background(Red)));
+        RecordingPaintSink sink = ui.Window.RecordingSink!;
+
+        thrower.Throws = true;
+        thrower.InvalidateOwnPaint();
+        Assert.ThrowsExactly<InvalidOperationException>(() => ui.Window.Frame());
+
+        thrower.Throws = false;
+        box.Background(Green);
+        Assert.IsTrue(ui.Window.Frame());
+        Assert.IsTrue(sink.LastFrame.IsFull, "the frame after one that threw paints everything");
+        AssertSameAsFullRepaint(ui);
+    }
+
+    [TestMethod]
     public void SkippedChildReappearingRepaintsCleanlyWithNoMissingOrStaleNodes()
     {
         var tab0Child = Stack(Text("Tab A")).Width(80).Height(30).Background(Red);
@@ -413,6 +433,21 @@ public sealed class PaintSinkTests
 
         protected internal override void PaintChildren(PaintContext context) =>
             (_showSecond ? _second : _first).PaintTree(context);
+    }
+
+    private sealed class ThrowingNode : Node
+    {
+        public bool Throws { get; set; }
+
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
+            constraints.Constrain(new Size(20, 20));
+
+        protected override void PaintContent(PaintContext context)
+        {
+            if (Throws)
+                throw new InvalidOperationException("Painting failed.");
+            context.FillRect(new Rect(0, 0, 20, 20), Red);
+        }
     }
 
     private sealed class CustomBitmapNode(Bitmap bitmap) : Node

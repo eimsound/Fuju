@@ -36,6 +36,11 @@ public interface IPaintSink
     bool SupportsEffect(EffectShader shader) => false;
 
     /// <summary>Starts a frame.</summary>
+    /// <remarks>
+    /// A frame whose painting threw is not ended: the next <see cref="BeginFrame"/> may come without an
+    /// <see cref="EndFrame"/> for the one before, and it is then a full frame (<see cref="PaintFrame.IsFull"/>). A full
+    /// frame discards everything the sink holds, whether the frame before it ended or not.
+    /// </remarks>
     void BeginFrame(in PaintFrame frame);
 
     /// <summary>Ends the frame started by <see cref="BeginFrame"/>.</summary>
