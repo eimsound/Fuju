@@ -782,16 +782,27 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 
 - `static ControlStrings Current { get; set; }`: The active strings table. Setting it replaces the built-in control strings for open and future windows without rebuilding trees.
 - `static ControlStrings English { get; }`: The default English strings.
+- `string Accept { get; init; }`: The accessible name of a date or time picker flyout's accept button (`"Accept"`).
 - `string AddNewTab { get; init; }`: The accessible name of a tab strip's add button (`"Add New Tab"`).
+- `string Alpha { get; init; }`: The accessible name of a colour picker's alpha slider and input (`"Alpha"`).
+- `string AlphaShort { get; init; }`: The label shown above a colour picker's alpha input (`"A"`).
 - `string Back { get; init; }`: The default label of a navigation back button (`"Back"`).
+- `string Blue { get; init; }`: The accessible name of a colour picker's blue input (`"Blue"`).
+- `string BlueShort { get; init; }`: The label shown above a colour picker's blue input (`"B"`).
 - `string Clear { get; init; }`: The accessible label for a clear action (`"Clear"`).
 - `string Close { get; init; }`: The default close button label on info bars and short-form dialogs (`"Close"`).
 - `string CloseTab { get; init; }`: The accessible name of a tab's close button (`"Close Tab"`).
+- `string ColorPreview { get; init; }`: The accessible name of a colour picker's preview swatch (`"Color preview"`).
+- `string ColorSpectrum { get; init; }`: The accessible name of a colour picker's saturation and value spectrum (`"Color spectrum"`).
 - `string Copy { get; init; }`: The edit menu's item that copies the selected text (`"Copy"`).
 - `string Cut { get; init; }`: The edit menu's item that cuts the selected text (`"Cut"`).
 - `string Decrease { get; init; }`: The accessible name of a number box's decrement button (`"Decrease"`).
 - `string Delete { get; init; }`: The accessible name of a text box's clear button (`"Delete"`).
 - `string First { get; init; }`: The accessible name of a pager's first-page button (`"First"`).
+- `string Green { get; init; }`: The accessible name of a colour picker's green input (`"Green"`).
+- `string GreenShort { get; init; }`: The label shown above a colour picker's green input (`"G"`).
+- `string Hex { get; init; }`: The label and accessible name of a colour picker's hexadecimal input (`"Hex"`).
+- `string Hue { get; init; }`: The accessible name of a colour picker's hue slider (`"Hue"`).
 - `string Increase { get; init; }`: The accessible name of a number box's increment button (`"Increase"`).
 - `string Last { get; init; }`: The accessible name of a pager's last-page button (`"Last"`).
 - `string Maximize { get; init; }`: The accessible name of a window's maximise button (`"Maximize"`).
@@ -802,13 +813,17 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 - `string Of { get; init; }`: The word joining the page selector and total page count in `PagerControl` (`"of"`).
 - `string Page { get; init; }`: The label shown before the page selector in `PagerControl` (`"Page"`).
 - `string Paste { get; init; }`: The edit menu's item that pastes text (`"Paste"`).
+- `string PickADate { get; init; }`: A calendar date picker's placeholder while no date is selected (`"Pick a date"`).
 - `string Previous { get; init; }`: The accessible name of a pager's previous button (`"Previous"`).
 - `string ProgressBusy { get; init; }`: The accessible status description of an indeterminate progress bar or ring (`"Busy"`).
 - `string ProgressError { get; init; }`: The accessible status description of an errored progress bar (`"Error"`).
 - `string ProgressPaused { get; init; }`: The accessible status description of a paused progress bar (`"Paused"`).
+- `string Red { get; init; }`: The accessible name of a colour picker's red input (`"Red"`).
+- `string RedShort { get; init; }`: The label shown above a colour picker's red input (`"R"`).
 - `string Restore { get; init; }`: The accessible name of a window's restore button (`"Restore"`).
 - `string Search { get; init; }`: The default accessible name or placeholder of a search input (`"Search"`).
 - `string SelectAll { get; init; }`: The edit menu's item that selects all the text (`"Select All"`).
+- `string SemanticZoomRole { get; init; }`: The role description announced for a semantic zoom (`"semantic zoom"`).
 - `string Settings { get; init; }`: The default label of a navigation settings item (`"Settings"`).
 - `string ShowPassword { get; init; }`: The accessible name of a password box's reveal button (`"Show Password"`).
 - `string SortedAscending { get; init; }`: The accessible description of a column sorted ascending (`"Sorted ascending"`).

@@ -409,14 +409,15 @@ None that is public or protected.
 
 **Properties**
 
+- `CultureInfo Culture { get; }`: The culture the picker and its calendar show dates in.
 - `DateOnly? Date { get; }`: The currently selected date, or `null` for none; tracked.
 - `DateOnly? MaxDate { get; }`: The latest selectable date, or `null` for none.
 - `DateOnly? MinDate { get; }`: The earliest selectable date, or `null` for none.
 - `PopupNode Popup { get; }`: The calendar drop-down popup.
 - `bool IsOpen { get; }`: Whether the calendar popup is open; tracked.
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
-- `string DateFormat { get; }`: The format string applied to the date with `CultureInfo.InvariantCulture`.
-- `string PlaceholderText { get; }`: The placeholder shown when no date is selected.
+- `string DateFormat { get; }`: The format string the selected date is shown with, in `CalendarDatePickerNode.Culture`.
+- `string PlaceholderText { get; }`: The placeholder shown when no date is selected: the application's, or `ControlStrings.PickADate`; tracked.
 
 **Methods**
 
@@ -471,6 +472,7 @@ None that is public or protected.
 **Properties**
 
 - `CalendarDisplayMode DisplayMode { get; set; }`: The current view level (`CalendarDisplayMode.Month`, `CalendarDisplayMode.Year` or `CalendarDisplayMode.Decade`); tracked.
+- `CultureInfo Culture { get; }`: The culture the calendar shows dates in: its first day of the week, day and month names and the patterns of the header (year and month) and of each day's accessible name (long date), in the Gregorian calendar. The invariant culture shows English names, a week from Sunday, "March 2025" and "March 15, 2025".
 - `DateOnly DisplayDate { get; set; }`: The date whose month, year or decade is currently displayed; tracked.
 - `DateOnly? MaxDate { get; }`: The latest selectable date, or `null` for no upper bound.
 - `DateOnly? MinDate { get; }`: The earliest selectable date, or `null` for no lower bound.
@@ -986,6 +988,7 @@ None that is public or protected.
 
 **Properties**
 
+- `CultureInfo Culture { get; }`: The culture the picker shows dates in: its month names and the order of month, day and year.
 - `DateOnly Date { get; }`: The current date value; tracked.
 - `PopupNode Popup { get; }`: The date picker flyout popup.
 - `bool IsOpen { get; }`: Whether the date picker flyout is open; tracked.
@@ -1497,10 +1500,10 @@ The buttons with asynchronous handlers.
 - `static AutoSuggestBoxNode<string> AutoSuggestBox(Func<string> text, Action<string> onTextChanged, Func<IEnumerable<string>> suggestions, Action<string>? onQuerySubmitted = null, string? placeholder = null, VectorPath? queryIcon = null)`: A text box with live string suggestions and query submission: WinUI's `AutoSuggestBox`.
 - `static BreadcrumbBarNode<T> BreadcrumbBar<T>(Func<IEnumerable<T>> items, Func<T, string> label, Action<T, int> onItemClicked)`: A breadcrumb navigation bar over a tracked sequence of items: WinUI's `BreadcrumbBar`. Ancestor items invoke `onItemClicked` when clicked; leading items that overflow collapse into an ellipsis menu.
 - `static BreadcrumbBarNode<string> BreadcrumbBar(Func<IEnumerable<string>> items, Action<string, int> onItemClicked)`: A breadcrumb navigation bar over a tracked sequence of strings: WinUI's `BreadcrumbBar`.
-- `static CalendarDatePickerNode CalendarDatePicker(DateOnly? initialDate = null, string? placeholder = null, DateOnly? minDate = null, DateOnly? maxDate = null, string? dateFormat = null)`: An uncontrolled calendar date picker that keeps its own selected date, starting at `initialDate`.
-- `static CalendarDatePickerNode CalendarDatePicker(Func<DateOnly?> date, Action<DateOnly?> setDate, string? placeholder = null, DateOnly? minDate = null, DateOnly? maxDate = null, string? dateFormat = null)`: A date picker button that displays the selected date or placeholder and opens a `Fluent.CalendarViewNode` inside a light-dismissed popup: WinUI's `CalendarDatePicker`.
-- `static CalendarViewNode CalendarView(DateOnly? initialDate = null, DateOnly? minDate = null, DateOnly? maxDate = null)`: An uncontrolled calendar view that keeps its own selected date, starting at `initialDate`.
-- `static CalendarViewNode CalendarView(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate = null, DateOnly? maxDate = null)`: A calendar view with Month, Year and Decade views, bound two ways to `selectedDate` and `select`: WinUI's `CalendarView`.
+- `static CalendarDatePickerNode CalendarDatePicker(DateOnly? initialDate = null, string? placeholder = null, DateOnly? minDate = null, DateOnly? maxDate = null, string? dateFormat = null, CultureInfo? culture = null)`: An uncontrolled calendar date picker that keeps its own selected date, starting at `initialDate`.
+- `static CalendarDatePickerNode CalendarDatePicker(Func<DateOnly?> date, Action<DateOnly?> setDate, string? placeholder = null, DateOnly? minDate = null, DateOnly? maxDate = null, string? dateFormat = null, CultureInfo? culture = null)`: A date picker button that displays the selected date or placeholder and opens a `Fluent.CalendarViewNode` inside a light-dismissed popup: WinUI's `CalendarDatePicker`.
+- `static CalendarViewNode CalendarView(DateOnly? initialDate = null, DateOnly? minDate = null, DateOnly? maxDate = null, CultureInfo? culture = null)`: An uncontrolled calendar view that keeps its own selected date, starting at `initialDate`.
+- `static CalendarViewNode CalendarView(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate = null, DateOnly? maxDate = null, CultureInfo? culture = null)`: A calendar view with Month, Year and Decade views, bound two ways to `selectedDate` and `select`: WinUI's `CalendarView`.
 - `static ColorPickerNode ColorPicker(Color initialColor, bool isAlphaEnabled = true, bool isHexInputVisible = true, bool isChannelInputsVisible = true)`: A colour picker holding its own colour, starting at `initialColor`.
 - `static ColorPickerNode ColorPicker(Func<Color> color, Action<Color> setColor, bool isAlphaEnabled = true, bool isHexInputVisible = true, bool isChannelInputsVisible = true)`: A colour picker: WinUI's `ColorPicker`, bound two ways to a `Fuju.Color` value.
 - `static ColumnLayout Expander(string header, Func<Node> content, Func<bool>? isExpanded = null, Action<bool>? setExpanded = null)`: A header that shows and hides content below it: WinUI's `Expander`, expanding downwards.
@@ -1512,8 +1515,8 @@ The buttons with asynchronous handlers.
 - `static ComboBoxNode<string, string> ComboBox(Func<string?> selected, Action<string> select, string[] items, string? placeholder = null)`: A drop-down selection of strings, bound to the selected string (`null` for none).
 - `static CommandBarNode CommandBar(CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands = null, Node? content = null, CommandBarLabelPosition labelPosition = CommandBarLabelPosition.Right)`: A Fluent 2 command toolbar: WinUI's `CommandBar`, with an optional start-side content slot, primary commands that overflow into a "More" menu when space is constrained, and optional secondary commands.
 - `static CommandBarNode CommandBar(params CommandBarEntry[] primaryCommands)`: A Fluent 2 command toolbar from a variable list of primary commands: WinUI's `CommandBar`.
-- `static DatePickerNode DatePicker(DateOnly initialDate, int minYear = 1900, int maxYear = 2100)`: An uncontrolled segmented date picker keeping its own date, starting at `initialDate`.
-- `static DatePickerNode DatePicker(Func<DateOnly> date, Action<DateOnly> setDate, int minYear = 1900, int maxYear = 2100)`: A segmented Month | Day | Year date picker button opening a scrollable three-column flyout: WinUI's `DatePicker`.
+- `static DatePickerNode DatePicker(DateOnly initialDate, int minYear = 1900, int maxYear = 2100, CultureInfo? culture = null)`: An uncontrolled segmented date picker keeping its own date, starting at `initialDate`.
+- `static DatePickerNode DatePicker(Func<DateOnly> date, Action<DateOnly> setDate, int minYear = 1900, int maxYear = 2100, CultureInfo? culture = null)`: A segmented Month | Day | Year date picker button opening a scrollable three-column flyout: WinUI's `DatePicker`.
 - `static InfoBadgeNode InfoBadge(Func<int> value, InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)`: A numeric info badge bound to a tracked value: automatically hidden while negative and formatted as `"99+"` above 99.
 - `static InfoBadgeNode InfoBadge(InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)`: A dot info badge: WinUI's `InfoBadge` in its 10 x 10 dot form.
 - `static InfoBadgeNode InfoBadge(VectorPath icon, InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)`: An icon info badge: a 16 x 16 pill holding a 10 x 10 icon.
@@ -1524,8 +1527,8 @@ The buttons with asynchronous handlers.
 - `static NavigationViewItemSeparator NavigationViewItemSeparator()`: A horizontal (or vertical in top mode) divider line for `FluentUI.NavigationView`.
 - `static NavigationViewNode NavigationView(Func<string?> selectedKey, Action<string> select, NavigationEntry[] items, Func<Node> content, NavigationEntry[]? footerItems = null, bool showBackButton = false, Action? onBack = null, bool showSettings = false, string settingsKey = "settings", NavigationPaneMode paneMode = NavigationPaneMode.Auto, Node? paneHeader = null, Node? autoSuggestBox = null, float compactThreshold = 640f, float expandedThreshold = 1008f, Func<bool>? isBackEnabled = null)`: A responsive navigation shell with collapsible pane, optional top mode, nested items, animated selection indicator, footer items, optional back and settings entries, and content frame: WinUI's `NavigationView`.
 - `static Node InfoBar(InfoBarSeverity severity, string? title, string? message, Func<bool>? isOpen = null, Action? closed = null, Node? action = null)`: An info bar: WinUI's `InfoBar`. Shown while `isOpen` holds (always, if it is `null`); its close button, if `closed` is given, calls it so that the application closes it (WinUI sets `IsOpen` to false; here the application's state does).
-- `static NumberBoxNode NumberBox(Func<double> value, Action<double> onChanged, double minimum = double.NegativeInfinity, double maximum = double.PositiveInfinity, double smallChange = 1, double largeChange = 10, string? numberFormat = null, NumberBoxSpinButtonPlacement spinButtonPlacement = NumberBoxSpinButtonPlacement.Inline, bool acceptsExpression = false, string? placeholder = null)`: A numeric input box: WinUI's `NumberBox`, bound two ways to a `System.Double` value.
-- `static NumberBoxNode NumberBox(double initialValue = 0, double minimum = double.NegativeInfinity, double maximum = double.PositiveInfinity, double smallChange = 1, double largeChange = 10, string? numberFormat = null, NumberBoxSpinButtonPlacement spinButtonPlacement = NumberBoxSpinButtonPlacement.Inline, bool acceptsExpression = false, string? placeholder = null)`: A numeric input box holding its own value, starting at `initialValue` clamped to [`minimum`, `maximum`].
+- `static NumberBoxNode NumberBox(Func<double> value, Action<double> onChanged, double minimum = double.NegativeInfinity, double maximum = double.PositiveInfinity, double smallChange = 1, double largeChange = 10, string? numberFormat = null, NumberBoxSpinButtonPlacement spinButtonPlacement = NumberBoxSpinButtonPlacement.Inline, bool acceptsExpression = false, string? placeholder = null, CultureInfo? culture = null)`: A numeric input box: WinUI's `NumberBox`, bound two ways to a `System.Double` value.
+- `static NumberBoxNode NumberBox(double initialValue = 0, double minimum = double.NegativeInfinity, double maximum = double.PositiveInfinity, double smallChange = 1, double largeChange = 10, string? numberFormat = null, NumberBoxSpinButtonPlacement spinButtonPlacement = NumberBoxSpinButtonPlacement.Inline, bool acceptsExpression = false, string? placeholder = null, CultureInfo? culture = null)`: A numeric input box holding its own value, starting at `initialValue` clamped to [`minimum`, `maximum`].
 - `static PagerControlNode PagerControl(Func<int> numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode = PagerControlDisplayMode.Auto, PagerControlButtonVisibility firstButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility previousButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility nextButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility lastButtonVisibility = PagerControlButtonVisibility.Visible, string? prefixText = null, string? suffixText = null)`: A pager control bound to a reactive page count and selection (WinUI's `PagerControl`): first/previous/next/last buttons around a combo box, number box, or numbered button panel.
 - `static PagerControlNode PagerControl(int numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode = PagerControlDisplayMode.Auto, PagerControlButtonVisibility firstButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility previousButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility nextButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility lastButtonVisibility = PagerControlButtonVisibility.Visible, string? prefixText = null, string? suffixText = null)`: A pager control with a fixed page count bound to `selectedPageIndex` and `selectPage`.
 - `static PagerControlNode PagerControl(int numberOfPages, PagerControlDisplayMode displayMode = PagerControlDisplayMode.Auto, PagerControlButtonVisibility firstButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility previousButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility nextButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility lastButtonVisibility = PagerControlButtonVisibility.Visible, string? prefixText = null, string? suffixText = null)`: An uncontrolled pager control that keeps its own zero-based current page index starting at zero.
@@ -1592,8 +1595,8 @@ The buttons with asynchronous handlers.
 - `static TabViewNode TabView(Func<int> selectedIndex, Action<int> select, params TabViewItem[] tabs)`: WinUI's `TabView` in its simple form: a strip of tab headers above the selected tab's content.
 - `static TabViewNode TabView(params TabViewItem[] tabs)`: Tabs that keep their own selection, the first selected at first.
 - `static TeachingTipNode TeachingTip(string? title = null, string? subtitle = null, Node? target = null, Node? heroContent = null, VectorPath? icon = null, string? actionButtonContent = null, Action? onActionClick = null, string? closeButtonContent = null, Action? onCloseClick = null, TeachingTipPlacement placement = TeachingTipPlacement.Auto, TeachingTipTailVisibility tailVisibility = TeachingTipTailVisibility.Auto, bool isLightDismissEnabled = false, Func<bool>? isOpen = null, Action? onClosed = null)`: A contextual teaching tip: WinUI's `TeachingTip`, shown in an overlay popup pointing at `target` (or anchored at the bottom centre of the host window when `target` is `null`).
-- `static TimePickerNode TimePicker(Func<TimeOnly> time, Action<TimeOnly> setTime, bool use24HourClock = false, int minuteIncrement = 1)`: A segmented Hour | Minute (| AM/PM) time picker button opening a scrollable column flyout: WinUI's `TimePicker`.
-- `static TimePickerNode TimePicker(TimeOnly initialTime, bool use24HourClock = false, int minuteIncrement = 1)`: An uncontrolled segmented time picker keeping its own time, starting at `initialTime`.
+- `static TimePickerNode TimePicker(Func<TimeOnly> time, Action<TimeOnly> setTime, bool? use24HourClock = null, int minuteIncrement = 1, CultureInfo? culture = null)`: A segmented Hour | Minute (| AM/PM) time picker button opening a scrollable column flyout: WinUI's `TimePicker`.
+- `static TimePickerNode TimePicker(TimeOnly initialTime, bool? use24HourClock = null, int minuteIncrement = 1, CultureInfo? culture = null)`: An uncontrolled segmented time picker keeping its own time, starting at `initialTime`.
 - `static TitleBarNode TitleBar(Func<string> title, string? subtitle = null, Node? icon = null, Node? content = null, Node? rightHeader = null, Action? onBack = null, Func<bool>? isBackEnabled = null, Action? onPaneToggle = null)`: A custom window title bar whose title follows a tracked function: WinUI's `TitleBar`.
 - `static TitleBarNode TitleBar(string? title = null, string? subtitle = null, Node? icon = null, Node? content = null, Node? rightHeader = null, Action? onBack = null, Func<bool>? isBackEnabled = null, Action? onPaneToggle = null)`: A custom window title bar: WinUI's `TitleBar`, with drag strip, optional navigation buttons, icon, title, subtitle, center content, right header, dynamic system button insets, and caption buttons where the system does not draw them.
 
@@ -1986,6 +1989,7 @@ None that is public or protected.
 
 **Properties**
 
+- `CultureInfo Culture { get; }`: The culture whose `CultureInfo.NumberFormat` the box formats and parses with: its decimal separator, group separator and group sizes, and signs.
 - `Node? DownButton { get; }`: The inline decrement button in `NumberBoxSpinButtonPlacement.Inline` mode, or `null` otherwise.
 - `Node? UpButton { get; }`: The inline increment button in `NumberBoxSpinButtonPlacement.Inline` mode, or `null` otherwise.
 - `NumberBoxSpinButtonPlacement SpinButtonPlacement { get; }`: Where the spin buttons are placed.
@@ -1997,7 +2001,7 @@ None that is public or protected.
 - `double Minimum { get; }`: The smallest allowed value.
 - `double SmallChange { get; }`: The increment or decrement applied by spin buttons, arrow keys and the scroll wheel.
 - `double Value { get; }`: The current numeric value; reading it is tracked.
-- `string? NumberFormat { get; }`: The standard or custom numeric format string applied with `CultureInfo.InvariantCulture`, or `null` for general formatting.
+- `string? NumberFormat { get; }`: The standard or custom numeric format string the value is shown with, or `null` for general formatting.
 
 **Methods**
 
@@ -2161,7 +2165,7 @@ None that is public or protected.
 **Methods**
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
-- `static string ExtractInitials(string? displayName)`: Extracts up to two uppercase invariant characters from the first and last whitespace-delimited words of `displayName` (for example, `"Ada Lovelace"` becomes `"AL"`, `"Fuju"` becomes `"F"`).
+- `static string ExtractInitials(string? displayName)`: Extracts up to two initials, the first character of the first and of the last whitespace-delimited words of `displayName` (for example, `"Ada Lovelace"` becomes `"AL"`, `"Fuju"` becomes `"F"`). A character is a whole grapheme cluster (a letter with its accents, a letter outside the BMP, an emoji sequence); its first code point is upper-cased by the invariant culture, the same in every culture.
 
 
 ## PersonPictureStyles
@@ -3161,10 +3165,11 @@ None that is public or protected.
 
 **Properties**
 
+- `CultureInfo Culture { get; }`: The culture the picker shows times in: its clock, its AM and PM designators and its short time pattern. The invariant culture shows a 12-hour clock with "AM" and "PM".
 - `PopupNode Popup { get; }`: The time picker flyout popup.
 - `TimeOnly Time { get; }`: The current time value; tracked.
 - `bool IsOpen { get; }`: Whether the time picker flyout is open; tracked.
-- `bool Use24HourClock { get; }`: Whether the picker uses 24-hour format (`00..23`) instead of 12-hour format with AM/PM.
+- `bool Use24HourClock { get; }`: Whether the picker uses 24-hour format (`00..23`) instead of 12-hour format with the culture's AM and PM designators: as the application chose, or else as the culture's short time pattern has it.
 - `int MinuteIncrement { get; }`: The step between selectable minute entries, clamped to `1..59`.
 - `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 
