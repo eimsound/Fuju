@@ -456,26 +456,38 @@ public sealed partial class WindowHost : IWindowEvents
     /// <summary>A computation owned by this window became dirty.</summary>
     internal void RequestFlush() => RequestFrame();
 
-    /// <summary>
-    /// Something that is not one node's property changed how the window paints: every node paints again
-    /// in the next frame. A change that belongs to a node goes through <see cref="Node.InvalidateOwnPaint"/>,
-    /// which repaints only that node and replays the rest.
-    /// </summary>
+    /// <summary>Paints the window's content into <paramref name="sink"/> instead of scenes.</summary>
     internal void AttachSink(IPaintSink sink)
     {
         _sink = sink;
         _paint = new PaintContext(sink, this) { Environment = _paintEnvironment };
     }
 
+    /// <summary>Paints the window's content into scenes drawn by its renderer.</summary>
+    /// <exception cref="NotSupportedException">The window has neither a sink nor a usable renderer.</exception>
     internal void AttachScene(IPlatformWindow window, bool popup)
     {
         if (!SceneRendering.IsSupported)
-            throw new NotSupportedException("This window has no PaintSink and scene rendering is turned off (FujuSceneRendering=false).");
+            throw new NotSupportedException(
+                "The platform window has no PaintSink, and scene rendering is turned off (FujuSceneRendering=false), so the "
+                + "window cannot be painted. A window of such an application must return a sink from IPlatformWindow.PaintSink.");
+        IRenderer renderer;
+        try
+        {
+            renderer = window.Renderer;
+        }
+        catch (NotSupportedException e)
+        {
+            throw new NotSupportedException(
+                "The platform window has neither a PaintSink nor a renderer: IPlatformWindow.PaintSink returned null and "
+                + "IPlatformWindow.Renderer threw. A window paints either into a sink or through its renderer.", e);
+        }
+
         var state = _sceneState = new SceneState();
-        var textures = new TrackingRenderer(window.Renderer, state.Damage);
+        var textures = new TrackingRenderer(renderer, state.Damage);
         state.Atlas = popup
             ? new GlyphAtlas(textures, _platform.TextSystem)
-            : new GlyphAtlas(new TrackingRenderer(window.Renderer, state.Damage, exclusive: true), _platform.TextSystem);
+            : new GlyphAtlas(new TrackingRenderer(renderer, state.Damage, exclusive: true), _platform.TextSystem);
         state.Images = new ImageAtlas(textures, InvalidatePaint, RequestPaint);
         if (!popup)
         {
@@ -483,9 +495,14 @@ public sealed partial class WindowHost : IWindowEvents
             state.VideoTextures = new VideoTextureRegistry(textures);
         }
 
-        _paint = new PaintContext(state.Atlas, state.Images, window.Renderer) { Environment = _paintEnvironment };
+        _paint = new PaintContext(state.Atlas, state.Images, renderer) { Environment = _paintEnvironment };
     }
 
+    /// <summary>
+    /// Something that is not one node's property changed how the window paints: every node paints again
+    /// in the next frame. A change that belongs to a node goes through <see cref="Node.InvalidateOwnPaint"/>,
+    /// which repaints only that node and replays the rest.
+    /// </summary>
     internal void InvalidatePaint()
     {
         _repaintAll = true;

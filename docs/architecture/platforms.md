@@ -9,7 +9,7 @@ contract is in [graphics.md](graphics.md) and the text system contract in [text.
 
 ## The platform contract
 
-A platform assembly implements `Fuju.Platform.IPlatform`, `IPlatformWindow` (providing either `Renderer` or `PaintSink`, plus optional `IPlatformNativeTextFields`) and calls `IWindowEvents`
+A platform assembly implements `Fuju.Platform.IPlatform`, `IPlatformWindow` (drawn by its `Renderer`, or painted into the sink its `PaintSink` returns, in which case `Renderer` throws `NotSupportedException`; with an optional `IPlatformNativeTextFields`) and calls `IWindowEvents`
 (`src/Fuju/Platform/IPlatform.cs` and the files beside it). The XML documentation of those files is the
 specification; this section summarises it, names where each rule is enforced, and says what each desktop platform
 does where the contract leaves a choice. A new platform (the web and the mobile platforms, later) must follow the
@@ -509,7 +509,6 @@ Members added after the first platform have default implementations, so a platfo
 | `IPlatformNotifications` (optional interface) | not implemented: `SystemNotification.IsSupported` is false | the web |
 | `IPlatformEditMenu` (optional interface) | not implemented (the core draws the edit bar) | all but iOS |
 | `TextInputState.Content` (read by the platform) | not read: the input method sees no text | none |
-| `IPlatformWindow.Renderer` | throws `NotSupportedException` (must be overridden unless `PaintSink` is supplied) | sink-only windows |
 | `IPlatformWindow.PaintSink` | null | all GPU-rendered platforms |
 | `IPlatformNativeTextFields` (optional interface on `IPlatformWindow`) | not implemented (the core paints and edits its text fields) | macOS, Windows, Linux, the web |
 | `IPlatformOpenRequests` (optional interface) | not implemented: the application is never asked to open files | the web |

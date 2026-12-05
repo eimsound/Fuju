@@ -631,13 +631,16 @@ public interface IPlatformWindow : IDisposable
     PixelSize PixelSize { get; }
 
     /// <summary>The renderer that draws to this window's surface.</summary>
-    /// <remarks>A window that paints into a sink (<see cref="PaintSink"/>) has none: the core never reads it.</remarks>
-    IRenderer Renderer => throw new NotSupportedException("This window paints into a sink and has no renderer.");
+    IRenderer Renderer { get; }
 
     /// <summary>
     /// What the window's content is painted into instead of a scene, or <see langword="null"/> (the default) for a
     /// window drawn by its <see cref="Renderer"/>. Read once, when the window is created.
     /// </summary>
+    /// <remarks>
+    /// A window with a sink has no renderer: its <see cref="Renderer"/> throws <see cref="NotSupportedException"/>, and
+    /// the core does not read it.
+    /// </remarks>
     Graphics.IPaintSink? PaintSink => null;
 
     /// <summary>
