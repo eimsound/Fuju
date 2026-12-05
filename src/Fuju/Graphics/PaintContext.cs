@@ -609,8 +609,9 @@ public sealed partial class PaintContext
         ArgumentNullException.ThrowIfNull(bitmap);
         if (_sink is { } sink)
         {
-            if (bitmap.IsDisposed || tint.A <= 0)
+            if (tint.A <= 0)
                 return;
+            ObjectDisposedException.ThrowIf(bitmap.IsDisposed, bitmap);
             Rect clippedSource = source.Intersect(new Rect(0, 0, bitmap.Width, bitmap.Height));
             if (clippedSource.IsEmpty)
                 return;
@@ -663,6 +664,7 @@ public sealed partial class PaintContext
     /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
     /// <param name="opacity">Opacity multiplier from 0 to 1.</param>
     /// <param name="nearest">Whether to sample the nearest texel instead of filtering.</param>
+    /// <remarks>A window that paints into an <see cref="IPaintSink"/> has no external or video textures (creating one throws <see cref="NotSupportedException"/>), and this draws nothing there.</remarks>
     public void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1, bool nearest = false)
     {
         ArgumentNullException.ThrowIfNull(texture);
@@ -687,6 +689,7 @@ public sealed partial class PaintContext
     /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
     /// <param name="tint">Tint and alpha multiplier.</param>
     /// <param name="nearest">Whether to sample the nearest texel instead of filtering.</param>
+    /// <remarks>A window that paints into an <see cref="IPaintSink"/> has no external or video textures (creating one throws <see cref="NotSupportedException"/>), and this draws nothing there.</remarks>
     public void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)
     {
         ArgumentNullException.ThrowIfNull(texture);
@@ -707,6 +710,7 @@ public sealed partial class PaintContext
     /// <param name="bounds">Where to draw it, relative to the painting node.</param>
     /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
     /// <param name="opacity">Opacity multiplier from 0 to 1.</param>
+    /// <remarks>A window that paints into an <see cref="IPaintSink"/> has no external or video textures (creating one throws <see cref="NotSupportedException"/>), and this draws nothing there.</remarks>
     public void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1)
     {
         ArgumentNullException.ThrowIfNull(texture);
