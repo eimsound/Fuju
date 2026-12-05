@@ -14,7 +14,8 @@ namespace Fuju.Apple.MacOS;
 /// AppKit asks the target's <c>validateMenuItem:</c> about every item whenever a menu updates: before it opens and
 /// before a key equivalent is looked up. Validation reads the entry's enabled state and sets the check mark of a
 /// check or radio item. A top-level item of the menu bar has the target and action as well, so that its
-/// <see cref="MenuBarItem.IsEnabled"/> is read the same way; an item with a submenu opens it and sends no action.
+/// <see cref="MenuBarItem.IsEnabled"/> is read the same way; an item with a submenu opens it and sends no action. A
+/// header is AppKit's section header (<c>sectionHeaderWithTitle:</c>), which has no target, action or tag.
 /// </para>
 /// <para>
 /// An accelerator becomes the item's key equivalent when it is written as modifiers and a key joined by <c>+</c>
@@ -28,6 +29,7 @@ internal sealed unsafe class MacMenu : IDisposable
     {
         internal static readonly nint InitWithTitle = ObjC.Sel("initWithTitle:"u8);
         internal static readonly nint SeparatorItem = ObjC.Sel("separatorItem"u8);
+        internal static readonly nint SectionHeaderWithTitle = ObjC.Sel("sectionHeaderWithTitle:"u8);
         internal static readonly nint SetTarget = ObjC.Sel("setTarget:"u8);
         internal static readonly nint SetTag = ObjC.Sel("setTag:"u8);
         internal static readonly nint Tag = ObjC.Sel("tag"u8);
@@ -136,6 +138,15 @@ internal sealed unsafe class MacMenu : IDisposable
             if (entry is MenuFlyoutSeparatorEntry)
             {
                 Msg.Void(menu, AppKit.Sel.AddItem, Msg.Id(ObjC.Class("NSMenuItem"u8), Sel.SeparatorItem));
+                continue;
+            }
+
+            if (entry is MenuFlyoutHeaderEntry)
+            {
+                // AppKit's own header (macOS 14): drawn as one, not selectable, with no action.
+                nint text = Foundation.NewString(entry.Text);
+                Msg.Void(menu, AppKit.Sel.AddItem, Msg.Id(ObjC.Class("NSMenuItem"u8), Sel.SectionHeaderWithTitle, text));
+                ObjC.Release(text);
                 continue;
             }
 
