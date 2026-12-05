@@ -104,7 +104,7 @@ public interface ITrayIconEvents
     /// <summary>The user activated the icon (by the system's convention: a click, or the keyboard).</summary>
     void OnActivated();
 
-    /// <summary>The user chose an entry of the icon's menu (never a separator or a submenu).</summary>
+    /// <summary>The user chose an entry of the icon's menu (never a header, a separator or a submenu).</summary>
     void OnMenuEntryChosen(MenuEntry entry);
 
     /// <summary>

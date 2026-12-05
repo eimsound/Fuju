@@ -98,7 +98,7 @@ public class PopupPresenter
 }
 
 /// <summary>
-/// How the core's drawn menus look: a menu's surface, its items and separators, where a submenu opens beside its item, and
+/// How the core's drawn menus look: a menu's surface, its items, separators and headers, where a submenu opens beside its item, and
 /// a menu bar's items. The core keeps what they do: the keyboard, type-ahead, submenu timing, invoking entries in the code
 /// that attached them, the system's own menus where it has them, and what assistive technology is told.
 /// </summary>

@@ -29,7 +29,7 @@ namespace Fuju;
 /// macOS a click opens <see cref="Menu"/> as an <c>NSMenu</c> below the icon when there is one, as status items do,
 /// and runs <see cref="Activated"/> otherwise; <see cref="ToolTip"/> is the icon's tool tip; <see cref="IsTemplate"/>
 /// lets the system tint the image for a light or dark menu bar. The menus show the entries' texts, separators,
-/// submenus and check marks, and read whether an entry is enabled, checked or selected each time they open, as
+/// headers (on macOS a section header, on Windows a disabled item), submenus and check marks, and read whether an entry is enabled, checked or selected each time they open, as
 /// <see cref="Modifiers.NativeContextMenu{T}(T, MenuEntry[])"/> does; icons are not shown.
 /// </para>
 /// <para>
@@ -37,7 +37,8 @@ namespace Fuju;
 /// MATE, Budgie, COSMIC or waybar shows, and GNOME with the AppIndicator extension; stock GNOME shows none. The panel
 /// decides what a click does: most run <see cref="Activated"/> on a click with the primary button and open
 /// <see cref="Menu"/> with the secondary one, and an icon with a menu and no <see cref="Activated"/> opens the menu on
-/// either. The menu is drawn by the panel, with the entries' texts, separators, submenus, check and radio marks, read
+/// either. The menu is drawn by the panel, with the entries' texts, separators, submenus, check and radio marks (a
+/// header is an item that is never enabled, as the panels' menus have no header), read
 /// whether an entry is enabled, checked or selected each time it opens; accelerators and icons are not shown.
 /// <see cref="ToolTip"/> shows where the panel shows tooltips. The icon shows only while the desktop has a panel that
 /// hosts such icons, which can come and go while the application runs: it appears when one comes and comes back after

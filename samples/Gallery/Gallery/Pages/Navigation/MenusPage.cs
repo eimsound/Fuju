@@ -5,15 +5,15 @@ using static Gallery.Examples;
 namespace Gallery.Pages;
 
 [GalleryPage("menus", "Menus and context menus", PageGroup.Navigation, Icon = nameof(FluentIcons.TextBulletListSquare20Regular),
-    Description = "WinUI's MenuFlyout on a button, and the same menu as a context menu: items with icons and accelerator text, check and radio items, separators, submenus and disabled items.",
-    Keywords = "menu menuflyout context menu right click submenu accelerator toggle radio popup")]
+    Description = "WinUI's MenuFlyout on a button, and the same menu as a context menu: items with icons and accelerator text, check and radio items, headers, separators, submenus and disabled items.",
+    Keywords = "menu menuflyout context menu right click submenu accelerator toggle radio header popup")]
 public sealed partial class MenusPage : Component
 {
     protected override Node Build() => Column(
             Example<ButtonMenu>("menus-button", "A menu on a button",
                 "Click the button, or focus it and press Enter. The arrows move, the arrow towards the end opens a submenu, typing a letter jumps to an item."),
-            Example<ViewMenu>("menus-toggles", "Check and radio items",
-                "Check items toggle; radio items choose one of a group. The menu shows the state the application keeps."),
+            Example<ViewMenu>("menus-toggles", "Check and radio items under headers",
+                "Check items toggle; radio items choose one of a group. The menu shows the state the application keeps. A header names the items after it, up to the next separator; the arrows pass over it."),
             Example<ContextArea>("menus-context", "A context menu",
                 "Right-click (Control-click on a Mac, a long press on a touch screen) in the area, or focus it and press the menu key or Shift+F10."))
         .Gap(24)
@@ -62,9 +62,11 @@ public sealed partial class MenusPage : Component
         protected override Node Build() => Column(
             Button("View", () => { })
                 .MenuFlyout(
+                    MenuFlyoutHeader("Show"),
                     ToggleMenuFlyoutItem("Ruler", () => ShowsRuler, v => ShowsRuler = v),
                     ToggleMenuFlyoutItem("Wrap lines", () => WrapsLines, v => WrapsLines = v, FluentIcons.TextWrap16Regular),
                     MenuFlyoutSeparator(),
+                    MenuFlyoutHeader("Zoom"),
                     RadioMenuFlyoutItem("75 %", () => Zoom == 75, () => Zoom = 75),
                     RadioMenuFlyoutItem("100 %", () => Zoom == 100, () => Zoom = 100),
                     RadioMenuFlyoutItem("150 %", () => Zoom == 150, () => Zoom = 150))
