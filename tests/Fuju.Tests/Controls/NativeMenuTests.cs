@@ -170,6 +170,7 @@ public sealed class NativeMenuTests
             window.Settle();
 
             TestPopup popup = window.Popups[0];
+            popup.Frame(); // The menu's first frame places its content, where the pointer is aimed.
             WindowHost menu = host.OpenPopupHosts[0];
             var level = (MenuLevel)menu.Root!.InteractionState!.Semantics!;
             Point copy = UITest.CenterOf(level.Items[0]);

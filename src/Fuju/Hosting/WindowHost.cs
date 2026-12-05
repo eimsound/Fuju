@@ -92,6 +92,8 @@ public sealed partial class WindowHost : IWindowEvents
 
     private Node? _hovered;
     private Node? _captured;
+    private bool _pointerOver; // A mouse or pen is over the window: hover follows what is under PointerPosition.
+    private bool _contentMoved; // A layout ran or a container scrolled since the last frame (ContentMoved).
 
     // A touch moves focus when it lifts as a tap, not when it lands: a touch that becomes a scroll (CancelPress) or
     // is cancelled moves none, so starting a scroll on a text box neither focuses it nor brings up the keyboard.
@@ -575,6 +577,8 @@ public sealed partial class WindowHost : IWindowEvents
             Reactive.Flush();
             Layout();
             _extensions?.OnAfterLayout();
+            if (_contentMoved)
+                RehoverAfterLayout();
             if (_needsPaint)
                 Paint();
             Input.AfterFrame();
@@ -786,7 +790,7 @@ public sealed partial class WindowHost : IWindowEvents
             {
                 Node? hit = HitTest(pointerEvent.Position);
                 if (!isTouch)
-                    UpdateHover(hit);
+                    HoverAt(hit);
                 if (_captured is not null && IsCapturedPointer(pointerEvent))
                 {
                     UpdatePressed(hit);
@@ -807,7 +811,10 @@ public sealed partial class WindowHost : IWindowEvents
                 if (_captured is not null && isTouch)
                     break; // Ignore secondary touch contacts while a pointer already holds capture.
                 Node? hit = HitTest(pointerEvent.Position);
-                UpdateHover(isTouch ? null : hit);
+                if (isTouch)
+                    EndHover();
+                else
+                    HoverAt(hit);
                 bool pressed = false;
                 if (_captured is null && hit is not null)
                 {
@@ -876,12 +883,12 @@ public sealed partial class WindowHost : IWindowEvents
                     clicked = null; // The press became a drag.
                 if (isTouch)
                 {
-                    UpdateHover(null);
+                    EndHover();
                     UpdateScrollIndicators(null);
                 }
                 else
                 {
-                    UpdateHover(hit);
+                    HoverAt(hit);
                 }
 
                 try
@@ -898,7 +905,7 @@ public sealed partial class WindowHost : IWindowEvents
             }
 
             case PointerEventKind.Leave:
-                UpdateHover(null);
+                EndHover();
                 UpdateScrollIndicators(null);
                 if (_captured is not null)
                     UpdatePressed(null);
@@ -922,7 +929,7 @@ public sealed partial class WindowHost : IWindowEvents
                 _pressModifiers = KeyModifiers.None;
                 _pressClickCount = 0;
                 CancelTracker();
-                UpdateHover(null);
+                EndHover();
                 break;
         }
 
@@ -1343,7 +1350,43 @@ public sealed partial class WindowHost : IWindowEvents
 
     // ---- Interaction ----
 
-    internal void UpdateHover(Node? hit)
+    /// <summary>The pointer (a mouse or pen) is over the window, above <paramref name="hit"/>.</summary>
+    private void HoverAt(Node? hit)
+    {
+        _pointerOver = true;
+        UpdateHover(hit);
+    }
+
+    /// <summary>The pointer has left the window's content (or is a finger): nothing is hovered until it moves over it again.</summary>
+    internal void EndHover()
+    {
+        _pointerOver = false;
+        UpdateHover(null);
+    }
+
+    /// <summary>
+    /// Content may have moved under the pointer: a layout ran or a container scrolled. The next frame, once laid out,
+    /// hit-tests the pointer's place again (<see cref="RehoverAfterLayout"/>).
+    /// </summary>
+    internal void ContentMoved() => _contentMoved = true;
+
+    /// <summary>
+    /// Hovers what is under a pointer that stayed where it was while content moved under it, as a move there would: a
+    /// node scrolled away from the pointer is no longer hovered (its tooltip closes), and the one scrolled under it is.
+    /// </summary>
+    private void RehoverAfterLayout()
+    {
+        _contentMoved = false;
+        if (!_pointerOver)
+            return;
+        Node? hit = HitTest(PointerPosition);
+        if (hit == _hovered)
+            return;
+        UpdateHover(hit);
+        Input.UpdateCursor(PointerTarget);
+    }
+
+    private void UpdateHover(Node? hit)
     {
         Node? old = _hovered;
         if (old == hit)

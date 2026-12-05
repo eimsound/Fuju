@@ -185,7 +185,7 @@ public sealed partial class WindowHost
             _onFinished = onFinished;
             // Drop semantic exposure before tearing down popup focus/input so the fading popup leaves the tree at once.
             host.CloseSemantics();
-            host.UpdateHover(null);
+            host.EndHover();
             host.UpdateScrollIndicators(null);
             host.CancelPress();
             if (host._root is { } root)
@@ -366,7 +366,7 @@ public sealed partial class WindowHost
             if (!_forwarding)
             {
                 _forwarding = true;
-                host.UpdateHover(null); // The pointer has left the content.
+                host.EndHover(); // The pointer has left the content.
                 host.UpdateScrollIndicators(null);
             }
 

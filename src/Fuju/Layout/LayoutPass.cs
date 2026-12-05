@@ -55,6 +55,7 @@ public sealed class LayoutPass
         _top = 0;
         RightToLeft = Node.InheritedRightToLeft(root);
         root.Measure(this, constraints);
+        _host?.ContentMoved();
     }
 
     /// <summary>

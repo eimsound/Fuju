@@ -39,15 +39,20 @@ public sealed class InputAllocationTests
     {
         int clicks = 0, keys = 0, scrolls = 0, shortcuts = 0;
         var field = new QuietTextField();
+        StackLayout row = Stack().Width(80).Height(30).Clickable(() => { });
+        StackLayout next = Stack().Width(80).Height(30).Clickable(() => { });
         using var ui = Harness.Open(() => Column(
                 Button("One", () => clicks++),
                 Button("Two", () => clicks++),
                 field,
-                Stack().Width(80).Height(80).Cursor(CursorShape.PointingHand).OnScroll(static e => e.Handled = e.DeltaY > 0))
+                Stack().Width(80).Height(80).Cursor(CursorShape.PointingHand).OnScroll(static e => e.Handled = e.DeltaY > 0),
+                ScrollView(Column(row, next, Stack().Width(80).Height(100))).Height(40))
             .OnKeyDown(e => keys++)
             .OnScroll(_ => scrolls++)
             .Shortcut(new KeyChord('s', KeyModifiers.Primary), () => shortcuts++)
             .FocusScope());
+
+        Point over = UITest.CenterOf(row);
 
         void Round()
         {
@@ -70,6 +75,12 @@ public sealed class InputAllocationTests
             ui.Window.Scroll(10, 130, 0, 3);
             ui.Window.Scroll(10, 130, 0, -3);
             ui.Window.Move(10, 130);
+            // The wheel moves the next row under a pointer resting on a row, and back: hover follows the content.
+            ui.Window.Move(over.X, over.Y);
+            ui.Window.Scroll(over, 0, 30);
+            ui.Settle();
+            ui.Window.Scroll(over, 0, -30);
+            ui.Settle();
             ui.Window.Move(390, 290);
             ui.Settle();
         }

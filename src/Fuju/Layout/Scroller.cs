@@ -663,7 +663,10 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IScrollBarSourc
         }
 
         if (moved)
+        {
             ShowScrollIndicators();
+            Host?.ContentMoved();
+        }
     }
 
     /// <summary>

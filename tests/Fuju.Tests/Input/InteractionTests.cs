@@ -1,3 +1,4 @@
+using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -55,6 +56,42 @@ public sealed class InteractionTests
         ui.Window.Leave();
         ui.Settle();
         Assert.AreEqual(Normal, ui.Scene.Quads[0].Background, "Leaving the window ends hover.");
+    }
+
+    [TestMethod]
+    public void HoverFollowsContentThatMovesUnderAStationaryPointer()
+    {
+        // The wheel scrolls the content under a pointer that does not move: what is under it now is hovered and what
+        // left it is not, so a tooltip the pointer opened closes, as WinUI's does.
+        StackLayout first = Box(200, 50).Clickable(() => { }).ToolTip("Tip");
+        StackLayout second = Box(200, 50).Clickable(() => { });
+        var above = new Signal<bool>(false);
+        using UITest ui = UITest.Mount(() => ScrollView(Column(Show(() => above.Value, () => Box(200, 50)), first, second, Box(200, 400))).Height(150),
+            new Size(400, 300));
+        ui.Hover(first);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(900));
+        Assert.IsTrue(ToolTipBehaviour.Of(first)!.IsOpen);
+
+        ui.Window.Scroll(UITest.CenterOf(first), 0, 50);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(100));
+        Assert.AreEqual(-50, first.BoundsInWindow.Y, 0.001f, "the content scrolled");
+        Assert.IsFalse(first.IsHovered, "the node that left the pointer is not hovered");
+        Assert.IsTrue(second.IsHovered, "the node now under the pointer is");
+        Assert.IsFalse(ToolTipBehaviour.Of(first)!.IsOpen, "the tooltip closed");
+
+        // A layout moves the content too: a node shown above pushes the first node back under the pointer.
+        above.Value = true;
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(100));
+        Assert.AreEqual(0, first.BoundsInWindow.Y, 0.001f, "the content moved down");
+        Assert.IsTrue(first.IsHovered && !second.IsHovered, "hover moved with it");
+        above.Value = false;
+
+        // A pointer that has left the window hovers nothing, wherever it was last.
+        ui.Unhover();
+        ui.Find<ScrollViewNode>().ScrollTo(0, 0);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(100));
+        Assert.AreEqual(0, first.BoundsInWindow.Y, 0.001f, "the content moved back");
+        Assert.IsFalse(first.IsHovered || second.IsHovered, "nothing is hovered");
     }
 
     [TestMethod]

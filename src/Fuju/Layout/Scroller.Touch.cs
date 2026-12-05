@@ -225,7 +225,7 @@ internal sealed class TouchScroll : TouchScrollRouting
             ITouchScrollable? scroller = _scroller;
             EstimateVelocity(host.Clock.Now.Ticks, position, out float vx, out float vy);
             Reset();
-            host.UpdateHover(null);
+            host.EndHover();
             if (scroller is { TouchScrollNode.IsMounted: true } && ((vx * vx) + (vy * vy)) >= MinFlingVelocity * MinFlingVelocity)
                 scroller.StartTouchFling(vx, vy);
             return true;
@@ -237,7 +237,7 @@ internal sealed class TouchScroll : TouchScrollRouting
             Reset();
             if (!wasDragging)
                 return false;
-            host.UpdateHover(null);
+            host.EndHover();
             return true;
         }
 

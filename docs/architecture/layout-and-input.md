@@ -317,8 +317,10 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
 - **Hit testing** (`Node.HitTest`, `WindowHost.HitTest`) walks the window's overlay layers and then the tree in reverse
   paint order, skips hidden and exiting nodes, honours clips and looks through fragments. A node may hit only part of
   its bounds (`Node.HitsContent`: a link that wraps covers only its text). Hover is the deepest hit node and its
-  ancestors. Paint-time transforms (`.Translate`, `.Scale`) do not move hit areas. There is no tunnelling phase: every
-  event bubbles.
+  ancestors. When a layout or a scroll moves content under a mouse that stays still, the next frame hit-tests its place
+  again (`HoverFollowsContentThatMovesUnderAStationaryPointer`): what left the pointer is no longer hovered and its
+  tooltip closes. Paint-time transforms (`.Translate`, `.Scale`) do not move hit areas. There is no tunnelling phase:
+  every event bubbles.
 - **Pointer.** A primary press captures the node under the pointer; its ancestors show as pressed while the pointer is
   over them. On release, the click goes to the innermost clickable ancestor of the captured node that also contains
   the release point; a disabled one gets no click and there is no fallback to an outer one. Other buttons do not
