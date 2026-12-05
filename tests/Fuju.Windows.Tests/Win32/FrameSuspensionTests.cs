@@ -26,7 +26,7 @@ public sealed partial class FrameSuspensionTests
     {
         InteractiveSession.Require();
         int framesBefore = -1, framesWhileCloaked = -1, framesAfterUncloak = -1;
-        bool cloaked = false, pending = false, cloakedAfter = true, pendingAfter = true;
+        bool cloaked = false, pending = false, cloakedAfter = true, pendingAfter = true, polling = true;
         Recorder events = new();
         UiThread.Run(() =>
         {
@@ -47,6 +47,7 @@ public sealed partial class FrameSuspensionTests
                 framesWhileCloaked = events.Frames.Count;
                 pending = window.FrameRequested;
                 cloaked = window.IsCloaked;
+                polling = window.CloakTimerArmed;
 
                 Cloak(window.NativeWindow, false);
                 waitUncloak = Loop.When(platform, () => !window.IsCloaked, () =>
@@ -66,6 +67,7 @@ public sealed partial class FrameSuspensionTests
         Assert.AreEqual(framesBefore, framesWhileCloaked, "no frames while cloaked");
         Assert.IsTrue(pending, "the request is kept");
         Assert.IsTrue(cloaked, "the window knows it is cloaked");
+        Assert.IsFalse(polling, "with the hook, a cloaked window with a frame waiting sleeps until the event");
         Assert.IsFalse(cloakedAfter, "the uncloak event arrived");
         Assert.AreEqual(2, framesAfterUncloak, "frames resume once uncloaked");
         Assert.IsFalse(pendingAfter);
