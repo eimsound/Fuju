@@ -20,6 +20,7 @@ public sealed class NativeMenuTests
         internal static readonly nint ItemAtIndex = ObjC.Sel("itemAtIndex:"u8);
         internal static readonly nint Title = ObjC.Sel("title"u8);
         internal static readonly nint IsSeparatorItem = ObjC.Sel("isSeparatorItem"u8);
+        internal static readonly nint IsSectionHeader = ObjC.Sel("isSectionHeader"u8);
         internal static readonly nint Submenu = ObjC.Sel("submenu"u8);
         internal static readonly nint KeyEquivalent = ObjC.Sel("keyEquivalent"u8);
         internal static readonly nint KeyEquivalentModifierMask = ObjC.Sel("keyEquivalentModifierMask"u8);
@@ -209,6 +210,42 @@ public sealed class NativeMenuTests
                 built.Dispose();
                 Msg.Void(menu, Sel.PerformActionForItemAtIndex, 0L);
                 Assert.HasCount(2, m.Invoked, "nothing runs once the menu has been disposed");
+            }
+            finally
+            {
+                built.Dispose();
+                ObjC.Release(menu);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void AHeaderIsASectionHeaderThatRunsNothing()
+    {
+        var m = new Model();
+        MenuEntry[] entries =
+        [
+            MenuFlyoutHeader("Clipboard"),
+            MenuFlyoutItem("Copy", () => m.Invoked.Add("copy")),
+            MenuFlyoutSubItem("More", MenuFlyoutHeader("Danger"), MenuFlyoutItem("Delete", () => m.Invoked.Add("delete"))),
+        ];
+        OnMain(() =>
+        {
+            var built = new MacMenu(Invoke);
+            nint menu = built.Build(string.Empty, entries);
+            try
+            {
+                Assert.AreEqual(3, Count(menu));
+                Assert.AreEqual(1, Msg.Bool(Item(menu, 0), Sel.IsSectionHeader));
+                Assert.AreEqual("Clipboard", Title(Item(menu, 0)));
+                Assert.AreEqual(0, Msg.Bool(Item(menu, 1), Sel.IsSectionHeader));
+                nint more = Submenu(Item(menu, 2));
+                Assert.AreEqual(1, Msg.Bool(Item(more, 0), Sel.IsSectionHeader), "in a submenu too");
+
+                Msg.Void(menu, Sel.PerformActionForItemAtIndex, 0L);
+                Msg.Void(more, Sel.PerformActionForItemAtIndex, 0L);
+                Msg.Void(menu, Sel.PerformActionForItemAtIndex, 1L);
+                CollectionAssert.AreEqual(new[] { "copy" }, m.Invoked, "a header runs nothing");
             }
             finally
             {

@@ -19,6 +19,7 @@ public sealed partial class SignatureTests
         Check(f, "NSMenu", menu, "removeItemAtIndex:", "v@:q");
         Check(f, "NSMenu", menu, "popUpMenuPositioningItem:atLocation:inView:", "B@:@" + PointType + "@");
         Check(f, "NSMenuItem", item, "separatorItem", "@@:", classMethod: true);
+        Check(f, "NSMenuItem", item, "sectionHeaderWithTitle:", "@@:@", classMethod: true);
         Check(f, "NSMenuItem", item, "setTarget:", "v@:@");
         Check(f, "NSMenuItem", item, "setTag:", "v@:q");
         Check(f, "NSMenuItem", item, "tag", "q@:");
@@ -40,6 +41,7 @@ public sealed partial class SignatureTests
         Check(f, "NSMenu", menu, "performActionForItemAtIndex:", "v@:q");
         Check(f, "NSMenuItem", item, "title", "@@:");
         Check(f, "NSMenuItem", item, "isSeparatorItem", "B@:");
+        Check(f, "NSMenuItem", item, "isSectionHeader", "B@:");
         Check(f, "NSMenuItem", item, "submenu", "@@:");
         Check(f, "NSMenuItem", item, "keyEquivalent", "@@:");
         Check(f, "NSMenuItem", item, "keyEquivalentModifierMask", "Q@:");
