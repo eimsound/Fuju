@@ -215,14 +215,19 @@ public sealed class ControlSemanticsTests
     }
 
     [TestMethod]
-    public void ASplitViewsPaneIsANavigationLandmarkWithNoExpandedState()
+    public void ASplitViewsPaneIsANavigationLandmarkExpandedWhileOpen()
     {
         var open = new Signal<bool>(true);
         using var ui = Fuju.Testing.UITest.Mount(() => SplitView(() => open.Value, v => open.Value = v,
-            Button("Inbox", () => { }), Text("Content"), displayMode: SplitViewDisplayMode.Inline), new Size(600, 400));
+            Button("Inbox", () => { }), Text("Content"), displayMode: SplitViewDisplayMode.CompactInline), new Size(600, 400));
 
         AccessibleElement pane = ui.FindAccessible(SemanticRole.Button, "Inbox").Parent!;
         Assert.AreEqual(SemanticRole.Navigation, pane.Role);
-        Assert.IsNull(pane.Expanded);
+        Assert.AreEqual(true, pane.Expanded);
+
+        open.Value = false;
+        ui.RunUntilIdle();
+        pane = ui.FindAccessible(SemanticRole.Button, "Inbox").Parent!;
+        Assert.AreEqual(false, pane.Expanded);
     }
 }

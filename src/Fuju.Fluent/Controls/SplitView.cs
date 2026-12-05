@@ -100,9 +100,8 @@ public static class SplitViewStyles
 /// a collapsible pane beside or over main content with inline, overlay, and compact modes (WinUI's <c>SplitView</c>).
 /// </summary>
 /// <remarks>
-/// Accessibility: the pane has role <see cref="SemanticRole.Navigation"/>. Whether it is open is the expanded state of
-/// the button that opens it, which the application gives with <c>.Semantics(s =&gt; s.Expanded(...))</c>: ARIA's
-/// navigation landmark has no expanded state.
+/// Accessibility: the pane has role <see cref="SemanticRole.Navigation"/> with its expanded state kept in sync with
+/// <see cref="IsPaneOpen"/>.
 /// </remarks>
 public sealed partial class SplitViewNode : Layout
 {
@@ -153,7 +152,8 @@ public sealed partial class SplitViewNode : Layout
         _scrim.IsVisible = false;
 
         _paneHost = UI.Stack(pane).AlignItems(Align.Stretch).Clip();
-        _paneHost.Role(SemanticRole.Navigation); // Open or closed is the state of the button that opens it: ARIA's navigation has no expanded state.
+        _paneHost.Role(SemanticRole.Navigation);
+        _paneHost.Semantics(s => s.Expanded(IsPaneOpen));
 
         AddChild(_contentHost);
         AddChild(_scrim);
