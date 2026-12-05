@@ -145,7 +145,8 @@ public sealed partial class TreeViewItemSemantics
 }
 
 /// <summary>
-/// What a list view is: UI Automation's List control type with the Selection pattern (ARIA <c>list</c>).
+/// What a list view is: a list box (ARIA <c>listbox</c>; UI Automation's List control type with the Selection pattern)
+/// whose items are options, or, with <see cref="SelectionMode.None"/>, a plain list (ARIA <c>list</c>) of list items.
 /// </summary>
 public sealed partial class ListViewSemantics
 {
@@ -161,7 +162,8 @@ public sealed partial class ListViewSemantics
 }
 
 /// <summary>
-/// What a list view item is: UI Automation's ListItem with SelectionItem and its position in the whole list
+/// What a list view item is: an option (ARIA <c>option</c>; UI Automation's ListItem with SelectionItem) with its selected
+/// state, or a list item without one in a list that selects nothing, and its position in the whole list
 /// (<c>aria-posinset</c>, <c>aria-setsize</c>, <c>aria-selected</c>).
 /// </summary>
 public sealed partial class ListViewItemSemantics
@@ -180,6 +182,9 @@ public sealed partial class ListViewItemSemantics
 
     /// <summary>Whether the item is selected (SelectionItem.IsSelected); tracked.</summary>
     public bool IsSelected => _list.IsSelected(_item);
+
+    /// <summary>Whether the list selects items at all (its selection mode is not <see cref="SelectionMode.None"/>).</summary>
+    internal bool IsSelectable => _list.SelectionModeUntyped != SelectionMode.None;
 
     /// <summary>Selects the item alone, as a click does (SelectionItem.Select).</summary>
     public void Select() => _list.SelectOnly(_item);

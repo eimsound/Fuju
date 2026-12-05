@@ -41,6 +41,10 @@ button "Save"; pressing the button through the screen reader runs the same click
   `.Adjustable` (and `Slider`) a slider, `.Selectable` a radio button, `Text` a label, a scroll container a scroll
   view, a lazy `List` a list, a text field a text input. Plain layout containers (`Row`, `Column`, `Stack`) are not
   elements: what is inside them belongs to the nearest element above.
+- **Collections** say whether they select. A `ListView` or `GridView` that selects is a list box whose items are
+  options, selected or not (and the list box takes several when its selection mode does); one with
+  `SelectionMode.None` is a list of items that have no selected state. A `NavigationView`'s pane is a list
+  box of its pages, or a tree when some have children, and at the top a row of tabs.
 - **Names** of buttons, check boxes, radio buttons, switches, links, tabs, menu items, list options, headings and
   table cells come from the text inside them, which is then not read a second time.
 - **States** follow the controls' state as it changes: checked, selected, expanded, disabled, read-only. A disabled

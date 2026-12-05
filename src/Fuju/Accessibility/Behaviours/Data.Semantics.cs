@@ -106,10 +106,17 @@ public sealed partial class TreeViewItemSemantics : ISemanticBehaviour
     }
 }
 
+// A list whose items can be selected is a list box of options (ARIA's listbox; UI Automation's List with Selection, the
+// options' SelectionItem; NSAccessibility's list with selected children): the selected state is read only on options and
+// the other items the adapters treat as selectable. A list without selection is a plain list of items, which carry no
+// selected state at all: an item with one, even false, is selectable to the adapters, and loses Invoke on Windows.
 public sealed partial class ListViewSemantics : ISemanticBehaviour
 {
-    void ISemanticBehaviour.Describe(SemanticsBuilder semantics) =>
-        semantics.Role(SemanticRole.List).Multiselectable(SelectionMode == SelectionMode.Multiple);
+    void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
+    {
+        SelectionMode mode = SelectionMode;
+        semantics.Role(mode == SelectionMode.None ? SemanticRole.List : SemanticRole.ListBox).Multiselectable(mode == SelectionMode.Multiple);
+    }
 
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
 }
@@ -119,8 +126,11 @@ public sealed partial class ListViewItemSemantics : ISemanticBehaviour
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics)
     {
         (int position, int size) = PositionInSet;
-        semantics.Role(SemanticRole.ListItem).PositionInSet(position, size).Selected(IsSelected)
-            .Actions(SemanticActions.Click);
+        semantics.PositionInSet(position, size).Actions(SemanticActions.Click);
+        if (IsSelectable)
+            semantics.Role(SemanticRole.ListBoxOption).Selected(IsSelected);
+        else
+            semantics.Role(SemanticRole.ListItem);
     }
 
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)

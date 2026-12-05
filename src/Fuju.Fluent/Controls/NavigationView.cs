@@ -286,6 +286,11 @@ public static partial class FluentUI
     /// A responsive navigation shell with collapsible pane, optional top mode, nested items, animated selection
     /// indicator, footer items, optional back and settings entries, and content frame: WinUI's <c>NavigationView</c>.
     /// </summary>
+    /// <remarks>
+    /// Accessibility: the pane is a navigation landmark. Its items, and the footer's, are each a list box of options,
+    /// the current page selected, or a tree of items with their level and expanded state when some have children; in top
+    /// mode they are tabs, as WinUI's are. Each item has its position among its siblings.
+    /// </remarks>
     /// <param name="selectedKey">Returns the currently selected item key; tracked.</param>
     /// <param name="select">Called when an item is selected with its key.</param>
     /// <param name="items">The primary navigation entries.</param>
@@ -699,8 +704,9 @@ public sealed partial class NavigationViewNode : Layout
         }
 
         var mainColumn = new ColumnLayout();
-        mainColumn.AlignItems(Align.Stretch).Padding(4, 0, 4, 8);
-        AddLeftEntries(mainColumn, _items, depth: 0);
+        bool mainTree = IsHierarchical(_items);
+        mainColumn.AlignItems(Align.Stretch).Padding(4, 0, 4, 8).Role(mainTree ? SemanticRole.Tree : SemanticRole.ListBox);
+        AddLeftEntries(mainColumn, _items, depth: 0, mainTree, CountItems(_items));
 
         ScrollViewNode scroll = UI.ScrollView(mainColumn);
         scroll.ScrollBars(() => _isPaneOpen.Value && _paneWidth.Value >= NavigationViewStyles.ExpandedPaneWidth - 1f);
@@ -711,10 +717,12 @@ public sealed partial class NavigationViewNode : Layout
         {
             pane.Add(FluentUI.Separator());
             var footerColumn = new ColumnLayout();
-            footerColumn.AlignItems(Align.Stretch).Padding(4, 4, 4, 4);
-            AddLeftEntries(footerColumn, _footerItems, depth: 0);
+            bool footerTree = IsHierarchical(_footerItems);
+            int footerCount = CountItems(_footerItems) + (_showSettings ? 1 : 0);
+            footerColumn.AlignItems(Align.Stretch).Padding(4, 4, 4, 4).Role(footerTree ? SemanticRole.Tree : SemanticRole.ListBox);
+            AddLeftEntries(footerColumn, _footerItems, depth: 0, footerTree, footerCount);
             if (_showSettings)
-                footerColumn.Add(CreateSettingsLeftItem());
+                footerColumn.Add(CreateSettingsLeftItem(footerTree, footerCount));
             pane.Add(footerColumn);
         }
 
@@ -744,8 +752,49 @@ public sealed partial class NavigationViewNode : Layout
         }
     }
 
-    private void AddLeftEntries(ColumnLayout target, NavigationEntry[] entries, int depth)
+    // The left pane's items are a list box of options, or a tree of items when some of them have children (the ARIA
+    // Authoring Practices' navigation tree view): one item of the list is the current page, selected, and choosing an
+    // item selects it, as in a list box; an item with children also expands, which an option cannot. The pane around
+    // them is the navigation landmark. WinUI exposes its items as UI Automation list items with SelectionItem, and
+    // ExpandCollapse on those with children.
+    private static bool IsHierarchical(NavigationEntry[] entries)
     {
+        foreach (NavigationEntry entry in entries)
+        {
+            if (entry is NavigationViewItem { Children.Length: > 0 })
+                return true;
+        }
+
+        return false;
+    }
+
+    private static int CountItems(NavigationEntry[] entries)
+    {
+        int count = 0;
+        foreach (NavigationEntry entry in entries)
+        {
+            if (entry is NavigationViewItem)
+                count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>The semantics of an item of the pane: an option, or a tree item at its level; its place among its siblings.</summary>
+    private static void DescribeLeftItem(Node row, bool tree, int depth, int position, int size)
+    {
+        row.Role(tree ? SemanticRole.TreeItem : SemanticRole.ListBoxOption);
+        row.Semantics(s =>
+        {
+            s.PositionInSet(position, size);
+            if (tree)
+                s.Level(depth + 1);
+        });
+    }
+
+    private void AddLeftEntries(ColumnLayout target, NavigationEntry[] entries, int depth, bool tree, int size)
+    {
+        int position = 0;
         for (int i = 0; i < entries.Length; i++)
         {
             NavigationEntry entry = entries[i];
@@ -792,13 +841,13 @@ public sealed partial class NavigationViewNode : Layout
                     target.Add(FluentUI.Separator().Padding(8, 4));
                     break;
                 case NavigationViewItem item:
-                    target.Add(BuildLeftItem(item, depth));
+                    target.Add(BuildLeftItem(item, depth, tree, ++position, size));
                     break;
             }
         }
     }
 
-    private Node BuildLeftItem(NavigationViewItem item, int depth)
+    private Node BuildLeftItem(NavigationViewItem item, int depth, bool tree, int position, int size)
     {
         NavItemRecord record = _keyMap[item.Key];
         Signal<bool>? expanded = record.Expanded;
@@ -848,9 +897,9 @@ public sealed partial class NavigationViewNode : Layout
 
         row.Style(() => IsHighlighted() ? NavigationViewStyles.SelectedItem : NavigationViewStyles.Item)
             .Selectable(IsHighlighted, () => ActivateLeftItem(record), enterSelects: true)
-            .Role(SemanticRole.ListItem)
             .AccessibleName(item.Label)
             .ToolTip(item.Label);
+        DescribeLeftItem(row, tree, depth, position, size);
 
         if (hasChildren)
         {
@@ -877,13 +926,13 @@ public sealed partial class NavigationViewNode : Layout
                     .Opacity(() => PaneLabelOpacity)
                     .Enter(static s => s.Opacity(0), FluentMotion.ControlFast)
                     .Exit(static s => s.Opacity(0), FluentMotion.ControlFaster);
-                AddLeftEntries(childColumn, item.Children!, depth + 1);
+                AddLeftEntries(childColumn, item.Children!, depth + 1, tree, CountItems(item.Children!));
                 return childColumn;
             }));
         return group;
     }
 
-    private Node CreateSettingsLeftItem()
+    private Node CreateSettingsLeftItem(bool tree, int size)
     {
         NavItemRecord record = _keyMap[_settingsKey];
         TextNode label = UI.Text(() => ControlStrings.Current.Settings)
@@ -903,9 +952,9 @@ public sealed partial class NavigationViewNode : Layout
 
         row.Style(() => IsSelected() ? NavigationViewStyles.SelectedItem : NavigationViewStyles.Item)
             .Selectable(IsSelected, () => ActivateLeftItem(record), enterSelects: true)
-            .Role(SemanticRole.ListItem)
             .Semantics(static s => s.Name(ControlStrings.Current.Settings))
             .ToolTip(() => UI.Text(ControlStrings.Current.Settings));
+        DescribeLeftItem(row, tree, depth: 0, position: size, size);
 
         return UI.Stack(row).Padding(0, 2, 0, 2).AlignItems(Align.Stretch);
     }
@@ -944,8 +993,8 @@ public sealed partial class NavigationViewNode : Layout
             bar.Add(UI.Stack(paneHeader).Padding(4, 0).AlignSelf(Align.Center));
 
         var itemsRow = new RowLayout();
-        itemsRow.Gap(4).AlignItems(Align.Center);
-        AddTopEntries(itemsRow, _items);
+        itemsRow.Gap(4).AlignItems(Align.Center).Role(SemanticRole.TabList);
+        AddTopEntries(itemsRow, _items, CountItems(_items));
 
         ScrollViewNode scroll = UI.ScrollView(itemsRow, ScrollAxes.Horizontal);
         scroll.ShowsScrollBars = false;
@@ -958,10 +1007,11 @@ public sealed partial class NavigationViewNode : Layout
         if (_footerItems.Length > 0 || _showSettings)
         {
             var footerRow = new RowLayout();
-            footerRow.Gap(4).AlignItems(Align.Center);
-            AddTopEntries(footerRow, _footerItems);
+            int footerCount = CountItems(_footerItems) + (_showSettings ? 1 : 0);
+            footerRow.Gap(4).AlignItems(Align.Center).Role(SemanticRole.TabList);
+            AddTopEntries(footerRow, _footerItems, footerCount);
             if (_showSettings)
-                footerRow.Add(CreateSettingsTopItem());
+                footerRow.Add(CreateSettingsTopItem(footerCount));
             bar.Add(footerRow);
         }
 
@@ -969,8 +1019,11 @@ public sealed partial class NavigationViewNode : Layout
         return pillHost.Role(SemanticRole.Navigation);
     }
 
-    private void AddTopEntries(RowLayout target, NavigationEntry[] entries)
+    // At the top the items are tabs, as WinUI's are (UI Automation's TabItem in a top pane): a row of them, one of which
+    // is selected and shows its page; one with children opens a menu of them.
+    private void AddTopEntries(RowLayout target, NavigationEntry[] entries, int size)
     {
+        int position = 0;
         for (int i = 0; i < entries.Length; i++)
         {
             NavigationEntry entry = entries[i];
@@ -987,13 +1040,13 @@ public sealed partial class NavigationViewNode : Layout
                     target.Add(UI.Stack(FluentUI.Separator(Orientation.Vertical).Height(20)).Padding(4, 0).AlignSelf(Align.Center));
                     break;
                 case NavigationViewItem item:
-                    target.Add(BuildTopItem(item));
+                    target.Add(BuildTopItem(item, ++position, size));
                     break;
             }
         }
     }
 
-    private Node BuildTopItem(NavigationViewItem item)
+    private Node BuildTopItem(NavigationViewItem item, int position, int size)
     {
         bool hasChildren = item.Children is { Length: > 0 };
         var row = new RowLayout();
@@ -1018,8 +1071,9 @@ public sealed partial class NavigationViewNode : Layout
 
         row.Style(() => IsHighlighted() ? NavigationViewStyles.SelectedItem : NavigationViewStyles.Item)
             .Selectable(IsHighlighted, () => _select(item.Key), enterSelects: true)
-            .Role(SemanticRole.ListItem)
-            .AccessibleName(item.Label);
+            .Role(SemanticRole.Tab)
+            .AccessibleName(item.Label)
+            .Semantics(s => s.PositionInSet(position, size));
 
         if (hasChildren)
         {
@@ -1033,7 +1087,7 @@ public sealed partial class NavigationViewNode : Layout
         return row;
     }
 
-    private Node CreateSettingsTopItem()
+    private Node CreateSettingsTopItem(int size)
     {
         NavItemRecord record = _keyMap[_settingsKey];
         RowLayout row = UI.Row(UI.Icon(Glyphs.Settings).Width(16).Height(16))
@@ -1048,8 +1102,8 @@ public sealed partial class NavigationViewNode : Layout
 
         row.Style(() => IsSelected() ? NavigationViewStyles.SelectedItem : NavigationViewStyles.Item)
             .Selectable(IsSelected, () => _select(_settingsKey), enterSelects: true)
-            .Role(SemanticRole.ListItem)
-            .Semantics(static s => s.Name(ControlStrings.Current.Settings))
+            .Role(SemanticRole.Tab)
+            .Semantics(s => s.Name(ControlStrings.Current.Settings).PositionInSet(size, size))
             .ToolTip(() => UI.Text(ControlStrings.Current.Settings));
 
         return row;

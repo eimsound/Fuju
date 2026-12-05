@@ -47,7 +47,14 @@ internal sealed class ItemSelection<TKey>
         _set = v => own.Value = v;
     }
 
-    public SelectionMode Mode { get; set; } = SelectionMode.Single;
+    private readonly Signal<byte> _mode = new((byte)SelectionMode.Single); // The underlying type: a Signal of an enum boxes it.
+
+    /// <summary>The selection mode; tracked, so that what a control tells assistive technologies follows a change of it.</summary>
+    public SelectionMode Mode
+    {
+        get => (SelectionMode)_mode.Value;
+        set => _mode.Value = (byte)value;
+    }
 
     /// <summary>Binds the selection to the application's state.</summary>
     public void Bind(Func<IReadOnlySet<TKey>> get, Action<IReadOnlySet<TKey>> set)

@@ -230,4 +230,88 @@ public sealed class OverlayAndDataSemanticsTests
 
     private static readonly VectorPath TestIcon = VectorPath.Parse("M0 0H16V16H0Z");
 
+    private sealed record Track(string Title);
+
+    [TestMethod]
+    public void ListsThatSelectAreListBoxesOfOptionsAndOthersAreLists()
+    {
+        Track[] tracks = [new("One"), new("Two"), new("Three")];
+        var keys = new Signal<IReadOnlySet<string>>(new HashSet<string> { "Two" });
+        using var ui = UITest.Mount(() => Column(
+            ListView(() => tracks, t => t.Title, t => Text(t.Title)).Selects(SelectionMode.Single).Height(100).TestId("single"),
+            ListView(() => tracks, t => t.Title, t => Text("Plain " + t.Title)).Selects(SelectionMode.None).Height(100).TestId("plain"),
+            GridView(() => tracks, t => t.Title, t => Text("Tile " + t.Title), itemWidth: 80, itemHeight: 40, selectionMode: SelectionMode.Multiple,
+                selectedKeys: () => keys.Value, setSelectedKeys: v => keys.Value = v).Height(100).TestId("tiles")), new Size(400, 400));
+
+        AccessibleElement single = ui.AccessibleElementOf(ui.FindByTestId("single"))!;
+        Assert.AreEqual(SemanticRole.ListBox, single.Role);
+        AccessibleElement one = ui.FindAccessible(SemanticRole.ListBoxOption, "One");
+        Assert.AreEqual(false, one.Selected);
+        Assert.AreEqual(1, one.PositionInSet);
+        Assert.AreEqual(3, one.SizeOfSet);
+        ui.PerformAccessibilityAction(one, SemanticAction.Click);
+        Assert.AreEqual(true, ui.FindAccessible(SemanticRole.ListBoxOption, "One").Selected);
+
+        // Without selection: a list of items that have no selected state at all.
+        Assert.AreEqual(SemanticRole.List, ui.AccessibleElementOf(ui.FindByTestId("plain"))!.Role);
+        Assert.IsNull(ui.FindAccessible(SemanticRole.ListItem, "Plain One").Selected);
+
+        // A grid view's tiles are options too, of a list box that takes several.
+        Node tiles = ui.FindByTestId("tiles");
+        Assert.AreEqual(SemanticRole.ListBox, ui.AccessibleElementOf(tiles)!.Role);
+        Assert.AreNotEqual(SemanticFlags.None, tiles.SemanticRecord!.Properties.Flags & SemanticFlags.Multiselectable);
+        AccessibleElement tileTwo = ui.FindAccessible(SemanticRole.ListBoxOption, "Tile Two");
+        Assert.AreEqual(true, tileTwo.Selected);
+        Assert.AreEqual(2, tileTwo.PositionInSet);
+        Assert.AreEqual(false, ui.FindAccessible(SemanticRole.ListBoxOption, "Tile One").Selected);
+    }
+
+    [TestMethod]
+    public void ANavigationViewsItemsAreOptionsTreeItemsOrTabs()
+    {
+        var selected = new Signal<string?>("home");
+        NavigationEntry[] flat = [NavigationViewItem("home", "Home"), NavigationViewItem("music", "Music")];
+        using (var ui = UITest.Mount(() => NavigationView(() => selected.Value, k => selected.Value = k, flat, () => Text("Page"),
+                   showSettings: true, paneMode: NavigationPaneMode.Left), new Size(1200, 600)))
+        {
+            AccessibleElement home = ui.FindAccessible(SemanticRole.ListBoxOption, "Home");
+            Assert.AreEqual(SemanticRole.ListBox, home.Parent!.Role);
+            Assert.AreEqual(true, home.Selected);
+            Assert.AreEqual(1, home.PositionInSet);
+            Assert.AreEqual(2, home.SizeOfSet);
+            Assert.AreEqual(false, ui.FindAccessible(SemanticRole.ListBoxOption, "Settings").Selected);
+            ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.ListBoxOption, "Music"), SemanticAction.Click);
+            Assert.AreEqual("music", selected.Value);
+            Assert.AreEqual(true, ui.FindAccessible(SemanticRole.ListBoxOption, "Music").Selected);
+        }
+
+        NavigationEntry[] nested = [NavigationViewItem("docs", "Docs", children: [NavigationViewItem("intro", "Intro"), NavigationViewItem("api", "API")]), NavigationViewItem("blog", "Blog")];
+        selected.Value = "blog";
+        using (var ui = UITest.Mount(() => NavigationView(() => selected.Value, k => selected.Value = k, nested, () => Text("Page"),
+                   paneMode: NavigationPaneMode.Left), new Size(1200, 600)))
+        {
+            AccessibleElement docs = ui.FindAccessible(SemanticRole.TreeItem, "Docs");
+            Assert.AreEqual(SemanticRole.Tree, docs.Parent!.Role);
+            Assert.AreEqual(1, docs.Level);
+            Assert.AreEqual(false, docs.Expanded);
+            Assert.AreEqual(false, docs.Selected);
+            Assert.AreEqual(true, ui.FindAccessible(SemanticRole.TreeItem, "Blog").Selected);
+            ui.PerformAccessibilityAction(docs, SemanticAction.Expand);
+            ui.RunAnimations();
+            Assert.AreEqual(true, ui.FindAccessible(SemanticRole.TreeItem, "Docs").Expanded);
+            AccessibleElement api = ui.FindAccessible(SemanticRole.TreeItem, "API");
+            Assert.AreEqual(2, api.Level);
+            Assert.AreEqual(2, api.PositionInSet);
+        }
+
+        using (var ui = UITest.Mount(() => NavigationView(() => selected.Value, k => selected.Value = k, flat, () => Text("Page"),
+                   paneMode: NavigationPaneMode.Top), new Size(1200, 600)))
+        {
+            AccessibleElement music = ui.FindAccessible(SemanticRole.Tab, "Music");
+            Assert.AreEqual(SemanticRole.TabList, music.Parent!.Role);
+            Assert.AreEqual(false, music.Selected);
+            ui.PerformAccessibilityAction(music, SemanticAction.Click);
+            Assert.AreEqual(true, ui.FindAccessible(SemanticRole.Tab, "Music").Selected);
+        }
+    }
 }

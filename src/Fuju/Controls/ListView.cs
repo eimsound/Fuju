@@ -19,8 +19,10 @@ public static partial class UI
     /// <param name="content">Creates an item's inner content each time its row is materialized.</param>
     /// <param name="orientation">The axis items flow along; <see cref="Orientation.Vertical"/> by default.</param>
     /// <remarks>
-    /// Accessibility: role <see cref="SemanticRole.List"/> with Selection pattern; each row has role
-    /// <see cref="SemanticRole.ListItem"/> with 1-based position in set and SelectionItem semantics.
+    /// Accessibility: role <see cref="SemanticRole.ListBox"/> (Selection pattern, multiselectable with
+    /// <see cref="SelectionMode.Multiple"/>) whose rows are <see cref="SemanticRole.ListBoxOption"/>s with their selected
+    /// state (SelectionItem) and 1-based position in set; with <see cref="SelectionMode.None"/> a
+    /// <see cref="SemanticRole.List"/> of <see cref="SemanticRole.ListItem"/>s with their position and no selected state.
     /// </remarks>
     public static ListViewNode<T, TKey> ListView<T, TKey>(
         Func<IEnumerable<T>> items,
