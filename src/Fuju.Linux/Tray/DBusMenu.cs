@@ -14,7 +14,8 @@ namespace Fuju.Linux.Tray;
 /// again (gaining or losing the menu registers the item again instead; see <see cref="StatusNotifierItem"/>). The menu
 /// is served only while the icon has at least one entry, so no host is pointed at an empty layout. A separator has <c>type</c>
 /// <c>separator</c>; every other entry its <c>label</c>, with <c>_</c> doubled because a single one marks the access
-/// key, <c>enabled</c> and <c>visible</c>; a check item <c>toggle-type</c> <c>checkmark</c>, a radio item <c>radio</c>,
+/// key, <c>enabled</c> and <c>visible</c>; a header, which the interface does not have, is such an item that is never
+/// enabled and cannot be chosen; a check item <c>toggle-type</c> <c>checkmark</c>, a radio item <c>radio</c>,
 /// both with <c>toggle-state</c> 1 or 0; the root and a submenu <c>children-display</c> <c>submenu</c>, because hosts
 /// fetch one level at a time and expand only an item that says it has children. Accelerators and icons are not given.
 /// </para>
@@ -338,7 +339,8 @@ internal sealed class DBusMenu : DBusObject
     /// <summary>Reports a chosen entry, if it can be chosen and is enabled now.</summary>
     private void Choose(int id)
     {
-        if (_nodes[id].Entry is not { } entry || entry is MenuFlyoutSeparatorEntry or MenuFlyoutSubItemEntry || entry.IsEnabled is { } enabled && !enabled())
+        if (_nodes[id].Entry is not { } entry || entry is MenuFlyoutSeparatorEntry or MenuFlyoutSubItemEntry or MenuFlyoutHeaderEntry ||
+            entry.IsEnabled is { } enabled && !enabled())
             return;
         string? token = _item.TakeToken();
         _item.Platform.Guard(p => p.RunWithActivationToken(token, () => _item.Events.OnMenuEntryChosen(entry)));
@@ -414,6 +416,7 @@ internal sealed class DBusMenu : DBusObject
         null => s_rootProperties,
         MenuFlyoutSeparatorEntry => s_separatorProperties,
         MenuFlyoutSubItemEntry => s_subMenuProperties,
+        MenuFlyoutHeaderEntry => s_itemProperties, // An item that is never enabled: dbusmenu has no header.
         ToggleMenuFlyoutItemEntry or RadioMenuFlyoutItemEntry => s_toggleProperties,
         _ => s_itemProperties,
     };
@@ -467,7 +470,7 @@ internal sealed class DBusMenu : DBusObject
     /// <summary>The entry's state now: <see cref="Enabled"/> and <see cref="Toggled"/>.</summary>
     private static byte State(MenuEntry entry)
     {
-        int state = entry.IsEnabled is { } enabled && !enabled() ? 0 : Enabled;
+        int state = entry is MenuFlyoutHeaderEntry || (entry.IsEnabled is { } enabled && !enabled()) ? 0 : Enabled;
         if (entry is ToggleMenuFlyoutItemEntry toggle ? toggle.IsChecked() : entry is RadioMenuFlyoutItemEntry radio && radio.IsSelected())
             state |= Toggled;
         return (byte)state;
