@@ -249,6 +249,44 @@ public readonly struct EffectPass : IEquatable<EffectPass>
     public static EffectPass Composite(EffectSource content, EffectSource backdrop) =>
         new(KindComposite, 1, content, backdrop, 0, 0, 0, null);
 
+    /// <summary>
+    /// Checks the passes of a non-empty chain against each other and against <paramref name="parameters"/>, throwing
+    /// what a layer given an invalid chain throws.
+    /// </summary>
+    /// <returns>Whether a pass reads the backdrop.</returns>
+    internal static bool ValidateChain(ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters)
+    {
+        bool readsBackdrop = false;
+        for (int i = 0; i < passes.Length; i++)
+        {
+            ref readonly EffectPass p = ref passes[i];
+            if (p.KindCode == KindComposite && i != passes.Length - 1)
+                throw new ArgumentException("A composite pass must be the last pass in the effect chain.", nameof(passes));
+            if (p.KindCode == KindShader)
+            {
+                if (p.ShaderRef is null)
+                    throw new ArgumentException("Shader pass requires a non-null EffectShader.", nameof(passes));
+                if ((long)p.ParamOffset + p.ParamCount > parameters.Length)
+                    throw new ArgumentOutOfRangeException(nameof(parameters), "Pass parameter slice exceeds the provided parameters span.");
+            }
+
+            ValidateSource(p.Input0, i);
+            ValidateSource(p.Input1, i);
+            if (p.Input0.IsBackdrop || p.Input1.IsBackdrop)
+                readsBackdrop = true;
+        }
+
+        return readsBackdrop;
+
+        static void ValidateSource(EffectSource source, int index)
+        {
+            if (source.IsPrevious && index == 0)
+                throw new ArgumentException("EffectSource.Previous cannot be used on the first pass.", nameof(passes));
+            if (source.TryGetPass(out int target) && target >= index)
+                throw new ArgumentException("EffectSource.Pass index must refer to an earlier pass.", nameof(passes));
+        }
+    }
+
     /// <inheritdoc/>
     public bool Equals(EffectPass other) =>
         KindCode == other.KindCode &&

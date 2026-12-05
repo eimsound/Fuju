@@ -136,7 +136,7 @@ public sealed partial class PaintContext
     private bool _sinkFrameEnded;
     private float _nodeX;
     private float _nodeY;
-    private Point[] _nodeOrigins = new Point[16];
+    private Point[] _nodeOrigins = []; // Where each node being painted into a sink starts; allocated for a sink.
     private int _nodeOriginDepth;
 
     internal PaintContext(GlyphAtlas atlas, ImageAtlas? images = null, IRenderer? renderer = null)
@@ -153,6 +153,7 @@ public sealed partial class PaintContext
         ArgumentNullException.ThrowIfNull(sink);
         _sink = sink;
         _sinkHost = sinkHost;
+        _nodeOrigins = new Point[16];
     }
 
     /// <summary>
@@ -1264,6 +1265,7 @@ public sealed partial class PaintContext
         {
             if (passes.IsEmpty || passes.Length > EffectPass.MaxPasses)
                 throw new ArgumentException("Effect chains require between 1 and EffectPass.MaxPasses passes.", nameof(passes));
+            EffectPass.ValidateChain(passes, parameters);
             var layer = new PaintLayer(hasBounds: true, bounds.Offset(_x - _nodeX, _y - _nodeY), cornerRadii, opacity, passes, parameters);
             sink.PushLayer(in layer);
             _layerDepth++;
@@ -1618,6 +1620,8 @@ public sealed partial class PaintContext
     {
         if (_sink is { } sink)
         {
+            if (_clipDepth == 0)
+                throw new InvalidOperationException("No clip is open.");
             _clipDepth--;
             sink.PopClip();
             return;
@@ -1630,6 +1634,9 @@ public sealed partial class PaintContext
         StateChanged();
         _scene.PopClip();
     }
+
+    /// <summary>Whether this context paints into an <see cref="IPaintSink"/>, which takes the text glyphs stand for.</summary>
+    internal bool PaintsIntoSink => _sink is not null;
 
     /// <summary>Places a platform native text field in the current node's paint order when painting into a sink.</summary>
     internal void PlaceTextField(Platform.IPlatformNativeTextField field, Rect bounds)

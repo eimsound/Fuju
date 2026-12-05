@@ -68,7 +68,7 @@ internal static class TextPainter
         {
             ParagraphLayout paragraph = layout.Paragraph(p);
             int start = layout.ParagraphStart(p);
-            ReadOnlySpan<char> paragraphText = layout.Source.ParagraphText(p);
+            ReadOnlySpan<char> paragraphText = context.PaintsIntoSink ? layout.Source.ParagraphText(p) : default; // Only a sink reads it.
             float top = origin.Y + (float)(layout.ParagraphTop(p) + originY);
             int separator = layout.Source.SeparatorLength(p);
             ReadOnlySpan<LayoutLine> lines = paragraph.Lines;
