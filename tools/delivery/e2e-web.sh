@@ -148,7 +148,7 @@ fi
 
 py_runner=""
 if command -v uv >/dev/null 2>&1 && [ -n "$chrome_bin" ]; then
-    py_runner="uv run --with playwright python3"
+    py_runner="uv run --no-project --with playwright==1.65.3 python3"
 elif python3 -c "import playwright" >/dev/null 2>&1; then
     py_runner="python3"
 fi

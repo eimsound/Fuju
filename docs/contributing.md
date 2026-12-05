@@ -203,7 +203,13 @@ powershell -NoProfile -File tools\delivery\e2e-windows.ps1 [-Keep]
 sh tools/delivery/e2e-linux.sh [--keep]
 sh tools/delivery/e2e-android.sh [--keep]      # macOS or Linux, with ANDROID_HOME; needs the -notext variant
 sh tools/delivery/e2e-ios.sh [--keep]          # macOS, with Xcode; needs native/out/aarch64-apple-ios-sim
+sh tools/delivery/e2e-web.sh [--keep]          # the wasm-tools workload; needs native/out/wasm32-unknown-emscripten and its -notext variant
 ```
+
+`e2e-web.sh` runs its browser steps (the first frame, and the accessibility tree read back from Chromium) with uv and
+Playwright's Chromium (`uv run --no-project --with playwright==1.65.3 playwright install chromium`), found in
+Playwright's Linux cache or named by `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Without them it skips those steps, unless
+`FUJU_E2E_REQUIRE_BROWSER=1`, which CI sets, makes it fail.
 
 [delivery.md](architecture/delivery.md#the-end-to-end-scripts) says what each one checks.
 
