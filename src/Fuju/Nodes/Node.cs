@@ -852,11 +852,19 @@ public abstract partial class Node : Observable
     }
 
     /// <summary>
-    /// Records that the node was laid out again or its children moved, and that its ancestors hold such a node. The walk
-    /// up stops at the first ancestor already marked, whose own ancestors are marked too.
+    /// Records that the node was laid out again or its children moved, and, in a window that paints into a sink, that its
+    /// ancestors hold such a node. The walk up stops at the first ancestor already marked, whose own ancestors are marked
+    /// too. Only a sink reads the mark (<see cref="PaintsAnew"/>), so a scene window does not walk; a node laid out before
+    /// its window has a sink is painted first in a full frame, which tells the sink that everything changed.
     /// </summary>
     private void MarkLaidOut()
     {
+        if (_host is not { UsesPaintSink: true })
+        {
+            _flags |= NodeFlags.LaidOut;
+            return;
+        }
+
         _flags |= NodeFlags.LaidOut | NodeFlags.SubtreeLaidOut;
         for (Node? node = _parent; node is not null; node = node._parent)
         {
