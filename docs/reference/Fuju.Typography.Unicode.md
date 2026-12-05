@@ -10,7 +10,6 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`BidiParagraphDirection`](#bidiparagraphdirection) | How the base direction of a paragraph is chosen (UAX #9, rules P2 and P3, or a higher-level protocol). |
 | [`BidiResolver`](#bidiresolver) | The Unicode Bidirectional Algorithm (UAX #9): embedding levels for a paragraph, and visual order for a line. |
 | [`BidiRun`](#bidirun) | A run of one embedding level on a line, in visual order. |
-| [`GraphemeClusters`](#graphemeclusters) | Extended grapheme cluster boundaries (UAX #29, section 3): what a user sees as one character, for caret movement and deletion, and for any cut of text that is shown (initials, a title shortened with an ellipsis). |
 | [`ScriptItemizer`](#scriptitemizer) | Splits text into runs of a single script (UAX #24), for shaping and font selection. |
 | [`ScriptRun`](#scriptrun) | A run of text in one script. |
 | [`ScriptRunEnumerator`](#scriptrunenumerator) | Enumerates the script runs of a text; see `Unicode.ScriptItemizer`. |
@@ -151,19 +150,6 @@ A run of one embedding level on a line, in visual order.
 
 - `static bool operator !=(BidiRun left, BidiRun right)`: Whether two runs differ.
 - `static bool operator ==(BidiRun left, BidiRun right)`: Whether two runs are equal.
-
-
-## GraphemeClusters
-
-`static class GraphemeClusters`
-
-Extended grapheme cluster boundaries (UAX #29, section 3): what a user sees as one character, for caret movement and deletion, and for any cut of text that is shown (initials, a title shortened with an ellipsis).
-
-**Methods**
-
-- `static bool IsBoundary(ReadOnlySpan<char> text, int index)`: Whether a grapheme cluster boundary falls at `index`.
-- `static int Next(ReadOnlySpan<char> text, int index)`: The first boundary after `index`, or `text.Length` if there is none.
-- `static int Previous(ReadOnlySpan<char> text, int index)`: The last boundary before `index`, or 0 if there is none.
 
 
 ## ScriptItemizer

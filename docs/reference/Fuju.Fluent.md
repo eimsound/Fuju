@@ -2162,7 +2162,7 @@ None that is public or protected.
 **Methods**
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
-- `static string ExtractInitials(string? displayName)`: Extracts up to two initials, the first character of the first and of the last whitespace-delimited words of `displayName` (for example, `"Ada Lovelace"` becomes `"AL"`, `"Fuju"` becomes `"F"`). A character is a whole grapheme cluster (a letter with its accents, a letter outside the BMP, an emoji sequence); its first code point is upper-cased by the invariant culture, the same in every culture.
+- `static string ExtractInitials(string? displayName)`: Extracts up to two initials, the first code point of the first and of the last whitespace-delimited words of `displayName` upper-cased by the invariant culture (for example, `"Ada Lovelace"` becomes `"AL"`, `"Fuju"` becomes `"F"`). A code point outside the BMP is taken whole, never half of it.
 
 
 ## PersonPictureStyles
