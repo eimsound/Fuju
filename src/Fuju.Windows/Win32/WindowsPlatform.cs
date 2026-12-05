@@ -110,9 +110,14 @@ public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch,
         }
 
         // Cloaking (another virtual desktop, a window the shell hides) of this thread's windows, delivered through
-        // its message loop. Presenting to a cloaked window does not report occlusion, so frames would go on.
-        _cloakHook = User32.SetWinEventHook(User32.EVENT_OBJECT_CLOAKED, User32.EVENT_OBJECT_UNCLOAKED, 0, &OnCloakEvent,
-            Kernel32.GetCurrentProcessId(), _threadId, User32.WINEVENT_OUTOFCONTEXT);
+        // its message loop. Presenting to a cloaked window does not report occlusion, so frames would go on. Without
+        // the hook (zero when it could not be set) the windows still notice: each reads its cloaked state before a
+        // frame, and a timer of its own while a frame waits for the cloak to end.
+        if ((forcedFallbacks & SystemFallbacks.CloakEvents) == 0)
+        {
+            _cloakHook = User32.SetWinEventHook(User32.EVENT_OBJECT_CLOAKED, User32.EVENT_OBJECT_UNCLOAKED, 0, &OnCloakEvent,
+                Kernel32.GetCurrentProcessId(), _threadId, User32.WINEVENT_OUTOFCONTEXT);
+        }
     }
 
     /// <summary>A window of the UI thread was cloaked or uncloaked.</summary>

@@ -647,9 +647,10 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
   pile up and modal move and resize loops still get frames. During a live resize, a frame requested by `OnResize` is
   drawn inside `WM_SIZE`.
 - **Hidden windows get no frames**: minimised, cloaked (a WinEvent hook; the event comes after the cloak, so
-  `DWMWA_CLOAKED` is also read before each frame) or occluded (a present returned `DXGI_STATUS_OCCLUDED`; test
-  presents every 250 ms until visible). Windows 11 does not report a window covered by others as occluded, so a
-  covered window keeps its frames while it animates.
+  `DWMWA_CLOAKED` is also read before each frame, and every 250 ms while a frame is held, so frames resume without
+  the uncloak event) or occluded (a present returned `DXGI_STATUS_OCCLUDED`; test presents every 250 ms until
+  visible). Windows 11 does not report a window covered by others as occluded, so a covered window keeps its frames
+  while it animates.
 - **Device loss.** `D3D11Context` is shared by the process; on device removal a successor context is created and
   each renderer moves to it, recreating its swap chain, buffers and every texture under the same `TextureId` from a
   system-memory copy it keeps of each texture. A frame whose present failed is drawn again in the same `Render`; only
