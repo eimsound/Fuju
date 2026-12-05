@@ -348,6 +348,27 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void APositionTheBindingsRewriteMovedLandsBetweenWholeCharacters()
+    {
+        var text = new Signal<string>("XZ");
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => text.Value, v => text.Value = v.Replace("e", "\U0001F44D", StringComparison.Ordinal)).Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(1, 1);
+        ui.Settle();
+
+        // "ee" composed, then a change from inside it to past it: committing turns each "e" into a two-unit emoji, and the
+        // field's position after the first "e" is read in the rewritten text.
+        native.CompositionStart();
+        native.CompositionUpdate("ee");
+        native.ReplaceText(2, 2, "Q");
+        ui.Settle();
+        Assert.AreEqual("X\U0001F44DQ", field.Text, string.Join(" ", field.Text.Select(c => ((int)c).ToString("X4"))));
+    }
+
+    [TestMethod]
     public void AnEditInAReadOnlyFieldIsRevertedInTheNativeField()
     {
         var draft = new Signal<string>("fixed");

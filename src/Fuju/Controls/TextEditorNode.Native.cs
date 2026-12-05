@@ -247,8 +247,13 @@ public sealed partial class TextEditorNode
                     // until then its positions are read in the document as the rewrite moved them.
                     _nativePushPending = true;
                     string after = _editor.Text;
+                    // Inside what was rewritten a position keeps its offset, which may fall inside a character the rewrite
+                    // made: the range is kept to whole characters, never taking more than the offsets name.
                     int mappedStart = MapThroughRewrite(before, after, start);
-                    end = Math.Max(mappedStart, MapThroughRewrite(before, after, end));
+                    int startBefore = TextBoundaries.SnapToGrapheme(_editor.Document, _editor.Breaker, mappedStart);
+                    mappedStart = startBefore < mappedStart ? TextBoundaries.NextGrapheme(_editor.Document, _editor.Breaker, startBefore) : startBefore;
+                    int mappedEnd = TextBoundaries.SnapToGrapheme(_editor.Document, _editor.Breaker, MapThroughRewrite(before, after, end));
+                    end = Math.Max(mappedStart, mappedEnd);
                     start = mappedStart;
                 }
 
