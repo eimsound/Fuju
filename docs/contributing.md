@@ -121,9 +121,10 @@ xcodebuild -downloadComponent MetalToolchain
 
 ## Testing
 
-Tests are MSTest and run under the JIT (`dotnet test`). The core's tests (`tests/Fuju.Tests`) also run inside a
-Native AOT executable, the form that ships, and CI runs both forms on every system; the other test projects run
-under the JIT only. A change to the core is not tested until both forms pass.
+Tests are MSTest. Every test project except the generators' runs both under the JIT (`dotnet test`) and inside a
+Native AOT executable, which is the form that ships. A change is not tested until both pass on every system it
+touches. CI runs the core's tests (`tests/Fuju.Tests`) as a Native AOT executable on every system and under the JIT on
+Linux and Windows, and the other test projects under the JIT only.
 
 ### On macOS
 
