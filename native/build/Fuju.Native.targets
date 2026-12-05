@@ -115,7 +115,9 @@
   </Target>
 
   <!--
-    JIT: the archive linked into a shared library next to the program, once per archive (Inputs/Outputs).
+    JIT: the archive linked into a shared library next to the program, once per archive (Inputs/Outputs). Which archive
+    it is (FujuNativeDir can point elsewhere, at an archive older than the library already linked) is recorded in a
+    stamp written only when it changes (_FujuNativeWriteArchiveStamp), which is one of the inputs.
     Not for publishing, and only where a JIT runtime runs on the build machine (macOS, Windows, Linux): a build for
     linux-* on another system links no shared object.
   -->
@@ -127,15 +129,26 @@
   </PropertyGroup>
 
   <!-- IntermediateOutputPath is only known once the SDK's targets are in, after this file is imported. -->
-  <Target Name="_FujuNativeDefineShared">
+  <Target Name="_FujuNativeDefineShared" DependsOnTargets="_FujuNativeWriteArchiveStamp">
     <PropertyGroup>
       <_FujuNativeSharedPath>$(IntermediateOutputPath)fuju-native/$(FujuNativeVariant)/$(_FujuNativeShared)</_FujuNativeSharedPath>
     </PropertyGroup>
   </Target>
 
+  <!-- The full path of the archive a shared library is linked from; its time changes only when the path does. -->
+  <Target Name="_FujuNativeWriteArchiveStamp">
+    <PropertyGroup>
+      <_FujuNativeArchiveStamp>$(IntermediateOutputPath)fuju-native/$(FujuNativeVariant)/archive.txt</_FujuNativeArchiveStamp>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_FujuNativeArchiveStamp)" Lines="$([System.IO.Path]::GetFullPath('$(_FujuNativeLib)'))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_FujuNativeArchiveStamp)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="FujuNativeLinkShared" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="_FujuNativeDefineShared"
           Condition="'$(_FujuNativeSharedActive)' == 'true'"
-          Inputs="$(_FujuNativeLib);$(MSBuildThisFileFullPath)" Outputs="$(_FujuNativeSharedPath)">
+          Inputs="$(_FujuNativeLib);$(_FujuNativeArchiveStamp);$(MSBuildThisFileFullPath)" Outputs="$(_FujuNativeSharedPath)">
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_FujuNativeSharedPath)'))" />
     <ReadLinesFromFile File="$(_FujuNativeLinkerArgs)" Condition="Exists('$(_FujuNativeLinkerArgs)')">
       <Output TaskParameter="Lines" ItemName="_FujuNativeSharedArg" />
@@ -173,14 +186,14 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="_FujuNativeDefineIosDylib">
+  <Target Name="_FujuNativeDefineIosDylib" DependsOnTargets="_FujuNativeWriteArchiveStamp">
     <PropertyGroup>
       <_FujuNativeIosDylib>$(IntermediateOutputPath)fuju-native/$(FujuNativeVariant)/libfuju_native.dylib</_FujuNativeIosDylib>
     </PropertyGroup>
   </Target>
 
   <Target Name="_FujuNativeLinkIosDylibFile" DependsOnTargets="_FujuNativeDefineIosDylib"
-          Inputs="$(_FujuNativeLib);$(MSBuildThisFileFullPath)" Outputs="$(_FujuNativeIosDylib)">
+          Inputs="$(_FujuNativeLib);$(_FujuNativeArchiveStamp);$(MSBuildThisFileFullPath)" Outputs="$(_FujuNativeIosDylib)">
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_FujuNativeIosDylib)'))" />
     <ReadLinesFromFile File="$(_FujuNativeLinkerArgs)" Condition="Exists('$(_FujuNativeLinkerArgs)')">
       <Output TaskParameter="Lines" ItemName="_FujuNativeIosDylibArg" />
