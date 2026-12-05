@@ -49,6 +49,16 @@ button "Save"; pressing the button through the screen reader runs the same click
   box of its pages, or a tree when some have children, and at the top a row of tabs. A `PagerControl`'s numbered
   buttons are a radio group whose checked button is the current page, at its place among all the pages. A
   `CalendarView` is a grid: a header row of the days of the week, then a row per week of day cells, selected or not.
+  A grid view's tiles, a navigation view's items (and its footer's), a pager's pages and a calendar's cells are each
+  one `Tab` stop, with the arrow keys moving between them, as their roles promise.
+
+Fuju reaches the systems through AccessKit, whose adapters leave some of this out, so a screen reader does not get it:
+
+- On macOS a scroll view has no role VoiceOver names, and a table's or calendar's rows and cells carry no selected
+  state (VoiceOver finds the selection in a list box, not in a grid).
+- On Windows every grid cell offers selection to Narrator, even in a table that selects nothing.
+- No adapter passes on a state description (a switch's "On" and "Off" text), custom actions, or the "show context
+  menu" action: a context menu is opened with the menu key or `Shift`+`F10`.
 - **Names** of buttons, check boxes, radio buttons, switches, links, tabs, menu items, list options, headings and
   table cells come from the text inside them, which is then not read a second time.
 - **States** follow the controls' state as it changes: checked, selected, expanded, disabled, read-only. A disabled
@@ -373,7 +383,7 @@ public sealed class SettingsAccessibilityTests
 ```
 <!-- endsnippet -->
 
-Three things to know when writing such tests:
+Four things to know when writing such tests:
 
 - A label's text is its `Value`, not its `Name`; `FindAccessible(SemanticRole.Label, "Email")` finds nothing.
 - A field named with `.LabelledBy(label)` has the label's text as its `Name`, as the systems resolve the relation
@@ -382,6 +392,12 @@ Three things to know when writing such tests:
 - Unnamed images and icons, nodes under `.AccessibilityHidden()`, hidden nodes and nodes leaving with an exit
   animation are all left out of the snapshot: `AccessibleElementOf` returns `null` for them. `IsHidden` is set only on
   an element a describer flagged with `s.Hidden()`, which keeps it in the tree for assistive technologies to skip.
+- Look a control up by the role it has, which is not always the one its look suggests: an item of a `ListView` or
+  `GridView` that selects is a `ListBoxOption` (a `ListItem` when it selects nothing), a `NavigationView` item is a
+  `ListBoxOption`, a `TreeItem` or, at the top, a `Tab`, a table's or calendar's cell is a `GridCell`, a pager's page
+  is a `RadioButton` named by its number, a checkable command in a command bar flyout's menu is a
+  `MenuItemCheckBox`, and a `ToggleSwitch` is a `Switch` named by its header or `.AccessibleName`, whatever its "On"
+  or "Off" text says.
 
 A test proves that the tree says what you meant. It does not prove what a screen reader makes of it: listen to your
 application with VoiceOver and Narrator.
