@@ -72,9 +72,9 @@ there does not get it:
   readers use to move through text.
 - Text in a selection area (or `.Selectable()` text) exposes its lines and its own part of the selection, and a
   selection area has a "Copy" action.
-- The content of menus, flyouts and other popups is part of the window's tree, at the control that opened them, and
-  while it is open the control names it as the element it controls (a combo box its list, a date picker its
-  calendar).
+- The content of menus, flyouts and other popups is part of the window's tree, at the control that opened them.
+  While it is open, a combo box, a date or time picker, an auto-suggest box, a `.Flyout` target and a submenu item
+  name their popup as the element they control.
   A button with `.MenuFlyout` is a menu button, collapsed or expanded. A node with `.ContextMenu` keeps its own role
   and states and offers a "show context menu" action, which opens the menu below it as the menu key does; the
   systems' adapters do not list that action, so a screen reader user opens the menu with the menu key or
