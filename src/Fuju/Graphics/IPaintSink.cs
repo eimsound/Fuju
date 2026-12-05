@@ -93,7 +93,7 @@ public interface IPaintSink
     void PopTransform();
 
     /// <summary>Places a native text field (<see cref="Platform.IPlatformNativeTextField"/>) here in the paint order, filling <paramref name="bounds"/>.</summary>
-    void PlaceTextField(Platform.IPlatformNativeTextField field, Rect bounds) { }
+    void PlaceTextField(Platform.IPlatformNativeTextField field, Rect bounds);
 }
 
 /// <summary>Metadata for one painted frame received by an <see cref="IPaintSink"/>.</summary>
