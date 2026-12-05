@@ -141,4 +141,20 @@ public sealed class ControlSemanticsTests
             Assert.IsFalse(ui.Accessibility.DescendantsAndSelf().Any(e => e.Role is not (SemanticRole.Switch or SemanticRole.GenericContainer) && e.Name == "Wi-Fi"));
         }
     }
+
+    [TestMethod]
+    public void APagersPagesAreRadioButtonsCheckedForTheCurrentPage()
+    {
+        var page = new Signal<int>(2);
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            PagerControl(12, () => page.Value, i => page.Value = i, displayMode: PagerControlDisplayMode.ButtonPanel)), new Size(700, 120));
+
+        AccessibleElement current = ui.FindAccessible(SemanticRole.RadioButton, "3");
+        Assert.IsTrue(current.Toggled);
+        Assert.IsNull(current.Selected);
+        Assert.AreEqual(3, current.PositionInSet);
+        Assert.AreEqual(12, current.SizeOfSet);
+        Assert.AreEqual(SemanticRole.RadioGroup, current.Parent!.Role);
+        Assert.IsFalse(ui.FindAccessible(SemanticRole.RadioButton, "1").Toggled);
+    }
 }

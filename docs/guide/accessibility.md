@@ -46,7 +46,8 @@ button "Save"; pressing the button through the screen reader runs the same click
   `SelectionMode.None` is a list of items that have no selected state. A `TableView` is a grid: a row of column
   headers, then rows of cells, where a selected row's cells are selected too, which is where Narrator reads it. A
   `TreeView` is a tree of items with their level, expanded state and selection. A `NavigationView`'s pane is a list
-  box of its pages, or a tree when some have children, and at the top a row of tabs.
+  box of its pages, or a tree when some have children, and at the top a row of tabs. A `PagerControl`'s numbered
+  buttons are a radio group whose checked button is the current page, at its place among all the pages.
 - **Names** of buttons, check boxes, radio buttons, switches, links, tabs, menu items, list options, headings and
   table cells come from the text inside them, which is then not read a second time.
 - **States** follow the controls' state as it changes: checked, selected, expanded, disabled, read-only. A disabled

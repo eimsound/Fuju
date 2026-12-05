@@ -269,7 +269,7 @@ public sealed partial class PagerControlNode : Layout
             .Visible(() => EffectiveDisplayMode is PagerControlDisplayMode.ComboBox or PagerControlDisplayMode.NumberBox && ResolvedSuffix.Length > 0);
 
         _buttonPanel = new PagerButtonPanel();
-        _buttonPanel.Visible(() => EffectiveDisplayMode == PagerControlDisplayMode.ButtonPanel);
+        _buttonPanel.Visible(() => EffectiveDisplayMode == PagerControlDisplayMode.ButtonPanel).Role(SemanticRole.RadioGroup);
 
         _row = UI.Row(
                 _firstButton,
@@ -626,8 +626,10 @@ public sealed partial class PagerControlNode : Layout
             .MinWidth(PagerControlStyles.ButtonSize)
             .Height(PagerControlStyles.ButtonSize)
             .Style(isSelected ? PagerControlStyles.SelectedPageButton : PagerControlStyles.PageButton)
+            // One page of the set is the current one, which a button cannot say (a selected state on a button is read
+            // by no platform): a radio button, checked for the current page, at its place among all the pages.
             .Selectable(() => SelectedPageIndex == pageIndex, () => GoToPage(pageIndex), enterSelects: true)
-            .Role(SemanticRole.Button)
+            .Semantics(s => s.PositionInSet(oneBasedPage, NumberOfPages))
             .AccessibleName(label);
     }
 
