@@ -4,7 +4,9 @@
 # FujuVersionPrefix (Directory.Build.props) with a suffix: by hand, the suffix given ("preview.1"), none with
 # "release", or the repository's "dev" with neither; from a tag, v<prefix> is the release and v<prefix>-<suffix> a
 # preview, and the tag must match the prefix. By hand, nothing is published unless "publish" is ticked: the run stops
-# after the packages are made and checked, and they are kept as the run's "packages" artifact. Publishing uses
+# after the packages are made and checked, and they are kept as the run's "packages" artifact. A run that publishes
+# (a tag, or "publish" ticked) does so only from a commit on main on which "Build and test" (build.yml) has a
+# successful run (job "gate"). Publishing uses
 # nuget.org's trusted publishing: the job exchanges GitHub's OIDC token for a short-lived key of the nuget.org account
 # named by the repository variable NUGET_USER, whose trusted publishing policy names this repository and release.yml.
 name: Release
@@ -244,9 +246,34 @@ jobs:
           name: packages
           path: packages/*
 
+  # Publishing needs a commit that is on main and that CI passed: a successful, completed run of build.yml for exactly
+  # this commit. A newer push to a branch cancels the older run, so a commit superseded before its run finished has
+  # none; tag the commit whose run passed.
+  gate:
+    name: Check the commit is on main and passed CI
+    if: github.ref_type == 'tag' || inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The commit is main or an ancestor of it when main is "identical" to it or "ahead" of it.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
+          case "$status" in
+            identical|ahead) ;;
+            *) echo "::error::$GITHUB_SHA is not on main (main is $status of it)"; exit 1 ;;
+          esac
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count)
+          [ "$runs" -gt 0 ] || { echo "::error::Build and test (build.yml) has no successful run for $GITHUB_SHA"; exit 1; }
+          echo "$GITHUB_SHA is on main and passed Build and test" >> "$GITHUB_STEP_SUMMARY"
+
   publish:
     name: Publish to nuget.org
-    needs: [version, check]
+    needs: [version, check, gate]
     if: github.ref_type == 'tag' || inputs.publish
     runs-on: ubuntu-24.04
     permissions:

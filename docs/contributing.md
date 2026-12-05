@@ -18,7 +18,7 @@ from, `.github/actions/native`), builds the system's solution from the build out
 changed is compiled again, `.github/actions/build-cache`), runs its tests under the JIT and the core's tests as a Native
 AOT executable, and runs the system's delivery check. `.github/workflows/release.yml`, started by hand or by a version tag,
 packs every package on the system that can build it, checks the set, and publishes it to nuget.org through trusted
-publishing only when asked. To run the same steps on your own machine, read the job for your system and run its steps;
+publishing only when asked, and only a commit on `main` that `build.yml` passed (see "Releasing"). To run the same steps on your own machine, read the job for your system and run its steps;
 the sections below describe them. There are no git hooks.
 
 ## Prerequisites
@@ -262,7 +262,15 @@ in `native/` first; `build.sh` does it.
 A version is released from a commit on `main` by pushing its tag, `v<prefix>` for a release or
 `v<prefix>-<suffix>` for a preview (`v0.1.0-preview.11`), where the prefix is `FujuVersionPrefix` in
 `Directory.Build.props`. `.github/workflows/release.yml` packs every package, checks the set and publishes it to
-nuget.org (its header says how the version is worked out and how a run started by hand differs). Before tagging:
+nuget.org (its header says how the version is worked out and how a run started by hand differs).
+
+- **Only a commit on `main` that CI passed is published.** A run that publishes (a tag, or a run by hand with
+  `publish` ticked) has a job, `gate`, that the publishing job needs: it fails unless the commit is `main` or an
+  ancestor of it and "Build and test" (`build.yml`) has a successful run for exactly that commit. A newer push cancels
+  the older run of its branch, so a commit superseded before its run finished has none: tag the commit whose run
+  passed. A run by hand without `publish` packs and checks any commit, ungated.
+
+Before tagging:
 
 - **Move the analyzers' new rules to the shipped file.** The rules in `src/Fuju.Generators/AnalyzerReleases.Unshipped.md`
   go under a new `## Release <version>` header in `AnalyzerReleases.Shipped.md`, and the unshipped file keeps its
