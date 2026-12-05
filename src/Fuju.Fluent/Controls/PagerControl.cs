@@ -157,7 +157,9 @@ public static class PagerControlStyles
 /// </summary>
 /// <remarks>
 /// Accessibility: role <see cref="SemanticRole.Navigation"/>; each navigation button uses its localized name from
-/// <see cref="ControlStrings"/>.
+/// <see cref="ControlStrings"/>. The numbered buttons of <see cref="PagerControlDisplayMode.ButtonPanel"/> are a radio
+/// group, the current page's checked: one <c>Tab</c> stop, on the current page, and the arrow keys go to the previous
+/// or next page, as <c>Page Up</c> and <c>Page Down</c> do.
 /// </remarks>
 public sealed partial class PagerControlNode : Layout
 {
@@ -175,6 +177,8 @@ public sealed partial class PagerControlNode : Layout
     private readonly PagerNumberSlot _numberBoxSlot;
     private readonly PagerButtonPanel _buttonPanel;
     private readonly RowLayout _row;
+    private readonly Signal<bool> _focusInPages = new(false);
+    private Node? _currentPageButton;
 
     private byte _displayMode;
     private byte _firstVisibility;
@@ -511,6 +515,8 @@ public sealed partial class PagerControlNode : Layout
 
         _builtPanelPages = count;
         _builtPanelSelected = selected;
+        // The page buttons are made again for the new page; focus on one of them goes to the current page's.
+        bool focusFollows = IsFocusInPages();
 
         if (count <= 0)
         {
@@ -524,6 +530,7 @@ public sealed partial class PagerControlNode : Layout
             for (int page = 1; page <= count; page++)
                 items[page - 1] = CreatePageButton(page, selected);
             _buttonPanel.ReplaceAll(items);
+            FocusCurrentPage(focusFollows);
             return;
         }
 
@@ -555,6 +562,16 @@ public sealed partial class PagerControlNode : Layout
         }
 
         _buttonPanel.ReplaceAll(panelItems);
+        FocusCurrentPage(focusFollows);
+    }
+
+    private bool IsFocusInPages() =>
+        WindowHost?.FocusedNode is { } focused && focused != _buttonPanel && _buttonPanel.IsAncestorOrSelf(focused);
+
+    private void FocusCurrentPage(bool focusFollows)
+    {
+        if (focusFollows && _currentPageButton is { IsMounted: true } button)
+            button.Focus();
     }
 
     private sealed class PagerNumberSlot : Layout
@@ -621,16 +638,23 @@ public sealed partial class PagerControlNode : Layout
         int pageIndex = oneBasedPage - 1;
         bool isSelected = pageIndex == selectedIndex;
         string label = oneBasedPage.ToString(CultureInfo.InvariantCulture);
-        return UI.Stack(UI.Text(label).MaxLines(1))
+        StackLayout button = UI.Stack(UI.Text(label).MaxLines(1))
             .AlignItems(Align.Center)
             .MinWidth(PagerControlStyles.ButtonSize)
             .Height(PagerControlStyles.ButtonSize)
             .Style(isSelected ? PagerControlStyles.SelectedPageButton : PagerControlStyles.PageButton)
-            // One page of the set is the current one, which a button cannot say (a selected state on a button is read
-            // by no platform): a radio button, checked for the current page, at its place among all the pages.
+            // One page of the set is the current one: a radio button, checked for the current page, at its place among
+            // all the pages. (A selected state on a button makes AccessKit take it for a selectable item, and UI
+            // Automation's adapter then drops its Invoke pattern.)
             .Selectable(() => SelectedPageIndex == pageIndex, () => GoToPage(pageIndex), enterSelects: true)
+            // One Tab stop, on the current page, as a radio group has; the arrow keys move between the pages (OnKey).
+            .TabStop(() => !_focusInPages.Value && SelectedPageIndex == pageIndex)
+            .OnFocusChanged(focused => _focusInPages.Value = focused || IsFocusInPages())
             .Semantics(s => s.PositionInSet(oneBasedPage, NumberOfPages))
             .AccessibleName(label);
+        if (isSelected)
+            _currentPageButton = button;
+        return button;
     }
 
     private static StackLayout CreateEllipsis() =>
@@ -645,6 +669,28 @@ public sealed partial class PagerControlNode : Layout
         KeyModifiers mods = e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift);
         if (mods != 0)
             return;
+
+        // In the page buttons, the arrow keys move to the previous or next page and select it, as in a radio group.
+        if (e.Target is Node target && target != _buttonPanel && _buttonPanel.IsAncestorOrSelf(target))
+        {
+            bool rtl = IsRightToLeft;
+            int step = e.Key.Named switch
+            {
+                NamedKey.ArrowRight => rtl ? -1 : 1,
+                NamedKey.ArrowLeft => rtl ? 1 : -1,
+                NamedKey.ArrowDown => 1,
+                NamedKey.ArrowUp => -1,
+                _ => 0,
+            };
+            if (step != 0)
+            {
+                int page = Math.Clamp(SelectedPageIndex + step, 0, NumberOfPages - 1);
+                if (page != SelectedPageIndex)
+                    GoToPage(page);
+                e.Handled = true;
+                return;
+            }
+        }
 
         switch (e.Key.Named)
         {

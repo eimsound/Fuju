@@ -127,4 +127,33 @@ public sealed class PagerControlTests
         PressKey(ui, NamedKey.Home);
         Assert.AreEqual(4, page.Value);
     }
+
+    [TestMethod]
+    public void ThePageButtonsAreOneTabStopOnTheCurrentPageWithArrowsBetweenPages()
+    {
+        var page = new Signal<int>(2);
+        PagerControlNode pager = null!;
+
+        using var ui = Harness.Open(() => Stack(pager = PagerControl(12, () => page.Value, i => page.Value = i,
+            displayMode: PagerControlDisplayMode.ButtonPanel)), 700, 120);
+        pager.PreviousButton.Focus();
+
+        PressKey(ui, NamedKey.Tab);
+        Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "3"), "Tab enters the pages at the current one");
+        PressKey(ui, NamedKey.Tab);
+        Assert.AreEqual(pager.NextButton, ui.Host.FocusedNode, "one Tab leaves the pages");
+        PressKey(ui, NamedKey.Tab, KeyModifiers.Shift);
+        Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "3"));
+
+        PressKey(ui, NamedKey.ArrowRight);
+        Assert.AreEqual(3, page.Value);
+        Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "4"), "focus follows the page the arrow selected");
+        PressKey(ui, NamedKey.ArrowLeft);
+        PressKey(ui, NamedKey.ArrowLeft);
+        Assert.AreEqual(1, page.Value);
+        Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "2"));
+        PressKey(ui, NamedKey.PageDown);
+        Assert.AreEqual(2, page.Value);
+        Assert.IsTrue(ContainsText(ui.Host.FocusedNode!, "3"));
+    }
 }

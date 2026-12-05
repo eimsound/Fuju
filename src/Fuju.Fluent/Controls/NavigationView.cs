@@ -289,7 +289,9 @@ public static partial class FluentUI
     /// <remarks>
     /// Accessibility: the pane is a navigation landmark. Its items, and the footer's, are each a list box of options,
     /// the current page selected, or a tree of items with their level and expanded state when some have children; in top
-    /// mode they are tabs, as WinUI's are. Each item has its position among its siblings.
+    /// mode they are tabs, as WinUI's are. Each item has its position among its siblings. The keyboard is that of those
+    /// widgets: the items, and the footer's, are each one <c>Tab</c> stop, on the selected item, and the arrow keys and
+    /// <c>Home</c> and <c>End</c> move between them (right and left also expand and collapse an item with children).
     /// </remarks>
     /// <param name="selectedKey">Returns the currently selected item key; tracked.</param>
     /// <param name="select">Called when an item is selected with its key.</param>
@@ -371,6 +373,11 @@ public sealed partial class NavigationViewNode : Layout
     private readonly List<Signal<bool>> _expandSignals = [];
     private readonly Dictionary<string, NavItemRecord> _keyMap = new(StringComparer.Ordinal);
     private readonly List<Node> _topItems = [];
+    private readonly List<int> _topItemGroups = [];
+
+    // Whether focus is on an item of the menu items (0) or of the footer items and settings (1): each is one Tab stop,
+    // on its selected item, with the arrow keys moving between its items.
+    private readonly Signal<bool>[] _focusInGroup = [new(false), new(false)];
 
     private readonly Animated<float> _leadProgress = Animated.Create(1f);
     private readonly Animated<float> _trailProgress = Animated.Create(1f);
@@ -430,12 +437,12 @@ public sealed partial class NavigationViewNode : Layout
         _paneWidth = Animated.Create(initialOpen ? NavigationViewStyles.ExpandedPaneWidth : NavigationViewStyles.CompactPaneWidth);
 
         string? initialSelected = Reactive.Untracked(selectedKey);
-        RegisterEntries(_items, parent: null, initialSelected);
-        RegisterEntries(_footerItems, parent: null, initialSelected);
+        RegisterEntries(_items, parent: null, initialSelected, group: 0);
+        RegisterEntries(_footerItems, parent: null, initialSelected, group: 1);
         if (_showSettings)
         {
             var settingsItem = new NavigationViewItem(_settingsKey, ControlStrings.English.Settings, Glyphs.Settings);
-            var settingsRecord = new NavItemRecord(settingsItem, parent: null, expanded: null);
+            var settingsRecord = new NavItemRecord(settingsItem, parent: null, expanded: null, group: 1);
             _navItems.Add(settingsRecord);
             _keyMap[_settingsKey] = settingsRecord;
         }
@@ -729,7 +736,7 @@ public sealed partial class NavigationViewNode : Layout
         return pane;
     }
 
-    private void RegisterEntries(NavigationEntry[] entries, NavItemRecord? parent, string? initialSelected)
+    private void RegisterEntries(NavigationEntry[] entries, NavItemRecord? parent, string? initialSelected, int group)
     {
         for (int i = 0; i < entries.Length; i++)
         {
@@ -742,12 +749,12 @@ public sealed partial class NavigationViewNode : Layout
                 if (expanded is not null)
                     _expandSignals.Add(expanded);
 
-                var record = new NavItemRecord(item, parent, expanded);
+                var record = new NavItemRecord(item, parent, expanded, group);
                 _navItems.Add(record);
                 _keyMap[item.Key] = record;
 
                 if (hasChildren)
-                    RegisterEntries(item.Children!, record, initialSelected);
+                    RegisterEntries(item.Children!, record, initialSelected, group);
             }
         }
     }
@@ -790,6 +797,46 @@ public sealed partial class NavigationViewNode : Layout
             if (tree)
                 s.Level(depth + 1);
         });
+    }
+
+    /// <summary>
+    /// Makes an item one of its group's roving Tab stop: <c>Tab</c> reaches the group at its selected item (or its first
+    /// item when the selected one is elsewhere) and leaves it from any item; the arrow keys move inside it.
+    /// </summary>
+    private void RoveWithinGroup(Node row, NavItemRecord record)
+    {
+        Signal<bool> inside = _focusInGroup[record.Group];
+        row.TabStop(() => !inside.Value && IsGroupEntry(record))
+            .OnFocusChanged(focused => inside.Value = focused || IsFocusInGroup(record.Group));
+    }
+
+    private bool IsGroupEntry(NavItemRecord record)
+    {
+        string? visible = ResolveVisualKey(_selectedKey());
+        if (visible is not null && _keyMap.TryGetValue(visible, out NavItemRecord? selected) && selected.Group == record.Group && IsItemEnabled(selected))
+            return selected == record;
+        foreach (NavItemRecord candidate in _navItems)
+        {
+            if (candidate.Group == record.Group && candidate.Parent is null && IsItemEnabled(candidate))
+                return candidate == record;
+        }
+
+        return false;
+    }
+
+    private static bool IsItemEnabled(NavItemRecord record) => record.Item.IsEnabled?.Invoke() ?? true;
+
+    private bool IsFocusInGroup(int group)
+    {
+        if (WindowHost?.FocusedNode is not { } focused)
+            return false;
+        foreach (NavItemRecord record in _navItems)
+        {
+            if (record.Group == group && record.Row == focused)
+                return true;
+        }
+
+        return false;
     }
 
     private void AddLeftEntries(ColumnLayout target, NavigationEntry[] entries, int depth, bool tree, int size)
@@ -900,6 +947,7 @@ public sealed partial class NavigationViewNode : Layout
             .AccessibleName(item.Label)
             .ToolTip(item.Label);
         DescribeLeftItem(row, tree, depth, position, size);
+        RoveWithinGroup(row, record);
 
         if (hasChildren)
         {
@@ -955,6 +1003,7 @@ public sealed partial class NavigationViewNode : Layout
             .Semantics(static s => s.Name(ControlStrings.Current.Settings))
             .ToolTip(() => UI.Text(ControlStrings.Current.Settings));
         DescribeLeftItem(row, tree, depth: 0, position: size, size);
+        RoveWithinGroup(row, record);
 
         return UI.Stack(row).Padding(0, 2, 0, 2).AlignItems(Align.Stretch);
     }
@@ -1066,6 +1115,7 @@ public sealed partial class NavigationViewNode : Layout
         NavItemRecord record = _keyMap[item.Key];
         record.Row = row;
         _topItems.Add(row);
+        _topItemGroups.Add(record.Group);
 
         bool IsHighlighted() => string.Equals(ResolveVisualKey(_selectedKey()), item.Key, StringComparison.Ordinal);
 
@@ -1074,6 +1124,7 @@ public sealed partial class NavigationViewNode : Layout
             .Role(SemanticRole.Tab)
             .AccessibleName(item.Label)
             .Semantics(s => s.PositionInSet(position, size));
+        RoveWithinGroup(row, record);
 
         if (hasChildren)
         {
@@ -1097,6 +1148,7 @@ public sealed partial class NavigationViewNode : Layout
 
         record.Row = row;
         _topItems.Add(row);
+        _topItemGroups.Add(record.Group);
 
         bool IsSelected() => string.Equals(_selectedKey(), _settingsKey, StringComparison.Ordinal);
 
@@ -1105,6 +1157,7 @@ public sealed partial class NavigationViewNode : Layout
             .Role(SemanticRole.Tab)
             .Semantics(s => s.Name(ControlStrings.Current.Settings).PositionInSet(size, size))
             .ToolTip(() => UI.Text(ControlStrings.Current.Settings));
+        RoveWithinGroup(row, record);
 
         return row;
     }
@@ -1483,6 +1536,7 @@ public sealed partial class NavigationViewNode : Layout
         if (index < 0)
             return;
 
+        int group = _navItems[index].Group;
         bool rtl = ResolvedDirection == LayoutDirection.RightToLeft;
         NamedKey toEnd = rtl ? NamedKey.ArrowLeft : NamedKey.ArrowRight;
         NamedKey toStart = rtl ? NamedKey.ArrowRight : NamedKey.ArrowLeft;
@@ -1491,19 +1545,19 @@ public sealed partial class NavigationViewNode : Layout
         switch (key)
         {
             case NamedKey.ArrowDown:
-                FocusRelativeLeftItem(index, 1);
+                FocusRelativeLeftItem(index, 1, group);
                 e.Handled = true;
                 break;
             case NamedKey.ArrowUp:
-                FocusRelativeLeftItem(index, -1);
+                FocusRelativeLeftItem(index, -1, group);
                 e.Handled = true;
                 break;
             case NamedKey.Home:
-                FocusRelativeLeftItem(-1, 1);
+                FocusRelativeLeftItem(-1, 1, group);
                 e.Handled = true;
                 break;
             case NamedKey.End:
-                FocusRelativeLeftItem(_navItems.Count, -1);
+                FocusRelativeLeftItem(_navItems.Count, -1, group);
                 e.Handled = true;
                 break;
             default:
@@ -1513,7 +1567,7 @@ public sealed partial class NavigationViewNode : Layout
                     if (!exp.Value)
                         exp.Value = true;
                     else
-                        FocusRelativeLeftItem(index, 1);
+                        FocusRelativeLeftItem(index, 1, group);
                     e.Handled = true;
                 }
                 else if (key == toStart)
@@ -1533,7 +1587,8 @@ public sealed partial class NavigationViewNode : Layout
         }
     }
 
-    private void FocusRelativeLeftItem(int from, int step)
+    // Moves focus among the items of one group (the menu items or the footer's), wrapping at its ends.
+    private void FocusRelativeLeftItem(int from, int step, int group)
     {
         int count = _navItems.Count;
         if (count == 0)
@@ -1542,6 +1597,8 @@ public sealed partial class NavigationViewNode : Layout
         for (int k = 1; k <= count; k++)
         {
             int i = ((start + (k * step)) % count + count) % count;
+            if (_navItems[i].Group != group)
+                continue;
             Node? row = _navItems[i].Row;
             if (row is not null && row.IsMounted && !row.IsExiting && IsAncestorsVisible(row) && row.IsEffectivelyEnabled && row.Focus())
                 return;
@@ -1559,12 +1616,14 @@ public sealed partial class NavigationViewNode : Layout
         return true;
     }
 
+    // The arrow keys and Home and End move focus among the tabs of the focused item's row (the menu items or the
+    // footer's), wrapping at its ends.
     private void OnTopKey(KeyEventArgs e)
     {
         if ((e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
             return;
         int focused = e.Target is { } target ? _topItems.IndexOf(target) : -1;
-        if (focused < 0 || _topItems.Count == 0)
+        if (focused < 0)
             return;
 
         bool rtl = ResolvedDirection == LayoutDirection.RightToLeft;
@@ -1581,37 +1640,35 @@ public sealed partial class NavigationViewNode : Layout
             return;
 
         e.Handled = true;
-        int count = _topItems.Count;
-        if (step == int.MinValue)
+        int group = _topItemGroups[focused];
+        var row = new List<int>();
+        for (int i = 0; i < _topItems.Count; i++)
         {
-            for (int i = 0; i < count; i++)
-            {
-                if (_topItems[i].IsEffectivelyEnabled && _topItems[i].Focus())
-                    return;
-            }
-            return;
+            if (_topItemGroups[i] == group)
+                row.Add(i);
         }
 
-        if (step == int.MaxValue)
+        int count = row.Count;
+        int at = row.IndexOf(focused);
+        for (int k = 0; k < count; k++)
         {
-            for (int i = count - 1; i >= 0; i--)
+            int j = step switch
             {
-                if (_topItems[i].IsEffectivelyEnabled && _topItems[i].Focus())
-                    return;
-            }
-            return;
-        }
-
-        for (int k = 1; k <= count; k++)
-        {
-            int i = ((focused + (k * step)) % count + count) % count;
-            if (_topItems[i].IsEffectivelyEnabled && _topItems[i].Focus())
+                int.MinValue => k,
+                int.MaxValue => count - 1 - k,
+                _ => ((at + ((k + 1) * step)) % count + count) % count,
+            };
+            Node item = _topItems[row[j]];
+            if (item.IsEffectivelyEnabled && item.Focus())
                 return;
         }
     }
 
-    private sealed class NavItemRecord(NavigationViewItem item, NavItemRecord? parent, Signal<bool>? expanded)
+    private sealed class NavItemRecord(NavigationViewItem item, NavItemRecord? parent, Signal<bool>? expanded, int group)
     {
+        /// <summary>The items it is a Tab stop among: 0 for the menu items, 1 for the footer items and settings.</summary>
+        public int Group { get; } = group;
+
         public NavigationViewItem Item { get; } = item;
         public RowLayout? Row { get; set; }
         public NavItemRecord? Parent { get; } = parent;
