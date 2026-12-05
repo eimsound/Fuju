@@ -414,6 +414,46 @@ public sealed class PaintSinkTests
     }
 
     [TestMethod]
+    public void ANodePaintedOnlyForAChangeInsideItIsSentAsUnchanged()
+    {
+        var offset = new Signal<float>(0);
+        var gap = new Signal<float>(0);
+        MarkingNode marker = null!;
+        Node moving = null!;
+        Node column = null!;
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () =>
+        {
+            Node marked = Stack().Width(10).Height(10).Background(Green);
+            marker = new MarkingNode(Row(Stack().Width(() => gap.Value).Height(10), marked).Width(100).Height(10), marked);
+            moving = Stack().Width(10).Height(10).Background(Red).Translate(() => new Point(offset.Value, 0));
+            return column = Column(marker, moving);
+        });
+        RecordingPaintSink sink = ui.Window.RecordingSink!;
+
+        // A child's transform changes: the node around it comes again with its own commands unchanged, which the sink
+        // checks, and the child with its transform inside it.
+        offset.Value = 5;
+        ui.Settle();
+        Assert.AreEqual(2, sink.PaintedNodeCount);
+        Assert.IsFalse(sink.ContentChanged(column));
+        Assert.IsTrue(sink.ContentChanged(moving));
+        StringAssert.Contains(sink.Describe(moving), "PushTransform t=(5,0)");
+
+        // A node inside the marker moves, and the marker paints where it is: the marker comes changed.
+        gap.Value = 20;
+        ui.Settle();
+        Assert.AreEqual(4, sink.PaintedNodeCount, "the column, the marker, the row and the gap");
+        Assert.IsTrue(sink.ContentChanged(marker));
+
+        // The marker's own paint changes.
+        marker.Color = Blue;
+        ui.Settle();
+        Assert.AreEqual(2, sink.PaintedNodeCount);
+        Assert.IsFalse(sink.ContentChanged(column));
+        Assert.IsTrue(sink.ContentChanged(marker));
+    }
+
+    [TestMethod]
     public void AWindowPaintingIntoASinkDoesNotKeepTheBitmapsItDrew()
     {
         var node = new CustomBitmapNode(null);
@@ -497,6 +537,39 @@ public sealed class PaintSinkTests
 
         protected internal override void PaintChildren(PaintContext context) =>
             (_showSecond ? _second : _first).PaintTree(context);
+    }
+
+    /// <summary>Paints a mark under a node inside its content, wherever that node is.</summary>
+    private sealed class MarkingNode : Fuju.Layout
+    {
+        private readonly Node _marked;
+        private Color _color = Red;
+
+        public MarkingNode(Node content, Node marked)
+        {
+            _marked = marked;
+            AddChild(content);
+        }
+
+        public Color Color
+        {
+            get => _color;
+            set
+            {
+                _color = value;
+                InvalidateOwnPaint();
+            }
+        }
+
+        protected override Size Arrange(LayoutChildren children, Constraints constraints)
+        {
+            children[0].Measure(constraints);
+            children[0].Place(0, 0);
+            return new Size(100, 20);
+        }
+
+        protected override void PaintContent(PaintContext context) =>
+            context.FillRect(new Rect(_marked.BoundsInWindow.X - BoundsInWindow.X, 12, 10, 2), _color);
     }
 
     private sealed class ThrowingNode : Node

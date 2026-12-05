@@ -1,6 +1,7 @@
 namespace Fuju.Graphics;
 
-// Which bitmaps a window's sink holds drawn now (Bitmap.Update asks only those windows for a frame).
+// Which bitmaps a window's sink holds drawn now (Bitmap.Update asks only those windows for a frame), and whether it holds
+// the last painting of a node painted again (IPaintSink.BeginNode is told the node's own commands may have changed if not).
 //
 // A sink holds what each node painted until the node paints again, its parent paints without it, or a full frame starts
 // over; a retained node is not painted, nor anything inside it. Each node painted into a sink keeps the bitmaps it drew
@@ -8,7 +9,10 @@ namespace Fuju.Graphics;
 // recordings: a node's record holds the number of its last painting (Version) and that of the painting of what enclosed
 // it when it was last painted or retained (ParentVersion; for a node painted outside any node, the frame's number). The
 // sink holds a node's painting as long as each link up to the frame still matches, so what the sink holds drawn is
-// found when pixels change, from the nodes that drew bitmaps, without any work in a frame. The numbers start far above
+// found when pixels change, from the nodes that drew bitmaps, without any work in a frame. While a frame is painted, the
+// same links say whether the sink holds the last painting of each node begun: the node's ParentVersion is the number of
+// the last painting of the node painting it (the last frame's, for a node painted outside any node), and that one was
+// held. The numbers start far above
 // any a scene window reaches and below those of a detached painting, so a node that moves to a scene window never
 // matches there what was written here.
 public sealed partial class PaintContext
@@ -20,21 +24,30 @@ public sealed partial class PaintContext
     private ulong _sinkVersion; // The number of its painting, or of the frame outside any node.
     private ulong _sinkFrameVersion; // The number of the frame being painted, or of the last.
     private bool _sinkLooseImages; // The frame drew a bitmap outside any node.
+    private bool _sinkHeld; // Whether the sink holds the last painting of the node being painted (of the last frame, outside any node).
+    private ulong _sinkLastVersion; // The number of that painting.
     private Node[] _imageNodes = []; // The nodes painted into the sink that drew a bitmap (SinkImages.ListedIn is this).
     private int _imageNodeCount;
     private bool _imageNodesStale; // A listed node may draw none now.
 
-    /// <summary>What encloses a node being painted into a sink: where the enclosing node starts, and which painting it is.</summary>
+    /// <summary>
+    /// What encloses a node being painted into a sink: where the enclosing node starts, which painting it is, and whether
+    /// the sink holds its last painting, numbered <see cref="LastVersion"/>.
+    /// </summary>
     private struct SinkEnclosing
     {
         public Point Origin;
         public Node? Node;
         public ulong Version;
+        public bool Held;
+        public ulong LastVersion;
     }
 
     /// <summary>Numbers a frame painted into the sink; a full frame forgets every bitmap the sink held drawn.</summary>
     private void BeginSinkFrame(bool full)
     {
+        _sinkHeld = !full;
+        _sinkLastVersion = _sinkFrameVersion;
         _sinkFrameVersion = _sinkVersion = ++_versions;
         _sinkNode = null;
         _sinkLooseImages = false;
@@ -68,15 +81,22 @@ public sealed partial class PaintContext
         _imageNodeCount = kept;
     }
 
-    /// <summary>Numbers a node's painting into the sink, which replaces the bitmaps it drew before.</summary>
-    private void BeginSinkNode(Node node, ref PaintRecord record)
+    /// <summary>
+    /// Numbers a node's painting into the sink, which replaces the bitmaps it drew before; whether the sink holds the
+    /// node's last painting, which this one replaces.
+    /// </summary>
+    private bool BeginSinkNode(Node node, ref PaintRecord record)
     {
         System.Diagnostics.Debug.Assert(_sinkNode is null || node.Parent == _sinkNode, "A node is painted into a sink by its parent or as a root.");
+        bool held = _sinkHeld && record.Version != 0 && record.ParentVersion == _sinkLastVersion;
+        _sinkHeld = held;
+        _sinkLastVersion = record.Version;
         record.ParentVersion = _sinkVersion;
         record.Version = _sinkVersion = ++_versions;
         _sinkNode = node;
         if (node.SinkImages is { Count: > 0 } images)
             images.Clear();
+        return held;
     }
 
     /// <summary>Ends a node's painting into the sink: a listed node that drew no bitmap this time leaves the list.</summary>

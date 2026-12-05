@@ -48,8 +48,35 @@ public interface IPaintSink
     /// <summary>Ends the frame started by <see cref="BeginFrame"/>.</summary>
     void EndFrame();
 
-    /// <summary>Starts a node painted afresh. <paramref name="origin"/> is its top-left corner relative to the enclosing node's (the window's, for a root).</summary>
-    void BeginNode(Node node, Point origin, Size size);
+    /// <summary>Starts a node painted afresh.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="origin">Its top-left corner relative to the enclosing node's (the window's, for a root).</param>
+    /// <param name="size">Its size.</param>
+    /// <param name="contentChanged">
+    /// <see langword="false"/> when the node is painted again only because something inside it changed: the sink holds
+    /// the node's last painting (it was painted or retained in the last frame, inside nodes held the same way), and the
+    /// node's own part of what follows up to its <see cref="EndNode"/> is what that painting sent, and so is
+    /// <paramref name="size"/>.
+    /// </param>
+    /// <remarks>
+    /// <para>
+    /// A node's own part is everything between its <see cref="BeginNode"/> and <see cref="EndNode"/> except what is
+    /// inside its children: its drawing commands, the clips, layers and transforms it pushes (a node's style transform
+    /// is pushed inside it), and where each child comes in that order, begun or retained, with the child's
+    /// <c>origin</c>. Any change in a node makes every node around it be painted again, so without this a sink would
+    /// encode and compare the whole chain of ancestors on every frame of an animation; with it, a sink that keeps what
+    /// it encoded for each node reuses it and only places the children again.
+    /// </para>
+    /// <para>
+    /// The core says <see langword="true"/> whenever the node's own paint may differ: in a full frame
+    /// (<see cref="PaintFrame.IsFull"/>), for a node whose last painting the sink does not hold through the last frame (a
+    /// new node, or one its parent stopped painting in between), for a node whose paint was invalidated, whose style or
+    /// what it inherits (theme, foreground, disabled state) changed, and for a node that was laid out again or that holds
+    /// a node laid out again or moved, whose places and sizes its paint may read. It is exact in that direction only:
+    /// <see langword="true"/> does not mean that anything differs.
+    /// </para>
+    /// </remarks>
+    void BeginNode(Node node, Point origin, Size size, bool contentChanged);
 
     /// <summary>Ends the node started by <see cref="BeginNode"/>.</summary>
     void EndNode();
@@ -100,6 +127,10 @@ public interface IPaintSink
     void PopLayer();
 
     /// <summary>Applies a shown translation and scale around a pivot point.</summary>
+    /// <remarks>
+    /// A node's style transform (a translation or scale it is shown at, animated or not) is the first command inside the
+    /// node, with its pivot at the node's centre, and a node retained keeps it.
+    /// </remarks>
     void PushTransform(in PaintTransform transform);
 
     /// <summary>Ends the transform started by the innermost <see cref="PushTransform"/>.</summary>

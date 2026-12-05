@@ -1789,18 +1789,28 @@ public sealed partial class PaintContext
     internal int DroppedNodes { get; private set; }
 
     /// <summary>Starts recording a node that paints afresh. The origin must already be translated to the node.</summary>
-    internal void BeginRecord(Node node, ref PaintRecord record, Point position)
+    /// <param name="node">The node.</param>
+    /// <param name="record">The node's record.</param>
+    /// <param name="position">The node's position in its parent.</param>
+    /// <param name="anew">
+    /// Whether the node's own paint may differ from its last painting; <see langword="false"/> when it is painted only
+    /// because something inside it changed (see <see cref="IPaintSink.BeginNode"/>).
+    /// </param>
+    internal void BeginRecord(Node node, ref PaintRecord record, Point position, bool anew)
     {
         if (_sink is { } sink)
         {
             var origin = new Point(_x - _nodeX, _y - _nodeY);
             if (_nodeOriginDepth == _nodeOrigins.Length)
                 Array.Resize(ref _nodeOrigins, _nodeOrigins.Length * 2);
-            _nodeOrigins[_nodeOriginDepth++] = new SinkEnclosing { Origin = new Point(_nodeX, _nodeY), Node = _sinkNode, Version = _sinkVersion };
+            _nodeOrigins[_nodeOriginDepth++] = new SinkEnclosing
+            {
+                Origin = new Point(_nodeX, _nodeY), Node = _sinkNode, Version = _sinkVersion, Held = _sinkHeld, LastVersion = _sinkLastVersion,
+            };
             _nodeX = _x;
             _nodeY = _y;
-            BeginSinkNode(node, ref record);
-            sink.BeginNode(node, origin, node.Size);
+            bool held = BeginSinkNode(node, ref record);
+            sink.BeginNode(node, origin, node.Size, anew || !held);
             PaintedNodes++;
             return;
         }
@@ -1859,6 +1869,8 @@ public sealed partial class PaintContext
             _nodeY = outer.Origin.Y;
             _sinkNode = outer.Node;
             _sinkVersion = outer.Version;
+            _sinkHeld = outer.Held;
+            _sinkLastVersion = outer.LastVersion;
             outer = default;
             sink.EndNode();
             return;

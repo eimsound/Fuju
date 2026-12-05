@@ -8,6 +8,11 @@ using Fuju.Typography;
 namespace Fuju.Testing;
 
 /// <summary>A paint sink that keeps what each node painted, for tests of a window that paints into a sink.</summary>
+/// <remarks>
+/// It checks what the core promises: a node begun with <c>contentChanged</c> <see langword="false"/> is one it holds, and
+/// sends its own part again unchanged (see <see cref="IPaintSink.BeginNode"/>); <see cref="BeginNode"/> or
+/// <see cref="EndNode"/> throws <see cref="InvalidOperationException"/> if not.
+/// </remarks>
 public sealed class RecordingPaintSink : IPaintSink
 {
     private readonly Dictionary<Node, NodeEntry> _entries = [];
@@ -44,6 +49,18 @@ public sealed class RecordingPaintSink : IPaintSink
     {
         ArgumentNullException.ThrowIfNull(node);
         return _entries.TryGetValue(node, out NodeEntry? entry) && entry.Alive;
+    }
+
+    /// <summary>
+    /// The <c>contentChanged</c> the node was last begun with (<see cref="IPaintSink.BeginNode"/>): <see langword="false"/>
+    /// if it was last painted only because something inside it changed.
+    /// </summary>
+    public bool ContentChanged(Node node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!_entries.TryGetValue(node, out NodeEntry? entry) || !entry.Alive)
+            throw new InvalidOperationException("The sink does not hold this node.");
+        return entry.ContentChanged;
     }
 
     /// <summary>Returns a canonical indented text dump of all held nodes and commands in paint order.</summary>
@@ -103,6 +120,8 @@ public sealed class RecordingPaintSink : IPaintSink
                 entry.Children.Clear();
                 entry.PrevChildren.Clear();
                 entry.Commands.Clear();
+                entry.PrevCommands.Clear();
+                entry.Checked = false;
             }
 
             ResetRootOnFull();
@@ -142,7 +161,7 @@ public sealed class RecordingPaintSink : IPaintSink
     }
 
     /// <inheritdoc/>
-    public void BeginNode(Node node, Point origin, Size size)
+    public void BeginNode(Node node, Point origin, Size size, bool contentChanged)
     {
         ArgumentNullException.ThrowIfNull(node);
         PaintedNodeCount++;
@@ -152,12 +171,20 @@ public sealed class RecordingPaintSink : IPaintSink
             _entries.Add(node, entry);
         }
 
+        // What it held is kept until the node ends, to check against what comes now if nothing of its own changed.
+        entry.Checked = !contentChanged;
+        if (entry.Checked && !entry.Alive)
+            throw new InvalidOperationException($"{node.GetType().Name} was begun as unchanged, but the sink does not hold it.");
+        if (entry.Checked && size != entry.Size)
+            throw new InvalidOperationException($"{node.GetType().Name} was begun as unchanged at another size than the sink holds.");
+        entry.ContentChanged = contentChanged;
         entry.Alive = true;
         entry.VisitedFrame = _frameId;
         entry.Origin = origin;
         entry.Size = size;
         (entry.PrevChildren, entry.Children) = (entry.Children, entry.PrevChildren);
         entry.Children.Clear();
+        (entry.PrevCommands, entry.Commands) = (entry.Commands, entry.PrevCommands);
         entry.Commands.Clear();
         AddToCurrentParent(entry);
         _stack.Add(entry);
@@ -171,6 +198,10 @@ public sealed class RecordingPaintSink : IPaintSink
         int top = _stack.Count - 1;
         NodeEntry entry = _stack[top];
         _stack.RemoveAt(top);
+        if (entry.Checked && !SameOwnCommands(entry.PrevCommands, entry.Commands))
+            throw new InvalidOperationException($"{entry.Node.GetType().Name} was begun as unchanged, but its own commands differ from those the sink held.");
+        entry.Checked = false;
+        entry.PrevCommands.Clear();
         for (int i = 0; i < entry.PrevChildren.Count; i++)
         {
             NodeEntry prev = entry.PrevChildren[i];
@@ -249,6 +280,7 @@ public sealed class RecordingPaintSink : IPaintSink
             IntA = run.Glyphs.Length,
             IntB = run.TextStart,
             Text = run.Text.IsEmpty ? string.Empty : new string(run.Text),
+            Hash = HashGlyphs(run.Glyphs),
         });
     }
 
@@ -290,6 +322,7 @@ public sealed class RecordingPaintSink : IPaintSink
             ByteB = (byte)brush.Kind,
             ByteC = (byte)brush.StrokeJoin,
             ByteD = (byte)brush.StrokeCap,
+            Hash = HashPath(path, brush),
         });
     }
 
@@ -322,6 +355,7 @@ public sealed class RecordingPaintSink : IPaintSink
             FloatA = layer.Opacity,
             IntA = layer.Passes.Length,
             IntB = layer.Parameters.Length,
+            Hash = HashLayer(layer),
         });
     }
 
@@ -381,7 +415,74 @@ public sealed class RecordingPaintSink : IPaintSink
     {
         NodeEntry parent = CurrentEntry();
         parent.Children.Add(child);
-        parent.Commands.Add(new Command { Kind = CommandKind.Child, Child = child });
+        parent.Commands.Add(new Command { Kind = CommandKind.Child, Child = child, Point = child.Origin });
+    }
+
+    /// <summary>
+    /// Whether a node's own part is the same: its commands, and each child where it comes, at the same origin. An image's
+    /// version is not compared: new pixels of a bitmap paint no node again.
+    /// </summary>
+    private static bool SameOwnCommands(List<Command> before, List<Command> now)
+    {
+        if (before.Count != now.Count)
+            return false;
+        for (int i = 0; i < now.Count; i++)
+        {
+            Command a = before[i];
+            Command b = now[i];
+            if (a.Kind == CommandKind.DrawImage)
+                a.IntC = b.IntC;
+            if (a.Kind != b.Kind || !ReferenceEquals(a.Child?.Node, b.Child?.Node) || !ReferenceEquals(a.Bitmap, b.Bitmap) ||
+                !string.Equals(a.Text, b.Text, StringComparison.Ordinal) || a.RectA != b.RectA || a.RectB != b.RectB ||
+                a.Point != b.Point || a.PointB != b.PointB || a.ColorA != b.ColorA || a.ColorB != b.ColorB ||
+                a.Edges != b.Edges || a.Radii != b.Radii || !a.Shadow.Equals(b.Shadow) ||
+                !a.FloatA.Equals(b.FloatA) || !a.FloatB.Equals(b.FloatB) || !a.FloatC.Equals(b.FloatC) || !a.FloatD.Equals(b.FloatD) ||
+                a.IntA != b.IntA || a.IntB != b.IntB || a.IntC != b.IntC || a.ByteA != b.ByteA || a.ByteB != b.ByteB ||
+                a.ByteC != b.ByteC || a.ByteD != b.ByteD || a.Flag != b.Flag || a.FlagB != b.FlagB || a.Hash != b.Hash)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static int HashGlyphs(ReadOnlySpan<ShapedGlyph> glyphs)
+    {
+        var hash = new HashCode();
+        foreach (ref readonly ShapedGlyph glyph in glyphs)
+        {
+            hash.Add(glyph.Font.Value);
+            hash.Add(glyph.Glyph);
+            hash.Add(glyph.X);
+            hash.Add(glyph.Y);
+            hash.Add(glyph.Cluster);
+        }
+
+        return hash.ToHashCode();
+    }
+
+    private static int HashPath(in PaintPath path, in PaintBrush brush)
+    {
+        var hash = new HashCode();
+        hash.Add(path.Source);
+        hash.AddBytes(path.Commands);
+        foreach (float coordinate in path.Coordinates)
+            hash.Add(coordinate);
+        foreach (GradientStop stop in brush.Stops)
+            hash.Add(stop);
+        hash.Add(brush.GradientStart);
+        hash.Add(brush.GradientEnd);
+        hash.Add(brush.MiterLimit);
+        return hash.ToHashCode();
+    }
+
+    private static int HashLayer(in PaintLayer layer)
+    {
+        var hash = new HashCode();
+        foreach (EffectPass pass in layer.Passes)
+            hash.Add(pass);
+        foreach (Vector4 parameter in layer.Parameters)
+            hash.Add(parameter);
+        return hash.ToHashCode();
     }
 
     private void RemoveSubtree(NodeEntry entry)
@@ -394,6 +495,7 @@ public sealed class RecordingPaintSink : IPaintSink
         entry.Children.Clear();
         entry.PrevChildren.Clear();
         entry.Commands.Clear();
+        entry.PrevCommands.Clear();
     }
 
     private static void WriteEntry(StringBuilder sb, NodeEntry entry, int indent)
@@ -568,6 +670,7 @@ public sealed class RecordingPaintSink : IPaintSink
         public bool FlagB;
         public string? Text;
         public Bitmap? Bitmap;
+        public int Hash; // Of what is recorded only by its length: glyphs, path geometry, gradient stops, layer passes.
     }
 
     private sealed class NodeEntry(Node node)
@@ -580,5 +683,8 @@ public sealed class RecordingPaintSink : IPaintSink
         public List<NodeEntry> Children = [];
         public List<NodeEntry> PrevChildren = [];
         public List<Command> Commands = [];
+        public List<Command> PrevCommands = []; // While the node is painted again, what it held.
+        public bool ContentChanged = true;
+        public bool Checked; // Begun as unchanged over what it held: checked when it ends.
     }
 }
