@@ -359,6 +359,12 @@ public sealed class EntryPointGeneratorTests
             + Fakes.Platform("Vendor.Unnamed.P"));
         Diagnostic[] empty = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [unnamed]);
         CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(empty));
+
+        MetadataReference noType = Harness.CompileReference("Vendor.NoType",
+            "[assembly: Fuju.Platform.PlatformEntry(\"linux\", null, Fuju.Platform.PlatformEntryKind.Main)]");
+        Diagnostic[] typeless = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [noType]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(typeless));
+        StringAssert.Contains(typeless[0].GetMessage(CultureInfo.InvariantCulture), "names no platform type");
     }
 
     [TestMethod]

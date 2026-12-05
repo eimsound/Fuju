@@ -147,6 +147,7 @@ A referenced assembly's `[assembly: PlatformEntry(...)]` cannot be used, and the
 - the type is not a public non-generic class or struct;
 - with `PlatformEntryKind.Main`, the type is abstract or has no public constructor callable without arguments;
 - with `PlatformEntryKind.Async`, it has no `public static Task<int> RunAsync(Fuju.App)`;
+- for the build target, the registration names no type (`typeof` is `null`);
 - the registration names no platform (an empty string), whatever the build target.
 
 Other platform names are compared with the build's platform without regard to case; a name that is not one of

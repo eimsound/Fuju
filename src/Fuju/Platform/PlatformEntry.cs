@@ -20,6 +20,10 @@ public enum PlatformEntryKind : byte
 /// Declares, on a platform's assembly, the platform an application's <c>[Main]</c> entry point starts when the
 /// application is built for <see cref="Platform"/> and references the assembly.
 /// </summary>
+/// <remarks>
+/// The attribute is read only by the entry-point generator, at build time; it reports a registration it cannot use
+/// (no platform name, no type, a type it cannot start) as FUJU0018.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
 public sealed class PlatformEntryAttribute : Attribute
 {
@@ -29,8 +33,6 @@ public sealed class PlatformEntryAttribute : Attribute
     /// <param name="kind">How the generated entry point starts the platform.</param>
     public PlatformEntryAttribute(string platform, Type platformType, PlatformEntryKind kind)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(platform);
-        ArgumentNullException.ThrowIfNull(platformType);
         Platform = platform;
         PlatformType = platformType;
         Kind = kind;

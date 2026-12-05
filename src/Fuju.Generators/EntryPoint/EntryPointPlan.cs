@@ -115,7 +115,9 @@ internal sealed record EntryPointPlan(
             RegisteredPlatform reg = registrations[0];
             string? invalid = null;
             bool disposable = false;
-            if (reg.ConflictingKinds)
+            if (reg.Type is null)
+                invalid = "the registration names no platform type";
+            else if (reg.ConflictingKinds)
                 invalid = "it is registered with more than one entry kind";
             else if (reg.KindValue is not (0 or 1))
                 invalid = "its entry kind is neither PlatformEntryKind.Main nor PlatformEntryKind.Async";
@@ -146,7 +148,7 @@ internal sealed record EntryPointPlan(
 
         if (unnamed is not null)
         {
-            // A registration that names no platform serves none; the attribute's constructor would throw on it.
+            // A registration that names no platform serves none.
             return new EntryPointPlan(
                 target, source, PlatformStatus.InvalidRegistration, false, false, outputMismatch,
                 settings.OutputType, settings.DocumentMediaTypes,
@@ -191,14 +193,17 @@ internal sealed record EntryPointPlan(
         if (attrSymbol is null)
             return results;
 
+        AssemblyIdentity fuju = attrSymbol.ContainingAssembly.Identity;
         foreach (IAssemblySymbol assembly in compilation.SourceModule.ReferencedAssemblySymbols)
         {
+            // Only an assembly built against Fuju can carry the attribute: the others' attributes are not decoded.
+            if (!ReferencesAssembly(assembly, fuju))
+                continue;
             foreach (AttributeData attr in assembly.GetAttributes())
             {
                 if (!SymbolEqualityComparer.Default.Equals(attr.AttributeClass, attrSymbol) || attr.ConstructorArguments.Length != 3)
                     continue;
-                if (attr.ConstructorArguments[1].Value is not ITypeSymbol typeSymbol)
-                    continue;
+                ITypeSymbol? typeSymbol = attr.ConstructorArguments[1].Value as ITypeSymbol;
                 byte kindValue = attr.ConstructorArguments[2].Value switch
                 {
                     byte b => b,
@@ -228,6 +233,20 @@ internal sealed record EntryPointPlan(
 
         results.Sort(static (a, b) => string.CompareOrdinal(a.DisplayName, b.DisplayName));
         return results;
+    }
+
+    private static bool ReferencesAssembly(IAssemblySymbol assembly, AssemblyIdentity target)
+    {
+        foreach (IModuleSymbol module in assembly.Modules)
+        {
+            foreach (AssemblyIdentity identity in module.ReferencedAssemblies)
+            {
+                if (string.Equals(identity.Name, target.Name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool ImplementsDisposable(INamedTypeSymbol platform)
@@ -310,14 +329,14 @@ internal sealed record EntryPointPlan(
         return false;
     }
 
-    /// <summary>One platform type registered with <c>[assembly: PlatformEntry]</c>.</summary>
-    private sealed class RegisteredPlatform(ITypeSymbol type, byte kindValue)
+    /// <summary>One platform type registered with <c>[assembly: PlatformEntry]</c>; <see cref="Type"/> is <see langword="null"/> for <c>typeof</c> of nothing.</summary>
+    private sealed class RegisteredPlatform(ITypeSymbol? type, byte kindValue)
     {
-        public ITypeSymbol Type { get; } = type;
+        public ITypeSymbol? Type { get; } = type;
 
-        public string DisplayName { get; } = type.ToDisplayString();
+        public string DisplayName { get; } = type?.ToDisplayString() ?? "null";
 
-        public string QualifiedName { get; } = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        public string QualifiedName { get; } = type?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) ?? "";
 
         public byte KindValue { get; } = kindValue;
 
