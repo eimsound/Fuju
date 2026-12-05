@@ -34,7 +34,9 @@ namespace Fuju.Windows.Win32;
 /// with <c>SIZE_MINIMIZED</c>), cloaked by the desktop window manager (on another virtual desktop, or hidden
 /// by the shell: <c>EVENT_OBJECT_CLOAKED</c>, which the platform hooks for its thread), or after a present
 /// reported that nothing of it is visible (<c>DXGI_STATUS_OCCLUDED</c>), a requested frame is kept pending
-/// instead of being delivered, and the window does not wake the frame pacer. Restoring or uncloaking the window
+/// instead of being delivered, and the window does not wake the frame pacer. The cloak event arrives through the
+/// message loop after the window has been cloaked, so a frame about to be delivered reads the window's cloaked
+/// state (<c>DWMWA_CLOAKED</c>) first and is held if it is set. Restoring or uncloaking the window
 /// ends the first two states; for the third, a timer checks every <see cref="OcclusionPollMilliseconds"/> ms
 /// with a test present (<c>DXGI_PRESENT_TEST</c>, which draws nothing) whether the window can be seen again.
 /// The pending frame is then delivered at the next refresh. Input and everything else keep working meanwhile.
@@ -251,6 +253,13 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     {
         if (_closed || !_frameRequested || Suspended)
             return;
+        // The cloak event comes after the window has been cloaked, and a tick can come before it.
+        if (Dwmapi.IsCloaked(_window))
+        {
+            OnCloakChanged(true);
+            return;
+        }
+
         _frameRequested = false;
         _events.OnFrame(timestamp);
         AfterFrame();

@@ -32,7 +32,7 @@ public sealed partial class FrameSuspensionTests
         {
             using WindowsPlatform platform = new();
             Win32Window? window = null;
-            IDisposable? waitCloak = null, waitUncloak = null;
+            IDisposable? waitUncloak = null;
             Loop.Run(platform, () =>
             {
                 window = (Win32Window)platform.CreateWindow(WindowTests.SmallWindow, events);
@@ -40,36 +40,33 @@ public sealed partial class FrameSuspensionTests
                 window.DeliverFrame(TimeSpan.FromSeconds(1));
                 framesBefore = events.Frames.Count;
 
+                // Delivered at once, before the cloak event can have arrived, as a tick of the pacer may be.
                 window.RequestFrame();
                 Cloak(window.NativeWindow, true);
-                waitCloak = Loop.When(platform, () => window.IsCloaked, () =>
-                {
-                    cloaked = window.IsCloaked;
-                    window.DeliverFrame(TimeSpan.FromSeconds(2));
-                    framesWhileCloaked = events.Frames.Count;
-                    pending = window.FrameRequested;
+                window.DeliverFrame(TimeSpan.FromSeconds(2));
+                framesWhileCloaked = events.Frames.Count;
+                pending = window.FrameRequested;
+                cloaked = window.IsCloaked;
 
-                    Cloak(window.NativeWindow, false);
-                    waitUncloak = Loop.When(platform, () => !window.IsCloaked, () =>
-                    {
-                        cloakedAfter = window.IsCloaked;
-                        window.DeliverFrame(TimeSpan.FromSeconds(3));
-                        framesAfterUncloak = events.Frames.Count;
-                        pendingAfter = window.FrameRequested;
-                        window.Close();
-                    });
+                Cloak(window.NativeWindow, false);
+                waitUncloak = Loop.When(platform, () => !window.IsCloaked, () =>
+                {
+                    cloakedAfter = window.IsCloaked;
+                    window.DeliverFrame(TimeSpan.FromSeconds(3));
+                    framesAfterUncloak = events.Frames.Count;
+                    pendingAfter = window.FrameRequested;
+                    window.Close();
                 });
             });
             waitUncloak?.Dispose();
-            waitCloak?.Dispose();
             window!.Dispose();
         });
 
         Assert.AreEqual(1, framesBefore);
-        Assert.IsTrue(cloaked, "the cloak event arrived");
         Assert.AreEqual(framesBefore, framesWhileCloaked, "no frames while cloaked");
         Assert.IsTrue(pending, "the request is kept");
-        Assert.IsFalse(cloakedAfter);
+        Assert.IsTrue(cloaked, "the window knows it is cloaked");
+        Assert.IsFalse(cloakedAfter, "the uncloak event arrived");
         Assert.AreEqual(2, framesAfterUncloak, "frames resume once uncloaked");
         Assert.IsFalse(pendingAfter);
     }
