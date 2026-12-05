@@ -723,7 +723,7 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
     }
 
     void ISemanticBehaviour.Describe(SemanticsBuilder semantics) =>
-        semantics.Role(SemanticRole.Region).RoleDescription("semantic zoom");
+        semantics.Role(SemanticRole.Region).RoleDescription(ControlStrings.Current.SemanticZoomRole);
 
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request) => false;
 }
