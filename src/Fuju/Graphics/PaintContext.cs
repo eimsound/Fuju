@@ -107,6 +107,9 @@ public sealed partial class PaintContext
     // positions down to it: when a node moves by whole device pixels, every fraction in its subtree stays the same bit for
     // bit; everything it paints is computed from those and its own coordinates (LocalX and the like), so it paints exactly
     // what it painted before, moved by whole pixels. That is what lets its range be replayed, moved.
+    // Painting into a sink, _ix and _iy are instead the origin in logical pixels relative to the node being painted into
+    // the sink, summed from the positions below that node only, so that a node sends the same coordinates wherever it is
+    // in the window; _fx and _fy are unused.
     private float _ix;
     private float _fx;
     private float _iy;
@@ -134,8 +137,6 @@ public sealed partial class PaintContext
     private readonly WindowHost? _sinkHost;
     private bool _sinkReuse;
     private bool _sinkFrameEnded;
-    private float _nodeX;
-    private float _nodeY;
     private SinkEnclosing[] _nodeOrigins = []; // What encloses each node being painted into a sink; allocated for a sink.
     private int _nodeOriginDepth;
 
@@ -256,7 +257,7 @@ public sealed partial class PaintContext
     {
         IPaintSink sink = _sink ?? throw new InvalidOperationException("This paint context has no sink.");
         Scale = scale;
-        _x = _y = _nodeX = _nodeY = 0;
+        _x = _y = 0;
         _ix = _fx = _iy = _fy = 0;
         _k = 1;
         _subpixel = false;
@@ -315,7 +316,7 @@ public sealed partial class PaintContext
         if (_sink is { } sink)
         {
             sink.FillQuad(
-                bounds.Offset(_x - _nodeX, _y - _nodeY),
+                bounds.Offset(_ix, _iy),
                 background,
                 hasBorder ? borderColor : default,
                 hasBorder ? borderWidths : default,
@@ -354,7 +355,7 @@ public sealed partial class PaintContext
     {
         if (_sink is { } sink)
         {
-            sink.FillQuad(bounds.Offset(_x - _nodeX, _y - _nodeY), color, default, default, default);
+            sink.FillQuad(bounds.Offset(_ix, _iy), color, default, default, default);
             return;
         }
 
@@ -429,7 +430,7 @@ public sealed partial class PaintContext
                 glyphs,
                 text,
                 textStart,
-                new Point(baselineOrigin.X + (_x - _nodeX), baselineOrigin.Y + (_y - _nodeY)),
+                new Point(baselineOrigin.X + _ix, baselineOrigin.Y + _iy),
                 fontSize,
                 advance,
                 color,
@@ -495,7 +496,7 @@ public sealed partial class PaintContext
             return;
         if (_sink is { } sink)
         {
-            sink.DrawShadow(bounds.Offset(_x - _nodeX, _y - _nodeY), cornerRadii, in shadow);
+            sink.DrawShadow(bounds.Offset(_ix, _iy), cornerRadii, in shadow);
             return;
         }
 
@@ -551,7 +552,7 @@ public sealed partial class PaintContext
             return;
         if (_sink is { } sink)
         {
-            sink.DrawUnderline(new Rect(x + (_x - _nodeX), y + (_y - _nodeY), width, thickness), color, wavy);
+            sink.DrawUnderline(new Rect(x + _ix, y + _iy, width, thickness), color, wavy);
             return;
         }
 
@@ -629,7 +630,7 @@ public sealed partial class PaintContext
             if (_sinkHost is { } host)
                 bitmap.DrawnInto(host);
             NoteSinkImage(bitmap);
-            sink.DrawImage(bitmap, clippedSource, bounds.Offset(_x - _nodeX, _y - _nodeY), cornerRadii, tint, nearest);
+            sink.DrawImage(bitmap, clippedSource, bounds.Offset(_ix, _iy), cornerRadii, tint, nearest);
             return;
         }
 
@@ -861,7 +862,7 @@ public sealed partial class PaintContext
                 path.Commands,
                 path.Coordinates,
                 stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
-                new Point(origin.X + (_x - _nodeX), origin.Y + (_y - _nodeY)),
+                new Point(origin.X + _ix, origin.Y + _iy),
                 scale,
                 float.NaN);
             PaintBrush brush = stroke.Width > 0
@@ -902,7 +903,7 @@ public sealed partial class PaintContext
 
         if (_sink is { } sink)
         {
-            var paintPathOrigin = new Point(origin.X + (_x - _nodeX), origin.Y + (_y - _nodeY));
+            var paintPathOrigin = new Point(origin.X + _ix, origin.Y + _iy);
             if (stroke.Width <= 0 && path.HasLayers)
             {
                 for (int i = 0; i < path.LayerCount; i++)
@@ -1043,7 +1044,7 @@ public sealed partial class PaintContext
     {
         if (_sink is { } sink)
         {
-            var paintPathOrigin = new Point(origin.X + (_x - _nodeX), origin.Y + (_y - _nodeY));
+            var paintPathOrigin = new Point(origin.X + _ix, origin.Y + _iy);
             for (int i = 0; i < colors.Shapes.Length; i++)
             {
                 ColorPath.ColorShape shape = colors.Shapes[i];
@@ -1227,7 +1228,7 @@ public sealed partial class PaintContext
     {
         if (_sink is { } sink)
         {
-            var layer = new PaintLayer(hasBounds: true, bounds.Offset(_x - _nodeX, _y - _nodeY), cornerRadii, opacity, default, default);
+            var layer = new PaintLayer(hasBounds: true, bounds.Offset(_ix, _iy), cornerRadii, opacity, default, default);
             sink.PushLayer(in layer);
             _layerDepth++;
             return;
@@ -1272,7 +1273,7 @@ public sealed partial class PaintContext
             if (passes.IsEmpty || passes.Length > EffectPass.MaxPasses)
                 throw new ArgumentException("Effect chains require between 1 and EffectPass.MaxPasses passes.", nameof(passes));
             EffectPass.ValidateChain(passes, parameters);
-            var layer = new PaintLayer(hasBounds: true, bounds.Offset(_x - _nodeX, _y - _nodeY), cornerRadii, opacity, passes, parameters);
+            var layer = new PaintLayer(hasBounds: true, bounds.Offset(_ix, _iy), cornerRadii, opacity, passes, parameters);
             sink.PushLayer(in layer);
             _layerDepth++;
             return;
@@ -1324,7 +1325,14 @@ public sealed partial class PaintContext
     {
         _x += dx * _k;
         _y += dy * _k;
-        if (!SceneRendering.IsSupported || _sink is not null)
+        if (_sink is not null)
+        {
+            _ix += dx * _k;
+            _iy += dy * _k;
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
             return;
         Advance(dx * _k * Scale, ref _ix, ref _fx);
         Advance(dy * _k * Scale, ref _iy, ref _fy);
@@ -1389,7 +1397,7 @@ public sealed partial class PaintContext
                 sink.PushTransform(new PaintTransform(
                     new Point(translateX, translateY),
                     scale,
-                    new Point(pivotX + (_x - _nodeX), pivotY + (_y - _nodeY))));
+                    new Point(pivotX + _ix, pivotY + _iy)));
                 return new TransformState(saved.X, saved.Y, saved.K, saved.Ix, saved.Fx, saved.Iy, saved.Fy, saved.Subpixel, default, default, pushed: true);
             }
 
@@ -1428,7 +1436,7 @@ public sealed partial class PaintContext
                 sink.PushTransform(new PaintTransform(
                     new Point(shownTranslateX, shownTranslateY),
                     shownScale,
-                    new Point(pivotX + (_x - _nodeX), pivotY + (_y - _nodeY))));
+                    new Point(pivotX + _ix, pivotY + _iy)));
                 return new TransformState(savedSink.X, savedSink.Y, savedSink.K, savedSink.Ix, savedSink.Fx, savedSink.Iy, savedSink.Fy, savedSink.Subpixel, default, default, pushed: true);
             }
 
@@ -1596,7 +1604,7 @@ public sealed partial class PaintContext
         {
             if (bounds.IsEmpty)
                 return false;
-            sink.PushClip(bounds.Offset(_x - _nodeX, _y - _nodeY), cornerRadii);
+            sink.PushClip(bounds.Offset(_ix, _iy), cornerRadii);
             _clipDepth++;
             return true;
         }
@@ -1649,7 +1657,7 @@ public sealed partial class PaintContext
     {
         ArgumentNullException.ThrowIfNull(field);
         if (_sink is { } sink)
-            sink.PlaceTextField(field, bounds.Offset(_x - _nodeX, _y - _nodeY));
+            sink.PlaceTextField(field, bounds.Offset(_ix, _iy));
     }
 
     /// <summary>
@@ -1690,7 +1698,7 @@ public sealed partial class PaintContext
         {
             if (!_sinkReuse)
                 return false;
-            var origin = new Point(_x - _nodeX, _y - _nodeY);
+            var origin = new Point(_ix, _iy);
             if (!sink.RetainNode(node, origin))
             {
                 record.Version = 0; // Not held: it is begun next as new to the sink, and so is everything inside it.
@@ -1804,15 +1812,14 @@ public sealed partial class PaintContext
     {
         if (_sink is { } sink)
         {
-            var origin = new Point(_x - _nodeX, _y - _nodeY);
+            var origin = new Point(_ix, _iy);
             if (_nodeOriginDepth == _nodeOrigins.Length)
                 Array.Resize(ref _nodeOrigins, _nodeOrigins.Length * 2);
             _nodeOrigins[_nodeOriginDepth++] = new SinkEnclosing
             {
-                Origin = new Point(_nodeX, _nodeY), Node = _sinkNode, Version = _sinkVersion, Held = _sinkHeld, LastVersion = _sinkLastVersion,
+                Origin = origin, Node = _sinkNode, Version = _sinkVersion, Held = _sinkHeld, LastVersion = _sinkLastVersion,
             };
-            _nodeX = _x;
-            _nodeY = _y;
+            _ix = _iy = 0;
             bool held = BeginSinkNode(node, ref record);
             sink.BeginNode(node, origin, node.Size, anew || !held);
             PaintedNodes++;
@@ -1869,8 +1876,8 @@ public sealed partial class PaintContext
         {
             EndSinkNode();
             ref SinkEnclosing outer = ref _nodeOrigins[--_nodeOriginDepth];
-            _nodeX = outer.Origin.X;
-            _nodeY = outer.Origin.Y;
+            _ix = outer.Origin.X;
+            _iy = outer.Origin.Y;
             _sinkNode = outer.Node;
             _sinkVersion = outer.Version;
             _sinkHeld = outer.Held;

@@ -459,7 +459,7 @@ public sealed class PaintSinkTests
         var gap = new Signal<float>(820);
         StackLayout inside = null!;
         UnderliningNode underlining = null!;
-        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () =>
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true, Scale = 1.25f }, () =>
         {
             inside = Stack().Width(10).Height(10).Background(Red);
             underlining = new UnderliningNode(inside);
@@ -469,11 +469,14 @@ public sealed class PaintSinkTests
 
         // Moved far down, then painted again only for its child: what it sends is what it sent where it was, which the
         // sink checks.
-        gap.Value = 2864;
-        ui.Settle();
-        inside.Background(Blue);
-        ui.Settle();
-        Assert.IsFalse(sink.ContentChanged(underlining));
+        for (int i = 0; i < 40; i++)
+        {
+            gap.Value = 2864 + (i * 97.6f);
+            ui.Settle();
+            inside.Background((i & 1) == 0 ? Blue : Red);
+            ui.Settle();
+            Assert.IsFalse(sink.ContentChanged(underlining));
+        }
     }
 
     [TestMethod]
@@ -758,7 +761,7 @@ public sealed class PaintSinkTests
         protected override Size Arrange(LayoutChildren children, Constraints constraints)
         {
             children[0].Measure(constraints);
-            children[0].Place(0, 0);
+            children[0].Place(0.8f, 0.8f);
             return new Size(20, 20);
         }
 
