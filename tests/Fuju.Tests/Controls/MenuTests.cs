@@ -179,4 +179,32 @@ public sealed class MenuTests
         sub.Move(inSub.X, inSub.Y);
         Assert.IsTrue(delete.InteractionState!.IsHovered, "the move went to the parent menu");
     }
+
+    [TestMethod]
+    public void AGroupLabelNamesWhatFollowsAndTakesNoFocus()
+    {
+        var m = new Model();
+        StackLayout button = null!;
+        using var ui = Harness.Open(() => Column(button = Button("Edit").MenuFlyout(
+        [
+            MenuFlyoutLabel("Edit"),
+            MenuFlyoutItem("Cut", () => m.Invoked.Add("cut")),
+            MenuFlyoutItem("Copy", () => m.Invoked.Add("copy")),
+        ])), 400, 400);
+        ui.Window.Click(button);
+        ui.Pump();
+        WindowHost menu = Level(ui, 0);
+        MenuLevel level = LevelOf(menu);
+
+        TextNode heading = ui.All<TextNode>().First(t => t.Content == "Edit");
+        Assert.IsFalse(heading.IsFocusable, "a label is not a tab stop");
+        Assert.AreEqual(level.Items[0], menu.FocusedNode, "the first item takes focus, not the label");
+
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowDown));
+        Assert.AreEqual(level.Items[1], menu.FocusedNode, "arrowing walks the items and never lands on the label");
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
+        Assert.AreEqual(level.Items[0], menu.FocusedNode);
+        ui.Window.Press(Key.FromNamed(NamedKey.ArrowUp));
+        Assert.AreEqual(level.Items[1], menu.FocusedNode, "wrapping skips the label too");
+    }
 }

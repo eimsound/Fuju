@@ -132,6 +132,19 @@ public class MenuPresenter
         return UI.Stack(scroll).Style(AppTheme.Design.Popups.Surface).MinWidth(96).MinHeight(32); // Ours: a menu is at least a short word wide.
     }
 
+    /// <summary>
+    /// A menu group's heading: the text that names the entries under it. It is not a row — the core attaches no click,
+    /// focus or traversal to it — so a presenter only decides how the words look.
+    /// </summary>
+    /// <param name="entry">The label entry.</param>
+    /// <returns>The node placed in the menu.</returns>
+    public virtual Node Label(MenuEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        TextNode text = UI.Text(entry.Text).Style(SecondaryStyle);
+        return UI.Stack(text).Padding(new Insets(ItemPadding.Start, 8, ItemPadding.End, 4)).AlignItems(Align.Stretch);
+    }
+
     /// <summary>A separator between groups of entries.</summary>
     /// <returns>The separator, across the menu.</returns>
     public virtual Node Separator() =>

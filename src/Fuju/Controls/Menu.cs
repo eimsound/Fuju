@@ -34,6 +34,12 @@ public abstract partial class MenuEntry
 
     internal virtual bool IsSeparator => false;
 
+    /// <summary>
+    /// Whether the entry labels what follows it rather than doing anything: a menu group's heading. A label is not
+    /// clickable, takes no focus and is skipped by traversal.
+    /// </summary>
+    internal virtual bool IsLabel => false;
+
     /// <summary>The standard editing command the entry is (a text's Cut, Copy, Paste or Select All), for a system edit menu.</summary>
     internal TextCommand StandardCommand { get; set; }
 
@@ -122,6 +128,20 @@ public sealed class MenuFlyoutSeparatorEntry : MenuEntry
     internal override bool IsSeparator => true;
 }
 
+/// <summary>
+/// A heading inside a menu: it names the entries under it and does nothing itself, so it is not clickable, takes no
+/// focus and traversal skips it (Compose draws the same thing as a menu group's label).
+/// </summary>
+public sealed class MenuFlyoutLabelEntry : MenuEntry
+{
+    internal MenuFlyoutLabelEntry(string text)
+        : base(text, null, null, null)
+    {
+    }
+
+    internal override bool IsLabel => true;
+}
+
 /// <summary>An entry that opens a submenu (WinUI's <c>MenuFlyoutSubItem</c>).</summary>
 public sealed class MenuFlyoutSubItemEntry : MenuEntry
 {
@@ -175,6 +195,17 @@ public static partial class UI
 
     /// <summary>A line between groups of menu entries.</summary>
     public static MenuFlyoutSeparatorEntry MenuFlyoutSeparator() => new();
+
+    /// <summary>
+    /// A heading that names the entries under it. It is not clickable, takes no focus and traversal skips it, so the
+    /// entries below stay one tab stop apart.
+    /// </summary>
+    /// <param name="text">The heading's text.</param>
+    public static MenuFlyoutLabelEntry MenuFlyoutLabel(string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        return new MenuFlyoutLabelEntry(text);
+    }
 
     /// <summary>An entry that opens a submenu: under the pointer after a short rest, or with <c>Enter</c>, <c>Space</c> or the arrow pointing to the end.</summary>
     public static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, params MenuEntry[] items) => MenuFlyoutSubItem(text, null, items);
@@ -397,6 +428,14 @@ internal sealed partial class MenuLevel : ISlottedAnimator
                 Node line = look.Separator();
                 line.Interaction.Semantics = entry;
                 column.Add(line);
+                continue;
+            }
+
+            if (entry.IsLabel)
+            {
+                Node heading = look.Label(entry);
+                heading.Interaction.Semantics = entry;
+                column.Add(heading);
                 continue;
             }
 

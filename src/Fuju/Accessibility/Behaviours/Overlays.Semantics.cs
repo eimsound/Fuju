@@ -111,6 +111,10 @@ public abstract partial class MenuEntry : ISemanticBehaviour
             case MenuFlyoutSeparatorEntry:
                 semantics.Role(SemanticRole.Splitter).Orientation(Orientation.Horizontal);
                 return;
+            case MenuFlyoutLabelEntry:
+                // A heading, not an item: assistive technology reads it as the name of what follows.
+                semantics.Role(SemanticRole.Heading);
+                break;
             case ToggleMenuFlyoutItemEntry toggle:
                 semantics.Role(SemanticRole.MenuItemCheckBox).Toggled(toggle.IsChecked());
                 break;
