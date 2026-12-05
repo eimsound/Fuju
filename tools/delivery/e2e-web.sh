@@ -16,7 +16,8 @@ notext_manifest="$root/native/out/variants/wasm32-unknown-emscripten-notext/mani
     exit 2
 }
 
-work=$(mktemp -d /tmp/fuju-web-e2e.XXXXXX)
+# The physical path: the WebAssembly SDK does not find its own files through a symbolic link (/tmp on macOS).
+work=$(cd "$(mktemp -d /tmp/fuju-web-e2e.XXXXXX)" && pwd -P)
 log="$work/log.txt"
 cleanup() {
     [ "$keep" = "--keep" ] && echo "kept $work" || rm -rf "$work"
