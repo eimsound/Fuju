@@ -596,8 +596,10 @@ when its feature is used.
 
 - **Direct binding.** Every native import names a full library path from `Interop/Libraries.cs`, and
   `build/Fuju.Apple.targets` lists the same paths for direct binding under Native AOT, together with `fuju_native`.
-  Objective-C is reached through typed `objc_msgSend` entry points, one per C signature (`Interop/Msg.cs`), each checked
-  against the runtime's type encodings by a test (`Interop/SignatureTests.cs`, `DesktopSignatureTests.cs`).
+  Objective-C is reached through typed `objc_msgSend` entry points, one per C signature (`Interop/Msg.cs`). The tests in
+  `tests/Fuju.Apple.Tests/Interop/` (`SignatureTests.cs` and the other `*SignatureTests.cs`) check the selectors they
+  list, one line each, against the type encoding the runtime reports for the class the code sends them to. A selector
+  the code starts to send is checked once a line for it is added there; nothing finds one that is missing.
 - **Exported data symbols** (constant `CFString` keys, callback tables, `NSRunLoopCommonModes`) are read once through
   `dlsym` and kept; an import can only bind functions.
 - **Core Text calls drain an autorelease pool.** Core Text autoreleases internal objects even through its C interface;

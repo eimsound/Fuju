@@ -82,7 +82,7 @@ internal sealed unsafe partial class MacWindow
                 if (end <= index)
                     end = index + 1;
                 nint underline = attributeAt(text, ClauseSel.AttributeAtIndexEffectiveRange, s_underline, (nuint)index, null);
-                nint style = underline == 0 ? 0 : Msg.Id(underline, ClauseSel.IntegerValue);
+                long style = underline == 0 ? 0 : Msg.Int(underline, ClauseSel.IntegerValue);
                 anyUnderline |= underline != 0;
                 if (count == _clauses.Length)
                     Array.Resize(ref _clauses, count * 2);

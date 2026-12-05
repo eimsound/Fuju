@@ -7,8 +7,6 @@ namespace Fuju.Windows.Direct3D;
 /// <remarks>
 /// IUnknown takes slots 0 to 2; then come the methods of each base interface in declaration order, then
 /// the interface's own. Each name is <c>Interface_Method</c> for the interface that declares the method.
-/// <c>Fuju.Windows.Tests</c> generates a C++ probe from this file at build time, compiles it against the
-/// SDK headers, and checks every constant here against the slot the C++ compiler uses.
 /// </remarks>
 internal static class Slots
 {

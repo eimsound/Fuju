@@ -73,8 +73,9 @@ jobs:
           restore-keys: dnf-${{ matrix.arch }}-
 
       # The native library's build (clang, libclang for bindgen), the Native AOT link (clang, lld, zlib), the tests'
-      # C probes (gcc, the -devel headers), what the tests run against (Mesa's software Vulkan and GL, the compositors
-      # and X servers, their tools, D-Bus, fonts) and the delivery check's tools.
+      # C programs (gcc, the -devel headers: the Wayland protocol tables, the AccessKit header check), what the tests
+      # run against (Mesa's software Vulkan and GL, the compositors and X servers, their tools, D-Bus, fonts) and the
+      # delivery check's tools.
       - name: Install the system packages
         run: |
           # The core's tests and their Native AOT form run on no system service: they need the tools only.
