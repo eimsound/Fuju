@@ -43,7 +43,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`FillRule`](#fillrule) | How the inside of a path that crosses itself, or has contours inside one another, is decided. |
 | [`FluentIconCatalog`](#fluenticoncatalog) | Every icon of `Fuju.FluentIcons` by name, for an application that lists icons or looks them up at run time: an icon picker, a browser of the set, icons named in data or settings. `FluentIconCatalog.Count` icons, each with its name (`FluentIconCatalog.NameAt`, sorted by ordinal comparison), found by name (`FluentIconCatalog.IndexOf`, `FluentIconCatalog.TryGet`, `FluentIconCatalog.Get`) and drawn as a path (`FluentIconCatalog.Get`). |
 | [`FluentIcons`](#fluenticons) | Microsoft's Fluent UI System Icons, every icon of the official set, as paths for `UI.Icon`: `Icon(FluentIcons.Add20Regular)` and `Icon(FluentIcons.AddCircle20Color)`. |
-| [`FlyoutBehaviour`](#flyoutbehaviour) | What a flyout attached with `.Flyout(...)` is, for accessibility and tests: whether it is open, and how to open and close it. Kept in the target's interaction data (`Interaction.Semantics`) unless the target already has one. |
+| [`FlyoutBehaviour`](#flyoutbehaviour) | What a flyout attached with `.Flyout(...)` is, for accessibility and tests: whether it is open, and how to open and close it. It describes the target beside the target's own control behaviour (see `Node.AddSemanticBehaviour`). |
 | [`FlyoutPlacement`](#flyoutplacement) | Which side of its target a flyout opens on; start and end follow the target's layout direction. |
 | [`FolderItem`](#folderitem) | A folder the user gave the application; see `Fuju.StorageItem`. |
 | [`FolderPickerOptions`](#folderpickeroptions) | What the folder picker shows. Every property is optional. |
@@ -87,11 +87,11 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ListNode`](#listnode) | A lazily materialising, keyed, scrolling list: like `For`, it maps a tracked sequence to one node per item matched by key, but it creates only the items in or near its viewport. Created with `UI.List(source, key, template)`. |
 | [`ListNode<T, TKey>`](#listnodet-tkey) | A `Fuju.ListNode` over items of type `T` keyed by `TKey`. |
 | [`ListViewDropPosition`](#listviewdropposition) | Where a dragged list item is positioned relative to the hovered target row. |
-| [`ListViewItemSemantics`](#listviewitemsemantics) | What a list view item is: UI Automation's ListItem with SelectionItem and its position in the whole list (`aria-posinset`, `aria-setsize`, `aria-selected`). |
+| [`ListViewItemSemantics`](#listviewitemsemantics) | What a list view item is: an option (ARIA `option`; UI Automation's ListItem with SelectionItem) with its selected state, or a list item without one in a list that selects nothing, and its position in the whole list (`aria-posinset`, `aria-setsize`, `aria-selected`). |
 | [`ListViewNode`](#listviewnode) | The non-generic base class of a `Fuju.ListViewNode`. |
 | [`ListViewNode<T, TKey>`](#listviewnodet-tkey) | A virtualized Fluent 2 list view; see `UI.ListView`. |
 | [`ListViewReorderEventArgs<T>`](#listviewreordereventargst) | Information about a proposed or completed list drag-reorder operation. |
-| [`ListViewSemantics`](#listviewsemantics) | What a list view is: UI Automation's List control type with the Selection pattern (ARIA `list`). |
+| [`ListViewSemantics`](#listviewsemantics) | What a list view is: a list box (ARIA `listbox`; UI Automation's List control type with the Selection pattern) whose items are options, or, with `SelectionMode.None`, a plain list (ARIA `list`) of list items. |
 | [`MacBackdrop`](#macbackdrop) | A material on macOS, in AppKit's vocabulary: a vibrancy material or Liquid Glass, with its options. |
 | [`MacBackdropKind`](#macbackdropkind) | Which kind of macOS material a `Fuju.MacBackdrop` is. |
 | [`MacBlendingMode`](#macblendingmode) | `NSVisualEffectBlendingMode`. |
@@ -177,7 +177,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TableViewColumnMenuEventArgs`](#tableviewcolumnmenueventargs) | What a request for a column's menu carries; see `.OnColumnMenu(…)`. |
 | [`TableViewNode`](#tableviewnode) | The non-generic part of a table, for its internal parts and for accessibility. |
 | [`TableViewNode<T, TKey>`](#tableviewnodet-tkey) | A table; see `UI.TableView`. |
-| [`TableViewRowSemantics`](#tableviewrowsemantics) | What a table row is: a data item (UI Automation DataItem, ARIA `row`) with SelectionItem, at an index of the whole source (`aria-rowindex`, counted from 1 by ARIA, from 0 here). |
+| [`TableViewRowSemantics`](#tableviewrowsemantics) | What a table row is: a data item (UI Automation DataItem, ARIA `row`) at an index of the whole source (`aria-rowindex`, counted from 1 by ARIA, from 0 here, where the header row is 0), selected or not when the table selects; each of its cells carries the same selected state. |
 | [`TableViewSemantics`](#tableviewsemantics) | What a table is, for accessibility and tests, kept in its interaction data (`Interaction.Semantics`): UI Automation's DataGrid control type with the Grid, Table and Selection patterns (ARIA's `grid`). |
 | [`TableViewSort`](#tableviewsort) | A table's sort order: the columns it sorts by, the first deciding first. Immutable: clicking a header produces a new one (`TableViewSort.Toggle`), which the table reports through its sort binding. |
 | [`TableViewSortColumn`](#tableviewsortcolumn) | One column of a table's sort: which column, and in which direction. |
@@ -201,7 +201,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TextWrapping`](#textwrapping) | How text that is wider than its space continues: see `.Wrap(...)`. |
 | [`TitleBarStyle`](#titlebarstyle) | Who draws a window's title bar. |
 | [`ToggleMenuFlyoutItemEntry`](#togglemenuflyoutitementry) | A menu item with a check mark that a click turns on and off (WinUI's `ToggleMenuFlyoutItem`). |
-| [`ToolTipBehaviour`](#tooltipbehaviour) | A tooltip attached with `.ToolTip(...)`, for accessibility and tests. Accessibility: the owner's help text (and "described by" relation) is the tooltip's text; the popup is a tooltip (role tooltip, not focusable). |
+| [`ToolTipBehaviour`](#tooltipbehaviour) | A tooltip attached with `.ToolTip(...)`, for accessibility and tests. Accessibility: while it shows, the owner's description is the tooltip's text, unless that text is the owner's name; the popup is a tooltip (role tooltip, not focusable). It describes the owner beside the owner's own control behaviour (see `Node.AddSemanticBehaviour`). |
 | [`TrayIcon`](#trayicon) | An icon of the application in the system's tray: the status area of the menu bar on macOS, the notification area of the taskbar on Windows, the panel's tray of the desktops that host StatusNotifierItems on Linux. It has an image, a tooltip, a menu and an action, each of which can change while it is shown. |
 | [`TreeViewDropPosition`](#treeviewdropposition) | Where a dragged tree item is positioned relative to the hovered target row. |
 | [`TreeViewItemSemantics`](#treeviewitemsemantics) | What a tree item is: UI Automation's TreeItem with ExpandCollapse and SelectionItem, and its place in the hierarchy (Level, PositionInSet, SizeOfSet; ARIA's `aria-level`, `aria-posinset`, `aria-setsize`, `aria-expanded`). |
@@ -1157,7 +1157,7 @@ Microsoft's Fluent UI System Icons, every icon of the official set, as paths for
 
 `sealed class FlyoutBehaviour : ISemanticBehaviour`
 
-What a flyout attached with `.Flyout(...)` is, for accessibility and tests: whether it is open, and how to open and close it. Kept in the target's interaction data (`Interaction.Semantics`) unless the target already has one.
+What a flyout attached with `.Flyout(...)` is, for accessibility and tests: whether it is open, and how to open and close it. It describes the target beside the target's own control behaviour (see `Node.AddSemanticBehaviour`).
 
 **Constructors**
 
@@ -2097,7 +2097,7 @@ Where a dragged list item is positioned relative to the hovered target row.
 
 `sealed class ListViewItemSemantics : ISemanticBehaviour`
 
-What a list view item is: UI Automation's ListItem with SelectionItem and its position in the whole list (`aria-posinset`, `aria-setsize`, `aria-selected`).
+What a list view item is: an option (ARIA `option`; UI Automation's ListItem with SelectionItem) with its selected state, or a list item without one in a list that selects nothing, and its position in the whole list (`aria-posinset`, `aria-setsize`, `aria-selected`).
 
 **Constructors**
 
@@ -2183,7 +2183,7 @@ None that is public or protected.
 
 `sealed class ListViewSemantics : ISemanticBehaviour`
 
-What a list view is: UI Automation's List control type with the Selection pattern (ARIA `list`).
+What a list view is: a list box (ARIA `listbox`; UI Automation's List control type with the Selection pattern) whose items are options, or, with `SelectionMode.None`, a plain list (ARIA `list`) of list items.
 
 **Constructors**
 
@@ -2641,7 +2641,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `Color BackgroundColor { get; set; }`: The fill colour behind the node's content, as last set as a fixed value (a token reads as transparent).
 - `Color BorderColor { get; set; }`: The colour of the border, as last set as a fixed value (a token reads as transparent).
 - `CornerRadii CornerRadii { get; set; }`: The radii of the background's and border's corners, and of the clip if the node clips, as last set as values: physical corners. Radii set in start/end terms (`Fuju.RelativeCornerRadii`) read as they resolve in the node's direction; setting this property makes them physical.
-- `ISemanticBehaviour? SemanticBehaviour { get; set; }`: The behaviour that makes the node a control for assistive technology: the one `.Checkable`, `.Selectable`, `.Adjustable`, `.Flyout` and the others attach, or a control's own. It describes the node after the node describes itself and acts for it when the node's own handling leaves a request; a behaviour attached later with `??=` semantics (a tooltip's, a flyout's) does not replace one that is set.
+- `ISemanticBehaviour? SemanticBehaviour { get; set; }`: The behaviour that makes the node a control for assistive technology: the one `.Checkable`, `.Selectable`, `.Adjustable` and the others attach, or a control's own. It describes the node after the node describes itself and acts for it when the node's own handling leaves a request; setting it replaces the one before. What a tooltip, a flyout or a menu adds is not kept here: see `Node.AddSemanticBehaviour`.
 - `Insets BorderWidths { get; set; }`: The border width on each side, in direction-relative terms (the start width is on the left in left-to-right layout, on the right in right-to-left layout). The border is drawn inside the node's bounds and takes no layout space.
 - `Insets ContentPadding { get; set; }`: Space between the node's edges and its content, in direction-relative terms: the start inset is on the left in left-to-right layout and on the right in right-to-left layout.
 - `LayoutDirection FlowDirection { get; set; }`: The direction set on this node for itself and its subtree, or `LayoutDirection.Inherit` (the default) to follow the parent.
@@ -2735,6 +2735,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `protected void MarkAsFragment()`: Marks the node as a fragment: transparent to layout, painting and hit testing.
 - `protected void RemoveChildAt(int index)`: Removes the child at an index, unmounting it.
 - `void AddInteractionFollower(Node follower)`: Has `follower` hear about this node's interaction state (hover, press, focus, drag-over): its `Node.OnStateSourceChanged` runs whenever the state changes, as for a part that follows this node with `.InteractionStateFrom(...)`, without taking the state as its own. For a control that draws something for several of its parts.
+- `void AddSemanticBehaviour(ISemanticBehaviour behaviour)`: Adds a behaviour that contributes to the node's semantics beside `Node.SemanticBehaviour`, as a tooltip, a flyout, a menu and a context menu do: each describes the node after `Node.SemanticBehaviour`, in the order added, so the last to set a value wins it, and each is asked for an action after it, the first to handle one ending the search. Such a behaviour adds states, relations and actions; it does not set the role, which stays the node's or its control's.
 - `void AttachFragment(Node fragment)`: Attaches a fragment to the node: it has the node as its parent and is mounted and unmounted with it, but it is not one of its children, so it is never laid out, painted or hit. How a popup, a tooltip or a context menu belongs to the node it is declared on (`.Flyout(...)`, `.ToolTip(...)`) without being part of its content.
 - `void Detach(Node child)`: Unmounts a child and clears its parent without removing it from the child array. For use by `Node.ReplaceChildren` callers and `Node.RemoveChildAt`.
 - `void InvalidatePaint()`: Marks the node as needing paint.
@@ -4167,7 +4168,7 @@ None that is public or protected.
 
 `sealed class TableViewRowSemantics : ISemanticBehaviour`
 
-What a table row is: a data item (UI Automation DataItem, ARIA `row`) with SelectionItem, at an index of the whole source (`aria-rowindex`, counted from 1 by ARIA, from 0 here).
+What a table row is: a data item (UI Automation DataItem, ARIA `row`) at an index of the whole source (`aria-rowindex`, counted from 1 by ARIA, from 0 here, where the header row is 0), selected or not when the table selects; each of its cells carries the same selected state.
 
 **Constructors**
 
@@ -4799,7 +4800,7 @@ None that is public or protected.
 
 `sealed class ToolTipBehaviour : ISemanticBehaviour, IAnimator`
 
-A tooltip attached with `.ToolTip(...)`, for accessibility and tests. Accessibility: the owner's help text (and "described by" relation) is the tooltip's text; the popup is a tooltip (role tooltip, not focusable).
+A tooltip attached with `.ToolTip(...)`, for accessibility and tests. Accessibility: while it shows, the owner's description is the tooltip's text, unless that text is the owner's name; the popup is a tooltip (role tooltip, not focusable). It describes the owner beside the owner's own control behaviour (see `Node.AddSemanticBehaviour`).
 
 **Constructors**
 

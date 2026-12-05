@@ -26,6 +26,7 @@ None that is public or protected.
 
 **Properties**
 
+- `AccessibleElement? Controls { get; }`: The element whose content or presence this one controls (`.Controls`): the open popup of a control that opens one, or `null`.
 - `AccessibleElement? DescribedBy { get; }`: The element that describes this one (`.DescribedBy`), or `null`.
 - `AccessibleElement? LabelledBy { get; }`: The element that names this one (`.LabelledBy`), or `null`.
 - `AccessibleElement? Parent { get; }`: The element above, or `null` for the window.
@@ -39,6 +40,7 @@ None that is public or protected.
 - `bool IsHidden { get; }`: Whether it is hidden from assistive technologies: an unnamed image or icon. (Nodes under `.AccessibilityHidden` are not in the tree at all.)
 - `bool IsInvalid { get; }`: Whether its value is marked invalid (a text box with an error, `.Validation(Validation.Error(...))`).
 - `bool IsMixed { get; }`: Whether it is checkable and mixed (indeterminate).
+- `bool IsMultiselectable { get; }`: Whether a list box, grid or tree takes several selected items at once.
 - `bool IsReadOnly { get; }`: Whether its value is read-only.
 - `bool IsRequired { get; }`: Whether it must be filled in.
 - `bool? Expanded { get; }`: Whether it is expanded; `null` if it does not expand.
@@ -47,8 +49,12 @@ None that is public or protected.
 - `double Maximum { get; }`: The largest value of a range, or `Double.NaN`.
 - `double Minimum { get; }`: The smallest value of a range, or `Double.NaN`.
 - `double Number { get; }`: The numeric value of a range, or `Double.NaN`.
+- `int ColumnCount { get; }`: A table's or grid's number of columns, or -1.
+- `int ColumnIndex { get; }`: A cell's column (from 0), or -1.
 - `int Level { get; }`: A heading's level or a tree item's depth (from 1), or 0.
 - `int PositionInSet { get; }`: Its position in its set (from 1), or 0.
+- `int RowCount { get; }`: A table's or grid's number of rows, the header row and the rows that are not elements included, or -1.
+- `int RowIndex { get; }`: A row's or cell's row among all the rows of its table, grid or calendar (from 0, the header row's being 0 where there is one, whether or not the other rows are elements), or -1.
 - `int SizeOfSet { get; }`: The size of its set, or 0.
 - `string? Description { get; }`: The description: the text of the element named by `.DescribedBy` (see `AccessibleElement.DescribedBy`) when there is one, else the element's own (`.AccessibleDescription`).
 - `string? Name { get; }`: The name an assistive technology reads, as AccessKit computes it for the systems: the text of the element named by `.LabelledBy` (see `AccessibleElement.LabelledBy`) when there is one, else the element's own name (the text of a button, check box or other control that takes its name from its content, or `.AccessibleName`). A label's own text is its `AccessibleElement.Value`.
