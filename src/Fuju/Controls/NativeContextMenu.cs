@@ -94,7 +94,7 @@ public static partial class Modifiers
         ArgumentNullException.ThrowIfNull(items);
         var menu = new MenuBehaviour(node, items, atPoint: true);
         node.OnContextRequested(menu.OnNativeContextRequested);
-        node.Interaction.Semantics ??= menu;
+        node.AddSemanticBehaviour(menu);
         return node;
     }
 }

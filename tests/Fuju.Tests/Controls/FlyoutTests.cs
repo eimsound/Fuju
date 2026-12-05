@@ -48,7 +48,7 @@ public sealed class FlyoutTests
         ui.Pump();
         Assert.IsNull(Surface(ui));
         Assert.AreEqual(button, ui.Host.FocusedNode, "the keyboard is back on the target");
-        Assert.IsFalse(((FlyoutBehaviour)button.InteractionState!.Semantics!).IsOpen);
+        Assert.IsFalse(FlyoutBehaviour.Of(button)!.IsOpen);
     }
 
     [TestMethod]

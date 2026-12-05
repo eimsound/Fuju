@@ -713,6 +713,12 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
 
         if (interaction?.Semantics is ISemanticBehaviour behaviour)
             behaviour.Describe(builder);
+        if (interaction?.AttachedSemantics is { } attached)
+        {
+            // What popups add (a tooltip's description, a menu's or flyout's popup and actions), in the order attached.
+            foreach (ISemanticBehaviour contribution in attached)
+                contribution.Describe(builder);
+        }
         if (WindowInput.IsFocusable(node))
             properties.Actions |= SemanticActions.Focus;
 
@@ -804,7 +810,8 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
              data.CustomActionNames is not null || data.LabelledBy is not null || data.HeadingLevel > 0 || data.Behaviour is not null))
             return true;
         if (node.InteractionState is { } interaction &&
-            (interaction.Click is not null || interaction.Semantics is ISemanticBehaviour || interaction.Input?.Focusability == Focusability.Focusable))
+            (interaction.Click is not null || interaction.Semantics is ISemanticBehaviour || interaction.AttachedSemantics is not null ||
+             interaction.Input?.Focusability == Focusability.Focusable))
             return true;
 
         // An image or icon the application said nothing about is decoration: not an element at all, like a node marked

@@ -307,7 +307,7 @@ public static partial class Modifiers
     {
         ArgumentNullException.ThrowIfNull(content);
         var behaviour = new ToolTipBehaviour(node, content);
-        node.Interaction.Semantics ??= behaviour;
+        node.AddSemanticBehaviour(behaviour);
         return node;
     }
 }

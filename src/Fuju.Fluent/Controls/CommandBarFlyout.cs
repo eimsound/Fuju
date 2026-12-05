@@ -652,7 +652,7 @@ public static partial class FluentModifiers
         ArgumentNullException.ThrowIfNull(primaryCommands);
         var flyout = new CommandBarFlyoutBehaviour(node, primaryCommands, secondaryCommands, placement, showMode, atPoint: false);
         node.Clickable(flyout.Open);
-        node.SemanticBehaviour ??= flyout;
+        node.AddSemanticBehaviour(flyout);
         return node;
     }
 
@@ -675,7 +675,7 @@ public static partial class FluentModifiers
         ArgumentNullException.ThrowIfNull(primaryCommands);
         var flyout = new CommandBarFlyoutBehaviour(node, primaryCommands, secondaryCommands, FlyoutPlacement.BottomStart, showMode, atPoint: true);
         node.OnContextRequested(flyout.OnContextRequested);
-        node.SemanticBehaviour ??= flyout;
+        node.AddSemanticBehaviour(flyout);
         return node;
     }
 }

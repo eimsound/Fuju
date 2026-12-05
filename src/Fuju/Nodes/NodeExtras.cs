@@ -111,9 +111,17 @@ internal sealed class Interaction
 
     /// <summary>
     /// What a control built on the node is, for accessibility and tests: the behaviour object a control's
-    /// modifier attached (a checkable, a value range, a selection item). Set by the behaviour modifiers.
+    /// modifier attached (a checkable, a value range, a selection item). Set by the behaviour modifiers; a later one
+    /// replaces an earlier one.
     /// </summary>
     public object? Semantics;
+
+    /// <summary>
+    /// What else describes the node beside <see cref="Semantics"/>: the popups attached to it (a tooltip, a flyout, a
+    /// menu, a context menu), in the order they were attached. Each describes the node after <see cref="Semantics"/>,
+    /// so a later one wins a value both set, and is asked for an action after it.
+    /// </summary>
+    public List<Accessibility.ISemanticBehaviour>? AttachedSemantics;
 
     /// <summary>
     /// An interaction state of <paramref name="node"/> changed: repaints the node if it has a style layer for that

@@ -36,8 +36,19 @@ internal static class SemanticActionRouter
                 return true;
             if (node.PerformSemanticAction(request))
                 return true;
-            if (enabled && node.InteractionState?.Semantics is ISemanticBehaviour behaviour && behaviour.Perform(node, request))
-                return true;
+            if (enabled && node.InteractionState is { } interaction)
+            {
+                if (interaction.Semantics is ISemanticBehaviour behaviour && behaviour.Perform(node, request))
+                    return true;
+                if (interaction.AttachedSemantics is { } attached)
+                {
+                    foreach (ISemanticBehaviour contribution in attached)
+                    {
+                        if (contribution.Perform(node, request))
+                            return true;
+                    }
+                }
+            }
         }
 
         switch (request.Action)

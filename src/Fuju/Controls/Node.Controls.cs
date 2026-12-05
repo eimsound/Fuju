@@ -24,9 +24,9 @@ public abstract partial class Node
 
     /// <summary>
     /// The behaviour that makes the node a control for assistive technology: the one <c>.Checkable</c>, <c>.Selectable</c>,
-    /// <c>.Adjustable</c>, <c>.Flyout</c> and the others attach, or a control's own. It describes the node after the node
-    /// describes itself and acts for it when the node's own handling leaves a request; a behaviour attached later with
-    /// <c>??=</c> semantics (a tooltip's, a flyout's) does not replace one that is set.
+    /// <c>.Adjustable</c> and the others attach, or a control's own. It describes the node after the node describes
+    /// itself and acts for it when the node's own handling leaves a request; setting it replaces the one before. What a
+    /// tooltip, a flyout or a menu adds is not kept here: see <see cref="AddSemanticBehaviour"/>.
     /// </summary>
     public Accessibility.ISemanticBehaviour? SemanticBehaviour
     {
@@ -36,6 +36,21 @@ public abstract partial class Node
             Interaction.Semantics = value;
             OnSemanticsDataChanged();
         }
+    }
+
+    /// <summary>
+    /// Adds a behaviour that contributes to the node's semantics beside <see cref="SemanticBehaviour"/>, as a tooltip, a
+    /// flyout, a menu and a context menu do: each describes the node after <see cref="SemanticBehaviour"/>, in the order
+    /// added, so the last to set a value wins it, and each is asked for an action after it, the first to handle one
+    /// ending the search. Such a behaviour adds states, relations and actions; it does not set the role, which stays the
+    /// node's or its control's.
+    /// </summary>
+    /// <param name="behaviour">The behaviour to add.</param>
+    public void AddSemanticBehaviour(Accessibility.ISemanticBehaviour behaviour)
+    {
+        ArgumentNullException.ThrowIfNull(behaviour);
+        (Interaction.AttachedSemantics ??= []).Add(behaviour);
+        OnSemanticsDataChanged();
     }
 
     /// <summary>

@@ -151,4 +151,31 @@ public sealed class OverlayAndDataSemanticsTests
         AccessibleElement customTip = ui.FindAccessible(SemanticRole.Tooltip, "Ignored tip");
         Assert.AreEqual(custom.Id, customTip.Parent!.Id);
     }
+
+    [TestMethod]
+    public void EveryBehaviourOnANodeDescribesItAndActsForIt()
+    {
+        var bold = new Signal<bool>(false);
+        using var ui = UITest.Mount(() => Column(
+            ToggleButton("Bold", () => bold.Value, v => bold.Value = v)
+                .ToolTip("Bold text")
+                .ContextMenu(MenuFlyoutItem("Clear formatting", () => bold.Value = false))).Padding(40), new Size(400, 300));
+
+        // The toggle button's own behaviour sets the role and state; the tooltip and the context menu add to it.
+        AccessibleElement button = ui.FindAccessible(SemanticRole.Button, "Bold");
+        Assert.AreEqual(false, button.Toggled);
+        Assert.AreNotEqual(SemanticActions.None, button.Actions & SemanticActions.ShowContextMenu);
+        ui.Hover(ui.FindByText("Bold"));
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(900));
+        button = ui.FindAccessible(SemanticRole.Button, "Bold");
+        Assert.AreEqual("Bold text", button.Description);
+        Assert.AreEqual(false, button.Toggled);
+
+        // Each acts for the requests it handles.
+        Assert.IsTrue(ui.PerformAccessibilityAction(button, SemanticAction.HideTooltip));
+        Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.Button, "Bold"), SemanticAction.Click));
+        Assert.IsTrue(bold.Value);
+        Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.Button, "Bold"), SemanticAction.ShowContextMenu));
+        _ = ui.FindAccessible(SemanticRole.MenuItem, "Clear formatting");
+    }
 }

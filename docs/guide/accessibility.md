@@ -271,7 +271,10 @@ public sealed partial class Dial : Component, ISemanticBehaviour
 ```
 <!-- endsnippet -->
 
-A node has one such object; attaching another replaces it.
+A node has one such object; attaching another replaces it. It is separate from the control behaviour a built-in
+modifier attaches and from what tooltips and menus add, which all describe the node too: the control's behaviour
+first, then the tooltip, flyout or menu in the order attached, then yours, each overriding a value the ones before
+set.
 
 ### Actions
 
