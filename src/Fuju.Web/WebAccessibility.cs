@@ -584,10 +584,10 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         Rect bounds = element.Bounds;
         Rect origin = parent?.Element.Bounds ?? default;
         writer.WriteStartArray("bounds");
-        writer.WriteNumberValue(Math.Round(bounds.X - origin.X, 1));
-        writer.WriteNumberValue(Math.Round(bounds.Y - origin.Y, 1));
-        writer.WriteNumberValue(Math.Max(0, Math.Round(bounds.Width, 1)));
-        writer.WriteNumberValue(Math.Max(0, Math.Round(bounds.Height, 1)));
+        writer.WriteNumberValue(Finite(Math.Round(bounds.X - origin.X, 1)));
+        writer.WriteNumberValue(Finite(Math.Round(bounds.Y - origin.Y, 1)));
+        writer.WriteNumberValue(Finite(Math.Max(0, Math.Round(bounds.Width, 1))));
+        writer.WriteNumberValue(Finite(Math.Max(0, Math.Round(bounds.Height, 1))));
         writer.WriteEndArray();
 
         if (element.Id == focusedElementId)
@@ -629,6 +629,10 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
     }
 
     private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
+
+    // A layout that gave an element no finite place (a list laid out in a row, infinitely wide) is written at 0: JSON
+    // has no infinity, and the mirror must not fail with the application.
+    private static double Finite(double value) => double.IsFinite(value) ? value : 0;
 
     private static string Format(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 }

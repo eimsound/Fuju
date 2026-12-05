@@ -223,6 +223,20 @@ public sealed class WebAccessibilityTests
         Assert.IsFalse(notes.TryGetProperty("text", out _), "a field's text is its value");
     }
 
+    [TestMethod]
+    public void WritesBoundsThatAreNotFiniteAsZero()
+    {
+        // A list in a row has no width to fill and lays out infinitely wide, which puts what follows it at infinity: the
+        // mirror is still written (JSON has no infinity, and a failed write would stop the application).
+        JsonElement root = Serialize(() => UI.Row(
+            UI.ListView(() => s_letters, l => l, l => UI.Text(l)).Selects(SelectionMode.Single).AccessibleName("Letters").Height(60),
+            UI.Text("After").Clickable(() => { }).Role(SemanticRole.Button).TestId("after")));
+
+        JsonElement after = ByTestId(root, "after");
+        Assert.AreEqual(0, after.GetProperty("bounds")[0].GetDouble());
+        Assert.IsTrue(Collect(root).All(e => e.GetProperty("bounds").EnumerateArray().All(v => double.IsFinite(v.GetDouble()))));
+    }
+
     private static readonly string[] s_letters = ["A", "B"];
 
     private static JsonElement Serialize(Func<Node> content)
