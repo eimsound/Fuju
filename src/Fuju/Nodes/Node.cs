@@ -856,9 +856,9 @@ public abstract partial class Node : Observable
         if (extras?.Style is null && (_flags & NodeFlags.Disabled) == 0)
         {
             // The common case: nothing to resolve and nothing inherited changes here.
-            if ((_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) != 0 || !context.TryReplay(ref _paint, _position))
+            if ((_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) != 0 || !context.TryReplay(this, ref _paint, _position))
             {
-                context.BeginRecord(ref _paint, _position);
+                context.BeginRecord(this, ref _paint, _position);
                 _flags &= ~(NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty | NodeFlags.LaidOut);
                 PaintPlain(context, extras);
                 context.EndRecord(ref _paint);
@@ -948,9 +948,9 @@ public abstract partial class Node : Observable
                 MarkDescendantsPaintDirty();
         }
 
-        if (dirty || !context.TryReplay(ref _paint, position))
+        if (dirty || !context.TryReplay(this, ref _paint, position))
         {
-            context.BeginRecord(ref _paint, position);
+            context.BeginRecord(this, ref _paint, position);
             _flags &= ~(NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty | NodeFlags.LaidOut);
             PaintStyled(context, extras, style);
             context.EndRecord(ref _paint);

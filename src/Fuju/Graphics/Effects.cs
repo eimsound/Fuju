@@ -129,6 +129,19 @@ public readonly struct EffectSource : IEquatable<EffectSource>
     public static bool operator !=(EffectSource left, EffectSource right) => !left.Equals(right);
 }
 
+/// <summary>The kind of step represented by an <see cref="EffectPass"/>.</summary>
+public enum EffectPassKind : byte
+{
+    /// <summary>Blends layer content and backdrop with opacity and rounded-shape coverage.</summary>
+    Composite = 0,
+
+    /// <summary>Applies a separable Gaussian blur.</summary>
+    Blur = 1,
+
+    /// <summary>Executes a custom <see cref="EffectShader"/>.</summary>
+    Shader = 2,
+}
+
 /// <summary>One step in a layer's 2D effect chain passed to <see cref="PaintContext.PushLayer(Rect, CornerRadii, ReadOnlySpan{EffectPass}, ReadOnlySpan{Vector4}, float)"/>.</summary>
 public readonly struct EffectPass : IEquatable<EffectPass>
 {
@@ -138,11 +151,11 @@ public readonly struct EffectPass : IEquatable<EffectPass>
     /// <summary>The maximum number of <see cref="Vector4"/> parameters read by one custom shader pass (1 KB).</summary>
     public const int MaxParameters = 64;
 
-    internal const byte KindComposite = 0;
-    internal const byte KindBlur = 1;
-    internal const byte KindShader = 2;
+    internal const byte KindComposite = (byte)EffectPassKind.Composite;
+    internal const byte KindBlur = (byte)EffectPassKind.Blur;
+    internal const byte KindShader = (byte)EffectPassKind.Shader;
 
-    internal readonly byte Kind;
+    internal readonly byte KindCode;
     internal readonly byte ScaleDivisor;
     internal readonly EffectSource Input0;
     internal readonly EffectSource Input1;
@@ -154,7 +167,7 @@ public readonly struct EffectPass : IEquatable<EffectPass>
     private EffectPass(byte kind, byte scaleDivisor, EffectSource input0, EffectSource input1, float value,
         int paramOffset, int paramCount, EffectShader? shaderRef)
     {
-        Kind = kind;
+        KindCode = kind;
         ScaleDivisor = scaleDivisor;
         Input0 = input0;
         Input1 = input1;
@@ -163,6 +176,27 @@ public readonly struct EffectPass : IEquatable<EffectPass>
         ParamCount = paramCount;
         ShaderRef = shaderRef;
     }
+
+    /// <summary>The kind of pass.</summary>
+    public EffectPassKind Kind => (EffectPassKind)KindCode;
+
+    /// <summary>For a <see cref="EffectPassKind.Blur"/> pass, the standard deviation in logical pixels.</summary>
+    public float BlurRadius => KindCode == KindBlur ? Value : 0;
+
+    /// <summary>The primary input source (<see cref="EffectSource.Content"/>, <see cref="EffectSource.Backdrop"/>, or a prior pass).</summary>
+    public EffectSource Input => Input0;
+
+    /// <summary>The secondary input source (the backdrop on a composite pass, or the second texture input on a shader pass).</summary>
+    public EffectSource Backdrop => Input1;
+
+    /// <summary>For a <see cref="EffectPassKind.Shader"/> pass, the custom shader; otherwise <see langword="null"/>.</summary>
+    public EffectShader? CustomShader => ShaderRef;
+
+    /// <summary>For a <see cref="EffectPassKind.Shader"/> pass, the starting offset in the parameters span.</summary>
+    public int ParameterOffset => ParamOffset;
+
+    /// <summary>For a <see cref="EffectPassKind.Shader"/> pass, the number of <see cref="Vector4"/> parameters read.</summary>
+    public int ParameterCount => ParamCount;
 
     /// <summary>
     /// Creates a separable Gaussian blur pass of standard deviation <paramref name="radius"/> (in logical pixels) over
@@ -217,7 +251,7 @@ public readonly struct EffectPass : IEquatable<EffectPass>
 
     /// <inheritdoc/>
     public bool Equals(EffectPass other) =>
-        Kind == other.Kind &&
+        KindCode == other.KindCode &&
         ScaleDivisor == other.ScaleDivisor &&
         Input0 == other.Input0 &&
         Input1 == other.Input1 &&
@@ -233,7 +267,7 @@ public readonly struct EffectPass : IEquatable<EffectPass>
     public override int GetHashCode()
     {
         var hash = new HashCode();
-        hash.Add(Kind);
+        hash.Add(KindCode);
         hash.Add(ScaleDivisor);
         hash.Add(Input0.Code);
         hash.Add(Input1.Code);

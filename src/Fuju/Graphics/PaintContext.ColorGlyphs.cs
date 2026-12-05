@@ -21,7 +21,7 @@ public sealed partial class PaintContext
     {
         bool paintScaled = _k != 1;
         float rasterScale = ColorGlyphAtlas.RasterScale(scale, paintScaled);
-        GlyphEntry entry = _atlas.GetColors().Get(glyph.Font, glyph.Glyph, fontSize, rasterScale, color);
+        GlyphEntry entry = _atlas!.GetColors().Get(glyph.Font, glyph.Glyph, fontSize, rasterScale, color);
         if (entry.Width == 0)
             return;
 

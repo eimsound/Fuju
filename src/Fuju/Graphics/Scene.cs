@@ -774,9 +774,9 @@ public sealed partial class Scene
         for (int i = 0; i < passes.Length; i++)
         {
             ref readonly EffectPass p = ref passes[i];
-            if (p.Kind == EffectPass.KindComposite && i != passes.Length - 1)
+            if (p.KindCode == EffectPass.KindComposite && i != passes.Length - 1)
                 throw new ArgumentException("A composite pass must be the last pass in the effect chain.", nameof(passes));
-            if (p.Kind == EffectPass.KindShader)
+            if (p.KindCode == EffectPass.KindShader)
             {
                 if (p.ShaderRef is null)
                     throw new ArgumentException("Shader pass requires a non-null EffectShader.", nameof(passes));
@@ -790,19 +790,19 @@ public sealed partial class Scene
                 readsBackdrop = true;
         }
 
-        bool appendComposite = passes[passes.Length - 1].Kind == EffectPass.KindBlur;
+        bool appendComposite = passes[passes.Length - 1].KindCode == EffectPass.KindBlur;
         int totalCount = passes.Length + (appendComposite ? 1 : 0);
         int passStart = _effectPassCount;
         EnsureEffectPassCapacity(passStart + totalCount);
         for (int i = 0; i < passes.Length; i++)
         {
             ref readonly EffectPass p = ref passes[i];
-            int paramStart = p.Kind == EffectPass.KindShader && p.ParamCount > 0
+            int paramStart = p.KindCode == EffectPass.KindShader && p.ParamCount > 0
                 ? AppendEffectParameters(parameters.Slice(p.ParamOffset, p.ParamCount))
                 : 0;
-            float value = p.Kind == EffectPass.KindComposite ? 0 : p.Value * logicalScale;
+            float value = p.KindCode == EffectPass.KindComposite ? 0 : p.Value * logicalScale;
             _effectPasses[passStart + i] = new SceneEffectPass(
-                p.Kind, p.ScaleDivisor == 0 ? (byte)1 : p.ScaleDivisor,
+                p.KindCode, p.ScaleDivisor == 0 ? (byte)1 : p.ScaleDivisor,
                 ResolveSource(p.Input0, i), ResolveSource(p.Input1, i),
                 value, 0, p.ShaderRef, paramStart, p.ParamCount);
         }

@@ -134,7 +134,7 @@ public static class ImageCache
         WindowHost host = within.Host ?? throw new InvalidOperationException("Preload an image with a node that is in a window.");
         float scale = host.Scale;
         IPlatform platform = host.Platform;
-        int maxTextureSize = host.Window.Renderer.MaxTextureSize;
+        int maxTextureSize = host.MaxImageSize;
         ImageEntry entry = Entry(source, Math.Clamp((int)MathF.Ceiling(scale - 0.01f), 1, 4));
         if (!entry.HasInfo)
             await entry.LoadInfo(platform).Join(cancellationToken);

@@ -63,6 +63,8 @@ public sealed partial class WindowHost : IWindowEvents
     private readonly DamageTracker _damage = new();
 
     private IPlatformWindow? _window;
+    private IPaintSink? _sink;
+    private List<Bitmap>? _observedBitmaps;
     private ExternalTextureRegistry? _externalTextures;
     private VideoTextureRegistry? _videoTextures;
     private UIDispatcher? _dispatcher; // Set when the window, not App.Run, provides the UI dispatcher.
@@ -181,22 +183,26 @@ public sealed partial class WindowHost : IWindowEvents
     /// <summary>The clock that advances this window's animations and transitions.</summary>
     public AnimationClock Clock => _clock;
 
-    internal NativeGraphicsDevice GraphicsDevice => _window is { Renderer: var renderer } ? renderer.NativeDevice : default;
+    internal NativeGraphicsDevice GraphicsDevice => _sink is null && _window is { Renderer: var renderer } ? renderer.NativeDevice : default;
 
     internal nint NativeHandle => _window is { } window && !_closed ? window.NativeHandle : 0;
 
     internal bool SupportsExternalTexture(ExternalTextureKind kind) =>
-        _window?.Renderer.SupportsExternalTexture(kind) ?? false;
+        _sink is null && (_window?.Renderer.SupportsExternalTexture(kind) ?? false);
 
     internal ExternalTexture CreateExternalTexture(in ExternalTextureDescriptor descriptor) =>
-        (_externalTextures ?? throw new InvalidOperationException("The window is not open.")).Create(descriptor);
+        _sink is not null
+            ? throw new NotSupportedException("External textures require a renderer-backed window.")
+            : (_externalTextures ?? throw new InvalidOperationException("The window is not open.")).Create(descriptor);
 
-    internal bool SupportsVideoTexture => _videoTextures?.IsSupported ?? false;
+    internal bool SupportsVideoTexture => _sink is null && (_videoTextures?.IsSupported ?? false);
 
-    internal bool SupportsVideoHardwareBuffers => _videoTextures?.IsHardwareBufferSupported ?? false;
+    internal bool SupportsVideoHardwareBuffers => _sink is null && (_videoTextures?.IsHardwareBufferSupported ?? false);
 
     internal VideoTexture CreateVideoTexture(int width, int height) =>
-        (_videoTextures ?? throw new InvalidOperationException("The window is not open.")).Create(width, height);
+        _sink is not null
+            ? throw new NotSupportedException("Video textures require a renderer-backed window.")
+            : (_videoTextures ?? throw new InvalidOperationException("The window is not open.")).Create(width, height);
 
     internal IDisposable OnFrameTick(Func<long, bool> callback, float framesPerSecond = float.PositiveInfinity)
     {
@@ -321,6 +327,20 @@ public sealed partial class WindowHost : IWindowEvents
 
     internal ImageAtlas? Images => _images;
 
+    internal IPaintSink? PaintSink => _sink;
+
+    internal bool UsesPaintSink => _sink is not null;
+
+    internal int MaxImageSize => _sink is { } sink ? sink.MaxImageSize : Window.Renderer.MaxTextureSize;
+
+    internal void ObserveBitmap(Bitmap bitmap)
+    {
+        if (bitmap.RegisterSinkHost(this))
+            (_observedBitmaps ??= []).Add(bitmap);
+    }
+
+    internal void OnAfterSinkPaint() => _extensions?.OnAfterPaint();
+
     /// <summary>The number of frames that painted and rendered.</summary>
     internal int RenderedFrames { get; private set; }
 
@@ -402,12 +422,20 @@ public sealed partial class WindowHost : IWindowEvents
         _window = window;
         _size = window.Size;
         _scale = window.Scale;
-        var textures = new TrackingRenderer(window.Renderer, _damage);
-        _atlas = new GlyphAtlas(new TrackingRenderer(window.Renderer, _damage, exclusive: true), _platform.TextSystem);
-        _images = new ImageAtlas(textures, InvalidatePaint, RequestPaint);
-        _externalTextures = new ExternalTextureRegistry(textures, _damage);
-        _videoTextures = new VideoTextureRegistry(textures);
-        _paint = new PaintContext(_atlas, _images, window.Renderer) { Environment = _paintEnvironment };
+        if (window.PaintSink is { } sink)
+        {
+            _sink = sink;
+            _paint = new PaintContext(sink, this) { Environment = _paintEnvironment };
+        }
+        else
+        {
+            var textures = new TrackingRenderer(window.Renderer, _damage);
+            _atlas = new GlyphAtlas(new TrackingRenderer(window.Renderer, _damage, exclusive: true), _platform.TextSystem);
+            _images = new ImageAtlas(textures, InvalidatePaint, RequestPaint);
+            _externalTextures = new ExternalTextureRegistry(textures, _damage);
+            _videoTextures = new VideoTextureRegistry(textures);
+            _paint = new PaintContext(_atlas, _images, window.Renderer) { Environment = _paintEnvironment };
+        }
         _layout = new LayoutPass(_platform.TextSystem, this);
         _clock.FrameNeeded = RequestFrame;
         _appearance = AppearanceMonitor.Attach(_platform, this);
@@ -446,7 +474,8 @@ public sealed partial class WindowHost : IWindowEvents
     internal void InvalidatePaint()
     {
         _repaintAll = true;
-        _damage.InvalidateAll();
+        if (_sink is null)
+            _damage.InvalidateAll();
         RequestPaint();
     }
 
@@ -605,7 +634,8 @@ public sealed partial class WindowHost : IWindowEvents
         // resize also when the surface may have lost its last frame.
         if (resized)
             _rootNeedsLayout = true;
-        _damage.InvalidateAll();
+        if (_sink is null)
+            _damage.InvalidateAll();
         _needsPaint = true;
         RequestFrame();
     }
@@ -1043,6 +1073,13 @@ public sealed partial class WindowHost : IWindowEvents
         _layoutRoots.Clear();
         _atlas?.Dispose();
         _images?.Dispose();
+        if (_observedBitmaps is { } observedBitmaps)
+        {
+            for (int i = 0; i < observedBitmaps.Count; i++)
+                observedBitmaps[i].UnregisterSinkHost(this);
+            observedBitmaps.Clear();
+            _observedBitmaps = null;
+        }
         _externalTextures?.Dispose();
         _externalTextures = null;
         _videoTextures?.Dispose();
@@ -1120,6 +1157,25 @@ public sealed partial class WindowHost : IWindowEvents
     private void Paint()
     {
         _needsPaint = false;
+        if (_sink is not null)
+        {
+            if (_rendererReset)
+            {
+                _rendererReset = false;
+                _repaintAll = true;
+            }
+
+            bool sinkReuse = !_repaintAll;
+            _repaintAll = false;
+            _paintEnvironment.Reset(PaintTheme, ReducesTransparency);
+            _paint!.SetReducesTransparency(ReducesTransparency);
+            WindowExtensions? sinkExt = _extensions;
+            sinkExt?.OnBeforePaint();
+            _paint.Paint(_root!, sinkExt?.ActiveLayers, _size, _scale, ClearColor(sinkExt), sinkReuse);
+            RenderedFrames++;
+            return;
+        }
+
         if (_rendererReset)
         {
             // Every texture lost its contents: what the atlases hold is written again, and nothing replays (the last

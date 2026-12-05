@@ -1,0 +1,543 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using Fuju.Graphics;
+using Fuju.Typography;
+
+namespace Fuju.Testing;
+
+/// <summary>A paint sink that keeps what each node painted, for tests of a window that paints into a sink.</summary>
+public sealed class RecordingPaintSink : IPaintSink
+{
+    private readonly Dictionary<Node, NodeEntry> _entries = [];
+    private readonly List<NodeEntry> _stack = [];
+    private readonly NodeEntry _root = new(null!);
+    private int _frameId;
+
+    /// <summary>The largest image dimension reported to callers (<see cref="IPaintSink.MaxImageSize"/>); defaults to 8192.</summary>
+    public int MaxImageSize { get; set; } = 8192;
+
+    /// <summary>How many frames have ended on this sink.</summary>
+    public int FrameCount { get; private set; }
+
+    /// <summary>How many frames began with <see cref="PaintFrame.IsFull"/> equal to <see langword="true"/>.</summary>
+    public int FullFrameCount { get; private set; }
+
+    /// <summary>How many <see cref="BeginNode"/> calls ran in the latest frame.</summary>
+    public int PaintedNodeCount { get; private set; }
+
+    /// <summary>How many <see cref="RetainNode"/> calls kept an existing node in the latest frame.</summary>
+    public int RetainedNodeCount { get; private set; }
+
+    /// <summary>Metadata of the latest frame.</summary>
+    public PaintFrame LastFrame { get; private set; }
+
+    /// <summary>Whether the sink currently holds retained content for <paramref name="node"/>.</summary>
+    public bool Holds(Node node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return _entries.TryGetValue(node, out NodeEntry? entry) && entry.Alive;
+    }
+
+    /// <summary>Returns a canonical indented text dump of all held nodes and commands in paint order.</summary>
+    public string Describe()
+    {
+        var sb = new StringBuilder();
+        sb.Append("Frame ")
+          .Append(FormatSize(LastFrame.Size))
+          .Append(" scale=").Append(Fmt(LastFrame.Scale))
+          .Append(" clear=").Append(FormatColor(LastFrame.Clear))
+          .Append('\n');
+        WriteCommands(sb, _root.Commands, 0);
+        return sb.ToString();
+    }
+
+    /// <summary>Returns a canonical indented text dump of <paramref name="node"/> and its held subtree.</summary>
+    public string Describe(Node node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!_entries.TryGetValue(node, out NodeEntry? entry) || !entry.Alive)
+            throw new InvalidOperationException("The sink does not hold this node.");
+        var sb = new StringBuilder();
+        WriteEntry(sb, entry, 0);
+        return sb.ToString();
+    }
+
+    /// <summary>Returns the <see cref="PaintGlyphRun.Text"/> strings of each glyph run painted directly by <paramref name="node"/>.</summary>
+    public IReadOnlyList<string> TextOf(Node node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!_entries.TryGetValue(node, out NodeEntry? entry) || !entry.Alive)
+            throw new InvalidOperationException("The sink does not hold this node.");
+        var result = new List<string>();
+        for (int i = 0; i < entry.Commands.Count; i++)
+        {
+            Command cmd = entry.Commands[i];
+            if (cmd.Kind == CommandKind.DrawGlyphs)
+                result.Add(cmd.Text ?? string.Empty);
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc/>
+    public void BeginFrame(in PaintFrame frame)
+    {
+        _frameId++;
+        PaintedNodeCount = 0;
+        RetainedNodeCount = 0;
+        LastFrame = frame;
+        if (frame.IsFull)
+        {
+            FullFrameCount++;
+            foreach (NodeEntry entry in _entries.Values)
+            {
+                entry.Alive = false;
+                entry.Children.Clear();
+                entry.PrevChildren.Clear();
+                entry.Commands.Clear();
+            }
+
+            ResetRootOnFull();
+        }
+        else
+        {
+            (_root.PrevChildren, _root.Children) = (_root.Children, _root.PrevChildren);
+            _root.Children.Clear();
+            _root.Commands.Clear();
+        }
+
+        _stack.Clear();
+    }
+
+    private void ResetRootOnFull()
+    {
+        _root.Children.Clear();
+        _root.PrevChildren.Clear();
+        _root.Commands.Clear();
+    }
+
+    /// <inheritdoc/>
+    public void EndFrame()
+    {
+        for (int i = 0; i < _root.PrevChildren.Count; i++)
+        {
+            NodeEntry prev = _root.PrevChildren[i];
+            if (prev.VisitedFrame != _frameId)
+                RemoveSubtree(prev);
+        }
+
+        _root.PrevChildren.Clear();
+        _stack.Clear();
+        FrameCount++;
+    }
+
+    /// <inheritdoc/>
+    public void BeginNode(Node node, Point origin, Size size)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        PaintedNodeCount++;
+        if (!_entries.TryGetValue(node, out NodeEntry? entry))
+        {
+            entry = new NodeEntry(node);
+            _entries.Add(node, entry);
+        }
+
+        entry.Alive = true;
+        entry.VisitedFrame = _frameId;
+        entry.Origin = origin;
+        entry.Size = size;
+        (entry.PrevChildren, entry.Children) = (entry.Children, entry.PrevChildren);
+        entry.Children.Clear();
+        entry.Commands.Clear();
+        AddToCurrentParent(entry);
+        _stack.Add(entry);
+    }
+
+    /// <inheritdoc/>
+    public void EndNode()
+    {
+        if (_stack.Count == 0)
+            throw new InvalidOperationException("No node is open.");
+        int top = _stack.Count - 1;
+        NodeEntry entry = _stack[top];
+        _stack.RemoveAt(top);
+        for (int i = 0; i < entry.PrevChildren.Count; i++)
+        {
+            NodeEntry prev = entry.PrevChildren[i];
+            if (prev.VisitedFrame != _frameId)
+                RemoveSubtree(prev);
+        }
+
+        entry.PrevChildren.Clear();
+    }
+
+    /// <inheritdoc/>
+    public bool RetainNode(Node node, Point origin)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!_entries.TryGetValue(node, out NodeEntry? entry) || !entry.Alive)
+            return false;
+
+        entry.VisitedFrame = _frameId;
+        entry.Origin = origin;
+        AddToCurrentParent(entry);
+        RetainedNodeCount++;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii)
+    {
+        CurrentEntry().Commands.Add(new Command
+        {
+            Kind = CommandKind.FillQuad,
+            RectA = bounds,
+            ColorA = background,
+            ColorB = borderColor,
+            Edges = borderWidths,
+            Radii = cornerRadii,
+        });
+    }
+
+    /// <inheritdoc/>
+    public void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow)
+    {
+        CurrentEntry().Commands.Add(new Command
+        {
+            Kind = CommandKind.DrawShadow,
+            RectA = bounds,
+            Radii = cornerRadii,
+            Shadow = shadow,
+        });
+    }
+
+    /// <inheritdoc/>
+    public void DrawUnderline(Rect bounds, Color color, bool wavy)
+    {
+        CurrentEntry().Commands.Add(new Command
+        {
+            Kind = CommandKind.DrawUnderline,
+            RectA = bounds,
+            ColorA = color,
+            Flag = wavy,
+        });
+    }
+
+    /// <inheritdoc/>
+    public void DrawGlyphs(in PaintGlyphRun run)
+    {
+        CurrentEntry().Commands.Add(new Command
+        {
+            Kind = CommandKind.DrawGlyphs,
+            Point = run.BaselineOrigin,
+            FloatA = run.FontSize,
+            FloatB = run.Advance,
+            FloatC = run.Opacity,
+            ColorA = run.Color,
+            Flag = run.IsRightToLeft,
+            FlagB = run.DrawsColorGlyphs,
+            IntA = run.Glyphs.Length,
+            IntB = run.TextStart,
+            Text = run.Text.IsEmpty ? string.Empty : new string(run.Text),
+        });
+    }
+
+    /// <inheritdoc/>
+    public void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)
+    {
+        CurrentEntry().Commands.Add(new Command
+        {
+            Kind = CommandKind.DrawImage,
+            RectA = source,
+            RectB = bounds,
+            Radii = cornerRadii,
+            ColorA = tint,
+            Flag = nearest,
+            IntA = bitmap.Width,
+            IntB = bitmap.Height,
+            IntC = bitmap.Version,
+        });
+    }
+
+    /// <inheritdoc/>
+    public void DrawPath(in PaintPath path, in PaintBrush brush)
+    {
+        CurrentEntry().Commands.Add(new Command
+        {
+            Kind = CommandKind.DrawPath,
+            Point = path.Origin,
+            FloatA = path.Scale,
+            FloatB = path.MirrorAxis,
+            FloatC = brush.StrokeWidth,
+            FloatD = brush.Opacity,
+            ColorA = brush.Color,
+            Flag = brush.IsStroke,
+            IntA = path.Commands.Length,
+            IntB = path.Coordinates.Length,
+            IntC = brush.Stops.Length,
+            ByteA = (byte)path.FillRule,
+            ByteB = (byte)brush.Kind,
+            ByteC = (byte)brush.StrokeJoin,
+            ByteD = (byte)brush.StrokeCap,
+        });
+    }
+
+    /// <inheritdoc/>
+    public void PushClip(Rect bounds, CornerRadii cornerRadii)
+    {
+        CurrentEntry().Commands.Add(new Command
+        {
+            Kind = CommandKind.PushClip,
+            RectA = bounds,
+            Radii = cornerRadii,
+        });
+    }
+
+    /// <inheritdoc/>
+    public void PopClip()
+    {
+        CurrentEntry().Commands.Add(new Command { Kind = CommandKind.PopClip });
+    }
+
+    /// <inheritdoc/>
+    public void PushLayer(in PaintLayer layer)
+    {
+        CurrentEntry().Commands.Add(new Command
+        {
+            Kind = CommandKind.PushLayer,
+            Flag = layer.HasBounds,
+            RectA = layer.Bounds,
+            Radii = layer.CornerRadii,
+            FloatA = layer.Opacity,
+            IntA = layer.Passes.Length,
+            IntB = layer.Parameters.Length,
+        });
+    }
+
+    /// <inheritdoc/>
+    public void PopLayer()
+    {
+        CurrentEntry().Commands.Add(new Command { Kind = CommandKind.PopLayer });
+    }
+
+    /// <inheritdoc/>
+    public void PushTransform(in PaintTransform transform)
+    {
+        CurrentEntry().Commands.Add(new Command
+        {
+            Kind = CommandKind.PushTransform,
+            Point = transform.Translation,
+            FloatA = transform.Scale,
+            PointB = transform.Pivot,
+        });
+    }
+
+    /// <inheritdoc/>
+    public void PopTransform()
+    {
+        CurrentEntry().Commands.Add(new Command { Kind = CommandKind.PopTransform });
+    }
+
+    private NodeEntry CurrentEntry() => _stack.Count > 0 ? _stack[^1] : _root;
+
+    private void AddToCurrentParent(NodeEntry child)
+    {
+        NodeEntry parent = CurrentEntry();
+        parent.Children.Add(child);
+        parent.Commands.Add(new Command { Kind = CommandKind.Child, Child = child });
+    }
+
+    private void RemoveSubtree(NodeEntry entry)
+    {
+        if (!entry.Alive)
+            return;
+        entry.Alive = false;
+        for (int i = 0; i < entry.Children.Count; i++)
+            RemoveSubtree(entry.Children[i]);
+        entry.Children.Clear();
+        entry.PrevChildren.Clear();
+        entry.Commands.Clear();
+    }
+
+    private static void WriteEntry(StringBuilder sb, NodeEntry entry, int indent)
+    {
+        AppendIndent(sb, indent);
+        sb.Append("Node ").Append(entry.Node.GetType().Name)
+          .Append(" @ ").Append(FormatPoint(entry.Origin))
+          .Append(" size=").Append(FormatSize(entry.Size))
+          .Append('\n');
+        WriteCommands(sb, entry.Commands, indent + 1);
+    }
+
+    private static void WriteCommands(StringBuilder sb, List<Command> commands, int indent)
+    {
+        for (int i = 0; i < commands.Count; i++)
+        {
+            Command cmd = commands[i];
+            if (cmd.Kind == CommandKind.Child)
+            {
+                WriteEntry(sb, cmd.Child!, indent);
+                continue;
+            }
+
+            AppendIndent(sb, indent);
+            switch (cmd.Kind)
+            {
+                case CommandKind.FillQuad:
+                    sb.Append("FillQuad ").Append(FormatRect(cmd.RectA))
+                      .Append(" bg=").Append(FormatColor(cmd.ColorA));
+                    if (cmd.ColorB.A > 0)
+                        sb.Append(" border=").Append(FormatColor(cmd.ColorB)).Append(' ').Append(FormatEdges(cmd.Edges));
+                    if (HasRadii(cmd.Radii))
+                        sb.Append(" radii=").Append(FormatRadii(cmd.Radii));
+                    break;
+                case CommandKind.DrawShadow:
+                    sb.Append("DrawShadow ").Append(FormatRect(cmd.RectA))
+                      .Append(" offset=").Append(Fmt(cmd.Shadow.OffsetX)).Append(',').Append(Fmt(cmd.Shadow.OffsetY))
+                      .Append(" blur=").Append(Fmt(cmd.Shadow.Blur))
+                      .Append(" spread=").Append(Fmt(cmd.Shadow.Spread))
+                      .Append(" color=").Append(FormatColor(cmd.Shadow.Color))
+                      .Append(" inset=").Append(cmd.Shadow.Inset ? '1' : '0');
+                    break;
+                case CommandKind.DrawUnderline:
+                    sb.Append("DrawUnderline ").Append(FormatRect(cmd.RectA))
+                      .Append(" color=").Append(FormatColor(cmd.ColorA))
+                      .Append(" wavy=").Append(cmd.Flag ? '1' : '0');
+                    break;
+                case CommandKind.DrawGlyphs:
+                    sb.Append("DrawGlyphs ").Append(FormatPoint(cmd.Point))
+                      .Append(" size=").Append(Fmt(cmd.FloatA))
+                      .Append(" glyphs=").Append(cmd.IntA)
+                      .Append(" color=").Append(FormatColor(cmd.ColorA))
+                      .Append(" opacity=").Append(Fmt(cmd.FloatC))
+                      .Append(" rtl=").Append(cmd.Flag ? '1' : '0')
+                      .Append(" colorGlyphs=").Append(cmd.FlagB ? '1' : '0')
+                      .Append(" text=\"").Append(cmd.Text).Append('"');
+                    break;
+                case CommandKind.DrawImage:
+                    sb.Append("DrawImage ").Append(cmd.IntA).Append('x').Append(cmd.IntB)
+                      .Append(" v").Append(cmd.IntC)
+                      .Append(" src=").Append(FormatRect(cmd.RectA))
+                      .Append(" dst=").Append(FormatRect(cmd.RectB))
+                      .Append(" tint=").Append(FormatColor(cmd.ColorA))
+                      .Append(" nearest=").Append(cmd.Flag ? '1' : '0');
+                    break;
+                case CommandKind.DrawPath:
+                    sb.Append("DrawPath ").Append(FormatPoint(cmd.Point))
+                      .Append(" scale=").Append(Fmt(cmd.FloatA))
+                      .Append(" cmds=").Append(cmd.IntA)
+                      .Append(" coords=").Append(cmd.IntB)
+                      .Append(" rule=").Append((FillRule)cmd.ByteA == FillRule.EvenOdd ? "EvenOdd" : "NonZero")
+                      .Append(" brush=").Append((PaintBrushKind)cmd.ByteB switch
+                      {
+                          PaintBrushKind.LinearGradient => "LinearGradient",
+                          PaintBrushKind.RadialGradient => "RadialGradient",
+                          _ => "Solid",
+                      })
+                      .Append(" stroke=").Append(cmd.Flag ? Fmt(cmd.FloatC) : "0")
+                      .Append(" color=").Append(FormatColor(cmd.ColorA))
+                      .Append(" opacity=").Append(Fmt(cmd.FloatD));
+                    break;
+                case CommandKind.PushClip:
+                    sb.Append("PushClip ").Append(FormatRect(cmd.RectA));
+                    if (HasRadii(cmd.Radii))
+                        sb.Append(" radii=").Append(FormatRadii(cmd.Radii));
+                    break;
+                case CommandKind.PopClip:
+                    sb.Append("PopClip");
+                    break;
+                case CommandKind.PushLayer:
+                    sb.Append("PushLayer opacity=").Append(Fmt(cmd.FloatA));
+                    if (cmd.Flag)
+                        sb.Append(" bounds=").Append(FormatRect(cmd.RectA));
+                    if (HasRadii(cmd.Radii))
+                        sb.Append(" radii=").Append(FormatRadii(cmd.Radii));
+                    if (cmd.IntA > 0)
+                        sb.Append(" passes=").Append(cmd.IntA).Append(" params=").Append(cmd.IntB);
+                    break;
+                case CommandKind.PopLayer:
+                    sb.Append("PopLayer");
+                    break;
+                case CommandKind.PushTransform:
+                    sb.Append("PushTransform t=").Append(FormatPoint(cmd.Point))
+                      .Append(" scale=").Append(Fmt(cmd.FloatA))
+                      .Append(" pivot=").Append(FormatPoint(cmd.PointB));
+                    break;
+                case CommandKind.PopTransform:
+                    sb.Append("PopTransform");
+                    break;
+            }
+
+            sb.Append('\n');
+        }
+    }
+
+    private static void AppendIndent(StringBuilder sb, int indent) => sb.Append(' ', indent * 2);
+    private static string Fmt(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string FormatPoint(Point p) => $"({Fmt(p.X)},{Fmt(p.Y)})";
+    private static string FormatSize(Size s) => $"({Fmt(s.Width)}x{Fmt(s.Height)})";
+    private static string FormatRect(Rect r) => $"[{Fmt(r.X)},{Fmt(r.Y)},{Fmt(r.Width)},{Fmt(r.Height)}]";
+    private static string FormatColor(Color c) => $"rgba({Fmt(c.R)},{Fmt(c.G)},{Fmt(c.B)},{Fmt(c.A)})";
+    private static string FormatEdges(Edges e) => $"({Fmt(e.Left)},{Fmt(e.Top)},{Fmt(e.Right)},{Fmt(e.Bottom)})";
+    private static string FormatRadii(CornerRadii r) => $"({Fmt(r.TopLeft)},{Fmt(r.TopRight)},{Fmt(r.BottomRight)},{Fmt(r.BottomLeft)})";
+    private static bool HasRadii(in CornerRadii r) => r.TopLeft != 0 || r.TopRight != 0 || r.BottomRight != 0 || r.BottomLeft != 0;
+
+    private enum CommandKind : byte
+    {
+        Child,
+        FillQuad,
+        DrawShadow,
+        DrawUnderline,
+        DrawGlyphs,
+        DrawImage,
+        DrawPath,
+        PushClip,
+        PopClip,
+        PushLayer,
+        PopLayer,
+        PushTransform,
+        PopTransform,
+    }
+
+    private struct Command
+    {
+        public CommandKind Kind;
+        public NodeEntry? Child;
+        public Rect RectA;
+        public Rect RectB;
+        public Point Point;
+        public Point PointB;
+        public Color ColorA;
+        public Color ColorB;
+        public Edges Edges;
+        public CornerRadii Radii;
+        public BoxShadow Shadow;
+        public float FloatA;
+        public float FloatB;
+        public float FloatC;
+        public float FloatD;
+        public int IntA;
+        public int IntB;
+        public int IntC;
+        public byte ByteA;
+        public byte ByteB;
+        public byte ByteC;
+        public byte ByteD;
+        public bool Flag;
+        public bool FlagB;
+        public string? Text;
+    }
+
+    private sealed class NodeEntry(Node node)
+    {
+        public Node Node { get; } = node;
+        public bool Alive;
+        public int VisitedFrame;
+        public Point Origin;
+        public Size Size;
+        public List<NodeEntry> Children = [];
+        public List<NodeEntry> PrevChildren = [];
+        public List<Command> Commands = [];
+    }
+}

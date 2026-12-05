@@ -51,6 +51,7 @@ public sealed partial class TextNode
                 break;
             ParagraphLayout paragraph = layout.Paragraph(p);
             int paragraphStart = layout.ParagraphStart(p);
+            ReadOnlySpan<char> paragraphText = layout.Source.ParagraphText(p);
             ReadOnlySpan<LayoutLine> lines = paragraph.Lines;
             for (int l = 0; l < lines.Length; l++)
             {
@@ -80,11 +81,28 @@ public sealed partial class TextNode
                     {
                         // A run a revealed range touches is drawn cluster by cluster, each in its effect's state.
                         var decorated = new DecorationSpan(decorations, decorationStart, decorationEnd);
-                        effects.PaintRun(context, paragraph, run, paragraphStart, new Point(x, baseline), runColor, color is not null, style, decorated);
+                        effects.PaintRun(context, paragraph, paragraphText, run, paragraphStart, new Point(x, baseline), runColor, color is not null, style, decorated);
                         continue;
                     }
 
-                    context.DrawGlyphs(paragraph.GlyphsOf(run), new Point(x, baseline), run.Size, runColor);
+                    ReadOnlySpan<ShapedGlyph> glyphs = paragraph.GlyphsOf(run);
+                    ReadOnlySpan<char> runText;
+                    int textStart;
+                    if (run.IsEllipsis)
+                    {
+                        runText = "\u2026".AsSpan();
+                        textStart = glyphs.IsEmpty ? 0 : glyphs[0].Cluster;
+                    }
+                    else
+                    {
+                        int s = Math.Clamp(run.Start, 0, paragraphText.Length);
+                        int e = Math.Clamp(run.End, s, paragraphText.Length);
+                        runText = paragraphText.Slice(s, e - s);
+                        textStart = s;
+                    }
+
+                    context.DrawGlyphs(glyphs, new Point(x, baseline), run.Size, runColor, colorGlyphs: true, opacity: 1,
+                        runText, textStart, run.Width, run.IsRightToLeft);
                     if (decorations != TextDecorations.None)
                     {
                         float start = MathF.Max(x, decorationStart), end = MathF.Min(x + run.Width, decorationEnd);

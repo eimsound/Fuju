@@ -76,6 +76,10 @@ public sealed partial class UITest : IDisposable
     /// <summary>The window's renderer: the last scene, counts, texture contents.</summary>
     public TestRenderer Renderer => Window.TestRenderer;
 
+    /// <summary>The window's recording paint sink, when <see cref="TestOptions.PaintsIntoSink"/> is <see langword="true"/>.</summary>
+    /// <exception cref="InvalidOperationException">The window paints scenes into a renderer rather than a sink.</exception>
+    public RecordingPaintSink Sink => Window.RecordingSink ?? throw new InvalidOperationException("This window does not paint into a sink.");
+
     /// <summary>The root of the tree.</summary>
     /// <exception cref="InvalidOperationException">The window has closed.</exception>
     public Node Root => Host.Root ?? throw new InvalidOperationException("The window has closed.");
@@ -131,6 +135,7 @@ public sealed partial class UITest : IDisposable
             TextSystem = options.TextSystem,
             CreateRenderer = options.CreateRenderer,
             MaxTextureSize = options.MaxTextureSize,
+            PaintsIntoSink = options.PaintsIntoSink,
             Appearance = options.Appearance,
             ImageDecoder = options.ImageDecoder,
             MaterialSupport = options.MaterialSupport,

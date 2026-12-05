@@ -256,7 +256,7 @@ public sealed partial class ImageNode : Node
     {
         if (input.Source is null || !input.Mounted || Host is not { } host)
             return Task.FromResult(default(ImageLoad));
-        return ImageCache.LoadAsync(input.Source, input.Scale, input.Needed, input.Monochrome, host.Window.Renderer.MaxTextureSize, host.Platform, token);
+        return ImageCache.LoadAsync(input.Source, input.Scale, input.Needed, input.Monochrome, host.MaxImageSize, host.Platform, token);
     }
 
     /// <summary>Follows the load: what is shown, the state, the placeholder or error content.</summary>

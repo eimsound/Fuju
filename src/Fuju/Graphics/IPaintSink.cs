@@ -1,0 +1,432 @@
+using System.Numerics;
+using Fuju.Typography;
+
+namespace Fuju.Graphics;
+
+/// <summary>
+/// Receives what a window paints as drawing commands grouped by node, instead of a <see cref="Scene"/>: for a
+/// platform whose system draws (a page's elements) and for tools that read what is painted.
+/// </summary>
+/// <remarks>
+/// <para>
+/// All members are called on the UI thread, between <see cref="BeginFrame"/> and <see cref="EndFrame"/>. Spans and
+/// <c>in</c> arguments are valid only during the call.
+/// </para>
+/// <para>
+/// <b>Coordinates</b> are logical pixels relative to the top-left corner of the node being painted (the innermost
+/// <see cref="BeginNode"/>), before any transform pushed in the stream. Nothing is snapped to device pixels.
+/// </para>
+/// <para>
+/// <b>Retention.</b> A sink keeps what each node painted. In a frame, a node whose own paint or a descendant's
+/// changed is painted again (<see cref="BeginNode"/> … <see cref="EndNode"/>): its commands replace what it painted
+/// before, in order, and each child appears where it is painted, as a nested node or as <see cref="RetainNode"/>.
+/// A child the node painted before and does not mention now is gone, with everything inside it. A node nothing
+/// changed in is not painted: its parent says <see cref="RetainNode"/>, with where it is now.
+/// </para>
+/// <para>
+/// <b>Order</b> is back to front: what comes later is drawn over what came earlier, children included.
+/// </para>
+/// </remarks>
+public interface IPaintSink
+{
+    /// <summary>The largest image dimension the sink shows, in pixels: what a renderer's largest texture is to a scene window.</summary>
+    int MaxImageSize { get; }
+
+    /// <summary>Whether a layer can run <paramref name="shader"/>; when not, callers fall back as they do on a renderer without it.</summary>
+    bool SupportsEffect(EffectShader shader) => false;
+
+    /// <summary>Starts a frame.</summary>
+    void BeginFrame(in PaintFrame frame);
+
+    /// <summary>Ends the frame started by <see cref="BeginFrame"/>.</summary>
+    void EndFrame();
+
+    /// <summary>Starts a node painted afresh. <paramref name="origin"/> is its top-left corner relative to the enclosing node's (the window's, for a root).</summary>
+    void BeginNode(Node node, Point origin, Size size);
+
+    /// <summary>Ends the node started by <see cref="BeginNode"/>.</summary>
+    void EndNode();
+
+    /// <summary>
+    /// Keeps a node as the sink holds it, at <paramref name="origin"/> now.
+    /// </summary>
+    /// <returns>
+    /// <see langword="false"/> if the sink does not hold the node (it was dropped, or never painted here): the node
+    /// is then painted afresh, with <see cref="BeginNode"/>.
+    /// </returns>
+    bool RetainNode(Node node, Point origin);
+
+    /// <summary>Fills a rectangle with optional border and rounded corners.</summary>
+    void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii);
+
+    /// <summary>Draws the shadow of a rounded box.</summary>
+    void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow);
+
+    /// <summary>Draws a straight or wavy line, such as an underline, a strikethrough or a spelling squiggle.</summary>
+    void DrawUnderline(Rect bounds, Color color, bool wavy);
+
+    /// <summary>Draws a run of shaped glyphs.</summary>
+    void DrawGlyphs(in PaintGlyphRun run);
+
+    /// <summary>Draws part of a bitmap scaled into a rectangle.</summary>
+    void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest);
+
+    /// <summary>Fills or strokes a vector path with a solid colour or gradient brush.</summary>
+    void DrawPath(in PaintPath path, in PaintBrush brush);
+
+    /// <summary>Confines subsequent drawing inside the current node to a rounded rectangle.</summary>
+    void PushClip(Rect bounds, CornerRadii cornerRadii);
+
+    /// <summary>Ends the clip started by the innermost <see cref="PushClip"/>.</summary>
+    void PopClip();
+
+    /// <summary>Starts an isolated compositing layer.</summary>
+    void PushLayer(in PaintLayer layer);
+
+    /// <summary>Ends the layer started by the innermost <see cref="PushLayer"/>.</summary>
+    void PopLayer();
+
+    /// <summary>Applies a shown translation and scale around a pivot point.</summary>
+    void PushTransform(in PaintTransform transform);
+
+    /// <summary>Ends the transform started by the innermost <see cref="PushTransform"/>.</summary>
+    void PopTransform();
+}
+
+/// <summary>Metadata for one painted frame received by an <see cref="IPaintSink"/>.</summary>
+public readonly struct PaintFrame : IEquatable<PaintFrame>
+{
+    /// <summary>Creates frame metadata.</summary>
+    /// <param name="size">The window's content size, in logical pixels.</param>
+    /// <param name="scale">Device pixels per logical pixel.</param>
+    /// <param name="clear">The background clear colour.</param>
+    /// <param name="isFull">Whether nothing is retained and every node is painted in this frame.</param>
+    public PaintFrame(Size size, float scale, Color clear, bool isFull)
+    {
+        Size = size;
+        Scale = scale;
+        Clear = clear;
+        IsFull = isFull;
+    }
+
+    /// <summary>The window's content size, in logical pixels.</summary>
+    public Size Size { get; }
+
+    /// <summary>Device pixels per logical pixel.</summary>
+    public float Scale { get; }
+
+    /// <summary>The background clear colour.</summary>
+    public Color Clear { get; }
+
+    /// <summary><see langword="true"/> when nothing is retained and every node is painted in this frame.</summary>
+    public bool IsFull { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(PaintFrame other) =>
+        Size == other.Size && Scale.Equals(other.Scale) && Clear == other.Clear && IsFull == other.IsFull;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is PaintFrame other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Size, Scale, Clear, IsFull);
+
+    /// <summary>Whether two frame descriptions are equal.</summary>
+    public static bool operator ==(PaintFrame left, PaintFrame right) => left.Equals(right);
+
+    /// <summary>Whether two frame descriptions differ.</summary>
+    public static bool operator !=(PaintFrame left, PaintFrame right) => !left.Equals(right);
+}
+
+/// <summary>A shaped run of glyphs passed to <see cref="IPaintSink.DrawGlyphs"/>.</summary>
+public readonly ref struct PaintGlyphRun
+{
+    internal PaintGlyphRun(
+        ReadOnlySpan<ShapedGlyph> glyphs,
+        ReadOnlySpan<char> text,
+        int textStart,
+        Point baselineOrigin,
+        float fontSize,
+        float advance,
+        Color color,
+        float opacity,
+        bool isRightToLeft,
+        bool drawsColorGlyphs)
+    {
+        Glyphs = glyphs;
+        Text = text;
+        TextStart = textStart;
+        BaselineOrigin = baselineOrigin;
+        FontSize = fontSize;
+        Advance = advance;
+        Color = color;
+        Opacity = opacity;
+        IsRightToLeft = isRightToLeft;
+        DrawsColorGlyphs = drawsColorGlyphs;
+    }
+
+    /// <summary>Positioned glyphs in visual order; positions are relative to <see cref="BaselineOrigin"/>.</summary>
+    public ReadOnlySpan<ShapedGlyph> Glyphs { get; }
+
+    /// <summary>The source characters the glyphs represent in logical order, or empty when unavailable.</summary>
+    public ReadOnlySpan<char> Text { get; }
+
+    /// <summary>The <see cref="ShapedGlyph.Cluster"/> value corresponding to <c>Text[0]</c>.</summary>
+    public int TextStart { get; }
+
+    /// <summary>The baseline origin relative to the enclosing node, in logical pixels.</summary>
+    public Point BaselineOrigin { get; }
+
+    /// <summary>The font size in logical pixels.</summary>
+    public float FontSize { get; }
+
+    /// <summary>The run's total advance width in logical pixels, or <see cref="float.NaN"/> when unknown.</summary>
+    public float Advance { get; }
+
+    /// <summary>The text colour.</summary>
+    public Color Color { get; }
+
+    /// <summary>The run opacity from 0 to 1 (1 unless faded by a text effect).</summary>
+    public float Opacity { get; }
+
+    /// <summary>Whether the run's reading direction is right-to-left.</summary>
+    public bool IsRightToLeft { get; }
+
+    /// <summary>Whether colour glyphs in the run should be drawn.</summary>
+    public bool DrawsColorGlyphs { get; }
+}
+
+/// <summary>Vector geometry and placement passed to <see cref="IPaintSink.DrawPath"/>.</summary>
+public readonly ref struct PaintPath
+{
+    internal PaintPath(
+        VectorPath? source,
+        ReadOnlySpan<byte> commands,
+        ReadOnlySpan<float> coordinates,
+        FillRule fillRule,
+        Point origin,
+        float scale,
+        float mirrorAxis)
+    {
+        Source = source;
+        Commands = commands;
+        Coordinates = coordinates;
+        FillRule = fillRule;
+        Origin = origin;
+        Scale = scale;
+        MirrorAxis = mirrorAxis;
+    }
+
+    /// <summary>The source <see cref="VectorPath"/> when available for identity caching, or <see langword="null"/> for a dynamic builder.</summary>
+    public VectorPath? Source { get; }
+
+    /// <summary>The path outline commands, one <see cref="Typography.Rasterization.OutlineVerb"/> value per byte.</summary>
+    public ReadOnlySpan<byte> Commands { get; }
+
+    /// <summary>The command coordinates in path units, x before y.</summary>
+    public ReadOnlySpan<float> Coordinates { get; }
+
+    /// <summary>The fill rule used when filling the path.</summary>
+    public FillRule FillRule { get; }
+
+    /// <summary>Where the path's origin <c>(0, 0)</c> maps, relative to the enclosing node in logical pixels.</summary>
+    public Point Origin { get; }
+
+    /// <summary>Logical pixels per path unit.</summary>
+    public float Scale { get; }
+
+    /// <summary>The vertical line in path units about which x is mirrored, or <see cref="float.NaN"/> when unmirrored.</summary>
+    public float MirrorAxis { get; }
+}
+
+/// <summary>The kind of fill or stroke paint carried by a <see cref="PaintBrush"/>.</summary>
+public enum PaintBrushKind : byte
+{
+    /// <summary>A single solid colour.</summary>
+    Solid,
+
+    /// <summary>A linear gradient in path units (<c>userSpaceOnUse</c>, pad spread).</summary>
+    LinearGradient,
+
+    /// <summary>A radial gradient mapped by an affine matrix from the unit circle into path units (<c>userSpaceOnUse</c>, pad spread).</summary>
+    RadialGradient,
+}
+
+/// <summary>Describes how a <see cref="PaintPath"/> is filled or stroked.</summary>
+public readonly ref struct PaintBrush
+{
+    internal PaintBrush(
+        PaintBrushKind kind,
+        Color color,
+        float opacity,
+        ReadOnlySpan<GradientStop> stops,
+        Point gradientStart,
+        Point gradientEnd,
+        float radialA,
+        float radialB,
+        float radialC,
+        float radialD,
+        float radialE,
+        float radialF,
+        bool isStroke,
+        float strokeWidth,
+        StrokeJoin strokeJoin,
+        StrokeCap strokeCap,
+        float miterLimit)
+    {
+        Kind = kind;
+        Color = color;
+        Opacity = opacity;
+        Stops = stops;
+        GradientStart = gradientStart;
+        GradientEnd = gradientEnd;
+        RadialA = radialA;
+        RadialB = radialB;
+        RadialC = radialC;
+        RadialD = radialD;
+        RadialE = radialE;
+        RadialF = radialF;
+        IsStroke = isStroke;
+        StrokeWidth = strokeWidth;
+        StrokeJoin = strokeJoin;
+        StrokeCap = strokeCap;
+        MiterLimit = miterLimit;
+    }
+
+    internal static PaintBrush SolidFill(Color color, float opacity = 1f) =>
+        new(PaintBrushKind.Solid, color, opacity, default, default, default, 0, 0, 0, 0, 0, 0,
+            isStroke: false, 0, default, default, 0);
+
+    internal static PaintBrush SolidStroke(Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit) =>
+        new(PaintBrushKind.Solid, color, 1f, default, default, default, 0, 0, 0, 0, 0, 0,
+            isStroke: true, width, join, cap, miterLimit);
+
+    /// <summary>The paint kind.</summary>
+    public PaintBrushKind Kind { get; }
+
+    /// <summary>The colour for a <see cref="PaintBrushKind.Solid"/> brush.</summary>
+    public Color Color { get; }
+
+    /// <summary>An overall opacity multiplier from 0 to 1 applied to the brush.</summary>
+    public float Opacity { get; }
+
+    /// <summary>The sorted colour stops for a gradient brush; empty for a solid brush.</summary>
+    public ReadOnlySpan<GradientStop> Stops { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.LinearGradient"/>, the start point at offset 0 in path units.</summary>
+    public Point GradientStart { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.LinearGradient"/>, the end point at offset 1 in path units.</summary>
+    public Point GradientEnd { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>a</c> coefficient of the SVG affine transform mapping the unit circle to path units (<c>x' = a·x + c·y + e</c>).</summary>
+    public float RadialA { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>b</c> coefficient of the SVG affine transform mapping the unit circle to path units (<c>y' = b·x + d·y + f</c>).</summary>
+    public float RadialB { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>c</c> coefficient of the SVG affine transform.</summary>
+    public float RadialC { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>d</c> coefficient of the SVG affine transform.</summary>
+    public float RadialD { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>e</c> translation along x in path units.</summary>
+    public float RadialE { get; }
+
+    /// <summary>For <see cref="PaintBrushKind.RadialGradient"/>, the <c>f</c> translation along y in path units.</summary>
+    public float RadialF { get; }
+
+    /// <summary><see langword="true"/> to stroke the path; <see langword="false"/> to fill it with <see cref="PaintPath.FillRule"/>.</summary>
+    public bool IsStroke { get; }
+
+    /// <summary>The stroke width in path units when <see cref="IsStroke"/> is <see langword="true"/>.</summary>
+    public float StrokeWidth { get; }
+
+    /// <summary>The corner join style when <see cref="IsStroke"/> is <see langword="true"/>.</summary>
+    public StrokeJoin StrokeJoin { get; }
+
+    /// <summary>The end cap style when <see cref="IsStroke"/> is <see langword="true"/>.</summary>
+    public StrokeCap StrokeCap { get; }
+
+    /// <summary>The miter limit ratio when <see cref="IsStroke"/> is <see langword="true"/>.</summary>
+    public float MiterLimit { get; }
+}
+
+/// <summary>Describes an isolated compositing layer passed to <see cref="IPaintSink.PushLayer"/>.</summary>
+public readonly ref struct PaintLayer
+{
+    internal PaintLayer(
+        bool hasBounds,
+        Rect bounds,
+        CornerRadii cornerRadii,
+        float opacity,
+        ReadOnlySpan<EffectPass> passes,
+        ReadOnlySpan<Vector4> parameters)
+    {
+        HasBounds = hasBounds;
+        Bounds = bounds;
+        CornerRadii = cornerRadii;
+        Opacity = opacity;
+        Passes = passes;
+        Parameters = parameters;
+    }
+
+    /// <summary>Whether the layer is confined to <see cref="Bounds"/> and <see cref="CornerRadii"/>.</summary>
+    public bool HasBounds { get; }
+
+    /// <summary>When <see cref="HasBounds"/> is <see langword="true"/>, the layer bounds relative to the enclosing node in logical pixels.</summary>
+    public Rect Bounds { get; }
+
+    /// <summary>When <see cref="HasBounds"/> is <see langword="true"/>, the corner radii confining the layer.</summary>
+    public CornerRadii CornerRadii { get; }
+
+    /// <summary>The opacity applied when compositing the layer, from 0 to 1.</summary>
+    public float Opacity { get; }
+
+    /// <summary>The ordered effect passes applied by the layer; empty for a plain opacity group.</summary>
+    public ReadOnlySpan<EffectPass> Passes { get; }
+
+    /// <summary>The <see cref="Vector4"/> parameters referenced by shader passes in <see cref="Passes"/>.</summary>
+    public ReadOnlySpan<Vector4> Parameters { get; }
+}
+
+/// <summary>A shown translation and scale transform passed to <see cref="IPaintSink.PushTransform"/>.</summary>
+public readonly struct PaintTransform : IEquatable<PaintTransform>
+{
+    /// <summary>Creates a paint transform.</summary>
+    /// <param name="translation">The translation in logical pixels.</param>
+    /// <param name="scale">The scale factor.</param>
+    /// <param name="pivot">The pivot point the scale is applied about, relative to the enclosing node in logical pixels.</param>
+    public PaintTransform(Point translation, float scale, Point pivot)
+    {
+        Translation = translation;
+        Scale = scale;
+        Pivot = pivot;
+    }
+
+    /// <summary>The translation in logical pixels.</summary>
+    public Point Translation { get; }
+
+    /// <summary>The uniform scale factor.</summary>
+    public float Scale { get; }
+
+    /// <summary>The pivot point the scale is applied about, relative to the enclosing node in logical pixels.</summary>
+    public Point Pivot { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(PaintTransform other) =>
+        Translation == other.Translation && Scale.Equals(other.Scale) && Pivot == other.Pivot;
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is PaintTransform other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Translation, Scale, Pivot);
+
+    /// <summary>Whether two transforms are equal.</summary>
+    public static bool operator ==(PaintTransform left, PaintTransform right) => left.Equals(right);
+
+    /// <summary>Whether two transforms differ.</summary>
+    public static bool operator !=(PaintTransform left, PaintTransform right) => !left.Equals(right);
+}

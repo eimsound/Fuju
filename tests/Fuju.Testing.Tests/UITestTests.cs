@@ -93,6 +93,21 @@ public sealed class UITestTests
         Assert.AreEqual("ab", loads[1]);
     }
 
+    [TestMethod]
+    public void SinkModeCapturesSemanticPaintCommandsAndSupportsInteraction()
+    {
+        using var ui = UITest.Mount(() => new Counter(), new TestOptions { PaintsIntoSink = true });
+        Assert.IsGreaterThan(0, ui.Sink.FrameCount);
+        Assert.IsTrue(ui.Sink.Holds(ui.FindByTestId("count")));
+        CollectionAssert.AreEqual(new[] { "Clicked 0 times" }, ui.Sink.TextOf(ui.FindByTestId<TextNode>("count")).ToArray());
+
+        ui.Click(ui.FindByTestId("plus"));
+        Assert.AreEqual("Clicked 1 times", ui.FindByTestId<TextNode>("count").Content);
+        CollectionAssert.AreEqual(new[] { "Clicked 1 times" }, ui.Sink.TextOf(ui.FindByTestId<TextNode>("count")).ToArray());
+        Assert.IsGreaterThan(0, ui.Sink.RetainedNodeCount);
+        StringAssert.Contains(ui.Sink.Describe(), "Clicked 1 times");
+    }
+
     private sealed class ResourceHost(Signal<string> query, List<string> loads) : Component
     {
         public Resource<string>? Resource { get; private set; }

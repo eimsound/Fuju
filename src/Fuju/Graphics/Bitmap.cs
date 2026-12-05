@@ -87,7 +87,15 @@ public sealed class Bitmap : IDisposable
     /// <summary>Whether the bitmap has been disposed.</summary>
     public bool IsDisposed => _pixels is null;
 
-    internal ReadOnlySpan<byte> Pixels => _pixels ?? throw new ObjectDisposedException(nameof(Bitmap));
+    private WindowHost[] _sinkHosts = [];
+    private int _sinkHostCount;
+
+    /// <summary>The pixels: <c>Width * Height * 4</c> bytes, rows top to bottom, red, green, blue, alpha, premultiplied.</summary>
+    /// <exception cref="ObjectDisposedException">The bitmap has been disposed.</exception>
+    public ReadOnlySpan<byte> Pixels => _pixels ?? throw new ObjectDisposedException(nameof(Bitmap));
+
+    /// <summary>A number that changes whenever the pixels do: what a holder of a copy compares to know its copy is stale.</summary>
+    public int Version { get; private set; }
 
     /// <summary>
     /// Replaces the pixels, keeping the size: every window that holds the bitmap writes them into the same texture or
@@ -140,8 +148,14 @@ public sealed class Bitmap : IDisposable
 
     private void Upload(bool render)
     {
+        Version++;
         for (int i = 0; i < _atlasCount; i++)
             _atlases[i].Update(this, render);
+        if (render)
+        {
+            for (int i = 0; i < _sinkHostCount; i++)
+                _sinkHosts[i].InvalidatePaint();
+        }
     }
 
     /// <summary>Releases the bitmap's pixels and its textures in every window. Drawing it afterwards throws.</summary>
@@ -154,6 +168,37 @@ public sealed class Bitmap : IDisposable
             _atlases[i].Release(this);
         _atlases = [];
         _atlasCount = 0;
+        for (int i = 0; i < _sinkHostCount; i++)
+            _sinkHosts[i].InvalidatePaint();
+        _sinkHosts = [];
+        _sinkHostCount = 0;
+    }
+
+    internal bool RegisterSinkHost(WindowHost host)
+    {
+        for (int i = 0; i < _sinkHostCount; i++)
+        {
+            if (ReferenceEquals(_sinkHosts[i], host))
+                return false;
+        }
+
+        if (_sinkHostCount == _sinkHosts.Length)
+            Array.Resize(ref _sinkHosts, Math.Max(2, _sinkHosts.Length * 2));
+        _sinkHosts[_sinkHostCount++] = host;
+        return true;
+    }
+
+    internal void UnregisterSinkHost(WindowHost host)
+    {
+        for (int i = 0; i < _sinkHostCount; i++)
+        {
+            if (ReferenceEquals(_sinkHosts[i], host))
+            {
+                _sinkHosts[i] = _sinkHosts[--_sinkHostCount];
+                _sinkHosts[_sinkHostCount] = null!;
+                return;
+            }
+        }
     }
 
     internal void Register(ImageAtlas atlas)

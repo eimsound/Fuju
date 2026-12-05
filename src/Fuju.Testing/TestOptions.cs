@@ -27,6 +27,9 @@ public sealed class TestOptions
     /// <summary>The largest texture size of the default software renderer; 8192 by default.</summary>
     public int MaxTextureSize { get; init; } = 8192;
 
+    /// <summary>Whether the test platform's windows paint into a <see cref="RecordingPaintSink"/> instead of a <see cref="TestRenderer"/>; <see langword="false"/> by default.</summary>
+    public bool PaintsIntoSink { get; init; }
+
     /// <summary>The system appearance the platform reports at start (light by default); see <see cref="UITest.Appearance"/>.</summary>
     public SystemAppearance Appearance { get; init; }
 

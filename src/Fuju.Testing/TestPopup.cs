@@ -54,7 +54,9 @@ public partial class TestWindow
     {
         if (Platform is not { SupportsPopups: true } platform)
             return null;
-        var popup = new TestPopup(platform, this, request, events, new TestRenderer(platform.MaxTextureSize));
+        TestPopup popup = platform.PaintsIntoSink
+            ? new TestPopup(platform, this, request, events, new RecordingPaintSink { MaxImageSize = platform.MaxTextureSize })
+            : new TestPopup(platform, this, request, events, new TestRenderer(platform.MaxTextureSize));
         Popups.Add(popup);
         platform.Windows.Add(popup);
         return popup;
@@ -79,6 +81,15 @@ public sealed class TestPopup : TestWindow, IPlatformPopup
         Apply(request, report: false);
     }
 
+    internal TestPopup(TestPlatform platform, TestWindow owner, in PopupRequest request, IWindowEvents events, RecordingPaintSink sink)
+        : base(new WindowOptions("popup", request.Size), events, owner.Scale, owner.FrameInterval, sink)
+    {
+        Platform = platform;
+        IsFocused = false;
+        Owner = owner;
+        Apply(request, report: false);
+    }
+
     /// <summary>The window that opened the popup.</summary>
     public TestWindow Owner { get; }
 
@@ -95,7 +106,7 @@ public sealed class TestPopup : TestWindow, IPlatformPopup
     public int Placements { get; private set; }
 
     /// <summary>Shown once its first frame has been rendered, as the contract asks.</summary>
-    public bool IsShown => TestRenderer.LastScene is not null && !IsClosed;
+    public bool IsShown => HasPresentedFrame && !IsClosed;
 
     /// <inheritdoc/>
     public void Place(in PopupRequest request) => Apply(request, report: true);
@@ -133,7 +144,7 @@ public sealed class TestPopup : TestWindow, IPlatformPopup
         Size = size;
         Scale = screen.Scale;
         PixelSize = PixelSizeOf(size, screen.Scale);
-        TestRenderer.SurfaceSize = PixelSize;
+        SyncRendererSurfaceSize();
         if (report)
             Events.OnResize(size, screen.Scale);
     }

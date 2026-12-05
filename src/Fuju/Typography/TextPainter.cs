@@ -68,6 +68,7 @@ internal static class TextPainter
         {
             ParagraphLayout paragraph = layout.Paragraph(p);
             int start = layout.ParagraphStart(p);
+            ReadOnlySpan<char> paragraphText = layout.Source.ParagraphText(p);
             float top = origin.Y + (float)(layout.ParagraphTop(p) + originY);
             int separator = layout.Source.SeparatorLength(p);
             ReadOnlySpan<LayoutLine> lines = paragraph.Lines;
@@ -101,7 +102,7 @@ internal static class TextPainter
                     }
                 }
 
-                DrawRuns(context, paragraph, line, left, baseline, text, colorGlyphs: true);
+                DrawRuns(context, paragraph, paragraphText, line, left, baseline, text, colorGlyphs: true);
                 for (int i = 0; i < extentCount; i++)
                 {
                     // The selected glyphs again, in their colour; colour glyphs keep theirs and are already drawn,
@@ -109,7 +110,7 @@ internal static class TextPainter
                     var clip = new Rect(left + extents[2 * i], lineTop, extents[(2 * i) + 1] - extents[2 * i], line.Height);
                     if (!context.PushClip(clip, default))
                         continue;
-                    DrawRuns(context, paragraph, line, left, baseline, selectedText, colorGlyphs: false);
+                    DrawRuns(context, paragraph, paragraphText, line, left, baseline, selectedText, colorGlyphs: false);
                     context.PopClip();
                 }
 
@@ -133,14 +134,33 @@ internal static class TextPainter
         }
     }
 
-    private static void DrawRuns(PaintContext context, ParagraphLayout paragraph, in LayoutLine line, float left, float baseline, Color color, bool colorGlyphs)
+    private static void DrawRuns(PaintContext context, ParagraphLayout paragraph, ReadOnlySpan<char> paragraphText, in LayoutLine line, float left, float baseline, Color color, bool colorGlyphs)
     {
         ReadOnlySpan<VisualRun> runs = paragraph.RunsOf(line);
         for (int r = 0; r < runs.Length; r++)
         {
             ref readonly VisualRun run = ref runs[r];
             if (!run.IsTab)
-                context.DrawGlyphs(paragraph.GlyphsOf(run), new Point(left + run.X, baseline), run.Size, color, colorGlyphs);
+            {
+                ReadOnlySpan<ShapedGlyph> glyphs = paragraph.GlyphsOf(run);
+                ReadOnlySpan<char> runText;
+                int textStart;
+                if (run.IsEllipsis)
+                {
+                    runText = "\u2026".AsSpan();
+                    textStart = glyphs.IsEmpty ? 0 : glyphs[0].Cluster;
+                }
+                else
+                {
+                    int s = Math.Clamp(run.Start, 0, paragraphText.Length);
+                    int e = Math.Clamp(run.End, s, paragraphText.Length);
+                    runText = paragraphText.Slice(s, e - s);
+                    textStart = s;
+                }
+
+                context.DrawGlyphs(glyphs, new Point(left + run.X, baseline), run.Size, color, colorGlyphs,
+                    opacity: 1, runText, textStart, run.Width, run.IsRightToLeft);
+            }
         }
     }
 
