@@ -7,22 +7,27 @@ namespace Fuju.Animation;
 /// <remarks>
 /// The motion is the exact solution of a unit mass on a spring of the given stiffness with the given damping
 /// ratio, evaluated at each frame's time, so it does not depend on the frame rate. It ends when it is within
-/// <see cref="Threshold"/> of its target and slower than <see cref="Threshold"/> per second times ten.
+/// <see cref="Threshold"/> of its target and slower than <see cref="Threshold"/> per second times ten. Every value must
+/// be positive, whether given to the constructor or to an <c>init</c> accessor (<c>with { DampingRatio = 0.5f }</c>);
+/// <c>default(Spring)</c> and <c>new Spring()</c> are <see cref="Default"/>.
 /// </remarks>
 public readonly struct Spring : IEquatable<Spring>
 {
+    private const float DefaultStiffness = 380;
+    private const float DefaultDampingRatio = 1;
+    private const float DefaultThreshold = 0.001f;
+
+    // Zero only in the zero state: the accessors accept positive values only.
+    private readonly float _stiffness;
+    private readonly float _dampingRatio;
+    private readonly float _threshold;
+
     /// <summary>Creates a spring.</summary>
     /// <param name="Stiffness">The spring constant per unit mass; higher is faster. Must be positive.</param>
-    /// <param name="DampingRatio">1 settles without overshoot; less bounces; more creeps.</param>
-    /// <param name="Threshold">How close to the target, in the value's own units, counts as there.</param>
-    public Spring(float Stiffness = 380, float DampingRatio = 1, float Threshold = 0.001f)
+    /// <param name="DampingRatio">1 settles without overshoot; less bounces; more creeps. Must be positive.</param>
+    /// <param name="Threshold">How close to the target, in the value's own units, counts as there. Must be positive.</param>
+    public Spring(float Stiffness = DefaultStiffness, float DampingRatio = DefaultDampingRatio, float Threshold = DefaultThreshold)
     {
-        if (!(Stiffness > 0))
-            throw new ArgumentOutOfRangeException(nameof(Stiffness));
-        if (!(DampingRatio > 0))
-            throw new ArgumentOutOfRangeException(nameof(DampingRatio));
-        if (!(Threshold > 0))
-            throw new ArgumentOutOfRangeException(nameof(Threshold));
         this.Stiffness = Stiffness;
         this.DampingRatio = DampingRatio;
         this.Threshold = Threshold;
@@ -32,19 +37,38 @@ public readonly struct Spring : IEquatable<Spring>
     /// A critically damped spring (stiffness 380, damping ratio 1): no overshoot, about 99 % of the way to its target
     /// after a third of a second.
     /// </summary>
-    public static Spring Default => new(380, 1);
+    public static Spring Default => new(DefaultStiffness, DefaultDampingRatio);
 
     /// <summary>A spring that overshoots a little before settling.</summary>
-    public static Spring Bouncy => new(380, 0.6f);
+    public static Spring Bouncy => new(DefaultStiffness, 0.6f);
 
-    /// <summary>The spring constant per unit mass.</summary>
-    public float Stiffness { get; init; }
+    /// <summary>The spring constant per unit mass. Must be positive.</summary>
+    public float Stiffness
+    {
+        get => _stiffness > 0 ? _stiffness : DefaultStiffness;
+        init => _stiffness = Positive(value, nameof(Stiffness));
+    }
 
-    /// <summary>The damping ratio.</summary>
-    public float DampingRatio { get; init; }
+    /// <summary>The damping ratio. Must be positive.</summary>
+    public float DampingRatio
+    {
+        get => _dampingRatio > 0 ? _dampingRatio : DefaultDampingRatio;
+        init => _dampingRatio = Positive(value, nameof(DampingRatio));
+    }
 
-    /// <summary>How close to the target counts as there.</summary>
-    public float Threshold { get; init; }
+    /// <summary>How close to the target counts as there. Must be positive.</summary>
+    public float Threshold
+    {
+        get => _threshold > 0 ? _threshold : DefaultThreshold;
+        init => _threshold = Positive(value, nameof(Threshold));
+    }
+
+    private static float Positive(float value, string name)
+    {
+        if (!(value > 0) || float.IsPositiveInfinity(value))
+            throw new ArgumentOutOfRangeException(name);
+        return value;
+    }
 
     /// <inheritdoc/>
     public bool Equals(Spring other) => Stiffness.Equals(other.Stiffness) && DampingRatio.Equals(other.DampingRatio) && Threshold.Equals(other.Threshold);
