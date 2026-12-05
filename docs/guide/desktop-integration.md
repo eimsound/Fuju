@@ -771,6 +771,7 @@ public sealed class MenuNotesApp : App
 | `IsSupported` | `false` | `true` | `false` |
 | Accelerators | | Become key equivalents, which the menu shows and which run the item from the keyboard. | |
 | Icons | | Not shown. | |
+| Headers | | AppKit's section headers. | |
 
 Write accelerators as the rest of Fuju does, `"Ctrl+S"`: on macOS `Ctrl` is the primary modifier and becomes Command
 (⌘S), as `KeyModifiers.Primary` does. An accelerator is read as modifiers and a key joined by `+`, in any case: `Ctrl`,
@@ -865,7 +866,7 @@ Each system's own convention decides what the user does with the icon:
 | The icon | In the notification area, at the small-icon size of the primary monitor's scale; an image of another shape is fitted into the square and centred. Added again when Explorer restarts, and decoded again when the scale changes. | A status item in the menu bar, as tall as the image's natural size up to 18 points, as wide as its shape. | In the tray of the panel of KDE Plasma, Xfce, LXQt, Cinnamon, MATE, Budgie, COSMIC or waybar, and of GNOME with the AppIndicator extension; stock GNOME shows none. The panel gets the image at 16 to 64 pixels, fitted into a square and centred, and draws the size nearest to its own. Shown while such a panel runs: the icon appears when one starts and comes back when one restarts. |
 | Click | The primary button runs `Activated`; the secondary button opens `Menu`. | Opens `Menu` below the icon when there is one, and runs `Activated` when there is none. | The panel decides. Most run `Activated` on a click with the primary button and open `Menu` with the secondary one; an icon with a `Menu` and no `Activated` opens the menu on a click. GNOME's extension opens the menu on a click and runs `Activated` on a double click. The middle button and the wheel do nothing. |
 | Keyboard | `Enter` or `Space` on the focused icon runs `Activated`; the menu key or `Shift`+`F10` opens `Menu`. | | Whatever the panel offers. |
-| `Menu` | The system's popup menu, in the taskbar's light or dark theme (Windows 10 version 1903 and later); the accelerator's text shows at the end of an item. | An `NSMenu`; an accelerator becomes the item's key equivalent, shown at the end. | Drawn by the panel in its own style; accelerators are not shown. |
+| `Menu` | The system's popup menu, in the taskbar's light or dark theme (Windows 10 version 1903 and later); the accelerator's text shows at the end of an item; a header is a disabled item. | An `NSMenu`; an accelerator becomes the item's key equivalent, shown at the end; a header is AppKit's section header. | Drawn by the panel in its own style; accelerators are not shown; a header is an item that is never enabled, as the panels' menus have none. |
 | `ToolTip` | Shown when the pointer rests on the icon; at most 127 characters. | The status item's tool tip. | Shown when the pointer rests on the icon in the panels that show tooltips, such as KDE Plasma's; GNOME's extension shows none. |
 | `IsTemplate` | Does nothing. | The image is a template: the system draws its opacity in the menu bar's colour, light or dark. | Does nothing. |
 | `IsSupported` | `true` | `true` | `true` while a panel that shows tray icons runs, which can change while the application runs |

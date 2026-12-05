@@ -45,6 +45,7 @@ public sealed partial class Editor : Component
             Button("Edit").MenuFlyout(
                 MenuFlyoutItem("Copy", Copy, accelerator: "Ctrl+C"),
                 MenuFlyoutSeparator(),
+                MenuFlyoutHeader("View"),
                 ToggleMenuFlyoutItem("Word wrap", () => WordWrap, v => WordWrap = v),
                 MenuFlyoutSubItem("Zoom",
                     RadioMenuFlyoutItem("100 %", () => Zoom == 100, () => Zoom = 100),

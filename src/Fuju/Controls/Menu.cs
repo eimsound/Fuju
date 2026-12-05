@@ -7,7 +7,7 @@ using Fuju.Theming;
 
 namespace Fuju;
 
-/// <summary>One entry of a menu: an item, a check or radio item, a separator or a submenu. Made by <see cref="UI.MenuFlyoutItem(string, Action, VectorPath?, string?, Func{bool}?)"/> and its siblings.</summary>
+/// <summary>One entry of a menu: an item, a check or radio item, a separator, a header or a submenu. Made by <see cref="UI.MenuFlyoutItem(string, Action, VectorPath?, string?, Func{bool}?)"/> and its siblings.</summary>
 public abstract partial class MenuEntry
 {
     private protected MenuEntry(string text, VectorPath? icon, string? accelerator, Func<bool>? isEnabled)
@@ -238,8 +238,10 @@ public static partial class UI
 /// <remarks>
 /// Accessibility: the popup's root is a menu (role menu); each entry is a menu item (role menu item; Invoke), a check
 /// item (role menu item, Toggle pattern), a radio item (role radio menu item, SelectionItem), a separator (role
-/// separator) or a submenu item (role menu item, ExpandCollapse, "controls" relation to its submenu). The target of a
-/// menu flyout is a menu button: it has a "has popup: menu" property and is expanded while the menu is open. The
+/// separator) or a submenu item (role menu item, ExpandCollapse, "controls" relation to its submenu). A header is not an
+/// element: the entries after it, up to the next header or separator, are a group (role group) named by its text, and
+/// a header with no entry after it is left out. The target of a menu flyout is a menu button: it has a "has popup:
+/// menu" property, is expanded while the menu is open and then controls it. The
 /// target of a context menu keeps its own role and states and offers the "show context menu" action, which opens the
 /// menu below its start corner. The menu's "flows from" relation is the target.
 /// </remarks>
@@ -764,20 +766,23 @@ public static partial class Modifiers
     /// </summary>
     /// <param name="node">The target.</param>
     /// <param name="items">The entries: <see cref="UI.MenuFlyoutItem(string, Action, VectorPath?, string?, Func{bool}?)"/>,
-    /// <see cref="UI.ToggleMenuFlyoutItem"/>, <see cref="UI.RadioMenuFlyoutItem"/>, <see cref="UI.MenuFlyoutSeparator"/>, <see cref="UI.MenuFlyoutSubItem(string, MenuEntry[])"/>.</param>
+    /// <see cref="UI.ToggleMenuFlyoutItem"/>, <see cref="UI.RadioMenuFlyoutItem"/>, <see cref="UI.MenuFlyoutSeparator"/>, <see cref="UI.MenuFlyoutHeader"/>,
+    /// <see cref="UI.MenuFlyoutSubItem(string, MenuEntry[])"/>.</param>
     /// <remarks>
     /// <para>
     /// Look (<see cref="MenuPresenter"/>): the flyout's presenter with padding 0, 2, 0, 2, at least 96 x 32; items with a
     /// 4, 2, 4, 2 margin and 11, 4, 11, 5 padding, 14 px text; when any entry checks, a 28 px column for the check mark
     /// (12 px) or the radio dot, and when any has an icon, a 28 px column for 16 px icons; accelerator text 12 px in the
-    /// secondary colour 24 px after the text; a 12 px chevron for submenus; 1 px separators.
+    /// secondary colour 24 px after the text; a 12 px chevron for submenus; 1 px separators; headers in 12 px secondary
+    /// text, starting where an item's content starts.
     /// </para>
     /// <para>
     /// Keyboard: the first item has focus when the menu opens (keyboard focus if the keyboard opened it); up and down
-    /// move through the enabled items, wrapping; <c>Home</c> and <c>End</c>; <c>Enter</c> or <c>Space</c> invokes;
-    /// the arrow towards the end opens a submenu with focus on its first item and the arrow towards the start or
-    /// <c>Escape</c> closes it (mirrored in right-to-left layout); <c>Escape</c> closes the menu; typed letters move to
-    /// the next item that starts with what was typed within a second. Under the pointer, a submenu opens after the
+    /// move through the enabled items, wrapping, past separators and headers, which take no focus; <c>Home</c> and
+    /// <c>End</c>; <c>Enter</c> or <c>Space</c> invokes; the arrow towards the end opens a submenu with focus on its first
+    /// item and the arrow towards the start or <c>Escape</c> closes it (mirrored in right-to-left layout); <c>Escape</c>
+    /// closes the menu; typed letters move to the next item that starts with what was typed within a second (a header's
+    /// text is not searched). Under the pointer, a submenu opens after the
     /// system's menu show delay (<see cref="Platform.SystemAppearance.MenuShowDelayMilliseconds"/>, 400 ms where the system
     /// reports none), and an open one closes after the same delay once the pointer rests on another item.
     /// </para>

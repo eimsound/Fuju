@@ -69,7 +69,7 @@ public static partial class Modifiers
     /// <remarks>
     /// <para>
     /// On macOS the menu is an <c>NSMenu</c>, at the pointer, or below the node's start corner for the keyboard. Its
-    /// items have the entries' texts, separators and submenus; an accelerator becomes the item's key equivalent, shown
+    /// items have the entries' texts, separators and submenus, and a header is AppKit's section header; an accelerator becomes the item's key equivalent, shown
     /// at the end; check and radio items show a check mark; and whether an item is enabled, checked or selected is read
     /// when the menu opens. Icons are not shown. A chosen item's action runs on the UI thread in the scope of the code
     /// that attached the menu, as the drawn menu's does.
@@ -77,7 +77,7 @@ public static partial class Modifiers
     /// <para>
     /// On Windows the menu is a Win32 popup menu, placed the same way and laid out from right to left in a
     /// right-to-left node. Its items have the entries' texts with the accelerator's text at the end (text only: the
-    /// menu handles no shortcut), separators and submenus; check items show a check mark and radio items a radio mark;
+    /// menu handles no shortcut), separators and submenus; a header is a disabled item, as Win32 menus have no header; check items show a check mark and radio items a radio mark;
     /// whether an item is enabled, checked or selected is read when the menu and each submenu open. Icons are not
     /// shown. It has the window's light or dark theme where the system lets an application choose it (Windows 10
     /// version 1903 and later). Closing it, keyboard navigation and animation are the system's.

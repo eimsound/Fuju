@@ -11,8 +11,8 @@ namespace Fuju;
 /// </para>
 /// <para>
 /// The menus are described with the same entries as the drawn <see cref="UI.MenuBar(Fuju.MenuBarItem[])"/>. On macOS the
-/// application menu (with Quit) stays first and the application's menus follow it. Titles, separators, submenus and
-/// accelerators are read when the bar is set; an accelerator becomes the item's key equivalent, which the system shows
+/// application menu (with Quit) stays first and the application's menus follow it. Titles, separators, headers (AppKit's section headers),
+/// submenus and accelerators are read when the bar is set; an accelerator becomes the item's key equivalent, which the system shows
 /// and handles (<c>Ctrl</c> is the primary modifier, Command on macOS, as <see cref="KeyModifiers.Primary"/> is;
 /// <c>Control</c> names the Control key). Whether an item is enabled, checked or selected is read again each time a menu opens and each time
 /// the system looks up a key equivalent. Icons are not shown. Setting the bar again replaces the application's menus;

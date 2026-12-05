@@ -81,8 +81,8 @@ Guide: [accessibility](https://github.com/eimsound/Fuju/blob/main/docs/guide/acc
 ## Popups and overlays
 
 `.Flyout(content)`, `.MenuFlyout(entries)` or `.MenuFlyout(() => entries)`, `.ContextMenu(...)`, `.ToolTip(...)`,
-`MenuFlyoutItem`, `ToggleMenuFlyoutItem`, `RadioMenuFlyoutItem`, `MenuFlyoutSubItem`, `MenuFlyoutSeparator`, `UI.ShowPopup(...)`. In-window overlays (a
-dialog, a toast): `WindowHost.Current`, `host.TopLevel`, `host.ShowOverlay(root, modal)`, `host.SetOverlayPassive`,
+`MenuFlyoutItem`, `ToggleMenuFlyoutItem`, `RadioMenuFlyoutItem`, `MenuFlyoutSubItem`, `MenuFlyoutSeparator`,
+`MenuFlyoutHeader`, `UI.ShowPopup(...)`. In-window overlays (a dialog, a toast): `WindowHost.Current`, `host.TopLevel`, `host.ShowOverlay(root, modal)`, `host.SetOverlayPassive`,
 `host.RemoveOverlay`, `host.LastFocused`.
 Guide: [overlays](https://github.com/eimsound/Fuju/blob/main/docs/guide/controls/overlays.md).
 
@@ -92,8 +92,9 @@ Guide: [overlays](https://github.com/eimsound/Fuju/blob/main/docs/guide/controls
 `Menus`, `TextFields`, `LoadingIndicator(size)`; `Design.Plain` is the core's own. `PopupPresenter`: `Surface`,
 `Flyout(content)`, `ToolTip(content)`, `AnimateFlyout`, `AnimateMenu`, `AnimateToolTip`, the backdrops, `TargetGap`,
 `ShadowMargin`. `MenuPresenter`: `Surface(scroll, entries)`, `Item(entry, checkColumn, iconColumn)` (returns the row
-the core makes clickable and the node placed in the menu), `Separator()`, the item styles and spacings, `SubMenuGap`,
-`SubMenuOffset`, `BarItem(open)`. `TextFieldPresenter`: `Field`, `Header`, `Description`, `ValidationText`, the
+the core makes clickable and the node placed in the menu), `Separator()`, `Header(entry)` (how a header's words look;
+the core makes its text the name of its group), the item styles and spacings, `SubMenuGap`, `SubMenuOffset`,
+`BarItem(open)`. `TextFieldPresenter`: `Field`, `Header`, `Description`, `ValidationText`, the
 validation colours, `InnerButton` and its sizes. Each member that a presenter leaves alone keeps the core's plain look.
 `FluentDesign` and `FluentPopupPresenter`, `FluentMenuPresenter`, `FluentTextFieldPresenter` are open for deriving.
 Source: [`Presenters.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Controls/Presenters.cs),

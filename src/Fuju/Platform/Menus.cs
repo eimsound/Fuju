@@ -23,7 +23,7 @@ public interface IPlatformMenuBar
 {
     /// <summary>Replaces the application's menus in the system's menu bar; an empty array leaves only the system's own.</summary>
     /// <param name="items">The menus, in order; the array the application passed.</param>
-    /// <param name="invoke">Called with an entry the user chose (never a separator or a submenu).</param>
+    /// <param name="invoke">Called with an entry the user chose (never a header, a separator or a submenu).</param>
     void SetMenuBar(MenuBarItem[] items, Action<MenuEntry> invoke);
 }
 
@@ -59,7 +59,7 @@ public interface IPlatformContextMenu
     /// <see cref="LayoutDirection.RightToLeft"/>. It decides which corner is the start, and how the menu is laid out
     /// where the system lays out menus in either direction.
     /// </param>
-    /// <param name="invoke">Called with an entry the user chose (never a separator or a submenu).</param>
+    /// <param name="invoke">Called with an entry the user chose (never a header, a separator or a submenu).</param>
     /// <returns>Whether the platform shows the menu; <see langword="false"/> makes the core show its drawn menu.</returns>
     bool ShowContextMenu(MenuEntry[] items, Point position, LayoutDirection direction, Action<MenuEntry> invoke);
 }

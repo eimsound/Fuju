@@ -151,6 +151,7 @@ public sealed partial class Editor : Component
             Button("Edit").MenuFlyout(
                 MenuFlyoutItem("Copy", Copy, accelerator: "Ctrl+C"),
                 MenuFlyoutSeparator(),
+                MenuFlyoutHeader("View"),
                 ToggleMenuFlyoutItem("Word wrap", () => WordWrap, v => WordWrap = v),
                 MenuFlyoutSubItem("Zoom",
                     RadioMenuFlyoutItem("100 %", () => Zoom == 100, () => Zoom = 100),
@@ -167,10 +168,15 @@ public sealed partial class Editor : Component
 - `MenuFlyoutItem(text, onClick, icon, accelerator, isEnabled)` runs an action; `ToggleMenuFlyoutItem` is bound as a `CheckBox`
   is, `RadioMenuFlyoutItem` as a `RadioButton` is; `MenuFlyoutSeparator()` draws a line; `MenuFlyoutSubItem(text, entries)` opens a submenu.
   Invoking an item closes the menu and its submenus.
+- `MenuFlyoutHeader(text)` names the entries after it, up to the next header or separator ("View" above names "Word
+  wrap" and "Zoom"). It is text, not an item: it cannot be clicked, takes no focus, and the keyboard and type-ahead
+  pass over it. For assistive technology the entries it names are a group whose name is the header's text, which is
+  not read a second time; a header with no entry after it names nothing and is not exposed.
 - The accelerator is only text shown at the end of the item. It does not register a shortcut: handle the key yourself.
 - An item's action runs in the scope of the component that built the menu, not in the menu's: what it starts outlives
   the menu it closes.
-- Keyboard: the first item has focus when the menu opens; `Up` and `Down` move through the enabled items, wrapping;
+- Keyboard: the first item has focus when the menu opens (a menu of headers only has nothing to focus, and `Escape`
+  closes it); `Up` and `Down` move through the enabled items, wrapping;
   `Home` and `End`; `Enter` or `Space` invokes; the arrow towards the end opens a submenu and the arrow towards the
   start or `Escape` closes it (mirrored in right-to-left layout); typed letters move to the next item that starts with
   them. Under the pointer a submenu opens after the system's menu show delay (Windows' setting; 400 ms where the system
@@ -211,9 +217,10 @@ public sealed partial class Track : Component
 | The menu | A Win32 popup menu, at the pointer, or below the node's start corner for the keyboard. | An `NSMenu`, at the pointer, or below the node's start corner for the keyboard. | The drawn menu, as `.ContextMenu(...)` shows it. |
 | Accelerators | Their text at the end of the item, as written; the menu handles no shortcut. | Key equivalents, shown at the end. | |
 | Check and radio items | A check mark; a radio mark. | A check mark for both. | |
+| Headers | A disabled item: Win32 menus have no header. | AppKit's section header. | |
 | Right to left | In a right-to-left node, laid out from right to left with its top-right corner at the point. | In a right-to-left node, laid out from right to left. | |
 
-On Windows and macOS the system's menu shows the entries' texts, separators and submenus; icons are not shown; whether
+On Windows and macOS the system's menu shows the entries' texts, separators, headers and submenus; icons are not shown; whether
 an item is enabled, checked or selected is read when the menu (on Windows, each submenu) opens; and the system handles
 everything else as in its own menus: the keyboard inside the menu, closing it when the user clicks elsewhere (on
 Windows that click then goes on to what is under the pointer), and its animation. On Windows the menu has the
