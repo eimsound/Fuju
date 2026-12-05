@@ -79,6 +79,9 @@ public sealed class OverlayAndDataSemanticsTests
 
         Assert.IsTrue(ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.Button, "Edit"), SemanticAction.Expand));
         AccessibleElement menu = ui.FindAccessible(SemanticRole.Menu);
+        Assert.IsFalse(menu.DescendantsAndSelf().Any(e => e.Role != SemanticRole.Group &&
+                (e.Name ?? e.Value) is "Clipboard" or "Find" or "Nothing here" or "Nothing at the end"),
+            "a header's text is not read again, nor that of a header that names nothing");
         AccessibleElement[] groups = [.. menu.DescendantsAndSelf().Where(e => e.Role == SemanticRole.Group)];
         CollectionAssert.AreEqual(new[] { "Clipboard", "Find" }, groups.Select(g => g.Name).ToArray(), "a group per header that names something");
         CollectionAssert.AreEqual(new[] { "Cut", "Copy" }, groups[0].Children.Select(e => e.Name).ToArray(), "the group owns its section, up to the separator");
@@ -88,8 +91,6 @@ public sealed class OverlayAndDataSemanticsTests
         Assert.AreEqual(body, groups[1].Parent!.Id);
         Assert.AreEqual(body, menu.DescendantsAndSelf().First(e => e.Name == "Undo").Parent!.Id, "an item before the first header is the menu's");
         Assert.AreEqual(body, menu.DescendantsAndSelf().First(e => e.Role == SemanticRole.Splitter).Parent!.Id, "the separator ends the group");
-        Assert.IsFalse(menu.DescendantsAndSelf().Any(e => e.Role != SemanticRole.Group && e.Name is "Clipboard" or "Find" or "Nothing here" or "Nothing at the end"),
-            "a header's text is not read again, nor that of a header that names nothing");
     }
 
     [TestMethod]
