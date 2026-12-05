@@ -39,7 +39,7 @@ internal sealed unsafe class XkbKeyboard : IDisposable
     private uint _shift, _control, _alt, _super, _caps, _num, _level3;
     private readonly char[] _composing = new char[16];
     private int _composingLength;
-    private readonly char[] _composed = new char[16];
+    private char[] _composed = new char[16];
     private int _composedLength;
     private readonly char[] _text = new char[8];
 
@@ -206,9 +206,23 @@ internal sealed unsafe class XkbKeyboard : IDisposable
                 return ComposeResult.Composing;
             case XKB_COMPOSE_COMPOSED:
             {
+                // The result's length is returned as snprintf does: a longer one (a user's Compose file may give any
+                // text) is read again whole, never cut inside a character.
                 byte* utf8 = stackalloc byte[64];
                 int length = ComposeStateGetUtf8(_compose, utf8, 64);
-                _composedLength = length > 0 ? Encoding.UTF8.GetChars(new ReadOnlySpan<byte>(utf8, Math.Min(length, 63)), _composed) : 0;
+                ReadOnlySpan<byte> bytes = new(utf8, Math.Clamp(length, 0, 63));
+                if (length >= 64)
+                {
+                    byte[] whole = new byte[length + 1];
+                    fixed (byte* p = whole)
+                        length = ComposeStateGetUtf8(_compose, p, (nuint)whole.Length);
+                    bytes = whole.AsSpan(0, Math.Clamp(length, 0, whole.Length - 1));
+                }
+
+                int chars = Encoding.UTF8.GetCharCount(bytes);
+                if (chars > _composed.Length)
+                    _composed = new char[chars];
+                _composedLength = Encoding.UTF8.GetChars(bytes, _composed);
                 _composingLength = 0;
                 ComposeStateReset(_compose);
                 return ComposeResult.Composed;
