@@ -471,6 +471,7 @@ public sealed class RecordingPaintSink : IPaintSink
             hash.Add(stop);
         hash.Add(brush.GradientStart);
         hash.Add(brush.GradientEnd);
+        hash.Add(brush.RadialTransform);
         hash.Add(brush.MiterLimit);
         return hash.ToHashCode();
     }
