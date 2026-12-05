@@ -594,6 +594,10 @@ public abstract partial class Node : Observable
         if (_extras?.Interaction is { } interaction)
             interaction.IsHovered = interaction.IsPressed = interaction.IsKeyPressed = interaction.IsFocused = interaction.IsFocusVisible = false; // IsDragOver: the drag-and-drop behaviour clears it (DragDropBehavior.Unmounted).
         _flags &= ~(NodeFlags.Mounted | NodeFlags.LayoutBoundary | NodeFlags.FirstLineRead);
+
+        // Its paint record numbers paintings of this window, which another window's numbers may equal: wherever the node is
+        // mounted next, it paints afresh rather than replaying or retaining by a number that only matches.
+        _paint = default;
         if (_extras?.SinkImages is { Count: > 0 } images)
         {
             images.Clear(); // The window shows nothing of the node any longer.
