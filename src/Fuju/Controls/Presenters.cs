@@ -155,7 +155,7 @@ public class MenuPresenter
         UI.Stack(UI.Stack().Height(1).Style(SeparatorStyle)).Padding(0, 4, 0, 4).AlignItems(Align.Stretch); // Ours: a hairline with the items' air.
 
     /// <summary>
-    /// The nodes of an entry that is not a separator: the row the pointer and keyboard act on, which the core makes
+    /// The nodes of an entry that is neither a separator nor a header: the row the pointer and keyboard act on, which the core makes
     /// clickable and enables or disables, and the node placed in the menu, which may be the row or contain it.
     /// </summary>
     /// <param name="entry">The entry: a <see cref="MenuFlyoutItemEntry"/>, <see cref="ToggleMenuFlyoutItemEntry"/>, <see cref="RadioMenuFlyoutItemEntry"/> or <see cref="MenuFlyoutSubItemEntry"/>.</param>

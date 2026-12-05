@@ -39,7 +39,7 @@ public sealed partial class MenuBehaviour
     internal static void InvokeIn(Scope? scope, WindowHost? host, MenuEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (entry.IsSeparator || entry is MenuFlyoutSubItemEntry)
+        if (entry.IsSeparator || entry.IsHeader || entry is MenuFlyoutSubItemEntry)
             return;
         WindowHost? outer = WindowHost.EnterHandling(host);
         Scope.Activation activation = scope is { IsDisposed: false } live ? live.Enter() : Scope.EnterNone();
