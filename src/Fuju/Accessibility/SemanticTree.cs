@@ -340,11 +340,13 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     /// <summary>A popup of <paramref name="node"/> moved.</summary>
     internal void OnPopupPlaced(PopupNode node) => Mark(Element(node), SemanticDirt.ChildGeometry);
 
-    /// <summary><paramref name="node"/> is leaving the tree: its element, if any, goes with it.</summary>
+    /// <summary><paramref name="node"/> is leaving the tree: its element, if any, and its known transform go with it.</summary>
     internal void OnUnmounting(Node node)
     {
         if (node.SemanticRecord is { } record)
             Drop(record);
+        if (_transformed.Count > 0)
+            _transformed.Remove(node);
     }
 
     /// <summary>Announces a message through a live region of the window.</summary>
