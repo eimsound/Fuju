@@ -144,6 +144,9 @@ jobs:
       # The same tests with culture data on, under a German locale, whose decimal separator is a comma: Fuju's own code
       # formats, parses and compares without a culture (docs/guide/text.md, "Numbers, dates and currency"). The build
       # only writes the executable's runtime configuration again; the test output stays English (DOTNET_CLI_UI_LANGUAGE).
+      # .NET takes the culture from LANG through ICU, which needs no glibc locale on the runner (LC_ALL, which bash also
+      # reads, would warn that there is none); FUJU_TESTS_EXPECTED_CULTURE makes the tests fail unless they run in de-DE
+      # (tests/Fuju.Tests/Localization/TestCultureTests.cs).
       - name: Build the core's tests with culture data
         if: matrix.part == 'core tests' && matrix.arch == 'x64'
         env:
@@ -155,7 +158,7 @@ jobs:
         if: matrix.part == 'core tests' && matrix.arch == 'x64'
         env:
           LANG: de_DE.UTF-8
-          LC_ALL: de_DE.UTF-8
+          FUJU_TESTS_EXPECTED_CULTURE: de-DE
         uses: ./.github/actions/core-tests
         with:
           executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
