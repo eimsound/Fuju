@@ -257,6 +257,15 @@ public sealed class TextEditorTests
     }
 
     [TestMethod]
+    public void CapitalizingCasesByCodePointAndKeepsAnAccentInItsWord()
+    {
+        TextEditor editor = Editor("\U00010428\U00010429 e\u0301a");
+        editor.SelectAll();
+        Run(editor, TextCommand.CapitalizeWord);
+        Assert.AreEqual("\U00010400\U00010429 E\u0301a", editor.Text);
+    }
+
+    [TestMethod]
     public void ArrowsCrossADirectionBoundaryByPosition()
     {
         // ab, then Hebrew drawn reversed: the caret moving right from after "b" enters the Hebrew run at its visual left,

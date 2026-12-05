@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text;
 using Fuju.Platform;
 using Fuju.Typography;
 
@@ -198,14 +200,30 @@ internal sealed partial class TextEditor
             Select(anchor, caret); // The case changes in place: the selection stays.
     }
 
+    /// <summary>
+    /// Upper-cases the first code point of each word and lower-cases the rest, by code point (a letter outside the BMP
+    /// is cased; an accent goes on with its letter's word). The invariant culture's mappings keep each code point's
+    /// UTF-16 length, so the text keeps its length.
+    /// </summary>
     private static string Capitalize(string text) => string.Create(text.Length, text, static (span, source) =>
     {
         bool startOfWord = true;
-        for (int i = 0; i < source.Length; i++)
+        for (int i = 0; i < source.Length;)
         {
-            char c = source[i];
-            span[i] = startOfWord ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c);
-            startOfWord = !char.IsLetterOrDigit(c);
+            if (Rune.DecodeFromUtf16(source.AsSpan(i), out Rune rune, out int used) != OperationStatus.Done)
+            {
+                span[i] = source[i];
+                i++;
+                startOfWord = true;
+                continue;
+            }
+
+            Rune cased = startOfWord ? Rune.ToUpperInvariant(rune) : Rune.ToLowerInvariant(rune);
+            if (cased.Utf16SequenceLength != used)
+                cased = rune;
+            cased.EncodeToUtf16(span[i..]);
+            startOfWord = TextBoundaries.WordClassAt(source, i) != TextBoundaries.LetterClass;
+            i += used;
         }
     });
 }
