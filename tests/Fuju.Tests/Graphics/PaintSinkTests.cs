@@ -377,7 +377,7 @@ public sealed class PaintSinkTests
     }
 
     [TestMethod]
-    public void BitmapUpdateDrawsAFrameOnlyWhileTheSinkHoldsANodeThatDrawsIt()
+    public void BitmapUpdateAndDisposeDrawAFrameOnlyWhileTheSinkHoldsANodeThatDrawsIt()
     {
         using var bitmap = new Bitmap(1, 1, [255, 0, 0, 255]);
         var dropped = new CustomBitmapNode(bitmap);
@@ -405,6 +405,12 @@ public sealed class PaintSinkTests
         Assert.IsTrue(ui.Window.Frame(), "and goes on doing so while the node is retained");
         Assert.AreEqual(0, sink.PaintedNodeCount);
         Assert.AreEqual(1, sink.RefreshedImageCount);
+
+        // Disposing it repaints a window only while its sink holds it drawn, as a scene window's atlas does.
+        retained.Bitmap = null;
+        ui.Settle();
+        bitmap.Dispose();
+        Assert.IsFalse(ui.Window.Frame(), "a window whose sink holds nothing that draws a disposed bitmap draws no frame");
     }
 
     [TestMethod]

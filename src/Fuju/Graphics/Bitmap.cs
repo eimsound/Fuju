@@ -170,7 +170,11 @@ public sealed class Bitmap : IDisposable
         }
     }
 
-    /// <summary>Releases the bitmap's pixels and its textures in every window. Drawing it afterwards throws.</summary>
+    /// <summary>
+    /// Releases the bitmap's pixels and its textures in every window. Drawing it afterwards throws. A window whose last
+    /// frame drew it, or whose <see cref="IPaintSink"/> holds a node that drew it (as for <see cref="Update"/>), paints
+    /// everything again.
+    /// </summary>
     public void Dispose()
     {
         if (_pixels is null)
@@ -184,9 +188,10 @@ public sealed class Bitmap : IDisposable
             _atlasCount = 0;
         }
 
+        // As an atlas repaints a scene window that drew it, a window whose sink holds it drawn paints everything again.
         for (int i = 0; i < _sinkHostCount; i++)
         {
-            if (_sinkHosts![i].TryGetTarget(out WindowHost? host) && !host.IsClosed)
+            if (_sinkHosts![i].TryGetTarget(out WindowHost? host) && !host.IsClosed && host.ShowsInSink(this))
                 host.InvalidatePaint();
         }
 
