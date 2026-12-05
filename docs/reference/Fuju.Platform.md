@@ -1049,8 +1049,8 @@ Declares, on a platform's assembly, the platform an application's `[Main]` entry
 **Properties**
 
 - `PlatformEntryKind Kind { get; }`: How the generated entry point starts the platform.
-- `Type PlatformType { get; }`: The platform type started by the generated entry point.
-- `string Platform { get; }`: The `FujuPlatform` value it serves: macos, windows, linux, android, ios or browser.
+- `Type PlatformType { get; }`: The platform type started by the generated entry point; `null` if the registration passed none, which FUJU0018 reports.
+- `string Platform { get; }`: The `FujuPlatform` value it serves: macos, windows, linux, android, ios or browser; `null` if the registration passed none, which FUJU0018 reports.
 
 
 ## PlatformEntryKind
