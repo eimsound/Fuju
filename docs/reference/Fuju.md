@@ -103,12 +103,13 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`MenuBarItem`](#menubaritem) | A top-level item of a `Fuju.MenuBarNode`: its title, the menu entries it opens, and whether it is enabled. Made by `UI.MenuBarItem` or directly. |
 | [`MenuBarNode`](#menubarnode) | A horizontal bar of top-level menu items: WinUI's `MenuBar`. Made by `UI.MenuBar`. |
 | [`MenuBehaviour`](#menubehaviour) | A menu attached with `.MenuFlyout(...)` or `.ContextMenu(...)`, for accessibility and tests: its entries, whether it is open, and how to open and close it. |
-| [`MenuEntry`](#menuentry) | One entry of a menu: an item, a check or radio item, a separator or a submenu. Made by `UI.MenuFlyoutItem` and its siblings. |
+| [`MenuEntry`](#menuentry) | One entry of a menu: an item, a check or radio item, a separator, a header or a submenu. Made by `UI.MenuFlyoutItem` and its siblings. |
+| [`MenuFlyoutHeaderEntry`](#menuflyoutheaderentry) | A header inside a menu: it names the entries after it, up to the next header or separator, and does nothing itself, so it is not clickable, takes no focus and traversal skips it. |
 | [`MenuFlyoutItemEntry`](#menuflyoutitementry) | A menu item that runs an action. |
 | [`MenuFlyoutItemNodes`](#menuflyoutitemnodes) | The nodes of a menu item: see `MenuPresenter.Item`. |
 | [`MenuFlyoutSeparatorEntry`](#menuflyoutseparatorentry) | A line between groups of entries. |
 | [`MenuFlyoutSubItemEntry`](#menuflyoutsubitementry) | An entry that opens a submenu (WinUI's `MenuFlyoutSubItem`). |
-| [`MenuPresenter`](#menupresenter) | How the core's drawn menus look: a menu's surface, its items and separators, where a submenu opens beside its item, and a menu bar's items. The core keeps what they do: the keyboard, type-ahead, submenu timing, invoking entries in the code that attached them, the system's own menus where it has them, and what assistive technology is told. |
+| [`MenuPresenter`](#menupresenter) | How the core's drawn menus look: a menu's surface, its items, separators and headers, where a submenu opens beside its item, and a menu bar's items. The core keeps what they do: the keyboard, type-ahead, submenu timing, invoking entries in the code that attached them, the system's own menus where it has them, and what assistive technology is told. |
 | [`ModifierAttribute`](#modifierattribute) | Marks the fixed-value form of a modifier. The source generator adds the two other forms beside it: one that takes a tracked function (`System.Func`) and one that takes a `Fuju.Signal`. |
 | [`Modifiers`](#modifiers) | Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are. |
 | [`NamedKey`](#namedkey) | A key that does not produce a character, as the layout and the system interpret it. Modelled on the named `key` values of the W3C UI Events specification; each member's name is the value that specification uses. Keys that produce characters are `Fuju.Key`s holding the character. |
@@ -2403,7 +2404,7 @@ None that is public or protected.
 
 `abstract class MenuEntry : ISemanticBehaviour`
 
-One entry of a menu: an item, a check or radio item, a separator or a submenu. Made by `UI.MenuFlyoutItem` and its siblings.
+One entry of a menu: an item, a check or radio item, a separator, a header or a submenu. Made by `UI.MenuFlyoutItem` and its siblings.
 
 **Constructors**
 
@@ -2415,6 +2416,17 @@ None that is public or protected.
 - `VectorPath? Icon { get; }`: The 16 px icon before the text, if any.
 - `string Text { get; }`: The text; empty for a separator.
 - `string? Accelerator { get; }`: The keyboard accelerator's text shown at the end (`"Ctrl+C"`), if any. Showing it registers no shortcut.
+
+
+## MenuFlyoutHeaderEntry
+
+`sealed class MenuFlyoutHeaderEntry : MenuEntry`
+
+A header inside a menu: it names the entries after it, up to the next header or separator, and does nothing itself, so it is not clickable, takes no focus and traversal skips it.
+
+**Constructors**
+
+None that is public or protected.
 
 
 ## MenuFlyoutItemEntry
@@ -2474,7 +2486,7 @@ None that is public or protected.
 
 `class MenuPresenter`
 
-How the core's drawn menus look: a menu's surface, its items and separators, where a submenu opens beside its item, and a menu bar's items. The core keeps what they do: the keyboard, type-ahead, submenu timing, invoking entries in the code that attached them, the system's own menus where it has them, and what assistive technology is told.
+How the core's drawn menus look: a menu's surface, its items, separators and headers, where a submenu opens beside its item, and a menu bar's items. The core keeps what they do: the keyboard, type-ahead, submenu timing, invoking entries in the code that attached them, the system's own menus where it has them, and what assistive technology is told.
 
 **Constructors**
 
@@ -2501,10 +2513,11 @@ How the core's drawn menus look: a menu's surface, its items and separators, whe
 
 **Methods**
 
-- `virtual MenuFlyoutItemNodes Item(MenuEntry entry, bool checkColumn, bool iconColumn)`: The nodes of an entry that is not a separator: the row the pointer and keyboard act on, which the core makes clickable and enables or disables, and the node placed in the menu, which may be the row or contain it.
+- `virtual MenuFlyoutItemNodes Item(MenuEntry entry, bool checkColumn, bool iconColumn)`: The nodes of an entry that is neither a separator nor a header: the row the pointer and keyboard act on, which the core makes clickable and enables or disables, and the node placed in the menu, which may be the row or contain it.
 - `virtual Node EditBarItem(MenuEntry entry)`: A command of a text's edit bar: its text as a button, the node the core makes clickable.
 - `virtual Node EditBarSeparator()`: The divider between two commands of a text's edit bar.
 - `virtual Node EditBarSurface(RowLayout commands)`: The surface of a text's edit bar: the menu a finger opens on text (a text box's or a selection area's), its commands short buttons in a row, as phones show it. `commands` is the row; the default pads it and puts it in `PopupPresenter.Surface`.
+- `virtual Node Header(MenuEntry entry)`: A menu's header: the text that names the entries after it. It is not a row (the core attaches no click, focus or traversal to it, and leaves it out of the semantic tree, where it names the group of its entries), so a presenter only decides how the words look. The default is the accelerator's size in the secondary colour, starting where an item's content starts.
 - `virtual Node Separator()`: A separator between groups of entries.
 - `virtual Node Surface(ScrollViewNode scroll, ColumnLayout entries)`: A menu's surface around its entries. `entries` is the column of entries, inside `scroll`, which takes no focus; the default pads the column and puts the scroll view in `PopupPresenter.Surface`.
 - `virtual Style BarItem(bool open)`: The style of a menu bar's item: closed, or while its menu is open.
@@ -5008,6 +5021,7 @@ Factory functions for asynchronous work: `Await`.
 - `static MenuBarItem MenuBarItem(string title, Func<bool>? isEnabled, params MenuEntry[] items)`: A top-level item of `UI.MenuBar` whose availability is tracked.
 - `static MenuBarItem MenuBarItem(string title, params MenuEntry[] items)`: A top-level item of `UI.MenuBar`.
 - `static MenuBarNode MenuBar(params MenuBarItem[] items)`: A horizontal bar of top-level menu items: WinUI's `MenuBar`.
+- `static MenuFlyoutHeaderEntry MenuFlyoutHeader(string text)`: A header that names the entries after it, up to the next header or separator. It is not clickable, takes no focus and traversal skips it.
 - `static MenuFlyoutItemEntry MenuFlyoutItem(string text, Action onClick, VectorPath? icon = null, string? accelerator = null, Func<bool>? isEnabled = null)`: A menu item that runs an action when it is clicked or invoked from the keyboard; the menu then closes.
 - `static MenuFlyoutSeparatorEntry MenuFlyoutSeparator()`: A line between groups of menu entries.
 - `static MenuFlyoutSubItemEntry MenuFlyoutSubItem(string text, VectorPath? icon, Func<bool>? isEnabled, params MenuEntry[] items)`: An entry with an icon that opens a submenu, enabled while `isEnabled` says so.

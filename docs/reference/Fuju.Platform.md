@@ -708,7 +708,7 @@ What a tray icon reports to the core. Called on the UI thread.
 
 - `void OnActivated()`: The user activated the icon (by the system's convention: a click, or the keyboard).
 - `void OnIconSizeChanged()`: `IPlatformTrayIcons.TrayIconPixelSize` or `IPlatformTrayIcons.TrayIconScale` changed (the display's scale changed): the core decodes the image again.
-- `void OnMenuEntryChosen(MenuEntry entry)`: The user chose an entry of the icon's menu (never a separator or a submenu).
+- `void OnMenuEntryChosen(MenuEntry entry)`: The user chose an entry of the icon's menu (never a header, a separator or a submenu).
 - `void OnShownChanged()`: `IPlatformTrayIcon.IsShown` changed by the system's doing: the desktop started or stopped showing the icon. Not reported for the platform's own calls that remove the icon (an image of `null`, `IDisposable.Dispose`).
 
 

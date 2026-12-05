@@ -1261,6 +1261,7 @@ Fluent's menus: WinUI's `MenuFlyoutPresenter`, `MenuFlyoutItem` and `MenuBarItem
 
 **Methods**
 
+- `override Node Header(MenuEntry entry)`: (Inherited documentation.)
 - `override Node Separator()`: (Inherited documentation.)
 - `override Node Surface(ScrollViewNode scroll, ColumnLayout entries)`: (Inherited documentation.)
 - `override Style BarItem(bool open)`: (Inherited documentation.)
