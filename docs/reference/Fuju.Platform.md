@@ -1518,7 +1518,7 @@ What an application asks for when it opens a window.
 - `bool AlwaysOnTop { get; init; }`: Whether the window stays above windows that are not.
 - `bool Hidden { get; init; }`: Opens the window hidden: it is created, its content is built and it is open, but the system does not show it until the core asks (`IPlatformWindow.SetVisible` or `IPlatformWindow.Activate`). The state and remembered placement it opens with apply when it is first shown. `false` (the default) shows it at once.
 - `bool ShowInactive { get; init; }`: Opens the window without making it the active window: it appears, but the keyboard focus stays where it is. The default, `false`, is what an application's windows want: a window the user has just opened is the one they type into.
-- `string Title { get; init; }`: The window title.
+- `string Title { get; init; }`: The window title; empty in the default value.
 - `string? PlacementKey { get; init; }`: A name under which the platform remembers the window's position, size and state across runs, or `null` to remember nothing. A remembered placement wins over `WindowOptions.Size`, `WindowOptions.Position` and `WindowOptions.State`, except that a window remembered minimised opens normally. Each platform says where it keeps it.
 
 **Methods**

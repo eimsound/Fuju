@@ -68,8 +68,8 @@ What a font file says about one of its faces: its family names, weight and slant
 - `bool Italic { get; init; }`: Whether the face is italic or oblique (`OS/2.fsSelection`, else `head.macStyle`).
 - `int Index { get; init; }`: The face's index in its file: 0, or its position in a collection.
 - `int Weight { get; init; }`: The weight class (`OS/2.usWeightClass`), 1 to 1000; 400 is regular.
-- `string Family { get; init; }`: The typographic family name (`name` ID 16, else ID 1).
-- `string LegacyFamily { get; init; }`: The family name of the weight, width and slope model (`name` ID 21, else ID 1); often `FontFaceInfo.Family`.
+- `string Family { get; init; }`: The typographic family name (`name` ID 16, else ID 1); empty in the default value.
+- `string LegacyFamily { get; init; }`: The family name of the weight, width and slope model (`name` ID 21, else ID 1); often `FontFaceInfo.Family`; empty in the default value.
 
 **Methods**
 
@@ -145,7 +145,7 @@ A rasterised glyph: an 8-bit coverage mask and where it sits relative to the gly
 **Properties**
 
 - `bool IsColor { get; }`: Whether the glyph is a colour glyph (an emoji, say): it has no coverage mask, and is drawn from `ITextSystem.RasterizeColorGlyph` in its own colours.
-- `byte[] Coverage { get; }`: Tightly packed rows of coverage, top to bottom; `Width * Height` bytes.
+- `byte[] Coverage { get; }`: Tightly packed rows of coverage, top to bottom; `Width * Height` bytes, none in the default value.
 - `int Height { get; }`: The height of the mask, in device pixels.
 - `int Left { get; }`: The offset from the glyph origin to the left edge of the mask, in device pixels.
 - `int Top { get; }`: The offset from the baseline to the top edge of the mask, in device pixels; negative is above.

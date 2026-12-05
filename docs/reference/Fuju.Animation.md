@@ -196,9 +196,9 @@ A damped spring: an animation without a fixed duration that keeps its velocity w
 
 **Properties**
 
-- `float DampingRatio { get; init; }`: The damping ratio.
-- `float Stiffness { get; init; }`: The spring constant per unit mass.
-- `float Threshold { get; init; }`: How close to the target counts as there.
+- `float DampingRatio { get; init; }`: The damping ratio. Must be positive.
+- `float Stiffness { get; init; }`: The spring constant per unit mass. Must be positive.
+- `float Threshold { get; init; }`: How close to the target counts as there. Must be positive.
 - `static Spring Bouncy { get; }`: A spring that overshoots a little before settling.
 - `static Spring Default { get; }`: A critically damped spring (stiffness 380, damping ratio 1): no overshoot, about 99 % of the way to its target after a third of a second.
 
