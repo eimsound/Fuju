@@ -8,11 +8,22 @@ namespace Fuju.Platform;
 /// text fields that take over editing inside <see cref="TextEditorNode"/>.
 /// </summary>
 /// <remarks>
-/// <b>Keyboard routing.</b> Key events on a native text field must still be delivered through
-/// <see cref="IWindowEvents.OnKey"/> before the platform control acts on them. When the core returns
-/// <see langword="true"/> (handled, such as <c>Enter</c> submission, <c>Tab</c> focus navigation, <c>Escape</c>,
-/// or an application shortcut), the platform prevents the native control's default behaviour; otherwise the native
-/// control performs its own editing (arrows, backspace, selection, copy/paste, undo/redo, IME composition).
+/// <para>
+/// <b>Keyboard routing.</b> Key events on a native text field are delivered through <see cref="IWindowEvents.OnKey"/>
+/// before the platform control acts on them. When the core returns <see langword="true"/> (handled), the platform
+/// prevents the native control's default behaviour; otherwise the native control acts on the key.
+/// </para>
+/// <para>
+/// The key goes first to the field's own key handlers and shortcuts, as for a drawn field. If they leave it, the core
+/// returns <see langword="false"/> at once, without offering it to the nodes around the field, for every key that
+/// types text and every key the field edits with: the arrows, <c>Home</c>, <c>End</c>, <c>Page Up</c> and
+/// <c>Page Down</c> (alone or extending the selection), deletion, select all, cut, copy, paste, undo and redo, and
+/// <c>Enter</c> in a multi-line field; and for every key while the input method composes. A container around the field
+/// (a scroller's arrow and paging keys) and an application shortcut on the same key therefore do not get them, as with
+/// a drawn field. The other keys go on up the tree as for a drawn field: <c>Tab</c> moves the focus, and
+/// <c>Escape</c>, <c>Enter</c> in a single-line field and application shortcuts reach the nodes and forms around it.
+/// So do undo, redo and <c>Enter</c> in a read-only field, and copy with nothing selected.
+/// </para>
 /// </remarks>
 public interface IPlatformNativeTextFields
 {

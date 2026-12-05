@@ -498,9 +498,13 @@ internal sealed class WindowInput
                 break; // A handler removed it.
 
             // A key that types text into the focused text-taking node ends here, unhandled, so that the platform turns
-            // it into text: no container's paging (Space in a scroller) or arrow keys get it first.
-            if (node == target && textFocused && IsTextKey(keyEvent))
+            // it into text: no container's paging (Space in a scroller) or arrow keys get it first. A field backed by a
+            // native control leaves it the keys it edits with (arrows, Home, End, deletion) in the same way.
+            if (node == target && textFocused &&
+                (IsTextKey(keyEvent) || (node is TextEditorNode { IsNativeTextField: true } editor && editor.LeavesKeyToNativeField(keyEvent))))
+            {
                 return false;
+            }
         }
 
         if (ContextRouting.Installed is { } context && context.OnKey(_host, keyEvent, _focused))

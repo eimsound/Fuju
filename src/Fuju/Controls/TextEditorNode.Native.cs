@@ -24,6 +24,29 @@ public sealed partial class TextEditorNode
     /// <summary>Whether this editor is backed by a platform native text field instead of Fuju's drawn viewport.</summary>
     internal bool IsNativeTextField => _nativeField is not null;
 
+    /// <summary>
+    /// Whether a key press that reached this native-backed field unhandled is one its native control acts on, which the
+    /// core then leaves to it instead of passing it on up the tree (a scroller's arrow keys): the keys of the field's
+    /// editing key bindings, except those a drawn field would pass on too (<c>Enter</c> in a single-line field, undo
+    /// and <c>Enter</c> in a read-only one, copy with nothing selected), and every key while the input method composes.
+    /// </summary>
+    internal bool LeavesKeyToNativeField(in KeyEvent keyEvent)
+    {
+        if (_nativeField is null || Host is not { } host)
+            return false;
+        if (_editor.IsComposing)
+            return true;
+        if (!EditingKeyBindings.For(host.Input.PrimaryModifier).TryMatch(keyEvent, out EditBinding binding))
+            return false;
+        return binding.Command switch
+        {
+            TextCommand.InsertLineBreak when !_editor.IsMultiline => false,
+            TextCommand.Undo or TextCommand.Redo or TextCommand.InsertLineBreak when _editor.IsReadOnly => false,
+            TextCommand.Copy when !_editor.HasSelection && !_editor.IsPassword => false,
+            _ => true,
+        };
+    }
+
     private void EnsureNativeTextField()
     {
         if (_nativeField is not null || _nativeFieldChecked || !IsMounted || Host is not { UsesPaintSink: true, PlatformWindow: { } window })

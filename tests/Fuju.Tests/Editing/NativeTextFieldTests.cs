@@ -130,6 +130,26 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void ACaretKeyGoesToTheNativeFieldNotToAScrollerAroundIt()
+    {
+        TextEditorNode area = null!;
+        ScrollViewNode page = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            page = ScrollView(Column(area = TextArea(string.Join("\n", Enumerable.Range(0, 40).Select(i => "line " + i))))));
+
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        ui.Settle();
+        float before = page.ScrollOffset.Y;
+
+        Assert.IsFalse(ui.Window.KeyDown(Key.ArrowDown), "the native control moves its caret");
+        Assert.IsFalse(ui.Window.KeyDown(Key.PageDown));
+        ui.Settle();
+        Assert.AreEqual(before, page.ScrollOffset.Y, "the page does not scroll");
+        Assert.IsTrue(ui.Window.KeyDown(Key.Tab), "Tab still moves the focus");
+    }
+
+    [TestMethod]
     public void PasswordFieldEditsThroughClientAndRevealTogglesPurpose()
     {
         var secret = new Signal<string>("");
