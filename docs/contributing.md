@@ -257,6 +257,19 @@ in `native/` first; `build.sh` does it.
 - The generator fails on a licence outside its allow-list. Widen the list only with the maintainers' agreement.
 - `-- --check` compares without writing.
 
+## Releasing
+
+A version is released from a commit on `main` by pushing its tag, `v<prefix>` for a release or
+`v<prefix>-<suffix>` for a preview (`v0.1.0-preview.11`), where the prefix is `FujuVersionPrefix` in
+`Directory.Build.props`. `.github/workflows/release.yml` packs every package, checks the set and publishes it to
+nuget.org (its header says how the version is worked out and how a run started by hand differs). Before tagging:
+
+- **Move the analyzers' new rules to the shipped file.** The rules in `src/Fuju.Generators/AnalyzerReleases.Unshipped.md`
+  go under a new `## Release <version>` header in `AnalyzerReleases.Shipped.md`, and the unshipped file keeps its
+  header and an empty table. The header takes a `System.Version`: a preview's number is its fourth part (`0.1.0.11` for
+  `0.1.0-preview.11`), a release has three. A rule whose category or severity changed goes under `### Changed Rules`,
+  a removed one under `### Removed Rules` (the format is in the link at the top of each file).
+
 ## Commit style
 
 Commits are small and logical, with English messages. Look at `git log` for the form:
