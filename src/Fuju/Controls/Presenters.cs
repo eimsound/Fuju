@@ -134,15 +134,19 @@ public class MenuPresenter
 
     /// <summary>
     /// A menu's header: the text that names the entries after it. It is not a row (the core attaches no click, focus or
-    /// traversal to it), so a presenter only decides how the words look.
+    /// traversal to it, and leaves it out of the semantic tree, where it names the group of its entries), so a presenter
+    /// only decides how the words look. The default is the accelerator's size in the secondary colour, starting where an
+    /// item's content starts.
     /// </summary>
     /// <param name="entry">The header entry.</param>
     /// <returns>The node placed in the menu.</returns>
     public virtual Node Header(MenuEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        TextNode text = UI.Text(entry.Text).Style(SecondaryStyle);
-        return UI.Stack(text).Padding(new Insets(ItemPadding.Start, 8, ItemPadding.End, 4)).AlignItems(Align.Stretch);
+        TextNode text = UI.Text(entry.Text).FontSize(AcceleratorSize).Style(SecondaryStyle);
+        // Ours: secondary text a step below the items', starting where an item's content starts, with air above it.
+        Insets inset = new(ItemMargin.Start + ItemPadding.Start, 8, ItemMargin.End + ItemPadding.End, 4);
+        return UI.Stack(text).Padding(inset).AlignItems(Align.Stretch);
     }
 
     /// <summary>A separator between groups of entries.</summary>
