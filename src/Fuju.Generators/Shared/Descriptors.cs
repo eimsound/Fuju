@@ -83,6 +83,16 @@ internal static class Descriptors
         "The platform cannot be created",
         "'{0}' has no public constructor that takes no arguments, so the generated entry point cannot create it", compilationEnd: true);
 
+    public static readonly DiagnosticDescriptor MainPlatformDuplicate = Error(
+        "FUJU0017", Usage,
+        "More than one platform registered for the target",
+        "More than one referenced assembly registers a platform for {0}: '{1}' and '{2}'; reference one", compilationEnd: true);
+
+    public static readonly DiagnosticDescriptor MainPlatformInvalid = Error(
+        "FUJU0018", Usage,
+        "The registered platform lacks the required entry member",
+        "'{0}' is registered as the platform for {1} but has no {2}", compilationEnd: true);
+
     // ---- [Modifier] ----
 
     public static readonly DiagnosticDescriptor ModifierShape = Error(

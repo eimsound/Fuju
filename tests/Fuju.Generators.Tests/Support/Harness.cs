@@ -24,16 +24,25 @@ internal static class Harness
 
     public static ImmutableArray<MetadataReference> References => s_references.Value;
 
-    public static CSharpCompilation Compile(IEnumerable<string> sources, OutputKind kind = OutputKind.DynamicallyLinkedLibrary, string name = "Test")
+    public static CSharpCompilation Compile(IEnumerable<string> sources, OutputKind kind = OutputKind.DynamicallyLinkedLibrary, string name = "Test", IEnumerable<MetadataReference>? extraReferences = null)
     {
         var trees = sources.Select((s, i) => CSharpSyntaxTree.ParseText(s, ParseOptions, path: "/src/File" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".cs"));
+        IEnumerable<MetadataReference> references = extraReferences is null ? References : References.AddRange(extraReferences);
         return CSharpCompilation.Create(
             name,
             trees,
-            References,
+            references,
             new CSharpCompilationOptions(kind, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true)
                 // Test sources are not documented; generated documentation is still checked (bad crefs warn).
                 .WithSpecificDiagnosticOptions([new KeyValuePair<string, ReportDiagnostic>("CS1591", ReportDiagnostic.Suppress)]));
+    }
+
+    public static MetadataReference CompileReference(string name, params string[] sources)
+    {
+        CSharpCompilation compilation = Compile(sources, OutputKind.DynamicallyLinkedLibrary, name);
+        Diagnostic[] errors = compilation.GetDiagnostics().Where(static d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.AreEqual(0, errors.Length, string.Join("\n", errors));
+        return compilation.ToMetadataReference();
     }
 
     public static CSharpCompilation Compile(params string[] sources) => Compile((IEnumerable<string>)sources);
@@ -68,9 +77,10 @@ internal static class Harness
         IEnumerable<string> sources,
         IReadOnlyDictionary<string, string>? properties = null,
         ImmutableArray<AdditionalText> additionalFiles = default,
-        OutputKind kind = OutputKind.DynamicallyLinkedLibrary)
+        OutputKind kind = OutputKind.DynamicallyLinkedLibrary,
+        IEnumerable<MetadataReference>? extraReferences = null)
     {
-        (Compilation output, _) = Generate(Compile(sources, kind), properties);
+        (Compilation output, _) = Generate(Compile(sources, kind, extraReferences: extraReferences), properties);
         ImmutableArray<DiagnosticAnalyzer> analyzers =
         [
             new StateAttributeAnalyzer(), new MainAttributeAnalyzer(), new ModifierAttributeAnalyzer(), new NodePropertyNameAnalyzer(),

@@ -33,17 +33,6 @@ internal sealed record BuildSettings(
 }
 
 /// <summary>What the build is for and whether its platform is available; the same for the generator and the analyzer.</summary>
-/// <param name="Target">The selected platform, or <see langword="null"/> when none matches <see cref="Source"/>.</param>
-/// <param name="Source">What selected it, for messages: a runtime identifier, a target platform or a <c>FujuPlatform</c> value.</param>
-/// <param name="Status">Whether the platform type is there and can be created.</param>
-/// <param name="PlatformIsDisposable">Whether the platform type implements <see cref="IDisposable"/>.</param>
-/// <param name="Generate">Whether generation is on and the project's output can carry this kind of entry point.</param>
-/// <param name="OutputMismatch">Whether the target needs an executable and the project builds something else.</param>
-/// <param name="OutputType">The project's <c>OutputType</c>, for messages.</param>
-/// <param name="DocumentMediaTypes">
-/// The media types of the application's <c>FujuDocumentType</c> items, separated by commas (empty when it declares none),
-/// which the Android activity's intent filters name.
-/// </param>
 internal sealed record EntryPointPlan(
     PlatformTarget? Target,
     string Source,
@@ -52,41 +41,216 @@ internal sealed record EntryPointPlan(
     bool Generate,
     bool OutputMismatch,
     string OutputType,
-    string DocumentMediaTypes = "")
+    string DocumentMediaTypes = "",
+    string? QualifiedPlatformType = null,
+    string? DisplayPlatformType = null,
+    EntryKind? OverrideKind = null,
+    bool HasRegistration = false,
+    string? DuplicateFirst = null,
+    string? DuplicateSecond = null,
+    string? MissingMember = null)
 {
+    public EntryKind ResolvedKind => OverrideKind ?? Target?.Kind ?? EntryKind.Main;
+
+    public string ResolvedQualifiedPlatformType => QualifiedPlatformType ?? (Target is null ? "" : "global::" + Target.PlatformType);
+
+    public string ResolvedDisplayPlatformType => DisplayPlatformType ?? (Target is null ? "" : Target.PlatformType);
+
     public static EntryPointPlan Resolve(Compilation compilation, BuildSettings settings)
     {
         (PlatformTarget? target, string source) = Select(settings);
         if (target is null)
             return new EntryPointPlan(null, source, PlatformStatus.Missing, false, false, false, settings.OutputType, settings.DocumentMediaTypes);
 
+        List<RegisteredPlatform> registrations = FindRegistrations(compilation, target.Id);
+        bool hasRegistration = registrations.Count > 0;
+        EntryKind kind = target.Kind;
+        if (registrations.Count == 1)
+        {
+            kind = registrations[0].KindValue switch
+            {
+                0 => EntryKind.Main,
+                1 => EntryKind.Browser,
+                _ => target.Kind,
+            };
+        }
+
         bool executable = compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication
             && settings.IsExecutable;
-        bool outputMismatch = target.Kind != EntryKind.AndroidActivity && !executable;
+        bool outputMismatch = kind != EntryKind.AndroidActivity && !executable;
+
+        if (registrations.Count > 1)
+        {
+            return new EntryPointPlan(
+                target, source, PlatformStatus.DuplicateRegistration, false, false, outputMismatch,
+                settings.OutputType, settings.DocumentMediaTypes,
+                HasRegistration: true,
+                DuplicateFirst: registrations[0].DisplayName,
+                DuplicateSecond: registrations[1].DisplayName);
+        }
+
+        if (registrations.Count == 1)
+        {
+            RegisteredPlatform reg = registrations[0];
+            PlatformStatus status;
+            bool disposable = false;
+            string? missingMember = null;
+
+            if (reg.KindValue is not (0 or 1))
+            {
+                status = PlatformStatus.InvalidRegistration;
+                missingMember = "supported entry kind";
+            }
+            else if (reg.Type is not INamedTypeSymbol named || named.IsGenericType || !IsPubliclyAccessible(named))
+            {
+                status = PlatformStatus.InvalidRegistration;
+                missingMember = reg.KindValue == 0 ? "public parameterless constructor" : "public static Task<int> RunAsync(Fuju.App) method";
+            }
+            else if (reg.KindValue == 0)
+            {
+                if (named.IsAbstract || !HasParameterlessConstructor(named))
+                {
+                    status = PlatformStatus.InvalidRegistration;
+                    missingMember = "public parameterless constructor";
+                }
+                else
+                {
+                    status = PlatformStatus.Ready;
+                    disposable = ImplementsDisposable(named);
+                }
+            }
+            else
+            {
+                if (!HasAsyncRunMethod(named))
+                {
+                    status = PlatformStatus.InvalidRegistration;
+                    missingMember = "public static Task<int> RunAsync(Fuju.App) method";
+                }
+                else
+                {
+                    status = PlatformStatus.Ready;
+                }
+            }
+
+            return new EntryPointPlan(
+                target, source, status, disposable,
+                settings.Generate && !outputMismatch, outputMismatch,
+                settings.OutputType, settings.DocumentMediaTypes,
+                QualifiedPlatformType: reg.QualifiedName,
+                DisplayPlatformType: reg.DisplayName,
+                OverrideKind: kind,
+                HasRegistration: true,
+                MissingMember: missingMember);
+        }
 
         INamedTypeSymbol? platform = compilation.GetTypeByMetadataName(target.PlatformType);
-        PlatformStatus status;
-        bool disposable = false;
+        PlatformStatus builtInStatus;
+        bool builtInDisposable = false;
         if (platform is null)
         {
-            status = PlatformStatus.Missing;
+            builtInStatus = PlatformStatus.Missing;
         }
         else if (target.Kind == EntryKind.Main && !HasParameterlessConstructor(platform))
         {
-            status = PlatformStatus.NoConstructor;
+            builtInStatus = PlatformStatus.NoConstructor;
         }
         else
         {
-            status = PlatformStatus.Ready;
-            foreach (INamedTypeSymbol type in platform.AllInterfaces)
+            builtInStatus = PlatformStatus.Ready;
+            builtInDisposable = ImplementsDisposable(platform);
+        }
+
+        return new EntryPointPlan(
+            target, source, builtInStatus, builtInDisposable,
+            settings.Generate && !outputMismatch, outputMismatch,
+            settings.OutputType, settings.DocumentMediaTypes);
+    }
+
+    private static List<RegisteredPlatform> FindRegistrations(Compilation compilation, string targetId)
+    {
+        var results = new List<RegisteredPlatform>();
+        INamedTypeSymbol? attrSymbol = compilation.GetTypeByMetadataName(KnownNames.PlatformEntryAttribute);
+        if (attrSymbol is null)
+            return results;
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (IAssemblySymbol assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            foreach (AttributeData attr in assembly.GetAttributes())
             {
-                if (type.SpecialType == SpecialType.System_IDisposable)
-                    disposable = true;
+                if (!SymbolEqualityComparer.Default.Equals(attr.AttributeClass, attrSymbol))
+                    continue;
+                if (attr.ConstructorArguments.Length != 3)
+                    continue;
+                if (attr.ConstructorArguments[0].Value is not string platformName
+                    || !string.Equals(platformName, targetId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (attr.ConstructorArguments[1].Value is not ITypeSymbol typeSymbol)
+                    continue;
+
+                byte kindValue = attr.ConstructorArguments[2].Value switch
+                {
+                    byte b => b,
+                    sbyte sb => (byte)sb,
+                    int i => (byte)i,
+                    _ => byte.MaxValue,
+                };
+
+                string displayName = typeSymbol.ToDisplayString();
+                string qualifiedName = typeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                string key = qualifiedName + "|" + kindValue.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (seen.Add(key))
+                    results.Add(new RegisteredPlatform(typeSymbol, displayName, qualifiedName, kindValue));
             }
         }
 
-        return new EntryPointPlan(target, source, status, disposable, settings.Generate && !outputMismatch, outputMismatch, settings.OutputType,
-            settings.DocumentMediaTypes);
+        results.Sort(static (a, b) => string.CompareOrdinal(a.DisplayName, b.DisplayName));
+        return results;
+    }
+
+    private static bool ImplementsDisposable(INamedTypeSymbol platform)
+    {
+        foreach (INamedTypeSymbol type in platform.AllInterfaces)
+        {
+            if (type.SpecialType == SpecialType.System_IDisposable)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsPubliclyAccessible(INamedTypeSymbol type)
+    {
+        for (INamedTypeSymbol? t = type; t is not null; t = t.ContainingType)
+        {
+            if (t.DeclaredAccessibility != Accessibility.Public)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool HasAsyncRunMethod(INamedTypeSymbol type)
+    {
+        foreach (ISymbol member in type.GetMembers("RunAsync"))
+        {
+            if (member is not IMethodSymbol method || !method.IsStatic || method.DeclaredAccessibility != Accessibility.Public || method.IsGenericMethod)
+                continue;
+            if (method.Parameters.Length != 1 || !SourceModel.IsNamed(method.Parameters[0].Type, KnownNames.App))
+                continue;
+            if (method.ReturnType is INamedTypeSymbol ret
+                && SourceModel.IsNamed(ret, "System.Threading.Tasks.Task`1")
+                && ret.TypeArguments.Length == 1
+                && ret.TypeArguments[0].SpecialType == SpecialType.System_Int32)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -126,6 +290,14 @@ internal sealed record EntryPointPlan(
 
         return false;
     }
+
+    private readonly struct RegisteredPlatform(ITypeSymbol type, string displayName, string qualifiedName, byte kindValue)
+    {
+        public ITypeSymbol Type { get; } = type;
+        public string DisplayName { get; } = displayName;
+        public string QualifiedName { get; } = qualifiedName;
+        public byte KindValue { get; } = kindValue;
+    }
 }
 
 /// <summary>Whether the selected platform can be used.</summary>
@@ -139,4 +311,10 @@ internal enum PlatformStatus
 
     /// <summary>The platform type has no public constructor callable without arguments.</summary>
     NoConstructor,
+
+    /// <summary>More than one referenced assembly registered a platform for the target.</summary>
+    DuplicateRegistration,
+
+    /// <summary>The registered platform type does not match its declared entry kind.</summary>
+    InvalidRegistration,
 }

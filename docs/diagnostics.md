@@ -17,6 +17,8 @@ Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diag
 | [FUJU0014](#fuju0014) | Warning | The target platform is not complete |
 | [FUJU0015](#fuju0015) | Warning | `[Main]` in a project that is not an application |
 | [FUJU0016](#fuju0016) | Error | The platform cannot be created |
+| [FUJU0017](#fuju0017) | Error | More than one platform registered for the target |
+| [FUJU0018](#fuju0018) | Error | The registered platform lacks the required entry member |
 | [FUJU0020](#fuju0020) | Error | `[Modifier]` method has an unsupported shape |
 | [FUJU0021](#fuju0021) | Error | Class containing a `[Modifier]` method must be partial |
 | [FUJU0022](#fuju0022) | Warning | Modifier form already written by hand |
@@ -97,7 +99,7 @@ sealed class CounterApp : App
 }
 ```
 
-FUJU0010 is reported on each `[Main]` class as it is analysed. FUJU0011 to FUJU0016 are reported at the end of the compilation (they carry the `CompilationEnd` tag, so an IDE shows them only when it analyses the whole project) and only when some class is marked `[Main]`. FUJU0011 is always checked. `FujuGenerateEntryPoint=false`, which a project with its own entry point sets (a test project that compiles an application's source, say), turns off generation and FUJU0012 to FUJU0016, not FUJU0010 or FUJU0011. Of FUJU0012 to FUJU0016 at most one is reported, checked in this order: FUJU0013, FUJU0015, FUJU0012, FUJU0016, FUJU0014.
+FUJU0010 is reported on each `[Main]` class as it is analysed. FUJU0011 to FUJU0018 are reported at the end of the compilation (they carry the `CompilationEnd` tag, so an IDE shows them only when it analyses the whole project) and only when some class is marked `[Main]`. FUJU0011 is always checked. `FujuGenerateEntryPoint=false`, which a project with its own entry point sets (a test project that compiles an application's source, say), turns off generation and FUJU0012 to FUJU0018, not FUJU0010 or FUJU0011. Of FUJU0012 to FUJU0018 at most one is reported, checked in this order: FUJU0013, FUJU0015, FUJU0012, FUJU0017, FUJU0018, FUJU0016, FUJU0014.
 
 ### FUJU0010
 
@@ -128,6 +130,14 @@ The entry point is generated, but the platform type cannot run on this target ye
 ### FUJU0016
 
 The platform type has no public constructor callable without arguments (every parameter optional or `params`), so the generated `Main` cannot create it. Checked only for platforms whose entry point is a process `Main` (not Android or the web, whose entry points do not construct the platform this way).
+
+### FUJU0017
+
+More than one referenced assembly declares `[assembly: PlatformEntry(...)]` with different platform types for the same build target. Reference only one platform assembly for that target.
+
+### FUJU0018
+
+A referenced assembly declares `[assembly: PlatformEntry(...)]` for the build target, but the registered type does not satisfy the declared `PlatformEntryKind`: `PlatformEntryKind.Main` requires a public non-abstract, non-generic class with a public parameterless constructor, and `PlatformEntryKind.Async` requires a public non-generic type with `public static Task<int> RunAsync(Fuju.App)`.
 
 ## `[Modifier]`
 

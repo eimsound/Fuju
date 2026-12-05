@@ -134,6 +134,32 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
+    public void TheSdkAcceptsAThirdPartyPlatformPackageAndRequiresItsVersion()
+    {
+        string project = WriteScratchProject("SdkThirdPartyWeb", "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
+            + "  <PropertyGroup><FujuVersion>9.9.9</FujuVersion><FujuPlatformPackage>Vendor.Web</FujuPlatformPackage><FujuPlatformPackageVersion>1.2.3</FujuPlatformPackageVersion></PropertyGroup>\n"
+            + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n</Project>");
+
+        Evaluation web = MSBuild.Evaluate(project, new Dictionary<string, string> { ["RuntimeIdentifier"] = "browser-wasm" },
+            ["UsingMicrosoftNETSdkWebAssembly"], ["PackageReference"]);
+        Assert.AreEqual("true", web.Property("UsingMicrosoftNETSdkWebAssembly"));
+        List<string> refs = web.Items("PackageReference", "Version");
+        CollectionAssert.Contains(refs, "Fuju|9.9.9");
+        CollectionAssert.Contains(refs, "Fuju.Fluent|9.9.9");
+        CollectionAssert.Contains(refs, "Vendor.Web|1.2.3");
+        CollectionAssert.Contains(refs, "Fuju.Native.browser-wasm|9.9.9");
+        Assert.IsFalse(refs.Exists(r => r.StartsWith("Fuju.Web|", StringComparison.Ordinal)));
+
+        string missingVersion = WriteScratchProject("SdkThirdPartyMissingVer", "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
+            + "  <PropertyGroup><FujuVersion>9.9.9</FujuVersion><FujuPlatformPackage>Vendor.Web</FujuPlatformPackage></PropertyGroup>\n"
+            + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n</Project>");
+        InvalidOperationException error = Assert.ThrowsExactly<InvalidOperationException>(
+            () => MSBuild.Evaluate(missingVersion, new Dictionary<string, string> { ["RuntimeIdentifier"] = "browser-wasm" },
+                ["FujuPlatformPackage"], target: "_FujuCheckPlatformPackageVersion"));
+        StringAssert.Contains(error.Message, "FujuPlatformPackageVersion");
+    }
+
+    [TestMethod]
     public void OnlyTheFrameworksPackagesArePackable()
     {
         var candidates = new Dictionary<string, string>(StringComparer.Ordinal);

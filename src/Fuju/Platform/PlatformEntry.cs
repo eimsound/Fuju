@@ -1,0 +1,47 @@
+namespace Fuju.Platform;
+
+/// <summary>How a platform's host starts an application: the shape of the entry point <c>[Main]</c> generates for it.</summary>
+public enum PlatformEntryKind : byte
+{
+    /// <summary>
+    /// A process <c>Main</c> that creates the platform with its public parameterless constructor and calls
+    /// <see cref="App.Run(App, IPlatform)"/>, which returns when the event loop ends.
+    /// </summary>
+    Main = 0,
+
+    /// <summary>
+    /// A <c>Main</c> that returns to its host's event loop: it calls the platform type's
+    /// <c>public static Task&lt;int&gt; RunAsync(App app)</c> and returns its task.
+    /// </summary>
+    Async = 1,
+}
+
+/// <summary>
+/// Declares, on a platform's assembly, the platform an application's <c>[Main]</c> entry point starts when the
+/// application is built for <see cref="Platform"/> and references the assembly.
+/// </summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+public sealed class PlatformEntryAttribute : Attribute
+{
+    /// <summary>Declares the entry-point platform type for <paramref name="platform"/>.</summary>
+    /// <param name="platform">The <c>FujuPlatform</c> value it serves: <c>macos</c>, <c>windows</c>, <c>linux</c>, <c>android</c>, <c>ios</c> or <c>browser</c>.</param>
+    /// <param name="platformType">The platform type started by the generated entry point.</param>
+    /// <param name="kind">How the generated entry point starts the platform.</param>
+    public PlatformEntryAttribute(string platform, Type platformType, PlatformEntryKind kind)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(platform);
+        ArgumentNullException.ThrowIfNull(platformType);
+        Platform = platform;
+        PlatformType = platformType;
+        Kind = kind;
+    }
+
+    /// <summary>The <c>FujuPlatform</c> value it serves: macos, windows, linux, android, ios or browser.</summary>
+    public string Platform { get; }
+
+    /// <summary>The platform type started by the generated entry point.</summary>
+    public Type PlatformType { get; }
+
+    /// <summary>How the generated entry point starts the platform.</summary>
+    public PlatformEntryKind Kind { get; }
+}
