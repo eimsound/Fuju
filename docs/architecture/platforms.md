@@ -843,7 +843,7 @@ through `native/build/Fuju.Native.targets` (in the repository through `src/Fuju/
 the `Fuju.Native.<rid>` package) and binds with `[LibraryImport("fuju_native")]`; the linker keeps only the functions a
 program calls.
 
-What binds it on `main`:
+What binds it:
 
 | Binding | Where | Platforms |
 |---|---|---|
