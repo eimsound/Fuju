@@ -102,7 +102,7 @@ public static class NumberBoxStyles
 /// <summary>
 /// A numeric input box: WinUI's <c>NumberBox</c>, supporting formatted display, clamping, optional arithmetic
 /// expressions, keyboard stepping, mouse-wheel stepping, and inline or compact spin buttons. Made by
-/// <see cref="FluentUI.NumberBox(Func{double}, Action{double}, double, double, double, double, string?, NumberBoxSpinButtonPlacement, bool, string?, CultureInfo?)"/>.
+/// <see cref="FluentUI.NumberBox(Func{double}, Action{double}, double, double, double, double, string?, NumberBoxSpinButtonPlacement, bool, string?)"/>.
 /// </summary>
 /// <remarks>
 /// Accessibility: <see cref="Field"/> has role <see cref="SemanticRole.SpinButton"/> with the RangeValue pattern
@@ -132,8 +132,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         string? numberFormat,
         NumberBoxSpinButtonPlacement spinButtonPlacement,
         bool acceptsExpression,
-        string? placeholder,
-        CultureInfo? culture)
+        string? placeholder)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(onChanged);
@@ -153,7 +152,6 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         NumberFormat = numberFormat;
         SpinButtonPlacement = spinButtonPlacement;
         AcceptsExpression = acceptsExpression;
-        Culture = culture ?? CultureInfo.CurrentCulture;
 
         Field = UI.TextField("");
         if (placeholder is not null)
@@ -217,14 +215,8 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
     /// <summary>The increment or decrement applied by <c>Page Up</c> and <c>Page Down</c>.</summary>
     public double LargeChange { get; }
 
-    /// <summary>The standard or custom numeric format string the value is shown with, or <see langword="null"/> for general formatting.</summary>
+    /// <summary>The standard or custom numeric format string applied with <see cref="CultureInfo.InvariantCulture"/>, or <see langword="null"/> for general formatting.</summary>
     public string? NumberFormat { get; }
-
-    /// <summary>
-    /// The culture whose <see cref="CultureInfo.NumberFormat"/> the box formats and parses with: its decimal separator,
-    /// group separator and group sizes, and signs.
-    /// </summary>
-    public CultureInfo Culture { get; }
 
     /// <summary>Where the spin buttons are placed.</summary>
     public NumberBoxSpinButtonPlacement SpinButtonPlacement { get; }
@@ -471,7 +463,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         if (value == 0)
             value = 0;
         string? format = string.IsNullOrEmpty(NumberFormat) ? null : NumberFormat;
-        return value.ToString(format, Culture);
+        return value.ToString(format, CultureInfo.InvariantCulture);
     }
 
     private bool TryParseText(string text, out double value)
@@ -481,30 +473,53 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         if (span.IsEmpty)
             return false;
 
-        NumberFormatInfo format = Culture.NumberFormat;
         if (AcceptsExpression)
         {
-            var parser = new ExpressionParser(span, format);
+            var parser = new ExpressionParser(span);
             return parser.TryEvaluate(out value);
         }
 
-        int pos = 0;
-        bool negative = false;
-        if (CultureNumber.SignLength(span, pos, format, minus: true) is > 0 and int minus)
+        return TryParseNumber(span, out value);
+    }
+
+    private static bool TryParseNumber(ReadOnlySpan<char> number, out double value)
+    {
+        value = 0;
+        return HasWholeGroups(number)
+            && double.TryParse(number, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out value)
+            && double.IsFinite(value);
+    }
+
+    // Whether every comma in the integer part separates groups of digits as NumberFormat's "N" writes them: a first
+    // group of one to three digits, then groups of three. NumberStyles.AllowThousands drops a comma anywhere there, which
+    // would read "1,5" as 15.
+    private static bool HasWholeGroups(ReadOnlySpan<char> number)
+    {
+        if (number.Length > 0 && number[0] is '+' or '-')
+            number = number.Slice(1);
+        int end = number.IndexOfAny('.', 'e', 'E');
+        if (end >= 0)
+            number = number.Slice(0, end);
+        if (!number.Contains(','))
+            return true;
+
+        int run = 0;
+        bool first = true;
+        foreach (char ch in number)
         {
-            negative = true;
-            pos += minus;
-        }
-        else if (CultureNumber.SignLength(span, pos, format, minus: false) is > 0 and int plus)
-        {
-            pos += plus;
+            if (ch != ',')
+            {
+                run++;
+                continue;
+            }
+
+            if (first ? run is < 1 or > 3 : run != 3)
+                return false;
+            first = false;
+            run = 0;
         }
 
-        if (!CultureNumber.TryScan(span, ref pos, format, out value) || pos != span.Length)
-            return false;
-        if (negative)
-            value = -value;
-        return true;
+        return run == 3;
     }
 
     private static double AddStepping(double value, double delta)
@@ -583,11 +598,10 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         }
     }
 
-    private ref struct ExpressionParser(ReadOnlySpan<char> text, NumberFormatInfo format)
+    private ref struct ExpressionParser(ReadOnlySpan<char> text)
     {
         private const int MaxDepth = 64;
         private readonly ReadOnlySpan<char> _text = text;
-        private readonly NumberFormatInfo _format = format;
         private int _pos = 0;
 
         public bool TryEvaluate(out double value)
@@ -607,25 +621,15 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
             while (true)
             {
                 SkipWhitespace();
-                bool subtract;
-                if (CultureNumber.SignLength(_text, _pos, _format, minus: true) is > 0 and int minus)
-                {
-                    subtract = true;
-                    _pos += minus;
-                }
-                else if (CultureNumber.SignLength(_text, _pos, _format, minus: false) is > 0 and int plus)
-                {
-                    subtract = false;
-                    _pos += plus;
-                }
-                else
-                {
+                if (_pos >= _text.Length)
                     return true;
-                }
-
+                char op = _text[_pos];
+                if (op is not ('+' or '-'))
+                    return true;
+                _pos++;
                 if (!TryParseTerm(depth, out double rhs))
                     return false;
-                value = subtract ? value - rhs : value + rhs;
+                value = op == '+' ? value + rhs : value - rhs;
             }
         }
 
@@ -653,19 +657,21 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         private bool TryParseUnary(int depth, out double value)
         {
             SkipWhitespace();
-            int minus = CultureNumber.SignLength(_text, _pos, _format, minus: true);
-            int sign = minus > 0 ? minus : CultureNumber.SignLength(_text, _pos, _format, minus: false);
-            if (sign > 0)
+            if (_pos < _text.Length)
             {
-                _pos += sign;
-                if (!TryParseUnary(depth + 1, out double inner))
+                char ch = _text[_pos];
+                if (ch is '+' or '-')
                 {
-                    value = 0;
-                    return false;
-                }
+                    _pos++;
+                    if (!TryParseUnary(depth + 1, out double inner))
+                    {
+                        value = 0;
+                        return false;
+                    }
 
-                value = minus > 0 ? -inner : inner;
-                return true;
+                    value = ch == '-' ? -inner : inner;
+                    return true;
+                }
             }
 
             return TryParsePrimary(depth, out value);
@@ -695,162 +701,63 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
             return TryParseNumber(out value);
         }
 
-        private bool TryParseNumber(out double value) => CultureNumber.TryScan(_text, ref _pos, _format, out value);
+        private bool TryParseNumber(out double value)
+        {
+            value = 0;
+            int start = _pos;
+            bool hasDigits = false;
+            bool hasDot = false;
+
+            while (_pos < _text.Length)
+            {
+                char ch = _text[_pos];
+                if ((uint)(ch - '0') <= 9)
+                {
+                    hasDigits = true;
+                    _pos++;
+                }
+                else if (ch == '.' && !hasDot)
+                {
+                    hasDot = true;
+                    _pos++;
+                }
+                else if (ch == ',' && !hasDot && hasDigits && _pos + 1 < _text.Length && (uint)(_text[_pos + 1] - '0') <= 9)
+                {
+                    _pos++;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            if (!hasDigits)
+                return false;
+
+            if (_pos < _text.Length && _text[_pos] is 'e' or 'E')
+            {
+                int expStart = _pos;
+                _pos++;
+                if (_pos < _text.Length && _text[_pos] is '+' or '-')
+                    _pos++;
+                int digitsStart = _pos;
+                while (_pos < _text.Length && (uint)(_text[_pos] - '0') <= 9)
+                    _pos++;
+                if (_pos == digitsStart)
+                {
+                    _pos = expStart;
+                    return false;
+                }
+            }
+
+            return NumberBoxNode.TryParseNumber(_text.Slice(start, _pos - start), out value);
+        }
 
         private void SkipWhitespace()
         {
             while (_pos < _text.Length && char.IsWhiteSpace(_text[_pos]))
                 _pos++;
         }
-    }
-}
-
-/// <summary>
-/// Reads a number as a culture writes it: its decimal separator, its group separator where its group sizes put one,
-/// and its signs. Text it does not read as a number is invalid; nothing is guessed.
-/// </summary>
-internal static class CultureNumber
-{
-    private const int MaxGroups = 64;
-
-    /// <summary>
-    /// The length of a minus (or, with <paramref name="minus"/> false, plus) sign at <paramref name="pos"/>: the
-    /// culture's own sign, an ASCII sign or, for minus, U+2212 MINUS SIGN; 0 when there is none.
-    /// </summary>
-    public static int SignLength(ReadOnlySpan<char> text, int pos, NumberFormatInfo format, bool minus)
-    {
-        if (pos >= text.Length)
-            return 0;
-        ReadOnlySpan<char> rest = text.Slice(pos);
-        string own = minus ? format.NegativeSign : format.PositiveSign;
-        if (own.Length > 0 && rest.StartsWith(own, StringComparison.Ordinal))
-            return own.Length;
-        char ch = rest[0];
-        return minus ? (ch is '-' or '\u2212' ? 1 : 0) : (ch == '+' ? 1 : 0);
-    }
-
-    /// <summary>
-    /// Reads an unsigned number at <paramref name="pos"/> and moves past it: digits, group separators between groups
-    /// of the culture's sizes, a decimal separator and fraction, an exponent. Fails when no digit is there, when a
-    /// group separator stands where the culture puts none, or when the value is not finite.
-    /// </summary>
-    public static bool TryScan(ReadOnlySpan<char> text, ref int pos, NumberFormatInfo format, out double value)
-    {
-        value = 0;
-        int i = pos;
-        // The number rewritten for the invariant culture is never longer than the text it is read from.
-        int remaining = text.Length - i;
-        Span<char> digits = remaining <= 128 ? stackalloc char[128] : new char[remaining];
-        Span<int> groups = stackalloc int[MaxGroups];
-        int groupCount = 0;
-        int run = 0;
-        int length = 0;
-
-        while (true)
-        {
-            while (i < text.Length && IsDigit(text[i]))
-            {
-                digits[length++] = text[i++];
-                run++;
-            }
-
-            int separator = run > 0 ? GroupSeparatorLength(text, i, format.NumberGroupSeparator) : 0;
-            if (separator == 0 || i + separator >= text.Length || !IsDigit(text[i + separator]))
-                break;
-            if (groupCount == MaxGroups - 1)
-                return false;
-            groups[groupCount++] = run;
-            run = 0;
-            i += separator;
-        }
-
-        groups[groupCount++] = run;
-        bool any = run > 0 || groupCount > 1;
-        if (groupCount > 1 && !GroupsFit(groups.Slice(0, groupCount), format.NumberGroupSizes))
-            return false;
-
-        string decimalSeparator = format.NumberDecimalSeparator;
-        if (decimalSeparator.Length > 0 && text.Slice(i).StartsWith(decimalSeparator, StringComparison.Ordinal))
-        {
-            i += decimalSeparator.Length;
-            digits[length++] = '.';
-            while (i < text.Length && IsDigit(text[i]))
-            {
-                digits[length++] = text[i++];
-                any = true;
-            }
-        }
-
-        if (!any)
-            return false;
-
-        if (i < text.Length && text[i] is 'e' or 'E')
-        {
-            digits[length++] = 'e';
-            i++;
-            if (SignLength(text, i, format, minus: true) is > 0 and int minus)
-            {
-                digits[length++] = '-';
-                i += minus;
-            }
-            else if (SignLength(text, i, format, minus: false) is > 0 and int plus)
-            {
-                i += plus;
-            }
-
-            int exponentStart = i;
-            while (i < text.Length && IsDigit(text[i]))
-                digits[length++] = text[i++];
-            if (i == exponentStart)
-                return false;
-        }
-
-        if (!double.TryParse(digits.Slice(0, length), NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out value)
-            || !double.IsFinite(value))
-            return false;
-        pos = i;
-        return true;
-    }
-
-    private static bool IsDigit(char ch) => (uint)(ch - '0') <= 9;
-
-    // The culture's group separator, and the characters a user types for it: any space for a space-like separator
-    // (French writes U+202F), an apostrophe for U+2019 (Swiss German).
-    private static int GroupSeparatorLength(ReadOnlySpan<char> text, int pos, string separator)
-    {
-        if (pos >= text.Length || separator.Length == 0)
-            return 0;
-        if (text.Slice(pos).StartsWith(separator, StringComparison.Ordinal))
-            return separator.Length;
-        if (separator.Length != 1)
-            return 0;
-        char typed = text[pos];
-        char own = separator[0];
-        if (IsSpace(own) && IsSpace(typed))
-            return 1;
-        return own == '\u2019' && typed == '\'' ? 1 : 0;
-    }
-
-    private static bool IsSpace(char ch) => ch is ' ' or '\u00A0' or '\u202F';
-
-    // Whether runs of digits between group separators have the culture's sizes, counted from the decimal separator:
-    // the last size repeats, a size of 0 leaves the rest ungrouped, and the leftmost run may be shorter.
-    private static bool GroupsFit(ReadOnlySpan<int> runs, int[] sizes)
-    {
-        if (sizes.Length == 0)
-            return false;
-        int sizeIndex = 0;
-        for (int r = runs.Length - 1; r >= 0; r--)
-        {
-            int size = sizes[Math.Min(sizeIndex, sizes.Length - 1)];
-            if (size == 0)
-                return r == 0;
-            if (r == 0 ? runs[r] > size : runs[r] != size)
-                return false;
-            sizeIndex++;
-        }
-
-        return true;
     }
 }
 
@@ -865,15 +772,10 @@ public static partial class FluentUI
     /// <param name="maximum">The largest allowed value; <see cref="double.PositiveInfinity"/> by default.</param>
     /// <param name="smallChange">The step for spin buttons, arrow keys and the scroll wheel; 1 by default.</param>
     /// <param name="largeChange">The step for <c>Page Up</c> and <c>Page Down</c>; 10 by default.</param>
-    /// <param name="numberFormat">Optional .NET numeric format string the value is shown with.</param>
+    /// <param name="numberFormat">Optional .NET numeric format string applied with <see cref="CultureInfo.InvariantCulture"/>.</param>
     /// <param name="spinButtonPlacement">Where the spin buttons appear; <see cref="NumberBoxSpinButtonPlacement.Inline"/> by default.</param>
     /// <param name="acceptsExpression">Whether arithmetic expressions such as <c>2 * (3 + 4)</c> are evaluated on commit.</param>
     /// <param name="placeholder">Text shown while the field is empty.</param>
-    /// <param name="culture">
-    /// The culture whose number format the box shows and reads numbers in; <see langword="null"/> (the default) for
-    /// <see cref="CultureInfo.CurrentCulture"/> when the box is made. Typed text is read with that culture's decimal
-    /// and group separators; a group separator out of place makes the text invalid, which leaves the value unchanged.
-    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> or <paramref name="onChanged"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="maximum"/> is less than <paramref name="minimum"/> or either is <see cref="double.NaN"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="smallChange"/> or <paramref name="largeChange"/> is not positive and finite.</exception>
@@ -887,9 +789,8 @@ public static partial class FluentUI
         string? numberFormat = null,
         NumberBoxSpinButtonPlacement spinButtonPlacement = NumberBoxSpinButtonPlacement.Inline,
         bool acceptsExpression = false,
-        string? placeholder = null,
-        CultureInfo? culture = null) =>
-        new(value, onChanged, minimum, maximum, smallChange, largeChange, numberFormat, spinButtonPlacement, acceptsExpression, placeholder, culture);
+        string? placeholder = null) =>
+        new(value, onChanged, minimum, maximum, smallChange, largeChange, numberFormat, spinButtonPlacement, acceptsExpression, placeholder);
 
     /// <summary>
     /// A numeric input box holding its own value, starting at <paramref name="initialValue"/> clamped to
@@ -900,15 +801,10 @@ public static partial class FluentUI
     /// <param name="maximum">The largest allowed value; <see cref="double.PositiveInfinity"/> by default.</param>
     /// <param name="smallChange">The step for spin buttons, arrow keys and the scroll wheel; 1 by default.</param>
     /// <param name="largeChange">The step for <c>Page Up</c> and <c>Page Down</c>; 10 by default.</param>
-    /// <param name="numberFormat">Optional .NET numeric format string the value is shown with.</param>
+    /// <param name="numberFormat">Optional .NET numeric format string applied with <see cref="CultureInfo.InvariantCulture"/>.</param>
     /// <param name="spinButtonPlacement">Where the spin buttons appear; <see cref="NumberBoxSpinButtonPlacement.Inline"/> by default.</param>
     /// <param name="acceptsExpression">Whether arithmetic expressions such as <c>2 * (3 + 4)</c> are evaluated on commit.</param>
     /// <param name="placeholder">Text shown while the field is empty.</param>
-    /// <param name="culture">
-    /// The culture whose number format the box shows and reads numbers in; <see langword="null"/> (the default) for
-    /// <see cref="CultureInfo.CurrentCulture"/> when the box is made. Typed text is read with that culture's decimal
-    /// and group separators; a group separator out of place makes the text invalid, which leaves the value unchanged.
-    /// </param>
     /// <exception cref="ArgumentException"><paramref name="maximum"/> is less than <paramref name="minimum"/> or either is <see cref="double.NaN"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="smallChange"/> or <paramref name="largeChange"/> is not positive and finite.</exception>
     public static NumberBoxNode NumberBox(
@@ -920,13 +816,12 @@ public static partial class FluentUI
         string? numberFormat = null,
         NumberBoxSpinButtonPlacement spinButtonPlacement = NumberBoxSpinButtonPlacement.Inline,
         bool acceptsExpression = false,
-        string? placeholder = null,
-        CultureInfo? culture = null)
+        string? placeholder = null)
     {
         if (!(maximum >= minimum))
             throw new ArgumentException("The maximum must not be below the minimum.", nameof(maximum));
         double clamped = double.IsNaN(initialValue) ? initialValue : Math.Clamp(initialValue, minimum, maximum);
         var current = new Signal<double>(clamped);
-        return NumberBox(() => current.Value, v => current.Value = v, minimum, maximum, smallChange, largeChange, numberFormat, spinButtonPlacement, acceptsExpression, placeholder, culture);
+        return NumberBox(() => current.Value, v => current.Value = v, minimum, maximum, smallChange, largeChange, numberFormat, spinButtonPlacement, acceptsExpression, placeholder);
     }
 }
