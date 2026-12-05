@@ -7,9 +7,10 @@ using Fuju.Typography;
 
 namespace Fuju;
 
-public sealed partial class TextEditorNode : INativeTextFieldClient
+public sealed partial class TextEditorNode
 {
     private IPlatformNativeTextField? _nativeField;
+    private NativeClient? _nativeClient;
     private bool _nativeFieldChecked;
     private bool _hasNativeState;
     private NativeTextFieldState _lastNativeState;
@@ -30,7 +31,7 @@ public sealed partial class TextEditorNode : INativeTextFieldClient
         _nativeFieldChecked = true;
         if (window is not IPlatformNativeTextFields provider)
             return;
-        if (provider.CreateTextField(this) is not { } field)
+        if (provider.CreateTextField(_nativeClient ??= new NativeClient(this)) is not { } field)
             return;
 
         _nativeField = field;
@@ -112,7 +113,7 @@ public sealed partial class TextEditorNode : INativeTextFieldClient
         }
     }
 
-    void INativeTextFieldClient.OnTextReplaced(int start, int length, ReadOnlySpan<char> text)
+    private void OnNativeTextReplaced(int start, int length, ReadOnlySpan<char> text)
     {
         if (!IsMounted || _nativeField is null)
             return;
@@ -149,7 +150,7 @@ public sealed partial class TextEditorNode : INativeTextFieldClient
         }
     }
 
-    void INativeTextFieldClient.OnSelectionChanged(int anchor, int caret)
+    private void OnNativeSelectionChanged(int anchor, int caret)
     {
         if (!IsMounted || _nativeField is null)
             return;
@@ -165,7 +166,7 @@ public sealed partial class TextEditorNode : INativeTextFieldClient
         }
     }
 
-    void INativeTextFieldClient.OnFocusChanged(bool focused)
+    private void OnNativeFocusChanged(bool focused)
     {
         if (!IsMounted || _nativeField is null)
             return;
@@ -186,5 +187,18 @@ public sealed partial class TextEditorNode : INativeTextFieldClient
         {
             _fromNativeFocus = false;
         }
+    }
+
+    /// <summary>
+    /// What the platform's field reports to: a separate object, so that the control's own type does not carry the
+    /// client interface.
+    /// </summary>
+    private sealed class NativeClient(TextEditorNode owner) : INativeTextFieldClient
+    {
+        public void OnTextReplaced(int start, int length, ReadOnlySpan<char> text) => owner.OnNativeTextReplaced(start, length, text);
+
+        public void OnSelectionChanged(int anchor, int caret) => owner.OnNativeSelectionChanged(anchor, caret);
+
+        public void OnFocusChanged(bool focused) => owner.OnNativeFocusChanged(focused);
     }
 }
