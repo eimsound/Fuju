@@ -40,6 +40,10 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 
 The seven accent shades Fluent draws with: the accent itself, three lighter shades and three darker ones (WinUI's `SystemAccentColor`, `SystemAccentColorLight1` to `Light3` and `SystemAccentColorDark1` to `Dark3`). Light themes draw accent fills with `AccentPalette.Dark1` and accent text with `AccentPalette.Dark2` and `AccentPalette.Dark3`; dark themes use `AccentPalette.Light2` and `AccentPalette.Light3`.
 
+**Constructors**
+
+- `AccentPalette(Color Accent, Color Light1, Color Light2, Color Light3, Color Dark1, Color Dark2, Color Dark3)`: Creates a palette from its seven shades, all opaque.
+
 **Properties**
 
 - `Color Accent { get; init; }`: The accent colour.
@@ -66,19 +70,19 @@ The seven accent shades Fluent draws with: the accent itself, three lighter shad
 
 ## AccentShade
 
-`enum AccentShade`
+`enum AccentShade : byte`
 
 One of the seven shades of a theme's accent palette (`Theming.AccentPalette`), which an accent token takes: `ColorToken.DefineAccent`.
 
 **Fields**
 
-- `Accent`: The accent colour itself.
-- `Dark1`: `AccentPalette.Dark1`.
-- `Dark2`: `AccentPalette.Dark2`.
-- `Dark3`: `AccentPalette.Dark3`.
-- `Light1`: `AccentPalette.Light1`.
-- `Light2`: `AccentPalette.Light2`.
-- `Light3`: `AccentPalette.Light3`.
+- `Accent = 0`: The accent colour itself.
+- `Dark1 = 1`: `AccentPalette.Dark1`.
+- `Dark2 = 2`: `AccentPalette.Dark2`.
+- `Dark3 = 3`: `AccentPalette.Dark3`.
+- `Light1 = 4`: `AccentPalette.Light1`.
+- `Light2 = 5`: `AccentPalette.Light2`.
+- `Light3 = 6`: `AccentPalette.Light3`.
 
 
 ## AppTheme
@@ -116,9 +120,9 @@ A colour that each theme defines, such as `ThemeColors.Foreground`.
 - `bool Equals(ColorToken other)`: (Inherited documentation.)
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
-- `static ColorToken Define(Color light, Color dark, Color? highContrast)`: Defines an application colour token with a value for each variant.
+- `static ColorToken Define(Color light, Color dark, Color? highContrast = null)`: Defines an application colour token with a value for each variant.
 - `static ColorToken Define(Color light, Color dark, HighContrastRole highContrast)`: Defines an application colour token with fixed values in light and dark themes and one of the user's system colours in high contrast: `ColorToken.Define(brandLight, brandDark, HighContrastRole.Highlight)`.
-- `static ColorToken DefineAccent(AccentShade light, AccentShade dark, HighContrastRole highContrast, float opacity)`: Defines a token that takes one of the accent palette's shades (`Theme.AccentPalette`) in light and dark themes, so that it follows the system's or the application's accent colour, and the user's system colour `highContrast` in high contrast: what a design system's accent fills and accent text are.
+- `static ColorToken DefineAccent(AccentShade light, AccentShade dark, HighContrastRole highContrast, float opacity = 1f)`: Defines a token that takes one of the accent palette's shades (`Theme.AccentPalette`) in light and dark themes, so that it follows the system's or the application's accent colour, and the user's system colour `highContrast` in high contrast: what a design system's accent fills and accent text are.
 - `static ColorToken DefineAlias(ColorToken light, ColorToken dark, HighContrastRole highContrast)`: Defines a control-family token that follows one token in light themes and another in dark themes (WinUI's keys sometimes reference different global brushes in its `Light` and `Default` dictionaries), and takes the user's system colour `highContrast` in high contrast.
 - `static ColorToken DefineAlias(ColorToken token)`: Defines a token that takes the value of `token` in every variant, high contrast included: a name of the family's own for a global token, which a theme can then set apart from it.
 - `static ColorToken DefineAlias(ColorToken token, HighContrastRole highContrast)`: Defines a control-family token: in light and dark themes the value of `token` (so it follows the accent and every theme change made to that token), in high contrast the user's system colour `highContrast`, which is often not the one `token` itself takes there.
@@ -135,12 +139,16 @@ A colour that each theme defines, such as `ThemeColors.Foreground`.
 
 A design system as the core sees it: the values it gives the core's own tokens (`Theming.ThemeColors` and the others) and how it draws what the core draws itself. The core keeps what these do (a menu's keyboard, its submenus, placement and dismissal, the system's own menus where there are any, accessibility) and asks the design how they look. The application's design is `AppTheme.Design`; a design package installs its own.
 
+**Constructors**
+
+- `protected Design()`: Creates a design.
+
 **Properties**
 
-- `MenuPresenter Menus { get; }`: How the core's drawn menus and menu bars look. The core's plain look by default.
-- `PopupPresenter Popups { get; }`: How the core's popups look: flyouts, menus' and tooltips' surfaces. The core's plain look by default.
-- `TextFieldPresenter TextFields { get; }`: How the core's text fields look: their frame, header, description, validation and inner buttons. The core's plain look by default.
 - `static Design Plain { get; }`: The core's own design: the tokens' own values and a plain look for what the core draws, with no design system's character, for an application that draws its controls itself.
+- `virtual MenuPresenter Menus { get; }`: How the core's drawn menus and menu bars look. The core's plain look by default.
+- `virtual PopupPresenter Popups { get; }`: How the core's popups look: flyouts, menus' and tooltips' surfaces. The core's plain look by default.
+- `virtual TextFieldPresenter TextFields { get; }`: How the core's text fields look: their frame, header, description, validation and inner buttons. The core's plain look by default.
 
 **Methods**
 
@@ -153,6 +161,10 @@ A design system as the core sees it: the values it gives the core's own tokens (
 `readonly struct Elevation : IEquatable<Elevation>`
 
 The shadows of one depth: an ambient one close to the shape and a directional one cast downwards.
+
+**Constructors**
+
+- `Elevation(Shadow Ambient, Shadow Directional)`: Creates an elevation.
 
 **Properties**
 
@@ -202,6 +214,10 @@ A depth whose shadow each theme defines, such as `ThemeElevation.Popup`.
 
 A list of font family names tried in order, ending in the platform's interface font. Resolved through `ITextSystem.ResolveFont`: a name the text system does not have resolves to the same face as no name, which is how a missing family is recognised.
 
+**Constructors**
+
+- `FontFamily(params string[] names)`: Creates a family list.
+
 **Fields**
 
 - `static readonly FontFamily System`: The platform's interface font and nothing else.
@@ -222,6 +238,10 @@ A list of font family names tried in order, ending in the platform's interface f
 `readonly struct HighContrastColors : IEquatable<HighContrastColors>`
 
 The colours of the system's high-contrast theme, as the platform reports them (Windows' system colours). High-contrast Fluent tokens each take one of these.
+
+**Constructors**
+
+- `HighContrastColors(Color Window, Color WindowText, Color ButtonFace, Color ButtonText, Color Highlight, Color HighlightText, Color GrayText, Color Hotlight)`: Creates a set of high-contrast colours.
 
 **Properties**
 
@@ -249,21 +269,21 @@ The colours of the system's high-contrast theme, as the platform reports them (W
 
 ## HighContrastRole
 
-`enum HighContrastRole`
+`enum HighContrastRole : byte`
 
 One of the user's high-contrast system colours (`Theming.HighContrastColors`), which WinUI's high-contrast resources reference directly: what a control-family token takes in a high-contrast theme (`ColorToken.DefineAlias`).
 
 **Fields**
 
-- `ButtonFace`: `HighContrastColors.ButtonFace`: the background of controls.
-- `ButtonText`: `HighContrastColors.ButtonText`: text and strokes on `HighContrastRole.ButtonFace`.
-- `GrayText`: `HighContrastColors.GrayText`: disabled text.
-- `Highlight`: `HighContrastColors.Highlight`: the background of selected and hovered items.
-- `HighlightText`: `HighContrastColors.HighlightText`: text on `HighContrastRole.Highlight`.
-- `Hotlight`: `HighContrastColors.Hotlight`: links.
-- `Transparent`: No colour: the part is not drawn in high contrast.
-- `Window`: `HighContrastColors.Window`: the background of windows.
-- `WindowText`: `HighContrastColors.WindowText`: text on `HighContrastRole.Window`.
+- `ButtonFace = 3`: `HighContrastColors.ButtonFace`: the background of controls.
+- `ButtonText = 4`: `HighContrastColors.ButtonText`: text and strokes on `HighContrastRole.ButtonFace`.
+- `GrayText = 7`: `HighContrastColors.GrayText`: disabled text.
+- `Highlight = 5`: `HighContrastColors.Highlight`: the background of selected and hovered items.
+- `HighlightText = 6`: `HighContrastColors.HighlightText`: text on `HighContrastRole.Highlight`.
+- `Hotlight = 8`: `HighContrastColors.Hotlight`: links.
+- `Transparent = 9`: No colour: the part is not drawn in high contrast.
+- `Window = 1`: `HighContrastColors.Window`: the background of windows.
+- `WindowText = 2`: `HighContrastColors.WindowText`: text on `HighContrastRole.Window`.
 
 
 ## MetricToken
@@ -320,6 +340,10 @@ A duration and easing curve that each theme defines, such as `FluentMotion.Contr
 
 One blurred shadow: an offset copy of a shape's outline in a translucent colour, as a theme's elevations describe it. The scene primitive that draws it is a different type, `Graphics.ShadowPrimitive`.
 
+**Constructors**
+
+- `Shadow(float OffsetY, float Blur, Color Color)`: Creates a shadow.
+
 **Properties**
 
 - `Color Color { get; init; }`: The colour at the shadow's centre.
@@ -344,6 +368,11 @@ One blurred shadow: an offset copy of a shape's outline in a translucent colour,
 `readonly struct Stroke : IEquatable<Stroke>`
 
 A border brush: one colour on every side except one edge, which has its own. Fluent's elevation borders are vertical gradients a few pixels tall; with a one-pixel border they reduce to this.
+
+**Constructors**
+
+- `Stroke(Color Main, Color EdgeColor, StrokeEdge Edge)`: Creates a stroke.
+- `Stroke(Color color)`: A one-colour stroke.
 
 **Properties**
 
@@ -370,6 +399,10 @@ A border brush: one colour on every side except one edge, which has its own. Flu
 
 What a border brush token is in one variant: `StrokeToken.Define`.
 
+**Constructors**
+
+- `StrokeDefinition(ColorToken Main, ColorToken EdgeColor = default, StrokeEdge Edge = StrokeEdge.None)`: Creates a definition.
+
 **Properties**
 
 - `ColorToken EdgeColor { get; }`: The colour of the edge.
@@ -390,15 +423,15 @@ What a border brush token is in one variant: `StrokeToken.Define`.
 
 ## StrokeEdge
 
-`enum StrokeEdge`
+`enum StrokeEdge : byte`
 
 Which edge of a `Theming.Stroke` is drawn in its edge colour.
 
 **Fields**
 
-- `Bottom`: The bottom edge.
-- `None`: No edge: the stroke is one colour.
-- `Top`: The top edge.
+- `Bottom = 2`: The bottom edge.
+- `None = 0`: No edge: the stroke is one colour.
+- `Top = 1`: The top edge.
 
 
 ## StrokeToken
@@ -429,6 +462,10 @@ A border brush that each theme defines: a main colour with one edge drawn in ano
 `readonly struct TextStyle : IEquatable<TextStyle>`
 
 An entry of a type ramp: a font, a size and a line height.
+
+**Constructors**
+
+- `TextStyle(FontFamily? Family, float Size, float LineHeight = float.NaN, int Weight = 400, bool Italic = false)`: Creates a text style.
 
 **Properties**
 
@@ -480,6 +517,10 @@ An entry of the type ramp that each theme defines, such as `FluentTextStyles.Bod
 
 One set of token values: colours, border brushes, lengths, the type ramp, motion and elevation. Nodes refer to tokens, never to a theme's values, and resolve them when they paint (or, for text metrics, when they are laid out), so changing the theme of a window or a subtree repaints it without rebuilding anything; it lays out again only if a length or the type ramp differs.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `AccentPalette AccentPalette { get; }`: The accent shades the accent tokens take (see `Theming.AccentPalette`).
@@ -505,7 +546,7 @@ One set of token values: colours, border brushes, lengths, the type ramp, motion
 - `Theme WithHighContrastColors(HighContrastColors colors)`: Returns this high-contrast theme with other system colours.
 - `Theme WithVariant(ThemeVariant variant)`: Returns this theme in another variant, keeping its accent and every change made with `Theme.With`: what a subtree forced to dark or light gets. The result is cached.
 - `float Get(MetricToken token)`: Resolves a metric token; zero for `default(MetricToken)`.
-- `static Theme Create(ThemeVariant variant, Color? accent, HighContrastColors? highContrast)`: A theme of a variant, an accent colour and, for high contrast, a set of system colours.
+- `static Theme Create(ThemeVariant variant, Color? accent = null, HighContrastColors? highContrast = null)`: A theme of a variant, an accent colour and, for high contrast, a set of system colours.
 
 
 ## ThemeBuilder
@@ -513,6 +554,10 @@ One set of token values: colours, border brushes, lengths, the type ramp, motion
 `sealed class ThemeBuilder`
 
 Collects token changes for `Theme.With`.
+
+**Constructors**
+
+None that is public or protected.
 
 **Methods**
 
@@ -589,16 +634,16 @@ The lengths the core draws with itself: those of the focus visual. By default th
 
 ## ThemeMode
 
-`enum ThemeMode`
+`enum ThemeMode : byte`
 
 Which variant the application's windows use.
 
 **Fields**
 
-- `Dark`: Always `AppTheme.Dark`.
-- `HighContrast`: Always `AppTheme.HighContrast`.
-- `Light`: Always `AppTheme.Light`.
-- `System`: Follow the system: high contrast when it is on, else dark or light as the system is. The default.
+- `Dark = 2`: Always `AppTheme.Dark`.
+- `HighContrast = 3`: Always `AppTheme.HighContrast`.
+- `Light = 1`: Always `AppTheme.Light`.
+- `System = 0`: Follow the system: high contrast when it is on, else dark or light as the system is. The default.
 
 
 ## ThemeMotion
@@ -632,15 +677,20 @@ The text style of text that sets none. By default it is Fluent's: Segoe UI Varia
 
 An application token of any type, resolved by `Theme.Get`: for values the other token kinds do not cover. Define each one once, in a static field.
 
+**Constructors**
+
+- `ThemeToken(T light, T dark, T highContrast)`: Defines a token with a value for each variant.
+- `ThemeToken(T value)`: Defines a token with the same value in every variant.
+
 
 ## ThemeVariant
 
-`enum ThemeVariant`
+`enum ThemeVariant : byte`
 
 Which of a theme's variants a theme is: what system setting it answers.
 
 **Fields**
 
-- `Dark`: Light content on a dark background.
-- `HighContrast`: The system's high-contrast colours.
-- `Light`: Dark content on a light background.
+- `Dark = 1`: Light content on a dark background.
+- `HighContrast = 2`: The system's high-contrast colours.
+- `Light = 0`: Dark content on a light background.

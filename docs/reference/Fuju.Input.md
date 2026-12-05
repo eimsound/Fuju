@@ -18,15 +18,15 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 
 ## ContextRequestSource
 
-`enum ContextRequestSource`
+`enum ContextRequestSource : byte`
 
 How the user asked for a context menu.
 
 **Fields**
 
-- `Hold`: A touch held still: a long press.
-- `Keyboard`: The menu key, or `Shift`+`F10`.
-- `Pointer`: The secondary button (or, on Apple systems, the primary button with `Control` held).
+- `Hold = 2`: A touch held still: a long press.
+- `Keyboard = 1`: The menu key, or `Shift`+`F10`.
+- `Pointer = 0`: The secondary button (or, on Apple systems, the primary button with `Control` held).
 
 
 ## ContextRequestedEventArgs
@@ -34,6 +34,10 @@ How the user asked for a context menu.
 `sealed class ContextRequestedEventArgs`
 
 A request for a context menu on its way from the node it concerns (the node under the pointer, or the focused node for the keyboard) up through its ancestors. Set `ContextRequestedEventArgs.Handled` once a node has shown its menu.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -50,6 +54,10 @@ A request for a context menu on its way from the node it concerns (the node unde
 
 What a drag source offers, created when the drag starts. Every provider is called lazily, when a target reads the format, and may never be called.
 
+**Constructors**
+
+- `DragContent()`
+
 **Properties**
 
 - `DragEffects AllowedEffects { get; init; }`: The effects the source allows; copy and move by default.
@@ -61,7 +69,7 @@ What a drag source offers, created when the drag starts. Every provider is calle
 
 **Methods**
 
-- `DragContent Add(DataFormat format, Func<object> value, Func<object, byte[]>? serialize)`: Adds a custom format.
+- `DragContent Add(DataFormat format, Func<object> value, Func<object, byte[]>? serialize = null)`: Adds a custom format.
 
 
 ## DragData
@@ -70,6 +78,10 @@ What a drag source offers, created when the drag starts. Every provider is calle
 
 The data of a drag over or dropped on a drop target.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `ReadOnlySpan<DataFormat> Formats { get; }`: The formats the drag offers, in the source's order.
@@ -77,10 +89,10 @@ The data of a drag over or dropped on a drop target.
 
 **Methods**
 
-- `ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken)`: Reads the files and folders: `Fuju.FileItem`s and `Fuju.FolderItem`s, read and written through the items as those a `Fuju.FilePicker` returns. Only after the drop.
-- `ValueTask<byte[]?> GetBytesAsync(DataFormat format, CancellationToken cancellationToken)`: Reads a custom format as bytes: what the source's serialiser produced. Only after the drop. For a drag within the application, prefer `DragData.GetLocal`, which does not serialise.
-- `ValueTask<string?> GetTextAsync(CancellationToken cancellationToken)`: Reads the text. Only after the drop.
-- `ValueTask<string?> GetUrlAsync(CancellationToken cancellationToken)`: Reads the URL. Only after the drop.
+- `ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default)`: Reads the files and folders: `Fuju.FileItem`s and `Fuju.FolderItem`s, read and written through the items as those a `Fuju.FilePicker` returns. Only after the drop.
+- `ValueTask<byte[]?> GetBytesAsync(DataFormat format, CancellationToken cancellationToken = default)`: Reads a custom format as bytes: what the source's serialiser produced. Only after the drop. For a drag within the application, prefer `DragData.GetLocal`, which does not serialise.
+- `ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)`: Reads the text. Only after the drop.
+- `ValueTask<string?> GetUrlAsync(CancellationToken cancellationToken = default)`: Reads the URL. Only after the drop.
 - `bool Contains(DataFormat format)`: Whether the drag offers a format.
 - `object? GetLocal(DataFormat format)`: The application's own object for a custom format, when the drag was started by this application; otherwise `null`. The source's provider runs once per drag, on first use. Works while the drag hovers.
 
@@ -90,6 +102,10 @@ The data of a drag over or dropped on a drop target.
 `readonly struct DragResult : IEquatable<DragResult>`
 
 How a drag that started from a drag source ended.
+
+**Constructors**
+
+- `DragResult(DragEffects Effect)`: Creates a result.
 
 **Properties**
 
@@ -113,6 +129,10 @@ How a drag that started from a drag source ended.
 `sealed class DropEventArgs`
 
 A drag entering, moving over or dropped on a drop target.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -159,6 +179,10 @@ Implemented by a node that takes typed text, such as a text field. While such a 
 
 A key combination that triggers a shortcut: modifiers and either a logical key (what the layout produces) or a physical key (where it is).
 
+**Constructors**
+
+- `KeyChord(Key key, KeyModifiers modifiers = KeyModifiers.None)`: A chord on a logical key.
+
 **Properties**
 
 - `Key Key { get; }`: The logical key, for a chord that is not physical.
@@ -169,10 +193,10 @@ A key combination that triggers a shortcut: modifiers and either a logical key (
 **Methods**
 
 - `bool Equals(KeyChord other)`: (Inherited documentation.)
-- `bool Matches(ref KeyEvent keyEvent, KeyModifiers primary)`: Whether a key press triggers this chord.
+- `bool Matches(in KeyEvent keyEvent, KeyModifiers primary)`: Whether a key press triggers this chord.
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
-- `static KeyChord Physical(KeyCode code, KeyModifiers modifiers)`: A chord on a physical key, matched by position whatever the layout.
+- `static KeyChord Physical(KeyCode code, KeyModifiers modifiers = KeyModifiers.None)`: A chord on a physical key, matched by position whatever the layout.
 
 **Operators**
 
@@ -185,6 +209,10 @@ A key combination that triggers a shortcut: modifiers and either a logical key (
 `sealed class KeyEventArgs`
 
 A key press or release on its way from the focused node up through its ancestors. Set `KeyEventArgs.Handled` to stop it.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -209,6 +237,10 @@ A key press or release on its way from the focused node up through its ancestors
 
 A pointer press, release or move on its way from the deepest node under the pointer up through its ancestors. Set `PointerEventArgs.Handled` to stop it there.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `KeyModifiers Modifiers { get; }`: The modifiers held.
@@ -229,6 +261,10 @@ A pointer press, release or move on its way from the deepest node under the poin
 `sealed class ScrollEventArgs`
 
 A wheel or trackpad scroll on its way from the node under the pointer up through its ancestors. Set `ScrollEventArgs.Handled` once a node has scrolled.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 

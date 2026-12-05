@@ -24,14 +24,14 @@ Creates `Animation.Animated` values of the framework's types.
 
 **Methods**
 
-- `static Animated<Color> Create(Color initial, AnimationClock? clock)`: An animated colour, interpolated in premultiplied sRGB.
-- `static Animated<CornerRadii> Create(CornerRadii initial, AnimationClock? clock)`: Animated corner radii.
-- `static Animated<Edges> Create(Edges initial, AnimationClock? clock)`: Animated edges.
-- `static Animated<Insets> Create(Insets initial, AnimationClock? clock)`: Animated direction-relative insets, such as padding: `.Padding(() => padding.Value)`.
-- `static Animated<Point> Create(Point initial, AnimationClock? clock)`: An animated point.
-- `static Animated<RelativeCornerRadii> Create(RelativeCornerRadii initial, AnimationClock? clock)`: Animated direction-relative corner radii: `.CornerRadius(() => radii.Value)`.
-- `static Animated<Size> Create(Size initial, AnimationClock? clock)`: An animated size.
-- `static Animated<float> Create(float initial, AnimationClock? clock)`: An animated float.
+- `static Animated<Color> Create(Color initial, AnimationClock? clock = null)`: An animated colour, interpolated in premultiplied sRGB.
+- `static Animated<CornerRadii> Create(CornerRadii initial, AnimationClock? clock = null)`: Animated corner radii.
+- `static Animated<Edges> Create(Edges initial, AnimationClock? clock = null)`: Animated edges.
+- `static Animated<Insets> Create(Insets initial, AnimationClock? clock = null)`: Animated direction-relative insets, such as padding: `.Padding(() => padding.Value)`.
+- `static Animated<Point> Create(Point initial, AnimationClock? clock = null)`: An animated point.
+- `static Animated<RelativeCornerRadii> Create(RelativeCornerRadii initial, AnimationClock? clock = null)`: Animated direction-relative corner radii: `.CornerRadius(() => radii.Value)`.
+- `static Animated<Size> Create(Size initial, AnimationClock? clock = null)`: An animated size.
+- `static Animated<float> Create(float initial, AnimationClock? clock = null)`: An animated float.
 
 
 ## Animated<T>
@@ -39,6 +39,10 @@ Creates `Animation.Animated` values of the framework's types.
 `sealed class Animated<T> : Observable, IAnimator`
 
 A value driven by animations: the explicit counterpart of implicit transitions, for motion the code controls frame by frame (following a gesture, an interruptible spring, a sequence of keyframes).
+
+**Constructors**
+
+- `Animated(T initial, AnimationConverter<T> converter, AnimationClock? clock = null)`: Creates an animated value.
 
 **Properties**
 
@@ -50,10 +54,10 @@ A value driven by animations: the explicit counterpart of implicit transitions, 
 
 **Methods**
 
-- `Task<bool> AnimateTo(T target, Motion motion, CancellationToken cancellationToken)`: Animates to a target along a duration and curve.
-- `Task<bool> AnimateTo(T target, Spring spring, CancellationToken cancellationToken)`: Animates to a target on a spring, keeping the current velocity.
-- `Task<bool> Play(Keyframes<T> keyframes, CancellationToken cancellationToken)`: Plays keyframes from the current value; the target is the last keyframe's value.
-- `Task<bool> Repeat(Keyframes<T> keyframes, CancellationToken cancellationToken)`: Plays keyframes over and over until something stops, snaps, replaces or cancels it: the first cycle from the current value, every later one from the last keyframe's value, so a loop whose first keyframe is at 0 starts each cycle there. For motion with no end, such as an indeterminate progress indicator or a pulse.
+- `Task<bool> AnimateTo(T target, Motion motion, CancellationToken cancellationToken = default)`: Animates to a target along a duration and curve.
+- `Task<bool> AnimateTo(T target, Spring spring, CancellationToken cancellationToken = default)`: Animates to a target on a spring, keeping the current velocity.
+- `Task<bool> Play(Keyframes<T> keyframes, CancellationToken cancellationToken = default)`: Plays keyframes from the current value; the target is the last keyframe's value.
+- `Task<bool> Repeat(Keyframes<T> keyframes, CancellationToken cancellationToken = default)`: Plays keyframes over and over until something stops, snaps, replaces or cancels it: the first cycle from the current value, every later one from the last keyframe's value, so a loop whose first keyframe is at 0 starts each cycle there. For motion with no end, such as an indeterminate progress indicator or a pulse.
 - `void SnapTo(T value)`: Stops any animation and sets the value.
 - `void Stop()`: Stops any animation where it is.
 
@@ -63,6 +67,10 @@ A value driven by animations: the explicit counterpart of implicit transitions, 
 `sealed class AnimationClock`
 
 Advances the animations of one window from its frame timestamps: each window has one (`WindowHost.Clock`). A clock with nothing running costs nothing and asks for no frame; while something runs, the window asks for a frame after every frame.
+
+**Constructors**
+
+- `AnimationClock()`: Creates a clock that is advanced by hand.
 
 **Properties**
 
@@ -84,6 +92,10 @@ Advances the animations of one window from its frame timestamps: each window has
 `sealed class AnimationConverter<T>`
 
 Turns values of a type into up to four floats and back, which is all an animation needs: tweens interpolate the floats linearly, springs move each one on its own.
+
+**Constructors**
+
+- `AnimationConverter(Func<T, Vector4> toVector, Func<Vector4, T> fromVector)`: Creates a converter from two functions, which should be static lambdas.
 
 **Methods**
 
@@ -154,6 +166,10 @@ Something a window's clock advances once per frame while it runs: a node that an
 
 Keyframes: a sequence of values to pass through over a total duration, each reached at a fraction of it along its own curve. The animation starts from wherever the value is when it is played.
 
+**Constructors**
+
+- `Keyframes(TimeSpan duration)`: Creates an empty sequence lasting a duration.
+
 **Properties**
 
 - `TimeSpan Duration { get; }`: The total duration.
@@ -161,7 +177,7 @@ Keyframes: a sequence of values to pass through over a total duration, each reac
 
 **Methods**
 
-- `Keyframes<T> At(float at, T value, Easing easing)`: Adds a keyframe. Keyframes must be added in order of `at`.
+- `Keyframes<T> At(float at, T value, Easing easing = default)`: Adds a keyframe. Keyframes must be added in order of `at`.
 
 
 ## Motion
@@ -169,6 +185,11 @@ Keyframes: a sequence of values to pass through over a total duration, each reac
 `readonly struct Motion : IEquatable<Motion>`
 
 A duration with an easing curve: how a tween animates.
+
+**Constructors**
+
+- `Motion(TimeSpan Duration)`: A linear motion of a duration.
+- `Motion(TimeSpan Duration, Easing Easing)`: Creates a motion.
 
 **Properties**
 
@@ -180,7 +201,7 @@ A duration with an easing curve: how a tween animates.
 - `bool Equals(Motion other)`: (Inherited documentation.)
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
-- `static Motion Milliseconds(double milliseconds, Easing easing)`: A motion of a number of milliseconds.
+- `static Motion Milliseconds(double milliseconds, Easing easing = default)`: A motion of a number of milliseconds.
 
 **Operators**
 
@@ -193,6 +214,10 @@ A duration with an easing curve: how a tween animates.
 `readonly struct Spring : IEquatable<Spring>`
 
 A damped spring: an animation without a fixed duration that keeps its velocity when it is retargeted, for gestures and interruptible motion.
+
+**Constructors**
+
+- `Spring(float Stiffness = 380f, float DampingRatio = 1f, float Threshold = 0.001f)`: Creates a spring.
 
 **Properties**
 

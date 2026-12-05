@@ -7,7 +7,9 @@ differ. The full documentation, with remarks and parameters, is in the XML files
 an editor.
 
 In a signature, `?` after a type marks a type that may be null: a reference type the compiler's nullable
-annotations declare nullable (`string?`), or a nullable value type (`int?`).
+annotations declare nullable (`string?`), or a nullable value type (`int?`). Members are listed with the
+modifiers, default values and constraints C# declares them with; `protected` marks a member only a derived
+type can use, and a member with no access modifier is public.
 
 It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.Fluent`, `Fuju.Testing` and `Fuju.Icons.Fluent`. The platform assemblies (`Fuju.Apple`, `Fuju.Windows`, `Fuju.Linux`) are not included: an application reaches them only through the generated entry point, and they cannot all be built on one system.
 

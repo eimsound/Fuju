@@ -22,6 +22,10 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 
 A rasterised colour glyph: premultiplied RGBA pixels and where they sit relative to the glyph origin, all in device pixels, with the conventions of `Typography.GlyphBitmap`.
 
+**Constructors**
+
+- `ColorGlyphBitmap(int width, int height, int left, int top, byte[] pixels, bool usesForeground = false)`: Creates a colour glyph bitmap.
+
 **Properties**
 
 - `bool UsesForeground { get; }`: Whether the pixels depend on the foreground colour passed to `ITextSystem.RasterizeColorGlyph`: the glyph has a layer or a colour stop in "the text colour" (palette index `0xFFFF` of the COLR table). When it is false, the caller may draw the result in every text colour.
@@ -37,6 +41,10 @@ A rasterised colour glyph: premultiplied RGBA pixels and where they sit relative
 `readonly struct FontDescriptor : IEquatable<FontDescriptor>`
 
 Describes the font an application asks for.
+
+**Constructors**
+
+- `FontDescriptor(string? Family = null, int Weight = 400, bool Italic = false)`: Creates a font description.
 
 **Properties**
 
@@ -61,6 +69,10 @@ Describes the font an application asks for.
 `readonly struct FontFaceInfo : IEquatable<FontFaceInfo>`
 
 What a font file says about one of its faces: its family names, weight and slant.
+
+**Constructors**
+
+- `FontFaceInfo(int Index, string Family, string LegacyFamily, int Weight, bool Italic, bool IsVariable)`: Describes a face.
 
 **Properties**
 
@@ -90,6 +102,10 @@ What a font file says about one of its faces: its family names, weight and slant
 
 Identifies a font face known to a text system.
 
+**Constructors**
+
+- `FontId(int Value)`: Wraps a text system's face number.
+
 **Properties**
 
 - `int Value { get; init; }`: The text system's number for the face.
@@ -111,6 +127,10 @@ Identifies a font face known to a text system.
 `readonly struct FontMetrics : IEquatable<FontMetrics>`
 
 The vertical metrics of a face at a size, in logical pixels.
+
+**Constructors**
+
+- `FontMetrics(float Ascent, float Descent, float LineGap, float UnderlineOffset, float UnderlineThickness, float StrikethroughOffset, float StrikethroughThickness)`: Creates font metrics.
 
 **Properties**
 
@@ -142,6 +162,10 @@ The vertical metrics of a face at a size, in logical pixels.
 
 A rasterised glyph: an 8-bit coverage mask and where it sits relative to the glyph origin; or, for a colour glyph, `GlyphBitmap.ColorGlyph`, the word that the glyph is drawn by `ITextSystem.RasterizeColorGlyph` instead.
 
+**Constructors**
+
+- `GlyphBitmap(int width, int height, int left, int top, byte[] coverage)`: Creates a glyph bitmap.
+
 **Properties**
 
 - `bool IsColor { get; }`: Whether the glyph is a colour glyph (an emoji, say): it has no coverage mask, and is drawn from `ITextSystem.RasterizeColorGlyph` in its own colours.
@@ -159,6 +183,11 @@ A rasterised glyph: an 8-bit coverage mask and where it sits relative to the gly
 
 A growable list of shaped glyphs that `ITextSystem.ShapeRun` appends to. The core owns it and reuses it, so shaping into it allocates nothing once it has grown to the size of the text.
 
+**Constructors**
+
+- `GlyphBuffer()`: Creates an empty buffer.
+- `GlyphBuffer(int capacity)`: Creates an empty buffer with room for a number of glyphs.
+
 **Properties**
 
 - `ReadOnlySpan<ShapedGlyph> Glyphs { get; }`: The glyphs held, in the order they were added.
@@ -168,7 +197,7 @@ A growable list of shaped glyphs that `ITextSystem.ShapeRun` appends to. The cor
 
 **Methods**
 
-- `void Add(ref ShapedGlyph glyph)`: Appends a glyph.
+- `void Add(in ShapedGlyph glyph)`: Appends a glyph.
 - `void Clear()`: Forgets every glyph and run, keeping the storage.
 - `void EndRun(float width)`: Ends the run whose glyphs were just added, recording its advance width.
 - `void Reserve(int additional)`: Makes room for a number of further glyphs, so that adding them does not grow the buffer one step at a time.
@@ -183,11 +212,11 @@ Font matching, shaping and glyph rasterisation. Each platform supplies its own i
 **Methods**
 
 - `ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground)`: Rasterises a colour glyph, one for which `ITextSystem.RasterizeGlyph` returned `GlyphBitmap.ColorGlyph`, to premultiplied colour pixels in its own colours: as the platform's own text stack draws it.
-- `FontId ResolveFont(ref FontDescriptor descriptor)`: Finds the face that best matches a description. Never fails; falls back to the system font.
+- `FontId ResolveFont(in FontDescriptor descriptor)`: Finds the face that best matches a description. Never fails; falls back to the system font.
 - `FontMetrics GetFontMetrics(FontId font, float size)`: The metrics of a face at a size, in logical pixels.
 - `GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX)`: Rasterises one glyph to a coverage mask.
 - `void AddFont(ReadOnlySpan<byte> data)`: Makes the faces of an application's font available to `ITextSystem.ResolveFont`, for this process only: an OpenType or TrueType file (`.otf`, `.ttf`) or a collection (`.ttc`, `.otc`), whole, in memory.
-- `void ShapeRun(ReadOnlySpan<char> text, ref ShapingRun run, GlyphBuffer output)`: Shapes one run of text: one requested font and size, one bidirectional level.
+- `void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output)`: Shapes one run of text: one requested font and size, one bidirectional level.
 
 
 ## ShapedGlyph
@@ -211,6 +240,10 @@ One positioned glyph of a shaped line.
 
 The result of shaping one line of text.
 
+**Constructors**
+
+- `ShapedLine(ShapedGlyph[] glyphs, float width, float ascent, float descent)`: Creates a shaped line.
+
 **Properties**
 
 - `ShapedGlyph[] Glyphs { get; }`: The glyphs in visual order.
@@ -224,6 +257,10 @@ The result of shaping one line of text.
 `readonly struct ShapingRun : IEquatable<ShapingRun>`
 
 One run for `ITextSystem.ShapeRun`: a range of a paragraph in one font, size and direction.
+
+**Constructors**
+
+- `ShapingRun(int Start, int Length, FontId Font, float Size, byte BidiLevel, string? Language = null)`: Creates a run.
 
 **Properties**
 

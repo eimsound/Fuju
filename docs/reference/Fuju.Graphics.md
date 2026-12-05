@@ -73,6 +73,10 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 
 An affine map of the plane: a point `(x, y)` maps to `(M11 · x + M21 · y + OffsetX, M12 · x + M22 · y + OffsetY)`, the SVG matrix `(a, b, c, d, e, f)`.
 
+**Constructors**
+
+- `AffineTransform(float M11, float M12, float M21, float M22, float OffsetX, float OffsetY)`: Creates a transform from its six coefficients.
+
 **Properties**
 
 - `float M11 { get; }`: How much x changes per unit of the source's x (SVG `a`).
@@ -100,6 +104,10 @@ An affine map of the plane: a point `(x, y)` maps to `(M11 · x + M21 · y + Off
 
 A run of consecutive primitives of one kind that a renderer draws with a single instanced call.
 
+**Constructors**
+
+- `Batch(PrimitiveKind Kind, int Start, int Count, TextureId Texture)`: Creates a batch in layer zero.
+
 **Properties**
 
 - `PrimitiveKind Kind { get; init; }`: The primitive kind.
@@ -126,6 +134,10 @@ A run of consecutive primitives of one kind that a renderer draws with a single 
 
 Decoded pixels to draw, such as an image: premultiplied RGBA, rows top to bottom.
 
+**Constructors**
+
+- `Bitmap(int width, int height, ReadOnlySpan<byte> premultipliedRgba)`: Creates a bitmap from premultiplied RGBA pixels, which are copied.
+
 **Properties**
 
 - `ReadOnlySpan<byte> Pixels { get; }`: The pixels: `Width * Height * 4` bytes, rows top to bottom, red, green, blue, alpha, premultiplied.
@@ -146,6 +158,10 @@ Decoded pixels to draw, such as an image: premultiplied RGBA, rows top to bottom
 `readonly struct BoxShadow : IEquatable<BoxShadow>`
 
 A box shadow, as in CSS `box-shadow`. Lengths are in logical pixels.
+
+**Constructors**
+
+- `BoxShadow(float OffsetX, float OffsetY, float Blur, float Spread, Color Color, bool Inset = false)`: Describes a shadow.
 
 **Properties**
 
@@ -174,6 +190,10 @@ A box shadow, as in CSS `box-shadow`. Lengths are in logical pixels.
 
 What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and images in the node's content box, and the theme in effect at the node to resolve tokens with. Valid only during the callback.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `Color Foreground { get; }`: The foreground the node inherits (`.Foreground(...)`, a state style above it), else the theme's primary text colour: what text and icons here would be drawn in.
@@ -188,32 +208,32 @@ What a `Fuju.CanvasNode`'s callback draws with: shapes, paths, strokes, text and
 
 - `Color Resolve(ColorToken token)`: A colour token's value in the theme in effect at the node.
 - `PathBuilder NewPath()`: An empty path builder of this canvas, for one shape drawn in this run of the callback: build it, then fill or stroke it here. The canvas keeps its builders between runs (a replayed frame draws from their rasterised shapes), so the callback allocates nothing once they exist; never keep one for later.
-- `Size DrawText(string text, Point origin, Color color, float fontSize, int weight)`: Draws one line of text with its top-left corner at `origin`, in the font the node inherits (its family; the size and weight given here when they are set). The text is shaped with the window's text system, in the node's direction, and kept while the callback keeps drawing it.
-- `Size MeasureText(string text, float fontSize, int weight)`: The size of the box a line of text would take, for aligning it at its end or centre before drawing it.
+- `Size DrawText(string text, Point origin, Color color, float fontSize = 0f, int weight = 0)`: Draws one line of text with its top-left corner at `origin`, in the font the node inherits (its family; the size and weight given here when they are set). The text is shaped with the window's text system, in the node's direction, and kept while the callback keeps drawing it.
+- `Size MeasureText(string text, float fontSize = 0f, int weight = 0)`: The size of the box a line of text would take, for aligning it at its end or centre before drawing it.
 - `bool Supports(EffectShader shader)`: Returns whether the active renderer supports executing `shader`.
 - `float FromStart(float distance)`: The physical x of a point `distance` logical pixels from the content box's start edge: the left edge in left-to-right layout, the right edge in right-to-left layout. A drawing that places its x coordinates with it mirrors with the layout.
 - `float Resolve(MetricToken token)`: A metric token's value in the theme in effect at the node, in logical pixels.
-- `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii, float opacity, bool nearest)`: Draws an external GPU texture scaled into a rectangle, optionally rounded and translucent.
-- `void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)`: Draws part of an external GPU texture scaled into a rectangle, tinted and optionally rounded.
-- `void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii, float opacity)`: Draws a bitmap scaled into a rectangle, optionally rounded and translucent.
-- `void DrawLine(Point from, Point to, Color color, float width, StrokeCap cap)`: Draws a straight line of a width centred on the segment. A horizontal or vertical line with butt ends is a rectangle snapped to device pixels (a crisp grid line); any other is a stroke.
-- `void DrawRect(Rect bounds, Color fill, Color border, float borderWidth, CornerRadii cornerRadii)`: Fills a rectangle, rounded or not, and draws a border of one width inside it, as a node's background and border are drawn. Either colour may be transparent.
-- `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii, float opacity)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded and translucent.
+- `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false)`: Draws an external GPU texture scaled into a rectangle, optionally rounded and translucent.
+- `void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)`: Draws part of an external GPU texture scaled into a rectangle, tinted and optionally rounded.
+- `void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f)`: Draws a bitmap scaled into a rectangle, optionally rounded and translucent.
+- `void DrawLine(Point from, Point to, Color color, float width = 1f, StrokeCap cap = StrokeCap.Butt)`: Draws a straight line of a width centred on the segment. A horizontal or vertical line with butt ends is a rectangle snapped to device pixels (a crisp grid line); any other is a stroke.
+- `void DrawRect(Rect bounds, Color fill, Color border, float borderWidth, CornerRadii cornerRadii = default)`: Fills a rectangle, rounded or not, and draws a border of one width inside it, as a node's background and border are drawn. Either colour may be transparent.
+- `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded and translucent.
 - `void FillCircle(Point center, float radius, Color color)`: Fills a circle.
 - `void FillPath(PathBuilder path, Color color)`: Fills a shape built in a builder from `CanvasContext.NewPath`, in logical pixels.
-- `void FillPath(VectorPath path, Color color, Point origin, float scale)`: Fills a path whose point (0, 0) is at `origin`, scaled by `scale` logical pixels per unit.
+- `void FillPath(VectorPath path, Color color, Point origin = default, float scale = 1f)`: Fills a path whose point (0, 0) is at `origin`, scaled by `scale` logical pixels per unit.
 - `void FillRect(Rect bounds, Color color)`: Fills a rectangle with one colour.
 - `void FillRoundedRect(Rect bounds, CornerRadii cornerRadii, Color color)`: Fills a rectangle with rounded corners.
 - `void PopClip()`: Ends the innermost clip started by `CanvasContext.PushClip`.
 - `void PopLayer()`: Ends the innermost group started by `CanvasContext.PushLayer` or its overloads.
-- `void PushClip(Rect bounds, CornerRadii cornerRadii)`: Confines what is drawn until the matching `CanvasContext.PopClip` to a rectangle, rounded or not, inside the current clip. Clips the callback leaves open are closed after it.
-- `void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass, ReadOnlySpan<Vector4> parameters, float opacity)`: Starts a shaped layer executing one 2D effect pass until the matching `CanvasContext.PopLayer`.
-- `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters, float opacity)`: Starts a shaped layer executing a 2D effect chain until the matching `CanvasContext.PopLayer`.
-- `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity)`: Starts a shaped layer confined to a rounded rectangle and composited at `opacity`.
+- `void PushClip(Rect bounds, CornerRadii cornerRadii = default)`: Confines what is drawn until the matching `CanvasContext.PopClip` to a rectangle, rounded or not, inside the current clip. Clips the callback leaves open are closed after it.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a shaped layer executing one 2D effect pass until the matching `CanvasContext.PopLayer`.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a shaped layer executing a 2D effect chain until the matching `CanvasContext.PopLayer`.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1f)`: Starts a shaped layer confined to a rounded rectangle and composited at `opacity`.
 - `void PushLayer(float opacity)`: Starts a group drawn offscreen and composited at an opacity until the matching `CanvasContext.PopLayer`, so that its overlapping shapes do not show through one another. Layers the callback leaves open are closed after it.
-- `void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join, StrokeCap cap)`: Strokes a shape built in a builder from `CanvasContext.NewPath`, in logical pixels.
-- `void StrokePath(VectorPath path, Color color, float width, StrokeJoin join, StrokeCap cap, Point origin, float scale)`: Strokes a path whose point (0, 0) is at `origin`; the width is in the path's units.
-- `void StrokePolyline(ReadOnlySpan<Point> points, Color color, float width, StrokeJoin join, StrokeCap cap)`: Strokes the open line through a sequence of points, as a line chart draws its series.
+- `void StrokePath(PathBuilder path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt)`: Strokes a shape built in a builder from `CanvasContext.NewPath`, in logical pixels.
+- `void StrokePath(VectorPath path, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, Point origin = default, float scale = 1f)`: Strokes a path whose point (0, 0) is at `origin`; the width is in the path's units.
+- `void StrokePolyline(ReadOnlySpan<Point> points, Color color, float width = 1f, StrokeJoin join = StrokeJoin.Round, StrokeCap cap = StrokeCap.Round)`: Strokes the open line through a sequence of points, as a line chart draws its series.
 
 
 ## ClipRect
@@ -235,6 +255,10 @@ An entry of a scene's clip table. Primitives are confined to the intersection of
 
 A uniform scale followed by an offset, from the device pixels a primitive was painted in to the pixels of the target it is drawn into: `target = Scale · p + (OffsetX, OffsetY)`. The transform of a subtree whose scale or translation animates, so that what it painted is drawn moved and scaled without being painted again.
 
+**Constructors**
+
+- `DrawTransform(float scale, float offsetX, float offsetY)`: Creates a transform.
+
 **Fields**
 
 - `float OffsetX`: The horizontal offset, in target pixels.
@@ -248,11 +272,11 @@ A uniform scale followed by an offset, from the device pixels a primitive was pa
 
 **Methods**
 
-- `DrawTransform After(ref DrawTransform inner)`: This transform applied after `inner`.
+- `DrawTransform After(in DrawTransform inner)`: This transform applied after `inner`.
 - `DrawTransform Inverse()`: The transform that undoes this one.
 - `Point Map(Point p)`: A point mapped to the target.
-- `Rect Map(ref Rect r)`: A rectangle mapped to the target.
-- `Rect Unmap(ref Rect r)`: A rectangle of the target mapped back to the primitives' coordinates.
+- `Rect Map(in Rect r)`: A rectangle mapped to the target.
+- `Rect Unmap(in Rect r)`: A rectangle of the target mapped back to the primitives' coordinates.
 - `bool Equals(DrawTransform other)`: (Inherited documentation.)
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
@@ -271,8 +295,8 @@ One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`.
 
 **Fields**
 
-- `const int MaxParameters`: The maximum number of `Numerics.Vector4` parameters read by one custom shader pass (1 KB).
-- `const int MaxPasses`: The maximum number of caller-supplied passes in one layer effect chain.
+- `const int MaxParameters = 64`: The maximum number of `Numerics.Vector4` parameters read by one custom shader pass (1 KB).
+- `const int MaxPasses = 8`: The maximum number of caller-supplied passes in one layer effect chain.
 
 **Properties**
 
@@ -291,7 +315,7 @@ One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`.
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static EffectPass Blur(float radius, EffectSource input)`: Creates a separable Gaussian blur pass of standard deviation `radius` (in logical pixels) over `input`. Zero radius copies the input without blurring.
 - `static EffectPass Composite(EffectSource content, EffectSource backdrop)`: Creates the built-in rounded-shape composite pass: `(content + backdrop * (1 - content.a)) * opacity * coverage`. Valid only as the final pass in a chain.
-- `static EffectPass Shader(EffectShader shader, int paramOffset, int paramCount, EffectSource input0, EffectSource input1, float sampleReach, int scaleDivisor)`: Creates a custom fragment shader pass using up to two texture inputs and a slice of `Numerics.Vector4` parameters.
+- `static EffectPass Shader(EffectShader shader, int paramOffset = 0, int paramCount = 0, EffectSource input0 = default, EffectSource input1 = default, float sampleReach = 0f, int scaleDivisor = 1)`: Creates a custom fragment shader pass using up to two texture inputs and a slice of `Numerics.Vector4` parameters.
 
 **Operators**
 
@@ -301,15 +325,15 @@ One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`.
 
 ## EffectPassKind
 
-`enum EffectPassKind`
+`enum EffectPassKind : byte`
 
 The kind of step represented by an `Graphics.EffectPass`.
 
 **Fields**
 
-- `Blur`: Applies a separable Gaussian blur.
-- `Composite`: Blends layer content and backdrop with opacity and rounded-shape coverage.
-- `Shader`: Executes a custom `Graphics.EffectShader`.
+- `Blur = 1`: Applies a separable Gaussian blur.
+- `Composite = 0`: Blends layer content and backdrop with opacity and rounded-shape coverage.
+- `Shader = 2`: Executes a custom `Graphics.EffectShader`.
 
 
 ## EffectShader
@@ -318,9 +342,13 @@ The kind of step represented by an `Graphics.EffectPass`.
 
 A custom fragment shader attached to an `Graphics.EffectPass`, holding source code for each GPU backend against a versioned host shader contract. An instance is typically stored in a `static readonly` field by a library.
 
+**Constructors**
+
+- `EffectShader(int contract, ReadOnlySpan<byte> wgsl, ReadOnlySpan<byte> msl, ReadOnlySpan<byte> hlsl)`: Creates a custom fragment shader from UTF-8 source bytes for each GPU shading language.
+
 **Fields**
 
-- `const int CurrentContract`: The current version of the host shader contract (`EffectInput`, `fuju_input0`, `fuju_input1`, `fuju_param`, `fuju_effect`).
+- `const int CurrentContract = 1`: The current version of the host shader contract (`EffectInput`, `fuju_input0`, `fuju_input1`, `fuju_param`, `fuju_effect`).
 
 **Properties**
 
@@ -368,6 +396,10 @@ Identifies a texture input slot of an `Graphics.EffectPass`.
 
 A zero-copy GPU texture imported into an `Fuju.AppWindow`'s renderer from an external native surface.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `ExternalTextureDescriptor Descriptor { get; }`: The descriptor of the currently bound native surface.
@@ -385,7 +417,7 @@ A zero-copy GPU texture imported into an `Fuju.AppWindow`'s renderer from an ext
 
 - `void Dispose()`: Releases the renderer slot and wrapper associated with this external texture.
 - `void NotifyUpdated()`: Marks an already-bound shared surface as having updated contents in GPU memory.
-- `void Replace(ref ExternalTextureDescriptor descriptor)`: Replaces the underlying native surface bound to this external texture without changing its renderer slot.
+- `void Replace(in ExternalTextureDescriptor descriptor)`: Replaces the underlying native surface bound to this external texture without changing its renderer slot.
 
 
 ## ExternalTextureDescriptor
@@ -393,6 +425,10 @@ A zero-copy GPU texture imported into an `Fuju.AppWindow`'s renderer from an ext
 `readonly struct ExternalTextureDescriptor : IEquatable<ExternalTextureDescriptor>`
 
 Describes a native GPU surface to import zero-copy into a window's renderer.
+
+**Constructors**
+
+- `ExternalTextureDescriptor(ExternalTextureKind kind, nint handle, int width, int height, ExternalTexturePixelFormat pixelFormat = ExternalTexturePixelFormat.Bgra8Unorm, int plane = 0, int stride = 0, bool premultipliedAlpha = true)`: Creates an external GPU texture descriptor.
 
 **Properties**
 
@@ -420,36 +456,36 @@ Describes a native GPU surface to import zero-copy into a window's renderer.
 
 ## ExternalTextureKind
 
-`enum ExternalTextureKind`
+`enum ExternalTextureKind : byte`
 
 Identifies the native handle kind carried by an `Graphics.ExternalTextureDescriptor`.
 
 **Fields**
 
-- `BrowserExternalImage`: Browser external visual source (such as `HTMLVideoElement`, `VideoFrame`, or `HTMLCanvasElement`) identified by an integer handle registered with the web host's external image table. Its current picture is copied into the texture when it is imported or replaced and on `ExternalTexture.NotifyUpdated`.
-- `D3D11SharedHandle`: Direct3D 11 legacy shared resource `HANDLE` opened via `ID3D11Device.OpenSharedResource`.
-- `D3D11SharedNtHandle`: Direct3D 11 NT shared resource `HANDLE` opened via `ID3D11Device1.OpenSharedResource1`.
-- `IOSurface`: Apple `IOSurfaceRef` imported via `MTLDevice newTextureWithDescriptor:iosurface:plane:`.
-- `None`: No external texture handle.
-- `SoftwarePixels`: Synthetic external texture handle accepted by headless software/test renderers.
+- `BrowserExternalImage = 5`: Browser external visual source (such as `HTMLVideoElement`, `VideoFrame`, or `HTMLCanvasElement`) identified by an integer handle registered with the web host's external image table. Its current picture is copied into the texture when it is imported or replaced and on `ExternalTexture.NotifyUpdated`.
+- `D3D11SharedHandle = 1`: Direct3D 11 legacy shared resource `HANDLE` opened via `ID3D11Device.OpenSharedResource`.
+- `D3D11SharedNtHandle = 2`: Direct3D 11 NT shared resource `HANDLE` opened via `ID3D11Device1.OpenSharedResource1`.
+- `IOSurface = 3`: Apple `IOSurfaceRef` imported via `MTLDevice newTextureWithDescriptor:iosurface:plane:`.
+- `None = 0`: No external texture handle.
+- `SoftwarePixels = 4`: Synthetic external texture handle accepted by headless software/test renderers.
 
 
 ## ExternalTexturePixelFormat
 
-`enum ExternalTexturePixelFormat`
+`enum ExternalTexturePixelFormat : byte`
 
 Pixel layout of an imported external GPU texture.
 
 **Fields**
 
-- `Bgra8Unorm`: 8-bit-per-channel BGRA unsigned normalized format (`DXGI_FORMAT_B8G8R8A8_UNORM` / `MTLPixelFormatBGRA8Unorm`).
-- `Rgba8Premultiplied`: 8-bit-per-channel premultiplied RGBA unsigned normalized format.
-- `Rgba8Unorm`: 8-bit-per-channel RGBA unsigned normalized format (`DXGI_FORMAT_R8G8B8A8_UNORM` / `MTLPixelFormatRGBA8Unorm`).
+- `Bgra8Unorm = 0`: 8-bit-per-channel BGRA unsigned normalized format (`DXGI_FORMAT_B8G8R8A8_UNORM` / `MTLPixelFormatBGRA8Unorm`).
+- `Rgba8Premultiplied = 2`: 8-bit-per-channel premultiplied RGBA unsigned normalized format.
+- `Rgba8Unorm = 1`: 8-bit-per-channel RGBA unsigned normalized format (`DXGI_FORMAT_R8G8B8A8_UNORM` / `MTLPixelFormatRGBA8Unorm`).
 
 
 ## FrameDamage
 
-`readonly struct FrameDamage`
+`readonly ref struct FrameDamage`
 
 What a frame changes on a window's surface, which the window works out and hands to `IRenderer.Render`: nothing, everything, or some rectangles; and what changed since any of the last few frames, for a renderer that draws into one of several buffers in turn.
 
@@ -479,12 +515,12 @@ Receives what a window paints as drawing commands grouped by node, instead of a 
 
 - `bool RetainNode(Node node, Point origin)`: Keeps a node as the sink holds it, at `origin` now.
 - `bool SupportsEffect(EffectShader shader)`: Whether a layer can run `shader`; when not, callers fall back as they do on a renderer without it.
-- `void BeginFrame(ref PaintFrame frame)`: Starts a frame.
+- `void BeginFrame(in PaintFrame frame)`: Starts a frame.
 - `void BeginNode(Node node, Point origin, Size size, bool contentChanged)`: Starts a node painted afresh.
-- `void DrawGlyphs(ref PaintGlyphRun run)`: Draws a run of shaped glyphs.
+- `void DrawGlyphs(in PaintGlyphRun run)`: Draws a run of shaped glyphs.
 - `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)`: Draws part of a bitmap scaled into a rectangle.
-- `void DrawPath(ref PaintPath path, ref PaintBrush brush)`: Fills or strokes a vector path with a solid colour or gradient brush.
-- `void DrawShadow(Rect bounds, CornerRadii cornerRadii, ref BoxShadow shadow)`: Draws the shadow of a rounded box.
+- `void DrawPath(in PaintPath path, in PaintBrush brush)`: Fills or strokes a vector path with a solid colour or gradient brush.
+- `void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow)`: Draws the shadow of a rounded box.
 - `void DrawUnderline(Rect bounds, Color color, bool wavy)`: Draws a straight or wavy line, such as an underline, a strikethrough or a spelling squiggle.
 - `void EndFrame()`: Ends the frame started by `IPaintSink.BeginFrame`.
 - `void EndNode()`: Ends the node started by `IPaintSink.BeginNode`.
@@ -494,8 +530,8 @@ Receives what a window paints as drawing commands grouped by node, instead of a 
 - `void PopLayer()`: Ends the layer started by the innermost `IPaintSink.PushLayer`.
 - `void PopTransform()`: Ends the transform started by the innermost `IPaintSink.PushTransform`.
 - `void PushClip(Rect bounds, CornerRadii cornerRadii)`: Confines subsequent drawing inside the current node to a rounded rectangle.
-- `void PushLayer(ref PaintLayer layer)`: Starts an isolated compositing layer.
-- `void PushTransform(ref PaintTransform transform)`: Applies a shown translation and scale around a pivot point.
+- `void PushLayer(in PaintLayer layer)`: Starts an isolated compositing layer.
+- `void PushTransform(in PaintTransform transform)`: Applies a shown translation and scale around a pivot point.
 
 
 ## IRenderer
@@ -517,7 +553,7 @@ Draws scenes to one surface. Each platform supplies its own implementation on it
 - `TextureId CreateTexture(PixelSize size, TextureFormat format)`: Creates a texture with undefined contents.
 - `TextureId CreateTexture(PixelSize size, TextureFormat format, bool mipmapped)`: Creates a texture with undefined contents and, if `mipmapped`, a full chain of mipmaps. `IRenderer.UpdateTexture` writes the full-size level; the renderer derives the smaller levels before the texture is next drawn. Sprites sample such textures trilinearly, which keeps images drawn much smaller than their size from aliasing.
 - `TextureId CreateVideoTexture(PixelSize size)`: Creates a video texture: drawn like any texture, written as 8-bit NV12 planes with `IRenderer.UpdateVideoTexture` and turned into RGB on the GPU before the next frame draws it.
-- `TextureId ImportExternalTexture(ref ExternalTextureDescriptor descriptor)`: Imports a native GPU surface into the renderer as a zero-copy drawable texture.
+- `TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)`: Imports a native GPU surface into the renderer as a zero-copy drawable texture.
 - `bool SupportsEffect(EffectShader shader)`: Whether this renderer can compile and run `shader` inside a layer effect chain.
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: Whether this renderer can import external GPU surfaces of the specified `kind`.
 - `int UpdateVideoTexture(TextureId texture, nint hardwareBuffer, PixelRect visible, VideoColorimetry colorimetry)`: Draws an Android hardware buffer into a video texture on the GPU, converting it to RGB as it reads, without a copy through the CPU. The GPU work is submitted before this returns.
@@ -525,7 +561,7 @@ Draws scenes to one surface. Each platform supplies its own implementation on it
 - `void Render(Scene scene, Color clear)`: Draws a finished scene over a cleared surface and presents it.
 - `void Render(Scene scene, Color clear, FrameDamage damage)`: Presents a finished scene of a window with what it changes (`Graphics.FrameDamage`): a renderer that keeps what it drew may draw only the rectangles that changed since what it holds, and draws nothing for an unchanged frame.
 - `void RenderToPixels(Scene scene, PixelSize size, Color clear, Span<byte> rgba)`: Draws a finished scene into an offscreen target of the given size and copies the target's contents out. The contents are premultiplied alpha.
-- `void ReplaceExternalTexture(TextureId texture, ref ExternalTextureDescriptor descriptor)`: Replaces an existing imported external texture slot with a new native surface descriptor.
+- `void ReplaceExternalTexture(TextureId texture, in ExternalTextureDescriptor descriptor)`: Replaces an existing imported external texture slot with a new native surface descriptor.
 - `void Resize(PixelSize size)`: Tells the renderer the surface's size in device pixels has changed.
 - `void UpdateTexture(TextureId texture, int x, int y, int width, int height, ReadOnlySpan<byte> pixels)`: Replaces a rectangle of a texture.
 - `void UpdateVideoTexture(TextureId texture, ReadOnlySpan<byte> luma, int lumaStride, ReadOnlySpan<byte> chroma, int chromaStride, VideoColorimetry colorimetry)`: Writes a video texture's next frame; the planes are copied before this returns.
@@ -542,9 +578,9 @@ Draws an offscreen layer's content back into the layer it was painted in: with o
 - `CornerRadii CornerRadii`: The corner radii of the shape; zero without one.
 - `Rect Bounds`: The region drawn: the shape if there is one, otherwise the content's bounds.
 - `Rect ContentBounds`: The bounds of the layer's content, on whole device pixels. A renderer may make the layer's texture smaller by intersecting this with the target it is composited into.
-- `const uint BackdropFlag`: Flag: the composite reads the enclosing layer's backdrop.
-- `const uint EffectFlag`: Flag: the composite executes an effect chain in `Scene.LayerEffects`.
-- `const uint ShapeFlag`: Flag: `LayerComposite.Bounds` and `LayerComposite.CornerRadii` are a shape the result is confined to.
+- `const uint BackdropFlag = 2`: Flag: the composite reads the enclosing layer's backdrop.
+- `const uint EffectFlag = 4`: Flag: the composite executes an effect chain in `Scene.LayerEffects`.
+- `const uint ShapeFlag = 1`: Flag: `LayerComposite.Bounds` and `LayerComposite.CornerRadii` are a shape the result is confined to.
 - `float BackdropReach`: Total device-pixel margin outside `LayerComposite.Bounds` read from the backdrop, when `LayerComposite.BackdropFlag` is set.
 - `float Opacity`: The opacity applied to the whole group, from 0 to 1.
 - `uint Clip`: Index into the scene's clip table. Zero means not clipped.
@@ -566,9 +602,9 @@ Describes one layer's effect chain inside a `Graphics.Scene`, with device-pixel 
 
 **Fields**
 
-- `const byte HasCustomShaderFlag`: Flag: at least one pass in the chain executes a custom `Graphics.EffectShader`.
-- `const byte ReadsBackdropFlag`: Flag: at least one pass in the chain reads the enclosing layer's backdrop.
-- `const byte ReadsContentFlag`: Flag: at least one pass in the chain reads the layer's own content.
+- `const byte HasCustomShaderFlag = 4`: Flag: at least one pass in the chain executes a custom `Graphics.EffectShader`.
+- `const byte ReadsBackdropFlag = 1`: Flag: at least one pass in the chain reads the enclosing layer's backdrop.
+- `const byte ReadsContentFlag = 2`: Flag: at least one pass in the chain reads the layer's own content.
 
 **Properties**
 
@@ -599,6 +635,10 @@ Describes one layer's effect chain inside a `Graphics.Scene`, with device-pixel 
 `readonly struct LayerInfo : IEquatable<LayerInfo>`
 
 A layer of a scene: content drawn into its own target and composited back by a `Graphics.LayerComposite`.
+
+**Constructors**
+
+- `LayerInfo(int Parent, int Composite, int BatchStart, int BatchCount, bool HasBackdrop)`: Describes a layer.
 
 **Properties**
 
@@ -653,19 +693,19 @@ A rectangle textured with a single-channel coverage mask and tinted with one col
 
 ## NativeGraphicsApi
 
-`enum NativeGraphicsApi`
+`enum NativeGraphicsApi : byte`
 
 Identifies the native GPU graphics API backing a window renderer.
 
 **Fields**
 
-- `Direct3D11`: Microsoft Direct3D 11 (`ID3D11Device`).
-- `Metal`: Apple Metal (`id<MTLDevice>`).
-- `None`: No native graphics device handle is available.
-- `Software`: In-memory software renderer used for headless tests.
-- `Vulkan`: Khronos Vulkan (`VkDevice`).
-- `WebGl2`: WebGL 2.0 context.
-- `WebGpu`: W3C WebGPU (`WGPUDevice`).
+- `Direct3D11 = 1`: Microsoft Direct3D 11 (`ID3D11Device`).
+- `Metal = 2`: Apple Metal (`id<MTLDevice>`).
+- `None = 0`: No native graphics device handle is available.
+- `Software = 6`: In-memory software renderer used for headless tests.
+- `Vulkan = 3`: Khronos Vulkan (`VkDevice`).
+- `WebGl2 = 5`: WebGL 2.0 context.
+- `WebGpu = 4`: W3C WebGPU (`WGPUDevice`).
 
 
 ## NativeGraphicsDevice
@@ -673,6 +713,10 @@ Identifies the native GPU graphics API backing a window renderer.
 `readonly struct NativeGraphicsDevice : IEquatable<NativeGraphicsDevice>`
 
 Identifies the native GPU device associated with a window's renderer.
+
+**Constructors**
+
+- `NativeGraphicsDevice(NativeGraphicsApi api, nint handle, nint secondaryHandle = 0)`: Creates a native graphics device descriptor.
 
 **Properties**
 
@@ -696,7 +740,7 @@ Identifies the native GPU device associated with a window's renderer.
 
 ## PaintBrush
 
-`readonly struct PaintBrush`
+`readonly ref struct PaintBrush`
 
 Describes how a `Graphics.PaintPath` is filled or stroked.
 
@@ -718,15 +762,15 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 
 ## PaintBrushKind
 
-`enum PaintBrushKind`
+`enum PaintBrushKind : byte`
 
 The kind of fill or stroke paint carried by a `Graphics.PaintBrush`.
 
 **Fields**
 
-- `LinearGradient`: A linear gradient in path units (`userSpaceOnUse`, pad spread).
-- `RadialGradient`: A radial gradient mapped by an affine matrix from the unit circle into path units (`userSpaceOnUse`, pad spread).
-- `Solid`: A single solid colour.
+- `LinearGradient = 1`: A linear gradient in path units (`userSpaceOnUse`, pad spread).
+- `RadialGradient = 2`: A radial gradient mapped by an affine matrix from the unit circle into path units (`userSpaceOnUse`, pad spread).
+- `Solid = 0`: A single solid colour.
 
 
 ## PaintContext
@@ -734,6 +778,10 @@ The kind of fill or stroke paint carried by a `Graphics.PaintBrush`.
 `sealed class PaintContext`
 
 Turns a node tree into scene primitives. Nodes paint through it in logical pixels relative to their own top-left corner; it applies the accumulated translation, the logical-to-device scale and the current clip, snaps to device pixels and appends to the `Graphics.Scene` in back-to-front order.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -747,20 +795,20 @@ Turns a node tree into scene primitives. Nodes paint through it in logical pixel
 **Methods**
 
 - `PaintContext.TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)`: Translates vertically so that `logicalHeight`'s logical centre aligns with the snapped vertical centre of a `PaintContext.SnapRect` of that height at the current origin, and optionally enables subpixel quad emission. Undo with `PaintContext.PopTransform`.
-- `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel)`: Applies a paint-time transform to what follows, for styling: a translation, then a uniform scale about a pivot, both in the current node's logical coordinates. Undo with `PaintContext.PopTransform`. Opacity is not part of it: it is a layer (`PaintContext.PushLayer`).
+- `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel = false)`: Applies a paint-time transform to what follows, for styling: a translation, then a uniform scale about a pivot, both in the current node's logical coordinates. Undo with `PaintContext.PopTransform`. Opacity is not part of it: it is a layer (`PaintContext.PushLayer`).
 - `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, float shownTranslateX, float shownTranslateY, float shownScale)`: Applies a transform that is painted at one value and shown at another, for a translation or scale that animates: what follows is painted (laid out, snapped, rasterised) with `translateX`, `translateY` and `scale`, as `PaintContext.PushTransform` does, and drawn by the renderer moved and scaled to the shown values. The scene records it as a transform of the next node's range, so that what that range painted replays under any shown value without being painted again. The pivot is in the current node's logical coordinates. Undo with `PaintContext.PopTransform`, after the node's range ends.
 - `bool PushClip(Rect bounds, CornerRadii cornerRadii)`: Confines what follows to a rectangle, intersected with the current clip.
 - `bool PushSubpixel(bool subpixel)`: Enables or disables subpixel quad emission without integer snapping, returning the previous flag.
 - `bool Supports(EffectShader shader)`: Returns whether this context's renderer supports compiling and executing `shader`. When `false`, layers using the shader fall back to built-in passes or omit it.
-- `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii, float opacity, bool nearest)`: Draws an external zero-copy GPU texture scaled into a rectangle, optionally rounded and translucent.
-- `void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)`: Draws part of an external zero-copy GPU texture into a rectangle, tinted and optionally rounded.
+- `void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false)`: Draws an external zero-copy GPU texture scaled into a rectangle, optionally rounded and translucent.
+- `void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)`: Draws part of an external zero-copy GPU texture into a rectangle, tinted and optionally rounded.
 - `void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color)`: Draws positioned glyphs, as `PaintContext.DrawGlyphs` does a line's.
 - `void DrawGlyphs(ShapedLine line, Point baselineOrigin, float fontSize, Color color)`: Draws a shaped line of text.
-- `void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii, float opacity, bool nearest)`: Draws a bitmap scaled to a rectangle.
-- `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)`: Draws part of a bitmap scaled to a rectangle, multiplied by a tint.
-- `void DrawShadow(Rect bounds, CornerRadii cornerRadii, ref BoxShadow shadow)`: Draws the shadow of a rounded box, as CSS `box-shadow` does.
-- `void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy)`: Draws a straight or wavy line, such as an underline, a strikethrough or a spelling squiggle.
-- `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii, float opacity)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded and translucent.
+- `void DrawImage(Bitmap bitmap, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, bool nearest = false)`: Draws a bitmap scaled to a rectangle.
+- `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)`: Draws part of a bitmap scaled to a rectangle, multiplied by a tint.
+- `void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow)`: Draws the shadow of a rounded box, as CSS `box-shadow` does.
+- `void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy = false)`: Draws a straight or wavy line, such as an underline, a strikethrough or a spelling squiggle.
+- `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded and translucent.
 - `void FillPath(PathBuilder path, Point origin, float scale, Color color)`: Fills the shape a builder holds now, as `PaintContext.FillPath` fills a path, without creating a `Fuju.VectorPath`: for a shape rebuilt every frame, such as a progress ring's arc.
 - `void FillPath(PathBuilder path, Point origin, float scale, Color color, Rect extent)`: Fills what a builder holds with bounds that hold `extent` (in the builder's coordinates) whatever the shape: a shape that changes inside it every frame (a progress ring's arc) keeps its bounds, so that its frames are patched in place (PaintContext.Patch.cs).
 - `void FillPath(PathBuilder path, Point origin, float scale, Color color, bool snap)`: Fills what a builder holds, as `PaintContext.FillPath` does; with `snap`, the origin is rounded to a whole device pixel, as an icon's is, which keeps a shape designed on a pixel grid sharp.
@@ -772,13 +820,13 @@ Turns a node tree into scene primitives. Nodes paint through it in logical pixel
 - `void PopClip()`: Ends what the last `PaintContext.PushClip` that returned `true` confined.
 - `void PopLayer()`: Ends the innermost open layer, started by `PaintContext.PushLayer` or `PaintContext.PushLayer`, and composites it.
 - `void PopSubpixel(bool previous)`: Restores the subpixel emission flag returned by `PaintContext.PushSubpixel`.
-- `void PopTransform(ref PaintContext.TransformState saved)`: Restores the transform saved by `PaintContext.PushTransform`.
-- `void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass, ReadOnlySpan<Vector4> parameters, float opacity)`: Starts a layer with a single 2D effect pass confined to a rounded rectangle.
-- `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters, float opacity)`: Starts a layer with a multi-pass 2D effect chain confined to a rounded rectangle.
-- `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity)`: Starts a layer confined to a rounded rectangle and composites it at `opacity`.
-- `void PushLayer(float opacity)`: Starts a layer: what is painted until `PaintContext.PopLayer` is drawn offscreen and composited back as one, at `opacity`. Overlapping content inside it does not show through itself, unlike content that is each made translucent on its own.
-- `void StrokePath(PathBuilder path, Point origin, float scale, Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit)`: Strokes the shape a builder holds now, as `PaintContext.StrokePath` strokes a path, without creating a `Fuju.VectorPath`; see `PaintContext.FillPath`.
-- `void StrokePath(VectorPath path, Point origin, float scale, Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit)`: Strokes a path with one colour, as SVG's `stroke` does.
+- `void PopTransform(in PaintContext.TransformState saved)`: Restores the transform saved by `PaintContext.PushTransform`.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, EffectPass pass, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a layer with a single 2D effect pass confined to a rounded rectangle.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float opacity = 1f)`: Starts a layer with a multi-pass 2D effect chain confined to a rounded rectangle.
+- `void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1f)`: Starts a layer confined to a rounded rectangle and composites it at `opacity`.
+- `void PushLayer(float opacity = 1f)`: Starts a layer: what is painted until `PaintContext.PopLayer` is drawn offscreen and composited back as one, at `opacity`. Overlapping content inside it does not show through itself, unlike content that is each made translucent on its own.
+- `void StrokePath(PathBuilder path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f)`: Strokes the shape a builder holds now, as `PaintContext.StrokePath` strokes a path, without creating a `Fuju.VectorPath`; see `PaintContext.FillPath`.
+- `void StrokePath(VectorPath path, Point origin, float scale, Color color, float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4f)`: Strokes a path with one colour, as SVG's `stroke` does.
 
 
 ## PaintContext.TransformState
@@ -793,6 +841,10 @@ The state `PaintContext.PushTransform` replaces, which `PaintContext.PopTransfor
 `readonly struct PaintFrame : IEquatable<PaintFrame>`
 
 Metadata for one painted frame received by an `Graphics.IPaintSink`.
+
+**Constructors**
+
+- `PaintFrame(Size size, float scale, Color clear, bool isFull)`: Creates frame metadata.
 
 **Properties**
 
@@ -815,7 +867,7 @@ Metadata for one painted frame received by an `Graphics.IPaintSink`.
 
 ## PaintGlyphRun
 
-`readonly struct PaintGlyphRun`
+`readonly ref struct PaintGlyphRun`
 
 A shaped run of glyphs passed to `IPaintSink.DrawGlyphs`.
 
@@ -835,7 +887,7 @@ A shaped run of glyphs passed to `IPaintSink.DrawGlyphs`.
 
 ## PaintLayer
 
-`readonly struct PaintLayer`
+`readonly ref struct PaintLayer`
 
 Describes an isolated compositing layer passed to `IPaintSink.PushLayer`.
 
@@ -851,7 +903,7 @@ Describes an isolated compositing layer passed to `IPaintSink.PushLayer`.
 
 ## PaintPath
 
-`readonly struct PaintPath`
+`readonly ref struct PaintPath`
 
 Vector geometry and placement passed to `IPaintSink.DrawPath`.
 
@@ -871,6 +923,10 @@ Vector geometry and placement passed to `IPaintSink.DrawPath`.
 `readonly struct PaintTransform : IEquatable<PaintTransform>`
 
 A shown translation and scale transform passed to `IPaintSink.PushTransform`.
+
+**Constructors**
+
+- `PaintTransform(Point translation, float scale, Point pivot)`: Creates a paint transform.
 
 **Properties**
 
@@ -896,6 +952,10 @@ A shown translation and scale transform passed to `IPaintSink.PushTransform`.
 
 One draw of the blur pass (see `Graphics.PathCoverageLayout`): covers `PathBlurDraw.Scissor` of layer `PathBlurDraw.Layer` of the blur texture, single-sampled and unblended, with the blur fragment of its uniforms.
 
+**Constructors**
+
+- `PathBlurDraw(PixelRect scissor, int layer, int uniforms)`: Creates a draw.
+
 **Properties**
 
 - `PixelRect Scissor { get; }`: The silhouette's rectangle.
@@ -919,6 +979,10 @@ One draw of the blur pass (see `Graphics.PathCoverageLayout`): covers `PathBlurD
 `readonly struct PathColorDraw : IEquatable<PathColorDraw>`
 
 One draw of the colour pass (see `Graphics.PathCoverageLayout`), inside `PathColorDraw.Scissor` of layer `PathColorDraw.Layer` of the colour texture.
+
+**Constructors**
+
+- `PathColorDraw(PathColorDrawKind kind, PixelRect scissor, int layer, int vertexStart, int vertexCount, bool evenOdd, bool zeroStencil, int uniforms)`: Creates a draw.
 
 **Properties**
 
@@ -951,10 +1015,10 @@ What a draw of the colour pass does (see `Graphics.PathColorDraw`).
 
 **Fields**
 
-- `Paint`: Covers the rectangle where the stencil is not zero with the fragment of its uniforms, blended (One, OneMinusSourceAlpha), and zeroes the stencil there if `PathColorDraw.ZeroStencil`.
-- `ResetStencil`: Zeroes the stencil where it is not zero, writing no colour.
-- `Shadow`: Covers the rectangle with the shadow fragment of its uniforms, blended (One, OneMinusSourceAlpha), without the stencil.
-- `Stencil`: Fills the piece's triangles into the stencil, as a draw of the coverage pass does, writing no colour: incremented with wrap by front faces and decremented by back faces for the non-zero rule, inverted for the even-odd rule.
+- `Paint = 1`: Covers the rectangle where the stencil is not zero with the fragment of its uniforms, blended (One, OneMinusSourceAlpha), and zeroes the stencil there if `PathColorDraw.ZeroStencil`.
+- `ResetStencil = 2`: Zeroes the stencil where it is not zero, writing no colour.
+- `Shadow = 3`: Covers the rectangle with the shadow fragment of its uniforms, blended (One, OneMinusSourceAlpha), without the stencil.
+- `Stencil = 0`: Fills the piece's triangles into the stencil, as a draw of the coverage pass does, writing no colour: incremented with wrap by front faces and decremented by back faces for the non-zero rule, inverted for the even-odd rule.
 
 
 ## PathCoverageDraw
@@ -962,6 +1026,10 @@ What a draw of the colour pass does (see `Graphics.PathColorDraw`).
 `readonly struct PathCoverageDraw : IEquatable<PathCoverageDraw>`
 
 One draw of a coverage pass (see `Graphics.PathCoverageLayout`): a piece of a path, its triangles filled into the stencil inside `PathCoverageDraw.Scissor` of layer `PathCoverageDraw.Layer` and then covered with `PathCoverageDraw.Alpha` where the stencil is not zero.
+
+**Constructors**
+
+- `PathCoverageDraw(PixelRect scissor, int layer, int vertexStart, int vertexCount, bool evenOdd, float alpha)`: Creates a draw.
 
 **Properties**
 
@@ -990,10 +1058,14 @@ One draw of a coverage pass (see `Graphics.PathCoverageLayout`): a piece of a pa
 
 What a renderer needs to draw a scene's paths (see `Graphics.PathFill`) into textures of its own before the scene: a rectangle of those textures for every path that can be seen, the path's triangles mapped there, and the draws that fill them. Shared by every renderer, so that they all place, map and paint paths alike.
 
+**Constructors**
+
+- `PathCoverageLayout()`
+
 **Fields**
 
-- `const int MaximumLayers`: The most layers a coverage texture has.
-- `const int MinimumWidth`: The narrowest coverage texture.
+- `const int MaximumLayers = 64`: The most layers a coverage texture has.
+- `const int MinimumWidth = 256`: The narrowest coverage texture.
 
 **Properties**
 
@@ -1014,7 +1086,7 @@ What a renderer needs to draw a scene's paths (see `Graphics.PathFill`) into tex
 
 **Methods**
 
-- `void Build(Scene scene, PixelSize surface, int maxTextureSize, ReadOnlySpan<PixelRect> damage)`: Lays out the paths of a finished scene.
+- `void Build(Scene scene, PixelSize surface, int maxTextureSize, ReadOnlySpan<PixelRect> damage = default)`: Lays out the paths of a finished scene.
 - `void WriteOffsets(Span<byte> paths)`: Writes the layers and offsets into a renderer's copy of `Scene.PathFills`, as its bytes: the three last words of each path (see `Graphics.PathFill`).
 
 
@@ -1081,16 +1153,16 @@ One paint of a piece of a colour path (see `Graphics.PathFill`): drawn where the
 
 ## PathPaintKind
 
-`enum PathPaintKind`
+`enum PathPaintKind : uint`
 
 What a paint of a `Graphics.PathPiece` draws where the piece fills (see `Graphics.PathPaint`).
 
 **Fields**
 
-- `LinearGradient`: A linear gradient: the stops at `t = A·x + B·y + C`.
-- `RadialGradient`: A radial gradient: the stops at `t = |(A·x + C·y + E, B·x + D·y + F)|`.
-- `Shadow`: A drop shadow of the piece in `PathPaint.Color`: its silhouette moved by (`PathPaint.A`, `PathPaint.B`) pixels and blurred with a standard deviation of `PathPaint.C` pixels.
-- `Solid`: `PathPaint.Color`.
+- `LinearGradient = 1`: A linear gradient: the stops at `t = A·x + B·y + C`.
+- `RadialGradient = 2`: A radial gradient: the stops at `t = |(A·x + C·y + E, B·x + D·y + F)|`.
+- `Shadow = 3`: A drop shadow of the piece in `PathPaint.Color`: its silhouette moved by (`PathPaint.A`, `PathPaint.B`) pixels and blurred with a standard deviation of `PathPaint.C` pixels.
+- `Solid = 0`: `PathPaint.Color`.
 
 
 ## PathPaintUniforms
@@ -1108,8 +1180,8 @@ What a fragment of the blur and colour passes reads (see `Graphics.PathCoverageL
 - `Vector4 Map0`: The coefficients of a gradient's map.
 - `Vector4 Map1`: The last coefficients of a radial gradient's map, and the range of `t` drawn.
 - `Vector4 Shift`: What a shadow adds to a texel to read the blur texture, in whole texels.
-- `const int MaximumStops`: The most stops one draw reads; a gradient with more is drawn in runs.
-- `const uint KindBlur`: The `PathPaintUniforms.Kind` of a draw of the blur pass.
+- `const int MaximumStops = 16`: The most stops one draw reads; a gradient with more is drawn in runs.
+- `const uint KindBlur = 4`: The `PathPaintUniforms.Kind` of a draw of the blur pass.
 - `int Layer`: The layer a blur or a shadow reads.
 - `int Radius`: The radius of a blur's kernel, in texels.
 - `int RegionHeight`: The height of the region.
@@ -1140,9 +1212,14 @@ Sixteen offsets, four to a vector.
 
 One piece of a `Graphics.PathFill`: a run of triangles filled under one rule, either drawn at one alpha over the pieces before it, as an SVG renderer paints separate paths of one colour, or painted with its paints, as one shape of a colour path.
 
+**Constructors**
+
+- `PathPiece(uint vertexCount, bool evenOdd, float alpha)`: Creates a piece.
+- `PathPiece(uint vertexCount, bool evenOdd, uint paintCount)`: Creates a piece of a colour path.
+
 **Fields**
 
-- `const uint EvenOddFlag`: The bit of `PathPiece.Flags` that fills by the even-odd rule instead of the non-zero rule.
+- `const uint EvenOddFlag = 1`: The bit of `PathPiece.Flags` that fills by the even-odd rule instead of the non-zero rule.
 - `float Alpha`: The coverage it adds where it fills, from 0 to 1, drawn over the pieces before it; unused when it has paints.
 - `uint Flags`: How its triangles are filled: `PathPiece.EvenOddFlag` or zero.
 - `uint PaintCount`: The number of its paints, which follow those of the pieces before it in `Scene.PathPaints` from the path's `PathFill.PaintStart`; zero in a path filled with one colour.
@@ -1180,19 +1257,19 @@ A rectangle textured from a colour texture (an image or a colour glyph), with an
 
 ## PrimitiveKind
 
-`enum PrimitiveKind`
+`enum PrimitiveKind : byte`
 
 The kinds of primitive a scene can hold.
 
 **Fields**
 
-- `Layer`: An offscreen layer composited back into its parent. See `Graphics.LayerComposite`.
-- `MonoSprite`: A single-channel coverage mask, such as a glyph, tinted with one colour.
-- `Path`: A filled path: triangles the GPU covers with four samples per pixel. See `Graphics.PathFill`.
-- `PolySprite`: A rectangle textured from a colour texture, such as an image or a colour glyph. See `Graphics.PolySprite`.
-- `Quad`: A filled rectangle with optional rounded corners and border.
-- `Shadow`: A blurred rounded rectangle cast by a box, outside it or inside it. See `Graphics.ShadowPrimitive`.
-- `Underline`: A straight or wavy line, such as a text decoration. See `Graphics.Underline`.
+- `Layer = 5`: An offscreen layer composited back into its parent. See `Graphics.LayerComposite`.
+- `MonoSprite = 1`: A single-channel coverage mask, such as a glyph, tinted with one colour.
+- `Path = 6`: A filled path: triangles the GPU covers with four samples per pixel. See `Graphics.PathFill`.
+- `PolySprite = 4`: A rectangle textured from a colour texture, such as an image or a colour glyph. See `Graphics.PolySprite`.
+- `Quad = 0`: A filled rectangle with optional rounded corners and border.
+- `Shadow = 2`: A blurred rounded rectangle cast by a box, outside it or inside it. See `Graphics.ShadowPrimitive`.
+- `Underline = 3`: A straight or wavy line, such as a text decoration. See `Graphics.Underline`.
 
 
 ## Quad
@@ -1218,6 +1295,10 @@ A filled rectangle. All coordinates are in device pixels with the origin at the 
 
 One frame's worth of primitives, in the form a renderer consumes.
 
+**Constructors**
+
+- `Scene()`: Creates an empty scene.
+
 **Properties**
 
 - `ReadOnlySpan<Batch> Batches { get; }`: The batches to draw, grouped by layer and in order within each. Valid once `Scene.Finish` has run.
@@ -1240,8 +1321,8 @@ One frame's worth of primitives, in the form a renderer consumes.
 
 **Methods**
 
-- `uint AddClip(ref ClipRect clip)`: Adds a clip to the clip table and returns its index.
-- `uint AddLayerEffect(ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters, float logicalScale)`: Appends a 2D effect chain to this scene, converting radii and sample reaches to device pixels and computing per-pass intermediate margins and total backdrop reach. Returns its one-based index for `LayerOptions.Effect`.
+- `uint AddClip(in ClipRect clip)`: Adds a clip to the clip table and returns its index.
+- `uint AddLayerEffect(ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float logicalScale = 1f)`: Appends a 2D effect chain to this scene, converting radii and sample reaches to device pixels and computing per-pass intermediate margins and total backdrop reach. Returns its one-based index for `LayerOptions.Effect`.
 - `void Add(MonoSprite sprite)`: Appends a monochrome sprite. Sprites that are entirely clipped away are dropped.
 - `void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles)`: Appends a path filled with one colour, its pieces and their triangles. Paths that are entirely clipped away are dropped.
 - `void Add(PathFill path, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> triangles, ReadOnlySpan<PathPaint> paints, ReadOnlySpan<GradientStop> stops)`: Appends a path, its pieces, their triangles and, for a colour path, their paints and the stops of their gradients. Paths that are entirely clipped away are dropped.
@@ -1252,7 +1333,7 @@ One frame's worth of primitives, in the form a renderer consumes.
 - `void Clear()`: Removes everything so the scene can be filled for the next frame.
 - `void Finish()`: Sorts the primitives by draw order and builds `Scene.Batches` and `Scene.Layers`.
 - `void PopLayer()`: Ends the innermost layer and appends its `Graphics.LayerComposite` to the layer around it. A layer with no visible content and no backdrop blur, or with zero opacity, produces no composite.
-- `void PushLayer(ref LayerOptions options)`: Starts a layer: what is added until the matching `Scene.PopLayer` is drawn into an offscreen target and composited back as one primitive, with `options`.
+- `void PushLayer(in LayerOptions options)`: Starts a layer: what is added until the matching `Scene.PopLayer` is drawn into an offscreen target and composited back as one primitive, with `options`.
 
 
 ## SceneEffectPass
@@ -1263,9 +1344,9 @@ A resolved pass of a layer effect chain in `Scene.EffectPasses`, in device pixel
 
 **Fields**
 
-- `const byte BlurKind`: Pass kind: separable Gaussian blur.
-- `const byte CompositeKind`: Pass kind: built-in rounded composite.
-- `const byte ShaderKind`: Pass kind: custom fragment shader.
+- `const byte BlurKind = 1`: Pass kind: separable Gaussian blur.
+- `const byte CompositeKind = 0`: Pass kind: built-in rounded composite.
+- `const byte ShaderKind = 2`: Pass kind: custom fragment shader.
 
 **Properties**
 
@@ -1316,41 +1397,41 @@ The shadow of a rounded box: a rounded rectangle blurred with a Gaussian, drawn 
 
 ## StrokeCap
 
-`enum StrokeCap`
+`enum StrokeCap : byte`
 
 The shape of the ends of an open stroke (SVG `stroke-linecap`).
 
 **Fields**
 
-- `Butt`: The stroke ends square at the end point.
-- `Round`: A half circle around the end point.
-- `Square`: A half square beyond the end point, as far as half the stroke width.
+- `Butt = 0`: The stroke ends square at the end point.
+- `Round = 1`: A half circle around the end point.
+- `Square = 2`: A half square beyond the end point, as far as half the stroke width.
 
 
 ## StrokeJoin
 
-`enum StrokeJoin`
+`enum StrokeJoin : byte`
 
 The shape of a stroke where two of its lines or curves meet at an angle (SVG `stroke-linejoin`).
 
 **Fields**
 
-- `Bevel`: The corner is cut off by a straight line between the outer edges.
-- `Miter`: The outer edges are extended until they meet, unless that is farther than the miter limit allows; then as `StrokeJoin.Bevel`.
-- `Round`: A circular arc around the corner.
+- `Bevel = 2`: The corner is cut off by a straight line between the outer edges.
+- `Miter = 0`: The outer edges are extended until they meet, unless that is farther than the miter limit allows; then as `StrokeJoin.Bevel`.
+- `Round = 1`: A circular arc around the corner.
 
 
 ## TextureFormat
 
-`enum TextureFormat`
+`enum TextureFormat : byte`
 
 The pixel layout of a renderer texture.
 
 **Fields**
 
-- `Alpha8`: One 8-bit coverage channel. Used for glyph masks.
-- `Rgba8`: Four 8-bit channels in red, green, blue, alpha order, with straight alpha.
-- `Rgba8Premultiplied`: Four 8-bit channels in red, green, blue, alpha order, with premultiplied alpha. Stored exactly like `TextureFormat.Rgba8`; only the meaning of the values differs. `Graphics.PolySprite` samples these.
+- `Alpha8 = 0`: One 8-bit coverage channel. Used for glyph masks.
+- `Rgba8 = 1`: Four 8-bit channels in red, green, blue, alpha order, with straight alpha.
+- `Rgba8Premultiplied = 2`: Four 8-bit channels in red, green, blue, alpha order, with premultiplied alpha. Stored exactly like `TextureFormat.Rgba8`; only the meaning of the values differs. `Graphics.PolySprite` samples these.
 
 
 ## TextureId
@@ -1358,6 +1439,10 @@ The pixel layout of a renderer texture.
 `readonly struct TextureId : IEquatable<TextureId>`
 
 Identifies a texture owned by a renderer. Zero is never a valid texture.
+
+**Constructors**
+
+- `TextureId(uint Value)`: Wraps a renderer's texture number.
 
 **Properties**
 
@@ -1395,27 +1480,27 @@ A straight or wavy line, such as an underline, a strikethrough or a spelling squ
 
 ## VideoColorMatrix
 
-`enum VideoColorMatrix`
+`enum VideoColorMatrix : byte`
 
 The matrix that turns a video's luma and chroma (Y'CbCr) into RGB.
 
 **Fields**
 
-- `Bt2020`: ITU-R BT.2020 (non-constant luminance): ultra-high-definition video.
-- `Bt601`: ITU-R BT.601: standard-definition video.
-- `Bt709`: ITU-R BT.709: high-definition video.
+- `Bt2020 = 2`: ITU-R BT.2020 (non-constant luminance): ultra-high-definition video.
+- `Bt601 = 0`: ITU-R BT.601: standard-definition video.
+- `Bt709 = 1`: ITU-R BT.709: high-definition video.
 
 
 ## VideoColorRange
 
-`enum VideoColorRange`
+`enum VideoColorRange : byte`
 
 The range of a video's 8-bit samples.
 
 **Fields**
 
-- `Full`: Full ("PC", "JPEG") range: 0 to 255.
-- `Limited`: Limited ("TV", "studio") range: luma 16 to 235, chroma 16 to 240.
+- `Full = 1`: Full ("PC", "JPEG") range: 0 to 255.
+- `Limited = 0`: Limited ("TV", "studio") range: luma 16 to 235, chroma 16 to 240.
 
 
 ## VideoColorimetry
@@ -1423,6 +1508,10 @@ The range of a video's 8-bit samples.
 `readonly struct VideoColorimetry : IEquatable<VideoColorimetry>`
 
 How a video's Y'CbCr samples map to RGB: the matrix and the range.
+
+**Constructors**
+
+- `VideoColorimetry(VideoColorMatrix matrix, VideoColorRange range)`: Creates a colorimetry.
 
 **Properties**
 
@@ -1448,6 +1537,10 @@ How a video's Y'CbCr samples map to RGB: the matrix and the range.
 `sealed class VideoTexture : IDisposable`
 
 Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of interleaved Cb and Cr) and turned into RGB on the GPU: the frames of a decoder that does not hand out GPU surfaces, drawn without converting their colours on the CPU. On Android a decoder's hardware buffers are drawn as they are, on the GPU (`VideoTexture.Update`). Created with `AppWindow.CreateVideoTexture` where `AppWindow.SupportsVideoTexture`; drawn with `CanvasContext.DrawVideoTexture`.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 

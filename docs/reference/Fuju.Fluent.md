@@ -144,6 +144,10 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 
 Provides the scroll offset and customizable text for the floating detail callout shown while scrubbing an `Fluent.AnnotatedScrollBarNode`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `float ScrollOffset { get; }`: The vertical scroll offset currently scrubbed to, in logical pixels.
@@ -156,6 +160,10 @@ Provides the scroll offset and customizable text for the floating detail callout
 
 One section label displayed along an `Fluent.AnnotatedScrollBarNode`.
 
+**Constructors**
+
+- `AnnotatedScrollBarLabel(string content, float scrollOffset)`: Creates a section label mapped to a vertical scroll offset.
+
 **Properties**
 
 - `float ScrollOffset { get; }`: The vertical scroll offset associated with this label, in logical pixels.
@@ -167,6 +175,10 @@ One section label displayed along an `Fluent.AnnotatedScrollBarNode`.
 `sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour`
 
 A Fluent 2 vertical annotated scroll bar made by `FluentUI.AnnotatedScrollBar`: interactive section labels beside a scrubbable vertical track with a floating detail callout.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -196,14 +208,14 @@ The Fluent 2 looks, tokens, and geometry of `Fluent.AnnotatedScrollBarNode`.
 
 **Fields**
 
-- `const float DetailTooltipGap`: Horizontal gap between the bar and the floating detail callout popup, in logical pixels.
-- `const float LabelAreaWidth`: The default width reserved for section labels beside the track rail, in logical pixels.
-- `const float LabelHeight`: The height allocated to each placed section label, in logical pixels.
-- `const float MinThumbLength`: The minimum length of the scroll thumb, in logical pixels (matching WinUI's `ScrollBar`).
-- `const float ThumbActiveWidth`: The active thumb width while dragging, in logical pixels.
-- `const float ThumbRestWidth`: The resting thumb width inside the track rail, in logical pixels.
-- `const float TrackPadding`: Vertical padding at the top and bottom ends of the track rail, in logical pixels.
-- `const float TrackWidth`: The width of the vertical scroll track rail, in logical pixels (matching `ScrollBarSize`).
+- `const float DetailTooltipGap = 8f`: Horizontal gap between the bar and the floating detail callout popup, in logical pixels.
+- `const float LabelAreaWidth = 48f`: The default width reserved for section labels beside the track rail, in logical pixels.
+- `const float LabelHeight = 20f`: The height allocated to each placed section label, in logical pixels.
+- `const float MinThumbLength = 30f`: The minimum length of the scroll thumb, in logical pixels (matching WinUI's `ScrollBar`).
+- `const float ThumbActiveWidth = 6f`: The active thumb width while dragging, in logical pixels.
+- `const float ThumbRestWidth = 4f`: The resting thumb width inside the track rail, in logical pixels.
+- `const float TrackPadding = 4f`: Vertical padding at the top and bottom ends of the track rail, in logical pixels.
+- `const float TrackWidth = 12f`: The width of the vertical scroll track rail, in logical pixels (matching `ScrollBarSize`).
 - `static readonly ColorToken ActiveLabelBackground`: Active section label background: `SubtleFillColorSecondary`, Highlight in high contrast.
 - `static readonly ColorToken ActiveLabelForeground`: Active section label foreground: `AccentTextFillColorPrimary`, HighlightText in high contrast.
 - `static readonly ColorToken DetailBorder`: Floating detail callout border stroke: `SurfaceStrokeColorFlyout`, WindowText in high contrast.
@@ -232,6 +244,10 @@ The Fluent 2 looks, tokens, and geometry of `Fluent.AnnotatedScrollBarNode`.
 
 A primary or secondary command button in a `Fluent.CommandBarNode`: WinUI's `AppBarButton`.
 
+**Constructors**
+
+- `AppBarButtonEntry(string label, Action onClick, VectorPath? icon = null, Func<bool>? isEnabled = null)`: Creates a command bar button entry.
+
 **Properties**
 
 - `Action OnClick { get; }`: Called when the button is clicked or invoked.
@@ -246,12 +262,20 @@ A primary or secondary command button in a `Fluent.CommandBarNode`: WinUI's `App
 
 A vertical separator between groups of commands in a `Fluent.CommandBarNode`: WinUI's `AppBarSeparator`.
 
+**Constructors**
+
+- `AppBarSeparatorEntry()`: Creates a command bar separator entry.
+
 
 ## AppBarToggleButtonEntry
 
 `sealed class AppBarToggleButtonEntry : CommandBarEntry`
 
 A checkable toggle button in a `Fluent.CommandBarNode`: WinUI's `AppBarToggleButton`.
+
+**Constructors**
+
+- `AppBarToggleButtonEntry(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon = null, Func<bool>? isEnabled = null)`: Creates a command bar toggle button entry.
 
 **Properties**
 
@@ -267,6 +291,10 @@ A checkable toggle button in a `Fluent.CommandBarNode`: WinUI's `AppBarToggleBut
 `sealed class AutoSuggestBoxNode<T> : Layout, ISemanticBehaviour`
 
 A text box with live suggestions and query submission: WinUI's `AutoSuggestBox`. Made by `FluentUI.AutoSuggestBox` or `FluentUI.AutoSuggestBox`.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -293,10 +321,10 @@ The looks and geometry of an `Fluent.AutoSuggestBoxNode` drop-down, sharing Flue
 
 **Fields**
 
-- `const float ItemHeight`: The height of each suggestion row, in logical pixels.
-- `const float ItemStride`: The distance from one suggestion row's top to the next, in logical pixels.
-- `const float ListMargin`: The top and bottom margin inside the suggestion list, in logical pixels.
-- `const float MaxDropDownHeight`: The tallest the suggestion list grows, in logical pixels, before it scrolls.
+- `const float ItemHeight = 32f`: The height of each suggestion row, in logical pixels.
+- `const float ItemStride = 36f`: The distance from one suggestion row's top to the next, in logical pixels.
+- `const float ListMargin = 4f`: The top and bottom margin inside the suggestion list, in logical pixels.
+- `const float MaxDropDownHeight = 360f`: The tallest the suggestion list grows, in logical pixels, before it scrolls.
 
 **Properties**
 
@@ -312,6 +340,10 @@ The looks and geometry of an `Fluent.AutoSuggestBoxNode` drop-down, sharing Flue
 `sealed class BreadcrumbBarNode<T> : Layout`
 
 A breadcrumb navigation bar that packs items from the end towards the start and collapses overflowing leading items into an ellipsis drop-down menu: WinUI's `BreadcrumbBar`. Made by `FluentUI.BreadcrumbBar`.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -331,10 +363,10 @@ The looks of `FluentUI.BreadcrumbBar`, from WinUI's `BreadcrumbBar_themeresource
 
 **Fields**
 
-- `const float EllipsisIconSize`: The ellipsis overflow glyph's size, in logical pixels.
-- `const float FontSize`: The item label font size, in logical pixels.
-- `const float SeparatorSize`: The chevron separator glyph's size, in logical pixels.
-- `const int CurrentItemFontWeight`: The semibold font weight of the current (last) breadcrumb item.
+- `const float EllipsisIconSize = 16f`: The ellipsis overflow glyph's size, in logical pixels.
+- `const float FontSize = 14f`: The item label font size, in logical pixels.
+- `const float SeparatorSize = 12f`: The chevron separator glyph's size, in logical pixels.
+- `const int CurrentItemFontWeight = 600`: The semibold font weight of the current (last) breadcrumb item.
 - `static readonly ColorToken CurrentItemForeground`: The current (last) item's text colour: `TextFillColorPrimary`, WindowText in high contrast.
 - `static readonly ColorToken DisabledForeground`: The disabled colour for the current item and separators: `TextFillColorDisabled`, GrayText in high contrast.
 - `static readonly ColorToken SeparatorForeground`: The chevron separator's colour: `TextFillColorSecondary`, WindowText in high contrast.
@@ -371,21 +403,25 @@ The Fluent button styles, as WinUI defines them in `Button_themeresources.xaml`:
 
 A button that shows a formatted date (or placeholder) and opens a `Fluent.CalendarViewNode` inside a light-dismissed popup: WinUI's `CalendarDatePicker`. Made by `FluentUI.CalendarDatePicker` or `FluentUI.CalendarDatePicker`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `DateOnly? Date { get; }`: The currently selected date, or `null` for none; tracked.
 - `DateOnly? MaxDate { get; }`: The latest selectable date, or `null` for none.
 - `DateOnly? MinDate { get; }`: The earliest selectable date, or `null` for none.
 - `PopupNode Popup { get; }`: The calendar drop-down popup.
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `bool IsOpen { get; }`: Whether the calendar popup is open; tracked.
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `string DateFormat { get; }`: The format string applied to the date with `CultureInfo.InvariantCulture`.
 - `string PlaceholderText { get; }`: The placeholder shown when no date is selected.
 
 **Methods**
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
-- `protected override bool PerformSemanticAction(ref SemanticActionRequest request)`: (Inherited documentation.)
+- `protected override bool PerformSemanticAction(in SemanticActionRequest request)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `void Close()`: Closes the calendar popup.
@@ -400,9 +436,9 @@ The Fluent 2 looks and geometry of `Fluent.CalendarDatePickerNode`.
 
 **Fields**
 
-- `const float IconSize`: The side length of the trailing calendar icon, in logical pixels.
-- `const float MinHeight`: The minimum height of the calendar date picker button, in logical pixels.
-- `const float MinWidth`: The default minimum width of the calendar date picker button, in logical pixels.
+- `const float IconSize = 16f`: The side length of the trailing calendar icon, in logical pixels.
+- `const float MinHeight = 32f`: The minimum height of the calendar date picker button, in logical pixels.
+- `const float MinWidth = 160f`: The default minimum width of the calendar date picker button, in logical pixels.
 
 **Properties**
 
@@ -411,15 +447,15 @@ The Fluent 2 looks and geometry of `Fluent.CalendarDatePickerNode`.
 
 ## CalendarDisplayMode
 
-`enum CalendarDisplayMode`
+`enum CalendarDisplayMode : byte`
 
 Which level of granularity a `Fluent.CalendarViewNode` is currently displaying.
 
 **Fields**
 
-- `Decade`: Shows 12 years spanning a decade in a 4-column by 3-row grid.
-- `Month`: Shows the days of a single month in a 7-column by 6-row grid.
-- `Year`: Shows the 12 months of a single year in a 4-column by 3-row grid.
+- `Decade = 2`: Shows 12 years spanning a decade in a 4-column by 3-row grid.
+- `Month = 0`: Shows the days of a single month in a 7-column by 6-row grid.
+- `Year = 1`: Shows the 12 months of a single year in a 4-column by 3-row grid.
 
 
 ## CalendarViewNode
@@ -427,6 +463,10 @@ Which level of granularity a `Fluent.CalendarViewNode` is currently displaying.
 `sealed class CalendarViewNode : Layout`
 
 A calendar view with Month, Year and Decade views, keyboard navigation, date range bounds and today/selection highlights: WinUI's `CalendarView`. Made by `FluentUI.CalendarView` or `FluentUI.CalendarView`.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -452,17 +492,17 @@ The Fluent 2 looks and geometry of `Fluent.CalendarViewNode`, from WinUI's `Cale
 
 **Fields**
 
-- `const float DayCellCornerRadius`: The corner radius of a circular day cell button, in logical pixels.
-- `const float DayCellSize`: The side length of each day cell button in month view, in logical pixels.
-- `const float DayOfWeekHeight`: The height of the day-of-week column header row, in logical pixels.
-- `const float DefaultWidth`: The default width of a calendar view card, in logical pixels.
-- `const float GridCellCornerRadius`: The corner radius of a circular month or year cell button, in logical pixels.
-- `const float GridCellSize`: The side length of each month or year cell button in year and decade views, in logical pixels.
-- `const float HeaderHeight`: The height of the header bar containing the title and navigation buttons, in logical pixels.
-- `const float NavButtonSize`: The side length of the Previous and Next navigation buttons, in logical pixels.
-- `const float NavGlyphSize`: The side length of the navigation caret glyphs, in logical pixels.
-- `const float YearDecadeRowGap`: The vertical spacing between rows in the 4-by-3 year and decade grids, in logical pixels.
-- `const float YearDecadeRowHeight`: The height of each row in the 4-by-3 year and decade grids, in logical pixels.
+- `const float DayCellCornerRadius = 20f`: The corner radius of a circular day cell button, in logical pixels.
+- `const float DayCellSize = 40f`: The side length of each day cell button in month view, in logical pixels.
+- `const float DayOfWeekHeight = 32f`: The height of the day-of-week column header row, in logical pixels.
+- `const float DefaultWidth = 294f`: The default width of a calendar view card, in logical pixels.
+- `const float GridCellCornerRadius = 32f`: The corner radius of a circular month or year cell button, in logical pixels.
+- `const float GridCellSize = 64f`: The side length of each month or year cell button in year and decade views, in logical pixels.
+- `const float HeaderHeight = 40f`: The height of the header bar containing the title and navigation buttons, in logical pixels.
+- `const float NavButtonSize = 32f`: The side length of the Previous and Next navigation buttons, in logical pixels.
+- `const float NavGlyphSize = 12f`: The side length of the navigation caret glyphs, in logical pixels.
+- `const float YearDecadeRowGap = 4f`: The vertical spacing between rows in the 4-by-3 year and decade grids, in logical pixels.
+- `const float YearDecadeRowHeight = 88f`: The height of each row in the 4-by-3 year and decade grids, in logical pixels.
 - `static readonly ColorToken DayOfWeekForeground`: The day-of-week column header text colour: `TextFillColorPrimary`, WindowText in high contrast.
 - `static readonly ColorToken DividerColor`: The 1 px horizontal divider below the header: `DividerStrokeColorDefault`, WindowText in high contrast.
 - `static readonly ColorToken SurfaceBackground`: The card background of a standalone calendar view: `CardBackgroundFillColorDefault`, Window in high contrast.
@@ -499,9 +539,9 @@ The looks of `FluentUI.CheckBox`, from WinUI's `CheckBox_themeresources.xaml`: t
 
 **Fields**
 
-- `const float BoxSize`: The box's side: `CheckBoxSize`.
-- `const float MinHeight`: The row's minimum height: `CheckBoxHeight`.
-- `const float MinWidth`: The minimum width of a checkbox with a label: `CheckBoxMinWidth`.
+- `const float BoxSize = 20f`: The box's side: `CheckBoxSize`.
+- `const float MinHeight = 32f`: The row's minimum height: `CheckBoxHeight`.
+- `const float MinWidth = 120f`: The minimum width of a checkbox with a label: `CheckBoxMinWidth`.
 
 **Properties**
 
@@ -532,6 +572,10 @@ The checkbox's colour tokens (`CheckBoxCheckBackgroundFill*`, `*Stroke*`, `Check
 
 The box's fill, stroke and glyph tokens for one value.
 
+**Constructors**
+
+- `Look(StateTokens fill, StateTokens stroke, StateTokens glyph)`: The box's fill, stroke and glyph tokens for one value.
+
 **Properties**
 
 - `StateTokens Fill { get; }`: The box's fill.
@@ -544,6 +588,10 @@ The box's fill, stroke and glyph tokens for one value.
 `sealed class ColorPickerNode : Layout`
 
 A colour picker: WinUI's `ColorPicker`, combining a 2D saturation/value spectrum, hue slider, optional alpha slider, preview swatch, hex text field and RGBA numeric channel inputs. Made by `FluentUI.ColorPicker` or `FluentUI.ColorPicker`.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -579,16 +627,16 @@ The looks, dimensions and tokens of `FluentUI.ColorPicker`, matching WinUI 3's `
 
 **Fields**
 
-- `const float ChannelLabelSpacing`: The vertical gap between a channel label and its input field, in logical pixels.
-- `const float InputSpacing`: The spacing between inputs in a row, in logical pixels.
-- `const float PreviewWidth`: The width of the colour preview swatch beside the spectrum, in logical pixels.
-- `const float ReticleRadius`: The radius of the spectrum's selection reticle, in logical pixels.
-- `const float SectionSpacing`: The spacing between major sections of the picker, in logical pixels.
-- `const float SliderHeight`: The height of the hue and alpha colour bars, in logical pixels.
-- `const float SliderHitHeight`: The interactive height of each colour slider row (including its thumb), in logical pixels.
-- `const float SpectrumHeight`: The height of the 2D saturation/value spectrum, in logical pixels.
-- `const float SpectrumMinWidth`: The minimum width of the 2D saturation/value spectrum, in logical pixels.
-- `const float ThumbRadius`: The radius of each slider's circular thumb, in logical pixels.
+- `const float ChannelLabelSpacing = 4f`: The vertical gap between a channel label and its input field, in logical pixels.
+- `const float InputSpacing = 8f`: The spacing between inputs in a row, in logical pixels.
+- `const float PreviewWidth = 44f`: The width of the colour preview swatch beside the spectrum, in logical pixels.
+- `const float ReticleRadius = 6f`: The radius of the spectrum's selection reticle, in logical pixels.
+- `const float SectionSpacing = 12f`: The spacing between major sections of the picker, in logical pixels.
+- `const float SliderHeight = 14f`: The height of the hue and alpha colour bars, in logical pixels.
+- `const float SliderHitHeight = 20f`: The interactive height of each colour slider row (including its thumb), in logical pixels.
+- `const float SpectrumHeight = 200f`: The height of the 2D saturation/value spectrum, in logical pixels.
+- `const float SpectrumMinWidth = 200f`: The minimum width of the 2D saturation/value spectrum, in logical pixels.
+- `const float ThumbRadius = 8f`: The radius of each slider's circular thumb, in logical pixels.
 - `static readonly ColorToken CardStrokeColorDefault`: Border around the spectrum, sliders and preview swatch: `CardStrokeColorDefault`, WindowText in high contrast.
 - `static readonly ColorToken CheckerDark`: Dark square of the transparency checkerboard, ButtonFace in high contrast.
 - `static readonly ColorToken CheckerLight`: Light square of the transparency checkerboard, Window in high contrast.
@@ -599,24 +647,28 @@ The looks, dimensions and tokens of `FluentUI.ColorPicker`, matching WinUI 3's `
 
 ## ComboBoxNode<T, TKey>
 
-`sealed class ComboBoxNode<T, TKey> : Layout, ISemanticBehaviour`
+`sealed class ComboBoxNode<T, TKey> : Layout, ISemanticBehaviour where TKey : notnull`
 
 The drop-down selection made by `FluentUI.ComboBox`: the box, its drop-down, keyboard and type-ahead.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
 - `PopupNode Popup { get; }`: The drop-down's popup.
 - `ReadOnlySpan<Node> ItemRows { get; }`: The drop-down's item rows while it is open, for tests.
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `T? Selected { get; }`: The selected item, if any; tracked.
 - `bool IsDropDownOpen { get; }`: Whether the drop-down is open; tracked.
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `string? PlaceholderText { get; }`: The placeholder shown while nothing is selected.
 - `string? SelectedText { get; }`: The selected item's text, or `null`: the value accessibility reports; tracked.
 
 **Methods**
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
-- `protected override bool PerformSemanticAction(ref SemanticActionRequest request)`: (Inherited documentation.)
+- `protected override bool PerformSemanticAction(in SemanticActionRequest request)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `void Close()`: Closes the drop-down.
 - `void Open()`: Opens the drop-down.
@@ -630,9 +682,9 @@ The looks of the drop-down selection, from WinUI's `ComboBox_themeresources.xaml
 
 **Fields**
 
-- `const float ItemStride`: The distance from one item's top to the next: 32 px items with a 2 px margin above and below.
-- `const float ListMargin`: The items' top and bottom margin inside the list (`ComboBoxItemsMargin` 0, 4).
-- `const float MaxDropDownHeight`: The tallest the drop-down grows (`MaxDropDownHeight`), before it scrolls.
+- `const float ItemStride = 36f`: The distance from one item's top to the next: 32 px items with a 2 px margin above and below.
+- `const float ListMargin = 4f`: The items' top and bottom margin inside the list (`ComboBoxItemsMargin` 0, 4).
+- `const float MaxDropDownHeight = 504f`: The tallest the drop-down grows (`MaxDropDownHeight`), before it scrolls.
 - `static readonly ColorToken Chevron`: The chevron: `TextFillColorSecondary`, ButtonText in high contrast.
 - `static readonly ColorToken Pill`: The selected item's pill: `AccentFillColorDefault`, Highlight in high contrast.
 - `static readonly ColorToken Placeholder`: The placeholder: `TextFillColorSecondary`, WindowText in high contrast.
@@ -654,12 +706,20 @@ The looks of the drop-down selection, from WinUI's `ComboBox_themeresources.xaml
 
 An entry in a `Fluent.CommandBarNode`: a command button, a toggle button or a separator. Made by `FluentUI.AppBarButton`, `FluentUI.AppBarToggleButton` and `FluentUI.AppBarSeparator`.
 
+**Constructors**
+
+None that is public or protected.
+
 
 ## CommandBarFlyoutBehaviour
 
 `sealed class CommandBarFlyoutBehaviour : ISemanticBehaviour`
 
 A WinUI-style `CommandBarFlyout` attached with `FluentModifiers.CommandBarFlyout` or `FluentModifiers.CommandBarContextFlyout`: a compact row of primary icon/toggle commands above an expandable menu of secondary commands.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -683,14 +743,14 @@ A WinUI-style `CommandBarFlyout` attached with `FluentModifiers.CommandBarFlyout
 
 ## CommandBarFlyoutShowMode
 
-`enum CommandBarFlyoutShowMode`
+`enum CommandBarFlyoutShowMode : byte`
 
 Whether a `Fluent.CommandBarFlyoutBehaviour` opens with its secondary command menu already expanded.
 
 **Fields**
 
-- `Standard`: Opens with both the primary command bar and the secondary command menu visible (when secondary commands exist).
-- `Transient`: Opens collapsed to the primary command bar; clicking the More button or pressing Down reveals secondary commands.
+- `Standard = 0`: Opens with both the primary command bar and the secondary command menu visible (when secondary commands exist).
+- `Transient = 1`: Opens collapsed to the primary command bar; clicking the More button or pressing Down reveals secondary commands.
 
 
 ## CommandBarFlyoutStyles
@@ -701,12 +761,12 @@ The Fluent 2 looks and geometry of `Fluent.CommandBarFlyoutBehaviour`, matching 
 
 **Fields**
 
-- `const float PrimaryButtonHeight`: The height of primary command buttons, in logical pixels.
-- `const float PrimaryButtonWidth`: The minimum width of compact primary icon buttons, in logical pixels.
-- `const float PrimaryGap`: The gap between adjacent primary commands, in logical pixels.
-- `const float PrimaryIconSize`: The icon size inside primary and secondary command items, in logical pixels.
-- `const float SecondaryMinWidth`: The minimum width of the expandable secondary command menu, in logical pixels.
-- `const float SeparatorHeight`: The vertical divider height between groups of primary commands, in logical pixels.
+- `const float PrimaryButtonHeight = 32f`: The height of primary command buttons, in logical pixels.
+- `const float PrimaryButtonWidth = 36f`: The minimum width of compact primary icon buttons, in logical pixels.
+- `const float PrimaryGap = 2f`: The gap between adjacent primary commands, in logical pixels.
+- `const float PrimaryIconSize = 16f`: The icon size inside primary and secondary command items, in logical pixels.
+- `const float SecondaryMinWidth = 148f`: The minimum width of the expandable secondary command menu, in logical pixels.
+- `const float SeparatorHeight = 20f`: The vertical divider height between groups of primary commands, in logical pixels.
 - `static readonly ColorToken Divider`: The divider stroke between primary and secondary sections: `DividerStrokeColorDefault`.
 - `static readonly ColorToken RowBackground`: The primary row surface background: transparent; parent presenter paints acrylic/flyout fallback.
 
@@ -720,15 +780,15 @@ The Fluent 2 looks and geometry of `Fluent.CommandBarFlyoutBehaviour`, matching 
 
 ## CommandBarLabelPosition
 
-`enum CommandBarLabelPosition`
+`enum CommandBarLabelPosition : byte`
 
 Where labels appear on primary commands inside a `Fluent.CommandBarNode`.
 
 **Fields**
 
-- `Bottom`: Labels appear below each button's icon.
-- `Collapsed`: Labels are hidden on icon buttons (exposed as tooltips and accessible names); text-only buttons keep their label.
-- `Right`: Labels appear beside each button's icon, towards the end edge.
+- `Bottom = 0`: Labels appear below each button's icon.
+- `Collapsed = 2`: Labels are hidden on icon buttons (exposed as tooltips and accessible names); text-only buttons keep their label.
+- `Right = 1`: Labels appear beside each button's icon, towards the end edge.
 
 
 ## CommandBarNode
@@ -736,6 +796,10 @@ Where labels appear on primary commands inside a `Fluent.CommandBarNode`.
 `sealed class CommandBarNode : Layout`
 
 A responsive command toolbar with an optional start-side content slot, primary commands that overflow into a "More" menu when horizontal space runs short, and optional secondary commands in that menu: WinUI's `CommandBar`. Made by `FluentUI.CommandBar`.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -759,18 +823,18 @@ The Fluent 2 looks of `Fluent.CommandBarNode`, from WinUI's `CommandBar_themeres
 
 **Fields**
 
-- `const float BottomButtonMinHeight`: The minimum height of buttons in `CommandBarLabelPosition.Bottom` mode, in logical pixels.
-- `const float BottomIconLabelSpacing`: The vertical gap between an icon and its label in `CommandBarLabelPosition.Bottom` mode, in logical pixels.
-- `const float BottomLabelMinHeight`: The bar's minimum height when labels are placed below icons, in logical pixels.
-- `const float BottomLabelMinWidth`: The minimum width of buttons in `CommandBarLabelPosition.Bottom` mode, in logical pixels.
-- `const float ButtonMinHeight`: The minimum height of buttons in `CommandBarLabelPosition.Right` and `CommandBarLabelPosition.Collapsed` modes, in logical pixels.
-- `const float IconSize`: The icon size inside command bar buttons and the overflow button, in logical pixels.
-- `const float ItemSpacing`: The horizontal gap between adjacent elements in the command strip, in logical pixels.
-- `const float MinHeight`: The bar's minimum height when labels are beside icons or collapsed, in logical pixels.
-- `const float OverflowButtonWidth`: The overflow button's fixed width, in logical pixels.
-- `const float RightIconLabelSpacing`: The horizontal gap between an icon and its label in `CommandBarLabelPosition.Right` mode, in logical pixels.
-- `const float SeparatorHeight`: The separator line's height, in logical pixels.
-- `const float SeparatorWidth`: The separator line's width, in logical pixels.
+- `const float BottomButtonMinHeight = 48f`: The minimum height of buttons in `CommandBarLabelPosition.Bottom` mode, in logical pixels.
+- `const float BottomIconLabelSpacing = 2f`: The vertical gap between an icon and its label in `CommandBarLabelPosition.Bottom` mode, in logical pixels.
+- `const float BottomLabelMinHeight = 56f`: The bar's minimum height when labels are placed below icons, in logical pixels.
+- `const float BottomLabelMinWidth = 48f`: The minimum width of buttons in `CommandBarLabelPosition.Bottom` mode, in logical pixels.
+- `const float ButtonMinHeight = 32f`: The minimum height of buttons in `CommandBarLabelPosition.Right` and `CommandBarLabelPosition.Collapsed` modes, in logical pixels.
+- `const float IconSize = 16f`: The icon size inside command bar buttons and the overflow button, in logical pixels.
+- `const float ItemSpacing = 4f`: The horizontal gap between adjacent elements in the command strip, in logical pixels.
+- `const float MinHeight = 40f`: The bar's minimum height when labels are beside icons or collapsed, in logical pixels.
+- `const float OverflowButtonWidth = 40f`: The overflow button's fixed width, in logical pixels.
+- `const float RightIconLabelSpacing = 8f`: The horizontal gap between an icon and its label in `CommandBarLabelPosition.Right` mode, in logical pixels.
+- `const float SeparatorHeight = 24f`: The separator line's height, in logical pixels.
+- `const float SeparatorWidth = 1f`: The separator line's width, in logical pixels.
 - `static readonly ColorToken BarBackground`: Bar background: `SubtleFillColorTransparent`, transparent in high contrast.
 - `static readonly ColorToken SeparatorFill`: The separator colour: `DividerStrokeColorDefault`, WindowText in high contrast.
 - `static readonly StateTokens ButtonBackground`: Command button backgrounds: transparent at rest, subtle secondary on hover, subtle tertiary pressed, subtle disabled.
@@ -797,6 +861,10 @@ The Fluent 2 looks of `Fluent.CommandBarNode`, from WinUI's `CommandBar_themeres
 
 What a dialog shows: WinUI's `ContentDialog` properties. Shown with `Dialog.Show`.
 
+**Constructors**
+
+- `ContentDialog()`
+
 **Properties**
 
 - `ContentDialogButton DefaultButton { get; init; }`: The default button. `ContentDialogButton.None` by default, as in WinUI.
@@ -811,16 +879,16 @@ What a dialog shows: WinUI's `ContentDialog` properties. Shown with `Dialog.Show
 
 ## ContentDialogButton
 
-`enum ContentDialogButton`
+`enum ContentDialogButton : byte`
 
 Which of a dialog's buttons is its default: shown as the accent button and pressed by `Enter`.
 
 **Fields**
 
-- `Close`: The close button.
-- `None`: None: `Enter` does nothing.
-- `Primary`: The primary button.
-- `Secondary`: The secondary button.
+- `Close = 3`: The close button.
+- `None = 0`: None: `Enter` does nothing.
+- `Primary = 1`: The primary button.
+- `Secondary = 2`: The secondary button.
 
 
 ## ContentDialogOperation
@@ -828,6 +896,10 @@ Which of a dialog's buttons is its default: shown as the accent button and press
 `sealed class ContentDialogOperation`
 
 A dialog being shown, to `await` for its result: `var result = await Dialog.Show(...)`. The code after the `await` runs on the UI thread, after the event that closed the dialog.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -908,19 +980,23 @@ The looks of dialogs, from WinUI's `ContentDialog_themeresources.xaml`.
 
 A segmented Month | Day | Year date button that opens a three-column scrollable flyout with Accept and Dismiss actions: WinUI's `DatePicker`. Made by `FluentUI.DatePicker` or `FluentUI.DatePicker`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `DateOnly Date { get; }`: The current date value; tracked.
 - `PopupNode Popup { get; }`: The date picker flyout popup.
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `bool IsOpen { get; }`: Whether the date picker flyout is open; tracked.
 - `int MaxYear { get; }`: The latest selectable year.
 - `int MinYear { get; }`: The earliest selectable year.
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 
 **Methods**
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
-- `protected override bool PerformSemanticAction(ref SemanticActionRequest request)`: (Inherited documentation.)
+- `protected override bool PerformSemanticAction(in SemanticActionRequest request)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `void Close()`: Closes the date picker flyout without committing uncommitted edits.
@@ -935,12 +1011,12 @@ The Fluent 2 looks and geometry of `Fluent.DatePickerNode` and shared picker fly
 
 **Fields**
 
-- `const float ActionBarHeight`: The height of the bottom Accept and Dismiss button bar in the picker flyout, in logical pixels.
-- `const float ActionGlyphSize`: The side length of the Accept and Dismiss glyphs, in logical pixels.
-- `const float FlyoutColumnHeight`: The height of the scrollable column area inside the picker flyout, in logical pixels.
-- `const float FlyoutItemHeight`: The height of each selectable row inside a picker flyout column, in logical pixels.
-- `const float MinHeight`: The minimum height of the segmented date picker button, in logical pixels.
-- `const float MinWidth`: The default minimum width of the segmented date picker button, in logical pixels.
+- `const float ActionBarHeight = 40f`: The height of the bottom Accept and Dismiss button bar in the picker flyout, in logical pixels.
+- `const float ActionGlyphSize = 14f`: The side length of the Accept and Dismiss glyphs, in logical pixels.
+- `const float FlyoutColumnHeight = 280f`: The height of the scrollable column area inside the picker flyout, in logical pixels.
+- `const float FlyoutItemHeight = 36f`: The height of each selectable row inside a picker flyout column, in logical pixels.
+- `const float MinHeight = 32f`: The minimum height of the segmented date picker button, in logical pixels.
+- `const float MinWidth = 240f`: The default minimum width of the segmented date picker button, in logical pixels.
 - `static readonly ColorToken SegmentDividerColor`: The 1 px vertical divider colour between button segments: `ControlStrokeColorDefault`.
 
 **Properties**
@@ -962,7 +1038,7 @@ Modal dialogs inside a window: `var result = await Dialog.Show(new ContentDialog
 
 - `static ContentDialogOperation Show(ContentDialog dialog)`: Shows a dialog in the window whose code is running (a click handler's), and completes when it closes.
 - `static ContentDialogOperation Show(Node node, ContentDialog dialog)`: Shows a dialog in the window a node is in.
-- `static ContentDialogOperation Show(string title, string text, string? primary, string? secondary, string? close, ContentDialogButton defaultButton)`: Shows a dialog with a title, a text and buttons. An omitted `close` uses `ControlStrings.Close`.
+- `static ContentDialogOperation Show(string title, string text, string? primary = null, string? secondary = null, string? close = "Close", ContentDialogButton defaultButton = ContentDialogButton.None)`: Shows a dialog with a title, a text and buttons. An omitted `close` uses `ControlStrings.Close`.
 
 
 ## ExpanderStyles
@@ -1119,11 +1195,15 @@ The Fluent colour tokens, named after WinUI's resource keys (`Common_themeresour
 
 Fluent Design 2 as a `Theming.Design`: WinUI's values for the core's tokens and Fluent's look for what the core draws. An application that changes part of it derives from it (and from the presenter it changes) and installs the result in `AppTheme.Design` at start-up.
 
+**Constructors**
+
+- `protected FluentDesign()`: Creates the design; `FluentDesign.Instance` is the one Fuju.Fluent installs.
+
 **Properties**
 
-- `MenuPresenter Menus { get; }`: (Inherited documentation.)
-- `PopupPresenter Popups { get; }`: (Inherited documentation.)
-- `TextFieldPresenter TextFields { get; }`: (Inherited documentation.)
+- `override MenuPresenter Menus { get; }`: (Inherited documentation.)
+- `override PopupPresenter Popups { get; }`: (Inherited documentation.)
+- `override TextFieldPresenter TextFields { get; }`: (Inherited documentation.)
 - `static FluentDesign Instance { get; }`: The Fluent design.
 
 **Methods**
@@ -1155,22 +1235,26 @@ The Fluent depths (the layering page): what casts which shadow.
 
 Fluent's menus: WinUI's `MenuFlyoutPresenter`, `MenuFlyoutItem` and `MenuBarItem`.
 
+**Constructors**
+
+- `FluentMenuPresenter()`
+
 **Properties**
 
-- `Insets BarPadding { get; }`: (Inherited documentation.)
-- `Insets ItemMargin { get; }`: (Inherited documentation.)
-- `Insets ItemPadding { get; }`: (Inherited documentation.)
-- `Point SubMenuOffset { get; }`: (Inherited documentation.)
-- `Style ItemStyle { get; }`: (Inherited documentation.)
-- `Style SecondaryStyle { get; }`: (Inherited documentation.)
-- `Style SeparatorStyle { get; }`: (Inherited documentation.)
-- `float BarGap { get; }`: (Inherited documentation.)
-- `float BarMinHeight { get; }`: (Inherited documentation.)
-- `float CheckGap { get; }`: (Inherited documentation.)
-- `float IconGap { get; }`: (Inherited documentation.)
-- `float ItemMinHeight { get; }`: (Inherited documentation.)
-- `float SubMenuGap { get; }`: (Inherited documentation.)
-- `float TrailingGap { get; }`: (Inherited documentation.)
+- `override Insets BarPadding { get; }`: (Inherited documentation.)
+- `override Point SubMenuOffset { get; }`: (Inherited documentation.)
+- `override float BarGap { get; }`: (Inherited documentation.)
+- `override float BarMinHeight { get; }`: (Inherited documentation.)
+- `override float SubMenuGap { get; }`: (Inherited documentation.)
+- `protected override Insets ItemMargin { get; }`: (Inherited documentation.)
+- `protected override Insets ItemPadding { get; }`: (Inherited documentation.)
+- `protected override Style ItemStyle { get; }`: (Inherited documentation.)
+- `protected override Style SecondaryStyle { get; }`: (Inherited documentation.)
+- `protected override Style SeparatorStyle { get; }`: (Inherited documentation.)
+- `protected override float CheckGap { get; }`: (Inherited documentation.)
+- `protected override float IconGap { get; }`: (Inherited documentation.)
+- `protected override float ItemMinHeight { get; }`: (Inherited documentation.)
+- `protected override float TrailingGap { get; }`: (Inherited documentation.)
 
 **Methods**
 
@@ -1210,8 +1294,8 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 **Methods**
 
 - `static AnnotatedScrollBarNode DetailLabel(this AnnotatedScrollBarNode bar, Action<AnnotatedScrollBarDetailEventArgs> handler)`: Registers a handler to customize or suppress the floating detail callout shown while scrubbing an `Fluent.AnnotatedScrollBarNode`.
-- `static KeyedTabViewNode<T, TKey> OnTabTearOut<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<TabTearOutEventArgs<T>> onTearOut, Func<T, bool>? canTearOut, float threshold)`: Enables tearing tabs vertically outside the strip of a `Fluent.KeyedTabViewNode` and calls `onTearOut` on drop when the pointer is at least `threshold` logical pixels outside the strip bounds.
-- `static KeyedTabViewNode<T, TKey> TearOutToWindow<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<T> removeFromSource, Func<TabTearOutEventArgs<T>, Window>? createWindow, Size? defaultWindowSize, Func<T, bool>? canTearOut, Action<T, WindowHost>? onWindowOpened, float threshold)`: Configures a `Fluent.KeyedTabViewNode` so dragging a tab outside the strip removes it from the source collection via `removeFromSource` and opens it in a new top-level window via `WindowHost.OpenWindow`. Where the application can open no other window (`WindowHost.CanOpenWindows`: an iPhone, an Android phone showing one application) no tab tears out.
+- `static KeyedTabViewNode<T, TKey> OnTabTearOut<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<TabTearOutEventArgs<T>> onTearOut, Func<T, bool>? canTearOut = null, float threshold = 40f) where TKey : notnull`: Enables tearing tabs vertically outside the strip of a `Fluent.KeyedTabViewNode` and calls `onTearOut` on drop when the pointer is at least `threshold` logical pixels outside the strip bounds.
+- `static KeyedTabViewNode<T, TKey> TearOutToWindow<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<T> removeFromSource, Func<TabTearOutEventArgs<T>, Window>? createWindow = null, Size? defaultWindowSize = null, Func<T, bool>? canTearOut = null, Action<T, WindowHost>? onWindowOpened = null, float threshold = 40f) where TKey : notnull`: Configures a `Fluent.KeyedTabViewNode` so dragging a tab outside the strip removes it from the source collection via `removeFromSource` and opens it in a new top-level window via `WindowHost.OpenWindow`. Where the application can open no other window (`WindowHost.CanOpenWindows`: an iPhone, an Android phone showing one application) no tab tears out.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, Func<PagerControlDisplayMode> mode)`: Sets how the pager control's page selector is displayed.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, Func<bool> when, PagerControlDisplayMode mode, PagerControlDisplayMode otherwise)`: Sets how the pager control's page selector is displayed.
 - `static PagerControlNode DisplayMode(this PagerControlNode node, PagerControlDisplayMode mode)`: Sets how the pager control's page selector is displayed.
@@ -1238,18 +1322,18 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static PagerControlNode SuffixText(this PagerControlNode node, Func<string?> text)`: Sets custom label text shown after the pager selector (`""` hides it).
 - `static PagerControlNode SuffixText(this PagerControlNode node, Signal<string?> text)`: Sets custom label text shown after the pager selector (`""` hides it).
 - `static PagerControlNode SuffixText(this PagerControlNode node, string? text)`: Sets custom label text shown after the pager selector (`""` hides it).
-- `static RowLayout RadioButton(this RadioGroup group, string? label, Func<bool> isSelected, Action select, Func<bool>? isEnabled)`: A radio button in a group: `FluentUI.RadioButton`'s look and accessibility, with the group's keyboard behaviour.
+- `static RowLayout RadioButton(this RadioGroup group, string? label, Func<bool> isSelected, Action select, Func<bool>? isEnabled = null)`: A radio button in a group: `FluentUI.RadioButton`'s look and accessibility, with the group's keyboard behaviour.
 - `static SemanticZoomNode CanChangeViews(this SemanticZoomNode node, Func<bool> canChangeViews)`: Binds whether a `Fluent.SemanticZoomNode` can switch views to a tracked condition.
 - `static SemanticZoomNode CanChangeViews(this SemanticZoomNode node, bool canChangeViews)`: Sets whether the user can switch views interactively or programmatically on a `Fluent.SemanticZoomNode`.
 - `static SemanticZoomNode OnViewChangeStarted(this SemanticZoomNode node, Action<SemanticZoomViewChangedEventArgs> handler)`: Registers a handler invoked just before the active view of a `Fluent.SemanticZoomNode` changes.
 - `static SemanticZoomNode OnViewChanged(this SemanticZoomNode node, Action<SemanticZoomViewChangedEventArgs> handler)`: Registers a handler invoked once the active view of a `Fluent.SemanticZoomNode` has changed.
-- `static SemanticZoomNode ShowsZoomToggle(this SemanticZoomNode node, bool show)`: Sets whether the floating bottom-end zoom toggle button is shown while zoomed in.
+- `static SemanticZoomNode ShowsZoomToggle(this SemanticZoomNode node, bool show = true)`: Sets whether the floating bottom-end zoom toggle button is shown while zoomed in.
 - `static SplitViewNode CompactPaneLength(this SplitViewNode node, Func<float> length)`: Sets the width of the split view's compact strip when closed in a compact mode, in logical pixels.
 - `static SplitViewNode CompactPaneLength(this SplitViewNode node, Signal<float> length)`: Sets the width of the split view's compact strip when closed in a compact mode, in logical pixels.
 - `static SplitViewNode CompactPaneLength(this SplitViewNode node, float length)`: Sets the width of the split view's compact strip when closed in a compact mode, in logical pixels.
 - `static SplitViewNode DimContentInOverlay(this SplitViewNode node, Func<bool> dim)`: Sets whether an open overlay pane dims the content area.
 - `static SplitViewNode DimContentInOverlay(this SplitViewNode node, Signal<bool> dim)`: Sets whether an open overlay pane dims the content area.
-- `static SplitViewNode DimContentInOverlay(this SplitViewNode node, bool dim)`: Sets whether an open overlay pane dims the content area.
+- `static SplitViewNode DimContentInOverlay(this SplitViewNode node, bool dim = true)`: Sets whether an open overlay pane dims the content area.
 - `static SplitViewNode DisplayMode(this SplitViewNode node, Func<SplitViewDisplayMode> mode)`: Sets how the split view's pane interacts with its content.
 - `static SplitViewNode DisplayMode(this SplitViewNode node, Func<bool> when, SplitViewDisplayMode mode, SplitViewDisplayMode otherwise)`: Sets how the split view's pane interacts with its content.
 - `static SplitViewNode DisplayMode(this SplitViewNode node, Signal<SplitViewDisplayMode> mode)`: Sets how the split view's pane interacts with its content.
@@ -1261,9 +1345,9 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static SplitViewNode PanePlacement(this SplitViewNode node, Func<bool> when, SplitViewPanePlacement placement, SplitViewPanePlacement otherwise)`: Sets which edge holds the split view's pane.
 - `static SplitViewNode PanePlacement(this SplitViewNode node, Signal<SplitViewPanePlacement> placement)`: Sets which edge holds the split view's pane.
 - `static SplitViewNode PanePlacement(this SplitViewNode node, SplitViewPanePlacement placement)`: Sets which edge holds the split view's pane.
-- `static T CommandBarContextFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands, CommandBarFlyoutShowMode showMode)`: Attaches a `Fluent.CommandBarFlyoutBehaviour` as a context flyout on `node`, opened by a secondary click, long press, or keyboard context request.
-- `static T CommandBarFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands, FlyoutPlacement placement, CommandBarFlyoutShowMode showMode)`: Attaches a `Fluent.CommandBarFlyoutBehaviour` to `node`: clicking opens a compact toolbar of primary commands above an optional expandable menu of secondary commands.
-- `static T TeachingTip<T>(this T target, string? title, string? subtitle, Node? heroContent, VectorPath? icon, string? actionButtonContent, Action? onActionClick, string? closeButtonContent, Action? onCloseClick, TeachingTipPlacement placement, TeachingTipTailVisibility tailVisibility, bool isLightDismissEnabled, Func<bool>? isOpen, Action? onClosed)`: Attaches a `Fluent.TeachingTipNode` to `target`, mounted and unmounted with it without taking layout space. Retrieve it later with `TeachingTipNode.Of`.
+- `static T CommandBarContextFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands = null, CommandBarFlyoutShowMode showMode = CommandBarFlyoutShowMode.Standard) where T : Node`: Attaches a `Fluent.CommandBarFlyoutBehaviour` as a context flyout on `node`, opened by a secondary click, long press, or keyboard context request.
+- `static T CommandBarFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands = null, FlyoutPlacement placement = FlyoutPlacement.Top, CommandBarFlyoutShowMode showMode = CommandBarFlyoutShowMode.Standard) where T : Node`: Attaches a `Fluent.CommandBarFlyoutBehaviour` to `node`: clicking opens a compact toolbar of primary commands above an optional expandable menu of secondary commands.
+- `static T TeachingTip<T>(this T target, string? title = null, string? subtitle = null, Node? heroContent = null, VectorPath? icon = null, string? actionButtonContent = null, Action? onActionClick = null, string? closeButtonContent = null, Action? onCloseClick = null, TeachingTipPlacement placement = TeachingTipPlacement.Auto, TeachingTipTailVisibility tailVisibility = TeachingTipTailVisibility.Auto, bool isLightDismissEnabled = false, Func<bool>? isOpen = null, Action? onClosed = null) where T : Node`: Attaches a `Fluent.TeachingTipNode` to `target`, mounted and unmounted with it without taking layout space. Retrieve it later with `TeachingTipNode.Of`.
 
 
 ## FluentMotion
@@ -1290,15 +1374,19 @@ The Fluent durations and curves (see `FluentTokens.md`).
 
 Fluent's popups: WinUI's flyout, menu and tooltip presenters, their materials and their transitions.
 
+**Constructors**
+
+- `FluentPopupPresenter()`
+
 **Properties**
 
-- `Backdrop FlyoutBackdrop { get; }`: (Inherited documentation.)
-- `Backdrop MenuBackdrop { get; }`: (Inherited documentation.)
-- `Backdrop ToolTipBackdrop { get; }`: (Inherited documentation.)
-- `Style Surface { get; }`: (Inherited documentation.)
-- `float ShadowMargin { get; }`: (Inherited documentation.)
-- `float TargetGap { get; }`: (Inherited documentation.)
-- `float ToolTipShadowMargin { get; }`: (Inherited documentation.)
+- `override Backdrop FlyoutBackdrop { get; }`: (Inherited documentation.)
+- `override Backdrop MenuBackdrop { get; }`: (Inherited documentation.)
+- `override Backdrop ToolTipBackdrop { get; }`: (Inherited documentation.)
+- `override Style Surface { get; }`: (Inherited documentation.)
+- `override float ShadowMargin { get; }`: (Inherited documentation.)
+- `override float TargetGap { get; }`: (Inherited documentation.)
+- `override float ToolTipShadowMargin { get; }`: (Inherited documentation.)
 
 **Methods**
 
@@ -1342,21 +1430,25 @@ The Fluent border brushes. The elevation borders are WinUI's gradient brushes re
 
 Fluent's text fields: WinUI's `TextBox`, its header, description, inner buttons and Fluent 2's validation message.
 
+**Constructors**
+
+- `FluentTextFieldPresenter()`
+
 **Properties**
 
-- `ColorToken ErrorBorder { get; }`: (Inherited documentation.)
-- `Style Description { get; }`: (Inherited documentation.)
-- `Style Field { get; }`: (Inherited documentation.)
-- `Style Header { get; }`: (Inherited documentation.)
-- `Style InnerButton { get; }`: (Inherited documentation.)
-- `Style ValidationText { get; }`: (Inherited documentation.)
-- `float HeaderGap { get; }`: (Inherited documentation.)
-- `float InnerButtonGap { get; }`: (Inherited documentation.)
-- `float InnerButtonInset { get; }`: (Inherited documentation.)
-- `float InnerButtonWidth { get; }`: (Inherited documentation.)
-- `float MinHeight { get; }`: (Inherited documentation.)
-- `float MinWidth { get; }`: (Inherited documentation.)
-- `float ValidationGap { get; }`: (Inherited documentation.)
+- `override ColorToken ErrorBorder { get; }`: (Inherited documentation.)
+- `override Style Description { get; }`: (Inherited documentation.)
+- `override Style Field { get; }`: (Inherited documentation.)
+- `override Style Header { get; }`: (Inherited documentation.)
+- `override Style InnerButton { get; }`: (Inherited documentation.)
+- `override Style ValidationText { get; }`: (Inherited documentation.)
+- `override float HeaderGap { get; }`: (Inherited documentation.)
+- `override float InnerButtonGap { get; }`: (Inherited documentation.)
+- `override float InnerButtonInset { get; }`: (Inherited documentation.)
+- `override float InnerButtonWidth { get; }`: (Inherited documentation.)
+- `override float MinHeight { get; }`: (Inherited documentation.)
+- `override float MinWidth { get; }`: (Inherited documentation.)
+- `override float ValidationGap { get; }`: (Inherited documentation.)
 
 **Methods**
 
@@ -1395,86 +1487,86 @@ The buttons with asynchronous handlers.
 
 **Methods**
 
-- `static AnnotatedScrollBarNode AnnotatedScrollBar(Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, Func<float> scrollOffset, Func<float> maximumOffset, Func<float> viewportHeight, Action<float> scrollTo, float smallChange, float labelAreaWidth)`: Creates an annotated vertical scroll bar that displays clickable section labels beside the thumb track and shows a floating detail callout while scrubbing (WinUI's `AnnotatedScrollBar`).
-- `static AnnotatedScrollBarNode AnnotatedScrollBar(Scroller scroller, Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, float smallChange, float labelAreaWidth)`: Creates an `Fluent.AnnotatedScrollBarNode` synchronized to a scrolling container or lazy list.
-- `static AnnotatedScrollBarNode AnnotatedScrollBar<T, TKey>(ListViewNode<T, TKey> listView, Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, float smallChange, float labelAreaWidth)`: Creates an `Fluent.AnnotatedScrollBarNode` synchronized to a `Fuju.ListViewNode`.
-- `static AppBarButtonEntry AppBarButton(string label, Action onClick, VectorPath? icon, Func<bool>? isEnabled)`: Creates a command button entry for `FluentUI.CommandBar`: WinUI's `AppBarButton`.
+- `static AnnotatedScrollBarNode AnnotatedScrollBar(Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, Func<float> scrollOffset, Func<float> maximumOffset, Func<float> viewportHeight, Action<float> scrollTo, float smallChange = 40f, float labelAreaWidth = 48f)`: Creates an annotated vertical scroll bar that displays clickable section labels beside the thumb track and shows a floating detail callout while scrubbing (WinUI's `AnnotatedScrollBar`).
+- `static AnnotatedScrollBarNode AnnotatedScrollBar(Scroller scroller, Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, float smallChange = 40f, float labelAreaWidth = 48f)`: Creates an `Fluent.AnnotatedScrollBarNode` synchronized to a scrolling container or lazy list.
+- `static AnnotatedScrollBarNode AnnotatedScrollBar<T, TKey>(ListViewNode<T, TKey> listView, Func<IReadOnlyList<AnnotatedScrollBarLabel>> labels, float smallChange = 40f, float labelAreaWidth = 48f) where TKey : notnull`: Creates an `Fluent.AnnotatedScrollBarNode` synchronized to a `Fuju.ListViewNode`.
+- `static AppBarButtonEntry AppBarButton(string label, Action onClick, VectorPath? icon = null, Func<bool>? isEnabled = null)`: Creates a command button entry for `FluentUI.CommandBar`: WinUI's `AppBarButton`.
 - `static AppBarSeparatorEntry AppBarSeparator()`: Creates a vertical separator entry for `FluentUI.CommandBar`: WinUI's `AppBarSeparator`.
-- `static AppBarToggleButtonEntry AppBarToggleButton(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon, Func<bool>? isEnabled)`: Creates a toggle command button entry for `FluentUI.CommandBar`: WinUI's `AppBarToggleButton`.
-- `static AutoSuggestBoxNode<T> AutoSuggestBox<T>(Func<string> text, Action<string> onTextChanged, Func<IEnumerable<T>> suggestions, Func<T, string> itemText, Action<T>? onSuggestionChosen, Action<string>? onQuerySubmitted, string? placeholder, VectorPath? queryIcon)`: A text box with live suggestions and query submission: WinUI's `AutoSuggestBox`.
-- `static AutoSuggestBoxNode<string> AutoSuggestBox(Func<string> text, Action<string> onTextChanged, Func<IEnumerable<string>> suggestions, Action<string>? onQuerySubmitted, string? placeholder, VectorPath? queryIcon)`: A text box with live string suggestions and query submission: WinUI's `AutoSuggestBox`.
+- `static AppBarToggleButtonEntry AppBarToggleButton(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon = null, Func<bool>? isEnabled = null)`: Creates a toggle command button entry for `FluentUI.CommandBar`: WinUI's `AppBarToggleButton`.
+- `static AutoSuggestBoxNode<T> AutoSuggestBox<T>(Func<string> text, Action<string> onTextChanged, Func<IEnumerable<T>> suggestions, Func<T, string> itemText, Action<T>? onSuggestionChosen = null, Action<string>? onQuerySubmitted = null, string? placeholder = null, VectorPath? queryIcon = null)`: A text box with live suggestions and query submission: WinUI's `AutoSuggestBox`.
+- `static AutoSuggestBoxNode<string> AutoSuggestBox(Func<string> text, Action<string> onTextChanged, Func<IEnumerable<string>> suggestions, Action<string>? onQuerySubmitted = null, string? placeholder = null, VectorPath? queryIcon = null)`: A text box with live string suggestions and query submission: WinUI's `AutoSuggestBox`.
 - `static BreadcrumbBarNode<T> BreadcrumbBar<T>(Func<IEnumerable<T>> items, Func<T, string> label, Action<T, int> onItemClicked)`: A breadcrumb navigation bar over a tracked sequence of items: WinUI's `BreadcrumbBar`. Ancestor items invoke `onItemClicked` when clicked; leading items that overflow collapse into an ellipsis menu.
 - `static BreadcrumbBarNode<string> BreadcrumbBar(Func<IEnumerable<string>> items, Action<string, int> onItemClicked)`: A breadcrumb navigation bar over a tracked sequence of strings: WinUI's `BreadcrumbBar`.
-- `static CalendarDatePickerNode CalendarDatePicker(DateOnly? initialDate, string? placeholder, DateOnly? minDate, DateOnly? maxDate, string? dateFormat)`: An uncontrolled calendar date picker that keeps its own selected date, starting at `initialDate`.
-- `static CalendarDatePickerNode CalendarDatePicker(Func<DateOnly?> date, Action<DateOnly?> setDate, string? placeholder, DateOnly? minDate, DateOnly? maxDate, string? dateFormat)`: A date picker button that displays the selected date or placeholder and opens a `Fluent.CalendarViewNode` inside a light-dismissed popup: WinUI's `CalendarDatePicker`.
-- `static CalendarViewNode CalendarView(DateOnly? initialDate, DateOnly? minDate, DateOnly? maxDate)`: An uncontrolled calendar view that keeps its own selected date, starting at `initialDate`.
-- `static CalendarViewNode CalendarView(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate, DateOnly? maxDate)`: A calendar view with Month, Year and Decade views, bound two ways to `selectedDate` and `select`: WinUI's `CalendarView`.
-- `static ColorPickerNode ColorPicker(Color initialColor, bool isAlphaEnabled, bool isHexInputVisible, bool isChannelInputsVisible)`: A colour picker holding its own colour, starting at `initialColor`.
-- `static ColorPickerNode ColorPicker(Func<Color> color, Action<Color> setColor, bool isAlphaEnabled, bool isHexInputVisible, bool isChannelInputsVisible)`: A colour picker: WinUI's `ColorPicker`, bound two ways to a `Fuju.Color` value.
-- `static ColumnLayout Expander(string header, Func<Node> content, Func<bool>? isExpanded, Action<bool>? setExpanded)`: A header that shows and hides content below it: WinUI's `Expander`, expanding downwards.
+- `static CalendarDatePickerNode CalendarDatePicker(DateOnly? initialDate = null, string? placeholder = null, DateOnly? minDate = null, DateOnly? maxDate = null, string? dateFormat = null)`: An uncontrolled calendar date picker that keeps its own selected date, starting at `initialDate`.
+- `static CalendarDatePickerNode CalendarDatePicker(Func<DateOnly?> date, Action<DateOnly?> setDate, string? placeholder = null, DateOnly? minDate = null, DateOnly? maxDate = null, string? dateFormat = null)`: A date picker button that displays the selected date or placeholder and opens a `Fluent.CalendarViewNode` inside a light-dismissed popup: WinUI's `CalendarDatePicker`.
+- `static CalendarViewNode CalendarView(DateOnly? initialDate = null, DateOnly? minDate = null, DateOnly? maxDate = null)`: An uncontrolled calendar view that keeps its own selected date, starting at `initialDate`.
+- `static CalendarViewNode CalendarView(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate = null, DateOnly? maxDate = null)`: A calendar view with Month, Year and Decade views, bound two ways to `selectedDate` and `select`: WinUI's `CalendarView`.
+- `static ColorPickerNode ColorPicker(Color initialColor, bool isAlphaEnabled = true, bool isHexInputVisible = true, bool isChannelInputsVisible = true)`: A colour picker holding its own colour, starting at `initialColor`.
+- `static ColorPickerNode ColorPicker(Func<Color> color, Action<Color> setColor, bool isAlphaEnabled = true, bool isHexInputVisible = true, bool isChannelInputsVisible = true)`: A colour picker: WinUI's `ColorPicker`, bound two ways to a `Fuju.Color` value.
+- `static ColumnLayout Expander(string header, Func<Node> content, Func<bool>? isExpanded = null, Action<bool>? setExpanded = null)`: A header that shows and hides content below it: WinUI's `Expander`, expanding downwards.
 - `static ColumnLayout RadioButtons(Func<int> selectedIndex, Action<int> select, params string[] labels)`: A group of radio buttons selecting an index, as WinUI's `RadioButtons` control: one column, 8 px apart, one `Tab` stop (the selected button, or the first if none is), and the up and down arrows move focus and select as they go (with `Control` held they only move focus), without wrapping, skipping disabled buttons.
 - `static ColumnLayout RadioButtons(Func<int> selectedIndex, Action<int> select, string[] labels, Func<int, bool>? isEnabled)`: A group of radio buttons selecting an index, some of which may be disabled: as `FluentUI.RadioButtons`, with `isEnabled` saying which buttons can be chosen. A disabled button is greyed and skipped by `Tab` and the arrows.
 - `static ColumnLayout ToggleSwitch(Func<bool> isOn, Action<bool> setOn)`: A toggle switch bound to a value, with WinUI's default "On" and "Off" labels: `ToggleSwitch(() => Wifi, v => Wifi = v)`.
-- `static ColumnLayout ToggleSwitch(string? header, Func<bool> isOn, Action<bool> setOn, string? onContent, string? offContent)`: A toggle switch: WinUI's `ToggleSwitch`, a 40 x 20 track whose knob slides between off and on, with an optional header above and the state's label after it.
-- `static ComboBoxNode<T, TKey> ComboBox<T, TKey>(Func<T?> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, string> text, string? placeholder)`: A drop-down selection: WinUI's `ComboBox` (not editable). The box shows the selected item's text, or the placeholder; a click, `Enter`, `Space`, `F4` or `Alt`+`Down` opens the list.
-- `static ComboBoxNode<string, string> ComboBox(Func<string?> selected, Action<string> select, string[] items, string? placeholder)`: A drop-down selection of strings, bound to the selected string (`null` for none).
-- `static CommandBarNode CommandBar(CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands, Node? content, CommandBarLabelPosition labelPosition)`: A Fluent 2 command toolbar: WinUI's `CommandBar`, with an optional start-side content slot, primary commands that overflow into a "More" menu when space is constrained, and optional secondary commands.
+- `static ColumnLayout ToggleSwitch(string? header, Func<bool> isOn, Action<bool> setOn, string? onContent = null, string? offContent = null)`: A toggle switch: WinUI's `ToggleSwitch`, a 40 x 20 track whose knob slides between off and on, with an optional header above and the state's label after it.
+- `static ComboBoxNode<T, TKey> ComboBox<T, TKey>(Func<T?> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, string> text, string? placeholder = null) where TKey : notnull`: A drop-down selection: WinUI's `ComboBox` (not editable). The box shows the selected item's text, or the placeholder; a click, `Enter`, `Space`, `F4` or `Alt`+`Down` opens the list.
+- `static ComboBoxNode<string, string> ComboBox(Func<string?> selected, Action<string> select, string[] items, string? placeholder = null)`: A drop-down selection of strings, bound to the selected string (`null` for none).
+- `static CommandBarNode CommandBar(CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands = null, Node? content = null, CommandBarLabelPosition labelPosition = CommandBarLabelPosition.Right)`: A Fluent 2 command toolbar: WinUI's `CommandBar`, with an optional start-side content slot, primary commands that overflow into a "More" menu when space is constrained, and optional secondary commands.
 - `static CommandBarNode CommandBar(params CommandBarEntry[] primaryCommands)`: A Fluent 2 command toolbar from a variable list of primary commands: WinUI's `CommandBar`.
-- `static DatePickerNode DatePicker(DateOnly initialDate, int minYear, int maxYear)`: An uncontrolled segmented date picker keeping its own date, starting at `initialDate`.
-- `static DatePickerNode DatePicker(Func<DateOnly> date, Action<DateOnly> setDate, int minYear, int maxYear)`: A segmented Month | Day | Year date picker button opening a scrollable three-column flyout: WinUI's `DatePicker`.
-- `static InfoBadgeNode InfoBadge(Func<int> value, InfoBadgeSeverity severity)`: A numeric info badge bound to a tracked value: automatically hidden while negative and formatted as `"99+"` above 99.
-- `static InfoBadgeNode InfoBadge(InfoBadgeSeverity severity)`: A dot info badge: WinUI's `InfoBadge` in its 10 x 10 dot form.
-- `static InfoBadgeNode InfoBadge(VectorPath icon, InfoBadgeSeverity severity)`: An icon info badge: a 16 x 16 pill holding a 10 x 10 icon.
-- `static InfoBadgeNode InfoBadge(int value, InfoBadgeSeverity severity)`: A numeric info badge showing `value` (formatted as `"99+"` above 99, hidden below zero).
-- `static KeyedTabViewNode<T, TKey> TabView<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabViewItem> tab, Func<TKey> selected, Action<TKey> select, Action<T, int>? move, Action? add)`: Tabs made from the application's own list: WinUI's `TabView` with an items source. The application removes a tab (its close button calls the `FluentUI.TabViewItem`'s close request), reorders the list (a tab dragged along the strip calls `move`) and adds to it (the add button calls `add`); the strip follows.
-- `static NavigationViewItem NavigationViewItem(string key, string label, VectorPath? icon, InfoBadgeNode? badge, Func<bool>? isEnabled, params NavigationViewItem[] children)`: A selectable item for `FluentUI.NavigationView`.
+- `static DatePickerNode DatePicker(DateOnly initialDate, int minYear = 1900, int maxYear = 2100)`: An uncontrolled segmented date picker keeping its own date, starting at `initialDate`.
+- `static DatePickerNode DatePicker(Func<DateOnly> date, Action<DateOnly> setDate, int minYear = 1900, int maxYear = 2100)`: A segmented Month | Day | Year date picker button opening a scrollable three-column flyout: WinUI's `DatePicker`.
+- `static InfoBadgeNode InfoBadge(Func<int> value, InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)`: A numeric info badge bound to a tracked value: automatically hidden while negative and formatted as `"99+"` above 99.
+- `static InfoBadgeNode InfoBadge(InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)`: A dot info badge: WinUI's `InfoBadge` in its 10 x 10 dot form.
+- `static InfoBadgeNode InfoBadge(VectorPath icon, InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)`: An icon info badge: a 16 x 16 pill holding a 10 x 10 icon.
+- `static InfoBadgeNode InfoBadge(int value, InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)`: A numeric info badge showing `value` (formatted as `"99+"` above 99, hidden below zero).
+- `static KeyedTabViewNode<T, TKey> TabView<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, TabViewItem> tab, Func<TKey> selected, Action<TKey> select, Action<T, int>? move = null, Action? add = null) where TKey : notnull`: Tabs made from the application's own list: WinUI's `TabView` with an items source. The application removes a tab (its close button calls the `FluentUI.TabViewItem`'s close request), reorders the list (a tab dragged along the strip calls `move`) and adds to it (the add button calls `add`); the strip follows.
+- `static NavigationViewItem NavigationViewItem(string key, string label, VectorPath? icon = null, InfoBadgeNode? badge = null, Func<bool>? isEnabled = null, params NavigationViewItem[] children)`: A selectable item for `FluentUI.NavigationView`.
 - `static NavigationViewItemHeader NavigationViewItemHeader(string title)`: A section heading for `FluentUI.NavigationView`.
 - `static NavigationViewItemSeparator NavigationViewItemSeparator()`: A horizontal (or vertical in top mode) divider line for `FluentUI.NavigationView`.
-- `static NavigationViewNode NavigationView(Func<string?> selectedKey, Action<string> select, NavigationEntry[] items, Func<Node> content, NavigationEntry[]? footerItems, bool showBackButton, Action? onBack, bool showSettings, string settingsKey, NavigationPaneMode paneMode, Node? paneHeader, Node? autoSuggestBox, float compactThreshold, float expandedThreshold, Func<bool>? isBackEnabled)`: A responsive navigation shell with collapsible pane, optional top mode, nested items, animated selection indicator, footer items, optional back and settings entries, and content frame: WinUI's `NavigationView`.
-- `static Node InfoBar(InfoBarSeverity severity, string? title, string? message, Func<bool>? isOpen, Action? closed, Node? action)`: An info bar: WinUI's `InfoBar`. Shown while `isOpen` holds (always, if it is `null`); its close button, if `closed` is given, calls it so that the application closes it (WinUI sets `IsOpen` to false; here the application's state does).
-- `static NumberBoxNode NumberBox(Func<double> value, Action<double> onChanged, double minimum, double maximum, double smallChange, double largeChange, string? numberFormat, NumberBoxSpinButtonPlacement spinButtonPlacement, bool acceptsExpression, string? placeholder)`: A numeric input box: WinUI's `NumberBox`, bound two ways to a `System.Double` value.
-- `static NumberBoxNode NumberBox(double initialValue, double minimum, double maximum, double smallChange, double largeChange, string? numberFormat, NumberBoxSpinButtonPlacement spinButtonPlacement, bool acceptsExpression, string? placeholder)`: A numeric input box holding its own value, starting at `initialValue` clamped to [`minimum`, `maximum`].
-- `static PagerControlNode PagerControl(Func<int> numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string? prefixText, string? suffixText)`: A pager control bound to a reactive page count and selection (WinUI's `PagerControl`): first/previous/next/last buttons around a combo box, number box, or numbered button panel.
-- `static PagerControlNode PagerControl(int numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string? prefixText, string? suffixText)`: A pager control with a fixed page count bound to `selectedPageIndex` and `selectPage`.
-- `static PagerControlNode PagerControl(int numberOfPages, PagerControlDisplayMode displayMode, PagerControlButtonVisibility firstButtonVisibility, PagerControlButtonVisibility previousButtonVisibility, PagerControlButtonVisibility nextButtonVisibility, PagerControlButtonVisibility lastButtonVisibility, string? prefixText, string? suffixText)`: An uncontrolled pager control that keeps its own zero-based current page index starting at zero.
-- `static PersonPictureNode PersonPicture(Func<ImageSource?> profilePicture, string? displayName, string? initials, float size, InfoBadgeNode? badge)`: A Fluent 2 / WinUI `PersonPicture` avatar whose image follows a tracked function `profilePicture`, falling back smoothly to initials or a person glyph while the source is `null`, loading, or failed.
-- `static PersonPictureNode PersonPicture(string? displayName, ImageSource? profilePicture, string? initials, float size, InfoBadgeNode? badge)`: A Fluent 2 / WinUI `PersonPicture` avatar displaying `profilePicture` when available, otherwise `initials` or initials extracted from `displayName`, otherwise a person silhouette glyph, with an optional status `badge` overlaid at the bottom-end corner.
-- `static PipsPagerNode PipsPager(Func<int> numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, int maxVisiblePips, Orientation orientation, PipsPagerButtonVisibility previousButtonVisibility, PipsPagerButtonVisibility nextButtonVisibility)`: A Fluent 2 / WinUI `PipsPager` displaying a sliding window of selectable page indicator pips with previous/next navigation buttons.
-- `static PipsPagerNode PipsPager(Func<int> numberOfPages, int maxVisiblePips, Orientation orientation, PipsPagerButtonVisibility previousButtonVisibility, PipsPagerButtonVisibility nextButtonVisibility)`: An uncontrolled Fluent 2 / WinUI `PipsPager` with a tracked page count that tracks its own selected page index, starting at page `0`.
-- `static PipsPagerNode PipsPager(int numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, int maxVisiblePips, Orientation orientation, PipsPagerButtonVisibility previousButtonVisibility, PipsPagerButtonVisibility nextButtonVisibility)`: A Fluent 2 / WinUI `PipsPager` with a fixed page count and externally bound active page index.
-- `static PipsPagerNode PipsPager(int numberOfPages, int maxVisiblePips, Orientation orientation, PipsPagerButtonVisibility previousButtonVisibility, PipsPagerButtonVisibility nextButtonVisibility)`: An uncontrolled Fluent 2 / WinUI `PipsPager` with a fixed page count that tracks its own selected page index, starting at page `0`.
-- `static ProgressBarNode ProgressBar(Func<bool>? showPaused, Func<bool>? showError)`: An indeterminate progress bar: WinUI's two bars, 40 % and 60 % of the width, sweeping across in a 2 s loop (`cubic-bezier(0.4, 0, 0.6, 1)`). Paused or in error it shows a full bar in the caution or critical colour that slides in from the start.
-- `static ProgressBarNode ProgressBar(Func<double> value, double minimum, double maximum, Func<bool>? showPaused, Func<bool>? showError)`: A determinate progress bar: WinUI's `ProgressBar` showing a value between a minimum and a maximum.
+- `static NavigationViewNode NavigationView(Func<string?> selectedKey, Action<string> select, NavigationEntry[] items, Func<Node> content, NavigationEntry[]? footerItems = null, bool showBackButton = false, Action? onBack = null, bool showSettings = false, string settingsKey = "settings", NavigationPaneMode paneMode = NavigationPaneMode.Auto, Node? paneHeader = null, Node? autoSuggestBox = null, float compactThreshold = 640f, float expandedThreshold = 1008f, Func<bool>? isBackEnabled = null)`: A responsive navigation shell with collapsible pane, optional top mode, nested items, animated selection indicator, footer items, optional back and settings entries, and content frame: WinUI's `NavigationView`.
+- `static Node InfoBar(InfoBarSeverity severity, string? title, string? message, Func<bool>? isOpen = null, Action? closed = null, Node? action = null)`: An info bar: WinUI's `InfoBar`. Shown while `isOpen` holds (always, if it is `null`); its close button, if `closed` is given, calls it so that the application closes it (WinUI sets `IsOpen` to false; here the application's state does).
+- `static NumberBoxNode NumberBox(Func<double> value, Action<double> onChanged, double minimum = double.NegativeInfinity, double maximum = double.PositiveInfinity, double smallChange = 1, double largeChange = 10, string? numberFormat = null, NumberBoxSpinButtonPlacement spinButtonPlacement = NumberBoxSpinButtonPlacement.Inline, bool acceptsExpression = false, string? placeholder = null)`: A numeric input box: WinUI's `NumberBox`, bound two ways to a `System.Double` value.
+- `static NumberBoxNode NumberBox(double initialValue = 0, double minimum = double.NegativeInfinity, double maximum = double.PositiveInfinity, double smallChange = 1, double largeChange = 10, string? numberFormat = null, NumberBoxSpinButtonPlacement spinButtonPlacement = NumberBoxSpinButtonPlacement.Inline, bool acceptsExpression = false, string? placeholder = null)`: A numeric input box holding its own value, starting at `initialValue` clamped to [`minimum`, `maximum`].
+- `static PagerControlNode PagerControl(Func<int> numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode = PagerControlDisplayMode.Auto, PagerControlButtonVisibility firstButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility previousButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility nextButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility lastButtonVisibility = PagerControlButtonVisibility.Visible, string? prefixText = null, string? suffixText = null)`: A pager control bound to a reactive page count and selection (WinUI's `PagerControl`): first/previous/next/last buttons around a combo box, number box, or numbered button panel.
+- `static PagerControlNode PagerControl(int numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, PagerControlDisplayMode displayMode = PagerControlDisplayMode.Auto, PagerControlButtonVisibility firstButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility previousButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility nextButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility lastButtonVisibility = PagerControlButtonVisibility.Visible, string? prefixText = null, string? suffixText = null)`: A pager control with a fixed page count bound to `selectedPageIndex` and `selectPage`.
+- `static PagerControlNode PagerControl(int numberOfPages, PagerControlDisplayMode displayMode = PagerControlDisplayMode.Auto, PagerControlButtonVisibility firstButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility previousButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility nextButtonVisibility = PagerControlButtonVisibility.Visible, PagerControlButtonVisibility lastButtonVisibility = PagerControlButtonVisibility.Visible, string? prefixText = null, string? suffixText = null)`: An uncontrolled pager control that keeps its own zero-based current page index starting at zero.
+- `static PersonPictureNode PersonPicture(Func<ImageSource?> profilePicture, string? displayName = null, string? initials = null, float size = 48f, InfoBadgeNode? badge = null)`: A Fluent 2 / WinUI `PersonPicture` avatar whose image follows a tracked function `profilePicture`, falling back smoothly to initials or a person glyph while the source is `null`, loading, or failed.
+- `static PersonPictureNode PersonPicture(string? displayName = null, ImageSource? profilePicture = null, string? initials = null, float size = 48f, InfoBadgeNode? badge = null)`: A Fluent 2 / WinUI `PersonPicture` avatar displaying `profilePicture` when available, otherwise `initials` or initials extracted from `displayName`, otherwise a person silhouette glyph, with an optional status `badge` overlaid at the bottom-end corner.
+- `static PipsPagerNode PipsPager(Func<int> numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, int maxVisiblePips = 5, Orientation orientation = Orientation.Horizontal, PipsPagerButtonVisibility previousButtonVisibility = PipsPagerButtonVisibility.VisibleOnPointerOver, PipsPagerButtonVisibility nextButtonVisibility = PipsPagerButtonVisibility.VisibleOnPointerOver)`: A Fluent 2 / WinUI `PipsPager` displaying a sliding window of selectable page indicator pips with previous/next navigation buttons.
+- `static PipsPagerNode PipsPager(Func<int> numberOfPages, int maxVisiblePips = 5, Orientation orientation = Orientation.Horizontal, PipsPagerButtonVisibility previousButtonVisibility = PipsPagerButtonVisibility.VisibleOnPointerOver, PipsPagerButtonVisibility nextButtonVisibility = PipsPagerButtonVisibility.VisibleOnPointerOver)`: An uncontrolled Fluent 2 / WinUI `PipsPager` with a tracked page count that tracks its own selected page index, starting at page `0`.
+- `static PipsPagerNode PipsPager(int numberOfPages, Func<int> selectedPageIndex, Action<int> selectPage, int maxVisiblePips = 5, Orientation orientation = Orientation.Horizontal, PipsPagerButtonVisibility previousButtonVisibility = PipsPagerButtonVisibility.VisibleOnPointerOver, PipsPagerButtonVisibility nextButtonVisibility = PipsPagerButtonVisibility.VisibleOnPointerOver)`: A Fluent 2 / WinUI `PipsPager` with a fixed page count and externally bound active page index.
+- `static PipsPagerNode PipsPager(int numberOfPages, int maxVisiblePips = 5, Orientation orientation = Orientation.Horizontal, PipsPagerButtonVisibility previousButtonVisibility = PipsPagerButtonVisibility.VisibleOnPointerOver, PipsPagerButtonVisibility nextButtonVisibility = PipsPagerButtonVisibility.VisibleOnPointerOver)`: An uncontrolled Fluent 2 / WinUI `PipsPager` with a fixed page count that tracks its own selected page index, starting at page `0`.
+- `static ProgressBarNode ProgressBar(Func<bool>? showPaused = null, Func<bool>? showError = null)`: An indeterminate progress bar: WinUI's two bars, 40 % and 60 % of the width, sweeping across in a 2 s loop (`cubic-bezier(0.4, 0, 0.6, 1)`). Paused or in error it shows a full bar in the caution or critical colour that slides in from the start.
+- `static ProgressBarNode ProgressBar(Func<double> value, double minimum = 0, double maximum = 100, Func<bool>? showPaused = null, Func<bool>? showError = null)`: A determinate progress bar: WinUI's `ProgressBar` showing a value between a minimum and a maximum.
 - `static ProgressRingNode ProgressRing()`: An indeterminate progress ring: WinUI's `ProgressRing`, 32 px, an arc that grows to half the circle while it turns and shrinks from its tail, in a 2 s loop.
-- `static ProgressRingNode ProgressRing(Func<double> value, double minimum, double maximum)`: A determinate progress ring: an arc from twelve o'clock, clockwise, as long as the value's share of the range. An increase sweeps over 2 s per full ring, linearly; a decrease jumps, as WinUI's does.
+- `static ProgressRingNode ProgressRing(Func<double> value, double minimum = 0, double maximum = 100)`: A determinate progress ring: an arc from twelve o'clock, clockwise, as long as the value's share of the range. An increase sweeps over 2 s per full ring, linearly; a decrease jumps, as WinUI's does.
 - `static RowLayout CheckBox(Func<bool> isChecked, Action<bool> setChecked)`: A two-state checkbox without a label, bound to a value: `CheckBox(() => Done, v => Done = v)`.
 - `static RowLayout CheckBox(Func<bool?> state, Action<bool?> setState)`: A three-state checkbox without a label.
 - `static RowLayout CheckBox(string? label, Func<bool> isChecked, Action<bool> setChecked)`: A two-state checkbox with a label, bound to a value: `CheckBox("Done", () => Done, v => Done = v)`.
 - `static RowLayout CheckBox(string? label, Func<bool?> state, Action<bool?> setState)`: A three-state checkbox bound to a nullable value: checked, unchecked or indeterminate (`null`). A click cycles unchecked, checked, indeterminate, as WinUI's `IsThreeState` checkbox does.
 - `static RowLayout RadioButton(string? label, Func<bool> isSelected, Action select)`: A radio button: WinUI's `RadioButton`, selected when `isSelected` says so and selecting with `select`. Radio buttons bound to one value form a group: `RadioButton("Red", () => Colour == Red, () => Colour = Red)`.
-- `static RowLayout Tag(string label, VectorPath? icon, Action? onDismiss, TagAppearance appearance)`: A compact Fluent 2 tag chip with a 12 px label, an optional 12 px leading icon, and an optional dismiss button.
-- `static RowLayout ToggleTag(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon, TagAppearance appearance)`: A toggleable Fluent 2 tag chip bound to a boolean value, transitioning smoothly to the accent look when checked.
-- `static SegmentedItem SegmentedItem(string label, VectorPath? icon, Func<bool>? isEnabled)`: Creates an item for `FluentUI.Segmented`.
+- `static RowLayout Tag(string label, VectorPath? icon = null, Action? onDismiss = null, TagAppearance appearance = TagAppearance.Filled)`: A compact Fluent 2 tag chip with a 12 px label, an optional 12 px leading icon, and an optional dismiss button.
+- `static RowLayout ToggleTag(string label, Func<bool> isChecked, Action<bool> setChecked, VectorPath? icon = null, TagAppearance appearance = TagAppearance.Filled)`: A toggleable Fluent 2 tag chip bound to a boolean value, transitioning smoothly to the accent look when checked.
+- `static SegmentedItem SegmentedItem(string label, VectorPath? icon = null, Func<bool>? isEnabled = null)`: Creates an item for `FluentUI.Segmented`.
 - `static SegmentedNode Segmented(Func<int> selectedIndex, Action<int> select, params SegmentedItem[] items)`: A segmented control bound to `selectedIndex` and `select`: a single `Tab` stop with Left/Right and Home/End navigation (mirrored in right-to-left layout, `Control`+arrow moving focus without changing selection, disabled items skipped).
 - `static SegmentedNode Segmented(params SegmentedItem[] items)`: An uncontrolled segmented control that keeps its own selection, starting at the first item.
-- `static SelectorBarItem SelectorBarItem(string text, VectorPath? icon, Func<bool>? isEnabled)`: Creates an item for `FluentUI.SelectorBar`.
+- `static SelectorBarItem SelectorBarItem(string text, VectorPath? icon = null, Func<bool>? isEnabled = null)`: Creates an item for `FluentUI.SelectorBar`.
 - `static SelectorBarNode SelectorBar(Func<int> selectedIndex, Action<int> select, params SelectorBarItem[] items)`: A selector bar bound to `selectedIndex` and `select`: a horizontal strip of items with a sliding bottom selection indicator and single-`Tab`-stop roving arrow navigation.
 - `static SelectorBarNode SelectorBar(params SelectorBarItem[] items)`: An uncontrolled selector bar that keeps its own selection, starting at the first item.
-- `static SemanticZoomNode SemanticZoom(Func<Node> zoomedInView, Func<Node> zoomedOutView, bool isZoomedInView)`: Creates an uncontrolled `Fluent.SemanticZoomNode` from parameterless view builders.
-- `static SemanticZoomNode SemanticZoom(Func<SemanticZoomNode, Node> zoomedInView, Func<SemanticZoomNode, Node> zoomedOutView, bool isZoomedInView)`: Creates a Fluent 2 semantic zoom container (WinUI's `SemanticZoom`) switching between a detailed `zoomedInView` and a group index `zoomedOutView`. Both builders receive the `Fluent.SemanticZoomNode` so group headers and overview tiles can call `SemanticZoomNode.ZoomOut` and `SemanticZoomNode.ZoomIn` directly.
+- `static SemanticZoomNode SemanticZoom(Func<Node> zoomedInView, Func<Node> zoomedOutView, bool isZoomedInView = true)`: Creates an uncontrolled `Fluent.SemanticZoomNode` from parameterless view builders.
+- `static SemanticZoomNode SemanticZoom(Func<SemanticZoomNode, Node> zoomedInView, Func<SemanticZoomNode, Node> zoomedOutView, bool isZoomedInView = true)`: Creates a Fluent 2 semantic zoom container (WinUI's `SemanticZoom`) switching between a detailed `zoomedInView` and a group index `zoomedOutView`. Both builders receive the `Fluent.SemanticZoomNode` so group headers and overview tiles can call `SemanticZoomNode.ZoomOut` and `SemanticZoomNode.ZoomIn` directly.
 - `static SemanticZoomNode SemanticZoom(Func<bool> isZoomedInView, Action<bool> setIsZoomedInView, Func<Node> zoomedInView, Func<Node> zoomedOutView)`: Creates a controlled `Fluent.SemanticZoomNode` from parameterless view builders.
 - `static SemanticZoomNode SemanticZoom(Func<bool> isZoomedInView, Action<bool> setIsZoomedInView, Func<SemanticZoomNode, Node> zoomedInView, Func<SemanticZoomNode, Node> zoomedOutView)`: Creates a controlled `Fluent.SemanticZoomNode` whose active view state is synchronized with caller state.
-- `static SeparatorNode Separator(Orientation orientation)`: A 1 px divider in `DividerStrokeColorDefault` (WindowText in high contrast), as WinUI's app-bar and menu separators draw: horizontal by default, filling the width it is given; vertical, the height. It is not focusable and takes no input.
-- `static SettingsCardNode SettingsCard(string header, string? description, VectorPath? icon, Node? content, Action? onClick, VectorPath? actionIcon)`: A Fluent 2 settings card: WinUI Community Toolkit's `SettingsCard`, presenting a header, optional description, optional 20 px leading icon, optional trailing content control and optional click action.
-- `static SettingsExpanderNode SettingsExpander(string header, Func<Node[]> items, string? description, VectorPath? icon, Node? headerContent, Func<bool>? isExpanded, Action<bool>? setExpanded)`: A Fluent 2 expandable settings card: WinUI Community Toolkit's `SettingsExpander`, whose header expands and collapses a vertical stack of child item rows separated by 1 px dividers.
-- `static SettingsExpanderNode SettingsExpander(string header, Node[] items, string? description, VectorPath? icon, Node? headerContent, Func<bool>? isExpanded, Action<bool>? setExpanded)`: A Fluent 2 expandable settings card with a fixed array of child item rows: WinUI Community Toolkit's `SettingsExpander`.
-- `static SliderNode Slider(Func<double> value, Action<double> setValue, double minimum, double maximum, double step, Orientation orientation, double tickFrequency, TickPlacement ticks, double? smallChange, double largeChange, bool reversed)`: A slider: WinUI's `Slider`, bound to a value: `Slider(() => Volume, v => Volume = v)`.
-- `static SplitButtonNode SplitButton(string label, Action onClick, Func<Node> flyoutContent, FlyoutPlacement placement)`: A split button whose primary half runs `onClick` and whose secondary chevron half opens a flyout: WinUI's `SplitButton`.
+- `static SeparatorNode Separator(Orientation orientation = Orientation.Horizontal)`: A 1 px divider in `DividerStrokeColorDefault` (WindowText in high contrast), as WinUI's app-bar and menu separators draw: horizontal by default, filling the width it is given; vertical, the height. It is not focusable and takes no input.
+- `static SettingsCardNode SettingsCard(string header, string? description = null, VectorPath? icon = null, Node? content = null, Action? onClick = null, VectorPath? actionIcon = null)`: A Fluent 2 settings card: WinUI Community Toolkit's `SettingsCard`, presenting a header, optional description, optional 20 px leading icon, optional trailing content control and optional click action.
+- `static SettingsExpanderNode SettingsExpander(string header, Func<Node[]> items, string? description = null, VectorPath? icon = null, Node? headerContent = null, Func<bool>? isExpanded = null, Action<bool>? setExpanded = null)`: A Fluent 2 expandable settings card: WinUI Community Toolkit's `SettingsExpander`, whose header expands and collapses a vertical stack of child item rows separated by 1 px dividers.
+- `static SettingsExpanderNode SettingsExpander(string header, Node[] items, string? description = null, VectorPath? icon = null, Node? headerContent = null, Func<bool>? isExpanded = null, Action<bool>? setExpanded = null)`: A Fluent 2 expandable settings card with a fixed array of child item rows: WinUI Community Toolkit's `SettingsExpander`.
+- `static SliderNode Slider(Func<double> value, Action<double> setValue, double minimum = 0, double maximum = 100, double step = 1, Orientation orientation = Orientation.Horizontal, double tickFrequency = 0, TickPlacement ticks = TickPlacement.Inline, double? smallChange = null, double largeChange = 10, bool reversed = false)`: A slider: WinUI's `Slider`, bound to a value: `Slider(() => Volume, v => Volume = v)`.
+- `static SplitButtonNode SplitButton(string label, Action onClick, Func<Node> flyoutContent, FlyoutPlacement placement = FlyoutPlacement.BottomStart)`: A split button whose primary half runs `onClick` and whose secondary chevron half opens a flyout: WinUI's `SplitButton`.
 - `static SplitButtonNode SplitButton(string label, Action onClick, params MenuEntry[] items)`: A split button whose primary half runs `onClick` and whose secondary chevron half opens a menu: WinUI's `SplitButton`.
-- `static SplitButtonNode ToggleSplitButton(string label, Func<bool> isChecked, Action<bool> setChecked, Func<Node> flyoutContent, FlyoutPlacement placement)`: A toggle split button whose primary half toggles a Boolean value and whose secondary chevron half opens a flyout: WinUI's `ToggleSplitButton`.
+- `static SplitButtonNode ToggleSplitButton(string label, Func<bool> isChecked, Action<bool> setChecked, Func<Node> flyoutContent, FlyoutPlacement placement = FlyoutPlacement.BottomStart)`: A toggle split button whose primary half toggles a Boolean value and whose secondary chevron half opens a flyout: WinUI's `ToggleSplitButton`.
 - `static SplitButtonNode ToggleSplitButton(string label, Func<bool> isChecked, Action<bool> setChecked, params MenuEntry[] items)`: A toggle split button whose primary half toggles a Boolean value and whose secondary chevron half opens a menu: WinUI's `ToggleSplitButton`.
-- `static SplitViewNode SplitView(Func<bool> isPaneOpen, Action<bool> setPaneOpen, Node pane, Node content, SplitViewDisplayMode displayMode, SplitViewPanePlacement panePlacement, float openPaneLength, float compactPaneLength, bool dimContentInOverlay)`: A split view bound to `isPaneOpen` and `setPaneOpen`: a pane beside or over main content in overlay, inline, compact overlay, or compact inline mode (WinUI's `SplitView`).
-- `static SplitViewNode SplitView(Node pane, Node content, bool initiallyOpen, SplitViewDisplayMode displayMode, SplitViewPanePlacement panePlacement, float openPaneLength, float compactPaneLength, bool dimContentInOverlay)`: An uncontrolled split view that keeps its own open state.
+- `static SplitViewNode SplitView(Func<bool> isPaneOpen, Action<bool> setPaneOpen, Node pane, Node content, SplitViewDisplayMode displayMode = SplitViewDisplayMode.Overlay, SplitViewPanePlacement panePlacement = SplitViewPanePlacement.Start, float openPaneLength = 320f, float compactPaneLength = 48f, bool dimContentInOverlay = false)`: A split view bound to `isPaneOpen` and `setPaneOpen`: a pane beside or over main content in overlay, inline, compact overlay, or compact inline mode (WinUI's `SplitView`).
+- `static SplitViewNode SplitView(Node pane, Node content, bool initiallyOpen = false, SplitViewDisplayMode displayMode = SplitViewDisplayMode.Overlay, SplitViewPanePlacement panePlacement = SplitViewPanePlacement.Start, float openPaneLength = 320f, float compactPaneLength = 48f, bool dimContentInOverlay = false)`: An uncontrolled split view that keeps its own open state.
 - `static StackLayout AccentButton(string label)`: An accent button with no action of its own, for one that opens a flyout or a menu.
 - `static StackLayout AccentButton(string label, Action onClick)`: A push button in Fluent's accent look: filled with the accent colour, for the primary action.
 - `static StackLayout AccentButton(string label, Command command)`: An accent push button that executes a command and is enabled exactly while the command can execute.
@@ -1496,14 +1588,14 @@ The buttons with asynchronous handlers.
 - `static StackLayout SubtleButton(string label, Func<Task> onClick)`: A subtle push button whose click handler is asynchronous.
 - `static StackLayout ToggleButton(string label, Func<bool> isChecked, Action<bool> setChecked)`: A button that stays pressed: WinUI's `ToggleButton`, bound to a value. Unchecked it looks like `FluentUI.Button`; checked, like `FluentUI.AccentButton`.
 - `static StackLayout ToggleButton(string label, Func<bool?> state, Action<bool?> setState)`: A three-state toggle button: a click cycles unchecked, checked, indeterminate (which looks unchecked).
-- `static TabViewItem TabViewItem(string header, Func<Node> content, Action? onClose)`: A tab of `FluentUI.TabView`.
+- `static TabViewItem TabViewItem(string header, Func<Node> content, Action? onClose = null)`: A tab of `FluentUI.TabView`.
 - `static TabViewNode TabView(Func<int> selectedIndex, Action<int> select, params TabViewItem[] tabs)`: WinUI's `TabView` in its simple form: a strip of tab headers above the selected tab's content.
 - `static TabViewNode TabView(params TabViewItem[] tabs)`: Tabs that keep their own selection, the first selected at first.
-- `static TeachingTipNode TeachingTip(string? title, string? subtitle, Node? target, Node? heroContent, VectorPath? icon, string? actionButtonContent, Action? onActionClick, string? closeButtonContent, Action? onCloseClick, TeachingTipPlacement placement, TeachingTipTailVisibility tailVisibility, bool isLightDismissEnabled, Func<bool>? isOpen, Action? onClosed)`: A contextual teaching tip: WinUI's `TeachingTip`, shown in an overlay popup pointing at `target` (or anchored at the bottom centre of the host window when `target` is `null`).
-- `static TimePickerNode TimePicker(Func<TimeOnly> time, Action<TimeOnly> setTime, bool use24HourClock, int minuteIncrement)`: A segmented Hour | Minute (| AM/PM) time picker button opening a scrollable column flyout: WinUI's `TimePicker`.
-- `static TimePickerNode TimePicker(TimeOnly initialTime, bool use24HourClock, int minuteIncrement)`: An uncontrolled segmented time picker keeping its own time, starting at `initialTime`.
-- `static TitleBarNode TitleBar(Func<string> title, string? subtitle, Node? icon, Node? content, Node? rightHeader, Action? onBack, Func<bool>? isBackEnabled, Action? onPaneToggle)`: A custom window title bar whose title follows a tracked function: WinUI's `TitleBar`.
-- `static TitleBarNode TitleBar(string? title, string? subtitle, Node? icon, Node? content, Node? rightHeader, Action? onBack, Func<bool>? isBackEnabled, Action? onPaneToggle)`: A custom window title bar: WinUI's `TitleBar`, with drag strip, optional navigation buttons, icon, title, subtitle, center content, right header, dynamic system button insets, and caption buttons where the system does not draw them.
+- `static TeachingTipNode TeachingTip(string? title = null, string? subtitle = null, Node? target = null, Node? heroContent = null, VectorPath? icon = null, string? actionButtonContent = null, Action? onActionClick = null, string? closeButtonContent = null, Action? onCloseClick = null, TeachingTipPlacement placement = TeachingTipPlacement.Auto, TeachingTipTailVisibility tailVisibility = TeachingTipTailVisibility.Auto, bool isLightDismissEnabled = false, Func<bool>? isOpen = null, Action? onClosed = null)`: A contextual teaching tip: WinUI's `TeachingTip`, shown in an overlay popup pointing at `target` (or anchored at the bottom centre of the host window when `target` is `null`).
+- `static TimePickerNode TimePicker(Func<TimeOnly> time, Action<TimeOnly> setTime, bool use24HourClock = false, int minuteIncrement = 1)`: A segmented Hour | Minute (| AM/PM) time picker button opening a scrollable column flyout: WinUI's `TimePicker`.
+- `static TimePickerNode TimePicker(TimeOnly initialTime, bool use24HourClock = false, int minuteIncrement = 1)`: An uncontrolled segmented time picker keeping its own time, starting at `initialTime`.
+- `static TitleBarNode TitleBar(Func<string> title, string? subtitle = null, Node? icon = null, Node? content = null, Node? rightHeader = null, Action? onBack = null, Func<bool>? isBackEnabled = null, Action? onPaneToggle = null)`: A custom window title bar whose title follows a tracked function: WinUI's `TitleBar`.
+- `static TitleBarNode TitleBar(string? title = null, string? subtitle = null, Node? icon = null, Node? content = null, Node? rightHeader = null, Action? onBack = null, Func<bool>? isBackEnabled = null, Action? onPaneToggle = null)`: A custom window title bar: WinUI's `TitleBar`, with drag strip, optional navigation buttons, icon, title, subtitle, center content, right header, dynamic system button insets, and caption buttons where the system does not draw them.
 
 
 ## FlyoutStyles
@@ -1514,8 +1606,8 @@ The looks shared by the overlay controls (flyouts, menus, drop-downs, tooltips):
 
 **Fields**
 
-- `const float SurfaceMargin`: The room around a flyout's content for its shadow (depth 32: blur 17 and offset 8 by WinUI's recipe, and the ambient shadow), with some to spare.
-- `const float TargetGap`: The gap between a flyout and its target (WinUI's `FlyoutMargin`, 4).
+- `const float SurfaceMargin = 28f`: The room around a flyout's content for its shadow (depth 32: blur 17 and offset 8 by WinUI's recipe, and the ambient shadow), with some to spare.
+- `const float TargetGap = 4f`: The gap between a flyout and its target (WinUI's `FlyoutMargin`, 4).
 - `static readonly Backdrop FlyoutBackdrop`: What shows behind a flyout and a drop-down's list, each system's material for that kind of surface. Windows: acrylic (Source: `FlyoutPresenter_themeresources.xaml` and `ComboBox_themeresources.xaml`, `AcrylicInAppFillColorDefaultBrush`). macOS: regular Liquid Glass (Source: Apple's Human Interface Guidelines, "Materials": "use the regular variant ... when components have a significant amount of text, such as alerts, sidebars, or popovers"; "Adopting Liquid Glass": popovers adopt it). iOS: regular Liquid Glass, as UIKit's popovers and menus have it (Source: "Adopting Liquid Glass": popovers and menus adopt it). Linux: the compositor's blur.
 - `static readonly Backdrop MenuBackdrop`: What shows behind a menu, each system's material for menus. Windows: acrylic (Source: `MenuFlyout_themeresources.xaml`, `MenuFlyoutSystemBackdrop`, a `DesktopAcrylicBackdrop`, with the `AcrylicBackgroundFillColorDefaultBrush` tint). macOS: regular Liquid Glass (Source: "Adopting Liquid Glass", "Menus and toolbars": menus "adopt Liquid Glass"). iOS: regular Liquid Glass, as UIKit's context and pop-up menus have it (the same source). Linux: the compositor's blur.
 - `static readonly ColorToken Background`: Source: `AcrylicBrush_themeresources.xaml`, `AcrylicInAppFillColorDefaultBrush`'s fallback colour: `#F9F9F9` light, `#2C2C2C` dark, Window in high contrast. Painted only where the system material is not shown.
@@ -1553,12 +1645,16 @@ The look of `FluentUI.HyperlinkButton`, from `HyperlinkButton_themeresources.xam
 
 A compact status badge: WinUI's `InfoBadge`, shown as a dot, a numeric value (formatted as `"99+"` above 99 and hidden below zero), or an icon. Made by `FluentUI.InfoBadge` and its overloads.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `InfoBadgeSeverity Severity { get; }`: The severity that picks the badge's colours.
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `VectorPath? Glyph { get; }`: The icon path if in icon mode, else `null`.
 - `int? Value { get; }`: The numeric value if in value mode, else `null`; tracked when bound to a function.
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 
 **Methods**
 
@@ -1568,17 +1664,17 @@ A compact status badge: WinUI's `InfoBadge`, shown as a dot, a numeric value (fo
 
 ## InfoBadgeSeverity
 
-`enum InfoBadgeSeverity`
+`enum InfoBadgeSeverity : byte`
 
 The urgency or status of an `Fluent.InfoBadgeNode`, which picks its background and foreground colours.
 
 **Fields**
 
-- `Attention`: Attention: the theme's accent colour.
-- `Caution`: Caution: amber.
-- `Critical`: Critical: red.
-- `Informational`: Informational: solid neutral fill.
-- `Success`: Success: green.
+- `Attention = 0`: Attention: the theme's accent colour.
+- `Caution = 3`: Caution: amber.
+- `Critical = 4`: Critical: red.
+- `Informational = 1`: Informational: solid neutral fill.
+- `Success = 2`: Success: green.
 
 
 ## InfoBadgeStyles
@@ -1589,9 +1685,9 @@ The looks of `FluentUI.InfoBadge`, from WinUI's `InfoBadge_themeresources.xaml`.
 
 **Fields**
 
-- `const float DotSize`: The dot badge's diameter, in logical pixels.
-- `const float IconGlyphSize`: The glyph side length inside an icon badge, in logical pixels.
-- `const float PillSize`: The value and icon badges' minimum side length, in logical pixels.
+- `const float DotSize = 10f`: The dot badge's diameter, in logical pixels.
+- `const float IconGlyphSize = 10f`: The glyph side length inside an icon badge, in logical pixels.
+- `const float PillSize = 16f`: The value and icon badges' minimum side length, in logical pixels.
 - `static readonly ColorToken AttentionBackground`: Attention badge background: `AccentFillColorDefault`, Highlight in high contrast.
 - `static readonly ColorToken AttentionForeground`: Attention badge foreground: `TextOnAccentFillColorPrimary`, HighlightText in high contrast.
 - `static readonly ColorToken CautionBackground`: Caution badge background: `SystemFillColorCaution`, Highlight in high contrast.
@@ -1618,10 +1714,14 @@ The looks of `FluentUI.InfoBadge`, from WinUI's `InfoBadge_themeresources.xaml`.
 
 An info bar: WinUI's `InfoBar`, an inline message of a severity with a title, a message, an optional action and a close button. Made by `FluentUI.InfoBar`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `InfoBarSeverity Severity { get; }`: The severity.
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `string? Message { get; }`: The message, if any.
 - `string? Title { get; }`: The title, if any.
 
@@ -1633,16 +1733,16 @@ An info bar: WinUI's `InfoBar`, an inline message of a severity with a title, a 
 
 ## InfoBarSeverity
 
-`enum InfoBarSeverity`
+`enum InfoBarSeverity : byte`
 
 How serious an info bar's or a toast's message is; it picks the colours and the icon.
 
 **Fields**
 
-- `Error`: An error: red.
-- `Informational`: Information: the accent colour.
-- `Success`: Success: green.
-- `Warning`: A warning: amber.
+- `Error = 3`: An error: red.
+- `Informational = 0`: Information: the accent colour.
+- `Success = 1`: Success: green.
+- `Warning = 2`: A warning: amber.
 
 
 ## InfoBarStyles
@@ -1677,21 +1777,25 @@ The looks of info bars, from WinUI's `InfoBar_themeresources.xaml`.
 
 ## KeyedTabViewNode<T, TKey>
 
-`sealed class KeyedTabViewNode<T, TKey> : Layout, ISemanticBehaviour`
+`sealed class KeyedTabViewNode<T, TKey> : Layout, ISemanticBehaviour where TKey : notnull`
 
 The tabs made by `FluentUI.TabView`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Fields**
 
-- `const float DefaultTearOutThreshold`: The default vertical distance outside the tab strip that begins tearing a tab out, in logical pixels.
+- `const float DefaultTearOutThreshold = 40f`: The default vertical distance outside the tab strip that begins tearing a tab out, in logical pixels.
 
 **Properties**
 
 - `Node? AddButton { get; }`: The add button, if there is one.
 - `Node[] Headers { get; }`: The tab headers in order, for tests and styling.
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `bool IsTearingOut { get; }`: Whether a tab is currently being dragged past the tear-out threshold outside the strip.
 - `int SelectedIndex { get; }`: The index of the selected tab, or -1.
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 
 **Methods**
 
@@ -1709,7 +1813,7 @@ The looks of menu bars, from WinUI's `MenuBar_themeresources.xaml` and `MenuBarI
 
 **Fields**
 
-- `const float MinHeight`: The menu bar's minimum height (`MenuBarHeight`).
+- `const float MinHeight = 40f`: The menu bar's minimum height (`MenuBarHeight`).
 - `static readonly StateTokens ItemBackground`: Top-level item background: transparent, the subtle fills under the pointer and pressed/open; Highlight in high contrast.
 - `static readonly StateTokens ItemForeground`: Top-level item text: primary, disabled; ButtonText, HighlightText, HighlightText, GrayText in high contrast.
 
@@ -1746,19 +1850,23 @@ The looks of menus, from WinUI's `MenuFlyout_themeresources.xaml`.
 
 Base class for entries in a `Fluent.NavigationViewNode`: an item, a section header, or a separator.
 
+**Constructors**
+
+None that is public or protected.
+
 
 ## NavigationPaneMode
 
-`enum NavigationPaneMode`
+`enum NavigationPaneMode : byte`
 
 How a `Fluent.NavigationViewNode` arranges and adapts its navigation pane.
 
 **Fields**
 
-- `Auto`: Adapts automatically between expanded, compact, and minimal left panes based on available width.
-- `Left`: Always displays the navigation pane on the start side, toggling inline between expanded and compact.
-- `LeftCompact`: Displays a compact icon-only pane on the start side that opens as an expanded overlay pane when toggled.
-- `Top`: Displays top-level navigation items in a horizontal bar above the content.
+- `Auto = 0`: Adapts automatically between expanded, compact, and minimal left panes based on available width.
+- `Left = 1`: Always displays the navigation pane on the start side, toggling inline between expanded and compact.
+- `LeftCompact = 2`: Displays a compact icon-only pane on the start side that opens as an expanded overlay pane when toggled.
+- `Top = 3`: Displays top-level navigation items in a horizontal bar above the content.
 
 
 ## NavigationViewItem
@@ -1766,6 +1874,10 @@ How a `Fluent.NavigationViewNode` arranges and adapts its navigation pane.
 `sealed class NavigationViewItem : NavigationEntry`
 
 A selectable navigation destination (optionally containing nested child items) in a `Fluent.NavigationViewNode`.
+
+**Constructors**
+
+- `NavigationViewItem(string key, string label, VectorPath? icon = null, InfoBadgeNode? badge = null, Func<bool>? isEnabled = null, params NavigationViewItem[] children)`: Creates a navigation item.
 
 **Properties**
 
@@ -1783,6 +1895,10 @@ A selectable navigation destination (optionally containing nested child items) i
 
 A section heading separating groups of items in a `Fluent.NavigationViewNode`.
 
+**Constructors**
+
+- `NavigationViewItemHeader(string title)`: Creates a navigation section header.
+
 **Properties**
 
 - `string Title { get; }`: The section heading text.
@@ -1794,12 +1910,20 @@ A section heading separating groups of items in a `Fluent.NavigationViewNode`.
 
 A divider line separating groups of items in a `Fluent.NavigationViewNode`.
 
+**Constructors**
+
+- `NavigationViewItemSeparator()`: Creates a navigation separator.
+
 
 ## NavigationViewNode
 
 `sealed class NavigationViewNode : Layout`
 
 A responsive navigation shell: WinUI's `NavigationView`. Made by `FluentUI.NavigationView`.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -1821,14 +1945,14 @@ The looks of `Fluent.NavigationViewNode`, from WinUI's `NavigationView_themereso
 
 **Fields**
 
-- `const float CompactPaneWidth`: The navigation pane's width when compact (icons only), in logical pixels.
-- `const float ExpandedPaneWidth`: The navigation pane's width when expanded, in logical pixels.
-- `const float ItemHeight`: The height of a navigation item row, in logical pixels.
-- `const float MinimalHeaderHeight`: The minimal mode header strip height, in logical pixels.
-- `const float PillLength`: The resting length of the selection indicator pill, in logical pixels.
-- `const float PillRadius`: The corner radius of the selection indicator pill, in logical pixels.
-- `const float PillThickness`: The thickness of the selection indicator pill, in logical pixels.
-- `const float TopBarHeight`: The top navigation strip's height in `NavigationPaneMode.Top`, in logical pixels.
+- `const float CompactPaneWidth = 48f`: The navigation pane's width when compact (icons only), in logical pixels.
+- `const float ExpandedPaneWidth = 280f`: The navigation pane's width when expanded, in logical pixels.
+- `const float ItemHeight = 36f`: The height of a navigation item row, in logical pixels.
+- `const float MinimalHeaderHeight = 40f`: The minimal mode header strip height, in logical pixels.
+- `const float PillLength = 16f`: The resting length of the selection indicator pill, in logical pixels.
+- `const float PillRadius = 1.5f`: The corner radius of the selection indicator pill, in logical pixels.
+- `const float PillThickness = 3f`: The thickness of the selection indicator pill, in logical pixels.
+- `const float TopBarHeight = 48f`: The top navigation strip's height in `NavigationPaneMode.Top`, in logical pixels.
 - `static readonly ColorToken ContentBackground`: Content host fill: `LayerFillColorDefault`, Window in high contrast.
 - `static readonly ColorToken ContentBorder`: Content host border: `CardStrokeColorDefault`, WindowText in high contrast.
 - `static readonly ColorToken HeaderForeground`: Section header foreground: `TextFillColorSecondary`, WindowText in high contrast.
@@ -1856,6 +1980,10 @@ The looks of `Fluent.NavigationViewNode`, from WinUI's `NavigationView_themereso
 
 A numeric input box: WinUI's `NumberBox`, supporting formatted display, clamping, optional arithmetic expressions, keyboard stepping, mouse-wheel stepping, and inline or compact spin buttons. Made by `FluentUI.NumberBox`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `Node? DownButton { get; }`: The inline decrement button in `NumberBoxSpinButtonPlacement.Inline` mode, or `null` otherwise.
@@ -1879,15 +2007,15 @@ A numeric input box: WinUI's `NumberBox`, supporting formatted display, clamping
 
 ## NumberBoxSpinButtonPlacement
 
-`enum NumberBoxSpinButtonPlacement`
+`enum NumberBoxSpinButtonPlacement : byte`
 
 Where a `Fluent.NumberBoxNode` places its increment and decrement spin buttons.
 
 **Fields**
 
-- `Compact`: A floating popup with stacked up and down buttons appears beside the box's end edge while focused.
-- `Hidden`: No spin buttons are shown; the value is edited by typing, arrow/page keys or the scroll wheel.
-- `Inline`: Up and down repeat buttons sit inline beside the box's end edge.
+- `Compact = 1`: A floating popup with stacked up and down buttons appears beside the box's end edge while focused.
+- `Hidden = 0`: No spin buttons are shown; the value is edited by typing, arrow/page keys or the scroll wheel.
+- `Inline = 2`: Up and down repeat buttons sit inline beside the box's end edge.
 
 
 ## NumberBoxStyles
@@ -1898,13 +2026,13 @@ The looks and geometry of a `Fluent.NumberBoxNode`'s spin buttons, from WinUI's 
 
 **Fields**
 
-- `const float CompactButtonHeight`: The height of each button in the compact spin popup, in logical pixels.
-- `const float CompactButtonWidth`: The width of each button in the compact spin popup, in logical pixels.
-- `const float CompactPopupPadding`: The padding inside the compact spin popup presenter, in logical pixels.
-- `const float GlyphSize`: The side length of the chevron glyph inside a spin button, in logical pixels.
-- `const float InlineGap`: The gap between the text field and inline spin buttons, in logical pixels.
-- `const float SpinButtonGap`: The gap between the up and down spin buttons, in logical pixels.
-- `const float SpinButtonWidth`: The width of an inline spin button, in logical pixels (matching `Fuju.TextFieldButton`).
+- `const float CompactButtonHeight = 28f`: The height of each button in the compact spin popup, in logical pixels.
+- `const float CompactButtonWidth = 34f`: The width of each button in the compact spin popup, in logical pixels.
+- `const float CompactPopupPadding = 4f`: The padding inside the compact spin popup presenter, in logical pixels.
+- `const float GlyphSize = 12f`: The side length of the chevron glyph inside a spin button, in logical pixels.
+- `const float InlineGap = 4f`: The gap between the text field and inline spin buttons, in logical pixels.
+- `const float SpinButtonGap = 2f`: The gap between the up and down spin buttons, in logical pixels.
+- `const float SpinButtonWidth = 30f`: The width of an inline spin button, in logical pixels (matching `Fuju.TextFieldButton`).
 - `static readonly ColorToken SpinButtonBackground`: Spin button background at rest: `SubtleFillColorTransparent`, Transparent in high contrast.
 - `static readonly ColorToken SpinButtonBackgroundDisabled`: Spin button background while disabled: `SubtleFillColorTransparent`, Transparent in high contrast.
 - `static readonly ColorToken SpinButtonBackgroundPointerOver`: Spin button background under the pointer: `SubtleFillColorSecondary`, Highlight in high contrast.
@@ -1921,29 +2049,29 @@ The looks and geometry of a `Fluent.NumberBoxNode`'s spin buttons, from WinUI's 
 
 ## PagerControlButtonVisibility
 
-`enum PagerControlButtonVisibility`
+`enum PagerControlButtonVisibility : byte`
 
 When one of a `Fluent.PagerControlNode`'s first, previous, next, or last buttons is shown.
 
 **Fields**
 
-- `Hidden`: Never shown and takes no layout space.
-- `HiddenOnEdge`: Hidden when at the edge where navigation in that direction is unavailable.
-- `Visible`: Always shown, disabled when at the edge.
+- `Hidden = 2`: Never shown and takes no layout space.
+- `HiddenOnEdge = 1`: Hidden when at the edge where navigation in that direction is unavailable.
+- `Visible = 0`: Always shown, disabled when at the edge.
 
 
 ## PagerControlDisplayMode
 
-`enum PagerControlDisplayMode`
+`enum PagerControlDisplayMode : byte`
 
 How a `Fluent.PagerControlNode` lets the user pick a page number.
 
 **Fields**
 
-- `Auto`: Uses a combo box up to `PagerControlStyles.AutoComboBoxThreshold` pages and a number box beyond that.
-- `ButtonPanel`: Shows numbered page buttons between the previous and next navigation buttons.
-- `ComboBox`: Shows a drop-down combo box listing all page numbers.
-- `NumberBox`: Shows a numeric spin box for typing or stepping to a page number.
+- `Auto = 0`: Uses a combo box up to `PagerControlStyles.AutoComboBoxThreshold` pages and a number box beyond that.
+- `ButtonPanel = 1`: Shows numbered page buttons between the previous and next navigation buttons.
+- `ComboBox = 2`: Shows a drop-down combo box listing all page numbers.
+- `NumberBox = 3`: Shows a numeric spin box for typing or stepping to a page number.
 
 
 ## PagerControlNode
@@ -1951,6 +2079,10 @@ How a `Fluent.PagerControlNode` lets the user pick a page number.
 `sealed class PagerControlNode : Layout`
 
 A Fluent 2 pager control made by `FluentUI.PagerControl`: first/previous/next/last navigation buttons paired with a combo box, number box, or numbered button panel (WinUI's `PagerControl`).
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -1985,13 +2117,13 @@ The Fluent 2 looks, glyphs, and geometry of `Fluent.PagerControlNode`, from WinU
 
 **Fields**
 
-- `const float ButtonSize`: The minimum square side length of navigation and numeric page buttons, in logical pixels.
-- `const float ComboBoxMinWidth`: The minimum width of the page combo box, in logical pixels.
-- `const float GlyphSize`: The glyph size inside navigation buttons, in logical pixels.
-- `const float ItemSpacing`: The horizontal gap between controls in the pager strip, in logical pixels.
-- `const float NumberBoxMinWidth`: The minimum width of the page number box, in logical pixels.
-- `const int AutoComboBoxThreshold`: The maximum page count that `PagerControlDisplayMode.Auto` displays as a combo box before switching to a number box.
-- `const int MaxVisibleButtons`: The maximum number of numeric page buttons shown at once in `PagerControlDisplayMode.ButtonPanel`.
+- `const float ButtonSize = 32f`: The minimum square side length of navigation and numeric page buttons, in logical pixels.
+- `const float ComboBoxMinWidth = 68f`: The minimum width of the page combo box, in logical pixels.
+- `const float GlyphSize = 12f`: The glyph size inside navigation buttons, in logical pixels.
+- `const float ItemSpacing = 4f`: The horizontal gap between controls in the pager strip, in logical pixels.
+- `const float NumberBoxMinWidth = 84f`: The minimum width of the page number box, in logical pixels.
+- `const int AutoComboBoxThreshold = 10`: The maximum page count that `PagerControlDisplayMode.Auto` displays as a combo box before switching to a number box.
+- `const int MaxVisibleButtons = 7`: The maximum number of numeric page buttons shown at once in `PagerControlDisplayMode.ButtonPanel`.
 - `static readonly ColorToken LabelForeground`: Muted foreground on prefix, suffix, and ellipsis labels.
 - `static readonly ColorToken SelectedPageBackground`: Accent fill on the selected page button in `PagerControlDisplayMode.ButtonPanel`.
 - `static readonly ColorToken SelectedPageForeground`: Foreground on the selected page button in `PagerControlDisplayMode.ButtonPanel`.
@@ -2014,11 +2146,15 @@ The Fluent 2 looks, glyphs, and geometry of `Fluent.PagerControlNode`, from WinU
 
 A circular user avatar showing a profile picture, fallback initials, or a person silhouette glyph, with an optional `Fluent.InfoBadgeNode` overlaid at the bottom-end corner. Made by `FluentUI.PersonPicture` and its tracked overload.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `InfoBadgeNode? Badge { get; }`: The optional status badge overlaid at the bottom-end corner outside the circular clip.
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `float AvatarSize { get; }`: The diameter of the avatar circle, in logical pixels.
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `string? DisplayName { get; }`: The display name supplied to the control, if any.
 - `string? Initials { get; }`: The resolved initials (explicit `initials` or extracted from `PersonPictureNode.DisplayName`), if any.
 
@@ -2036,13 +2172,13 @@ The looks and metrics of `FluentUI.PersonPicture`, following Fluent 2 / WinUI's 
 
 **Fields**
 
-- `const float BadgeSpacing`: The overlay offset between the avatar outer bounds and the optional badge.
-- `const float BorderWidth`: The 1 px circular border thickness around the avatar.
-- `const float DefaultSize`: The default diameter of the avatar circle, in logical pixels.
-- `const float FallbackIconScale`: The fallback person glyph size multiplier relative to `PersonPictureNode.AvatarSize`.
-- `const float InitialsFontScale`: The initials font size multiplier relative to `PersonPictureNode.AvatarSize`.
-- `const float MinimumInitialsFontSize`: The minimum font size of fallback initials, in logical pixels.
-- `const int InitialsFontWeight`: The semibold font weight of fallback initials.
+- `const float BadgeSpacing = 0f`: The overlay offset between the avatar outer bounds and the optional badge.
+- `const float BorderWidth = 1f`: The 1 px circular border thickness around the avatar.
+- `const float DefaultSize = 48f`: The default diameter of the avatar circle, in logical pixels.
+- `const float FallbackIconScale = 0.55f`: The fallback person glyph size multiplier relative to `PersonPictureNode.AvatarSize`.
+- `const float InitialsFontScale = 0.4f`: The initials font size multiplier relative to `PersonPictureNode.AvatarSize`.
+- `const float MinimumInitialsFontSize = 10f`: The minimum font size of fallback initials, in logical pixels.
+- `const int InitialsFontWeight = 600`: The semibold font weight of fallback initials.
 - `static readonly ColorToken CircleBorder`: Avatar circle 1 px border: `ControlStrokeColorDefault`, ButtonText in high contrast.
 - `static readonly ColorToken CircleDisabledForeground`: Avatar initials and glyph foreground while disabled: `TextFillColorDisabled`, GrayText in high contrast.
 - `static readonly ColorToken CircleFill`: Avatar circle fill: `ControlFillColorSecondary`, ButtonFace in high contrast.
@@ -2055,15 +2191,15 @@ The looks and metrics of `FluentUI.PersonPicture`, following Fluent 2 / WinUI's 
 
 ## PipsPagerButtonVisibility
 
-`enum PipsPagerButtonVisibility`
+`enum PipsPagerButtonVisibility : byte`
 
 When the previous and next navigation buttons of a `Fluent.PipsPagerNode` are shown.
 
 **Fields**
 
-- `Collapsed`: Never shown and takes no layout space.
-- `Visible`: Always shown while navigation in that direction is possible.
-- `VisibleOnPointerOver`: Shown only while the pointer is over the pager (and navigation in that direction is possible).
+- `Collapsed = 2`: Never shown and takes no layout space.
+- `Visible = 0`: Always shown while navigation in that direction is possible.
+- `VisibleOnPointerOver = 1`: Shown only while the pointer is over the pager (and navigation in that direction is possible).
 
 
 ## PipsPagerNode
@@ -2072,6 +2208,10 @@ When the previous and next navigation buttons of a `Fluent.PipsPagerNode` are sh
 
 A compact page-indicator strip displaying a sliding window of selectable pips with shrinking edge overflow pips and optional previous/next navigation buttons: WinUI's `PipsPager`. Made by `FluentUI.PipsPager` and its overloads.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `Node NextButton { get; }`: The navigation button that steps to the next page.
@@ -2079,10 +2219,10 @@ A compact page-indicator strip displaying a sliding window of selectable pips wi
 - `Orientation Orientation { get; }`: The axis along which the navigation buttons and pips are laid out.
 - `PipsPagerButtonVisibility NextButtonVisibility { get; }`: How the visibility of `PipsPagerNode.NextButton` is controlled.
 - `PipsPagerButtonVisibility PreviousButtonVisibility { get; }`: How the visibility of `PipsPagerNode.PreviousButton` is controlled.
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `int MaxVisiblePips { get; }`: The maximum number of pips shown at once in the sliding window.
 - `int NumberOfPages { get; }`: The total number of pages clamped to zero or greater; reading it is tracked.
 - `int SelectedPageIndex { get; }`: The active zero-based page index clamped to `[0, NumberOfPages - 1]`, or `-1` when empty; reading it is tracked.
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 
 **Methods**
 
@@ -2098,15 +2238,15 @@ The looks, colours, and metrics of `FluentUI.PipsPager`, following Fluent 2 / Wi
 
 **Fields**
 
-- `const float EdgePipSize`: The reduced diameter of a boundary overflow pip dot when pages extend beyond the window, in logical pixels.
-- `const float HoveredPipSize`: The expanded diameter of a hovered pip dot, in logical pixels.
-- `const float NavigationButtonSize`: The square side length of the previous and next navigation buttons, in logical pixels.
-- `const float NavigationButtonSpacing`: The spacing between a navigation button slot and the pip strip, in logical pixels.
-- `const float NavigationGlyphSize`: The caret glyph size inside the previous and next navigation buttons, in logical pixels.
-- `const float NormalPipSize`: The resting diameter of a non-selected, non-overflow pip dot, in logical pixels.
-- `const float PipSlotSize`: The interactive layout cell side length for each pip dot, in logical pixels.
-- `const float SelectedPipSize`: The diameter of the selected pip dot, in logical pixels.
-- `const int DefaultMaxVisiblePips`: The default maximum number of simultaneously visible pips.
+- `const float EdgePipSize = 3f`: The reduced diameter of a boundary overflow pip dot when pages extend beyond the window, in logical pixels.
+- `const float HoveredPipSize = 6f`: The expanded diameter of a hovered pip dot, in logical pixels.
+- `const float NavigationButtonSize = 20f`: The square side length of the previous and next navigation buttons, in logical pixels.
+- `const float NavigationButtonSpacing = 4f`: The spacing between a navigation button slot and the pip strip, in logical pixels.
+- `const float NavigationGlyphSize = 10f`: The caret glyph size inside the previous and next navigation buttons, in logical pixels.
+- `const float NormalPipSize = 4f`: The resting diameter of a non-selected, non-overflow pip dot, in logical pixels.
+- `const float PipSlotSize = 12f`: The interactive layout cell side length for each pip dot, in logical pixels.
+- `const float SelectedPipSize = 6f`: The diameter of the selected pip dot, in logical pixels.
+- `const int DefaultMaxVisiblePips = 5`: The default maximum number of simultaneously visible pips.
 - `static readonly ColorToken SelectedPipDisabledFill`: Selected pip dot fill when disabled: `AccentFillColorDisabled`, GrayText in high contrast.
 - `static readonly ColorToken SelectedPipFill`: Selected pip dot fill: `AccentFillColorDefault`, Highlight in high contrast.
 - `static readonly StateTokens NavigationButtonBackground`: Navigation button background across states: subtle transparent, secondary on hover, tertiary pressed.
@@ -2127,16 +2267,20 @@ The looks, colours, and metrics of `FluentUI.PipsPager`, following Fluent 2 / Wi
 
 A progress bar; see `FluentUI.ProgressBar`. Draws itself from theme tokens.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `ProgressStatus Status { get; }`: The status now.
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `bool IsIndeterminate { get; }`: Whether the bar shows no value.
 - `double Value { get; }`: The value now, or NaN for an indeterminate bar.
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 
 **Methods**
 
-- `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
+- `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnMount()`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
@@ -2149,14 +2293,18 @@ A progress bar; see `FluentUI.ProgressBar`. Draws itself from theme tokens.
 
 A progress ring; see `FluentUI.ProgressRing`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `bool IsIndeterminate { get; }`: Whether the ring shows no value.
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 
 **Methods**
 
-- `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
+- `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnMount()`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
@@ -2165,15 +2313,15 @@ A progress ring; see `FluentUI.ProgressRing`.
 
 ## ProgressStatus
 
-`enum ProgressStatus`
+`enum ProgressStatus : byte`
 
 What a progress bar reports besides its value.
 
 **Fields**
 
-- `Error`: Failed (WinUI's `ShowError`): the critical colour.
-- `Normal`: Running: the accent colour.
-- `Paused`: Paused (WinUI's `ShowPaused`): the caution colour.
+- `Error = 2`: Failed (WinUI's `ShowError`): the critical colour.
+- `Normal = 0`: Running: the accent colour.
+- `Paused = 1`: Paused (WinUI's `ShowPaused`): the caution colour.
 
 
 ## ProgressTokens
@@ -2200,11 +2348,11 @@ The looks of `FluentUI.RadioButton`, from WinUI's `RadioButton_themeresources.xa
 
 **Fields**
 
-- `const float CircleSize`: The circle's diameter.
-- `const float DotSize`: The dot's diameter at rest: `RadioButtonCheckGlyphSize`.
-- `const float MinHeight`: The row's minimum height: the 32 px cell of the circle.
-- `const float MinWidth`: A labelled radio button's minimum width.
-- `const float RowSpacing`: The space between the buttons of a group: `RadioButtonsRowSpacing`.
+- `const float CircleSize = 20f`: The circle's diameter.
+- `const float DotSize = 12f`: The dot's diameter at rest: `RadioButtonCheckGlyphSize`.
+- `const float MinHeight = 32f`: The row's minimum height: the 32 px cell of the circle.
+- `const float MinWidth = 120f`: A labelled radio button's minimum width.
+- `const float RowSpacing = 8f`: The space between the buttons of a group: `RadioButtonsRowSpacing`.
 
 **Properties**
 
@@ -2238,6 +2386,10 @@ The radio button's colour tokens (`RadioButtonOuterEllipse*`, `RadioButtonCheckG
 
 One segment of `FluentUI.Segmented`: its label, optional icon and enabled condition.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `Func<bool>? IsEnabled { get; }`: Whether the segment can be chosen; tracked. `null` for always enabled.
@@ -2250,6 +2402,10 @@ One segment of `FluentUI.Segmented`: its label, optional icon and enabled condit
 `sealed class SegmentedNode : Layout`
 
 A Fluent 2 segmented control made by `FluentUI.Segmented`: a pill track of mutually exclusive segments with single-tab-stop roving focus and arrow-key navigation.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -2270,13 +2426,13 @@ The Fluent 2 looks of `FluentUI.Segmented`.
 
 **Fields**
 
-- `const float IconSize`: A segment icon's side length, in logical pixels.
-- `const float IndicatorHeight`: The selected segment's bottom accent pill height, in logical pixels.
-- `const float IndicatorWidth`: The selected segment's bottom accent pill width, in logical pixels.
-- `const float SegmentCornerRadius`: Each segment's corner radius, in logical pixels.
-- `const float SegmentHeight`: Each segment's height, in logical pixels.
-- `const float SegmentSpacing`: The horizontal gap between adjacent segments, in logical pixels.
-- `const float TrackPadding`: The padding inside the track around the segments, in logical pixels.
+- `const float IconSize = 16f`: A segment icon's side length, in logical pixels.
+- `const float IndicatorHeight = 3f`: The selected segment's bottom accent pill height, in logical pixels.
+- `const float IndicatorWidth = 16f`: The selected segment's bottom accent pill width, in logical pixels.
+- `const float SegmentCornerRadius = 3f`: Each segment's corner radius, in logical pixels.
+- `const float SegmentHeight = 28f`: Each segment's height, in logical pixels.
+- `const float SegmentSpacing = 2f`: The horizontal gap between adjacent segments, in logical pixels.
+- `const float TrackPadding = 2f`: The padding inside the track around the segments, in logical pixels.
 - `static readonly ColorToken SegmentBorder`: Unselected segment transparent border.
 - `static readonly ColorToken SelectedBorderDisabled`: Selected segment border while disabled.
 - `static readonly ColorToken SelectionIndicator`: The selected segment's bottom accent pill: `AccentFillColorDefault`, Highlight in high contrast.
@@ -2302,6 +2458,10 @@ The Fluent 2 looks of `FluentUI.Segmented`.
 
 One item in a `Fluent.SelectorBarNode`: its label, optional icon, and enabled condition.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `Func<bool>? IsEnabled { get; }`: Whether the item can be selected; tracked. `null` for always enabled.
@@ -2314,6 +2474,10 @@ One item in a `Fluent.SelectorBarNode`: its label, optional icon, and enabled co
 `sealed class SelectorBarNode : Layout`
 
 A Fluent 2 selector bar made by `FluentUI.SelectorBar`: a horizontal row of selectable items with an animated bottom selection indicator and single-tab-stop roving keyboard focus (WinUI's `SelectorBar`).
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -2334,13 +2498,13 @@ The Fluent 2 looks and geometry of `Fluent.SelectorBarNode`, from WinUI's `Selec
 
 **Fields**
 
-- `const float IconSize`: The side length of an item's icon, in logical pixels.
-- `const float IconSpacing`: The gap between an item's icon and its text, in logical pixels.
-- `const float IndicatorHeight`: The height of the bottom selection indicator pill, in logical pixels.
-- `const float IndicatorInset`: The horizontal inset from each edge of the selected item to the selection indicator pill, in logical pixels.
-- `const float IndicatorMinWidth`: The minimum width of the bottom selection indicator pill, in logical pixels.
-- `const float ItemMinHeight`: The minimum height of a selector bar item, in logical pixels.
-- `const float ItemSpacing`: The horizontal gap between adjacent selector bar items, in logical pixels.
+- `const float IconSize = 16f`: The side length of an item's icon, in logical pixels.
+- `const float IconSpacing = 8f`: The gap between an item's icon and its text, in logical pixels.
+- `const float IndicatorHeight = 3f`: The height of the bottom selection indicator pill, in logical pixels.
+- `const float IndicatorInset = 12f`: The horizontal inset from each edge of the selected item to the selection indicator pill, in logical pixels.
+- `const float IndicatorMinWidth = 16f`: The minimum width of the bottom selection indicator pill, in logical pixels.
+- `const float ItemMinHeight = 36f`: The minimum height of a selector bar item, in logical pixels.
+- `const float ItemSpacing = 4f`: The horizontal gap between adjacent selector bar items, in logical pixels.
 - `static readonly ColorToken SelectionIndicator`: Bottom selection indicator pill fill: `AccentFillColorDefault`, Highlight in high contrast.
 - `static readonly ColorToken SelectionIndicatorDisabled`: Bottom selection indicator pill fill when disabled.
 - `static readonly StateTokens ItemBackground`: Item backgrounds across rest, hover, pressed and disabled states.
@@ -2359,6 +2523,10 @@ The Fluent 2 looks and geometry of `Fluent.SelectorBarNode`, from WinUI's `Selec
 `sealed class SemanticZoomNode : Layout, ISemanticBehaviour`
 
 A Fluent 2 semantic zoom control made by `FluentUI.SemanticZoom`: switches between a zoomed-in collection view and a zoomed-out group index view via two-finger touch pinch, `Control`/`Command` + scroll wheel, keyboard shortcuts, group header or tile invocation, and an optional toggle button.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -2379,9 +2547,9 @@ A Fluent 2 semantic zoom control made by `FluentUI.SemanticZoom`: switches betwe
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
-- `void ToggleView(object? group)`: Toggles between the zoomed-in and zoomed-out views.
-- `void ZoomIn(object? group)`: Switches to the zoomed-in detail view, optionally passing a selected `group` for callers to scroll into view.
-- `void ZoomOut(object? group)`: Switches to the zoomed-out group index view, optionally recording the source `group`.
+- `void ToggleView(object? group = null)`: Toggles between the zoomed-in and zoomed-out views.
+- `void ZoomIn(object? group = null)`: Switches to the zoomed-in detail view, optionally passing a selected `group` for callers to scroll into view.
+- `void ZoomOut(object? group = null)`: Switches to the zoomed-out group index view, optionally recording the source `group`.
 
 
 ## SemanticZoomStyles
@@ -2392,11 +2560,11 @@ The Fluent 2 looks, glyphs, tokens, and geometry of `Fluent.SemanticZoomNode`.
 
 **Fields**
 
-- `const float PinchRatioThreshold`: Proportional two-finger touch distance change required to trigger a pinch zoom switch.
-- `const float ToggleButtonInset`: Inset from the bottom-end corner to the floating toggle button, in logical pixels.
-- `const float ToggleButtonSize`: Square side length of the floating zoom-out toggle button, in logical pixels.
-- `const float ZoomedInScale`: Initial entrance scale factor for the zoomed-in detail view.
-- `const float ZoomedOutScale`: Initial entrance scale factor for the zoomed-out index view.
+- `const float PinchRatioThreshold = 0.2f`: Proportional two-finger touch distance change required to trigger a pinch zoom switch.
+- `const float ToggleButtonInset = 12f`: Inset from the bottom-end corner to the floating toggle button, in logical pixels.
+- `const float ToggleButtonSize = 32f`: Square side length of the floating zoom-out toggle button, in logical pixels.
+- `const float ZoomedInScale = 1.08f`: Initial entrance scale factor for the zoomed-in detail view.
+- `const float ZoomedOutScale = 0.92f`: Initial entrance scale factor for the zoomed-out index view.
 - `static readonly ColorToken GroupTileBorder`: Zoomed-out index tile border stroke: `CardStrokeColorDefault`, WindowText in high contrast.
 - `static readonly ColorToken ToggleButtonBorder`: Floating zoom toggle button border stroke: `ControlStrokeColorDefault`, ButtonText in high contrast.
 - `static readonly StateTokens GroupHeaderBackground`: Subtle clickable group header backgrounds across states.
@@ -2419,6 +2587,10 @@ The Fluent 2 looks, glyphs, tokens, and geometry of `Fluent.SemanticZoomNode`.
 
 Provides data for view transition events on a `Fluent.SemanticZoomNode`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `bool IsSourceZoomedInView { get; }`: `true` when transitioning out from the zoomed-in items view to the zoomed-out index view; `false` when zooming back in to the items view.
@@ -2431,14 +2603,18 @@ Provides data for view transition events on a `Fluent.SemanticZoomNode`.
 
 A separator; see `FluentUI.Separator`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `Orientation FlowOrientation { get; }`: The line's direction.
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 
 **Methods**
 
-- `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
+- `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void PaintContent(PaintContext context)`: (Inherited documentation.)
 
@@ -2448,6 +2624,10 @@ A separator; see `FluentUI.Separator`.
 `sealed class SettingsCardNode : Layout`
 
 A Fluent 2 settings row card with an optional leading icon, header, wrapping description, trailing control slot and optional click action with an action icon: WinUI Community Toolkit's `SettingsCard`. Made by `FluentUI.SettingsCard`.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -2469,15 +2649,15 @@ The Fluent 2 looks of `FluentUI.SettingsCard` and `FluentUI.SettingsExpander`, m
 
 **Fields**
 
-- `const float ActionChevronSize`: The default trailing action chevron glyph's side length, in logical pixels.
-- `const float ActionIconSize`: A custom trailing action icon's side length, in logical pixels.
-- `const float ChevronBoxSize`: The expander chevron button's side length, in logical pixels.
-- `const float ChevronGlyphSize`: The expander chevron glyph's side length, in logical pixels.
-- `const float ContentSpacing`: The horizontal gap between a card's leading icon, text block, content and trailing icon, in logical pixels.
-- `const float DescriptionSpacing`: The vertical gap between the header and the description, in logical pixels.
-- `const float IconSize`: The leading icon's side length, in logical pixels.
-- `const float MinHeight`: The minimum height of a settings card without a description, in logical pixels.
-- `const float MinHeightWithDescription`: The minimum height of a settings card with a description, in logical pixels.
+- `const float ActionChevronSize = 12f`: The default trailing action chevron glyph's side length, in logical pixels.
+- `const float ActionIconSize = 16f`: A custom trailing action icon's side length, in logical pixels.
+- `const float ChevronBoxSize = 32f`: The expander chevron button's side length, in logical pixels.
+- `const float ChevronGlyphSize = 12f`: The expander chevron glyph's side length, in logical pixels.
+- `const float ContentSpacing = 16f`: The horizontal gap between a card's leading icon, text block, content and trailing icon, in logical pixels.
+- `const float DescriptionSpacing = 2f`: The vertical gap between the header and the description, in logical pixels.
+- `const float IconSize = 20f`: The leading icon's side length, in logical pixels.
+- `const float MinHeight = 56f`: The minimum height of a settings card without a description, in logical pixels.
+- `const float MinHeightWithDescription = 68f`: The minimum height of a settings card with a description, in logical pixels.
 - `static readonly ColorToken ExpandedBackground`: Expanded items container background: `CardBackgroundFillColorSecondary`, Window in high contrast.
 - `static readonly ColorToken ExpandedBorder`: Expanded items container border: `CardStrokeColorDefault`, WindowText in high contrast.
 - `static readonly StateTokens CardBackground`: Card background: `CardBackgroundFillColorDefault` at rest, `ControlFillColorSecondary` on hover, `ControlFillColorTertiary` pressed, `ControlFillColorDisabled` disabled.
@@ -2506,6 +2686,10 @@ The Fluent 2 looks of `FluentUI.SettingsCard` and `FluentUI.SettingsExpander`, m
 
 A Fluent 2 expandable settings card with a `Fluent.SettingsCardNode`-style header and a collapsible stack of item rows separated by 1 px dividers: WinUI Community Toolkit's `SettingsExpander`. Made by `FluentUI.SettingsExpander`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `Node? HeaderContent { get; }`: The inline trailing header content node, if any.
@@ -2523,6 +2707,10 @@ A Fluent 2 expandable settings card with a `Fluent.SettingsCardNode`-style heade
 `sealed class SliderNode : Layout`
 
 The slider node made by `FluentUI.Slider`: lays out its track, value fill, tick marks and thumb from the value, and handles the pointer. The parts are ordinary nodes styled with `Fluent.SliderStyles`.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -2575,6 +2763,10 @@ The slider's colour tokens. In high contrast each takes the system colour of the
 
 A button split into a primary action (or toggle) half and a secondary drop-down half, separated by a 1 px divider: WinUI's `SplitButton` and `ToggleSplitButton`. Made by `FluentUI.SplitButton` and `FluentUI.ToggleSplitButton`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `Node Divider { get; }`: The 1 px divider between the two halves.
@@ -2595,11 +2787,11 @@ The looks of `FluentUI.SplitButton`, `FluentUI.ToggleSplitButton` and `FluentUI.
 
 **Fields**
 
-- `const float ChevronSize`: The drop-down chevron glyph's size, in logical pixels.
-- `const float DividerWidth`: The width of the 1 px vertical divider between the primary and secondary buttons.
-- `const float DropDownIconSize`: The leading icon's size in a `DropDownButton`, in logical pixels.
-- `const float DropDownSpacing`: The gap between the icon, label and trailing chevron of a `DropDownButton`, in logical pixels.
-- `const float SecondaryButtonWidth`: The secondary drop-down button's width, in logical pixels (`SplitButtonSecondaryButtonWidth`).
+- `const float ChevronSize = 12f`: The drop-down chevron glyph's size, in logical pixels.
+- `const float DividerWidth = 1f`: The width of the 1 px vertical divider between the primary and secondary buttons.
+- `const float DropDownIconSize = 16f`: The leading icon's size in a `DropDownButton`, in logical pixels.
+- `const float DropDownSpacing = 8f`: The gap between the icon, label and trailing chevron of a `DropDownButton`, in logical pixels.
+- `const float SecondaryButtonWidth = 32f`: The secondary drop-down button's width, in logical pixels (`SplitButtonSecondaryButtonWidth`).
 
 **Properties**
 
@@ -2613,16 +2805,16 @@ The looks of `FluentUI.SplitButton`, `FluentUI.ToggleSplitButton` and `FluentUI.
 
 ## SplitViewDisplayMode
 
-`enum SplitViewDisplayMode`
+`enum SplitViewDisplayMode : byte`
 
 How a `Fluent.SplitViewNode` shows its pane alongside or over its content.
 
 **Fields**
 
-- `CompactInline`: A compact strip of the pane stays beside the content when closed, and pushes the content aside as it opens.
-- `CompactOverlay`: A compact strip of the pane stays beside the content when closed, and the full pane overlays the content when open.
-- `Inline`: The pane is hidden when closed and pushes the content aside when open.
-- `Overlay`: The pane is hidden when closed and overlays the content when open.
+- `CompactInline = 3`: A compact strip of the pane stays beside the content when closed, and pushes the content aside as it opens.
+- `CompactOverlay = 2`: A compact strip of the pane stays beside the content when closed, and the full pane overlays the content when open.
+- `Inline = 1`: The pane is hidden when closed and pushes the content aside when open.
+- `Overlay = 0`: The pane is hidden when closed and overlays the content when open.
 
 
 ## SplitViewNode
@@ -2630,6 +2822,10 @@ How a `Fluent.SplitViewNode` shows its pane alongside or over its content.
 `sealed class SplitViewNode : Layout`
 
 A Fluent 2 split view made by `FluentUI.SplitView`: a collapsible pane beside or over main content with inline, overlay, and compact modes (WinUI's `SplitView`).
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -2649,14 +2845,14 @@ A Fluent 2 split view made by `FluentUI.SplitView`: a collapsible pane beside or
 
 ## SplitViewPanePlacement
 
-`enum SplitViewPanePlacement`
+`enum SplitViewPanePlacement : byte`
 
 Which edge of a `Fluent.SplitViewNode` the pane sits against, in flow-relative terms.
 
 **Fields**
 
-- `End`: The end edge (right in left-to-right layout, left in right-to-left layout).
-- `Start`: The start edge (left in left-to-right layout, right in right-to-left layout).
+- `End = 1`: The end edge (right in left-to-right layout, left in right-to-left layout).
+- `Start = 0`: The start edge (left in left-to-right layout, right in right-to-left layout).
 
 
 ## SplitViewStyles
@@ -2667,8 +2863,8 @@ The Fluent 2 looks and default geometry of `Fluent.SplitViewNode`, matching WinU
 
 **Fields**
 
-- `const float DefaultCompactPaneLength`: The default width of a collapsed compact pane, in logical pixels.
-- `const float DefaultOpenPaneLength`: The default width of an open pane, in logical pixels (WinUI's `SplitViewOpenPaneThemeLength`).
+- `const float DefaultCompactPaneLength = 48f`: The default width of a collapsed compact pane, in logical pixels.
+- `const float DefaultOpenPaneLength = 320f`: The default width of an open pane, in logical pixels (WinUI's `SplitViewOpenPaneThemeLength`).
 - `static readonly ColorToken OverlayPaneBackground`: The floating overlay pane background fill: `SolidBackgroundFillColorBase`, Window in high contrast.
 - `static readonly ColorToken OverlayPaneBorder`: The floating overlay pane border stroke: `SurfaceStrokeColorFlyout`.
 - `static readonly ColorToken PaneBackground`: The inline and compact pane background fill: `LayerFillColorDefault`, Window in high contrast.
@@ -2690,6 +2886,10 @@ The Fluent 2 looks and default geometry of `Fluent.SplitViewNode`, matching WinU
 
 Provides data when a tab is dragged outside a `Fluent.KeyedTabViewNode` strip to tear out into a window.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `Point ScreenPosition { get; }`: The suggested top-left screen position for the torn-out window, accounting for the drag grab offset.
@@ -2706,6 +2906,10 @@ Provides data when a tab is dragged outside a `Fluent.KeyedTabViewNode` strip to
 
 One tab of `FluentUI.TabView`: its header, how to create its content, and whether it can be closed.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `Action? OnClose { get; }`: Called when the user asks to close the tab (its close button, or `Control`+`F4` while it is selected); `null` for a tab without a close button.
@@ -2719,15 +2923,19 @@ One tab of `FluentUI.TabView`: its header, how to create its content, and whethe
 
 The tabs made by `FluentUI.TabView`: the strip and the selected tab's content.
 
+**Constructors**
+
+None that is public or protected.
+
 **Fields**
 
-- `const float ScrollStep`: How far a scroll button scrolls (WinUI's `c_scrollAmount`).
-- `const float StripTop`: The space above the tabs (`TabViewHeaderPadding`).
-- `const float TabHeight`: The tabs' height (`TabViewItemMinHeight`).
+- `const float ScrollStep = 50f`: How far a scroll button scrolls (WinUI's `c_scrollAmount`).
+- `const float StripTop = 8f`: The space above the tabs (`TabViewHeaderPadding`).
+- `const float TabHeight = 32f`: The tabs' height (`TabViewItemMinHeight`).
 
 **Properties**
 
-- `(Node, Node) ScrollButtons { get; }`: The scroll buttons, shown while the strip overflows.
+- `(Node Back, Node Forward) ScrollButtons { get; }`: The scroll buttons, shown while the strip overflows.
 - `ReadOnlySpan<RowLayout> Headers { get; }`: The tab headers, for tests and styling.
 - `ScrollViewNode Strip { get; }`: The strip's scrolling container.
 - `int Selected { get; }`: The selected index, clamped to the tabs; tracked.
@@ -2768,15 +2976,15 @@ The looks of `FluentUI.TabView` and of the keyed tabs (`FluentUI.TabView`), from
 
 ## TagAppearance
 
-`enum TagAppearance`
+`enum TagAppearance : byte`
 
 The visual appearance of a `FluentUI.Tag` or `FluentUI.ToggleTag`.
 
 **Fields**
 
-- `Brand`: An accent-filled tag with inverse foreground text.
-- `Filled`: A softly filled neutral tag with a subtle border.
-- `Outline`: A transparent tag with a subtle outline border.
+- `Brand = 2`: An accent-filled tag with inverse foreground text.
+- `Filled = 0`: A softly filled neutral tag with a subtle border.
+- `Outline = 1`: A transparent tag with a subtle outline border.
 
 
 ## TagStyles
@@ -2787,10 +2995,10 @@ The Fluent 2 looks of `FluentUI.Tag`, `FluentUI.ToggleTag` and a tag's dismiss b
 
 **Fields**
 
-- `const float DismissButtonSize`: The dismiss button's side length, in logical pixels.
-- `const float DismissGlyphSize`: The dismiss glyph's side length, in logical pixels.
-- `const float IconSize`: The leading icon's side length, in logical pixels.
-- `const float MinHeight`: The tag's minimum height, in logical pixels.
+- `const float DismissButtonSize = 18f`: The dismiss button's side length, in logical pixels.
+- `const float DismissGlyphSize = 12f`: The dismiss glyph's side length, in logical pixels.
+- `const float IconSize = 12f`: The leading icon's side length, in logical pixels.
+- `const float MinHeight = 24f`: The tag's minimum height, in logical pixels.
 - `static readonly StateTokens BrandBackground`: Brand tag backgrounds: the accent fill tokens.
 - `static readonly StateTokens BrandBorder`: Brand tag borders: `ControlStrokeColorOnAccentDefault` in light and dark.
 - `static readonly StateTokens BrandForeground`: Brand tag foregrounds for `TagAppearance.Brand`.
@@ -2821,6 +3029,10 @@ The Fluent 2 looks of `FluentUI.Tag`, `FluentUI.ToggleTag` and a tag's dismiss b
 
 A non-modal contextual callout or instructional tip: WinUI's `TeachingTip`, shown in an overlay popup either pointing at a `TeachingTipNode.Target` with an optional directional tail or anchored at the bottom centre of the host window. Made by `FluentUI.TeachingTip` or `FluentModifiers.TeachingTip`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `Node? Target { get; }`: The target node this teaching tip points at, or `null` when untargeted.
@@ -2834,7 +3046,7 @@ A non-modal contextual callout or instructional tip: WinUI's `TeachingTip`, show
 
 **Methods**
 
-- `protected override Size MeasureContent(LayoutPass pass, ref Constraints constraints, ref Edges padding)`: (Inherited documentation.)
+- `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override void OnMount()`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `static TeachingTipNode? Of(Node target)`: Returns the `Fluent.TeachingTipNode` attached to `target` via `FluentModifiers.TeachingTip`, if any.
@@ -2844,21 +3056,21 @@ A non-modal contextual callout or instructional tip: WinUI's `TeachingTip`, show
 
 ## TeachingTipPlacement
 
-`enum TeachingTipPlacement`
+`enum TeachingTipPlacement : byte`
 
 Where a targeted `Fluent.TeachingTipNode` opens relative to its target.
 
 **Fields**
 
-- `Auto`: Chooses a placement automatically (above the target by default, flipping if needed).
-- `Bottom`: Below the target, centred horizontally.
-- `BottomEnd`: Below the target, aligned with its end edge.
-- `BottomStart`: Below the target, aligned with its start edge.
-- `End`: On the end side of the target, centred vertically.
-- `Start`: On the start side of the target, centred vertically.
-- `Top`: Above the target, centred horizontally.
-- `TopEnd`: Above the target, aligned with its end edge.
-- `TopStart`: Above the target, aligned with its start edge.
+- `Auto = 0`: Chooses a placement automatically (above the target by default, flipping if needed).
+- `Bottom = 2`: Below the target, centred horizontally.
+- `BottomEnd = 8`: Below the target, aligned with its end edge.
+- `BottomStart = 7`: Below the target, aligned with its start edge.
+- `End = 4`: On the end side of the target, centred vertically.
+- `Start = 3`: On the start side of the target, centred vertically.
+- `Top = 1`: Above the target, centred horizontally.
+- `TopEnd = 6`: Above the target, aligned with its end edge.
+- `TopStart = 5`: Above the target, aligned with its start edge.
 
 
 ## TeachingTipStyles
@@ -2869,14 +3081,14 @@ The looks, dimensions and tokens of `FluentUI.TeachingTip`, matching WinUI 3's `
 
 **Fields**
 
-- `const float CloseButtonSize`: The side length of the subtle header close button, in logical pixels.
-- `const float ContentPadding`: The inner padding of the teaching tip body, in logical pixels.
-- `const float IconSize`: The side length of the leading icon, in logical pixels.
-- `const float MaxWidth`: The maximum width of a teaching tip card, in logical pixels.
-- `const float MinWidth`: The minimum width of a teaching tip card, in logical pixels.
-- `const float TailHeight`: The protrusion height of the directional tail, in logical pixels.
-- `const float TailWidth`: The base width of the directional tail, in logical pixels.
-- `const float UntargetedMargin`: The margin from the bottom edge of the host window when untargeted, in logical pixels.
+- `const float CloseButtonSize = 32f`: The side length of the subtle header close button, in logical pixels.
+- `const float ContentPadding = 16f`: The inner padding of the teaching tip body, in logical pixels.
+- `const float IconSize = 20f`: The side length of the leading icon, in logical pixels.
+- `const float MaxWidth = 336f`: The maximum width of a teaching tip card, in logical pixels.
+- `const float MinWidth = 320f`: The minimum width of a teaching tip card, in logical pixels.
+- `const float TailHeight = 8f`: The protrusion height of the directional tail, in logical pixels.
+- `const float TailWidth = 14f`: The base width of the directional tail, in logical pixels.
+- `const float UntargetedMargin = 16f`: The margin from the bottom edge of the host window when untargeted, in logical pixels.
 - `static readonly ColorToken Background`: The teaching tip surface background (`FlyoutStyles.Background`).
 - `static readonly ColorToken Border`: The teaching tip 1 px border (`FlyoutStyles.Border`).
 - `static readonly ColorToken Foreground`: The teaching tip primary text (`FlyoutStyles.Foreground`).
@@ -2890,15 +3102,15 @@ The looks, dimensions and tokens of `FluentUI.TeachingTip`, matching WinUI 3's `
 
 ## TeachingTipTailVisibility
 
-`enum TeachingTipTailVisibility`
+`enum TeachingTipTailVisibility : byte`
 
 Whether a targeted `Fluent.TeachingTipNode` displays a directional tail pointing towards its target.
 
 **Fields**
 
-- `Auto`: Shown when targeted and collapsed when untargeted.
-- `Collapsed`: Always hidden.
-- `Visible`: Shown when targeted (ignored when untargeted).
+- `Auto = 0`: Shown when targeted and collapsed when untargeted.
+- `Collapsed = 2`: Always hidden.
+- `Visible = 1`: Shown when targeted (ignored when untargeted).
 
 
 ## TextFieldStyles
@@ -2909,8 +3121,8 @@ The Fluent text box style, from WinUI's `TextBox_themeresources.xaml` and `Commo
 
 **Fields**
 
-- `const float MinHeight`: The smallest height, in logical pixels: `TextControlThemeMinHeight`, 32 in every theme dictionary of WinUI's `generic.xaml` (lines 96, 2875, 4021).
-- `const float MinWidth`: The smallest width, in logical pixels: `TextControlThemeMinWidth`, 64 (`generic.xaml` lines 97, 2876, 4022).
+- `const float MinHeight = 32f`: The smallest height, in logical pixels: `TextControlThemeMinHeight`, 32 in every theme dictionary of WinUI's `generic.xaml` (lines 96, 2875, 4021).
+- `const float MinWidth = 64f`: The smallest width, in logical pixels: `TextControlThemeMinWidth`, 64 (`generic.xaml` lines 97, 2876, 4022).
 - `static readonly ColorToken DescriptionForeground`: The description's colour, `SystemControlDescriptionTextForegroundBrush`: `SystemControlPageTextBaseMediumBrush` (`SystemBaseMediumColor`, `#99000000` light, `#99FFFFFF` dark); WindowText in high contrast.
 - `static readonly ColorToken HeaderForeground`: The header's colour, `TextControlHeaderForeground`: `SystemControlForegroundBaseHighBrush` (`SystemBaseHighColor`, `#FF000000` light, `#FFFFFFFF` dark) in WinUI's `generic.xaml`; ButtonText in high contrast (`SystemColorButtonTextColor`).
 - `static readonly ColorToken HeaderForegroundDisabled`: The disabled header's colour, `TextControlHeaderForegroundDisabled`: `SystemControlDisabledBaseMediumLowBrush` (`SystemBaseMediumLowColor`, `#66000000` light, `#66FFFFFF` dark); GrayText in high contrast.
@@ -2925,16 +3137,16 @@ The Fluent text box style, from WinUI's `TextBox_themeresources.xaml` and `Commo
 
 ## TickPlacement
 
-`enum TickPlacement`
+`enum TickPlacement : byte`
 
 Where a slider draws its tick marks.
 
 **Fields**
 
-- `After`: Below a horizontal slider, at the end side of a vertical one.
-- `Before`: Above a horizontal slider, at the start side of a vertical one.
-- `Inline`: Over the track, in the track's own thickness (WinUI's default).
-- `Outside`: On both sides.
+- `After = 2`: Below a horizontal slider, at the end side of a vertical one.
+- `Before = 1`: Above a horizontal slider, at the start side of a vertical one.
+- `Inline = 0`: Over the track, in the track's own thickness (WinUI's default).
+- `Outside = 3`: On both sides.
 
 
 ## TimePickerNode
@@ -2943,19 +3155,23 @@ Where a slider draws its tick marks.
 
 A segmented Hour | Minute (| AM/PM) time button with a clock glyph that opens a scrollable column flyout with Accept and Dismiss actions: WinUI's `TimePicker`. Made by `FluentUI.TimePicker` or `FluentUI.TimePicker`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `PopupNode Popup { get; }`: The time picker flyout popup.
-- `SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 - `TimeOnly Time { get; }`: The current time value; tracked.
 - `bool IsOpen { get; }`: Whether the time picker flyout is open; tracked.
 - `bool Use24HourClock { get; }`: Whether the picker uses 24-hour format (`00..23`) instead of 12-hour format with AM/PM.
 - `int MinuteIncrement { get; }`: The step between selectable minute entries, clamped to `1..59`.
+- `protected override SemanticRole SemanticRoleHint { get; }`: (Inherited documentation.)
 
 **Methods**
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
-- `protected override bool PerformSemanticAction(ref SemanticActionRequest request)`: (Inherited documentation.)
+- `protected override bool PerformSemanticAction(in SemanticActionRequest request)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `void Close()`: Closes the time picker flyout without committing uncommitted edits.
@@ -2970,10 +3186,10 @@ The Fluent 2 looks and geometry of `Fluent.TimePickerNode`.
 
 **Fields**
 
-- `const float IconSize`: The side length of the trailing clock icon, in logical pixels.
-- `const float MinHeight`: The minimum height of the segmented time picker button, in logical pixels.
-- `const float MinWidth12Hour`: The default minimum width of a 12-hour time picker button, in logical pixels.
-- `const float MinWidth24Hour`: The default minimum width of a 24-hour time picker button, in logical pixels.
+- `const float IconSize = 16f`: The side length of the trailing clock icon, in logical pixels.
+- `const float MinHeight = 32f`: The minimum height of the segmented time picker button, in logical pixels.
+- `const float MinWidth12Hour = 210f`: The default minimum width of a 12-hour time picker button, in logical pixels.
+- `const float MinWidth24Hour = 160f`: The default minimum width of a 24-hour time picker button, in logical pixels.
 
 
 ## TitleBarNode
@@ -2981,6 +3197,10 @@ The Fluent 2 looks and geometry of `Fluent.TimePickerNode`.
 `sealed class TitleBarNode : Layout`
 
 A custom window title bar: WinUI's `TitleBar`. Made by `FluentUI.TitleBar`.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -3005,10 +3225,10 @@ The looks of custom window title bars, from WinUI's `TitleBar_themeresources.xam
 
 **Fields**
 
-- `const float CaptionButtonHeight`: The height of a compact title bar's window caption button, in logical pixels (tall bars fill `TitleBarStyles.ExtendedHeight`).
-- `const float CaptionButtonWidth`: The width of each window caption button, in logical pixels.
-- `const float CompactHeight`: The compact title bar height without center content or subtitle, in logical pixels.
-- `const float ExtendedHeight`: The tall title bar height when center content or a subtitle is shown, in logical pixels.
+- `const float CaptionButtonHeight = 32f`: The height of a compact title bar's window caption button, in logical pixels (tall bars fill `TitleBarStyles.ExtendedHeight`).
+- `const float CaptionButtonWidth = 46f`: The width of each window caption button, in logical pixels.
+- `const float CompactHeight = 32f`: The compact title bar height without center content or subtitle, in logical pixels.
+- `const float ExtendedHeight = 48f`: The tall title bar height when center content or a subtitle is shown, in logical pixels.
 - `static readonly ColorToken Background`: The title bar background: transparent so the window's material shows through.
 - `static readonly ColorToken CloseCaptionHoverBackground`: Close caption button hover background (`#C42B1C`, Highlight in high contrast).
 - `static readonly ColorToken CloseCaptionHoverForeground`: Close caption button hover and pressed foreground (white, HighlightText in high contrast).
@@ -3033,13 +3253,13 @@ Transient messages over a window that go away by themselves: `Toast.Show("Saved"
 
 **Fields**
 
-- `const int DefaultDurationMilliseconds`: How long a toast stays, in milliseconds, by default. Source: Fluent 2's Toast guidance, "Timed dismissal" (seven seconds; Fluent UI's code defaults to 3000).
-- `const int MaxShown`: How many toasts are shown at once; the rest wait (Fluent 2's guidance: "Don't show more than four toasts in a toaster").
+- `const int DefaultDurationMilliseconds = 7000`: How long a toast stays, in milliseconds, by default. Source: Fluent 2's Toast guidance, "Timed dismissal" (seven seconds; Fluent UI's code defaults to 3000).
+- `const int MaxShown = 4`: How many toasts are shown at once; the rest wait (Fluent 2's guidance: "Don't show more than four toasts in a toaster").
 
 **Methods**
 
-- `static void Show(Node node, string message, InfoBarSeverity severity, int durationMilliseconds, bool closable)`: Shows a toast in the window a node is in.
-- `static void Show(string message, InfoBarSeverity severity, int durationMilliseconds, bool closable)`: Shows a toast in the window whose code is running (a click handler's).
+- `static void Show(Node node, string message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = 7000, bool closable = false)`: Shows a toast in the window a node is in.
+- `static void Show(string message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = 7000, bool closable = false)`: Shows a toast in the window whose code is running (a click handler's).
 
 
 ## ToastStyles
@@ -3084,9 +3304,9 @@ The looks of `FluentUI.ToggleSwitch`, from WinUI's `ToggleSwitch_themeresources.
 
 **Fields**
 
-- `const float MinWidth`: The switch's minimum width: `ToggleSwitchThemeMinWidth`.
-- `const float TrackHeight`: The track's height.
-- `const float TrackWidth`: The track's width.
+- `const float MinWidth = 154f`: The switch's minimum width: `ToggleSwitchThemeMinWidth`.
+- `const float TrackHeight = 20f`: The track's height.
+- `const float TrackWidth = 40f`: The track's width.
 
 **Properties**
 
@@ -3124,7 +3344,7 @@ The looks of tooltips, from WinUI's `ToolTip_themeresources.xaml`.
 
 **Fields**
 
-- `const float SurfaceMargin`: The room around a tooltip for its shadow (depth 16: blur 9 and offset 4 by WinUI's recipe), with some to spare.
+- `const float SurfaceMargin = 16f`: The room around a tooltip for its shadow (depth 16: blur 9 and offset 4 by WinUI's recipe), with some to spare.
 - `static readonly Backdrop Backdrop`: What shows behind a tooltip, each system's material for tooltips. Windows: acrylic (Source: `ToolTip_themeresources.xaml`, `ToolTipBackgroundBrush` = `AcrylicInAppFillColorDefaultBrush`). macOS: `NSVisualEffectMaterialToolTip`, "the material used as the background of tool tips" (Source: `NSVisualEffectView.h`, macOS 27.2 SDK), blended behind the window and always active. iOS: regular Liquid Glass (ours: UIKit names no material for tooltips; a tooltip floats over the content as its menus and popovers do, which adopt Liquid Glass). Linux: the compositor's blur.
 - `static readonly ColorToken Border`: `ToolTipBorderBrush`: `SurfaceStrokeColorFlyout`, WindowText in high contrast.
 - `static readonly ColorToken Foreground`: `ToolTipForegroundBrush`: `TextFillColorPrimary`, WindowText in high contrast.
