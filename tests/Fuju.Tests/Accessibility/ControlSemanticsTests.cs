@@ -212,4 +212,31 @@ public sealed class ControlSemanticsTests
                 day.Parent!.Parent!.Children[0].Children.Select(h => h.Role == SemanticRole.ColumnHeader ? h.Name : null).ToArray());
         }
     }
+
+    [TestMethod]
+    public void ACheckableSecondaryCommandIsAMenuItemCheckBox()
+    {
+        var bold = new Signal<bool>(true);
+        Node anchor = null!;
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            anchor = Button("Edit", () => { }).CommandBarFlyout(
+                [AppBarButton("Copy", () => { })],
+                [AppBarToggleButton("Bold", () => bold.Value, v => bold.Value = v)])), new Size(400, 400));
+        ui.Click(anchor);
+
+        AccessibleElement item = ui.FindAccessible(SemanticRole.MenuItemCheckBox, "Bold");
+        Assert.AreEqual(true, item.Toggled);
+    }
+
+    [TestMethod]
+    public void ASplitViewsPaneIsANavigationLandmarkWithNoExpandedState()
+    {
+        var open = new Signal<bool>(true);
+        using var ui = Fuju.Testing.UITest.Mount(() => SplitView(() => open.Value, v => open.Value = v,
+            Button("Inbox", () => { }), Text("Content"), displayMode: SplitViewDisplayMode.Inline), new Size(600, 400));
+
+        AccessibleElement pane = ui.FindAccessible(SemanticRole.Button, "Inbox").Parent!;
+        Assert.AreEqual(SemanticRole.Navigation, pane.Role);
+        Assert.IsNull(pane.Expanded);
+    }
 }
