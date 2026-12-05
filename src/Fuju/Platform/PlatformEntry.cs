@@ -22,7 +22,8 @@ public enum PlatformEntryKind : byte
 /// </summary>
 /// <remarks>
 /// The attribute is read only by the entry-point generator, at build time; it reports a registration it cannot use
-/// (no platform name, no type, a type it cannot start) as FUJU0018.
+/// (no platform name, no type, a type it cannot start) as FUJU0018, and leaves out one with an argument that does not
+/// compile, which the compiler reports in the platform's project.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
 public sealed class PlatformEntryAttribute : Attribute
@@ -38,11 +39,17 @@ public sealed class PlatformEntryAttribute : Attribute
         Kind = kind;
     }
 
-    /// <summary>The <c>FujuPlatform</c> value it serves: macos, windows, linux, android, ios or browser.</summary>
-    public string Platform { get; }
+    /// <summary>
+    /// The <c>FujuPlatform</c> value it serves: macos, windows, linux, android, ios or browser; <see langword="null"/> if
+    /// the registration passed none, which FUJU0018 reports.
+    /// </summary>
+    public string? Platform { get; }
 
-    /// <summary>The platform type started by the generated entry point.</summary>
-    public Type PlatformType { get; }
+    /// <summary>
+    /// The platform type started by the generated entry point; <see langword="null"/> if the registration passed none,
+    /// which FUJU0018 reports.
+    /// </summary>
+    public Type? PlatformType { get; }
 
     /// <summary>How the generated entry point starts the platform.</summary>
     public PlatformEntryKind Kind { get; }

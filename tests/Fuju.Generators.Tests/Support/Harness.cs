@@ -47,6 +47,15 @@ internal static class Harness
 
     public static CSharpCompilation Compile(params string[] sources) => Compile((IEnumerable<string>)sources);
 
+    /// <summary>A reference to the assembly a compilation builds, read from its image as a built package's is.</summary>
+    public static MetadataReference EmitReference(Compilation compilation)
+    {
+        using var image = new MemoryStream();
+        Microsoft.CodeAnalysis.Emit.EmitResult result = compilation.Emit(image);
+        Assert.IsTrue(result.Success, string.Join("\n", result.Diagnostics));
+        return MetadataReference.CreateFromImage(image.ToArray());
+    }
+
     public static GeneratorDriver Driver(IReadOnlyDictionary<string, string>? properties = null, params IIncrementalGenerator[] generators) =>
         CSharpGeneratorDriver.Create(
             generators.Select(GeneratorExtensions.AsSourceGenerator),

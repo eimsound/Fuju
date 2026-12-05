@@ -151,7 +151,8 @@ A referenced assembly's `[assembly: PlatformEntry(...)]` cannot be used, and the
 - the registration names no platform (an empty string), whatever the build target.
 
 Other platform names are compared with the build's platform without regard to case; a name that is not one of
-`macos`, `windows`, `linux`, `android`, `ios` or `browser` matches no build and is not reported.
+`macos`, `windows`, `linux`, `android`, `ios` or `browser` matches no build and is not reported. A registration with an
+argument that does not compile (a platform project being edited) is left out: the compiler reports it in that project.
 
 ## `[Modifier]`
 

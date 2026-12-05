@@ -365,6 +365,38 @@ public sealed class EntryPointGeneratorTests
         Diagnostic[] typeless = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [noType]);
         CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(typeless));
         StringAssert.Contains(typeless[0].GetMessage(CultureInfo.InvariantCulture), "names no platform type");
+
+        // A platform project with an argument that does not compile yet: the compiler reports it there, not FUJU0018 here.
+        MetadataReference midEdit = Harness.Compile(
+            ["[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Edit.P), (Fuju.Platform.PlatformEntryKind)Vendor.Edit.Missing.Kind)]\n"
+                + Fakes.Platform("Vendor.Edit.P")],
+            OutputKind.DynamicallyLinkedLibrary, "Vendor.Edit").ToMetadataReference();
+        Diagnostic[] editing = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [midEdit]);
+        Assert.IsFalse(Array.IndexOf(Harness.Ids(editing), "FUJU0018") >= 0, string.Join("\n", editing.Select(d => d.ToString())));
+    }
+
+    [TestMethod]
+    public void APlatformRegisteredInABuiltAssemblyIsStarted()
+    {
+        var platform = Harness.Compile(
+            ["[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Built.BuiltPlatform), Fuju.Platform.PlatformEntryKind.Main)]\n"
+                + Fakes.Platform("Vendor.Built.BuiltPlatform")],
+            OutputKind.DynamicallyLinkedLibrary, "Vendor.Built");
+        MetadataReference built = Harness.EmitReference(platform);
+
+        var (output, sources) = GenerateWithReferences(Build(rid: "linux-x64"), [built], Fakes.App);
+        StringAssert.Contains(sources[EntryPointGenerator.HintName], "new global::Vendor.Built.BuiltPlatform()");
+        Assert.AreEqual(0, Harness.CompilerProblems(output).Length, string.Join("\n", Harness.CompilerProblems(output)));
+
+        // A type the built assembly takes from one the application does not reference.
+        MetadataReference typeAssembly = Harness.EmitReference(
+            Harness.Compile([Fakes.Platform("Vendor.BuiltTypes.Elsewhere")], OutputKind.DynamicallyLinkedLibrary, "Vendor.BuiltTypes"));
+        MetadataReference registering = Harness.EmitReference(Harness.Compile(
+            ["[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.BuiltTypes.Elsewhere), Fuju.Platform.PlatformEntryKind.Main)]"],
+            OutputKind.DynamicallyLinkedLibrary, "Vendor.BuiltRegisters", [typeAssembly]));
+        Diagnostic[] unresolved = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [registering]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(unresolved));
+        StringAssert.Contains(unresolved[0].GetMessage(CultureInfo.InvariantCulture), "cannot be found");
     }
 
     [TestMethod]

@@ -203,6 +203,10 @@ internal sealed record EntryPointPlan(
             {
                 if (!SymbolEqualityComparer.Default.Equals(attr.AttributeClass, attrSymbol) || attr.ConstructorArguments.Length != 3)
                     continue;
+
+                // An argument that does not compile (a platform project being edited) is the compiler's to report.
+                if (HasErrorArgument(attr))
+                    continue;
                 ITypeSymbol? typeSymbol = attr.ConstructorArguments[1].Value as ITypeSymbol;
                 byte kindValue = attr.ConstructorArguments[2].Value switch
                 {
@@ -233,6 +237,17 @@ internal sealed record EntryPointPlan(
 
         results.Sort(static (a, b) => string.CompareOrdinal(a.DisplayName, b.DisplayName));
         return results;
+    }
+
+    private static bool HasErrorArgument(AttributeData attribute)
+    {
+        foreach (TypedConstant argument in attribute.ConstructorArguments)
+        {
+            if (argument.Kind == TypedConstantKind.Error)
+                return true;
+        }
+
+        return false;
     }
 
     private static bool ReferencesAssembly(IAssemblySymbol assembly, AssemblyIdentity target)
