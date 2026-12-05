@@ -266,6 +266,16 @@ public sealed class TextEditorTests
     }
 
     [TestMethod]
+    public void AnInputMethodsRangeThatCutsASurrogatePairTakesTheWholePair()
+    {
+        TextEditor editor = Editor("a\U0001F44Db\U0001F44Dc");
+        editor.ReplaceFromInputMethod(0, 2, default);
+        Assert.AreEqual("b\U0001F44Dc", editor.Text);
+        editor.ReplaceFromInputMethod(2, 4, default);
+        Assert.AreEqual("b", editor.Text);
+    }
+
+    [TestMethod]
     public void ArrowsCrossADirectionBoundaryByPosition()
     {
         // ab, then Hebrew drawn reversed: the caret moving right from after "b" enters the Hebrew run at its visual left,

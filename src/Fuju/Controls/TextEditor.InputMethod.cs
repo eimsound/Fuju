@@ -3,6 +3,14 @@ namespace Fuju.Editing;
 /// <summary>What an input method that sees the text around the caret does to it: replace a range, move the selection.</summary>
 internal sealed partial class TextEditor
 {
+    private bool CutsSurrogatePair(int index)
+    {
+        int p = _document.ParagraphOf(index);
+        ReadOnlySpan<char> text = _document.ParagraphText(p);
+        int local = index - _document.ParagraphStart(p);
+        return local > 0 && local < text.Length && char.IsLowSurrogate(text[local]) && char.IsHighSurrogate(text[local - 1]);
+    }
+
     /// <summary>
     /// An input method replaces a range (an autocorrection, a suggestion, the text around the caret deleted): one undo
     /// step, filtered as typed text is. A selection after the range moves with the text; one inside it, or a range that
@@ -17,6 +25,11 @@ internal sealed partial class TextEditor
         int length = _document.Length;
         start = Math.Clamp(start, 0, length);
         end = Math.Clamp(end, start, length);
+        // The range counts UTF-16 units: one that cuts a surrogate pair takes the whole pair, leaving no half behind.
+        if (CutsSurrogatePair(start))
+            start--;
+        if (CutsSurrogatePair(end))
+            end++;
         int anchor = _anchor, caret = _caret;
         if (!Replace(start, end, text, EditKind.Other))
             return false;
