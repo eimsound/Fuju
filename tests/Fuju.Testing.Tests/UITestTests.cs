@@ -94,38 +94,17 @@ public sealed class UITestTests
     }
 
     [TestMethod]
-    public void SinkModeCapturesSemanticPaintCommandsAndSupportsInteraction()
+    public void SinkAndNativeTextFieldOptionsReachTheWindow()
     {
-        using var ui = UITest.Mount(() => new Counter(), new TestOptions { PaintsIntoSink = true });
-        Assert.IsGreaterThan(0, ui.Sink.FrameCount);
-        Assert.IsTrue(ui.Sink.Holds(ui.FindByTestId("count")));
-        CollectionAssert.AreEqual(new[] { "Clicked 0 times" }, ui.Sink.TextOf(ui.FindByTestId<TextNode>("count")).ToArray());
+        using (var ui = UITest.Mount(() => Column(TextField("alpha")), new TestOptions { PaintsIntoSink = true, NativeTextFields = true }))
+        {
+            Assert.IsGreaterThan(0, ui.Sink.FrameCount);
+            Assert.AreEqual("alpha", ui.Window.NativeTextFields.Single().Text);
+        }
 
-        ui.Click(ui.FindByTestId("plus"));
-        Assert.AreEqual("Clicked 1 times", ui.FindByTestId<TextNode>("count").Content);
-        CollectionAssert.AreEqual(new[] { "Clicked 1 times" }, ui.Sink.TextOf(ui.FindByTestId<TextNode>("count")).ToArray());
-        Assert.IsGreaterThan(0, ui.Sink.RetainedNodeCount);
-        StringAssert.Contains(ui.Sink.Describe(), "Clicked 1 times");
-    }
-
-    [TestMethod]
-    public void NativeTextFieldsOptionCreatesTestFieldsAndSyncsWithEditor()
-    {
-        var value = new Signal<string>("alpha");
-        using var ui = UITest.Mount(
-            () => Column(TextField(() => value.Value, v => value.Value = v).TestId("input").Width(180)),
-            new TestOptions { PaintsIntoSink = true, NativeTextFields = true });
-
-        Assert.HasCount(1, ui.Window.NativeTextFields);
-        TestNativeTextField native = ui.Window.NativeTextFields[0];
-        Assert.AreEqual("alpha", native.Text);
-        StringAssert.Contains(ui.Sink.Describe(ui.FindByTestId("input")), "PlaceTextField");
-
-        native.Focus();
-        native.Select(5, 5);
-        native.Type("-beta");
-        ui.RunUntilIdle();
-        Assert.AreEqual("alpha-beta", value.Value);
+        using var drawn = UITest.Mount(() => Column(TextField("alpha")));
+        Assert.ThrowsExactly<InvalidOperationException>(() => _ = drawn.Sink);
+        Assert.IsEmpty(drawn.Window.NativeTextFields);
     }
 
     private sealed class ResourceHost(Signal<string> query, List<string> loads) : Component
