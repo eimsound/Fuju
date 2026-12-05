@@ -297,8 +297,8 @@ jobs:
           user: ${{ vars.NUGET_USER }}
 
       # The image's .NET SDK pushes; dotnet nuget push sends each package's .snupkg beside it to the symbol server.
-      # The native packages are large: a push is given 30 minutes instead of the default 5, which nuget.org's
-      # validation of one can exceed. A run that still fails is run again: --skip-duplicate passes over what is there.
+      # The native packages are large: a push is given 30 minutes instead of the default 5, which the upload of one
+      # has exceeded. A run that still fails is run again: --skip-duplicate passes over what is there.
       - name: Push
         env:
           NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
