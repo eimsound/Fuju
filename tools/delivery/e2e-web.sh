@@ -262,6 +262,201 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
 PY
     run $py_runner "$work/check_browser.py" "$site_dir" "$chrome_bin"
     ok "$(tail -1 "$log")"
+
+    # A second application from the template, whose page has the controls the accessibility mirror must expose: the
+    # browser's own accessibility tree is read back and must follow Fuju's focus, keep the field it types into, and
+    # carry each control's role and state.
+    step "accessibility mirror in headless Chromium (Probe)"
+    cd "$work"
+    run dotnet new fuju-web -n Probe
+    cat > "$work/Probe/Probe/Counter.cs" <<'CS'
+using Fuju;
+using static Fuju.UI;
+using static Fuju.Fluent.FluentUI;
+
+namespace Probe;
+
+public sealed partial class Counter : Component
+{
+    private static readonly string[] s_fruits = ["Apple", "Banana", "Cherry"];
+
+    [State] public partial string? Name { get; set; }
+    [State] public partial bool Bold { get; set; }
+    [State] public partial bool Agree { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            Text("Probe").Heading(1),
+            TextField(() => Name ?? "", v => Name = v).AccessibleName("Name").TestId("field"),
+            Text(() => "Echo " + Name).TestId("echo"),
+            ToggleButton("Bold", () => Bold, v => Bold = v).TestId("toggle"),
+            CheckBox("Agree", () => Agree, v => Agree = v).TestId("agree"),
+            ListView(() => s_fruits, f => f, f => Text(f)).Selects(SelectionMode.Single).AccessibleName("Fruits")
+                .TestId("fruits").Height(130),
+            Button("Save", () => AppWindow.Current.Announce("Saved")).TestId("save")
+        ).Padding(16).Gap(8);
+}
+CS
+    cd "$work/Probe"
+    run timeout 900 dotnet publish Probe/Probe.csproj -c Release -p:FujuPackage=true $cache_arg
+    probe_site="Probe/${output_path}package/Probe-1.0.0-browser-wasm"
+    [ -f "$probe_site/index.html" ] || fail "missing $probe_site/index.html"
+    cat > "$work/check_a11y.py" <<'PY'
+import functools
+import http.server
+import mimetypes
+import socketserver
+import sys
+import threading
+import time
+from playwright.sync_api import sync_playwright
+
+site_dir = sys.argv[1]
+chrome_bin = sys.argv[2]
+mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("application/json", ".json")
+mimetypes.add_type("font/ttf", ".ttf")
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+def wait(predicate, what, timeout=10.0):
+    end = time.time() + timeout
+    while True:
+        value = predicate()
+        if value:
+            return value
+        if time.time() > end:
+            raise AssertionError("timed out waiting for " + what)
+        time.sleep(0.05)
+
+def prop(node, name):
+    for p in node.get("properties", []):
+        if p["name"] == name:
+            return p["value"].get("value")
+    return None
+
+def text(node, key):
+    return (node.get(key) or {}).get("value") or ""
+
+handler = functools.partial(QuietHandler, directory=site_dir)
+with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=chrome_bin, headless=True,
+                args=["--enable-unsafe-swiftshader", "--use-gl=angle", "--no-sandbox", "--force-renderer-accessibility"])
+            page = browser.new_page(viewport={"width": 800, "height": 600})
+            errors = []
+            page.on("pageerror", lambda err: errors.append(str(err)))
+            page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+            page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_selector(".fuju-a11y [data-testid=field]", state="attached", timeout=60000)
+            cdp = page.context.new_cdp_session(page)
+            cdp.send("Accessibility.enable")
+            cdp.send("DOM.enable")
+
+            def ax_nodes():
+                return [n for n in cdp.send("Accessibility.getFullAXTree")["nodes"] if not n.get("ignored")]
+
+            def backend_id(expression):
+                result = cdp.send("Runtime.evaluate", {"expression": expression})["result"]
+                if "objectId" not in result:
+                    return None
+                return cdp.send("DOM.describeNode", {"objectId": result["objectId"]})["node"]["backendNodeId"]
+
+            def ax_focused():
+                focused = [n for n in ax_nodes() if prop(n, "focused") and text(n, "role") != "RootWebArea"]
+                return focused[0] if len(focused) == 1 else None
+
+            def fuju_focus_id():
+                return page.evaluate("() => { const e = document.querySelector('.fuju-a11y [data-fuju-focused]'); return e ? e.getAttribute('data-fuju-a11y-id') : null; }")
+
+            def check_focus(what):
+                # The element assistive technologies see as focused is the mirror of Fuju's focused element, and it is
+                # not hidden from them.
+                def settled():
+                    node = ax_focused()
+                    return node if node and node.get("backendDOMNodeId") == backend_id("document.querySelector('.fuju-a11y [data-fuju-focused]')") else None
+                node = wait(settled, "the accessibility focus to reach Fuju's focused element (" + what + ")")
+                hidden = page.evaluate("() => !!document.activeElement.closest('[aria-hidden=true]')")
+                assert not hidden, "the focused element is inside aria-hidden (" + what + ")"
+                return node
+
+            def tab_to(test_id):
+                for _ in range(12):
+                    before = fuju_focus_id()
+                    page.keyboard.press("Tab")
+                    wait(lambda: fuju_focus_id() != before, "Fuju's focus to move")
+                    node = check_focus("Tab")
+                    if page.evaluate("() => document.querySelector('.fuju-a11y [data-fuju-focused]').getAttribute('data-testid')") == test_id:
+                        return node
+                raise AssertionError("Tab never reached " + test_id)
+
+            def echo():
+                return page.evaluate("() => document.querySelector('.fuju-a11y [data-testid=echo]').textContent")
+
+            # Typing keeps the same element and the focus, keystroke after keystroke, and a composition commits.
+            field = tab_to("field")
+            assert text(field, "role") == "textbox" and text(field, "name") == "Name", f"field: {field}"
+            # Every element of the mirror, the field among them, stays the same element while the text changes.
+            page.evaluate("() => { window.__field = document.activeElement; window.__mirror = Array.from(document.querySelectorAll('.fuju-a11y [data-fuju-a11y-id]')); }")
+            same = "() => document.activeElement === window.__field && window.__mirror.every(e => e.isConnected)"
+            for ch in "ab":
+                page.keyboard.type(ch)
+                wait(lambda: page.evaluate(same), "the field to keep the focus after typing")
+            wait(lambda: echo() == "Echo ab", "the text typed to arrive")
+            assert page.evaluate(same), "the mirror's elements were replaced while typing"
+            cdp.send("Input.imeSetComposition", {"text": "に", "selectionStart": 1, "selectionEnd": 1})
+            cdp.send("Input.imeSetComposition", {"text": "にほ", "selectionStart": 2, "selectionEnd": 2})
+            cdp.send("Input.insertText", {"text": "日本"})
+            wait(lambda: echo() == "Echo ab日本", "the composition to commit")
+            # A composition over text already there (a reconversion) replaces it.
+            cdp.send("Input.imeSetComposition", {"text": "AB", "selectionStart": 2, "selectionEnd": 2, "replacementStart": 0, "replacementEnd": 2})
+            cdp.send("Input.insertText", {"text": "AB"})
+            wait(lambda: echo() == "Echo AB日本", "the reconversion to replace the text")
+            assert page.evaluate(same), "the field lost the focus or the mirror its elements during the composition"
+            field = wait(lambda: (lambda n: n if n and text(n, "value") == "AB日本" else None)(check_focus("field")),
+                         "the field's value to reach the accessibility tree")
+
+            # A toggle button is a button that is pressed or not.
+            toggle = tab_to("toggle")
+            assert text(toggle, "role") == "button" and prop(toggle, "pressed") in ("false", False), f"toggle: {toggle}"
+            page.keyboard.press("Space")
+            wait(lambda: prop(check_focus("toggle"), "pressed") in ("true", True), "the toggle button to be pressed")
+
+            agree = tab_to("agree")
+            assert text(agree, "role") == "checkbox" and prop(agree, "checked") in ("false", False), f"check box: {agree}"
+            page.keyboard.press("Space")
+            wait(lambda: prop(check_focus("agree"), "checked") in ("true", True), "the check box to be checked")
+
+            # A list whose items are selected is a list box of options.
+            fruits = tab_to("fruits")
+            assert text(fruits, "role") == "listbox", f"list: {fruits}"
+            page.keyboard.press("ArrowDown")
+            options = lambda: [n for n in ax_nodes() if text(n, "role") == "option"]
+            wait(lambda: any(prop(n, "selected") in ("true", True) for n in options()), "an option to be selected")
+            assert len(options()) == 3, f"options: {options()}"
+
+            # An announcement reaches a live region.
+            tab_to("save")
+            regions = "() => Array.from(document.querySelectorAll('.fuju-a11y [aria-live]')).map(r => r.textContent)"
+            page.keyboard.press("Enter")
+            wait(lambda: "Saved" in page.evaluate(regions), "the announcement")
+
+            unlabelled = [n for n in ax_nodes() if text(n, "role") in ("textbox", "searchbox", "combobox", "spinbutton") and not text(n, "name")]
+            assert not unlabelled, f"unlabelled text fields: {unlabelled}"
+            assert not errors, f"page errors: {errors}"
+            print("focus, typing, composition, toggle, check box, list box and announcement checked")
+            browser.close()
+    finally:
+        httpd.shutdown()
+PY
+    run $py_runner "$work/check_a11y.py" "$probe_site" "$chrome_bin"
+    ok "$(tail -1 "$log")"
 fi
 
 echo "E2E PASS"
