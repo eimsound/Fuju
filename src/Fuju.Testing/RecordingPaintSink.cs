@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using Fuju.Graphics;
 using Fuju.Typography;
@@ -28,6 +29,12 @@ public sealed class RecordingPaintSink : IPaintSink
 
     /// <summary>How many <see cref="RetainNode"/> calls kept an existing node in the latest frame.</summary>
     public int RetainedNodeCount { get; private set; }
+
+    /// <summary>
+    /// How many images held from earlier frames the latest frame found with new pixels (a changed
+    /// <see cref="Bitmap.Version"/>), which a sink shows again without the node that drew them being sent.
+    /// </summary>
+    public int RefreshedImageCount { get; private set; }
 
     /// <summary>Metadata of the latest frame.</summary>
     public PaintFrame LastFrame { get; private set; }
@@ -129,6 +136,8 @@ public sealed class RecordingPaintSink : IPaintSink
 
         _root.PrevChildren.Clear();
         _stack.Clear();
+        RefreshedImageCount = 0;
+        RefreshImages(_root.Commands);
         FrameCount++;
     }
 
@@ -257,6 +266,7 @@ public sealed class RecordingPaintSink : IPaintSink
             IntA = bitmap.Width,
             IntB = bitmap.Height,
             IntC = bitmap.Version,
+            Bitmap = bitmap,
         });
     }
 
@@ -344,6 +354,25 @@ public sealed class RecordingPaintSink : IPaintSink
     {
         ArgumentNullException.ThrowIfNull(field);
         CurrentEntry().Commands.Add(new Command { Kind = CommandKind.PlaceTextField, RectA = bounds });
+    }
+
+    /// <summary>Takes the pixels of every held image whose bitmap changed since it was drawn.</summary>
+    private void RefreshImages(List<Command> commands)
+    {
+        Span<Command> span = CollectionsMarshal.AsSpan(commands);
+        for (int i = 0; i < span.Length; i++)
+        {
+            ref Command cmd = ref span[i];
+            if (cmd.Kind == CommandKind.Child)
+            {
+                RefreshImages(cmd.Child!.Commands);
+            }
+            else if (cmd.Kind == CommandKind.DrawImage && cmd.Bitmap is { IsDisposed: false } bitmap && cmd.IntC != bitmap.Version)
+            {
+                cmd.IntC = bitmap.Version;
+                RefreshedImageCount++;
+            }
+        }
     }
 
     private NodeEntry CurrentEntry() => _stack.Count > 0 ? _stack[^1] : _root;
@@ -538,6 +567,7 @@ public sealed class RecordingPaintSink : IPaintSink
         public bool Flag;
         public bool FlagB;
         public string? Text;
+        public Bitmap? Bitmap;
     }
 
     private sealed class NodeEntry(Node node)

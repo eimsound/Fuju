@@ -87,7 +87,7 @@ public sealed class Bitmap : IDisposable
     /// <summary>Whether the bitmap has been disposed.</summary>
     public bool IsDisposed => _pixels is null;
 
-    private WindowHost[] _sinkHosts = [];
+    private WeakReference<WindowHost>[]? _sinkHosts;
     private int _sinkHostCount;
 
     /// <summary>The pixels: <c>Width * Height * 4</c> bytes, rows top to bottom, red, green, blue, alpha, premultiplied.</summary>
@@ -99,7 +99,9 @@ public sealed class Bitmap : IDisposable
 
     /// <summary>
     /// Replaces the pixels, keeping the size: every window that holds the bitmap writes them into the same texture or
-    /// atlas slot, and a window whose last frame drew it renders again. Nothing allocates.
+    /// atlas slot, and a window whose last frame drew it renders again. A window that paints into an
+    /// <see cref="IPaintSink"/> and drew it draws a frame, in which its sink sees the new <see cref="Version"/>.
+    /// Nothing allocates.
     /// </summary>
     /// <param name="premultipliedRgba"><c>Width * Height * 4</c> bytes: rows top to bottom, red, green, blue, alpha, premultiplied.</param>
     /// <exception cref="ObjectDisposedException">The bitmap has been disposed.</exception>
@@ -155,10 +157,14 @@ public sealed class Bitmap : IDisposable
                 atlases[i].Update(this, render);
         }
 
+        // A window that paints into a sink draws a frame, in which its sink sees the new Version; nothing paints again.
         if (render)
         {
             for (int i = 0; i < _sinkHostCount; i++)
-                _sinkHosts[i].InvalidatePaint();
+            {
+                if (_sinkHosts![i].TryGetTarget(out WindowHost? host) && !host.IsClosed)
+                    host.RequestPaint();
+            }
         }
     }
 
@@ -177,36 +183,39 @@ public sealed class Bitmap : IDisposable
         }
 
         for (int i = 0; i < _sinkHostCount; i++)
-            _sinkHosts[i].InvalidatePaint();
-        _sinkHosts = [];
+        {
+            if (_sinkHosts![i].TryGetTarget(out WindowHost? host) && !host.IsClosed)
+                host.InvalidatePaint();
+        }
+
+        _sinkHosts = null;
         _sinkHostCount = 0;
     }
 
-    internal bool RegisterSinkHost(WindowHost host)
+    /// <summary>
+    /// A window that paints into a sink drew the bitmap: <see cref="Update"/> asks it for a frame. Windows are held weakly,
+    /// and the entry of one that closed or was collected is reused, so nothing allocates once a window is known.
+    /// </summary>
+    internal void DrawnInto(WindowHost host)
     {
+        int reusable = -1;
         for (int i = 0; i < _sinkHostCount; i++)
         {
-            if (ReferenceEquals(_sinkHosts[i], host))
-                return false;
-        }
-
-        if (_sinkHostCount == _sinkHosts.Length)
-            Array.Resize(ref _sinkHosts, Math.Max(2, _sinkHosts.Length * 2));
-        _sinkHosts[_sinkHostCount++] = host;
-        return true;
-    }
-
-    internal void UnregisterSinkHost(WindowHost host)
-    {
-        for (int i = 0; i < _sinkHostCount; i++)
-        {
-            if (ReferenceEquals(_sinkHosts[i], host))
-            {
-                _sinkHosts[i] = _sinkHosts[--_sinkHostCount];
-                _sinkHosts[_sinkHostCount] = null!;
+            if (!_sinkHosts![i].TryGetTarget(out WindowHost? known) || known.IsClosed)
+                reusable = i;
+            else if (ReferenceEquals(known, host))
                 return;
-            }
         }
+
+        if (reusable >= 0)
+        {
+            _sinkHosts![reusable].SetTarget(host);
+            return;
+        }
+
+        if (_sinkHosts is null || _sinkHostCount == _sinkHosts.Length)
+            Array.Resize(ref _sinkHosts, _sinkHosts is null ? 2 : _sinkHosts.Length * 2);
+        _sinkHosts[_sinkHostCount++] = new WeakReference<WindowHost>(host);
     }
 
     internal void Register(ImageAtlas atlas)

@@ -54,7 +54,6 @@ public sealed partial class WindowHost : IWindowEvents
 
     private IPlatformWindow? _window;
     private IPaintSink? _sink;
-    private List<Bitmap>? _observedBitmaps;
     private UIDispatcher? _dispatcher; // Set when the window, not App.Run, provides the UI dispatcher.
     private PaintContext? _paint;
     private LayoutPass? _layout;
@@ -332,12 +331,6 @@ public sealed partial class WindowHost : IWindowEvents
     internal bool UsesPaintSink => _sink is not null;
 
     internal int MaxImageSize => _sink is { } sink ? sink.MaxImageSize : (SceneRendering.IsSupported ? Window.Renderer.MaxTextureSize : 8192);
-
-    internal void ObserveBitmap(Bitmap bitmap)
-    {
-        if (bitmap.RegisterSinkHost(this))
-            (_observedBitmaps ??= []).Add(bitmap);
-    }
 
     internal void OnAfterSinkPaint() => _extensions?.OnAfterPaint();
 
@@ -1111,14 +1104,6 @@ public sealed partial class WindowHost : IWindowEvents
             sceneState.ExternalTextures = null;
             sceneState.VideoTextures?.Dispose();
             sceneState.VideoTextures = null;
-        }
-
-        if (_observedBitmaps is { } observedBitmaps)
-        {
-            for (int i = 0; i < observedBitmaps.Count; i++)
-                observedBitmaps[i].UnregisterSinkHost(this);
-            observedBitmaps.Clear();
-            _observedBitmaps = null;
         }
 
         IPlatformWindow? window = _window;

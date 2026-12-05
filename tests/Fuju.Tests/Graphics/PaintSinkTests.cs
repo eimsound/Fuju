@@ -13,7 +13,7 @@ namespace Fuju.Tests.Graphics;
 /// <summary>
 /// Semantic paint sink (<see cref="IPaintSink"/>): sink-backed windows never touch <see cref="IRenderer"/>,
 /// retained frames equal full repaints, dirty propagation paints only changed paths, dropped children repaint
-/// when restored, glyphs carry source text, popups own separate sinks, bitmap updates invalidate, and steady
+/// when restored, glyphs carry source text, popups own separate sinks, new bitmap pixels reach the sink without repainting, and steady
 /// frames allocate nothing.
 /// </summary>
 [TestClass]
@@ -351,27 +351,54 @@ public sealed class PaintSinkTests
     }
 
     [TestMethod]
-    public void BitmapUpdateAndDisposeInvalidateAndUpdateSinkVersion()
+    public void BitmapUpdateDrawsAFrameThatRetainsTheNodeAndDisposeRepaintsIt()
     {
         byte[] initial = [255, 0, 0, 255];
         byte[] updated = [0, 255, 0, 255];
         using var bitmap = new Bitmap(1, 1, initial);
         var node = new CustomBitmapNode(bitmap);
 
-        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => node);
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => Column(node, Stack().Width(10).Height(10).Background(Red)));
         RecordingPaintSink sink = ui.Window.RecordingSink!;
         int v0 = bitmap.Version;
         StringAssert.Contains(sink.Describe(node), $"DrawImage 1x1 v{v0}");
 
         bitmap.Update(updated);
         Assert.AreNotEqual(v0, bitmap.Version);
-        Assert.IsTrue(ui.Window.Frame());
+        Assert.IsTrue(ui.Window.Frame(), "a window that drew the bitmap draws a frame");
+        Assert.IsFalse(sink.LastFrame.IsFull);
+        Assert.AreEqual(0, sink.PaintedNodeCount, "no node paints again for new pixels");
+        Assert.AreEqual(1, sink.RefreshedImageCount);
         StringAssert.Contains(sink.Describe(node), $"DrawImage 1x1 v{bitmap.Version}");
-        AssertSameAsFullRepaint(ui);
 
         bitmap.Dispose();
         Assert.IsTrue(ui.Window.Frame());
         Assert.IsFalse(sink.Describe(node).Contains("DrawImage", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void AWindowPaintingIntoASinkDoesNotKeepTheBitmapsItDrew()
+    {
+        var node = new CustomBitmapNode(null);
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => node);
+
+        WeakReference<Bitmap> drawn = DrawOnce(ui, node);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.IsFalse(drawn.TryGetTarget(out _), "the window holds no bitmap it no longer draws");
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference<Bitmap> DrawOnce(Harness ui, CustomBitmapNode node)
+        {
+            var bitmap = new Bitmap(1, 1, [255, 0, 0, 255]);
+            node.Bitmap = bitmap;
+            ui.Settle();
+            Assert.IsTrue(ui.Window.RecordingSink!.Describe(node).Contains("DrawImage", StringComparison.Ordinal));
+            node.Bitmap = null;
+            ui.Settle();
+            return new WeakReference<Bitmap>(bitmap);
+        }
     }
 
     private sealed class EditableColumn : Fuju.Layout
@@ -450,14 +477,24 @@ public sealed class PaintSinkTests
         }
     }
 
-    private sealed class CustomBitmapNode(Bitmap bitmap) : Node
+    private sealed class CustomBitmapNode(Bitmap? bitmap) : Node
     {
+        public Bitmap? Bitmap
+        {
+            get => bitmap;
+            set
+            {
+                bitmap = value;
+                InvalidateOwnPaint();
+            }
+        }
+
         protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
             constraints.Constrain(new Size(32, 32));
 
         protected override void PaintContent(PaintContext context)
         {
-            if (!bitmap.IsDisposed)
+            if (bitmap is { IsDisposed: false })
                 context.DrawImage(bitmap, new Rect(0, 0, 16, 16));
         }
     }

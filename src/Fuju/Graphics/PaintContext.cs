@@ -620,7 +620,8 @@ public sealed partial class PaintContext
             Rect clippedSource = source.Intersect(new Rect(0, 0, bitmap.Width, bitmap.Height));
             if (clippedSource.IsEmpty)
                 return;
-            _sinkHost?.ObserveBitmap(bitmap);
+            if (_sinkHost is { } host)
+                bitmap.DrawnInto(host);
             sink.DrawImage(bitmap, clippedSource, bounds.Offset(_x - _nodeX, _y - _nodeY), cornerRadii, tint, nearest);
             return;
         }

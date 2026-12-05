@@ -74,6 +74,11 @@ public interface IPaintSink
     void DrawGlyphs(in PaintGlyphRun run);
 
     /// <summary>Draws part of a bitmap scaled into a rectangle.</summary>
+    /// <remarks>
+    /// When only a bitmap's pixels change (<see cref="Bitmap.Update"/>), the nodes that drew it are not painted again:
+    /// each window that drew it draws a frame, in which they are retained. A sink that keeps a copy of the pixels
+    /// compares the <see cref="Bitmap.Version"/> of each bitmap it holds with the copy's, at <see cref="EndFrame"/>.
+    /// </remarks>
     void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest);
 
     /// <summary>Fills or strokes a vector path with a solid colour or gradient brush.</summary>
