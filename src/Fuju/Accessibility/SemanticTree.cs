@@ -287,10 +287,12 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     internal void OnTransformPainted(Node node, Point translation, float scale)
     {
         bool identity = translation.X == 0 && translation.Y == 0 && scale == 1;
+        bool fromNothing = false;
         if (_transformed.TryGetValue(node, out var known))
         {
             if (known.X == translation.X && known.Y == translation.Y && known.Scale == scale)
                 return;
+            fromNothing = known.Scale == 0 && scale != 0;
             if (identity)
                 _transformed.Remove(node);
             else
@@ -303,7 +305,9 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             _transformed[node] = (translation.X, translation.Y, scale);
         }
 
-        if (node.SemanticRecord is { } record)
+        if (fromNothing && Element(node) is { } element)
+            MarkSubtree(element, SemanticDirt.Geometry); // Everything inside was placed at its origin (UpdateGeometry).
+        else if (node.SemanticRecord is { } record)
             Mark(record, SemanticDirt.Geometry);
         else
             Mark(Element(node), SemanticDirt.ChildGeometry);
@@ -336,11 +340,13 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     /// <summary>A popup of <paramref name="node"/> moved.</summary>
     internal void OnPopupPlaced(PopupNode node) => Mark(Element(node), SemanticDirt.ChildGeometry);
 
-    /// <summary><paramref name="node"/> is leaving the tree: its element, if any, goes with it.</summary>
+    /// <summary><paramref name="node"/> is leaving the tree: its element, if any, and its known transform go with it.</summary>
     internal void OnUnmounting(Node node)
     {
         if (node.SemanticRecord is { } record)
             Drop(record);
+        if (_transformed.Count > 0)
+            _transformed.Remove(node);
     }
 
     /// <summary>Announces a message through a live region of the window.</summary>
@@ -948,13 +954,15 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         if (record.Node is { } node)
         {
             ToWindow(node, out scale, out x, out y);
+            KnowTransforms(node, record.Parent?.Node);
             if (record.Parent?.Node is { } parentNode)
             {
                 ToWindow(parentNode, out float ps, out float ptx, out float pty);
                 if (ps == 0)
                 {
                     // A parent painted at scale 0 has everything inside it at its origin with no size, whatever this
-                    // transform is: it is not found by dividing by zero.
+                    // transform is: it is not found by dividing by zero. Leaving scale 0 places the whole subtree
+                    // again (OnTransformPainted).
                     scale = 1;
                     x = y = 0;
                 }
@@ -985,6 +993,20 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         record.Width = size.Width;
         record.Height = size.Height;
         MarkPending(record);
+    }
+
+    /// <summary>
+    /// Records the paint-time transforms of <paramref name="node"/> and its ancestors below <paramref name="parent"/>,
+    /// which placed the element, so that painting them without a transform later is seen as a change even when
+    /// nothing painted them while the tree was active.
+    /// </summary>
+    private void KnowTransforms(Node node, Node? parent)
+    {
+        for (Node? current = node; current is not null && current != parent; current = current.Parent)
+        {
+            if (current.StyleDataOrNull is { Current.HasTransform: true } style)
+                _transformed[current] = (style.Current.Translation.X, style.Current.Translation.Y, style.Current.Scale);
+        }
     }
 
     /// <summary>

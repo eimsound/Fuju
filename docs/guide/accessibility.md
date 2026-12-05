@@ -73,10 +73,13 @@ there does not get it:
 - Text in a selection area (or `.Selectable()` text) exposes its lines and its own part of the selection, and a
   selection area has a "Copy" action.
 - The content of menus, flyouts and other popups is part of the window's tree, at the control that opened them.
+  While it is open, a combo box, a date or time picker, an auto-suggest box, a `.Flyout` target and a submenu item
+  name their popup as the element they control.
   A button with `.MenuFlyout` is a menu button, collapsed or expanded. A node with `.ContextMenu` keeps its own role
   and states and offers a "show context menu" action, which opens the menu below it as the menu key does; the
   systems' adapters do not list that action, so a screen reader user opens the menu with the menu key or
   `Shift`+`F10`.
+- An annotated scroll bar made for a scroll view or a list view names that view as the element it controls.
 - A tooltip is its node's description while it shows, unless it says what the node's name says: an icon button named
   "Back" with the tooltip "Back" is read "Back, button", not "Back, button, Back".
 - The node a `ToggleSwitch` returns is the switch, header included: named by its header, or, without one, by

@@ -129,13 +129,14 @@ grep -q '<title>Hello</title>' "$site_dir/index.html" || fail "index.html missin
 [ -f "$site_dir/fuju-fonts.json" ] || fail "missing fuju-fonts.json"
 [ -f "$site_dir/fuju-fonts/default.ttf" ] || fail "missing fuju-fonts/default.ttf"
 [ -d "$site_dir/_framework" ] || fail "missing _framework/"
-ok "$(stat -c %s "$zip_file") bytes zip ($(( $(date +%s) - start )) s)"
+ok "$(wc -c <"$zip_file" | tr -d ' ') bytes zip ($(( $(date +%s) - start )) s)"
 
 step "headless Chromium boot and first-frame check"
 chrome_bin="${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}"
 if [ -z "$chrome_bin" ]; then
     for candidate in chromium chromium-browser google-chrome \
-        "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome; do
+        "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome \
+        "$HOME"/Library/Caches/ms-playwright/chromium-*/chrome-mac*/"Google Chrome for Testing.app"/Contents/MacOS/"Google Chrome for Testing"; do
         if [ -x "$candidate" ]; then
             chrome_bin=$candidate
             break

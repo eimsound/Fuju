@@ -236,7 +236,7 @@ public static partial class FluentUI
     {
         ArgumentNullException.ThrowIfNull(scroller);
         ArgumentNullException.ThrowIfNull(labels);
-        return AnnotatedScrollBar(
+        AnnotatedScrollBarNode bar = AnnotatedScrollBar(
             labels,
             () => scroller.ScrollOffset.Y,
             () => scroller.MaxScrollOffset.Y,
@@ -244,6 +244,8 @@ public static partial class FluentUI
             y => scroller.ScrollTo(Reactive.Untracked(() => scroller.ScrollOffset.X), y),
             smallChange,
             labelAreaWidth);
+        bar.Controlled = scroller;
+        return bar;
     }
 
     /// <summary>Creates an <see cref="AnnotatedScrollBarNode"/> synchronized to a <see cref="ListViewNode{T, TKey}"/>.</summary>
@@ -285,7 +287,9 @@ public static partial class FluentModifiers
 /// <remarks>
 /// Accessibility: role <see cref="SemanticRole.ScrollBar"/> with vertical orientation, numeric range, and
 /// <see cref="SemanticActions.Increment"/>, <see cref="SemanticActions.Decrement"/> and
-/// <see cref="SemanticActions.SetValue"/> actions.
+/// <see cref="SemanticActions.SetValue"/> actions. Made for a <see cref="Fuju.Scroller"/> or a list view, it controls
+/// that scroll view (<see cref="AccessibleElement.Controls"/>); made from functions, it controls what
+/// <c>.Controls(node)</c> names.
 /// </remarks>
 public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
 {
@@ -309,6 +313,9 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
     private readonly AnnotatedScrollBarDetailEventArgs _detailArgs = new();
 
     private float _labelAreaWidth;
+
+    // The scroll view this bar scrolls, when it was made for one: what it controls.
+    internal Scroller? Controlled;
     private float _cachedOffset;
     private float _cachedMaxOffset;
     private float _cachedViewport;
@@ -704,6 +711,8 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
             .Orientation(Orientation.Vertical)
             .Range(current, 0, max, _smallChange, large)
             .Actions(SemanticActions.SetValue | SemanticActions.Increment | SemanticActions.Decrement);
+        if (Controlled is { } scroller)
+            semantics.Controls(scroller);
     }
 
     bool ISemanticBehaviour.Perform(Node node, in SemanticActionRequest request)

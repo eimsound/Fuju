@@ -91,7 +91,7 @@ public sealed class AccessibleElement
 
     /// <summary>
     /// The element whose content or presence this one controls (<c>.Controls</c>): the open popup of a control that
-    /// opens one, or <see langword="null"/>.
+    /// opens one, the scroll view a scroll bar scrolls, or <see langword="null"/>.
     /// </summary>
     public AccessibleElement? Controls { get; private set; }
 
