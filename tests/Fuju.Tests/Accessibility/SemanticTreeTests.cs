@@ -293,7 +293,7 @@ public sealed class SemanticTreeTests
         // A node a style scales to 0: what is inside it has no size, at its origin, not a position divided by zero.
         var scale = new Signal<float>(0f);
         using var h = Harness.Open(() => Column(
-            Stack(Text("Inside").Clickable(() => { }).Role(SemanticRole.Button))
+            Stack(Text("Inside").Clickable(() => { }).Role(SemanticRole.Button)).Padding(10)
                 .AccessibleName("Outer").Role(SemanticRole.Group)
                 .Style(() => new Fuju.Styling.Style().Scale(scale.Value))).Padding(start: 20, top: 20), width: 200, height: 200);
 
@@ -306,7 +306,7 @@ public sealed class SemanticTreeTests
         Assert.AreEqual(0f, inside.Bounds.Width);
         Assert.AreEqual(0f, inside.Bounds.Height);
 
-        // Scaling in, it grows from its centre.
+        // Scaling in, it grows from its centre, with what is inside it at its place in it.
         scale.Value = 0.5f;
         Settle(h);
         AccessibleElement half = h.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Name == "Inside");

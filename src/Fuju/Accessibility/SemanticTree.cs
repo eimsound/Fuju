@@ -287,10 +287,12 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     internal void OnTransformPainted(Node node, Point translation, float scale)
     {
         bool identity = translation.X == 0 && translation.Y == 0 && scale == 1;
+        bool fromNothing = false;
         if (_transformed.TryGetValue(node, out var known))
         {
             if (known.X == translation.X && known.Y == translation.Y && known.Scale == scale)
                 return;
+            fromNothing = known.Scale == 0 && scale != 0;
             if (identity)
                 _transformed.Remove(node);
             else
@@ -303,7 +305,9 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             _transformed[node] = (translation.X, translation.Y, scale);
         }
 
-        if (node.SemanticRecord is { } record)
+        if (fromNothing && Element(node) is { } element)
+            MarkSubtree(element, SemanticDirt.Geometry); // Everything inside was placed at its origin (UpdateGeometry).
+        else if (node.SemanticRecord is { } record)
             Mark(record, SemanticDirt.Geometry);
         else
             Mark(Element(node), SemanticDirt.ChildGeometry);
@@ -955,7 +959,8 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
                 if (ps == 0)
                 {
                     // A parent painted at scale 0 has everything inside it at its origin with no size, whatever this
-                    // transform is: it is not found by dividing by zero.
+                    // transform is: it is not found by dividing by zero. Leaving scale 0 places the whole subtree
+                    // again (OnTransformPainted).
                     scale = 1;
                     x = y = 0;
                 }
