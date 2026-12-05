@@ -141,6 +141,25 @@ jobs:
         with:
           executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
 
+      # The same tests with culture data on, under a German locale, whose decimal separator is a comma: Fuju's own code
+      # formats, parses and compares without a culture (docs/guide/text.md, "Numbers, dates and currency"). The build
+      # only writes the executable's runtime configuration again; the test output stays English (DOTNET_CLI_UI_LANGUAGE).
+      - name: Build the core's tests with culture data
+        if: matrix.part == 'core tests' && matrix.arch == 'x64'
+        env:
+          IncludeSourceRevisionInInformationalVersion: false
+          EnableSourceLink: false
+        run: dotnet build tests/Fuju.Tests -p:InvariantGlobalization=false
+
+      - name: Test the core under a German locale
+        if: matrix.part == 'core tests' && matrix.arch == 'x64'
+        env:
+          LANG: de_DE.UTF-8
+          LC_ALL: de_DE.UTF-8
+        uses: ./.github/actions/core-tests
+        with:
+          executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
+
       - name: Test the platform
         if: matrix.part == 'platform tests'
         uses: ./.github/actions/run-tests

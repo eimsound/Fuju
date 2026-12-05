@@ -861,8 +861,8 @@ public sealed class Greetings : Component
 Applications are published with `InvariantGlobalization` set to `true` (the template and `Fuju.Sdk` set it), which
 leaves the culture data out: every culture is the invariant one. Formatting then ignores the user's settings:
 `ToString("C")` shows the generic currency sign (`¤12.50`), dates are written in English, and there is one way of
-sorting. Fuju itself does not depend on it: its own code formats, parses and compares without a culture, and its
-tests pass with culture data on under a German locale, whose decimal separator is a comma.
+sorting. Fuju itself does not depend on it: its own code formats, parses and compares without a culture, and CI runs
+the core's tests with culture data on under a German locale, whose decimal separator is a comma.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/Labels.cs#culture -->
 ```csharp

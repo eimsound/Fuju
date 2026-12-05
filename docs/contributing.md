@@ -121,9 +121,9 @@ xcodebuild -downloadComponent MetalToolchain
 
 ## Testing
 
-Tests are MSTest. Every test project except the generators' runs both under the JIT (`dotnet test`) and inside a
-Native AOT executable, which is the form that ships. A change is not tested until both pass on every system it
-touches.
+Tests are MSTest and run under the JIT (`dotnet test`). The core's tests (`tests/Fuju.Tests`) also run inside a
+Native AOT executable, the form that ships, and CI runs both forms on every system; the other test projects run
+under the JIT only. A change to the core is not tested until both forms pass.
 
 ### On macOS
 
@@ -299,7 +299,7 @@ that part.
 |---|---|
 | One target framework, `net11.0` | Set in `Directory.Build.props`. Nothing fails if a project sets another: reviewers check it |
 | No packages beyond those already referenced | Not checked: reviewers check it. The only package references are the compiler in the generators and their tests, and the test SDK in `global.json` |
-| No reflection; trim- and AOT-safe | `IsAotCompatible` (`Directory.Build.props`, every project that is not an `Exe`) turns on the trim and AOT analyzers, whose warnings are errors (`TreatWarningsAsErrors`). Native AOT publishes pass `--warnaserror` to ILC (`IlcTreatWarningsAsErrors` follows `TreatWarningsAsErrors`), so publishing the test executables checks the whole program. Reflection that raises no warning is not checked: reviewers check it |
+| No reflection; trim- and AOT-safe | `IsAotCompatible` (`Directory.Build.props`, every project, executables included, except the generators and their tests) turns on the trim and AOT analyzers, whose warnings are errors (`TreatWarningsAsErrors`). Native AOT publishes pass `--warnaserror` to ILC (`IlcTreatWarningsAsErrors` follows `TreatWarningsAsErrors`), so publishing the test executables checks the whole program. Reflection that raises no warning is not checked: reviewers check it |
 | Warnings are errors | `TreatWarningsAsErrors` in `Directory.Build.props` |
 | XML documentation on everything public | `GenerateDocumentationFile` in every library's project, with warnings as errors (CS1591). Generated Wayland protocol bindings are exempt |
 | File-scoped namespaces | `.editorconfig` (`csharp_style_namespace_declarations = file_scoped:warning`), shown only in the editor: the build does not enforce code style. Reviewers check it |
