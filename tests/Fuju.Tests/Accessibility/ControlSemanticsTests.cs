@@ -152,6 +152,38 @@ public sealed class ControlSemanticsTests
     }
 
     [TestMethod]
+    public void AFieldThatIsPartOfAControlIsNamedByTheControlWhenItHasNoNameOfItsOwn()
+    {
+        // A name or label given to a number box goes on the node the application got, a group around the field: the
+        // field, which takes the focus and the typing, is named by it too. A name of the field's own wins, and a field
+        // merely inside a named group is not named by it.
+        static Fluent.NumberBoxNode Counter()
+        {
+            Fluent.NumberBoxNode box = Fluent.FluentUI.NumberBox(() => 1, _ => { }).AccessibleName("Counter");
+            box.Field.AccessibleName("Count");
+            return box;
+        }
+
+        Node label = null!;
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            Fluent.FluentUI.NumberBox(() => 4, _ => { }).AccessibleName("Quantity").TestId("quantity"),
+            label = Text("Price"),
+            Fluent.FluentUI.NumberBox(() => 2, _ => { }).LabelledBy(label),
+            Counter(),
+            Column(TextField("x").TestId("inner")).AccessibleName("Settings")), new Size(400, 400));
+
+        string?[] names = [.. ui.Accessibility.DescendantsAndSelf().Where(e => e.Role == SemanticRole.SpinButton).Select(e => e.Name)];
+        CollectionAssert.AreEqual(new[] { "Quantity", "Price", "Count" }, names);
+        Assert.IsNull(ui.AccessibleElementOf(ui.FindByTestId("inner"))!.Name, "a field takes no name from a group it is in");
+        Assert.AreEqual("Quantity", ui.AccessibleElementOf(ui.FindByTestId("quantity"))!.Name, "the number box keeps its name");
+
+        // A name given later reaches the field too.
+        ui.FindByTestId("quantity").AccessibleName("Amount");
+        ui.RunUntilIdle();
+        Assert.AreEqual("Amount", ui.Accessibility.DescendantsAndSelf().First(e => e.Role == SemanticRole.SpinButton).Name);
+    }
+
+    [TestMethod]
     public void APagersPagesAreRadioButtonsCheckedForTheCurrentPage()
     {
         var page = new Signal<int>(2);

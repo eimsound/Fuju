@@ -107,7 +107,8 @@ public static class NumberBoxStyles
 /// <remarks>
 /// Accessibility: <see cref="Field"/> has role <see cref="SemanticRole.SpinButton"/> with the RangeValue pattern
 /// (<see cref="Value"/>, <see cref="Minimum"/>, <see cref="Maximum"/>, <see cref="SmallChange"/>,
-/// <see cref="LargeChange"/>; Increment, Decrement and SetValue actions) alongside its text-editing capabilities;
+/// <see cref="LargeChange"/>; Increment, Decrement and SetValue actions) alongside its text-editing capabilities, and
+/// without a name of its own it is named or labelled as the number box is (<c>.AccessibleName</c>, <c>.LabelledBy</c>);
 /// spin buttons are named from <see cref="ControlStrings.Increase"/> and <see cref="ControlStrings.Decrease"/>.
 /// </remarks>
 public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour

@@ -439,7 +439,9 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   `.LiveRegion`, `.Semantics(...)`, `.AccessibleAction`, in `Modifiers.Accessibility.cs`); the test id, exposed as the
   author identifier (UI Automation's AutomationId, macOS's accessibility identifier). Buttons, check boxes, links, tabs,
   menu items, headings, cells and tree items take the text inside them as their name, and that text is not exposed
-  separately (`SemanticTree.FoldsContent`).
+  separately (`SemanticTree.FoldsContent`). A text field whose behaviour is a control around it (a number box's) and
+  that has no name or label of its own is named or labelled as that control is
+  (`AFieldThatIsPartOfAControlIsNamedByTheControlWhenItHasNoNameOfItsOwn`).
 - **Several behaviours on one node.** A node has one control behaviour (`Interaction.Semantics`, which a later
   behaviour modifier replaces) and any number of popup contributions beside it, so a toggle button with a tooltip and
   a context menu is a toggle button that has a description while its tooltip shows and a "show context menu" action

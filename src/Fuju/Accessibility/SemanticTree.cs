@@ -675,6 +675,8 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             }
             if (node is Scroller)
                 Mark(record, SemanticDirt.ChildGeometry); // A scroll moved the children.
+            if (node is ISemanticBehaviour)
+                MarkChildren(record, SemanticDirt.Properties); // A field it is the behaviour of may be named as it is.
             if (node is not null)
             {
                 // The description of an element described by this one is sent resolved: send it again.
@@ -732,12 +734,27 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             properties.Actions |= SemanticActions.Focus;
 
         node.SemanticsDataOrNull?.Apply(builder);
+        if (properties.Name is null && properties.LabelledBy is null && interaction?.Semantics is Node owner && owner != node &&
+            owner.IsAncestorOrSelf(node) && owner.SemanticsDataOrNull is { } ownerData && IsTextField(properties.Role))
+        {
+            // A text field that is part of a control (a number box's, whose behaviour the control is) and has no name of
+            // its own is named as the control is: the field takes the focus and the typing, and the name or label the
+            // application gave went on the control's node.
+            if (ownerData.HasName)
+                properties.Name = ownerData.Name;
+            else
+                properties.LabelledBy = ownerData.LabelledBy;
+        }
+
         properties.AuthorId = node.TestIdentifier;
         if (node.ClipsContent)
             properties.Flags |= SemanticFlags.ClipsChildren;
         if (properties.Role == SemanticRole.None)
             properties.Role = properties.Name is not null ? SemanticRole.Group : SemanticRole.GenericContainer;
     }
+
+    private static bool IsTextField(SemanticRole role) => role is SemanticRole.TextInput or SemanticRole.MultilineTextInput or
+        SemanticRole.PasswordInput or SemanticRole.SearchInput or SemanticRole.EditableComboBox or SemanticRole.SpinButton or SemanticRole.NumberInput;
 
     private static bool HasRelations(SemanticProperties p) =>
         p.LabelledBy is not null || p.DescribedBy is not null || p.Controls is not null || p.Owns is not null || p.Details is not null ||
