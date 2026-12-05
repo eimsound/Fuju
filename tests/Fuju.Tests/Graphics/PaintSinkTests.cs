@@ -377,6 +377,37 @@ public sealed class PaintSinkTests
     }
 
     [TestMethod]
+    public void BitmapUpdateDrawsAFrameOnlyWhileTheSinkHoldsANodeThatDrawsIt()
+    {
+        using var bitmap = new Bitmap(1, 1, [255, 0, 0, 255]);
+        var dropped = new CustomBitmapNode(bitmap);
+        var retained = new CustomBitmapNode(null);
+        var switcher = new ContentSwitchContainer(dropped, Stack().Width(10).Height(10).Background(Red));
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => Column(switcher, retained));
+        RecordingPaintSink sink = ui.Window.RecordingSink!;
+        Assert.IsTrue(sink.Holds(dropped));
+
+        // Its parent paints without it: the node is still mounted, but the sink no longer holds it.
+        switcher.ShowSecond = true;
+        ui.Settle();
+        Assert.IsFalse(sink.Holds(dropped));
+        bitmap.Update([0, 255, 0, 255]);
+        Assert.IsFalse(ui.Window.Frame(), "a window whose sink holds nothing that draws the bitmap draws no frame");
+
+        // Another node draws it and is then retained: new pixels reach the sink through it.
+        retained.Bitmap = bitmap;
+        ui.Settle();
+        bitmap.Update([0, 0, 255, 255]);
+        Assert.IsTrue(ui.Window.Frame(), "a window whose sink holds a node that draws the bitmap draws a frame");
+        Assert.AreEqual(0, sink.PaintedNodeCount);
+        Assert.AreEqual(1, sink.RefreshedImageCount);
+        bitmap.Update([255, 255, 255, 255]);
+        Assert.IsTrue(ui.Window.Frame(), "and goes on doing so while the node is retained");
+        Assert.AreEqual(0, sink.PaintedNodeCount);
+        Assert.AreEqual(1, sink.RefreshedImageCount);
+    }
+
+    [TestMethod]
     public void AWindowPaintingIntoASinkDoesNotKeepTheBitmapsItDrew()
     {
         var node = new CustomBitmapNode(null);

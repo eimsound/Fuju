@@ -78,7 +78,8 @@ public interface IPaintSink
     /// <summary>Draws part of a bitmap scaled into a rectangle.</summary>
     /// <remarks>
     /// When only a bitmap's pixels change (<see cref="Bitmap.Update"/>), the nodes that drew it are not painted again:
-    /// each window that drew it draws a frame, in which they are retained. A sink that keeps a copy of the pixels
+    /// each window whose sink holds a node that drew it in its last painting draws a frame, in which they are retained.
+    /// A window whose sink no longer holds any such node (the node painted again without it, or is gone) draws none. A sink that keeps a copy of the pixels
     /// compares the <see cref="Bitmap.Version"/> of each bitmap it holds with the copy's, at <see cref="EndFrame"/>.
     /// </remarks>
     void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest);

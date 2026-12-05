@@ -46,6 +46,9 @@ internal sealed class NodeExtras
 
     /// <summary>What the node is to text selection (an area, an excluded subtree, a participant); see <see cref="SelectionMarker"/>.</summary>
     public SelectionMarker? Selection;
+
+    /// <summary>The bitmaps the node drew the last time it was painted into a sink; see <see cref="Graphics.SinkImages"/>.</summary>
+    public Graphics.SinkImages? SinkImages;
 }
 
 /// <summary>A node's input behaviour, state styles and current interaction state.</summary>

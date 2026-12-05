@@ -136,7 +136,7 @@ public sealed partial class PaintContext
     private bool _sinkFrameEnded;
     private float _nodeX;
     private float _nodeY;
-    private Point[] _nodeOrigins = []; // Where each node being painted into a sink starts; allocated for a sink.
+    private SinkEnclosing[] _nodeOrigins = []; // What encloses each node being painted into a sink; allocated for a sink.
     private int _nodeOriginDepth;
 
     internal PaintContext(GlyphAtlas atlas, ImageAtlas? images = null, IRenderer? renderer = null)
@@ -153,7 +153,8 @@ public sealed partial class PaintContext
         ArgumentNullException.ThrowIfNull(sink);
         _sink = sink;
         _sinkHost = sinkHost;
-        _nodeOrigins = new Point[16];
+        _nodeOrigins = new SinkEnclosing[16];
+        _versions = SinkVersions;
     }
 
     /// <summary>
@@ -270,6 +271,7 @@ public sealed partial class PaintContext
         bool effectiveReuse = reuse && _sinkFrameEnded && scale == _lastScale && reducesTransparency == _lastReducesTransparency;
         _sinkReuse = effectiveReuse;
         _sinkFrameEnded = false;
+        BeginSinkFrame(full: !effectiveReuse);
         sink.BeginFrame(new PaintFrame(size, scale, clear, !effectiveReuse));
         try
         {
@@ -278,10 +280,13 @@ public sealed partial class PaintContext
             _sinkHost?.OnAfterSinkPaint();
             sink.EndFrame();
             _sinkFrameEnded = true;
+            EndSinkFrame();
         }
         finally
         {
             _sinkReuse = false;
+            Array.Clear(_nodeOrigins, 0, _nodeOriginDepth);
+            _sinkNode = null;
             _nodeOriginDepth = 0;
             _clipDepth = 0;
             _layerDepth = 0;
@@ -623,6 +628,7 @@ public sealed partial class PaintContext
                 return;
             if (_sinkHost is { } host)
                 bitmap.DrawnInto(host);
+            NoteSinkImage(bitmap);
             sink.DrawImage(bitmap, clippedSource, bounds.Offset(_x - _nodeX, _y - _nodeY), cornerRadii, tint, nearest);
             return;
         }
@@ -1687,6 +1693,7 @@ public sealed partial class PaintContext
             var origin = new Point(_x - _nodeX, _y - _nodeY);
             if (!sink.RetainNode(node, origin))
                 return false;
+            record.ParentVersion = _sinkVersion; // Held by what encloses it now, with everything it held.
             ReplayedNodes++;
             return true;
         }
@@ -1789,9 +1796,10 @@ public sealed partial class PaintContext
             var origin = new Point(_x - _nodeX, _y - _nodeY);
             if (_nodeOriginDepth == _nodeOrigins.Length)
                 Array.Resize(ref _nodeOrigins, _nodeOrigins.Length * 2);
-            _nodeOrigins[_nodeOriginDepth++] = new Point(_nodeX, _nodeY);
+            _nodeOrigins[_nodeOriginDepth++] = new SinkEnclosing { Origin = new Point(_nodeX, _nodeY), Node = _sinkNode, Version = _sinkVersion };
             _nodeX = _x;
             _nodeY = _y;
+            BeginSinkNode(node, ref record);
             sink.BeginNode(node, origin, node.Size);
             PaintedNodes++;
             return;
@@ -1845,9 +1853,13 @@ public sealed partial class PaintContext
     {
         if (_sink is { } sink)
         {
-            Point outer = _nodeOrigins[--_nodeOriginDepth];
-            _nodeX = outer.X;
-            _nodeY = outer.Y;
+            EndSinkNode();
+            ref SinkEnclosing outer = ref _nodeOrigins[--_nodeOriginDepth];
+            _nodeX = outer.Origin.X;
+            _nodeY = outer.Origin.Y;
+            _sinkNode = outer.Node;
+            _sinkVersion = outer.Version;
+            outer = default;
             sink.EndNode();
             return;
         }
@@ -2109,9 +2121,11 @@ internal struct PaintRecord
     public int Count;
 
     /// <summary>The version of this recording; zero if the node was never painted.</summary>
+    /// <remarks>In a window that paints into a sink, the number of the node's last painting into it (see <c>PaintContext.SinkImages.cs</c>).</remarks>
     public ulong Version;
 
     /// <summary>The parent's version when this range was recorded or replayed into the parent's range.</summary>
+    /// <remarks>In a window that paints into a sink, the number of the painting that last painted or retained the node.</remarks>
     public ulong ParentVersion;
 
     /// <summary>The node's position in its parent then.</summary>

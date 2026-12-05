@@ -100,8 +100,9 @@ public sealed class Bitmap : IDisposable
     /// <summary>
     /// Replaces the pixels, keeping the size: every window that holds the bitmap writes them into the same texture or
     /// atlas slot, and a window whose last frame drew it renders again. A window that paints into an
-    /// <see cref="IPaintSink"/> and drew it draws a frame, in which its sink sees the new <see cref="Version"/>.
-    /// Nothing allocates.
+    /// <see cref="IPaintSink"/> draws a frame, in which its sink sees the new <see cref="Version"/>, when what its sink
+    /// holds draws the bitmap: a node painted or retained in its last frame, or one inside such a node, drew it the
+    /// last time it was painted. Nothing allocates.
     /// </summary>
     /// <param name="premultipliedRgba"><c>Width * Height * 4</c> bytes: rows top to bottom, red, green, blue, alpha, premultiplied.</param>
     /// <exception cref="ObjectDisposedException">The bitmap has been disposed.</exception>
@@ -157,12 +158,13 @@ public sealed class Bitmap : IDisposable
                 atlases[i].Update(this, render);
         }
 
-        // A window that paints into a sink draws a frame, in which its sink sees the new Version; nothing paints again.
+        // A window whose sink holds the bitmap drawn draws a frame, in which its sink sees the new Version; nothing paints
+        // again.
         if (render)
         {
             for (int i = 0; i < _sinkHostCount; i++)
             {
-                if (_sinkHosts![i].TryGetTarget(out WindowHost? host) && !host.IsClosed)
+                if (_sinkHosts![i].TryGetTarget(out WindowHost? host) && !host.IsClosed && host.ShowsInSink(this))
                     host.RequestPaint();
             }
         }
@@ -193,8 +195,9 @@ public sealed class Bitmap : IDisposable
     }
 
     /// <summary>
-    /// A window that paints into a sink drew the bitmap: <see cref="Update"/> asks it for a frame. Windows are held weakly,
-    /// and the entry of one that closed or was collected is reused, so nothing allocates once a window is known.
+    /// A window that paints into a sink drew the bitmap: <see cref="Update"/> asks it for a frame while its sink holds the
+    /// bitmap drawn (<see cref="WindowHost.ShowsInSink"/>). Windows are held weakly, and the entry of one that closed or
+    /// was collected is reused, so nothing allocates once a window is known.
     /// </summary>
     internal void DrawnInto(WindowHost host)
     {

@@ -334,6 +334,12 @@ public sealed partial class WindowHost : IWindowEvents
 
     internal void OnAfterSinkPaint() => _extensions?.OnAfterPaint();
 
+    /// <summary>Whether what the window's sink holds now draws <paramref name="bitmap"/>, so that new pixels of it need a frame.</summary>
+    internal bool ShowsInSink(Bitmap bitmap) => _paint is not { } paint || paint.SinkShows(bitmap);
+
+    /// <summary>A node unmounted from the window dropped the bitmaps it drew into the window's sink.</summary>
+    internal void OnSinkImagesReleased() => _paint?.OnSinkImagesReleased();
+
     /// <summary>The number of frames that painted and rendered.</summary>
     internal int RenderedFrames { get; private set; }
 
@@ -1106,6 +1112,7 @@ public sealed partial class WindowHost : IWindowEvents
             sceneState.VideoTextures = null;
         }
 
+        _paint?.ForgetSinkImages();
         IPlatformWindow? window = _window;
         _window = null;
         window?.Dispose();

@@ -418,6 +418,12 @@ public abstract partial class Node : Observable
 
     private NodeExtras Extras => _extras ??= new NodeExtras();
 
+    /// <summary>The bitmaps the node drew the last time it was painted into a sink, if it ever drew one there.</summary>
+    internal Graphics.SinkImages? SinkImages => _extras?.SinkImages;
+
+    /// <summary>The bitmaps the node drew the last time it was painted into a sink, created when it first draws one there.</summary>
+    internal Graphics.SinkImages SinkImagesData => Extras.SinkImages ??= new Graphics.SinkImages();
+
 
     /// <summary>
     /// Gives the node focus, if it can take it: it must be mounted, focusable (see
@@ -584,6 +590,12 @@ public abstract partial class Node : Observable
         if (_extras?.Interaction is { } interaction)
             interaction.IsHovered = interaction.IsPressed = interaction.IsKeyPressed = interaction.IsFocused = interaction.IsFocusVisible = false; // IsDragOver: the drag-and-drop behaviour clears it (DragDropBehavior.Unmounted).
         _flags &= ~(NodeFlags.Mounted | NodeFlags.LayoutBoundary | NodeFlags.FirstLineRead);
+        if (_extras?.SinkImages is { Count: > 0 } images)
+        {
+            images.Clear(); // The window shows nothing of the node any longer.
+            _host?.OnSinkImagesReleased();
+        }
+
         _host = null;
     }
 
