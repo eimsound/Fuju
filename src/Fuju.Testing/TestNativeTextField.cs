@@ -21,8 +21,11 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
     /// <summary>The field's current text.</summary>
     public string Text { get; private set; } = string.Empty;
 
-    /// <summary>The current selection as <c>(Anchor, Caret)</c> in UTF-16 code units.</summary>
-    public (int Anchor, int Caret) Selection { get; private set; }
+    /// <summary>The selection's fixed end, in UTF-16 code units.</summary>
+    public int Anchor { get; private set; }
+
+    /// <summary>The selection's moving end, where the caret is, in UTF-16 code units; equal to <see cref="Anchor"/> for a caret.</summary>
+    public int Caret { get; private set; }
 
     /// <summary>Whether the native field currently holds focus.</summary>
     public bool IsFocused { get; private set; }
@@ -59,7 +62,8 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
     /// <inheritdoc/>
     public void SetSelection(int anchor, int caret)
     {
-        Selection = (anchor, caret);
+        Anchor = anchor;
+        Caret = caret;
         SetSelectionCount++;
     }
 
@@ -77,8 +81,8 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
     public void Type(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        int start = Math.Min(Selection.Anchor, Selection.Caret);
-        int end = Math.Max(Selection.Anchor, Selection.Caret);
+        int start = Math.Min(Anchor, Caret);
+        int end = Math.Max(Anchor, Caret);
         ReplaceText(start, end - start, text);
     }
 
@@ -90,7 +94,8 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
         int len = Math.Clamp(length, 0, Text.Length - s);
         Text = string.Concat(Text.AsSpan(0, s), text.AsSpan(), Text.AsSpan(s + len));
         int caret = s + text.Length;
-        Selection = (caret, caret);
+        Anchor = caret;
+        Caret = caret;
         _client.OnTextReplaced(s, len, text.AsSpan());
     }
 
@@ -99,7 +104,8 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
     {
         int a = Math.Clamp(anchor, 0, Text.Length);
         int c = Math.Clamp(caret, 0, Text.Length);
-        Selection = (a, c);
+        Anchor = a;
+        Caret = c;
         _client.OnSelectionChanged(a, c);
     }
 
@@ -112,8 +118,8 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
     {
         if (IsComposing)
             throw new InvalidOperationException("The input method is already composing.");
-        _compositionStart = Math.Min(Selection.Anchor, Selection.Caret);
-        _compositionLength = Math.Abs(Selection.Caret - Selection.Anchor);
+        _compositionStart = Math.Min(Anchor, Caret);
+        _compositionLength = Math.Abs(Caret - Anchor);
         _client.OnCompositionChanged(true);
     }
 
