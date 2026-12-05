@@ -279,13 +279,14 @@ namespace Probe;
 public sealed partial class Counter : Component
 {
     private static readonly string[] s_fruits = ["Apple", "Banana", "Cherry"];
+    private static readonly string[] s_baskets = ["Small", "Large"];
 
     [State] public partial string? Name { get; set; }
     [State] public partial bool Bold { get; set; }
     [State] public partial bool Agree { get; set; }
 
     protected override Node Build() =>
-        Column(
+        Row(Column(
             Text("Probe").Heading(1),
             TextField(() => Name ?? "", v => Name = v).AccessibleName("Name").TestId("field"),
             Text(() => "Echo " + Name).TestId("echo"),
@@ -294,7 +295,12 @@ public sealed partial class Counter : Component
             ListView(() => s_fruits, f => f, f => Text(f)).Selects(SelectionMode.Single).AccessibleName("Fruits")
                 .TestId("fruits").Height(130),
             Button("Save", () => AppWindow.Current.Announce("Saved")).TestId("save")
-        ).Padding(16).Gap(8);
+        ).Gap(8).Width(300), Column(
+            ListView(() => s_baskets, b => b, b => Text(b)).Selects(SelectionMode.Multiple).AccessibleName("Baskets")
+                .TestId("baskets").Height(110),
+            CalendarView(new DateOnly(2025, 3, 15)).TestId("calendar"),
+            CalendarDatePicker(new DateOnly(2025, 3, 15)).AccessibleName("Date").TestId("date")
+        ).Gap(8).Width(300)).Padding(16).Gap(16);
 }
 CS
     cd "$work/Probe"
@@ -437,7 +443,7 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             fruits = tab_to("fruits")
             assert text(fruits, "role") == "listbox", f"list: {fruits}"
             page.keyboard.press("ArrowDown")
-            options = lambda: [n for n in ax_nodes() if text(n, "role") == "option"]
+            options = lambda: [n for n in ax_nodes() if text(n, "role") == "option" and text(n, "name") in ("Apple", "Banana", "Cherry")]
             wait(lambda: any(prop(n, "selected") in ("true", True) for n in options()), "an option to be selected")
             assert len(options()) == 3, f"options: {options()}"
 
@@ -447,10 +453,34 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             page.keyboard.press("Enter")
             wait(lambda: "Saved" in page.evaluate(regions), "the announcement")
 
+            # A list box that takes several options says so.
+            baskets = [n for n in ax_nodes() if text(n, "role") == "listbox" and text(n, "name") == "Baskets"]
+            assert len(baskets) == 1 and prop(baskets[0], "multiselectable") in ("true", True), f"baskets: {baskets}"
+
+            # A calendar is a grid of rows, a header row of column headers named by the days first, each row and cell at
+            # its place as ARIA counts (from 1).
+            calendar = "document.querySelector('.fuju-a11y [data-testid=calendar]')"
+            grid = page.evaluate("() => { const g = " + calendar + ".querySelector('[role=grid]'); return [g.getAttribute('aria-rowcount'), g.getAttribute('aria-colcount')]; }")
+            assert grid == ["7", "7"], f"grid: {grid}"
+            rows = page.evaluate("() => Array.from(" + calendar + ".querySelectorAll('[role=row]')).map(r => r.getAttribute('aria-rowindex'))")
+            assert rows == [str(i) for i in range(1, 8)], f"rows: {rows}"
+            headers = [text(n, "name") for n in ax_nodes() if text(n, "role") == "columnheader"]
+            assert headers == ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], f"column headers: {headers}"
+            fifteenth = page.evaluate("() => { const c = Array.from(" + calendar + ".querySelectorAll('[role=gridcell]')).find(e => (e.getAttribute('aria-label') || e.textContent) === 'March 15, 2025'); return c ? [c.getAttribute('aria-rowindex'), c.getAttribute('aria-colindex'), c.parentElement.getAttribute('role')] : null; }")
+            assert fifteenth == ["4", "7", "row"], f"15 March: {fifteenth}"
+
+            # A combo box whose popup is open names the popup's element, which is in the page.
+            tab_to("date")
+            page.keyboard.press("Enter")
+            controls = "() => { const d = document.querySelector('.fuju-a11y [data-testid=date]'); const id = d.getAttribute('aria-controls'); return d.getAttribute('aria-expanded') === 'true' && id && document.getElementById(id) && document.getElementById(id).closest('.fuju-a11y') ? id : null; }"
+            wait(lambda: page.evaluate(controls), "the open date picker to name its popup with aria-controls")
+            page.keyboard.press("Escape")
+            wait(lambda: page.evaluate("() => !document.querySelector('.fuju-a11y [data-testid=date]').hasAttribute('aria-controls')"), "aria-controls to go with the popup")
+
             unlabelled = [n for n in ax_nodes() if text(n, "role") in ("textbox", "searchbox", "combobox", "spinbutton") and not text(n, "name")]
             assert not unlabelled, f"unlabelled text fields: {unlabelled}"
             assert not errors, f"page errors: {errors}"
-            print("focus, typing, composition, toggle, check box, list box and announcement checked")
+            print("focus, typing, composition, toggle, check box, list boxes, calendar grid, aria-controls and announcement checked")
             browser.close()
     finally:
         httpd.shutdown()

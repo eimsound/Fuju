@@ -593,10 +593,14 @@ mobile cannot meet:
     items that expand a `tree` of `treeitem`s, selected rows a table a `grid`; a check box, radio button, slider and text
     field are native `<input>`s carrying their state in `checked`, `indeterminate`, `value`, `min`/`max` and `readonly`
     (a slider's text in `aria-valuetext`); a password field is `<input type=password>`. Controls inside an element that
-    cannot hold them (a field, a button, a role whose content is presentational) follow it instead. An element named by
-    its content carries its name as text, others as `aria-label`; a description equal to the name is left out, and a
-    state description is a range's `aria-valuetext`, is left out where the role states it (a switch's checked state), and
-    is otherwise part of the description. An announcement goes into a live
+    cannot hold them (a field, a button, a role whose content is presentational) follow it instead. A list box, grid or
+    tree that takes several items is `aria-multiselectable`; a table's or grid's rows and cells carry `aria-rowindex`
+    and `aria-colindex` (from 1, among all the source's rows, which `aria-rowcount` counts, the header row's
+    `columnheader`s included), and an element that names the element it controls (an open picker's popup) carries
+    `aria-controls` with that element's mirror's `id`. An element named by its content carries its name as text, others
+    as `aria-label`; the tree has already dropped a description equal to the name (as for every system), and a state
+    description is a range's `aria-valuetext`, is left out where the role states it (a switch's checked state), and is
+    otherwise part of the description. Bounds that are not finite are written as 0. An announcement goes into a live
     region the mirror keeps.
   - *Updates* keep one DOM element per element identifier and change only what differs, so the focused element, a
     screen reader's place and live regions survive; the element that holds the focus is never moved.

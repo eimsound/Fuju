@@ -38,6 +38,11 @@ public sealed class AccessibleElement
         Level = p.Level;
         PositionInSet = p.PositionInSet;
         SizeOfSet = p.SizeOfSet;
+        IsMultiselectable = (p.Flags & SemanticFlags.Multiselectable) != 0;
+        RowIndex = p.RowIndex;
+        ColumnIndex = p.ColumnIndex;
+        RowCount = p.RowCount;
+        ColumnCount = p.ColumnCount;
         Live = p.Live;
         Actions = p.Actions;
         Bounds = bounds;
@@ -45,10 +50,12 @@ public sealed class AccessibleElement
         Children = s_none;
         _labelledBy = p.LabelledBy;
         _describedBy = p.DescribedBy;
+        _controls = p.Controls;
     }
 
     private readonly Node? _labelledBy;
     private readonly Node? _describedBy;
+    private readonly Node? _controls;
 
     /// <summary>The element's identifier, as assistive technologies know it (AccessKit's node identifier).</summary>
     public ulong Id { get; }
@@ -81,6 +88,12 @@ public sealed class AccessibleElement
 
     /// <summary>The element that describes this one (<c>.DescribedBy</c>), or <see langword="null"/>.</summary>
     public AccessibleElement? DescribedBy { get; private set; }
+
+    /// <summary>
+    /// The element whose content or presence this one controls (<c>.Controls</c>): the open popup of a control that
+    /// opens one, or <see langword="null"/>.
+    /// </summary>
+    public AccessibleElement? Controls { get; private set; }
 
     /// <summary>The value as text (a label's text, a field's text).</summary>
     public string? Value { get; }
@@ -139,6 +152,24 @@ public sealed class AccessibleElement
     /// <summary>The size of its set, or 0.</summary>
     public int SizeOfSet { get; }
 
+    /// <summary>Whether a list box, grid or tree takes several selected items at once.</summary>
+    public bool IsMultiselectable { get; }
+
+    /// <summary>
+    /// A row's or cell's row among all the rows of its table, grid or calendar (from 0, the header row's being 0 where
+    /// there is one, whether or not the other rows are elements), or -1.
+    /// </summary>
+    public int RowIndex { get; }
+
+    /// <summary>A cell's column (from 0), or -1.</summary>
+    public int ColumnIndex { get; }
+
+    /// <summary>A table's or grid's number of rows, the header row and the rows that are not elements included, or -1.</summary>
+    public int RowCount { get; }
+
+    /// <summary>A table's or grid's number of columns, or -1.</summary>
+    public int ColumnCount { get; }
+
     /// <summary>Whether its changes are announced.</summary>
     public LiveRegion Live { get; }
 
@@ -174,7 +205,7 @@ public sealed class AccessibleElement
         Dictionary<Node, AccessibleElement>? byNode = null;
         foreach (AccessibleElement element in tree.DescendantsAndSelf())
         {
-            if (element._labelledBy is null && element._describedBy is null)
+            if (element._labelledBy is null && element._describedBy is null && element._controls is null)
                 continue;
             byNode ??= IndexByNode(tree);
             if (element._labelledBy is { } label && Resolve(byNode, label) is { } labelElement)
@@ -183,6 +214,9 @@ public sealed class AccessibleElement
                 if (TextOf(labelElement) is { Length: > 0 } text)
                     element.Name = text;
             }
+
+            if (element._controls is { } controlled)
+                element.Controls = Resolve(byNode, controlled);
 
             if (element._describedBy is { } description && Resolve(byNode, description) is { } descriptionElement)
             {

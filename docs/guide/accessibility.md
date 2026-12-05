@@ -52,7 +52,8 @@ button "Save"; pressing the button through the screen reader runs the same click
   A grid view's tiles, a navigation view's items (and its footer's), a pager's pages and a calendar's cells are each
   one `Tab` stop, with the arrow keys moving between them, as their roles promise.
 
-Fuju reaches the systems through AccessKit, whose adapters leave some of this out, so a screen reader does not get it:
+Fuju reaches macOS, Windows and Linux through AccessKit, whose adapters leave some of this out, so a screen reader
+there does not get it:
 
 - On macOS a scroll view has no role VoiceOver names, and a table's or calendar's rows and cells carry no selected
   state (VoiceOver finds the selection in a list box, not in a grid).

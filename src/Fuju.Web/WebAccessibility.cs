@@ -42,7 +42,7 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         if (root is null)
             return;
 
-        string json = SerializeTree(root, _tree.FocusedElementId);
+        string json = SerializeTree(root, _tree.FocusedElementId, _window.Id);
         if (string.Equals(json, _lastJson, StringComparison.Ordinal))
             return;
         _lastJson = json;
@@ -229,18 +229,25 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         public string? InputType;
         public readonly List<Mirror> Children = [];
 
+        /// <summary>The element written for the one <see cref="AccessibleElement.Controls"/> names, or null.</summary>
+        public Mirror? Controls;
+
+        /// <summary>Whether another element names this one (aria-controls), so that it is written with an id.</summary>
+        public bool Referenced;
+
         public bool IsTextField => Tag == "textarea" || (Tag == "input" && InputType is "text" or "search" or "password");
     }
 
     /// <summary>Serializes a semantic tree snapshot into compact JSON for DOM mirror reconciliation.</summary>
-    internal static string SerializeTree(AccessibleElement root, ulong focusedElementId)
+    internal static string SerializeTree(AccessibleElement root, ulong focusedElementId, int windowId = 0)
     {
         AccessibleElement? announcement = null;
         Mirror mirror = Collect(root, focusedElementId, ref announcement);
         Place(mirror);
+        Relate(mirror);
         var buffer = new ArrayBufferWriter<byte>(1024);
         using var writer = new Utf8JsonWriter(buffer);
-        Write(writer, mirror, null, focusedElementId, announcement);
+        Write(writer, mirror, null, focusedElementId, announcement, windowId);
         writer.Flush();
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
@@ -404,9 +411,63 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         }
     }
 
+    // A relation names the element written for the one it names, or, where that one is not written (a container without
+    // a meaning of its own, its children taking its place), the first element inside it that is.
+    private static void Relate(Mirror root)
+    {
+        Dictionary<ulong, Mirror>? written = null;
+        Relate(root, root, ref written);
+    }
+
+    private static void Relate(Mirror root, Mirror mirror, ref Dictionary<ulong, Mirror>? written)
+    {
+        if (mirror.Element.Controls is { } controlled)
+        {
+            written ??= Index(root, new Dictionary<ulong, Mirror>());
+            if (FirstWritten(controlled, written) is { } target && target != mirror)
+            {
+                mirror.Controls = target;
+                target.Referenced = true;
+            }
+        }
+
+        foreach (Mirror child in mirror.Children)
+            Relate(root, child, ref written);
+    }
+
+    private static Dictionary<ulong, Mirror> Index(Mirror mirror, Dictionary<ulong, Mirror> written)
+    {
+        written[mirror.Element.Id] = mirror;
+        foreach (Mirror child in mirror.Children)
+            Index(child, written);
+        return written;
+    }
+
+    private static Mirror? FirstWritten(AccessibleElement element, Dictionary<ulong, Mirror> written)
+    {
+        if (written.TryGetValue(element.Id, out Mirror? mirror))
+            return mirror;
+        foreach (AccessibleElement child in element.Children)
+        {
+            if (FirstWritten(child, written) is { } inner)
+                return inner;
+        }
+
+        return null;
+    }
+
+    // The id of an element another names: unique in the page, which may hold several windows' mirrors.
+    private static string IdOf(Mirror mirror, int windowId) =>
+        "fuju-a11y-" + windowId.ToString(CultureInfo.InvariantCulture) + "-" + mirror.Element.Id.ToString(CultureInfo.InvariantCulture);
+
+    // ARIA counts rows and columns from 1.
+    private static bool IsTableContainer(string? role) => role is "table" or "grid" or "treegrid";
+
+    private static bool IsCell(string? role) => role is "cell" or "gridcell" or "columnheader" or "rowheader";
+
     // Bounds are relative to the parent's (the nearest element written), since the mirror nests each element inside its
     // parent's, positioned absolutely; the window's are relative to the content.
-    private static void Write(Utf8JsonWriter writer, Mirror mirror, Mirror? parent, ulong focusedElementId, AccessibleElement? announcement)
+    private static void Write(Utf8JsonWriter writer, Mirror mirror, Mirror? parent, ulong focusedElementId, AccessibleElement? announcement, int windowId)
     {
         AccessibleElement element = mirror.Element;
         string? role = mirror.Role;
@@ -424,6 +485,10 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
             writer.WriteString("role", role);
         if (!string.IsNullOrEmpty(element.TestId))
             writer.WriteString("data-testid", element.TestId);
+        if (mirror.Referenced)
+            writer.WriteString("id", IdOf(mirror, windowId));
+        if (mirror.Controls is { } controls)
+            writer.WriteString("aria-controls", IdOf(controls, windowId));
 
         // The name: the element's text where its role takes the name from its content (and nothing else is inside it)
         // or cannot be named (generic text, a paragraph), and a live region's (whose changes are announced from its
@@ -527,6 +592,21 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
                 writer.WriteString("aria-current", "true"); // the chosen one of a set, where the role has no selection
         }
 
+        if (element.IsMultiselectable && role is "listbox" or "grid" or "tree" or "treegrid" or "tablist")
+            writer.WriteString("aria-multiselectable", "true");
+        if (IsTableContainer(role))
+        {
+            if (element.RowCount >= 0)
+                writer.WriteString("aria-rowcount", element.RowCount.ToString(CultureInfo.InvariantCulture));
+            if (element.ColumnCount >= 0)
+                writer.WriteString("aria-colcount", element.ColumnCount.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (element.RowIndex >= 0 && (role == "row" || IsCell(role)))
+            writer.WriteString("aria-rowindex", (element.RowIndex + 1).ToString(CultureInfo.InvariantCulture));
+        if (element.ColumnIndex >= 0 && IsCell(role))
+            writer.WriteString("aria-colindex", (element.ColumnIndex + 1).ToString(CultureInfo.InvariantCulture));
+
         if (element.Live != LiveRegion.Off)
             writer.WriteString("aria-live", element.Live == LiveRegion.Assertive ? "assertive" : "polite");
         if (element.Level > 0 && SupportsLevel(role) && !(tag.Length == 2 && tag[0] == 'h'))
@@ -617,7 +697,7 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         {
             writer.WriteStartArray("children");
             foreach (Mirror child in mirror.Children)
-                Write(writer, child, mirror, focusedElementId, null);
+                Write(writer, child, mirror, focusedElementId, null, windowId);
             writer.WriteEndArray();
         }
 
