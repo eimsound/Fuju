@@ -34,8 +34,7 @@ What every package has in common is in `src/Fuju.Pack.targets`, which the root `
 every packable project:
 
 - **Metadata.** Authors, project and repository URLs (`github.com/eimsound/Fuju`), the copyright, the licence
-  expression (Fuju's `Apache-2.0` AND the licence of every third-party component the package contains, read from the
-  "Package licence of" lines of `THIRD-PARTY-NOTICES`; `Apache-2.0` alone for a package with none), the commit the package was built from (`RepositoryCommit`), and release notes that link
+  expression `Apache-2.0`, the commit the package was built from (`RepositoryCommit`), and release notes that link
   to the commits up to it. Each project gives its description, whose first sentence says what the package is for
   and whether an application references it itself, and its tags.
 - **Root files.** `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES` and a `README.md` written while packing from
@@ -423,10 +422,6 @@ The framework's own core tests use the same types: `tests/Fuju.Tests` drives `Te
     expression, readme, copyright and root files.
   - `e2e-macos.sh` runs `--check` and unzips every package to check its licence files and nuspec. `e2e-windows.ps1`
     does the same on Windows.
-- **Package licences.** The generator writes each package's licence expression into the file ("Package licence of
-  <project>: Apache-2.0 AND …"): Fuju's licence and every licence its components (and, for `Fuju.Native`, the crates)
-  are used under. `src/Fuju.Pack.targets` reads it, the release workflow and the end-to-end scripts check the packed
-  nuspecs against it, and `LicenceTests` pins it.
 - **When to regenerate:** after changing `native/Cargo.lock`, the Rust toolchain (`native/rust-toolchain.toml`: the
   standard library's crates and their versions) or adding third-party material (a component file).
 

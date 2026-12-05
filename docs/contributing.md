@@ -263,7 +263,6 @@ in `native/` first; `build.sh` does it.
 - After changing the Rust release (`native/rust-toolchain.toml`), bring `tools/licenses/components/rust-std-*.txt`
   (the crates of the standard library linked into the native library) and their licence files in
   `tools/licenses/texts/` to that release's `library/Cargo.lock`.
-- The file also states each package's licence expression, which packing reads (`src/Fuju.Pack.targets`).
 - `Fuju.Packaging.Tests` fails while `THIRD-PARTY-NOTICES` is stale.
 - The generator fails on a licence outside its allow-list. Widen the list only with the maintainers' agreement.
 - `-- --check` compares without writing.

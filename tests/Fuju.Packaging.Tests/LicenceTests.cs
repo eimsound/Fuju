@@ -5,8 +5,7 @@ using System.Xml.Linq;
 namespace Fuju.Packaging.Tests;
 
 /// <summary>
-/// The licence (Apache-2.0), NOTICE and THIRD-PARTY-NOTICES at the repository root, their place in every package, and
-/// each package's licence expression.
+/// The licence (Apache-2.0), NOTICE and THIRD-PARTY-NOTICES at the repository root, and their place in every package.
 /// The packed packages themselves are checked by tools/delivery/e2e-macos.sh and e2e-windows.ps1.
 /// </summary>
 [TestClass]
@@ -17,17 +16,6 @@ public sealed class LicenceTests
         "Fuju", "Fuju.Fluent", "Fuju.Apple", "Fuju.Windows", "Fuju.Linux", "Fuju.Android", "Fuju.iOS",
         "Fuju.Web", "Fuju.Testing", "Fuju.Icons.Fluent", "Fuju.Sdk", "Fuju.Templates", "Fuju.Native",
     ];
-
-    // Fuju's licence AND those of the third-party components each package contains (THIRD-PARTY-NOTICES); the
-    // packages not named here contain none.
-    private static readonly Dictionary<string, string> Licences = new(StringComparer.Ordinal)
-    {
-        ["Fuju"] = "Apache-2.0 AND MIT AND Unicode-3.0",
-        ["Fuju.Fluent"] = "Apache-2.0 AND MIT",
-        ["Fuju.Icons.Fluent"] = "Apache-2.0 AND MIT",
-        ["Fuju.Linux"] = "Apache-2.0 AND MIT",
-        ["Fuju.Native"] = "Apache-2.0 AND MIT AND ISC AND BSD-2-Clause AND BSD-3-Clause AND Zlib AND CC0-1.0 AND Apache-2.0 WITH LLVM-exception AND Unicode-3.0",
-    };
 
     private static string Root(string path) => Path.Combine(MSBuild.Root, path);
 
@@ -81,7 +69,7 @@ public sealed class LicenceTests
                 ["IsPackable", "PackageLicenseExpression", "PackageLicenseFile", "PackageReadmeFile", "Copyright"], ["None"]);
             if (package == "Fuju.Native" && evaluation.Property("IsPackable") != "true")
                 return; // native/out has no library for osx-arm64 here; the e2e checks the packed native packages.
-            Assert.AreEqual(Licences.GetValueOrDefault(package, "Apache-2.0"), evaluation.Property("PackageLicenseExpression"), package);
+            Assert.AreEqual("Apache-2.0", evaluation.Property("PackageLicenseExpression"), package);
             Assert.AreEqual("", evaluation.Property("PackageLicenseFile"), package);
             Assert.AreEqual("README.md", evaluation.Property("PackageReadmeFile"), package);
             Assert.AreEqual("Copyright 2026 Tryanks", evaluation.Property("Copyright"), package);

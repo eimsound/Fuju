@@ -206,7 +206,7 @@ jobs:
           merge-multiple: true
 
       # The packages Fuju publishes, each once, at the version worked out above, packed from this commit, each with
-      # its licence expression, the licence and notices of this commit, and their symbols with source link to it and no build machine's paths.
+      # the licence and notices of this commit, and their symbols with source link to it and no build machine's paths.
       - name: Check the set, the version, the commit, the licence and the symbols
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -224,12 +224,7 @@ jobs:
             nuspec=$(unzip -p "$package" '*.nuspec')
             grep -q "<version>$VERSION</version>" <<< "$nuspec" || { echo "::error::$package: not version $VERSION"; exit 1; }
             grep -q "commit=\"$GITHUB_SHA\"" <<< "$nuspec" || { echo "::error::$package: not from commit $GITHUB_SHA"; exit 1; }
-            # The licence expression THIRD-PARTY-NOTICES states for the package's project (Fuju.Native for
-            # Fuju.Native.<rid>), Apache-2.0 where it states none.
-            id=${package%."$VERSION".nupkg}
-            case "$id" in Fuju.Native.*) project=Fuju.Native ;; *) project=$id ;; esac
-            expression=$(awk -v p="Package licence of $project: " 'index($0, p) == 1 { print substr($0, length(p) + 1) }' ../source/THIRD-PARTY-NOTICES)
-            grep -qF "<license type=\"expression\">${expression:-Apache-2.0}</license>" <<< "$nuspec" || { echo "::error::$package: not ${expression:-Apache-2.0}"; exit 1; }
+            grep -q '<license type="expression">Apache-2.0</license>' <<< "$nuspec" || { echo "::error::$package: not Apache-2.0"; exit 1; }
             for file in LICENSE NOTICE THIRD-PARTY-NOTICES; do
               unzip -p "$package" "$file" | cmp -s - "../source/$file" || { echo "::error::$package: $file differs from the commit's"; exit 1; }
             done
