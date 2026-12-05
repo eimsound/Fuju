@@ -384,11 +384,13 @@ public sealed class NativeTextFieldTests
         native.CompositionUpdate("k");
         field.IsReadOnly = true;
         ui.Settle();
+        int setTexts = native.SetTextCount;
         native.CompositionUpdate("kk");
         ui.Settle();
         Assert.IsFalse(field.Editor.IsComposing);
         Assert.AreEqual("ab", field.Text);
         Assert.AreEqual("ab", native.Text);
+        Assert.AreEqual(setTexts + 1, native.SetTextCount, "the field is given the reverted text once");
 
         field.IsReadOnly = false;
         ui.Settle();

@@ -160,8 +160,17 @@ public sealed partial class TextEditorNode
         if (!IsEffectivelyEnabled || _editor.IsReadOnly)
         {
             // Reverted, which ends the field's composition: what the editor composed before it turned read-only or
-            // disabled is given up with it.
-            _editor.EndComposition();
+            // disabled is given up with it. Giving it up changes the text without pushing it, so the field is set once.
+            _fromNativeEdit = true;
+            try
+            {
+                _editor.EndComposition();
+            }
+            finally
+            {
+                _fromNativeEdit = false;
+            }
+
             PushNativeTextAndSelection();
             return;
         }
