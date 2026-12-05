@@ -135,7 +135,8 @@ step "headless Chromium boot and first-frame check"
 chrome_bin="${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}"
 if [ -z "$chrome_bin" ]; then
     for candidate in chromium chromium-browser google-chrome \
-        "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome; do
+        "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome \
+        "$HOME"/Library/Caches/ms-playwright/chromium-*/chrome-mac*/"Google Chrome for Testing.app"/Contents/MacOS/"Google Chrome for Testing"; do
         if [ -x "$candidate" ]; then
             chrome_bin=$candidate
             break

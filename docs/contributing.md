@@ -208,8 +208,8 @@ sh tools/delivery/e2e-web.sh [--keep]          # the wasm-tools workload; needs 
 
 `e2e-web.sh` runs its browser steps (the first frame, and the accessibility tree read back from Chromium) with uv and
 Playwright's Chromium (`uv run --no-project --with playwright==1.65.3 playwright install chromium`), found in
-Playwright's Linux cache or named by `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Without them it skips those steps, unless
-`FUJU_E2E_REQUIRE_BROWSER=1`, which CI sets, makes it fail.
+Playwright's cache on Linux or macOS or named by `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Without them it skips those
+steps, unless `FUJU_E2E_REQUIRE_BROWSER=1`, which CI sets, makes it fail.
 
 [delivery.md](architecture/delivery.md#the-end-to-end-scripts) says what each one checks.
 
