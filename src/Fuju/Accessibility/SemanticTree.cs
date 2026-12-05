@@ -951,9 +951,19 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             if (record.Parent?.Node is { } parentNode)
             {
                 ToWindow(parentNode, out float ps, out float ptx, out float pty);
-                scale /= ps;
-                x = (x - ptx) / ps;
-                y = (y - pty) / ps;
+                if (ps == 0)
+                {
+                    // A parent painted at scale 0 has everything inside it at its origin with no size, whatever this
+                    // transform is: it is not found by dividing by zero.
+                    scale = 1;
+                    x = y = 0;
+                }
+                else
+                {
+                    scale /= ps;
+                    x = (x - ptx) / ps;
+                    y = (y - pty) / ps;
+                }
             }
 
             size = node.Size;

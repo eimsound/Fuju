@@ -288,6 +288,33 @@ public sealed class SemanticTreeTests
     private static int AccessKitUpdate(SemanticTree tree) => tree.TakeUpdate(false, []).Length;
 
     [TestMethod]
+    public void AnElementInsideOneScaledToNothingIsAtItsPlaceWithNoSize()
+    {
+        // A node a style scales to 0: what is inside it has no size, at its origin, not a position divided by zero.
+        var scale = new Signal<float>(0f);
+        using var h = Harness.Open(() => Column(
+            Stack(Text("Inside").Clickable(() => { }).Role(SemanticRole.Button))
+                .AccessibleName("Outer").Role(SemanticRole.Group)
+                .Style(() => new Fuju.Styling.Style().Scale(scale.Value))).Padding(start: 20, top: 20), width: 200, height: 200);
+
+        Activate(h);
+        Settle(h);
+        AccessibleElement inside = h.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Name == "Inside");
+        AccessibleElement outer = inside.Parent!;
+        Assert.AreEqual("Outer", outer.Name);
+        Assert.IsTrue(float.IsFinite(inside.Bounds.X) && float.IsFinite(inside.Bounds.Y), $"{inside.Bounds.X}, {inside.Bounds.Y}");
+        Assert.AreEqual(0f, inside.Bounds.Width);
+        Assert.AreEqual(0f, inside.Bounds.Height);
+
+        // Scaling in, it grows from its centre.
+        scale.Value = 0.5f;
+        Settle(h);
+        AccessibleElement half = h.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Name == "Inside");
+        Assert.AreEqual(outer.Bounds.X - (half.Bounds.Width / 2), half.Bounds.X, 0.5f);
+        Assert.IsGreaterThan(0f, half.Bounds.Width);
+    }
+
+    [TestMethod]
     public void ScrollActionsBlurDisabledScrollIntoViewRestartAndTransformBoundsWorkCleanly()
     {
         var tx = new Signal<float>(20);
