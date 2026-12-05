@@ -59,7 +59,12 @@ public interface INativeTextFieldClient
     /// <summary>Reports that the user moved the caret or selection, in UTF-16 code units.</summary>
     void OnSelectionChanged(int anchor, int caret);
 
-    /// <summary>Reports that the platform control gained or lost keyboard focus due to user action.</summary>
+    /// <summary>Reports that the platform control gained or lost keyboard focus due to user action within its window.</summary>
+    /// <remarks>
+    /// A change that comes with the window's own activation changing need not be reported. The window's loss of focus is
+    /// reported first, through <see cref="IWindowEvents.OnFocusChanged"/>; a loss reported while the window is not
+    /// focused is ignored, and the field keeps the core's focus, as a drawn field does.
+    /// </remarks>
     void OnFocusChanged(bool focused);
 }
 

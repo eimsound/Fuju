@@ -201,9 +201,11 @@ public sealed partial class TextEditorNode
                 if (!IsFocused)
                     Focus();
             }
-            else if (IsFocused)
+            else if (IsFocused && Host is { IsFocused: true } host)
             {
-                Host?.Input.ClearFocus();
+                // A blur while the window is inactive came with the window's loss of focus: the field keeps the focus,
+                // as a drawn one does, and has it again when the window is activated.
+                host.Input.ClearFocus();
             }
         }
         finally

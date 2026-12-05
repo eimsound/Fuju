@@ -150,6 +150,25 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void ABlurThatComesWithTheWindowLosingFocusKeepsTheFieldFocused()
+    {
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () => Column(field = TextField("one").Width(160)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        ui.Settle();
+
+        ui.Window.SetFocused(false);
+        native.Blur();
+        ui.Settle();
+        Assert.IsTrue(field.IsFocused, "deactivating the window does not take the field's focus");
+
+        ui.Window.SetFocused(true);
+        ui.Settle();
+        Assert.IsTrue(field.IsFocused);
+    }
+
+    [TestMethod]
     public void PasswordFieldEditsThroughClientAndRevealTogglesPurpose()
     {
         var secret = new Signal<string>("");
