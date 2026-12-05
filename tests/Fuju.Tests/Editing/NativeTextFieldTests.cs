@@ -5,9 +5,9 @@ using static Fuju.UI;
 namespace Fuju.Tests.Editing;
 
 /// <summary>
-/// Seam C (<see cref="IPlatformNativeTextFields"/>, <see cref="IPlatformNativeTextField"/>,
-/// <see cref="INativeTextFieldClient"/>): platform native controls inside <see cref="TextEditorNode"/>,
-/// echo-free bidirectional sync, password reveal, focus, inactive fallback IME, zero idle blinks, and popups.
+/// Native text fields (<see cref="IPlatformNativeTextFields"/>, <see cref="IPlatformNativeTextField"/>,
+/// <see cref="INativeTextFieldClient"/>): platform controls inside <see cref="TextEditorNode"/>, two-way
+/// synchronisation without echoes, password reveal, focus, key routing, composition, no caret blinking, and popups.
 /// </summary>
 [TestClass]
 public sealed class NativeTextFieldTests

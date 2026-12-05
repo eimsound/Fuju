@@ -513,9 +513,9 @@ Members added after the first platform have default implementations, so a platfo
 | `IPlatformNativeTextFields` (optional interface on `IPlatformWindow`) | not implemented (the core paints and edits its text fields) | macOS, Windows, Linux, the web |
 | `IPlatformOpenRequests` (optional interface) | not implemented: the application is never asked to open files | the web |
 
-### Out-of-repo platform packages
+### Platform packages built outside this repository
 
-A third-party platform package outside this repository implements the same public contracts and registers itself without editing `Fuju`:
+A platform package built outside this repository implements the same public contracts and registers itself without changes to `Fuju`:
 
 - **Entry-point discovery.** The platform assembly applies `[assembly: PlatformEntry(target, platformType, PlatformEntryKind)]` (`src/Fuju/Platform/PlatformEntry.cs`). The `[Main]` generator scans referenced assemblies for this attribute matching the build target (`FUJU0017` on conflicting registrations, `FUJU0018` on invalid target strings or entry shapes). `PlatformEntryKind.Main` expects a parameterless constructor and calls `App.Run(app, platform)`; `PlatformEntryKind.Async` calls `public static Task<int> RunAsync(App app)`.
 - **SDK selection.** Applications using `Fuju.Sdk` set `FujuPlatformPackage` and `FujuPlatformPackageVersion` to replace the built-in platform package for the target with the external package.

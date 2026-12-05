@@ -2,7 +2,11 @@ using Fuju.Platform;
 
 namespace Fuju.Testing;
 
-/// <summary>A fake platform native text field (<see cref="IPlatformNativeTextField"/>) for testing Seam C without an OS control.</summary>
+/// <summary>
+/// A platform text field without a system control (<see cref="IPlatformNativeTextField"/>), created by a test window when
+/// <see cref="TestOptions.NativeTextFields"/> is on: it records what the core sets on it and reports simulated typing,
+/// selection, focus and composition to the core.
+/// </summary>
 public sealed class TestNativeTextField : IPlatformNativeTextField
 {
     private readonly INativeTextFieldClient _client;
