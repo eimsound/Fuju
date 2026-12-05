@@ -454,6 +454,39 @@ public sealed class PaintSinkTests
     }
 
     [TestMethod]
+    public void ANodeTheSinkDoesNotRetainIsBegunAsChangedWithWhatIsInsideIt()
+    {
+        StackLayout dropped = null!;
+        StackLayout inner = null!;
+        StackLayout leaf = null!;
+        StackLayout changing = null!;
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () =>
+        {
+            leaf = Stack().Width(10).Height(10).Background(Green);
+            inner = Stack(leaf).Padding(2);
+            dropped = Stack(inner).Padding(2).Background(Blue);
+            changing = Stack().Width(10).Height(10).Background(Red);
+            return Column(dropped, changing);
+        });
+        var sink = new DroppingSink(ui.Window.RecordingSink!);
+        ui.Host.AttachSink(sink);
+        ui.Host.InvalidatePaint();
+        ui.Settle();
+
+        // The sink drops the node with everything inside it; a change beside it paints their parent again.
+        sink.Dropped.Add(dropped);
+        sink.Dropped.Add(inner);
+        sink.Dropped.Add(leaf);
+        changing.Background(White);
+        ui.Settle();
+
+        Assert.IsFalse(sink.LastBegun[ui.Root], "the column is painted only for a change inside it");
+        Assert.IsTrue(sink.LastBegun[dropped]);
+        Assert.IsTrue(sink.LastBegun[inner]);
+        Assert.IsTrue(sink.LastBegun[leaf]);
+    }
+
+    [TestMethod]
     public void AWindowPaintingIntoASinkDoesNotKeepTheBitmapsItDrew()
     {
         var node = new CustomBitmapNode(null);
@@ -570,6 +603,59 @@ public sealed class PaintSinkTests
 
         protected override void PaintContent(PaintContext context) =>
             context.FillRect(new Rect(_marked.BoundsInWindow.X - BoundsInWindow.X, 12, 10, 2), _color);
+    }
+
+    /// <summary>A recording sink that does not retain the nodes in <see cref="Dropped"/>, as a sink that dropped them.</summary>
+    private sealed class DroppingSink(RecordingPaintSink inner) : IPaintSink
+    {
+        public HashSet<Node> Dropped { get; } = [];
+
+        /// <summary>The <c>contentChanged</c> each node was last begun with.</summary>
+        public Dictionary<Node, bool> LastBegun { get; } = [];
+
+        public int MaxImageSize => inner.MaxImageSize;
+
+        public void BeginFrame(in PaintFrame frame) => inner.BeginFrame(frame);
+
+        public void EndFrame() => inner.EndFrame();
+
+        public void BeginNode(Node node, Point origin, Size size, bool contentChanged)
+        {
+            LastBegun[node] = contentChanged;
+            inner.BeginNode(node, origin, size, contentChanged);
+        }
+
+        public void EndNode() => inner.EndNode();
+
+        public bool RetainNode(Node node, Point origin) => !Dropped.Contains(node) && inner.RetainNode(node, origin);
+
+        public void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii) =>
+            inner.FillQuad(bounds, background, borderColor, borderWidths, cornerRadii);
+
+        public void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow) => inner.DrawShadow(bounds, cornerRadii, shadow);
+
+        public void DrawUnderline(Rect bounds, Color color, bool wavy) => inner.DrawUnderline(bounds, color, wavy);
+
+        public void DrawGlyphs(in PaintGlyphRun run) => inner.DrawGlyphs(run);
+
+        public void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest) =>
+            inner.DrawImage(bitmap, source, bounds, cornerRadii, tint, nearest);
+
+        public void DrawPath(in PaintPath path, in PaintBrush brush) => inner.DrawPath(path, brush);
+
+        public void PushClip(Rect bounds, CornerRadii cornerRadii) => inner.PushClip(bounds, cornerRadii);
+
+        public void PopClip() => inner.PopClip();
+
+        public void PushLayer(in PaintLayer layer) => inner.PushLayer(layer);
+
+        public void PopLayer() => inner.PopLayer();
+
+        public void PushTransform(in PaintTransform transform) => inner.PushTransform(transform);
+
+        public void PopTransform() => inner.PopTransform();
+
+        public void PlaceTextField(IPlatformNativeTextField field, Rect bounds) => inner.PlaceTextField(field, bounds);
     }
 
     private sealed class ThrowingNode : Node

@@ -1692,7 +1692,11 @@ public sealed partial class PaintContext
                 return false;
             var origin = new Point(_x - _nodeX, _y - _nodeY);
             if (!sink.RetainNode(node, origin))
+            {
+                record.Version = 0; // Not held: it is begun next as new to the sink, and so is everything inside it.
                 return false;
+            }
+
             record.ParentVersion = _sinkVersion; // Held by what encloses it now, with everything it held.
             ReplayedNodes++;
             return true;
