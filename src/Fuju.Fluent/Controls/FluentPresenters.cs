@@ -64,6 +64,18 @@ public class FluentMenuPresenter : MenuPresenter
         return UI.Stack(scroll).Style(MenuStyles.Presenter).MinWidth(96).MinHeight(32); // Source: MenuFlyoutThemeMinWidth 96, MenuFlyoutPresenter's MinHeight 32.
     }
 
+    // Source: Fluent 2's MenuGroupHeader (WinUI's menus have no header): 12 px semibold (fontSizeBase200,
+    // fontWeightSemibold) in colorNeutralForeground3, TextFillColorSecondary here as for the text box's message, 32 high
+    // and centred. Its 8 px inset sits by the item's 6 px padding, so it starts where an item's content starts.
+    /// <inheritdoc/>
+    public override Node Header(MenuEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        TextNode text = UI.Text(entry.Text).TextStyle(FluentTextStyles.Caption).FontWeight(600).Style(SecondaryStyle);
+        return UI.Row(text).Padding(ItemMargin.Start + ItemPadding.Start, 0, ItemMargin.End + ItemPadding.End, 0)
+            .MinHeight(32).AlignItems(Align.Center);
+    }
+
     // Source: MenuFlyoutSeparator: 1 px with 1 px above and below, across the whole menu (WinUI cancels the item margin with -4).
     /// <inheritdoc/>
     public override Node Separator() =>
