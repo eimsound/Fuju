@@ -463,25 +463,18 @@ public sealed partial class WindowHost : IWindowEvents
     }
 
     /// <summary>Paints the window's content into scenes drawn by its renderer.</summary>
-    /// <exception cref="NotSupportedException">The window has neither a sink nor a usable renderer.</exception>
+    /// <remarks>
+    /// A window without a sink has a renderer; what its <see cref="IPlatformWindow.Renderer"/> throws reaches the caller
+    /// as it is.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">Scene rendering is turned off (<c>FujuSceneRendering=false</c>).</exception>
     internal void AttachScene(IPlatformWindow window, bool popup)
     {
         if (!SceneRendering.IsSupported)
             throw new NotSupportedException(
                 "The platform window has no PaintSink, and scene rendering is turned off (FujuSceneRendering=false), so the "
                 + "window cannot be painted. A window of such an application must return a sink from IPlatformWindow.PaintSink.");
-        IRenderer renderer;
-        try
-        {
-            renderer = window.Renderer;
-        }
-        catch (NotSupportedException e)
-        {
-            throw new NotSupportedException(
-                "The platform window has neither a PaintSink nor a renderer: IPlatformWindow.PaintSink returned null and "
-                + "IPlatformWindow.Renderer threw. A window paints either into a sink or through its renderer.", e);
-        }
-
+        IRenderer renderer = window.Renderer;
         var state = _sceneState = new SceneState();
         var textures = new TrackingRenderer(renderer, state.Damage);
         state.Atlas = popup
