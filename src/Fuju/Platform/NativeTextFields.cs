@@ -66,6 +66,17 @@ public interface INativeTextFieldClient
     /// focused is ignored, and the field keeps the core's focus, as a drawn field does.
     /// </remarks>
     void OnFocusChanged(bool focused);
+
+    /// <summary>Reports that the platform's input method started (<see langword="true"/>) or ended composing text in the field.</summary>
+    /// <remarks>
+    /// While it composes, <see cref="OnTextReplaced"/> reports the composed text as it changes, and the core shows it
+    /// (the placeholder hides, the field's size and buttons follow it) but keeps it out of the bound value, the change
+    /// callback and the undo history. When composition ends, what the field then holds where the composition was is
+    /// committed as one edit and one undo step; to give a composition up, report its removal before ending it.
+    /// Selection reports are ignored while the input method composes. A platform whose input method reports no
+    /// composition need not call this: each reported change is then an edit of its own.
+    /// </remarks>
+    void OnCompositionChanged(bool composing);
 }
 
 /// <summary>Snapshot of styling and configuration properties for an <see cref="IPlatformNativeTextField"/>.</summary>

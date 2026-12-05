@@ -6,6 +6,8 @@ namespace Fuju.Testing;
 public sealed class TestNativeTextField : IPlatformNativeTextField
 {
     private readonly INativeTextFieldClient _client;
+    private int _compositionStart = -1;
+    private int _compositionLength;
 
     internal TestNativeTextField(INativeTextFieldClient client) => _client = client;
 
@@ -95,6 +97,42 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
         int c = Math.Clamp(caret, 0, Text.Length);
         Selection = (a, c);
         _client.OnSelectionChanged(a, c);
+    }
+
+    /// <summary>Whether the simulated input method is composing.</summary>
+    public bool IsComposing => _compositionStart >= 0;
+
+    /// <summary>Simulates the input method starting to compose at the selection, which its first <see cref="CompositionUpdate"/> replaces.</summary>
+    /// <exception cref="InvalidOperationException">The input method is already composing.</exception>
+    public void CompositionStart()
+    {
+        if (IsComposing)
+            throw new InvalidOperationException("The input method is already composing.");
+        _compositionStart = Math.Min(Selection.Anchor, Selection.Caret);
+        _compositionLength = Math.Abs(Selection.Caret - Selection.Anchor);
+        _client.OnCompositionChanged(true);
+    }
+
+    /// <summary>Simulates the input method changing what it composes: the composition becomes <paramref name="text"/>, with the caret after it.</summary>
+    /// <exception cref="InvalidOperationException">The input method is not composing.</exception>
+    public void CompositionUpdate(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!IsComposing)
+            throw new InvalidOperationException("The input method is not composing.");
+        ReplaceText(_compositionStart, _compositionLength, text);
+        _compositionLength = text.Length;
+    }
+
+    /// <summary>Simulates the input method committing what it composed, as it stands.</summary>
+    /// <exception cref="InvalidOperationException">The input method is not composing.</exception>
+    public void CompositionEnd()
+    {
+        if (!IsComposing)
+            throw new InvalidOperationException("The input method is not composing.");
+        _compositionStart = -1;
+        _compositionLength = 0;
+        _client.OnCompositionChanged(false);
     }
 
     /// <summary>Simulates the user focusing the native control.</summary>

@@ -169,6 +169,41 @@ public sealed class NativeTextFieldTests
     }
 
     [TestMethod]
+    public void ComposedTextReachesTheBindingAndUndoOnlyWhenCommitted()
+    {
+        var draft = new Signal<string>("ab");
+        var changes = new List<string>();
+        TextEditorNode field = null!;
+        using var ui = Harness.Open(NativeOptions, () =>
+            Column(field = TextField(() => draft.Value, v => { changes.Add(v); draft.Value = v; }).Width(200)));
+        TestNativeTextField native = ui.Window.NativeTextFields.Single();
+        native.Focus();
+        native.Select(2, 2);
+        ui.Settle();
+
+        native.CompositionStart();
+        native.CompositionUpdate("n");
+        native.CompositionUpdate("ni");
+        native.CompositionUpdate("nih");
+        ui.Settle();
+        Assert.AreEqual("abnih", field.Text, "the composition shows in the field");
+        Assert.AreEqual("ab", draft.Value, "the binding does not see uncommitted text");
+        Assert.IsEmpty(changes);
+
+        native.CompositionUpdate("你好");
+        native.CompositionEnd();
+        ui.Settle();
+        Assert.AreEqual("ab你好", draft.Value);
+        CollectionAssert.AreEqual(new[] { "ab你好" }, changes, "one change, at commit");
+        Assert.AreEqual("ab你好", native.Text);
+
+        Assert.IsTrue(field.Editor.Undo());
+        ui.Settle();
+        Assert.AreEqual("ab", field.Text, "the committed composition is one undo step");
+        Assert.AreEqual("ab", native.Text);
+    }
+
+    [TestMethod]
     public void PasswordFieldEditsThroughClientAndRevealTogglesPurpose()
     {
         var secret = new Signal<string>("");

@@ -20,6 +20,7 @@ public sealed partial class TextEditorNode
     private bool _nativeCorrected;
     private bool _fromNativeSelection;
     private bool _fromNativeFocus;
+    private bool _nativeComposing;
 
     /// <summary>Whether this editor is backed by a platform native text field instead of Fuju's drawn viewport.</summary>
     internal bool IsNativeTextField => _nativeField is not null;
@@ -34,7 +35,7 @@ public sealed partial class TextEditorNode
     {
         if (_nativeField is null || Host is not { } host)
             return false;
-        if (_editor.IsComposing)
+        if (_nativeComposing || _editor.IsComposing)
             return true;
         if (!EditingKeyBindings.For(host.Input.PrimaryModifier).TryMatch(keyEvent, out EditBinding binding))
             return false;
@@ -72,6 +73,8 @@ public sealed partial class TextEditorNode
         {
             _nativeField = null;
             _hasNativeState = false;
+            _nativeComposing = false;
+            _editor.EndComposition(); // A composition the field had not finished is given up.
             _viewport.IsVisible = true;
             field.Dispose();
         }
@@ -146,6 +149,12 @@ public sealed partial class TextEditorNode
             return;
         }
 
+        if (_nativeComposing)
+        {
+            ComposeFromNative(start, length, text);
+            return;
+        }
+
         int beforeLength = _editor.Document.Length;
         int clampedStart = Math.Clamp(start, 0, beforeLength);
         int clampedLength = Math.Clamp(length, 0, beforeLength - clampedStart);
@@ -173,9 +182,84 @@ public sealed partial class TextEditorNode
         }
     }
 
+    /// <summary>
+    /// The input method changed the text it is composing: the editor's composition follows it, shown and laid out but
+    /// outside the undo history, the bindings and the change callback until it is committed.
+    /// </summary>
+    private void ComposeFromNative(int start, int length, ReadOnlySpan<char> text)
+    {
+        _fromNativeEdit = true;
+        try
+        {
+            PrepareForInput();
+            int documentLength = _editor.Document.Length;
+            start = Math.Clamp(start, 0, documentLength);
+            int end = Math.Clamp(start + Math.Max(0, length), start, documentLength);
+            if (_editor.IsComposing &&
+                (start < _editor.CompositionStart || end > _editor.CompositionStart + _editor.CompositionLength))
+            {
+                // A change outside the composition: what was composed is committed, and a new composition starts here.
+                _editor.Insert(_editor.Document.GetText(_editor.CompositionStart, _editor.CompositionStart + _editor.CompositionLength));
+                documentLength = _editor.Document.Length;
+                start = Math.Min(start, documentLength);
+                end = Math.Clamp(end, start, documentLength);
+            }
+
+            if (!_editor.IsComposing)
+            {
+                // The composition replaces what the input method's first change replaces.
+                _editor.SelectFromInputMethod(start, end);
+                _editor.StartComposition();
+                end = start;
+            }
+
+            int compositionStart = _editor.CompositionStart;
+            string composed = _editor.Document.GetText(compositionStart, compositionStart + _editor.CompositionLength);
+            int from = start - compositionStart, to = end - compositionStart;
+            string next = string.Concat(composed.AsSpan(0, from), text, composed.AsSpan(to));
+            _editor.UpdateComposition(next, from + text.Length, 0);
+        }
+        finally
+        {
+            _fromNativeEdit = false;
+        }
+    }
+
+    /// <summary>The input method committed what it composed (or gave it up): one edit, one undo step, one change.</summary>
+    private void EndNativeComposition()
+    {
+        if (!_editor.IsComposing)
+            return;
+        _fromNativeEdit = true;
+        _nativeCorrected = false;
+        try
+        {
+            int compositionStart = _editor.CompositionStart;
+            string composed = _editor.Document.GetText(compositionStart, compositionStart + _editor.CompositionLength);
+            int lengthBefore = _editor.Document.Length;
+            _editor.Insert(composed, EditKind.Other);
+            if (_nativeCorrected || _editor.Document.Length != lengthBefore)
+                PushNativeTextAndSelection(); // The length limit or the binding changed what was committed.
+        }
+        finally
+        {
+            _fromNativeEdit = false;
+            _nativeCorrected = false;
+        }
+    }
+
+    private void OnNativeCompositionChanged(bool composing)
+    {
+        if (!IsMounted || _nativeField is null || composing == _nativeComposing)
+            return;
+        _nativeComposing = composing;
+        if (!composing)
+            EndNativeComposition();
+    }
+
     private void OnNativeSelectionChanged(int anchor, int caret)
     {
-        if (!IsMounted || _nativeField is null)
+        if (!IsMounted || _nativeField is null || _nativeComposing)
             return;
         _fromNativeSelection = true;
         try
@@ -225,5 +309,7 @@ public sealed partial class TextEditorNode
         public void OnSelectionChanged(int anchor, int caret) => owner.OnNativeSelectionChanged(anchor, caret);
 
         public void OnFocusChanged(bool focused) => owner.OnNativeFocusChanged(focused);
+
+        public void OnCompositionChanged(bool composing) => owner.OnNativeCompositionChanged(composing);
     }
 }
