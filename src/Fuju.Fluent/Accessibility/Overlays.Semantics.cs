@@ -21,8 +21,8 @@ public sealed partial class ContentDialog : ISemanticBehaviour
 
 public sealed partial class ComboBoxNode<T, TKey>
 {
-    // A combo box: its value is the selected item's text, expanded while its list is open; its options are list box
-    // options with SelectionItem (their rows are selectable).
+    // A combo box: its value is the selected item's text, expanded while its list is open, and then controlling that
+    // list; its options are list box options with SelectionItem (their rows are selectable).
     /// <inheritdoc/>
     protected override SemanticRole SemanticRoleHint => SemanticRole.ComboBox;
 
@@ -32,6 +32,8 @@ public sealed partial class ComboBoxNode<T, TKey>
         bool open = IsDropDownOpen;
         semantics.Value(SelectedText).Placeholder(PlaceholderText).Expanded(open).HasPopup(PopupKind.ListBox)
             .Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
+        if (open && Popup.Popup is { IsClosed: false, Root: { } root })
+            semantics.Controls(root);
     }
 
     /// <inheritdoc/>

@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Platform;
 using Fuju.Testing;
 using static Fuju.UI;
@@ -58,6 +59,17 @@ public sealed class AnnotatedScrollBarTests
             ui.Click(ui.FindByText("Z"));
             Assert.AreEqual(800f, scroller.ScrollOffset.Y, 0.5f);
             Assert.AreEqual("Z", bar.ActiveLabel?.Content);
+        }
+    }
+
+    [TestMethod]
+    public void TheScrollBarNamesTheScrollViewItScrolls()
+    {
+        var (ui, _, _) = MountWithScrollView([new("A", 0f)]);
+        using (ui)
+        {
+            AccessibleElement view = ui.FindAccessible(SemanticRole.ScrollView);
+            Assert.AreEqual(view.Id, ui.FindAccessible(SemanticRole.ScrollBar).Controls?.Id);
         }
     }
 

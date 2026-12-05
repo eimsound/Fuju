@@ -46,6 +46,9 @@ public sealed class OverlayAndDataSemanticsTests
         Assert.AreEqual("Two", combo.Value);
         ui.PerformAccessibilityAction(combo, SemanticAction.Expand);
         AccessibleElement three = ui.FindAccessible(SemanticRole.ListBoxOption, "Three");
+        AccessibleElement? list = ui.FindAccessible(SemanticRole.ComboBox).Controls;
+        Assert.IsNotNull(list, "an expanded combo box names its open list");
+        Assert.IsTrue(list.DescendantsAndSelf().Any(e => e.Id == three.Id), "the list it names holds the options");
         Assert.AreEqual(false, three.Selected);
         Assert.AreEqual(true, ui.FindAccessible(SemanticRole.ListBoxOption, "Two").Selected);
         ui.PerformAccessibilityAction(three, SemanticAction.Click);
