@@ -41,7 +41,9 @@ every packable project:
   `src/Fuju.PackageReadme.md`, with the package's id and description filled in and the snippet comments left out
   (target `FujuWritePackageReadme`). It is the page nuget.org shows for every package: what Fuju is, its code and a
   screenshot, how an application starts, and which package is which. Its links are absolute and its image is on
-  `raw.githubusercontent.com`, one of the hosts nuget.org shows images from.
+  `raw.githubusercontent.com`, one of the hosts nuget.org shows images from. They point at the files of what was
+  packed: the tag in `FujuSourceTag` (which the release workflow sets when a version tag started it), else the commit,
+  else `main`, so a version's page shows that version's documentation.
 - **Build files.** Everything in a project's `build/` directory ships under `buildTransitive/`, so that executables
   which reference the package directly or through another project import it. NuGet imports the file named after the
   package, which imports the others.

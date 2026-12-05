@@ -60,6 +60,8 @@ jobs:
           elif [ "$RELEASE" = true ]; then properties="-p:FujuRelease=true" version=$prefix
           else properties="" version=$prefix-dev
           fi
+          # The package pages link to the repository's files at the tag they were packed from (src/Fuju.Pack.targets).
+          if [ "$GITHUB_REF_TYPE" = tag ]; then properties="$properties -p:FujuSourceTag=$GITHUB_REF_NAME"; fi
           echo "properties=$properties" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Version $version" >> "$GITHUB_STEP_SUMMARY"

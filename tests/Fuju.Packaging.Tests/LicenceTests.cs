@@ -85,6 +85,7 @@ public sealed class LicenceTests
         string readme = File.ReadAllText(Root("src/Fuju.PackageReadme.md"));
         StringAssert.Contains(readme, "{PackageId}");
         StringAssert.Contains(readme, "{Description}");
+        Assert.DoesNotContain("/main/", readme, "links point at what the package was packed from ({SourceRef})");
     }
 
     [TestMethod]
