@@ -223,10 +223,12 @@ internal sealed unsafe partial class WebWindow : IPlatformWindow, IWebSurface, I
 
     /// <inheritdoc />
     /// <remarks>
-    /// Active text input makes the hidden text element editable, with an <c>inputmode</c> for the purpose (a
-    /// password field for <see cref="TextInputPurpose.Password"/>, which turns input methods off), and moves it to
-    /// the caret so that a candidate window opens there. A composition in progress when text input ends or changes
-    /// purpose is discarded without being reported.
+    /// Active text input makes the element text is typed into editable, with an <c>inputmode</c> for the purpose: the
+    /// focused field's accessibility mirror when it is a text field of the kind (it holds the field's text and the
+    /// selection passed here, and its caret is put at the core's), else a hidden text element (a password field for
+    /// <see cref="TextInputPurpose.Password"/>, which turns input methods off) moved to the caret, so that a candidate
+    /// window opens there. A composition in progress when text input ends or changes purpose is discarded without
+    /// being reported.
     /// </remarks>
     public void SetTextInput(in TextInputState state)
     {
@@ -272,7 +274,10 @@ internal sealed unsafe partial class WebWindow : IPlatformWindow, IWebSurface, I
         if (_closed)
             return;
         Rect caret = state.CaretBounds;
-        Browser.fuju_web_window_set_text_input(Id, state.IsActive ? 1 : 0, (int)state.Purpose, caret.X, caret.Y, caret.Width, caret.Height);
+        TextInputContent content = state.Content;
+        bool known = content.IsAvailable;
+        Browser.fuju_web_window_set_text_input(Id, state.IsActive ? 1 : 0, (int)state.Purpose, caret.X, caret.Y, caret.Width, caret.Height,
+            known ? content.Anchor : -1, known ? content.Caret : -1, known ? content.Length : -1);
     }
 
     private void CloseChildPopups()
@@ -413,6 +418,10 @@ internal sealed unsafe partial class WebWindow : IPlatformWindow, IWebSurface, I
                 break;
             case 3:
                 _events.OnCompositionEnd();
+                break;
+            case 4:
+                // The input method's text is about to replace a range: it becomes the selection.
+                _events.OnTextSelect(selectionStart, selectionStart + selectionLength);
                 break;
         }
     }

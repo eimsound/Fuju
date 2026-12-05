@@ -17,6 +17,7 @@ scroll). Fuju keeps that tree for every window, derived from the nodes, and hand
 | macOS | the NSAccessibility protocol of the window's view | On by default. Read back out of process by the macOS Accessibility API in Fuju's tests. |
 | Windows | UI Automation (answering `WM_GETOBJECT`) | On by default. Read back out of process by UI Automation's client in Fuju's tests. |
 | Linux | AT-SPI over D-Bus | On by default (`FUJU_LINUX_ACCESSIBILITY=0` turns it off). AccessKit's adapter is created only when AT-SPI reports an assistive technology on (`org.a11y.Status.IsEnabled`), so an ordinary session pays no thread or bus connection for it. Read back through a real AT-SPI registry in Fuju's tests, only in a container on a headless X server with software rendering; nothing on Linux has run on a real GPU or on a real GNOME or KDE session. |
+| Web | A transparent copy of the tree in the page's DOM, with the HTML elements and ARIA roles and states the browser exposes to assistive technologies; the browser's focus follows the focused element | On by default. Read back from Chromium's accessibility tree in the web delivery check, in headless Chromium only; no screen reader has been run against it. |
 
 The built-in controls describe themselves; an application that uses them writes little for accessibility. Here only
 `.Heading` is:

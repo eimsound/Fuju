@@ -152,9 +152,14 @@ internal static unsafe class Browser
     [DllImport(Libraries.Browser)]
     public static extern void fuju_web_window_set_cursor(int id, int shape);
 
-    /// <summary>Activates or deactivates text input and moves the text input element to the caret (CSS pixels).</summary>
+    /// <summary>
+    /// Activates or deactivates text input and moves the text input element to the caret (CSS pixels). The selection
+    /// (<paramref name="anchor"/>, <paramref name="caret"/>) and the text's <paramref name="length"/> are in UTF-16 code
+    /// units, -1 when the element keeps its text to itself.
+    /// </summary>
     [DllImport(Libraries.Browser)]
-    public static extern void fuju_web_window_set_text_input(int id, int active, int purpose, double x, double y, double width, double height);
+    public static extern void fuju_web_window_set_text_input(int id, int active, int purpose, double x, double y, double width, double height,
+        int anchor, int caret, int length);
 
     /// <summary>Queues one <see cref="Callbacks.Posted"/> callback as a new task.</summary>
     [DllImport(Libraries.Browser)]

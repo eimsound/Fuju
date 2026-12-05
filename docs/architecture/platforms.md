@@ -584,8 +584,34 @@ mobile cannot meet:
 - **Clipboard** is asynchronous and called from input handlers for the same reasons (see "Input"). `Fuju.Web` writes
   a content's `text/html` beside the text as one `ClipboardItem` (over plain HTTP, through the copy event); browsers
   refuse most other types, so the other formats are not written.
-- **Accessibility.** `WebAccessibility` reads `AccessibilityTree.ReadRoot()`, acknowledges delivery, mirrors the tree
-  into a visually-hidden ARIA DOM inside the window's container element, and routes DOM interactions back to `tree.Perform`.
+- **Accessibility.** `WebAccessibility` reads `AccessibilityTree.ReadRoot()`, acknowledges delivery and sends the tree
+  as JSON to `fuju_web.lib.js`, which mirrors it into a transparent DOM tree inside the window's container element and
+  routes the DOM's clicks, focus and slider changes back to `tree.Perform`.
+  - *Roles and states* are decided in C#: each element becomes the HTML element whose role (implicit, or one ARIA in
+    HTML allows on it) supports the states it carries, and a state is written only where WAI-ARIA 1.2 lets its role
+    have it. A toggled button is `aria-pressed`; items that are selected make their list a `listbox` of `option`s,
+    items that expand a `tree` of `treeitem`s, selected rows a table a `grid`; a check box, radio button, slider and text
+    field are native `<input>`s carrying their state in `checked`, `indeterminate`, `value`, `min`/`max` and `readonly`
+    (a slider's text in `aria-valuetext`); a password field is `<input type=password>`. Controls inside an element that
+    cannot hold them (a field, a button, a role whose content is presentational) follow it instead. An element named by
+    its content carries its name as text, others as `aria-label`; a description equal to the name is left out, and a
+    state description is a range's `aria-valuetext`, is left out where the role states it (a switch's checked state), and
+    is otherwise part of the description. An announcement goes into a live
+    region the mirror keeps.
+  - *Updates* keep one DOM element per element identifier and change only what differs, so the focused element, a
+    screen reader's place and live regions survive; the element that holds the focus is never moved.
+  - *Focus.* The browser's focus is on the mirror of Fuju's focused element (each focusable mirror has
+    `tabindex="-1"`; the window's own mirror when nothing is focused), so screen readers follow it; keys are heard on the
+    window's container wherever the focus is in it, and the keys a mirror would act on by itself (Enter, Space, arrows,
+    Home, End, Page Up and Down) do nothing there. While text input is active the focused text field's mirror is what
+    text is typed into: it holds the field's text and the selection `SetTextInput` passes, typed text goes to the core
+    instead of into it, another edit (a replacement, a cut) is found by comparing the mirror's text with the field's and
+    sent as a selection and its replacement, a composition is the part between what was before and after the selection
+    when it started (a composition over other text first selects that text in the core), and
+    its padding puts its caret at the core's caret, where the input method's candidate window opens. Without such a
+    mirror (accessibility off, a focused element that is not a text field) the hidden text element (a `<textarea>`, or
+    `<input type=password>` for a password) takes the text as before; it is `aria-hidden` except while it has the focus,
+    when it carries the focused element's name.
 
 ## Apple platform bindings
 
