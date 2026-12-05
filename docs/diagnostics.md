@@ -1,6 +1,6 @@
 # Diagnostics
 
-Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diagnostics. The ids are stable: an id is never reused for a different check. Every diagnostic is defined in `src/Fuju.Generators/Shared/Descriptors.cs`, listed in `src/Fuju.Generators/AnalyzerReleases.Unshipped.md`, and links to its section here (`docs/diagnostics.md#fujunnnn`). Each project that references Fuju gets them automatically: in this repository through the root `Directory.Build.targets` (every project under `src/`, `samples/` and `tests/`), from the package through `analyzers/dotnet/cs`. Warnings are errors in this repository. To silence one occurrence on purpose, use `#pragma warning disable FUJUnnnn` with a comment that says why. The tests are in `tests/Fuju.Generators.Tests`; each section names the ones that pin it.
+Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diagnostics, and `Fuju.Sdk`'s build targets the `FUJU1xxx` ones. The ids are stable: an id is never reused for a different check. Every analyzer diagnostic is defined in `src/Fuju.Generators/Shared/Descriptors.cs`, listed in `src/Fuju.Generators/AnalyzerReleases.Unshipped.md`, and links to its section here (`docs/diagnostics.md#fujunnnn`). Each project that references Fuju gets them automatically: in this repository through the root `Directory.Build.targets` (every project under `src/`, `samples/` and `tests/`), from the package through `analyzers/dotnet/cs`. Warnings are errors in this repository. To silence one occurrence on purpose, use `#pragma warning disable FUJUnnnn` with a comment that says why. The tests are in `tests/Fuju.Generators.Tests`; each section names the ones that pin it.
 
 | Id | Severity | Title |
 |---|---|---|
@@ -41,11 +41,13 @@ Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diag
 | [FUJU0300](#fuju0300) | Warning | Public type shares its name with an implicitly imported type |
 | [FUJU0301](#fuju0301) | Warning | Public type shares its name with another of Fuju's public types |
 | [FUJU0400](#fuju0400) | Warning | Design value without a stated source |
+| [FUJU1001](#fuju1001) | Warning | A platform package setting without the package |
 
 The groups:
 
 - **`FUJU00xx`** (category `Fuju.Usage`) are misuses of the generators' attributes: the generator emits nothing for the declaration and the analyzer says why. Reported in every project.
 - **`FUJU01xx`** (`Fuju.Correctness`) are tracking mistakes that compile but silently stop the interface from updating. Reported in every project, applications included.
+- **`FUJU1xxx`** are reported by `Fuju.Sdk`'s MSBuild targets (`src/Fuju.Sdk/Sdk/Sdk.targets`), not by an analyzer. `<NoWarn>` silences one, as for any MSBuild warning.
 - **`FUJU02xx`** (`Fuju.NativeAot`) are constructs that make a Native AOT binary larger; **`FUJU03xx`** (`Fuju.Api`) concern the framework's public API names; **`FUJU04xx`** (`Fuju.Design`) concern where a control's design values come from. All three are checked only in the framework's own assemblies: projects whose build property `FujuFrameworkAssembly` is `true`, which the root `Directory.Build.targets` sets for every project under `src/` unless the project sets it itself. An application never sees them. FUJU0400 is narrower still: only in source files whose path contains a `Controls`, `Layout` or `Input` folder (`ApplicationsAreNotChecked`, `ApplicationTypesAreNotCheckedForClashes`, `DesignValuesOutsideControlsAndOutsideTheFrameworkAreNotChecked`).
 
 Generated code is not analysed by any of the analyzers (each calls `ConfigureGeneratedCodeAnalysis(None)`): in particular the `Func<T>` and `Signal<T>` forms that `[Modifier]` generates are not checked by FUJU0205.
@@ -366,3 +368,14 @@ What counts as a written value (`src/Fuju.Generators/Analyzers/DesignValueAnalyz
 - a `const` or `static readonly` field initialised with a literal whose name says it is a time (it contains `Millisecond`, `Ticks`, `Delay`, `Duration`, `Interval` or `Timeout`).
 
 Not checked: sizes and offsets (too many, and too often arithmetic, to tell a design value from a computation); a literal that reaches one of these calls through a constant whose name is not a time word (`Motion.Milliseconds(Columns)` with `const int Columns = 4`); `Color.Rgba` and `Color.Hex`, which the analyzer does not list (it lists `Color.Argb`, `FromArgb` and `FromRgb`, which `Fuju.Color` does not have). Pinned by `LiteralDurationsEasingsAndColoursInControlsNeedASourceOrOursComment` and `DesignValuesOutsideControlsAndOutsideTheFrameworkAreNotChecked`.
+
+## Build (Fuju.Sdk)
+
+### FUJU1001
+
+`FujuPlatformPackageVersion` or `FujuPlatformPackagePlatform` is set in a build for which `FujuPlatformPackage` is not, so
+it is not used and the build references Fuju's own platform package (`_FujuCheckPlatformPackageWithoutId`). Set
+`FujuPlatformPackage` to the package's id, or `FujuPlatformPackagePlatform` with all three set for every build. A project
+that sets `FujuPlatformPackage` only for some runtime identifiers and the version for all gets the warning in the builds
+for the others, which no property tells apart from a forgotten package id: it adds `FUJU1001` to `NoWarn`. Pinned by
+`PackagingTests.TheSdkAcceptsAThirdPartyPlatformPackageAndRequiresItsVersion`.

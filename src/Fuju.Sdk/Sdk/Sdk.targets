@@ -73,7 +73,7 @@
   </Target>
 
   <Target Name="_FujuCheckPlatformPackageWithoutId" BeforeTargets="CollectPackageReferences;ResolveAssemblyReferences" Condition="'$(FujuReferencePackages)' != 'false' and '$(FujuPlatformPackage)' == '' and ('$(FujuPlatformPackageVersion)' != '' or '$(FujuPlatformPackagePlatform)' != '')">
-    <Warning Text="FujuPlatformPackageVersion or FujuPlatformPackagePlatform is set without FujuPlatformPackage, so it is not used: the build references Fuju's own platform package. Set &lt;FujuPlatformPackage&gt; to the package's id." />
+    <Warning Code="FUJU1001" HelpLink="docs/diagnostics.md#fuju1001" Text="FujuPlatformPackageVersion or FujuPlatformPackagePlatform is set without FujuPlatformPackage, so it is not used: the build references Fuju's own platform package. Set &lt;FujuPlatformPackage&gt; to the package's id." />
   </Target>
 
 </Project>

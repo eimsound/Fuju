@@ -177,7 +177,12 @@ public sealed class PackagingTests
         InvalidOperationException warning = Assert.ThrowsExactly<InvalidOperationException>(
             () => MSBuild.Evaluate(versionOnly, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64", ["MSBuildTreatWarningsAsErrors"] = "true" },
                 [], target: "_FujuCheckPlatformPackageWithoutId"));
+        StringAssert.Contains(warning.Message, "FUJU1001");
         StringAssert.Contains(warning.Message, "without FujuPlatformPackage");
+
+        // A project that sets the package for some runtime identifiers only and the version for all says so with NoWarn.
+        MSBuild.Evaluate(versionOnly, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64", ["MSBuildTreatWarningsAsErrors"] = "true", ["NoWarn"] = "FUJU1001" },
+            ["FujuPlatformPackageVersion"], target: "_FujuCheckPlatformPackageWithoutId");
 
         InvalidOperationException misspelt = Assert.ThrowsExactly<InvalidOperationException>(
             () => MSBuild.Evaluate(scoped, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64", ["FujuPlatformPackagePlatform"] = "web" },
