@@ -634,8 +634,8 @@ internal static class ApiReference
 
     /// <summary>
     /// The attributes a caller must know about, as C# writes them before a declaration. The Obsolete the compiler adds
-    /// for older compilers (to a ref struct, or to a constructor of a type with required members) comes with
-    /// CompilerFeatureRequired and is left out.
+    /// for older compilers (to a ref struct, or to a constructor of a type with required members, beside
+    /// CompilerFeatureRequired) is left out; one written in the source, which takes its place, is not.
     /// </summary>
     private static string AttributeList(MetadataReader reader, CustomAttributeHandleCollection attributes)
     {
@@ -644,9 +644,10 @@ internal static class ApiReference
         foreach (CustomAttributeHandle handle in attributes)
         {
             CustomAttribute attribute = reader.GetCustomAttribute(handle);
+            string arguments = AttributeArguments(reader, attribute);
             string? shown = AttributeType(reader, attribute) switch
             {
-                ("System", "ObsoleteAttribute") when !compilerFeature => "Obsolete",
+                ("System", "ObsoleteAttribute") when !(compilerFeature && arguments.Contains("supported in this version of your compiler.", StringComparison.Ordinal)) => "Obsolete",
                 ("System", "FlagsAttribute") => "Flags",
                 ("System.Diagnostics.CodeAnalysis", "ExperimentalAttribute") => "Experimental",
                 ("System.Diagnostics.CodeAnalysis", "RequiresUnreferencedCodeAttribute") => "RequiresUnreferencedCode",
@@ -656,7 +657,6 @@ internal static class ApiReference
             };
             if (shown == null)
                 continue;
-            string arguments = AttributeArguments(reader, attribute);
             text.Append('[').Append(shown).Append(arguments.Length > 0 ? "(" + arguments + ")" : "").Append("] ");
         }
         return text.ToString();
@@ -982,6 +982,9 @@ internal static class ApiReference
             }
             return "(" + type.Display + ")" + Number(value);
         }
+        // An enum of another assembly (whose members are not read): its value, cast. A primitive's name is a keyword.
+        if (type.Shape == Shape.Named && type.IsValueType && !char.IsLower(type.Display[0]) && value is not (string or bool))
+            return "(" + type.Display + ")" + Number(value);
         return Number(value);
     }
 
