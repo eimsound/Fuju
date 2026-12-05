@@ -68,6 +68,10 @@
     <Error Text="FujuPlatformPackage is set to '$(FujuPlatformPackage)' without FujuPlatformPackageVersion. Set &lt;FujuPlatformPackageVersion&gt; to the version of '$(FujuPlatformPackage)'." />
   </Target>
 
+  <Target Name="_FujuCheckPlatformPackagePlatform" BeforeTargets="CollectPackageReferences;ResolveAssemblyReferences" Condition="'$(FujuReferencePackages)' != 'false' and '$(FujuPlatformPackagePlatform)' != '' and '$(FujuPlatformPackagePlatform)' != 'macos' and '$(FujuPlatformPackagePlatform)' != 'windows' and '$(FujuPlatformPackagePlatform)' != 'linux' and '$(FujuPlatformPackagePlatform)' != 'android' and '$(FujuPlatformPackagePlatform)' != 'ios' and '$(FujuPlatformPackagePlatform)' != 'browser'">
+    <Error Text="FujuPlatformPackagePlatform is '$(FujuPlatformPackagePlatform)', which is not a platform: use macos, windows, linux, android, ios or browser." />
+  </Target>
+
   <Target Name="_FujuCheckPlatformPackageWithoutId" BeforeTargets="CollectPackageReferences;ResolveAssemblyReferences" Condition="'$(FujuReferencePackages)' != 'false' and '$(FujuPlatformPackage)' == '' and ('$(FujuPlatformPackageVersion)' != '' or '$(FujuPlatformPackagePlatform)' != '')">
     <Warning Text="FujuPlatformPackageVersion or FujuPlatformPackagePlatform is set without FujuPlatformPackage, so it is not used: the build references Fuju's own platform package. Set &lt;FujuPlatformPackage&gt; to the package's id." />
   </Target>

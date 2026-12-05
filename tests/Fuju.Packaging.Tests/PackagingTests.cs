@@ -178,6 +178,11 @@ public sealed class PackagingTests
             () => MSBuild.Evaluate(versionOnly, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64", ["MSBuildTreatWarningsAsErrors"] = "true" },
                 [], target: "_FujuCheckPlatformPackageWithoutId"));
         StringAssert.Contains(warning.Message, "without FujuPlatformPackage");
+
+        InvalidOperationException misspelt = Assert.ThrowsExactly<InvalidOperationException>(
+            () => MSBuild.Evaluate(scoped, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64", ["FujuPlatformPackagePlatform"] = "web" },
+                [], target: "_FujuCheckPlatformPackagePlatform"));
+        StringAssert.Contains(misspelt.Message, "not a platform");
     }
 
     [TestMethod]

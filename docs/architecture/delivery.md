@@ -84,7 +84,8 @@ in `global.json` (`msbuild-sdks`). `Fuju.Sdk` is `Microsoft.NET.Sdk` plus two th
   `FujuVersion`. `FujuPlatformPackage` (with `FujuPlatformPackageVersion`, which it requires) replaces Fuju's
   platform package with one built outside Fuju, for whatever platform the build is for; in a project that builds for
   several runtime identifiers, `FujuPlatformPackagePlatform` (`browser`, say) limits it to that platform, and the
-  others keep Fuju's. A version or platform set without the package draws a warning. `FujuReferencePackages=false` adds none; `FujuNativePackage=false` leaves out the native package (the
+  others keep Fuju's; a value that is not one of the six platform names stops the build. A version or platform set
+  without the package draws a warning. `FujuReferencePackages=false` adds none; `FujuNativePackage=false` leaves out the native package (the
   application then must not draw SVG; the comment says this is not allowed on Linux, but nothing enforces it). A build
   for which no platform package exists stops with an error (`_FujuCheckSdkPlatform`).
 
