@@ -60,6 +60,16 @@ public static class CalendarViewStyles
     /// <summary>The vertical spacing between rows in the 4-by-3 year and decade grids, in logical pixels.</summary>
     public const float YearDecadeRowGap = 4;
 
+    internal static readonly string[] DayAbbreviations = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+    internal static readonly string[] DayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+    internal static readonly string[] MonthAbbreviations =
+        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    internal static readonly string[] MonthNames =
+        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
     /// <summary>The card background of a standalone calendar view: <c>CardBackgroundFillColorDefault</c>, Window in high contrast.</summary>
     public static readonly ColorToken SurfaceBackground =
         ColorToken.DefineAlias(FluentColors.CardBackgroundFillColorDefault, HighContrastRole.Window);
@@ -345,8 +355,8 @@ public static class TimePickerStyles
 
 /// <summary>
 /// A calendar view with Month, Year and Decade views, keyboard navigation, date range bounds and today/selection
-/// highlights: WinUI's <c>CalendarView</c>. Made by <see cref="FluentUI.CalendarView(Func{Nullable{DateOnly}}, Action{Nullable{DateOnly}}, Nullable{DateOnly}, Nullable{DateOnly}, CultureInfo?)"/>
-/// or <see cref="FluentUI.CalendarView(Nullable{DateOnly}, Nullable{DateOnly}, Nullable{DateOnly}, CultureInfo?)"/>.
+/// highlights: WinUI's <c>CalendarView</c>. Made by <see cref="FluentUI.CalendarView(Func{Nullable{DateOnly}}, Action{Nullable{DateOnly}}, Nullable{DateOnly}, Nullable{DateOnly})"/>
+/// or <see cref="FluentUI.CalendarView(Nullable{DateOnly}, Nullable{DateOnly}, Nullable{DateOnly})"/>.
 /// </summary>
 public sealed partial class CalendarViewNode : Layout
 {
@@ -370,12 +380,10 @@ public sealed partial class CalendarViewNode : Layout
     private readonly TextNode[] _monthTexts = new TextNode[12];
     private readonly StackLayout[] _yearCells = new StackLayout[12];
     private readonly TextNode[] _yearTexts = new TextNode[12];
-    private readonly DateTimeFormatInfo _format;
-    private readonly int _firstDayOfWeek;
     private DateOnly? _lastBoundSelection;
     private bool _hasLastBoundSelection;
 
-    internal CalendarViewNode(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate, DateOnly? maxDate, CultureInfo? culture, bool inFlyout = false)
+    internal CalendarViewNode(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate, DateOnly? maxDate, bool inFlyout = false)
     {
         ArgumentNullException.ThrowIfNull(selectedDate);
         ArgumentNullException.ThrowIfNull(select);
@@ -386,9 +394,6 @@ public sealed partial class CalendarViewNode : Layout
         _select = select;
         MinDate = minDate;
         MaxDate = maxDate;
-        Culture = culture ?? CultureInfo.CurrentCulture;
-        _format = PickerCulture.Format(Culture);
-        _firstDayOfWeek = (int)_format.FirstDayOfWeek;
 
         DateOnly initial = ClampMonthDate(Reactive.Untracked(selectedDate) ?? DateOnly.FromDateTime(DateTime.Today));
         _displayDate = new Signal<DateOnly>(new DateOnly(initial.Year, initial.Month, 1));
@@ -468,13 +473,6 @@ public sealed partial class CalendarViewNode : Layout
     /// <summary>The latest selectable date, or <see langword="null"/> for no upper bound.</summary>
     public DateOnly? MaxDate { get; }
 
-    /// <summary>
-    /// The culture the calendar shows dates in: its first day of the week, day and month names and the patterns of
-    /// the header (year and month) and of each day's accessible name (long date), in the Gregorian calendar. The
-    /// invariant culture shows English names, a week from Sunday, "March 2025" and "March 15, 2025".
-    /// </summary>
-    public CultureInfo Culture { get; }
-
     /// <summary>The clickable title button in the header bar.</summary>
     public Node HeaderButton => _headerButton;
 
@@ -544,14 +542,13 @@ public sealed partial class CalendarViewNode : Layout
         for (int c = 0; c < 7; c++)
         {
             int column = c;
-            DayOfWeek day = (DayOfWeek)((_firstDayOfWeek + c) % 7);
-            header.Add(UI.Text(_format.GetShortestDayName(day))
+            header.Add(UI.Text(CalendarViewStyles.DayAbbreviations[c])
                 .FontSize(12)
                 .FontWeight(600)
                 .Color(CalendarViewStyles.DayOfWeekForeground)
                 .AlignSelf(Align.Center)
                 .Role(SemanticRole.ColumnHeader)
-                .AccessibleName(_format.GetDayName(day))
+                .AccessibleName(CalendarViewStyles.DayNames[c])
                 .Semantics(s => s.Cell(0, column)));
         }
 
@@ -626,7 +623,7 @@ public sealed partial class CalendarViewNode : Layout
             int index = i;
             if (index % 4 == 0)
                 row = CalendarRow(grid, 4, CalendarViewStyles.YearDecadeRowHeight, index / 4);
-            TextNode text = UI.Text(_format.GetAbbreviatedMonthName(month)).FontSize(14).MaxLines(1);
+            TextNode text = UI.Text(CalendarViewStyles.MonthAbbreviations[i]).FontSize(14).MaxLines(1);
             StackLayout cell = UI.Stack(text)
                 .AlignItems(Align.Center)
                 .Width(CalendarViewStyles.GridCellSize)
@@ -648,7 +645,7 @@ public sealed partial class CalendarViewNode : Layout
                     enterSelects: true)
                 .Role(SemanticRole.GridCell)
                 .OnFocusChanged(focused => _focusInsideYear.Value = focused || IsFocusIn(_monthCells))
-                .Semantics(s => s.Name(FormatMonth(new DateOnly(DisplayDate.Year, month, 1))).Cell(index / 4, index % 4));
+                .Semantics(s => s.Name($"{CalendarViewStyles.MonthNames[index]} {DisplayDate.Year.ToString(CultureInfo.InvariantCulture)}").Cell(index / 4, index % 4));
             cell.Clickable(() => SelectMonth(month));
             _monthTexts[i] = text;
             _monthCells[i] = cell;
@@ -782,7 +779,7 @@ public sealed partial class CalendarViewNode : Layout
 
         _headerText.Content = mode switch
         {
-            (byte)CalendarDisplayMode.Month => FormatMonth(display),
+            (byte)CalendarDisplayMode.Month => $"{CalendarViewStyles.MonthNames[display.Month - 1]} {display.Year.ToString(CultureInfo.InvariantCulture)}",
             (byte)CalendarDisplayMode.Year => display.Year.ToString(CultureInfo.InvariantCulture),
             _ => FormatDecadeHeader(display.Year),
         };
@@ -1281,11 +1278,10 @@ public sealed partial class CalendarViewNode : Layout
         }
     }
 
-    // The grid's first column is the culture's first day of the week.
-    private bool TryGetDayCellDate(int index, DateOnly display, out DateOnly date)
+    private static bool TryGetDayCellDate(int index, DateOnly display, out DateOnly date)
     {
         var first = new DateOnly(display.Year, display.Month, 1);
-        int offset = ((int)first.DayOfWeek - _firstDayOfWeek + 7) % 7;
+        int offset = (int)first.DayOfWeek;
         int dayNumber = first.DayNumber - offset + index;
         if ((uint)dayNumber > (uint)DateOnly.MaxValue.DayNumber)
         {
@@ -1297,10 +1293,10 @@ public sealed partial class CalendarViewNode : Layout
         return true;
     }
 
-    private int FindDayCellIndex(DateOnly target, DateOnly display)
+    private static int FindDayCellIndex(DateOnly target, DateOnly display)
     {
         var first = new DateOnly(display.Year, display.Month, 1);
-        int offset = ((int)first.DayOfWeek - _firstDayOfWeek + 7) % 7;
+        int offset = (int)first.DayOfWeek;
         int index = target.DayNumber - (first.DayNumber - offset);
         return (uint)index < 42u ? index : -1;
     }
@@ -1313,16 +1309,15 @@ public sealed partial class CalendarViewNode : Layout
         return $"{first.ToString(CultureInfo.InvariantCulture)} - {last.ToString(CultureInfo.InvariantCulture)}";
     }
 
-    private string FormatMonth(DateOnly month) => month.ToString(_format.YearMonthPattern, _format);
-
-    private string FormatAccessibleDate(DateOnly d) => d.ToString(_format.LongDatePattern, _format);
+    private static string FormatAccessibleDate(DateOnly d) =>
+        $"{CalendarViewStyles.MonthNames[d.Month - 1]} {d.Day.ToString(CultureInfo.InvariantCulture)}, {d.Year.ToString(CultureInfo.InvariantCulture)}";
 }
 
 /// <summary>
 /// A button that shows a formatted date (or placeholder) and opens a <see cref="CalendarViewNode"/> inside a
 /// light-dismissed popup: WinUI's <c>CalendarDatePicker</c>. Made by
-/// <see cref="FluentUI.CalendarDatePicker(Func{Nullable{DateOnly}}, Action{Nullable{DateOnly}}, string?, Nullable{DateOnly}, Nullable{DateOnly}, string?, CultureInfo?)"/> or
-/// <see cref="FluentUI.CalendarDatePicker(Nullable{DateOnly}, string?, Nullable{DateOnly}, Nullable{DateOnly}, string?, CultureInfo?)"/>.
+/// <see cref="FluentUI.CalendarDatePicker(Func{Nullable{DateOnly}}, Action{Nullable{DateOnly}}, string?, Nullable{DateOnly}, Nullable{DateOnly}, string?)"/> or
+/// <see cref="FluentUI.CalendarDatePicker(Nullable{DateOnly}, string?, Nullable{DateOnly}, Nullable{DateOnly}, string?)"/>.
 /// </summary>
 public sealed partial class CalendarDatePickerNode : Layout
 {
@@ -1331,7 +1326,6 @@ public sealed partial class CalendarDatePickerNode : Layout
     private readonly Signal<bool> _open = new(false);
     private readonly TextNode _label;
     private readonly string? _placeholder;
-    private readonly DateTimeFormatInfo _dateTextFormat;
     private CalendarViewNode? _calendar;
 
     internal CalendarDatePickerNode(
@@ -1340,8 +1334,7 @@ public sealed partial class CalendarDatePickerNode : Layout
         string? placeholder,
         DateOnly? minDate,
         DateOnly? maxDate,
-        string? dateFormat,
-        CultureInfo? culture)
+        string? dateFormat)
     {
         ArgumentNullException.ThrowIfNull(date);
         ArgumentNullException.ThrowIfNull(setDate);
@@ -1353,12 +1346,7 @@ public sealed partial class CalendarDatePickerNode : Layout
         _placeholder = placeholder;
         MinDate = minDate;
         MaxDate = maxDate;
-        Culture = culture ?? CultureInfo.CurrentCulture;
-        // An application's format means in the invariant culture what .NET makes of it there.
-        _dateTextFormat = PickerCulture.IsInvariant(Culture) ? Culture.DateTimeFormat : PickerCulture.Format(Culture);
-        DateFormat = !string.IsNullOrEmpty(dateFormat) ? dateFormat
-            : PickerCulture.IsInvariant(Culture) ? "yyyy-MM-dd"
-            : _dateTextFormat.ShortDatePattern;
+        DateFormat = string.IsNullOrEmpty(dateFormat) ? "yyyy-MM-dd" : dateFormat;
 
         _label = UI.Text(() => DateText ?? PlaceholderText).MaxLines(1);
         _label.Style(() => Date is not null ? ComboBoxStyles.LabelStyle : ComboBoxStyles.PlaceholderStyle);
@@ -1412,11 +1400,8 @@ public sealed partial class CalendarDatePickerNode : Layout
     /// <summary>The latest selectable date, or <see langword="null"/> for none.</summary>
     public DateOnly? MaxDate { get; }
 
-    /// <summary>The format string the selected date is shown with, in <see cref="Culture"/>.</summary>
+    /// <summary>The format string applied to the date with <see cref="CultureInfo.InvariantCulture"/>.</summary>
     public string DateFormat { get; }
-
-    /// <summary>The culture the picker and its calendar show dates in.</summary>
-    public CultureInfo Culture { get; }
 
     /// <summary>The placeholder shown when no date is selected: the application's, or <see cref="ControlStrings.PickADate"/>; tracked.</summary>
     public string PlaceholderText => _placeholder ?? ControlStrings.Current.PickADate;
@@ -1427,7 +1412,7 @@ public sealed partial class CalendarDatePickerNode : Layout
     /// <summary>Whether the calendar popup is open; tracked.</summary>
     public bool IsOpen => _open.Value;
 
-    internal string? DateText => Date is { } d ? d.ToString(DateFormat, _dateTextFormat) : null;
+    internal string? DateText => Date is { } d ? d.ToString(DateFormat, CultureInfo.InvariantCulture) : null;
 
     /// <inheritdoc/>
     protected override SemanticRole SemanticRoleHint => SemanticRole.ComboBox;
@@ -1496,7 +1481,6 @@ public sealed partial class CalendarDatePickerNode : Layout
             },
             MinDate,
             MaxDate,
-            Culture,
             inFlyout: true);
         _calendar = calendar;
         return UI.Stack(calendar)
@@ -1527,8 +1511,8 @@ public sealed partial class CalendarDatePickerNode : Layout
 
 /// <summary>
 /// A segmented Month | Day | Year date button that opens a three-column scrollable flyout with Accept and Dismiss
-/// actions: WinUI's <c>DatePicker</c>. Made by <see cref="FluentUI.DatePicker(Func{DateOnly}, Action{DateOnly}, int, int, CultureInfo?)"/>
-/// or <see cref="FluentUI.DatePicker(DateOnly, int, int, CultureInfo?)"/>.
+/// actions: WinUI's <c>DatePicker</c>. Made by <see cref="FluentUI.DatePicker(Func{DateOnly}, Action{DateOnly}, int, int)"/>
+/// or <see cref="FluentUI.DatePicker(DateOnly, int, int)"/>.
 /// </summary>
 public sealed partial class DatePickerNode : Layout
 {
@@ -1538,13 +1522,11 @@ public sealed partial class DatePickerNode : Layout
     private readonly Signal<int> _tempYear = new(2000);
     private readonly Signal<int> _tempMonth = new(1);
     private readonly Signal<int> _tempDay = new(1);
-    private readonly DateTimeFormatInfo _format;
-    private readonly byte[] _order;
     private PickerColumn? _monthColumn;
     private PickerColumn? _dayColumn;
     private PickerColumn? _yearColumn;
 
-    internal DatePickerNode(Func<DateOnly> date, Action<DateOnly> setDate, int minYear, int maxYear, CultureInfo? culture)
+    internal DatePickerNode(Func<DateOnly> date, Action<DateOnly> setDate, int minYear, int maxYear)
     {
         ArgumentNullException.ThrowIfNull(date);
         ArgumentNullException.ThrowIfNull(setDate);
@@ -1556,27 +1538,19 @@ public sealed partial class DatePickerNode : Layout
         _setDate = setDate;
         MinYear = minYear;
         MaxYear = maxYear;
-        Culture = culture ?? CultureInfo.CurrentCulture;
-        _format = PickerCulture.Format(Culture);
-        _order = PickerCulture.DateOrder(_format.ShortDatePattern);
 
-        var row = new RowLayout();
-        for (int i = 0; i < 3; i++)
-        {
-            if (i > 0)
-                row.Add(PickerHelpers.ButtonDivider());
-            row.Add(_order[i] switch
-            {
-                PickerCulture.Month => UI.Row(UI.Text(() => _format.GetMonthName(Date.Month)).MaxLines(1))
-                    .AlignItems(Align.Center).Padding(start: 12, end: 8).Grow(2).MinWidth(100),
-                PickerCulture.Day => UI.Row(UI.Text(() => Date.Day.ToString(CultureInfo.InvariantCulture)).MaxLines(1))
-                    .AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44),
-                _ => UI.Row(UI.Text(() => Date.Year.ToString(CultureInfo.InvariantCulture)).MaxLines(1))
-                    .AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(56),
-            });
-        }
+        TextNode monthText = UI.Text(() => CalendarViewStyles.MonthNames[Date.Month - 1]).MaxLines(1);
+        TextNode dayText = UI.Text(() => Date.Day.ToString(CultureInfo.InvariantCulture)).MaxLines(1);
+        TextNode yearText = UI.Text(() => Date.Year.ToString(CultureInfo.InvariantCulture)).MaxLines(1);
 
-        row.AlignItems(Align.Center).MinHeight(DatePickerStyles.MinHeight);
+        RowLayout row = UI.Row(
+                UI.Row(monthText).AlignItems(Align.Center).Padding(start: 12, end: 8).Grow(2).MinWidth(100),
+                PickerHelpers.ButtonDivider(),
+                UI.Row(dayText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44),
+                PickerHelpers.ButtonDivider(),
+                UI.Row(yearText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(56))
+            .AlignItems(Align.Center)
+            .MinHeight(DatePickerStyles.MinHeight);
 
         AddChild(row);
         this.Style(ButtonStyles.Standard)
@@ -1615,9 +1589,6 @@ public sealed partial class DatePickerNode : Layout
 
     /// <summary>The latest selectable year.</summary>
     public int MaxYear { get; }
-
-    /// <summary>The culture the picker shows dates in: its month names and the order of month, day and year.</summary>
-    public CultureInfo Culture { get; }
 
     /// <summary>The date picker flyout popup.</summary>
     public PopupNode Popup { get; }
@@ -1696,7 +1667,7 @@ public sealed partial class DatePickerNode : Layout
 
         var monthCol = new PickerColumn(() => _tempMonth.Value - 1, idx => SelectMonth(idx + 1));
         for (int m = 0; m < 12; m++)
-            monthCol.AddItem(_format.GetMonthName(m + 1));
+            monthCol.AddItem(CalendarViewStyles.MonthNames[m]);
 
         var dayCol = new PickerColumn(() => _tempDay.Value - 1, idx => _tempDay.Value = idx + 1);
         for (int d = 1; d <= 31; d++)
@@ -1707,30 +1678,23 @@ public sealed partial class DatePickerNode : Layout
         for (int y = MinYear; y <= MaxYear; y++)
             yearCol.AddItem(y.ToString(CultureInfo.InvariantCulture));
 
-        var allColumns = new PickerColumn[3];
-        var columnsRow = new RowLayout();
-        for (int i = 0; i < 3; i++)
-        {
-            PickerColumn column = _order[i] switch
-            {
-                PickerCulture.Month => monthCol,
-                PickerCulture.Day => dayCol,
-                _ => yearCol,
-            };
-            allColumns[i] = column;
-            if (i > 0)
-                columnsRow.Add(PickerHelpers.FlyoutVerticalDivider());
-            columnsRow.Add(column.Scroll.Grow(column == monthCol ? 2 : 1));
-        }
-
-        for (int i = 0; i < 3; i++)
-            allColumns[i].AttachNavigation(allColumns, i, Close);
+        PickerColumn[] allColumns = [monthCol, dayCol, yearCol];
+        monthCol.AttachNavigation(allColumns, 0, Close);
+        dayCol.AttachNavigation(allColumns, 1, Close);
+        yearCol.AttachNavigation(allColumns, 2, Close);
 
         _monthColumn = monthCol;
         _dayColumn = dayCol;
         _yearColumn = yearCol;
 
-        columnsRow.AlignItems(Align.Stretch).Height(DatePickerStyles.FlyoutColumnHeight);
+        RowLayout columnsRow = UI.Row(
+                monthCol.Scroll.Grow(2),
+                PickerHelpers.FlyoutVerticalDivider(),
+                dayCol.Scroll.Grow(1),
+                PickerHelpers.FlyoutVerticalDivider(),
+                yearCol.Scroll.Grow(1))
+            .AlignItems(Align.Stretch)
+            .Height(DatePickerStyles.FlyoutColumnHeight);
 
         ColumnLayout root = UI.Column(
                 columnsRow,
@@ -1778,13 +1742,7 @@ public sealed partial class DatePickerNode : Layout
         _monthColumn?.ScrollToSelected();
         _dayColumn?.ScrollToSelected();
         _yearColumn?.ScrollToSelected();
-        PickerColumn? first = _order[0] switch
-        {
-            PickerCulture.Month => _monthColumn,
-            PickerCulture.Day => _dayColumn,
-            _ => _yearColumn,
-        };
-        if (first is null || !first.FocusSelected())
+        if (_monthColumn is null || !_monthColumn.FocusSelected())
             popup.MoveFocus();
     }
 
@@ -1806,8 +1764,8 @@ public sealed partial class DatePickerNode : Layout
 /// <summary>
 /// A segmented Hour | Minute (| AM/PM) time button with a clock glyph that opens a scrollable column flyout with
 /// Accept and Dismiss actions: WinUI's <c>TimePicker</c>. Made by
-/// <see cref="FluentUI.TimePicker(Func{TimeOnly}, Action{TimeOnly}, Nullable{bool}, int, CultureInfo?)"/> or
-/// <see cref="FluentUI.TimePicker(TimeOnly, Nullable{bool}, int, CultureInfo?)"/>.
+/// <see cref="FluentUI.TimePicker(Func{TimeOnly}, Action{TimeOnly}, bool, int)"/> or
+/// <see cref="FluentUI.TimePicker(TimeOnly, bool, int)"/>.
 /// </summary>
 public sealed partial class TimePickerNode : Layout
 {
@@ -1818,26 +1776,18 @@ public sealed partial class TimePickerNode : Layout
     private readonly Signal<int> _tempMinuteIndex = new(0);
     private readonly Signal<int> _tempPeriodIndex = new(0);
     private readonly int[] _minutes;
-    private readonly DateTimeFormatInfo _format;
-    private readonly string _timePattern;
-    private readonly bool _periodFirst;
     private PickerColumn? _hourColumn;
     private PickerColumn? _minuteColumn;
     private PickerColumn? _periodColumn;
 
-    internal TimePickerNode(Func<TimeOnly> time, Action<TimeOnly> setTime, bool? use24HourClock, int minuteIncrement, CultureInfo? culture)
+    internal TimePickerNode(Func<TimeOnly> time, Action<TimeOnly> setTime, bool use24HourClock, int minuteIncrement)
     {
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(setTime);
 
         _time = time;
         _setTime = setTime;
-        Culture = culture ?? CultureInfo.CurrentCulture;
-        _format = PickerCulture.Format(Culture);
-        bool culture24Hour = PickerCulture.Is24HourClock(_format.ShortTimePattern);
-        Use24HourClock = use24HourClock ?? culture24Hour;
-        _timePattern = Use24HourClock == culture24Hour ? _format.ShortTimePattern : Use24HourClock ? "HH:mm" : "h:mm tt";
-        _periodFirst = !Use24HourClock && PickerCulture.IsPeriodFirst(_timePattern);
+        Use24HourClock = use24HourClock;
         MinuteIncrement = Math.Clamp(minuteIncrement, 1, 59);
 
         int count = (59 / MinuteIncrement) + 1;
@@ -1854,22 +1804,14 @@ public sealed partial class TimePickerNode : Layout
         clockIcon.InteractionStateFrom(this);
 
         var row = new RowLayout();
-        RowLayout? period = Use24HourClock ? null
-            : UI.Row(UI.Text(() => Time.Hour >= 12 ? _format.PMDesignator : _format.AMDesignator).MaxLines(1))
-                .AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44);
-        if (period is not null && _periodFirst)
-        {
-            row.Add(period);
-            row.Add(PickerHelpers.ButtonDivider());
-        }
-
         row.Add(UI.Row(hourText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44));
         row.Add(PickerHelpers.ButtonDivider());
         row.Add(UI.Row(minuteText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44));
-        if (period is not null && !_periodFirst)
+        if (!Use24HourClock)
         {
             row.Add(PickerHelpers.ButtonDivider());
-            row.Add(period);
+            TextNode periodText = UI.Text(() => Time.Hour >= 12 ? "PM" : "AM").MaxLines(1);
+            row.Add(UI.Row(periodText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44));
         }
 
         row.Add(UI.Stack(clockIcon).Padding(start: 4, end: 10));
@@ -1907,17 +1849,8 @@ public sealed partial class TimePickerNode : Layout
     /// <summary>The current time value; tracked.</summary>
     public TimeOnly Time => _time();
 
-    /// <summary>
-    /// Whether the picker uses 24-hour format (<c>00..23</c>) instead of 12-hour format with the culture's AM and PM
-    /// designators: as the application chose, or else as the culture's short time pattern has it.
-    /// </summary>
+    /// <summary>Whether the picker uses 24-hour format (<c>00..23</c>) instead of 12-hour format with AM/PM.</summary>
     public bool Use24HourClock { get; }
-
-    /// <summary>
-    /// The culture the picker shows times in: its clock, its AM and PM designators and its short time pattern. The
-    /// invariant culture shows a 12-hour clock with "AM" and "PM".
-    /// </summary>
-    public CultureInfo Culture { get; }
 
     /// <summary>The step between selectable minute entries, clamped to <c>1..59</c>.</summary>
     public int MinuteIncrement { get; }
@@ -1964,7 +1897,7 @@ public sealed partial class TimePickerNode : Layout
     protected override void DescribeSemantics(SemanticsBuilder semantics)
     {
         bool open = IsOpen;
-        semantics.Value(Time.ToString(_timePattern, _format))
+        semantics.Value(Time.ToString(Use24HourClock ? "HH:mm" : "h:mm tt", CultureInfo.InvariantCulture))
             .Expanded(open)
             .HasPopup(PopupKind.Dialog)
             .Actions(open ? SemanticActions.Collapse : SemanticActions.Expand);
@@ -2047,18 +1980,19 @@ public sealed partial class TimePickerNode : Layout
         else
         {
             var periodCol = new PickerColumn(() => _tempPeriodIndex.Value, idx => _tempPeriodIndex.Value = idx);
-            periodCol.AddItem(_format.AMDesignator);
-            periodCol.AddItem(_format.PMDesignator);
-            PickerColumn[] allColumns = _periodFirst ? [periodCol, hourCol, minuteCol] : [hourCol, minuteCol, periodCol];
-            for (int i = 0; i < allColumns.Length; i++)
-                allColumns[i].AttachNavigation(allColumns, i, Close);
+            periodCol.AddItem("AM");
+            periodCol.AddItem("PM");
+            PickerColumn[] allColumns = [hourCol, minuteCol, periodCol];
+            hourCol.AttachNavigation(allColumns, 0, Close);
+            minuteCol.AttachNavigation(allColumns, 1, Close);
+            periodCol.AttachNavigation(allColumns, 2, Close);
             _periodColumn = periodCol;
             columnsRow = UI.Row(
-                    allColumns[0].Scroll.Grow(1),
+                    hourCol.Scroll.Grow(1),
                     PickerHelpers.FlyoutVerticalDivider(),
-                    allColumns[1].Scroll.Grow(1),
+                    minuteCol.Scroll.Grow(1),
                     PickerHelpers.FlyoutVerticalDivider(),
-                    allColumns[2].Scroll.Grow(1))
+                    periodCol.Scroll.Grow(1))
                 .AlignItems(Align.Stretch)
                 .Height(DatePickerStyles.FlyoutColumnHeight);
         }
@@ -2119,8 +2053,7 @@ public sealed partial class TimePickerNode : Layout
         _hourColumn?.ScrollToSelected();
         _minuteColumn?.ScrollToSelected();
         _periodColumn?.ScrollToSelected();
-        PickerColumn? first = _periodFirst ? _periodColumn : _hourColumn;
-        if (first is null || !first.FocusSelected())
+        if (_hourColumn is null || !_hourColumn.FocusSelected())
             popup.MoveFocus();
     }
 
@@ -2136,119 +2069,6 @@ public sealed partial class TimePickerNode : Layout
                 Open();
             e.Handled = true;
         }
-    }
-}
-
-/// <summary>
-/// The date and time formats of the date and time controls: a culture's, in the Gregorian calendar the controls lay
-/// out, from <see cref="DateTimeFormatInfo"/> (first day of the week, day and month names, date and time patterns,
-/// AM and PM designators).
-/// </summary>
-internal static class PickerCulture
-{
-    public const byte Month = 0;
-    public const byte Day = 1;
-    public const byte Year = 2;
-
-    private static DateTimeFormatInfo? s_invariant;
-
-    /// <summary>Whether a culture is the invariant one, which the default configuration (<c>InvariantGlobalization</c>) leaves every application.</summary>
-    public static bool IsInvariant(CultureInfo culture) => ReferenceEquals(culture, CultureInfo.InvariantCulture);
-
-    /// <summary>
-    /// The formats a control shows in a culture. The invariant culture's names and Sunday-first week are kept; its
-    /// patterns (<c>"yyyy MMMM"</c>, <c>"dddd, dd MMMM yyyy"</c>, a 24-hour clock) are not English use, so it shows
-    /// <c>"MMMM yyyy"</c>, <c>"MMMM d, yyyy"</c> and <c>"h:mm tt"</c> instead. A culture whose calendar is not the
-    /// Gregorian one shows its names and patterns for its Gregorian calendar.
-    /// </summary>
-    public static DateTimeFormatInfo Format(CultureInfo culture)
-    {
-        if (IsInvariant(culture))
-            return s_invariant ??= InvariantForms();
-        DateTimeFormatInfo format = culture.DateTimeFormat;
-        if (format.Calendar is GregorianCalendar)
-            return format;
-        foreach (Calendar calendar in culture.OptionalCalendars)
-        {
-            if (calendar is GregorianCalendar)
-            {
-                var gregorian = (DateTimeFormatInfo)format.Clone();
-                gregorian.Calendar = calendar;
-                return gregorian;
-            }
-        }
-
-        return Format(CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>Whether a time pattern uses the 24-hour clock (<c>H</c>) rather than the 12-hour one (<c>h</c>).</summary>
-    public static bool Is24HourClock(string pattern)
-    {
-        int h = IndexOf(pattern, 'h');
-        int upper = IndexOf(pattern, 'H');
-        return h < 0 || (upper >= 0 && upper < h);
-    }
-
-    /// <summary>Whether a time pattern puts the AM/PM designator (<c>t</c>) before the hour.</summary>
-    public static bool IsPeriodFirst(string pattern)
-    {
-        int t = IndexOf(pattern, 't');
-        int h = IndexOf(pattern, 'h');
-        return t >= 0 && h >= 0 && t < h;
-    }
-
-    /// <summary>The order of <see cref="Month"/>, <see cref="Day"/> and <see cref="Year"/> in a date pattern; month, day, year when it lacks one.</summary>
-    public static byte[] DateOrder(string pattern)
-    {
-        int month = IndexOf(pattern, 'M');
-        int day = IndexOf(pattern, 'd');
-        int year = IndexOf(pattern, 'y');
-        if (month < 0 || day < 0 || year < 0)
-            return [Month, Day, Year];
-        byte[] order = [Month, Day, Year];
-        int[] at = [month, day, year];
-        for (int i = 1; i < 3; i++)
-        {
-            for (int j = i; j > 0 && at[order[j]] < at[order[j - 1]]; j--)
-                (order[j], order[j - 1]) = (order[j - 1], order[j]);
-        }
-
-        return order;
-    }
-
-    // The first place a pattern letter stands as a specifier, outside quoted literals and escapes.
-    private static int IndexOf(string pattern, char letter)
-    {
-        for (int i = 0; i < pattern.Length; i++)
-        {
-            char ch = pattern[i];
-            if (ch is '\'' or '"')
-            {
-                int close = pattern.IndexOf(ch, i + 1);
-                if (close < 0)
-                    return -1;
-                i = close;
-            }
-            else if (ch == '\\')
-            {
-                i++;
-            }
-            else if (ch == letter)
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    private static DateTimeFormatInfo InvariantForms()
-    {
-        var format = (DateTimeFormatInfo)CultureInfo.InvariantCulture.DateTimeFormat.Clone();
-        format.YearMonthPattern = "MMMM yyyy";
-        format.LongDatePattern = "MMMM d, yyyy";
-        format.ShortTimePattern = "h:mm tt";
-        return DateTimeFormatInfo.ReadOnly(format);
     }
 }
 
@@ -2488,31 +2308,23 @@ public static partial class FluentUI
     /// <param name="select">Writes the date the user selected.</param>
     /// <param name="minDate">The earliest selectable date, or <see langword="null"/> for no lower bound.</param>
     /// <param name="maxDate">The latest selectable date, or <see langword="null"/> for no upper bound.</param>
-    /// <param name="culture">
-    /// The culture dates are shown in (first day of the week, day and month names, date patterns);
-    /// <see langword="null"/> (the default) for <see cref="CultureInfo.CurrentCulture"/> when the control is made.
-    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="selectedDate"/> or <paramref name="select"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="minDate"/> is later than <paramref name="maxDate"/>.</exception>
-    public static CalendarViewNode CalendarView(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate = null, DateOnly? maxDate = null, CultureInfo? culture = null) =>
-        new(selectedDate, select, minDate, maxDate, culture);
+    public static CalendarViewNode CalendarView(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate = null, DateOnly? maxDate = null) =>
+        new(selectedDate, select, minDate, maxDate);
 
     /// <summary>An uncontrolled calendar view that keeps its own selected date, starting at <paramref name="initialDate"/>.</summary>
     /// <param name="initialDate">The initial selected date, clamped to [<paramref name="minDate"/>, <paramref name="maxDate"/>] when non-null.</param>
     /// <param name="minDate">The earliest selectable date, or <see langword="null"/> for no lower bound.</param>
     /// <param name="maxDate">The latest selectable date, or <see langword="null"/> for no upper bound.</param>
-    /// <param name="culture">
-    /// The culture dates are shown in (first day of the week, day and month names, date patterns);
-    /// <see langword="null"/> (the default) for <see cref="CultureInfo.CurrentCulture"/> when the control is made.
-    /// </param>
     /// <exception cref="ArgumentException"><paramref name="minDate"/> is later than <paramref name="maxDate"/>.</exception>
-    public static CalendarViewNode CalendarView(DateOnly? initialDate = null, DateOnly? minDate = null, DateOnly? maxDate = null, CultureInfo? culture = null)
+    public static CalendarViewNode CalendarView(DateOnly? initialDate = null, DateOnly? minDate = null, DateOnly? maxDate = null)
     {
         if (minDate is { } min && maxDate is { } max && min > max)
             throw new ArgumentException("The maximum date must not be before the minimum date.", nameof(maxDate));
         DateOnly? clamped = ClampNullableDate(initialDate, minDate, maxDate);
         var selected = new Signal<DateOnly?>(clamped);
-        return CalendarView(() => selected.Value, d => selected.Value = d, minDate, maxDate, culture);
+        return CalendarView(() => selected.Value, d => selected.Value = d, minDate, maxDate);
     }
 
     /// <summary>
@@ -2524,14 +2336,7 @@ public static partial class FluentUI
     /// <param name="placeholder">Text shown while no date is selected (<see cref="ControlStrings.PickADate"/> by default).</param>
     /// <param name="minDate">The earliest selectable date, or <see langword="null"/> for no lower bound.</param>
     /// <param name="maxDate">The latest selectable date, or <see langword="null"/> for no upper bound.</param>
-    /// <param name="dateFormat">
-    /// The .NET date format string the selected date is shown with, in <paramref name="culture"/>;
-    /// <see langword="null"/> for the culture's short date pattern, or <c>"yyyy-MM-dd"</c> in the invariant culture.
-    /// </param>
-    /// <param name="culture">
-    /// The culture dates are shown in (first day of the week, day and month names, date patterns);
-    /// <see langword="null"/> (the default) for <see cref="CultureInfo.CurrentCulture"/> when the control is made.
-    /// </param>
+    /// <param name="dateFormat">Custom format string formatted with <see cref="CultureInfo.InvariantCulture"/> (<c>"yyyy-MM-dd"</c> by default).</param>
     /// <exception cref="ArgumentNullException"><paramref name="date"/> or <paramref name="setDate"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="minDate"/> is later than <paramref name="maxDate"/>.</exception>
     public static CalendarDatePickerNode CalendarDatePicker(
@@ -2540,37 +2345,28 @@ public static partial class FluentUI
         string? placeholder = null,
         DateOnly? minDate = null,
         DateOnly? maxDate = null,
-        string? dateFormat = null,
-        CultureInfo? culture = null) =>
-        new(date, setDate, placeholder, minDate, maxDate, dateFormat, culture);
+        string? dateFormat = null) =>
+        new(date, setDate, placeholder, minDate, maxDate, dateFormat);
 
     /// <summary>An uncontrolled calendar date picker that keeps its own selected date, starting at <paramref name="initialDate"/>.</summary>
     /// <param name="initialDate">The initial selected date, clamped to [<paramref name="minDate"/>, <paramref name="maxDate"/>] when non-null.</param>
     /// <param name="placeholder">Text shown while no date is selected (<see cref="ControlStrings.PickADate"/> by default).</param>
     /// <param name="minDate">The earliest selectable date, or <see langword="null"/> for no lower bound.</param>
     /// <param name="maxDate">The latest selectable date, or <see langword="null"/> for no upper bound.</param>
-    /// <param name="dateFormat">
-    /// The .NET date format string the selected date is shown with, in <paramref name="culture"/>;
-    /// <see langword="null"/> for the culture's short date pattern, or <c>"yyyy-MM-dd"</c> in the invariant culture.
-    /// </param>
-    /// <param name="culture">
-    /// The culture dates are shown in (first day of the week, day and month names, date patterns);
-    /// <see langword="null"/> (the default) for <see cref="CultureInfo.CurrentCulture"/> when the control is made.
-    /// </param>
+    /// <param name="dateFormat">Custom format string formatted with <see cref="CultureInfo.InvariantCulture"/> (<c>"yyyy-MM-dd"</c> by default).</param>
     /// <exception cref="ArgumentException"><paramref name="minDate"/> is later than <paramref name="maxDate"/>.</exception>
     public static CalendarDatePickerNode CalendarDatePicker(
         DateOnly? initialDate = null,
         string? placeholder = null,
         DateOnly? minDate = null,
         DateOnly? maxDate = null,
-        string? dateFormat = null,
-        CultureInfo? culture = null)
+        string? dateFormat = null)
     {
         if (minDate is { } min && maxDate is { } max && min > max)
             throw new ArgumentException("The maximum date must not be before the minimum date.", nameof(maxDate));
         DateOnly? clamped = ClampNullableDate(initialDate, minDate, maxDate);
         var selected = new Signal<DateOnly?>(clamped);
-        return CalendarDatePicker(() => selected.Value, d => selected.Value = d, placeholder, minDate, maxDate, dateFormat, culture);
+        return CalendarDatePicker(() => selected.Value, d => selected.Value = d, placeholder, minDate, maxDate, dateFormat);
     }
 
     /// <summary>
@@ -2581,25 +2377,17 @@ public static partial class FluentUI
     /// <param name="setDate">Writes the accepted date.</param>
     /// <param name="minYear">The earliest selectable year (default 1900).</param>
     /// <param name="maxYear">The latest selectable year (default 2100).</param>
-    /// <param name="culture">
-    /// The culture dates are shown in (month names, the order of month, day and year); <see langword="null"/> (the
-    /// default) for <see cref="CultureInfo.CurrentCulture"/> when the control is made.
-    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="date"/> or <paramref name="setDate"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minYear"/> or <paramref name="maxYear"/> is out of <c>1..9999</c>, or <paramref name="maxYear"/> is less than <paramref name="minYear"/>.</exception>
-    public static DatePickerNode DatePicker(Func<DateOnly> date, Action<DateOnly> setDate, int minYear = 1900, int maxYear = 2100, CultureInfo? culture = null) =>
-        new(date, setDate, minYear, maxYear, culture);
+    public static DatePickerNode DatePicker(Func<DateOnly> date, Action<DateOnly> setDate, int minYear = 1900, int maxYear = 2100) =>
+        new(date, setDate, minYear, maxYear);
 
     /// <summary>An uncontrolled segmented date picker keeping its own date, starting at <paramref name="initialDate"/>.</summary>
     /// <param name="initialDate">The initial date, clamped to [<paramref name="minYear"/>, <paramref name="maxYear"/>].</param>
     /// <param name="minYear">The earliest selectable year (default 1900).</param>
     /// <param name="maxYear">The latest selectable year (default 2100).</param>
-    /// <param name="culture">
-    /// The culture dates are shown in (month names, the order of month, day and year); <see langword="null"/> (the
-    /// default) for <see cref="CultureInfo.CurrentCulture"/> when the control is made.
-    /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minYear"/> or <paramref name="maxYear"/> is out of <c>1..9999</c>, or <paramref name="maxYear"/> is less than <paramref name="minYear"/>.</exception>
-    public static DatePickerNode DatePicker(DateOnly initialDate, int minYear = 1900, int maxYear = 2100, CultureInfo? culture = null)
+    public static DatePickerNode DatePicker(DateOnly initialDate, int minYear = 1900, int maxYear = 2100)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(minYear, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maxYear, 9999);
@@ -2608,7 +2396,7 @@ public static partial class FluentUI
         DateOnly max = new(maxYear, 12, 31);
         DateOnly clamped = initialDate < min ? min : initialDate > max ? max : initialDate;
         var selected = new Signal<DateOnly>(clamped);
-        return DatePicker(() => selected.Value, d => selected.Value = d, minYear, maxYear, culture);
+        return DatePicker(() => selected.Value, d => selected.Value = d, minYear, maxYear);
     }
 
     /// <summary>
@@ -2617,34 +2405,20 @@ public static partial class FluentUI
     /// </summary>
     /// <param name="time">Reads the selected time; tracked.</param>
     /// <param name="setTime">Writes the accepted time.</param>
-    /// <param name="use24HourClock">
-    /// Whether to show 24-hour format (<c>00..23</c>) without an AM/PM segment; <see langword="null"/> (the default)
-    /// for the clock of the culture's short time pattern.
-    /// </param>
+    /// <param name="use24HourClock">Whether to display 24-hour format (<c>00..23</c>) without an AM/PM segment.</param>
     /// <param name="minuteIncrement">The step between selectable minute options, clamped to <c>1..59</c>.</param>
-    /// <param name="culture">
-    /// The culture times are shown in (clock, AM and PM designators, time pattern); <see langword="null"/> (the
-    /// default) for <see cref="CultureInfo.CurrentCulture"/> when the control is made.
-    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="time"/> or <paramref name="setTime"/> is <see langword="null"/>.</exception>
-    public static TimePickerNode TimePicker(Func<TimeOnly> time, Action<TimeOnly> setTime, bool? use24HourClock = null, int minuteIncrement = 1, CultureInfo? culture = null) =>
-        new(time, setTime, use24HourClock, minuteIncrement, culture);
+    public static TimePickerNode TimePicker(Func<TimeOnly> time, Action<TimeOnly> setTime, bool use24HourClock = false, int minuteIncrement = 1) =>
+        new(time, setTime, use24HourClock, minuteIncrement);
 
     /// <summary>An uncontrolled segmented time picker keeping its own time, starting at <paramref name="initialTime"/>.</summary>
     /// <param name="initialTime">The initial time.</param>
-    /// <param name="use24HourClock">
-    /// Whether to show 24-hour format (<c>00..23</c>) without an AM/PM segment; <see langword="null"/> (the default)
-    /// for the clock of the culture's short time pattern.
-    /// </param>
+    /// <param name="use24HourClock">Whether to display 24-hour format (<c>00..23</c>) without an AM/PM segment.</param>
     /// <param name="minuteIncrement">The step between selectable minute options, clamped to <c>1..59</c>.</param>
-    /// <param name="culture">
-    /// The culture times are shown in (clock, AM and PM designators, time pattern); <see langword="null"/> (the
-    /// default) for <see cref="CultureInfo.CurrentCulture"/> when the control is made.
-    /// </param>
-    public static TimePickerNode TimePicker(TimeOnly initialTime, bool? use24HourClock = null, int minuteIncrement = 1, CultureInfo? culture = null)
+    public static TimePickerNode TimePicker(TimeOnly initialTime, bool use24HourClock = false, int minuteIncrement = 1)
     {
         var selected = new Signal<TimeOnly>(initialTime);
-        return TimePicker(() => selected.Value, t => selected.Value = t, use24HourClock, minuteIncrement, culture);
+        return TimePicker(() => selected.Value, t => selected.Value = t, use24HourClock, minuteIncrement);
     }
 
     private static DateOnly? ClampNullableDate(DateOnly? date, DateOnly? minDate, DateOnly? maxDate)
