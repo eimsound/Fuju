@@ -420,11 +420,13 @@ internal sealed partial class MenuLevel : ISlottedAnimator
 
         MenuPresenter look = AppTheme.Design.Menus;
         var column = new ColumnLayout();
+        ColumnLayout section = column; // Where the next entries go: the menu's column, or the group of the header before them.
         for (int i = 0; i < _entries.Length; i++)
         {
             MenuEntry entry = _entries[i];
             if (entry.IsSeparator)
             {
+                section = column;
                 Node line = look.Separator();
                 line.Interaction.Semantics = entry;
                 column.Add(line);
@@ -433,13 +435,26 @@ internal sealed partial class MenuLevel : ISlottedAnimator
 
             if (entry.IsHeader)
             {
-                Node header = look.Header(entry);
-                header.Interaction.Semantics = entry;
-                column.Add(header);
+                // A header names its section, the entries up to the next header or separator: they are a group named by
+                // it, as ARIA's menu has them (a menu holds items, groups and separators, not text). The group is a
+                // column of its own around the header and the section, laid out as the menu's column lays them out; the
+                // header's text is left out of the tree, so that it is read once, as the group's name. A header with no
+                // entry after it names nothing and starts no group.
+                Node header = look.Header(entry).AccessibilityHidden();
+                section = column;
+                if (i + 1 < _entries.Length && !_entries[i + 1].IsSeparator && !_entries[i + 1].IsHeader)
+                {
+                    section = new ColumnLayout();
+                    section.AlignItems(Align.Stretch);
+                    section.Interaction.Semantics = entry;
+                    column.Add(section);
+                }
+
+                section.Add(header);
                 continue;
             }
 
-            column.Add(Item(look, entry, checks, icons));
+            section.Add(Item(look, entry, checks, icons));
         }
 
         _column = column;
