@@ -466,7 +466,9 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
             description = description is null ? stateDescription : stateDescription + ", " + description;
         }
 
-        if (description is not null && !string.Equals(description, name, StringComparison.Ordinal) && !string.Equals(description, text, StringComparison.Ordinal))
+        // A description that repeats the name is none already (SemanticTree.ExposedDescription); one that repeats the
+        // value written as the element's content is not said twice either.
+        if (description is not null && !string.Equals(description, text, StringComparison.Ordinal))
             writer.WriteString("aria-description", description);
         if (role is not null && !string.IsNullOrEmpty(element.RoleDescription))
             writer.WriteString("aria-roledescription", element.RoleDescription);
