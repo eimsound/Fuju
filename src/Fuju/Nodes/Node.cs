@@ -86,6 +86,10 @@ public abstract partial class Node : Observable
         // Its first line was read (Node.FirstLine), so its parent's layout depends on it: a change inside does not stop at
         // it as a relayout boundary. Cleared when a change passes it on; the reader sets it again when it reads anew.
         FirstLineRead = 1 << 14,
+
+        // It or a node inside it was laid out again, or had its children moved, since it last painted: what it paints may
+        // read their places and sizes. Set up the chain as SubtreePaintDirty is; see IPaintSink.BeginNode.
+        SubtreeLaidOut = 1 << 15,
     }
 
     /// <summary>How many <c>Dynamic</c> blocks are running now; nodes created meanwhile belong to a block's run.</summary>
@@ -418,6 +422,12 @@ public abstract partial class Node : Observable
 
     private NodeExtras Extras => _extras ??= new NodeExtras();
 
+    /// <summary>The bitmaps the node drew the last time it was painted into a sink, if it ever drew one there.</summary>
+    internal Graphics.SinkImages? SinkImages => _extras?.SinkImages;
+
+    /// <summary>The bitmaps the node drew the last time it was painted into a sink, created when it first draws one there.</summary>
+    internal Graphics.SinkImages SinkImagesData => Extras.SinkImages ??= new Graphics.SinkImages();
+
 
     /// <summary>
     /// Gives the node focus, if it can take it: it must be mounted, focusable (see
@@ -584,6 +594,16 @@ public abstract partial class Node : Observable
         if (_extras?.Interaction is { } interaction)
             interaction.IsHovered = interaction.IsPressed = interaction.IsKeyPressed = interaction.IsFocused = interaction.IsFocusVisible = false; // IsDragOver: the drag-and-drop behaviour clears it (DragDropBehavior.Unmounted).
         _flags &= ~(NodeFlags.Mounted | NodeFlags.LayoutBoundary | NodeFlags.FirstLineRead);
+
+        // Its paint record numbers paintings of this window, which another window's numbers may equal: wherever the node is
+        // mounted next, it paints afresh rather than replaying or retaining by a number that only matches.
+        _paint = default;
+        if (_extras?.SinkImages is { } images && (images.Count > 0 || images.ListedIn is not null))
+        {
+            images.Clear(); // The window shows nothing of the node any longer.
+            _host?.OnSinkImagesReleased(this);
+        }
+
         _host = null;
     }
 
@@ -732,7 +752,7 @@ public abstract partial class Node : Observable
             return _size;
 
         MarkPaintDirty(); // Laid out again: its size or content may have changed.
-        _flags |= NodeFlags.LaidOut;
+        MarkLaidOut();
         _constraints = constraints;
         _flags = (_flags & ~NodeFlags.RightToLeft) | NodeFlags.NeedsLayout | (rtl ? NodeFlags.RightToLeft : NodeFlags.None);
         // Everything that decides the size is put on the device pixel grid: the constraints with the limits, fixed size
@@ -816,7 +836,7 @@ public abstract partial class Node : Observable
         {
             if ((parent._flags & NodeFlags.PaintDirty) == 0)
                 parent.MarkPaintDirty();
-            parent._flags |= NodeFlags.LaidOut;
+            parent.MarkLaidOut();
         }
     }
 
@@ -824,11 +844,34 @@ public abstract partial class Node : Observable
     internal void ClearFragmentLayout(Size parentSize, bool rightToLeft)
     {
         MarkPaintDirty();
-        _flags |= NodeFlags.LaidOut;
+        MarkLaidOut();
         _flags = (_flags & ~(NodeFlags.NeedsLayout | NodeFlags.RightToLeft)) | NodeFlags.HasLayout |
             (rightToLeft ? NodeFlags.RightToLeft : NodeFlags.None);
         _position = default;
         _size = parentSize;
+    }
+
+    /// <summary>
+    /// Records that the node was laid out again or its children moved, and, in a window that paints into a sink, that its
+    /// ancestors hold such a node. The walk up stops at the first ancestor already marked, whose own ancestors are marked
+    /// too. Only a sink reads the mark (<see cref="PaintsAnew"/>), so a scene window does not walk; a node laid out before
+    /// its window has a sink is painted first in a full frame, which tells the sink that everything changed.
+    /// </summary>
+    private void MarkLaidOut()
+    {
+        if (_host is not { UsesPaintSink: true })
+        {
+            _flags |= NodeFlags.LaidOut;
+            return;
+        }
+
+        _flags |= NodeFlags.LaidOut | NodeFlags.SubtreeLaidOut;
+        for (Node? node = _parent; node is not null; node = node._parent)
+        {
+            if ((node._flags & NodeFlags.SubtreeLaidOut) != 0)
+                return;
+            node._flags |= NodeFlags.SubtreeLaidOut;
+        }
     }
 
     [Conditional("DEBUG")]
@@ -841,6 +884,13 @@ public abstract partial class Node : Observable
     }
 
     // ---- Painting ----
+
+    /// <summary>
+    /// The marks that say the node's own paint may differ from its last painting: its paint was marked, or it or a node
+    /// inside it was laid out again, whose places and sizes its paint may read. A node painted only because something inside
+    /// it changed has neither (see <see cref="IPaintSink.BeginNode"/>).
+    /// </summary>
+    private const NodeFlags PaintsAnew = NodeFlags.PaintDirty | NodeFlags.SubtreeLaidOut;
 
     internal void PaintTree(PaintContext context)
     {
@@ -856,10 +906,10 @@ public abstract partial class Node : Observable
         if (extras?.Style is null && (_flags & NodeFlags.Disabled) == 0)
         {
             // The common case: nothing to resolve and nothing inherited changes here.
-            if ((_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) != 0 || !context.TryReplay(ref _paint, _position))
+            if ((_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) != 0 || !context.TryReplay(this, ref _paint, _position))
             {
-                context.BeginRecord(ref _paint, _position);
-                _flags &= ~(NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty | NodeFlags.LaidOut);
+                context.BeginRecord(this, ref _paint, _position, (_flags & PaintsAnew) != 0);
+                _flags &= ~(NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty | NodeFlags.LaidOut | NodeFlags.SubtreeLaidOut);
                 PaintPlain(context, extras);
                 context.EndRecord(ref _paint);
             }
@@ -897,7 +947,8 @@ public abstract partial class Node : Observable
     /// </summary>
     /// <remarks>
     /// The transform is applied before the node's paint is recorded, so the record's position includes the
-    /// translation and a replayed range moves with it. What the node passes to its subtree (theme, foreground,
+    /// translation and a replayed range moves with it; into a sink it is part of the node's own commands, so that a
+    /// retained node keeps it and its parent's commands do not change with it. What the node passes to its subtree (theme, foreground,
     /// disabled, scale) is compared with what it passed when it last painted; a difference marks the whole subtree
     /// as needing paint, since descendants' recorded ranges were painted under the old values.
     /// </remarks>
@@ -910,8 +961,11 @@ public abstract partial class Node : Observable
             environment.DisabledDepth++;
 
         bool dirty = (_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) != 0;
+        bool anew = (_flags & PaintsAnew) != 0;
         PaintContext.TransformState transform = default;
         bool transformed = false;
+        bool sinkTransform = false;
+        float paintedX = 0, paintedY = 0, paintedScale = 1, shownX = 0, shownY = 0, shownScale = 1;
         Point position = _position;
         if (style is not null)
         {
@@ -928,7 +982,14 @@ public abstract partial class Node : Observable
             // renderer draws what the subtree painted moved and scaled, and the subtree replays while it animates.
             ref readonly ResolvedStyle target = ref style.Target;
             float rasterScale = target.Scale > 0 ? target.Scale : 1;
-            if (r.HasTransform || target.HasTransform)
+            if ((r.HasTransform || target.HasTransform) && context.PaintsIntoSink)
+            {
+                // Pushed inside the node's own commands, once it begins (below).
+                sinkTransform = true;
+                (paintedX, paintedY, paintedScale) = (target.Translation.X, target.Translation.Y, rasterScale);
+                (shownX, shownY, shownScale) = (r.Translation.X, r.Translation.Y, MathF.Max(r.Scale, 1e-6f));
+            }
+            else if (r.HasTransform || target.HasTransform)
             {
                 Point origin = context.Origin;
                 transform = context.PushTransform(target.Translation.X, target.Translation.Y, rasterScale, _size.Width / 2, _size.Height / 2,
@@ -943,16 +1004,21 @@ public abstract partial class Node : Observable
 
             // Prepare found a change nothing marked (a safety net), or the subtree inherits something else now.
             if (style.TakePaintChange(environment.Theme, environment.Foreground, environment.HasForeground, environment.DisabledDepth > 0, rasterScale, out bool subtree))
-                dirty = true;
+                dirty = anew = true;
             if (subtree)
                 MarkDescendantsPaintDirty();
         }
 
-        if (dirty || !context.TryReplay(ref _paint, position))
+        if (dirty || !context.TryReplay(this, ref _paint, position))
         {
-            context.BeginRecord(ref _paint, position);
-            _flags &= ~(NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty | NodeFlags.LaidOut);
+            context.BeginRecord(this, ref _paint, position, anew);
+            _flags &= ~(NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty | NodeFlags.LaidOut | NodeFlags.SubtreeLaidOut);
+            PaintContext.TransformState inside = sinkTransform
+                ? context.PushTransform(paintedX, paintedY, paintedScale, _size.Width / 2, _size.Height / 2, shownX, shownY, shownScale)
+                : default;
             PaintStyled(context, extras, style);
+            if (sinkTransform)
+                context.PopTransform(inside);
             context.EndRecord(ref _paint);
         }
 

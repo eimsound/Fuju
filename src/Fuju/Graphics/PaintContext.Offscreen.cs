@@ -18,6 +18,8 @@ public sealed partial class PaintContext
     /// </remarks>
     internal void PaintDetached(Node node, Scene scene, Scene? windowScene, float scale)
     {
+        if (!SceneRendering.IsSupported || _sink is not null)
+            return;
         if (_versions < DetachedVersions)
             _versions = DetachedVersions;
         Point position = node.Position;

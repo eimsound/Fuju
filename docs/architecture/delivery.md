@@ -34,14 +34,17 @@ What every package has in common is in `src/Fuju.Pack.targets`, which the root `
 every packable project:
 
 - **Metadata.** Authors, project and repository URLs (`github.com/eimsound/Fuju`), the copyright, the licence
-  expression `Apache-2.0`, the commit the package was built from (`RepositoryCommit`), and release notes that link
+  expression (Fuju's `Apache-2.0` AND the licence of every third-party component the package contains, read from the
+  "Package licence of" lines of `THIRD-PARTY-NOTICES`; `Apache-2.0` alone for a package with none), the commit the package was built from (`RepositoryCommit`), and release notes that link
   to the commits up to it. Each project gives its description, whose first sentence says what the package is for
   and whether an application references it itself, and its tags.
 - **Root files.** `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES` and a `README.md` written while packing from
   `src/Fuju.PackageReadme.md`, with the package's id and description filled in and the snippet comments left out
   (target `FujuWritePackageReadme`). It is the page nuget.org shows for every package: what Fuju is, its code and a
   screenshot, how an application starts, and which package is which. Its links are absolute and its image is on
-  `raw.githubusercontent.com`, one of the hosts nuget.org shows images from.
+  `raw.githubusercontent.com`, one of the hosts nuget.org shows images from. They point at the files of what was
+  packed: the tag in `FujuSourceTag` (which the release workflow sets when a version tag started it), else the commit,
+  else `main`, so a version's page shows that version's documentation.
 - **Build files.** Everything in a project's `build/` directory ships under `buildTransitive/`, so that executables
   which reference the package directly or through another project import it. NuGet imports the file named after the
   package, which imports the others.
@@ -81,7 +84,11 @@ in `global.json` (`msbuild-sdks`). `Fuju.Sdk` is `Microsoft.NET.Sdk` plus two th
   globalization, `UseSystemResourceKeys`, no event source, metrics or debugger support, and
   `AppleMinOSVersion` 27.0. Time zones are left as .NET has them: `InvariantTimezone` would make local time UTC.
 - **Package references** (`Sdk/Sdk.targets`): `Fuju`, exactly one platform package, and `Fuju.Native.<rid>`, all at
-  `FujuVersion`. `FujuReferencePackages=false` adds none; `FujuNativePackage=false` leaves out the native package (the
+  `FujuVersion`. `FujuPlatformPackage` (with `FujuPlatformPackageVersion`, which it requires) replaces Fuju's
+  platform package with one built outside Fuju, for whatever platform the build is for; in a project that builds for
+  several runtime identifiers, `FujuPlatformPackagePlatform` (`browser`, say) limits it to that platform, and the
+  others keep Fuju's; a value that is not one of the six platform names stops the build. A version or platform set
+  without the package draws a warning (FUJU1001, `docs/diagnostics.md`). `FujuReferencePackages=false` adds none; `FujuNativePackage=false` leaves out the native package (the
   application then must not draw SVG; the comment says this is not allowed on Linux, but nothing enforces it). A build
   for which no platform package exists stops with an error (`_FujuCheckSdkPlatform`).
 
@@ -113,6 +120,7 @@ the root `Directory.Build.targets` import the same files.
 | `FujuSvgText` | true | false links the native library's variant without resvg's `<text>` support (`<text>` is not drawn), about 1.2 to 1.4 MB smaller for an application that draws SVG (`native/README.md`) |
 | `FujuAccessibility` | true | false sets the feature switch `Fuju.Accessibility.IsSupported` to a trimmed constant false: no semantic tree, no AccessKit, no platform adapters in the binary |
 | `FujuColorGlyphs` | true | false sets the feature switch `Fuju.ColorGlyphs.IsSupported` to a trimmed constant false: no colour glyph cache and no colour rasteriser of any text system in the binary; emoji keep their advances but are blank (about 9 KB on macOS, 14 KB on Windows, 209 KB on Linux) |
+| `FujuSceneRendering` | true | false sets the feature switch `Fuju.SceneRendering.IsSupported` to a trimmed constant false: windows paint exclusively through `IPaintSink`, and scene rendering (`Scene`, atlases, damage tracking, path tessellation) trims away |
 | `FujuPackage` | | true packages after publishing (see "The packaging command") |
 
 While `FujuAccessibility` is true, `FujuNativeRequired` defaults to true, so a build for macOS or Windows stops with
@@ -356,7 +364,7 @@ documentation of `UITest` is its specification. The design rules:
     [contributing](../contributing.md)).
 - **Capturing on a GPU.** `TestOptions.CreateRenderer` takes a platform's offscreen renderer
   (`MetalRenderer.CreateOffscreen`, `D3D11Renderer.CreateOffscreen`, `WgpuRenderer.CreateOffscreen`), and `TestOptions.TextSystem` takes a real text
-  system. By default text comes from `TestTextSystem`, whose metrics are the same everywhere.
+  system. By default text comes from `TestTextSystem`, whose metrics are the same everywhere. `TestOptions.PaintsIntoSink` directs frames into `RecordingPaintSink` (exposed via `UITest.Sink`), and `TestOptions.NativeTextFields` equips `TestWindow` with `TestNativeTextField` fakes for testing native text field integration.
 - **Reference images.** `AssertMatchesReference(name)` compares a capture with `References/<name>.png` next to the
   calling source file, with a tolerance of 1 per channel by default.
   - A missing reference is written and the comparison fails, so that a person looks at it before it is committed.
@@ -393,7 +401,9 @@ The framework's own core tests use the same types: `tests/Fuju.Tests` drives `Te
   - `native/Cargo.lock`, with each crate's licence and licence files read from Cargo's registry sources
     (`cargo fetch --locked` in `native/` first; `build.sh` does it);
   - one file per other component in `tools/licenses/components/*.txt` (name, version, SPDX licence, source, section,
-    the crates it covers, notice files to reproduce);
+    the packages that contain it, the crates it covers, notice files to reproduce), among them the crates the Rust
+    standard library is built from that are linked into the native library (`rust-std-*.txt`, from the pinned
+    toolchain's `library/Cargo.lock`, with their licence files in `tools/licenses/texts/`);
   - licence texts in `tools/licenses/texts/` for components that ship none.
 - **The allow-list** (in the generator, in order of preference): MIT, ISC, BSD-2-Clause, BSD-3-Clause, Zlib, 0BSD,
   MIT-0, Unlicense, CC0-1.0, BSL-1.0, Apache-2.0, Apache-2.0 WITH LLVM-exception, Unicode-3.0, LicenseRef-PngSuite.
@@ -413,7 +423,12 @@ The framework's own core tests use the same types: `tests/Fuju.Tests` drives `Te
     expression, readme, copyright and root files.
   - `e2e-macos.sh` runs `--check` and unzips every package to check its licence files and nuspec. `e2e-windows.ps1`
     does the same on Windows.
-- **When to regenerate:** after changing `native/Cargo.lock` or adding third-party material (a component file).
+- **Package licences.** The generator writes each package's licence expression into the file ("Package licence of
+  <project>: Apache-2.0 AND …"): Fuju's licence and every licence its components (and, for `Fuju.Native`, the crates)
+  are used under. `src/Fuju.Pack.targets` reads it, the release workflow and the end-to-end scripts check the packed
+  nuspecs against it, and `LicenceTests` pins it.
+- **When to regenerate:** after changing `native/Cargo.lock`, the Rust toolchain (`native/rust-toolchain.toml`: the
+  standard library's crates and their versions) or adding third-party material (a component file).
 
 ## The end-to-end scripts
 

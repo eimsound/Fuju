@@ -36,6 +36,12 @@
                                          trimmed to a constant, so the colour glyph cache and the text systems' colour
                                          rasterisers are not in the binary, and emoji are left blank. Default true.
 
+      <FujuSceneRendering>false</FujuSceneRendering>
+                                         No scene rendering: the feature switch Fuju.SceneRendering.IsSupported is false
+                                         and trimmed to a constant, so the GPU/software scene pipeline, atlases, damage
+                                         tracker and path triangulator are removed and windows must paint into an
+                                         IPaintSink. Default true.
+
       dotnet publish -c Release -p:FujuPackage=true          the artefact of the platform the build targets
       dotnet publish -c Release -r win-x64 -p:FujuPackage=true
 
@@ -82,12 +88,14 @@
     <_FujuCoreTargetsImported>true</_FujuCoreTargetsImported>
     <FujuAccessibility Condition="'$(FujuAccessibility)' == ''">true</FujuAccessibility>
     <FujuColorGlyphs Condition="'$(FujuColorGlyphs)' == ''">true</FujuColorGlyphs>
+    <FujuSceneRendering Condition="'$(FujuSceneRendering)' == ''">true</FujuSceneRendering>
     <FujuNativeRequired Condition="'$(FujuNativeRequired)' == '' and '$(FujuAccessibility)' == 'true'">true</FujuNativeRequired>
   </PropertyGroup>
 
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="Fuju.Accessibility.IsSupported" Value="$(FujuAccessibility)" Trim="true" />
     <RuntimeHostConfigurationOption Include="Fuju.ColorGlyphs.IsSupported" Value="$(FujuColorGlyphs)" Trim="true" />
+    <RuntimeHostConfigurationOption Include="Fuju.SceneRendering.IsSupported" Value="$(FujuSceneRendering)" Trim="true" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(PublishAot)' == 'true'">

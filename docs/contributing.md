@@ -18,7 +18,7 @@ from, `.github/actions/native`), builds the system's solution from the build out
 changed is compiled again, `.github/actions/build-cache`), runs its tests under the JIT and the core's tests as a Native
 AOT executable, and runs the system's delivery check. `.github/workflows/release.yml`, started by hand or by a version tag,
 packs every package on the system that can build it, checks the set, and publishes it to nuget.org through trusted
-publishing only when asked. To run the same steps on your own machine, read the job for your system and run its steps;
+publishing only when asked, and only a commit on `main` that `build.yml` passed (see "Releasing"). To run the same steps on your own machine, read the job for your system and run its steps;
 the sections below describe them. There are no git hooks.
 
 ## Prerequisites
@@ -32,6 +32,9 @@ the sections below describe them. There are no git hooks.
   toolchain" below).
 - **Rust through rustup**, for the native library. `native/rust-toolchain.toml` pins the release (1.100.1) and lists
   the targets. `native/build.sh` stops with the `rustup target add` command when a target is missing.
+- **A path without a symbolic link.** Build from the real path (`/private/tmp/x`, not `/tmp/x`; `cd "$(pwd -P)"`):
+  through a link MSBuild resolves a solution's relative project references to the real path, finds them nowhere in
+  the solution, and builds each referenced project a second time at once, which fails on files both builds write.
 
 ### Windows
 
@@ -94,10 +97,11 @@ sh native/tests/run.sh aarch64-apple-darwin      # link a C program against it a
 
 ### The Gallery on a phone
 
-The Gallery builds for iOS and Android with a property; `-t:Run` installs and starts it:
+The Gallery builds for iOS and Android with a property; `-t:Run` installs and starts it. On iOS `Run` does not build
+the app first, so the command names `Build` too; on Android `Run` builds:
 
 ```sh
-dotnet build samples/Gallery/Gallery -t:Run -p:GalleryIos=true        # the booted iOS Simulator
+dotnet build samples/Gallery/Gallery -t:Build,Run -p:GalleryIos=true  # the booted iOS Simulator
 dotnet build samples/Gallery/Gallery -t:Run -p:GalleryAndroid=true    # the connected device or emulator
 dotnet build samples/Gallery/Gallery -c Release -p:GalleryIos=true -p:_IsPublishing=true   # Native AOT, for the Simulator
 ```
@@ -117,9 +121,9 @@ xcodebuild -downloadComponent MetalToolchain
 
 ## Testing
 
-Tests are MSTest. Every test project except the generators' runs both under the JIT (`dotnet test`) and inside a
-Native AOT executable, which is the form that ships. A change is not tested until both pass on every system it
-touches.
+Tests are MSTest and run under the JIT (`dotnet test`). The core's tests (`tests/Fuju.Tests`) also run inside a
+Native AOT executable, the form that ships, and CI runs both forms on every system; the other test projects run
+under the JIT only. A change to the core is not tested until both forms pass.
 
 ### On macOS
 
@@ -199,7 +203,13 @@ powershell -NoProfile -File tools\delivery\e2e-windows.ps1 [-Keep]
 sh tools/delivery/e2e-linux.sh [--keep]
 sh tools/delivery/e2e-android.sh [--keep]      # macOS or Linux, with ANDROID_HOME; needs the -notext variant
 sh tools/delivery/e2e-ios.sh [--keep]          # macOS, with Xcode; needs native/out/aarch64-apple-ios-sim
+sh tools/delivery/e2e-web.sh [--keep]          # the wasm-tools workload; needs native/out/wasm32-unknown-emscripten and its -notext variant
 ```
+
+`e2e-web.sh` runs its browser steps (the first frame, and the accessibility tree read back from Chromium) with uv and
+Playwright's Chromium (`uv run --no-project --with playwright==1.65.3 playwright install chromium`), found in
+Playwright's Linux cache or named by `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Without them it skips those steps, unless
+`FUJU_E2E_REQUIRE_BROWSER=1`, which CI sets, makes it fail.
 
 [delivery.md](architecture/delivery.md#the-end-to-end-scripts) says what each one checks.
 
@@ -249,9 +259,34 @@ Run `dotnet run --file tools/licenses/ThirdPartyNotices.cs` from the repository 
 `native/Cargo.lock` or adding third-party material (a file in `tools/licenses/components/`). Run `cargo fetch --locked`
 in `native/` first; `build.sh` does it.
 
+- After changing the Rust release (`native/rust-toolchain.toml`), bring `tools/licenses/components/rust-std-*.txt`
+  (the crates of the standard library linked into the native library) and their licence files in
+  `tools/licenses/texts/` to that release's `library/Cargo.lock`.
+- The file also states each package's licence expression, which packing reads (`src/Fuju.Pack.targets`).
 - `Fuju.Packaging.Tests` fails while `THIRD-PARTY-NOTICES` is stale.
 - The generator fails on a licence outside its allow-list. Widen the list only with the maintainers' agreement.
 - `-- --check` compares without writing.
+
+## Releasing
+
+A version is released from a commit on `main` by pushing its tag, `v<prefix>` for a release or
+`v<prefix>-<suffix>` for a preview (`v0.1.0-preview.11`), where the prefix is `FujuVersionPrefix` in
+`Directory.Build.props`. `.github/workflows/release.yml` packs every package, checks the set and publishes it to
+nuget.org (its header says how the version is worked out and how a run started by hand differs).
+
+- **Only a commit on `main` that CI passed is published.** A run that publishes (a tag, or a run by hand with
+  `publish` ticked) has a job, `gate`, that the publishing job needs: it fails unless the commit is `main` or an
+  ancestor of it and "Build and test" (`build.yml`) has a successful run for exactly that commit. A newer push cancels
+  the older run of its branch, so a commit superseded before its run finished has none: tag the commit whose run
+  passed. A run by hand without `publish` packs and checks any commit, ungated.
+
+Before tagging:
+
+- **Move the analyzers' new rules to the shipped file.** The rules in `src/Fuju.Generators/AnalyzerReleases.Unshipped.md`
+  go under a new `## Release <version>` header in `AnalyzerReleases.Shipped.md`, and the unshipped file keeps its
+  header and an empty table. The header takes a `System.Version`: a preview's number is its fourth part (`0.1.0.11` for
+  `0.1.0-preview.11`), a release has three. A rule whose category or severity changed goes under `### Changed Rules`,
+  a removed one under `### Removed Rules` (the format is in the link at the top of each file).
 
 ## Commit style
 
@@ -274,7 +309,7 @@ that part.
 |---|---|
 | One target framework, `net11.0` | Set in `Directory.Build.props`. Nothing fails if a project sets another: reviewers check it |
 | No packages beyond those already referenced | Not checked: reviewers check it. The only package references are the compiler in the generators and their tests, and the test SDK in `global.json` |
-| No reflection; trim- and AOT-safe | `IsAotCompatible` (`Directory.Build.props`, every project that is not an `Exe`) turns on the trim and AOT analyzers, whose warnings are errors (`TreatWarningsAsErrors`). Native AOT publishes pass `--warnaserror` to ILC (`IlcTreatWarningsAsErrors` follows `TreatWarningsAsErrors`), so publishing the test executables checks the whole program. Reflection that raises no warning is not checked: reviewers check it |
+| No reflection; trim- and AOT-safe | `IsAotCompatible` (`Directory.Build.props`, every project, executables included, except the generators and their tests) turns on the trim and AOT analyzers, whose warnings are errors (`TreatWarningsAsErrors`). Native AOT publishes pass `--warnaserror` to ILC (`IlcTreatWarningsAsErrors` follows `TreatWarningsAsErrors`), so publishing the test executables checks the whole program. Reflection that raises no warning is not checked: reviewers check it |
 | Warnings are errors | `TreatWarningsAsErrors` in `Directory.Build.props` |
 | XML documentation on everything public | `GenerateDocumentationFile` in every library's project, with warnings as errors (CS1591). Generated Wayland protocol bindings are exempt |
 | File-scoped namespaces | `.editorconfig` (`csharp_style_namespace_declarations = file_scoped:warning`), shown only in the editor: the build does not enforce code style. Reviewers check it |
@@ -289,7 +324,7 @@ that part.
 | No LINQ, formatting or allocation in per-frame paths; steady frames allocate nothing | Mechanism-level allocation tests (for example `tests/Fuju.Tests/Hosting/AllocationTests.cs`, `Input/InputAllocationTests.cs`, `Async/AsyncAllocationTests.cs`, and the renderers' `RendererBehaviourTests`). That a new per-frame path allocates nothing, and warms every call site first when tested: reviewers check it |
 | What changes the paint invalidates exactly its node, tested against a full repaint | Mechanism-level replay tests (`RetainedPaintTests`, `RetainedStyleTests`, and `ControlTestSupport.AssertSameAsFullRepaint`). Reviewers check new painting mechanisms against full repaint |
 | Layout works mirrored | Mechanism-level direction tests (`tests/Fuju.Tests/Layout/DirectionTests.cs` and container-specific RTL tests where a container arranges asymmetrically). Reviewers check it |
-| Hand-written native signatures and tables match what they call | macOS: `SignatureTests` (Objective-C type encodings, against the runtime). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). Shader structs: each renderer's `LayoutTests` |
+| Hand-written native signatures and tables match what they call | macOS: `SignatureTests` and the other `*SignatureTests` (the Objective-C type encodings of the selectors they list, against the runtime; a selector not listed is not checked). Linux: `ProtocolTableTests` (the Wayland protocol tables, against wayland-scanner's). AccessKit: `AccessKitTests.TheBindingsMatchTheHeader` (struct sizes, the action request's offsets and some enum values, against `accesskit.h`). Shader structs: each renderer's `LayoutTests`. Every other hand-written layout, slot and signature (Win32, COM, DirectWrite, Core Text, X11, HarfRust, wgpu): reviewers check it against the headers |
 | Tests pass under the JIT and inside a Native AOT executable | CI runs the core's tests as a Native AOT executable on every system and under the JIT on Linux and Windows, and every other test project under the JIT on its systems, for every push (`.github/workflows/build.yml`) |
 | Every test runs and passes; zero skipped tests | CI streams each test log cleanly and fails if any test is skipped or zero tests run (`.github/actions/run-tests`, `.github/actions/core-tests`, and `.github/workflows/build.yml`) |
 | Native static library links cleanly and exercises each target's components | `.github/actions/native/action.yml` runs `sh native/tests/run.sh <target>` after building each desktop, mobile and WebAssembly target |

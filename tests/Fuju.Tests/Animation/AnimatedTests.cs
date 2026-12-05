@@ -32,6 +32,20 @@ public sealed class AnimatedTests
     }
 
     [TestMethod]
+    public void TheZeroSpringIsTheDefaultAndAnInvalidValueIsRefusedByItsInitAccessor()
+    {
+        var clock = new AnimationClock();
+        Animated<float> value = Animated.Create(0f, clock);
+        Task<bool> done = value.AnimateTo(100, default(Spring));
+        for (int ms = 0; ms <= 2000 && !done.IsCompleted; ms += 16)
+            clock.Advance(Ms(ms));
+        Assert.IsTrue(done.IsCompleted && done.Result, "default(Spring) settles");
+        Assert.AreEqual(100f, value.Value);
+        Assert.AreEqual(Spring.Default, new Spring());
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Spring.Default with { DampingRatio = 0 });
+    }
+
+    [TestMethod]
     public void UnderdampedAndOverdampedSpringsEvaluateAccuratelyAndClockMaintainsSlotsAcrossReentrantEdits()
     {
         // AnimationClock swap-remove ClockSlot maintenance + re-entrant Add/Remove inside Tick.

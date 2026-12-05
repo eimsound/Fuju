@@ -110,9 +110,14 @@ public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch,
         }
 
         // Cloaking (another virtual desktop, a window the shell hides) of this thread's windows, delivered through
-        // its message loop. Presenting to a cloaked window does not report occlusion, so frames would go on.
-        _cloakHook = User32.SetWinEventHook(User32.EVENT_OBJECT_CLOAKED, User32.EVENT_OBJECT_UNCLOAKED, 0, &OnCloakEvent,
-            Kernel32.GetCurrentProcessId(), _threadId, User32.WINEVENT_OUTOFCONTEXT);
+        // its message loop. Presenting to a cloaked window does not report occlusion, so frames would go on. Without
+        // the hook (zero when it could not be set) the windows still notice: each reads its cloaked state before a
+        // frame, and only then runs a timer of its own while a frame waits for the cloak to end.
+        if ((forcedFallbacks & SystemFallbacks.CloakEvents) == 0)
+        {
+            _cloakHook = User32.SetWinEventHook(User32.EVENT_OBJECT_CLOAKED, User32.EVENT_OBJECT_UNCLOAKED, 0, &OnCloakEvent,
+                Kernel32.GetCurrentProcessId(), _threadId, User32.WINEVENT_OUTOFCONTEXT);
+        }
     }
 
     /// <summary>A window of the UI thread was cloaked or uncloaked.</summary>
@@ -407,6 +412,13 @@ public sealed unsafe class WindowsPlatform : IPlatform, IPlatformScrollBarWatch,
 
     /// <summary>The fallbacks taken whatever the system has, for tests.</summary>
     internal SystemFallbacks ForcedFallbacks => _forcedFallbacks;
+
+    /// <summary>
+    /// Whether the cloak WinEvent hook is installed, so windows hear when they are uncloaked; without it
+    /// (<c>SetWinEventHook</c> failed, or <see cref="SystemFallbacks.CloakEvents"/> is forced) a cloaked window with a
+    /// frame pending reads its cloaked state on a timer.
+    /// </summary>
+    internal bool HasCloakHook => _cloakHook != 0;
 
     /// <summary>How many pacer ticks the UI thread has handled, for tests of idle behaviour.</summary>
     internal int TicksHandled { get; private set; }

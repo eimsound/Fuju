@@ -46,8 +46,8 @@ example; a test fails when a page and its source differ.
 
 ## API reference
 
-[The API reference](../reference/README.md) lists every public type and member of `Fuju`, `Fuju.Testing` and
-`Fuju.Icons.Fluent` with its summary. It is generated from the compiled assemblies and their XML documentation, and a
+[The API reference](../reference/README.md) lists every public type and member of `Fuju`, `Fuju.Fluent`,
+`Fuju.Testing` and `Fuju.Icons.Fluent` with its summary, each signature as C# declares it. It is generated from the compiled assemblies and their XML documentation, and a
 test fails when it is out of date. The full documentation, with remarks and parameters, ships in the packages and shows
 in your editor.
 

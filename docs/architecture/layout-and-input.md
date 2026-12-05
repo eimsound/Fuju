@@ -430,12 +430,38 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   node type (`Node.DescribeSemantics`, overridden in `Accessibility/Nodes/*.Semantics.cs`); a click handler (role
   button, action click); its place in a `List` (list item, position in the whole source, without materialising the
   rest); its behaviour (`ISemanticBehaviour.Describe`, the extension point for controls: `.Checkable`, `.Adjustable`,
-  tables, trees, overlays, in `Accessibility/Behaviours/`); focusability; the application's modifiers
+  tables, trees, overlays, in `Accessibility/Behaviours/`); what the popups attached to it add (a tooltip, a flyout, a
+  menu, a context menu: `Interaction.AttachedSemantics`, `Node.AddSemanticBehaviour`), in the order attached;
+  focusability; the application's modifiers
   (`NodeSemantics`, from `.Role`, `.AccessibleName`, `.AccessibleDescription`, `.LabelledBy`, `.Heading`,
   `.LiveRegion`, `.Semantics(...)`, `.AccessibleAction`, in `Modifiers.Accessibility.cs`); the test id, exposed as the
   author identifier (UI Automation's AutomationId, macOS's accessibility identifier). Buttons, check boxes, links, tabs,
   menu items, headings, cells and tree items take the text inside them as their name, and that text is not exposed
   separately (`SemanticTree.FoldsContent`).
+- **Several behaviours on one node.** A node has one control behaviour (`Interaction.Semantics`, which a later
+  behaviour modifier replaces) and any number of popup contributions beside it, so a toggle button with a tooltip and
+  a context menu is a toggle button that has a description while its tooltip shows and a "show context menu" action
+  (`EveryBehaviourOnANodeDescribesItAndActsForIt`). A conflict resolves by order, value by value: the control
+  behaviour first, then the contributions in the order attached, then the application's modifiers, the last to set a
+  value winning it; contributions set no role. An action goes to the first that handles it in the same order.
+- **What a role promises.** A role is chosen for what the adapters make of it, and a state is set only on a role that
+  carries it. A list view or grid view whose items can be selected is a list box of options with their selected state
+  (multiselectable when it takes several); one that selects nothing is a list of list items with no selected state,
+  since to the adapters an element with a selected state, even false, is selectable, and UI Automation's then drops
+  Invoke (`ListsThatSelectAreListBoxesOfOptionsAndOthersAreLists`). A table is a grid whose header is row 0 and whose
+  cells carry their row's selected state as well as the row, because UI Automation's adapter reads selection only on
+  grid cells. A grid cell belongs to a row, as ARIA requires: where a control lays cells out in one grid (the
+  calendar), each row is a layout node of its own with the grid's columns
+  (`ACalendarIsAGridOfWeekRowsUnderAHeaderRowOfWeekdays`). A `.Selectable` node keeps the role it was given, and a button with a selected state is to AccessKit a
+  selectable item, for which UI Automation's adapter drops Invoke: a pager's page buttons are radio buttons instead,
+  checked for the current page (`APagersPagesAreRadioButtonsCheckedForTheCurrentPage`). A role brings its keyboard: a
+  list box, tree, tab list or radio group is one `Tab` stop, on its selected item, with the arrow keys moving inside
+  it, as the navigation view's items and the pager's pages are (`TheItemsAndTheFooterAreEachOneTabStopOnTheSelectedItem`,
+  `ThePageButtonsAreOneTabStopOnTheCurrentPageWithArrowsBetweenPages`). A menu flyout makes its target a menu button
+  (has popup, expanded); a context menu leaves its target its own role and states and adds the "show context menu" action
+  (`AContextMenuLeavesItsOwnerItsRoleAndStates`). A description that is the element's name again is not exposed, by
+  the snapshot and by the AccessKit writer alike (`SemanticTree.ExposedDescription`,
+  `ATooltipThatRepeatsTheNameIsNoDescription`).
 - **Incremental and tracked.** Each element is described by a computation (`SemanticComputation`) in the window's root
   scope, so state its describers read marks it like any binding. Changes a computation cannot see come through hooks
   that reuse the framework's invalidation: children changed, shown or hidden, enabled changed, text changed, laid
@@ -457,7 +483,8 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   for the UI thread except `RequestActivation`, `Deactivate` and the AccessKit callbacks marked as callable from any
   thread, which post to it.
 - **Actions** (`AccessibilityTree.Perform`, `SemanticActionRouter`) take the paths the pointer and the keyboard take:
-  the node type first, then its behaviour (`ISemanticBehaviour.Perform`), then the application's custom actions, then
+  the node type first, then its behaviour (`ISemanticBehaviour.Perform`) and the popups' contributions in the order
+  attached, then the application's custom actions, then
   the framework's routing (a click goes to the click handler, focus to `Node.Focus`, scrolling to the enclosing
   scrollers). A disabled control does nothing except focus and scrolling (`AnActionTakesTheClickPath`). Requests that
   arrive on another thread are copied and posted to the UI thread.
@@ -472,5 +499,6 @@ through is `src/Fuju/Platform/Accessibility.cs` (`AccessibilityTree`, `IPlatform
   update.
 - **Rule for contributors.** A node type that exposes something overrides `SemanticRoleHint`, `DescribeSemantics` and
   `PerformSemanticAction` in a `*.Semantics.cs` partial file; a control behaviour implements `ISemanticBehaviour` and
-  stores itself in `Interaction.Semantics`. Anything a describer reads must be tracked state or be followed by a hook;
+  stores itself in `Interaction.Semantics`, and what a popup adds to its target goes through
+  `Node.AddSemanticBehaviour`. Anything a describer reads must be tracked state or be followed by a hook;
   a new hook must be a null check on `ActiveSemantics` when no assistive technology is attached.

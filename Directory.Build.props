@@ -12,8 +12,12 @@
     <UseArtifactsOutput>true</UseArtifactsOutput>
     <ArtifactsPath Condition="'$(ArtifactsPath)' == ''">$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
 
-    <!-- Every library must be trim- and AOT-safe; the analyzers' warnings are errors. -->
-    <IsAotCompatible Condition="'$(OutputType)' != 'Exe'">true</IsAotCompatible>
+    <!--
+      Every project is trim- and AOT-safe, the executables too (the samples and the test executables, which are
+      published as Native AOT): the analyzers' warnings are errors. The generators and their tests, which run inside
+      the compiler, set it to false.
+    -->
+    <IsAotCompatible>true</IsAotCompatible>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
 
     <InvariantGlobalization>true</InvariantGlobalization>

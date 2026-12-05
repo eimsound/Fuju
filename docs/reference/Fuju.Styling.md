@@ -41,6 +41,10 @@ The looks of `UI.ListView`'s items, matching WinUI's `ListViewItem` Fluent 2 sty
 
 A colour token for each of the four interaction states of one part of a control.
 
+**Constructors**
+
+- `StateTokens(ColorToken rest, ColorToken hover, ColorToken pressed, ColorToken disabled)`: A colour token for each of the four interaction states of one part of a control.
+
 **Properties**
 
 - `ColorToken Disabled { get; }`: Disabled.
@@ -55,6 +59,10 @@ A colour token for each of the four interaction states of one part of a control.
 
 A set of visual properties, each a value or a theme token, with optional state layers and transitions. Used in two ways: as the overrides of a state style, written in place (`.Hover(s => s.Background(...))`), and as a shared, named style built once and applied to many nodes with `.Style(...)`, which is how controls get their look (see `ButtonStyles`).
 
+**Constructors**
+
+- `Style()`: Creates an empty style.
+
 **Properties**
 
 - `StyleProperties Properties { get; }`: The properties this style sets, not counting its state layers.
@@ -64,7 +72,7 @@ A set of visual properties, each a value or a theme token, with optional state l
 
 - `Style Background(Color color)`: Sets the background colour.
 - `Style Background(ColorToken token)`: Sets the background colour to a theme token.
-- `Style BackgroundInsideBorder(bool inside)`: Draws the background inside the border (WinUI's `BackgroundSizing="InnerBorderEdge"`) rather than under it, so that a translucent border shows what is behind the node rather than the background.
+- `Style BackgroundInsideBorder(bool inside = true)`: Draws the background inside the border (WinUI's `BackgroundSizing="InnerBorderEdge"`) rather than under it, so that a translucent border shows what is behind the node rather than the background.
 - `Style Border(float width, Color color)`: Sets a border of one width and colour.
 - `Style Border(float width, ColorToken token)`: Sets a border of one width and a colour token.
 - `Style Border(float width, StrokeToken token)`: Sets a border of one width and a theme stroke.
@@ -94,13 +102,13 @@ A set of visual properties, each a value or a theme token, with optional state l
 - `Style Foreground(Color color)`: Sets the foreground colour: the colour of text in this node and its descendants that set none.
 - `Style Foreground(ColorToken token)`: Sets the foreground colour to a theme token.
 - `Style Hover(Action<Style> layer)`: Overrides paint properties while the pointer is over the node.
-- `Style Italic(bool italic)`: Sets whether text in the subtree is italic.
-- `Style Language(string language)`: Sets the language of the text in the subtree, as a BCP 47 tag (`"ja"`, `"zh-Hans"`, `"en-GB"`); `null` means the language of the window (`Window.Language`). See `Modifiers.Language`.
+- `Style Italic(bool italic = true)`: Sets whether text in the subtree is italic.
+- `Style Language(string? language)`: Sets the language of the text in the subtree, as a BCP 47 tag (`"ja"`, `"zh-Hans"`, `"en-GB"`); `null` means the language of the window (`Window.Language`). See `Modifiers.Language`.
 - `Style LineHeight(float height)`: Sets the line height in logical pixels, inherited; `Single.NaN` for the font's own.
 - `Style Opacity(float opacity)`: Sets the opacity of the node and its subtree as one group, from 0 to 1: below one, the subtree is composited through an offscreen layer (see `Node.GroupOpacity`).
 - `Style Padding(Insets padding)`: Sets the padding the node gets when the style is applied to it, in direction-relative terms (start and end follow the layout direction). A fixed value: padding belongs to layout.
 - `Style Pressed(Action<Style> layer)`: Overrides paint properties while the node is pressed. Takes precedence over hover.
-- `Style Ring(Color color, float width, float offset)`: Draws a ring around the outside of the node, above its content, such as a focus ring. It takes no layout space and follows the node's corner radii.
+- `Style Ring(Color color, float width = 2f, float offset = 1f)`: Draws a ring around the outside of the node, above its content, such as a focus ring. It takes no layout space and follows the node's corner radii.
 - `Style Scale(float scale)`: Scales the node and its subtree about its centre when painting, without layout; hit testing ignores it.
 - `Style Shadow(Elevation elevation)`: Casts explicit shadows.
 - `Style TextStyle(TextStyleToken token)`: Sets an entry of the theme's type ramp, inherited, such as `FluentTextStyles.Body`.
@@ -113,35 +121,35 @@ A set of visual properties, each a value or a theme token, with optional state l
 
 ## StyleProperties
 
-`enum StyleProperties`
+`[Flags] enum StyleProperties : uint`
 
 The properties a `Styling.Style` can set, as flags: for transitions and for state styles.
 
 **Fields**
 
-- `Background`: The background colour.
-- `BackgroundSizing`: Whether the background is drawn inside the border rather than under it.
-- `BorderColor`: The border colour or brush.
-- `BorderWidths`: The border widths.
-- `Colors`: The colours: background, border and foreground.
-- `CornerRadii`: The corner radii.
-- `FontFamily`: The font family, inherited. Changes layout.
-- `FontSize`: The font size, inherited. Changes layout.
-- `FontWeight`: The font weight, inherited. Changes layout.
-- `Foreground`: The foreground (text) colour, inherited by descendants.
-- `Italic`: Italic or not, inherited. Changes layout.
-- `Language`: The language of the text (a BCP 47 tag), inherited. Changes layout: it steers font fallback and shaping.
-- `LineHeight`: The line height, inherited. Changes layout.
-- `None`: None.
-- `Opacity`: The opacity of the node and its subtree.
-- `Paint`: Every property that only changes how a node is painted; these are the ones state styles may set.
-- `Ring`: The ring drawn around the node, such as the focus visual.
-- `Scale`: The scale of the node and its subtree about its centre, applied when painting.
-- `Shadow`: The shadow.
-- `Text`: The inherited text properties that change layout.
-- `TextStyle`: A text style token (family, size, line height and weight at once), inherited. Changes layout.
-- `Transform`: Translation and scale.
-- `Translation`: The translation of the node and its subtree, applied when painting.
+- `Background = 1`: The background colour.
+- `BackgroundSizing = 1024`: Whether the background is drawn inside the border rather than under it.
+- `BorderColor = 2`: The border colour or brush.
+- `BorderWidths = 4`: The border widths.
+- `Colors = 19`: The colours: background, border and foreground.
+- `CornerRadii = 8`: The corner radii.
+- `FontFamily = 65536`: The font family, inherited. Changes layout.
+- `FontSize = 131072`: The font size, inherited. Changes layout.
+- `FontWeight = 262144`: The font weight, inherited. Changes layout.
+- `Foreground = 16`: The foreground (text) colour, inherited by descendants.
+- `Italic = 524288`: Italic or not, inherited. Changes layout.
+- `Language = 4194304`: The language of the text (a BCP 47 tag), inherited. Changes layout: it steers font fallback and shaping.
+- `LineHeight = 1048576`: The line height, inherited. Changes layout.
+- `None = 0`: None.
+- `Opacity = 32`: The opacity of the node and its subtree.
+- `Paint = 65535`: Every property that only changes how a node is painted; these are the ones state styles may set.
+- `Ring = 256`: The ring drawn around the node, such as the focus visual.
+- `Scale = 128`: The scale of the node and its subtree about its centre, applied when painting.
+- `Shadow = 512`: The shadow.
+- `Text = 8323072`: The inherited text properties that change layout.
+- `TextStyle = 2097152`: A text style token (family, size, line height and weight at once), inherited. Changes layout.
+- `Transform = 192`: Translation and scale.
+- `Translation = 64`: The translation of the node and its subtree, applied when painting.
 
 
 ## TableViewStyles

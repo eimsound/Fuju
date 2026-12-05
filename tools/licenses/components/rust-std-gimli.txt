@@ -1,0 +1,9 @@
+Name: gimli (in the Rust standard library)
+Version: 0.34.0 (Rust 1.100.1)
+License: MIT OR Apache-2.0
+Source: https://crates.io/crates/gimli/0.34.0
+Section: native
+Notice: tools/licenses/texts/gimli.LICENSE-MIT
+
+A dependency of the Rust standard library (library/Cargo.lock of Rust 1.100.1), linked into the native library with
+it. Reads DWARF debugging information for the backtrace a panic prints.

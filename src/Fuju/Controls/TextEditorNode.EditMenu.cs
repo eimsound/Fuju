@@ -25,7 +25,7 @@ public sealed partial class TextEditorNode
     /// </summary>
     private void OnContextRequested(ContextRequestedEventArgs e)
     {
-        if (!ReferenceEquals(InteractionState?.Input?.ContextRequested, _editMenuHandler) || !IsEffectivelyEnabled)
+        if (_nativeField is not null || !ReferenceEquals(InteractionState?.Input?.ContextRequested, _editMenuHandler) || !IsEffectivelyEnabled)
             return;
         if (_draggedHandle is not null)
         {

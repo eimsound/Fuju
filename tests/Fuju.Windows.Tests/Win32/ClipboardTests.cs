@@ -3,6 +3,7 @@ using System.Text;
 using Fuju.Platform;
 using Fuju.Windows.Interop;
 using Fuju.Windows.Tests.Support;
+using Fuju.Windows.Win32;
 
 namespace Fuju.Windows.Tests.Win32;
 
@@ -66,10 +67,14 @@ public sealed unsafe class ClipboardTests
 
     private static bool Available(string name) => User32.IsClipboardFormatAvailable(Format(name)) != 0;
 
-    /// <summary>The bytes of a registered format, read with the clipboard opened without an owner.</summary>
+    /// <summary>
+    /// The bytes of a registered format, read with the clipboard opened without an owner. It is opened the way the
+    /// platform opens it, retried while another process holds it: clipboard listeners (clipboard history,
+    /// remote-desktop clients) open it to read each write.
+    /// </summary>
     private static byte[] Read(string name)
     {
-        Assert.AreNotEqual(0, User32.OpenClipboard(0), "OpenClipboard");
+        Assert.IsTrue(new Win32Clipboard(0).Open(CancellationToken.None), "OpenClipboard");
         try
         {
             nint memory = User32.GetClipboardData(Format(name));

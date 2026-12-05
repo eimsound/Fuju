@@ -380,8 +380,9 @@ under `UITest.Mount`.
 
 ### A child measured twice in your own container
 
-"A node was measured twice in one layout pass. A container must measure each child at most once." You see this only
-if you write a container (a class derived from `Layout`) whose `Arrange` calls `Measure` twice on one child:
+"A node was measured twice in one layout pass. A container must measure each child at most once." A container (a
+class derived from `Layout`) whose `Arrange` calls `Measure` twice on one child causes it, but only a Debug build of
+Fuju reports it, as in the Fuju repository; with the Fuju packages, which are Release builds, nothing does:
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Troubleshooting/RuntimeErrors.cs#measure-twice -->
 ```csharp

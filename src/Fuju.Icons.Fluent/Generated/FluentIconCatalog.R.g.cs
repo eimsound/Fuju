@@ -4,6 +4,8 @@
 // Copyright (c) 2020 Microsoft Corporation, MIT License (see THIRD-PARTY-NOTICES). Do not edit: run the tool.
 // </auto-generated>
 
+#nullable enable
+
 namespace Fuju;
 
 public static partial class FluentIconCatalog

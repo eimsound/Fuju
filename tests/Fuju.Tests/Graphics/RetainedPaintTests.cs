@@ -1,4 +1,5 @@
 using Fuju.Graphics;
+using Fuju.Testing;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 
@@ -204,6 +205,61 @@ public sealed class RetainedPaintTests
             ui.Settle();
             AssertSameAsFullRepaint(ui);
         }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ANodeMovedToAnotherWindowIsPaintedThereAfresh(bool sink)
+    {
+        // Two windows painted alike number their paintings alike, so what a node kept of its window would match the other's.
+        var first = new MovableColumn();
+        var second = new MovableColumn();
+        var moved = new SquareNode(Red);
+        var replaced = new SquareNode(Blue);
+        first.Add(new SquareNode(Green));
+        first.Add(moved);
+        second.Add(new SquareNode(Green));
+        second.Add(replaced);
+        using var a = Harness.Open(new TestOptions { PaintsIntoSink = sink }, () => first);
+        using var b = Harness.Open(new TestOptions { PaintsIntoSink = sink }, () => second);
+
+        first.Remove(moved);
+        second.Remove(replaced);
+        second.Add(moved);
+        b.Settle();
+        if (sink)
+            StringAssert.Contains(b.Window.RecordingSink!.Describe(moved), "FillQuad [0,0,20,20] bg=rgba(1,0,0,1)");
+        else
+            CollectionAssert.AreEqual(new[] { Green, Red }, b.Scene.Quads.ToArray().Select(q => q.Background).ToArray());
+    }
+
+    /// <summary>A column whose children can be taken out and added.</summary>
+    private sealed class MovableColumn : Fuju.Layout
+    {
+        public void Add(Node child) => AddChild(child);
+
+        public void Remove(Node child) => RemoveChildAt(IndexOfChild(child));
+
+        protected override Size Arrange(LayoutChildren children, Constraints constraints)
+        {
+            for (int i = 0; i < children.Count; i++)
+            {
+                children[i].Measure(new Constraints(0, constraints.MaxWidth, 0, float.PositiveInfinity));
+                children[i].Place(0, i * 20);
+            }
+
+            return constraints.Max;
+        }
+    }
+
+    /// <summary>A node without style that fills itself with a colour.</summary>
+    private sealed class SquareNode(Color color) : Node
+    {
+        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
+            constraints.Constrain(new Size(20, 20));
+
+        protected override void PaintContent(PaintContext context) => context.FillRect(new Rect(0, 0, 20, 20), color);
     }
 
     [TestMethod]

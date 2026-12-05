@@ -213,7 +213,7 @@ for size. They are in `src/Fuju.Sdk/Sdk/Sdk.props`; set any of them in your proj
 
 | Property | Fuju.Sdk's value | Turn it back on when |
 |---|---|---|
-| `InvariantGlobalization` | `true` | You format or compare text by culture (dates in the user's language, culture-aware sorting) |
+| `InvariantGlobalization` | `true` | You format or compare text by culture (dates in the user's language, culture-aware sorting), or the number box, calendar and pickers are to follow the user's culture ([Text](text.md#controls-that-show-numbers-and-dates)) |
 | `UseSystemResourceKeys` | `true` | You want .NET's full exception messages instead of resource keys |
 | `EventSourceSupport` | `false` | You trace with EventSource or `dotnet-trace` |
 | `MetricsSupport` | `false` | You publish `System.Diagnostics.Metrics` |

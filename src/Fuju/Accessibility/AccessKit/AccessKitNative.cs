@@ -11,8 +11,9 @@ namespace Fuju.Accessibility.AccessKit;
 /// <remarks>
 /// Every enum of the header is a <c>uint8_t</c>, passed here as <see cref="byte"/>; C's <c>bool</c> is one byte; node
 /// identifiers are <c>uint64_t</c>; <c>size_t</c> is <see cref="nuint"/>. Strings go through the <c>_with_length</c>
-/// setters with UTF-8 bytes, which AccessKit copies. The layouts of the structs below are checked against the header
-/// by <c>AccessKitLayoutTests</c>.
+/// setters with UTF-8 bytes, which AccessKit copies. The sizes of the structs below, the offsets of the action request's
+/// fields and some of the enum values are checked against the header by
+/// <c>AccessKitTests.TheBindingsMatchTheHeader</c> (<c>Fuju.Native.Tests</c>).
 /// </remarks>
 internal static unsafe partial class AccessKitNative
 {

@@ -27,7 +27,7 @@ public enum FlyoutPlacement : byte
 
 /// <summary>
 /// What a flyout attached with <c>.Flyout(...)</c> is, for accessibility and tests: whether it is open, and how to open
-/// and close it. Kept in the target's interaction data (<c>Interaction.Semantics</c>) unless the target already has one.
+/// and close it. It describes the target beside the target's own control behaviour (see <see cref="Node.AddSemanticBehaviour"/>).
 /// </summary>
 /// <remarks>
 /// Accessibility: the target exposes the ExpandCollapse pattern (expanded while the flyout is open) and a "controls"
@@ -98,7 +98,7 @@ public static partial class Modifiers
             click();
             behaviour.Open();
         };
-        interaction.Semantics ??= behaviour;
+        node.AddSemanticBehaviour(behaviour);
         return node;
     }
 

@@ -1,0 +1,9 @@
+Name: rustc-demangle (in the Rust standard library)
+Version: 0.1.28 (Rust 1.100.1)
+License: MIT/Apache-2.0
+Source: https://crates.io/crates/rustc-demangle/0.1.28
+Section: native
+Notice: tools/licenses/texts/rustc-demangle.LICENSE-MIT
+
+A dependency of the Rust standard library (library/Cargo.lock of Rust 1.100.1), linked into the native library with
+it. Demangles symbol names for the backtrace a panic prints.

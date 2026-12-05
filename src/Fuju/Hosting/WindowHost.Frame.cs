@@ -1,3 +1,4 @@
+using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Platform;
 
@@ -90,7 +91,8 @@ public sealed partial class WindowHost
         if (Input.Focused is TextEditorNode editor)
             editor.RevealCaretAfterLayout(); // What is being typed stays in sight above a keyboard that came up.
         _rootNeedsLayout = true;
-        _damage.InvalidateAll();
+        if (SceneRendering.IsSupported && _sink is null)
+            _sceneState?.Damage.InvalidateAll();
         _needsPaint = true;
         RequestFrame();
     }

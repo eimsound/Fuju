@@ -134,6 +134,63 @@ public sealed class PackagingTests
     }
 
     [TestMethod]
+    public void TheSdkAcceptsAThirdPartyPlatformPackageAndRequiresItsVersion()
+    {
+        string project = WriteScratchProject("SdkThirdPartyWeb", "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
+            + "  <PropertyGroup><FujuVersion>9.9.9</FujuVersion><FujuPlatformPackage>Vendor.Web</FujuPlatformPackage><FujuPlatformPackageVersion>1.2.3</FujuPlatformPackageVersion></PropertyGroup>\n"
+            + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n</Project>");
+
+        Evaluation web = MSBuild.Evaluate(project, new Dictionary<string, string> { ["RuntimeIdentifier"] = "browser-wasm" },
+            ["UsingMicrosoftNETSdkWebAssembly"], ["PackageReference"]);
+        Assert.AreEqual("true", web.Property("UsingMicrosoftNETSdkWebAssembly"));
+        List<string> refs = web.Items("PackageReference", "Version");
+        CollectionAssert.Contains(refs, "Fuju|9.9.9");
+        CollectionAssert.Contains(refs, "Fuju.Fluent|9.9.9");
+        CollectionAssert.Contains(refs, "Vendor.Web|1.2.3");
+        CollectionAssert.Contains(refs, "Fuju.Native.browser-wasm|9.9.9");
+        Assert.IsFalse(refs.Exists(r => r.StartsWith("Fuju.Web|", StringComparison.Ordinal)));
+
+        string missingVersion = WriteScratchProject("SdkThirdPartyMissingVer", "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
+            + "  <PropertyGroup><FujuVersion>9.9.9</FujuVersion><FujuPlatformPackage>Vendor.Web</FujuPlatformPackage></PropertyGroup>\n"
+            + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n</Project>");
+        InvalidOperationException error = Assert.ThrowsExactly<InvalidOperationException>(
+            () => MSBuild.Evaluate(missingVersion, new Dictionary<string, string> { ["RuntimeIdentifier"] = "browser-wasm" },
+                ["FujuPlatformPackage"], target: "_FujuCheckPlatformPackageVersion"));
+        StringAssert.Contains(error.Message, "FujuPlatformPackageVersion");
+
+        // Scoped to one platform, it leaves the others their own package.
+        string scoped = WriteScratchProject("SdkThirdPartyScoped", "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
+            + "  <PropertyGroup><FujuVersion>9.9.9</FujuVersion><FujuPlatformPackage>Vendor.Web</FujuPlatformPackage><FujuPlatformPackageVersion>1.2.3</FujuPlatformPackageVersion><FujuPlatformPackagePlatform>browser</FujuPlatformPackagePlatform></PropertyGroup>\n"
+            + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n</Project>");
+        List<string> mac = MSBuild.Evaluate(scoped, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64" }, [], ["PackageReference"])
+            .Items("PackageReference", "Version");
+        CollectionAssert.Contains(mac, "Fuju.Apple|9.9.9");
+        Assert.IsFalse(mac.Exists(r => r.StartsWith("Vendor.Web|", StringComparison.Ordinal)));
+        CollectionAssert.Contains(
+            MSBuild.Evaluate(scoped, new Dictionary<string, string> { ["RuntimeIdentifier"] = "browser-wasm" }, [], ["PackageReference"]).Items("PackageReference", "Version"),
+            "Vendor.Web|1.2.3");
+
+        // A version without the package is reported, not ignored.
+        string versionOnly = WriteScratchProject("SdkThirdPartyVersionOnly", "<Project>\n  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.props") + "\" />\n"
+            + "  <PropertyGroup><FujuVersion>9.9.9</FujuVersion><FujuPlatformPackageVersion>1.2.3</FujuPlatformPackageVersion></PropertyGroup>\n"
+            + "  <Import Project=\"" + Src("Fuju.Sdk/Sdk/Sdk.targets") + "\" />\n</Project>");
+        InvalidOperationException warning = Assert.ThrowsExactly<InvalidOperationException>(
+            () => MSBuild.Evaluate(versionOnly, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64", ["MSBuildTreatWarningsAsErrors"] = "true" },
+                [], target: "_FujuCheckPlatformPackageWithoutId"));
+        StringAssert.Contains(warning.Message, "FUJU1001");
+        StringAssert.Contains(warning.Message, "without FujuPlatformPackage");
+
+        // A project that sets the package for some runtime identifiers only and the version for all says so with NoWarn.
+        MSBuild.Evaluate(versionOnly, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64", ["MSBuildTreatWarningsAsErrors"] = "true", ["NoWarn"] = "FUJU1001" },
+            ["FujuPlatformPackageVersion"], target: "_FujuCheckPlatformPackageWithoutId");
+
+        InvalidOperationException misspelt = Assert.ThrowsExactly<InvalidOperationException>(
+            () => MSBuild.Evaluate(scoped, new Dictionary<string, string> { ["RuntimeIdentifier"] = "osx-arm64", ["FujuPlatformPackagePlatform"] = "web" },
+                [], target: "_FujuCheckPlatformPackagePlatform"));
+        StringAssert.Contains(misspelt.Message, "not a platform");
+    }
+
+    [TestMethod]
     public void OnlyTheFrameworksPackagesArePackable()
     {
         var candidates = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -517,5 +574,21 @@ public sealed class PackagingTests
         Assert.AreEqual("", disabled.Property("_FujuNativeActive"));
         CollectionAssert.DoesNotContain(disabled.Items("DirectPInvoke"), "fuju_native");
         Assert.IsEmpty(disabled.Items("NativeLibrary"));
+    }
+
+    [TestMethod]
+    public void FujuSceneRenderingDefaultsToTrueAndOptOutTrimsSceneSwitch()
+    {
+        Evaluation enabled = MSBuild.Evaluate(MSBuild.RepositoryApp, null, ["FujuSceneRendering"], ["RuntimeHostConfigurationOption"]);
+        Assert.AreEqual("true", enabled.Property("FujuSceneRendering"));
+        CollectionAssert.Contains(enabled.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.SceneRendering.IsSupported|true");
+        CollectionAssert.Contains(enabled.Items("RuntimeHostConfigurationOption", "Trim"), "Fuju.SceneRendering.IsSupported|true");
+
+        Evaluation disabled = MSBuild.Evaluate(MSBuild.RepositoryApp,
+            new Dictionary<string, string> { ["FujuSceneRendering"] = "false" },
+            ["FujuSceneRendering"], ["RuntimeHostConfigurationOption"]);
+        Assert.AreEqual("false", disabled.Property("FujuSceneRendering"));
+        CollectionAssert.Contains(disabled.Items("RuntimeHostConfigurationOption", "Value"), "Fuju.SceneRendering.IsSupported|false");
+        CollectionAssert.Contains(disabled.Items("RuntimeHostConfigurationOption", "Trim"), "Fuju.SceneRendering.IsSupported|true");
     }
 }

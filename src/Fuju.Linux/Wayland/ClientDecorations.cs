@@ -5,6 +5,7 @@ using Fuju.Linux.Wayland.Interop;
 using Fuju.Linux.Wayland.Protocols;
 using Fuju.Platform;
 using Fuju.Typography;
+using Fuju.Typography.Unicode;
 
 namespace Fuju.Linux.Wayland;
 
@@ -626,13 +627,16 @@ internal sealed unsafe class ClientDecorations : WaylandListener, IDisposable
         int hi = source.Length - 1;
         while (lo < hi)
         {
+            // The cut keeps whole characters (grapheme clusters): no half of an emoji, a flag or an accented letter.
             int mid = lo + ((hi - lo + 1) >> 1);
-            if (mid < source.Length && char.IsLowSurrogate(source[mid]))
+            if (!GraphemeClusters.IsBoundary(source, mid))
             {
-                if (mid - 1 > lo)
-                    mid--;
-                else if (mid + 1 <= hi)
-                    mid++;
+                int before = GraphemeClusters.Previous(source, mid);
+                int after = GraphemeClusters.Next(source, mid);
+                if (before > lo)
+                    mid = before;
+                else if (after <= hi)
+                    mid = after;
                 else
                     break;
             }

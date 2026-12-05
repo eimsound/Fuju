@@ -30,10 +30,10 @@ This file holds what every change must respect: the principles, the assemblies, 
 `Fuju` contains no platform code and no `#if` on the operating system. A platform assembly implements three contracts defined in `Fuju`:
 
 - `Fuju.Platform.IPlatform` / `IPlatformWindow` / `IWindowEvents` (`src/Fuju/Platform/IPlatform.cs` and the files beside it) — windows, the event loop, input, the clipboard and the system appearance.
-- `Fuju.Graphics.IRenderer` (`src/Fuju/Graphics/IRenderer.cs`) — drawing a `Scene` and managing textures.
+- `Fuju.Graphics.IRenderer` (`src/Fuju/Graphics/IRenderer.cs`) — drawing a `Scene` and managing textures. A window that delegates drawing to the host instead of GPU shaders returns an `IPlatformWindow.PaintSink` (`Fuju.Graphics.IPaintSink`, `src/Fuju/Graphics/IPaintSink.cs`) and has no renderer (its `Renderer` throws `NotSupportedException`), and can optionally implement `Fuju.Platform.IPlatformNativeTextFields` (`src/Fuju/Platform/NativeTextFields.cs`).
 - `Fuju.Typography.ITextSystem` (`src/Fuju/Typography/ITextSystem.cs`) — font matching, shaping, glyph rasterisation.
 
-The XML documentation of these three files is the specification of the contracts; this document summarises it and does not replace it.
+The XML documentation of these files is the specification of the contracts; this document summarises it and does not replace it. A platform package built outside this repository implements these contracts without changes to `Fuju`: it registers its `[Main]` target with `[assembly: PlatformEntry]` (`src/Fuju/Platform/PlatformEntry.cs`), is selected by applications via `FujuPlatformPackage` and `FujuPlatformPackageVersion` in `Fuju.Sdk`, and can set `FujuSceneRendering=false` to trim away `Scene` rendering when every window uses an `IPaintSink`.
 
 The namespace of the text contracts is `Fuju.Typography`, not `Fuju.Text`: a namespace called `Text` would hide the `UI.Text(...)` factory from code inside any `Fuju.*` namespace. Platform assemblies follow (`Fuju.Apple.Typography`, `Fuju.Windows.Typography`). `using static Fuju.UI;` works at the top of a file in any namespace.
 
@@ -89,8 +89,8 @@ Graphics backends: Metal on macOS and Direct3D 11 on Windows, both hand-written,
 - No `[DllImport]` that binds lazily: system functions are either listed for direct binding or resolved once and called through function pointers. Lazy binding pulls reflection code into the binary.
 - **Value types are plain `readonly struct`s, not record structs**, with hand-written `IEquatable<T>`, `Equals`, `GetHashCode` and `==`/`!=`, and no `ToString` override. A record struct's generated `ToString` and `PrintMembers` are kept for every boxed instance whether or not anything calls them, and they format every member (floats, enums). Constructor parameters keep the property names, so named arguments and `with` work as they did.
 - Keep generic code over value types small; put shared logic in non-generic helpers.
-- Every native struct layout and every COM or Objective-C signature that is written by hand is checked against the system headers by a test or a build-time probe.
-- Tests are MSTest and must pass both on the JIT runtime (`dotnet test`) and inside a Native AOT executable (`dotnet publish` the test project, then run it). Rendering is verified numerically from read-back pixels, never by eye, with a tolerance of 1 per channel between renderers. Windows a test opens are small, brief, closed, and do not take the focus.
+- Native struct layouts, COM vtable slots and function signatures are written by hand from the system headers. Few are checked by a test: the Objective-C selectors listed in `Fuju.Apple.Tests`' `*SignatureTests`, against the runtime's type encodings; the Wayland protocol tables, against wayland-scanner's (`ProtocolTableTests`); the AccessKit structs and some of its enum values, against `accesskit.h` (`AccessKitTests.TheBindingsMatchTheHeader`); and the shader structs (each renderer's `LayoutTests`). The rest (Win32, COM, DirectWrite, Core Text, ImageIO, X11, libc, HarfRust and wgpu) is checked by reviewers against the headers.
+- Tests are MSTest and pass on the JIT runtime (`dotnet test`); the core's tests (`tests/Fuju.Tests`) also pass inside a Native AOT executable (`dotnet publish` the project, then run it), which CI runs on every system. How rendering looks is checked by looking when a renderer or a primitive is written; the suite compares no pixels against a reference image or between renderers. Windows a test opens are small, brief, closed, and do not take the focus.
 
 ### Constructs that pull large runtime components into a binary
 

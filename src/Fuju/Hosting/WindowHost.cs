@@ -50,27 +50,27 @@ public sealed partial class WindowHost : IWindowEvents
     private Theme _theme = Theme.Light;
     private ThemeTransition? _themeTransition;
 
-    // The scene last rendered, and the one the next frame fills while replaying unchanged nodes from it.
-    private Scene _scene = new();
-    private Scene _nextScene = new();
-
-    // What a patched frame paints the nodes it changes into before writing them over their old selves in _scene, and what
-    // it changed (PaintContext.Patch.cs).
-    private readonly Scene _patchScene = new();
-    private readonly PatchDamage _patchDamage = new();
-
-    // What each frame changes on the surface, so that the renderer draws only that (and nothing, if nothing changed).
-    private readonly DamageTracker _damage = new();
+    private SceneState? _sceneState;
 
     private IPlatformWindow? _window;
-    private ExternalTextureRegistry? _externalTextures;
-    private VideoTextureRegistry? _videoTextures;
+    private IPaintSink? _sink;
     private UIDispatcher? _dispatcher; // Set when the window, not App.Run, provides the UI dispatcher.
-    private GlyphAtlas? _atlas;
-    private ImageAtlas? _images;
     private PaintContext? _paint;
     private LayoutPass? _layout;
     private Node? _root;
+
+    private sealed class SceneState
+    {
+        public Scene Scene = new();
+        public Scene NextScene = new();
+        public readonly Scene PatchScene = new();
+        public readonly PatchDamage PatchDamage = new();
+        public readonly DamageTracker Damage = new();
+        public ExternalTextureRegistry? ExternalTextures;
+        public VideoTextureRegistry? VideoTextures;
+        public GlyphAtlas? Atlas;
+        public ImageAtlas? Images;
+    }
 
     private Size _size;
     private float _scale = 1;
@@ -181,22 +181,27 @@ public sealed partial class WindowHost : IWindowEvents
     /// <summary>The clock that advances this window's animations and transitions.</summary>
     public AnimationClock Clock => _clock;
 
-    internal NativeGraphicsDevice GraphicsDevice => _window is { Renderer: var renderer } ? renderer.NativeDevice : default;
+    internal NativeGraphicsDevice GraphicsDevice =>
+        SceneRendering.IsSupported && _sink is null && _window is { Renderer: var renderer } ? renderer.NativeDevice : default;
 
     internal nint NativeHandle => _window is { } window && !_closed ? window.NativeHandle : 0;
 
     internal bool SupportsExternalTexture(ExternalTextureKind kind) =>
-        _window?.Renderer.SupportsExternalTexture(kind) ?? false;
+        SceneRendering.IsSupported && _sink is null && (_window?.Renderer.SupportsExternalTexture(kind) ?? false);
 
     internal ExternalTexture CreateExternalTexture(in ExternalTextureDescriptor descriptor) =>
-        (_externalTextures ?? throw new InvalidOperationException("The window is not open.")).Create(descriptor);
+        !SceneRendering.IsSupported || _sink is not null
+            ? throw new NotSupportedException("External textures require a renderer-backed window with scene rendering enabled.")
+            : (_sceneState?.ExternalTextures ?? throw new InvalidOperationException("The window is not open.")).Create(descriptor);
 
-    internal bool SupportsVideoTexture => _videoTextures?.IsSupported ?? false;
+    internal bool SupportsVideoTexture => SceneRendering.IsSupported && _sink is null && (_sceneState?.VideoTextures?.IsSupported ?? false);
 
-    internal bool SupportsVideoHardwareBuffers => _videoTextures?.IsHardwareBufferSupported ?? false;
+    internal bool SupportsVideoHardwareBuffers => SceneRendering.IsSupported && _sink is null && (_sceneState?.VideoTextures?.IsHardwareBufferSupported ?? false);
 
     internal VideoTexture CreateVideoTexture(int width, int height) =>
-        (_videoTextures ?? throw new InvalidOperationException("The window is not open.")).Create(width, height);
+        !SceneRendering.IsSupported || _sink is not null
+            ? throw new NotSupportedException("Video textures require a renderer-backed window with scene rendering enabled.")
+            : (_sceneState?.VideoTextures ?? throw new InvalidOperationException("The window is not open.")).Create(width, height);
 
     internal IDisposable OnFrameTick(Func<long, bool> callback, float framesPerSecond = float.PositiveInfinity)
     {
@@ -312,14 +317,28 @@ public sealed partial class WindowHost : IWindowEvents
     internal Node? PointerTarget => _captured ?? _hovered;
 
     /// <summary>The scene of the last frame that painted.</summary>
-    internal Scene Scene => _scene;
+    internal Scene Scene => SceneRendering.IsSupported && _sceneState is { } s ? s.Scene : throw new InvalidOperationException("The window has no scene.");
 
     /// <summary>The platform's text system, for a node that lays text out outside a layout pass (an editor given a key before its first frame).</summary>
     internal Typography.ITextSystem TextSystem => _platform.TextSystem;
 
-    internal GlyphAtlas? Atlas => _atlas;
+    internal GlyphAtlas? Atlas => SceneRendering.IsSupported ? _sceneState?.Atlas : null;
 
-    internal ImageAtlas? Images => _images;
+    internal ImageAtlas? Images => SceneRendering.IsSupported ? _sceneState?.Images : null;
+
+    internal IPaintSink? PaintSink => _sink;
+
+    internal bool UsesPaintSink => _sink is not null;
+
+    internal int MaxImageSize => _sink is { } sink ? sink.MaxImageSize : (SceneRendering.IsSupported ? Window.Renderer.MaxTextureSize : 8192);
+
+    internal void OnAfterSinkPaint() => _extensions?.OnAfterPaint();
+
+    /// <summary>Whether what the window's sink holds now draws <paramref name="bitmap"/>, so that new pixels of it need a frame.</summary>
+    internal bool ShowsInSink(Bitmap bitmap) => _paint is not { } paint || paint.SinkShows(bitmap);
+
+    /// <summary>A node unmounted from the window dropped the bitmaps it drew into the window's sink.</summary>
+    internal void OnSinkImagesReleased(Node node) => _paint?.OnSinkImagesReleased(node);
 
     /// <summary>The number of frames that painted and rendered.</summary>
     internal int RenderedFrames { get; private set; }
@@ -402,12 +421,10 @@ public sealed partial class WindowHost : IWindowEvents
         _window = window;
         _size = window.Size;
         _scale = window.Scale;
-        var textures = new TrackingRenderer(window.Renderer, _damage);
-        _atlas = new GlyphAtlas(new TrackingRenderer(window.Renderer, _damage, exclusive: true), _platform.TextSystem);
-        _images = new ImageAtlas(textures, InvalidatePaint, RequestPaint);
-        _externalTextures = new ExternalTextureRegistry(textures, _damage);
-        _videoTextures = new VideoTextureRegistry(textures);
-        _paint = new PaintContext(_atlas, _images, window.Renderer) { Environment = _paintEnvironment };
+        if (window.PaintSink is { } sink)
+            AttachSink(sink);
+        else
+            AttachScene(window, popup: false);
         _layout = new LayoutPass(_platform.TextSystem, this);
         _clock.FrameNeeded = RequestFrame;
         _appearance = AppearanceMonitor.Attach(_platform, this);
@@ -438,6 +455,41 @@ public sealed partial class WindowHost : IWindowEvents
     /// <summary>A computation owned by this window became dirty.</summary>
     internal void RequestFlush() => RequestFrame();
 
+    /// <summary>Paints the window's content into <paramref name="sink"/> instead of scenes.</summary>
+    internal void AttachSink(IPaintSink sink)
+    {
+        _sink = sink;
+        _paint = new PaintContext(sink, this) { Environment = _paintEnvironment };
+    }
+
+    /// <summary>Paints the window's content into scenes drawn by its renderer.</summary>
+    /// <remarks>
+    /// A window without a sink has a renderer; what its <see cref="IPlatformWindow.Renderer"/> throws reaches the caller
+    /// as it is.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">Scene rendering is turned off (<c>FujuSceneRendering=false</c>).</exception>
+    internal void AttachScene(IPlatformWindow window, bool popup)
+    {
+        if (!SceneRendering.IsSupported)
+            throw new NotSupportedException(
+                "The platform window has no PaintSink, and scene rendering is turned off (FujuSceneRendering=false), so the "
+                + "window cannot be painted. A window of such an application must return a sink from IPlatformWindow.PaintSink.");
+        IRenderer renderer = window.Renderer;
+        var state = _sceneState = new SceneState();
+        var textures = new TrackingRenderer(renderer, state.Damage);
+        state.Atlas = popup
+            ? new GlyphAtlas(textures, _platform.TextSystem)
+            : new GlyphAtlas(new TrackingRenderer(renderer, state.Damage, exclusive: true), _platform.TextSystem);
+        state.Images = new ImageAtlas(textures, InvalidatePaint, RequestPaint);
+        if (!popup)
+        {
+            state.ExternalTextures = new ExternalTextureRegistry(textures, state.Damage);
+            state.VideoTextures = new VideoTextureRegistry(textures);
+        }
+
+        _paint = new PaintContext(state.Atlas, state.Images, renderer) { Environment = _paintEnvironment };
+    }
+
     /// <summary>
     /// Something that is not one node's property changed how the window paints: every node paints again
     /// in the next frame. A change that belongs to a node goes through <see cref="Node.InvalidateOwnPaint"/>,
@@ -446,7 +498,8 @@ public sealed partial class WindowHost : IWindowEvents
     internal void InvalidatePaint()
     {
         _repaintAll = true;
-        _damage.InvalidateAll();
+        if (SceneRendering.IsSupported && _sink is null)
+            _sceneState?.Damage.InvalidateAll();
         RequestPaint();
     }
 
@@ -605,7 +658,8 @@ public sealed partial class WindowHost : IWindowEvents
         // resize also when the surface may have lost its last frame.
         if (resized)
             _rootNeedsLayout = true;
-        _damage.InvalidateAll();
+        if (SceneRendering.IsSupported && _sink is null)
+            _sceneState?.Damage.InvalidateAll();
         _needsPaint = true;
         RequestFrame();
     }
@@ -1041,13 +1095,17 @@ public sealed partial class WindowHost : IWindowEvents
         root?.Unmount();
         _rootScope.Dispose();
         _layoutRoots.Clear();
-        _atlas?.Dispose();
-        _images?.Dispose();
-        _externalTextures?.Dispose();
-        _externalTextures = null;
-        _videoTextures?.Dispose();
-        _videoTextures = null;
+        if (SceneRendering.IsSupported && _sceneState is { } sceneState)
+        {
+            sceneState.Atlas?.Dispose();
+            sceneState.Images?.Dispose();
+            sceneState.ExternalTextures?.Dispose();
+            sceneState.ExternalTextures = null;
+            sceneState.VideoTextures?.Dispose();
+            sceneState.VideoTextures = null;
+        }
 
+        _paint?.ForgetSinkImages();
         IPlatformWindow? window = _window;
         _window = null;
         window?.Dispose();
@@ -1120,17 +1178,37 @@ public sealed partial class WindowHost : IWindowEvents
     private void Paint()
     {
         _needsPaint = false;
+        if (!SceneRendering.IsSupported || _sink is not null)
+        {
+            if (_rendererReset)
+            {
+                _rendererReset = false;
+                _repaintAll = true;
+            }
+
+            bool sinkReuse = !_repaintAll;
+            _repaintAll = false;
+            _paintEnvironment.Reset(PaintTheme, ReducesTransparency);
+            _paint!.SetReducesTransparency(ReducesTransparency);
+            WindowExtensions? sinkExt = _extensions;
+            sinkExt?.OnBeforePaint();
+            _paint.Paint(_root!, sinkExt?.ActiveLayers, _size, _scale, ClearColor(sinkExt), sinkReuse);
+            RenderedFrames++;
+            return;
+        }
+
+        SceneState state = _sceneState!;
         if (_rendererReset)
         {
             // Every texture lost its contents: what the atlases hold is written again, and nothing replays (the last
             // scene's sprites point at slots the atlases have just forgotten).
             _rendererReset = false;
-            _atlas?.ResetContents();
-            _images?.ResetContents();
-            _externalTextures?.ResetContents();
-            _videoTextures?.ResetContents();
+            state.Atlas?.ResetContents();
+            state.Images?.ResetContents();
+            state.ExternalTextures?.ResetContents();
+            state.VideoTextures?.ResetContents();
             _repaintAll = true;
-            _damage.InvalidateAll();
+            state.Damage.InvalidateAll();
         }
 
         bool reuse = !_repaintAll;
@@ -1143,26 +1221,26 @@ public sealed partial class WindowHost : IWindowEvents
 
         // A frame that changes a few nodes writes what they paint now over what they painted in the last scene, in place;
         // anything else builds a new scene, replaying what did not change.
-        if (reuse && PatchesFrames && _paint.TryPatch(_root!, ext?.ActiveLayers, _scene, _patchScene, _scale, _patchDamage))
+        if (reuse && PatchesFrames && _paint.TryPatch(_root!, ext?.ActiveLayers, state.Scene, state.PatchScene, _scale, state.PatchDamage))
         {
             ext?.OnAfterPaint();
             Color clearColor = ClearColor(ext);
-            _damage.ComputePatched(_scene, _window.PixelSize, clearColor, _patchDamage);
-            _window.Renderer.Render(_scene, clearColor, new FrameDamage(_damage));
+            state.Damage.ComputePatched(state.Scene, _window.PixelSize, clearColor, state.PatchDamage);
+            _window.Renderer.Render(state.Scene, clearColor, new FrameDamage(state.Damage));
             PatchedFrames++;
             RenderedFrames++;
             return;
         }
 
-        Scene scene = _nextScene;
+        Scene scene = state.NextScene;
         scene.Clear();
         _paintEnvironment.Reset(PaintTheme, ReducesTransparency);
-        _paint.Paint(_root!, ext?.ActiveLayers, scene, _scene, _scale, reuse);
+        _paint.Paint(_root!, ext?.ActiveLayers, scene, state.Scene, _scale, reuse);
         scene.Finish();
         ext?.OnAfterPaint(); // Before the frame is presented, so that the material moves with it.
-        Present(scene, ClearColor(ext));
-        _nextScene = _scene;
-        _scene = scene;
+        Present(state, scene, ClearColor(ext));
+        state.NextScene = state.Scene;
+        state.Scene = scene;
         RenderedFrames++;
     }
 
@@ -1179,14 +1257,14 @@ public sealed partial class WindowHost : IWindowEvents
     /// Hands a finished frame to the renderer with what it changes (<see cref="FrameDamage"/>): some rectangles, the whole
     /// surface, or nothing, which a renderer that keeps what it drew does not draw or present.
     /// </summary>
-    private void Present(Scene scene, Color clear)
+    private void Present(SceneState state, Scene scene, Color clear)
     {
-        _damage.Compute(scene, _window!.PixelSize, clear);
-        _window.Renderer.Render(scene, clear, new FrameDamage(_damage));
+        state.Damage.Compute(scene, _window!.PixelSize, clear);
+        _window.Renderer.Render(scene, clear, new FrameDamage(state.Damage));
     }
 
     /// <summary>What the window's frames change on its surface, for tests.</summary>
-    internal DamageTracker Damage => _damage;
+    internal DamageTracker Damage => SceneRendering.IsSupported && _sceneState is { } s ? s.Damage : throw new InvalidOperationException("The window has no damage tracker.");
 
     // ---- Theme ----
 

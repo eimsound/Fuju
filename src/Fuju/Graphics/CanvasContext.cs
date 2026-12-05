@@ -450,7 +450,7 @@ public sealed class CanvasContext
         public readonly float Size = size;
         public readonly FontId Font = font;
 
-        public bool Equals(TextKey other) => Size == other.Size && Font == other.Font && string.Equals(Text, other.Text, StringComparison.Ordinal);
+        public bool Equals(TextKey other) => Size.Equals(other.Size) && Font == other.Font && string.Equals(Text, other.Text, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is TextKey other && Equals(other);
 

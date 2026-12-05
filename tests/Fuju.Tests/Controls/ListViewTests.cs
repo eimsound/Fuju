@@ -291,6 +291,21 @@ public sealed class ListViewTests
             Finish(uiCode);
             Assert.AreEqual("Downloads", listCode.CurrentItem.Key);
         }
+
+        // Repeating a key outside the BMP (two code units) cycles through the items starting with it.
+        ListItem[] deseret = [new("\U00010400a"), new("\U00010400b"), new("x")];
+        var (uiDeseret, listDeseret) = Open(() => deseret, l => l.TypeAheadText(x => x.Name));
+        using (uiDeseret)
+        {
+            uiDeseret.Window.Tab();
+            Finish(uiDeseret);
+            uiDeseret.Window.Press(Key.FromCodePoint(0x10400));
+            Finish(uiDeseret);
+            Assert.AreEqual("\U00010400b", listDeseret.CurrentItem.Key);
+            uiDeseret.Window.Press(Key.FromCodePoint(0x10400));
+            Finish(uiDeseret);
+            Assert.AreEqual("\U00010400a", listDeseret.CurrentItem.Key);
+        }
     }
 
     [TestMethod]

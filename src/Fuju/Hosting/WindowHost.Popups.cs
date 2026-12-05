@@ -272,10 +272,10 @@ public sealed partial class WindowHost
             host._size = window.Size;
             if (window.Scale != host._scale)
                 host.OnScaleChanged(window.Scale);
-            var textures = new TrackingRenderer(window.Renderer, host._damage);
-            host._atlas = new GlyphAtlas(textures, host._platform.TextSystem);
-            host._images = new ImageAtlas(textures, host.InvalidatePaint, host.RequestPaint); // Bitmap.Update renders the popup again.
-            host._paint = new PaintContext(host._atlas, host._images, window.Renderer) { Environment = host._paintEnvironment };
+            if (window.PaintSink is { } sink)
+                host.AttachSink(sink);
+            else
+                host.AttachScene(window, popup: true);
             if (!Node.Options.Opaque)
                 host.SetMaterial(Node.Options.CreateMaterial?.Invoke(host));
             Node.OnPlaced(window.Placement);

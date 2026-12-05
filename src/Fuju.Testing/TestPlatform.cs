@@ -115,6 +115,12 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
     /// <summary>The largest texture size of the windows' default renderers.</summary>
     public int MaxTextureSize => _options.MaxTextureSize;
 
+    /// <summary>Whether windows open on a <see cref="RecordingPaintSink"/> instead of a <see cref="TestRenderer"/>.</summary>
+    internal bool PaintsIntoSink => _options.PaintsIntoSink;
+
+    /// <summary>Whether sink-backed windows and popups provide native text fields through <see cref="IPlatformNativeTextFields"/>.</summary>
+    internal bool NativeTextFields => _options.NativeTextFields;
+
     /// <summary>Whether windows can open popups (true by default); a platform without them returns none.</summary>
     public bool SupportsPopups { get; set; } = true;
 
@@ -166,8 +172,20 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
     /// <inheritdoc/>
     public IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events)
     {
-        TestRenderer renderer = _options.CreateRenderer is { } create ? new TestRenderer(create()) : new TestRenderer(_options.MaxTextureSize);
-        var window = new TestWindow(options, events, Scale, _options.FrameInterval, renderer) { Platform = this };
+        TestWindow window;
+        if (_options.PaintsIntoSink)
+        {
+            var sink = new RecordingPaintSink { MaxImageSize = _options.MaxTextureSize };
+            window = NativeTextFields
+                ? new NativeTextFieldTestWindow(options, events, Scale, _options.FrameInterval, sink) { Platform = this }
+                : new TestWindow(options, events, Scale, _options.FrameInterval, sink) { Platform = this };
+        }
+        else
+        {
+            TestRenderer renderer = _options.CreateRenderer is { } create ? new TestRenderer(create()) : new TestRenderer(_options.MaxTextureSize);
+            window = new TestWindow(options, events, Scale, _options.FrameInterval, renderer) { Platform = this };
+        }
+
         Windows.Add(window);
         return window;
     }

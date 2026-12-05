@@ -1,0 +1,9 @@
+Name: object (in the Rust standard library)
+Version: 0.39.1 (Rust 1.100.1)
+License: Apache-2.0 OR MIT
+Source: https://crates.io/crates/object/0.39.1
+Section: native
+Notice: tools/licenses/texts/object.LICENSE-MIT
+
+A dependency of the Rust standard library (library/Cargo.lock of Rust 1.100.1), linked into the native library with
+it. Reads object files for the backtrace a panic prints.

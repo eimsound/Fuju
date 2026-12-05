@@ -30,11 +30,11 @@ public readonly struct FontFaceInfo : IEquatable<FontFaceInfo>
     /// <summary>The face's index in its file: 0, or its position in a collection.</summary>
     public int Index { get; init; }
 
-    /// <summary>The typographic family name (<c>name</c> ID 16, else ID 1).</summary>
-    public string Family { get; init; }
+    /// <summary>The typographic family name (<c>name</c> ID 16, else ID 1); empty in the default value.</summary>
+    public string Family { get => field ?? ""; init; }
 
-    /// <summary>The family name of the weight, width and slope model (<c>name</c> ID 21, else ID 1); often <see cref="Family"/>.</summary>
-    public string LegacyFamily { get; init; }
+    /// <summary>The family name of the weight, width and slope model (<c>name</c> ID 21, else ID 1); often <see cref="Family"/>; empty in the default value.</summary>
+    public string LegacyFamily { get => field ?? ""; init; }
 
     /// <summary>The weight class (<c>OS/2.usWeightClass</c>), 1 to 1000; 400 is regular.</summary>
     public int Weight { get; init; }

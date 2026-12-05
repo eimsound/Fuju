@@ -96,7 +96,7 @@ internal abstract class TextEffectRanges
     public abstract bool Touches(int start, int end);
 
     /// <summary>Draws a run that a range touches, cluster by cluster; see <see cref="TextNode.PaintGlyphs"/>.</summary>
-    public abstract void PaintRun(PaintContext context, ParagraphLayout paragraph, in VisualRun run, int paragraphStart, Point origin, Color color,
+    public abstract void PaintRun(PaintContext context, ParagraphLayout paragraph, ReadOnlySpan<char> paragraphText, in VisualRun run, int paragraphStart, Point origin, Color color,
         bool ownColor, in ResolvedRunStyle style, in DecorationSpan decorations);
 
     /// <summary>
@@ -366,7 +366,7 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
             node.InvalidateTextPaint();
     }
 
-    public override void PaintRun(PaintContext context, ParagraphLayout paragraph, in VisualRun run, int paragraphStart, Point origin, Color color,
+    public override void PaintRun(PaintContext context, ParagraphLayout paragraph, ReadOnlySpan<char> paragraphText, in VisualRun run, int paragraphStart, Point origin, Color color,
         bool ownColor, in ResolvedRunStyle style, in DecorationSpan decorations)
     {
         ReadOnlySpan<ShapedGlyph> glyphs = paragraph.GlyphsOf(run);
@@ -422,7 +422,7 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
 
             if (plainHi > plainLo)
             {
-                PaintPlain(context, glyphs, plainLo, plainHi, run, origin, color, style, decorations);
+                PaintPlain(context, glyphs, paragraphText, plainLo, plainHi, run, origin, color, style, decorations);
                 plainLo = plainHi = 0;
             }
 
@@ -432,11 +432,11 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
             TextEffectContext effectContext = ContextOf(layout, ref range, paragraphStart + cluster, now, run.Size, color, rtl);
             var state = new TextEffectState(color);
             range.Effect.Apply(effectContext, ref state);
-            PaintCluster(context, glyphs, lo, hi, run, origin, ownColor ? color : state.Color, state, style, decorations);
+            PaintCluster(context, glyphs, paragraphText, lo, hi, cluster, clusterEnd, run, origin, ownColor ? color : state.Color, state, style, decorations);
         }
 
         if (plainHi > plainLo)
-            PaintPlain(context, glyphs, plainLo, plainHi, run, origin, color, style, decorations);
+            PaintPlain(context, glyphs, paragraphText, plainLo, plainHi, run, origin, color, style, decorations);
     }
 
     public override float OpacityAt(int index, float size, Color color, bool rightToLeft)
@@ -459,25 +459,49 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
     private static float EdgeAt(ReadOnlySpan<ShapedGlyph> glyphs, int index, in VisualRun run) =>
         index == 0 ? 0 : index >= glyphs.Length ? run.Width : glyphs[index].X;
 
-    private static void PaintPlain(PaintContext context, ReadOnlySpan<ShapedGlyph> glyphs, int lo, int hi, in VisualRun run, Point origin, Color color,
+    private static void PaintPlain(PaintContext context, ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<char> paragraphText, int lo, int hi, in VisualRun run, Point origin, Color color,
         in ResolvedRunStyle style, in DecorationSpan decorations)
     {
-        context.DrawGlyphs(glyphs[lo..hi], origin, run.Size, color);
+        ReadOnlySpan<ShapedGlyph> slice = glyphs.Slice(lo, hi - lo);
+        int cStart = 0;
+        int cEnd = 0;
+        if (!slice.IsEmpty)
+        {
+            if (run.IsRightToLeft)
+            {
+                cStart = slice[slice.Length - 1].Cluster;
+                cEnd = lo > 0 ? glyphs[lo - 1].Cluster : run.End;
+            }
+            else
+            {
+                cStart = slice[0].Cluster;
+                cEnd = hi < glyphs.Length ? glyphs[hi].Cluster : run.End;
+            }
+        }
+
+        cStart = Math.Clamp(cStart, 0, paragraphText.Length);
+        cEnd = Math.Clamp(cEnd, cStart, paragraphText.Length);
+        context.DrawGlyphs(slice, origin, run.Size, color, colorGlyphs: true, opacity: 1,
+            paragraphText.Slice(cStart, cEnd - cStart), cStart, float.NaN, run.IsRightToLeft);
         PaintDecorations(context, glyphs, lo, hi, run, origin, default, color, style, decorations);
     }
 
-    private static void PaintCluster(PaintContext context, ReadOnlySpan<ShapedGlyph> glyphs, int lo, int hi, in VisualRun run, Point origin, Color color,
+    private static void PaintCluster(PaintContext context, ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<char> paragraphText, int lo, int hi, int cluster, int clusterEnd, in VisualRun run, Point origin, Color color,
         in TextEffectState state, in ResolvedRunStyle style, in DecorationSpan decorations)
     {
         float opacity = Math.Clamp(state.Opacity, 0, 1);
         float scale = state.Scale;
         if (!(opacity > 0) || !(scale > 0))
             return; // NaN too: nothing to draw.
+        int cStart = Math.Clamp(cluster, 0, paragraphText.Length);
+        int cEnd = Math.Clamp(clusterEnd, cStart, paragraphText.Length);
+        ReadOnlySpan<char> text = paragraphText.Slice(cStart, cEnd - cStart);
+        ReadOnlySpan<ShapedGlyph> slice = glyphs.Slice(lo, hi - lo);
         Point move = state.Translation;
         if (scale == 1)
         {
             var moved = new Point(origin.X + move.X, origin.Y + move.Y);
-            context.DrawGlyphs(glyphs[lo..hi], moved, run.Size, color, colorGlyphs: true, opacity);
+            context.DrawGlyphs(slice, moved, run.Size, color, colorGlyphs: true, opacity, text, cStart, float.NaN, run.IsRightToLeft);
             PaintDecorations(context, glyphs, lo, hi, run, origin, move, color.WithAlpha(color.A * opacity), style, decorations);
             return;
         }
@@ -486,7 +510,7 @@ internal sealed class RevealedRanges(TextNode node) : TextEffectRanges, ISlotted
         // colour glyphs take the rasterisation ladder of scale animations.
         float centre = origin.X + ((EdgeAt(glyphs, lo, run) + EdgeAt(glyphs, hi, run)) / 2);
         PaintContext.TransformState saved = context.PushTransform(move.X, move.Y, scale, centre, origin.Y);
-        context.DrawGlyphs(glyphs[lo..hi], origin, run.Size, color, colorGlyphs: true, opacity);
+        context.DrawGlyphs(slice, origin, run.Size, color, colorGlyphs: true, opacity, text, cStart, float.NaN, run.IsRightToLeft);
         PaintDecorations(context, glyphs, lo, hi, run, origin, default, color.WithAlpha(color.A * opacity), style, decorations);
         context.PopTransform(saved);
     }

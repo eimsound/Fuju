@@ -34,9 +34,14 @@ namespace Fuju.Windows.Win32;
 /// with <c>SIZE_MINIMIZED</c>), cloaked by the desktop window manager (on another virtual desktop, or hidden
 /// by the shell: <c>EVENT_OBJECT_CLOAKED</c>, which the platform hooks for its thread), or after a present
 /// reported that nothing of it is visible (<c>DXGI_STATUS_OCCLUDED</c>), a requested frame is kept pending
-/// instead of being delivered, and the window does not wake the frame pacer. Restoring or uncloaking the window
-/// ends the first two states; for the third, a timer checks every <see cref="OcclusionPollMilliseconds"/> ms
-/// with a test present (<c>DXGI_PRESENT_TEST</c>, which draws nothing) whether the window can be seen again.
+/// instead of being delivered, and the window does not wake the frame pacer. The cloak event arrives through the
+/// message loop after the window has been cloaked, so a frame about to be delivered reads the window's cloaked
+/// state (<c>DWMWA_CLOAKED</c>) first and is held if it is set. Restoring the window ends the first state. The
+/// second ends with the uncloak event, and a cloaked window sleeps until it comes. Only where the platform has no
+/// cloak hook (<c>SetWinEventHook</c> failed) does a timer read the cloaked state every
+/// <see cref="VisibilityPollMilliseconds"/> ms while a frame is pending, resuming frames once it is cleared. For the
+/// third, a timer checks as often with a test present (<c>DXGI_PRESENT_TEST</c>, which draws nothing) whether the
+/// window can be seen again.
 /// The pending frame is then delivered at the next refresh. Input and everything else keep working meanwhile.
 /// Windows 11 reports neither a cloaked nor a fully covered flip-model window as occluded when it presents,
 /// so a window that other windows merely cover keeps its frames.
@@ -69,11 +74,17 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     private const uint Style = User32.WS_OVERLAPPEDWINDOW;
     private const uint ExtendedStyle = 0;
 
-    /// <summary>How often an occluded window checks whether it can be seen again.</summary>
-    internal const uint OcclusionPollMilliseconds = 250; // Ours: a polling interval for a covered window, not a design value.
+    /// <summary>
+    /// How often an occluded window, or a cloaked one with a frame pending on a platform without the cloak hook, checks
+    /// whether it can be seen again.
+    /// </summary>
+    internal const uint VisibilityPollMilliseconds = 250; // Ours: a polling interval for a hidden window, not a design value.
 
     /// <summary>The <c>WM_TIMER</c> identifier of the occlusion check.</summary>
     private const nuint OcclusionTimer = 1;
+
+    /// <summary>The <c>WM_TIMER</c> identifier of the cloak check (<see cref="DelayTimer"/> is 2).</summary>
+    private const nuint CloakTimer = 3;
 
     /// <summary>The most touch and pen pointers tracked at the same time.</summary>
     private const int MaxPointers = 16;
@@ -92,6 +103,7 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     private bool _minimized;
     private bool _occluded;
     private bool _cloaked;
+    private bool _cloakTimerArmed;
     private bool _trackingLeave;
     private int _buttonsDown;
     private Size _size;
@@ -208,6 +220,9 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     /// <summary>Whether frames are held back because the desktop window manager has cloaked the window.</summary>
     internal bool IsCloaked => _cloaked;
 
+    /// <summary>Whether the timer that reads the cloaked state is running.</summary>
+    internal bool CloakTimerArmed => _cloakTimerArmed;
+
     /// <summary>Whether requested frames are held back (minimised, cloaked, occluded or hidden by the application).</summary>
     private bool Suspended => _minimized || _cloaked || _occluded || _hidden;
 
@@ -218,6 +233,8 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
         if (_closed || _frameRequested)
             return;
         _frameRequested = true;
+        if (_cloaked)
+            PollCloak();
         if (!Suspended)
             _platform.RequestTick();
     }
@@ -251,6 +268,13 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
     {
         if (_closed || !_frameRequested || Suspended)
             return;
+        // The cloak event comes after the window has been cloaked, and a tick can come before it.
+        if (Dwmapi.IsCloaked(_window))
+        {
+            OnCloakChanged(true);
+            return;
+        }
+
         _frameRequested = false;
         _events.OnFrame(timestamp);
         AfterFrame();
@@ -328,6 +352,12 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
                 if (wParam == (nint)OcclusionTimer)
                 {
                     CheckOcclusion();
+                    return 0;
+                }
+
+                if (wParam == (nint)CloakTimer)
+                {
+                    CheckCloak();
                     return 0;
                 }
 
@@ -630,7 +660,7 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
         if (_closed || _occluded || !_renderer.PresentWasOccluded)
             return;
         _occluded = true;
-        User32.SetTimer(_window, OcclusionTimer, OcclusionPollMilliseconds, null);
+        User32.SetTimer(_window, OcclusionTimer, VisibilityPollMilliseconds, null);
     }
 
     /// <summary>The occlusion timer: resumes frames once a test present finds the window visible.</summary>
@@ -649,8 +679,45 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
         if (_closed || cloaked == _cloaked)
             return;
         _cloaked = cloaked;
-        if (!cloaked)
-            Resume();
+        if (cloaked)
+        {
+            if (_frameRequested)
+                PollCloak();
+            return;
+        }
+
+        StopCloakTimer();
+        Resume();
+    }
+
+    /// <summary>
+    /// Starts the cloak check, which ends the cloak when the window manager no longer reports it, where the platform has
+    /// no cloak hook to send the uncloak event. It runs only while the window is cloaked with a frame pending.
+    /// </summary>
+    private void PollCloak()
+    {
+        if (_platform.HasCloakHook || _cloakTimerArmed)
+            return;
+        User32.SetTimer(_window, CloakTimer, VisibilityPollMilliseconds, null);
+        _cloakTimerArmed = true;
+    }
+
+    /// <summary>Stops the cloak check if it runs.</summary>
+    private void StopCloakTimer()
+    {
+        if (!_cloakTimerArmed)
+            return;
+        User32.KillTimer(_window, CloakTimer);
+        _cloakTimerArmed = false;
+    }
+
+    /// <summary>The cloak timer: resumes frames once the window is no longer cloaked.</summary>
+    private void CheckCloak()
+    {
+        if (!_closed && _cloaked && Dwmapi.IsCloaked(_window))
+            return;
+        StopCloakTimer();
+        OnCloakChanged(false);
     }
 
     /// <summary>The window can be seen again: a frame requested meanwhile is delivered at the next refresh.</summary>

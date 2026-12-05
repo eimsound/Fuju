@@ -1,6 +1,6 @@
 # Diagnostics
 
-Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diagnostics. The ids are stable: an id is never reused for a different check. Every diagnostic is defined in `src/Fuju.Generators/Shared/Descriptors.cs`, listed in `src/Fuju.Generators/AnalyzerReleases.Unshipped.md`, and links to its section here (`docs/diagnostics.md#fujunnnn`). Each project that references Fuju gets them automatically: in this repository through the root `Directory.Build.targets` (every project under `src/`, `samples/` and `tests/`), from the package through `analyzers/dotnet/cs`. Warnings are errors in this repository. To silence one occurrence on purpose, use `#pragma warning disable FUJUnnnn` with a comment that says why. The tests are in `tests/Fuju.Generators.Tests`; each section names the ones that pin it.
+Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diagnostics, and `Fuju.Sdk`'s build targets the `FUJU1xxx` ones. The ids are stable: an id is never reused for a different check. Every analyzer diagnostic is defined in `src/Fuju.Generators/Shared/Descriptors.cs`, listed in `src/Fuju.Generators/AnalyzerReleases.Shipped.md` under the release that first carried it, or in `AnalyzerReleases.Unshipped.md` until a release does, and links to its section here (`docs/diagnostics.md#fujunnnn`). Each project that references Fuju gets them automatically: in this repository through the root `Directory.Build.targets` (every project under `src/`, `samples/` and `tests/`), from the package through `analyzers/dotnet/cs`. Warnings are errors in this repository. To silence one occurrence on purpose, use `#pragma warning disable FUJUnnnn` with a comment that says why. The analyzers' tests are in `tests/Fuju.Generators.Tests` and those of the `FUJU1xxx` diagnostics in `tests/Fuju.Packaging.Tests`; each section names the ones that pin it.
 
 | Id | Severity | Title |
 |---|---|---|
@@ -17,6 +17,8 @@ Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diag
 | [FUJU0014](#fuju0014) | Warning | The target platform is not complete |
 | [FUJU0015](#fuju0015) | Warning | `[Main]` in a project that is not an application |
 | [FUJU0016](#fuju0016) | Error | The platform cannot be created |
+| [FUJU0017](#fuju0017) | Error | More than one platform registered for the target |
+| [FUJU0018](#fuju0018) | Error | The platform registration is invalid |
 | [FUJU0020](#fuju0020) | Error | `[Modifier]` method has an unsupported shape |
 | [FUJU0021](#fuju0021) | Error | Class containing a `[Modifier]` method must be partial |
 | [FUJU0022](#fuju0022) | Warning | Modifier form already written by hand |
@@ -39,12 +41,14 @@ Fuju's source generators and analyzers (`src/Fuju.Generators`) report these diag
 | [FUJU0300](#fuju0300) | Warning | Public type shares its name with an implicitly imported type |
 | [FUJU0301](#fuju0301) | Warning | Public type shares its name with another of Fuju's public types |
 | [FUJU0400](#fuju0400) | Warning | Design value without a stated source |
+| [FUJU1001](#fuju1001) | Warning | A platform package setting without the package |
 
 The groups:
 
 - **`FUJU00xx`** (category `Fuju.Usage`) are misuses of the generators' attributes: the generator emits nothing for the declaration and the analyzer says why. Reported in every project.
 - **`FUJU01xx`** (`Fuju.Correctness`) are tracking mistakes that compile but silently stop the interface from updating. Reported in every project, applications included.
 - **`FUJU02xx`** (`Fuju.NativeAot`) are constructs that make a Native AOT binary larger; **`FUJU03xx`** (`Fuju.Api`) concern the framework's public API names; **`FUJU04xx`** (`Fuju.Design`) concern where a control's design values come from. All three are checked only in the framework's own assemblies: projects whose build property `FujuFrameworkAssembly` is `true`, which the root `Directory.Build.targets` sets for every project under `src/` unless the project sets it itself. An application never sees them. FUJU0400 is narrower still: only in source files whose path contains a `Controls`, `Layout` or `Input` folder (`ApplicationsAreNotChecked`, `ApplicationTypesAreNotCheckedForClashes`, `DesignValuesOutsideControlsAndOutsideTheFrameworkAreNotChecked`).
+- **`FUJU1xxx`** are reported by `Fuju.Sdk`'s MSBuild targets (`src/Fuju.Sdk/Sdk/Sdk.targets`), not by an analyzer. `<NoWarn>` silences one, as for any MSBuild warning.
 
 Generated code is not analysed by any of the analyzers (each calls `ConfigureGeneratedCodeAnalysis(None)`): in particular the `Func<T>` and `Signal<T>` forms that `[Modifier]` generates are not checked by FUJU0205.
 
@@ -97,7 +101,7 @@ sealed class CounterApp : App
 }
 ```
 
-FUJU0010 is reported on each `[Main]` class as it is analysed. FUJU0011 to FUJU0016 are reported at the end of the compilation (they carry the `CompilationEnd` tag, so an IDE shows them only when it analyses the whole project) and only when some class is marked `[Main]`. FUJU0011 is always checked. `FujuGenerateEntryPoint=false`, which a project with its own entry point sets (a test project that compiles an application's source, say), turns off generation and FUJU0012 to FUJU0016, not FUJU0010 or FUJU0011. Of FUJU0012 to FUJU0016 at most one is reported, checked in this order: FUJU0013, FUJU0015, FUJU0012, FUJU0016, FUJU0014.
+FUJU0010 is reported on each `[Main]` class as it is analysed. FUJU0011 to FUJU0018 are reported at the end of the compilation (they carry the `CompilationEnd` tag, so an IDE shows them only when it analyses the whole project) and only when some class is marked `[Main]`. FUJU0011 is always checked. `FujuGenerateEntryPoint=false`, which a project with its own entry point sets (a test project that compiles an application's source, say), turns off generation and FUJU0012 to FUJU0018, not FUJU0010 or FUJU0011. Of FUJU0012 to FUJU0018 at most one is reported, checked in this order: FUJU0013, FUJU0015, FUJU0012, FUJU0017, FUJU0018, FUJU0016, FUJU0014.
 
 ### FUJU0010
 
@@ -128,6 +132,30 @@ The entry point is generated, but the platform type cannot run on this target ye
 ### FUJU0016
 
 The platform type has no public constructor callable without arguments (every parameter optional or `params`), so the generated `Main` cannot create it. Checked only for platforms whose entry point is a process `Main` (not Android or the web, whose entry points do not construct the platform this way).
+
+### FUJU0017
+
+Referenced assemblies declare `[assembly: PlatformEntry(...)]` for the build target with different platform types. The
+message names two of them. Reference only one platform assembly for that target. The same type registered twice with the
+same kind counts once; registered with two kinds, it is FUJU0018.
+
+### FUJU0018
+
+A referenced assembly's `[assembly: PlatformEntry(...)]` cannot be used, and the message says why:
+
+- for the build target, the type is registered with more than one `PlatformEntryKind`, or with a value that is neither
+  `Main` nor `Async`;
+- the type cannot be found (the registering assembly takes it from an assembly the application does not reference);
+- the type is not a public non-generic class or struct;
+- with `PlatformEntryKind.Main`, the type is abstract or has no public constructor callable without arguments;
+- with `PlatformEntryKind.Async`, it has no `public static Task<int> RunAsync(Fuju.App)`;
+- for the build target, the registration names no type (`typeof` is `null`);
+- the registration names no platform (an empty string), whatever the build target.
+
+Other platform names are compared with the build's platform without regard to case; a name that is not one of
+`macos`, `windows`, `linux`, `android`, `ios` or `browser` matches no build and is not reported. A registration with an
+argument that does not compile (a platform project being edited) is left out: the compiler reports it in that project.
+A registration in a built assembly whose arguments cannot be read is left out the same way.
 
 ## `[Modifier]`
 
@@ -341,3 +369,14 @@ What counts as a written value (`src/Fuju.Generators/Analyzers/DesignValueAnalyz
 - a `const` or `static readonly` field initialised with a literal whose name says it is a time (it contains `Millisecond`, `Ticks`, `Delay`, `Duration`, `Interval` or `Timeout`).
 
 Not checked: sizes and offsets (too many, and too often arithmetic, to tell a design value from a computation); a literal that reaches one of these calls through a constant whose name is not a time word (`Motion.Milliseconds(Columns)` with `const int Columns = 4`); `Color.Rgba` and `Color.Hex`, which the analyzer does not list (it lists `Color.Argb`, `FromArgb` and `FromRgb`, which `Fuju.Color` does not have). Pinned by `LiteralDurationsEasingsAndColoursInControlsNeedASourceOrOursComment` and `DesignValuesOutsideControlsAndOutsideTheFrameworkAreNotChecked`.
+
+## Build (Fuju.Sdk)
+
+### FUJU1001
+
+`FujuPlatformPackageVersion` or `FujuPlatformPackagePlatform` is set in a build for which `FujuPlatformPackage` is not, so
+it is not used and the build references Fuju's own platform package (`_FujuCheckPlatformPackageWithoutId`). Set
+`FujuPlatformPackage` to the package's id, or `FujuPlatformPackagePlatform` with all three set for every build. A project
+that sets `FujuPlatformPackage` only for some runtime identifiers and the version for all gets the warning in the builds
+for the others, which no property tells apart from a forgotten package id: it adds `FUJU1001` to `NoWarn`. Pinned by
+`PackagingTests.TheSdkAcceptsAThirdPartyPlatformPackageAndRequiresItsVersion`.

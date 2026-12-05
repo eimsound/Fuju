@@ -41,7 +41,7 @@ public static partial class UI
     /// </para>
     /// <para>
     /// Accessibility: role tree (Selection pattern with its mode); each row a tree item (ExpandCollapse: expanded,
-    /// collapsed or leaf; SelectionItem; level, position in its set and set size, as UI Automation's
+    /// collapsed or leaf; SelectionItem unless the tree selects nothing; level, position in its set and set size, as UI Automation's
     /// <c>Level</c>/<c>PositionInSet</c>/<c>SizeOfSet</c>); a loading row is busy.
     /// </para>
     /// </remarks>
@@ -533,7 +533,7 @@ public sealed partial class TreeViewNode<T, TKey> : TreeViewNode
 
         // A new search starts after the current item; a longer prefix may still match the current one. Repeating one
         // character cycles through the items starting with it.
-        bool repeated = _typed.Length > 1 && _typed.AsSpan().Trim(typed[0]).Length == 0;
+        bool repeated = _typed.Length > typed.Length && _typed.Replace(typed, "", StringComparison.Ordinal).Length == 0; // By code point: a key outside the BMP is two units.
         string prefix = repeated ? typed : _typed;
         int start = continuing && !repeated ? index : index + 1;
         int count = _list.Count;

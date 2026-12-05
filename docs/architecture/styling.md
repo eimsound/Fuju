@@ -311,8 +311,9 @@ own control" ([Styling and themes](../guide/styling.md)) builds one.
   `Fuju.Fluent` calls `.OnKeyDown`); where the behaviour sits on an inner node (a combo box's open list, a menu column, a dialog's
   backdrop, a split panel's divider), it runs before a handler on the outer control by ordinary bubbling.
 - **Accessibility.** A behaviour stores an `ISemanticBehaviour` (`src/Fuju/Accessibility/SemanticsBuilder.cs`) in
-  `Interaction.Semantics`; the semantic tree calls its `Describe` (tracked, run only while an assistive technology is
-  attached) and routes actions to its `Perform` (`SemanticTree.cs`, `SemanticActionRouter.cs`). Each control's XML
+  `Interaction.Semantics`, and a popup attached to a node (tooltip, flyout, menu) adds one beside it with
+  `Node.AddSemanticBehaviour`; the semantic tree calls their `Describe` (tracked, run only while an assistive technology
+  is attached) and routes actions to their `Perform` (`SemanticTree.cs`, `SemanticActionRouter.cs`). Each control's XML
   remarks state its role, pattern and states. `ControlSemanticsTests.EveryBuiltInControlIsExposedWithItsRoleNameAndState`
   covers the built-in ones; the tree itself is in [`layout-and-input.md`](layout-and-input.md).
 - **Glyphs** are icons of Microsoft's Fluent UI System Icons, generated into `src/Fuju/Glyphs.cs` by

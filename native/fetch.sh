@@ -40,7 +40,7 @@ git_source() {
     if [ ! -d "$dir/.git" ]; then
         git clone --quiet --depth 1 --branch "$tag" -c advice.detachedHead=false "$url" "$dir"
     fi
-    [ "$(cd "$dir" && git rev-parse HEAD)" = "$commit" ] || die "$dir is not at $commit ($name $tag)"
+    [ "$(cd "$dir" && git rev-parse HEAD)" = "$commit" ] || die "$dir is not at $commit ($name $tag); delete $dir and run again"
 }
 
 # crate_source <name> <version> <sha256>: the published .crate, checked against its index checksum.
@@ -64,13 +64,13 @@ patch_source() {
     dir=$1 patch=$2
     if (cd "$dir" && git apply --reverse --check "$patch" 2>/dev/null); then
         # Already applied: the tree must hold exactly the patch.
-        [ "$(cd "$dir" && git diff --stat | tail -1)" = "$(cd "$dir" && git apply --stat "$patch" | tail -1)" ] \
-            || die "$dir has changes besides $(basename "$patch")"
+        [ "$(cd "$dir" && git diff HEAD --stat | tail -1)" = "$(cd "$dir" && git apply --stat "$patch" | tail -1)" ] \
+            || die "$dir has changes besides $(basename "$patch"); delete $dir and run again"
         return 0
     fi
-    [ -z "$(cd "$dir" && git status --porcelain --untracked-files=no)" ] || die "$dir has local changes"
-    # New files as intent-to-add, so that the check above sees them in git diff.
-    (cd "$dir" && git apply --intent-to-add "$patch") || die "cannot apply $(basename "$patch") to $dir"
+    [ -z "$(cd "$dir" && git status --porcelain --untracked-files=no)" ] || die "$dir has local changes; delete $dir and run again"
+    # Applied to the index as well, so that the check above sees the patch's new files in git diff HEAD.
+    (cd "$dir" && git apply --index "$patch") || die "cannot apply $(basename "$patch") to $dir"
 }
 
 set -- $WGPU_NATIVE; git_source "$@"

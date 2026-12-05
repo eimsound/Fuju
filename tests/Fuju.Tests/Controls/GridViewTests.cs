@@ -103,9 +103,9 @@ public sealed class GridViewTests
             // Semantics contract.
             ui.Host.Semantics!.Activate();
             Finish(ui);
-            SemanticRecord gridRecord = Fuju.Tests.Accessibility.SemanticTreeTests.FindElement(ui.Host.Semantics!, SemanticRole.Grid);
+            SemanticRecord gridRecord = Fuju.Tests.Accessibility.SemanticTreeTests.FindElement(ui.Host.Semantics!, SemanticRole.ListBox);
             Assert.IsTrue((gridRecord.Properties.Flags & SemanticFlags.Multiselectable) != 0);
-            Assert.IsNotEmpty(ui.Host.ReadAccessibility()!.DescendantsAndSelf().Where(e => e.Role == SemanticRole.GridCell));
+            Assert.IsNotEmpty(ui.Host.ReadAccessibility()!.DescendantsAndSelf().Where(e => e.Role == SemanticRole.ListBoxOption));
         }
 
         // RTL mirrors column placement and ArrowLeft/ArrowRight navigation.

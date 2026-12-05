@@ -16,7 +16,8 @@ notext_manifest="$root/native/out/variants/wasm32-unknown-emscripten-notext/mani
     exit 2
 }
 
-work=$(mktemp -d /tmp/fuju-web-e2e.XXXXXX)
+# The physical path: the WebAssembly SDK does not find its own files through a symbolic link (/tmp on macOS).
+work=$(cd "$(mktemp -d /tmp/fuju-web-e2e.XXXXXX)" && pwd -P)
 log="$work/log.txt"
 cleanup() {
     [ "$keep" = "--keep" ] && echo "kept $work" || rm -rf "$work"
@@ -147,7 +148,7 @@ fi
 
 py_runner=""
 if command -v uv >/dev/null 2>&1 && [ -n "$chrome_bin" ]; then
-    py_runner="uv run --with playwright python3"
+    py_runner="uv run --no-project --with playwright==1.65.3 python3"
 elif python3 -c "import playwright" >/dev/null 2>&1; then
     py_runner="python3"
 fi
@@ -260,6 +261,231 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
         httpd.shutdown()
 PY
     run $py_runner "$work/check_browser.py" "$site_dir" "$chrome_bin"
+    ok "$(tail -1 "$log")"
+
+    # A second application from the template, whose page has the controls the accessibility mirror must expose: the
+    # browser's own accessibility tree is read back and must follow Fuju's focus, keep the field it types into, and
+    # carry each control's role and state.
+    step "accessibility mirror in headless Chromium (Probe)"
+    cd "$work"
+    run dotnet new fuju-web -n Probe
+    cat > "$work/Probe/Probe/Counter.cs" <<'CS'
+using Fuju;
+using static Fuju.UI;
+using static Fuju.Fluent.FluentUI;
+
+namespace Probe;
+
+public sealed partial class Counter : Component
+{
+    private static readonly string[] s_fruits = ["Apple", "Banana", "Cherry"];
+    private static readonly string[] s_baskets = ["Small", "Large"];
+
+    [State] public partial string? Name { get; set; }
+    [State] public partial bool Bold { get; set; }
+    [State] public partial bool Agree { get; set; }
+
+    protected override Node Build() =>
+        Row(Column(
+            Text("Probe").Heading(1),
+            TextField(() => Name ?? "", v => Name = v).AccessibleName("Name").TestId("field"),
+            Text(() => "Echo " + Name).TestId("echo"),
+            ToggleButton("Bold", () => Bold, v => Bold = v).TestId("toggle"),
+            CheckBox("Agree", () => Agree, v => Agree = v).TestId("agree"),
+            ListView(() => s_fruits, f => f, f => Text(f)).Selects(SelectionMode.Single).AccessibleName("Fruits")
+                .TestId("fruits").Height(130),
+            Button("Save", () => AppWindow.Current.Announce("Saved")).TestId("save")
+        ).Gap(8).Width(300), Column(
+            ListView(() => s_baskets, b => b, b => Text(b)).Selects(SelectionMode.Multiple).AccessibleName("Baskets")
+                .TestId("baskets").Height(110),
+            CalendarView(new DateOnly(2025, 3, 15)).TestId("calendar"),
+            CalendarDatePicker(new DateOnly(2025, 3, 15)).AccessibleName("Date").TestId("date")
+        ).Gap(8).Width(300)).Padding(16).Gap(16);
+}
+CS
+    cd "$work/Probe"
+    run timeout 900 dotnet publish Probe/Probe.csproj -c Release -p:FujuPackage=true $cache_arg
+    probe_site="Probe/${output_path}package/Probe-1.0.0-browser-wasm"
+    [ -f "$probe_site/index.html" ] || fail "missing $probe_site/index.html"
+    cat > "$work/check_a11y.py" <<'PY'
+import functools
+import http.server
+import mimetypes
+import socketserver
+import sys
+import threading
+import time
+from playwright.sync_api import sync_playwright
+
+site_dir = sys.argv[1]
+chrome_bin = sys.argv[2]
+mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("application/json", ".json")
+mimetypes.add_type("font/ttf", ".ttf")
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+def wait(predicate, what, timeout=10.0):
+    end = time.time() + timeout
+    while True:
+        value = predicate()
+        if value:
+            return value
+        if time.time() > end:
+            raise AssertionError("timed out waiting for " + what)
+        time.sleep(0.05)
+
+def prop(node, name):
+    for p in node.get("properties", []):
+        if p["name"] == name:
+            return p["value"].get("value")
+    return None
+
+def text(node, key):
+    return (node.get(key) or {}).get("value") or ""
+
+handler = functools.partial(QuietHandler, directory=site_dir)
+with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=chrome_bin, headless=True,
+                args=["--enable-unsafe-swiftshader", "--use-gl=angle", "--no-sandbox", "--force-renderer-accessibility"])
+            page = browser.new_page(viewport={"width": 800, "height": 600})
+            errors = []
+            page.on("pageerror", lambda err: errors.append(str(err)))
+            page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+            page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_selector(".fuju-a11y [data-testid=field]", state="attached", timeout=60000)
+            cdp = page.context.new_cdp_session(page)
+            cdp.send("Accessibility.enable")
+            cdp.send("DOM.enable")
+
+            def ax_nodes():
+                return [n for n in cdp.send("Accessibility.getFullAXTree")["nodes"] if not n.get("ignored")]
+
+            def backend_id(expression):
+                result = cdp.send("Runtime.evaluate", {"expression": expression})["result"]
+                if "objectId" not in result:
+                    return None
+                return cdp.send("DOM.describeNode", {"objectId": result["objectId"]})["node"]["backendNodeId"]
+
+            def ax_focused():
+                focused = [n for n in ax_nodes() if prop(n, "focused") and text(n, "role") != "RootWebArea"]
+                return focused[0] if len(focused) == 1 else None
+
+            def fuju_focus_id():
+                return page.evaluate("() => { const e = document.querySelector('.fuju-a11y [data-fuju-focused]'); return e ? e.getAttribute('data-fuju-a11y-id') : null; }")
+
+            def check_focus(what):
+                # The element assistive technologies see as focused is the mirror of Fuju's focused element, and it is
+                # not hidden from them.
+                def settled():
+                    node = ax_focused()
+                    return node if node and node.get("backendDOMNodeId") == backend_id("document.querySelector('.fuju-a11y [data-fuju-focused]')") else None
+                node = wait(settled, "the accessibility focus to reach Fuju's focused element (" + what + ")")
+                hidden = page.evaluate("() => !!document.activeElement.closest('[aria-hidden=true]')")
+                assert not hidden, "the focused element is inside aria-hidden (" + what + ")"
+                return node
+
+            def tab_to(test_id):
+                for _ in range(12):
+                    before = fuju_focus_id()
+                    page.keyboard.press("Tab")
+                    wait(lambda: fuju_focus_id() != before, "Fuju's focus to move")
+                    node = check_focus("Tab")
+                    if page.evaluate("() => document.querySelector('.fuju-a11y [data-fuju-focused]').getAttribute('data-testid')") == test_id:
+                        return node
+                raise AssertionError("Tab never reached " + test_id)
+
+            def echo():
+                return page.evaluate("() => document.querySelector('.fuju-a11y [data-testid=echo]').textContent")
+
+            # Typing keeps the same element and the focus, keystroke after keystroke, and a composition commits.
+            field = tab_to("field")
+            assert text(field, "role") == "textbox" and text(field, "name") == "Name", f"field: {field}"
+            # Every element of the mirror, the field among them, stays the same element while the text changes.
+            page.evaluate("() => { window.__field = document.activeElement; window.__mirror = Array.from(document.querySelectorAll('.fuju-a11y [data-fuju-a11y-id]')); }")
+            same = "() => document.activeElement === window.__field && window.__mirror.every(e => e.isConnected)"
+            for ch in "ab":
+                page.keyboard.type(ch)
+                wait(lambda: page.evaluate(same), "the field to keep the focus after typing")
+            wait(lambda: echo() == "Echo ab", "the text typed to arrive")
+            assert page.evaluate(same), "the mirror's elements were replaced while typing"
+            cdp.send("Input.imeSetComposition", {"text": "に", "selectionStart": 1, "selectionEnd": 1})
+            cdp.send("Input.imeSetComposition", {"text": "にほ", "selectionStart": 2, "selectionEnd": 2})
+            cdp.send("Input.insertText", {"text": "日本"})
+            wait(lambda: echo() == "Echo ab日本", "the composition to commit")
+            # A composition over text already there (a reconversion) replaces it.
+            cdp.send("Input.imeSetComposition", {"text": "AB", "selectionStart": 2, "selectionEnd": 2, "replacementStart": 0, "replacementEnd": 2})
+            cdp.send("Input.insertText", {"text": "AB"})
+            wait(lambda: echo() == "Echo AB日本", "the reconversion to replace the text")
+            assert page.evaluate(same), "the field lost the focus or the mirror its elements during the composition"
+            field = wait(lambda: (lambda n: n if n and text(n, "value") == "AB日本" else None)(check_focus("field")),
+                         "the field's value to reach the accessibility tree")
+
+            # A toggle button is a button that is pressed or not.
+            toggle = tab_to("toggle")
+            assert text(toggle, "role") == "button" and prop(toggle, "pressed") in ("false", False), f"toggle: {toggle}"
+            page.keyboard.press("Space")
+            wait(lambda: prop(check_focus("toggle"), "pressed") in ("true", True), "the toggle button to be pressed")
+
+            agree = tab_to("agree")
+            assert text(agree, "role") == "checkbox" and prop(agree, "checked") in ("false", False), f"check box: {agree}"
+            page.keyboard.press("Space")
+            wait(lambda: prop(check_focus("agree"), "checked") in ("true", True), "the check box to be checked")
+
+            # A list whose items are selected is a list box of options.
+            fruits = tab_to("fruits")
+            assert text(fruits, "role") == "listbox", f"list: {fruits}"
+            page.keyboard.press("ArrowDown")
+            options = lambda: [n for n in ax_nodes() if text(n, "role") == "option" and text(n, "name") in ("Apple", "Banana", "Cherry")]
+            wait(lambda: any(prop(n, "selected") in ("true", True) for n in options()), "an option to be selected")
+            assert len(options()) == 3, f"options: {options()}"
+
+            # An announcement reaches a live region.
+            tab_to("save")
+            regions = "() => Array.from(document.querySelectorAll('.fuju-a11y [aria-live]')).map(r => r.textContent)"
+            page.keyboard.press("Enter")
+            wait(lambda: "Saved" in page.evaluate(regions), "the announcement")
+
+            # A list box that takes several options says so.
+            baskets = [n for n in ax_nodes() if text(n, "role") == "listbox" and text(n, "name") == "Baskets"]
+            assert len(baskets) == 1 and prop(baskets[0], "multiselectable") in ("true", True), f"baskets: {baskets}"
+
+            # A calendar is a grid of rows, a header row of column headers named by the days first, each row and cell at
+            # its place as ARIA counts (from 1).
+            calendar = "document.querySelector('.fuju-a11y [data-testid=calendar]')"
+            grid = page.evaluate("() => { const g = " + calendar + ".querySelector('[role=grid]'); return [g.getAttribute('aria-rowcount'), g.getAttribute('aria-colcount')]; }")
+            assert grid == ["7", "7"], f"grid: {grid}"
+            rows = page.evaluate("() => Array.from(" + calendar + ".querySelectorAll('[role=row]')).map(r => r.getAttribute('aria-rowindex'))")
+            assert rows == [str(i) for i in range(1, 8)], f"rows: {rows}"
+            headers = [text(n, "name") for n in ax_nodes() if text(n, "role") == "columnheader"]
+            assert headers == ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], f"column headers: {headers}"
+            fifteenth = page.evaluate("() => { const c = Array.from(" + calendar + ".querySelectorAll('[role=gridcell]')).find(e => (e.getAttribute('aria-label') || e.textContent) === 'March 15, 2025'); return c ? [c.getAttribute('aria-rowindex'), c.getAttribute('aria-colindex'), c.parentElement.getAttribute('role')] : null; }")
+            assert fifteenth == ["4", "7", "row"], f"15 March: {fifteenth}"
+
+            # A combo box whose popup is open names the popup's element, which is in the page.
+            tab_to("date")
+            page.keyboard.press("Enter")
+            controls = "() => { const d = document.querySelector('.fuju-a11y [data-testid=date]'); const id = d.getAttribute('aria-controls'); return d.getAttribute('aria-expanded') === 'true' && id && document.getElementById(id) && document.getElementById(id).closest('.fuju-a11y') ? id : null; }"
+            wait(lambda: page.evaluate(controls), "the open date picker to name its popup with aria-controls")
+            page.keyboard.press("Escape")
+            wait(lambda: page.evaluate("() => !document.querySelector('.fuju-a11y [data-testid=date]').hasAttribute('aria-controls')"), "aria-controls to go with the popup")
+
+            unlabelled = [n for n in ax_nodes() if text(n, "role") in ("textbox", "searchbox", "combobox", "spinbutton") and not text(n, "name")]
+            assert not unlabelled, f"unlabelled text fields: {unlabelled}"
+            assert not errors, f"page errors: {errors}"
+            print("focus, typing, composition, toggle, check box, list boxes, calendar grid, aria-controls and announcement checked")
+            browser.close()
+    finally:
+        httpd.shutdown()
+PY
+    run $py_runner "$work/check_a11y.py" "$probe_site" "$chrome_bin"
     ok "$(tail -1 "$log")"
 fi
 

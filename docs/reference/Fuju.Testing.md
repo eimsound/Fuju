@@ -12,6 +12,7 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`NodeQuery`](#nodequery) | Finds nodes inside one part of a window: the subtree of a container, from `UITest.Within` or `UITest.Within`. It has the finding methods of `Testing.UITest`, which search the whole window, limited to that subtree, so a test can name a node by what is unique in its part of the window: `ui.Within("card").FindByText("Delete")`, `ui.Within("card").FindByTestId("title")`. |
 | [`Pixel`](#pixel) | One premultiplied RGBA pixel. |
 | [`Png`](#png) | Reads and writes PNG files with the base class library's `Compression.ZLibStream`, for reference images. |
+| [`RecordingPaintSink`](#recordingpaintsink) | A paint sink that keeps what each node painted, for tests of a window that paints into a sink. |
 | [`SoftwareRenderer`](#softwarerenderer) | A renderer that draws on the CPU: the reference port of the Metal renderer's shaders (`shaders/metal/Fuju.metal`) and pass structure, for tests that must run anywhere, without a GPU. |
 | [`TestAccessibility`](#testaccessibility) | The test platform's accessibility: what a platform adapter would be, without a system behind it. It remembers the window's semantic tree and counts the changes the core reports, so that tests can see that changes are sent. |
 | [`TestClipboard`](#testclipboard) | A clipboard that holds a string, and the other formats of the content last put on it, in memory. |
@@ -19,6 +20,7 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`TestFile`](#testfile) | A file held in memory, for tests: what a picker or a drop gives without touching the disk. Its content is what was last written to it. |
 | [`TestFilePicker`](#testfilepicker) | A file picker of a `Testing.TestWindow`: "up" until the test chooses for the user, or its token closes it. |
 | [`TestFolder`](#testfolder) | A folder held in memory, for tests, with the items a test puts in it and the files the application creates. |
+| [`TestNativeTextField`](#testnativetextfield) | A platform text field without a system control (`Platform.IPlatformNativeTextField`), created by a test window when `TestOptions.NativeTextFields` is on: it records what the core sets on it and reports simulated typing, selection, focus and composition to the core. |
 | [`TestOptions`](#testoptions) | How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and windows. |
 | [`TestPlatform`](#testplatform) | A platform without an operating system: windows are `Testing.TestWindow`s that a test drives, posted work waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets. |
 | [`TestPopup`](#testpopup) | A popup of the test platform, placed by `Platform.PopupPositioner` on the screens of `TestPlatform.Screens` the way a platform with screen coordinates places one. |
@@ -35,6 +37,10 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 `sealed class Image`
 
 Pixels captured from a renderer or read from a file: RGBA, 8 bits per channel, rows top to bottom, with premultiplied alpha, as `IRenderer.RenderToPixels` returns them.
+
+**Constructors**
+
+- `Image(int width, int height, byte[] premultipliedRgba)`: Wraps pixels without copying them.
 
 **Properties**
 
@@ -58,14 +64,14 @@ Compares images pixel by pixel with a tolerance per channel, and against referen
 
 **Fields**
 
-- `const string OutputVariable`: The environment variable naming the directory failed comparisons write their images to.
-- `const string UpdateVariable`: The environment variable that makes reference comparisons write the references instead.
+- `const string OutputVariable = "FUJU_TEST_OUTPUT"`: The environment variable naming the directory failed comparisons write their images to.
+- `const string UpdateVariable = "FUJU_UPDATE_REFERENCES"`: The environment variable that makes reference comparisons write the references instead.
 
 **Methods**
 
-- `static ImageDifference Compare(Image expected, Image actual, int tolerance)`: Compares two images.
-- `static void AssertMatches(Image expected, Image actual, int tolerance, int allowedPixels)`: Fails unless two images are equal within a tolerance.
-- `static void AssertMatchesReference(Image actual, string referencePath, int tolerance, int allowedPixels)`: Fails unless an image matches a reference PNG file within a tolerance; see the remarks on `Testing.ImageComparison`.
+- `static ImageDifference Compare(Image expected, Image actual, int tolerance = 1)`: Compares two images.
+- `static void AssertMatches(Image expected, Image actual, int tolerance = 1, int allowedPixels = 0)`: Fails unless two images are equal within a tolerance.
+- `static void AssertMatchesReference(Image actual, string referencePath, int tolerance = 1, int allowedPixels = 0)`: Fails unless an image matches a reference PNG file within a tolerance; see the remarks on `Testing.ImageComparison`.
 
 
 ## ImageDifference
@@ -73,6 +79,10 @@ Compares images pixel by pixel with a tolerance per channel, and against referen
 `sealed class ImageDifference`
 
 The result of comparing two images.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -88,7 +98,7 @@ The result of comparing two images.
 **Methods**
 
 - `Image CreateDifferenceImage()`: An image of the differences: pixels within the tolerance are the expected image, faded; pixels beyond it are red, brighter the larger the difference.
-- `bool IsWithin(int allowedPixels)`: Whether the images match: same size, and at most `allowedPixels` pixels beyond the tolerance.
+- `bool IsWithin(int allowedPixels = 0)`: Whether the images match: same size, and at most `allowedPixels` pixels beyond the tolerance.
 - `string Describe()`: A sentence describing the difference, for failure messages.
 
 
@@ -109,17 +119,21 @@ The physical keys that give logical keys on a US keyboard layout, for simulated 
 
 A clock that moves only when a test says so: pass it wherever the code under test takes a `System.TimeProvider` (`Resource.Create(..., timeProvider: ui.Time)`, `Task.Delay(delay, time)`). Timers fire synchronously inside `ManualTimeProvider.Advance`, on the calling thread, in order of their due times.
 
+**Constructors**
+
+- `ManualTimeProvider(DateTimeOffset? start = null)`: Creates a clock that starts at 2026-01-01 00:00 UTC, or at a given time.
+
 **Properties**
 
 - `TimeSpan Elapsed { get; }`: The time elapsed since the clock was created.
 - `int ActiveTimers { get; }`: The number of timers that are scheduled to fire.
 - `int TimersCreated { get; }`: The number of timers created so far.
-- `long TimestampFrequency { get; }`: (Inherited documentation.)
+- `override long TimestampFrequency { get; }`: (Inherited documentation.)
 
 **Methods**
 
 - `override DateTimeOffset GetUtcNow()`: (Inherited documentation.)
-- `override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)`: (Inherited documentation.)
+- `override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)`: (Inherited documentation.)
 - `override long GetTimestamp()`: (Inherited documentation.)
 - `void Advance(TimeSpan by)`: Moves the clock forward, firing every timer that falls due on the way, in order.
 
@@ -130,23 +144,27 @@ A clock that moves only when a test says so: pass it wherever the code under tes
 
 Finds nodes inside one part of a window: the subtree of a container, from `UITest.Within` or `UITest.Within`. It has the finding methods of `Testing.UITest`, which search the whole window, limited to that subtree, so a test can name a node by what is unique in its part of the window: `ui.Within("card").FindByText("Delete")`, `ui.Within("card").FindByTestId("title")`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
-- `Node Container { get; }`: The container searched, or `null` for the whole window (its tree, overlays and popups).
+- `Node? Container { get; }`: The container searched, or `null` for the whole window (its tree, overlays and popups).
 
 **Methods**
 
 - `List<Node> FindAll(Func<Node, bool> predicate)`: Every node in the subtree that satisfies a predicate, in tree order (depth first, parents before children).
-- `List<T> FindAll<T>()`: Every node of a type in the subtree, in tree order.
+- `List<T> FindAll<T>() where T : Node`: Every node of a type in the subtree, in tree order.
 - `List<TextNode> FindAllContainingText(string text)`: Every text node in the subtree whose content contains `text`, in tree order.
-- `Node Find(Func<Node, bool> predicate, string description)`: The one node in the subtree that satisfies a predicate.
+- `Node Find(Func<Node, bool> predicate, string? description = null)`: The one node in the subtree that satisfies a predicate.
 - `Node FindByTestId(string id)`: The one node in the subtree with a test identifier (the `TestId` modifier).
-- `Node TryFind(Func<Node, bool> predicate)`: The node in the subtree that satisfies a predicate, or `null`.
+- `Node? TryFind(Func<Node, bool> predicate)`: The node in the subtree that satisfies a predicate, or `null`.
 - `NodeQuery Within(Node container)`: A query limited to a node's subtree, inside this one.
 - `NodeQuery Within(string testId)`: A query limited to the subtree of the one node in this one with a test identifier.
-- `T Find<T>()`: The one node of a type in the subtree.
-- `T Find<T>(Func<T, bool> predicate)`: The one node of a type in the subtree that satisfies a predicate.
-- `T FindByTestId<T>(string id)`: The one node of a type in the subtree with a test identifier. Fails when other nodes carry the identifier too, even of other types: the identifier is meant to be unique, and picking the one of the right type would hide the clash.
+- `T Find<T>() where T : Node`: The one node of a type in the subtree.
+- `T Find<T>(Func<T, bool> predicate) where T : Node`: The one node of a type in the subtree that satisfies a predicate.
+- `T FindByTestId<T>(string id) where T : Node`: The one node of a type in the subtree with a test identifier. Fails when other nodes carry the identifier too, even of other types: the identifier is meant to be unique, and picking the one of the right type would hide the clash.
 - `TextNode FindByText(string text)`: The one text node in the subtree whose content is exactly `text`.
 
 
@@ -155,6 +173,10 @@ Finds nodes inside one part of a window: the subtree of a container, from `UITes
 `readonly struct Pixel : IEquatable<Pixel>`
 
 One premultiplied RGBA pixel.
+
+**Constructors**
+
+- `Pixel(byte R, byte G, byte B, byte A)`: Creates a pixel from premultiplied channels.
 
 **Properties**
 
@@ -166,7 +188,7 @@ One premultiplied RGBA pixel.
 **Methods**
 
 - `bool Equals(Pixel other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `override string ToString()`: The channels as `(r, g, b, a)`, for assertion messages.
 - `static Pixel Of(Color color)`: The pixel an opaque colour is drawn as.
@@ -191,11 +213,62 @@ Reads and writes PNG files with the base class library's `Compression.ZLibStream
 - `static uint Crc(ReadOnlySpan<byte> bytes)`: The CRC-32 of ISO 3309 that PNG uses (reflected polynomial 0xEDB88320).
 
 
+## RecordingPaintSink
+
+`sealed class RecordingPaintSink : IPaintSink`
+
+A paint sink that keeps what each node painted, for tests of a window that paints into a sink.
+
+**Constructors**
+
+- `RecordingPaintSink()`
+
+**Properties**
+
+- `PaintFrame LastFrame { get; }`: Metadata of the latest frame.
+- `int FrameCount { get; }`: How many frames have ended on this sink.
+- `int FullFrameCount { get; }`: How many frames began with `PaintFrame.IsFull` equal to `true`.
+- `int MaxImageSize { get; set; }`: The largest image dimension reported to callers (`IPaintSink.MaxImageSize`); defaults to 8192.
+- `int PaintedNodeCount { get; }`: How many `RecordingPaintSink.BeginNode` calls ran in the latest frame.
+- `int RefreshedImageCount { get; }`: How many images held from earlier frames the latest frame found with new pixels (a changed `Bitmap.Version`), which a sink shows again without the node that drew them being sent.
+- `int RetainedNodeCount { get; }`: How many `RecordingPaintSink.RetainNode` calls kept an existing node in the latest frame.
+
+**Methods**
+
+- `IReadOnlyList<string> TextOf(Node node)`: Returns the `PaintGlyphRun.Text` strings of each glyph run painted directly by `node`.
+- `bool ContentChanged(Node node)`: The `contentChanged` the node was last begun with (`IPaintSink.BeginNode`): `false` if it was last painted only because something inside it changed.
+- `bool Holds(Node node)`: Whether the sink currently holds retained content for `node`.
+- `bool RetainNode(Node node, Point origin)`: (Inherited documentation.)
+- `string Describe()`: Returns a canonical indented text dump of all held nodes and commands in paint order.
+- `string Describe(Node node)`: Returns a canonical indented text dump of `node` and its held subtree.
+- `void BeginFrame(in PaintFrame frame)`: (Inherited documentation.)
+- `void BeginNode(Node node, Point origin, Size size, bool contentChanged)`: (Inherited documentation.)
+- `void DrawGlyphs(in PaintGlyphRun run)`: (Inherited documentation.)
+- `void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)`: (Inherited documentation.)
+- `void DrawPath(in PaintPath path, in PaintBrush brush)`: (Inherited documentation.)
+- `void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow)`: (Inherited documentation.)
+- `void DrawUnderline(Rect bounds, Color color, bool wavy)`: (Inherited documentation.)
+- `void EndFrame()`: (Inherited documentation.)
+- `void EndNode()`: (Inherited documentation.)
+- `void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii)`: (Inherited documentation.)
+- `void PlaceTextField(IPlatformNativeTextField field, Rect bounds)`: (Inherited documentation.)
+- `void PopClip()`: (Inherited documentation.)
+- `void PopLayer()`: (Inherited documentation.)
+- `void PopTransform()`: (Inherited documentation.)
+- `void PushClip(Rect bounds, CornerRadii cornerRadii)`: (Inherited documentation.)
+- `void PushLayer(in PaintLayer layer)`: (Inherited documentation.)
+- `void PushTransform(in PaintTransform transform)`: (Inherited documentation.)
+
+
 ## SoftwareRenderer
 
 `sealed class SoftwareRenderer : IRenderer, IDisposable`
 
 A renderer that draws on the CPU: the reference port of the Metal renderer's shaders (`shaders/metal/Fuju.metal`) and pass structure, for tests that must run anywhere, without a GPU.
+
+**Constructors**
+
+- `SoftwareRenderer(int maxTextureSize = 8192)`: Creates a renderer.
 
 **Properties**
 
@@ -214,7 +287,7 @@ A renderer that draws on the CPU: the reference port of the Metal renderer's sha
 
 - `Image CaptureFrame()`: A copy of the surface as the last render left it: premultiplied RGBA.
 - `TextureId CreateTexture(PixelSize size, TextureFormat format)`: (Inherited documentation.)
-- `TextureId ImportExternalTexture(ref ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
+- `TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
 - `bool SupportsEffect(EffectShader shader)`: (Inherited documentation.)
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: (Inherited documentation.)
 - `void CopyFrame(Span<byte> rgba)`: Copies the surface as the last render left it into a buffer, without allocating.
@@ -223,7 +296,7 @@ A renderer that draws on the CPU: the reference port of the Metal renderer's sha
 - `void Render(Scene scene, Color clear)`: (Inherited documentation.)
 - `void Render(Scene scene, Color clear, FrameDamage damage)`: (Inherited documentation.)
 - `void RenderToPixels(Scene scene, PixelSize size, Color clear, Span<byte> rgba)`: (Inherited documentation.)
-- `void ReplaceExternalTexture(TextureId texture, ref ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
+- `void ReplaceExternalTexture(TextureId texture, in ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
 - `void Resize(PixelSize size)`: (Inherited documentation.)
 - `void UpdateTexture(TextureId texture, int x, int y, int width, int height, ReadOnlySpan<byte> pixels)`: (Inherited documentation.)
 
@@ -234,10 +307,14 @@ A renderer that draws on the CPU: the reference port of the Metal renderer's sha
 
 The test platform's accessibility: what a platform adapter would be, without a system behind it. It remembers the window's semantic tree and counts the changes the core reports, so that tests can see that changes are sent.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `AccessibilityTree Tree { get; }`: The window's semantic tree.
-- `Action<AccessibilityTree> Delivery { get; set; }`: Takes each report in place of acknowledging it: for a test that delivers the changes itself, as an adapter would (through AccessKit's update factory, say).
+- `Action<AccessibilityTree>? Delivery { get; set; }`: Takes each report in place of acknowledging it: for a test that delivers the changes itself, as an adapter would (through AccessKit's update factory, say).
 - `bool IsDisposed { get; }`: Whether the core disconnected it (the window closed).
 - `int ChangedElements { get; }`: How many element changes the reports carried in all.
 - `int Changes { get; }`: How many times the core reported a change (after an activation).
@@ -254,17 +331,21 @@ The test platform's accessibility: what a platform adapter would be, without a s
 
 A clipboard that holds a string, and the other formats of the content last put on it, in memory.
 
+**Constructors**
+
+- `TestClipboard()`
+
 **Properties**
 
-- `ClipboardContent Content { get; }`: The content last put on the clipboard with `TestClipboard.SetContentAsync`, or `null` after text alone was.
-- `string Text { get; set; }`: The text on the clipboard, or `null`. Setting it drops the other formats.
+- `ClipboardContent? Content { get; }`: The content last put on the clipboard with `TestClipboard.SetContentAsync`, or `null` after text alone was.
+- `string? Text { get; set; }`: The text on the clipboard, or `null`. Setting it drops the other formats.
 
 **Methods**
 
 - `ValueTask<bool> SetContentAsync(ClipboardContent content)`: (Inherited documentation.)
 - `ValueTask<bool> SetTextAsync(string text)`: (Inherited documentation.)
-- `ValueTask<string> GetTextAsync(CancellationToken cancellationToken)`: (Inherited documentation.)
-- `string GetFormat(string mimeType)`: The clipboard's data in a format other than plain text, or `null` if it has none in it.
+- `ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)`: (Inherited documentation.)
+- `string? GetFormat(string mimeType)`: The clipboard's data in a format other than plain text, or `null` if it has none in it.
 
 
 ## TestDragData
@@ -273,18 +354,23 @@ A clipboard that holds a string, and the other formats of the content last put o
 
 Drag data for `TestWindow.DragEnter`: formats and values a test sets, as another application offers them, or a drag this process started (`TestDragData.LocalSource`), which the core reads directly.
 
+**Constructors**
+
+- `TestDragData()`: Data from another application, without formats until `TestDragData.With` adds them.
+- `TestDragData(IPlatformDragSource local)`: A drag this process started: the core's source object (`TestWindow.ActiveDrag`) and its formats.
+
 **Properties**
 
 - `DataFormat[] Formats { get; }`: (Inherited documentation.)
-- `IPlatformDragSource LocalSource { get; }`: (Inherited documentation.)
-- `TaskCompletionSource Gate { get; set; }`: When set, reads wait for it: data that arrives later, as from a pipe or a promise.
+- `IPlatformDragSource? LocalSource { get; }`: (Inherited documentation.)
+- `TaskCompletionSource? Gate { get; set; }`: When set, reads wait for it: data that arrives later, as from a pipe or a promise.
 - `bool IsDisposed { get; }`: Whether the core has disposed the data.
 - `int Reads { get; }`: How many reads the core made.
 
 **Methods**
 
-- `TestDragData With(DataFormat format, object value)`: Adds a format and the value a read of it gives: a `System.String` for text and URLs, a `Fuju.StorageItem` array for files, a `System.Byte` array for a custom format.
-- `ValueTask<object> ReadAsync(DataFormat format, CancellationToken cancellationToken)`: (Inherited documentation.)
+- `TestDragData With(DataFormat format, object? value)`: Adds a format and the value a read of it gives: a `System.String` for text and URLs, a `Fuju.StorageItem` array for files, a `System.Byte` array for a custom format.
+- `ValueTask<object?> ReadAsync(DataFormat format, CancellationToken cancellationToken)`: (Inherited documentation.)
 - `static TestDragData FromFiles(params StorageItem[] items)`: Data from another application with files and folders, such as `Testing.TestFile`s.
 - `static TestDragData FromFiles(params string[] paths)`: Data from another application with files and folders at paths, as the system's file manager offers them.
 - `static TestDragData FromText(string text)`: Data from another application with text.
@@ -297,19 +383,24 @@ Drag data for `TestWindow.DragEnter`: formats and values a test sets, as another
 
 A file held in memory, for tests: what a picker or a drop gives without touching the disk. Its content is what was last written to it.
 
+**Constructors**
+
+- `TestFile(string name, byte[] content)`: Creates a file with a name and content.
+- `TestFile(string name, string text = "")`: Creates a file with a name and, optionally, text content (as UTF-8).
+
 **Properties**
 
-- `bool CanWrite { get; }`: (Inherited documentation.)
 - `bool Writable { get; set; }`: Whether the file may be written; a test sets it false to play a file given for reading only.
 - `byte[] Content { get; }`: The content.
 - `int Writes { get; }`: How many times the file was written (each completed write stream counts once).
+- `override bool CanWrite { get; }`: (Inherited documentation.)
 - `string Text { get; }`: The content as UTF-8 text.
 
 **Methods**
 
-- `override Task<Stream> OpenReadAsync(CancellationToken cancellationToken)`: (Inherited documentation.)
-- `override Task<Stream> OpenWriteAsync(CancellationToken cancellationToken)`: (Inherited documentation.)
-- `override string Remember()`: (Inherited documentation.)
+- `override Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default)`: (Inherited documentation.)
+- `override Task<Stream> OpenWriteAsync(CancellationToken cancellationToken = default)`: (Inherited documentation.)
+- `override string? Remember()`: (Inherited documentation.)
 
 
 ## TestFilePicker
@@ -318,12 +409,16 @@ A file held in memory, for tests: what a picker or a drop gives without touching
 
 A file picker of a `Testing.TestWindow`: "up" until the test chooses for the user, or its token closes it.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `CancellationToken Token { get; }`: The token that closes the picker: the calling scope's, linked with the caller's own.
 - `FilePickerKind Kind { get; }`: Open, save or folder.
 - `FilePickerRequest Request { get; }`: What the application asked for: the kind, title, file types, starting place and suggested name.
-- `Task<StorageItem[]> Task { get; }`: The task the core awaits: the chosen items, `null` if cancelled by the user, or cancelled by the token.
+- `Task<StorageItem[]?> Task { get; }`: The task the core awaits: the chosen items, `null` if cancelled by the user, or cancelled by the token.
 - `bool ClosedByToken { get; }`: Whether the token closed the picker.
 - `bool IsOpen { get; }`: Whether the picker is still up.
 
@@ -340,14 +435,60 @@ A file picker of a `Testing.TestWindow`: "up" until the test chooses for the use
 
 A folder held in memory, for tests, with the items a test puts in it and the files the application creates.
 
+**Constructors**
+
+- `TestFolder(string name, params StorageItem[] items)`: Creates a folder with a name and, optionally, items.
+
 **Properties**
 
 - `IReadOnlyList<StorageItem> Items { get; }`: What the folder holds.
 
 **Methods**
 
-- `override IAsyncEnumerable<StorageItem> GetItemsAsync(CancellationToken cancellationToken)`: (Inherited documentation.)
-- `override Task<FileItem> CreateFileAsync(string name, CancellationToken cancellationToken)`: (Inherited documentation.)
+- `override IAsyncEnumerable<StorageItem> GetItemsAsync(CancellationToken cancellationToken = default)`: (Inherited documentation.)
+- `override Task<FileItem> CreateFileAsync(string name, CancellationToken cancellationToken = default)`: (Inherited documentation.)
+
+
+## TestNativeTextField
+
+`sealed class TestNativeTextField : IPlatformNativeTextField, IDisposable`
+
+A platform text field without a system control (`Platform.IPlatformNativeTextField`), created by a test window when `TestOptions.NativeTextFields` is on: it records what the core sets on it and reports simulated typing, selection, focus and composition to the core.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `NativeTextFieldState State { get; }`: The latest state pushed by Fuju via `TestNativeTextField.Update`.
+- `bool CommitsCompositionOnBlur { get; set; }`: Whether taking the focus away (`TestNativeTextField.SetFocused` with `false`) commits a composition and reports its end within the call, as a control that commits on losing the focus does, rather than ending it without a report.
+- `bool IsComposing { get; }`: Whether the simulated input method is composing.
+- `bool IsDisposed { get; }`: Whether `TestNativeTextField.Dispose` has been called.
+- `bool IsFocused { get; }`: Whether the native field currently holds focus.
+- `int Anchor { get; }`: The selection's fixed end, in UTF-16 code units.
+- `int Caret { get; }`: The selection's moving end, where the caret is, in UTF-16 code units; equal to `TestNativeTextField.Anchor` for a caret.
+- `int SetFocusedCount { get; }`: How many times `TestNativeTextField.SetFocused` has been called by Fuju.
+- `int SetSelectionCount { get; }`: How many times `TestNativeTextField.SetSelection` has been called by Fuju.
+- `int SetTextCount { get; }`: How many times `TestNativeTextField.SetText` has been called by Fuju.
+- `int UpdateCount { get; }`: How many times `TestNativeTextField.Update` has been called.
+- `string Text { get; }`: The field's current text.
+
+**Methods**
+
+- `void Blur()`: Simulates the user blurring the native control.
+- `void CompositionEnd()`: Simulates the input method committing what it composed, as it stands.
+- `void CompositionStart()`: Simulates the input method starting to compose at the selection, which its first `TestNativeTextField.CompositionUpdate` replaces.
+- `void CompositionUpdate(string text)`: Simulates the input method changing what it composes: the composition becomes `text`, with the caret after it.
+- `void Dispose()`: (Inherited documentation.)
+- `void Focus()`: Simulates the user focusing the native control.
+- `void ReplaceText(int start, int length, string text)`: Simulates the user replacing `length` UTF-16 characters at `start` with `text`.
+- `void Select(int anchor, int caret)`: Simulates the user selecting from `anchor` to `caret` in UTF-16 code units.
+- `void SetFocused(bool focused)`: (Inherited documentation.)
+- `void SetSelection(int anchor, int caret)`: (Inherited documentation.)
+- `void SetText(ReadOnlySpan<char> text)`: (Inherited documentation.)
+- `void Type(string text)`: Simulates the user replacing the current selection with `text` and updating the caret.
+- `void Update(in NativeTextFieldState state)`: (Inherited documentation.)
 
 
 ## TestOptions
@@ -356,20 +497,26 @@ A folder held in memory, for tests, with the items a test puts in it and the fil
 
 How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and windows.
 
+**Constructors**
+
+- `TestOptions()`
+
 **Properties**
 
-- `Dictionary<string, string> Settings { get; init; }`: The application's settings the platform starts with, as stored text by key (see `TestPlatform.Settings`); none by default.
-- `Func<IRenderer> CreateRenderer { get; init; }`: Creates the renderer that draws captures, once per window; by default a `Testing.SoftwareRenderer`, which works on any machine. Pass a platform's offscreen renderer (`MetalRenderer.CreateOffscreen`, `D3D11Renderer.CreateOffscreen`) to capture what that GPU renderer draws.
-- `IImageDecoder ImageDecoder { get; init; }`: The image decoder the platform offers (`IPlatform.ImageDecoder`): none by default, so images load only through decoders the code under test brings. Pass a platform's to decode real files.
-- `ITextSystem TextSystem { get; init; }`: The text system; by default a new `Testing.TestTextSystem`, whose metrics are the same everywhere. Pass a platform's (`new CoreTextSystem()`, `new DirectWriteTextSystem()`) to lay out and draw real text; it stays the caller's to dispose.
+- `Dictionary<string, string>? Settings { get; init; }`: The application's settings the platform starts with, as stored text by key (see `TestPlatform.Settings`); none by default.
+- `Func<IRenderer>? CreateRenderer { get; init; }`: Creates the renderer that draws captures, once per window; by default a `Testing.SoftwareRenderer`, which works on any machine. Pass a platform's offscreen renderer (`MetalRenderer.CreateOffscreen`, `D3D11Renderer.CreateOffscreen`) to capture what that GPU renderer draws.
+- `IImageDecoder? ImageDecoder { get; init; }`: The image decoder the platform offers (`IPlatform.ImageDecoder`): none by default, so images load only through decoders the code under test brings. Pass a platform's to decode real files.
+- `ITextSystem? TextSystem { get; init; }`: The text system; by default a new `Testing.TestTextSystem`, whose metrics are the same everywhere. Pass a platform's (`new CoreTextSystem()`, `new DirectWriteTextSystem()`) to lay out and draw real text; it stays the caller's to dispose.
 - `KeyModifiers PrimaryModifier { get; init; }`: The modifier of standard shortcuts (`Ctrl` by default; `Meta` to test as on macOS).
-- `ManualTimeProvider Time { get; init; }`: The clock that `UITest.Time` returns and the test moves with the frames: create it first when code made before the test exists takes a `System.TimeProvider` (an application's constructor, say), and give it to both: `var time = new ManualTimeProvider(); UITest.Run(new ClockApp(time), ..., new TestOptions { Time = time })`. A new clock by default. `UITest.Mount` does this for a mounted component.
+- `ManualTimeProvider? Time { get; init; }`: The clock that `UITest.Time` returns and the test moves with the frames: create it first when code made before the test exists takes a `System.TimeProvider` (an application's constructor, say), and give it to both: `var time = new ManualTimeProvider(); UITest.Run(new ClockApp(time), ..., new TestOptions { Time = time })`. A new clock by default. `UITest.Mount` does this for a mounted component.
 - `MaterialSupport MaterialSupport { get; init; }`: How much of a system material the platform's windows draw behind popups (`IPlatformWindow.GetMaterialSupport`): `MaterialSupport.None` by default, so popups paint their solid fallback colour; see `UITest.MaterialSupport`.
 - `SystemAppearance Appearance { get; init; }`: The system appearance the platform reports at start (light by default); see `UITest.Appearance`.
 - `TimeSpan FrameInterval { get; init; }`: The time between display refreshes: between the frames `UITest.AdvanceTime` delivers and the step of `TestWindow.Frame`. 16 ms by default, about 60 Hz and a whole number of milliseconds, so that animation values at each frame come out exact.
 - `TimeSpan Timeout { get; init; }`: How long `UITest.RunUntilIdle` and `UITest.RunUntil` wait for work on other threads before they fail; 10 seconds by default. Only a broken test reaches it.
 - `bool DragGesture { get; init; }`: Whether drags start with the system's own gesture, as iOS's long press starts them, instead of when a press moves past the drag threshold (`IPlatformDragDrop.EnableDragGesture`); `false` by default. `TestWindow.RecogniseDragGesture` plays the gesture.
 - `bool HasWindowButtons { get; init; }`: Whether the platform's windows have buttons (`IPlatform.HasWindowButtons`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
+- `bool NativeTextFields { get; init; }`: Whether sink-backed windows and popups provide `Testing.TestNativeTextField` instances through `Platform.IPlatformNativeTextFields`; `false` by default.
+- `bool PaintsIntoSink { get; init; }`: Whether the test platform's windows paint into a `Testing.RecordingPaintSink` instead of a `Testing.TestRenderer`; `false` by default.
 - `bool SupportsMultipleWindows { get; init; }`: Whether the application may have more than its main window (`IPlatform.SupportsMultipleWindows`): `true` by default, as on a desktop system; `false` to test as on an iPhone or an Android phone.
 - `float Scale { get; init; }`: Device pixels per logical pixel of the windows; 1 by default.
 - `int MaxTextureSize { get; init; }`: The largest texture size of the default software renderer; 8192 by default.
@@ -381,12 +528,16 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 
 A platform without an operating system: windows are `Testing.TestWindow`s that a test drives, posted work waits in a queue until the test runs it, and the clipboard and the system appearance are values the test sets.
 
+**Constructors**
+
+- `TestPlatform(TestOptions? options = null)`: Creates a platform set up as `options` says, or with the defaults if it is `null`.
+
 **Properties**
 
-- `Action<TestPlatform> Script { get; set; }`: Runs inside `TestPlatform.Run` after the ready callback, standing in for the event loop.
+- `Action<TestPlatform>? Script { get; set; }`: Runs inside `TestPlatform.Run` after the ready callback, standing in for the event loop.
 - `Dictionary<string, string> Settings { get; }`: The application's settings (`Fuju.AppSettings`) as the platform keeps them: in memory, for this platform's life. Fill it before the application reads a setting to start a test with stored values.
-- `IClipboard Clipboard { get; }`: (Inherited documentation.)
-- `IImageDecoder ImageDecoder { get; set; }`: (Inherited documentation.)
+- `IClipboard? Clipboard { get; }`: (Inherited documentation.)
+- `IImageDecoder? ImageDecoder { get; set; }`: (Inherited documentation.)
 - `ITextSystem TextSystem { get; }`: (Inherited documentation.)
 - `KeyModifiers PrimaryModifier { get; set; }`: (Inherited documentation.)
 - `List<TestScreen> Screens { get; }`: The screens, in screen units (device pixels); one 1920 by 1080 screen at `TestPlatform.Scale` unless set.
@@ -416,33 +567,37 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 
 **Methods**
 
-- `IPlatformWindow CreateWindow(ref WindowOptions options, IWindowEvents events)`: (Inherited documentation.)
-- `Task<bool> OpenUriAsync(Uri uri, IPlatformWindow owner)`: (Inherited documentation.)
+- `IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events)`: (Inherited documentation.)
+- `Task<bool> OpenUriAsync(Uri uri, IPlatformWindow? owner)`: (Inherited documentation.)
 - `TestScreen ScreenAt(Point point)`: The screen containing a point in screen units, else the nearest.
 - `bool RequestReopenFromSystem()`: Asks for the application as the system does when none of its windows shows (a click on its Dock icon on macOS). Returns whether the application showed a window; `false` while the core does not observe these requests.
 - `bool RunOnePosted()`: Runs the oldest posted action, if any, as the event loop would. Returns whether one ran.
 - `bool WaitForPost(TimeSpan timeout)`: Blocks until something is posted or the timeout passes; returns whether anything is waiting.
 - `int DrainPosted()`: Runs posted actions, including ones they post, until none is left; returns how many ran.
-- `string ReadSetting(string key)`: (Inherited documentation.)
+- `string? ReadSetting(string key)`: (Inherited documentation.)
 - `void Dispose()`: Disposes the windows' renderers.
-- `void ObserveAppearance(Action changed)`: (Inherited documentation.)
-- `void ObserveOpenRequests(Action<StorageItem[]> requested)`: (Inherited documentation.)
-- `void ObserveQuitRequests(Action requested)`: (Inherited documentation.)
-- `void ObserveReopenRequests(Func<bool> requested)`: (Inherited documentation.)
+- `void ObserveAppearance(Action? changed)`: (Inherited documentation.)
+- `void ObserveOpenRequests(Action<StorageItem[]>? requested)`: (Inherited documentation.)
+- `void ObserveQuitRequests(Action? requested)`: (Inherited documentation.)
+- `void ObserveReopenRequests(Func<bool>? requested)`: (Inherited documentation.)
 - `void Post(Action action)`: (Inherited documentation.)
 - `void Quit()`: (Inherited documentation.)
 - `void RequestOpenFromSystem(params StorageItem[] items)`: Asks the application to open files as the system does (a double-click in the file manager, a file dropped on the Dock icon): delivered to `App.OnOpenFiles` at once while the application runs, or held, as a platform holds the files it was started with, until it has started. Call it before `App.Run` for the files the application starts with.
 - `void RequestQuitFromSystem()`: Asks the application to quit as the system would (Cmd+Q on macOS, a log-off on Windows): through the core while it observes quit requests, otherwise by ending the event loop as a platform does on its own.
 - `void Run(Action onReady)`: (Inherited documentation.)
 - `void SetShowsInDock(bool shows)`: (Inherited documentation.)
-- `void WriteSetting(string key, string value)`: (Inherited documentation.)
+- `void WriteSetting(string key, string? value)`: (Inherited documentation.)
 
 
 ## TestPopup
 
-`sealed class TestPopup : TestWindow, IPlatformPopup, IPlatformWindow, IDisposable`
+`class TestPopup : TestWindow, IPlatformPopup, IPlatformWindow, IDisposable`
 
 A popup of the test platform, placed by `Platform.PopupPositioner` on the screens of `TestPlatform.Screens` the way a platform with screen coordinates places one.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -456,7 +611,7 @@ A popup of the test platform, placed by `Platform.PopupPositioner` on the screen
 **Methods**
 
 - `override void Close()`: (Inherited documentation.)
-- `void Place(ref PopupRequest request)`: (Inherited documentation.)
+- `void Place(in PopupRequest request)`: (Inherited documentation.)
 - `void SystemDismiss()`: The system dismisses the popup (a press on the title bar, the owner moved).
 
 
@@ -466,17 +621,22 @@ A popup of the test platform, placed by `Platform.PopupPositioner` on the screen
 
 The renderer of a `Testing.TestWindow`: it records what the core asks of it (the last scene, the clear colour, counts, every texture's contents) and draws only when a test captures the window.
 
+**Constructors**
+
+- `TestRenderer(IRenderer capture)`: Creates a renderer that captures through another, which owns the textures.
+- `TestRenderer(int maxTextureSize = 8192)`: Creates a renderer whose captures are drawn by a `Testing.SoftwareRenderer`.
+
 **Properties**
 
-- `Action BeforeNextUpdate { get; set; }`: Called once, then cleared, at the start of the next `TestRenderer.UpdateTexture`: for a device lost in the middle of a frame.
+- `Action? BeforeNextUpdate { get; set; }`: Called once, then cleared, at the start of the next `TestRenderer.UpdateTexture`: for a device lost in the middle of a frame.
 - `Color LastClear { get; }`: The colour the last frame was cleared to.
 - `IReadOnlyList<PixelRect> LastDamage { get; }`: The rectangles the last frame changed since the one before it, in device pixels (see `TestRenderer.LastFrameWasPartial`).
-- `IRenderer CaptureRenderer { get; }`: The renderer that draws captures: the one given, or the software renderer once something has been captured.
+- `IRenderer? CaptureRenderer { get; }`: The renderer that draws captures: the one given, or the software renderer once something has been captured.
 - `NativeGraphicsDevice NativeDevice { get; }`: (Inherited documentation.)
 - `PixelSize LastOffscreenSize { get; }`: The size of the last offscreen render, in device pixels.
 - `PixelSize SurfaceSize { get; }`: The surface size in device pixels, which the window sets as a platform does.
-- `Scene LastOffscreenScene { get; }`: The last scene drawn offscreen through `TestRenderer.RenderToPixels` (a drag image, say), or `null`. The core does not reuse such a scene, so it stays as it was drawn.
-- `Scene LastScene { get; }`: The last scene rendered, or `null` before the first frame.
+- `Scene? LastOffscreenScene { get; }`: The last scene drawn offscreen through `TestRenderer.RenderToPixels` (a drag image, say), or `null`. The core does not reuse such a scene, so it stays as it was drawn.
+- `Scene? LastScene { get; }`: The last scene rendered, or `null` before the first frame.
 - `bool KeepsPresentedFrame { get; set; }`: Whether every frame is also drawn as a renderer that keeps what it drew presents it: into one of `TestRenderer.PresentedBufferCount` buffers, only where the frame differs from what that buffer held. `TestRenderer.CapturePresented` returns the result, which must equal `TestRenderer.Capture` (every frame drawn whole) if the damage was right. Off by default: it draws every frame in software.
 - `bool LastFrameWasPartial { get; }`: Whether the last frame came with its damage (`IRenderer.Render`) and was not whole: then `TestRenderer.LastDamage` lists the rectangles it changes, none if it changed nothing.
 - `bool SupportsMipmaps { get; }`: (Inherited documentation.)
@@ -500,7 +660,7 @@ The renderer of a `Testing.TestWindow`: it records what the core asks of it (the
 - `TextureContents GetTexture(TextureId texture)`: A texture's contents as uploaded so far.
 - `TextureId CreateTexture(PixelSize size, TextureFormat format)`: (Inherited documentation.)
 - `TextureId CreateTexture(PixelSize size, TextureFormat format, bool mipmapped)`: (Inherited documentation.)
-- `TextureId ImportExternalTexture(ref ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
+- `TextureId ImportExternalTexture(in ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
 - `bool SupportsEffect(EffectShader shader)`: (Inherited documentation.)
 - `bool SupportsExternalTexture(ExternalTextureKind kind)`: (Inherited documentation.)
 - `void DestroyTexture(TextureId texture)`: (Inherited documentation.)
@@ -509,7 +669,7 @@ The renderer of a `Testing.TestWindow`: it records what the core asks of it (the
 - `void Render(Scene scene, Color clear)`: (Inherited documentation.)
 - `void Render(Scene scene, Color clear, FrameDamage damage)`: (Inherited documentation.)
 - `void RenderToPixels(Scene scene, PixelSize size, Color clear, Span<byte> rgba)`: (Inherited documentation.)
-- `void ReplaceExternalTexture(TextureId texture, ref ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
+- `void ReplaceExternalTexture(TextureId texture, in ExternalTextureDescriptor descriptor)`: (Inherited documentation.)
 - `void Resize(PixelSize size)`: (Inherited documentation.)
 - `void UpdateTexture(TextureId texture, int x, int y, int width, int height, ReadOnlySpan<byte> pixels)`: (Inherited documentation.)
 
@@ -520,6 +680,10 @@ The renderer of a `Testing.TestWindow`: it records what the core asks of it (the
 
 A screen of the test platform, in screen units: device pixels, as on Windows.
 
+**Constructors**
+
+- `TestScreen(Rect Bounds, Rect WorkArea, float Scale)`: Describes a screen.
+
 **Properties**
 
 - `Rect Bounds { get; init; }`: The whole screen.
@@ -529,7 +693,7 @@ A screen of the test platform, in screen units: device pixels, as on Windows.
 **Methods**
 
 - `bool Equals(TestScreen other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -544,19 +708,23 @@ A screen of the test platform, in screen units: device pixels, as on Windows.
 
 A text system with fixed metrics and no fonts, the same on every machine: every UTF-16 code unit is one glyph whose index is the code unit, advancing by half the font size (a font with id 3, "wide", advances by the whole size); the ascent is 0.8 and the descent 0.2 of the size. A glyph rasterises to a fully covered box as wide as its advance and as tall as the ascent, in device pixels; a space has no ink. A right-to-left run's glyphs are laid out from its end, so that the visual order is reversed, as a real shaper does.
 
+**Constructors**
+
+- `TestTextSystem()`
+
 **Fields**
 
-- `const float AdvanceRatio`: The advance of every glyph of a regular font, as a fraction of the font size.
-- `const float AscentRatio`: The ascent, as a fraction of the font size.
-- `const float CapHeightRatio`: The capital height, as a fraction of the font size.
-- `const float DescentRatio`: The descent, as a fraction of the font size.
-- `const float XHeightRatio`: The x-height, as a fraction of the font size.
+- `const float AdvanceRatio = 0.5f`: The advance of every glyph of a regular font, as a fraction of the font size.
+- `const float AscentRatio = 0.8f`: The ascent, as a fraction of the font size.
+- `const float CapHeightRatio = 0.7f`: The capital height, as a fraction of the font size.
+- `const float DescentRatio = 0.2f`: The descent, as a fraction of the font size.
+- `const float XHeightRatio = 0.54f`: The x-height, as a fraction of the font size.
 
 **Properties**
 
-- `(int, int)? GlyphSizeOverride { get; set; }`: Overrides the rasterised glyph size, in device pixels, when set.
+- `(int Width, int Height)? GlyphSizeOverride { get; set; }`: Overrides the rasterised glyph size, in device pixels, when set.
 - `List<FontFaceInfo> AddedFaces { get; }`: The faces of the fonts the application loaded (`FontFamily.FromBytes`), in order.
-- `List<ShapingRun> Runs { get; set; }`: The runs shaped, in order, when set to a list.
+- `List<ShapingRun>? Runs { get; set; }`: The runs shaped, in order, when set to a list.
 - `bool ColorGlyphs { get; set; }`: Whether emoji are colour glyphs (default false). When set, an emoji sequence (a pictograph in emoji presentation, with its variation selector, skin tone modifiers, tags and zero-width-joined pictographs; a pair of regional indicators; a keycap) is one glyph of `TestTextSystem.ColorFont`, as wide as the font size, whose index is a hash of the sequence. It rasterises as a colour glyph (`GlyphBitmap.ColorGlyph`): a box as wide as the font size and as tall as the ascent, its top half and bottom half in two colours chosen by the glyph index, its edge pixels half transparent; a keycap's centre is in the foreground colour (`ColorGlyphBitmap.UsesForeground`). A pictograph followed by U+FE0E, or one whose default presentation is text with nothing after it, stays text.
 - `int RasterizeCalls { get; }`: The number of glyphs rasterised.
 - `int RasterizeColorCalls { get; }`: The number of colour glyphs rasterised.
@@ -566,13 +734,13 @@ A text system with fixed metrics and no fonts, the same on every machine: every 
 **Methods**
 
 - `ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground)`: (Inherited documentation.)
-- `FontId ResolveFont(ref FontDescriptor descriptor)`: (Inherited documentation.)
+- `FontId ResolveFont(in FontDescriptor descriptor)`: (Inherited documentation.)
 - `FontMetrics GetFontMetrics(FontId font, float size)`: (Inherited documentation.)
 - `GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX)`: (Inherited documentation.)
 - `ShapedLine ShapeLine(ReadOnlySpan<char> text, FontId font, float size)`: Shapes a line left to right in one font, for tests that want a whole line.
 - `static float Advance(FontId font, float size)`: The advance of every glyph of a font at a size.
 - `void AddFont(ReadOnlySpan<byte> data)`: (Inherited documentation.)
-- `void ShapeRun(ReadOnlySpan<char> text, ref ShapingRun run, GlyphBuffer output)`: (Inherited documentation.)
+- `void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output)`: (Inherited documentation.)
 
 
 ## TestWindow
@@ -580,6 +748,10 @@ A text system with fixed metrics and no fonts, the same on every machine: every 
 `class TestWindow : IPlatformWindow, IDisposable, IPlatformDragDrop, IPlatformFilePicker`
 
 A window of a `Testing.TestPlatform`: it records what the core asks for (frames, the cursor, the text input state) and delivers the platform's events when the test calls its methods. Like a real platform window it sizes its renderer's surface itself, before it reports a resize.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -589,24 +761,27 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `Edges KeyboardInsets { get; }`: (Inherited documentation.)
 - `Edges SafeAreaInsets { get; }`: (Inherited documentation.)
 - `FrameRateCategory FrameRateCategory { get; }`: What the core last said the content needs from the display (`IPlatformWindow.SetFrameRateHint`).
-- `IDropEvents DropEvents { get; }`: The core's drop events, once a drop target has mounted in the window; `null` before.
-- `IPlatformDragSource ActiveDrag { get; }`: The drag the core started last, until `TestWindow.EndDrag` ends it.
+- `IDropEvents? DropEvents { get; }`: The core's drop events, once a drop target has mounted in the window; `null` before.
+- `IPaintSink? PaintSink { get; }`: (Inherited documentation.)
+- `IPlatformDragSource? ActiveDrag { get; }`: The drag the core started last, until `TestWindow.EndDrag` ends it.
 - `IReadOnlyList<TestFilePicker> FilePickers { get; }`: The file pickers the window was asked to show, oldest first, open or not.
 - `IRenderer Renderer { get; }`: (Inherited documentation.)
 - `IWindowEvents Events { get; }`: The core's side of the window (a `Fuju.WindowHost` for windows the core opens).
+- `List<TestNativeTextField> NativeTextFields { get; }`: The native text fields the window created: with `TestOptions.NativeTextFields` and `TestOptions.PaintsIntoSink` both on, the platform's windows and popups provide them (`Platform.IPlatformNativeTextFields`); otherwise the list stays empty.
 - `List<TestPopup> Popups { get; }`: The popups this window has open.
 - `MaterialRequest Material { get; }`: The material request the core sent last (default before any): what the platform would show behind the surface now.
 - `PixelSize PixelSize { get; }`: (Inherited documentation.)
 - `Point Origin { get; set; }`: Where the content's top-left corner is, in screen units.
 - `Point Position { get; }`: (Inherited documentation.)
 - `Point WindowButtonsOffset { get; }`: How far the system's own window buttons are moved: as the window opened (`WindowOptions.WindowButtonsOffset`), then as the core last asked. The test window has no buttons of its own, so `TestWindow.SystemTitleBarControls` does not follow it.
+- `RecordingPaintSink? RecordingSink { get; }`: The window's recording paint sink, when `TestOptions.PaintsIntoSink` is `true`.
 - `Rect SystemTitleBarControls { get; set; }`: (Inherited documentation.)
 - `Size MaxSize { get; }`: The largest content size allowed: as the window opened (`WindowOptions.MaxSize`), then as the core last set it.
 - `Size MinSize { get; }`: The smallest content size allowed: as the window opened (`WindowOptions.MinSize`), then as the core last set it.
 - `Size Size { get; }`: (Inherited documentation.)
-- `TestAccessibility Accessibility { get; }`: The window's accessibility, once the core connected it; popups have none, as on the real platforms.
-- `TestPlatform Platform { get; init; }`: The platform that created the window.
-- `TestRenderer TestRenderer { get; }`: The window's renderer.
+- `TestAccessibility? Accessibility { get; }`: The window's accessibility, once the core connected it; popups have none, as on the real platforms.
+- `TestPlatform? Platform { get; init; }`: The platform that created the window.
+- `TestRenderer TestRenderer { get; }`: The window's renderer, when it renders scenes.
 - `TextInputState TextInput { get; }`: The text input state the core last set (whether text input is active, the caret's rectangle).
 - `TimeSpan FrameInterval { get; set; }`: How far `TestWindow.Frame` moves `TestWindow.Now`: one display refresh (`TestOptions.FrameInterval`).
 - `TimeSpan Now { get; }`: The timestamp of the frames this window delivers; moved by `TestWindow.Frame` and `UITest.AdvanceTime`.
@@ -637,66 +812,66 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `int StateRequests { get; }`: How many times the core asked for a state.
 - `int TextInputChanges { get; }`: How many times the core set the text input state.
 - `int VisibilityRequests { get; }`: How many times the core hid or showed the window.
-- `string Title { get; }`: The window's title: as it opened (`WindowOptions.Title`), then as the core last set it.
+- `string? Title { get; }`: The window's title: as it opened (`WindowOptions.Title`), then as the core last set it.
 
 **Methods**
 
-- `DragEffects DragEnter(IPlatformDragData data, Point point, DragEffects allowed, KeyModifiers modifiers)`: A drag enters the window at a point, as from another application (or, with `TestDragData`, from this one).
-- `DragEffects DragOver(Point point, DragEffects allowed, KeyModifiers modifiers)`: The drag that entered moves to a point.
-- `DragEffects DropAt(Point point, DragEffects allowed, KeyModifiers modifiers)`: The drag is dropped at a point.
-- `IPlatformAccessibility ConnectAccessibility(AccessibilityTree tree)`: (Inherited documentation.)
-- `IPlatformPopup CreatePopup(ref PopupRequest request, IWindowEvents events)`: (Inherited documentation.)
-- `MaterialSupport GetMaterialSupport(ref Backdrop backdrop)`: (Inherited documentation.)
+- `DragEffects DragEnter(IPlatformDragData data, Point point, DragEffects allowed = DragEffects.Copy | DragEffects.Move | DragEffects.Link, KeyModifiers modifiers = KeyModifiers.None)`: A drag enters the window at a point, as from another application (or, with `TestDragData`, from this one).
+- `DragEffects DragOver(Point point, DragEffects allowed = DragEffects.Copy | DragEffects.Move | DragEffects.Link, KeyModifiers modifiers = KeyModifiers.None)`: The drag that entered moves to a point.
+- `DragEffects DropAt(Point point, DragEffects allowed = DragEffects.Copy | DragEffects.Move | DragEffects.Link, KeyModifiers modifiers = KeyModifiers.None)`: The drag is dropped at a point.
+- `IPlatformAccessibility? ConnectAccessibility(AccessibilityTree tree)`: (Inherited documentation.)
+- `IPlatformPopup? CreatePopup(in PopupRequest request, IWindowEvents events)`: (Inherited documentation.)
+- `MaterialSupport GetMaterialSupport(in Backdrop backdrop)`: (Inherited documentation.)
 - `Point ToScreen(Point logical)`: A point of the content in screen units.
-- `Task<StorageItem[]> PickAsync(FilePickerRequest request, CancellationToken cancellationToken)`: (Inherited documentation.)
+- `Task<StorageItem[]?> PickAsync(FilePickerRequest request, CancellationToken cancellationToken)`: (Inherited documentation.)
 - `bool EnableDragGesture(Action<Point> start)`: (Inherited documentation.)
 - `bool Frame()`: Delivers the pending frame, if there is one, as the next display refresh: `TestWindow.FrameInterval` after the last. Returns whether one was delivered (time does not move otherwise).
 - `bool Frame(TimeSpan advance)`: Moves `TestWindow.Now` forward and delivers the pending frame, if there is one.
 - `bool FrameAtSameTime()`: Delivers the pending frame, if there is one, at the time of the last, so that running animations do not advance: for comparing a frame with a full repaint of the same state.
-- `bool Key(ref KeyEvent keyEvent)`: Delivers a key event; returns whether the core handled it.
-- `bool KeyDown(Key key, KeyModifiers modifiers, bool repeat)`: Presses a key; returns whether the core handled it.
-- `bool KeyUp(Key key, KeyModifiers modifiers)`: Releases a key; returns whether the core handled it.
-- `bool Press(Key key, KeyModifiers modifiers)`: Presses and releases a key; returns whether the press was handled.
+- `bool Key(in KeyEvent keyEvent)`: Delivers a key event; returns whether the core handled it.
+- `bool KeyDown(Key key, KeyModifiers modifiers = KeyModifiers.None, bool repeat = false)`: Presses a key; returns whether the core handled it.
+- `bool KeyUp(Key key, KeyModifiers modifiers = KeyModifiers.None)`: Releases a key; returns whether the core handled it.
+- `bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)`: Presses and releases a key; returns whether the press was handled.
 - `bool SupportsFilePicker(FilePickerKind kind)`: (Inherited documentation.)
-- `bool Tab(bool backward)`: Presses `Tab`, or `Shift+Tab`; returns whether it was handled.
-- `int Settle(int limit)`: Delivers frames, each `TestWindow.FrameInterval` after the one before, until none is pending; returns how many were delivered.
+- `bool Tab(bool backward = false)`: Presses `Tab`, or `Shift+Tab`; returns whether it was handled.
+- `int Settle(int limit = 10)`: Delivers frames, each `TestWindow.FrameInterval` after the one before, until none is pending; returns how many were delivered.
 - `virtual void Close()`: (Inherited documentation.)
 - `void Activate()`: (Inherited documentation.)
-- `void BeginDrag(IPlatformDragSource source, ref DragImage image)`: (Inherited documentation.)
+- `void BeginDrag(IPlatformDragSource source, in DragImage image)`: (Inherited documentation.)
 - `void Click(Point point)`: Moves to a point, presses and releases the primary button there.
 - `void CompositionEnd()`: Ends the composition (the committed text arrives through `TestWindow.Type`).
 - `void CompositionStart()`: Starts an input method composition.
 - `void CompositionUpdate(string text, int selectionStart, int selectionLength)`: Updates the composition's text and selection.
 - `void Dispose()`: (Inherited documentation.)
-- `void Down(Point point, PointerButton button, int clickCount, KeyModifiers modifiers)`: Presses a pointer button at a point.
+- `void Down(Point point, PointerButton button = PointerButton.Primary, int clickCount = 1, KeyModifiers modifiers = KeyModifiers.None)`: Presses a pointer button at a point.
 - `void DragLeave()`: The drag leaves the window without a drop.
 - `void EnableDrop(IDropEvents events)`: (Inherited documentation.)
 - `void EndDrag(DragEffects effect)`: Ends the drag the core started, as the system does when the user drops it or cancels, and forgets it.
 - `void Leave()`: The pointer leaves the window.
-- `void Move(Point point, KeyModifiers modifiers)`: Moves the pointer to a point in logical window coordinates.
+- `void Move(Point point, KeyModifiers modifiers = KeyModifiers.None)`: Moves the pointer to a point in logical window coordinates.
 - `void PerformLongPressFeedback()`: (Inherited documentation.)
-- `void Pointer(ref PointerEvent pointerEvent)`: Delivers a pointer event.
+- `void Pointer(in PointerEvent pointerEvent)`: Delivers a pointer event.
 - `void RecogniseDragGesture(Point point)`: The system recognises its drag gesture during the press at a point, as iOS's long press does, on a platform created with `TestOptions.DragGesture`: the drag source pressed starts its drag.
 - `void RequestClose()`: The user asks to close the window (its close button).
 - `void RequestFrame()`: (Inherited documentation.)
 - `void RequestFrameAfter(TimeSpan delay)`: (Inherited documentation.)
 - `void Resize(Size size, float scale)`: Resizes the surface and then reports the change, as a platform does.
-- `void Scroll(Point point, float deltaX, float deltaY, bool precise)`: Scrolls by a delta in logical pixels at a point. Precise by default, as a trackpad reports, so the delta applies at once; a wheel notch (`precise` false) glides over several frames.
-- `void Scroll(ref ScrollEvent scrollEvent)`: Delivers a scroll (wheel or touchpad) event.
+- `void Scroll(Point point, float deltaX, float deltaY, bool precise = true)`: Scrolls by a delta in logical pixels at a point. Precise by default, as a trackpad reports, so the delta applies at once; a wheel notch (`precise` false) glides over several frames.
+- `void Scroll(in ScrollEvent scrollEvent)`: Delivers a scroll (wheel or touchpad) event.
 - `void SetAlwaysOnTop(bool alwaysOnTop)`: (Inherited documentation.)
 - `void SetAppearance(bool isDark)`: (Inherited documentation.)
-- `void SetBackdrop(ref Backdrop backdrop)`: (Inherited documentation.)
+- `void SetBackdrop(in Backdrop backdrop)`: (Inherited documentation.)
 - `void SetContentSize(Size size)`: (Inherited documentation.)
 - `void SetCursor(CursorShape cursor)`: (Inherited documentation.)
 - `void SetFocused(bool focused)`: The window gains or loses keyboard focus.
 - `void SetFrameRateHint(FrameRateCategory category, float framesPerSecond)`: (Inherited documentation.)
 - `void SetKeyboardInsets(Edges insets)`: Updates `TestWindow.KeyboardInsets` and raises `IWindowEvents.OnSafeAreaChanged` when changed.
-- `void SetMaterial(ref MaterialRequest request)`: (Inherited documentation.)
+- `void SetMaterial(in MaterialRequest request)`: (Inherited documentation.)
 - `void SetPosition(Point position)`: (Inherited documentation.)
 - `void SetSafeAreaInsets(Edges insets)`: Updates `TestWindow.SafeAreaInsets` and raises `IWindowEvents.OnSafeAreaChanged` when changed.
 - `void SetSizeLimits(Size minimum, Size maximum)`: (Inherited documentation.)
 - `void SetState(WindowState state)`: (Inherited documentation.)
-- `void SetTextInput(ref TextInputState state)`: (Inherited documentation.)
+- `void SetTextInput(in TextInputState state)`: (Inherited documentation.)
 - `void SetTitle(string title)`: (Inherited documentation.)
 - `void SetVisible(bool visible)`: (Inherited documentation.)
 - `void SetWindowButtonsOffset(Point offset)`: (Inherited documentation.)
@@ -704,10 +879,10 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `void SimulateRendererReset()`: Simulates a lost device: the renderer's textures lose their contents (`TestRenderer.LoseContents`) and the window reports it (`IWindowEvents.OnRendererReset`), as a platform does after its renderer moved to a new device. The core writes everything it draws again in the next frame.
 - `void SimulateRendererResetAtNextUpload()`: As `TestWindow.SimulateRendererReset`, but at the renderer's next texture upload, in the middle of whatever frame makes it: the rest of that frame draws from textures the core has not written again yet.
 - `void Type(string text)`: Delivers committed text, as typing or an input method does.
-- `void Up(Point point, PointerButton button, int clickCount, KeyModifiers modifiers)`: Releases a pointer button at a point.
+- `void Up(Point point, PointerButton button = PointerButton.Primary, int clickCount = 1, KeyModifiers modifiers = KeyModifiers.None)`: Releases a pointer button at a point.
 - `void UserMoves(Point position)`: The user moves the window.
 - `void UserSetsState(WindowState state)`: The user maximises, restores or minimises the window: the change is reported.
-- `void Wait(TimeSpan duration, int limit)`: Lets time pass: delivers pending frames, then every delayed frame that falls due within `duration`, at its moment, with the frames that follow it, then moves the clock to the end.
+- `void Wait(TimeSpan duration, int limit = 400)`: Lets time pass: delivers pending frames, then every delayed frame that falls due within `duration`, at its moment, with the frames that follow it, then moves the clock to the end.
 
 
 ## TextureContents
@@ -715,6 +890,10 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 `sealed class TextureContents`
 
 A texture's size, format and contents: rows top to bottom, tightly packed.
+
+**Constructors**
+
+None that is public or protected.
 
 **Properties**
 
@@ -730,18 +909,23 @@ A texture's size, format and contents: rows top to bottom, tightly packed.
 
 One window of a Fuju application under test, on a `Testing.TestPlatform`: no operating system window opens. Mount a component (`UITest.Mount`), a window description (`UITest.Mount`) or run a whole application (`UITest.Run`); then act as a user would (`UITest.Click`, `UITest.Type`, `UITest.Press`), find nodes and check them, control time and asynchronous work, change the environment, and capture what is drawn.
 
+**Constructors**
+
+None that is public or protected.
+
 **Properties**
 
 - `AccessibleElement Accessibility { get; }`: The window's semantic tree as a screen reader sees it, read after running until idle: roles, names, states, values and bounds. The first read builds the tree, as an assistive technology's first question does; from then on it is kept current.
 - `LayoutDirection Direction { get; set; }`: The window's layout direction; setting it lays the window out again and runs until idle.
 - `ManualTimeProvider Time { get; }`: A clock for code under test that takes a `System.TimeProvider`; moved together with the frames' time. It is `TestOptions.Time` when the test gave one, so that code made before the test exists (a component that takes its clock in its constructor) can be given the same clock; see `UITest.Mount`.
 - `MaterialSupport MaterialSupport { get; set; }`: How much of a system material the platform draws behind popups (`TestOptions.MaterialSupport`, none by default); setting it tells every window, as turning the system's transparency effects off or on does, and runs until idle.
-- `Node FocusedNode { get; }`: The node that has focus, or `null`.
 - `Node Root { get; }`: The root of the tree.
+- `Node? FocusedNode { get; }`: The node that has focus, or `null`.
+- `RecordingPaintSink Sink { get; }`: The window's recording paint sink, when `TestOptions.PaintsIntoSink` is `true`.
 - `Scene Scene { get; }`: The scene of the last frame.
 - `Size Size { get; set; }`: The window's content size in logical pixels; setting it resizes the window as a user would, then runs until idle.
 - `SystemAppearance Appearance { get; set; }`: The system appearance the platform reports (dark, high contrast, reduced motion, accent); setting it notifies the window and runs until idle.
-- `TestFilePicker OpenFilePicker { get; }`: The oldest file picker that is up in any window of the platform, or `null`.
+- `TestFilePicker? OpenFilePicker { get; }`: The oldest file picker that is up in any window of the platform, or `null`.
 - `TestPlatform Platform { get; }`: The test platform the window runs on: its windows, posted work, clipboard and screens.
 - `TestRenderer Renderer { get; }`: The window's renderer: the last scene, counts, texture contents.
 - `TestWindow Window { get; }`: The platform window, for raw events.
@@ -753,58 +937,58 @@ One window of a Fuju application under test, on a `Testing.TestPlatform`: no ope
 
 **Methods**
 
-- `AccessibleElement AccessibleElementOf(Node node)`: The accessible element of a node, if the node is exposed on its own.
-- `AccessibleElement FindAccessible(SemanticRole role, string name)`: The one accessible element with a role and, if given, a name.
-- `DragEffects DragAndDrop(Node source, Node target, KeyModifiers modifiers)`: Drags a drag source (`.DragSource(...)`) onto a node of the window, as a user does: presses on the source, moves past the drag threshold, which starts the system drag, then carries the drag to the target's centre and drops it there, and tells the source what the drop did. Runs until idle after each step.
-- `DragEffects Drop(Node target, TestDragData data, DragEffects allowed, KeyModifiers modifiers)`: Drags data from another application into the window, over a node's centre, and drops it there, then runs until idle.
+- `AccessibleElement FindAccessible(SemanticRole role, string? name = null)`: The one accessible element with a role and, if given, a name.
+- `AccessibleElement? AccessibleElementOf(Node node)`: The accessible element of a node, if the node is exposed on its own.
+- `DragEffects DragAndDrop(Node source, Node target, KeyModifiers modifiers = KeyModifiers.None)`: Drags a drag source (`.DragSource(...)`) onto a node of the window, as a user does: presses on the source, moves past the drag threshold, which starts the system drag, then carries the drag to the target's centre and drops it there, and tells the source what the drop did. Runs until idle after each step.
+- `DragEffects Drop(Node target, TestDragData data, DragEffects allowed = DragEffects.Copy | DragEffects.Move | DragEffects.Link, KeyModifiers modifiers = KeyModifiers.None)`: Drags data from another application into the window, over a node's centre, and drops it there, then runs until idle.
 - `DragEffects DropFiles(Node target, params StorageItem[] items)`: Drops files and folders from another application onto a node, such as `Testing.TestFile`s, then runs until idle.
 - `DragEffects DropFiles(Node target, params string[] paths)`: Drops files from another application (a file manager) onto a node, then runs until idle.
 - `DragEffects DropText(Node target, string text)`: Drops text from another application onto a node, then runs until idle.
 - `Image Capture()`: Runs until idle and draws the window's last frame through the capture renderer (the software renderer unless `TestOptions.CreateRenderer` gives another): premultiplied RGBA at the window's pixel size.
 - `List<Node> FindAll(Func<Node, bool> predicate)`: Every node that satisfies a predicate, in tree order (depth first, parents before children).
-- `List<T> FindAll<T>()`: Every node of a type, in tree order.
+- `List<T> FindAll<T>() where T : Node`: Every node of a type, in tree order.
 - `List<TextNode> FindAllContainingText(string text)`: Every text node whose content contains `text`, in tree order.
 - `MaterialRequest MaterialOf(PopupNode popup)`: The material the platform was last asked to show behind an open popup's content: which material, behind which rounded rectangle of the popup's surface, at which opacity. Default (a solid backdrop) when the popup asked for none or the platform offers none.
-- `Node Find(Func<Node, bool> predicate, string description)`: The one node that satisfies a predicate.
+- `Node Find(Func<Node, bool> predicate, string? description = null)`: The one node that satisfies a predicate.
 - `Node FindByTestId(string id)`: The one node with a test identifier (the `TestId` modifier).
-- `Node TryFind(Func<Node, bool> predicate)`: The node that satisfies a predicate, or `null`.
+- `Node? TryFind(Func<Node, bool> predicate)`: The node that satisfies a predicate, or `null`.
 - `NodeQuery Within(Node container)`: Finds inside one container only: `ui.Within(card).FindByText("Delete")` finds the "Delete" of that card when other parts of the window have one too.
 - `NodeQuery Within(string testId)`: Finds inside the one node with a test identifier: `ui.Within("card").FindByTestId("title")`. Queries nest (`ui.Within("page").Within("card")`).
-- `T Await<T>(Task<T> task, TimeSpan? timeout)`: Runs the window until a task has completed, then returns its result (or throws its exception).
-- `T Find<T>()`: The one node of a type.
-- `T Find<T>(Func<T, bool> predicate)`: The one node of a type that satisfies a predicate.
-- `T FindByTestId<T>(string id)`: The one node of a type with a test identifier. It fails when the identifier is on more than one node, whatever their types: picking the one of the right type would hide the clash.
+- `T Await<T>(Task<T> task, TimeSpan? timeout = null)`: Runs the window until a task has completed, then returns its result (or throws its exception).
+- `T Find<T>() where T : Node`: The one node of a type.
+- `T Find<T>(Func<T, bool> predicate) where T : Node`: The one node of a type that satisfies a predicate.
+- `T FindByTestId<T>(string id) where T : Node`: The one node of a type with a test identifier. It fails when the identifier is on more than one node, whatever their types: picking the one of the right type would hide the clash.
 - `TestFilePicker AnswerFilePicker(params StorageItem[] items)`: Answers the file picker that is up (the oldest, if several) by choosing these items, such as `Testing.TestFile`s and `Testing.TestFolder`s, then runs until idle.
 - `TestFilePicker AnswerFilePicker(params string[] paths)`: Answers the file picker that is up (the oldest, if several) as the user would, by choosing these paths, then runs until idle. A save picker's file is written before this returns.
 - `TestFilePicker CancelFilePicker()`: Cancels the file picker that is up (the oldest, if several) as the user would, then runs until idle.
 - `TextNode FindByText(string text)`: The one text node whose content is exactly `text`.
-- `TimeSpan RunAnimations(TimeSpan? limit)`: Moves time forward until no animation or transition runs.
+- `TimeSpan RunAnimations(TimeSpan? limit = null)`: Moves time forward until no animation or transition runs.
 - `bool Focus(Node node)`: Moves focus to a node directly (as a program does with `Node.Focus`), then runs until idle.
 - `bool PerformAccessibilityAction(AccessibleElement element, SemanticAction action)`: Asks an element to perform an action as an assistive technology would, then runs until idle; whether it was handled.
-- `bool PerformAccessibilityAction(AccessibleElement element, ref SemanticActionRequest request)`: Asks an element to perform an action with its data (a value to set, a selection), then runs until idle; whether it was handled.
-- `bool Press(Key key, KeyModifiers modifiers)`: Presses and releases a key with modifiers, then runs until idle. Returns whether the press was handled.
-- `bool PressShortcut(Key key, KeyModifiers extra)`: Presses the platform's standard shortcut for a key: `Ctrl` or `Cmd` (`TestOptions.PrimaryModifier`) with it.
-- `bool Tab(bool backward)`: Presses `Tab` (or `Shift+Tab`) to move focus, then runs until idle.
+- `bool PerformAccessibilityAction(AccessibleElement element, in SemanticActionRequest request)`: Asks an element to perform an action with its data (a value to set, a selection), then runs until idle; whether it was handled.
+- `bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)`: Presses and releases a key with modifiers, then runs until idle. Returns whether the press was handled.
+- `bool PressShortcut(Key key, KeyModifiers extra = KeyModifiers.None)`: Presses the platform's standard shortcut for a key: `Ctrl` or `Cmd` (`TestOptions.PrimaryModifier`) with it.
+- `bool Tab(bool backward = false)`: Presses `Tab` (or `Shift+Tab`) to move focus, then runs until idle.
 - `static Point CenterOf(Node node)`: The centre of a node in logical window coordinates, as of the last layout.
 - `static Rect BoundsOf(Node node)`: A node's rectangle in logical window coordinates, as of the last layout.
-- `static UITest Mount(Func<ManualTimeProvider, Node> content, Size size, TestOptions options)`: Opens a window of a size on content that takes the test's clock, and runs it until idle.
-- `static UITest Mount(Func<ManualTimeProvider, Node> content, TestOptions options)`: Opens a window of the default size on content that takes the test's clock, and runs it until idle: for a component that takes a `System.TimeProvider` in its constructor, `UITest.Mount(time => new Stopwatch(time))`. The clock is `UITest.Time`, which `UITest.AdvanceTime` moves with the frames.
-- `static UITest Mount(Func<Node> content, Size size, TestOptions options)`: Opens a window of a size on content and runs it until idle.
-- `static UITest Mount(Func<Node> content, TestOptions options)`: Opens a window of the default size (`Window.DefaultSize`) on content and runs it until idle.
-- `static UITest Mount(Window window, TestOptions options)`: Opens a window from its description (as an application's `MainWindow` returns it) and runs it until idle.
-- `static void Run(App app, Action<UITest> script, TestOptions options)`: Runs an application with `App.Run` on a test platform: its main window opens, the script drives it, and when the script returns the event loop ends and the application closes its windows, as when a user quits. Unhandled errors of asynchronous work reach the application's `OnUnhandledException`, as they would in production; by default that rethrows them, which fails the test.
+- `static UITest Mount(Func<ManualTimeProvider, Node> content, Size size, TestOptions? options = null)`: Opens a window of a size on content that takes the test's clock, and runs it until idle.
+- `static UITest Mount(Func<ManualTimeProvider, Node> content, TestOptions? options = null)`: Opens a window of the default size on content that takes the test's clock, and runs it until idle: for a component that takes a `System.TimeProvider` in its constructor, `UITest.Mount(time => new Stopwatch(time))`. The clock is `UITest.Time`, which `UITest.AdvanceTime` moves with the frames.
+- `static UITest Mount(Func<Node> content, Size size, TestOptions? options = null)`: Opens a window of a size on content and runs it until idle.
+- `static UITest Mount(Func<Node> content, TestOptions? options = null)`: Opens a window of the default size (`Window.DefaultSize`) on content and runs it until idle.
+- `static UITest Mount(Window window, TestOptions? options = null)`: Opens a window from its description (as an application's `MainWindow` returns it) and runs it until idle.
+- `static void Run(App app, Action<UITest> script, TestOptions? options = null)`: Runs an application with `App.Run` on a test platform: its main window opens, the script drives it, and when the script returns the event loop ends and the application closes its windows, as when a user quits. Unhandled errors of asynchronous work reach the application's `OnUnhandledException`, as they would in production; by default that rethrows them, which fails the test.
 - `void AdvanceTime(TimeSpan by)`: Moves time forward: delivers a frame every `TestOptions.FrameInterval` while the window asks for frames, advancing animations, and moves `UITest.Time` along, firing its timers; then runs until idle.
-- `void AssertMatchesReference(string name, int tolerance, int allowedPixels, string callerFile)`: Captures the window and fails unless it matches a reference image within a tolerance; see `Testing.ImageComparison` for how missing references and updates are handled.
-- `void Await(Task task, TimeSpan? timeout)`: Runs the window until a task has completed, then rethrows its exception, if any.
+- `void AssertMatchesReference(string name, int tolerance = 1, int allowedPixels = 0, string callerFile = "")`: Captures the window and fails unless it matches a reference image within a tolerance; see `Testing.ImageComparison` for how missing references and updates are handled.
+- `void Await(Task task, TimeSpan? timeout = null)`: Runs the window until a task has completed, then rethrows its exception, if any.
 - `void Click(Node node)`: Clicks a node as a user would: scrolls it into view if it is out of view inside a scrolling container, moves the pointer to its centre, presses and releases the primary button, then runs until idle. Fails if the node is not where a user could click it even then (hidden, outside the window, or covered by another node there). Hovering, the other clicks, dragging from a node, scrolling over one and typing into one reach their node the same way.
 - `void Commit(string text)`: Delivers a whole string as committed text, as an input method commits a composition or a paste of typed text would: no key presses, so nothing that listens to keys (type-ahead, shortcuts) sees it. Then runs until idle.
 - `void Dispose()`: Closes the window (when the test opened it), tears its tree down and lets the next test start.
 - `void DoubleClick(Node node)`: Clicks a node twice in quick succession (click counts 1 and 2).
-- `void Drag(Node from, Node to, int steps)`: Drags from one node's centre to another's.
-- `void Drag(Node from, Point to, int steps)`: Drags from a node's centre to a point in window coordinates: press there, move in `steps` equal steps, release at the end; then runs until idle.
+- `void Drag(Node from, Node to, int steps = 8)`: Drags from one node's centre to another's.
+- `void Drag(Node from, Point to, int steps = 8)`: Drags from a node's centre to a point in window coordinates: press there, move in `steps` equal steps, release at the end; then runs until idle.
 - `void Hover(Node node)`: Moves the pointer over a node's centre and runs until idle.
 - `void RightClick(Node node)`: Clicks a node with the secondary button.
-- `void RunUntil(Func<bool> condition, TimeSpan? timeout)`: Runs as `UITest.RunUntilIdle` does until a condition holds, waiting for work other threads post.
+- `void RunUntil(Func<bool> condition, TimeSpan? timeout = null)`: Runs as `UITest.RunUntilIdle` does until a condition holds, waiting for work other threads post.
 - `void RunUntilIdle()`: Runs posted work and delivers frames, as the event loop would, until there is neither, waiting for background work that the application awaits (`Background.PendingCount`). Time does not move: frames are delivered at `UITest.Now`, and a running animation does not keep this going.
 - `void Scroll(Node node, float deltaX, float deltaY)`: Scrolls over a node's centre by a delta in logical pixels (positive y moves content up, as a wheel turned towards the user does), then runs until idle.
 - `void SetThemeMode(ThemeMode mode)`: Chooses light, dark or the system's choice for the application (`AppTheme.Mode`; restored when the test is disposed), then runs until idle.
@@ -818,3 +1002,8 @@ One window of a Fuju application under test, on a `Testing.TestPlatform`: no ope
 `sealed class UITestException : Exception`
 
 A failed expectation of Fuju.Testing: a node that was not found, a click on a node that something else covers, a capture that differs from its reference image, work that never finished. Test frameworks report it as a failed test like any other exception.
+
+**Constructors**
+
+- `UITestException(string message)`: Creates the exception.
+- `UITestException(string message, Exception innerException)`: Creates the exception with the exception that caused it.

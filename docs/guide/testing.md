@@ -531,8 +531,9 @@ public void AsOnAMacInTheDark()
 ```
 <!-- endsnippet -->
 
-They also choose the frame interval, the timeout, the text system, the image decoder and the renderer that draws
-captures.
+They also choose the frame interval, the timeout, the text system, the image decoder, the renderer that draws
+captures, or whether frames go into `RecordingPaintSink` (`PaintsIntoSink`, read via `UITest.Sink`) with simulated `TestNativeTextField` controls (`NativeTextFields`). `RecordingPaintSink` checks what the core promises a sink: a node painted again only because something inside it
+changed (`ContentChanged` is false) must send its own commands as before, or the frame throws.
 
 ## Capture and reference images
 

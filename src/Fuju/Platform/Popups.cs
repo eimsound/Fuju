@@ -137,8 +137,8 @@ public readonly struct PopupRequest : IEquatable<PopupRequest>
 
     /// <inheritdoc/>
     public bool Equals(PopupRequest other) =>
-        Anchor == other.Anchor && Size == other.Size && Side == other.Side && Alignment == other.Alignment && Gap == other.Gap &&
-        Margin == other.Margin && Adjustments == other.Adjustments && Opaque == other.Opaque && Offset == other.Offset &&
+        Anchor == other.Anchor && Size == other.Size && Side == other.Side && Alignment == other.Alignment && Gap.Equals(other.Gap) &&
+        Margin.Equals(other.Margin) && Adjustments == other.Adjustments && Opaque == other.Opaque && Offset == other.Offset &&
         LightDismiss == other.LightDismiss;
 
     /// <inheritdoc/>

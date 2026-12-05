@@ -93,6 +93,20 @@ public sealed class UITestTests
         Assert.AreEqual("ab", loads[1]);
     }
 
+    [TestMethod]
+    public void SinkAndNativeTextFieldOptionsReachTheWindow()
+    {
+        using (var ui = UITest.Mount(() => Column(TextField("alpha")), new TestOptions { PaintsIntoSink = true, NativeTextFields = true }))
+        {
+            Assert.IsGreaterThan(0, ui.Sink.FrameCount);
+            Assert.AreEqual("alpha", ui.Window.NativeTextFields.Single().Text);
+        }
+
+        using var drawn = UITest.Mount(() => Column(TextField("alpha")));
+        Assert.ThrowsExactly<InvalidOperationException>(() => _ = drawn.Sink);
+        Assert.IsEmpty(drawn.Window.NativeTextFields);
+    }
+
     private sealed class ResourceHost(Signal<string> query, List<string> loads) : Component
     {
         public Resource<string>? Resource { get; private set; }

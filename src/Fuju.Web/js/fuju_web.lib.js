@@ -502,7 +502,7 @@ addToLibrary({
         // A touch keyboard opens only when an element gains focus during a gesture, not when the element that
         // has it becomes editable, so one focused while read-only is focused again.
         const focused = document.activeElement;
-        if ((focused === w.input || focused === w.password) && w.focusedReadOnly) focused.blur();
+        if (FujuWeb.isTextElement(w, focused) && w.focusedReadOnly) focused.blur();
         FujuWeb.focusInput(w);
       });
       on('pointermove', (e) => {
@@ -544,18 +544,80 @@ addToLibrary({
       }
     },
 
+    // Gives the browser's focus to the element that stands for the window's focused element (focusTarget).
     focusInput(w) {
-      const input = w.textInput.active && w.textInput.purpose === 2 ? w.password : w.input;
-      if (document.activeElement !== input) input.focus({ preventScroll: true });
+      const target = FujuWeb.focusTarget(w);
+      if (document.activeElement !== target) FujuWeb.focusElement(w, target);
+    },
+
+    // The element that has the browser's focus while the window has it: what assistive technologies see as focused
+    // and where keys and text arrive. While text input is active, the focused element's mirror if it is a text field
+    // of the same kind (a password field for a password), else the hidden input of the kind; otherwise the focused
+    // element's mirror, the window's, or (without a mirror: accessibility off) the hidden input.
+    focusTarget(w) {
+      const focused = w.a11yFocused && w.a11yFocused.isConnected ? w.a11yFocused : null;
+      if (w.textInput.active) {
+        const password = w.textInput.purpose === 2;
+        if (focused && focused.__fujuEditable && (focused.type === 'password') === password) return focused;
+        return password ? w.password : w.input;
+      }
+      return focused || (w.a11yWindow && w.a11yWindow.isConnected ? w.a11yWindow : null) || w.input;
+    },
+
+    focusElement(w, element) {
+      if (element.__fujuEditable) FujuWeb.textMode(w, element);
+      FujuWeb.a11yFocusing = true;
+      try {
+        element.focus({ preventScroll: true });
+      } finally {
+        FujuWeb.a11yFocusing = false;
+      }
+      FujuWeb.exposeInputs(w);
+    },
+
+    // The touch keyboard a text field's mirror asks for: the purpose's while text input is active, none otherwise.
+    textMode(w, input) {
+      const active = w.textInput.active;
+      const mode = active ? FujuWeb.INPUT_MODES[w.textInput.purpose] || 'text' : 'none';
+      if (input.getAttribute('inputmode') !== mode) input.setAttribute('inputmode', mode);
+      if (active && w.textInput.purpose === 7) input.setAttribute('enterkeyhint', 'search');
+      else input.removeAttribute('enterkeyhint');
+    },
+
+    // An element text is typed into: a hidden input, or a text field's mirror.
+    isTextElement(w, element) {
+      return !!element && (element === w.input || element === w.password || (element.__fujuEditable === true && w.element.contains(element)));
+    },
+
+    // A hidden input is hidden from assistive technologies, but not while it has the focus (no mirror stands for the
+    // focused element, or that mirror is not a text field): then it carries the focused element's name, or the
+    // window's title.
+    exposeInputs(w) {
+      for (const input of [w.input, w.password]) {
+        if (document.activeElement === input) {
+          input.removeAttribute('aria-hidden');
+          const focused = w.a11yFocused && w.a11yFocused.isConnected ? w.a11yFocused : null;
+          const label = (focused && (focused.getAttribute('aria-label') || (focused.__fujuText && focused.__fujuText.data))) || (w.main ? document.title : w.element.getAttribute('aria-label')) || '';
+          if (input.getAttribute('aria-label') !== label) input.setAttribute('aria-label', label);
+        } else if (input.getAttribute('aria-hidden') !== 'true') {
+          input.setAttribute('aria-hidden', 'true');
+          input.removeAttribute('aria-label');
+        }
+      }
+    },
+
+    // The attributes of an element text is typed into.
+    makeTextElement(element) {
+      element.setAttribute('autocomplete', 'off');
+      element.setAttribute('autocorrect', 'off');
+      element.setAttribute('autocapitalize', 'off');
+      element.setAttribute('spellcheck', 'false');
     },
 
     createInput(w, tag) {
       const input = document.createElement(tag);
       if (tag === 'input') input.type = 'password';
-      input.setAttribute('autocomplete', 'off');
-      input.setAttribute('autocorrect', 'off');
-      input.setAttribute('autocapitalize', 'off');
-      input.setAttribute('spellcheck', 'false');
+      FujuWeb.makeTextElement(input);
       input.setAttribute('aria-hidden', 'true');
       input.tabIndex = -1;
       input.readOnly = true;
@@ -566,7 +628,6 @@ addToLibrary({
         'outline:none;resize:none;overflow:hidden;opacity:0;color:transparent;background:transparent;' +
         'caret-color:transparent;font-size:16px;line-height:1;white-space:pre;z-index:-1;';
       w.element.appendChild(input);
-      FujuWeb.attachInput(w, input);
       return input;
     },
 
@@ -575,11 +636,15 @@ addToLibrary({
       FujuWeb.deliver(() => FujuWeb.call(FujuWeb.TEXT, w.id, kind, text.length, start, length));
     },
 
+    // A composition is the part of the element's text between what was before the selection and what was after it
+    // when it started (a hidden input is empty then).
     reportComposition(w, input) {
       if (!w.composing) return;
-      const text = input.value;
-      const start = input.selectionStart || 0;
-      const length = Math.max(0, (input.selectionEnd || 0) - start);
+      const base = w.compositionBase || { before: 0, after: 0 };
+      const value = input.value;
+      const text = value.slice(base.before, Math.max(base.before, value.length - base.after));
+      const start = Math.max(0, (input.selectionStart || 0) - base.before);
+      const length = Math.max(0, (input.selectionEnd || 0) - (input.selectionStart || 0));
       if (text === w.lastComposition && start === w.lastSelection && length === w.lastSelectionLength) return;
       w.lastComposition = text;
       w.lastSelection = start;
@@ -587,21 +652,91 @@ addToLibrary({
       FujuWeb.sendText(w, 2, text, start, length);
     },
 
-    attachInput(w, input) {
-      const on = (type, fn) => input.addEventListener(type, fn);
+    // An edit the browser made in a mirror, found by comparing its text with Fuju's: the range it replaced is selected
+    // in Fuju and replaced by what took its place (or deleted).
+    sendEdit(w, before, after) {
+      if (before === after) return;
+      let start = 0;
+      while (start < before.length && start < after.length && before[start] === after[start]) start++;
+      let tail = 0;
+      while (tail < before.length - start && tail < after.length - start &&
+        before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+      FujuWeb.sendText(w, 4, '', start, before.length - tail - start);
+      const text = after.slice(start, after.length - tail);
+      if (text) {
+        FujuWeb.sendText(w, 0, text, 0, 0);
+      } else {
+        const k = { code: 'Delete', key: 'Delete', shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, repeat: false };
+        FujuWeb.key(w, k, 0);
+        FujuWeb.key(w, k, 1);
+      }
+    },
+
+    // Puts back what an element text is typed into holds: nothing for a hidden input, the field's text and selection for
+    // a mirror (whatever was typed reaches the field through Fuju, and comes back with the mirror's next update).
+    resetText(w, input) {
+      if (input.__fujuEditable) {
+        if (input.value !== input.__fujuValue) input.value = input.__fujuValue;
+        FujuWeb.applySelection(w);
+      } else {
+        input.value = '';
+      }
+    },
+
+    // The focused field's selection, from the core, on its mirror while the mirror holds the same text.
+    applySelection(w) {
+      const input = document.activeElement;
+      const selection = w.selection;
+      if (!input || !input.__fujuEditable || w.composing || !selection || selection.anchor < 0 || !w.textInput.active) return;
+      if (input.value.length !== selection.length) return;
+      const start = Math.min(selection.anchor, selection.caret), end = Math.max(selection.anchor, selection.caret);
+      const direction = selection.anchor > selection.caret ? 'backward' : 'forward';
+      if (input.selectionStart !== start || input.selectionEnd !== end || input.selectionDirection !== direction) {
+        try { input.setSelectionRange(start, end, direction); } catch (_) { /* not a text field */ }
+      }
+    },
+
+    // The focused field's mirror keeps the field's bounds (what assistive technologies show) and puts its content box,
+    // where its caret is, at the core's caret, so that an input method's candidate window opens next to it.
+    placeText(w) {
+      const input = document.activeElement;
+      const placed = w.placedText;
+      if (placed && placed !== input) {
+        placed.style.padding = '0';
+        placed.style.lineHeight = '';
+        w.placedText = null;
+      }
+      if (!input || !input.__fujuEditable || !w.textInput.active || !w.caret || !input.__fujuAbs) return;
+      const [x, y, width, height] = input.__fujuAbs;
+      const c = w.caret;
+      const left = Math.min(Math.max(0, c.x - x), Math.max(0, width - 1));
+      const top = Math.min(Math.max(0, c.y - y), Math.max(0, height - 1));
+      const lineHeight = Math.max(1, Math.min(c.height, height - top));
+      input.style.padding = top + 'px ' + Math.max(0, width - left - 1) + 'px ' + Math.max(0, height - top - lineHeight) + 'px ' + left + 'px';
+      input.style.lineHeight = lineHeight + 'px';
+      w.placedText = input;
+    },
+
+    // The window's keys, text and focus, from whichever of its elements has the focus: a hidden input or a mirror.
+    attachInput(w) {
+      const on = (type, fn) => w.element.addEventListener(type, fn);
+      const onText = (type, fn) => on(type, (e) => { if (FujuWeb.isTextElement(w, e.target)) fn(e, e.target); });
       on('keydown', (e) => {
         if (e.isComposing || e.keyCode === 229) return; // the input method owns the key
         if (e.code === 'Backspace' || e.code === 'Delete') w.lastDeleteKeyAt = performance.now();
         FujuWeb.key(w, e, 0);
+        FujuWeb.keepMirrorDefault(w, e);
       });
       on('keyup', (e) => {
         if (e.isComposing) return;
         FujuWeb.key(w, e, 1);
+        FujuWeb.keepMirrorDefault(w, e);
       });
-      on('beforeinput', (e) => {
-        if (!w.textInput.active) { e.preventDefault(); return; }
+      onText('beforeinput', (e, input) => {
+        if (!w.textInput.active || input !== FujuWeb.focusTarget(w)) { e.preventDefault(); return; }
         const type = e.inputType || '';
-        if (!e.isComposing && !w.composing && (type === 'deleteContentBackward' || type === 'deleteContentForward')) {
+        if (e.isComposing || w.composing) return;
+        if (type === 'deleteContentBackward' || type === 'deleteContentForward') {
           if (performance.now() - (w.lastDeleteKeyAt || 0) > 50) {
             e.preventDefault();
             const k = type === 'deleteContentForward' ? 'Delete' : 'Backspace';
@@ -609,33 +744,56 @@ addToLibrary({
             FujuWeb.key(w, synth, 0);
             FujuWeb.key(w, synth, 1);
           }
+        } else if (input.__fujuEditable && e.cancelable && (type === 'insertText' || type === 'insertLineBreak' || type === 'insertParagraph')) {
+          // A mirror holds the field's text and Fuju's selection: what is typed goes to Fuju, and the mirror takes the
+          // result from it. Other edits (a replacement, a cut) change the mirror and are read from it (input below).
+          e.preventDefault();
+          if (type === 'insertText') {
+            if (e.data) FujuWeb.sendText(w, 0, e.data, 0, 0);
+          } else if (w.textInput.purpose === 1) {
+            FujuWeb.sendText(w, 0, '\n', 0, 0);
+          }
         }
       });
-      on('input', (e) => {
-        if (!w.textInput.active) { input.value = ''; return; }
+      onText('input', (e, input) => {
+        if (!w.textInput.active || input !== FujuWeb.focusTarget(w)) { FujuWeb.resetText(w, input); return; }
         if (e.isComposing || w.composing) { FujuWeb.reportComposition(w, input); return; }
         const type = e.inputType || '';
         if (type === 'insertCompositionText' || type === 'insertFromComposition' || w.compositionJustEnded) return;
+        if (input.__fujuEditable) {
+          FujuWeb.sendEdit(w, input.__fujuValue, input.value);
+          FujuWeb.resetText(w, input);
+          return;
+        }
         if (type === 'insertText' || type === 'insertReplacementText') {
-          const data = e.data !== null && e.data !== undefined ? e.data : input.value;
+          const data = e.data !== null && e.data !== undefined ? e.data : input.__fujuEditable ? '' : input.value;
           if (data) FujuWeb.sendText(w, 0, data, 0, 0);
         } else if ((type === 'insertLineBreak' || type === 'insertParagraph') && w.textInput.purpose === 1) {
           FujuWeb.sendText(w, 0, '\n', 0, 0);
         }
-        input.value = '';
+        FujuWeb.resetText(w, input);
       });
-      on('compositionstart', () => {
+      onText('compositionstart', (e, input) => {
         if (!w.textInput.active || w.discardComposition) return;
         w.composing = true;
         w.lastComposition = null;
-        input.value = '';
+        if (!input.__fujuEditable) input.value = '';
+        const start = input.selectionStart || 0, end = input.selectionEnd || 0;
+        w.compositionBase = { before: start, after: input.value.length - end };
+        // A composition over text already there (a reconversion, a keyboard's word being corrected) replaces the
+        // range the browser selected for it: Fuju selects that range first.
+        const selection = w.selection;
+        if (input.__fujuEditable && selection && selection.anchor >= 0 &&
+            (Math.min(selection.anchor, selection.caret) !== start || Math.max(selection.anchor, selection.caret) !== end)) {
+          FujuWeb.sendText(w, 4, '', start, end - start);
+        }
         FujuWeb.sendText(w, 1, '', 0, 0);
       });
       // The element's value and selection change after compositionupdate: the input event that follows reports
       // the update. A later task reports what changed without an input event (the caret moving inside the
       // composition); reportComposition drops repeats.
-      on('compositionupdate', () => setTimeout(() => FujuWeb.reportComposition(w, input), 0));
-      on('compositionend', (e) => {
+      onText('compositionupdate', (e, input) => setTimeout(() => FujuWeb.reportComposition(w, input), 0));
+      onText('compositionend', (e, input) => {
         if (!w.composing) return;
         w.composing = false;
         if (w.discardComposition) return;
@@ -643,14 +801,22 @@ addToLibrary({
         if (data) FujuWeb.sendText(w, 0, data, 0, 0);
         FujuWeb.sendText(w, 3, '', 0, 0);
         w.compositionJustEnded = true;
-        setTimeout(() => { w.compositionJustEnded = false; if (!w.composing) input.value = ''; }, 0);
+        setTimeout(() => { w.compositionJustEnded = false; if (!w.composing) FujuWeb.resetText(w, input); }, 0);
       });
-      on('focus', () => {
-        w.focusedReadOnly = input.readOnly;
+      on('focusin', (e) => {
+        const target = e.target;
+        w.focusedReadOnly = !!target.readOnly;
+        // Focus an assistive technology moved to an element (not the one Fuju focused) is asked of Fuju.
+        if (!FujuWeb.a11yFocusing && target.__fujuFocus && target !== w.a11yFocused) {
+          FujuWeb.deliver(() => FujuWeb.call(FujuWeb.ACCESSIBILITY, w.id, target.__fujuLo, target.__fujuHi, 1, 0));
+        }
         FujuWeb.setFocus(w, document.hasFocus());
+        FujuWeb.exposeInputs(w);
+        FujuWeb.placeText(w);
       });
-      on('blur', () => queueMicrotask(() => {
-        if (document.activeElement !== w.input && document.activeElement !== w.password) FujuWeb.setFocus(w, false);
+      on('focusout', () => queueMicrotask(() => {
+        if (!w.element.contains(document.activeElement)) FujuWeb.setFocus(w, false);
+        FujuWeb.exposeInputs(w);
       }));
       on('paste', (e) => {
         const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
@@ -663,6 +829,13 @@ addToLibrary({
           FujuWeb.sendText(w, 0, text, 0, 0); // a paste from the browser's own menu
         }
       });
+    },
+
+    // The keys a mirror element would act on by itself (a button's click, a check box's toggle, a slider's step, the
+    // page's scrolling) do nothing there even when Fuju leaves them: Fuju has had them, as from the hidden input.
+    MIRROR_KEYS: ['Enter', ' ', 'Spacebar', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'],
+    keepMirrorDefault(w, e) {
+      if (!e.defaultPrevented && !FujuWeb.isTextElement(w, e.target) && FujuWeb.MIRROR_KEYS.includes(e.key)) e.preventDefault();
     },
 
     setFocus(w, focused) {
@@ -776,85 +949,225 @@ addToLibrary({
       }
     },
 
-    a11yBuildElement(node, windowId) {
+    // ---- The accessibility mirror ----
+    //
+    // C# (WebAccessibility.cs) sends the whole tree on each change as JSON: per element its id (lo, hi), tag, input type,
+    // attributes (role and ARIA, all decided in C#), text, value, checked, bounds relative to its parent's and what it
+    // does. The mirror keeps one DOM element per id across updates and changes only what differs, so the focused
+    // element, a screen reader's place in the page and live regions survive; the browser's focus follows Fuju's.
+
+    a11yFocusing: false,
+
+    a11yCreate(w, node) {
       const tag = node.tag || 'div';
       const el = document.createElement(tag);
+      if (tag === 'input') el.type = node.type || 'text';
+      if (tag === 'button') el.type = 'button'; // never a form's submit button
+      el.__fujuTag = tag;
+      el.__fujuType = node.type || '';
       el.__fujuLo = node.lo | 0;
       el.__fujuHi = node.hi | 0;
+      el.__fujuAttrs = {};
+      el.__fujuValue = '';
       el.setAttribute('data-fuju-a11y-id', String(node.hi >>> 0) + ':' + String(node.lo >>> 0));
-      if (node.testId) el.setAttribute('data-testid', node.testId);
-      if (node.role) el.setAttribute('role', node.role);
-      if (node.inputType && tag === 'input') el.type = node.inputType;
-      if (node.name) el.setAttribute('aria-label', node.name);
-      if (node.description) el.setAttribute('aria-description', node.description);
-      if (node.placeholder && (tag === 'input' || tag === 'textarea')) el.placeholder = node.placeholder;
-      if (node.roleDescription) el.setAttribute('aria-roledescription', node.roleDescription);
-      if (node.stateDescription) el.setAttribute('aria-valuetext', node.stateDescription);
-      if (node.disabled) {
-        el.setAttribute('aria-disabled', 'true');
-        if ('disabled' in el) el.disabled = true;
-      }
-      if (node.readOnly) el.setAttribute('aria-readonly', 'true');
-      if (node.required) el.setAttribute('aria-required', 'true');
-      if (node.invalid) el.setAttribute('aria-invalid', 'true');
-      if (node.checked !== undefined) {
-        el.setAttribute('aria-checked', String(node.checked));
-        if (tag === 'input' && (el.type === 'checkbox' || el.type === 'radio')) {
-          el.checked = node.checked === 'true';
-          el.indeterminate = node.checked === 'mixed';
-        }
-      }
-      if (node.expanded !== undefined) el.setAttribute('aria-expanded', node.expanded ? 'true' : 'false');
-      if (node.selected !== undefined) el.setAttribute('aria-selected', node.selected ? 'true' : 'false');
-      if (node.live) el.setAttribute('aria-live', node.live);
-      if (node.level > 0) el.setAttribute('aria-level', String(node.level));
-      if (node.posInSet > 0) el.setAttribute('aria-posinset', String(node.posInSet));
-      if (node.setSize > 0) el.setAttribute('aria-setsize', String(node.setSize));
-      if (node.num !== undefined) {
-        el.setAttribute('aria-valuenow', String(node.num));
-        if (tag === 'input' && (el.type === 'range' || el.type === 'number')) el.value = String(node.num);
-      }
-      if (node.min !== undefined) {
-        el.setAttribute('aria-valuemin', String(node.min));
-        if (tag === 'input' && (el.type === 'range' || el.type === 'number')) el.min = String(node.min);
-      }
-      if (node.max !== undefined) {
-        el.setAttribute('aria-valuemax', String(node.max));
-        if (tag === 'input' && (el.type === 'range' || el.type === 'number')) el.max = String(node.max);
-      }
-      if (node.value && tag !== 'input' && tag !== 'textarea' && !node.name) el.textContent = node.value;
-      else if (node.value && (tag === 'input' || tag === 'textarea')) el.value = node.value;
-      else if (node.name && (tag === 'button' || tag === 'a' || tag === 'span' || tag === 'p' || /^h[1-6]$/.test(tag))) el.textContent = node.name;
-
-      const b = node.bounds || [0, 0, 0, 0];
-      el.style.cssText = 'position:absolute;left:' + b[0] + 'px;top:' + b[1] + 'px;width:' + Math.max(1, b[2]) +
-        'px;height:' + Math.max(1, b[3]) + 'px;margin:0;padding:0;border:0;pointer-events:auto;';
-      if (node.focused) el.setAttribute('data-fuju-focused', 'true');
-      el.tabIndex = (node.focusable || node.clickable || node.setsValue) && !node.disabled ? 0 : -1;
-
-      if (node.clickable) {
-        el.addEventListener('click', (e) => {
-          e.stopPropagation();
-          FujuWeb.deliver(() => FujuWeb.call(FujuWeb.ACCESSIBILITY, windowId, el.__fujuLo, el.__fujuHi, 0, 0));
-        });
-      }
-      if (node.focusable) {
-        el.addEventListener('focus', () => {
-          FujuWeb.deliver(() => FujuWeb.call(FujuWeb.ACCESSIBILITY, windowId, el.__fujuLo, el.__fujuHi, 1, 0));
-        });
-      }
-      if (node.setsValue && (tag === 'input' || tag === 'textarea')) {
+      el.style.cssText = 'position:absolute;box-sizing:border-box;margin:0;padding:0;border:0;pointer-events:auto;';
+      const act = (kind, length) => FujuWeb.deliver(() => FujuWeb.call(FujuWeb.ACCESSIBILITY, w.id, el.__fujuLo, el.__fujuHi, kind, length));
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        // A native check box or radio button changes only when Fuju says so.
+        if (tag === 'input' && (el.type === 'checkbox' || el.type === 'radio')) e.preventDefault();
+        if (el.__fujuClick) act(0, 0);
+      });
+      if (tag === 'input' && el.type === 'range') {
         el.addEventListener('input', () => {
           const val = el.value || '';
-          if (FujuWeb.writeStrings(val))
-            FujuWeb.deliver(() => FujuWeb.call(FujuWeb.ACCESSIBILITY, windowId, el.__fujuLo, el.__fujuHi, 2, val.length));
+          if (el.__fujuSetValue && FujuWeb.writeStrings(val)) act(2, val.length);
+          el.value = el.__fujuValue; // until Fuju's value comes back
         });
       }
-
-      if (node.children) {
-        for (const child of node.children) el.appendChild(FujuWeb.a11yBuildElement(child, windowId));
+      if (node.editable) {
+        el.__fujuEditable = true;
+        FujuWeb.makeTextElement(el);
+        el.style.fontSize = '16px'; // iOS zooms into a focused field with a smaller font
+        el.style.whiteSpace = 'pre';
+        el.style.overflow = 'hidden';
+        el.style.resize = 'none';
       }
       return el;
+    },
+
+    a11yUpdate(w, el, node, ax, ay, top) {
+      const attrs = node.attrs || {};
+      const old = el.__fujuAttrs;
+      for (const name in old) {
+        if (!(name in attrs)) el.removeAttribute(name);
+      }
+      for (const name in attrs) {
+        if (old[name] !== attrs[name]) el.setAttribute(name, attrs[name]);
+      }
+      el.__fujuAttrs = attrs;
+
+      if (node.text !== undefined && node.text !== null) {
+        if (!el.__fujuText) {
+          el.__fujuText = document.createTextNode('');
+          el.insertBefore(el.__fujuText, el.firstChild);
+        }
+        if (el.__fujuText.data !== node.text) el.__fujuText.data = node.text;
+      } else if (el.__fujuText) {
+        el.__fujuText.remove();
+        el.__fujuText = null;
+      }
+
+      if (node.value !== undefined) {
+        el.__fujuValue = node.value;
+        const composingHere = w.composing && document.activeElement === el;
+        if (!composingHere && el.value !== node.value) el.value = node.value;
+      }
+      if (node.checked !== undefined) {
+        el.checked = !!node.checked;
+        el.indeterminate = !!node.indeterminate;
+      }
+
+      const b = node.bounds || [0, 0, 0, 0];
+      const style = el.style;
+      const left = b[0] + 'px', topPx = b[1] + 'px', width = Math.max(1, b[2]) + 'px', height = Math.max(1, b[3]) + 'px';
+      if (style.left !== left) style.left = left;
+      if (style.top !== topPx) style.top = topPx;
+      if (style.width !== width) style.width = width;
+      if (style.height !== height) style.height = height;
+      el.__fujuAbs = [ax + b[0], ay + b[1], Math.max(1, b[2]), Math.max(1, b[3])];
+
+      el.__fujuClick = !!node.click;
+      el.__fujuFocus = !!node.focus;
+      el.__fujuSetValue = !!node.setValue;
+      // Out of the page's tab order: Fuju moves the focus. Only what can take it is focusable.
+      const tag = el.__fujuTag;
+      const focusable = top || node.focus || node.editable || tag === 'button' || tag === 'input' || tag === 'textarea';
+      if (focusable) {
+        if (el.getAttribute('tabindex') !== '-1') el.setAttribute('tabindex', '-1');
+      } else if (el.hasAttribute('tabindex')) {
+        el.removeAttribute('tabindex');
+      }
+      if (node.focused) {
+        if (!el.hasAttribute('data-fuju-focused')) el.setAttribute('data-fuju-focused', 'true');
+        w.a11yNextFocused = el;
+      } else if (el.hasAttribute('data-fuju-focused')) {
+        el.removeAttribute('data-fuju-focused');
+      }
+    },
+
+    a11yReconcile(w, node, seen, ax, ay, top) {
+      const key = String(node.hi >>> 0) + ':' + String(node.lo >>> 0);
+      seen.add(key);
+      let el = w.a11yNodes.get(key);
+      if (el && (el.__fujuTag !== (node.tag || 'div') || el.__fujuType !== (node.type || '') || !!el.__fujuEditable !== !!node.editable)) {
+        w.a11yStale.push(el); // its children move to the new element below; it goes once the focus is placed
+        el = null;
+      }
+      if (!el) {
+        el = FujuWeb.a11yCreate(w, node);
+        w.a11yNodes.set(key, el);
+      }
+      FujuWeb.a11yUpdate(w, el, node, ax, ay, top);
+      const children = [];
+      if (node.children) {
+        const b = node.bounds || [0, 0, 0, 0];
+        for (const child of node.children) children.push(FujuWeb.a11yReconcile(w, child, seen, ax + b[0], ay + b[1], false));
+      }
+      FujuWeb.a11yOrder(el, children);
+      return el;
+    },
+
+    // Puts an element's children in order after its text, moving the others around the one that holds the focus:
+    // moving that one would take the focus away.
+    a11yOrder(parent, children) {
+      let ref = parent.__fujuText ? parent.__fujuText.nextSibling : parent.firstChild;
+      const focused = document.activeElement;
+      for (const el of children) {
+        if (ref === el) {
+          ref = el.nextSibling;
+          continue;
+        }
+        if (el.parentNode === parent && focused && el.contains(focused)) {
+          const after = el.nextSibling;
+          for (let n = ref; n && n !== el;) {
+            const next = n.nextSibling;
+            parent.insertBefore(n, after);
+            n = next;
+          }
+          ref = el.nextSibling;
+          continue;
+        }
+        parent.insertBefore(el, ref);
+      }
+    },
+
+    // An announcement goes into a live region the mirror keeps: a region added with its text is not announced.
+    a11yAnnounce(w, root, announce) {
+      if (!announce) return;
+      const key = String(announce.hi >>> 0) + ':' + String(announce.lo >>> 0);
+      if (w.a11yAnnounced === key) return;
+      w.a11yAnnounced = key;
+      const live = announce.live === 'assertive' ? 'assertive' : 'polite';
+      w.a11yLive = w.a11yLive || {};
+      let region = w.a11yLive[live];
+      if (!region) {
+        region = document.createElement('div');
+        region.setAttribute('aria-live', live);
+        region.setAttribute('aria-atomic', 'true');
+        region.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden;';
+        root.appendChild(region);
+        w.a11yLive[live] = region;
+      }
+      region.textContent = '';
+      setTimeout(() => { if (region.isConnected) region.textContent = announce.text || ''; }, 50);
+    },
+
+    a11ySync(w, data) {
+      let root = w.a11yRoot;
+      if (!root) {
+        root = document.createElement('div');
+        root.className = 'fuju-a11y';
+        root.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:0;z-index:-2;';
+        w.element.appendChild(root);
+        w.a11yRoot = root;
+        w.a11yNodes = new Map();
+      }
+      const hadFocus = w.element.contains(document.activeElement);
+      const seen = new Set();
+      w.a11yStale = [];
+      w.a11yNextFocused = null;
+      const top = FujuWeb.a11yReconcile(w, data, seen, 0, 0, true);
+      if (root.firstChild !== top) root.insertBefore(top, root.firstChild);
+      w.a11yWindow = top;
+      w.a11yFocused = w.a11yNextFocused || top;
+      // The focus moves before anything is removed, so that it never falls to the page's body.
+      if (hadFocus) FujuWeb.focusInput(w);
+      for (const el of w.a11yStale) el.remove();
+      w.a11yStale = [];
+      for (const [key, el] of w.a11yNodes) {
+        if (!seen.has(key)) {
+          el.remove();
+          w.a11yNodes.delete(key);
+        }
+      }
+      FujuWeb.a11yAnnounce(w, root, data.announce);
+      FujuWeb.exposeInputs(w);
+      FujuWeb.placeText(w);
+      FujuWeb.applySelection(w);
+    },
+
+    a11yDestroy(w) {
+      if (!w.a11yRoot) return;
+      const hadFocus = w.a11yRoot.contains(document.activeElement);
+      w.a11yRoot.remove();
+      w.a11yRoot = null;
+      w.a11yNodes = new Map();
+      w.a11yFocused = null;
+      w.a11yWindow = null;
+      w.a11yLive = null;
+      w.placedText = null;
+      if (hadFocus && !w.closed) FujuWeb.focusInput(w);
     },
 
     // ---- Files: the pickers, the items' handles and File objects, their reads and writes ----
@@ -1004,7 +1317,7 @@ addToLibrary({
     window.addEventListener('blur', () => { for (const w of FujuWeb.windows.values()) FujuWeb.setFocus(w, false); });
     window.addEventListener('focus', () => {
       for (const w of FujuWeb.windows.values()) {
-        if (w.input && (document.activeElement === w.input || document.activeElement === w.password)) FujuWeb.setFocus(w, true);
+        if (w.input && w.element.contains(document.activeElement)) FujuWeb.setFocus(w, true);
       }
     });
     FujuWeb.onCopy = (e) => {
@@ -1063,17 +1376,20 @@ addToLibrary({
       id, element, canvas: null, closed: false, isPopup: false, main, cursor: 0, frameRequested: false, frameHandle: 0, delayTimer: 0, metrics: null,
       focused: false, composing: false, discardComposition: false, compositionJustEnded: false,
       lastComposition: null, lastSelection: 0, lastSelectionLength: 0, lastDeleteKeyAt: 0,
-      textInput: { active: false, purpose: 0 }, lastInsets: null, a11yRoot: null,
+      textInput: { active: false, purpose: 0 }, lastInsets: null, caret: null, selection: null, compositionBase: null,
+      a11yRoot: null, a11yNodes: new Map(), a11yFocused: null, a11yWindow: null, a11yNextFocused: null, a11yStale: [],
+      a11yAnnounced: null, a11yLive: null, placedText: null,
     };
     FujuWeb.windows.set(id, w);
     w.input = FujuWeb.createInput(w, 'textarea');
     w.password = FujuWeb.createInput(w, 'input');
+    FujuWeb.attachInput(w);
     FujuWeb.createCanvas(w, FujuWeb.text(canvasId, canvasIdLength));
     const m = FujuWeb.measure(w, null);
     FujuWeb.applySize(w, m);
     FujuWeb.watchScale(w);
     if ((flags & 2) === 0) FujuWeb.focusInput(w);
-    w.focused = document.hasFocus() && document.activeElement === w.input;
+    w.focused = document.hasFocus() && w.element.contains(document.activeElement);
     const out = metrics >> 3;
     HEAPF64[out] = m.cssWidth;
     HEAPF64[out + 1] = m.cssHeight;
@@ -1105,7 +1421,7 @@ addToLibrary({
     if (w.frameHandle) cancelAnimationFrame(w.frameHandle);
     w.observer.disconnect();
     if (w.scaleQuery) w.scaleQuery.removeEventListener('change', w.onScale);
-    if (w.a11yRoot) { w.a11yRoot.remove(); w.a11yRoot = null; }
+    FujuWeb.a11yDestroy(w);
     w.element.remove();
     FujuWeb.windows.delete(id);
   }),
@@ -1251,24 +1567,13 @@ addToLibrary({
   fuju_web_a11y_sync: (id, jsonPtr, jsonLen) => FujuWeb.guard(() => {
     const w = FujuWeb.windows.get(id);
     if (!w || w.closed) return;
-    const data = JSON.parse(FujuWeb.text(jsonPtr, jsonLen));
-    let root = w.a11yRoot;
-    if (!root) {
-      root = document.createElement('div');
-      root.className = 'fuju-a11y';
-      root.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:0;z-index:-2;';
-      w.element.appendChild(root);
-      w.a11yRoot = root;
-    }
-    root.replaceChildren(FujuWeb.a11yBuildElement(data, id));
+    FujuWeb.a11ySync(w, JSON.parse(FujuWeb.text(jsonPtr, jsonLen)));
   }),
 
   fuju_web_a11y_destroy__deps: ['$FujuWeb'],
   fuju_web_a11y_destroy: (id) => FujuWeb.guard(() => {
     const w = FujuWeb.windows.get(id);
-    if (!w || !w.a11yRoot) return;
-    w.a11yRoot.remove();
-    w.a11yRoot = null;
+    if (w) FujuWeb.a11yDestroy(w);
   }),
 
   fuju_web_external_image_copy_webgpu__deps: ['$FujuWeb', '$WebGPU'],
@@ -1375,26 +1680,31 @@ addToLibrary({
   },
 
   fuju_web_window_set_text_input__deps: ['$FujuWeb'],
-  fuju_web_window_set_text_input: (id, active, purpose, x, y, width, height) => FujuWeb.guard(() => {
+  fuju_web_window_set_text_input: (id, active, purpose, x, y, width, height, anchor, caret, length) => FujuWeb.guard(() => {
     const w = FujuWeb.windows.get(id);
     if (!w) return;
     const was = w.textInput;
-    const target = active && purpose === 2 ? w.password : w.input;
     for (const input of [w.input, w.password]) {
       input.style.left = x + 'px';
       input.style.top = y + 'px';
       input.style.width = Math.max(1, width) + 'px';
       input.style.height = Math.max(1, height) + 'px';
     }
-    if (was.active === !!active && was.purpose === purpose) return;
+    w.caret = { x, y, width, height };
+    w.selection = { anchor, caret, length };
+    if (was.active === !!active && was.purpose === purpose) {
+      FujuWeb.placeText(w);
+      FujuWeb.applySelection(w);
+      return;
+    }
+    const focused = document.activeElement;
+    const hadFocus = w.element.contains(focused);
     if (w.composing) {
       // The core has ended the composition on its side; this side drops it without reporting it.
       w.discardComposition = true;
-      const hadFocus = document.activeElement === w.input || document.activeElement === w.password;
-      w.input.blur();
-      w.password.blur();
+      if (hadFocus) focused.blur();
       w.composing = false;
-      if (hadFocus) target.focus({ preventScroll: true });
+      if (hadFocus) focused.focus({ preventScroll: true });
       w.discardComposition = false;
     }
     w.textInput = { active: !!active, purpose };
@@ -1405,11 +1715,13 @@ addToLibrary({
       if (active && purpose === 7) input.setAttribute('enterkeyhint', 'search');
       else input.removeAttribute('enterkeyhint');
     }
-    const focused = document.activeElement;
-    if (focused !== w.input && focused !== w.password) return;
+    if (document.activeElement && document.activeElement.__fujuEditable) FujuWeb.textMode(w, document.activeElement);
+    if (!hadFocus) return;
     // A touch keyboard stays open while the element that opened it keeps the focus, even once it is read-only.
-    if (was.active && !active) focused.blur();
-    if (document.activeElement !== target) target.focus({ preventScroll: true });
+    if (was.active && !active && FujuWeb.isTextElement(w, document.activeElement)) document.activeElement.blur();
+    FujuWeb.focusInput(w);
+    FujuWeb.placeText(w);
+    FujuWeb.applySelection(w);
   }),
 
   fuju_web_post_wake__deps: ['$FujuWeb'],

@@ -6,6 +6,7 @@ internal static class KnownNames
     public const string StateAttribute = "Fuju.StateAttribute";
     public const string MainAttribute = "Fuju.MainAttribute";
     public const string ModifierAttribute = "Fuju.ModifierAttribute";
+    public const string PlatformEntryAttribute = "Fuju.Platform.PlatformEntryAttribute";
     public const string Observable = "Fuju.Observable";
     public const string App = "Fuju.App";
     public const string Node = "Fuju.Node";

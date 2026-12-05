@@ -67,8 +67,8 @@ public sealed class NativeMenuTests
         ui.Window.Press(Key.Escape);
         ui.Pump();
 
-        Assert.IsInstanceOfType<MenuBehaviour>(area.InteractionState!.Semantics);
-        Assert.AreEqual(drawn.InteractionState!.Semantics!.GetType(), area.InteractionState!.Semantics!.GetType());
+        Assert.IsInstanceOfType<MenuBehaviour>(area.InteractionState!.AttachedSemantics!.Single());
+        Assert.AreEqual(drawn.InteractionState!.AttachedSemantics!.Single().GetType(), area.InteractionState!.AttachedSemantics!.Single().GetType());
     }
 
     [TestMethod]

@@ -1,0 +1,9 @@
+Name: hashbrown (in the Rust standard library)
+Version: 0.17.1 (Rust 1.100.1)
+License: MIT OR Apache-2.0
+Source: https://crates.io/crates/hashbrown/0.17.1
+Section: native
+Notice: tools/licenses/texts/hashbrown.LICENSE-MIT
+
+A dependency of the Rust standard library (library/Cargo.lock of Rust 1.100.1), linked into the native library with
+it. The hash table of the standard library's HashMap and HashSet.

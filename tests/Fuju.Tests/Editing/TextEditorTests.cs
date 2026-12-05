@@ -1,6 +1,7 @@
 using Fuju.Editing;
 using Fuju.Tests.Fakes;
 using Fuju.Typography;
+using Fuju.Typography.Unicode;
 using Fuju.Platform;
 
 namespace Fuju.Tests.Editing;
@@ -160,6 +161,118 @@ public sealed class TextEditorTests
         Assert.AreEqual(7, mac.Caret);
         Run(mac, TextCommand.MoveWordStartLeft);
         Assert.AreEqual(4, mac.Caret);
+    }
+
+    [TestMethod]
+    public void WordBoundariesFallBetweenGraphemeClusters()
+    {
+        const string family = "\U0001F468\u200D\U0001F469\u200D\U0001F467";
+        string[] texts =
+        [
+            "\U0001F44D b", family + " b", "\U0001F1EF\U0001F1F5\U0001F1EB\U0001F1F7 b", "\U0001F44D\U0001F3FD b",
+            "\u2764\uFE0F b", "#\uFE0F\u20E3 b", "\U0001D400\U0001D401 c", "\U00020000\U00020001 a", "e\u0301x y",
+            "!\u0301 a", " \u0301a", "a" + family + "b", "\u8FBB\U000E0100 a",
+        ];
+        foreach (string text in texts)
+        {
+            TextEditor editor = Editor(text);
+            ParagraphBuffer source = editor.Document;
+            for (int i = 0; i <= text.Length; i++)
+            {
+                AssertBoundary(text, TextBoundaries.NextWordStart(source, editor.Breaker, i), "next word start", i);
+                AssertBoundary(text, TextBoundaries.NextWordEnd(source, editor.Breaker, i), "next word end", i);
+                AssertBoundary(text, TextBoundaries.PreviousWordStart(source, editor.Breaker, i), "previous word start", i);
+                (int start, int end) = editor.WordAt(i);
+                AssertBoundary(text, start, "word start", i);
+                AssertBoundary(text, end, "word end", i);
+            }
+
+            for (int i = 0; i <= text.Length; i = i < text.Length ? GraphemeClusters.Next(text, i) : i + 1)
+            {
+                foreach (TextCommand command in new[] { TextCommand.DeleteWordForward, TextCommand.DeleteWordBackward })
+                {
+                    TextEditor deleting = Editor(text);
+                    deleting.Select(i, i);
+                    Run(deleting, command);
+                    Assert.IsTrue(IsWellFormed(deleting.Text), $"{command} at {i} of \"{text}\" leaves no lone surrogate");
+                }
+
+                // What a screen reader is told starts a word is where the caret's word movement stops.
+                if (i > 0 && i < text.Length)
+                    Assert.AreEqual(TextBoundaries.NextWordStart(source, editor.Breaker, GraphemeClusters.Previous(text, i)) == i,
+                        TextBoundaries.IsWordStart(source, editor.Breaker, i), $"a word start at {i} of \"{text}\"");
+            }
+        }
+
+        // A symbol or an emoji is a word of its own; the word after it starts past the space.
+        TextEditor thumbs = Editor("\U0001F44D b");
+        thumbs.Select(0, 0);
+        Run(thumbs, TextCommand.MoveWordRight);
+        Assert.AreEqual(3, thumbs.Caret);
+        Assert.AreEqual((0, 2), thumbs.WordAt(0));
+        Run(thumbs, TextCommand.MoveWordLeft);
+        Assert.AreEqual(0, thumbs.Caret);
+        Run(thumbs, TextCommand.DeleteWordForward);
+        Assert.AreEqual("b", thumbs.Text);
+
+        TextEditor flags = Editor("\U0001F1EF\U0001F1F5\U0001F1EB\U0001F1F7");
+        flags.Select(8, 8);
+        Run(flags, TextCommand.DeleteWordBackward);
+        Assert.AreEqual("\U0001F1EF\U0001F1F5", flags.Text, "a flag is one word, and only one");
+
+        Assert.AreEqual((0, 4), Editor("\U0001D400\U0001D401 c").WordAt(1), "letters outside the BMP are one word");
+
+        // A selectable text keeps CR LF: a word step over it takes both.
+        var crlf = new StringTextSource();
+        crlf.SetText("a\r\nb");
+        Assert.AreEqual(3, TextBoundaries.NextWordStart(crlf, UnicodeTextBreaker.Instance, 1));
+        Assert.AreEqual(1, TextBoundaries.PreviousWordStart(crlf, UnicodeTextBreaker.Instance, 3));
+
+        static void AssertBoundary(string text, int index, string what, int from) =>
+            Assert.IsTrue(index >= 0 && index <= text.Length && GraphemeClusters.IsBoundary(text, index),
+                $"the {what} from {from} of \"{text}\" is {index}, inside a grapheme cluster");
+
+        static bool IsWellFormed(string text)
+        {
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                    i++;
+                else if (char.IsSurrogate(text[i]))
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
+    [TestMethod]
+    public void DeletingToTheEndOfAWrappedLineTakesTheNextLinesWholeFirstCharacter()
+    {
+        TextEditor editor = Editor("ab \U0001F44D\U0001F44D", width: 3 * Advance);
+        editor.Select(0, 0);
+        Run(editor, TextCommand.MoveLineEnd);
+        Run(editor, TextCommand.DeleteToLineEnd);
+        Assert.AreEqual("ab \U0001F44D", editor.Text);
+    }
+
+    [TestMethod]
+    public void CapitalizingCasesByCodePointAndKeepsAnAccentInItsWord()
+    {
+        TextEditor editor = Editor("\U00010428\U00010429 e\u0301a");
+        editor.SelectAll();
+        Run(editor, TextCommand.CapitalizeWord);
+        Assert.AreEqual("\U00010400\U00010429 E\u0301a", editor.Text);
+    }
+
+    [TestMethod]
+    public void AnInputMethodsRangeThatCutsASurrogatePairTakesTheWholePair()
+    {
+        TextEditor editor = Editor("a\U0001F44Db\U0001F44Dc");
+        editor.ReplaceFromInputMethod(0, 2, default);
+        Assert.AreEqual("b\U0001F44Dc", editor.Text);
+        editor.ReplaceFromInputMethod(2, 4, default);
+        Assert.AreEqual("b", editor.Text);
     }
 
     [TestMethod]

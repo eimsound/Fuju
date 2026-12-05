@@ -19,9 +19,11 @@ public sealed partial class PaintContext
     /// <param name="opacity">The opacity of a text effect, from 0 to 1; 1 for text drawn as it is.</param>
     private void DrawColorGlyph(in ShapedGlyph glyph, float x, float baseline, float fontSize, float scale, Color color, float opacity)
     {
+        if (!SceneRendering.IsSupported || _sink is not null)
+            return;
         bool paintScaled = _k != 1;
         float rasterScale = ColorGlyphAtlas.RasterScale(scale, paintScaled);
-        GlyphEntry entry = _atlas.GetColors().Get(glyph.Font, glyph.Glyph, fontSize, rasterScale, color);
+        GlyphEntry entry = _atlas!.GetColors().Get(glyph.Font, glyph.Glyph, fontSize, rasterScale, color);
         if (entry.Width == 0)
             return;
 

@@ -156,7 +156,7 @@ public sealed partial class ColorPickerNode : Layout
             .FocusVisible(static s => s.FocusVisual())
             .Draggable(OnSpectrumDrag)
             .Role(SemanticRole.Canvas)
-            .Semantics(s => s.Name("Color spectrum").Value(FormatHexText(CurrentColor, IsAlphaEnabled)));
+            .Semantics(s => s.Name(ControlStrings.Current.ColorSpectrum).Value(FormatHexText(CurrentColor, IsAlphaEnabled)));
         Spectrum.OnControlKeyDown(OnSpectrumKeyDown);
 
         PreviewSwatch = UI.Canvas(PaintPreview)
@@ -164,7 +164,7 @@ public sealed partial class ColorPickerNode : Layout
             .Height(ColorPickerStyles.SpectrumHeight)
             .CornerRadius(FluentMetrics.ControlCornerRadius)
             .Role(SemanticRole.Image)
-            .Semantics(s => s.Name("Color preview").Value(FormatHexText(CurrentColor, IsAlphaEnabled)));
+            .Semantics(s => s.Name(ControlStrings.Current.ColorPreview).Value(FormatHexText(CurrentColor, IsAlphaEnabled)));
 
         RowLayout topRow = UI.Row(Spectrum, PreviewSwatch)
             .Gap(ColorPickerStyles.SectionSpacing)
@@ -200,14 +200,14 @@ public sealed partial class ColorPickerNode : Layout
 
         if (isHexInputVisible)
         {
-            TextNode hexLabel = UI.Text("Hex")
+            TextNode hexLabel = UI.Text(static () => ControlStrings.Current.Hex)
                 .TextStyle(FluentTextStyles.Caption)
                 .Color(ColorPickerStyles.LabelForeground);
             TextEditorNode hexField = UI.TextField("")
                 .Placeholder(isAlphaEnabled ? "#AARRGGBB" : "#RRGGBB")
                 .MaxLength(9)
                 .LabelledBy(hexLabel)
-                .AccessibleName("Hex")
+                .AccessibleName(static () => ControlStrings.Current.Hex)
                 .Grow();
             hexField.OnTextChanged(OnHexTextChanged);
             hexField.OnFocusChanged(OnHexFocusChanged);
@@ -228,22 +228,22 @@ public sealed partial class ColorPickerNode : Layout
                 .AlignItems(Align.Stretch);
 
             RedBox = CreateChannelBox(
-                "R",
-                "Red",
+                static () => ControlStrings.Current.RedShort,
+                static () => ControlStrings.Current.Red,
                 () => ToByte(CurrentColor.R),
                 v => SetChannelRgb(ToByte(v), ToByte(_currentColor.G), ToByte(_currentColor.B), _a),
                 channelsRow);
 
             GreenBox = CreateChannelBox(
-                "G",
-                "Green",
+                static () => ControlStrings.Current.GreenShort,
+                static () => ControlStrings.Current.Green,
                 () => ToByte(CurrentColor.G),
                 v => SetChannelRgb(ToByte(_currentColor.R), ToByte(v), ToByte(_currentColor.B), _a),
                 channelsRow);
 
             BlueBox = CreateChannelBox(
-                "B",
-                "Blue",
+                static () => ControlStrings.Current.BlueShort,
+                static () => ControlStrings.Current.Blue,
                 () => ToByte(CurrentColor.B),
                 v => SetChannelRgb(ToByte(_currentColor.R), ToByte(_currentColor.G), ToByte(v), _a),
                 channelsRow);
@@ -251,8 +251,8 @@ public sealed partial class ColorPickerNode : Layout
             if (isAlphaEnabled)
             {
                 AlphaBox = CreateChannelBox(
-                    "A",
-                    "Alpha",
+                    static () => ControlStrings.Current.AlphaShort,
+                    static () => ControlStrings.Current.Alpha,
                     () => Alpha,
                     v => ApplyHsv(_h, _s, _v, ToByte(v)),
                     channelsRow);
@@ -357,8 +357,8 @@ public sealed partial class ColorPickerNode : Layout
     }
 
     private NumberBoxNode CreateChannelBox(
-        string shortLabel,
-        string accessibleName,
+        Func<string> shortLabel,
+        Func<string> accessibleName,
         Func<double> getter,
         Action<double> setter,
         RowLayout row)
@@ -1155,7 +1155,7 @@ public sealed partial class ColorPickerNode : Layout
             double max = isAlpha ? 255.0 : 360.0;
             double jump = isAlpha ? 16.0 : 10.0;
             semantics.Role(SemanticRole.Slider)
-                .Name(isAlpha ? "Alpha" : "Hue")
+                .Name(isAlpha ? ControlStrings.Current.Alpha : ControlStrings.Current.Hue)
                 .Orientation(Orientation.Horizontal)
                 .Range(value, 0.0, max, 1.0, jump)
                 .Actions(SemanticActions.SetValue | SemanticActions.Increment | SemanticActions.Decrement);

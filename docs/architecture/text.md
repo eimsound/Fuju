@@ -88,6 +88,7 @@ not public.
   line breaks; `Wrap` breaks where UAX #14 allows and breaks a word wider than the line between grapheme clusters,
   which is also how Thai, Lao, Khmer and Myanmar text without spaces breaks (`ThaiWithoutSpacesFallsBackToGraphemeBreaks`);
   `WrapAnywhere` breaks between any two clusters. Trailing spaces hang. Lines are reordered with rules L1 and L2.
+- **Semantic paint sinks.** When a window paints into an `IPaintSink` ([Painting into a sink](graphics.md#painting-into-a-sink)), `TextPainter`, `TextNode` and `TextEditorNode` pass the underlying `ReadOnlySpan<char>` slice and `TextStart` cluster base alongside the shaped glyph positions in `PaintGlyphRun`, allocating nothing.
 - **Line limit and ellipsis** (`.MaxLines(n)`, `TextNode.LineLimit`): the limit applies across paragraphs, the last
   shown line ends with U+2026 in the style of the character it follows, and a single line wider than the space is
   cut the same way (`MaxLinesEndsTheLastLineWithAnEllipsis`, `OneLineThatOverflowsIsCutWithAnEllipsis`,
@@ -163,7 +164,9 @@ not public.
   bidi (`CaretsInARightToLeftRunAdvanceLeftwards`, `SelectionRectanglesFollowVisualRuns`).
 - **Pay for use.** Line breaking and grapheme clusters are reached only through the abstract `TextBreaker`
   (`TextBreaker.cs`); its Unicode implementation is created by `TextNode.Wrapping` when wrapping is set, by
-  selection and by the editor, so unwrapped text carries neither table. Selection is reached through the abstract
+  selection and by the editor, so unwrapped text carries neither table. Three features that cut text for display
+  call `GraphemeClusters` directly and carry its table: `PersonPicture`'s initials, the Linux title bar's ellipsis
+  (every Linux application that draws its own title bar) and the Windows tray icon's tip. Selection is reached through the abstract
   `TextBehavior` (`TextBehavior.cs`). The bidirectional algorithm is in every application that shows text.
 - Tests: `tests/Fuju.Tests/Typography/TextLayoutTests.cs` (on a fake text system), and the same layout cases on
   Core Text, DirectWrite and the Linux text system (`tests/Fuju.Linux.Tests/Typography/ParagraphLayoutTests.cs` and
@@ -390,7 +393,11 @@ translation, scale and colour. It is a transition into the text's own look, so n
   The header and help text (`.Header`, `.HelpText`) sit outside the frame; `TextArea` has the Windows 11 auto-hiding
   scroll bar inside its border at the end edge.
 - **Caret and selection** move by grapheme, word, line, paragraph, page and document, in visual order with bidi;
-  hit testing snaps to graphemes.
+  hit testing snaps to graphemes. Words (`TextBoundaries`) are runs of grapheme clusters of one class, a cluster
+  classed by the code point it starts with: letters, digits and marks; ideographs; kana; Hangul; white space; any
+  other cluster (punctuation, a symbol, an emoji with its modifiers, a flag, a ZWJ sequence) is a word of its own,
+  forward and backward. Every word boundary is a grapheme boundary, so word movement, word deletion and double-click
+  never split a cluster or leave a lone surrogate (`WordBoundariesFallBetweenGraphemeClusters`).
 - **The caret blinks** on the window's animation clock with the system's half period
   (`SystemAppearance.CaretBlinkMilliseconds`: `GetCaretBlinkTime` on Windows, GNOME's `cursor-blink-time` through
   the settings portal on Linux, none on macOS), else 500 ms (WinUI's `DEFAULT_TEXTBOX_BLINK_TIME`); 0 means steady.
@@ -412,6 +419,7 @@ translation, scale and colour. It is a transition into the text's own look, so n
   (`APasswordIsNeverCopied`, `ThePlaceholderShowsWhileEmpty`, `TheMaximumLengthAndReadOnlyApplyToTyping`) in `tests/Fuju.Tests/Editing/`.
 - **Pay for use.** Grapheme, word, editing and selection code is reached only through the text controls,
   `.Selectable()` and the abstract types above; the counter carries none of it.
+- **Native text field hosting.** On a sink window implementing `Fuju.Platform.IPlatformNativeTextFields` (`src/Fuju/Platform/NativeTextFields.cs`), `TextEditorNode` requests an `IPlatformNativeTextField` and delegates text display, caret/selection editing and platform IME to it while keeping Fuju's outer frame, header, help text, placeholder, bindings, validation, length limit, read-only guard and action buttons. The node hides its internal viewport and caret blinker and emits `IPaintSink.PlaceTextField(field, bounds)` in paint order; key presses still go through `IWindowEvents.OnKey` first. The field's own handlers and shortcuts see a key first; the keys of its editing key bindings (arrows, `Home`, `End`, the page keys, deletion, the clipboard, undo, `Enter` in a multi-line field) and every key during a composition then end there unhandled, so the native control acts on them and no container around the field (a scroller) or application shortcut takes them, as with a drawn field (`ACaretKeyGoesToTheNativeFieldNotToAScrollerAroundIt`); `Tab`, `Escape`, `Enter` in a single-line field and other shortcuts go on up the tree. A composition the platform reports (`INativeTextFieldClient.OnCompositionChanged`) becomes the editor's composition: shown, but outside the bound value, the change callback and the undo history until it is committed as one edit (`ComposedTextReachesTheBindingAndUndoOnlyWhenCommitted`). When the length limit or the binding changes what a commit leaves, the native field gets the document's text and selection once its composition ends, never while it composes; a change outside a composition commits it and starts another, whose positions are read in the field's text, moved as the correction moved it, and the binding reading back the corrected value leaves that composition in place (`ACommitTheBindingRewritesDuringAnotherCompositionReachesTheNativeFieldWhenItEnds`). What the editor filters out of a composition (a line break in a single-line field) is corrected the same way, the field's positions read past the difference (`ALineBreakASingleLineFieldTurnsIntoASpaceInACompositionIsCorrectedWhenItEnds`). The core ends a composition itself when it sets the field's text (an application change, a read-only revert) or takes its focus, whether or not the platform reports the end (`AnApplicationChangeDuringACompositionEndsIt`, `TakingTheFocusFromAComposingFieldCommitsWhatItComposed`; a read-only or disabled revert gives up what was composed, `AFieldMadeReadOnlyDuringACompositionGivesItUp`), and gives the field the keyboard focus back when the window is activated again. `NativeTextFieldTests` verifies synchronisation with `TestNativeTextField`.
 
 ### The document
 
@@ -467,7 +475,10 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
 (`src/Fuju/Platform/IPlatform.cs`, `TextInput.cs`); see [platforms.md](platforms.md). On the editor's side:
 
 - Marked text replaces the selection, sits in the document outside the undo history, and is committed as one undo
-  step; cancelling restores the selection; losing focus cancels it. The candidate window is anchored at the caret
+  step; cancelling restores the selection; losing focus cancels it. A binding runs at the next frame, so it can read
+  back a commit while the composition that followed it is under way: a value equal to what the field last pushed and
+  to its text without the composition is not an application change and leaves the composition in place
+  (`TheBindingReadingBackACommitKeepsTheCompositionThatFollowedIt`). The candidate window is anchored at the caret
   through the reported caret bounds, or, where the platform asks for it (macOS), at the range the input method works
   on.
 - **Clauses.** `OnCompositionUpdate` has an overload carrying `ReadOnlySpan<CompositionClause>`; each clause is
@@ -495,11 +506,13 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
 lookups (`UnicodeProperties`: bidi class, paired brackets, mirroring, script and script extensions, ISO 15924 codes,
 the emoji properties; internally line break, grapheme cluster break, Indic conjunct break and East Asian width),
 UAX #9 (`BidiResolver`: paragraph levels, line levels by rule L1, visual runs by rule L2), UAX #14 (`LineBreaker`,
-internal, default rules without tailoring), UAX #29 extended grapheme clusters (`GraphemeClusters`, internal) and
+internal, default rules without tailoring), UAX #29 extended grapheme clusters (`GraphemeClusters`) and
 UAX #24 script runs (`ScriptItemizer`).
 
 - **Who uses them.** The core's paragraph layout uses `BidiResolver` on every platform, and `LineBreaker` and
-  `GraphemeClusters` through `UnicodeTextBreaker` (wrapping, selection, editing). The Linux text system uses
+  `GraphemeClusters` through `UnicodeTextBreaker` (wrapping, selection, editing); text cut for display elsewhere is
+  cut between grapheme clusters with `GraphemeClusters` (a person picture's initials, the Linux title bar's ellipsis,
+  the Windows tray icon's tip). The Linux text system uses
   `ScriptItemizer` and `GetIso15924Code` inside `ShapeRun`. Core Text and DirectWrite itemise scripts themselves, so
   macOS and Windows applications do not link the itemiser.
 - **Tables are generated** by `tools/unicode/GenerateUnicodeData.cs` from the Unicode Character Database files pinned

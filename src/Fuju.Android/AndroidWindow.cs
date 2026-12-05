@@ -847,7 +847,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
                 outAttrs.InitialSelStart = content.SelectionStart;
                 outAttrs.InitialSelEnd = content.SelectionEnd;
                 (int start, int end) = FujuInputConnection.WindowAround(content, FujuInputConnection.ReadLimit);
-                outAttrs.SetInitialSurroundingSubText(ReadText(start, end - start), start);
+                outAttrs.SetInitialSurroundingSubText(ReadWholeCharacters(ref start, end), start);
                 _reportedSelection = (content.SelectionStart, content.SelectionEnd, content.CompositionStart, content.CompositionEnd);
             }
         }
@@ -866,6 +866,18 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
 
     /// <summary>The characters of a range of the text box's text.</summary>
     internal string ReadText(int start, int length) => _closed || length <= 0 ? "" : _events.ReadText(start, length);
+
+    /// <summary>
+    /// The text from <paramref name="start"/> to <paramref name="end"/> for the input method, less a surrogate pair cut
+    /// by either end; <paramref name="start"/> moves past a half it leaves out.
+    /// </summary>
+    internal string ReadWholeCharacters(ref int start, int end)
+    {
+        string text = ReadText(start, end - start);
+        (int from, int to) = WholeCharacters.Trim(text, start, _textInput.Content.Length);
+        start += from;
+        return from == 0 && to == text.Length ? text : text.Substring(from, to - from);
+    }
 
     /// <summary>Marks a call from the input method, for <see cref="ReportSelection"/>.</summary>
     internal InputMethodCall FromInputMethod() => new(this);

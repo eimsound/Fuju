@@ -9,7 +9,7 @@ contract is in [graphics.md](graphics.md) and the text system contract in [text.
 
 ## The platform contract
 
-A platform assembly implements `Fuju.Platform.IPlatform`, `IPlatformWindow` and calls `IWindowEvents`
+A platform assembly implements `Fuju.Platform.IPlatform`, `IPlatformWindow` (drawn by its `Renderer`, or painted into the sink its `PaintSink` returns, in which case `Renderer` throws `NotSupportedException`; with an optional `IPlatformNativeTextFields`) and calls `IWindowEvents`
 (`src/Fuju/Platform/IPlatform.cs` and the files beside it). The XML documentation of those files is the
 specification; this section summarises it, names where each rule is enforced, and says what each desktop platform
 does where the contract leaves a choice. A new platform (the web and the mobile platforms, later) must follow the
@@ -509,7 +509,17 @@ Members added after the first platform have default implementations, so a platfo
 | `IPlatformNotifications` (optional interface) | not implemented: `SystemNotification.IsSupported` is false | the web |
 | `IPlatformEditMenu` (optional interface) | not implemented (the core draws the edit bar) | all but iOS |
 | `TextInputState.Content` (read by the platform) | not read: the input method sees no text | none |
+| `IPlatformWindow.PaintSink` | null | all GPU-rendered platforms |
+| `IPlatformNativeTextFields` (optional interface on `IPlatformWindow`) | not implemented (the core paints and edits its text fields) | macOS, Windows, Linux, the web |
 | `IPlatformOpenRequests` (optional interface) | not implemented: the application is never asked to open files | the web |
+
+### Platform packages built outside this repository
+
+A platform package built outside this repository implements the same public contracts and registers itself without changes to `Fuju`:
+
+- **Entry-point discovery.** The platform assembly applies `[assembly: PlatformEntry(target, platformType, PlatformEntryKind)]` (`src/Fuju/Platform/PlatformEntry.cs`). The `[Main]` generator scans referenced assemblies for this attribute matching the build target (`FUJU0017` when two platform types are registered for the target; `FUJU0018` when the registration cannot be used: a registration that names no platform type, a type that cannot be found or lacks the entry member its kind needs, two kinds for one type, or an empty platform name. A name no platform has matches nothing and is not reported, and a registration with an argument that does not compile, which the compiler reports in the platform's project, is left out). `PlatformEntryKind.Main` expects a parameterless constructor and calls `App.Run(app, platform)`; `PlatformEntryKind.Async` calls `public static Task<int> RunAsync(App app)`.
+- **SDK selection.** Applications using `Fuju.Sdk` set `FujuPlatformPackage` and `FujuPlatformPackageVersion` to reference the external package instead of Fuju's platform package. It applies to whatever platform the build is for; a project that builds for several runtime identifiers sets `FujuPlatformPackagePlatform` to the one platform it replaces (`Sdk/Sdk.targets` has the example).
+- **Trimming GPU scenes.** A platform whose windows use `IPaintSink` instead of `IRenderer` can set `FujuSceneRendering=false` in its package build properties so published executables trim away `Scene`, `IRenderer` scene passes and texture atlases (see [Graphics](graphics.md#painting-into-a-sink)).
 
 ### Constraints the contracts must not deepen
 
@@ -574,8 +584,38 @@ mobile cannot meet:
 - **Clipboard** is asynchronous and called from input handlers for the same reasons (see "Input"). `Fuju.Web` writes
   a content's `text/html` beside the text as one `ClipboardItem` (over plain HTTP, through the copy event); browsers
   refuse most other types, so the other formats are not written.
-- **Accessibility.** `WebAccessibility` reads `AccessibilityTree.ReadRoot()`, acknowledges delivery, mirrors the tree
-  into a visually-hidden ARIA DOM inside the window's container element, and routes DOM interactions back to `tree.Perform`.
+- **Accessibility.** `WebAccessibility` reads `AccessibilityTree.ReadRoot()`, acknowledges delivery and sends the tree
+  as JSON to `fuju_web.lib.js`, which mirrors it into a transparent DOM tree inside the window's container element and
+  routes the DOM's clicks, focus and slider changes back to `tree.Perform`.
+  - *Roles and states* are decided in C#: each element becomes the HTML element whose role (implicit, or one ARIA in
+    HTML allows on it) supports the states it carries, and a state is written only where WAI-ARIA 1.2 lets its role
+    have it. A toggled button is `aria-pressed`; items that are selected make their list a `listbox` of `option`s,
+    items that expand a `tree` of `treeitem`s, selected rows a table a `grid`; a check box, radio button, slider and text
+    field are native `<input>`s carrying their state in `checked`, `indeterminate`, `value`, `min`/`max` and `readonly`
+    (a slider's text in `aria-valuetext`); a password field is `<input type=password>`. Controls inside an element that
+    cannot hold them (a field, a button, a role whose content is presentational) follow it instead. A list box, grid or
+    tree that takes several items is `aria-multiselectable`; a table's or grid's rows and cells carry `aria-rowindex`
+    and `aria-colindex` (from 1, among all the source's rows, which `aria-rowcount` counts, the header row's
+    `columnheader`s included), and an element that names the element it controls (an open picker's popup) carries
+    `aria-controls` with that element's mirror's `id`. An element named by its content carries its name as text, others
+    as `aria-label`; the tree has already dropped a description equal to the name (as for every system), and a state
+    description is a range's `aria-valuetext`, is left out where the role states it (a switch's checked state), and is
+    otherwise part of the description. Bounds that are not finite are written as 0. An announcement goes into a live
+    region the mirror keeps.
+  - *Updates* keep one DOM element per element identifier and change only what differs, so the focused element, a
+    screen reader's place and live regions survive; the element that holds the focus is never moved.
+  - *Focus.* The browser's focus is on the mirror of Fuju's focused element (each focusable mirror has
+    `tabindex="-1"`; the window's own mirror when nothing is focused), so screen readers follow it; keys are heard on the
+    window's container wherever the focus is in it, and the keys a mirror would act on by itself (Enter, Space, arrows,
+    Home, End, Page Up and Down) do nothing there. While text input is active the focused text field's mirror is what
+    text is typed into: it holds the field's text and the selection `SetTextInput` passes, typed text goes to the core
+    instead of into it, another edit (a replacement, a cut) is found by comparing the mirror's text with the field's and
+    sent as a selection and its replacement, a composition is the part between what was before and after the selection
+    when it started (a composition over other text first selects that text in the core), and
+    its padding puts its caret at the core's caret, where the input method's candidate window opens. Without such a
+    mirror (accessibility off, a focused element that is not a text field) the hidden text element (a `<textarea>`, or
+    `<input type=password>` for a password) takes the text as before; it is `aria-hidden` except while it has the focus,
+    when it carries the focused element's name.
 
 ## Apple platform bindings
 
@@ -586,8 +626,10 @@ when its feature is used.
 
 - **Direct binding.** Every native import names a full library path from `Interop/Libraries.cs`, and
   `build/Fuju.Apple.targets` lists the same paths for direct binding under Native AOT, together with `fuju_native`.
-  Objective-C is reached through typed `objc_msgSend` entry points, one per C signature (`Interop/Msg.cs`), each checked
-  against the runtime's type encodings by a test (`Interop/SignatureTests.cs`, `DesktopSignatureTests.cs`).
+  Objective-C is reached through typed `objc_msgSend` entry points, one per C signature (`Interop/Msg.cs`). The tests in
+  `tests/Fuju.Apple.Tests/Interop/` (`SignatureTests.cs` and the other `*SignatureTests.cs`) check the selectors they
+  list, one line each, against the type encoding the runtime reports for the class the code sends them to. A selector
+  the code starts to send is checked once a line for it is added there; nothing finds one that is missing.
 - **Exported data symbols** (constant `CFString` keys, callback tables, `NSRunLoopCommonModes`) are read once through
   `dlsym` and kept; an import can only bind functions.
 - **Core Text calls drain an autorelease pool.** Core Text autoreleases internal objects even through its C interface;
@@ -636,7 +678,9 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
   one message carrying the timestamp; it is woken again only after the UI thread handled the message, so ticks never
   pile up and modal move and resize loops still get frames. During a live resize, a frame requested by `OnResize` is
   drawn inside `WM_SIZE`.
-- **Hidden windows get no frames**: minimised, cloaked (a WinEvent hook) or occluded (a present returned
+- **Hidden windows get no frames**: minimised, cloaked (a WinEvent hook; the event comes after the cloak, so
+  `DWMWA_CLOAKED` is also read before each frame; only where the hook could not be set is it also read every 250 ms
+  while a frame is held, so frames resume without the uncloak event) or occluded (a present returned
   `DXGI_STATUS_OCCLUDED`; test presents every 250 ms until visible). Windows 11 does not report a window covered by
   others as occluded, so a covered window keeps its frames while it animates.
 - **Device loss.** `D3D11Context` is shared by the process; on device removal a successor context is created and
@@ -832,7 +876,7 @@ through `native/build/Fuju.Native.targets` (in the repository through `src/Fuju/
 the `Fuju.Native.<rid>` package) and binds with `[LibraryImport("fuju_native")]`; the linker keeps only the functions a
 program calls.
 
-What binds it on `main`:
+What binds it:
 
 | Binding | Where | Platforms |
 |---|---|---|

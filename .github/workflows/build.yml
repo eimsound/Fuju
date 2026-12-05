@@ -73,8 +73,9 @@ jobs:
           restore-keys: dnf-${{ matrix.arch }}-
 
       # The native library's build (clang, libclang for bindgen), the Native AOT link (clang, lld, zlib), the tests'
-      # C probes (gcc, the -devel headers), what the tests run against (Mesa's software Vulkan and GL, the compositors
-      # and X servers, their tools, D-Bus, fonts) and the delivery check's tools.
+      # C programs (gcc, the -devel headers: the Wayland protocol tables, the AccessKit header check), what the tests
+      # run against (Mesa's software Vulkan and GL, the compositors and X servers, their tools, D-Bus, fonts) and the
+      # delivery check's tools.
       - name: Install the system packages
         run: |
           # The core's tests and their Native AOT form run on no system service: they need the tools only.
@@ -136,6 +137,25 @@ jobs:
 
       - name: Test the core
         if: matrix.part == 'core tests'
+        uses: ./.github/actions/core-tests
+        with:
+          executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
+
+      # The same tests with culture data on, under a German locale, whose decimal separator is a comma: Fuju's own code
+      # formats, parses and compares without a culture (docs/guide/text.md, "Numbers, dates and currency"). The build
+      # only writes the executable's runtime configuration again; the test output stays English (DOTNET_CLI_UI_LANGUAGE).
+      - name: Build the core's tests with culture data
+        if: matrix.part == 'core tests' && matrix.arch == 'x64'
+        env:
+          IncludeSourceRevisionInInformationalVersion: false
+          EnableSourceLink: false
+        run: dotnet build tests/Fuju.Tests -p:InvariantGlobalization=false
+
+      - name: Test the core under a German locale
+        if: matrix.part == 'core tests' && matrix.arch == 'x64'
+        env:
+          LANG: de_DE.UTF-8
+          LC_ALL: de_DE.UTF-8
         uses: ./.github/actions/core-tests
         with:
           executable: artifacts/bin/Fuju.Tests/debug/Fuju.Tests
@@ -554,5 +574,23 @@ jobs:
         with:
           command: dotnet test --project tests/Fuju.Web.Tests/Fuju.Web.Tests.csproj
 
+      # The delivery check's browser steps: uv runs them with the Playwright release e2e-web.sh names, and that release
+      # installs the Chromium they drive, named to the script so that it does not take the image's own Chrome.
+      # FUJU_E2E_REQUIRE_BROWSER makes a missing browser fail the check.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.13
+          enable-cache: false
+
+      - name: Install Chromium for the delivery check
+        run: |
+          uv run --no-project --with playwright==1.65.3 playwright install --with-deps --no-shell chromium
+          chromium=$(uv run --no-project --with playwright==1.65.3 python3 -c 'from playwright.sync_api import sync_playwright
+          with sync_playwright() as p: print(p.chromium.executable_path)')
+          test -x "$chromium"
+          echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$chromium" >> "$GITHUB_ENV"
+
       - name: Delivery check
+        env:
+          FUJU_E2E_REQUIRE_BROWSER: 1
         run: NUGET_FALLBACK_PACKAGES="$HOME/.nuget/packages" sh tools/delivery/e2e-web.sh

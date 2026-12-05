@@ -122,13 +122,13 @@ public sealed unsafe partial class MetalRenderer
         Msg.Void(stencil, Sel.SetTexture, _pathStencil);
         Msg.Void(stencil, Sel.SetLoadAction, MTL.LoadActionClear);
         Msg.Void(stencil, Sel.SetStoreAction, MTL.StoreActionDontCare);
-        Msg.Void(stencil, PathSel.SetClearStencil, (nuint)0);
+        Msg.Void(stencil, PathSel.SetClearStencil, 0u);
         nint encoder = Msg.Id(commandBuffer, Sel.RenderCommandEncoderWithDescriptor, pass);
 
         PathUniforms uniforms = new() { TargetWidth = _pathTargetWidth, TargetHeight = _pathTargetHeight };
         MetalMsg.Void(encoder, Sel.SetVertexBufferOffsetAtIndex, slot.PathVertices, 0, BufferIndexPrimitives);
         MetalMsg.Void(encoder, Sel.SetVertexBytesLengthAtIndex, &uniforms, (nuint)sizeof(PathUniforms), BufferIndexUniforms);
-        Msg.Void(encoder, PathSel.SetStencilReferenceValue, (nuint)0);
+        Msg.Void(encoder, PathSel.SetStencilReferenceValue, 0u);
         for (int i = 0; i < draws.Length; i++)
         {
             PathCoverageDraw draw = draws[i];
@@ -189,7 +189,7 @@ public sealed unsafe partial class MetalRenderer
         Msg.Void(stencil, Sel.SetTexture, _pathStencil);
         Msg.Void(stencil, Sel.SetLoadAction, MTL.LoadActionClear);
         Msg.Void(stencil, Sel.SetStoreAction, MTL.StoreActionDontCare);
-        Msg.Void(stencil, PathSel.SetClearStencil, (nuint)0);
+        Msg.Void(stencil, PathSel.SetClearStencil, 0u);
         nint encoder = Msg.Id(commandBuffer, Sel.RenderCommandEncoderWithDescriptor, pass);
 
         PathUniforms target = new() { TargetWidth = _pathTargetWidth, TargetHeight = _pathTargetHeight };
@@ -197,7 +197,7 @@ public sealed unsafe partial class MetalRenderer
         MetalMsg.Void(encoder, Sel.SetVertexBytesLengthAtIndex, &target, (nuint)sizeof(PathUniforms), BufferIndexUniforms);
         // A shadow reads the blur texture; a paint reads nothing, but the binding must hold a texture of its type.
         MetalMsg.Void(encoder, Sel.SetFragmentTextureAtIndex, _pathBlur != 0 ? _pathBlur : _pathCoverage, TextureIndexMask);
-        Msg.Void(encoder, PathSel.SetStencilReferenceValue, (nuint)0);
+        Msg.Void(encoder, PathSel.SetStencilReferenceValue, 0u);
         foreach (PathColorDraw draw in draws)
         {
             PixelRect r = draw.Scissor;

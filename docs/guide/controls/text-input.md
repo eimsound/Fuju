@@ -168,7 +168,9 @@ The document form exists for `TextArea` only.
 The user selects by dragging, double-clicking a word, triple-clicking a paragraph, shift-clicking, or holding
 `Shift` with the movement keys. From code, `Select(anchor, caret)` and `SelectAll()` set it and `Selection` reads it,
 in UTF-16 code units. The caret moves by whole characters (grapheme clusters), and in visual order in text that
-mixes directions.
+mixes directions. A word, for word movement, word deletion and double-click, is a run of letters and digits with their
+accents, of ideographs, of kana, of Hangul or of white space; any other character is a word on its own: a punctuation
+mark, a symbol, an emoji with its skin tone, a flag, a family emoji. Every word step lands between whole characters.
 
 With a finger, a tap focuses the box and puts the caret where the finger lifted, letting any selection go. A second
 tap soon after the first (a double tap) selects a word; a press that was held or dragged starts no double tap. A touch

@@ -1,0 +1,9 @@
+Name: libc (in the Rust standard library)
+Version: 0.2.189 (Rust 1.100.1)
+License: MIT OR Apache-2.0
+Source: https://crates.io/crates/libc/0.2.189
+Section: native
+Notice: tools/licenses/texts/libc.LICENSE-MIT
+
+A dependency of the Rust standard library (library/Cargo.lock of Rust 1.100.1), linked into the native library with
+it. The C library's declarations, on the systems with a C library the standard library calls (not Windows).

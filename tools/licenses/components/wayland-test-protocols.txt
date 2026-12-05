@@ -1,0 +1,10 @@
+Name: Wayland protocol descriptions for the tests
+Version: wayland-protocols 1.50, wlroots
+License: MIT
+Source: https://gitlab.freedesktop.org/wayland
+Section: repository
+Notice: tools/linux/wayland/protocols/test/input-method-unstable-v2.xml#copyright
+Notice: tools/linux/wayland/protocols/test/virtual-keyboard-unstable-v1.xml#copyright
+Notice: tools/linux/wayland/protocols/test/wlr-virtual-pointer-unstable-v1.xml#copyright
+
+Copies in tools/linux/wayland/protocols/test/, which the Linux tests use to drive a compositor.

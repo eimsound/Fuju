@@ -14,7 +14,8 @@ namespace Fuju.Testing;
 /// </remarks>
 public partial class TestWindow : IPlatformWindow
 {
-    private readonly TestRenderer _renderer;
+    private readonly TestRenderer? _renderer;
+    private readonly RecordingPaintSink? _sink;
 
     internal TestWindow(WindowOptions options, IWindowEvents events, float scale, TimeSpan frameInterval, TestRenderer renderer)
     {
@@ -29,17 +30,58 @@ public partial class TestWindow : IPlatformWindow
         RecordOpeningFeatures(options);
     }
 
+    internal TestWindow(WindowOptions options, IWindowEvents events, float scale, TimeSpan frameInterval, RecordingPaintSink sink)
+    {
+        FrameInterval = frameInterval;
+        Options = options;
+        Events = events;
+        _sink = sink;
+        Size = options.Size;
+        Scale = scale;
+        PixelSize = PixelSizeOf(Size, scale);
+        RecordOpeningFeatures(options);
+    }
+
     /// <summary>What the core asked for when it created the window.</summary>
     public WindowOptions Options { get; }
 
     /// <summary>The core's side of the window (a <see cref="WindowHost"/> for windows the core opens).</summary>
     public IWindowEvents Events { get; }
 
-    /// <summary>The window's renderer.</summary>
-    public TestRenderer TestRenderer => _renderer;
+    /// <summary>The window's renderer, when it renders scenes.</summary>
+    public TestRenderer TestRenderer => _renderer ?? throw new NotSupportedException("This window paints into a sink and has no renderer.");
+
+    /// <summary>The window's recording paint sink, when <see cref="TestOptions.PaintsIntoSink"/> is <see langword="true"/>.</summary>
+    public RecordingPaintSink? RecordingSink => _sink;
+
+    /// <summary>
+    /// The native text fields the window created: with <see cref="TestOptions.NativeTextFields"/> and
+    /// <see cref="TestOptions.PaintsIntoSink"/> both on, the platform's windows and popups provide them
+    /// (<see cref="IPlatformNativeTextFields"/>); otherwise the list stays empty.
+    /// </summary>
+    public List<TestNativeTextField> NativeTextFields { get; } = [];
+
+    private protected TestNativeTextField AddNativeTextField(INativeTextFieldClient client)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        var field = new TestNativeTextField(client);
+        NativeTextFields.Add(field);
+        return field;
+    }
 
     /// <inheritdoc/>
-    public IRenderer Renderer => _renderer;
+    public IRenderer Renderer => _renderer ?? throw new NotSupportedException("This window paints into a sink and has no renderer.");
+
+    /// <inheritdoc/>
+    public IPaintSink? PaintSink => _sink;
+
+    private protected bool HasPresentedFrame => _sink is not null ? _sink.FrameCount > 0 : _renderer!.LastScene is not null;
+
+    private protected void SyncRendererSurfaceSize()
+    {
+        if (_renderer is not null)
+            _renderer.SurfaceSize = PixelSize;
+    }
 
     /// <inheritdoc/>
     public Size Size { get; private protected set; }
@@ -162,7 +204,7 @@ public partial class TestWindow : IPlatformWindow
     /// </summary>
     public void SimulateRendererReset()
     {
-        TestRenderer.LoseContents();
+        _renderer?.LoseContents();
         Events.OnRendererReset();
     }
 
@@ -259,7 +301,7 @@ public partial class TestWindow : IPlatformWindow
         Size = size;
         Scale = scale;
         PixelSize = PixelSizeOf(size, scale);
-        _renderer.SurfaceSize = PixelSize;
+        SyncRendererSurfaceSize();
         Events.OnResize(size, scale);
     }
 
@@ -378,9 +420,16 @@ public partial class TestWindow : IPlatformWindow
         if (IsDisposed)
             return;
         IsDisposed = true;
-        _renderer.Dispose();
+        _renderer?.Dispose();
     }
 
     private protected static PixelSize PixelSizeOf(Size size, float scale) =>
         new((int)MathF.Round(size.Width * scale), (int)MathF.Round(size.Height * scale));
+}
+
+/// <summary>A test window that provides native text fields, opened when <see cref="TestOptions.NativeTextFields"/> asks for them.</summary>
+internal sealed class NativeTextFieldTestWindow(WindowOptions options, IWindowEvents events, float scale, TimeSpan frameInterval, RecordingPaintSink sink)
+    : TestWindow(options, events, scale, frameInterval, sink), IPlatformNativeTextFields
+{
+    public IPlatformNativeTextField? CreateTextField(INativeTextFieldClient client) => AddNativeTextField(client);
 }

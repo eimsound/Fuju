@@ -89,7 +89,7 @@ public sealed partial class PaintContext
 
     private static readonly Rect Unbounded = new(-1e9f, -1e9f, 2e9f, 2e9f);
 
-    private readonly GlyphAtlas _atlas;
+    private readonly GlyphAtlas? _atlas;
 
     // Turns paths into triangles, and strokes into outlines (created by the first stroke, so that an application that
     // only fills paths links no stroker).
@@ -107,6 +107,9 @@ public sealed partial class PaintContext
     // positions down to it: when a node moves by whole device pixels, every fraction in its subtree stays the same bit for
     // bit; everything it paints is computed from those and its own coordinates (LocalX and the like), so it paints exactly
     // what it painted before, moved by whole pixels. That is what lets its range be replayed, moved.
+    // Painting into a sink, _ix and _iy are instead the origin in logical pixels relative to the node being painted into
+    // the sink, summed from the positions below that node only, so that a node sends the same coordinates wherever it is
+    // in the window; _fx and _fy are unused.
     private float _ix;
     private float _fx;
     private float _iy;
@@ -130,12 +133,29 @@ public sealed partial class PaintContext
 
     private readonly ImageAtlas? _images;
     private readonly IRenderer? _renderer;
+    private readonly IPaintSink? _sink;
+    private readonly WindowHost? _sinkHost;
+    private bool _sinkReuse;
+    private bool _sinkFrameEnded;
+    private SinkEnclosing[] _nodeOrigins = []; // What encloses each node being painted into a sink; allocated for a sink.
+    private int _nodeOriginDepth;
 
     internal PaintContext(GlyphAtlas atlas, ImageAtlas? images = null, IRenderer? renderer = null)
     {
+        if (!SceneRendering.IsSupported)
+            throw new NotSupportedException("Scene rendering is disabled (FujuSceneRendering=false).");
         _atlas = atlas;
         _images = images;
         _renderer = renderer;
+    }
+
+    internal PaintContext(IPaintSink sink, WindowHost? sinkHost = null)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        _sink = sink;
+        _sinkHost = sinkHost;
+        _nodeOrigins = new SinkEnclosing[16];
+        _versions = SinkVersions;
     }
 
     /// <summary>
@@ -145,7 +165,7 @@ public sealed partial class PaintContext
     public bool Supports(EffectShader shader)
     {
         ArgumentNullException.ThrowIfNull(shader);
-        return _renderer?.SupportsEffect(shader) ?? false;
+        return _sink is { } sink ? sink.SupportsEffect(shader) : _renderer?.SupportsEffect(shader) ?? false;
     }
 
     /// <summary>Device pixels per logical pixel.</summary>
@@ -179,6 +199,8 @@ public sealed partial class PaintContext
     /// </summary>
     internal void Paint(Node root, WindowLayers? layers, Scene scene, Scene? previous, float scale, bool reuse)
     {
+        if (!SceneRendering.IsSupported)
+            return;
         _scene = scene;
         Scale = scale;
         _x = _y = 0;
@@ -209,7 +231,7 @@ public sealed partial class PaintContext
             NewVersion = frameVersion,
         };
         _frameDepth = 1;
-        _atlas.BeginFrame(scene, previous);
+        _atlas!.BeginFrame(scene, previous);
         _images?.BeginFrame(scene, previous);
         _lastScene = null;
         try
@@ -230,6 +252,51 @@ public sealed partial class PaintContext
         _lastFrameVersion = frameVersion;
     }
 
+    /// <summary>Paints a tree into this context's <see cref="IPaintSink"/>.</summary>
+    internal void Paint(Node root, WindowLayers? layers, Size size, float scale, Color clear, bool reuse)
+    {
+        IPaintSink sink = _sink ?? throw new InvalidOperationException("This paint context has no sink.");
+        Scale = scale;
+        _x = _y = 0;
+        _ix = _fx = _iy = _fy = 0;
+        _k = 1;
+        _subpixel = false;
+        _clipDepth = 0;
+        _layerDepth = 0;
+        _nodeOriginDepth = 0;
+        PaintedNodes = ReplayedNodes = ReplayedOps = DroppedNodes = PatchedNodes = 0;
+
+        bool reducesTransparency = ReducesTransparency;
+        // A frame that did not end (painting threw) left the sink with part of a frame, and the nodes it reached with
+        // their dirty flags cleared: the next frame paints everything.
+        bool effectiveReuse = reuse && _sinkFrameEnded && scale == _lastScale && reducesTransparency == _lastReducesTransparency;
+        _sinkReuse = effectiveReuse;
+        _sinkFrameEnded = false;
+        BeginSinkFrame(full: !effectiveReuse);
+        sink.BeginFrame(new PaintFrame(size, scale, clear, !effectiveReuse));
+        try
+        {
+            root.PaintTree(this);
+            layers?.Paint(this);
+            _sinkHost?.OnAfterSinkPaint();
+            sink.EndFrame();
+            _sinkFrameEnded = true;
+            EndSinkFrame();
+        }
+        finally
+        {
+            _sinkReuse = false;
+            Array.Clear(_nodeOrigins, 0, _nodeOriginDepth);
+            _sinkNode = null;
+            _nodeOriginDepth = 0;
+            _clipDepth = 0;
+            _layerDepth = 0;
+        }
+
+        _lastScale = scale;
+        _lastReducesTransparency = reducesTransparency;
+    }
+
     /// <summary>
     /// Fills a rectangle with optional border and rounded corners. Nothing is emitted if both the fill
     /// and the border are invisible.
@@ -244,6 +311,20 @@ public sealed partial class PaintContext
         bool hasBorder = borderColor.A > 0 &&
             (borderWidths.Left > 0 || borderWidths.Top > 0 || borderWidths.Right > 0 || borderWidths.Bottom > 0);
         if (background.A <= 0 && !hasBorder)
+            return;
+
+        if (_sink is { } sink)
+        {
+            sink.FillQuad(
+                bounds.Offset(_ix, _iy),
+                background,
+                hasBorder ? borderColor : default,
+                hasBorder ? borderWidths : default,
+                cornerRadii);
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
             return;
 
         float s = Scale * _k;
@@ -272,6 +353,15 @@ public sealed partial class PaintContext
     /// </summary>
     public void FillRectKeepingPlace(Rect bounds, Color color)
     {
+        if (_sink is { } sink)
+        {
+            sink.FillQuad(bounds.Offset(_ix, _iy), color, default, default, default);
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         _scene.Add(new Quad
         {
             Clip = _clip.Index,
@@ -324,10 +414,36 @@ public sealed partial class PaintContext
     /// <param name="color">The colour.</param>
     /// <param name="colorGlyphs">Whether to draw colour glyphs.</param>
     /// <param name="opacity">The opacity, from 0 to 1.</param>
-    internal void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity)
+    internal void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity) =>
+        DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs, opacity, default, 0, float.NaN, isRightToLeft: false);
+
+    internal void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity,
+        ReadOnlySpan<char> text, int textStart, float advance, bool isRightToLeft)
     {
         if (color.A <= 0 || opacity <= 0)
             return;
+        if (_sink is { } sink)
+        {
+            if (glyphs.IsEmpty)
+                return;
+            var run = new PaintGlyphRun(
+                glyphs,
+                text,
+                textStart,
+                new Point(baselineOrigin.X + _ix, baselineOrigin.Y + _iy),
+                fontSize,
+                advance,
+                color,
+                opacity,
+                isRightToLeft,
+                colorGlyphs);
+            sink.DrawGlyphs(in run);
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         Color mono = opacity >= 1 ? color : color.WithAlpha(color.A * opacity);
 
         float s = Scale * _k;
@@ -347,7 +463,7 @@ public sealed partial class PaintContext
 
             pixel += _ix;
             float baseline = _iy + Snap(originY + glyph.Y * s);
-            GlyphEntry entry = _atlas.Get(glyph.Font, glyph.Glyph, fontSize, s, subpixel);
+            GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, s, subpixel);
             if (entry.Width == 0)
             {
                 if (entry.IsColor && colorGlyphs && ColorGlyphSupport.IsSupported)
@@ -377,6 +493,14 @@ public sealed partial class PaintContext
     public void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow)
     {
         if (shadow.Color.A <= 0)
+            return;
+        if (_sink is { } sink)
+        {
+            sink.DrawShadow(bounds.Offset(_ix, _iy), cornerRadii, in shadow);
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
             return;
 
         float s = Scale * _k;
@@ -425,6 +549,14 @@ public sealed partial class PaintContext
     public void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy = false)
     {
         if (color.A <= 0 || width <= 0)
+            return;
+        if (_sink is { } sink)
+        {
+            sink.DrawUnderline(new Rect(x + _ix, y + _iy, width, thickness), color, wavy);
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
             return;
 
         float s = Scale * _k;
@@ -487,6 +619,24 @@ public sealed partial class PaintContext
     public void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)
     {
         ArgumentNullException.ThrowIfNull(bitmap);
+        if (_sink is { } sink)
+        {
+            if (tint.A <= 0)
+                return;
+            ObjectDisposedException.ThrowIf(bitmap.IsDisposed, bitmap);
+            Rect clippedSource = source.Intersect(new Rect(0, 0, bitmap.Width, bitmap.Height));
+            if (clippedSource.IsEmpty)
+                return;
+            if (_sinkHost is { } host)
+                bitmap.DrawnInto(host);
+            NoteSinkImage(bitmap);
+            sink.DrawImage(bitmap, clippedSource, bounds.Offset(_ix, _iy), cornerRadii, tint, nearest);
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         if (_images is null)
             throw new InvalidOperationException("This paint context has no image atlas.");
         if (tint.A <= 0)
@@ -528,9 +678,12 @@ public sealed partial class PaintContext
     /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
     /// <param name="opacity">Opacity multiplier from 0 to 1.</param>
     /// <param name="nearest">Whether to sample the nearest texel instead of filtering.</param>
+    /// <remarks>A window that paints into an <see cref="IPaintSink"/> has no external or video textures (creating one throws <see cref="NotSupportedException"/>), and this draws nothing there.</remarks>
     public void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1, bool nearest = false)
     {
         ArgumentNullException.ThrowIfNull(texture);
+        if (!SceneRendering.IsSupported || _sink is not null)
+            return;
         if (!texture.TryGetDrawable(out _, out int width, out int height))
             return;
 
@@ -550,9 +703,12 @@ public sealed partial class PaintContext
     /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
     /// <param name="tint">Tint and alpha multiplier.</param>
     /// <param name="nearest">Whether to sample the nearest texel instead of filtering.</param>
+    /// <remarks>A window that paints into an <see cref="IPaintSink"/> has no external or video textures (creating one throws <see cref="NotSupportedException"/>), and this draws nothing there.</remarks>
     public void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)
     {
         ArgumentNullException.ThrowIfNull(texture);
+        if (!SceneRendering.IsSupported || _sink is not null)
+            return;
         if (tint.A <= 0)
             return;
         if (!texture.TryGetDrawable(out TextureId textureId, out _, out _))
@@ -568,9 +724,12 @@ public sealed partial class PaintContext
     /// <param name="bounds">Where to draw it, relative to the painting node.</param>
     /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
     /// <param name="opacity">Opacity multiplier from 0 to 1.</param>
+    /// <remarks>A window that paints into an <see cref="IPaintSink"/> has no external or video textures (creating one throws <see cref="NotSupportedException"/>), and this draws nothing there.</remarks>
     public void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1)
     {
         ArgumentNullException.ThrowIfNull(texture);
+        if (!SceneRendering.IsSupported || _sink is not null)
+            return;
         if (opacity <= 0 || !texture.TryGetDrawable(out TextureId textureId))
             return;
 
@@ -613,7 +772,8 @@ public sealed partial class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
-        _stroker ??= new PathStroker();
+        if (SceneRendering.IsSupported && _sink is null)
+            _stroker ??= new PathStroker();
         DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit)), float.NaN, snap: false);
     }
 
@@ -654,7 +814,8 @@ public sealed partial class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
-        _stroker ??= new PathStroker();
+        if (SceneRendering.IsSupported && _sink is null)
+            _stroker ??= new PathStroker();
         DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit)), snap: false);
     }
 
@@ -694,6 +855,26 @@ public sealed partial class PaintContext
         if (color.A <= 0 || path.Commands.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
             return;
 
+        if (_sink is { } sink)
+        {
+            var paintPath = new PaintPath(
+                null,
+                path.Commands,
+                path.Coordinates,
+                stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
+                new Point(origin.X + _ix, origin.Y + _iy),
+                scale,
+                float.NaN);
+            PaintBrush brush = stroke.Width > 0
+                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit)
+                : PaintBrush.SolidFill(color);
+            sink.DrawPath(in paintPath, in brush);
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         PathOrigin(origin, scale, float.NaN, snap, out float s, out float ox, out float oy);
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
         triangles.Reset();
@@ -718,6 +899,42 @@ public sealed partial class PaintContext
         }
 
         if (color.A <= 0 || path.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
+            return;
+
+        if (_sink is { } sink)
+        {
+            var paintPathOrigin = new Point(origin.X + _ix, origin.Y + _iy);
+            if (stroke.Width <= 0 && path.HasLayers)
+            {
+                for (int i = 0; i < path.LayerCount; i++)
+                {
+                    path.GetLayer(i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates, out byte alpha);
+                    if (verbs.IsEmpty)
+                        continue;
+                    var layerPath = new PaintPath(null, verbs, coordinates, path.FillRule, paintPathOrigin, scale, mirrorAxis);
+                    var layerBrush = PaintBrush.SolidFill(color, alpha / 255f);
+                    sink.DrawPath(in layerPath, in layerBrush);
+                }
+
+                return;
+            }
+
+            var paintPath = new PaintPath(
+                path,
+                path.Commands,
+                path.Coordinates,
+                stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
+                paintPathOrigin,
+                scale,
+                mirrorAxis);
+            PaintBrush brush = stroke.Width > 0
+                ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit)
+                : PaintBrush.SolidFill(color);
+            sink.DrawPath(in paintPath, in brush);
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
             return;
 
         PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
@@ -825,6 +1042,41 @@ public sealed partial class PaintContext
     /// </summary>
     internal void DrawColorPath(VectorPath path, ColorPath colors, Point origin, float scale, float alpha, float mirrorAxis, bool snap)
     {
+        if (_sink is { } sink)
+        {
+            var paintPathOrigin = new Point(origin.X + _ix, origin.Y + _iy);
+            for (int i = 0; i < colors.Shapes.Length; i++)
+            {
+                ColorPath.ColorShape shape = colors.Shapes[i];
+                colors.GetShape(path, i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates);
+                if (verbs.IsEmpty)
+                    continue;
+                var paintPath = new PaintPath(null, verbs, coordinates, shape.FillRule, paintPathOrigin, scale, mirrorAxis);
+                foreach (VectorPaint paint in shape.Paints)
+                {
+                    PaintBrush brush = paint.Kind switch
+                    {
+                        VectorPaint.KindSolid => PaintBrush.SolidFill(paint.SolidColor, paint.Opacity * alpha),
+                        VectorPaint.KindLinearGradient => new PaintBrush(
+                            PaintBrushKind.LinearGradient, default, paint.Opacity * alpha, paint.Stops,
+                            new Point(paint.P0, paint.P1), new Point(paint.P2, paint.P3),
+                            default, isStroke: false, 0, default, default, 0),
+                        _ => new PaintBrush(
+                            PaintBrushKind.RadialGradient, default, paint.Opacity * alpha, paint.Stops,
+                            default, default,
+                            new AffineTransform(paint.P0, paint.P1, paint.P2, paint.P3, paint.P4, paint.P5),
+                            isStroke: false, 0, default, default, 0),
+                    };
+                    sink.DrawPath(in paintPath, in brush);
+                }
+            }
+
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
         bool mirrored = !float.IsNaN(mirrorAxis);
         PathMesh mesh = ColorMeshOf(path, colors, s, mirrored);
@@ -950,6 +1202,17 @@ public sealed partial class PaintContext
     /// <param name="opacity">The opacity of the whole group, from 0 to 1.</param>
     public void PushLayer(float opacity = 1)
     {
+        if (_sink is { } sink)
+        {
+            var layer = new PaintLayer(hasBounds: false, default, default, opacity, default, default);
+            sink.PushLayer(in layer);
+            _layerDepth++;
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         _scene.PushLayer(new LayerOptions { Clip = _clip.Index, Opacity = opacity });
         _layerDepth++;
         StateChanged();
@@ -963,6 +1226,17 @@ public sealed partial class PaintContext
     /// <param name="opacity">The opacity of the whole group, from 0 to 1.</param>
     public void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1)
     {
+        if (_sink is { } sink)
+        {
+            var layer = new PaintLayer(hasBounds: true, bounds.Offset(_ix, _iy), cornerRadii, opacity, default, default);
+            sink.PushLayer(in layer);
+            _layerDepth++;
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         Rect snapped = SnapRect(bounds);
         _scene.PushLayer(new LayerOptions
         {
@@ -994,6 +1268,20 @@ public sealed partial class PaintContext
     public void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes,
         ReadOnlySpan<Vector4> parameters = default, float opacity = 1)
     {
+        if (_sink is { } sink)
+        {
+            if (passes.IsEmpty || passes.Length > EffectPass.MaxPasses)
+                throw new ArgumentException("Effect chains require between 1 and EffectPass.MaxPasses passes.", nameof(passes));
+            EffectPass.ValidateChain(passes, parameters);
+            var layer = new PaintLayer(hasBounds: true, bounds.Offset(_ix, _iy), cornerRadii, opacity, passes, parameters);
+            sink.PushLayer(in layer);
+            _layerDepth++;
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         float scale = Scale * _k;
         uint effect = _scene.AddLayerEffect(passes, parameters, scale);
         Rect snapped = SnapRect(bounds);
@@ -1019,6 +1307,15 @@ public sealed partial class PaintContext
         if (_layerDepth == 0)
             throw new InvalidOperationException("No layer is open.");
         _layerDepth--;
+        if (_sink is { } sink)
+        {
+            sink.PopLayer();
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         StateChanged();
         _scene.PopLayer();
     }
@@ -1028,6 +1325,15 @@ public sealed partial class PaintContext
     {
         _x += dx * _k;
         _y += dy * _k;
+        if (_sink is not null)
+        {
+            _ix += dx * _k;
+            _iy += dy * _k;
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
         Advance(dx * _k * Scale, ref _ix, ref _fx);
         Advance(dy * _k * Scale, ref _iy, ref _fy);
         StateChanged();
@@ -1084,6 +1390,23 @@ public sealed partial class PaintContext
     public TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel = false)
     {
         var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
+        if (_sink is { } sink)
+        {
+            if (translateX != 0 || translateY != 0 || scale != 1)
+            {
+                sink.PushTransform(new PaintTransform(
+                    new Point(translateX, translateY),
+                    scale,
+                    new Point(pivotX + _ix, pivotY + _iy)));
+                return new TransformState(saved.X, saved.Y, saved.K, saved.Ix, saved.Fx, saved.Iy, saved.Fy, saved.Subpixel, default, default, pushed: true);
+            }
+
+            return saved;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return saved;
+
         Translate(translateX + pivotX * (1 - scale), translateY + pivotY * (1 - scale));
         _k *= scale;
         _subpixel = _subpixel || subpixel || MathF.Abs(scale - 1f) > 1e-5f;
@@ -1105,6 +1428,24 @@ public sealed partial class PaintContext
     public TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY,
         float shownTranslateX, float shownTranslateY, float shownScale)
     {
+        if (_sink is { } sink)
+        {
+            var savedSink = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
+            if ((shownTranslateX != 0 || shownTranslateY != 0 || shownScale != 1) && float.IsFinite(shownScale) && shownScale > 0)
+            {
+                sink.PushTransform(new PaintTransform(
+                    new Point(shownTranslateX, shownTranslateY),
+                    shownScale,
+                    new Point(pivotX + _ix, pivotY + _iy)));
+                return new TransformState(savedSink.X, savedSink.Y, savedSink.K, savedSink.Ix, savedSink.Fx, savedSink.Iy, savedSink.Fy, savedSink.Subpixel, default, default, pushed: true);
+            }
+
+            return savedSink;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
+
         // Where the node's origin is and how large a logical pixel is before the transform, in the coordinates painted in.
         float ox = _ix + _fx, oy = _iy + _fy, s = Scale * _k;
         var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel, _clip, _transform, pushed: false);
@@ -1148,6 +1489,16 @@ public sealed partial class PaintContext
         _iy = saved.Iy;
         _fy = saved.Fy;
         _subpixel = saved.Subpixel;
+        if (_sink is { } sink)
+        {
+            if (saved.Pushed)
+                sink.PopTransform();
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         if (saved.Pushed)
         {
             _clip = saved.Clip;
@@ -1164,7 +1515,8 @@ public sealed partial class PaintContext
     {
         bool previous = _subpixel;
         _subpixel = _subpixel || subpixel;
-        StateChanged();
+        if (SceneRendering.IsSupported && _sink is null)
+            StateChanged();
         return previous;
     }
 
@@ -1172,7 +1524,8 @@ public sealed partial class PaintContext
     public void PopSubpixel(bool previous)
     {
         _subpixel = previous;
-        StateChanged();
+        if (SceneRendering.IsSupported && _sink is null)
+            StateChanged();
     }
 
     /// <summary>
@@ -1183,6 +1536,8 @@ public sealed partial class PaintContext
     public TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)
     {
         var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
+        if (!SceneRendering.IsSupported || _sink is not null)
+            return saved;
         float s = Scale * _k;
         float rawTop = _fy;
         float rawBottom = _fy + (logicalHeight * s);
@@ -1245,6 +1600,18 @@ public sealed partial class PaintContext
     /// </returns>
     public bool PushClip(Rect bounds, CornerRadii cornerRadii)
     {
+        if (_sink is { } sink)
+        {
+            if (bounds.IsEmpty)
+                return false;
+            sink.PushClip(bounds.Offset(_ix, _iy), cornerRadii);
+            _clipDepth++;
+            return true;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return false;
+
         Rect snapped = SnapRect(bounds);
         Rect device = snapped.Intersect(_clip.Bounds);
         if (device.IsEmpty)
@@ -1265,9 +1632,32 @@ public sealed partial class PaintContext
     /// <summary>Ends what the last <see cref="PushClip"/> that returned <see langword="true"/> confined.</summary>
     public void PopClip()
     {
+        if (_sink is { } sink)
+        {
+            if (_clipDepth == 0)
+                throw new InvalidOperationException("No clip is open.");
+            _clipDepth--;
+            sink.PopClip();
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         _clip = _clips[--_clipDepth];
         StateChanged();
         _scene.PopClip();
+    }
+
+    /// <summary>Whether this context paints into an <see cref="IPaintSink"/>, which takes the text glyphs stand for.</summary>
+    internal bool PaintsIntoSink => _sink is not null;
+
+    /// <summary>Places a platform native text field in the current node's paint order when painting into a sink.</summary>
+    internal void PlaceTextField(Platform.IPlatformNativeTextField field, Rect bounds)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        if (_sink is { } sink)
+            sink.PlaceTextField(field, bounds.Offset(_ix, _iy));
     }
 
     /// <summary>
@@ -1298,11 +1688,31 @@ public sealed partial class PaintContext
     /// Replays a clean node's range from the previous frame, if it has one that still applies here.
     /// The origin must already be translated to the node.
     /// </summary>
+    /// <param name="node">The node.</param>
     /// <param name="record">The node's record.</param>
     /// <param name="position">The node's position in its parent.</param>
     /// <returns>Whether the range was replayed; if not, the caller paints the node with <see cref="BeginRecord"/>.</returns>
-    internal bool TryReplay(ref PaintRecord record, Point position)
+    internal bool TryReplay(Node node, ref PaintRecord record, Point position)
     {
+        if (_sink is { } sink)
+        {
+            if (!_sinkReuse)
+                return false;
+            var origin = new Point(_ix, _iy);
+            if (!sink.RetainNode(node, origin))
+            {
+                record.Version = 0; // Not held: it is begun next as new to the sink, and so is everything inside it.
+                return false;
+            }
+
+            record.ParentVersion = _sinkVersion; // Held by what encloses it now, with everything it held.
+            ReplayedNodes++;
+            return true;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return false;
+
         Scene? previous = _previous;
         if (previous is null || record.Version == 0 || record.K != _k || record.HasTransforms)
             return false; // A range is recorded at one painted scale; one that pushes a shown transform paints again.
@@ -1391,8 +1801,34 @@ public sealed partial class PaintContext
     internal int DroppedNodes { get; private set; }
 
     /// <summary>Starts recording a node that paints afresh. The origin must already be translated to the node.</summary>
-    internal void BeginRecord(ref PaintRecord record, Point position)
+    /// <param name="node">The node.</param>
+    /// <param name="record">The node's record.</param>
+    /// <param name="position">The node's position in its parent.</param>
+    /// <param name="anew">
+    /// Whether the node's own paint may differ from its last painting; <see langword="false"/> when it is painted only
+    /// because something inside it changed (see <see cref="IPaintSink.BeginNode"/>).
+    /// </param>
+    internal void BeginRecord(Node node, ref PaintRecord record, Point position, bool anew)
     {
+        if (_sink is { } sink)
+        {
+            var origin = new Point(_ix, _iy);
+            if (_nodeOriginDepth == _nodeOrigins.Length)
+                Array.Resize(ref _nodeOrigins, _nodeOrigins.Length * 2);
+            _nodeOrigins[_nodeOriginDepth++] = new SinkEnclosing
+            {
+                Origin = origin, Node = _sinkNode, Version = _sinkVersion, Held = _sinkHeld, LastVersion = _sinkLastVersion,
+            };
+            _ix = _iy = 0;
+            bool held = BeginSinkNode(node, ref record);
+            sink.BeginNode(node, origin, node.Size, anew || !held);
+            PaintedNodes++;
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         ref Frame parent = ref _frames[_frameDepth - 1];
         var frame = new Frame
         {
@@ -1436,6 +1872,24 @@ public sealed partial class PaintContext
     /// <summary>Ends the recording started by <see cref="BeginRecord"/>.</summary>
     internal void EndRecord(ref PaintRecord record)
     {
+        if (_sink is { } sink)
+        {
+            EndSinkNode();
+            ref SinkEnclosing outer = ref _nodeOrigins[--_nodeOriginDepth];
+            _ix = outer.Origin.X;
+            _iy = outer.Origin.Y;
+            _sinkNode = outer.Node;
+            _sinkVersion = outer.Version;
+            _sinkHeld = outer.Held;
+            _sinkLastVersion = outer.LastVersion;
+            outer = default;
+            sink.EndNode();
+            return;
+        }
+
+        if (!SceneRendering.IsSupported)
+            return;
+
         ref Frame frame = ref _frames[--_frameDepth];
         StateChanged();
         Rect box = _scene.SpaceBounds();
@@ -1690,9 +2144,11 @@ internal struct PaintRecord
     public int Count;
 
     /// <summary>The version of this recording; zero if the node was never painted.</summary>
+    /// <remarks>In a window that paints into a sink, the number of the node's last painting into it (see <c>PaintContext.SinkImages.cs</c>).</remarks>
     public ulong Version;
 
     /// <summary>The parent's version when this range was recorded or replayed into the parent's range.</summary>
+    /// <remarks>In a window that paints into a sink, the number of the painting that last painted or retained the node.</remarks>
     public ulong ParentVersion;
 
     /// <summary>The node's position in its parent then.</summary>

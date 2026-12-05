@@ -15,8 +15,8 @@ public readonly struct WindowOptions : IEquatable<WindowOptions>
         this.Size = Size;
     }
 
-    /// <summary>The window title.</summary>
-    public string Title { get; init; }
+    /// <summary>The window title; empty in the default value.</summary>
+    public string Title { get => field ?? ""; init; }
 
     /// <summary>The initial content size, in logical pixels.</summary>
     public Size Size { get; init; }
@@ -632,6 +632,16 @@ public interface IPlatformWindow : IDisposable
 
     /// <summary>The renderer that draws to this window's surface.</summary>
     IRenderer Renderer { get; }
+
+    /// <summary>
+    /// What the window's content is painted into instead of a scene, or <see langword="null"/> (the default) for a
+    /// window drawn by its <see cref="Renderer"/>. Read once, when the window is created.
+    /// </summary>
+    /// <remarks>
+    /// A window with a sink has no renderer: its <see cref="Renderer"/> throws <see cref="NotSupportedException"/>, and
+    /// the core does not read it.
+    /// </remarks>
+    Graphics.IPaintSink? PaintSink => null;
 
     /// <summary>
     /// The operating system's native handle for this window (<c>HWND</c> on Windows, <c>NSWindow</c> on macOS, the

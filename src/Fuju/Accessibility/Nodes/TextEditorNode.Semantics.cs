@@ -113,6 +113,8 @@ public sealed partial class TextEditorNode
 
         public override TextBreaker Breaker => node._editor.Breaker;
 
+        public override bool IsOneWord => node.IsPassword;
+
         public override (int Anchor, int Caret) Selection => (node._editor.Anchor, node._editor.Caret);
 
         public override void Select(int anchor, int caret) => node._editor.Select(anchor, caret);

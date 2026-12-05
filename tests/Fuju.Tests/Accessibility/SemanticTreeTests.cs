@@ -167,6 +167,20 @@ public sealed class SemanticTreeTests
     }
 
     [TestMethod]
+    public void ATextRunsWordsAreTheEditorsWords()
+    {
+        // Characters: a b , space 𝐀 𝐁 space 👍 x. The editor's word starts: a, the comma, 𝐀 (letters outside the BMP), 👍
+        // (a symbol is a word of its own) and x.
+        using var h = Harness.Open(() => Column(TextField("ab, \U0001D400\U0001D401 \U0001F44Dx"), PasswordBox("secret")), 300, 100);
+        SemanticTree tree = Activate(h);
+        TextRunData run = FindElement(tree, SemanticRole.TextInput).ChildSpan.ToArray().Single(r => r.Kind == SemanticRecordKind.TextRun).Run!;
+        CollectionAssert.AreEqual(new byte[] { 0, 2, 4, 7, 8 }, run.WordStarts.AsSpan(0, run.WordCount).ToArray());
+
+        TextRunData password = FindElement(tree, SemanticRole.PasswordInput).ChildSpan.ToArray().Single(r => r.Kind == SemanticRecordKind.TextRun).Run!;
+        CollectionAssert.AreEqual(new byte[] { 0 }, password.WordStarts.AsSpan(0, password.WordCount).ToArray(), "a password is one word");
+    }
+
+    [TestMethod]
     public void APasswordBoxDoesNotExposeItsText()
     {
         using var h = Harness.Open(() => PasswordBox("secret"), 300, 100);
@@ -272,6 +286,33 @@ public sealed class SemanticTreeTests
 
     /// <summary>Consumes the pending changes as the platform would, without AccessKit (the native tests write real updates).</summary>
     private static int AccessKitUpdate(SemanticTree tree) => tree.TakeUpdate(false, []).Length;
+
+    [TestMethod]
+    public void AnElementInsideOneScaledToNothingIsAtItsPlaceWithNoSize()
+    {
+        // A node a style scales to 0: what is inside it has no size, at its origin, not a position divided by zero.
+        var scale = new Signal<float>(0f);
+        using var h = Harness.Open(() => Column(
+            Stack(Text("Inside").Clickable(() => { }).Role(SemanticRole.Button))
+                .AccessibleName("Outer").Role(SemanticRole.Group)
+                .Style(() => new Fuju.Styling.Style().Scale(scale.Value))).Padding(start: 20, top: 20), width: 200, height: 200);
+
+        Activate(h);
+        Settle(h);
+        AccessibleElement inside = h.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Name == "Inside");
+        AccessibleElement outer = inside.Parent!;
+        Assert.AreEqual("Outer", outer.Name);
+        Assert.IsTrue(float.IsFinite(inside.Bounds.X) && float.IsFinite(inside.Bounds.Y), $"{inside.Bounds.X}, {inside.Bounds.Y}");
+        Assert.AreEqual(0f, inside.Bounds.Width);
+        Assert.AreEqual(0f, inside.Bounds.Height);
+
+        // Scaling in, it grows from its centre.
+        scale.Value = 0.5f;
+        Settle(h);
+        AccessibleElement half = h.Host.ReadAccessibility()!.DescendantsAndSelf().Single(e => e.Name == "Inside");
+        Assert.AreEqual(outer.Bounds.X - (half.Bounds.Width / 2), half.Bounds.X, 0.5f);
+        Assert.IsGreaterThan(0f, half.Bounds.Width);
+    }
 
     [TestMethod]
     public void ScrollActionsBlurDisabledScrollIntoViewRestartAndTransformBoundsWorkCleanly()

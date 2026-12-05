@@ -19,6 +19,8 @@ public sealed class MainAttributeAnalyzer : DiagnosticAnalyzer
         Descriptors.MainPlatformIncomplete,
         Descriptors.MainNotExecutable,
         Descriptors.MainPlatformConstructor,
+        Descriptors.MainPlatformDuplicate,
+        Descriptors.MainPlatformInvalid,
     ];
 
     /// <inheritdoc/>
@@ -89,14 +91,23 @@ public sealed class MainAttributeAnalyzer : DiagnosticAnalyzer
         {
             case PlatformStatus.Missing:
                 context.ReportDiagnostic(Diagnostic.Create(
-                    Descriptors.MainPlatformMissing, location, target.DisplayName, plan.Source, target.PlatformType, target.Assembly));
+                    Descriptors.MainPlatformMissing, location, target.DisplayName, plan.Source, plan.ResolvedDisplayPlatformType, target.Assembly));
+                return;
+            case PlatformStatus.DuplicateRegistration:
+                context.ReportDiagnostic(Diagnostic.Create(
+                    Descriptors.MainPlatformDuplicate, location, target.DisplayName, plan.DuplicateFirst!, plan.DuplicateSecond!));
+                return;
+            case PlatformStatus.InvalidRegistration:
+                context.ReportDiagnostic(Diagnostic.Create(
+                    Descriptors.MainPlatformInvalid, location, plan.ResolvedDisplayPlatformType, plan.InvalidPlatformName ?? target.DisplayName,
+                    plan.InvalidReason!));
                 return;
             case PlatformStatus.NoConstructor:
-                context.ReportDiagnostic(Diagnostic.Create(Descriptors.MainPlatformConstructor, location, target.PlatformType));
+                context.ReportDiagnostic(Diagnostic.Create(Descriptors.MainPlatformConstructor, location, plan.ResolvedDisplayPlatformType));
                 return;
         }
 
-        if (target.Incomplete is not null)
+        if (!plan.HasRegistration && target.Incomplete is not null)
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.MainPlatformIncomplete, location, target.DisplayName, target.Incomplete));
     }
 }

@@ -7,13 +7,15 @@ using Fuju.Apple.Metal;
 namespace Fuju.Apple.Tests.Interop;
 
 /// <summary>
-/// Checks every Objective-C method this assembly sends, and every method it implements, against the
-/// type encoding the runtime reports, which the compiler derived from the SDK headers.
+/// Checks the Objective-C methods this assembly sends and implements, as listed here and in the other
+/// <c>*SignatureTests</c> classes, against the type encoding the runtime reports, which the compiler derived
+/// from the SDK headers.
 /// </summary>
 /// <remarks>
 /// Each expected encoding is the C signature of the <see cref="Msg"/> or <see cref="MetalMsg"/> entry
 /// point the code uses for that selector, written as an encoding. Frame offsets, type qualifiers
-/// (<c>const</c>, <c>oneway</c>) and structure tag names are not compared; structure members are.
+/// (<c>const</c>, <c>oneway</c>) and structure tag names are not compared; structure members are. A selector
+/// the code starts to send is checked only once a line for it is added here.
 /// </remarks>
 [TestClass]
 public sealed unsafe partial class SignatureTests
@@ -220,6 +222,29 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSView", view, "displayLinkWithTarget:selector:", "@@:@:");
         Check(f, "NSTrackingArea", ObjC.Class("NSTrackingArea"u8), "initWithRect:options:owner:userInfo:", "@@:" + Rect + "Q@@");
 
+        Check(f, "NSArray", ObjC.Class("NSArray"u8), "arrayWithObjects:count:", "@@:^@Q", classMethod: true);
+        Check(f, "NSAttributedString", ObjC.Class("NSAttributedString"u8), "attribute:atIndex:effectiveRange:", "@@:@Q^" + Range);
+        Check(f, "NSNumber", ObjC.Class("NSNumber"u8), "integerValue", "q@:");
+        Check(f, "NSURL", ObjC.Class("NSURL"u8), "isFileURL", "B@:");
+        Check(f, "NSBundle", ObjC.Class("NSBundle"u8), "objectForInfoDictionaryKey:", "@@:@");
+        Check(f, "NSUserDefaults", ObjC.Class("NSUserDefaults"u8), "setObject:forKey:", "v@:@@");
+        Check(f, "NSEvent", ev, "window", "@@:");
+        Check(f, "NSResponder", ObjC.Class("NSResponder"u8), "interpretKeyEvents:", "v@:@");
+        Check(f, "NSMenu", ObjC.Class("NSMenu"u8), "setUserInterfaceLayoutDirection:", "v@:q");
+        Check(f, "NSColor", ObjC.Class("NSColor"u8), "colorWithSRGBRed:green:blue:alpha:", "@@:dddd", classMethod: true);
+        Check(f, "NSAppearance", ObjC.Class("NSAppearance"u8), "appearanceNamed:", "@@:@", classMethod: true);
+        Check(f, "NSWindow", window, "setAppearance:", "v@:@");
+        Check(f, "NSView", ObjC.Class("NSView"u8), "setAppearance:", "v@:@");
+        Check(f, "NSView", ObjC.Class("NSView"u8), "setHidden:", "v@:B");
+        Check(f, "NSView", ObjC.Class("NSView"u8), "setAccessibilityElement:", "v@:B");
+        nint caLayer = ObjC.Class("CALayer"u8);
+        Check(f, "CALayer", caLayer, "setMasksToBounds:", "v@:B");
+        Check(f, "CALayer", caLayer, "setMaskedCorners:", "v@:Q");
+        nint transaction = ObjC.Class("CATransaction"u8);
+        Check(f, "CATransaction", transaction, "begin", "v@:", classMethod: true);
+        Check(f, "CATransaction", transaction, "commit", "v@:", classMethod: true);
+        Check(f, "CATransaction", transaction, "setDisableActions:", "v@:B", classMethod: true);
+
         nint displayLink = ObjC.Class("CADisplayLink"u8);
         Check(f, "CADisplayLink", displayLink, "addToRunLoop:forMode:", "v@:@@");
         Check(f, "CADisplayLink", displayLink, "setPaused:", "v@:B");
@@ -395,6 +420,8 @@ public sealed unsafe partial class SignatureTests
         Check(f, "MTLDevice", deviceClass, "newRenderPipelineStateWithDescriptor:options:reflection:error:", "@@:@Q^@^@");
         Check(f, "MTLDevice", deviceClass, "newBufferWithLength:options:", "@@:QQ");
         Check(f, "MTLDevice", deviceClass, "newTextureWithDescriptor:", "@@:@");
+        Check(f, "MTLDevice", deviceClass, "newLibraryWithSource:options:error:", "@@:@@^@");
+        Check(f, "MTLDevice", deviceClass, "newDepthStencilStateWithDescriptor:", "@@:@");
         Check(f, "MTLLibrary", ObjC.object_getClass(context.Library), "newFunctionWithName:", "@@:@");
 
         // The descriptor classes are class clusters: the methods live on the classes of the instances.
@@ -404,6 +431,8 @@ public sealed unsafe partial class SignatureTests
         Check(f, "MTLRenderPipelineDescriptor", pipelineDescriptor, "setVertexFunction:", "v@:@");
         Check(f, "MTLRenderPipelineDescriptor", pipelineDescriptor, "setFragmentFunction:", "v@:@");
         Check(f, "MTLRenderPipelineDescriptor", pipelineDescriptor, "setLabel:", "v@:@");
+        Check(f, "MTLRenderPipelineDescriptor", pipelineDescriptor, "setRasterSampleCount:", "v@:Q");
+        Check(f, "MTLRenderPipelineDescriptor", pipelineDescriptor, "setStencilAttachmentPixelFormat:", "v@:Q");
         Check(f, "MTLRenderPipelineDescriptor", pipelineDescriptor, "colorAttachments", "@@:");
         nint colorArrayInstance = Msg.Id(pipelineInstance, ObjC.Sel("colorAttachments"u8));
         nint colorArray = ObjC.object_getClass(colorArrayInstance);
@@ -415,6 +444,22 @@ public sealed unsafe partial class SignatureTests
         Check(f, "MTLRenderPipelineColorAttachmentDescriptor", color, "setDestinationRGBBlendFactor:", "v@:Q");
         Check(f, "MTLRenderPipelineColorAttachmentDescriptor", color, "setSourceAlphaBlendFactor:", "v@:Q");
         Check(f, "MTLRenderPipelineColorAttachmentDescriptor", color, "setDestinationAlphaBlendFactor:", "v@:Q");
+        Check(f, "MTLRenderPipelineColorAttachmentDescriptor", color, "setWriteMask:", "v@:Q");
+
+        nint depthStencilInstance = Msg.Id(Msg.Id(ObjC.Class("MTLDepthStencilDescriptor"u8), Foundation.Sel.Alloc), Foundation.Sel.Init);
+        Msg.Id(depthStencilInstance, ObjC.Sel("autorelease"u8));
+        nint depthStencil = ObjC.object_getClass(depthStencilInstance);
+        Check(f, "MTLDepthStencilDescriptor", depthStencil, "setFrontFaceStencil:", "v@:@");
+        Check(f, "MTLDepthStencilDescriptor", depthStencil, "setBackFaceStencil:", "v@:@");
+        nint stencilInstance = Msg.Id(Msg.Id(ObjC.Class("MTLStencilDescriptor"u8), Foundation.Sel.Alloc), Foundation.Sel.Init);
+        Msg.Id(stencilInstance, ObjC.Sel("autorelease"u8));
+        nint stencil = ObjC.object_getClass(stencilInstance);
+        Check(f, "MTLStencilDescriptor", stencil, "setStencilCompareFunction:", "v@:Q");
+        Check(f, "MTLStencilDescriptor", stencil, "setStencilFailureOperation:", "v@:Q");
+        Check(f, "MTLStencilDescriptor", stencil, "setDepthFailureOperation:", "v@:Q");
+        Check(f, "MTLStencilDescriptor", stencil, "setDepthStencilPassOperation:", "v@:Q");
+        Check(f, "MTLStencilDescriptor", stencil, "setReadMask:", "v@:I");
+        Check(f, "MTLStencilDescriptor", stencil, "setWriteMask:", "v@:I");
 
         nint textureDescriptor = ObjC.Class("MTLTextureDescriptor"u8);
         Check(f, "MTLTextureDescriptor", textureDescriptor, "texture2DDescriptorWithPixelFormat:width:height:mipmapped:", "@@:QQQB", classMethod: true);
@@ -422,11 +467,17 @@ public sealed unsafe partial class SignatureTests
         nint textureDescriptorInstanceClass = ObjC.object_getClass(texDescriptor);
         Check(f, "MTLTextureDescriptor", textureDescriptorInstanceClass, "setUsage:", "v@:Q");
         Check(f, "MTLTextureDescriptor", textureDescriptorInstanceClass, "setStorageMode:", "v@:Q");
+        Check(f, "MTLTextureDescriptor", textureDescriptorInstanceClass, "setTextureType:", "v@:Q");
+        Check(f, "MTLTextureDescriptor", textureDescriptorInstanceClass, "setSampleCount:", "v@:Q");
+        Check(f, "MTLTextureDescriptor", textureDescriptorInstanceClass, "setArrayLength:", "v@:Q");
 
         nint passDescriptor = ObjC.Class("MTLRenderPassDescriptor"u8);
         Check(f, "MTLRenderPassDescriptor", passDescriptor, "renderPassDescriptor", "@@:", classMethod: true);
         nint pass = Msg.Id(passDescriptor, ObjC.Sel("renderPassDescriptor"u8));
         Check(f, "MTLRenderPassDescriptor", ObjC.object_getClass(pass), "colorAttachments", "@@:");
+        Check(f, "MTLRenderPassDescriptor", ObjC.object_getClass(pass), "stencilAttachment", "@@:");
+        nint stencilAttachment = ObjC.object_getClass(Msg.Id(pass, ObjC.Sel("stencilAttachment"u8)));
+        Check(f, "MTLRenderPassStencilAttachmentDescriptor", stencilAttachment, "setClearStencil:", "v@:I");
         nint passColorArray = Msg.Id(pass, ObjC.Sel("colorAttachments"u8));
         Check(f, "MTLRenderPassColorAttachmentDescriptorArray", ObjC.object_getClass(passColorArray), "objectAtIndexedSubscript:", "@@:Q");
         nint attachment = Msg.Id(passColorArray, ObjC.Sel("objectAtIndexedSubscript:"u8), (nuint)0);
@@ -435,6 +486,9 @@ public sealed unsafe partial class SignatureTests
         Check(f, "MTLRenderPassColorAttachmentDescriptor", passColor, "setLoadAction:", "v@:Q");
         Check(f, "MTLRenderPassColorAttachmentDescriptor", passColor, "setStoreAction:", "v@:Q");
         Check(f, "MTLRenderPassColorAttachmentDescriptor", passColor, "setClearColor:", "v@:{MTLClearColor=dddd}");
+        Check(f, "MTLRenderPassColorAttachmentDescriptor", passColor, "setSlice:", "v@:Q");
+        Check(f, "MTLRenderPassColorAttachmentDescriptor", passColor, "setResolveTexture:", "v@:@");
+        Check(f, "MTLRenderPassColorAttachmentDescriptor", passColor, "setResolveSlice:", "v@:Q");
 
         // Protocol objects: the encodings of the classes that implement them on this device.
         nint queueClass = ObjC.object_getClass(context.CommandQueue);
@@ -467,6 +521,7 @@ public sealed unsafe partial class SignatureTests
         Check(f, "MTLBlitCommandEncoder", blitClass,
             "copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:",
             "v@:@QQ" + MtlOrigin + MtlSize + "@QQQ");
+        Check(f, "MTLBlitCommandEncoder", blitClass, "generateMipmapsForTexture:", "v@:@");
         Check(f, "MTLBlitCommandEncoder", blitClass, "endEncoding", "v@:");
         Msg.Void(blit, ObjC.Sel("endEncoding"u8));
 
@@ -482,7 +537,14 @@ public sealed unsafe partial class SignatureTests
         Check(f, "MTLRenderCommandEncoder", encoderClass, "setFragmentTexture:atIndex:", "v@:@Q");
         Check(f, "MTLRenderCommandEncoder", encoderClass, "drawPrimitives:vertexStart:vertexCount:instanceCount:", "v@:QQQQ");
         Check(f, "MTLRenderCommandEncoder", encoderClass, "setScissorRect:", "v@:{MTLScissorRect=QQQQ}");
+        Check(f, "MTLRenderCommandEncoder", encoderClass, "setFragmentBytes:length:atIndex:", "v@:^vQQ");
+        Check(f, "MTLRenderCommandEncoder", encoderClass, "setDepthStencilState:", "v@:@");
+        Check(f, "MTLRenderCommandEncoder", encoderClass, "setStencilReferenceValue:", "v@:I");
         Check(f, "MTLRenderCommandEncoder", encoderClass, "endEncoding", "v@:");
+
+        nint drawable = ObjC.object_getClass(DrawableOf(device));
+        CheckProtocol(f, drawable, "CAMetalDrawable"u8, "texture", required: true);
+        CheckProtocol(f, drawable, "MTLDrawable"u8, "present", required: true);
 
         string? ioSurfaceEncoding = InstanceEncoding(deviceClass, "newTextureWithDescriptor:iosurface:plane:"u8);
         if (ioSurfaceEncoding is null)
@@ -549,6 +611,18 @@ public sealed unsafe partial class SignatureTests
         Check(f, "FujuApplicationDelegate", MacClasses.ApplicationDelegate, "fujuReady:", "v@:@");
 
         Report(f);
+    }
+
+    /// <summary>A drawable of a small layer on the device, whose class implements the drawable protocols.</summary>
+    private static nint DrawableOf(nint device)
+    {
+        nint layer = Msg.Id(ObjC.Class("CAMetalLayer"u8), ObjC.Sel("layer"u8));
+        Msg.Void(layer, ObjC.Sel("setDevice:"u8), device);
+        Msg.Void(layer, ObjC.Sel("setPixelFormat:"u8), MTL.PixelFormatBGRA8Unorm);
+        Msg.Void(layer, ObjC.Sel("setDrawableSize:"u8), new CGSize(4, 4));
+        nint drawable = Msg.Id(layer, ObjC.Sel("nextDrawable"u8));
+        Assert.AreNotEqual(0, drawable, "CAMetalLayer -nextDrawable");
+        return drawable;
     }
 
     private static void CheckProtocol(List<string> failures, nint cls, ReadOnlySpan<byte> protocolName, string selector, bool required = false)

@@ -1,3 +1,4 @@
+using Fuju.Editing;
 using Fuju.Typography;
 
 namespace Fuju.Accessibility;
@@ -25,6 +26,9 @@ internal abstract class SemanticTextSource
     /// that the Unicode tables are in a binary only when a control that needs them is.
     /// </summary>
     public abstract TextBreaker Breaker { get; }
+
+    /// <summary>Whether the text moves as one word, as a password box's does.</summary>
+    public virtual bool IsOneWord => false;
 
     /// <summary>Selects a range, as the pointer and the keyboard do.</summary>
     public abstract void Select(int anchor, int caret);
@@ -114,7 +118,7 @@ internal static class SemanticTextRuns
 
                 SemanticRecord run = NextRun(tree, record, old, ref existing);
                 var data = new TextRunData();
-                Fill(data, layout, source.Breaker, text, start, end, left, paragraph.IsRightToLeft);
+                Fill(data, layout, source.Breaker, source.IsOneWord, text, start, end, left, paragraph.IsRightToLeft);
                 bool changed = run.Run is not { } previous || !previous.SameAs(data);
                 if (changed)
                     run.Run = data;
@@ -152,8 +156,12 @@ internal static class SemanticTextRuns
         return tree.CreateMade(owner, SemanticRecordKind.TextRun);
     }
 
-    /// <summary>A line's text, characters (grapheme clusters), their positions and widths, and its word starts.</summary>
-    private static void Fill(TextRunData data, TextLayout layout, TextBreaker breaker, string text, int start, int end, float left, bool rightToLeft)
+    /// <summary>
+    /// A line's text, characters (grapheme clusters), their positions and widths, and its word starts: where the
+    /// editor's word movement stops (<see cref="TextBoundaries.NextWordStart"/>), so that a screen reader's next word
+    /// is the caret's (<see cref="TextBoundaries.IsWordStart"/>).
+    /// </summary>
+    private static void Fill(TextRunData data, TextLayout layout, TextBreaker breaker, bool oneWord, string text, int start, int end, float left, bool rightToLeft)
     {
         data.Start = start;
         data.Text = text.Substring(start, end - start);
@@ -164,7 +172,7 @@ internal static class SemanticTextRuns
         data.Widths = new float[capacity];
         data.WordStarts = new byte[capacity];
         int count = 0, words = 0;
-        bool previousWord = false;
+        TextSource source = layout.Source;
         for (int i = start; i < end;)
         {
             int next = Math.Min(end, Math.Max(i + 1, breaker.NextGrapheme(text, i)));
@@ -173,10 +181,10 @@ internal static class SemanticTextRuns
             data.Lengths[count] = (byte)Math.Min(255, next - i);
             data.Positions[count] = MathF.Min(x0, x1) - left;
             data.Widths[count] = MathF.Abs(x1 - x0);
-            bool word = char.IsLetterOrDigit(text[i]);
-            if (word && !previousWord && words < 256 && count < 256)
+            bool wordStart = oneWord ? i == 0 : TextBoundaries.IsWordStart(source, breaker, i);
+            if (wordStart && words < 256 && count < 256)
                 data.WordStarts[words++] = (byte)count;
-            previousWord = word;
+
             count++;
             i = next;
         }

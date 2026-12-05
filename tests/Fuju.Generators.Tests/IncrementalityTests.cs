@@ -149,4 +149,32 @@ public sealed class IncrementalityTests
             reordered.Values.Order(StringComparer.Ordinal).ToArray());
         Assert.AreEqual(4, first.Count); // Count, the entry point, and one modifier file per source file.
     }
+
+    [TestMethod]
+    public void RegisteredPlatformEntryStaysIncrementalWhenMethodBodiesChange()
+    {
+        MetadataReference customRef = Harness.CompileReference("Vendor.Web",
+            "[assembly: Fuju.Platform.PlatformEntry(\"browser\", typeof(Vendor.Web.CustomPlatform), Fuju.Platform.PlatformEntryKind.Async)]\n"
+            + Fakes.Platform("Vendor.Web.CustomPlatform",
+                extra: "public static System.Threading.Tasks.Task<int> RunAsync(Fuju.App app) => System.Threading.Tasks.Task.FromResult(0);"));
+        var webProps = new Dictionary<string, string>
+        {
+            ["build_property.OutputType"] = "Exe",
+            ["build_property.RuntimeIdentifier"] = "browser-wasm",
+        };
+        Compilation compilation = Harness.Compile([Component, Fakes.App], OutputKind.ConsoleApplication, extraReferences: [customRef]);
+        GeneratorDriver driver = Harness.Driver(webProps, new StateGenerator(), new EntryPointGenerator(), new ModifierGenerator());
+        driver = driver.RunGenerators(compilation);
+
+        Compilation edited = Replace(compilation, 1, Fakes.App.Replace("\"Todo\"", "\"Notes\"", StringComparison.Ordinal));
+        GeneratorDriverRunResult result = driver.RunGenerators(edited).GetRunResult();
+        List<(string Step, IncrementalStepRunReason Reason)> reasons = Reasons(result);
+        Assert.IsTrue(reasons.Count > 0);
+        foreach ((string step, IncrementalStepRunReason reason) in reasons)
+        {
+            Assert.IsTrue(
+                reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged,
+                step + " ran again: " + reason);
+        }
+    }
 }

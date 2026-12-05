@@ -64,9 +64,9 @@ public readonly struct FontMetrics : IEquatable<FontMetrics>
 
     /// <inheritdoc/>
     public bool Equals(FontMetrics other) =>
-        Ascent == other.Ascent && Descent == other.Descent && LineGap == other.LineGap && UnderlineOffset == other.UnderlineOffset &&
-        UnderlineThickness == other.UnderlineThickness && StrikethroughOffset == other.StrikethroughOffset &&
-        StrikethroughThickness == other.StrikethroughThickness && CapHeight == other.CapHeight && XHeight == other.XHeight;
+        Ascent.Equals(other.Ascent) && Descent.Equals(other.Descent) && LineGap.Equals(other.LineGap) && UnderlineOffset.Equals(other.UnderlineOffset) &&
+        UnderlineThickness.Equals(other.UnderlineThickness) && StrikethroughOffset.Equals(other.StrikethroughOffset) &&
+        StrikethroughThickness.Equals(other.StrikethroughThickness) && CapHeight.Equals(other.CapHeight) && XHeight.Equals(other.XHeight);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is FontMetrics other && Equals(other);
@@ -145,7 +145,7 @@ public readonly struct ShapingRun : IEquatable<ShapingRun>
 
     /// <inheritdoc/>
     public bool Equals(ShapingRun other) =>
-        Start == other.Start && Length == other.Length && Font == other.Font && Size == other.Size && BidiLevel == other.BidiLevel &&
+        Start == other.Start && Length == other.Length && Font == other.Font && Size.Equals(other.Size) && BidiLevel == other.BidiLevel &&
         string.Equals(Language, other.Language, StringComparison.Ordinal);
 
     /// <inheritdoc/>

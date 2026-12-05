@@ -26,6 +26,10 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 
 A decoded image: upright, premultiplied RGBA frames at the size decoded, and the image's full size.
 
+**Constructors**
+
+- `DecodedImage(int width, int height, int intrinsicWidth, int intrinsicHeight, ImageFrame[] frames, int loopCount = 1)`: Creates a decoded image.
+
 **Properties**
 
 - `ImageFrame[] Frames { get; }`: The frames: one for a still image.
@@ -41,14 +45,14 @@ A decoded image: upright, premultiplied RGBA frames at the size decoded, and the
 
 ## FrameBlend
 
-`enum FrameBlend`
+`enum FrameBlend : byte`
 
 How an animation frame is combined with the canvas.
 
 **Fields**
 
-- `Over`: Drawn over the canvas (GIF, and APNG's and WebP's "over").
-- `Source`: Replaces the canvas in its rectangle, transparent pixels included (APNG's and WebP's "source").
+- `Over = 0`: Drawn over the canvas (GIF, and APNG's and WebP's "over").
+- `Source = 1`: Replaces the canvas in its rectangle, transparent pixels included (APNG's and WebP's "source").
 
 
 ## FrameCompositor
@@ -56,6 +60,10 @@ How an animation frame is combined with the canvas.
 `sealed class FrameCompositor`
 
 Composites the frames of a GIF, APNG or WebP animation, which store each frame as a rectangle to combine with what the previous frames left, into whole frames. Works in premultiplied RGBA, the result's format.
+
+**Constructors**
+
+- `FrameCompositor(int width, int height)`: Composites the frames of a GIF, APNG or WebP animation, which store each frame as a rectangle to combine with what the previous frames left, into whole frames. Works in premultiplied RGBA, the result's format.
 
 **Properties**
 
@@ -69,15 +77,15 @@ Composites the frames of a GIF, APNG or WebP animation, which store each frame a
 
 ## FrameDisposal
 
-`enum FrameDisposal`
+`enum FrameDisposal : byte`
 
 What happens to a frame's rectangle after the frame has shown, before the next is drawn.
 
 **Fields**
 
-- `Background`: The rectangle is cleared to transparent (GIF's "restore to background", as browsers do it).
-- `Keep`: The frame stays (GIF's "unspecified" and "do not dispose").
-- `Previous`: The rectangle goes back to what it was before the frame was drawn.
+- `Background = 1`: The rectangle is cleared to transparent (GIF's "restore to background", as browsers do it).
+- `Keep = 0`: The frame stays (GIF's "unspecified" and "do not dispose").
+- `Previous = 2`: The rectangle goes back to what it was before the frame was drawn.
 
 
 ## IImageDecoder
@@ -112,7 +120,7 @@ The process's cache of decoded images: every image node that shows a source at a
 
 **Methods**
 
-- `static Task PreloadAsync(ImageSource source, Node within, Size size, CancellationToken cancellationToken)`: Reads and decodes an image ahead of showing it, so that an image node that shows it later in the same window draws it at once: the next page of a gallery, the picture behind a button not yet pressed.
+- `static Task PreloadAsync(ImageSource source, Node within, Size size = default, CancellationToken cancellationToken = default)`: Reads and decodes an image ahead of showing it, so that an image node that shows it later in the same window draws it at once: the next page of a gallery, the picture behind a button not yet pressed.
 - `static void Clear()`: Evicts every rendition no node shows, and forgets every source none of them belongs to.
 
 
@@ -122,12 +130,22 @@ The process's cache of decoded images: every image node that shows a source at a
 
 The data is not an image the decoder reads, or is damaged.
 
+**Constructors**
+
+- `ImageDecodeException()`: Creates the exception.
+- `ImageDecodeException(string message)`: Creates the exception with a message.
+- `ImageDecodeException(string message, Exception innerException)`: Creates the exception with a message and the failure behind it.
+
 
 ## ImageFrame
 
 `sealed class ImageFrame`
 
 One frame of a decoded image: its pixels and how long it shows.
+
+**Constructors**
+
+- `ImageFrame(byte[] pixels, int durationMilliseconds)`: Creates a frame.
 
 **Properties**
 
@@ -141,6 +159,10 @@ One frame of a decoded image: its pixels and how long it shows.
 
 What an image's header says: its upright size and whether it is animated.
 
+**Constructors**
+
+- `ImageInfo(int Width, int Height, bool IsAnimated)`: Creates an image header.
+
 **Properties**
 
 - `bool IsAnimated { get; init; }`: Whether the image has more than one frame to animate.
@@ -150,7 +172,7 @@ What an image's header says: its upright size and whether it is animated.
 **Methods**
 
 - `bool Equals(ImageInfo other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 
 **Operators**
@@ -182,21 +204,25 @@ Pixel operations shared by image decoders that do not get them from the system: 
 
 Where an image comes from and what kind it is: a raster image (PNG, JPEG and whatever else the platform decodes), made with the factories here, or an SVG document, made with `Imaging.SvgSource`'s. Shown with `UI.Image`.
 
+**Constructors**
+
+None that is public or protected.
+
 **Methods**
 
-- `bool Equals(ImageSource other)`: (Inherited documentation.)
-- `override bool Equals(object obj)`: (Inherited documentation.)
+- `bool Equals(ImageSource? other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
 - `static ImageSource File(string path)`: A raster image in a file.
-- `static ImageSource FromBytes(ReadOnlyMemory<byte> data, string key)`: A raster image held in memory.
+- `static ImageSource FromBytes(ReadOnlyMemory<byte> data, string? key = null)`: A raster image held in memory.
 - `static ImageSource FromResource(Assembly assembly, string name)`: A raster image embedded in an assembly as a manifest resource.
 - `static ImageSource FromStream(Func<Stream> open, string key)`: A raster image read from a stream, which is opened, read to the end and disposed off the UI thread.
 - `static ImageSource FromUri(Uri uri)`: A raster image downloaded from an `http` or `https` address with the base library's HTTP client.
 
 **Operators**
 
-- `static bool operator !=(ImageSource left, ImageSource right)`: Whether two sources are different images.
-- `static bool operator ==(ImageSource left, ImageSource right)`: Whether two sources are the same image.
+- `static bool operator !=(ImageSource? left, ImageSource? right)`: Whether two sources are different images.
+- `static bool operator ==(ImageSource? left, ImageSource? right)`: Whether two sources are the same image.
 
 
 ## NativeImageDecoder
@@ -204,6 +230,10 @@ Where an image comes from and what kind it is: a raster image (PNG, JPEG and wha
 `sealed class NativeImageDecoder : IImageDecoder`
 
 The image decoder of platforms without a system decoder (Linux): PNG through `Imaging.PngDecoder`; JPEG, WebP and GIF through the Rust decoders in Fuju's native library (zune-jpeg, image-webp, gif; header `native/include/image/fuju_image.h`), which must have been built with the `image-jpeg`, `image-webp` and `image-gif` features (the Linux set has them).
+
+**Constructors**
+
+- `NativeImageDecoder()`
 
 **Methods**
 
@@ -216,6 +246,10 @@ The image decoder of platforms without a system decoder (Linux): PNG through `Im
 `sealed class PngDecoder : IImageDecoder`
 
 A PNG and APNG decoder written in C#, for platforms without a system decoder (Linux, through `Imaging.NativeImageDecoder`, and the web) and as the tests' platform-independent reference.
+
+**Constructors**
+
+- `PngDecoder()`
 
 **Methods**
 
@@ -232,9 +266,9 @@ The families SVG text uses for CSS's generic names (`sans-serif`, `serif`, `mono
 
 **Properties**
 
-- `static string Monospace { get; set; }`: The family for `monospace`.
-- `static string SansSerif { get; set; }`: The family for `sans-serif`, and for text that names no family.
-- `static string Serif { get; set; }`: The family for `serif`.
+- `static string? Monospace { get; set; }`: The family for `monospace`.
+- `static string? SansSerif { get; set; }`: The family for `sans-serif`, and for text that names no family.
+- `static string? Serif { get; set; }`: The family for `serif`.
 
 **Methods**
 
@@ -247,10 +281,14 @@ The families SVG text uses for CSS's generic names (`sans-serif`, `serif`, `mono
 
 An SVG document to show with `UI.Image`, rasterised by resvg (in Fuju's native library) at exactly the size and scale it is shown, and again whenever that changes: an SVG image is never a scaled bitmap.
 
+**Constructors**
+
+None that is public or protected.
+
 **Methods**
 
 - `static SvgSource File(string path)`: An SVG document in a file (`.svg`, or compressed `.svgz`).
-- `static SvgSource FromBytes(ReadOnlyMemory<byte> data, string key)`: An SVG document held in memory, as UTF-8 text or SVGZ.
+- `static SvgSource FromBytes(ReadOnlyMemory<byte> data, string? key = null)`: An SVG document held in memory, as UTF-8 text or SVGZ.
 - `static SvgSource FromResource(Assembly assembly, string name)`: An SVG document embedded in an assembly as a manifest resource.
 - `static SvgSource FromStream(Func<Stream> open, string key)`: An SVG document read from a stream, opened and read to the end off the UI thread.
 - `static SvgSource FromText(string svg)`: An SVG document given as text; the text identifies it for the cache.

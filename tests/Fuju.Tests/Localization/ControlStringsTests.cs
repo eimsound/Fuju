@@ -28,7 +28,8 @@ public sealed class ControlStringsTests
             InfoBar(InfoBarSeverity.Informational, "Notice", "Body", closed: () => { }),
             bar = ProgressBar(showPaused: () => true),
             field = TextField(() => "abc", static _ => { }),
-            password = PasswordBox(() => "secret", static _ => { })).Width(400));
+            password = PasswordBox(() => "secret", static _ => { }),
+            Fuju.Fluent.FluentUI.ColorPicker(Color.Black)).Width(400));
 
         SemanticTree tree = Activate(ui);
         TextNode toggleLabel = Find<TextNode>(toggle, static t => t.Content == "Off");
@@ -43,6 +44,8 @@ public sealed class ControlStringsTests
         Assert.IsNotNull(FindElement(tree, SemanticRole.Button, "Show Password"));
         Assert.AreEqual("toggle switch", FindElement(tree, SemanticRole.Switch).Properties.RoleDescription);
         Assert.AreEqual("Paused", bar.SemanticRecord!.Properties.Description);
+        Assert.IsNotNull(FindElement(tree, SemanticRole.Canvas, "Color spectrum"));
+        Assert.IsNotNull(FindElement(tree, SemanticRole.Slider, "Hue"));
 
         ControlStrings.Current = new ControlStrings
         {
@@ -55,6 +58,8 @@ public sealed class ControlStringsTests
             ProgressPaused = "已暂停",
             Delete = "清除",
             ShowPassword = "显示密码",
+            ColorSpectrum = "色谱",
+            Hue = "色调",
         };
         ui.Window.RequestFrame();
         Settle(ui);
@@ -69,5 +74,7 @@ public sealed class ControlStringsTests
         Settle(ui);
         Assert.IsNotNull(FindElement(tree, SemanticRole.Button, "清除"));
         Assert.AreEqual("已暂停", bar.SemanticRecord!.Properties.Description);
+        Assert.IsNotNull(FindElement(tree, SemanticRole.Canvas, "色谱"));
+        Assert.IsNotNull(FindElement(tree, SemanticRole.Slider, "色调"));
     }
 }

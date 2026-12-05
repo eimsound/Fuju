@@ -1,3 +1,4 @@
+using System.Globalization;
 namespace Fuju.Generators.Tests;
 
 [TestClass]
@@ -257,6 +258,145 @@ public sealed class EntryPointGeneratorTests
         Assert.AreEqual("", Ids(Build(rid: "iossimulator-arm64"), Exe, Fakes.App, Fakes.Platform("Fuju.iOS.iOSPlatform")));
         Assert.AreEqual("FUJU0015", Ids(Build(outputType: "Library"), OutputKind.DynamicallyLinkedLibrary, Fakes.App, apple));
         Assert.AreEqual("FUJU0016", Ids(Build(), Exe, Fakes.App, Fakes.Platform("Fuju.Apple.ApplePlatform", constructor: "public ApplePlatform(int screens) { }")));
+    }
+
+    private static (Compilation Output, Dictionary<string, string> Sources) GenerateWithReferences(
+        IReadOnlyDictionary<string, string> properties, IEnumerable<MetadataReference> references, params string[] sources)
+    {
+        OutputKind kind = properties.TryGetValue("build_property.OutputType", out string? type) && type == "Exe"
+            ? OutputKind.ConsoleApplication
+            : OutputKind.DynamicallyLinkedLibrary;
+        var (output, result) = Harness.Generate(Harness.Compile(sources, kind, extraReferences: references), properties, new EntryPointGenerator());
+        return (output, Harness.Sources(result));
+    }
+
+    [TestMethod]
+    public void RegisteredAsyncPlatformOverridesBuiltInWebPlatform()
+    {
+        string customSource = "[assembly: Fuju.Platform.PlatformEntry(\"browser\", typeof(Vendor.Web.CustomWebPlatform), Fuju.Platform.PlatformEntryKind.Async)]\n"
+            + Fakes.Platform("Vendor.Web.CustomWebPlatform",
+                extra: "public static System.Threading.Tasks.Task<int> RunAsync(Fuju.App app) => System.Threading.Tasks.Task.FromResult(0);");
+        string builtInSource = Fakes.Platform("Fuju.Web.WebPlatform",
+            extra: "public static System.Threading.Tasks.Task<int> RunAsync(Fuju.App app) => System.Threading.Tasks.Task.FromResult(0);");
+        MetadataReference customRef = Harness.CompileReference("Vendor.Web", customSource);
+        MetadataReference builtInRef = Harness.CompileReference("Fuju.Web", builtInSource);
+
+        var (output, sources) = GenerateWithReferences(Build(rid: "browser-wasm"), [customRef, builtInRef], Fakes.App);
+
+        string generated = sources[EntryPointGenerator.HintName];
+        StringAssert.Contains(generated, "on the web,");
+        StringAssert.Contains(generated, "private static global::System.Threading.Tasks.Task<int> Main() => global::Vendor.Web.CustomWebPlatform.RunAsync(new global::MyApp.TodoApp());");
+        Assert.IsFalse(generated.Contains("Fuju.Web.WebPlatform", StringComparison.Ordinal));
+        Assert.AreEqual(0, Harness.CompilerProblems(output).Length, string.Join("\n", Harness.CompilerProblems(output)));
+    }
+
+    [TestMethod]
+    public void RegisteredMainPlatformWorksAndSetsStaThreadOnWindows()
+    {
+        string linuxSource = "[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Linux.CustomLinuxPlatform), Fuju.Platform.PlatformEntryKind.Main)]\n"
+            + Fakes.Platform("Vendor.Linux.CustomLinuxPlatform", disposable: true);
+        string winSource = "[assembly: Fuju.Platform.PlatformEntry(\"windows\", typeof(Vendor.Windows.CustomWinPlatform), Fuju.Platform.PlatformEntryKind.Main)]\n"
+            + Fakes.Platform("Vendor.Windows.CustomWinPlatform", disposable: false);
+        MetadataReference linuxRef = Harness.CompileReference("Vendor.Linux", linuxSource);
+        MetadataReference winRef = Harness.CompileReference("Vendor.Windows", winSource);
+
+        var (linuxOut, linuxSources) = GenerateWithReferences(Build(rid: "linux-x64"), [linuxRef], Fakes.App);
+        StringAssert.Contains(linuxSources[EntryPointGenerator.HintName], "using var platform = new global::Vendor.Linux.CustomLinuxPlatform();");
+        StringAssert.Contains(linuxSources[EntryPointGenerator.HintName], "return global::Fuju.App.Run(new global::MyApp.TodoApp(), platform);");
+        Assert.AreEqual(0, Harness.CompilerProblems(linuxOut).Length, string.Join("\n", Harness.CompilerProblems(linuxOut)));
+
+        var (winOut, winSources) = GenerateWithReferences(Build(rid: "win-x64"), [winRef], Fakes.App);
+        StringAssert.Contains(winSources[EntryPointGenerator.HintName], "[global::System.STAThread]");
+        StringAssert.Contains(winSources[EntryPointGenerator.HintName], "var platform = new global::Vendor.Windows.CustomWinPlatform();");
+        Assert.AreEqual(0, Harness.CompilerProblems(winOut).Length, string.Join("\n", Harness.CompilerProblems(winOut)));
+    }
+
+    [TestMethod]
+    public void DuplicateAndInvalidPlatformRegistrationsAreReported()
+    {
+        MetadataReference firstWeb = Harness.CompileReference("Vendor.A",
+            "[assembly: Fuju.Platform.PlatformEntry(\"browser\", typeof(Vendor.A.PlatformA), Fuju.Platform.PlatformEntryKind.Async)]\n"
+            + Fakes.Platform("Vendor.A.PlatformA", extra: "public static System.Threading.Tasks.Task<int> RunAsync(Fuju.App app) => System.Threading.Tasks.Task.FromResult(0);"));
+        MetadataReference secondWeb = Harness.CompileReference("Vendor.B",
+            "[assembly: Fuju.Platform.PlatformEntry(\"browser\", typeof(Vendor.B.PlatformB), Fuju.Platform.PlatformEntryKind.Async)]\n"
+            + Fakes.Platform("Vendor.B.PlatformB", extra: "public static System.Threading.Tasks.Task<int> RunAsync(Fuju.App app) => System.Threading.Tasks.Task.FromResult(0);"));
+        Diagnostic[] duplicate = Harness.Analyze([Fakes.App], Build(rid: "browser-wasm"), kind: OutputKind.ConsoleApplication, extraReferences: [firstWeb, secondWeb]);
+        CollectionAssert.AreEqual(new[] { "FUJU0017" }, Harness.Ids(duplicate));
+
+        MetadataReference missingRunAsync = Harness.CompileReference("Vendor.BadAsync",
+            "[assembly: Fuju.Platform.PlatformEntry(\"browser\", typeof(Vendor.Bad.BadAsync), Fuju.Platform.PlatformEntryKind.Async)]\n"
+            + Fakes.Platform("Vendor.Bad.BadAsync"));
+        Diagnostic[] invalidAsync = Harness.Analyze([Fakes.App], Build(rid: "browser-wasm"), kind: OutputKind.ConsoleApplication, extraReferences: [missingRunAsync]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(invalidAsync));
+
+        MetadataReference missingCtor = Harness.CompileReference("Vendor.BadMain",
+            "[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Bad.BadMain), Fuju.Platform.PlatformEntryKind.Main)]\n"
+            + Fakes.Platform("Vendor.Bad.BadMain", constructor: "public BadMain(int x) { }"));
+        Diagnostic[] invalidMain = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [missingCtor]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(invalidMain));
+        StringAssert.Contains(invalidMain[0].GetMessage(CultureInfo.InvariantCulture), "no public constructor that takes no arguments");
+
+        // The same type with two kinds is one platform registered wrongly, not two platforms.
+        MetadataReference twoKinds = Harness.CompileReference("Vendor.TwoKinds",
+            "[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Two.Both), Fuju.Platform.PlatformEntryKind.Main)]\n"
+            + "[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Two.Both), Fuju.Platform.PlatformEntryKind.Async)]\n"
+            + Fakes.Platform("Vendor.Two.Both"));
+        Diagnostic[] conflicting = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [twoKinds]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(conflicting));
+        StringAssert.Contains(conflicting[0].GetMessage(CultureInfo.InvariantCulture), "more than one entry kind");
+
+        // A type the registering assembly takes from an assembly the application does not reference.
+        MetadataReference typeAssembly = Harness.CompileReference("Vendor.Types", Fakes.Platform("Vendor.Types.Elsewhere"));
+        MetadataReference registering = Harness.Compile(
+            ["[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Types.Elsewhere), Fuju.Platform.PlatformEntryKind.Main)]"],
+            OutputKind.DynamicallyLinkedLibrary, "Vendor.Registers", [typeAssembly]).ToMetadataReference();
+        Diagnostic[] unresolved = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [registering]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(unresolved));
+        StringAssert.Contains(unresolved[0].GetMessage(CultureInfo.InvariantCulture), "cannot be found");
+
+        MetadataReference unnamed = Harness.CompileReference("Vendor.Unnamed",
+            "[assembly: Fuju.Platform.PlatformEntry(\"\", typeof(Vendor.Unnamed.P), Fuju.Platform.PlatformEntryKind.Main)]\n"
+            + Fakes.Platform("Vendor.Unnamed.P"));
+        Diagnostic[] empty = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [unnamed]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(empty));
+
+        MetadataReference noType = Harness.CompileReference("Vendor.NoType",
+            "[assembly: Fuju.Platform.PlatformEntry(\"linux\", null, Fuju.Platform.PlatformEntryKind.Main)]");
+        Diagnostic[] typeless = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [noType]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(typeless));
+        StringAssert.Contains(typeless[0].GetMessage(CultureInfo.InvariantCulture), "names no platform type");
+
+        // A platform project with an argument that does not compile yet: the compiler reports it there, not FUJU0018 here.
+        MetadataReference midEdit = Harness.Compile(
+            ["[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Edit.P), (Fuju.Platform.PlatformEntryKind)Vendor.Edit.Missing.Kind)]\n"
+                + Fakes.Platform("Vendor.Edit.P")],
+            OutputKind.DynamicallyLinkedLibrary, "Vendor.Edit").ToMetadataReference();
+        Diagnostic[] editing = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [midEdit]);
+        Assert.IsFalse(Array.IndexOf(Harness.Ids(editing), "FUJU0018") >= 0, string.Join("\n", editing.Select(d => d.ToString())));
+    }
+
+    [TestMethod]
+    public void APlatformRegisteredInABuiltAssemblyIsStarted()
+    {
+        var platform = Harness.Compile(
+            ["[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.Built.BuiltPlatform), Fuju.Platform.PlatformEntryKind.Main)]\n"
+                + Fakes.Platform("Vendor.Built.BuiltPlatform")],
+            OutputKind.DynamicallyLinkedLibrary, "Vendor.Built");
+        MetadataReference built = Harness.EmitReference(platform);
+
+        var (output, sources) = GenerateWithReferences(Build(rid: "linux-x64"), [built], Fakes.App);
+        StringAssert.Contains(sources[EntryPointGenerator.HintName], "new global::Vendor.Built.BuiltPlatform()");
+        Assert.AreEqual(0, Harness.CompilerProblems(output).Length, string.Join("\n", Harness.CompilerProblems(output)));
+
+        // A type the built assembly takes from one the application does not reference.
+        MetadataReference typeAssembly = Harness.EmitReference(
+            Harness.Compile([Fakes.Platform("Vendor.BuiltTypes.Elsewhere")], OutputKind.DynamicallyLinkedLibrary, "Vendor.BuiltTypes"));
+        MetadataReference registering = Harness.EmitReference(Harness.Compile(
+            ["[assembly: Fuju.Platform.PlatformEntry(\"linux\", typeof(Vendor.BuiltTypes.Elsewhere), Fuju.Platform.PlatformEntryKind.Main)]"],
+            OutputKind.DynamicallyLinkedLibrary, "Vendor.BuiltRegisters", [typeAssembly]));
+        Diagnostic[] unresolved = Harness.Analyze([Fakes.App], Build(rid: "linux-x64"), kind: OutputKind.ConsoleApplication, extraReferences: [registering]);
+        CollectionAssert.AreEqual(new[] { "FUJU0018" }, Harness.Ids(unresolved));
+        StringAssert.Contains(unresolved[0].GetMessage(CultureInfo.InvariantCulture), "cannot be found");
     }
 
     [TestMethod]

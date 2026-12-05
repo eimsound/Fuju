@@ -3,7 +3,9 @@ Version: commit 104537a2afa95b43b5b1346036dcfed392e3c8f4
 License: MIT
 Source: https://github.com/microsoft/microsoft-ui-xaml
 Section: core
+Packages: Fuju, Fuju.Fluent
 Notice: tools/licenses/texts/microsoft-ui-xaml.LICENSE
 
 The colours, metrics, type ramp and motion values of Fuju's Fluent theme (src/Fuju/Theming/, src/Fuju/Styling/) are
-taken from WinUI's theme resources, as src/Fuju/Theming/FluentTokens.md records.
+taken from WinUI's theme resources, as src/Fuju.Fluent/Theming/FluentTokens.md records; the Fluent controls and
+design (src/Fuju.Fluent/) use them too.

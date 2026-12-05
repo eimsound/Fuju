@@ -134,8 +134,9 @@ public static class GridViewStyles
 /// <typeparam name="T">The items' type.</typeparam>
 /// <typeparam name="TKey">The key type identifying items across updates.</typeparam>
 /// <remarks>
-/// Accessibility: role grid with row and column counts and multi-selectability; each materialized tile is a grid cell
-/// carrying row and column coordinates and selection-item semantics.
+/// Accessibility: as WinUI's GridView, a list box (multiselectable with <see cref="SelectionMode.Multiple"/>) whose
+/// materialized tiles are options with their selected state and their position among all the items; with
+/// <see cref="SelectionMode.None"/> a list of list items without a selected state.
 /// </remarks>
 public sealed partial class GridViewNode<T, TKey> : Layout
     where TKey : notnull
@@ -250,7 +251,11 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     public int ColumnCount => Get(ref _columnCount);
 
     /// <inheritdoc/>
-    protected internal override SemanticRole SemanticRoleHint => SemanticRole.Grid;
+    /// <remarks>
+    /// A list box of options when tiles can be selected, a plain list without selection: WinUI's GridView is UI
+    /// Automation's List of ListItems, and its tiles form no rows, which ARIA's grid needs around its cells.
+    /// </remarks>
+    protected internal override SemanticRole SemanticRoleHint => SelectionMode == SelectionMode.None ? SemanticRole.List : SemanticRole.ListBox;
 
     private int Count => Get(ref _sourceVersion) >= 0 ? _items.Count : 0;
 
@@ -261,10 +266,6 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     /// <inheritdoc/>
     protected internal override void DescribeSemantics(SemanticsBuilder semantics)
     {
-        int count = Count;
-        int cols = ColumnCount;
-        int rows = cols > 0 && count > 0 ? (count + cols - 1) / cols : 0;
-        semantics.TableSize(rows, count > 0 ? cols : 0);
         if (SelectionMode == SelectionMode.Multiple)
             semantics.Multiselectable(true);
     }
@@ -910,7 +911,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         internal int IndexUntracked => _index;
 
         /// <inheritdoc/>
-        protected internal override SemanticRole SemanticRoleHint => SemanticRole.GridCell;
+        protected internal override SemanticRole SemanticRoleHint => _owner.SelectionMode == SelectionMode.None ? SemanticRole.ListItem : SemanticRole.ListBoxOption;
 
         public void UpdateContent(T item, Func<T, Node> template)
         {
@@ -1005,15 +1006,13 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
         private sealed class TileSemantics(GridViewTile tile) : ISemanticBehaviour
         {
+            // An option with its selected state and its place among all the items, or a list item without selection.
             public void Describe(SemanticsBuilder semantics)
             {
-                semantics.Role(SemanticRole.GridCell);
-                int idx = tile.Index;
-                int cols = Math.Max(1, tile._owner.ColumnCount);
-                semantics.Cell(idx / cols, idx % cols);
-                semantics.Selected(tile._owner.IsKeySelected(tile.Key));
-                if (tile._owner.SelectionMode != SelectionMode.None)
-                    semantics.Actions(SemanticActions.Click);
+                semantics.PositionInSet(tile.Index + 1, tile._owner.Count);
+                if (tile._owner.SelectionMode == SelectionMode.None)
+                    return;
+                semantics.Role(SemanticRole.ListBoxOption).Selected(tile._owner.IsKeySelected(tile.Key)).Actions(SemanticActions.Click);
             }
 
             public bool Perform(Node node, in SemanticActionRequest request)
@@ -1049,8 +1048,8 @@ public static partial class UI
     /// <param name="setSelectedKeys">Writes the bound selection set, paired with <paramref name="selectedKeys"/>.</param>
     /// <param name="onItemInvoked">Called when an item is invoked via <c>Enter</c> or double click.</param>
     /// <remarks>
-    /// Accessibility: role grid with row and column counts and multi-selectability; tiles carry role grid cell,
-    /// row/column coordinates, and selection-item semantics.
+    /// Accessibility: a list box of options with their selected state and position (a list of list items when nothing
+    /// can be selected); see <see cref="GridViewNode{T, TKey}"/>.
     /// </remarks>
     public static GridViewNode<T, TKey> GridView<T, TKey>(
         Func<IEnumerable<T>> items,

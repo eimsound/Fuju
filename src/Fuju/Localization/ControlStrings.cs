@@ -137,4 +137,49 @@ public sealed class ControlStrings
 
     /// <summary>The accessible name of a semantic zoom toggle button when zooming out (<c>"Zoom out"</c>).</summary>
     public string ZoomOut { get; init; } = "Zoom out";
+
+    /// <summary>The role description announced for a semantic zoom (<c>"semantic zoom"</c>).</summary>
+    public string SemanticZoomRole { get; init; } = "semantic zoom";
+
+    /// <summary>The accessible name of a date or time picker flyout's accept button (<c>"Accept"</c>).</summary>
+    public string Accept { get; init; } = "Accept";
+
+    /// <summary>A calendar date picker's placeholder while no date is selected (<c>"Pick a date"</c>).</summary>
+    public string PickADate { get; init; } = "Pick a date";
+
+    /// <summary>The accessible name of a colour picker's saturation and value spectrum (<c>"Color spectrum"</c>).</summary>
+    public string ColorSpectrum { get; init; } = "Color spectrum";
+
+    /// <summary>The accessible name of a colour picker's preview swatch (<c>"Color preview"</c>).</summary>
+    public string ColorPreview { get; init; } = "Color preview";
+
+    /// <summary>The label and accessible name of a colour picker's hexadecimal input (<c>"Hex"</c>).</summary>
+    public string Hex { get; init; } = "Hex";
+
+    /// <summary>The accessible name of a colour picker's hue slider (<c>"Hue"</c>).</summary>
+    public string Hue { get; init; } = "Hue";
+
+    /// <summary>The accessible name of a colour picker's red input (<c>"Red"</c>).</summary>
+    public string Red { get; init; } = "Red";
+
+    /// <summary>The accessible name of a colour picker's green input (<c>"Green"</c>).</summary>
+    public string Green { get; init; } = "Green";
+
+    /// <summary>The accessible name of a colour picker's blue input (<c>"Blue"</c>).</summary>
+    public string Blue { get; init; } = "Blue";
+
+    /// <summary>The accessible name of a colour picker's alpha slider and input (<c>"Alpha"</c>).</summary>
+    public string Alpha { get; init; } = "Alpha";
+
+    /// <summary>The label shown above a colour picker's red input (<c>"R"</c>).</summary>
+    public string RedShort { get; init; } = "R";
+
+    /// <summary>The label shown above a colour picker's green input (<c>"G"</c>).</summary>
+    public string GreenShort { get; init; } = "G";
+
+    /// <summary>The label shown above a colour picker's blue input (<c>"B"</c>).</summary>
+    public string BlueShort { get; init; } = "B";
+
+    /// <summary>The label shown above a colour picker's alpha input (<c>"A"</c>).</summary>
+    public string AlphaShort { get; init; } = "A";
 }

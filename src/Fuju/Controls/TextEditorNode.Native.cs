@@ -1,0 +1,448 @@
+using Fuju.Editing;
+using Fuju.Graphics;
+using Fuju.Platform;
+using Fuju.Styling;
+using Fuju.Theming;
+using Fuju.Typography;
+
+namespace Fuju;
+
+public sealed partial class TextEditorNode
+{
+    private IPlatformNativeTextField? _nativeField;
+    private NativeClient? _nativeClient;
+    private bool _nativeFieldChecked;
+    private bool _hasNativeState;
+    private NativeTextFieldState _lastNativeState;
+    private Rect _nativeViewportRect;
+    private float _resolvedLineHeight;
+    private bool _fromNativeEdit;
+    private bool _nativeCorrected;
+    private bool _fromNativeSelection;
+    private bool _fromNativeFocus;
+    private bool _nativeComposing;
+    private bool _nativePushPending; // The field's text differs from the document's while it composes: set it when it ends.
+    private int _nativeShift; // While composing, the field's position of the composition less the document's.
+    private int _nativeCompositionLength; // While composing, the composition's length in the field's text.
+
+    /// <summary>Whether this editor is backed by a platform native text field instead of Fuju's drawn viewport.</summary>
+    internal bool IsNativeTextField => _nativeField is not null;
+
+    /// <summary>
+    /// Whether a key press that reached this native-backed field unhandled is one its native control acts on, which the
+    /// core then leaves to it instead of passing it on up the tree (a scroller's arrow keys): the keys of the field's
+    /// editing key bindings, except those a drawn field would pass on too (<c>Enter</c> in a single-line field, undo
+    /// and <c>Enter</c> in a read-only one, copy with nothing selected), and every key while the input method composes.
+    /// </summary>
+    internal bool LeavesKeyToNativeField(in KeyEvent keyEvent)
+    {
+        if (_nativeField is null || Host is not { } host)
+            return false;
+        if (_nativeComposing || _editor.IsComposing)
+            return true;
+        if (!EditingKeyBindings.For(host.Input.PrimaryModifier).TryMatch(keyEvent, out EditBinding binding))
+            return false;
+        return binding.Command switch
+        {
+            TextCommand.InsertLineBreak when !_editor.IsMultiline => false,
+            TextCommand.Undo or TextCommand.Redo or TextCommand.InsertLineBreak when _editor.IsReadOnly => false,
+            TextCommand.Copy when !_editor.HasSelection && !_editor.IsPassword => false,
+            _ => true,
+        };
+    }
+
+    private void EnsureNativeTextField()
+    {
+        if (_nativeField is not null || _nativeFieldChecked || !IsMounted || Host is not { UsesPaintSink: true, PlatformWindow: { } window })
+            return;
+        _nativeFieldChecked = true;
+        if (window is not IPlatformNativeTextFields provider)
+            return;
+        if (provider.CreateTextField(_nativeClient ??= new NativeClient(this)) is not { } field)
+            return;
+
+        _nativeField = field;
+        _viewport.IsVisible = false;
+        ClearChunksForNativeMode();
+        _blinker.Stop();
+        PushNativeTextAndSelection();
+        if (IsFocused)
+            field.SetFocused(true);
+    }
+
+    private void DisposeNativeTextField()
+    {
+        if (_nativeField is { } field)
+        {
+            _nativeField = null;
+            _hasNativeState = false;
+            _nativeComposing = false;
+            _nativePushPending = false;
+            _nativeShift = 0;
+            _nativeCompositionLength = 0;
+            _editor.EndComposition(); // A composition the field had not finished is given up.
+            _viewport.IsVisible = true;
+            field.Dispose();
+        }
+
+        _nativeFieldChecked = false;
+    }
+
+    private void ClearChunksForNativeMode()
+    {
+        for (int i = 0; i < _chunks.Count; i++)
+            _viewport.Remove(_chunks[i]);
+        _chunks.Clear();
+    }
+
+    /// <summary>
+    /// Gives the field the document's text and selection. Setting its text ends what its input method composed
+    /// (<see cref="IPlatformNativeTextField.SetText"/>), whether or not the platform reports the end.
+    /// </summary>
+    private void PushNativeTextAndSelection()
+    {
+        if (_nativeField is not { } field)
+            return;
+        _nativeComposing = false;
+        _nativePushPending = false;
+        _nativeShift = 0;
+        _nativeCompositionLength = 0;
+        field.SetText(_editor.Text);
+        field.SetSelection(_editor.Anchor, _editor.Caret);
+    }
+
+    private void SyncNativeState(IPlatformNativeTextField field)
+    {
+        PaintEnvironment environment = Host!.PaintEnvironment;
+        Theme theme = environment.Theme;
+        if (!_fontResolved && Host is { } host)
+        {
+            _textSystem = host.TextSystem;
+            (_font, _size, _lineHeight) = TextFonts.Resolve(this, _textSystem);
+            _language = TextFonts.Language(this);
+            _fontResolved = true;
+        }
+
+        Color foreground = environment.HasForeground ? environment.Foreground : theme.Get(ThemeColors.Foreground);
+        Color selectionBackground = theme.Get(ThemeColors.SelectionBackground);
+        float lineHeight = _resolvedLineHeight > 0
+            ? _resolvedLineHeight
+            : (!float.IsNaN(_lineHeight) && _lineHeight > 0 ? _lineHeight : _size * 1.33f);
+        var state = new NativeTextFieldState
+        {
+            Purpose = _editor.IsPassword && _editor.RevealsPassword ? TextInputPurpose.Text : _purpose,
+            IsMultiline = _editor.IsMultiline,
+            WrapsLines = _wraps,
+            IsReadOnly = _editor.IsReadOnly,
+            IsEnabled = IsEffectivelyEnabled,
+            IsRightToLeft = IsRightToLeft,
+            LengthLimit = LengthLimit,
+            Font = _font,
+            FontSize = _size,
+            LineHeight = lineHeight,
+            Foreground = foreground,
+            SelectionBackground = selectionBackground,
+            CaretColor = foreground,
+            Alignment = TextAlignment.Start,
+        };
+        if (!_hasNativeState || state != _lastNativeState)
+        {
+            _hasNativeState = true;
+            _lastNativeState = state;
+            field.Update(in state);
+        }
+    }
+
+    private void OnNativeTextReplaced(int start, int length, ReadOnlySpan<char> text)
+    {
+        if (!IsMounted || _nativeField is null)
+            return;
+        if (!IsEffectivelyEnabled || _editor.IsReadOnly)
+        {
+            // Reverted, which ends the field's composition: what the editor composed before it turned read-only or
+            // disabled is given up with it. Giving it up changes the text without pushing it, so the field is set once.
+            _fromNativeEdit = true;
+            try
+            {
+                _editor.EndComposition();
+            }
+            finally
+            {
+                _fromNativeEdit = false;
+            }
+
+            PushNativeTextAndSelection();
+            return;
+        }
+
+        if (_nativeComposing)
+        {
+            ComposeFromNative(start, length, text);
+            return;
+        }
+
+        int beforeLength = _editor.Document.Length;
+        int clampedStart = Math.Clamp(start, 0, beforeLength);
+        int clampedLength = Math.Clamp(length, 0, beforeLength - clampedStart);
+        int expectedLength = beforeLength - clampedLength + text.Length;
+        bool hasSingleLineBreak = !_editor.IsMultiline && text.IndexOfAny('\r', '\n') >= 0;
+
+        _fromNativeEdit = true;
+        _nativeCorrected = false;
+        try
+        {
+            PrepareForInput();
+            bool changed = _editor.ReplaceFromInputMethod(clampedStart, clampedStart + clampedLength, text);
+            if (_nativeCorrected ||
+                hasSingleLineBreak ||
+                _editor.Document.Length != expectedLength ||
+                (!changed && (clampedLength > 0 || !text.IsEmpty)))
+            {
+                PushNativeTextAndSelection();
+            }
+        }
+        finally
+        {
+            _fromNativeEdit = false;
+            _nativeCorrected = false;
+        }
+    }
+
+    /// <summary>
+    /// The input method changed the text it is composing: the editor's composition follows it, shown and laid out but
+    /// outside the undo history, the bindings and the change callback until it is committed.
+    /// </summary>
+    private void ComposeFromNative(int start, int length, ReadOnlySpan<char> text)
+    {
+        _fromNativeEdit = true;
+        try
+        {
+            PrepareForInput();
+            int nativeStart = start;
+            int documentLength = _editor.Document.Length;
+
+            // The field's composition is as long as what it sent, which the editor may have filtered (a single-line field
+            // drops line breaks): positions inside it and after it are read in the editor's.
+            int fieldStart = start - _nativeShift, fieldEnd = fieldStart + Math.Max(0, length);
+            int changedInComposition = 0;
+            if (_editor.IsComposing)
+            {
+                int compositionStart = _editor.CompositionStart;
+                int fieldCompositionEnd = compositionStart + _nativeCompositionLength;
+                changedInComposition = Math.Max(0, Math.Min(fieldEnd, fieldCompositionEnd) - Math.Max(fieldStart, compositionStart));
+                fieldStart = FromFieldComposition(fieldStart);
+                fieldEnd = FromFieldComposition(fieldEnd);
+            }
+
+            start = Math.Clamp(fieldStart, 0, documentLength);
+            int end = Math.Clamp(fieldEnd, start, documentLength);
+            if (_editor.IsComposing &&
+                (start < _editor.CompositionStart || end > _editor.CompositionStart + _editor.CompositionLength))
+            {
+                // A change outside the composition: what was composed is committed, and a new composition starts here.
+                string before = _editor.Text;
+                if (CommitNativeComposition())
+                {
+                    // The field composes on, over its own text: it is given the document's when the composition ends, and
+                    // until then its positions are read in the document as the rewrite moved them.
+                    _nativePushPending = true;
+                    string after = _editor.Text;
+                    // Inside what was rewritten a position keeps its offset, which may fall inside a character the rewrite
+                    // made: the range is kept to whole characters, never taking more than the offsets name.
+                    int mappedStart = MapThroughRewrite(before, after, start);
+                    int startBefore = TextBoundaries.SnapToGrapheme(_editor.Document, _editor.Breaker, mappedStart);
+                    mappedStart = startBefore < mappedStart ? TextBoundaries.NextGrapheme(_editor.Document, _editor.Breaker, startBefore) : startBefore;
+                    int mappedEnd = TextBoundaries.SnapToGrapheme(_editor.Document, _editor.Breaker, MapThroughRewrite(before, after, end));
+                    end = Math.Max(mappedStart, mappedEnd);
+                    start = mappedStart;
+                }
+
+                documentLength = _editor.Document.Length;
+                start = Math.Min(start, documentLength);
+                end = Math.Clamp(end, start, documentLength);
+                changedInComposition = 0;
+            }
+
+            if (!_editor.IsComposing)
+            {
+                // The composition replaces what the input method's first change replaces.
+                _editor.SelectFromInputMethod(start, end);
+                _editor.StartComposition();
+                end = start;
+                _nativeShift = _nativePushPending ? nativeStart - start : 0;
+                _nativeCompositionLength = 0;
+                changedInComposition = 0;
+            }
+
+            int composedStart = _editor.CompositionStart;
+            string composed = _editor.Document.GetText(composedStart, composedStart + _editor.CompositionLength);
+            int from = start - composedStart, to = end - composedStart;
+            string next = string.Concat(composed.AsSpan(0, from), text, composed.AsSpan(to));
+            _editor.UpdateComposition(next, from + text.Length, 0);
+            _nativeCompositionLength += text.Length - changedInComposition;
+            if (_editor.CompositionLength != _nativeCompositionLength ||
+                !_editor.Document.GetText(composedStart, composedStart + _editor.CompositionLength).Equals(next, StringComparison.Ordinal))
+                _nativePushPending = true; // The editor filtered what was composed: the field is corrected when it ends.
+        }
+        finally
+        {
+            _fromNativeEdit = false;
+        }
+    }
+
+    /// <summary>
+    /// Where a position the field reports (in its text, less <see cref="_nativeShift"/>) is in the document while the
+    /// editor composes: before the composition it is the same; inside the field's composition it keeps its offset, up to
+    /// the end of the editor's; after it, it moves by the difference of their lengths.
+    /// </summary>
+    private int FromFieldComposition(int position)
+    {
+        int start = _editor.CompositionStart;
+        if (position <= start)
+            return position;
+        int fieldEnd = start + _nativeCompositionLength;
+        return position >= fieldEnd
+            ? position - (_nativeCompositionLength - _editor.CompositionLength)
+            : Math.Min(position, start + _editor.CompositionLength);
+    }
+
+    /// <summary>The core ends the field's composition (it took the field's focus): what was composed is committed.</summary>
+    private void EndNativeCompositionHere()
+    {
+        if (!_nativeComposing)
+            return;
+        _nativeComposing = false;
+        EndNativeComposition();
+    }
+
+    /// <summary>
+    /// The input method committed what it composed (or gave it up): one edit, one undo step, one change. The field gets
+    /// the document's text and selection if committing, this time or earlier in its composition, made them differ.
+    /// </summary>
+    private void EndNativeComposition()
+    {
+        bool push = _nativePushPending;
+        _nativePushPending = false;
+        _nativeShift = 0;
+        _nativeCompositionLength = 0;
+        if (_editor.IsComposing)
+        {
+            _fromNativeEdit = true;
+            try
+            {
+                push |= CommitNativeComposition();
+            }
+            finally
+            {
+                _fromNativeEdit = false;
+            }
+        }
+
+        if (push)
+            PushNativeTextAndSelection();
+    }
+
+    /// <summary>
+    /// Commits the editor's composition as one edit and one undo step; whether the field's text now differs from the
+    /// document, because the length limit or the binding changed what was committed.
+    /// </summary>
+    private bool CommitNativeComposition()
+    {
+        _nativeCorrected = false;
+        try
+        {
+            int compositionStart = _editor.CompositionStart;
+            string composed = _editor.Document.GetText(compositionStart, compositionStart + _editor.CompositionLength);
+            int lengthBefore = _editor.Document.Length;
+            _editor.Insert(composed, EditKind.Other);
+            return _nativeCorrected || _editor.Document.Length != lengthBefore;
+        }
+        finally
+        {
+            _nativeCorrected = false;
+        }
+    }
+
+    /// <summary>
+    /// Where a position in <paramref name="before"/> is in <paramref name="after"/>, the text a rewrite left: it keeps its
+    /// place in the part both start with and its distance from the end in the part both end with, and a position in
+    /// what was rewritten keeps its offset, up to the end of what replaced it (a text upper-cased keeps every position).
+    /// </summary>
+    private static int MapThroughRewrite(string before, string after, int position)
+    {
+        int prefix = before.AsSpan().CommonPrefixLength(after);
+        if (position <= prefix)
+            return position;
+        int suffix = 0;
+        int limit = Math.Min(before.Length, after.Length) - prefix;
+        while (suffix < limit && before[before.Length - 1 - suffix] == after[after.Length - 1 - suffix])
+            suffix++;
+        int fromEnd = before.Length - position;
+        return fromEnd <= suffix ? after.Length - fromEnd : Math.Min(position, after.Length - suffix);
+    }
+
+    private void OnNativeCompositionChanged(bool composing)
+    {
+        if (!IsMounted || _nativeField is null || composing == _nativeComposing)
+            return;
+        _nativeComposing = composing;
+        if (!composing)
+            EndNativeComposition();
+    }
+
+    private void OnNativeSelectionChanged(int anchor, int caret)
+    {
+        if (!IsMounted || _nativeField is null || _nativeComposing)
+            return;
+        _fromNativeSelection = true;
+        try
+        {
+            PrepareForInput();
+            _editor.SelectFromInputMethod(anchor, caret);
+        }
+        finally
+        {
+            _fromNativeSelection = false;
+        }
+    }
+
+    private void OnNativeFocusChanged(bool focused)
+    {
+        if (!IsMounted || _nativeField is null)
+            return;
+        _fromNativeFocus = true;
+        try
+        {
+            if (focused)
+            {
+                if (!IsFocused)
+                    Focus();
+            }
+            else if (IsFocused && Host is { IsFocused: true } host)
+            {
+                // A blur while the window is inactive came with the window's loss of focus: the field keeps the focus,
+                // as a drawn one does, and has it again when the window is activated.
+                host.Input.ClearFocus();
+            }
+        }
+        finally
+        {
+            _fromNativeFocus = false;
+        }
+    }
+
+    /// <summary>
+    /// What the platform's field reports to: a separate object, so that the control's own type does not carry the
+    /// client interface.
+    /// </summary>
+    private sealed class NativeClient(TextEditorNode owner) : INativeTextFieldClient
+    {
+        public void OnTextReplaced(int start, int length, ReadOnlySpan<char> text) => owner.OnNativeTextReplaced(start, length, text);
+
+        public void OnSelectionChanged(int anchor, int caret) => owner.OnNativeSelectionChanged(anchor, caret);
+
+        public void OnFocusChanged(bool focused) => owner.OnNativeFocusChanged(focused);
+
+        public void OnCompositionChanged(bool composing) => owner.OnNativeCompositionChanged(composing);
+    }
+}

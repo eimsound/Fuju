@@ -84,8 +84,8 @@ public static partial class Modifiers
     /// </para>
     /// <para>
     /// On Linux, and in a window whose platform shows no system menu, it is the drawn menu. For accessibility the node
-    /// is described as with <see cref="ContextMenu{T}(T, MenuEntry[])"/> (it has a menu, and
-    /// <see cref="MenuBehaviour.Of(Node)"/> finds it); opening the menu through accessibility opens the drawn menu.
+    /// is described as with <see cref="ContextMenu{T}(T, MenuEntry[])"/> (it keeps its role and offers the "show context
+    /// menu" action, and <see cref="MenuBehaviour.Of(Node)"/> finds the menu); that action opens the drawn menu.
     /// </para>
     /// </remarks>
     public static T NativeContextMenu<T>(this T node, params MenuEntry[] items)
@@ -94,7 +94,7 @@ public static partial class Modifiers
         ArgumentNullException.ThrowIfNull(items);
         var menu = new MenuBehaviour(node, items, atPoint: true);
         node.OnContextRequested(menu.OnNativeContextRequested);
-        node.Interaction.Semantics ??= menu;
+        node.AddSemanticBehaviour(menu);
         return node;
     }
 }

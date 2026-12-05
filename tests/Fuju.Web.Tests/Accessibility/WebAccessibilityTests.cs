@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
 using Fuju.Accessibility;
+using Fuju.Fluent;
 using Fuju.Graphics;
 using Fuju.Platform;
 using Fuju.Typography;
@@ -35,18 +37,18 @@ public sealed class WebAccessibilityTests
 
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement rootEl = doc.RootElement;
-        Assert.AreEqual("region", rootEl.GetProperty("role").GetString());
-        Assert.AreEqual("Accessible Demo", rootEl.GetProperty("name").GetString());
+        Assert.AreEqual("region", Attr(rootEl, "role"));
+        Assert.AreEqual("Accessible Demo", Attr(rootEl, "aria-label"));
 
         List<JsonElement> all = Collect(rootEl).ToList();
-        Assert.IsTrue(all.Any(e => e.TryGetProperty("tag", out var t) && t.GetString() == "h1" && e.GetProperty("role").GetString() == "heading"));
+        Assert.IsTrue(all.Any(e => e.GetProperty("tag").GetString() == "h1" && e.GetProperty("text").GetString() == "Title Header"));
         Assert.IsTrue(all.Any(e =>
-            e.TryGetProperty("role", out var r) && r.GetString() == "button" &&
+            e.GetProperty("tag").GetString() == "button" &&
             e.TryGetProperty("focused", out var f) && f.GetBoolean() &&
-            e.TryGetProperty("clickable", out var c) && c.GetBoolean()));
+            e.TryGetProperty("click", out var c) && c.GetBoolean()));
         Assert.IsTrue(all.Any(e =>
-            e.TryGetProperty("role", out var r) && r.GetString() == "checkbox" &&
-            e.TryGetProperty("checked", out var c) && c.GetString() == "true"));
+            e.TryGetProperty("type", out var t) && t.GetString() == "checkbox" &&
+            e.TryGetProperty("checked", out var c) && c.GetBoolean()));
     }
 
     [TestMethod]
@@ -74,13 +76,308 @@ public sealed class WebAccessibilityTests
         Assert.AreEqual(30f, button.Bounds.Y);
 
         using JsonDocument doc = JsonDocument.Parse(WebAccessibility.SerializeTree(root, 0));
-        JsonElement groupEl = Collect(doc.RootElement).First(e => e.TryGetProperty("role", out var r) && r.GetString() == "group");
-        JsonElement buttonEl = Collect(groupEl).First(e => e.TryGetProperty("role", out var r) && r.GetString() == "button");
+        JsonElement groupEl = Collect(doc.RootElement).First(e => Attr(e, "role") == "group");
+        JsonElement buttonEl = Collect(groupEl).First(e => e.GetProperty("tag").GetString() == "button");
         Assert.AreEqual(group.Bounds.X, groupEl.GetProperty("bounds")[0].GetDouble(), 0.05);
         Assert.AreEqual(group.Bounds.Y, groupEl.GetProperty("bounds")[1].GetDouble(), 0.05);
         Assert.AreEqual(16, buttonEl.GetProperty("bounds")[0].GetDouble(), 0.05);
         Assert.AreEqual(10, buttonEl.GetProperty("bounds")[1].GetDouble(), 0.05);
     }
+
+    [TestMethod]
+    public void WritesEachStateOnlyWhereItsRoleHasIt()
+    {
+        // WAI-ARIA 1.2's supported states: a toggled button is pressed (aria-checked is a check box's), a button that
+        // is selected has no aria-selected (it is the current one), a native check box carries its state itself (ARIA
+        // in HTML forbids aria-checked on it), and a range's text goes to aria-valuetext while a native slider's
+        // number is its value, between min and max, at any step.
+        JsonElement root = Serialize(() => UI.Column(
+            UI.Text("Bold").Clickable(() => { }).Role(SemanticRole.Button).Semantics(s => s.Toggled(true)).TestId("toggle"),
+            UI.Text("Page 2").Clickable(() => { }).Role(SemanticRole.Button).Semantics(s => s.Selected(true)).TestId("page"),
+            UI.Text("Agree").Checkable(() => true, _ => { }).Role(SemanticRole.CheckBox).Semantics(s => s.Toggled(null)).TestId("agree"),
+            UI.Stack().Role(SemanticRole.Slider).Semantics(s => s.Name("Rating").Range(3, 0, 5).Value("3 of 5 stars")).TestId("rating"),
+            UI.Text("Phase").Role(SemanticRole.Group).Semantics(s => s.StateDescription("Paused").Expanded(true)).TestId("phase"),
+            UI.Text("Wi-Fi").Clickable(() => { }).Role(SemanticRole.Switch).Semantics(s => s.Toggled(true).StateDescription("On")).TestId("wifi"),
+            UI.PasswordBox("secret").AccessibleName("Password").TestId("password")));
+
+        JsonElement toggle = ByTestId(root, "toggle");
+        Assert.AreEqual("button", toggle.GetProperty("tag").GetString());
+        Assert.AreEqual("true", Attr(toggle, "aria-pressed"));
+        Assert.IsNull(Attr(toggle, "aria-checked"));
+        Assert.IsNull(Attr(toggle, "role"), "<button> is a button already");
+
+        JsonElement page = ByTestId(root, "page");
+        Assert.IsNull(Attr(page, "aria-selected"));
+        Assert.AreEqual("true", Attr(page, "aria-current"));
+
+        JsonElement agree = ByTestId(root, "agree");
+        Assert.AreEqual("checkbox", agree.GetProperty("type").GetString());
+        Assert.IsNull(Attr(agree, "aria-checked"));
+        Assert.IsNull(Attr(agree, "role"));
+        Assert.IsTrue(agree.GetProperty("indeterminate").GetBoolean());
+
+        JsonElement rating = ByTestId(root, "rating");
+        Assert.AreEqual("range", rating.GetProperty("type").GetString());
+        Assert.AreEqual("3", rating.GetProperty("value").GetString());
+        Assert.AreEqual("0", Attr(rating, "min"));
+        Assert.AreEqual("5", Attr(rating, "max"));
+        Assert.AreEqual("any", Attr(rating, "step"));
+        Assert.AreEqual("3 of 5 stars", Attr(rating, "aria-valuetext"));
+        Assert.IsNull(Attr(rating, "aria-valuenow"));
+
+        JsonElement phase = ByTestId(root, "phase");
+        Assert.IsNull(Attr(phase, "aria-valuetext"), "a group has no value");
+        Assert.IsNull(Attr(phase, "aria-expanded"), "a group does not expand");
+        Assert.AreEqual("Paused", Attr(phase, "aria-description"));
+
+        JsonElement wifi = ByTestId(root, "wifi");
+        Assert.AreEqual("switch", Attr(wifi, "role"));
+        Assert.AreEqual("true", Attr(wifi, "aria-checked"));
+        Assert.IsNull(Attr(wifi, "aria-description"), "the switch says on itself");
+
+        JsonElement password = ByTestId(root, "password");
+        Assert.AreEqual("password", password.GetProperty("type").GetString());
+        Assert.IsNull(Attr(password, "role"), "ARIA in HTML allows no role on a password field");
+        Assert.AreEqual("Password", Attr(password, "aria-label"));
+        Assert.IsTrue(password.GetProperty("editable").GetBoolean());
+    }
+
+    [TestMethod]
+    public void GivesItemsThatAreSelectedOrExpandedTheContainerTheirRoleNeeds()
+    {
+        // ARIA's list items have no selection and do not expand: items that are selected are a list box's options,
+        // items that expand a tree's items, and their container takes the role.
+        JsonElement root = Serialize(() => UI.Column(
+            UI.Column(
+                    UI.Text("Apple").Role(SemanticRole.ListItem).Semantics(s => s.Selected(true)),
+                    UI.Text("Banana").Role(SemanticRole.ListItem).Semantics(s => s.Selected(false)))
+                .Role(SemanticRole.List).AccessibleName("Fruits").TestId("fruits"),
+            UI.Column(
+                    UI.Text("Home").Role(SemanticRole.ListItem).Semantics(s => s.Selected(true).Expanded(false)),
+                    UI.Text("Settings").Role(SemanticRole.ListItem))
+                .Role(SemanticRole.List).AccessibleName("Pages").TestId("pages"),
+            UI.Column(UI.Text("One").Role(SemanticRole.ListItem), UI.Text("Two").Role(SemanticRole.ListItem))
+                .Role(SemanticRole.List).AccessibleName("Plain").TestId("plain"),
+            UI.ListView(() => s_letters, l => l, l => UI.Text(l)).Selects(SelectionMode.Single).AccessibleName("Letters")
+                .TestId("letters").Height(100)));
+
+        JsonElement fruits = ByTestId(root, "fruits");
+        Assert.AreEqual("listbox", Attr(fruits, "role"));
+        JsonElement[] options = [.. fruits.GetProperty("children").EnumerateArray()];
+        Assert.AreEqual("option", Attr(options[0], "role"));
+        Assert.AreEqual("true", Attr(options[0], "aria-selected"));
+        Assert.AreEqual("false", Attr(options[1], "aria-selected"));
+        Assert.AreEqual("Apple", options[0].GetProperty("text").GetString(), "an option is named by its content");
+
+        JsonElement pages = ByTestId(root, "pages");
+        Assert.AreEqual("tree", Attr(pages, "role"));
+        JsonElement[] items = [.. pages.GetProperty("children").EnumerateArray()];
+        Assert.AreEqual("treeitem", Attr(items[0], "role"));
+        Assert.AreEqual("false", Attr(items[0], "aria-expanded"));
+        Assert.AreEqual("treeitem", Attr(items[1], "role"));
+
+        // A list view's items are inside its scroll view, which becomes generic: the list view is the list box.
+        JsonElement letters = ByTestId(root, "letters");
+        Assert.AreEqual("listbox", Attr(letters, "role"));
+        JsonElement[] inside = [.. Collect(letters).Skip(1)];
+        Assert.AreEqual(2, inside.Count(e => Attr(e, "role") == "option"));
+        Assert.IsTrue(inside.All(e => Attr(e, "role") is null or "option"), "nothing but generic elements between the list box and its options");
+
+        JsonElement plain = ByTestId(root, "plain");
+        Assert.AreEqual("list", Attr(plain, "role"));
+        foreach (JsonElement item in plain.GetProperty("children").EnumerateArray())
+        {
+            Assert.AreEqual("listitem", Attr(item, "role"));
+            Assert.IsNull(Attr(item, "aria-selected"));
+        }
+    }
+
+    [TestMethod]
+    public void NamesByContentOrLabelAndMovesControlsOutOfElementsThatCannotHoldThem()
+    {
+        // Text without a role is the text itself (aria-label is prohibited on it); a description that only repeats
+        // the name is not written; a control inside a button (whose content is presentational, and which HTML allows
+        // no interactive content in) follows the button instead.
+        JsonElement root = Serialize(() => UI.Column(
+            UI.Text("Hello").TestId("hello"),
+            UI.Row(UI.Text("Report"), UI.Stack().Width(8).Height(8).Clickable(() => { }).AccessibleName("Close tab").TestId("close"))
+                .Clickable(() => { }).Role(SemanticRole.Tab).AccessibleName("Report").AccessibleDescription("Report").TestId("tab"),
+            UI.TextField("draft").AccessibleName("Notes").AccessibleDescription("Saved as you type").TestId("notes")));
+
+        JsonElement hello = ByTestId(root, "hello");
+        Assert.AreEqual("span", hello.GetProperty("tag").GetString());
+        Assert.AreEqual("Hello", hello.GetProperty("text").GetString());
+        Assert.IsNull(Attr(hello, "aria-label"));
+
+        JsonElement tab = ByTestId(root, "tab");
+        Assert.IsFalse(tab.TryGetProperty("children", out _), "the close button is not inside the tab");
+        Assert.AreEqual("Report", tab.GetProperty("text").GetString());
+        Assert.IsNull(Attr(tab, "aria-description"));
+        JsonElement[] siblings = [.. Collect(root).First(e => e.TryGetProperty("children", out JsonElement c) &&
+            c.EnumerateArray().Any(x => Attr(x, "data-testid") == "tab")).GetProperty("children").EnumerateArray()];
+        int at = Array.FindIndex(siblings, e => Attr(e, "data-testid") == "tab");
+        Assert.AreEqual("close", Attr(siblings[at + 1], "data-testid"));
+
+        JsonElement notes = ByTestId(root, "notes");
+        Assert.AreEqual("Notes", Attr(notes, "aria-label"));
+        Assert.AreEqual("Saved as you type", Attr(notes, "aria-description"));
+        Assert.AreEqual("draft", notes.GetProperty("value").GetString());
+        Assert.IsFalse(notes.TryGetProperty("text", out _), "a field's text is its value");
+    }
+
+    [TestMethod]
+    public void WritesMultipleSelectionRowAndColumnPlacesAndColumnHeaders()
+    {
+        // A list box or grid that takes several items says so; a grid's rows and cells say where they are among all the
+        // source's (1-based, as ARIA counts), which matters where only the rows shown are elements, and the grid says
+        // how many there are; the header row's cells are column headers.
+        int[] rows = [.. Enumerable.Range(0, 500)];
+        JsonElement root = Serialize(() => UI.Column(
+            UI.ListView(() => s_letters, l => l, l => UI.Text(l)).Selects(SelectionMode.Multiple).AccessibleName("Many")
+                .TestId("many").Height(60),
+            UI.ListView(() => s_letters, l => l, l => UI.Text(l)).Selects(SelectionMode.Single).AccessibleName("One")
+                .TestId("one").Height(60),
+            UI.TableView(() => rows, r => r,
+                    UI.TableViewColumn<int>("Number", r => UI.Text(r.ToString(CultureInfo.InvariantCulture))),
+                    UI.TableViewColumn<int>("Square", r => UI.Text((r * r).ToString(CultureInfo.InvariantCulture))))
+                .Selects(SelectionMode.Multiple).AccessibleName("Numbers").TestId("numbers").Height(200)), new Size(600, 600));
+
+        Assert.AreEqual("true", Attr(ByTestId(root, "many"), "aria-multiselectable"));
+        Assert.IsNull(Attr(ByTestId(root, "one"), "aria-multiselectable"));
+
+        JsonElement grid = ByTestId(root, "numbers");
+        Assert.AreEqual("grid", Attr(grid, "role"));
+        Assert.AreEqual("true", Attr(grid, "aria-multiselectable"));
+        Assert.AreEqual("501", Attr(grid, "aria-rowcount"), "the header row and every row of the source");
+        Assert.AreEqual("2", Attr(grid, "aria-colcount"));
+        JsonElement[] gridRows = [.. Collect(grid).Where(e => Attr(e, "role") == "row")];
+        Assert.IsLessThan(100, gridRows.Length, "only the rows shown are elements");
+        JsonElement header = gridRows[0];
+        Assert.AreEqual("1", Attr(header, "aria-rowindex"));
+        JsonElement[] headers = [.. Collect(header).Where(e => Attr(e, "role") == "columnheader")];
+        Assert.AreEqual(2, headers.Length);
+        Assert.AreEqual("Number", headers[0].GetProperty("text").GetString());
+        Assert.AreEqual("1", Attr(headers[0], "aria-colindex"));
+        Assert.AreEqual("2", Attr(headers[1], "aria-colindex"));
+
+        JsonElement first = gridRows[1];
+        Assert.AreEqual("2", Attr(first, "aria-rowindex"));
+        JsonElement[] cells = [.. Collect(first).Where(e => Attr(e, "role") == "gridcell")];
+        Assert.AreEqual("0", cells[0].GetProperty("text").GetString());
+        Assert.AreEqual("2", Attr(cells[0], "aria-rowindex"));
+        Assert.AreEqual("1", Attr(cells[0], "aria-colindex"));
+        Assert.AreEqual("2", Attr(cells[1], "aria-colindex"));
+    }
+
+    [TestMethod]
+    public void WritesBoundsThatAreNotFiniteAsZero()
+    {
+        // A list in a row has no width to fill and lays out infinitely wide, which puts what follows it at infinity: the
+        // mirror is still written (JSON has no infinity, and a failed write would stop the application).
+        JsonElement root = Serialize(() => UI.Row(
+            UI.ListView(() => s_letters, l => l, l => UI.Text(l)).Selects(SelectionMode.Single).AccessibleName("Letters").Height(60),
+            UI.Text("After").Clickable(() => { }).Role(SemanticRole.Button).TestId("after")));
+
+        JsonElement after = ByTestId(root, "after");
+        Assert.AreEqual(0, after.GetProperty("bounds")[0].GetDouble());
+        Assert.IsTrue(Collect(root).All(e => e.GetProperty("bounds").EnumerateArray().All(v => double.IsFinite(v.GetDouble()))));
+    }
+
+    [TestMethod]
+    public void PointsAnElementAtTheElementItControls()
+    {
+        // aria-controls names the controlled element's mirror by its id, which the mirror writes on that element only.
+        Node panel = UI.Column(UI.Text("Details")).Role(SemanticRole.Region).AccessibleName("Panel").TestId("panel");
+        JsonElement root = Serialize(() => UI.Column(
+            UI.Text("Show").Clickable(() => { }).Role(SemanticRole.Button).Semantics(s => s.Expanded(true).Controls(panel)).TestId("show"),
+            panel,
+            UI.Text("Other").Clickable(() => { }).Role(SemanticRole.Button).TestId("other")));
+
+        JsonElement show = ByTestId(root, "show");
+        string? controls = Attr(show, "aria-controls");
+        Assert.IsNotNull(controls);
+        Assert.AreEqual(controls, Attr(ByTestId(root, "panel"), "id"));
+        Assert.IsNull(Attr(ByTestId(root, "other"), "id"));
+    }
+
+    [TestMethod]
+    public void PutsNavigationItemsInTheirListBoxTreeOrTabListAndASwitchSaysItsStateOnce()
+    {
+        NavigationEntry[] flat = [FluentUI.NavigationViewItem("home", "Home"), FluentUI.NavigationViewItem("music", "Music")];
+        NavigationEntry[] nested = [FluentUI.NavigationViewItem("docs", "Docs", children: [FluentUI.NavigationViewItem("intro", "Intro")]),
+            FluentUI.NavigationViewItem("blog", "Blog")];
+
+        JsonElement left = Serialize(() => FluentUI.NavigationView(() => "home", _ => { }, flat, () => UI.Text("Page"),
+            paneMode: NavigationPaneMode.Left), new Size(1200, 600));
+        AssertItemsIn(left, "listbox", "option", ["Home", "Music"]);
+
+        JsonElement tree = Serialize(() => FluentUI.NavigationView(() => "blog", _ => { }, nested, () => UI.Text("Page"),
+            paneMode: NavigationPaneMode.Left), new Size(1200, 600));
+        AssertItemsIn(tree, "tree", "treeitem", ["Docs", "Blog"]);
+
+        JsonElement top = Serialize(() => FluentUI.NavigationView(() => "home", _ => { }, flat, () => UI.Text("Page"),
+            paneMode: NavigationPaneMode.Top), new Size(1200, 600));
+        AssertItemsIn(top, "tablist", "tab", ["Home", "Music"]);
+
+        // The switch is the element the call returns, named by its header; its "On" is its checked state, not said again.
+        JsonElement root = Serialize(() => FluentUI.ToggleSwitch("Wi-Fi", () => true, _ => { }).TestId("wifi"));
+        JsonElement wifi = ByTestId(root, "wifi");
+        Assert.AreEqual("switch", Attr(wifi, "role"));
+        Assert.AreEqual("true", Attr(wifi, "aria-checked"));
+        Assert.AreEqual("Wi-Fi", Attr(wifi, "aria-label") ?? wifi.GetProperty("text").GetString());
+        Assert.IsNull(Attr(wifi, "aria-description"));
+        Assert.IsFalse(Collect(wifi).Skip(1).Any(e => e.TryGetProperty("text", out JsonElement t) && t.GetString() == "On"), "On is not read as content");
+    }
+
+    // The items, in order, are the container's (through generic elements only), and nothing else of that role is.
+    private static void AssertItemsIn(JsonElement root, string container, string item, string[] names)
+    {
+        JsonElement[] containers = [.. Collect(root).Where(e => Attr(e, "role") == container)];
+        Assert.HasCount(1, containers, container);
+        var inside = new List<string>();
+        Items(containers[0], item, inside);
+        CollectionAssert.AreEqual(names, inside.Take(names.Length).ToArray(), container);
+        Assert.AreEqual(inside.Count, Collect(root).Count(e => (Attr(e, "role") ?? ImplicitRole(e)) == item), "every " + item + " is the " + container + "'s");
+    }
+
+    private static void Items(JsonElement element, string item, List<string> names)
+    {
+        if (!element.TryGetProperty("children", out JsonElement children))
+            return;
+        foreach (JsonElement child in children.EnumerateArray())
+        {
+            string? role = Attr(child, "role") ?? ImplicitRole(child);
+            if (role == item)
+                names.Add(Attr(child, "aria-label") ?? child.GetProperty("text").GetString()!);
+            if (role is null || role == item || role == "group")
+                Items(child, item, names);
+        }
+    }
+
+    private static string? ImplicitRole(JsonElement element) => element.GetProperty("tag").GetString() == "button" ? "button" : null;
+
+    private static readonly string[] s_letters = ["A", "B"];
+
+    private static JsonElement Serialize(Func<Node> content) => Serialize(content, new Size(800, 600));
+
+    private static JsonElement Serialize(Func<Node> content, Size size)
+    {
+        var platform = new StubPlatform { Size = size };
+        using AppSession session = App.Start(new TestApp(content), platform);
+        session.OpenMainWindow();
+        platform.Window!.Accessibility?.Tree.RequestActivation();
+        platform.Window!.Events.OnFrame(TimeSpan.Zero);
+        AccessibleElement root = platform.Window!.Accessibility!.Tree.ReadRoot()!;
+        string json = WebAccessibility.SerializeTree(root, 0);
+        using JsonDocument doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
+    }
+
+    private static JsonElement ByTestId(JsonElement root, string id) =>
+        Collect(root).Single(e => Attr(e, "data-testid") == id);
+
+    private static string? Attr(JsonElement element, string name) =>
+        element.TryGetProperty("attrs", out JsonElement attrs) && attrs.TryGetProperty(name, out JsonElement value) ? value.GetString() : null;
 
     private sealed class TestApp(Func<Node> content) : App
     {
@@ -104,9 +401,10 @@ public sealed class WebAccessibilityTests
     {
         public StubWindow? Window { get; private set; }
         public ITextSystem TextSystem { get; } = new StubTextSystem();
+        public Size? Size { get; init; }
 
         public IPlatformWindow CreateWindow(in WindowOptions options, IWindowEvents events) =>
-            Window = new StubWindow(options.Size, events);
+            Window = new StubWindow(Size ?? options.Size, events);
 
         public void Run(Action onReady) => onReady();
         public void Quit() { }

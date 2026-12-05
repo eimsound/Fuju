@@ -11,8 +11,8 @@ namespace Fuju.Apple.Interop;
 /// method it reaches, because arm64 passes arguments in registers by type (a variadic declaration
 /// would put them on the stack). Each method here casts the one resolved address to a function
 /// pointer of a single signature. The comment on each gives the C signature and its Objective-C type
-/// encoding without frame offsets; <c>Fuju.Apple.Tests</c> checks every selector this assembly
-/// sends against the encoding the runtime reports for it.
+/// encoding without frame offsets; <c>SignatureTests</c> in <c>Fuju.Apple.Tests</c> checks the selectors
+/// it lists, one line each, against the encoding the runtime reports for them.
 /// </para>
 /// <para>
 /// On arm64 structures are returned through the normal convention, so the <c>_stret</c> and
@@ -163,6 +163,11 @@ internal static unsafe partial class Msg
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void Void(nint self, nint sel, nuint a) =>
         ((delegate* unmanaged<nint, nint, nuint, void>)s_send)(self, sel, a);
+
+    /// <summary><c>void (uint32_t)</c> — <c>v@:I</c> (the stencil masks, <c>setClearStencil:</c>, <c>setStencilReferenceValue:</c>).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Void(nint self, nint sel, uint a) =>
+        ((delegate* unmanaged<nint, nint, uint, void>)s_send)(self, sel, a);
 
     /// <summary><c>void (NSUInteger, NSUInteger)</c> — <c>v@:QQ</c>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

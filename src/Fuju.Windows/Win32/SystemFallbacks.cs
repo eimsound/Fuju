@@ -28,6 +28,12 @@ internal enum SystemFallbacks
     /// <summary>A popup's acrylic is refused, as where the system refuses <c>DWMWA_USE_HOSTBACKDROPBRUSH</c> or the composition it needs.</summary>
     PopupMaterial = 16,
 
+    /// <summary>
+    /// Cloaking is noticed without the <c>EVENT_OBJECT_CLOAKED</c> hook, as where <c>SetWinEventHook</c> fails
+    /// (<see cref="Win32Window"/>'s frame suspension).
+    /// </summary>
+    CloakEvents = 32,
+
     /// <summary>Every fallback.</summary>
-    All = CompositorClock | TextFactory | ColorGlyphDrawing | SystemBackdrop | PopupMaterial,
+    All = CompositorClock | TextFactory | ColorGlyphDrawing | SystemBackdrop | PopupMaterial | CloakEvents,
 }

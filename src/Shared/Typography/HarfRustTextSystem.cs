@@ -779,6 +779,9 @@ internal sealed unsafe class HarfRustTextSystem : ITextSystem, IDisposable
 
         public float OffsetX;
 
+        // The callbacks only append to the rasterizer, which guards against bad coordinates itself and can fail only
+        // to allocate: unlike the colour painter's (ColorGlyphPainter.Fail) they need no guard against unwinding an
+        // exception into HarfRust.
         public static nint CreateDrawFuncs()
         {
             nint funcs = HarfRustApi.hr_draw_funcs_create();

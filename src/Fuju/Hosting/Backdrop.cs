@@ -428,7 +428,7 @@ public readonly struct MaterialTint : IEquatable<MaterialTint>
     public float LuminosityOpacity { get; init; }
 
     /// <inheritdoc/>
-    public bool Equals(MaterialTint other) => TintColor == other.TintColor && TintOpacity == other.TintOpacity && LuminosityOpacity == other.LuminosityOpacity;
+    public bool Equals(MaterialTint other) => TintColor == other.TintColor && TintOpacity.Equals(other.TintOpacity) && LuminosityOpacity.Equals(other.LuminosityOpacity);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is MaterialTint other && Equals(other);

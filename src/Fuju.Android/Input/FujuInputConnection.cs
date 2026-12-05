@@ -144,7 +144,7 @@ internal sealed class FujuInputConnection : BaseInputConnection
             return new Java.Lang.String("");
         int end = _window.TextContent.SelectionStart;
         int start = System.Math.Max(0, end - System.Math.Clamp(n, 0, ReadLimit));
-        return new Java.Lang.String(_window.ReadText(start, end - start));
+        return new Java.Lang.String(_window.ReadWholeCharacters(ref start, end));
     }
 
     public override ICharSequence? GetTextAfterCursorFormatted(int n, GetTextFlags flags)
@@ -152,7 +152,8 @@ internal sealed class FujuInputConnection : BaseInputConnection
         if (!_window.ShowsText)
             return new Java.Lang.String("");
         int start = _window.TextContent.SelectionEnd;
-        return new Java.Lang.String(_window.ReadText(start, System.Math.Clamp(n, 0, ReadLimit)));
+        int end = System.Math.Min(_window.TextContent.Length, start + System.Math.Clamp(n, 0, ReadLimit));
+        return new Java.Lang.String(_window.ReadWholeCharacters(ref start, end));
     }
 
     public override ICharSequence? GetSelectedTextFormatted(GetTextFlags flags)
@@ -182,9 +183,10 @@ internal sealed class FujuInputConnection : BaseInputConnection
     {
         TextInputContent content = _window.TextContent;
         (int start, int end) = WindowAround(content, limit);
+        string text = _window.ReadWholeCharacters(ref start, end);
         return new ExtractedText
         {
-            Text = new Java.Lang.String(_window.ReadText(start, end - start)),
+            Text = new Java.Lang.String(text),
             StartOffset = start,
             SelectionStart = content.SelectionStart - start,
             SelectionEnd = content.SelectionEnd - start,
@@ -258,7 +260,7 @@ internal sealed class FujuInputConnection : BaseInputConnection
             return null;
         TextInputContent content = _window.TextContent;
         (int start, int end) = WindowAround(content, ReadLimit);
-        SurroundingText around = new(new Java.Lang.String(_window.ReadText(start, end - start)),
+        SurroundingText around = new(new Java.Lang.String(_window.ReadWholeCharacters(ref start, end)),
             content.SelectionStart - start, content.SelectionEnd - start, start);
         CapitalizationMode caps = GetCursorCapsMode(
             CapitalizationMode.Characters | CapitalizationMode.Words | CapitalizationMode.Sentences);

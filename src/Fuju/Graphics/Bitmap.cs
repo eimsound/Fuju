@@ -20,7 +20,7 @@ public sealed class Bitmap : IDisposable
 {
     private byte[]? _pixels;
     private bool _shared;
-    private ImageAtlas[] _atlases = [];
+    private ImageAtlas[]? _atlases;
     private int _atlasCount;
 
     /// <summary>Creates a bitmap from premultiplied RGBA pixels, which are copied.</summary>
@@ -87,11 +87,22 @@ public sealed class Bitmap : IDisposable
     /// <summary>Whether the bitmap has been disposed.</summary>
     public bool IsDisposed => _pixels is null;
 
-    internal ReadOnlySpan<byte> Pixels => _pixels ?? throw new ObjectDisposedException(nameof(Bitmap));
+    private WeakReference<WindowHost>[]? _sinkHosts;
+    private int _sinkHostCount;
+
+    /// <summary>The pixels: <c>Width * Height * 4</c> bytes, rows top to bottom, red, green, blue, alpha, premultiplied.</summary>
+    /// <exception cref="ObjectDisposedException">The bitmap has been disposed.</exception>
+    public ReadOnlySpan<byte> Pixels => _pixels ?? throw new ObjectDisposedException(nameof(Bitmap));
+
+    /// <summary>A number that changes whenever the pixels do: what a holder of a copy compares to know its copy is stale.</summary>
+    public int Version { get; private set; }
 
     /// <summary>
     /// Replaces the pixels, keeping the size: every window that holds the bitmap writes them into the same texture or
-    /// atlas slot, and a window whose last frame drew it renders again. Nothing allocates.
+    /// atlas slot, and a window whose last frame drew it renders again. A window that paints into an
+    /// <see cref="IPaintSink"/> draws a frame, in which its sink sees the new <see cref="Version"/>, when what its sink
+    /// holds draws the bitmap: a node painted or retained in its last frame, or one inside such a node, drew it the
+    /// last time it was painted. Nothing allocates.
     /// </summary>
     /// <param name="premultipliedRgba"><c>Width * Height * 4</c> bytes: rows top to bottom, red, green, blue, alpha, premultiplied.</param>
     /// <exception cref="ObjectDisposedException">The bitmap has been disposed.</exception>
@@ -140,37 +151,98 @@ public sealed class Bitmap : IDisposable
 
     private void Upload(bool render)
     {
-        for (int i = 0; i < _atlasCount; i++)
-            _atlases[i].Update(this, render);
+        Version++;
+        if (SceneRendering.IsSupported && _atlases is { } atlases)
+        {
+            for (int i = 0; i < _atlasCount; i++)
+                atlases[i].Update(this, render);
+        }
+
+        // A window whose sink holds the bitmap drawn draws a frame, in which its sink sees the new Version; nothing paints
+        // again.
+        if (render)
+        {
+            for (int i = 0; i < _sinkHostCount; i++)
+            {
+                if (_sinkHosts![i].TryGetTarget(out WindowHost? host) && !host.IsClosed && host.ShowsInSink(this))
+                    host.RequestPaint();
+            }
+        }
     }
 
-    /// <summary>Releases the bitmap's pixels and its textures in every window. Drawing it afterwards throws.</summary>
+    /// <summary>
+    /// Releases the bitmap's pixels and its textures in every window. Drawing it afterwards throws. A window whose last
+    /// frame drew it, or whose <see cref="IPaintSink"/> holds a node that drew it (as for <see cref="Update"/>), paints
+    /// everything again.
+    /// </summary>
     public void Dispose()
     {
         if (_pixels is null)
             return;
         _pixels = null;
-        for (int i = 0; i < _atlasCount; i++)
-            _atlases[i].Release(this);
-        _atlases = [];
-        _atlasCount = 0;
+        if (SceneRendering.IsSupported && _atlases is { } atlases)
+        {
+            for (int i = 0; i < _atlasCount; i++)
+                atlases[i].Release(this);
+            _atlases = null;
+            _atlasCount = 0;
+        }
+
+        // As an atlas repaints a scene window that drew it, a window whose sink holds it drawn paints everything again.
+        for (int i = 0; i < _sinkHostCount; i++)
+        {
+            if (_sinkHosts![i].TryGetTarget(out WindowHost? host) && !host.IsClosed && host.ShowsInSink(this))
+                host.InvalidatePaint();
+        }
+
+        _sinkHosts = null;
+        _sinkHostCount = 0;
+    }
+
+    /// <summary>
+    /// A window that paints into a sink drew the bitmap: <see cref="Update"/> asks it for a frame while its sink holds the
+    /// bitmap drawn (<see cref="WindowHost.ShowsInSink"/>). Windows are held weakly, and the entry of one that closed or
+    /// was collected is reused, so nothing allocates once a window is known.
+    /// </summary>
+    internal void DrawnInto(WindowHost host)
+    {
+        int reusable = -1;
+        for (int i = 0; i < _sinkHostCount; i++)
+        {
+            if (!_sinkHosts![i].TryGetTarget(out WindowHost? known) || known.IsClosed)
+                reusable = i;
+            else if (ReferenceEquals(known, host))
+                return;
+        }
+
+        if (reusable >= 0)
+        {
+            _sinkHosts![reusable].SetTarget(host);
+            return;
+        }
+
+        if (_sinkHosts is null || _sinkHostCount == _sinkHosts.Length)
+            Array.Resize(ref _sinkHosts, _sinkHosts is null ? 2 : _sinkHosts.Length * 2);
+        _sinkHosts[_sinkHostCount++] = new WeakReference<WindowHost>(host);
     }
 
     internal void Register(ImageAtlas atlas)
     {
         for (int i = 0; i < _atlasCount; i++)
         {
-            if (_atlases[i] == atlas)
+            if (_atlases![i] == atlas)
                 return;
         }
 
-        if (_atlasCount == _atlases.Length)
-            Array.Resize(ref _atlases, Math.Max(2, _atlases.Length * 2));
+        if (_atlases is null || _atlasCount == _atlases.Length)
+            Array.Resize(ref _atlases, _atlases is null ? 2 : Math.Max(2, _atlases.Length * 2));
         _atlases[_atlasCount++] = atlas;
     }
 
     internal void Unregister(ImageAtlas atlas)
     {
+        if (_atlases is null)
+            return;
         for (int i = 0; i < _atlasCount; i++)
         {
             if (_atlases[i] == atlas)

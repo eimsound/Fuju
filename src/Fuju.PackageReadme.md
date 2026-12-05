@@ -29,7 +29,7 @@ public sealed partial class Counter : Component
 ```
 <!-- endsnippet -->
 
-![The Fuju Gallery on macOS: its home page of controls to try: buttons, choices, a slider, text fields, a list, an info bar, icons and menus](https://raw.githubusercontent.com/eimsound/Fuju/main/docs/images/gallery.png)
+![The Fuju Gallery on macOS: its home page of controls to try: buttons, choices, a slider, text fields, a list, an info bar, icons and menus](https://raw.githubusercontent.com/eimsound/Fuju/{SourceRef}/docs/images/gallery.png)
 
 ## Getting started
 
@@ -58,13 +58,13 @@ Windows, a tarball with a desktop entry and a Flatpak manifest on Linux.
 
 ## Read more
 
-- [The guide](https://github.com/eimsound/Fuju/blob/main/docs/guide/README.md): what Fuju is, the mental model, state,
+- [The guide](https://github.com/eimsound/Fuju/blob/{SourceRef}/docs/guide/README.md): what Fuju is, the mental model, state,
   layout, styling, text, the controls, windows, testing and publishing. Every example in it is compiled and run by a
   test.
-- [The Gallery](https://github.com/eimsound/Fuju/tree/main/samples/Gallery): every control and capability beside the
+- [The Gallery](https://github.com/eimsound/Fuju/tree/{SourceRef}/samples/Gallery): every control and capability beside the
   code that produces it.
-- [The API reference](https://github.com/eimsound/Fuju/blob/main/docs/reference/README.md) and
-  [the roadmap](https://github.com/eimsound/Fuju/blob/main/ROADMAP.md).
+- [The API reference](https://github.com/eimsound/Fuju/blob/{SourceRef}/docs/reference/README.md) and
+  [the roadmap](https://github.com/eimsound/Fuju/blob/{SourceRef}/ROADMAP.md).
 - [The repository](https://github.com/eimsound/Fuju), where issues are reported.
 
 Fuju is licensed under the Apache License 2.0 (`LICENSE` and `NOTICE` in this package); the third-party components it

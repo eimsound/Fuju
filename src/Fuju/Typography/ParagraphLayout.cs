@@ -748,10 +748,11 @@ internal sealed partial class ParagraphLayout
 
     /// <summary>
     /// Where a run longer than <see cref="MaxItemLength"/> is cut for shaping: after the last space before the limit,
-    /// so that nothing that kerns or joins across the cut is separated; failing a space, before the limit at a
-    /// character that starts a cluster (not a mark, a low surrogate or a joiner).
+    /// so that nothing that kerns or joins across the cut is separated; failing a space, before the limit at a grapheme
+    /// boundary (marked by <see cref="MarkGraphemes"/>) when the paragraph has a breaker, else at a character that
+    /// starts a cluster (not a mark, a low surrogate, a joiner or what follows one).
     /// </summary>
-    private static int SplitPoint(ReadOnlySpan<char> text, int start, int limit)
+    private int SplitPoint(ReadOnlySpan<char> text, int start, int limit)
     {
         for (int i = limit; i > limit - 256 && i > start + 1; i--)
         {
@@ -761,8 +762,15 @@ internal sealed partial class ParagraphLayout
 
         for (int i = limit; i > start + 1; i--)
         {
+            if (_shapedBreaker is not null)
+            {
+                if ((_flags[i] & InsideGraphemeFlag) == 0)
+                    return i;
+                continue;
+            }
+
             char c = text[i];
-            if (!char.IsLowSurrogate(c) && c != '‍' && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) is not
+            if (!char.IsLowSurrogate(c) && c != '\u200D' && text[i - 1] != '\u200D' && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) is not
                 (System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.EnclosingMark))
                 return i;
         }

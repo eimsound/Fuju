@@ -654,6 +654,9 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         if (!properties.SameAs(record.Properties))
         {
             bool sizeOfSet = properties.SizeOfSet != record.Properties.SizeOfSet;
+            // A row that moved in a virtualised table (rows added or removed above it): its cells' row index follows it.
+            if (properties.Role == SemanticRole.Row && properties.RowIndex != record.Properties.RowIndex)
+                MarkChildren(record, SemanticDirt.Properties);
             record.Scratch = record.Properties;
             record.Properties = properties;
             MarkPending(record);
@@ -713,6 +716,12 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
 
         if (interaction?.Semantics is ISemanticBehaviour behaviour)
             behaviour.Describe(builder);
+        if (interaction?.AttachedSemantics is { } attached)
+        {
+            // What popups add (a tooltip's description, a menu's or flyout's popup and actions), in the order attached.
+            foreach (ISemanticBehaviour contribution in attached)
+                contribution.Describe(builder);
+        }
         if (WindowInput.IsFocusable(node))
             properties.Actions |= SemanticActions.Focus;
 
@@ -804,7 +813,8 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
              data.CustomActionNames is not null || data.LabelledBy is not null || data.HeadingLevel > 0 || data.Behaviour is not null))
             return true;
         if (node.InteractionState is { } interaction &&
-            (interaction.Click is not null || interaction.Semantics is ISemanticBehaviour || interaction.Input?.Focusability == Focusability.Focusable))
+            (interaction.Click is not null || interaction.Semantics is ISemanticBehaviour || interaction.AttachedSemantics is not null ||
+             interaction.Input?.Focusability == Focusability.Focusable))
             return true;
 
         // An image or icon the application said nothing about is decoration: not an element at all, like a node marked
@@ -941,9 +951,19 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             if (record.Parent?.Node is { } parentNode)
             {
                 ToWindow(parentNode, out float ps, out float ptx, out float pty);
-                scale /= ps;
-                x = (x - ptx) / ps;
-                y = (y - pty) / ps;
+                if (ps == 0)
+                {
+                    // A parent painted at scale 0 has everything inside it at its origin with no size, whatever this
+                    // transform is: it is not found by dividing by zero.
+                    scale = 1;
+                    x = y = 0;
+                }
+                else
+                {
+                    scale /= ps;
+                    x = (x - ptx) / ps;
+                    y = (y - pty) / ps;
+                }
             }
 
             size = node.Size;
@@ -1139,6 +1159,15 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         SemanticProperties p = element.Properties;
         return p.Role == SemanticRole.Label ? p.Value : p.Name;
     }
+
+    /// <summary>
+    /// The description an element exposes, given its resolved description and name: none when the two are the same
+    /// text, as a tooltip that repeats an icon button's name is. A screen reader reads the description after the name
+    /// and role, so it would say the name twice ("Back, button, Back"); the accessible description computation skips
+    /// a description that was already used as the name.
+    /// </summary>
+    internal static string? ExposedDescription(string? description, string? name) =>
+        description is null || (name is not null && description.AsSpan().Trim().Equals(name.AsSpan().Trim(), StringComparison.Ordinal)) ? null : description;
 
     /// <inheritdoc/>
     public override bool Perform(ulong id, in SemanticActionRequest request)

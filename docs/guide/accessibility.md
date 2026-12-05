@@ -17,6 +17,7 @@ scroll). Fuju keeps that tree for every window, derived from the nodes, and hand
 | macOS | the NSAccessibility protocol of the window's view | On by default. Read back out of process by the macOS Accessibility API in Fuju's tests. |
 | Windows | UI Automation (answering `WM_GETOBJECT`) | On by default. Read back out of process by UI Automation's client in Fuju's tests. |
 | Linux | AT-SPI over D-Bus | On by default (`FUJU_LINUX_ACCESSIBILITY=0` turns it off). AccessKit's adapter is created only when AT-SPI reports an assistive technology on (`org.a11y.Status.IsEnabled`), so an ordinary session pays no thread or bus connection for it. Read back through a real AT-SPI registry in Fuju's tests, only in a container on a headless X server with software rendering; nothing on Linux has run on a real GPU or on a real GNOME or KDE session. |
+| Web | A transparent copy of the tree in the page's DOM, with the HTML elements and ARIA roles and states the browser exposes to assistive technologies; the browser's focus follows the focused element | On by default. Read back from Chromium's accessibility tree in the web delivery check, in headless Chromium only; no screen reader has been run against it. |
 
 The built-in controls describe themselves; an application that uses them writes little for accessibility. Here only
 `.Heading` is:
@@ -40,6 +41,25 @@ button "Save"; pressing the button through the screen reader runs the same click
   `.Adjustable` (and `Slider`) a slider, `.Selectable` a radio button, `Text` a label, a scroll container a scroll
   view, a lazy `List` a list, a text field a text input. Plain layout containers (`Row`, `Column`, `Stack`) are not
   elements: what is inside them belongs to the nearest element above.
+- **Collections** say whether they select. A `ListView` or `GridView` that selects is a list box whose items are
+  options, selected or not (and the list box takes several when its selection mode does); one with
+  `SelectionMode.None` is a list of items that have no selected state. A `TableView` is a grid: a row of column
+  headers, then rows of cells, where a selected row's cells are selected too, which is where Narrator reads it. A
+  `TreeView` is a tree of items with their level, expanded state and selection. A `NavigationView`'s pane is a list
+  box of its pages, or a tree when some have children, and at the top a row of tabs. A `PagerControl`'s numbered
+  buttons are a radio group whose checked button is the current page, at its place among all the pages. A
+  `CalendarView` is a grid: a header row of the days of the week, then a row per week of day cells, selected or not.
+  A grid view's tiles, a navigation view's items (and its footer's), a pager's pages and a calendar's cells are each
+  one `Tab` stop, with the arrow keys moving between them, as their roles promise.
+
+Fuju reaches macOS, Windows and Linux through AccessKit, whose adapters leave some of this out, so a screen reader
+there does not get it:
+
+- On macOS a scroll view has no role VoiceOver names, and a table's or calendar's rows and cells carry no selected
+  state (VoiceOver finds the selection in a list box, not in a grid).
+- On Windows every grid cell offers selection to Narrator, even in a table that selects nothing.
+- No adapter passes on a state description (a switch's "On" and "Off" text), custom actions, or the "show context
+  menu" action: a context menu is opened with the menu key or `Shift`+`F10`.
 - **Names** of buttons, check boxes, radio buttons, switches, links, tabs, menu items, list options, headings and
   table cells come from the text inside them, which is then not read a second time.
 - **States** follow the controls' state as it changes: checked, selected, expanded, disabled, read-only. A disabled
@@ -53,6 +73,16 @@ button "Save"; pressing the button through the screen reader runs the same click
 - Text in a selection area (or `.Selectable()` text) exposes its lines and its own part of the selection, and a
   selection area has a "Copy" action.
 - The content of menus, flyouts and other popups is part of the window's tree, at the control that opened them.
+  A button with `.MenuFlyout` is a menu button, collapsed or expanded. A node with `.ContextMenu` keeps its own role
+  and states and offers a "show context menu" action, which opens the menu below it as the menu key does; the
+  systems' adapters do not list that action, so a screen reader user opens the menu with the menu key or
+  `Shift`+`F10`.
+- A tooltip is its node's description while it shows, unless it says what the node's name says: an icon button named
+  "Back" with the tooltip "Back" is read "Back, button", not "Back, button, Back".
+- The node a `ToggleSwitch` returns is the switch, header included: named by its header, or, without one, by
+  `.AccessibleName` on it, and its `.TestId` is the switch's. Its "On" and "Off" text is its state description, not
+  part of its name; the systems' adapters do not pass a state description on, so a screen reader says the switch's
+  own on or off (or checked) state, not custom `onContent` and `offContent` text.
 
 The tree is built only when an assistive technology first asks for it (or a test reads it); until then it costs a null
 check per change. Once built, it follows the same invalidation as layout and painting, and only changed elements are
@@ -270,7 +300,10 @@ public sealed partial class Dial : Component, ISemanticBehaviour
 ```
 <!-- endsnippet -->
 
-A node has one such object; attaching another replaces it.
+A node has one such object; attaching another replaces it. It is separate from the control behaviour a built-in
+modifier attaches and from what tooltips and menus add, which all describe the node too: the control's behaviour
+first, then the tooltip, flyout or menu in the order attached, then yours, each overriding a value the ones before
+set.
 
 ### Actions
 
@@ -351,7 +384,7 @@ public sealed class SettingsAccessibilityTests
 ```
 <!-- endsnippet -->
 
-Three things to know when writing such tests:
+Four things to know when writing such tests:
 
 - A label's text is its `Value`, not its `Name`; `FindAccessible(SemanticRole.Label, "Email")` finds nothing.
 - A field named with `.LabelledBy(label)` has the label's text as its `Name`, as the systems resolve the relation
@@ -360,6 +393,12 @@ Three things to know when writing such tests:
 - Unnamed images and icons, nodes under `.AccessibilityHidden()`, hidden nodes and nodes leaving with an exit
   animation are all left out of the snapshot: `AccessibleElementOf` returns `null` for them. `IsHidden` is set only on
   an element a describer flagged with `s.Hidden()`, which keeps it in the tree for assistive technologies to skip.
+- Look a control up by the role it has, which is not always the one its look suggests: an item of a `ListView` or
+  `GridView` that selects is a `ListBoxOption` (a `ListItem` when it selects nothing), a `NavigationView` item is a
+  `ListBoxOption`, a `TreeItem` or, at the top, a `Tab`, a table's or calendar's cell is a `GridCell`, a pager's page
+  is a `RadioButton` named by its number, a checkable command in a command bar flyout's menu is a
+  `MenuItemCheckBox`, and a `ToggleSwitch` is a `Switch` named by its header or `.AccessibleName`, whatever its "On"
+  or "Off" text says.
 
 A test proves that the tree says what you meant. It does not prove what a screen reader makes of it: listen to your
 application with VoiceOver and Narrator.

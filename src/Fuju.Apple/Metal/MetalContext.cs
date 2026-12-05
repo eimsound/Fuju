@@ -409,8 +409,8 @@ internal sealed unsafe class MetalContext
         Msg.Void(stencil, Sel.SetStencilFailureOperation, MTL.StencilOperationKeep);
         Msg.Void(stencil, Sel.SetDepthFailureOperation, MTL.StencilOperationKeep);
         Msg.Void(stencil, Sel.SetDepthStencilPassOperation, pass);
-        Msg.Void(stencil, Sel.SetReadMask, (nuint)0xFF);
-        Msg.Void(stencil, Sel.SetWriteMask, (nuint)0xFF);
+        Msg.Void(stencil, Sel.SetReadMask, 0xFFu);
+        Msg.Void(stencil, Sel.SetWriteMask, 0xFFu);
         return stencil;
     }
 
