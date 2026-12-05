@@ -124,8 +124,8 @@ public sealed class ControlSemanticsTests
     {
         var wifi = new Signal<bool>(false);
         using var ui = Fuju.Testing.UITest.Mount(() => Column(
-            ToggleSwitch(() => wifi.Value, v => wifi.Value = v).AccessibleName("Wi-Fi"),
-            ToggleSwitch("Dark preview", () => wifi.Value, v => wifi.Value = v, onContent: "Dark", offContent: "Light")), new Size(400, 300));
+            ToggleSwitch(() => wifi.Value, v => wifi.Value = v).AccessibleName("Wi-Fi").TestId("wifi"),
+            ToggleSwitch("Dark preview", () => wifi.Value, v => wifi.Value = v, onContent: "Dark", offContent: "Light").TestId("dark")), new Size(400, 300));
 
         foreach (bool on in new[] { false, true })
         {
@@ -137,9 +137,18 @@ public sealed class ControlSemanticsTests
             AccessibleElement headed = ui.FindAccessible(SemanticRole.Switch, "Dark preview");
             Assert.AreEqual(on ? "Dark" : "Light", headed.StateDescription);
             Assert.HasCount(2, ui.Accessibility.DescendantsAndSelf().Where(e => e.Role == SemanticRole.Switch));
-            // The node the name was given to is a generic container, which the adapters leave out: no group says the name again.
-            Assert.IsFalse(ui.Accessibility.DescendantsAndSelf().Any(e => e.Role is not (SemanticRole.Switch or SemanticRole.GenericContainer) && e.Name == "Wi-Fi"));
+            // What the application put on the node it got (the name, the test identifier) is on the switch itself.
+            Assert.AreEqual("wifi", named.TestId);
+            Assert.AreEqual("dark", headed.TestId);
+            Assert.IsFalse(ui.Accessibility.DescendantsAndSelf().Any(e => e.Role != SemanticRole.Switch && (e.Name == "Wi-Fi" || e.TestId is not null)));
         }
+
+        // Focus, which the switch's area takes, is reported on the switch, and a click on the switch toggles it.
+        AccessibleElement wifiSwitch = ui.FindAccessible(SemanticRole.Switch, "Wi-Fi");
+        Assert.IsTrue(ui.PerformAccessibilityAction(wifiSwitch, SemanticAction.Focus));
+        Assert.AreEqual(wifiSwitch.Id, SemanticTree.ElementAt(ui.FocusedNode)!.Id);
+        Assert.IsTrue(ui.PerformAccessibilityAction(wifiSwitch, SemanticAction.Click));
+        Assert.IsFalse(wifi.Value);
     }
 
     [TestMethod]

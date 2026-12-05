@@ -37,10 +37,12 @@ public static partial class FluentUI
     /// right-to-left layout: off is at the right.
     /// </para>
     /// <para>
-    /// Accessibility: a switch (UI Automation's button with the localized type <see cref="ControlStrings.ToggleSwitchRole"/>
-    /// and the Toggle pattern; NSAccessibility's switch) that is on or off. Its name is the header, or what the application
-    /// names the returned node with <c>.AccessibleName</c> when there is no header, and does not change with the state: the
-    /// "On" and "Off" label beside it is the state's text (its state description), not part of the name.
+    /// Accessibility: the returned node is a switch (UI Automation's button with the localized type
+    /// <see cref="ControlStrings.ToggleSwitchRole"/> and the Toggle pattern; NSAccessibility's switch) that is on or off,
+    /// header included, as WinUI's control is; <c>.AccessibleName</c>, <c>.TestId</c> and the other accessibility
+    /// modifiers put on it are the switch's. Its name is the header, or <c>.AccessibleName</c> when there is no header, and
+    /// does not change with the state: the "On" and "Off" label beside it is the state's text (its state description),
+    /// not part of the name. Focus is on the area that takes the pointer and is reported on the switch.
     /// </para>
     /// </remarks>
     public static ColumnLayout ToggleSwitch(string? header, Func<bool> isOn, Action<bool> setOn, string? onContent = null, string? offContent = null)
@@ -57,7 +59,7 @@ public static partial class FluentUI
         track.BorderWidths = new Insets(1);
 
         string StateText() => isOn() ? (onContent ?? ControlStrings.Current.ToggleOn) : (offContent ?? ControlStrings.Current.ToggleOff);
-        RowLayout area = Row(track, Text(StateText).Padding(start: 12).AccessibilityHidden())
+        RowLayout area = Row(track, Text(StateText).Padding(start: 12))
             .AlignItems(Align.Baseline) // The track centred on the letters of the On/Off text.
             .Padding(0, 10)
             .MinWidth(ToggleSwitchStyles.MinWidth)
@@ -67,17 +69,43 @@ public static partial class FluentUI
         track.InteractionStateFrom(area);
         knob.InteractionStateFrom(area);
         track.Area = area;
-        area.Role(SemanticRole.Switch).Semantics(s => s.RoleDescription(ControlStrings.Current.ToggleSwitchRole).StateDescription(StateText())); // WinUI: a button, "toggle switch".
 
+        // The returned node is the switch for assistive technologies and UI automation, as WinUI's whole ToggleSwitch is
+        // its automation element: named by the header, and taking .AccessibleName, .TestId and the other modifiers an
+        // application puts on what it got. The area inside takes the pointer, the keyboard and focus, which the tree
+        // reports on the switch; it, its track and its "On"/"Off" text are no elements of their own.
+        area.AccessibilityHidden();
+        var semantics = new ToggleSwitchSemantics(area, isOn, StateText);
         if (header is not null)
-            return Column(Text(header).Padding(bottom: 4).Style(ToggleSwitchStyles.Header).AccessibilityHidden(), area.AccessibleName(header));
+        {
+            return Column(Text(header).Padding(bottom: 4).Style(ToggleSwitchStyles.Header).AccessibilityHidden(), area)
+                .Semantics(semantics)
+                .AccessibleName(header);
+        }
 
-        // Without a header the switch is named by what the application names the returned node: that node is no element
-        // of its own (a generic container, which the adapters leave out), only the switch's label.
-        ColumnLayout column = Column(area).Role(SemanticRole.GenericContainer);
-        area.LabelledBy(column);
-        return column;
+        return Column(area).Semantics(semantics);
     }
+}
+
+/// <summary>
+/// A toggle switch to assistive technologies: a switch, on or off, whose state text ("On", "Off") is its state
+/// description; a click toggles it as a click on its area does, and focus goes to the area.
+/// </summary>
+internal sealed class ToggleSwitchSemantics(Node area, Func<bool> isOn, Func<string> stateText) : ISemanticBehaviour
+{
+    public void Describe(SemanticsBuilder semantics) =>
+        semantics.Role(SemanticRole.Switch) // WinUI: a button, "toggle switch", with the Toggle pattern.
+            .RoleDescription(ControlStrings.Current.ToggleSwitchRole)
+            .Toggled(isOn())
+            .StateDescription(stateText())
+            .Actions(SemanticActions.Click | SemanticActions.Focus);
+
+    public bool Perform(Node node, in SemanticActionRequest request) => request.Action switch
+    {
+        SemanticAction.Click => area.InvokeClick(),
+        SemanticAction.Focus => area.Focus(),
+        _ => false,
+    };
 }
 
 /// <summary>
