@@ -378,6 +378,16 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
             }
         }
 
+        // A menu owns items, groups and separators only: the scroll view a drawn menu keeps its entries in is generic.
+        if (mirror.Element.Role is SemanticRole.Menu or SemanticRole.MenuBar)
+        {
+            foreach (Mirror child in mirror.Children)
+            {
+                if (child.Element.Role == SemanticRole.ScrollView)
+                    child.Role = null;
+            }
+        }
+
         if (mirror.Role == "table" && HasSelectedRow(mirror))
         {
             mirror.Role = "grid";
