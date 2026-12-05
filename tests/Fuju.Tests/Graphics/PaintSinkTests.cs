@@ -454,6 +454,29 @@ public sealed class PaintSinkTests
     }
 
     [TestMethod]
+    public void ANodeSendsTheSameCommandsWhereverItIsInTheWindow()
+    {
+        var gap = new Signal<float>(820);
+        StackLayout inside = null!;
+        UnderliningNode underlining = null!;
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () =>
+        {
+            inside = Stack().Width(10).Height(10).Background(Red);
+            underlining = new UnderliningNode(inside);
+            return Column(Stack().Width(10).Height(() => gap.Value), underlining);
+        });
+        RecordingPaintSink sink = ui.Window.RecordingSink!;
+
+        // Moved far down, then painted again only for its child: what it sends is what it sent where it was, which the
+        // sink checks.
+        gap.Value = 2864;
+        ui.Settle();
+        inside.Background(Blue);
+        ui.Settle();
+        Assert.IsFalse(sink.ContentChanged(underlining));
+    }
+
+    [TestMethod]
     public void ANodeTheSinkDoesNotRetainIsBegunAsChangedWithWhatIsInsideIt()
     {
         StackLayout dropped = null!;
@@ -656,6 +679,21 @@ public sealed class PaintSinkTests
         public void PopTransform() => inner.PopTransform();
 
         public void PlaceTextField(IPlatformNativeTextField field, Rect bounds) => inner.PlaceTextField(field, bounds);
+    }
+
+    /// <summary>Draws an underline at a fraction of a pixel under its content.</summary>
+    private sealed class UnderliningNode : Fuju.Layout
+    {
+        public UnderliningNode(Node content) => AddChild(content);
+
+        protected override Size Arrange(LayoutChildren children, Constraints constraints)
+        {
+            children[0].Measure(constraints);
+            children[0].Place(0, 0);
+            return new Size(20, 20);
+        }
+
+        protected override void PaintContent(PaintContext context) => context.DrawUnderline(0.3f, 16.9f, 10, 1, Green);
     }
 
     private sealed class ThrowingNode : Node

@@ -429,7 +429,7 @@ public sealed partial class PaintContext
                 glyphs,
                 text,
                 textStart,
-                new Point(baselineOrigin.X + _x - _nodeX, baselineOrigin.Y + _y - _nodeY),
+                new Point(baselineOrigin.X + (_x - _nodeX), baselineOrigin.Y + (_y - _nodeY)),
                 fontSize,
                 advance,
                 color,
@@ -551,7 +551,7 @@ public sealed partial class PaintContext
             return;
         if (_sink is { } sink)
         {
-            sink.DrawUnderline(new Rect(x + _x - _nodeX, y + _y - _nodeY, width, thickness), color, wavy);
+            sink.DrawUnderline(new Rect(x + (_x - _nodeX), y + (_y - _nodeY), width, thickness), color, wavy);
             return;
         }
 
@@ -861,7 +861,7 @@ public sealed partial class PaintContext
                 path.Commands,
                 path.Coordinates,
                 stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
-                new Point(origin.X + _x - _nodeX, origin.Y + _y - _nodeY),
+                new Point(origin.X + (_x - _nodeX), origin.Y + (_y - _nodeY)),
                 scale,
                 float.NaN);
             PaintBrush brush = stroke.Width > 0
@@ -902,7 +902,7 @@ public sealed partial class PaintContext
 
         if (_sink is { } sink)
         {
-            var paintPathOrigin = new Point(origin.X + _x - _nodeX, origin.Y + _y - _nodeY);
+            var paintPathOrigin = new Point(origin.X + (_x - _nodeX), origin.Y + (_y - _nodeY));
             if (stroke.Width <= 0 && path.HasLayers)
             {
                 for (int i = 0; i < path.LayerCount; i++)
@@ -1043,7 +1043,7 @@ public sealed partial class PaintContext
     {
         if (_sink is { } sink)
         {
-            var paintPathOrigin = new Point(origin.X + _x - _nodeX, origin.Y + _y - _nodeY);
+            var paintPathOrigin = new Point(origin.X + (_x - _nodeX), origin.Y + (_y - _nodeY));
             for (int i = 0; i < colors.Shapes.Length; i++)
             {
                 ColorPath.ColorShape shape = colors.Shapes[i];
@@ -1389,7 +1389,7 @@ public sealed partial class PaintContext
                 sink.PushTransform(new PaintTransform(
                     new Point(translateX, translateY),
                     scale,
-                    new Point(pivotX + _x - _nodeX, pivotY + _y - _nodeY)));
+                    new Point(pivotX + (_x - _nodeX), pivotY + (_y - _nodeY))));
                 return new TransformState(saved.X, saved.Y, saved.K, saved.Ix, saved.Fx, saved.Iy, saved.Fy, saved.Subpixel, default, default, pushed: true);
             }
 
@@ -1428,7 +1428,7 @@ public sealed partial class PaintContext
                 sink.PushTransform(new PaintTransform(
                     new Point(shownTranslateX, shownTranslateY),
                     shownScale,
-                    new Point(pivotX + _x - _nodeX, pivotY + _y - _nodeY)));
+                    new Point(pivotX + (_x - _nodeX), pivotY + (_y - _nodeY))));
                 return new TransformState(savedSink.X, savedSink.Y, savedSink.K, savedSink.Ix, savedSink.Fx, savedSink.Iy, savedSink.Fy, savedSink.Subpixel, default, default, pushed: true);
             }
 
