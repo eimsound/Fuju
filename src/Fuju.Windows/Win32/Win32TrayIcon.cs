@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using Fuju.Imaging;
 using Fuju.Platform;
-using Fuju.Typography.Unicode;
 using Fuju.Windows.Interop;
 
 namespace Fuju.Windows.Win32;
@@ -332,8 +331,8 @@ internal sealed unsafe class Win32TrayIcon : IPlatformTrayIcon
         data.Icon = _icon;
         if (_toolTip is { } tip)
         {
-            // The field holds 127 characters and a terminator; a longer tip is cut between whole characters.
-            int length = tip.Length <= 127 ? tip.Length : GraphemeClusters.IsBoundary(tip, 127) ? 127 : GraphemeClusters.Previous(tip, 127);
+            // The field holds 127 characters and a terminator; a longer tip is cut between code points.
+            int length = tip.Length <= 127 ? tip.Length : char.IsSurrogatePair(tip[126], tip[127]) ? 126 : 127;
             tip.AsSpan(0, length).CopyTo(new Span<char>(data.Tip, 128));
         }
 

@@ -5,8 +5,7 @@ namespace Fuju.Typography;
 /// <summary>
 /// Where text may be broken: line break opportunities, grapheme clusters and words. Layout reaches it only through
 /// this abstract type; the Unicode implementation is created only by what needs it (wrapping, selection, editing),
-/// so an application that shows only unwrapped text does not carry the line breaking and grapheme tables (unless a
-/// feature that cuts text for display uses <see cref="GraphemeClusters"/> directly).
+/// so an application that shows only unwrapped text does not carry the line breaking and grapheme tables.
 /// </summary>
 internal abstract class TextBreaker
 {

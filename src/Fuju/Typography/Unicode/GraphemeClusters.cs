@@ -1,9 +1,6 @@
 namespace Fuju.Typography.Unicode;
 
-/// <summary>
-/// Extended grapheme cluster boundaries (UAX #29, section 3): what a user sees as one character, for caret movement
-/// and deletion, and for any cut of text that is shown (initials, a title shortened with an ellipsis).
-/// </summary>
+/// <summary>Extended grapheme cluster boundaries (UAX #29, section 3), for caret movement and deletion.</summary>
 /// <remarks>
 /// <para>
 /// Implements the extended grapheme cluster rules GB1 to GB999 of Unicode <see cref="UnicodeProperties.Version"/>
@@ -20,14 +17,12 @@ namespace Fuju.Typography.Unicode;
 /// or conjunct sequence), so their cost grows with the length of such a run.
 /// </para>
 /// </remarks>
-public static class GraphemeClusters
+internal static class GraphemeClusters
 {
     private const int PictographicFlag = 0x10;
 
-    /// <summary>Whether a grapheme cluster boundary falls at <paramref name="index"/>.</summary>
-    /// <param name="text">The text.</param>
-    /// <param name="index">A position from 0 to <c>text.Length</c>.</param>
-    public static bool IsBoundary(ReadOnlySpan<char> text, int index)
+    /// <summary>Whether a grapheme cluster boundary falls at <paramref name="index"/> (0 to <c>text.Length</c>).</summary>
+    internal static bool IsBoundary(ReadOnlySpan<char> text, int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
@@ -48,7 +43,7 @@ public static class GraphemeClusters
     /// <summary>The first boundary after <paramref name="index"/>, or <c>text.Length</c> if there is none.</summary>
     /// <param name="text">The text.</param>
     /// <param name="index">A position from 0 to <c>text.Length</c>; need not be a boundary.</param>
-    public static int Next(ReadOnlySpan<char> text, int index)
+    internal static int Next(ReadOnlySpan<char> text, int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);
@@ -130,7 +125,7 @@ public static class GraphemeClusters
     /// <summary>The last boundary before <paramref name="index"/>, or 0 if there is none.</summary>
     /// <param name="text">The text.</param>
     /// <param name="index">A position from 0 to <c>text.Length</c>; need not be a boundary.</param>
-    public static int Previous(ReadOnlySpan<char> text, int index)
+    internal static int Previous(ReadOnlySpan<char> text, int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, text.Length);

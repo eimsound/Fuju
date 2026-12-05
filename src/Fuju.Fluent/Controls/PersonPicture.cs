@@ -1,11 +1,9 @@
-using System.Buffers;
 using System.Text;
 using Fuju.Controls;
 using Fuju.Accessibility;
 using Fuju.Imaging;
 using Fuju.Styling;
 using Fuju.Theming;
-using Fuju.Typography.Unicode;
 
 namespace Fuju.Fluent;
 
@@ -175,10 +173,9 @@ public sealed partial class PersonPictureNode : Layout
     protected override SemanticRole SemanticRoleHint => SemanticRole.Image;
 
     /// <summary>
-    /// Extracts up to two initials, the first character of the first and of the last whitespace-delimited words of
-    /// <paramref name="displayName"/> (for example, <c>"Ada Lovelace"</c> becomes <c>"AL"</c>, <c>"Fuju"</c> becomes <c>"F"</c>).
-    /// A character is a whole grapheme cluster (a letter with its accents, a letter outside the BMP, an emoji
-    /// sequence); its first code point is upper-cased by the invariant culture, the same in every culture.
+    /// Extracts up to two initials, the first code point of the first and of the last whitespace-delimited words of
+    /// <paramref name="displayName"/> upper-cased by the invariant culture (for example, <c>"Ada Lovelace"</c> becomes
+    /// <c>"AL"</c>, <c>"Fuju"</c> becomes <c>"F"</c>). A code point outside the BMP is taken whole, never half of it.
     /// </summary>
     /// <param name="displayName">The person's display name, or <see langword="null"/>.</param>
     /// <returns>One or two uppercase initials, or an empty string when <paramref name="displayName"/> contains no non-whitespace text.</returns>
@@ -198,25 +195,27 @@ public sealed partial class PersonPictureNode : Layout
             }
         }
 
+        Span<char> initials = stackalloc char[4];
+        int length = Initial(span, initials);
         if (firstSep < 0)
-            return Initial(span);
+            return new string(initials[..length]);
 
         int lastStart = span.Length - 1;
         while (lastStart > firstSep && !char.IsWhiteSpace(span[lastStart - 1]))
             lastStart--;
 
-        return string.Concat(Initial(span), Initial(span[lastStart..]));
+        length += Initial(span[lastStart..], initials[length..]);
+        return new string(initials[..length]);
     }
 
-    /// <summary>The first grapheme cluster of a word, its first code point upper-cased by the invariant culture.</summary>
-    private static string Initial(ReadOnlySpan<char> word)
+    /// <summary>
+    /// Writes a word's first code point upper-cased by the invariant culture (U+FFFD for a lone surrogate) and returns
+    /// its length in UTF-16 code units.
+    /// </summary>
+    private static int Initial(ReadOnlySpan<char> word, Span<char> destination)
     {
-        ReadOnlySpan<char> cluster = word[..GraphemeClusters.Next(word, 0)];
-        if (Rune.DecodeFromUtf16(cluster, out Rune first, out int used) != OperationStatus.Done)
-            return new string(cluster);
-        Span<char> upper = stackalloc char[2];
-        int written = Rune.ToUpperInvariant(first).EncodeToUtf16(upper);
-        return string.Concat(upper[..written], cluster[used..]);
+        Rune.DecodeFromUtf16(word, out Rune first, out _);
+        return Rune.ToUpperInvariant(first).EncodeToUtf16(destination);
     }
 
     /// <inheritdoc/>

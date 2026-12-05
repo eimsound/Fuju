@@ -164,9 +164,7 @@ not public.
   bidi (`CaretsInARightToLeftRunAdvanceLeftwards`, `SelectionRectanglesFollowVisualRuns`).
 - **Pay for use.** Line breaking and grapheme clusters are reached only through the abstract `TextBreaker`
   (`TextBreaker.cs`); its Unicode implementation is created by `TextNode.Wrapping` when wrapping is set, by
-  selection and by the editor, so unwrapped text carries neither table. Three features that cut text for display
-  call `GraphemeClusters` directly and carry its table: `PersonPicture`'s initials, the Linux title bar's ellipsis
-  (every Linux application that draws its own title bar) and the Windows tray icon's tip. Selection is reached through the abstract
+  selection and by the editor, so unwrapped text carries neither table. Selection is reached through the abstract
   `TextBehavior` (`TextBehavior.cs`). The bidirectional algorithm is in every application that shows text.
 - Tests: `tests/Fuju.Tests/Typography/TextLayoutTests.cs` (on a fake text system), and the same layout cases on
   Core Text, DirectWrite and the Linux text system (`tests/Fuju.Linux.Tests/Typography/ParagraphLayoutTests.cs` and
@@ -506,13 +504,11 @@ The platform contract for compositions is in `IWindowEvents` and `IPlatformWindo
 lookups (`UnicodeProperties`: bidi class, paired brackets, mirroring, script and script extensions, ISO 15924 codes,
 the emoji properties; internally line break, grapheme cluster break, Indic conjunct break and East Asian width),
 UAX #9 (`BidiResolver`: paragraph levels, line levels by rule L1, visual runs by rule L2), UAX #14 (`LineBreaker`,
-internal, default rules without tailoring), UAX #29 extended grapheme clusters (`GraphemeClusters`) and
+internal, default rules without tailoring), UAX #29 extended grapheme clusters (`GraphemeClusters`, internal) and
 UAX #24 script runs (`ScriptItemizer`).
 
 - **Who uses them.** The core's paragraph layout uses `BidiResolver` on every platform, and `LineBreaker` and
-  `GraphemeClusters` through `UnicodeTextBreaker` (wrapping, selection, editing); text cut for display elsewhere is
-  cut between grapheme clusters with `GraphemeClusters` (a person picture's initials, the Linux title bar's ellipsis,
-  the Windows tray icon's tip). The Linux text system uses
+  `GraphemeClusters` through `UnicodeTextBreaker` (wrapping, selection, editing). The Linux text system uses
   `ScriptItemizer` and `GetIso15924Code` inside `ShapeRun`. Core Text and DirectWrite itemise scripts themselves, so
   macOS and Windows applications do not link the itemiser.
 - **Tables are generated** by `tools/unicode/GenerateUnicodeData.cs` from the Unicode Character Database files pinned
