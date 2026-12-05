@@ -18,6 +18,20 @@ public sealed class TextLayoutTests
 
     private static readonly TestTextSystem Text = new();
 
+    /// <summary>
+    /// Value types compare their floats with <c>float.Equals</c>, so a value equals itself even when a font leaves a
+    /// metric undefined (NaN): a cache or a state keyed by it finds it again and does not invalidate forever.
+    /// </summary>
+    [TestMethod]
+    public void AValueWithANaNFieldEqualsItself()
+    {
+        FontMetrics metrics = new FontMetrics(10, 3, 0, 1, 1, 4, 1) with { CapHeight = float.NaN };
+        FontMetrics copy = metrics;
+        Assert.IsTrue(metrics.Equals(copy));
+        Assert.IsTrue(metrics == copy);
+        Assert.AreEqual(metrics.GetHashCode(), copy.GetHashCode());
+    }
+
     private static TextLayout Lay(string text, float width = float.PositiveInfinity, TextWrapping wrapping = TextWrapping.NoWrap,
         int maxLines = 0, bool rightToLeft = false, TextDirection direction = TextDirection.Auto, TextAlignment alignment = TextAlignment.Start)
     {

@@ -66,8 +66,8 @@ public readonly struct OutlineTransform : IEquatable<OutlineTransform>
 
     /// <inheritdoc/>
     public bool Equals(OutlineTransform other) =>
-        M11 == other.M11 && M12 == other.M12 && M21 == other.M21 && M22 == other.M22 &&
-        OffsetX == other.OffsetX && OffsetY == other.OffsetY;
+        M11.Equals(other.M11) && M12.Equals(other.M12) && M21.Equals(other.M21) && M22.Equals(other.M22) &&
+        OffsetX.Equals(other.OffsetX) && OffsetY.Equals(other.OffsetY);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is OutlineTransform other && Equals(other);

@@ -73,7 +73,7 @@ public readonly struct MaterialRequest : IEquatable<MaterialRequest>
 
     /// <inheritdoc/>
     public bool Equals(MaterialRequest other) =>
-        Backdrop == other.Backdrop && Bounds == other.Bounds && Radii == other.Radii && Opacity == other.Opacity &&
+        Backdrop == other.Backdrop && Bounds == other.Bounds && Radii == other.Radii && Opacity.Equals(other.Opacity) &&
         IsDark == other.IsDark && Tint == other.Tint;
 
     /// <inheritdoc/>

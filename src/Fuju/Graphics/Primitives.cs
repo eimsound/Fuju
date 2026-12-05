@@ -957,7 +957,7 @@ public struct DrawTransform : IEquatable<DrawTransform>
     }
 
     /// <inheritdoc/>
-    public readonly bool Equals(DrawTransform other) => Scale == other.Scale && OffsetX == other.OffsetX && OffsetY == other.OffsetY;
+    public readonly bool Equals(DrawTransform other) => Scale.Equals(other.Scale) && OffsetX.Equals(other.OffsetX) && OffsetY.Equals(other.OffsetY);
 
     /// <inheritdoc/>
     public override readonly bool Equals(object? obj) => obj is DrawTransform other && Equals(other);
