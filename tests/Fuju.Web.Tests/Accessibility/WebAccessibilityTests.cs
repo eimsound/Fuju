@@ -355,6 +355,43 @@ public sealed class WebAccessibilityTests
         Assert.IsTrue(between.All(e => Attr(e, "role") is null), "nothing but generic elements between the menu and its items and groups");
     }
 
+    [TestMethod]
+    public void MovesAPopupOutOfTheControlThatOpenedItWhole()
+    {
+        // A popup is the child of the element that opened it: a button's open menu follows the button, its groups and
+        // items inside it (lifting only the items would leave the groups empty and the items outside the menu).
+        JsonElement root = Serialize(() => UI.Column(
+            UI.Row(
+                    UI.Text("Edit"),
+                    UI.Column(
+                            UI.Column(
+                                    UI.Text("Cut").Clickable(() => { }).Role(SemanticRole.MenuItem),
+                                    UI.Text("Copy").Clickable(() => { }).Role(SemanticRole.MenuItem))
+                                .Role(SemanticRole.Group).AccessibleName("Clipboard").TestId("clipboard"))
+                        .Role(SemanticRole.Menu).TestId("menu"))
+                .Clickable(() => { }).Role(SemanticRole.Button).Semantics(s => s.Expanded(true)).TestId("edit")));
+
+        JsonElement edit = ByTestId(root, "edit");
+        Assert.IsFalse(edit.TryGetProperty("children", out _), "nothing inside the button");
+        JsonElement menu = ByTestId(root, "menu");
+        JsonElement clipboard = ByTestId(menu, "clipboard");
+        CollectionAssert.AreEqual(new[] { "Cut", "Copy" },
+            clipboard.GetProperty("children").EnumerateArray().Select(e => e.GetProperty("text").GetString()).ToArray());
+        Assert.AreEqual(2, Collect(root).Count(e => Attr(e, "role") == "menuitem"), "the items are the menu's only");
+    }
+
+    [TestMethod]
+    public void WritesASelectOnlyComboBoxsValueOnce()
+    {
+        // A select-only combo box writes its value as its content: the text it draws it with is not written again.
+        JsonElement picker = Serialize(() => FluentUI.CalendarDatePicker(new DateOnly(2025, 3, 15)).AccessibleName("Date").TestId("date"));
+        JsonElement date = ByTestId(picker, "date");
+        Assert.AreEqual("combobox", Attr(date, "role"));
+        Assert.AreEqual("Date", Attr(date, "aria-label"));
+        Assert.IsFalse(date.TryGetProperty("children", out _), "the value is not written twice");
+        Assert.AreEqual(1, Collect(picker).Count(e => e.TryGetProperty("text", out JsonElement t) && t.GetString()!.Contains("2025", StringComparison.Ordinal)));
+    }
+
     // The items, in order, are the container's (through generic elements only), and nothing else of that role is.
     private static void AssertItemsIn(JsonElement root, string container, string item, string[] names)
     {

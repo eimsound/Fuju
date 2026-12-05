@@ -308,6 +308,8 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
                 continue;
             var lifted = new List<Mirror>();
             Lift(child, holdsNothing, lifted);
+            if (child.Role == "combobox")
+                child.Children.Clear(); // a select-only combo box's content is its value, which it writes itself
             mirror.Children.InsertRange(i + 1, lifted);
             i += lifted.Count;
         }
@@ -315,12 +317,15 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         AdoptItems(mirror);
     }
 
+    // What is lifted: every child of a field, and below any other element each control and each element with a role of
+    // its own that holds one, whole. A popup's content is the child of the element that opened it (a menu of its
+    // button), and a menu lifted item by item would leave its groups empty and its items outside it.
     private static void Lift(Mirror mirror, bool all, List<Mirror> lifted)
     {
         for (int i = 0; i < mirror.Children.Count; i++)
         {
             Mirror child = mirror.Children[i];
-            if (all || (child.Element.Actions & Operable) != 0)
+            if (all || (child.Element.Actions & Operable) != 0 || (child.Role is not null && HoldsControl(child)))
             {
                 lifted.Add(child);
                 mirror.Children.RemoveAt(i--);
@@ -330,6 +335,17 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
                 Lift(child, false, lifted);
             }
         }
+    }
+
+    private static bool HoldsControl(Mirror mirror)
+    {
+        foreach (Mirror child in mirror.Children)
+        {
+            if ((child.Element.Actions & Operable) != 0 || HoldsControl(child))
+                return true;
+        }
+
+        return false;
     }
 
     // ARIA's items need their container: an option a list box, a tree item a tree. A list of items that are selected

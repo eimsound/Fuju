@@ -470,11 +470,14 @@ with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
             fifteenth = page.evaluate("() => { const c = Array.from(" + calendar + ".querySelectorAll('[role=gridcell]')).find(e => (e.getAttribute('aria-label') || e.textContent) === 'March 15, 2025'); return c ? [c.getAttribute('aria-rowindex'), c.getAttribute('aria-colindex'), c.parentElement.getAttribute('role')] : null; }")
             assert fifteenth == ["4", "7", "row"], f"15 March: {fifteenth}"
 
-            # A combo box whose popup is open names the popup's element, which is in the page.
+            # A select-only combo box writes its value once, as its own content. Its popup, once open, is named by
+            # aria-controls, is in the page, and follows the combo box whole instead of staying inside it.
+            date = "document.querySelector('.fuju-a11y [data-testid=date]')"
+            assert page.evaluate("() => " + date + ".children.length") == 0, "the date picker's value is written twice"
             tab_to("date")
             page.keyboard.press("Enter")
-            controls = "() => { const d = document.querySelector('.fuju-a11y [data-testid=date]'); const id = d.getAttribute('aria-controls'); return d.getAttribute('aria-expanded') === 'true' && id && document.getElementById(id) && document.getElementById(id).closest('.fuju-a11y') ? id : null; }"
-            wait(lambda: page.evaluate(controls), "the open date picker to name its popup with aria-controls")
+            controls = "() => { const d = " + date + "; const id = d.getAttribute('aria-controls'); const p = id && document.getElementById(id); return d.getAttribute('aria-expanded') === 'true' && p && p.closest('.fuju-a11y') && !d.contains(p) ? id : null; }"
+            wait(lambda: page.evaluate(controls), "the open date picker to name its popup, outside it, with aria-controls")
             page.keyboard.press("Escape")
             wait(lambda: page.evaluate("() => !document.querySelector('.fuju-a11y [data-testid=date]').hasAttribute('aria-controls')"), "aria-controls to go with the popup")
 
