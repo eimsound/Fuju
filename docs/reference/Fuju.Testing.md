@@ -403,11 +403,12 @@ A platform text field without a system control (`Platform.IPlatformNativeTextFie
 
 **Properties**
 
-- `(int, int) Selection { get; }`: The current selection as `(Anchor, Caret)` in UTF-16 code units.
 - `NativeTextFieldState State { get; }`: The latest state pushed by Fuju via `TestNativeTextField.Update`.
 - `bool IsComposing { get; }`: Whether the simulated input method is composing.
 - `bool IsDisposed { get; }`: Whether `TestNativeTextField.Dispose` has been called.
 - `bool IsFocused { get; }`: Whether the native field currently holds focus.
+- `int Anchor { get; }`: The selection's fixed end, in UTF-16 code units.
+- `int Caret { get; }`: The selection's moving end, where the caret is, in UTF-16 code units; equal to `TestNativeTextField.Anchor` for a caret.
 - `int SetFocusedCount { get; }`: How many times `TestNativeTextField.SetFocused` has been called by Fuju.
 - `int SetSelectionCount { get; }`: How many times `TestNativeTextField.SetSelection` has been called by Fuju.
 - `int SetTextCount { get; }`: How many times `TestNativeTextField.SetText` has been called by Fuju.
@@ -451,7 +452,7 @@ How a `Testing.UITest` or `Testing.TestPlatform` sets up its platform and window
 - `TimeSpan Timeout { get; init; }`: How long `UITest.RunUntilIdle` and `UITest.RunUntil` wait for work on other threads before they fail; 10 seconds by default. Only a broken test reaches it.
 - `bool DragGesture { get; init; }`: Whether drags start with the system's own gesture, as iOS's long press starts them, instead of when a press moves past the drag threshold (`IPlatformDragDrop.EnableDragGesture`); `false` by default. `TestWindow.RecogniseDragGesture` plays the gesture.
 - `bool HasWindowButtons { get; init; }`: Whether the platform's windows have buttons (`IPlatform.HasWindowButtons`): `true` by default, as on a desktop system; `false` to test as on Android and iOS.
-- `bool NativeTextFields { get; init; }`: Whether sink-backed windows provide `Testing.TestNativeTextField` instances via `Platform.IPlatformNativeTextFields`; `false` by default.
+- `bool NativeTextFields { get; init; }`: Whether sink-backed windows and popups provide `Testing.TestNativeTextField` instances through `Platform.IPlatformNativeTextFields`; `false` by default.
 - `bool PaintsIntoSink { get; init; }`: Whether the test platform's windows paint into a `Testing.RecordingPaintSink` instead of a `Testing.TestRenderer`; `false` by default.
 - `bool SupportsMultipleWindows { get; init; }`: Whether the application may have more than its main window (`IPlatform.SupportsMultipleWindows`): `true` by default, as on a desktop system; `false` to test as on an iPhone or an Android phone.
 - `float Scale { get; init; }`: Device pixels per logical pixel of the windows; 1 by default.
@@ -523,7 +524,7 @@ A platform without an operating system: windows are `Testing.TestWindow`s that a
 
 ## TestPopup
 
-`sealed class TestPopup : TestWindow, IPlatformPopup, IPlatformWindow, IDisposable`
+`class TestPopup : TestWindow, IPlatformPopup, IPlatformWindow, IDisposable`
 
 A popup of the test platform, placed by `Platform.PopupPositioner` on the screens of `TestPlatform.Screens` the way a platform with screen coordinates places one.
 
@@ -660,7 +661,7 @@ A text system with fixed metrics and no fonts, the same on every machine: every 
 
 ## TestWindow
 
-`class TestWindow : IPlatformWindow, IDisposable, IPlatformNativeTextFields, IPlatformDragDrop, IPlatformFilePicker`
+`class TestWindow : IPlatformWindow, IDisposable, IPlatformDragDrop, IPlatformFilePicker`
 
 A window of a `Testing.TestPlatform`: it records what the core asks for (frames, the cursor, the text input state) and delivers the platform's events when the test calls its methods. Like a real platform window it sizes its renderer's surface itself, before it reports a resize.
 
@@ -678,7 +679,7 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `IReadOnlyList<TestFilePicker> FilePickers { get; }`: The file pickers the window was asked to show, oldest first, open or not.
 - `IRenderer Renderer { get; }`: (Inherited documentation.)
 - `IWindowEvents Events { get; }`: The core's side of the window (a `Fuju.WindowHost` for windows the core opens).
-- `List<TestNativeTextField> NativeTextFields { get; }`: Native text fields created by this window when `TestOptions.NativeTextFields` and `TestOptions.PaintsIntoSink` are both `true`.
+- `List<TestNativeTextField> NativeTextFields { get; }`: The native text fields the window created: with `TestOptions.NativeTextFields` and `TestOptions.PaintsIntoSink` both on, the platform's windows and popups provide them (`Platform.IPlatformNativeTextFields`); otherwise the list stays empty.
 - `List<TestPopup> Popups { get; }`: The popups this window has open.
 - `MaterialRequest Material { get; }`: The material request the core sent last (default before any): what the platform would show behind the surface now.
 - `PixelSize PixelSize { get; }`: (Inherited documentation.)
@@ -731,7 +732,6 @@ A window of a `Testing.TestPlatform`: it records what the core asks for (frames,
 - `DragEffects DragOver(Point point, DragEffects allowed, KeyModifiers modifiers)`: The drag that entered moves to a point.
 - `DragEffects DropAt(Point point, DragEffects allowed, KeyModifiers modifiers)`: The drag is dropped at a point.
 - `IPlatformAccessibility ConnectAccessibility(AccessibilityTree tree)`: (Inherited documentation.)
-- `IPlatformNativeTextField CreateTextField(INativeTextFieldClient client)`: (Inherited documentation.)
 - `IPlatformPopup CreatePopup(ref PopupRequest request, IWindowEvents events)`: (Inherited documentation.)
 - `MaterialSupport GetMaterialSupport(ref Backdrop backdrop)`: (Inherited documentation.)
 - `Point ToScreen(Point logical)`: A point of the content in screen units.

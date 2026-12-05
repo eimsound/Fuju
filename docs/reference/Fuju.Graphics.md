@@ -4,6 +4,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 
 | Type | Summary |
 |---|---|
+| [`AffineTransform`](#affinetransform) | An affine map of the plane: a point `(x, y)` maps to `(M11 · x + M21 · y + OffsetX, M12 · x + M22 · y + OffsetY)`, the SVG matrix `(a, b, c, d, e, f)`. |
 | [`Batch`](#batch) | A run of consecutive primitives of one kind that a renderer draws with a single instanced call. |
 | [`Bitmap`](#bitmap) | Decoded pixels to draw, such as an image: premultiplied RGBA, rows top to bottom. |
 | [`BoxShadow`](#boxshadow) | A box shadow, as in CSS `box-shadow`. Lengths are in logical pixels. |
@@ -65,6 +66,33 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`VideoColorRange`](#videocolorrange) | The range of a video's 8-bit samples. |
 | [`VideoColorimetry`](#videocolorimetry) | How a video's Y'CbCr samples map to RGB: the matrix and the range. |
 | [`VideoTexture`](#videotexture) | Video frames for a window's renderer, written as 8-bit NV12 planes (a full-size luma plane and a half-size plane of interleaved Cb and Cr) and turned into RGB on the GPU: the frames of a decoder that does not hand out GPU surfaces, drawn without converting their colours on the CPU. On Android a decoder's hardware buffers are drawn as they are, on the GPU (`VideoTexture.Update`). Created with `AppWindow.CreateVideoTexture` where `AppWindow.SupportsVideoTexture`; drawn with `CanvasContext.DrawVideoTexture`. |
+
+## AffineTransform
+
+`readonly struct AffineTransform : IEquatable<AffineTransform>`
+
+An affine map of the plane: a point `(x, y)` maps to `(M11 · x + M21 · y + OffsetX, M12 · x + M22 · y + OffsetY)`, the SVG matrix `(a, b, c, d, e, f)`.
+
+**Properties**
+
+- `float M11 { get; }`: How much x changes per unit of the source's x (SVG `a`).
+- `float M12 { get; }`: How much y changes per unit of the source's x (SVG `b`).
+- `float M21 { get; }`: How much x changes per unit of the source's y (SVG `c`).
+- `float M22 { get; }`: How much y changes per unit of the source's y (SVG `d`).
+- `float OffsetX { get; }`: The x the source's origin maps to (SVG `e`).
+- `float OffsetY { get; }`: The y the source's origin maps to (SVG `f`).
+
+**Methods**
+
+- `bool Equals(AffineTransform other)`: (Inherited documentation.)
+- `override bool Equals(object obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
+**Operators**
+
+- `static bool operator !=(AffineTransform left, AffineTransform right)`: Whether two transforms differ.
+- `static bool operator ==(AffineTransform left, AffineTransform right)`: Whether two transforms are equal.
+
 
 ## Batch
 
@@ -250,8 +278,8 @@ One step in a layer's 2D effect chain passed to `PaintContext.PushLayer`.
 
 - `EffectPassKind Kind { get; }`: The kind of pass.
 - `EffectShader CustomShader { get; }`: For a `EffectPassKind.Shader` pass, the custom shader; otherwise `null`.
-- `EffectSource Backdrop { get; }`: The secondary input source (the backdrop on a composite pass, or the second texture input on a shader pass).
-- `EffectSource Input { get; }`: The primary input source (`EffectSource.Content`, `EffectSource.Backdrop`, or a prior pass).
+- `EffectSource Input { get; }`: The first input source: the content of a composite pass, what a blur pass blurs, or the source bound to `fuju_input0` on a shader pass.
+- `EffectSource SecondInput { get; }`: The second input source: the backdrop of a composite pass, or the source bound to `fuju_input1` on a shader pass.
 - `float BlurRadius { get; }`: For a `EffectPassKind.Blur` pass, the standard deviation in logical pixels.
 - `int ParameterCount { get; }`: For a `EffectPassKind.Shader` pass, the number of `Numerics.Vector4` parameters read.
 - `int ParameterOffset { get; }`: For a `EffectPassKind.Shader` pass, the starting offset in the parameters span.
@@ -674,6 +702,7 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 
 **Properties**
 
+- `AffineTransform RadialTransform { get; }`: For `PaintBrushKind.RadialGradient`, the map from the gradient's unit circle (centre `(0, 0)`, at offset 0; radius 1, at offset 1) to path units: the SVG `gradientTransform` of a `userSpaceOnUse` gradient.
 - `Color Color { get; }`: The colour for a `PaintBrushKind.Solid` brush.
 - `PaintBrushKind Kind { get; }`: The paint kind.
 - `Point GradientEnd { get; }`: For `PaintBrushKind.LinearGradient`, the end point at offset 1 in path units.
@@ -684,12 +713,6 @@ Describes how a `Graphics.PaintPath` is filled or stroked.
 - `bool IsStroke { get; }`: `true` to stroke the path; `false` to fill it with `PaintPath.FillRule`.
 - `float MiterLimit { get; }`: The miter limit ratio when `PaintBrush.IsStroke` is `true`.
 - `float Opacity { get; }`: An overall opacity multiplier from 0 to 1 applied to the brush.
-- `float RadialA { get; }`: For `PaintBrushKind.RadialGradient`, the `a` coefficient of the SVG affine transform mapping the unit circle to path units (`x' = a·x + c·y + e`).
-- `float RadialB { get; }`: For `PaintBrushKind.RadialGradient`, the `b` coefficient of the SVG affine transform mapping the unit circle to path units (`y' = b·x + d·y + f`).
-- `float RadialC { get; }`: For `PaintBrushKind.RadialGradient`, the `c` coefficient of the SVG affine transform.
-- `float RadialD { get; }`: For `PaintBrushKind.RadialGradient`, the `d` coefficient of the SVG affine transform.
-- `float RadialE { get; }`: For `PaintBrushKind.RadialGradient`, the `e` translation along x in path units.
-- `float RadialF { get; }`: For `PaintBrushKind.RadialGradient`, the `f` translation along y in path units.
 - `float StrokeWidth { get; }`: The stroke width in path units when `PaintBrush.IsStroke` is `true`.
 
 
