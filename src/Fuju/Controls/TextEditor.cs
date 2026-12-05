@@ -567,7 +567,7 @@ internal sealed partial class TextEditor
             case TextCommand.DeleteToParagraphEnd:
                 end = ParagraphEndAfter(caret);
                 if (end == caret)
-                    end = Math.Min(_document.Length, caret + 1);
+                    end = TextBoundaries.NextGrapheme(_document, Breaker, caret);
                 kind = EditKind.Other;
                 break;
         }

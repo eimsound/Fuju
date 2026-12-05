@@ -247,6 +247,16 @@ public sealed class TextEditorTests
     }
 
     [TestMethod]
+    public void DeletingToTheEndOfAWrappedLineTakesTheNextLinesWholeFirstCharacter()
+    {
+        TextEditor editor = Editor("ab \U0001F44D\U0001F44D", width: 3 * Advance);
+        editor.Select(0, 0);
+        Run(editor, TextCommand.MoveLineEnd);
+        Run(editor, TextCommand.DeleteToLineEnd);
+        Assert.AreEqual("ab \U0001F44D", editor.Text);
+    }
+
+    [TestMethod]
     public void ArrowsCrossADirectionBoundaryByPosition()
     {
         // ab, then Hebrew drawn reversed: the caret moving right from after "b" enters the Hebrew run at its visual left,

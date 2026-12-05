@@ -67,7 +67,7 @@ internal sealed partial class TextEditor
                     start = _caret;
                     end = LineEdge(_caret, _upstream, end: true);
                     if (end == start)
-                        end = Math.Min(_document.Length, start + 1); // At the line's end: the line break.
+                        end = TextBoundaries.NextGrapheme(_document, Breaker, start); // At the line's end: the line break, or a wrapped line's first character.
                 }
                 else
                 {
