@@ -291,6 +291,7 @@ public sealed class TrayIconTests
                 RadioMenuFlyoutItem("Away", () => status == "Away", () => status = "Away")),
             MenuFlyoutSeparator(),
             MenuFlyoutItem("Disabled", () => { }, isEnabled: () => false),
+            MenuFlyoutHeader("Head_er"),
         ];
         (StatusNotifierItem item, _) = Shown(platform, tray);
         item.SetMenu(menu);
@@ -303,8 +304,9 @@ public sealed class TrayIconTests
         LayoutItem root = GetLayout(platform, tray, name, 0, 1);
         Assert.AreEqual(0, root.Id);
         Assert.AreEqual("submenu", root.Properties["children-display"]);
-        Assert.HasCount(5, root.Children);
-        LayoutItem open = root.Children[0], toggle = root.Children[1], sub = root.Children[2], separator = root.Children[3], disabled = root.Children[4];
+        Assert.HasCount(6, root.Children);
+        LayoutItem open = root.Children[0], toggle = root.Children[1], sub = root.Children[2], separator = root.Children[3], disabled = root.Children[4],
+            header = root.Children[5];
         Assert.AreEqual("Open__the__window", open.Properties["label"], "underscores doubled");
         Assert.IsTrue((bool)open.Properties["enabled"]);
         Assert.IsTrue((bool)open.Properties["visible"]);
@@ -316,6 +318,9 @@ public sealed class TrayIconTests
         Assert.AreEqual("separator", separator.Properties["type"]);
         Assert.IsFalse(separator.Properties.ContainsKey("label"));
         Assert.IsFalse((bool)disabled.Properties["enabled"]);
+        Assert.AreEqual("Head__er", header.Properties["label"], "dbusmenu has no header: a disabled item");
+        Assert.IsFalse((bool)header.Properties["enabled"]);
+        Assert.IsFalse(header.Properties.ContainsKey("type"));
 
         LayoutItem level = GetLayout(platform, tray, name, sub.Id, 1);
         Assert.AreEqual(sub.Id, level.Id);
@@ -432,18 +437,19 @@ public sealed class TrayIconTests
             MenuFlyoutItem("Disabled", () => { }, isEnabled: () => false),
             MenuFlyoutSeparator(),
             MenuFlyoutSubItem("More", MenuFlyoutItem("Inner", () => { })),
+            MenuFlyoutHeader("Header"),
         ];
         (StatusNotifierItem item, Events events) = Shown(platform, tray);
         item.SetMenu(menu);
         string name = item.UniqueName!;
         LayoutItem root = GetLayout(platform, tray, name, 0, -1);
         int open = root.Children[0].Id, quit = root.Children[1].Id, disabled = root.Children[2].Id, separator = root.Children[3].Id,
-            more = root.Children[4].Id, inner = root.Children[4].Children[0].Id;
+            more = root.Children[4].Id, inner = root.Children[4].Children[0].Id, header = root.Children[5].Id;
 
         Assert.AreEqual(DBusMessageType.MethodReturn, Event(platform, tray, name, open, "hovered").Type);
         Assert.AreEqual(DBusMessageType.MethodReturn, Event(platform, tray, name, open, "opened").Type);
         Assert.AreEqual("org.freedesktop.DBus.Error.InvalidArgs", Event(platform, tray, name, 999, "clicked").ErrorName);
-        foreach (int id in (int[])[disabled, separator, more])
+        foreach (int id in (int[])[disabled, separator, more, header])
             Event(platform, tray, name, id, "clicked");
         platform.Pump(() => false, 100);
         Assert.IsEmpty(events.Chosen, "nothing chosen");
