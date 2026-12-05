@@ -66,6 +66,8 @@ button "Save"; pressing the button through the screen reader runs the same click
   `Shift`+`F10`.
 - A tooltip is its node's description while it shows, unless it says what the node's name says: an icon button named
   "Back" with the tooltip "Back" is read "Back, button", not "Back, button, Back".
+- A `ToggleSwitch` is a switch named by its header, or, without one, by `.AccessibleName` on the switch it returns;
+  its "On" and "Off" text is its state, not part of its name.
 
 The tree is built only when an assistive technology first asks for it (or a test reads it); until then it costs a null
 check per change. Once built, it follows the same invalidation as layout and painting, and only changed elements are

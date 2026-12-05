@@ -118,4 +118,27 @@ public sealed class ControlSemanticsTests
         StringAssert.Contains(Dump(tree), "Advanced page");
         CheckConsistent(tree);
     }
+
+    [TestMethod]
+    public void AToggleSwitchIsNamedByItsHeaderOrItsNodeAndNotByItsState()
+    {
+        var wifi = new Signal<bool>(false);
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(
+            ToggleSwitch(() => wifi.Value, v => wifi.Value = v).AccessibleName("Wi-Fi"),
+            ToggleSwitch("Dark preview", () => wifi.Value, v => wifi.Value = v, onContent: "Dark", offContent: "Light")), new Size(400, 300));
+
+        foreach (bool on in new[] { false, true })
+        {
+            wifi.Value = on;
+            ui.RunUntilIdle();
+            AccessibleElement named = ui.FindAccessible(SemanticRole.Switch, "Wi-Fi");
+            Assert.AreEqual(on, named.Toggled);
+            Assert.AreEqual(on ? "On" : "Off", named.StateDescription);
+            AccessibleElement headed = ui.FindAccessible(SemanticRole.Switch, "Dark preview");
+            Assert.AreEqual(on ? "Dark" : "Light", headed.StateDescription);
+            Assert.HasCount(2, ui.Accessibility.DescendantsAndSelf().Where(e => e.Role == SemanticRole.Switch));
+            // The node the name was given to is a generic container, which the adapters leave out: no group says the name again.
+            Assert.IsFalse(ui.Accessibility.DescendantsAndSelf().Any(e => e.Role is not (SemanticRole.Switch or SemanticRole.GenericContainer) && e.Name == "Wi-Fi"));
+        }
+    }
 }

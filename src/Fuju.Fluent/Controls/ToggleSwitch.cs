@@ -37,8 +37,10 @@ public static partial class FluentUI
     /// right-to-left layout: off is at the right.
     /// </para>
     /// <para>
-    /// Accessibility: role button with the localized type <see cref="ControlStrings.ToggleSwitchRole"/>; Toggle pattern with state on or off; name
-    /// from the header.
+    /// Accessibility: a switch (UI Automation's button with the localized type <see cref="ControlStrings.ToggleSwitchRole"/>
+    /// and the Toggle pattern; NSAccessibility's switch) that is on or off. Its name is the header, or what the application
+    /// names the returned node with <c>.AccessibleName</c> when there is no header, and does not change with the state: the
+    /// "On" and "Off" label beside it is the state's text (its state description), not part of the name.
     /// </para>
     /// </remarks>
     public static ColumnLayout ToggleSwitch(string? header, Func<bool> isOn, Action<bool> setOn, string? onContent = null, string? offContent = null)
@@ -54,7 +56,8 @@ public static partial class FluentUI
             .Style(() => isOn() ? ToggleSwitchStyles.TrackOn : ToggleSwitchStyles.TrackOff);
         track.BorderWidths = new Insets(1);
 
-        RowLayout area = Row(track, Text(() => isOn() ? (onContent ?? ControlStrings.Current.ToggleOn) : (offContent ?? ControlStrings.Current.ToggleOff)).Padding(start: 12))
+        string StateText() => isOn() ? (onContent ?? ControlStrings.Current.ToggleOn) : (offContent ?? ControlStrings.Current.ToggleOff);
+        RowLayout area = Row(track, Text(StateText).Padding(start: 12).AccessibilityHidden())
             .AlignItems(Align.Baseline) // The track centred on the letters of the On/Off text.
             .Padding(0, 10)
             .MinWidth(ToggleSwitchStyles.MinWidth)
@@ -64,11 +67,15 @@ public static partial class FluentUI
         track.InteractionStateFrom(area);
         knob.InteractionStateFrom(area);
         track.Area = area;
-        area.Role(SemanticRole.Switch).Semantics(static s => s.RoleDescription(ControlStrings.Current.ToggleSwitchRole)); // WinUI: a button, "toggle switch".
-        if (header is not null)
-            area.AccessibleName(header);
+        area.Role(SemanticRole.Switch).Semantics(s => s.RoleDescription(ControlStrings.Current.ToggleSwitchRole).StateDescription(StateText())); // WinUI: a button, "toggle switch".
 
-        ColumnLayout column = header is null ? Column(area) : Column(Text(header).Padding(bottom: 4).Style(ToggleSwitchStyles.Header).AccessibilityHidden(), area);
+        if (header is not null)
+            return Column(Text(header).Padding(bottom: 4).Style(ToggleSwitchStyles.Header).AccessibilityHidden(), area.AccessibleName(header));
+
+        // Without a header the switch is named by what the application names the returned node: that node is no element
+        // of its own (a generic container, which the adapters leave out), only the switch's label.
+        ColumnLayout column = Column(area).Role(SemanticRole.GenericContainer);
+        area.LabelledBy(column);
         return column;
     }
 }
