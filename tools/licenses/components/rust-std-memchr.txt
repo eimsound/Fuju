@@ -1,0 +1,9 @@
+Name: memchr (in the Rust standard library)
+Version: 2.8.3 (Rust 1.100.1)
+License: Unlicense OR MIT
+Source: https://crates.io/crates/memchr/2.8.3
+Section: native
+Notice: tools/licenses/texts/memchr.LICENSE-MIT
+
+A dependency of the Rust standard library (library/Cargo.lock of Rust 1.100.1), linked into the native library with
+it. Byte searching in the standard library.

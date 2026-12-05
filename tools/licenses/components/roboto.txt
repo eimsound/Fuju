@@ -3,5 +3,6 @@ Version: 2.138 (v2.138)
 License: Apache-2.0
 Source: https://github.com/googlefonts/roboto-2
 Section: icons
+Packages: Fuju.Web
 
 Default bundled sans-serif interface font for web applications (`src/Fuju.Web/fonts/default.ttf`, from `roboto-android.zip`).

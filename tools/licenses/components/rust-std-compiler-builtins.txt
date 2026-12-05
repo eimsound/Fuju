@@ -1,0 +1,12 @@
+Name: compiler_builtins (in the Rust standard library)
+Version: 0.1.160 (Rust 1.100.1)
+License: Apache-2.0 WITH LLVM-exception AND (Apache-2.0 OR MIT)
+Source: https://github.com/rust-lang/rust/tree/1.100.1/library/compiler-builtins
+Section: native
+Notice: tools/licenses/texts/rust.LICENSE-MIT
+Notice: tools/licenses/texts/LLVM-exception.txt
+
+The routines the compiler calls for operations the processor has no instruction for (integer division, floating-point
+conversions, memory copies), linked into the native library with the standard library. Parts are ported from LLVM's
+compiler-rt: Copyright 2003-2019 University of Illinois at Urbana-Champaign, under the Apache License 2.0 (its text is
+Fuju's LICENSE) with the LLVM exception below. The rest: Copyright The Rust Project Developers, MIT (below) or Apache-2.0.

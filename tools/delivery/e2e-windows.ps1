@@ -56,7 +56,7 @@ foreach ($package in 'Fuju', 'Fuju.Fluent', 'Fuju.Windows', 'Fuju.Native.win-x64
 }
 Ok "$version, $((Get-ChildItem $feed -Filter *.nupkg).Count) packages"
 
-Step 'every package: Apache-2.0, LICENSE, NOTICE, notices, readme'
+Step 'every package: its licence expression, LICENSE, NOTICE, notices, readme'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $count = 0
 foreach ($package in Get-ChildItem $feed -Filter *.nupkg) {
@@ -72,8 +72,12 @@ foreach ($package in Get-ChildItem $feed -Filter *.nupkg) {
             Check ((Text $file) -ceq (Get-Content -Raw -Encoding UTF8 (Join-Path $root $file)).Replace("`r`n", "`n"))
         }
         $nuspec = Text ($zip.Entries | Where-Object { $_.FullName -like '*.nuspec' } | Select-Object -First 1).FullName
-        Check ($nuspec.Contains('<license type="expression">Apache-2.0</license>') -and $nuspec.Contains('<readme>README.md</readme>'))
         $id = [regex]::Match($nuspec, '<id>(.*?)</id>').Groups[1].Value
+        # The expression THIRD-PARTY-NOTICES states for the package's project (Fuju.Native for Fuju.Native.<rid>).
+        $project = if ($id.StartsWith('Fuju.Native.')) { 'Fuju.Native' } else { $id }
+        $stated = [regex]::Match((Get-Content -Raw -Encoding UTF8 (Join-Path $root 'THIRD-PARTY-NOTICES')), "(?m)^Package licence of $([regex]::Escape($project)): ([^\r\n]+)")
+        $expression = if ($stated.Success) { $stated.Groups[1].Value } else { 'Apache-2.0' }
+        Check ($nuspec.Contains("<license type=`"expression`">$expression</license>") -and $nuspec.Contains('<readme>README.md</readme>'))
         Check ((Text 'README.md').StartsWith("# $id`n"))
     } finally { $zip.Dispose() }
     $count++

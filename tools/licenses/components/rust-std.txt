@@ -1,9 +1,15 @@
 Name: The Rust standard library
 Version: Rust 1.100.1
-License: MIT OR Apache-2.0
-Source: https://github.com/rust-lang/rust
+License: (MIT OR Apache-2.0) AND Unicode-3.0
+Source: https://github.com/rust-lang/rust/tree/1.100.1/library
 Section: native
 Notice: tools/licenses/texts/rust.LICENSE-MIT
+Notice: tools/licenses/texts/Unicode-3.0.txt
 
-Linked into the native library by rustc. The complete copyright notices of the standard library, including the
-crates it is built from, are in COPYRIGHT-library.html of the Rust 1.100.1 toolchain (share/doc/rust/).
+core, alloc, std, std_detect, unwind and panic_abort, linked into the native library by rustc. Copyright The Rust
+Project Developers (https://thanks.rust-lang.org), MIT (below) or Apache-2.0, with these parts of their own:
+library/core/src/unicode, Copyright 1991-2024 Unicode, Inc., Unicode-3.0 (below); library/backtrace, Copyright 2014
+Alex Crichton; library/std/src/sync/mpmc, Copyright 2019 The Crossbeam Project Developers (both MIT or Apache-2.0).
+The crates the standard library is built from that are linked with it have entries of their own below ("in the Rust
+standard library"); the others (cfg-if, which is macros only, and those of systems Fuju does not build for) are not
+linked. The complete notices are in COPYRIGHT-library.html of the Rust 1.100.1 toolchain (share/doc/rust/).

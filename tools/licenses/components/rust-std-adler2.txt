@@ -1,0 +1,10 @@
+Name: adler2 (in the Rust standard library)
+Version: 2.0.1 (Rust 1.100.1)
+License: 0BSD OR MIT OR Apache-2.0
+Source: https://crates.io/crates/adler2/2.0.1
+Section: native
+Notice: tools/licenses/texts/adler2.LICENSE-MIT
+
+A dependency of the Rust standard library (library/Cargo.lock of Rust 1.100.1), linked into the native library with
+it. The Adler-32 checksum of miniz_oxide. Copyright (C) Jonas Schievink and oyvindln (its authors; its MIT
+licence file below names no holder, its 0BSD one names Jonas Schievink).

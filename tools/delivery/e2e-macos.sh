@@ -4,7 +4,7 @@
 # the template in a temporary directory that restores only from those packages (and nuget.org for the SDK's own
 # packages), builds it, runs its tests under the JIT and as a Native AOT test executable, publishes it, packages it
 # as a .app bundle and checks the bundle, and launches the bundle and checks that its window is on screen. It also
-# checks the licence in every package (Apache-2.0, LICENSE, NOTICE, THIRD-PARTY-NOTICES and the generated readme) and that the application
+# checks the licence in every package (its licence expression, LICENSE, NOTICE, THIRD-PARTY-NOTICES and the generated readme) and that the application
 # made from the template carries none of it.
 #
 #   sh tools/delivery/e2e-macos.sh [--keep]
@@ -77,7 +77,7 @@ for package in Fuju Fuju.Fluent Fuju.Apple Fuju.Native.osx-arm64 Fuju.Sdk Fuju.T
 done
 ok "$version: $(ls "$feed" | grep -c nupkg) files"
 
-step "every package: Apache-2.0, LICENSE, NOTICE, notices, readme"
+step "every package: its licence expression, LICENSE, NOTICE, notices, readme"
 count=0
 for package in "$feed"/*.nupkg; do
     files=$(unzip -Z1 "$package")
@@ -88,9 +88,12 @@ for package in "$feed"/*.nupkg; do
         unzip -p "$package" "$file" | cmp -s - "$root/$file" || fail
     done
     nuspec=$(unzip -p "$package" '*.nuspec')
-    printf '%s' "$nuspec" | grep -q '<license type="expression">Apache-2.0</license>' || fail
     printf '%s' "$nuspec" | grep -q '<readme>README.md</readme>' || fail
     id=$(printf '%s' "$nuspec" | sed -n 's:.*<id>\(.*\)</id>.*:\1:p')
+    # The expression THIRD-PARTY-NOTICES states for the package's project (Fuju.Native for Fuju.Native.<rid>).
+    case "$id" in Fuju.Native.*) project=Fuju.Native ;; *) project=$id ;; esac
+    expression=$(awk -v p="Package licence of $project: " 'index($0, p) == 1 { print substr($0, length(p) + 1) }' "$root/THIRD-PARTY-NOTICES")
+    printf '%s' "$nuspec" | grep -qF "<license type=\"expression\">${expression:-Apache-2.0}</license>" || fail
     unzip -p "$package" README.md | head -1 | grep -qx "# $id" || fail
     count=$((count + 1))
 done
