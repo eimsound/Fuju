@@ -30,7 +30,10 @@ public sealed class TestOptions
     /// <summary>Whether the test platform's windows paint into a <see cref="RecordingPaintSink"/> instead of a <see cref="TestRenderer"/>; <see langword="false"/> by default.</summary>
     public bool PaintsIntoSink { get; init; }
 
-    /// <summary>Whether sink-backed windows provide <see cref="TestNativeTextField"/> instances via <see cref="IPlatformNativeTextFields"/>; <see langword="false"/> by default.</summary>
+    /// <summary>
+    /// Whether sink-backed windows and popups provide <see cref="TestNativeTextField"/> instances through
+    /// <see cref="IPlatformNativeTextFields"/>; <see langword="false"/> by default.
+    /// </summary>
     public bool NativeTextFields { get; init; }
 
     /// <summary>The system appearance the platform reports at start (light by default); see <see cref="UITest.Appearance"/>.</summary>

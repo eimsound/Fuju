@@ -54,9 +54,13 @@ public partial class TestWindow
     {
         if (Platform is not { SupportsPopups: true } platform)
             return null;
-        TestPopup popup = platform.PaintsIntoSink
-            ? new TestPopup(platform, this, request, events, new RecordingPaintSink { MaxImageSize = platform.MaxTextureSize })
-            : new TestPopup(platform, this, request, events, new TestRenderer(platform.MaxTextureSize));
+        TestPopup popup;
+        if (!platform.PaintsIntoSink)
+            popup = new TestPopup(platform, this, request, events, new TestRenderer(platform.MaxTextureSize));
+        else if (platform.NativeTextFields)
+            popup = new NativeTextFieldTestPopup(platform, this, request, events, new RecordingPaintSink { MaxImageSize = platform.MaxTextureSize });
+        else
+            popup = new TestPopup(platform, this, request, events, new RecordingPaintSink { MaxImageSize = platform.MaxTextureSize });
         Popups.Add(popup);
         platform.Windows.Add(popup);
         return popup;
@@ -70,7 +74,7 @@ public partial class TestWindow
 /// A popup of the test platform, placed by <see cref="PopupPositioner"/> on the screens of <see cref="TestPlatform.Screens"/>
 /// the way a platform with screen coordinates places one.
 /// </summary>
-public sealed class TestPopup : TestWindow, IPlatformPopup
+public class TestPopup : TestWindow, IPlatformPopup
 {
     internal TestPopup(TestPlatform platform, TestWindow owner, in PopupRequest request, IWindowEvents events, TestRenderer renderer)
         : base(new WindowOptions("popup", request.Size), events, owner.Scale, owner.FrameInterval, renderer)
@@ -148,4 +152,11 @@ public sealed class TestPopup : TestWindow, IPlatformPopup
         if (report)
             Events.OnResize(size, screen.Scale);
     }
+}
+
+/// <summary>A test popup that provides native text fields, opened when <see cref="TestOptions.NativeTextFields"/> asks for them.</summary>
+internal sealed class NativeTextFieldTestPopup(TestPlatform platform, TestWindow owner, in PopupRequest request, IWindowEvents events, RecordingPaintSink sink)
+    : TestPopup(platform, owner, request, events, sink), IPlatformNativeTextFields
+{
+    public IPlatformNativeTextField? CreateTextField(INativeTextFieldClient client) => AddNativeTextField(client);
 }

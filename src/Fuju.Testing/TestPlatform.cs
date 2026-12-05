@@ -118,7 +118,7 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
     /// <summary>Whether windows open on a <see cref="RecordingPaintSink"/> instead of a <see cref="TestRenderer"/>.</summary>
     internal bool PaintsIntoSink => _options.PaintsIntoSink;
 
-    /// <summary>Whether sink-backed windows expose native text fields through <see cref="IPlatformNativeTextFields"/>.</summary>
+    /// <summary>Whether sink-backed windows and popups provide native text fields through <see cref="IPlatformNativeTextFields"/>.</summary>
     internal bool NativeTextFields => _options.NativeTextFields;
 
     /// <summary>Whether windows can open popups (true by default); a platform without them returns none.</summary>
@@ -175,7 +175,10 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IDis
         TestWindow window;
         if (_options.PaintsIntoSink)
         {
-            window = new TestWindow(options, events, Scale, _options.FrameInterval, new RecordingPaintSink { MaxImageSize = _options.MaxTextureSize }) { Platform = this };
+            var sink = new RecordingPaintSink { MaxImageSize = _options.MaxTextureSize };
+            window = NativeTextFields
+                ? new NativeTextFieldTestWindow(options, events, Scale, _options.FrameInterval, sink) { Platform = this }
+                : new TestWindow(options, events, Scale, _options.FrameInterval, sink) { Platform = this };
         }
         else
         {

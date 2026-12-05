@@ -12,7 +12,7 @@ namespace Fuju.Testing;
 /// The event methods here are raw: each delivers one event and nothing else (no frame, no posted work). For input
 /// by intent (click this node, type this text) and for running the window until it is idle, use <see cref="UITest"/>.
 /// </remarks>
-public partial class TestWindow : IPlatformWindow, IPlatformNativeTextFields
+public partial class TestWindow : IPlatformWindow
 {
     private readonly TestRenderer? _renderer;
     private readonly RecordingPaintSink? _sink;
@@ -54,15 +54,16 @@ public partial class TestWindow : IPlatformWindow, IPlatformNativeTextFields
     /// <summary>The window's recording paint sink, when <see cref="TestOptions.PaintsIntoSink"/> is <see langword="true"/>.</summary>
     public RecordingPaintSink? RecordingSink => _sink;
 
-    /// <summary>Native text fields created by this window when <see cref="TestOptions.NativeTextFields"/> and <see cref="TestOptions.PaintsIntoSink"/> are both <see langword="true"/>.</summary>
+    /// <summary>
+    /// The native text fields the window created: with <see cref="TestOptions.NativeTextFields"/> and
+    /// <see cref="TestOptions.PaintsIntoSink"/> both on, the platform's windows and popups provide them
+    /// (<see cref="IPlatformNativeTextFields"/>); otherwise the list stays empty.
+    /// </summary>
     public List<TestNativeTextField> NativeTextFields { get; } = [];
 
-    /// <inheritdoc/>
-    public IPlatformNativeTextField? CreateTextField(INativeTextFieldClient client)
+    private protected TestNativeTextField AddNativeTextField(INativeTextFieldClient client)
     {
         ArgumentNullException.ThrowIfNull(client);
-        if (_sink is null || Platform is not { NativeTextFields: true })
-            return null;
         var field = new TestNativeTextField(client);
         NativeTextFields.Add(field);
         return field;
@@ -424,4 +425,11 @@ public partial class TestWindow : IPlatformWindow, IPlatformNativeTextFields
 
     private protected static PixelSize PixelSizeOf(Size size, float scale) =>
         new((int)MathF.Round(size.Width * scale), (int)MathF.Round(size.Height * scale));
+}
+
+/// <summary>A test window that provides native text fields, opened when <see cref="TestOptions.NativeTextFields"/> asks for them.</summary>
+internal sealed class NativeTextFieldTestWindow(WindowOptions options, IWindowEvents events, float scale, TimeSpan frameInterval, RecordingPaintSink sink)
+    : TestWindow(options, events, scale, frameInterval, sink), IPlatformNativeTextFields
+{
+    public IPlatformNativeTextField? CreateTextField(INativeTextFieldClient client) => AddNativeTextField(client);
 }
