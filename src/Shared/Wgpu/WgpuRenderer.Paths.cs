@@ -492,7 +492,7 @@ public sealed unsafe partial class WgpuRenderer
         _pathPassGroup = wgpuDeviceCreateBindGroup(_context.Device, &descriptor);
     }
 
-    /// <summary>Releases the paths' targets; they are made again, empty, by the next frame with a path.</summary>
+    /// <summary>The coverage texture a composite binds: the paths' own, or a blank one before a frame has made it.</summary>
     private WGPUTextureView CurrentPathCoverageView => !_pathCoverageView.IsNull ? _pathCoverageView : DummyPathCoverageView();
 
     private WGPUTextureView DummyPathCoverageView()
@@ -504,6 +504,7 @@ public sealed unsafe partial class WgpuRenderer
         return _dummyPathCoverageView;
     }
 
+    /// <summary>Releases the paths' targets; they are made again, empty, by the next frame with a path.</summary>
     private void ReleasePathTargets()
     {
         if (!_pathCoverageView.IsNull)
